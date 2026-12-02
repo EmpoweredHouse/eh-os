@@ -24,9 +24,10 @@ on:
         type: choice
         options: [open, tag]
       component:
-        description: "open: the component, ehos"
+        description: "open: the component"
         required: false
         type: string
+        default: ehos
       version:
         description: "open: a higher version than the fragments give"
         required: false

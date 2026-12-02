@@ -801,8 +801,8 @@ jobs:
               if jq -e 'index("cluster-full")' <<<"$LABELS" >/dev/null; then full=true; fi ;;
             workflow_dispatch)
               if [[ -n "$COMMIT" ]]; then
-                # The release finds the run by its name, which holds `commit` as given (run-name):
-                # only a full run of a whole SHA can be found.
+                # A run of a whole SHA of main, with every tier: the night run of main's head reads
+                # its name, which holds `commit` as given (run-name).
                 if [[ "$FULL" != true || ! "$COMMIT" =~ ^[0-9a-f]{40}$ ]]; then
                   echo "::error::commit takes the whole SHA of a commit of main, with full"
                   exit 1
@@ -818,9 +818,9 @@ jobs:
             schedule)
               full=true
               # A full run of main's head that passed in every shard: the schedule's own, or one by
-              # hand with `full`, of the head or with it as `commit`. release.yml selects the same
-              # runs, and also checks that each run's head is on main: here every head it takes is
-              # main's own head, or the run is named for it.
+              # hand with `full`, of the head or with it as `commit`: every head it takes is main's
+              # own head, or the run is named for it. A release reads the run of its own workflow
+              # instead (release-pull-request.yml, release.yml).
               for id in $(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?branch=main&per_page=100" \
                 --jq ".workflow_runs[] | select(.path == \".github/workflows/ci.yml\" and (
                   (.event == \"schedule\" and .head_sha == \"$GITHUB_SHA\")

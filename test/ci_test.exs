@@ -293,6 +293,9 @@ defmodule Ehos.CITest do
     assert check["env"]["RELEASE_RUN"] =~ ~s(.path == "#{@release}")
     assert check["env"]["RELEASE_RUN"] =~ ~s{(.event == "push" and .head_sha == env.COMMIT)}
 
+    # A preview by hand reads the push run of the commit however many pushes came after it.
+    assert check["run"] =~ "runs?branch=main&event=push&head_sha=$COMMIT&per_page=100"
+
     # A run by hand that tags again is named for the commit it tested.
     assert check["env"]["RELEASE_RUN"] =~
              ~S{.display_title == "Tag the release at \(env.COMMIT)"}
@@ -353,6 +356,7 @@ defmodule Ehos.CITest do
 
     given = for {name, job} <- jobs, Map.has_key?(job, "secrets"), do: name
     assert Enum.sort(given) == ~w(open tag)
+    assert on["workflow_dispatch"]["inputs"]["component"]["default"] == "ehos"
   end
 
   # D-205: eh-os pins ehos-tools' release workflows by the commit a protected `ehos_release` tag
