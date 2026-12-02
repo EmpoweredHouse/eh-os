@@ -347,10 +347,16 @@ defmodule Ehos.Assistants.Document do
         )
       ])
 
-    case for {text, path} <- named,
-             is_binary(text),
-             refusal = Text.label_refusal(text),
-             do: "#{pointer(path)}: #{refusal}" do
+    # Only as many reasons as a refusal gives are made: a document of short labels that are not
+    # labels, such as line breaks, holds hundreds of thousands.
+    reasons =
+      named
+      |> Stream.filter(fn {text, _path} -> is_binary(text) end)
+      |> Stream.map(fn {text, path} -> {Text.label_refusal(text), path} end)
+      |> Stream.reject(fn {refusal, _path} -> is_nil(refusal) end)
+      |> Enum.take(@max_reasons)
+
+    case for {refusal, path} <- reasons, do: "#{pointer(path)}: #{refusal}" do
       [] -> :ok
       reasons -> {:error, reasons}
     end
