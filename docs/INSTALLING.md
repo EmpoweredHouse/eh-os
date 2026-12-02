@@ -1833,8 +1833,23 @@ change the server while you adopt it.
    ```
 
 3. On GCP, sign in with `gcloud auth login` and `gcloud auth application-default login`. `adopt`
-   lists the resources with the first, and OpenTofu reads them with the second. On Oracle Cloud,
-   `adopt` uses the profile `DEFAULT` of `~/.oci/config`.
+   lists the resources with the first, and OpenTofu reads them with the second. The account must
+   be able to read the firewall policies in effect on a network, as the owner of the project can.
+   On Oracle Cloud, `adopt` uses the profile `DEFAULT` of `~/.oci/config`. Its user must be able
+   to list the compartments of the tenancy, and to read the network and compute resources of each
+   compartment. These statements in a policy of the root compartment give the rights to a group
+   that the user is a member of:
+
+   ```text
+   Allow group <group> to inspect compartments in tenancy
+   Allow group <group> to read virtual-network-family in tenancy
+   Allow group <group> to read instance-family in tenancy
+   Allow group <group> to inspect volume-family in tenancy
+   ```
+
+   If the group is in an identity domain other than `Default`, write it as
+   `group '<domain>'/'<group>'`. `adopt` needs no right to change a resource.
+
 4. Make the SSH key of step 5 of [Get in when no installation administrator is left](#get-in-when-no-installation-administrator-is-left). Then write the new state:
 
    ```bash
@@ -1858,16 +1873,25 @@ change the server while you adopt it.
 `adopt` finds each resource of the module by its name, `ehos-<installation>`. It also lists some
 other resources on the network of the module:
 
-- on GCP, the firewall rules, the subnets and the instances;
-- on Oracle Cloud, in the root compartment of the tenancy, the gateways of each kind, the route
-  tables, the security lists, the network security groups, the subnets, the DRG attachments and the
-  instances attached to the subnet.
+- on GCP, the firewall rules, the subnets and the instances on the network, the network
+  interfaces of the server on another network, and the firewall policies that apply to the network;
+- on Oracle Cloud, in the root compartment of the tenancy and in each compartment under it, the
+  gateways of each kind, the route tables, the security lists, the network security groups, the
+  subnets, the DRG attachments and the instances attached to the subnet. With many compartments,
+  this takes some minutes.
 
 It refuses if a resource of the module is missing, if one is there two times, or if one of those
 other resources is not one that the module makes. The refusal names each resource, and `adopt`
-writes nothing. It does not list other kinds of resources, such as a firewall policy on GCP, or a
-resource in another compartment on Oracle Cloud. The audit log of step 2 of
-[Get in when no installation administrator is left](#get-in-when-no-installation-administrator-is-left) shows them.
+writes nothing. On GCP, a folder or the organisation can set a hierarchical firewall policy, which
+the owners of the project cannot remove. `adopt` does not refuse it. It shows a warning for each
+rule of such a policy that lets traffic in to the server or mirrors it. Compare each rule with the
+audit log of the organisation.
+
+`adopt` does not list other kinds of resources, such as a route or a peering on GCP. The audit log
+of step 2 of
+[Get in when no installation administrator is left](#get-in-when-no-installation-administrator-is-left)
+shows them. `ehosctl` before 0.60.0 lists only the root compartment on Oracle Cloud, and does not
+list the firewall policies or the other network interfaces on GCP.
 
 If the refusal names two networks or two servers `ehos-<installation>`, an `up` from an old copy
 can have made the second. Keep the server, with its network, that serves the installation and holds
