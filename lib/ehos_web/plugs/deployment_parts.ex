@@ -164,16 +164,20 @@ defmodule EhosWeb.Plugs.DeploymentParts do
   defp trailing(conn, opts, name, left, read, graph) do
     case Enum.drop_while(left, fn {trailing, _limit} -> trailing != name end) do
       [{^name, limit} | rest] ->
-        with {:ok, bytes, conn} <-
-               body(conn, [{limit, "The part #{name} is larger than #{limit} bytes."}]) do
-          after_trailing(conn, opts, rest, Map.put(read, name, bytes), graph)
-        end
+        trailing_part(conn, opts, {name, limit}, rest, read, graph)
 
       [] when read == %{} ->
         invalid(conn, after_manifest(opts))
 
       [] ->
         invalid(conn, ends_with(opts, read))
+    end
+  end
+
+  defp trailing_part(conn, opts, {name, limit}, rest, read, graph) do
+    with {:ok, bytes, conn} <-
+           body(conn, [{limit, "The part #{name} is larger than #{limit} bytes."}]) do
+      after_trailing(conn, opts, rest, Map.put(read, name, bytes), graph)
     end
   end
 

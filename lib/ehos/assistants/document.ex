@@ -354,45 +354,42 @@ defmodule Ehos.Assistants.Document do
   end
 
   # The schema has validated the shape, so each place holds what it should.
-  defp schema_labels(schema, path) do
-    own =
-      Enum.concat(
-        if(is_binary(schema["title"]), do: [{schema["title"], path ++ ["title"]}], else: []),
-        for(
-          {member, index} <- Enum.with_index(schema["enum"] || []),
+  defp schema_labels(schema, path),
+    do:
+      own_labels(schema, path) ++ contract_type_labels(schema, path) ++ inner_labels(schema, path)
+
+  defp own_labels(schema, path) do
+    title = if is_binary(schema["title"]), do: [{schema["title"], path ++ ["title"]}], else: []
+
+    title ++
+      for {member, index} <- Enum.with_index(schema["enum"] || []),
           do: {member, path ++ ["enum", index]}
-        )
+  end
+
+  defp contract_type_labels(%{"x-ehos-contract-type" => %{"enum" => members}}, path) do
+    for {member, index} <- Enum.with_index(members),
+        do: {member, path ++ ["x-ehos-contract-type", "enum", index]}
+  end
+
+  defp contract_type_labels(_schema, _path), do: []
+
+  defp inner_labels(schema, path) do
+    Enum.concat([
+      for(
+        {name, field} <- schema["properties"] || %{},
+        named <- schema_labels(field, path ++ ["properties", name]),
+        do: named
+      ),
+      if(is_map(schema["items"]),
+        do: schema_labels(schema["items"], path ++ ["items"]),
+        else: []
+      ),
+      for(
+        {branch, index} <- Enum.with_index(schema["anyOf"] || []),
+        named <- schema_labels(branch, path ++ ["anyOf", index]),
+        do: named
       )
-
-    contract_type =
-      case schema["x-ehos-contract-type"] do
-        %{"enum" => members} ->
-          for {member, index} <- Enum.with_index(members),
-              do: {member, path ++ ["x-ehos-contract-type", "enum", index]}
-
-        _other ->
-          []
-      end
-
-    inner =
-      Enum.concat([
-        for(
-          {name, field} <- schema["properties"] || %{},
-          named <- schema_labels(field, path ++ ["properties", name]),
-          do: named
-        ),
-        if(is_map(schema["items"]),
-          do: schema_labels(schema["items"], path ++ ["items"]),
-          else: []
-        ),
-        for(
-          {branch, index} <- Enum.with_index(schema["anyOf"] || []),
-          named <- schema_labels(branch, path ++ ["anyOf", index]),
-          do: named
-        )
-      ])
-
-    own ++ contract_type ++ inner
+    ])
   end
 
   # A path as a JSON pointer, `~` and `/` in a key escaped, and a key of anything but plain
