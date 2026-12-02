@@ -365,6 +365,6 @@ defmodule Ehos.Cluster.BindingTest do
            ) =~
              "reached"
 
-    assert probe(ns, target, 5432, dir) =~ "blocked"
+    assert probe(ns, target, 5432, dir, %{}, until_blocked: true) =~ "blocked"
   end
 end

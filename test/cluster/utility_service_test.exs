@@ -386,8 +386,8 @@ defmodule Ehos.Cluster.UtilityServiceTest do
     # application in production or in the service's own candidate's namespace.
     assert answer(production, @caller, copy) == "blocked"
     assert answer(production, "converter", copy) == "blocked"
-    assert probe(production, copy, 8080, dir) =~ "blocked"
-    assert probe("ehos-env-#{@ephemeral}", copy, 8080, dir) =~ "blocked"
+    assert probe(production, copy, 8080, dir, %{}, until_blocked: true) =~ "blocked"
+    assert probe("ehos-env-#{@ephemeral}", copy, 8080, dir, %{}, until_blocked: true) =~ "blocked"
 
     # Those namespaces' own rules already refuse their pods' connections, so the copy's rule is
     # tried from a namespace with none, by a pod that carries the caller's labels: it admits the
