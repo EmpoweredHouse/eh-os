@@ -1,0 +1,12 @@
+project: ehos
+kind: Added
+body: |-
+    The panel of the graph of a deployment shows the description of a command, a query, an event,
+      a contract and a process module. The description shows under the title, where the graph document
+      of the application has one. The panel of the landscape shows the description of a contract that
+      it draws, and of an event that a publication names. The graph and landscape answers of the API
+      carry the `description` of these items
+time: 2026-12-02T11:00:00.000000+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/ehos_contract#724

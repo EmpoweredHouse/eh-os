@@ -22,7 +22,8 @@ defmodule Ehos.Dev.Doctor do
     "kubeconform" => {"kubeconform", ["-v"], "v"},
     "helm-docs" => {"helm-docs", ["--version"], "helm-docs version "},
     "opentofu" => {"tofu", ["version"], "OpenTofu v"},
-    "nodejs" => {"node", ["--version"], "v"}
+    "nodejs" => {"node", ["--version"], "v"},
+    "changie" => {"changie", ["--version"], "changie version v"}
   }
 
   @doc """

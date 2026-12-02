@@ -7,3 +7,4 @@ kubeconform 0.8.0
 helm-docs 1.14.2
 opentofu 1.13.1
 nodejs 24.3.0
+changie 1.26.0

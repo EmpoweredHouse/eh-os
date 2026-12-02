@@ -1,12 +1,22 @@
 name: Changelog
 
-# D-91: a change a user of EHOS can see gets a line under `## [Unreleased]` in CHANGELOG.md, in its
-# own pull request, or its description says why not, on a line `No changelog: <why>`. A user is
-# whoever runs, deploys to or calls EHOS. As in ci.yml's Changes filter, a path listed nowhere
-# counts as something they see: the code, the schemas, the console's assets, the configuration,
-# the release's files, the chart, the image and its toolchain. Listed below are what they do not:
-# tests, docs, CI, the contributors' own tools and the Mix tasks only a contributor runs. The check
-# does not judge the line; it makes leaving one out deliberate. It reads the description too, so it
+# D-91 and D-205: a change a user of EHOS can see adds a changie fragment in `.changes/unreleased/`
+# (`changie new`), in its own pull request, or its description says why not, on a line
+# `No changelog: <why>`. A user is whoever runs, deploys to or calls EHOS. As in ci.yml's Changes
+# filter, a path listed nowhere counts as something they see: the code, the schemas, the console's
+# assets, the configuration, the release's files, the chart, the image and its toolchain. Listed
+# below are what they do not: tests, docs, CI, the contributors' own tools and the Mix tasks only a
+# contributor runs. The check does not judge the fragment; it makes leaving one out deliberate.
+#
+# Only a release writes CHANGELOG.md, the released notes in `.changes/ehos/X.Y.Z.md`, and the
+# version in mix.exs and the chart's Chart.yaml. A release's pull request is the one the release
+# App opens from this repository's `release/ehos-X.Y.Z`, a branch only the App can push: it adds the
+# notes of the version mix.exs takes, so it needs no fragment. Any other pull request that changes
+# the changelog, the notes or a version fails, except the one that adds `.changie.yaml`, which moved
+# the released notes into `.changes/` and the version back to the last release, and one that
+# changes the changelog's header, `.changes/header.tpl.md`.
+#
+# The check reads the pull request's merge commit against its base, and the description, so it
 # runs again on every edit of it, which ci.yml does not listen to.
 on:
   pull_request:
@@ -23,13 +33,18 @@ jobs:
   changelog:
     name: Changelog
     runs-on: ubuntu-24.04
-    timeout-minutes: 2
+    timeout-minutes: 5
     permissions:
-      # The filter lists the pull request's files through the API, without a checkout.
+      # The filter lists the pull request's files through the API.
       pull-requests: read
-      # CHANGELOG.md is read at the base and at the head, to see its Unreleased section changed.
       contents: read
     steps:
+      # The pull request's merge commit with its parents, the base among them.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+
       - id: filter
         uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
         with:
@@ -41,6 +56,8 @@ jobs:
               - '!test/**'
               - '!docs/**'
               - '!*.md'
+              - '!.changes/**'
+              - '!.changie.yaml'
               - '!.claude/**'
               - '!.github/**'
               - '!tools/markdownlint/**'
@@ -54,34 +71,75 @@ jobs:
               - '!tools/ehos_dev/lib/ehos/dev/{doctor,review,ehos_yaml_doc,markdown,chart,tofu,server_check,ledger}.ex'
               - '!tools/ehos_dev/lib/mix/tasks/ehos.{doctor,review,docs.check,gen.ehos_yaml_doc,chart.check,chart.setup,tofu.check,server.check}.ex'
               - '!lib/mix/tasks/ehos.{gen.crds,release.file}.ex'
-            changelog:
-              - 'CHANGELOG.md'
 
-      - name: A change a user can see has a line in CHANGELOG.md, or says why not
+      - name: Only a release changes the changelog, its notes or the version
+        env:
+          RELEASE: ${{ github.event.pull_request.user.type == 'Bot' && startsWith(github.event.pull_request.head.ref, 'release/') && github.event.pull_request.head.repo.full_name == github.repository }}
+        run: |
+          refuse() { echo "::error::$1"; failed=1; }
+          failed=0
+          # The line of each version file, at the base and at the merge commit.
+          versions() {
+            { git show "$1:mix.exs" 2>/dev/null | grep -E '^      version: "' || true; }
+            { git show "$1:deploy/charts/ehos/Chart.yaml" 2>/dev/null | grep -E '^(app)?[vV]ersion: ' || true; }
+          }
+          # A release's pull request adds `.changes/ehos/X.Y.Z.md`, and mix.exs takes that version,
+          # which it did not hold before. No other pull request releases, whatever it adds. GitHub
+          # runs the step with `bash -e`, so the substitution ends with status 0 when it finds none.
+          released=$(
+            if [ "$RELEASE" = "true" ]; then
+              git diff --name-only --diff-filter=A HEAD^1 HEAD -- '.changes/ehos/*.md' |
+                while IFS= read -r notes; do
+                  if [[ "$notes" =~ ^\.changes/ehos/([0-9]+\.[0-9]+\.[0-9]+)\.md$ ]]; then
+                    line="      version: \"${BASH_REMATCH[1]}\","
+                    if git show HEAD:mix.exs | grep -Fx "$line" >/dev/null &&
+                      ! git show HEAD^1:mix.exs | grep -Fx "$line" >/dev/null; then
+                      echo "${BASH_REMATCH[1]}"
+                    fi
+                  fi
+                done
+            fi
+          )
+          moving=$(git diff --name-only --diff-filter=A HEAD^1 HEAD -- .changie.yaml)
+          header=$(git diff --name-only HEAD^1 HEAD -- .changes/header.tpl.md)
+          if [ -n "$released" ]; then
+            echo "This pull request releases EHOS $released."
+            exit 0
+          fi
+          if [ -z "$moving" ] && git diff --name-only HEAD^1 HEAD -- .changes/ehos/ | grep . >/dev/null; then
+            refuse "The pull request changes the released notes in .changes/ehos/, which only a release adds."
+          fi
+          if [ -z "$moving" ] && [ -z "$header" ] && git diff --name-only HEAD^1 HEAD -- CHANGELOG.md | grep . >/dev/null; then
+            refuse "The pull request changes CHANGELOG.md, which only a release writes. Add a fragment with 'changie new' instead."
+          fi
+          if [ -z "$moving" ] && [ "$(versions HEAD^1)" != "$(versions HEAD)" ]; then
+            refuse "The pull request changes the version in mix.exs or deploy/charts/ehos/Chart.yaml, which only a release does."
+          fi
+          exit "$failed"
+
+      # A release's pull request writes the fragments' lines itself.
+      - name: A change a user can see adds a fragment, or says why not
+        if: ${{ !cancelled() && !(github.event.pull_request.user.type == 'Bot' && startsWith(github.event.pull_request.head.ref, 'release/') && github.event.pull_request.head.repo.full_name == github.repository) }}
         # The description is handed over in an environment variable, never pasted into the script,
         # so text in it cannot become a command; the template's HTML comments are dropped first.
         env:
           CODE: ${{ steps.filter.outputs.code }}
-          CHANGELOG: ${{ steps.filter.outputs.changelog }}
           BODY: ${{ github.event.pull_request.body }}
-          GH_TOKEN: ${{ github.token }}
-          BASE: ${{ github.event.pull_request.base.sha }}
-          HEAD: ${{ github.event.pull_request.head.sha }}
         run: |
-          # CHANGELOG.md's `## [Unreleased]` section at a commit.
-          unreleased() {
-            { gh api -H "Accept: application/vnd.github.raw" \
-                "repos/$GITHUB_REPOSITORY/contents/CHANGELOG.md?ref=$1" 2>/dev/null || true; } |
-              awk '/^## \[Unreleased\]/ { inside = 1; next } /^## \[/ { inside = 0 } inside'
-          }
+          # The fragments of EHOS the merge commit adds or changes (changie writes `project: ehos`).
+          fragments=$(
+            git diff --name-only --diff-filter=AM HEAD^1 HEAD -- .changes/unreleased |
+              while IFS= read -r fragment; do
+                git show "HEAD:$fragment" | grep -Fx 'project: ehos' || true
+              done
+          )
           if [ "$CODE" != "true" ]; then
             echo "Nothing a user sees changes."
-          elif [ "$CHANGELOG" = "true" ] && [ "$(unreleased "$BASE")" != "$(unreleased "$HEAD")" ]; then
-            # A line edited in an older version's section is not the change's line.
-            echo "CHANGELOG.md's Unreleased section has the change."
+          elif [ -n "$fragments" ]; then
+            echo "A fragment in .changes/unreleased/ has the change."
           elif printf '%s\n' "$BODY" | tr -d '\r' | perl -0777 -pe 's/<!--.*?-->//gs' | grep -Eiq '^[[:space:]]*no changelog:[[:space:]]*[^[:space:]]'; then
-            echo "The description says why CHANGELOG.md has no line."
+            echo "The description says why the change has no fragment."
           else
-            echo "::error::This pull request changes what a user of EHOS sees. Add a line under '## [Unreleased]' in CHANGELOG.md, or say why not on a line 'No changelog: <why>' in the description. See CONTRIBUTING.md, 'Versions and releases'."
+            echo "::error::This pull request changes what a user of EHOS sees. Add a fragment with 'changie new', or say why not on a line 'No changelog: <why>' in the description. See CONTRIBUTING.md, 'Versions and releases'."
             exit 1
           fi

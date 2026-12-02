@@ -22,7 +22,7 @@ defmodule Mix.Tasks.Ehos.DoctorTest do
     lines = collect_shell_output()
 
     tools =
-      "docker erlang elixir kubectl k3d helm kubeconform helm-docs opentofu nodejs"
+      "docker erlang elixir kubectl k3d helm kubeconform helm-docs opentofu nodejs changie"
       |> String.split()
 
     assert length(lines) == length(tools)
