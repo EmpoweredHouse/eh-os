@@ -155,16 +155,19 @@ defmodule EhosWeb.EndpointTest do
 
       {:ok, {_ip, port}} = ThousandIsland.listener_info(server)
       {:ok, socket} = :gen_tcp.connect(~c"127.0.0.1", port, [:binary, active: false])
-      # One byte more than Plug.Parsers' default length, which the endpoint keeps.
-      body = String.duplicate("a", 8_000_001)
+      # Plug.Parsers.URLENCODED's default length, which the endpoint keeps.
+      length = 1_000_000
 
-      # The server may answer and close before the whole body is written.
-      _sent =
+      # A body one byte longer than the length, of which the client sends the length alone: the
+      # server reads that much, answers 413 without waiting for the last byte, and closes with
+      # nothing unread. Bytes it had not read would make the close a reset, which can discard the
+      # reply before the client reads it (#2023).
+      :ok =
         :gen_tcp.send(socket, [
           "POST /people/log-in HTTP/1.1\r\nhost: localhost\r\n",
           "content-type: application/x-www-form-urlencoded\r\n",
-          "content-length: #{byte_size(body)}\r\n\r\n",
-          body
+          "content-length: #{length + 1}\r\n\r\n",
+          String.duplicate("a", length)
         ])
 
       # The whole status line, however TCP splits it.
