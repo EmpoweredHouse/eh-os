@@ -12,8 +12,8 @@ defmodule Ehos.Assistants do
   deployment and no other build names it (`remove_unkept/2`).
 
   What one document opens that the one in force hides is `Ehos.Applications.opened/2`: a
-  deployment or a promotion that opens any capability more needs `ehos.application.register`
-  (D-52, D-119).
+  deployment or a promotion that opens any capability more needs `ehos.application.register`, as
+  one that changes the authority in force does.
   """
 
   use Boundary,
