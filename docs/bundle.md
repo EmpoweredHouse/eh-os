@@ -200,7 +200,9 @@ document that:
 - has more than 500 fields in the input and the output of one capability, each field counted at
   each depth;
 - has the schema of a field more than 8 levels deep;
-- has a label, the title of a field, or a value of an enum, of more than 256 characters.
+- has a label, the title of a field, or a value of an enum, of more than 256 characters or
+  2,048 bytes, or with a control, format or separator character, such as a line break or a
+  direction mark.
 
 Each reason starts with `assistant document:` and gives the place of the value in the document.
 

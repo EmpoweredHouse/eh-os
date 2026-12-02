@@ -19,7 +19,8 @@ defmodule Ehos.Assistants.Document do
      from ehos_contract;
   6. refuses a capability the manifest does not offer, or offers as another kind; a capability
      named twice; more than `max_featured/0` featured; and a label, a field's title or an enum's
-     member longer than `max_label/0` characters;
+     member that is not a label as `Ehos.Text.label_refusal/1` reads one (D-75): longer than
+     `max_label/0` characters or 2048 bytes, or with a control, format or separator character;
   7. names what it keeps by the digest of its canonical form (JCS), as a graph document is.
 
   A refusal gives at least one reason and at most `max_reasons/0`, each at most
@@ -30,6 +31,7 @@ defmodule Ehos.Assistants.Document do
   alias Ehos.Applications.EhosYaml.Schema
   alias Ehos.Applications.Manifest
   alias Ehos.Landscape.Document, as: GraphDocument
+  alias Ehos.Text
 
   @source Path.expand("../../../priv/schemas/ehos.assistant/v1.json", __DIR__)
   @external_resource @source
@@ -138,7 +140,7 @@ defmodule Ehos.Assistants.Document do
 
   # D-49: a reason quotes the document's own values, and a NUL would end the record of the refusal.
   defp storable(decoded) do
-    if Ehos.Text.all_storable?(decoded),
+    if Text.all_storable?(decoded),
       do: :ok,
       else:
         {:error,
@@ -345,9 +347,8 @@ defmodule Ehos.Assistants.Document do
 
     case for {text, path} <- named,
              is_binary(text),
-             String.length(text) > @max_label,
-             do:
-               "#{pointer(path)}: is #{String.length(text)} characters; at most #{@max_label} are accepted" do
+             refusal = Text.label_refusal(text),
+             do: "#{pointer(path)}: #{refusal}" do
       [] -> :ok
       reasons -> {:error, reasons}
     end
@@ -366,12 +367,20 @@ defmodule Ehos.Assistants.Document do
           do: {member, path ++ ["enum", index]}
   end
 
-  defp contract_type_labels(%{"x-ehos-contract-type" => %{"enum" => members}}, path) do
-    for {member, index} <- Enum.with_index(members),
-        do: {member, path ++ ["x-ehos-contract-type", "enum", index]}
-  end
+  defp contract_type_labels(%{"x-ehos-contract-type" => type}, path),
+    do: contract_type_members(type, path ++ ["x-ehos-contract-type"])
 
   defp contract_type_labels(_schema, _path), do: []
+
+  # An enum's members, also of a list's, at any depth.
+  defp contract_type_members(%{"enum" => members}, path) do
+    for {member, index} <- Enum.with_index(members), do: {member, path ++ ["enum", index]}
+  end
+
+  defp contract_type_members(%{"list" => inner}, path),
+    do: contract_type_members(inner, path ++ ["list"])
+
+  defp contract_type_members(_type, _path), do: []
 
   defp inner_labels(schema, path) do
     Enum.concat([
@@ -412,6 +421,6 @@ defmodule Ehos.Assistants.Document do
     {:error,
      reasons
      |> Enum.take(@max_reasons)
-     |> Enum.map(&Ehos.Text.cut("assistant document: " <> &1, @max_reason_length))}
+     |> Enum.map(&Text.cut("assistant document: " <> &1, @max_reason_length))}
   end
 end
