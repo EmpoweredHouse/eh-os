@@ -27,7 +27,7 @@ both accepted on 27 November 2026.
 | 9 · The `bus-proxy` role | ☑ | [#1959](https://github.com/EmpoweredHouse/eh-os/issues/1959); [#1964](https://github.com/EmpoweredHouse/eh-os/pull/1964) |
 | 10 · The operator runs a bus proxy per application and environment | ☑ | [#1969](https://github.com/EmpoweredHouse/eh-os/issues/1969); [#1975](https://github.com/EmpoweredHouse/eh-os/pull/1975), [#1990](https://github.com/EmpoweredHouse/eh-os/pull/1990) |
 | 11 · The application's adapter, and the template uses it | ☑ | [#1995](https://github.com/EmpoweredHouse/eh-os/issues/1995); [#2000](https://github.com/EmpoweredHouse/eh-os/pull/2000), [ehos-tools#1271](https://github.com/EmpoweredHouse/ehos-tools/pull/1271), [ehos-tools#1279](https://github.com/EmpoweredHouse/ehos-tools/pull/1279), [ehos-tools#1286](https://github.com/EmpoweredHouse/ehos-tools/pull/1286) |
-| 12 · The closing test | ◐ | [#2016](https://github.com/EmpoweredHouse/eh-os/issues/2016) |
+| 12 · The closing test | ☑ | [#2016](https://github.com/EmpoweredHouse/eh-os/issues/2016); [#2018](https://github.com/EmpoweredHouse/eh-os/pull/2018) |
 | 13 · Two applications on a server, and the stage closes | ☐ | |
 
 **Current:** the user agreed to the plan on 27 November 2026, with the proposed answers under
@@ -52,11 +52,13 @@ and CI's Cluster job runs `EhosContract.Bus.Suite` through it, a proxy and NATS.
 configures it on `ehos_contract` 0.19.0, so a new application's manifest is `ehos.manifest/v10` with
 its publications, and `ehosctl` 0.59.0 makes new applications from that template
 ([#1997](https://github.com/EmpoweredHouse/eh-os/issues/1997)). EHOS 0.33.0 reads v10; the bus
-proxy, and so `EHOS_BUS_URL`, come with the next EHOS release. Nothing delivers an event between two
-applications' workloads yet.
+proxy, and so `EHOS_BUS_URL`, come with the next EHOS release. CI's full Cluster run delivers
+events between three applications that `ehosctl init` makes, through their bus proxies and NATS,
+also with EHOS stopped and after NATS's volume is emptied; event-delivery and event-bus are Built.
+No server runs it yet.
 
-**Next:** step 12, the closing test ([#2016](https://github.com/EmpoweredHouse/eh-os/issues/2016)), under way; `ehosctl` 0.59.0 makes its applications from the template on `ehos_contract` 0.19.0
-([#1997](https://github.com/EmpoweredHouse/eh-os/issues/1997)).
+**Next:** step 13, two applications on a server, and the stage closes, on the Kestrow example; it
+needs an EHOS release with the bus proxy first. Its issue is not open yet.
 
 Each step ends in one pull request in eh-os, or in the repository its row names; a step that needs
 two says so. The steps run in order, except where a step's text says it can run beside another.
