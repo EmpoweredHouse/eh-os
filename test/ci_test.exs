@@ -355,7 +355,13 @@ defmodule Ehos.CITest do
     [step] = report["steps"]
 
     assert report["needs"] == "merged"
-    assert report["if"] == "${{ !cancelled() && needs.merged.result == 'failure' }}"
+    # It runs on a failed `merged` exactly when `tag`, which reports a verdict, does not.
+    assert report["if"] ==
+             "${{ !cancelled() && needs.merged.result == 'failure' && (needs.merged.outputs.release != 'true' || needs.merged.outputs.refused == '') }}"
+
+    assert jobs["tag"]["if"] ==
+             "${{ !cancelled() && needs.merged.outputs.release == 'true' && (needs.merged.result == 'success' || needs.merged.outputs.refused != '') }}"
+
     assert report["permissions"] == %{"issues" => "write"}
     assert step["env"]["COMMIT"] == "${{ inputs.commit || github.sha }}"
     assert step["run"] =~ ~s(gh issue comment "$number")

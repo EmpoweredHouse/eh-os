@@ -3,6 +3,8 @@ defmodule Ehos.ChangelogWorkflowTest do
   # the pull request's merge commit, as the workflow reads them (HEAD^1 and HEAD).
   use ExUnit.Case, async: true
 
+  alias Ehos.GitCheckout
+
   @moduletag :tmp_dir
 
   @header """
@@ -13,9 +15,9 @@ defmodule Ehos.ChangelogWorkflowTest do
   @released "\n## [0.1.0] - 2026-12-01\n\n### Added\n\n- A line (EmpoweredHouse/eh-os#1)\n"
 
   setup %{tmp_dir: dir} do
-    git(dir, ~w(init --quiet --initial-branch=main))
+    GitCheckout.init!(dir)
 
-    commit(dir, %{
+    GitCheckout.commit!(dir, %{
       ".changes/header.tpl.md" => @header,
       ".changes/ehos/0.1.0.md" => @released,
       ".changes/unreleased/Added-1.yaml" => fragment("An older line"),
@@ -28,7 +30,7 @@ defmodule Ehos.ChangelogWorkflowTest do
   end
 
   test "a change a user sees passes with a fragment it adds", %{tmp_dir: dir} do
-    commit(dir, %{
+    GitCheckout.commit!(dir, %{
       "lib/ehos.ex" => "defmodule Ehos do\n  def new, do: :ok\nend\n",
       ".changes/unreleased/Added-2.yaml" => fragment("A new line")
     })
@@ -38,7 +40,7 @@ defmodule Ehos.ChangelogWorkflowTest do
 
   test "a change a user sees fails when it only changes another change's fragment",
        %{tmp_dir: dir} do
-    commit(dir, %{
+    GitCheckout.commit!(dir, %{
       "lib/ehos.ex" => "defmodule Ehos do\n  def new, do: :ok\nend\n",
       ".changes/unreleased/Added-1.yaml" => fragment("An older line, reworded")
     })
@@ -47,31 +49,83 @@ defmodule Ehos.ChangelogWorkflowTest do
     assert output =~ "Add a fragment with 'changie new'"
   end
 
+  test "a fragment the change adds counts when the change deletes another one", %{tmp_dir: dir} do
+    File.rm!(Path.join(dir, ".changes/unreleased/Added-1.yaml"))
+
+    GitCheckout.commit!(dir, %{
+      "lib/ehos.ex" => "defmodule Ehos do\n  def new, do: :ok\nend\n",
+      ".changes/unreleased/Added-2.yaml" => fragment("An older line, removed")
+    })
+
+    assert {_output, 0} = fragment_step(dir)
+  end
+
   test "a change to the header may write the new header into CHANGELOG.md", %{tmp_dir: dir} do
     header = String.replace(@header, "Do not edit", "Never edit")
-    commit(dir, %{".changes/header.tpl.md" => header, "CHANGELOG.md" => header <> @released})
+
+    GitCheckout.commit!(dir, %{
+      ".changes/header.tpl.md" => header,
+      "CHANGELOG.md" => header <> @released
+    })
 
     assert {_output, 0} = release_step(dir)
   end
 
   test "a change to the header may leave CHANGELOG.md to the next release", %{tmp_dir: dir} do
-    commit(dir, %{".changes/header.tpl.md" => String.replace(@header, "Do not", "Never")})
+    GitCheckout.commit!(dir, %{
+      ".changes/header.tpl.md" => String.replace(@header, "Do not", "Never")
+    })
 
     assert {_output, 0} = release_step(dir)
+  end
+
+  test "a later change to the header may write it into CHANGELOG.md that kept an older one",
+       %{tmp_dir: dir} do
+    GitCheckout.commit!(dir, %{
+      ".changes/header.tpl.md" => String.replace(@header, "Do not", "Never")
+    })
+
+    header = String.replace(@header, "Do not edit", "Never change")
+
+    GitCheckout.commit!(dir, %{
+      ".changes/header.tpl.md" => header,
+      "CHANGELOG.md" => header <> @released
+    })
+
+    assert {_output, 0} = release_step(dir)
+  end
+
+  test "a change to the header fails when it adds a released note above the others",
+       %{tmp_dir: dir} do
+    header = @header <> "\n## [0.0.9] - 2026-11-01\n\n- An invented line\n"
+
+    GitCheckout.commit!(dir, %{
+      ".changes/header.tpl.md" => header,
+      "CHANGELOG.md" => header <> @released
+    })
+
+    assert {output, 1} = release_step(dir)
+    assert output =~ "changes the released notes in CHANGELOG.md"
   end
 
   test "a change to the header fails when it changes a released note in CHANGELOG.md",
        %{tmp_dir: dir} do
     header = String.replace(@header, "Do not edit", "Never edit")
     released = String.replace(@released, "A line", "Another line")
-    commit(dir, %{".changes/header.tpl.md" => header, "CHANGELOG.md" => header <> released})
+
+    GitCheckout.commit!(dir, %{
+      ".changes/header.tpl.md" => header,
+      "CHANGELOG.md" => header <> released
+    })
 
     assert {output, 1} = release_step(dir)
-    assert output =~ "changes CHANGELOG.md below the header"
+    assert output =~ "changes the released notes in CHANGELOG.md"
   end
 
   test "a change to CHANGELOG.md alone fails", %{tmp_dir: dir} do
-    commit(dir, %{"CHANGELOG.md" => String.replace(@header, "Do not", "Never") <> @released})
+    GitCheckout.commit!(dir, %{
+      "CHANGELOG.md" => String.replace(@header, "Do not", "Never") <> @released
+    })
 
     assert {output, 1} = release_step(dir)
     assert output =~ "which only a release writes"
@@ -103,20 +157,4 @@ defmodule Ehos.ChangelogWorkflowTest do
 
   defp fragment(line),
     do: "project: ehos\nkind: Added\nbody: #{line}\ncustom:\n  Issue: EmpoweredHouse/eh-os#2\n"
-
-  defp commit(dir, files) do
-    for {path, content} <- files do
-      File.mkdir_p!(Path.join(dir, Path.dirname(path)))
-      File.write!(Path.join(dir, path), content)
-    end
-
-    git(dir, ~w(add --all))
-
-    git(
-      dir,
-      ~w(-c user.name=test -c user.email=test@example.com -c commit.gpgsign=false commit --quiet -m commit)
-    )
-  end
-
-  defp git(dir, args), do: {_output, 0} = System.cmd("git", ["-C", dir | args])
 end
