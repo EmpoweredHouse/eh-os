@@ -5,7 +5,8 @@
 # with no cache (cluster.yml); `tag` tags it `vX.Y.Z`, with the message `ehos-release: run <this
 # run's id>`, and release.yml publishes that tag once it has found this run's shards passed. A
 # refused release opens an issue that says why, and `action: tag` with the merge commit runs the
-# last three again, under a name that holds the commit (run-name), which release.yml reads.
+# last three again, under a name that holds the commit (run-name), which release.yml reads. If
+# `merged` fails before its verdict, `merged-fails` opens an issue, since `tag` then does not run.
 #
 # This is the one workflow that names the release App's secrets, and no workflow here names the
 # environment that holds them: the called jobs do, in ehos-tools, which read them only after they
@@ -76,6 +77,37 @@ jobs:
       stage: merged
       commit: ${{ inputs.commit || github.sha }}
 
+  # D-205: a `merged` that fails before it gives a verdict leaves `tag` nothing to decide on, so no
+  # issue would say that the commit has no tag. As `Report Cluster on main` in ci.yml, this opens an
+  # issue, or comments on the open one. On a failed `merged`, it runs exactly when `tag` does not:
+  # when no release was found (a push that is not a release's merge can fail here too), or a release
+  # was found and no verdict given. A failed check that gave a verdict is `tag`'s to report.
+  merged-fails:
+    name: Report a release stage that failed
+    needs: merged
+    if: ${{ !cancelled() && needs.merged.result == 'failure' && (needs.merged.outputs.release != 'true' || needs.merged.outputs.refused == '') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    permissions:
+      issues: write
+    steps:
+      - name: Open or update the issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          COMMIT: ${{ inputs.commit || github.sha }}
+        run: |
+          title='The release workflow fails before it decides'
+          run="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          body="The stage \`merged\` of the release workflow failed on $COMMIT before it decided whether to tag the commit: $run. If the commit is the merge of a release, the workflow did not tag it. Repair the cause, then tag it again as docs/releases.md, \"Make a release\", says."
+          number=$(gh issue list --state open --search "in:title \"$title\"" --json number,title \
+            --jq "map(select(.title == \"$title\")) | first | .number // empty")
+          if [[ -n "$number" ]]; then
+            gh issue comment "$number" --body "$body"
+          else
+            gh issue create --title "$title" --body "$body"
+          fi
+
   # D-183, D-205: every tier of the cluster tests, on the merge commit, with no cache; `tag` reads
   # this job's result alone. The image is the one the push run of CI builds for the commit, which
   # release.yml asks for before it publishes. It runs also when `merged` refuses the release:
@@ -95,10 +127,12 @@ jobs:
       full: true
       release: true
 
-  # `!cancelled()` runs it when `checks` fails or is skipped, so that the refusal's issue opens.
+  # `!cancelled()` runs it when `checks` fails or is skipped, so that the refusal's issue opens. A
+  # `merged` that failed with no verdict says nothing about the commit, so `tag` does not run on it,
+  # since an empty `refused` reads as a pass: `merged-fails` reports it.
   tag:
     needs: [merged, checks]
-    if: ${{ !cancelled() && needs.merged.outputs.release == 'true' }}
+    if: ${{ !cancelled() && needs.merged.outputs.release == 'true' && (needs.merged.result == 'success' || needs.merged.outputs.refused != '') }}
     permissions:
       contents: read
       pull-requests: read

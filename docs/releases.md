@@ -72,7 +72,8 @@ request adds a changelog fragment, and a release writes the fragments into `CHAN
   kind of change, the line, whether the change breaks something, and the issue. It writes a file
   in `.changes/unreleased/`.
 - **A pull request with no fragment says why**, on a line of its description:
-  `No changelog: <why>`. CI's Changelog check fails it otherwise.
+  `No changelog: <why>`. CI's Changelog check fails it otherwise. A fragment that the pull request
+  changes, and does not add, holds the line of another change, so it does not count.
 - **The kinds are those of Keep a Changelog:** `Added`, `Changed`, `Deprecated`, `Removed`, `Fixed`
   and `Security`.
 - **A breaking change answers "Yes" to Breaking.** Its line then starts with `**Breaking:**`.
@@ -141,7 +142,8 @@ release. The release adds no commit after the merge, so `main` keeps the version
 
 If the merge commit fails a check of the workflow, or a costly check fails, the workflow does not
 tag the commit. It opens an issue that says why. If the workflow fails before it decides, it opens
-no issue: read the run of `release-pull-request` for the merge commit in the Actions tab.
+the issue "The release workflow fails before it decides", or comments on it when it is open. The
+issue names the commit and the run. Read that run of `release-pull-request` to find the cause.
 
 First, check if the tag `vX.Y.Z` exists: `git ls-remote --tags origin vX.Y.Z`. If it exists, the
 workflow tagged the commit before it failed, and a new run refuses the commit. Then read the run of

@@ -13,8 +13,9 @@ name: Changelog
 # App (the variable RELEASE_BOT_SLUG) opens from this repository's `release/ehos-X.Y.Z`: it adds the
 # notes of the version mix.exs takes, so it needs no fragment. Any other pull request that changes
 # the changelog, the notes or a version fails, except the one that adds `.changie.yaml`, which moved
-# the released notes into `.changes/` and the version back to the last release, and one that
-# changes the changelog's header, `.changes/header.tpl.md`.
+# the released notes into `.changes/` and the version back to the last release. A pull request that
+# changes the changelog's header, `.changes/header.tpl.md`, may change CHANGELOG.md above its first
+# section of a version, and nothing from there on.
 #
 # The check reads the pull request's merge commit against its base, and the description, so it
 # runs again on every edit of it, which ci.yml does not listen to.
@@ -109,8 +110,15 @@ jobs:
           if [ -z "$moving" ] && git diff --name-only HEAD^1 HEAD -- .changes/ehos/ | grep . >/dev/null; then
             refuse "The pull request changes the released notes in .changes/ehos/, which only a release adds."
           fi
-          if [ -z "$moving" ] && [ -z "$header" ] && git diff --name-only HEAD^1 HEAD -- CHANGELOG.md | grep . >/dev/null; then
-            refuse "The pull request changes CHANGELOG.md, which only a release writes. Add a fragment with 'changie new' instead."
+          # The released notes in CHANGELOG.md at a commit: every line from the first section of a
+          # version on. A header that holds such a line is not a header, so it is refused too.
+          notes() { git show "$1:CHANGELOG.md" 2>/dev/null | sed -n '/^## \[/,$p'; }
+          if [ -z "$moving" ] && git diff --name-only HEAD^1 HEAD -- CHANGELOG.md | grep . >/dev/null; then
+            if [ -z "$header" ]; then
+              refuse "The pull request changes CHANGELOG.md, which only a release writes. Add a fragment with 'changie new' instead."
+            elif ! cmp -s <(notes HEAD^1) <(notes HEAD); then
+              refuse "The pull request changes the released notes in CHANGELOG.md, which only a release writes. With a change to .changes/header.tpl.md, change only the header above them."
+            fi
           fi
           if [ -z "$moving" ] && [ "$(versions HEAD^1)" != "$(versions HEAD)" ]; then
             refuse "The pull request changes the version in mix.exs or deploy/charts/ehos/Chart.yaml, which only a release does."
@@ -126,9 +134,12 @@ jobs:
           CODE: ${{ steps.filter.outputs.code }}
           BODY: ${{ github.event.pull_request.body }}
         run: |
-          # The fragments of EHOS the merge commit adds or changes (changie writes `project: ehos`).
+          # The fragments of EHOS the merge commit adds (changie writes `project: ehos`). A fragment
+          # that is changed holds the line of another change, not this one's. With no rename
+          # detection, a fragment added beside one the change deletes still counts as added; so does
+          # an older fragment moved to a new name, which the check does not judge.
           fragments=$(
-            git diff --name-only --diff-filter=AM HEAD^1 HEAD -- .changes/unreleased |
+            git diff --name-only --no-renames --diff-filter=A HEAD^1 HEAD -- .changes/unreleased |
               while IFS= read -r fragment; do
                 git show "HEAD:$fragment" | grep -Fx 'project: ehos' || true
               done
