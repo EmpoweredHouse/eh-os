@@ -320,7 +320,8 @@ defmodule Ehos.CITest do
     assert plan["env"]["RELEASE_RUN"] ==
              String.replace(check["env"]["RELEASE_RUN"], "env.COMMIT", "env.GITHUB_SHA")
 
-    assert plan["run"] =~ ~s(gh api "repos/$GITHUB_REPOSITORY/compare/$head...main" --jq .status)
+    assert plan["run"] =~
+             ~s(gh api "repos/$GITHUB_REPOSITORY/compare/$head...$GITHUB_SHA" --jq .status)
 
     assert plan["run"] =~
              "release-pull-request.yml/runs?branch=main&event=push&head_sha=$GITHUB_SHA&per_page=100"
@@ -331,10 +332,11 @@ defmodule Ehos.CITest do
   # #2061: a night whose plan fails skips Cluster, and no issue says so.
   @tag :tmp_dir
   test "the night runs every tier when the API gives no list of runs", %{tmp_dir: dir} do
-    assert plan_the_night(dir, "echo 'HTTP 502' >&2\nexit 1") =~ "run=true\nfull=true\n"
+    assert plan_the_night(dir, "echo 'HTTP 502' >&2\nexit 1") == night(true)
   end
 
-  # #2061: a release run on a tag named `main` is reported as the branch, with a workflow of its own.
+  # #2061: a release run on a tag named `main` is reported as the branch, with a workflow of its own,
+  # and `main` in a comparison may name that tag, which is where the run's head is.
   @tag :tmp_dir
   test "the night is skipped on a passed release run only when its head is on main",
        %{tmp_dir: dir} do
@@ -342,14 +344,15 @@ defmodule Ehos.CITest do
       """
       case "$2" in
         *release-pull-request.yml/runs?*event=push*) echo "1 $GITHUB_SHA" ;;
-        */compare/*) echo #{on_main} ;;
+        */compare/*...$GITHUB_SHA) echo #{on_main} ;;
+        */compare/*) echo identical ;;
         */jobs*) echo true ;;
       esac
       """
     end
 
-    assert plan_the_night(dir, gh.("identical")) =~ "run=false\n"
-    assert plan_the_night(dir, gh.("behind")) =~ "run=true\n"
+    assert plan_the_night(dir, gh.("identical")) == night(false)
+    assert plan_the_night(dir, gh.("behind")) == night(true)
   end
 
   # D-205: the release's own costly check is every tier of Cluster on the merge commit, once, with
@@ -697,6 +700,8 @@ defmodule Ehos.CITest do
 
     File.read!(output)
   end
+
+  defp night(run?), do: "run=#{run?}\nfull=true\nref=#{String.duplicate("a", 40)}\n"
 
   defp cluster_jobs, do: YamlElixir.read_from_file!(@cluster)["jobs"]
 
