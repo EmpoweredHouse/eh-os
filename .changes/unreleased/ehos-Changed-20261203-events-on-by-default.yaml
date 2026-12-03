@@ -2,7 +2,7 @@ project: ehos
 kind: Changed
 body: |-
     Events between applications are on by default: the chart's `events.enabled` is `true`. An
-      installation that upgrades runs a NATS server in `ehos-system`, with a volume of 10 GiB, and a
+      installation that upgrades, unless its values set `events.enabled` to `false`, runs a NATS server in `ehos-system`, with a volume of 10 GiB, and a
       bus proxy in `ehos-bus` for each application that publishes or subscribes. Set
       `events.enabled` to `false` to keep them off; then no application can publish or receive an
       event

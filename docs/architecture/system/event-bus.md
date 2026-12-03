@@ -14,8 +14,8 @@ Something has to carry an event from the application that published it to each o
 and refuse it to any that did not. Events travel over NATS JetStream, installed by the chart, reached by
 each application only through a **bus proxy** of its own
 ([D-206](../../adr/0206-events-between-applications-travel-over-nats-jetstream-which-the-chart-installs-through-a-bus-proxy-of-each-application-s-own-that-holds-its-credential-and-checks-what-it-publishes.md)).
-What runs today is the server, its keys and the environments' accounts, when an installation
-turns events on: the chart installs the server, and the operator's replica that leads makes the
+What runs today is the server, its keys and the environments' accounts, unless an installation
+turns events off: the chart installs the server, and the operator's replica that leads makes the
 keys it trusts and connects to it. The operator makes each environment's account, with the limits
 of its type, when it makes the environment, and removes it with its streams when the environment
 goes. An account that does not fit the server's store beside the others is not made: an
