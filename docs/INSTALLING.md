@@ -1873,10 +1873,11 @@ change the server while you adopt it.
    ehosctl server adopt --installation <installation> --provider gcp --gcp-project <project> \
      --ssh-key ~/.ssh/<installation>_owner
    # Oracle Cloud
-   ehosctl server adopt --installation <installation> --provider oci [--oci-profile <profile>] \
+   ehosctl server adopt --installation <installation> --provider oci \
      --ssh-key ~/.ssh/<installation>_owner
    ```
 
+   On Oracle Cloud, add `--oci-profile <profile>` if the profile of step 3 is not `DEFAULT`.
    If `adopt` refuses, read the paragraphs after step 6.
 5. Go on with step 6 of [Get in when no installation administrator is left](#get-in-when-no-installation-administrator-is-left): `up` with your provisioning key and your name. Skip
    step 4 there, because the folder is new. Do not give `--ssh-from`, so that SSH admits only your
