@@ -44,13 +44,28 @@ defmodule Ehos.DataAccess.ServiceAccountTokensTest do
     end
   end
 
-  @tag evidence: "D-214"
-  test "makes no review past twenty a second, refusing unkept", c do
-    Ehos.RateLimits.stub_hits(%{"token_review:#{c.opts[:name]}" => {:deny, 500}})
-    Hammox.expect(ClusterMock, :review_token, 0, fn _token, _audience -> {:ok, @mcp} end)
+  test "keeps no answer that is none: a token reviewed during a timeout is reviewed again", c do
+    gateway = token()
+    Hammox.expect(ClusterMock, :review_token, fn _token, @audience -> {:error, :timeout} end)
+    assert ServiceAccountTokens.account(gateway, @audience, @accounts, c.opts) == :error
 
-    assert ServiceAccountTokens.account(token(), @audience, @accounts, c.opts) == :error
-    assert_received {:hit, _key, 1_000, 20, 1}
+    expect_reviews(1, {:ok, @gateway})
+    assert ServiceAccountTokens.account(gateway, @audience, @accounts, c.opts) == {:ok, @gateway}
+  end
+
+  @tag evidence: "D-214"
+  test "makes no review past twenty a second for one peer, refusing unkept, and the next peer's apart",
+       c do
+    flooding = [peer: {10, 0, 0, 7}] ++ c.opts
+    gateway = [peer: {10, 0, 0, 8}] ++ c.opts
+
+    Ehos.RateLimits.stub_hits(%{"token_review:#{c.opts[:name]}:10.0.0.7" => {:deny, 500}})
+    expect_reviews(1, {:ok, @gateway})
+
+    assert ServiceAccountTokens.account(token(), @audience, @accounts, flooding) == :error
+    assert_received {:hit, "token_review:" <> _flooding, 1_000, 20, 1}
+
+    assert ServiceAccountTokens.account(token(), @audience, @accounts, gateway) == {:ok, @gateway}
   end
 
   # A projected token that expires in an hour; only its expiry is read here, so each is unique by

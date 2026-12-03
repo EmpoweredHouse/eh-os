@@ -117,7 +117,8 @@ defmodule EhosWeb.Internal.Router do
     with ["Bearer " <> token] <- get_req_header(conn, "authorization"),
          {:ok, account} <-
            ServiceAccountTokens.account(token, opts[:audience], Keyword.values(callers),
-             name: opts[:tokens]
+             name: opts[:tokens],
+             peer: conn.remote_ip
            ),
          true <- route_of?(conn.path_info, caller(callers, account)) do
       conn

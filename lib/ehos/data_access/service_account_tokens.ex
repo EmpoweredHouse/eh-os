@@ -6,11 +6,14 @@ defmodule Ehos.DataAccess.ServiceAccountTokens do
   server says through a `TokenReview`, which also refuses a token whose pod is gone.
 
   An account is kept for two minutes at most, and never past the token's own expiry, so a
-  gateway's calls every fifteen seconds cost the API server one review in eight. A token refused
-  is kept refused for thirty seconds, and the listener makes at most twenty reviews a second: the
-  `mcp` role faces the internet, so a stranger's token may reach the listener through it, and must
-  not become a review per request. A review past that bound is not made, and the request is
-  refused, unkept. The table is this process's; a check reads it directly.
+  gateway's calls every fifteen seconds cost the API server one review in eight; one the listener
+  does not admit is kept so too, and refused. A token the API server refuses is kept refused for
+  thirty seconds; an answer that is no answer, a timeout or an error of the API server, is not
+  kept. The
+  listener makes at most twenty reviews a second for each peer that asks, by its address: the
+  `mcp` role faces the internet, and if it were compromised, its pods' tokens must not become a
+  review per request, nor spend the gateway's reviews. A review past that bound is not made, and
+  the request is refused, unkept. The table is this process's; a check reads it directly.
   """
 
   use GenServer
@@ -34,7 +37,8 @@ defmodule Ehos.DataAccess.ServiceAccountTokens do
   The one of `accounts` that `token` is, for `audience`, each a user name such as
   `system:serviceaccount:ehos-system:ehos-gateway`: `{:ok, account}`, or `:error` for a token
   that is none of them, or that could not be reviewed now. `opts` takes `name:`, the table, this
-  module's unless given.
+  module's unless given, and `peer:`, the address that presented the token, whose reviews are
+  counted apart from every other's.
   """
   @spec account(String.t(), String.t(), [String.t()], keyword()) :: {:ok, String.t()} | :error
   def account(token, audience, accounts, opts \\ [])
@@ -45,43 +49,49 @@ defmodule Ehos.DataAccess.ServiceAccountTokens do
 
     case :ets.lookup(table, key) do
       [{^key, account, until}] when until > now -> admitted(account, accounts)
-      _none -> reviewed(table, key, token, audience, accounts, now)
+      _none -> reviewed(table, key, token, audience, accounts, now, opts[:peer])
     end
   end
 
-  defp admitted(account, accounts) when is_binary(account) do
-    if account in accounts, do: {:ok, account}, else: :error
-  end
+  defp admitted(account, accounts) when is_binary(account),
+    do: if(account in accounts, do: {:ok, account}, else: :error)
 
-  defp admitted(:refused, _accounts), do: :error
+  defp admitted(_refused_or_unanswered, _accounts), do: :error
 
-  defp reviewed(table, key, token, audience, accounts, now) do
-    # Counted per table, the listener's: a node runs one.
-    case Ehos.RateLimit.current().hit("token_review:#{table}", 1_000, @reviews_per_second, 1) do
-      {:allow, _count} -> review(table, key, token, audience, accounts, now)
-      {:deny, _retry_after} -> :error
-    end
-  end
+  defp reviewed(table, key, token, audience, accounts, now, peer) do
+    # Counted per listener and per peer: one caller's pods cannot spend another's reviews.
+    case Ehos.RateLimit.current().hit(
+           "token_review:#{table}:#{peer_key(peer)}",
+           1_000,
+           @reviews_per_second,
+           1
+         ) do
+      {:allow, _count} ->
+        table
+        |> kept(key, token, Cluster.current().review_token(token, audience), now)
+        |> admitted(accounts)
 
-  defp review(table, key, token, audience, accounts, now) do
-    case Cluster.current().review_token(token, audience) do
-      {:ok, account} when is_binary(account) ->
-        if account in accounts,
-          do: keep(table, key, account, now + keep_ms(token), now),
-          else: keep(table, key, :refused, now + @keep_refused_ms, now)
-
-        admitted(account, accounts)
-
-      _refused ->
-        keep(table, key, :refused, now + @keep_refused_ms, now)
+      {:deny, _retry_after} ->
         :error
     end
   end
 
+  defp kept(table, key, token, {:ok, account}, now) when is_binary(account),
+    do: keep(table, key, account, now + keep_ms(token), now)
+
+  defp kept(table, key, _token, {:error, :unauthenticated}, now),
+    do: keep(table, key, :refused, now + @keep_refused_ms, now)
+
+  # A timeout or an error of the API server says nothing of the token: asked again next time.
+  defp kept(_table, _key, _token, {:error, _no_answer}, _now), do: :unanswered
+
+  defp peer_key(nil), do: "unknown"
+  defp peer_key(peer) when is_tuple(peer), do: peer |> :inet.ntoa() |> to_string()
+
   defp keep(table, key, answer, until, now) do
     :ets.insert(table, {key, answer, until})
     _pruned = :ets.select_delete(table, [{{:_, :_, :"$1"}, [{:<, :"$1", now}], [true]}])
-    :ok
+    answer
   end
 
   # The token's own expiry, read without checking its signature: it only shortens how long a
