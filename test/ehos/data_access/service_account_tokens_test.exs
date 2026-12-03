@@ -59,11 +59,12 @@ defmodule Ehos.DataAccess.ServiceAccountTokensTest do
     flooding = [peer: {10, 0, 0, 7}] ++ c.opts
     gateway = [peer: {10, 0, 0, 8}] ++ c.opts
 
-    Ehos.RateLimits.stub_hits(%{"token_review:#{c.opts[:name]}:10.0.0.7" => {:deny, 500}})
+    flooding_key = "token_review:#{c.opts[:name]}:10.0.0.7"
+    Ehos.RateLimits.stub_hits(%{flooding_key => {:deny, 500}})
     expect_reviews(1, {:ok, @gateway})
 
     assert ServiceAccountTokens.account(token(), @audience, @accounts, flooding) == :error
-    assert_received {:hit, "token_review:" <> _flooding, 1_000, 20, 1}
+    assert_received {:hit, ^flooding_key, 1_000, 20, 1}
 
     assert ServiceAccountTokens.account(token(), @audience, @accounts, gateway) == {:ok, @gateway}
   end
