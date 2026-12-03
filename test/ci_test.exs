@@ -328,6 +328,30 @@ defmodule Ehos.CITest do
     assert plan["run"] =~ ~s(for id in $ci $released $tagged; do)
   end
 
+  # #2061: a night whose plan fails skips Cluster, and no issue says so.
+  @tag :tmp_dir
+  test "the night runs every tier when the API gives no list of runs", %{tmp_dir: dir} do
+    [plan] = jobs()["cluster-plan"]["steps"]
+    gh = Path.join(dir, "gh")
+    File.write!(gh, "#!/bin/sh\necho 'HTTP 502' >&2\nexit 1\n")
+    File.chmod!(gh, 0o755)
+    output = Path.join(dir, "output")
+
+    env =
+      Map.merge(plan["env"], %{
+        "EVENT" => "schedule",
+        "GITHUB_SHA" => String.duplicate("a", 40),
+        "GITHUB_REPOSITORY" => "owner/repo",
+        "GITHUB_OUTPUT" => output,
+        "PATH" => "#{dir}:#{System.get_env("PATH")}"
+      })
+
+    assert {_, 0} =
+             System.cmd("bash", ["-e", "-c", plan["run"]], env: env, stderr_to_stdout: true)
+
+    assert File.read!(output) =~ "run=true\nfull=true\n"
+  end
+
   # D-205: the release's own costly check is every tier of Cluster on the merge commit, once, with
   # no cache a pull request could have saved, and the tag waits for its result.
   test "a release's merge commit runs every tier of Cluster once, with no cache, before its tag" do

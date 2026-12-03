@@ -828,20 +828,21 @@ jobs:
               # A full run of main's head that passed in every shard: the schedule's own, or one by
               # hand with `full`, of the head or with it as `commit`: every head it takes is main's
               # own head, or the run is named for it. A release reads the run of its own workflow
-              # instead (release-pull-request.yml, release.yml).
+              # instead (release-pull-request.yml, release.yml). A list the API does not give counts
+              # as empty, and the night runs: a failed plan would skip it with no issue.
               ci=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?branch=main&per_page=100" \
                 --jq ".workflow_runs[] | select(.path == \".github/workflows/ci.yml\" and (
                   (.event == \"schedule\" and .head_sha == \"$GITHUB_SHA\")
                   or (.event == \"workflow_dispatch\" and (.display_title == \"Cluster full on $GITHUB_SHA\"
-                    or (.head_sha == \"$GITHUB_SHA\" and (.display_title | startswith(\"Cluster full on \") | not)))))) | .id")
+                    or (.head_sha == \"$GITHUB_SHA\" and (.display_title | startswith(\"Cluster full on \") | not)))))) | .id") || ci=
               # #2061: a release's merge commit ran every tier in the release workflow's `checks`
               # (release-pull-request.yml), found as release.yml finds it: the push run of the
               # commit, or a run by hand named for it. One that failed or was cancelled before every
               # shard passed does not count, and the night runs.
               released=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/release-pull-request.yml/runs?branch=main&event=push&head_sha=$GITHUB_SHA&per_page=100" \
-                --jq ".workflow_runs[] | $RELEASE_RUN")
+                --jq ".workflow_runs[] | $RELEASE_RUN") || released=
               tagged=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/release-pull-request.yml/runs?branch=main&event=workflow_dispatch&per_page=100" \
-                --jq ".workflow_runs[] | $RELEASE_RUN")
+                --jq ".workflow_runs[] | $RELEASE_RUN") || tagged=
               for id in $ci $released $tagged; do
                 if gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id/jobs?per_page=100" --jq "$EVERY_SHARD_PASSED" |
                   grep -qx true; then
