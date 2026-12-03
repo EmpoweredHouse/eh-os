@@ -9,10 +9,11 @@ set:
   governance.host: ehos.example.com
 tests:
   # Nothing reaches it, and it reaches DNS, the API server and OpenBao, and no port of any address
-  # outside the cluster.
-  - it: admits nothing in, and names DNS, the API server and OpenBao out, and nothing else
+  # outside the cluster. With events on, it reaches NATS too (events_nats_test.yaml).
+  - it: admits nothing in, and names DNS, the API server and OpenBao out, and nothing else, while events are off
     set:
       secrets.enabled: true
+      events.enabled: false
     asserts:
       - equal:
           path: spec.podSelector.matchLabels
@@ -69,6 +70,7 @@ tests:
   - it: names no OpenBao when the installation keeps no secrets
     set:
       secrets.enabled: false
+      events.enabled: false
     asserts:
       - lengthEqual:
           path: spec.egress

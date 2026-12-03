@@ -191,8 +191,8 @@ message, NATS gives it again after 30 seconds.
 
 ## Where the proxy runs
 
-The operator of EHOS runs the proxy and keeps it current. An installation runs proxies only when
-the chart value `events.enabled` is `true`.
+The operator of EHOS runs the proxy and keeps it current. An installation runs proxies unless
+the chart value `events.enabled` is `false`.
 
 | Item | Value |
 | --- | --- |

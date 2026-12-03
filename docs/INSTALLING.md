@@ -1397,16 +1397,18 @@ right to end connections.
   assistant lasts: at most, and by default, 7 days and 1 day unused
   ([D-214](adr/0214-a-person-reaches-applications-from-an-ai-assistant-through-one-mcp-server-ehos-runs-signed-in-as-themselves-with-a-fixed-set-of-tools-over-what-each-application-opens-to-assistants.md)).
   No MCP server runs yet, so a sign-in reaches no application.
-- **Events between applications** are off unless the chart's `events.enabled` is `true`. With them
+- **Events between applications** are on unless the chart's `events.enabled` is `false`. With them
   on, an application whose manifest lists events publishes them, and receives those it is granted,
-  through a bus proxy EHOS runs for it. The numbers below are not yet measured with applications on
-  a server: the chart runs a NATS server in
+  through a bus proxy EHOS runs for it. If you set `events.enabled` to `false` after events ran,
+  the server's volume stays, with the accounts and events that it holds. The numbers below are not
+  yet measured with applications on a server: the chart runs a NATS server in
   `ehos-system`. It asks for 55m of CPU and 80 MiB of memory, and is limited to 1.1 CPU and
   576 MiB. It keeps its data on a volume of 10 GiB on the server's disk, and fills at most 90% of
   it. `events.nats` in the chart's values changes these numbers. The operator gives each
-  environment an account on the server. An account holds at most 1 GiB for each of its streams:
-  4 GiB for a production environment, with 4 streams, and 1 GiB for an ephemeral one, with 1. The
-  volume of 10 GiB holds one production environment and five ephemeral ones. If an account does not
+  environment an account on the server. An account holds at most 64 MiB for each of its streams:
+  512 MiB for a production environment, with 8 streams, and 64 MiB for an ephemeral one, with 1.
+  A stream of 64 MiB holds about 30,000 events of 2 KB. The volume of 10 GiB holds two production
+  environments, such as staging and production, and 128 ephemeral ones. If an account does not
   fit beside the others, the operator makes it once another environment is removed: an ephemeral
   environment waits for it, and EHOS says why; a production environment is ready without it, and
   its events wait. `events.streams` and `events.accounts` change these numbers. In each

@@ -765,9 +765,10 @@ telemetry:
 # its keys on its first start and keeps them in the Secret `ehos-nats-keys`; the server waits for
 # the configuration it writes.
 events:
-  # -- Run the NATS server. Off until events between applications are complete. On, the chart also
-  # makes the NATS CA, as it makes the data CA, with cert-manager and trust-manager.
-  enabled: false
+  # -- Run the NATS server, and let the operator run a bus proxy for each application that publishes
+  # or subscribes. On, the chart also makes the NATS CA, as it makes the data CA, with cert-manager
+  # and trust-manager. Off, no application can publish or receive an event.
+  enabled: true
   nats:
     # -- NATS, pinned by digest: 2.15.3.
     imageName: docker.io/library/nats:2.15.3@sha256:4b83414183aa5fb87cd164962c47eaffd214e84668dc4fa4f1d4c44a3e765ee8
@@ -814,8 +815,9 @@ events:
   streams:
     # -- The most one stream holds, in bytes; once it is full, its oldest messages go first. Each
     # environment's account holds its streams times this, and every account together must fit
-    # `nats.storageSize` times `nats.storePercent`.
-    maxBytes: 1073741824
+    # `nats.storageSize` times `nats.storePercent`. 64 MiB holds some 30,000 events of 2 KB (D-206,
+    # note of 3 December 2026).
+    maxBytes: 67108864
     # -- How many hours a stream keeps a message, taken or not; then it goes. A subscriber away
     # longer gets what it missed only when a person resets its publisher's relay.
     maxAgeHours: 168
@@ -825,7 +827,7 @@ events:
   # environment waits for it, a production one does not.
   accounts:
     production:
-      streams: 4
+      streams: 8
       consumers: 64
     ephemeral:
       streams: 1

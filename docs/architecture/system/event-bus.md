@@ -14,8 +14,8 @@ Something has to carry an event from the application that published it to each o
 and refuse it to any that did not. Events travel over NATS JetStream, installed by the chart, reached by
 each application only through a **bus proxy** of its own
 ([D-206](../../adr/0206-events-between-applications-travel-over-nats-jetstream-which-the-chart-installs-through-a-bus-proxy-of-each-application-s-own-that-holds-its-credential-and-checks-what-it-publishes.md)).
-What runs today is the server, its keys and the environments' accounts, when an installation
-turns events on: the chart installs the server, and the operator's replica that leads makes the
+What runs today is the server, its keys and the environments' accounts, unless an installation
+turns events off: the chart installs the server, and the operator's replica that leads makes the
 keys it trusts and connects to it. The operator makes each environment's account, with the limits
 of its type, when it makes the environment, and removes it with its streams when the environment
 goes. An account that does not fit the server's store beside the others is not made: an
@@ -71,7 +71,8 @@ Whatever carries the events has to meet what ehos_contract already asks of a bus
   for an installation that asks for them. Each environment is an account of its own, with limits
   on its storage, streams and consumers, so one environment can neither see nor fill another's.
 - **Streams and consumers.** Each publishing application has a stream in each environment, which
-  keeps messages for a maximum age and size, 7 days and 1 GiB by default, and drops the oldest
+  keeps messages for a maximum age and size that the chart sets
+  ([`events.streams`](../../../deploy/charts/ehos/README.md)), and drops the oldest
   first, so a subscriber that does not acknowledge never stops its publisher; what a subscriber
   misses past those limits comes again only when a person resets its publisher's relay. Each engine consumer granted a name has a durable
   consumer of its own.

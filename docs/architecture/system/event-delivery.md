@@ -75,7 +75,8 @@ ehos_contract has the application's half:
   network rule, with the limits [what carries the events](event-bus.md) names
   ([D-206](../../adr/0206-events-between-applications-travel-over-nats-jetstream-which-the-chart-installs-through-a-bus-proxy-of-each-application-s-own-that-holds-its-credential-and-checks-what-it-publishes.md)).
 - **An application without a bus.** Its relay waits. EHOS gives a proxy's address only to a
-  deployment whose manifest lists events, in an installation that turns events on.
+  deployment whose manifest lists events, in an installation that runs them, as each does unless
+  it turns events off.
 - **How long an inbox keeps what it received**: for good, today.
 
 ## Where the detail is
