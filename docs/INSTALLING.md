@@ -116,8 +116,9 @@ password manager that the installation administrators share:
 
 - the state passphrase;
 - a copy of `~/.ehos/<installation>/`, made again after each `ehosctl server up` that changed the
-  server. [Share an installation](#share-an-installation-with-another-installation-administrator)
-  gives the command;
+  server. It is a file that the owner of the state writes with
+  `ehosctl server export --installation <installation> --passphrase`, right after each such
+  `up`. Keep the passphrase of the file beside it;
 - the backup of the key of OpenBao
   ([Backing up and restoring OpenBao](#backing-up-and-restoring-openbao));
 - the sign-in of the machine account that the cluster pulls images with, and its current token
@@ -1564,9 +1565,11 @@ this section, with the values of your installation.
 Keep these in a password manager that the installation administrators share:
 
 - the state passphrase;
-- a copy of `~/.ehos/<installation>/`, which holds the encrypted state (below);
 - the token of the machine account that the cluster pulls images with
   ([A token for the cluster](#a-token-for-the-cluster)).
+
+The copy of `~/.ehos/<installation>/` does not go in the shared password manager.
+`ehosctl server export` writes it to a file that only the key of the person opens (below).
 
 The company that owns the installation keeps its recovery kit in a password manager of its own
 ([The recovery kit](#the-recovery-kit)), with the backup of the key of OpenBao. If the shared
@@ -1595,20 +1598,19 @@ Give the cloud role to installation administrators only.
 To add an installation administrator:
 
 1. The person makes an SSH key on their workstation:
-   `ssh-keygen -t ed25519 -f ~/.ssh/ehos_<installation>_admin`. They send you the `.pub` file. The
-   private key stays on their workstation.
+   `ehosctl server admin key --installation <installation>`. The command makes
+   `~/.ssh/ehos_<installation>_admin` if it is not there, and prints its fingerprint. They send you
+   the `.pub` file. The private key stays on their workstation.
 2. Add the person with their name as an installation administrator:
 
    ```bash
    ehosctl server admin add <name> --public-key <their key>.pub --installation <installation>
    ```
 
-3. Compare the fingerprint that the report shows with the one that
-   `ssh-keygen -l -f ~/.ssh/ehos_<installation>_admin.pub` shows on their workstation. If the two
-   differ, remove the person at once.
-4. Give the person the items of the shared password manager. They restore the copy as below, with
-   their own key. Their `ehosctl server tunnel` writes a `kubeconfig` with a certificate of their
-   own.
+3. Compare the fingerprint that the report shows with the one that `admin key` showed on their
+   workstation. If the two differ, remove the person at once.
+4. Give the person the items of the shared password manager, and a copy of the installation, as
+   below. Their `ehosctl server tunnel` writes a `kubeconfig` with a certificate of their own.
 
 [The installation administrators of a server](https://github.com/EmpoweredHouse/ehos-tools/blob/main/packages/ehosctl/docs/commands/server-admin.md)
 says what `admin add`, `admin remove` and `admin list` do.
@@ -1617,42 +1619,63 @@ says what `admin add`, `admin remove` and `admin list` do.
 file on the workstation that ran `up`. Two copies of it diverge. An `up` from an old copy can make
 a second server, and a `down` from it can remove resources that the current server uses. The
 installation administrator who owns the state does not see it. Until the state is shared and locked
-(#251), only that installation administrator runs `ehosctl server up` and `down`. The others keep
-the copy to restore the installation if that workstation is lost.
+(#251), only that installation administrator runs `ehosctl server up` and `down`. `ehosctl` keeps
+this rule: it refuses `up` and `down` in a copy. The others keep the copy to open the tunnel, and
+to restore the installation if that workstation is lost.
 
 SSH admits only the addresses that the last `up` was given. If the others must open the tunnel,
 the installation administrator who owns the state gives `up` the address of each of them as
 `--ssh-from`, on every `up`.
 
-Make the copy again after each `up`:
+To give a copy, and keep the state, run this with the `.pub` file of the person:
 
 ```bash
-(umask 077; tar czf ehos-<installation>-$(date +%F).tgz -C ~/.ehos \
-  --exclude '<installation>/tofu/providers' --exclude '<installation>/tunnel.*' \
-  --exclude '<installation>/kubeconfig' <installation>)
+ehosctl server export --installation <installation> --to <their key>.pub
 ```
 
-Put the file in the shared password manager, and give the company a copy for its recovery kit.
-Then remove it from the disk. The recovery kit then holds a second copy of the state.
-The copy leaves out three things that the next command writes again:
+To hand the state over, add `--hand-over`. After this, `ehosctl` refuses `up` and `down` on your
+workstation, and the person owns the state.
 
-- `tofu/providers`, the program of the cloud provider for your workstation;
-- the files of the tunnel;
-- `kubeconfig`, the administrator credential of the cluster, which `ehosctl server tunnel` writes
-  each time.
+The command writes `ehos-<installation>-<date>.age` in the current directory, readable by you
+alone. Only the key of the person opens it, so you can send it by any channel. It holds the state
+passphrase: remove the file when the person has imported it. A copy is current until the next
+`up`. Export it again after each `up`, for each person who keeps a copy.
 
-To restore the copy on another workstation:
+`export` does not write over a file. A second export of the day has the same default name, so give
+each export its own file with `--output`, for example `--output ehos-<installation>-<person>.age`.
 
-1. Run `mkdir -p ~/.ehos && tar xzf <file> -C ~/.ehos`. You now own the state.
-2. Run `ehosctl server up --installation <installation> --ssh-key <your key> --ssh-from <address>`
-   from your workstation, with your address and each address that SSH admits now.
-   `ehosctl server handover` lists them. This `up` changes nothing else on the server.
-3. Run `ehosctl server tunnel --installation <installation> --ssh-key <your key>`, which writes the
-   `kubeconfig` again.
-4. Run `ehosctl install --installation <installation> --version <the version that runs>` with the
-   token of the machine account as `GHCR_TOKEN`. It adds the
-   installation to the configuration of `ehosctl`. On the server it changes only the token that
-   the cluster pulls images with.
+For the recovery kit of the company, use `--passphrase` in place of `--to`. age asks for the
+passphrase of the file, or makes one and prints it.
+
+The file leaves out what the next commands write again: `tofu/`, the files of the tunnel, and
+`kubeconfig`, the administrator credential of the cluster.
+[Giving an installation to another installation administrator in a file](https://github.com/EmpoweredHouse/ehos-tools/blob/main/packages/ehosctl/docs/commands/server-export.md)
+says what the file holds, and what `import` refuses.
+
+Both workstations need `ehosctl` 0.64.0 or later, and age 1.3.2 through mise:
+`mise install age@1.3.2`.
+
+To import the file on the workstation of the person:
+
+1. Run `ehosctl server import <file>`. If `~/.ehos/<installation>/` is there, such as an older
+   copy, add `--force`. `import` then moves the folder to
+   `~/.ehos/<installation>.before-import-<time>`. The command opens the file with
+   `~/.ssh/ehos_<installation>_admin`, or with the key that `--ssh-key` gives. It puts the copy in
+   `~/.ehos/<installation>/`. It keeps the state passphrase in macOS's keychain, or in the Secret
+   Service on Linux. `ehosctl server` reads it there when `EHOS_STATE_PASSPHRASE` is not set.
+2. Run the commands that `import` prints:
+   - After a hand-over, an `ehosctl server up` with your address and each address that SSH admits
+     now, then `ehosctl server tunnel`. This `up` changes nothing else on the server.
+   - For a copy, `ehosctl server tunnel` alone. Send your public IPv4 address to the owner of the
+     state, whose next `up` admits it.
+3. Run `ehosctl install --installation <installation> --version <the version that runs>` with the
+   token of the machine account as `GHCR_TOKEN`. It adds the installation to the configuration of
+   `ehosctl`. On the server it changes only the token that the cluster pulls images with.
+4. Remove the file.
+
+If the owner of the state cannot run `up` or `down` any more, a copy takes the state over with
+`ehosctl server up --installation <installation> --force`. Every other copy is then stale. Do this
+only when the owner agrees, or when no owner is left.
 
 If an installation administrator leaves:
 
@@ -1705,9 +1728,6 @@ binding to `cluster-admin`. If you do not trust them, make a new server.
 `ehosctl` cannot change the state passphrase or the credentials of the cluster yet (#1115): what
 they could read stays valid.
 
-In 1Password, the passphrase and the copy go in with the CLI (`op item create`,
-`op document create`). `ehosctl server handover` prints these commands when `op` is on the path.
-
 ### Get in when no installation administrator is left
 
 If no installation administrator is left, the company that owns the installation gets in through
@@ -1720,10 +1740,10 @@ Prerequisites:
 - On GCP, a sign-in to the project with a role that changes its roles, such as Owner.
 - On Oracle Cloud, a sign-in to the tenancy as a member of the group `Administrators`, and the
   `oci` command with an API key of your own.
-- The recovery kit of the company ([The recovery kit](#the-recovery-kit)): a copy of
-  `~/.ehos/<installation>/`, the state passphrase, and the token of the machine account that the
-  cluster pulls images with. If the copy or the passphrase is lost, do steps 1 and 2, then follow
-  [Without a current copy](#without-a-current-copy).
+- The recovery kit of the company ([The recovery kit](#the-recovery-kit)): the file of the copy
+  of `~/.ehos/<installation>/` and its passphrase, the state passphrase, and the token of the
+  machine account that the cluster pulls images with. If the copy or the passphrase is lost, do
+  steps 1 and 2, then follow [Without a current copy](#without-a-current-copy).
 
 1. Remove the access to the cloud account of each person who left and of the company that built
    the installation:
@@ -1759,9 +1779,15 @@ Prerequisites:
    supplied if a copy left the project.
 3. Make sure that the copy is current. An `up` from an old copy can make a second server, or stop
    halfway.
-   1. Run `tar tzvf <file> | grep 'terraform.tfstate$'`. It gives the time of the state in the
-      copy, in the local time of the workstation that made it.
-   2. Run the command of step 2 again, from 1 day before that time.
+   1. Run `ehosctl server import <file>` with the passphrase of the file. If
+      `~/.ehos/<installation>/` is there, add `--force`: `import` moves the folder to
+      `~/.ehos/<installation>.before-import-<time>`. It puts the copy in
+      `~/.ehos/<installation>/`, and prints "Exported": the time when the file was made.
+   2. Run the command of step 2 again, from 1 day before that time. "Exported" is not the time of
+      the state: a copy that is already old can be exported again. If you do not know that the
+      owner of the state made the file right after an `up`, start from the day when the server
+      was made. If the audit log does not reach back to that day, the copy can be old: follow
+      [Without a current copy](#without-a-current-copy).
    3. Look for each line after that time that makes, replaces or removes the instance
       `ehos-<installation>`, its address, its network or its firewall, whoever made it. The audit
       log gives the time in UTC.
@@ -1780,15 +1806,18 @@ Prerequisites:
    nothing. It does not refuse a plan that makes one. If `up` refuses because the plan removes or
    replaces a resource, the copy is old too. Do not run it again with `--replace`. That makes the
    server again without its disk. Follow [Without a current copy](#without-a-current-copy).
-4. Restore the copy: `mkdir -p ~/.ehos && tar xzf <file> -C ~/.ehos`.
+4. If the copy is old, remove `~/.ehos/<installation>/`, and follow
+   [Without a current copy](#without-a-current-copy).
 5. Make a new SSH key for the company: `ssh-keygen -t ed25519 -f ~/.ssh/<installation>_owner`.
 6. Make that key the provisioning key, and name yourself an installation administrator with it,
    with the state passphrase in `EHOS_STATE_PASSPHRASE`:
 
    ```bash
    ehosctl server up --installation <installation> --ssh-key ~/.ssh/<installation>_owner \
-     --provisioning-key ~/.ssh/<installation>_owner.pub --administrator <your name>
+     --provisioning-key ~/.ssh/<installation>_owner.pub --administrator <your name> --force
    ```
+
+   The copy from the recovery kit does not own the state: `--force` takes the state over.
 
    The server keeps its disk and its address. The report shows your name. On Oracle Cloud, a timer
    on the server adds your key within 2 minutes, and `up` waits for it. On GCP, the old
