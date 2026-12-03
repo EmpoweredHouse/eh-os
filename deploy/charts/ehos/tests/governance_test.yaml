@@ -935,6 +935,20 @@ tests:
               port: 4444
               targetPort: internal
 
+  - it: admits the gateway's and the mcp role's service accounts to the internal listener, the role's on a pool of its own
+    set:
+      governance.ingress.tls.secretName: ehos-governance-tls
+      governance.assistants.poolSize: 5
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: EHOS_INTERNAL_LISTENER
+            value: '{"account":"system:serviceaccount:ehos-system:ehos-gateway","audience":"ehos-governance-internal","directory":"/etc/ehos/internal-tls","mcpAccount":"system:serviceaccount:ehos-system:ehos-mcp","mcpPoolSize":5,"port":4444}'
+
   - it: carries no internal port where the data gateway does not run
     set:
       governance.ingress.tls.secretName: ehos-governance-tls

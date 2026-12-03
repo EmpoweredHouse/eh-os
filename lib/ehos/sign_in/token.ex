@@ -48,7 +48,7 @@ defmodule Ehos.SignIn.Token do
   three days unused (`Ehos.SignIn.Client.limits/1`).
 
   **An assistant** (D-214), such as `mcp-inspector`, is public as the terminal is. Each request
-  returns one assistant token (`Ehos.Credentials.issue_for_assistant/3`), for the `mcp` role's
+  returns one assistant token (`Ehos.Credentials.issue_for_assistant/4`), for the `mcp` role's
   address, which a request may name as its `resource` or leave out; any other `resource`, an
   application's address or EHOS's issuer, is `invalid_target`, recorded. No ID token. Its sign-in
   lives the installation's assistant limits, seven days and one day unused unless it sets less,
@@ -509,9 +509,8 @@ defmodule Ehos.SignIn.Token do
   defp issue_tokens(client, code, grant, person, audience) do
     auth_time = grant.claims["auth_time"]
     scopes = SignIn.client_scopes(client, grant.scope)
-    {:ok, issued} = issue_credential(client, person, audience, scopes)
-    {:ok, id_token} = id_token(client, person, grant.claims, scopes)
 
+    # D-214: issued before the credential, whose assistant token names the sign-in it started.
     {:ok, refresh} =
       AuthorizationCode.issue_refresh_and_finalize(
         CodeStore,
@@ -530,6 +529,8 @@ defmodule Ehos.SignIn.Token do
         now: Clock.unix_now()
       )
 
+    {:ok, issued} = issue_credential(client, person, audience, scopes, refresh.family_id)
+    {:ok, id_token} = id_token(client, person, grant.claims, scopes)
     response(issued, refresh.token, id_token, scopes)
   end
 
@@ -696,7 +697,7 @@ defmodule Ehos.SignIn.Token do
     case rotate(client, presented, refresh_ttl(client, record.data.auth_time)) do
       {:ok, rotated} ->
         scopes = SignIn.client_scopes(client, record.data.scope)
-        {:ok, issued} = issue_credential(client, person, audience, scopes)
+        {:ok, issued} = issue_credential(client, person, audience, scopes, rotated.family_id)
         {:ok, id_token} = id_token(client, person, renewal_claims(record), scopes)
         {:ok, response(issued, rotated.token, id_token, scopes)}
 
@@ -798,10 +799,12 @@ defmodule Ehos.SignIn.Token do
   defp capable?(%Client{kind: :assistant}, _person, _audience), do: true
   defp capable?(_client, person, audience), do: Credentials.capable?(person, audience)
 
-  defp issue_credential(%Client{kind: :assistant} = client, person, _audience, scopes),
-    do: Credentials.issue_for_assistant(person, client.client_id, scopes)
+  # D-214: an assistant token names its sign-in, the refresh family, which the role's exchange
+  # checks is still live.
+  defp issue_credential(%Client{kind: :assistant} = client, person, _audience, scopes, sign_in),
+    do: Credentials.issue_for_assistant(person, client.client_id, scopes, sign_in)
 
-  defp issue_credential(client, person, audience, scopes),
+  defp issue_credential(client, person, audience, scopes, _sign_in),
     do: Credentials.issue_for_client(person, audience, client.client_id, scopes)
 
   # D-131: the terminal reaches EHOS's API and applications as the console's Credentials page does,

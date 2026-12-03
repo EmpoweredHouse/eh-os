@@ -29,10 +29,11 @@ defmodule Ehos.DataAccess do
       Ehos.Authority,
       Ehos.Console,
       Ehos.Environments,
+      Ehos.RateLimit,
       Ehos.Repo,
       Ehos.Resources
     ],
-    exports: [GatewayTokens, Session, Settings, Watch]
+    exports: [ServiceAccountTokens, Session, Settings, Watch]
 
   import Ecto.Query, warn: false
 

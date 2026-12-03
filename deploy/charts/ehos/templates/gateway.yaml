@@ -551,9 +551,10 @@ spec:
         - port: 5433
           protocol: TCP
 ---
-# D-149: the internal listener admits the gateway's pods alone. The gateway runs only where the
-# console's TLS is the governance plane's, so ingress-controller.yaml's rule already selects these
-# pods and admits the ingress controller to the console's two ports; nothing else reaches them.
+# D-149, D-214: the internal listener admits the gateway's pods and the `mcp` role's alone. The
+# gateway runs only where the console's TLS is the governance plane's, so ingress-controller.yaml's
+# rule already selects these pods and admits the ingress controller to the console's two ports;
+# nothing else reaches them. Each caller's service account reaches only its own routes there.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -572,6 +573,9 @@ spec:
         - podSelector:
             matchLabels:
               {{- $gateway | nindent 14 }}
+        - podSelector:
+            matchLabels:
+              {{- include "ehos.selectorLabels" (dict "context" . "component" "mcp") | nindent 14 }}
       ports:
         - port: 4444
           protocol: TCP

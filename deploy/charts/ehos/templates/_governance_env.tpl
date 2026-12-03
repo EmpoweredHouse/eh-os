@@ -71,9 +71,10 @@ the migrations and `runtime` for the server: only the database role differs (D-3
 - name: HEALTH_PORT
   value: "4001"
 {{- if include "ehos.gatewayEnabled" . }}
-{{- /* D-149, D-179, D-181: the data gateway's internal listener, and the two CAs a client keeps. */}}
+{{- /* D-149, D-179, D-181: the internal listener, and the two CAs a client keeps. D-214: the `mcp`
+role's account beside the gateway's, its calls on a pool of their own. */}}
 - name: EHOS_INTERNAL_LISTENER
-  value: {{ dict "port" 4444 "directory" "/etc/ehos/internal-tls" "audience" (include "ehos.internalAudience" .) "account" (printf "system:serviceaccount:%s:%s" (include "ehos.namespace" .) (include "ehos.name" (dict "context" . "component" "gateway"))) | toJson | quote }}
+  value: {{ dict "port" 4444 "directory" "/etc/ehos/internal-tls" "audience" (include "ehos.internalAudience" .) "account" (printf "system:serviceaccount:%s:%s" (include "ehos.namespace" .) (include "ehos.name" (dict "context" . "component" "gateway"))) "mcpAccount" (printf "system:serviceaccount:%s:%s" (include "ehos.namespace" .) (include "ehos.name" (dict "context" . "component" "mcp"))) "mcpPoolSize" (int .Values.governance.assistants.poolSize) | toJson | quote }}
 - name: EHOS_DATA_CA_FILE
   value: /etc/ehos/data-ca/ca.crt
 - name: EHOS_GATEWAY_CA_FILE

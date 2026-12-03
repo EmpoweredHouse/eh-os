@@ -229,6 +229,10 @@ governance:
     # their own computer. A sign-in lasts at most 1 day. `false` turns it off and ends its
     # sign-ins within 15 minutes. `mix ehos.cluster deploy` turns it on for the local cluster.
     mcpInspector: false
+    # -- How many connections to EHOS's database the governance plane keeps for the `mcp` role's
+    # calls (D-214), apart from the data gateway's and the console's, from 1 to 20. An assistant's
+    # traffic waits for these alone.
+    poolSize: 3
   # -- Where the governance plane may connect (D-125, #582): the cluster's DNS and API, its
   # database, OpenBao, the log store, the SMTP relay's port, and the internet only through a proxy
   # that admits the hosts named here. Nothing else, its other namespaces and the cloud's metadata

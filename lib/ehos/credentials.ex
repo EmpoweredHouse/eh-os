@@ -16,15 +16,21 @@ defmodule Ehos.Credentials do
     sign-in was granted. `scope` says what userinfo may answer of the person, and grants
     nothing: what a caller may do is `cap`, never `scope`.
   - through an assistant's sign-in only, the assistant token: the `mcp` role's audience, an empty
-    `cap`, `client_id` and `scope`, the scopes the person consented to (D-214).
+    `cap`, `client_id`, `scope`, the scopes the person consented to, and `ehos_sign_in`, the
+    sign-in it was issued through (D-214).
+  - through the `mcp` role's exchange only, `client_id`, the assistant's client, and `act`,
+    `{"sub": "mcp"}`, the role that presented the assistant token. It lives ten minutes at most,
+    never past the assistant token, and its `cap` is a part of what the person's roles grant
+    (D-214).
   - through a person's exchange only, `act`, `{"sub": <workload>}`, the workload that
     presented the person's credential (RFC 8693 §4.1), and `client_id`, its client. It lives a
     minute at most, never past the credential exchanged, and EHOS's API admits it only on the
     routes that grant a role under a rule.
 
   It issues for the signed-in person (`issue/2`), for a person through a sign-in client
-  (`issue_for_client/4`) or an assistant's (`issue_for_assistant/3`), for a workload (`issue_for_workload/2`), for a deployment identity
-  (`issue_for_deployment_identity/5`) and for a person through a workload (`issue_for_grant/4`);
+  (`issue_for_client/4`) or an assistant's (`issue_for_assistant/4`), for a workload
+  (`issue_for_workload/2`), for a deployment identity (`issue_for_deployment_identity/5`), for a
+  person through a workload (`issue_for_grant/4`) and through the `mcp` role (`issue_for_mcp/5`);
   an agent holds no credential. `issue/2`, `issue_for_client/4` and `issue_for_workload/2` record
   their decision in the audit record; the exchanges that call `issue_for_deployment_identity/5` and
   `issue_for_grant/4` record theirs. `issue/2` and `issue_for_client/4` refuse a credential for an
@@ -69,6 +75,9 @@ defmodule Ehos.Credentials do
   # RFC 9864's fully specified name, which deprecates the polymorphic `EdDSA`.
   @alg "Ed25519"
   @ehos "ehos"
+  # D-214: the claim of an assistant token naming its sign-in, and the actor of the role's exchange.
+  @sign_in_claim "ehos_sign_in"
+  @mcp_actor "mcp"
 
   @typedoc """
   What a credential is asked for: EHOS's own API, or one application in one environment, by the
@@ -86,7 +95,7 @@ defmodule Ehos.Credentials do
           expires_at: DateTime.t()
         }
 
-  @typedoc "A credential exchanged for a person (D-112), with how long it lives, in seconds."
+  @typedoc "A credential exchanged for a person (D-112, D-214), with how long it lives, in seconds."
   @type grant_issued :: %{
           token: String.t(),
           audience: String.t(),
@@ -389,19 +398,22 @@ defmodule Ehos.Credentials do
   @doc """
   Issues an assistant token through an assistant's sign-in (D-214): D-33's format, ten minutes,
   for `assistant_audience/0`, its subject `person`, an empty `cap`, `client_id`, the assistant's
-  client, and `scope`, the scopes the person consented to. It carries no authority: the role's
-  exchange decides what the person holds. Recorded as `issue_for_client/4` records its credential.
+  client, `scope`, the scopes the person consented to, and `ehos_sign_in`, `sign_in`, the refresh
+  family the sign-in keeps. It carries no authority: the role's exchange decides what the person
+  holds, while that sign-in lives. Recorded as `issue_for_client/4` records its credential.
 
   Called inside a transaction, as `issue_for_client/4` is: decide first, under
   `Ehos.Authority.lock_bindings(:shared)`, that the person may sign the assistant in.
   """
-  @spec issue_for_assistant(Person.t(), String.t(), [String.t()]) ::
+  @spec issue_for_assistant(Person.t(), String.t(), [String.t()], String.t()) ::
           {:ok, issued()} | {:error, refusal()}
-  def issue_for_assistant(%Person{} = person, client_id, scopes) do
+  def issue_for_assistant(%Person{} = person, client_id, scopes, sign_in)
+      when is_binary(sign_in) do
     scope = Scope.api(person)
-    claims = %{"client_id" => client_id, "scope" => Enum.join(scopes, " ")}
+    details = %{"client_id" => client_id, "scope" => Enum.join(scopes, " ")}
+    claims = Map.put(details, @sign_in_claim, sign_in)
 
-    Audit.decide(scope, "credential.issue", [details: claims], fn ->
+    Audit.decide(scope, "credential.issue", [details: details], fn ->
       with {:ok, person} <- signed_in(scope) do
         issued = sign(person, assistant_audience(), [], claims)
         {:ok, issued, subject_id: person.id, details: details(issued)}
@@ -488,6 +500,40 @@ defmodule Ehos.Credentials do
     |> sign(@ehos, [], %{"client_id" => client_id, "act" => %{"sub" => workload.id}}, lifetime)
     |> Map.put(:lifetime, lifetime)
   end
+
+  @doc """
+  Issues the credential the `mcp` role gets for `person` by exchanging their assistant token
+  (D-214): for the application and environment of `target`, its `cap` `capabilities` as the
+  exchange narrowed them, `client_id`, the assistant's client, and `act` `{"sub": "mcp"}`, the
+  role (RFC 8693 §4.1). It lives ten minutes at most, and never past `not_after`, the assistant
+  token's expiry, in Unix seconds. Not recorded here: the exchange that issues it records it.
+  """
+  @spec issue_for_mcp(
+          Person.t(),
+          {Application.t(), Environment.t()},
+          [String.t()],
+          String.t(),
+          integer()
+        ) :: grant_issued()
+  def issue_for_mcp(
+        %Person{} = person,
+        {%Application{} = application, %Environment{} = environment},
+        capabilities,
+        client_id,
+        not_after
+      )
+      when is_list(capabilities) and is_binary(client_id) and is_integer(not_after) do
+    lifetime = min(@lifetime_seconds, not_after - Clock.unix_now())
+    extra = %{"client_id" => client_id, "act" => %{"sub" => @mcp_actor}}
+
+    person
+    |> sign(audience(application, environment), Enum.sort(capabilities), extra, lifetime)
+    |> Map.put(:lifetime, lifetime)
+  end
+
+  @doc "The claim of an assistant token that names the sign-in it was issued through (D-214)."
+  @spec sign_in_claim() :: String.t()
+  def sign_in_claim, do: @sign_in_claim
 
   @doc "The longest a credential exchanged for a person lives, in seconds (D-112)."
   @spec grant_lifetime_seconds() :: pos_integer()

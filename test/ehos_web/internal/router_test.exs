@@ -8,17 +8,18 @@ defmodule EhosWeb.Internal.RouterTest do
   import Ehos.ResourcesFixtures, only: [resource_fixture: 1]
 
   alias Ehos.Applications.Application
-  alias Ehos.DataAccess.{ClusterMock, GatewayTokens, Session}
+  alias Ehos.DataAccess.{ClusterMock, ServiceAccountTokens, Session}
   alias Ehos.DataAccessFixtures
   alias Ehos.Repo
   alias EhosWeb.Internal.Router
 
   @audience "ehos-governance-internal"
   @account "system:serviceaccount:ehos-system:ehos-gateway"
+  @mcp "system:serviceaccount:ehos-system:ehos-mcp"
 
   setup do
     tokens = :"tokens_#{System.unique_integer([:positive])}"
-    start_supervised!({GatewayTokens, name: tokens})
+    start_supervised!({ServiceAccountTokens, name: tokens})
 
     application = Repo.insert!(%Application{name: "ledger#{System.unique_integer([:positive])}"})
     staging = environment_fixture(%{type: "ephemeral"})
@@ -43,7 +44,7 @@ defmodule EhosWeb.Internal.RouterTest do
         expires_at: DateTime.add(now, 3_600, :second)
       })
 
-    opts = Router.init(audience: @audience, account: @account, tokens: tokens)
+    opts = Router.init(audience: @audience, account: @account, mcp_account: @mcp, tokens: tokens)
     %{opts: opts, session: session, key: key, resource: resource, token: token()}
   end
 
@@ -127,6 +128,56 @@ defmodule EhosWeb.Internal.RouterTest do
 
     conn = :post |> conn("/internal/v1/checks", "{}") |> Router.call(c.opts)
     assert conn.status == 401
+  end
+
+  describe "the two callers (D-214)" do
+    @describetag evidence: "D-214"
+
+    test "the mcp role's account is refused at the gateway's routes, before any work", c do
+      mock_review_token(@mcp, 1)
+
+      for path <- ["/internal/v1/tunnels", "/internal/v1/checks"] do
+        conn = call(c, path, %{session: c.session.id, replica: "g-0"})
+
+        assert {conn.status, JSON.decode!(conn.resp_body)} ==
+                 {401, %{"refused" => "unauthenticated"}}
+      end
+    end
+
+    test "an assistant token presented by anyone but the mcp role is refused, the gateway's account included",
+         c do
+      mock_review_token(@account, 1)
+
+      for path <- ["/internal/v1/assistants/exchange", "/internal/v1/assistants/view"] do
+        conn = call(c, path, %{subject_token: "an-assistant-token", resource: "https://x"})
+
+        assert {conn.status, JSON.decode!(conn.resp_body)} ==
+                 {401, %{"refused" => "unauthenticated"}}
+      end
+    end
+
+    test "the mcp role reaches the exchange and the view, which decide on the subject", c do
+      mock_review_token(@mcp, 1)
+
+      conn =
+        call(c, "/internal/v1/assistants/exchange", %{
+          subject_token: "not-an-assistant-token",
+          resource: "https://x"
+        })
+
+      assert {conn.status, JSON.decode!(conn.resp_body)} == {400, %{"error" => "invalid_grant"}}
+
+      conn = call(c, "/internal/v1/assistants/view", %{subject_token: "not-an-assistant-token"})
+      assert {conn.status, JSON.decode!(conn.resp_body)} == {400, %{"error" => "invalid_request"}}
+    end
+
+    test "with no mcp account named, the exchange admits no one", c do
+      mock_review_token(@mcp, 1)
+      c = %{c | opts: Router.init(Keyword.delete(c.opts, :mcp_account))}
+
+      conn = call(c, "/internal/v1/assistants/exchange", %{})
+      assert conn.status == 401
+    end
   end
 
   defp call(c, path, body) do

@@ -1,13 +1,14 @@
 defmodule EhosWeb.Internal do
   @moduledoc """
-  The governance plane's internal listener, which serves the data gateway's two calls and nothing
-  of the console or the API (D-149): resolving a tunnel and checking the tunnels open.
+  The governance plane's internal listener, which serves the data gateway's two calls and the
+  `mcp` role's two, and nothing of the console or the API (D-149, D-214): resolving a tunnel and
+  checking the tunnels open; exchanging a person's assistant token and reading their view.
 
   It listens on a port of its own over TLS 1.3, with a certificate from a CA the chart makes,
-  which the gateway verifies; at most so many connections at once; and runs the calls on a pool
-  of EHOS's database of its own (`Ehos.DataAccess.GatewayPool`), so the gateway never takes the
-  console's connections. A request is the gateway's when its projected service-account token says
-  so (`EhosWeb.Internal.Router`).
+  which the gateway verifies; at most so many connections at once; and runs each caller's calls on
+  a pool of EHOS's database of its own (`Ehos.DataAccess.GatewayPool`, `Ehos.SignIn.AssistantPool`),
+  so neither takes the console's connections, nor an assistant's traffic the gateway's. A request
+  is a caller's when its projected service-account token says so (`EhosWeb.Internal.Router`).
   """
 
   @typedoc "What the chart gives the internal listener."
@@ -17,18 +18,22 @@ defmodule EhosWeb.Internal do
           audience: String.t(),
           account: String.t(),
           pool_size: pos_integer(),
-          connections: pos_integer()
+          connections: pos_integer(),
+          mcp_account: String.t() | nil,
+          mcp_pool_size: pos_integer()
         }
 
   @pool Ehos.DataAccess.GatewayPool
+  @mcp_pool Ehos.SignIn.AssistantPool
   @certificate EhosWeb.Internal.Certificate
   @ending Ehos.DataAccess.GatewayEnding
 
   @doc """
   The settings `EHOS_INTERNAL_LISTENER` gives, a JSON object: `port`, the certificate's
   `directory` (`tls.crt`, `tls.key`), the token's `audience` and the gateway's service account as
-  `account` (`system:serviceaccount:<namespace>:<name>`), and optionally `poolSize` (3) and
-  `connections` (32). `nil` when unset: no listener starts. Raises `ArgumentError` on anything it
+  `account` (`system:serviceaccount:<namespace>:<name>`), and optionally `poolSize` (3),
+  `connections` (32), the `mcp` role's service account as `mcpAccount`, none unless given, and its
+  pool's size as `mcpPoolSize` (3). `nil` when unset: no listener starts. Raises `ArgumentError` on anything it
   cannot read, so the governance plane does not start on it.
   """
   @spec from_env!(%{String.t() => String.t()}) :: settings() | nil
@@ -53,14 +58,23 @@ defmodule EhosWeb.Internal do
               is_binary(audience) and is_binary(account) do
     pool_size = Map.get(given, "poolSize", 3)
     connections = Map.get(given, "connections", 32)
+    mcp_account = Map.get(given, "mcpAccount")
+    mcp_pool_size = Map.get(given, "mcpPoolSize", 3)
 
-    unless is_integer(pool_size) and pool_size in 1..20 and is_integer(connections) and
+    unless pool?(pool_size) and pool?(mcp_pool_size) and is_integer(connections) and
              connections in 1..1_000,
            do:
              raise(
                ArgumentError,
-               "EHOS_INTERNAL_LISTENER: poolSize is 1 to 20, connections 1 to 1000"
+               "EHOS_INTERNAL_LISTENER: poolSize and mcpPoolSize are 1 to 20, connections 1 to 1000"
              )
+
+    unless is_nil(mcp_account) or (is_binary(mcp_account) and mcp_account != account),
+      do:
+        raise(
+          ArgumentError,
+          "EHOS_INTERNAL_LISTENER: mcpAccount is a service account other than account"
+        )
 
     %{
       port: port,
@@ -68,7 +82,9 @@ defmodule EhosWeb.Internal do
       audience: audience,
       account: account,
       pool_size: pool_size,
-      connections: connections
+      connections: connections,
+      mcp_account: mcp_account,
+      mcp_pool_size: mcp_pool_size
     }
   end
 
@@ -77,9 +93,13 @@ defmodule EhosWeb.Internal do
           "EHOS_INTERNAL_LISTENER must be a JSON object with port, directory, audience and account"
   end
 
+  defp pool?(size), do: is_integer(size) and size in 1..20
+
   @doc """
-  The processes the internal listener needs, in the order they start: its database pool, the
-  supervisor of the ends it decides, the cache of the gateway's tokens, its certificate's keeper, and the listener. None without settings.
+  The processes the internal listener needs, in the order they start: the gateway's database
+  pool, the `mcp` role's when the settings name its account, the supervisor of the ends it
+  decides, the cache of the callers' tokens, its certificate's keeper, and the listener. None
+  without settings.
   """
   @spec children(settings() | nil) :: [Supervisor.child_spec()]
   def children(nil), do: []
@@ -95,28 +115,53 @@ defmodule EhosWeb.Internal do
          queue_target: 500,
          queue_interval: 2_000},
         id: @pool
-      ),
-      # D-149: what ends a revoked session writes its object, after the gateway has its answer.
-      {Task.Supervisor, name: @ending, max_children: 50},
-      Ehos.DataAccess.GatewayTokens,
+      )
+    ] ++
+      mcp_pool(settings) ++
+      [
+        # D-149: what ends a revoked session writes its object, after the gateway has its answer.
+        {Task.Supervisor, name: @ending, max_children: 50},
+        Ehos.DataAccess.ServiceAccountTokens,
+        Supervisor.child_spec(
+          {EhosWeb.TLSCertificate, directory: settings.directory, name: @certificate},
+          id: @certificate
+        ),
+        {Bandit, listener_options(settings)}
+      ]
+  end
+
+  # D-214: the `mcp` role's calls on a pool of their own, bounded as the gateway's.
+  defp mcp_pool(%{mcp_account: nil}), do: []
+
+  defp mcp_pool(settings) do
+    [
       Supervisor.child_spec(
-        {EhosWeb.TLSCertificate, directory: settings.directory, name: @certificate},
-        id: @certificate
-      ),
-      {Bandit, listener_options(settings)}
+        {Ehos.Repo,
+         name: @mcp_pool,
+         pool_size: settings.mcp_pool_size,
+         timeout: 4_000,
+         queue_target: 500,
+         queue_interval: 2_000},
+        id: @mcp_pool
+      )
     ]
   end
 
   @doc """
   The listener's options: HTTPS on `port`, TLS 1.3 alone, at most `connections` connections, the
-  router given the pool, the audience and the account.
+  router given the pools, the audience and the accounts.
   """
   @spec listener_options(settings()) :: keyword()
   def listener_options(settings) do
     [
       plug:
         {EhosWeb.Internal.Router,
-         repo: @pool, ending: @ending, audience: settings.audience, account: settings.account},
+         repo: @pool,
+         mcp_repo: @mcp_pool,
+         ending: @ending,
+         audience: settings.audience,
+         account: settings.account,
+         mcp_account: settings.mcp_account},
       scheme: :https,
       port: settings.port,
       http_2_options: [enabled: false],

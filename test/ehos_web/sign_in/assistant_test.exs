@@ -66,6 +66,16 @@ defmodule EhosWeb.SignIn.AssistantTest do
       refute Map.has_key?(body, "id_token")
     end
 
+    test "the assistant token names its sign-in, the same after each refresh", %{grace: grace} do
+      body = signed_in(grace, "read")
+      sign_in = row(body["refresh_token"]).family_id
+
+      assert claims(body["access_token"])["ehos_sign_in"] == sign_in
+
+      renewed = body["refresh_token"] |> refresh() |> json_response(200)
+      assert claims(renewed["access_token"])["ehos_sign_in"] == sign_in
+    end
+
     test "consent to read and change grants both scopes", %{grace: grace} do
       assert %{"scope" => @both} = signed_in(grace, "write")
     end
