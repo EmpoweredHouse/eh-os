@@ -55,14 +55,40 @@ defmodule Ehos.Cluster.EventsClosingTest do
     # Each candidate's ephemeral environment counts against the installation's six (D-98): the
     # subscribers' go once their promotions are approved, the publisher's when the module ends.
     on_exit(fn -> remove_environment(candidate_environment()) end)
-    _deployed = dir |> load!() |> deploy!()
+    built = load!(dir)
+    _deployed = deploy!(built)
     for application <- [granted(), refused()], do: remove_environment(application <> "-candidate")
 
     await("production's stream of #{publisher()} was not made", 180, fn ->
       publisher() in streams()
     end)
 
-    :ok
+    %{built: built}
+  end
+
+  # D-214, step 2 of assistants-through-mcp.md (#2041): a deployment from an application
+  # `ehosctl init` made carries the assistant document its build wrote, and EHOS keeps it for the
+  # deployment in force. The template's domain lists each capability a person may use, and the
+  # person confirms each command and recording; never a query.
+  @tag evidence: "D-214"
+  test "EHOS keeps each application's assistant document for its deployment in force",
+       %{built: built} do
+    applications = [publisher(), granted(), refused()]
+    in_force = assistants_in_force(applications)
+
+    for name <- applications do
+      document = Map.fetch!(in_force, name)
+      assert document == Jason.decode!(built[name].assistant), "#{name}'s document in force"
+      assert [_one | _more] = document["capabilities"]
+
+      for capability <- document["capabilities"] do
+        assert %{"exposure" => "listed", "opened_by" => "domain"} = capability
+        assert capability["confirm"] == (capability["kind"] in ["command", "record"])
+      end
+    end
+
+    opened = for capability <- in_force[publisher()]["capabilities"], do: capability["capability"]
+    assert "events-a.record_entry" in opened
   end
 
   # D-41: a subscription its environment granted delivers each event once; a subscriber granted

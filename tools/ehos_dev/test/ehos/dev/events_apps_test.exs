@@ -90,6 +90,9 @@ defmodule Ehos.Dev.EventsAppsTest do
       for name <- EventsApps.applications() do
         assert File.read!(Path.join(out, name <> ".manifest.json")) ==
                  ~s({"application":"#{name}"})
+
+        assert File.read!(Path.join(out, name <> ".assistant.json")) ==
+                 ~s({"schema":"ehos.assistant/v1"})
       end
 
       entries = File.read!(Path.join(out, "projects/events_a/lib/events_a/contracts/entries.ex"))
@@ -141,6 +144,27 @@ defmodule Ehos.Dev.EventsAppsTest do
                )
 
       assert message =~ "manifests/events-a/ehos.manifest.json was not written"
+    end
+
+    test "says when a build left no assistant document", %{ehosctl: ehosctl, out: out} do
+      stub(CommandRunnerMock, :run, fn "docker", ["build", "--file", file | args] ->
+        if String.ends_with?(file, "init.Dockerfile") do
+          generated(args)
+        else
+          dest = destination(args)
+          File.mkdir_p!(dest)
+          File.write!(Path.join(dest, "ehos.manifest.json"), "{}")
+        end
+
+        {"", 0}
+      end)
+
+      assert {:error, message} =
+               EventsApps.make(out, ehosctl, {"28.5.0.7", "1.20.4-otp-28"},
+                 runner: CommandRunnerMock
+               )
+
+      assert message =~ "manifests/events-a/ehos.assistant.json was not written"
     end
 
     test "refuses a project whose build handed back a symbolic link, and writes nothing through it",
@@ -216,7 +240,7 @@ defmodule Ehos.Dev.EventsAppsTest do
   end
 
   # What each Docker build leaves, as the builds would: the init build the generated project, the
-  # manifest build its manifest.
+  # manifest build its manifest and its assistant document.
   defp built(test_pid, "docker", args) do
     send(test_pid, {:ran, args})
 
@@ -247,6 +271,7 @@ defmodule Ehos.Dev.EventsAppsTest do
     name = Path.basename(dest)
     File.mkdir_p!(dest)
     File.write!(Path.join(dest, "ehos.manifest.json"), ~s({"application":"#{name}"}))
+    File.write!(Path.join(dest, "ehos.assistant.json"), ~s({"schema":"ehos.assistant/v1"}))
   end
 
   defp destination(args) do

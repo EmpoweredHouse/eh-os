@@ -6,8 +6,9 @@ defmodule Ehos.Dev.EventsApps do
 
   `make/4` makes each of `events-a`, `events-b` and `events-c` with `ehosctl init`, the release
   eh-os pins (`Ehos.Dev.Ehosctl`), changes its code (`changed/3`), writes its manifest with
-  `mix ehos_contract.manifest`, and builds its image from the generated `Dockerfile`. It leaves in
-  a directory `<name>.manifest.json` for each, and `events-apps.tar`, the three images
+  `mix ehos_contract.manifest` and its assistant document with `mix ehos_contract.assistant`, and
+  builds its image from the generated `Dockerfile`. It leaves in a directory `<name>.manifest.json`
+  and `<name>.assistant.json` for each, and `events-apps.tar`, the three images
   `ehos-events/<name>:closing` as `docker save` writes them.
 
   `ehosctl init` resolves the newest Phoenix project and its dependencies from Hex, with no lock,
@@ -115,11 +116,7 @@ defmodule Ehos.Dev.EventsApps do
              project
            ]),
          :ok <- without_links(described),
-         :ok <-
-           moved(
-             Path.join(described, "ehos.manifest.json"),
-             Path.join(dir, name <> ".manifest.json")
-           ) do
+         :ok <- described(described, dir, name) do
       step(runner, "#{name}'s image", [
         "build",
         "--tag",
@@ -162,6 +159,13 @@ defmodule Ehos.Dev.EventsApps do
         :ok -> {:cont, :ok}
         {:error, _reason} = error -> {:halt, error}
       end
+    end)
+  end
+
+  # The manifest and the assistant document the manifest's build wrote, beside the images.
+  defp described(described, dir, name) do
+    first_error(["manifest", "assistant"], fn file ->
+      moved(Path.join(described, "ehos.#{file}.json"), Path.join(dir, "#{name}.#{file}.json"))
     end)
   end
 
