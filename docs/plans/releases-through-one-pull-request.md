@@ -21,11 +21,11 @@ linked from the step's issue here.
 | 1 · ehos-tools records how the shared workflow is built | ☑ | [#1902](https://github.com/EmpoweredHouse/eh-os/issues/1902), [EmpoweredHouse/ehos-tools#1191](https://github.com/EmpoweredHouse/ehos-tools/issues/1191), [EmpoweredHouse/ehos-tools#1198](https://github.com/EmpoweredHouse/ehos-tools/pull/1198) |
 | 2 · The release workflow in ehos-tools | ☑ | [#1914](https://github.com/EmpoweredHouse/eh-os/issues/1914), [EmpoweredHouse/ehos-tools#1201](https://github.com/EmpoweredHouse/ehos-tools/issues/1201), [EmpoweredHouse/ehos-tools#1211](https://github.com/EmpoweredHouse/ehos-tools/pull/1211), [EmpoweredHouse/ehos-tools#1214](https://github.com/EmpoweredHouse/ehos-tools/pull/1214), [EmpoweredHouse/ehos-tools#1216](https://github.com/EmpoweredHouse/ehos-tools/pull/1216), [EmpoweredHouse/ehos-tools#1221](https://github.com/EmpoweredHouse/ehos-tools/pull/1221) |
 | 3 · ehos-tools releases through it | ☑ | [#1940](https://github.com/EmpoweredHouse/eh-os/issues/1940), [EmpoweredHouse/ehos-tools#1228](https://github.com/EmpoweredHouse/ehos-tools/issues/1228), [EmpoweredHouse/ehos-tools#1233](https://github.com/EmpoweredHouse/ehos-tools/pull/1233), [EmpoweredHouse/ehos-tools#1235](https://github.com/EmpoweredHouse/ehos-tools/pull/1235), [EmpoweredHouse/ehos-tools#1239](https://github.com/EmpoweredHouse/ehos-tools/pull/1239), [EmpoweredHouse/ehos-tools#1240](https://github.com/EmpoweredHouse/ehos-tools/pull/1240), [EmpoweredHouse/ehos-tools#1248](https://github.com/EmpoweredHouse/ehos-tools/pull/1248) |
-| 4 · eh-os releases through it | ◐ | [#1981](https://github.com/EmpoweredHouse/eh-os/issues/1981) |
+| 4 · eh-os releases through it | ☑ | [#1981](https://github.com/EmpoweredHouse/eh-os/issues/1981); [#2059](https://github.com/EmpoweredHouse/eh-os/pull/2059), [#2067](https://github.com/EmpoweredHouse/eh-os/pull/2067) |
 | 5 · ehos_contract releases through it | ☑ | [#1982](https://github.com/EmpoweredHouse/eh-os/issues/1982), [EmpoweredHouse/ehos_contract#709](https://github.com/EmpoweredHouse/ehos_contract/issues/709), [EmpoweredHouse/ehos-tools#1257](https://github.com/EmpoweredHouse/ehos-tools/issues/1257), [EmpoweredHouse/ehos-tools#1288](https://github.com/EmpoweredHouse/ehos-tools/issues/1288), [EmpoweredHouse/ehos-tools#1295](https://github.com/EmpoweredHouse/ehos-tools/pull/1295), [EmpoweredHouse/ehos-tools#1298](https://github.com/EmpoweredHouse/ehos-tools/pull/1298), [EmpoweredHouse/ehos-tools#1321](https://github.com/EmpoweredHouse/ehos-tools/pull/1321), [EmpoweredHouse/ehos-tools#1324](https://github.com/EmpoweredHouse/ehos-tools/pull/1324), [EmpoweredHouse/ehos_contract#712](https://github.com/EmpoweredHouse/ehos_contract/pull/712), [EmpoweredHouse/ehos_contract#727](https://github.com/EmpoweredHouse/ehos_contract/pull/727), [EmpoweredHouse/ehos_contract#728](https://github.com/EmpoweredHouse/ehos_contract/pull/728), [EmpoweredHouse/ehos_contract#729](https://github.com/EmpoweredHouse/ehos_contract/pull/729) |
 | 6 · A month later, measured | ☐ | |
 
-**Current:** steps 0 to 3 are done. eh-os's `main` requires a pull request and its checks, with no
+**Current:** steps 0 to 5 are done. eh-os's `main` requires a pull request and its checks, with no
 approval, and lets only administrators past it; every package tag in ehos-tools is protected.
 ehos-tools' [T-34](https://github.com/EmpoweredHouse/ehos-tools/blob/main/docs/adr/0034-d-205-s-release-workflow-is-ehos-release-a-package-and-a-reusable-workflow-tagged-ehos-release-v-that-a-repository-calls-around-its-own-costly-checks.md)
 is accepted, with six decisions; the ones that shape the next steps:
@@ -53,9 +53,10 @@ environment `release-app`. `release-pull-request.yml` released `ehos_release` 0.
 protected tags. What the first runs showed is on
 [#1940](https://github.com/EmpoweredHouse/eh-os/issues/1940).
 
-**Next:** step 4 in eh-os, started on #1981. eh-os creates its App, `release-app` and rulesets as
-`set-up-a-repository.md` says, then calls the two workflows at `ehos_release-v0.1.1`. Step 5 is
-done: ehos_contract calls them at `ehos_release-v0.3.0`. Ask the user before a step starts.
+**Next:** step 6, a month after step 5 (30 November 2026). Step 4 released EHOS 0.35.0 through
+`release-pull-request.yml` on 3 December 2026: the App `eh-os-release` opened #2067, Cluster ran
+once on its merge commit, and the App tagged `v0.35.0`. What the first run showed is on #1981. Ask
+the user before a step starts.
 
 Steps 0 and 1 run side by side. Step 2 needs step 1's record. Step 3 needs step 2, and ends in a
 release of ehos-tools through the workflow, which steps 4 and 5 pin. Step 4 also needs step 0, since
