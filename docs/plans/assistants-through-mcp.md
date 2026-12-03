@@ -57,7 +57,7 @@ when the step starts. The plan may run on another computer: ask the user before 
 | 2 · EHOS takes the assistant document with a deployment | ◐ | [#2041](https://github.com/EmpoweredHouse/eh-os/issues/2041); [#2047](https://github.com/EmpoweredHouse/eh-os/pull/2047), [ehos_contract#736](https://github.com/EmpoweredHouse/ehos_contract/pull/736), [ehos-tools#1360](https://github.com/EmpoweredHouse/ehos-tools/pull/1360) |
 | 3 · attesto moves to the newest 2.x | ☑ | [#2017](https://github.com/EmpoweredHouse/eh-os/issues/2017); [#2019](https://github.com/EmpoweredHouse/eh-os/pull/2019) |
 | 4 · The `mcp-inspector` client, the two scopes and the assistant token | ☑ | [#2031](https://github.com/EmpoweredHouse/eh-os/issues/2031); [#2037](https://github.com/EmpoweredHouse/eh-os/pull/2037) |
-| 5 · The exchange and the person's view on the internal listener | ☐ | |
+| 5 · The exchange and the person's view on the internal listener | ◐ | [#2082](https://github.com/EmpoweredHouse/eh-os/issues/2082) |
 | 6 · The `mcp` role answers reads | ☐ | |
 | 7 · Commands through an assistant, featured tools and the rate limit | ☐ | |
 | 8 · The application records the client of every call | ☐ | |
