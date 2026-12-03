@@ -347,6 +347,23 @@ defmodule Ehos.CITest do
     assert Enum.all?(caches, &(&1 =~ "!inputs.release"))
   end
 
+  # D-205: a `merged` stage that fails gives `tag` no verdict. Its own job opens an issue, as
+  # `Report Cluster on main` does, for a push and for a run by hand that tags again.
+  test "a release stage that fails before it decides opens an issue on its commit" do
+    %{"jobs" => jobs} = YamlElixir.read_from_file!(@release)
+    report = jobs["merged-fails"]
+    [step] = report["steps"]
+
+    assert report["needs"] == "merged"
+    assert report["if"] == "${{ !cancelled() && needs.merged.result == 'failure' }}"
+    assert report["permissions"] == %{"issues" => "write"}
+    assert step["env"]["COMMIT"] == "${{ inputs.commit || github.sha }}"
+    assert step["run"] =~ ~s(gh issue comment "$number")
+    assert step["run"] =~ ~s(gh issue create --title "$title")
+    assert step["run"] =~ "$COMMIT"
+    assert step["run"] =~ "actions/runs/$GITHUB_RUN_ID"
+  end
+
   # D-205: the release App's key reaches the two called jobs that act as the App, from one workflow
   # that runs only on a dispatch and on a push to main. ehos_release refuses a release whose other
   # workflows name the App's secrets or the environment that holds them.
