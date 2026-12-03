@@ -769,7 +769,8 @@ jobs:
     timeout-minutes: 3
     permissions:
       contents: read
-      # Lists CI's runs on main and their jobs, to skip a night whose commit passed already.
+      # Lists CI's and the release's runs on main and their jobs, to skip a night whose commit
+      # passed already.
       actions: read
     outputs:
       run: ${{ steps.plan.outputs.run }}
@@ -791,6 +792,13 @@ jobs:
             | ($shards | map(.name) | contains(["Cluster (load)", "Cluster (failover)", "Cluster (full)", "Cluster (public certificates)"]))
             and ($shards | any(.name | startswith("Cluster (core")))
             and ($shards | all(.conclusion == "success"))
+          # A run of release-pull-request.yml on main that tested main's head, as release.yml has it.
+          RELEASE_RUN: >-
+            select(.path == ".github/workflows/release-pull-request.yml" and .head_branch == "main"
+              and .repository.full_name == env.GITHUB_REPOSITORY
+              and ((.event == "push" and .head_sha == env.GITHUB_SHA)
+                or (.event == "workflow_dispatch" and .display_title == "Tag the release at \(env.GITHUB_SHA)")))
+            | .id
         run: |
           set -euo pipefail
           full=false
@@ -821,15 +829,25 @@ jobs:
               # hand with `full`, of the head or with it as `commit`: every head it takes is main's
               # own head, or the run is named for it. A release reads the run of its own workflow
               # instead (release-pull-request.yml, release.yml).
-              for id in $(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?branch=main&per_page=100" \
+              ci=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?branch=main&per_page=100" \
                 --jq ".workflow_runs[] | select(.path == \".github/workflows/ci.yml\" and (
                   (.event == \"schedule\" and .head_sha == \"$GITHUB_SHA\")
                   or (.event == \"workflow_dispatch\" and (.display_title == \"Cluster full on $GITHUB_SHA\"
-                    or (.head_sha == \"$GITHUB_SHA\" and (.display_title | startswith(\"Cluster full on \") | not)))))) | .id"); do
+                    or (.head_sha == \"$GITHUB_SHA\" and (.display_title | startswith(\"Cluster full on \") | not)))))) | .id")
+              # #2061: a release's merge commit ran every tier in the release workflow's `checks`
+              # (release-pull-request.yml), found as release.yml finds it: the push run of the
+              # commit, or a run by hand named for it. One that failed or was cancelled before every
+              # shard passed does not count, and the night runs.
+              released=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/release-pull-request.yml/runs?branch=main&event=push&head_sha=$GITHUB_SHA&per_page=100" \
+                --jq ".workflow_runs[] | $RELEASE_RUN")
+              tagged=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/release-pull-request.yml/runs?branch=main&event=workflow_dispatch&per_page=100" \
+                --jq ".workflow_runs[] | $RELEASE_RUN")
+              for id in $ci $released $tagged; do
                 if gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id/jobs?per_page=100" --jq "$EVERY_SHARD_PASSED" |
                   grep -qx true; then
                   echo "A full run of $GITHUB_SHA passed: run $id"
                   run=false
+                  break
                 fi
               done ;;
           esac

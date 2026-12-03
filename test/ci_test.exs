@@ -314,6 +314,18 @@ defmodule Ehos.CITest do
     [plan] = jobs()["cluster-plan"]["steps"]
     assert plan["env"]["EVERY_SHARD_PASSED"] == check["env"]["EVERY_SHARD_PASSED"]
     refute check["run"] =~ "pull_request"
+
+    # #2061: the night is skipped also on the release's run of main's head, found as the release finds it.
+    assert plan["env"]["RELEASE_RUN"] ==
+             check["env"]["RELEASE_RUN"]
+             |> String.replace("env.COMMIT", "env.GITHUB_SHA")
+             |> String.replace(~S{| "\(.id) \(.head_sha)"}, "| .id")
+
+    assert plan["run"] =~
+             "release-pull-request.yml/runs?branch=main&event=push&head_sha=$GITHUB_SHA&per_page=100"
+
+    assert plan["run"] =~ "release-pull-request.yml/runs?branch=main&event=workflow_dispatch"
+    assert plan["run"] =~ ~s(for id in $ci $released $tagged; do)
   end
 
   # D-205: the release's own costly check is every tier of Cluster on the merge commit, once, with
