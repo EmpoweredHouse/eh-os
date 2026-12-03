@@ -251,12 +251,11 @@ defmodule Ehos.SignIn.AssistantExchange do
 
   # A subject that names no person EHOS can trust is counted against all such subjects together.
   defp refused_unnamed(reason, resource) do
-    if Audit.recordable_refusal_against?(["assistant:unnamed"], @action, :decision) do
-      _ =
+    _recorded =
+      Audit.recordable_refusal_against?(["assistant:unnamed"], @action, :decision) and
         Audit.refused(Scope.governance(), @action, reason,
           details: %{"resource" => Audit.given(resource)}
         )
-    end
 
     {:error, :invalid_grant}
   end
