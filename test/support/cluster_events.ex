@@ -6,16 +6,16 @@ defmodule Ehos.ClusterEvents do
   `load!/1` takes what `mix ehos.events.apps` made (`Ehos.Dev.EventsApps`): from the directory
   `EHOS_EVENTS_APPS` names, where CI's job "Events applications" left it, or made here into the
   test's own directory without it. It pushes each image to the cluster's registry and reads each
-  manifest and assistant document (D-214). `events-a` publishes the template's `events-a.entry_recorded.v1`, with
-  `idempotent_on: [:entry_id]`; `events-b` and `events-c` each have a contract that subscribes to
-  it. `events-c`'s manifest is given without its subscription, so its code asks for the event and
-  its version in force is granted none.
+  manifest and assistant document (D-214). `events-a` publishes the template's
+  `events-a.entry_recorded.v1`, with `idempotent_on: [:entry_id]`; `events-b` and `events-c` each
+  have a contract that subscribes to it. `events-c`'s manifest is given without its subscription, so
+  its code asks for the event and its version in force is granted none.
 
   `deploy!/1` deploys the three to `production` through the governance plane
   (test/support/cluster/events.exs), each by a candidate that carries its assistant document and an
-  approved promotion, and waits until each is active, its workload's pods run its image and its bus proxy is ready. The rest calls
-  `events-a` at its address, publishes through its bus proxy, reads an application's inbox and
-  log in its schema, and resets `events-a`'s relay.
+  approved promotion, and waits until each is active, its workload's pods run its image and its bus
+  proxy is ready. The rest calls `events-a` at its address, publishes through its bus proxy, reads
+  an application's inbox and log in its schema, and resets `events-a`'s relay.
 
   Nothing here prints a credential: a failure message reaches CI's log.
   """

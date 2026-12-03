@@ -40,8 +40,9 @@ alias Ehos.RoleBindings
 
 given = Map.new(binding())
 
-deployed = fn admin, production, %{"image" => image, "manifest" => manifest} = made ->
-  %{"assistant" => assistant} = made
+deployed = fn admin,
+              production,
+              %{"image" => image, "manifest" => manifest, "assistant" => assistant} ->
   candidate = candidate_carrying.(admin, manifest, image, "candidate", assistant: assistant)
 
   case approved.(admin, candidate, production) do
