@@ -792,13 +792,13 @@ jobs:
             | ($shards | map(.name) | contains(["Cluster (load)", "Cluster (failover)", "Cluster (full)", "Cluster (public certificates)"]))
             and ($shards | any(.name | startswith("Cluster (core")))
             and ($shards | all(.conclusion == "success"))
-          # A run of release-pull-request.yml on main that tested main's head, as release.yml has it.
+          # A run of release-pull-request.yml on main that tested main's head: release.yml's filter.
           RELEASE_RUN: >-
             select(.path == ".github/workflows/release-pull-request.yml" and .head_branch == "main"
               and .repository.full_name == env.GITHUB_REPOSITORY
               and ((.event == "push" and .head_sha == env.GITHUB_SHA)
                 or (.event == "workflow_dispatch" and .display_title == "Tag the release at \(env.GITHUB_SHA)")))
-            | .id
+            | "\(.id) \(.head_sha)"
         run: |
           set -euo pipefail
           full=false
@@ -837,13 +837,20 @@ jobs:
                     or (.head_sha == \"$GITHUB_SHA\" and (.display_title | startswith(\"Cluster full on \") | not)))))) | .id") || ci=
               # #2061: a release's merge commit ran every tier in the release workflow's `checks`
               # (release-pull-request.yml), found as release.yml finds it: the push run of the
-              # commit, or a run by hand named for it. One that failed or was cancelled before every
-              # shard passed does not count, and the night runs.
+              # commit, or a run by hand named for it, whose head is on main. A run on a tag named
+              # `main` is reported as the branch, with a workflow of its own. One that failed or was
+              # cancelled before every shard passed does not count, and the night runs.
               released=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/release-pull-request.yml/runs?branch=main&event=push&head_sha=$GITHUB_SHA&per_page=100" \
                 --jq ".workflow_runs[] | $RELEASE_RUN") || released=
               tagged=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/release-pull-request.yml/runs?branch=main&event=workflow_dispatch&per_page=100" \
                 --jq ".workflow_runs[] | $RELEASE_RUN") || tagged=
-              for id in $ci $released $tagged; do
+              ids=$ci
+              while read -r id head; do
+                [ -n "$id" ] || continue
+                on_main=$(gh api "repos/$GITHUB_REPOSITORY/compare/$head...main" --jq .status) || continue
+                if [[ "$on_main" == ahead || "$on_main" == identical ]]; then ids+=" $id"; fi
+              done <<<"$(printf '%s\n%s\n' "$released" "$tagged")"
+              for id in $ids; do
                 if gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id/jobs?per_page=100" --jq "$EVERY_SHARD_PASSED" |
                   grep -qx true; then
                   echo "A full run of $GITHUB_SHA passed: run $id"
