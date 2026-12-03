@@ -1,0 +1,12 @@
+project: ehos
+kind: Added
+body: |-
+    The internal listener of the governance plane admits the service account of the MCP server,
+      `ehos-mcp`, beside the data gateway's. Each account reaches only its own calls. There, EHOS
+      exchanges an assistant token for the person's credential of one application, for 10 minutes
+      at most. The value `governance.assistants.poolSize` (3) sets the database connections for
+      these calls. An assistant token names its sign-in in the claim `ehos_sign_in`
+time: 2026-12-03T23:59:00.000000+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/eh-os#2082
