@@ -1786,7 +1786,8 @@ Prerequisites:
    2. Run the command of step 2 again, from 1 day before that time. "Exported" is not the time of
       the state: a copy that is already old can be exported again. If you do not know that the
       owner of the state made the file right after an `up`, start from the day when the server
-      was made, or from the first day that the audit log keeps.
+      was made. If the audit log does not reach back to that day, the copy can be old: follow
+      [Without a current copy](#without-a-current-copy).
    3. Look for each line after that time that makes, replaces or removes the instance
       `ehos-<installation>`, its address, its network or its firewall, whoever made it. The audit
       log gives the time in UTC.
