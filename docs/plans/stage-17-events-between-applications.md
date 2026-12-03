@@ -28,7 +28,7 @@ both accepted on 27 November 2026.
 | 10 · The operator runs a bus proxy per application and environment | ☑ | [#1969](https://github.com/EmpoweredHouse/eh-os/issues/1969); [#1975](https://github.com/EmpoweredHouse/eh-os/pull/1975), [#1990](https://github.com/EmpoweredHouse/eh-os/pull/1990) |
 | 11 · The application's adapter, and the template uses it | ☑ | [#1995](https://github.com/EmpoweredHouse/eh-os/issues/1995); [#2000](https://github.com/EmpoweredHouse/eh-os/pull/2000), [ehos-tools#1271](https://github.com/EmpoweredHouse/ehos-tools/pull/1271), [ehos-tools#1279](https://github.com/EmpoweredHouse/ehos-tools/pull/1279), [ehos-tools#1286](https://github.com/EmpoweredHouse/ehos-tools/pull/1286) |
 | 12 · The closing test | ☑ | [#2016](https://github.com/EmpoweredHouse/eh-os/issues/2016); [#2018](https://github.com/EmpoweredHouse/eh-os/pull/2018) |
-| 13 · Two applications on a server, and the stage closes | ☐ | |
+| 13 · Two applications on a server, and the stage closes | ◐ | [#2072](https://github.com/EmpoweredHouse/eh-os/issues/2072) |
 
 **Current:** the user agreed to the plan on 27 November 2026, with the proposed answers under
 [Decided with the plan](#decided-with-the-plan). EHOS accepts `ehos.manifest/v10`, with an
@@ -57,8 +57,9 @@ events between three applications that `ehosctl init` makes, through their bus p
 also with EHOS stopped and after NATS's volume is emptied; event-delivery and event-bus are Built.
 No server runs it yet.
 
-**Next:** step 13, two applications on a server, and the stage closes, on the Kestrow example; it
-needs an EHOS release with the bus proxy first. Its issue is not open yet.
+**Next:** step 13, two applications on a server, and the stage closes, on the Kestrow example,
+under [#2072](https://github.com/EmpoweredHouse/eh-os/issues/2072). EHOS 0.35.0 carries the bus
+proxy.
 
 Each step ends in one pull request in eh-os, or in the repository its row names; a step that needs
 two says so. The steps run in order, except where a step's text says it can run beside another.
