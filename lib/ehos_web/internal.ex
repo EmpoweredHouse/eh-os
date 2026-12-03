@@ -69,6 +69,11 @@ defmodule EhosWeb.Internal do
     |> bounded!()
   end
 
+  defp settings!(_other) do
+    raise ArgumentError,
+          "EHOS_INTERNAL_LISTENER must be a JSON object with port, directory, audience and account"
+  end
+
   defp bounded!(settings) do
     unless pool?(settings.pool_size) and pool?(settings.mcp_pool_size) and
              is_integer(settings.connections) and settings.connections in 1..1_000,
@@ -88,11 +93,6 @@ defmodule EhosWeb.Internal do
              )
 
     settings
-  end
-
-  defp settings!(_other) do
-    raise ArgumentError,
-          "EHOS_INTERNAL_LISTENER must be a JSON object with port, directory, audience and account"
   end
 
   defp pool?(size), do: is_integer(size) and size in 1..20
