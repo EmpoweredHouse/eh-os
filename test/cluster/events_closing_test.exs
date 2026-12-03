@@ -83,7 +83,7 @@ defmodule Ehos.Cluster.EventsClosingTest do
 
       for capability <- document["capabilities"] do
         assert %{"exposure" => "listed", "opened_by" => "domain"} = capability
-        assert capability["confirm"] == (capability["kind"] in ["command", "record"])
+        assert capability["confirm"] == capability["kind"] in ["command", "record"]
       end
     end
 
