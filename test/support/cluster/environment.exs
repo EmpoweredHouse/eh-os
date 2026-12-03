@@ -40,7 +40,8 @@
 #   move that database on, and an earlier image may not start on it again (#803).
 # - `candidate_carrying.(admin, manifest, image, suffix, opts)` is `candidate_in` deployed with
 #   `opts`, those of `Ehos.Deployments.deploy/5`: `assistant:` for its assistant document (D-214),
-#   which a promotion of the candidate carries.
+#   which a promotion of the candidate carries. A candidate an earlier run left is used again only
+#   without `opts`, since it may carry other ones.
 # - `candidate_environment.(admin, manifest)` is that environment and the manifest's version, made
 #   as `candidate` makes them, for a candidate deployed by other means (ehosctl_test.exs);
 #   `candidate_environment_in.(admin, manifest, suffix)` the same in `<application>-<suffix>`; and
@@ -266,6 +267,9 @@ candidate_carrying = fn admin, manifest, image, suffix, opts ->
             d.image_digest == ^digest and d.manifest_digest == ^version.digest,
         limit: 1
     )
+
+  # A running candidate may lack what `opts` give it, such as its assistant document.
+  running = if opts == [], do: running
 
   running ||
     case Deployments.deploy(admin, environment, image, manifest, opts) do
