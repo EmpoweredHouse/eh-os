@@ -1399,9 +1399,9 @@ right to end connections.
   No MCP server runs yet, so a sign-in reaches no application.
 - **Events between applications** are on unless the chart's `events.enabled` is `false`. With them
   on, an application whose manifest lists events publishes them, and receives those it is granted,
-  through a bus proxy EHOS runs for it. To keep events off, set `events.enabled` to `false` before
-  you upgrade: if you set it after, the server keeps the accounts that it made. The numbers below are not yet measured with applications on
-  a server: the chart runs a NATS server in
+  through a bus proxy EHOS runs for it. If you set `events.enabled` to `false` after events ran,
+  the server's volume stays, with the accounts and events that it holds. The numbers below are not
+  yet measured with applications on a server: the chart runs a NATS server in
   `ehos-system`. It asks for 55m of CPU and 80 MiB of memory, and is limited to 1.1 CPU and
   576 MiB. It keeps its data on a volume of 10 GiB on the server's disk, and fills at most 90% of
   it. `events.nats` in the chart's values changes these numbers. The operator gives each
