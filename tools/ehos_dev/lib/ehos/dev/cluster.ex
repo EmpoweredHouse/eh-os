@@ -748,9 +748,9 @@ defmodule Ehos.Dev.Cluster do
       # D-214: a developer tests what an application opens to assistants with the MCP Inspector,
       # whose built-in client the chart leaves off.
       "governance" => %{"assistants" => %{"mcpInspector" => true}},
-      # D-206: events between applications are off by default until they are complete; the
-      # cluster tests run the NATS server, on a volume smaller than the chart's, with streams of
-      # 8 MiB, so the many ephemeral environments the tests make at once fit it.
+      # D-206: the cluster tests run the NATS server, on by default, on a volume smaller than the
+      # chart's, with streams of 8 MiB, so the many ephemeral environments the tests make at once
+      # fit it.
       "events" => %{
         "enabled" => true,
         "nats" => %{"storageSize" => "1Gi"},

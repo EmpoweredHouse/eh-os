@@ -412,6 +412,8 @@ tests:
           pattern: "'app.kubernetes.io/component'\\]\\.orValue\\(''\\) == 'bus-proxy'"
 
   - it: writes nothing in ehos-bus where the installation runs no events
+    set:
+      events.enabled: false
     documentIndex: 0
     asserts:
       - notMatchRegex:

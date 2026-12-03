@@ -1397,7 +1397,7 @@ right to end connections.
   assistant lasts: at most, and by default, 7 days and 1 day unused
   ([D-214](adr/0214-a-person-reaches-applications-from-an-ai-assistant-through-one-mcp-server-ehos-runs-signed-in-as-themselves-with-a-fixed-set-of-tools-over-what-each-application-opens-to-assistants.md)).
   No MCP server runs yet, so a sign-in reaches no application.
-- **Events between applications** are off unless the chart's `events.enabled` is `true`. With them
+- **Events between applications** are on unless the chart's `events.enabled` is `false`. With them
   on, an application whose manifest lists events publishes them, and receives those it is granted,
   through a bus proxy EHOS runs for it. The numbers below are not yet measured with applications on
   a server: the chart runs a NATS server in
