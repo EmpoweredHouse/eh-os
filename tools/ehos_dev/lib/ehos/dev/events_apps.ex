@@ -174,7 +174,6 @@ defmodule Ehos.Dev.EventsApps do
     end)
   end
 
-  # Nothing there: `moved/2` says what is missing.
   defp regular(path) do
     case File.lstat(path) do
       {:ok, %File.Stat{type: :regular, size: size}} when size <= @max_bytes ->
@@ -184,10 +183,14 @@ defmodule Ehos.Dev.EventsApps do
         {:error, "#{path} is #{size} bytes; at most #{@max_bytes} are taken"}
 
       {:ok, %File.Stat{type: type}} ->
-        {:error, "#{path} is a #{type}, not a regular file"}
+        {:error, "#{path} is not a regular file: #{type}"}
 
-      {:error, _reason} ->
+      # Nothing there: `moved/2` says what is missing.
+      {:error, :enoent} ->
         :ok
+
+      {:error, reason} ->
+        {:error, "#{path} could not be read: #{inspect(reason)}"}
     end
   end
 
