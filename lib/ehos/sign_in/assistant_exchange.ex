@@ -20,9 +20,10 @@ defmodule Ehos.SignIn.AssistantExchange do
   checked is a `credential.assistant_exchange` row; a refusal is a row up to 60 a minute for each
   person and client, or for subjects that name none, on each node (D-145).
 
-  **The view** takes `subject_token` and `environment`, by name: for each application the person
-  holds a capability of there, what the exchange would carry, the application's address, and its
-  assistant document in force cut to those capabilities and their contracts, with its processes.
+  **The view** takes `subject_token` and `environment`, by name: for each application where the
+  exchange would carry a capability there, what it would carry, the application's address, and
+  its assistant document in force cut to those capabilities and their contracts, with its
+  processes.
   It is a read, and not recorded.
 
   Both run on the pool `opts` names as `repo:`, the role's own, so an assistant's traffic never
@@ -77,11 +78,11 @@ defmodule Ehos.SignIn.AssistantExchange do
 
   @doc """
   The person's view of the environment `params["environment"]`, by name, with
-  `params["subject_token"]`, an assistant token: each application they hold a capability of there,
-  sorted by name. `opts` takes `repo:`, the pool to run on.
+  `params["subject_token"]`, an assistant token: each application where the exchange would carry
+  a capability there, sorted by name. `opts` takes `repo:`, the pool to run on.
   """
   @spec view(map(), keyword()) ::
-          {:ok, %{String.t() => term()}} | {:error, refusal()}
+          {:ok, %{String.t() => String.t() | [application_view()]}} | {:error, refusal()}
   def view(params, opts \\ []) when is_map(params) do
     on_pool(opts, fn ->
       with :ok <- view_request(params),
@@ -158,14 +159,11 @@ defmodule Ehos.SignIn.AssistantExchange do
   end
 
   defp live_person(subject) do
-    case Accounts.get_person(subject.person_id) do
-      %Person{disabled_at: nil} = person ->
-        if SignInSessions.family_live?(subject.sign_in),
-          do: {:ok, person},
-          else: {:error, :invalid_grant}
-
-      _gone_or_disabled ->
-        {:error, :invalid_grant}
+    with %Person{disabled_at: nil} = person <- Accounts.get_person(subject.person_id),
+         true <- SignInSessions.family_live?(subject.sign_in) do
+      {:ok, person}
+    else
+      _gone_disabled_or_ended -> {:error, :invalid_grant}
     end
   end
 
@@ -198,7 +196,7 @@ defmodule Ehos.SignIn.AssistantExchange do
   defp issue_decided(person, subject, resource) do
     # D-47: before the person and their bindings are read, as every credential is decided.
     :ok = Authority.lock_bindings(:shared)
-    person = Repo.get(Person, person.id)
+    person = Accounts.get_person(person.id)
 
     cond do
       is_nil(person) -> {:error, :unknown_principal}
@@ -280,7 +278,10 @@ defmodule Ehos.SignIn.AssistantExchange do
 
   # D-214: what the person's role bindings grant there, of the capabilities the assistant document
   # in force opens, of the kinds the scopes allow: each the document's entry, in its order.
-  defp carried(person, {application, environment}, scopes) do
+  defp carried(person, {application, environment} = target, scopes),
+    do: carried(person, target, scopes, in_force(application, environment))
+
+  defp carried(person, {application, environment}, scopes, document) do
     authority = Applications.in_force_authority(application.id, environment.id)
 
     held =
@@ -288,18 +289,17 @@ defmodule Ehos.SignIn.AssistantExchange do
 
     kinds = kinds(scopes)
 
-    for entry <- opened(application, environment),
+    for entry <- opened(document),
         entry["kind"] in kinds,
         MapSet.member?(held, entry["capability"]),
         do: entry
   end
 
-  defp opened(application, environment) do
-    case Deployments.assistant_document_in_force(application.id, environment.id) do
-      %{"capabilities" => capabilities} -> capabilities
-      nil -> []
-    end
-  end
+  defp in_force(application, environment),
+    do: Deployments.assistant_document_in_force(application.id, environment.id)
+
+  defp opened(%{"capabilities" => capabilities}), do: capabilities
+  defp opened(nil), do: []
 
   defp kinds(scopes) do
     cond do
@@ -315,14 +315,11 @@ defmodule Ehos.SignIn.AssistantExchange do
   ## The view
 
   defp environment(name, subject) do
-    case Environments.get_environment_by_name(name) do
-      nil ->
-        {:error, :invalid_target}
-
-      environment ->
-        if inspector_in_production?(subject.client_id, environment),
-          do: {:error, :invalid_target},
-          else: {:ok, environment}
+    with %Environment{} = environment <- Environments.get_environment_by_name(name),
+         false <- inspector_in_production?(subject.client_id, environment) do
+      {:ok, environment}
+    else
+      _none_or_production -> {:error, :invalid_target}
     end
   end
 
@@ -331,14 +328,15 @@ defmodule Ehos.SignIn.AssistantExchange do
 
     for audience <- Credentials.bound_audiences(person),
         String.ends_with?(audience, suffix),
-        {:ok, target} <- [Credentials.audience_target(audience)],
-        carried = carried(person, target, scopes),
+        {:ok, {application, environment} = target} <- [Credentials.audience_target(audience)],
+        # Read once: what the view carries and the document it shows are of the same deployment.
+        document = in_force(application, environment),
+        carried = carried(person, target, scopes, document),
         carried != [],
-        do: application_view(target, carried)
+        do: application_view(target, carried, document)
   end
 
-  defp application_view({application, environment}, carried) do
-    document = Deployments.assistant_document_in_force(application.id, environment.id)
+  defp application_view({application, environment}, carried, document) do
     contracts = MapSet.new(carried, & &1["contract"])
 
     %{
@@ -356,21 +354,5 @@ defmodule Ehos.SignIn.AssistantExchange do
     }
   end
 
-  ## The pool
-
-  defp on_pool(opts, fun) do
-    case Keyword.get(opts, :repo) do
-      nil ->
-        fun.()
-
-      pool ->
-        previous = Repo.put_dynamic_repo(pool)
-
-        try do
-          fun.()
-        after
-          Repo.put_dynamic_repo(previous)
-        end
-    end
-  end
+  defp on_pool(opts, fun), do: Repo.on_pool(Keyword.get(opts, :repo), fun)
 end
