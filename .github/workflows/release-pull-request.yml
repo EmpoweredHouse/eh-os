@@ -128,8 +128,8 @@ jobs:
       release: true
 
   # `!cancelled()` runs it when `checks` fails or is skipped, so that the refusal's issue opens. A
-  # `merged` that failed with no verdict says nothing about the commit, so `tag` does not run on it
-  # (an empty `refused` would tag): `merged-fails` reports it.
+  # `merged` that failed with no verdict says nothing about the commit, so `tag` does not run on it,
+  # since an empty `refused` reads as a pass: `merged-fails` reports it.
   tag:
     needs: [merged, checks]
     if: ${{ !cancelled() && needs.merged.outputs.release == 'true' && (needs.merged.result == 'success' || needs.merged.outputs.refused != '') }}

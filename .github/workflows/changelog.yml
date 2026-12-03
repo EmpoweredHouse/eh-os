@@ -136,7 +136,8 @@ jobs:
         run: |
           # The fragments of EHOS the merge commit adds (changie writes `project: ehos`). A fragment
           # that is changed holds the line of another change, not this one's. With no rename
-          # detection, a fragment added beside one the change deletes still counts as added.
+          # detection, a fragment added beside one the change deletes still counts as added; so does
+          # an older fragment moved to a new name, which the check does not judge.
           fragments=$(
             git diff --name-only --no-renames --diff-filter=A HEAD^1 HEAD -- .changes/unreleased |
               while IFS= read -r fragment; do
