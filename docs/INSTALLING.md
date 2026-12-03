@@ -116,9 +116,9 @@ password manager that the installation administrators share:
 
 - the state passphrase;
 - a copy of `~/.ehos/<installation>/`, made again after each `ehosctl server up` that changed the
-  server. It is a file that
-  `ehosctl server export --installation <installation> --passphrase` writes. Keep the passphrase
-  of the file beside it;
+  server. It is a file that the owner of the state writes with
+  `ehosctl server export --installation <installation> --passphrase`, right after each such
+  `up`. Keep the passphrase of the file beside it;
 - the backup of the key of OpenBao
   ([Backing up and restoring OpenBao](#backing-up-and-restoring-openbao));
 - the sign-in of the machine account that the cluster pulls images with, and its current token
@@ -1641,6 +1641,9 @@ alone. Only the key of the person opens it, so you can send it by any channel. I
 passphrase: remove the file when the person has imported it. A copy is current until the next
 `up`. Export it again after each `up`, for each person who keeps a copy.
 
+`export` does not write over a file. A second export of the day has the same default name, so give
+each export its own file with `--output`, for example `--output ehos-<installation>-<person>.age`.
+
 For the recovery kit of the company, use `--passphrase` in place of `--to`. age asks for the
 passphrase of the file, or makes one and prints it.
 
@@ -1654,7 +1657,9 @@ Both workstations need `ehosctl` 0.64.0 or later, and age 1.3.2 through mise:
 
 To import the file on the workstation of the person:
 
-1. Run `ehosctl server import <file>`. The command opens the file with
+1. Run `ehosctl server import <file>`. If `~/.ehos/<installation>/` is there, such as an older
+   copy, add `--force`. `import` then moves the folder to
+   `~/.ehos/<installation>.before-import-<time>`. The command opens the file with
    `~/.ssh/ehos_<installation>_admin`, or with the key that `--ssh-key` gives. It puts the copy in
    `~/.ehos/<installation>/`. It keeps the state passphrase in macOS's keychain, or in the Secret
    Service on Linux. `ehosctl server` reads it there when `EHOS_STATE_PASSPHRASE` is not set.
@@ -1774,9 +1779,14 @@ Prerequisites:
    supplied if a copy left the project.
 3. Make sure that the copy is current. An `up` from an old copy can make a second server, or stop
    halfway.
-   1. Run `ehosctl server import <file>` with the passphrase of the file. It puts the copy in
-      `~/.ehos/<installation>/`, and prints "Exported": the time when the copy was made.
-   2. Run the command of step 2 again, from 1 day before that time.
+   1. Run `ehosctl server import <file>` with the passphrase of the file. If
+      `~/.ehos/<installation>/` is there, add `--force`: `import` moves the folder to
+      `~/.ehos/<installation>.before-import-<time>`. It puts the copy in
+      `~/.ehos/<installation>/`, and prints "Exported": the time when the file was made.
+   2. Run the command of step 2 again, from 1 day before that time. "Exported" is not the time of
+      the state: a copy that is already old can be exported again. If you do not know that the
+      owner of the state made the file right after an `up`, start from the day when the server
+      was made, or from the first day that the audit log keeps.
    3. Look for each line after that time that makes, replaces or removes the instance
       `ehos-<installation>`, its address, its network or its firewall, whoever made it. The audit
       log gives the time in UTC.
