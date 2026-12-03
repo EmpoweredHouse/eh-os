@@ -56,36 +56,38 @@ defmodule EhosWeb.Internal do
        )
        when is_integer(port) and port in 1..65_535 and is_binary(directory) and
               is_binary(audience) and is_binary(account) do
-    pool_size = Map.get(given, "poolSize", 3)
-    connections = Map.get(given, "connections", 32)
-    mcp_account = Map.get(given, "mcpAccount")
-    mcp_pool_size = Map.get(given, "mcpPoolSize", 3)
+    %{
+      port: port,
+      directory: directory,
+      audience: audience,
+      account: account,
+      pool_size: Map.get(given, "poolSize", 3),
+      connections: Map.get(given, "connections", 32),
+      mcp_account: Map.get(given, "mcpAccount"),
+      mcp_pool_size: Map.get(given, "mcpPoolSize", 3)
+    }
+    |> bounded!()
+  end
 
-    unless pool?(pool_size) and pool?(mcp_pool_size) and is_integer(connections) and
-             connections in 1..1_000,
+  defp bounded!(settings) do
+    unless pool?(settings.pool_size) and pool?(settings.mcp_pool_size) and
+             is_integer(settings.connections) and settings.connections in 1..1_000,
            do:
              raise(
                ArgumentError,
                "EHOS_INTERNAL_LISTENER: poolSize and mcpPoolSize are 1 to 20, connections 1 to 1000"
              )
 
-    unless is_nil(mcp_account) or (is_binary(mcp_account) and mcp_account != account),
-      do:
-        raise(
-          ArgumentError,
-          "EHOS_INTERNAL_LISTENER: mcpAccount is a service account other than account"
-        )
+    # D-214: the mcp role is a caller of its own, never the gateway under a second name.
+    unless is_nil(settings.mcp_account) or
+             (is_binary(settings.mcp_account) and settings.mcp_account != settings.account),
+           do:
+             raise(
+               ArgumentError,
+               "EHOS_INTERNAL_LISTENER: mcpAccount is a service account other than account"
+             )
 
-    %{
-      port: port,
-      directory: directory,
-      audience: audience,
-      account: account,
-      pool_size: pool_size,
-      connections: connections,
-      mcp_account: mcp_account,
-      mcp_pool_size: mcp_pool_size
-    }
+    settings
   end
 
   defp settings!(_other) do

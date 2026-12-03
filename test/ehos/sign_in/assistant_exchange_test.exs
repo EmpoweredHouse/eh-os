@@ -9,8 +9,8 @@ defmodule Ehos.SignIn.AssistantExchangeTest do
 
   alias Ehos.Accounts.Scope
   alias Ehos.Applications.Application
-  alias Ehos.Assistants
   alias Ehos.AssistantFixtures
+  alias Ehos.Assistants
   alias Ehos.Audit.Event
   alias Ehos.Clock
   alias Ehos.Credentials
