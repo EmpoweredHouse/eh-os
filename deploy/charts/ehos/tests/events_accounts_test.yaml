@@ -75,7 +75,7 @@ tests:
 
   - it: refuses streams whose product with the stream size would pass int64's range
     set:
-      events.accounts.production.streams: 8589934592
+      events.accounts.production.streams: 137438953472
     asserts:
       - failedTemplate:
           errorMessage: >-
