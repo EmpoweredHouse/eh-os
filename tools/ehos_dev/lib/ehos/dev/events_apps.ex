@@ -16,7 +16,7 @@ defmodule Ehos.Dev.EventsApps do
   a Docker build (`tools/ehos_dev/priv/events/`), which reaches neither this machine nor what runs
   here, and hands back only files, through `--output type=local`. What runs on this machine reads
   and writes those files and calls Docker. CI runs it in a job of its own, "Events applications"
-  (`.github/workflows/ci.yml`).
+  (`.github/workflows/cluster.yml`).
   """
 
   alias EhosPlatform.CommandRunnerImpl
@@ -31,6 +31,8 @@ defmodule Ehos.Dev.EventsApps do
     {"sightings/note_seen_entries.ex", "note_seen_entries.ex.eex"}
   ]
   @saved "events-apps.tar"
+  # EHOS takes a manifest and an assistant document of at most 1 MiB each.
+  @max_bytes 1024 * 1024
 
   # The template's publication of an entry, which the publisher's `changed/3` gives a business key.
   @recorded ~r/(publish\(?:entry_recorded,\s*from: :recorded,\s*fields: \[:entry_id, :amount\])/
@@ -87,7 +89,7 @@ defmodule Ehos.Dev.EventsApps do
   defp made(runner, {dir, context, secret, {erlang, elixir}}, name) do
     otp = otp(name)
     project = Path.join([dir, "projects", otp])
-    described = Path.join([dir, "manifests", name])
+    manifests = Path.join([dir, "manifests", name])
 
     with :ok <-
            step(runner, "ehosctl init #{otp}", [
@@ -112,11 +114,11 @@ defmodule Ehos.Dev.EventsApps do
              "--file",
              Ehos.Dev.path(@events <> "/manifest.Dockerfile"),
              "--output",
-             "type=local,dest=#{described}",
+             "type=local,dest=#{manifests}",
              project
            ]),
-         :ok <- without_links(described),
-         :ok <- described(described, dir, name) do
+         :ok <- without_links(manifests),
+         :ok <- described(manifests, dir, name) do
       step(runner, "#{name}'s image", [
         "build",
         "--tag",
@@ -162,11 +164,31 @@ defmodule Ehos.Dev.EventsApps do
     end)
   end
 
-  # The manifest and the assistant document the manifest's build wrote, beside the images.
-  defp described(described, dir, name) do
+  # The manifest and the assistant document the manifest's build wrote, beside the images: each a
+  # regular file no larger than EHOS takes one, since the projects' code writes it.
+  defp described(manifests, dir, name) do
     first_error(["manifest", "assistant"], fn file ->
-      moved(Path.join(described, "ehos.#{file}.json"), Path.join(dir, "#{name}.#{file}.json"))
+      from = Path.join(manifests, "ehos.#{file}.json")
+
+      with :ok <- regular(from), do: moved(from, Path.join(dir, "#{name}.#{file}.json"))
     end)
+  end
+
+  # Nothing there: `moved/2` says what is missing.
+  defp regular(path) do
+    case File.lstat(path) do
+      {:ok, %File.Stat{type: :regular, size: size}} when size <= @max_bytes ->
+        :ok
+
+      {:ok, %File.Stat{type: :regular, size: size}} ->
+        {:error, "#{path} is #{size} bytes; at most #{@max_bytes} are taken"}
+
+      {:ok, %File.Stat{type: type}} ->
+        {:error, "#{path} is a #{type}, not a regular file"}
+
+      {:error, _reason} ->
+        :ok
+    end
   end
 
   defp moved(from, to) do

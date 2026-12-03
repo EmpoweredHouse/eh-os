@@ -214,6 +214,38 @@ defmodule Ehos.Dev.EventsAppsTest do
       refute File.exists?(Path.join(out, "events-a.manifest.json"))
     end
 
+    test "refuses an assistant document larger than EHOS takes, and moves nothing beside it",
+         %{ehosctl: ehosctl, out: out} do
+      stub(CommandRunnerMock, :run, fn
+        "docker", ["build", "--file", file | args] ->
+          if String.ends_with?(file, "init.Dockerfile") do
+            generated(args)
+          else
+            dest = destination(args)
+            File.mkdir_p!(dest)
+            File.write!(Path.join(dest, "ehos.manifest.json"), "{}")
+
+            File.write!(
+              Path.join(dest, "ehos.assistant.json"),
+              :binary.copy("a", 1024 * 1024 + 1)
+            )
+          end
+
+          {"", 0}
+
+        "docker", _image_or_save ->
+          {"", 0}
+      end)
+
+      assert {:error, message} =
+               EventsApps.make(out, ehosctl, {"28.5.0.7", "1.20.4-otp-28"},
+                 runner: CommandRunnerMock
+               )
+
+      assert message =~ "manifests/events-a/ehos.assistant.json is 1048577 bytes"
+      refute File.exists?(Path.join(out, "events-a.assistant.json"))
+    end
+
     test "says Docker is missing", %{ehosctl: ehosctl, out: out} do
       expect(CommandRunnerMock, :run, fn "docker", _args -> {:error, :not_found} end)
 
