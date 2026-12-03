@@ -26,7 +26,8 @@ linked from the step's issue here.
 | 6 · A month later, measured | ☐ | |
 
 **Current:** steps 0 to 5 are done. eh-os's `main` requires a pull request and its checks, with no
-approval, and lets only administrators past it; every package tag in ehos-tools is protected.
+approval, and lets only administrators past it; its push restriction lets four named accounts, and
+no App, merge; every package tag in ehos-tools is protected.
 ehos-tools' [T-34](https://github.com/EmpoweredHouse/ehos-tools/blob/main/docs/adr/0034-d-205-s-release-workflow-is-ehos-release-a-package-and-a-reusable-workflow-tagged-ehos-release-v-that-a-repository-calls-around-its-own-costly-checks.md)
 is accepted, with six decisions; the ones that shape the next steps:
 
@@ -53,7 +54,7 @@ environment `release-app`. `release-pull-request.yml` released `ehos_release` 0.
 protected tags. What the first runs showed is on
 [#1940](https://github.com/EmpoweredHouse/eh-os/issues/1940).
 
-**Next:** step 6, a month after step 5 (30 November 2026). Step 4 released EHOS 0.35.0 through
+**Next:** step 6, which starts a month after step 5 ended on 30 November 2026. Step 4 released EHOS 0.35.0 through
 `release-pull-request.yml` on 3 December 2026: the App `eh-os-release` opened #2067, Cluster ran
 once on its merge commit, and the App tagged `v0.35.0`. What the first run showed is on #1981. Ask
 the user before a step starts.
