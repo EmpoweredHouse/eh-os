@@ -4,8 +4,10 @@ body: |-
     Events between applications are on by default: the chart's `events.enabled` is `true`. An
       installation that upgrades, unless its values set `events.enabled` to `false`, runs a NATS server in `ehos-system`, with a volume of 10 GiB, and a
       bus proxy in `ehos-bus` for each application that publishes or subscribes. Set
-      `events.enabled` to `false` to keep them off; then no application can publish or receive an
-      event
+      `events.enabled` to `false` before you upgrade to keep them off; then no application can
+      publish or receive an event. A stream holds at most 64 MiB by default, not 1 GiB, and a
+      production environment's account holds 8 streams, not 4, so the server's 10 GiB volume holds
+      two production environments and 128 ephemeral ones
 time: 2026-12-03T21:00:00.000000+01:00
 custom:
     Breaking: "No"

@@ -18,6 +18,15 @@ the data CA, which admits a certificate of it only in `ehos-data`, so the server
 `ehos-system` was refused; and the data CA also certifies every database, whose certificate NATS
 and its clients would then trust.
 
+*Note, 3 December 2026 ([#2072](https://github.com/EmpoweredHouse/eh-os/issues/2072)), by Emil:*
+a stream holds at most 64 MiB by default, not the 1 GiB that "Streams" below says, and a production
+environment's account has 8 streams. Every account's limits must fit the store together, and with
+1 GiB a server's 9 GiB held staging, production and one ephemeral environment, so a second preview
+waited for room although events between applications are few: a stream of 64 MiB holds about
+30,000 events of 2 KB. The chart's `events.enabled` is now on by default, as decided under
+[#1931](https://github.com/EmpoweredHouse/eh-os/issues/1931) for when events between applications
+are complete.
+
 Chooses the transport [D-41](0041-integration-events-publish-consumes-and-inbox.md) left open, and
 where its bus adapter runs. Amends [D-26](0026-one-image-two-roles.md), whose image gains a role,
 [D-56](0056-what-a-workload-is-given-at-start.md), whose workload is given its bus proxy's

@@ -71,7 +71,7 @@ Whatever carries the events has to meet what ehos_contract already asks of a bus
   for an installation that asks for them. Each environment is an account of its own, with limits
   on its storage, streams and consumers, so one environment can neither see nor fill another's.
 - **Streams and consumers.** Each publishing application has a stream in each environment, which
-  keeps messages for a maximum age and size, 7 days and 1 GiB by default, and drops the oldest
+  keeps messages for a maximum age and size, 7 days and 64 MiB by default, and drops the oldest
   first, so a subscriber that does not acknowledge never stops its publisher; what a subscriber
   misses past those limits comes again only when a person resets its publisher's relay. Each engine consumer granted a name has a durable
   consumer of its own.
