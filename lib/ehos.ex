@@ -78,6 +78,7 @@ defmodule Ehos do
       Installation,
       Installation.Domain,
       Installation.Domain.Checker,
+      JsonSchema,
       Landscape,
       Mailer,
       Mail,

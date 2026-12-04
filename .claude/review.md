@@ -405,3 +405,10 @@ Look for these on purpose; each one has already happened here.
   `ehos_release-vX.Y.Z` tag, with that tag in its comment.
 - A change to what EHOS accepts (`ehos.yaml`, the manifest) or produces (the credential) shows in
   `Ehos.Version`; one that an older consumer would read wrongly raises that interface's version.
+- A value a library has already parsed, such as attesto's bearer token, is read again with that
+  library's parser, never with a stricter match: the scheme's case and the spaces around a token
+  then crash the request, and the `MatchError` prints the header, credential included.
+- A cost a request from outside can raise is bounded where it grows: the values sent on (not
+  `list ++ list` in a loop), the connections to a listener another component shares (a pool of its
+  own with a short `pool_timeout`), and the whole time an answer is read, since `receive_timeout`
+  bounds only each wait.

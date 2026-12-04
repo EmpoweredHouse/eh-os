@@ -77,6 +77,8 @@ config :ehos, Ehos.Console.Settings, impl: Ehos.Console.SettingsImpl
 config :ehos, Ehos.DataAccess.Settings, impl: Ehos.DataAccess.SettingsImpl
 config :ehos, Ehos.Gateway.Governance, impl: Ehos.Gateway.GovernanceImpl
 config :ehos, Ehos.Gateway.Instance, impl: Ehos.Gateway.InstanceImpl
+config :ehos, Ehos.Mcp.Governance, impl: Ehos.Mcp.GovernanceImpl
+config :ehos, Ehos.Mcp.Applications, impl: Ehos.Mcp.ApplicationsImpl
 config :ehos, Ehos.Relay.Admission, impl: Ehos.Relay.AdmissionImpl
 config :ehos, Ehos.Relay.Instance, impl: Ehos.Relay.InstanceImpl
 config :ehos, Ehos.Version.Settings, impl: Ehos.Version.SettingsImpl
