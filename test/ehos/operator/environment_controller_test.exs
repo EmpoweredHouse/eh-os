@@ -8,7 +8,7 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
 
   alias Ehos.FakeJetStream
   alias Ehos.Operator.{Environment, EnvironmentController, KubeMock}
-  alias Ehos.Operator.Nats.{ConnectorMock, Jwt, Keys, Nkey, Settings, Streams}
+  alias Ehos.Operator.Nats.{ConnectorMock, Jwt, Keys, Nkey, Parking, Settings, Streams}
 
   @moduletag evidence: "D-55"
   # A refused write is logged as a warning, which the tests expect.
@@ -787,7 +787,7 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
 
     # D-216: what a subscriber did not take is parked, where the environment's other problems show.
     test "records a message it parked, says so, with a warning event", c do
-      [parking, parked] = Ehos.Operator.Nats.Parking.configs(1_073_741_824)
+      [parking, parked] = Parking.configs(1_073_741_824)
 
       advisory =
         Jason.encode!(%{

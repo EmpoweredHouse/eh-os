@@ -186,13 +186,7 @@ defmodule Ehos.Operator.Nats.Parking do
   defp request_done(pass, connection, request, by_name) do
     case targets(connection, request) do
       {:ok, sequences, complete?} ->
-        pass =
-          Enum.reduce_while(sequences, pass, fn sequence, pass ->
-            case target_done(connection, request["action"], sequence, by_name) do
-              :ok -> {:cont, unlisted(pass, sequence)}
-              {:error, message} -> {:halt, failed(pass, message)}
-            end
-          end)
+        pass = targets_done(pass, connection, {request["action"], sequences}, by_name)
 
         if complete? and not pass.halted,
           do: %{pass | handled: pass.handled ++ [request["id"]]},
@@ -201,6 +195,15 @@ defmodule Ehos.Operator.Nats.Parking do
       {:error, message} ->
         failed(pass, message)
     end
+  end
+
+  defp targets_done(pass, connection, {action, sequences}, by_name) do
+    Enum.reduce_while(sequences, pass, fn sequence, pass ->
+      case target_done(connection, action, sequence, by_name) do
+        :ok -> {:cont, unlisted(pass, sequence)}
+        {:error, message} -> {:halt, failed(pass, message)}
+      end
+    end)
   end
 
   # One message, or up to a pass's worth of a consumer's, and whether that is all of them.

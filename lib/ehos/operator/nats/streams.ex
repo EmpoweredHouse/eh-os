@@ -419,16 +419,24 @@ defmodule Ehos.Operator.Nats.Streams do
         JetStream.put_stream(connection, config, :create)
 
       {:ok, held} ->
-        limits = ["max_bytes", "max_msgs", "discard"]
-
-        if Map.take(held, limits) == Map.take(config, limits),
-          do: :kept,
-          else: with(:ok <- JetStream.put_stream(connection, config, :update), do: :kept)
+        limits_kept(connection, held, config)
 
       {:error, message} ->
         {:error, message}
     end
   end
+
+  # A parking stream whose limits are not the chart's is changed to them.
+  defp limits_kept(connection, held, config) do
+    limits = ["max_bytes", "max_msgs", "discard"]
+
+    if Map.take(held, limits) == Map.take(config, limits),
+      do: :kept,
+      else: kept(JetStream.put_stream(connection, config, :update))
+  end
+
+  defp kept(:ok), do: :kept
+  defp kept(refused), do: refused
 
   # D-216: a consumer made before its limits on deliveries is changed to them; where it starts
   # stays, as NATS refuses to change it.

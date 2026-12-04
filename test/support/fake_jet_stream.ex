@@ -168,12 +168,7 @@ defmodule Ehos.FakeJetStream do
           nil
 
         stream ->
-          Enum.find(stream.messages, fn message ->
-            if query["next_by_subj"],
-              do:
-                message.seq >= query["seq"] and matches?(message.subject, query["next_by_subj"]),
-              else: message.seq == query["seq"]
-          end)
+          Enum.find(stream.messages, &asked?(&1, query))
       end
 
     case found do
@@ -376,4 +371,9 @@ defmodule Ehos.FakeJetStream do
 
   defp not_found(what),
     do: {:ok, Jason.encode!(%{"error" => %{"code" => 404, "description" => "#{what} not found"}})}
+
+  defp asked?(message, %{"next_by_subj" => subject, "seq" => seq}) when is_binary(subject),
+    do: message.seq >= seq and matches?(message.subject, subject)
+
+  defp asked?(message, query), do: message.seq == query["seq"]
 end

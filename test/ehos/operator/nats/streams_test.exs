@@ -9,7 +9,7 @@ defmodule Ehos.Operator.Nats.StreamsTest do
   alias Ehos.FakeJetStream
   alias Ehos.NatsJwt
   alias Ehos.Operator.KubeMock
-  alias Ehos.Operator.Nats.{Keys, Nkey, Streams}
+  alias Ehos.Operator.Nats.{Keys, Nkey, Parking, Streams}
 
   @moduletag evidence: "D-206"
 
@@ -959,7 +959,7 @@ defmodule Ehos.Operator.Nats.StreamsTest do
   # The account of the setup's grant with its streams and consumer as the pass makes them, the
   # advisories `opts[:parking]` and the copies `opts[:parked]` holds, and billing's message 5.
   defp stub_parking(c, opts) do
-    [parking, parked] = Ehos.Operator.Nats.Parking.configs(1_073_741_824)
+    [parking, parked] = Parking.configs(1_073_741_824)
 
     FakeJetStream.stub(
       %{

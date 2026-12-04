@@ -12,6 +12,7 @@ defmodule EhosWeb.EnvironmentControllerTest do
 
   alias Ehos.Accounts.Scope
   alias Ehos.Audit.Event
+  alias Ehos.Environments.Cluster
   alias Ehos.Environments.ClusterMock
   alias Ehos.Repo
   alias Ehos.Resources.Binding
@@ -174,7 +175,7 @@ defmodule EhosWeb.EnvironmentControllerTest do
       application = Repo.get!(Ehos.Applications.Application, version.application_id)
 
       status =
-        Ehos.Environments.Cluster.status(%{
+        Cluster.status(%{
           "status" => %{
             "eventsParked" => %{
               "count" => 1,
