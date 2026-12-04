@@ -118,7 +118,7 @@ NODE_EXTRA_CA_CERTS="$PWD/_build/k3d/ca.crt" npx @modelcontextprotocol/inspector
 | `find` gives nothing. | The deployment in force carries no assistant document, or your role bindings grant none of its capabilities. | Deploy again with the assistant document, or ask for a role binding. |
 | A capability says that it is not open to you. | The deployment in force does not open it, or your role bindings do not grant it. | Read what `find` gives. |
 | The server answers `429`. | The installation limits the requests from one address. | Wait a few seconds. |
-| A tool says that you sent more than 120 calls, or more than 30 commands and recordings, in 1 minute. | The MCP server limits the calls of each person through each client. | Wait for the time that the message gives. |
+| A tool says that you sent more than 120 calls, or more than 30 commands and recordings, in 1 minute. | The MCP server limits the calls of each person through each client. Each replica of the MCP server counts apart. | Wait for the time that the message gives. |
 | `command` says that the client cannot ask for a confirmation. | The command asks for confirmation, and the client did not say that it can ask you. | Use a client that supports elicitation, such as the Inspector. |
 
 ## Next steps
