@@ -179,6 +179,7 @@ defmodule Ehos.Cluster.McpTest do
     statuses =
       1..20
       |> Task.async_stream(fn _caller -> called_until(environment, until, []) end,
+        max_concurrency: 20,
         timeout: duration + :timer.seconds(30)
       )
       |> Enum.flat_map(fn {:ok, statuses} -> statuses end)
