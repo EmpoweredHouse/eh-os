@@ -133,12 +133,20 @@ defmodule Ehos.Mcp.CatalogueTest do
     end
 
     test "refuses arguments whose check takes longer than its time limit" do
+      # 200 000 values to check, which takes far longer than 1 millisecond.
+      slow = %{
+        "type" => "object",
+        "properties" => %{"q" => %{"type" => "array", "items" => %{"pattern" => "^[a-z]+$"}}}
+      }
+
+      slow_query = %{open_invoices() | "input" => slow}
+
       assert Catalogue.query(
-               view(),
+               view([slow_query]),
                "billing",
                "billing.open_invoices",
-               %{"customer_id" => "c-7"},
-               0
+               %{"q" => List.duplicate("abc", 200_000)},
+               1
              ) ==
                {:error, "The arguments took too long to check against the capability's schema."}
     end

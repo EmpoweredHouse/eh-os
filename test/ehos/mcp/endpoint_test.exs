@@ -2,8 +2,8 @@ defmodule Ehos.Mcp.EndpointTest do
   # The role's listener as an assistant reaches it: the metadata of each address, the token checked
   # through EHOS, and the tools over phantom_mcp's stateless protocol, with EHOS and the
   # applications mocked. phantom_mcp runs a request in the listener's own process, so the mocks are
-  # global and the test is not async.
-  use ExUnit.Case, async: false
+  # global and the test is not async; Ehos.DataCase gives them back to private as each test ends.
+  use Ehos.DataCase, async: false
 
   import Ehos.McpFixtures
   import Hammox
