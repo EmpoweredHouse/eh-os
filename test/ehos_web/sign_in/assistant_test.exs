@@ -17,7 +17,7 @@ defmodule EhosWeb.SignIn.AssistantTest do
   alias Ehos.Environments.Environment
   alias Ehos.Repo
   alias Ehos.SignIn
-  alias Ehos.SignIn.{ClientsMock, PersonExchange, SettingsMock}
+  alias Ehos.SignIn.{AssistantExchange, ClientsMock, PersonExchange, SettingsMock}
   alias Ehos.SignInSessions.RefreshToken
 
   @moduletag evidence: "D-214"
@@ -718,6 +718,38 @@ defmodule EhosWeb.SignIn.AssistantTest do
     end
   end
 
+  describe "ending a sign-in" do
+    test "the person ends it through EHOS's API; its refresh, its next exchange and its view are refused",
+         %{grace: grace, own_address: own_address} do
+      body = signed_in(grace, "read")
+      token = body["access_token"]
+      sign_in = row(body["refresh_token"]).family_id
+
+      # Before: the view answers, and the exchange is refused only because the application opens
+      # nothing to assistants.
+      assert {:ok, %{"environment" => @environment}} = view_for(token)
+      assert exchange_for(token, own_address) == {:error, :invalid_grant}
+      assert exchange_reasons(grace) == ["no_capability"]
+
+      assert [%{"id" => ^sign_in, "client_id" => "mcp-inspector"}] =
+               grace
+               |> me(:get, "/api/v1/me/assistant-sign-ins")
+               |> json_response(200)
+               |> Map.fetch!("assistant_sign_ins")
+
+      assert grace
+             |> me(:delete, "/api/v1/me/assistant-sign-ins/#{sign_in}")
+             |> json_response(200) == %{"ended" => 1}
+
+      assert %{"error" => "invalid_grant"} =
+               body["refresh_token"] |> refresh() |> json_response(400)
+
+      assert exchange_for(token, own_address) == {:error, :invalid_grant}
+      assert exchange_reasons(grace) == ["no_capability", "sign_in_ended"]
+      assert view_for(token) == {:error, :invalid_grant}
+    end
+  end
+
   describe "cross-origin requests" do
     test "are answered from a loopback origin at the token, metadata and revocation endpoints" do
       for path <- ["/oauth/token", "/oauth/revoke", "/.well-known/openid-configuration"] do
@@ -880,6 +912,29 @@ defmodule EhosWeb.SignIn.AssistantTest do
         extra
       )
     )
+  end
+
+  defp exchange_for(token, resource),
+    do: AssistantExchange.exchange(%{"subject_token" => token, "resource" => resource})
+
+  defp view_for(token), do: AssistantExchange.view(%{"subject_token" => token})
+
+  defp exchange_reasons(person) do
+    Repo.all(
+      from e in Event,
+        where: e.action == "credential.assistant_exchange" and e.subject_id == ^person.id,
+        select: e.reason
+    )
+    |> Enum.sort()
+  end
+
+  # A call of EHOS's API as `person`, with a credential for its audience.
+  defp me(person, method, path) do
+    {:ok, %{token: token}} = ehos_credential(person)
+
+    build_conn()
+    |> put_req_header("authorization", "Bearer #{token}")
+    |> dispatch(@endpoint, method, path)
   end
 
   defp claims(token) do

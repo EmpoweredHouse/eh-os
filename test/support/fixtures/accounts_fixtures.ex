@@ -111,6 +111,31 @@ defmodule Ehos.AccountsFixtures do
     issued
   end
 
+  @doc """
+  A sign-in of `person` from an AI assistant (D-214) to `environment`, as the token endpoint keeps
+  it: `mcp-inspector` unless `:client_id` names another, under `:scopes`, made `:ago` seconds ago.
+  """
+  def assistant_sign_in_fixture(person, environment, opts \\ []) do
+    {:ok, issued} =
+      Attesto.RefreshToken.issue(
+        Ehos.SignIn.RefreshStore,
+        %{
+          subject: person.id,
+          client_id: Keyword.get(opts, :client_id, "mcp-inspector"),
+          scope: Keyword.get(opts, :scopes, ["ehos.mcp.read"]),
+          auth_time: System.os_time(:second) - Keyword.get(opts, :ago, 0),
+          claims: %{
+            "granted" => [Ehos.Credentials.assistant_address(environment)],
+            "sid" => nil,
+            "environment" => environment.id
+          }
+        },
+        ttl: Keyword.get(opts, :ttl, 86_400)
+      )
+
+    issued
+  end
+
   def offset_person_token(token, amount_to_add, unit) do
     dt = DateTime.add(DateTime.utc_now(:second), amount_to_add, unit)
 

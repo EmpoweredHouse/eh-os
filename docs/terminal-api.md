@@ -5,11 +5,13 @@ After `ehosctl login`
 a terminal holds a credential for EHOS's API and knows nothing else. The calls under `/api/v1/me` tell
 it which roles the person holds, and which applications they may use: where each one is, and what
 they may do there. They also give what was done in the person's name, list and create their
-agents, and list the person's terminals and sign any of them out. Each answers or does what the console shows or does for the same person, and needs no
+agents, list the person's terminals and sign any of them out, and list the person's sign-ins from AI
+assistants and end any of them. Each answers or does what the console shows or does for the same person, and needs no
 capability, because it reaches only what is the caller's. Set by Stage 7's step 5
 ([#328](https://github.com/EmpoweredHouse/eh-os/issues/328)), and step 10
 ([#343](https://github.com/EmpoweredHouse/eh-os/issues/343)) for the activity and the agents, and
-step 14 ([#375](https://github.com/EmpoweredHouse/eh-os/issues/375)) for the terminals.
+step 14 ([#375](https://github.com/EmpoweredHouse/eh-os/issues/375)) for the terminals; the sign-ins from AI
+assistants by [#2134](https://github.com/EmpoweredHouse/eh-os/issues/2134).
 
 ## Calling it
 
@@ -156,3 +158,32 @@ newest first, as their settings list them, and one of them signed out, as the se
 
 A people manager signs every terminal of another person out through the people API
 ([people-api.md](people-api.md)).
+
+## `GET /api/v1/me/assistant-sign-ins` and `DELETE /api/v1/me/assistant-sign-ins/:id`
+
+The caller's sign-ins from AI assistants, newest first, as their settings list them, and one of
+them ended, as the settings end it. An AI assistant signs in to the MCP server of one environment,
+with the scopes the person consented to
+([D-214](adr/0214-a-person-reaches-applications-from-an-ai-assistant-through-one-mcp-server-ehos-runs-signed-in-as-themselves-with-a-fixed-set-of-tools-over-what-each-application-opens-to-assistants.md),
+[D-215](adr/0215-an-assistant-connects-to-one-environment-at-an-address-of-its-own-production-at-the-root-of-the-mcp-server-s-host.md)):
+
+```json
+{"assistant_sign_ins": [{"id": "…", "client_id": "mcp-inspector",
+  "scopes": ["ehos.mcp.read"], "environment": "staging",
+  "signed_in_at": "2026-12-04T08:00:00Z", "last_used_at": "2026-12-04T09:40:00Z",
+  "ends_at": "2026-12-05T08:00:00Z"}]}
+```
+
+- `id` names the sign-in, which every renewal keeps; `client_id` is the AI assistant's client;
+  `scopes` holds `ehos.mcp.read`, and `ehos.mcp.write` when the person consented to changes.
+- `environment` is the name of the environment the sign-in reaches, or `null` when that
+  environment was removed.
+- `last_used_at` is the last renewal, and `ends_at` the latest the sign-in can last, idle or not.
+- `DELETE` answers 200 `{"ended": 1}`. The AI assistant cannot renew the sign-in, and the MCP
+  server gets no new credential for it to any application. The assistant tokens it holds, and a
+  credential that an exchange already under way issues, end within their 10 minutes. It is
+  recorded as `sign_in.revoke` with `how: "assistant_sign_ins"` and the AI assistant's
+  `client_id`.
+- A sign-in that is not the caller's, or has ended, is 404 `not_found`, "That sign-in has ended
+  already.", and is not recorded, as by the console. If another request ends the sign-in while
+  this one runs, this one is also 404, and EHOS records it as refused.

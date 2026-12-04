@@ -1,9 +1,11 @@
 defmodule EhosWeb.PersonLive.SettingsTest do
   use EhosWeb.ConnCase, async: true
 
+  import Ecto.Query, only: [where: 2]
+
   alias Attesto.Secret
   alias Ehos.Accounts
-  alias Ehos.SignIn.RefreshStore
+  alias Ehos.SignIn.{AssistantSignIns, RefreshStore}
   import Phoenix.LiveViewTest
   import Ehos.AccountsFixtures
 
@@ -33,6 +35,55 @@ defmodule EhosWeb.PersonLive.SettingsTest do
       refute has_element?(lv, "#terminals-#{issued.family_id}")
       assert has_element?(lv, "#no-terminals")
       assert RefreshStore.get(Secret.hash(issued.token)) == :error
+    end
+
+    @tag evidence: "D-214"
+    test "lists the person's assistant sign-ins, and ends one", %{conn: conn} do
+      person = person_fixture()
+      staging = Ehos.AuthorityFixtures.environment_fixture(%{type: "ephemeral"})
+      # Signed in a day ago, so that its first column differs from when it was last used.
+      issued = assistant_sign_in_fixture(person, staging, ago: 86_000, ttl: 3600)
+
+      {:ok, lv, _html} = conn |> log_in_person(person) |> live(~p"/people/settings")
+
+      assert has_element?(lv, "#assistant-name-#{issued.family_id}", "MCP Inspector")
+      assert has_element?(lv, "#assistant_sign_ins-#{issued.family_id}", staging.name)
+
+      [listed] = AssistantSignIns.list(Accounts.Scope.for_person(person), person.id)
+      signed_in = Calendar.strftime(listed.signed_in_at, "%Y-%m-%d %H:%M")
+      assert has_element?(lv, "#assistant_sign_ins-#{issued.family_id}", signed_in)
+      lv |> element("#end-assistant-sign-in-#{issued.family_id}") |> render_click()
+
+      refute has_element?(lv, "#assistant_sign_ins-#{issued.family_id}")
+      assert has_element?(lv, "#no-assistant-sign-ins")
+      assert RefreshStore.get(Secret.hash(issued.token)) == :error
+    end
+
+    @tag evidence: "D-214"
+    test "names a listed AI assistant by its host, and says when its environment was removed",
+         %{conn: conn} do
+      person = person_fixture()
+      staging = Ehos.AuthorityFixtures.environment_fixture(%{type: "ephemeral"})
+      client_id = "https://assistant.example/client.json"
+      issued = assistant_sign_in_fixture(person, staging, client_id: client_id)
+
+      Ehos.Repo.update_all(
+        where(Ehos.Environments.Environment, id: ^staging.id),
+        set: [removed_at: DateTime.utc_now(:second)]
+      )
+
+      {:ok, lv, _html} = conn |> log_in_person(person) |> live(~p"/people/settings")
+
+      row = "#assistant_sign_ins-#{issued.family_id}"
+
+      assert has_element?(
+               lv,
+               "#assistant-name-#{issued.family_id}",
+               ~r/^\s*assistant\.example\s*$/
+             )
+
+      assert has_element?(lv, row, client_id)
+      assert has_element?(lv, row, "removed")
     end
 
     test "redirects if person is not logged in", %{conn: conn} do

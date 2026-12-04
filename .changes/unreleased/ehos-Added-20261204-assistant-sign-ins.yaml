@@ -1,0 +1,12 @@
+project: ehos
+kind: Added
+body: |-
+    A person sees their sign-ins from AI assistants, with the client, the scopes and the
+      environment of each, and ends one: in the settings, under "Signed-in AI assistants", and
+      through `GET /api/v1/me/assistant-sign-ins` and `DELETE /api/v1/me/assistant-sign-ins/:id`.
+      EHOS then refuses the sign-in's next refresh and its next exchange for an application's
+      credential. EHOS records each ending as `sign_in.revoke`.
+time: 2026-12-04T18:00:00.000000+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/eh-os#2134
