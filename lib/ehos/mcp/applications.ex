@@ -64,6 +64,9 @@ defmodule Ehos.Mcp.ApplicationsImpl do
       {:ok, %Req.Response{status: status, body: body}} -> decoded(status, body)
       {:error, _reason} -> {:error, :unavailable}
     end
+  rescue
+    # Finch raises, rather than answers, when no connection of the pool frees up in time.
+    _no_connection in RuntimeError -> {:error, :unavailable}
   end
 
   defp transport(%{applications_ca: nil}), do: []

@@ -92,10 +92,15 @@ defmodule Ehos.Mcp.Access do
   end
 
   defp exchange(token, address, key, opts) do
+    asked = System.monotonic_time(:millisecond)
+
     with {:ok, %{token: credential, expires_in: seconds}} <-
            Governance.current().exchange(settings(opts), token, address) do
-      # Dropped a little before it ends, so a call made with it does not reach the application late.
-      expire = lifetime(token, :timer.seconds(max(seconds - @credential_margin, 1)))
+      # `expires_in` counts from when EHOS issued it, at most the call's time ago; dropped a little
+      # before it ends besides, so a call made with it does not reach the application late.
+      taken = System.monotonic_time(:millisecond) - asked
+      left = :timer.seconds(seconds - @credential_margin) - taken
+      expire = lifetime(token, max(left, 1))
       _cached = Cachex.put(credentials(opts), key, credential, expire: expire)
       {:ok, credential}
     end
