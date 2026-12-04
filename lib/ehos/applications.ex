@@ -1332,13 +1332,18 @@ defmodule Ehos.Applications do
   def opened(from, to), do: from |> assistant_changes(to) |> opened_in()
 
   @doc """
-  Of `changes`, as `assistant_changes/2` gives them, the capabilities hidden before, by name: what
-  the later document opens. The one rule of what opens a capability, for a review that already
-  holds the changes.
+  Of `changes`, as `assistant_changes/2` gives them, the capabilities hidden before and open
+  after, by name: what the later document opens. The one rule of what opens a capability, for a
+  review that already holds the changes.
   """
   @spec opened_in([assistant_change()]) :: [String.t()]
   def opened_in(changes),
-    do: for(%{from: %{exposure: "hidden"}} = change <- changes, do: change.capability)
+    do:
+      for(
+        %{from: %{exposure: "hidden"}, to: %{exposure: exposure}} = change <- changes,
+        exposure != "hidden",
+        do: change.capability
+      )
 
   @typedoc """
   One side of an `t:assistant_change/0`: how a document opens a capability. A capability a

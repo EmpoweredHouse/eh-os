@@ -1607,16 +1607,20 @@ defmodule Ehos.PromotionsTest do
       {:ok, promoted} = request(c, nil, in_force)
       assert {:ok, %Promotion{state: :approved}} = Promotions.approve(c.owner, promoted.id)
 
-      environment = ephemeral(c, "none-#{System.unique_integer([:positive])}")
-      {:ok, without} = Deployments.deploy(c.developer, environment, @later, File.read!(@v2))
-      assert_received {:written, _spec}
-      {:ok, promotion} = request(c, nil, activated(without))
+      without = candidate(c, ephemeral(c, "none-#{System.unique_integer([:positive])}"), @later)
+      {:ok, promotion} = request(c, nil, without)
 
       assert {:ok, %{assistants: [closed], register: %{needed: false}} = review} =
                Promotions.review(c.approver, promotion.id)
 
-      assert closed.capability == "ledger.record_entry"
-      assert closed.to == %{exposure: "hidden", confirm: nil, guidance: nil, opened_by: nil}
+      assert closed == %{
+               capability: "ledger.record_entry",
+               kind: "command",
+               label: "Do record_entry",
+               from: %{exposure: "listed", confirm: true, guidance: nil, opened_by: "contract"},
+               to: %{exposure: "hidden", confirm: nil, guidance: nil, opened_by: nil}
+             }
+
       assert review.diff.capabilities_opened == []
     end
 
