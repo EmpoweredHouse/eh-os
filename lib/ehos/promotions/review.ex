@@ -153,11 +153,9 @@ defmodule Ehos.Promotions.Review do
   defp assistants_changed(_promotion, _environment, false = _requested?), do: nil
 
   # D-214: of those, what it opens that production hides, which needs the right to register as a
-  # change of authority does (`Ehos.Applications.opened/2`); once decided, nothing.
+  # change of authority does; once decided, nothing.
   defp opened_to_assistants(nil = _assistants), do: []
-
-  defp opened_to_assistants(assistants),
-    do: for(%{from: %{exposure: "hidden"}} = change <- assistants, do: change.capability)
+  defp opened_to_assistants(assistants), do: Applications.opened_in(assistants)
 
   defp production_side(scope, promotion, at) do
     person = person_of(scope)

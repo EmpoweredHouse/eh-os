@@ -1329,17 +1329,16 @@ defmodule Ehos.Applications do
   capability listed by one and featured by the other is open in both, so it is not named.
   """
   @spec opened(map() | nil, map() | nil) :: [String.t()]
-  def opened(_from, nil), do: []
+  def opened(from, to), do: from |> assistant_changes(to) |> opened_in()
 
-  def opened(from, to) do
-    open = Map.new(opened_names(from), &{&1, true})
-    to |> opened_names() |> Enum.reject(&is_map_key(open, &1)) |> Enum.sort()
-  end
-
-  defp opened_names(nil), do: []
-
-  defp opened_names(%{"capabilities" => capabilities}),
-    do: Enum.map(capabilities, & &1["capability"])
+  @doc """
+  Of `changes`, as `assistant_changes/2` gives them, the capabilities hidden before, by name: what
+  the later document opens. The one rule of what opens a capability, for a review that already
+  holds the changes.
+  """
+  @spec opened_in([assistant_change()]) :: [String.t()]
+  def opened_in(changes),
+    do: for(%{from: %{exposure: "hidden"}} = change <- changes, do: change.capability)
 
   @typedoc """
   One side of an `t:assistant_change/0`: how a document opens a capability. A capability a
@@ -1375,19 +1374,22 @@ defmodule Ehos.Applications do
     from = assistant_capabilities(from)
     to = assistant_capabilities(to)
 
-    for name <- (Map.keys(from) ++ Map.keys(to)) |> Enum.uniq() |> Enum.sort(),
-        was = assistant_side(from[name]),
-        now = assistant_side(to[name]),
-        Map.delete(was, :opened_by) != Map.delete(now, :opened_by) do
-      named = to[name] || from[name]
+    (Map.keys(from) ++ Map.keys(to))
+    |> Enum.uniq()
+    |> Enum.sort()
+    |> Enum.flat_map(&assistant_change(&1, from[&1], to[&1]))
+  end
 
-      %{
-        capability: name,
-        kind: named["kind"],
-        label: named["label"],
-        from: was,
-        to: now
-      }
+  # One capability's change, or none when only who opened it differs.
+  defp assistant_change(name, was, now) do
+    from = assistant_side(was)
+    to = assistant_side(now)
+
+    if Map.delete(from, :opened_by) == Map.delete(to, :opened_by) do
+      []
+    else
+      named = now || was
+      [%{capability: name, kind: named["kind"], label: named["label"], from: from, to: to}]
     end
   end
 
