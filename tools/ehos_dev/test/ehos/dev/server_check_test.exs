@@ -9,6 +9,7 @@ defmodule Ehos.Dev.ServerCheckTest do
   alias Ehos.Dev.ClockMock
   alias Ehos.Dev.CommandRunnerMock
   alias Ehos.Dev.Ehosctl
+  alias Ehos.Dev.EnvironmentMock
   alias Ehos.Dev.PortProbeMock
   alias Ehos.Dev.ServerCheck
   alias EhosPlatform.Server.Provider
@@ -832,7 +833,12 @@ defmodule Ehos.Dev.ServerCheckTest do
 
     test "runs ehosctl with its configuration in the installation's directory, and says how it failed",
          %{opts: opts, dir: dir} do
-      opts = opts |> Keyword.delete(:ehosctl) |> Keyword.put(:binary, "/bin/ehosctl")
+      opts =
+        opts
+        |> Keyword.delete(:ehosctl)
+        |> Keyword.merge(binary: "/bin/ehosctl", env: &EnvironmentMock.get/1)
+
+      mock_passphrase("p")
 
       mock_ehosctl_doctor_reported(
         {"helm: missing\nsee https://e.test/oauth/authorize?state=s\n", 1}
@@ -845,6 +851,22 @@ defmodule Ehos.Dev.ServerCheckTest do
       assert {"EHOSCTL_CONFIG_DIR", Path.join(dir, "ehosctl")} in env
       assert {"EHOSCTL_INSTALLATION", nil} in env
       assert {"EHOSCTL_INSTALL_DIR", "/bin/unpacked"} in env
+      # EhosPlatform's runner withholds the passphrase unless it is given.
+      assert {"EHOS_STATE_PASSPHRASE", "p"} in env
+    end
+
+    test "gives ehosctl no passphrase when this process has none", %{opts: opts} do
+      opts =
+        opts
+        |> Keyword.delete(:ehosctl)
+        |> Keyword.merge(binary: "/bin/ehosctl", env: &EnvironmentMock.get/1)
+
+      mock_passphrase(nil)
+      mock_ehosctl_doctor_reported({"helm: missing\n", 1})
+
+      assert {:error, [_doctor | _]} = ServerCheck.run(opts)
+      assert_received {:env, env}
+      refute List.keymember?(env, "EHOS_STATE_PASSPHRASE", 0)
     end
   end
 
@@ -1234,6 +1256,9 @@ defmodule Ehos.Dev.ServerCheckTest do
       _other -> kubectl(args)
     end
   end
+
+  defp mock_passphrase(passphrase),
+    do: expect(EnvironmentMock, :get, fn "EHOS_STATE_PASSPHRASE" -> passphrase end)
 
   defp mock_ehosctl_doctor_reported(answer) do
     test_pid = self()
