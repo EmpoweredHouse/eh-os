@@ -1,0 +1,10 @@
+project: ehos
+kind: Changed
+body: |-
+    `events.accounts.production.consumers` and `events.accounts.ephemeral.consumers` are at most
+      1024, the consumers that an environment's status records. If a value is higher, `helm upgrade`
+      refuses it: lower it to 1024 or less before you upgrade. The defaults are 64 and 16.
+time: 2026-12-04T12:40:00.000000+01:00
+custom:
+    Breaking: "Yes"
+    Issue: EmpoweredHouse/eh-os#2107

@@ -248,13 +248,14 @@ defmodule Ehos.Operator.Nats.Streams do
   defp result(pass, wanted, recorded) do
     waiting = Enum.reject(wanted.consumers, &(&1.stream in wanted.streams))
 
-    in_place = Enum.count(in_place(pass, wanted))
+    # A consumer NATS answered it does not hold is not in place; one it did not answer of is.
+    in_place = Enum.map(in_place(pass, wanted), & &1.name) -- pass.absent
 
     {:ok,
      %{
        published: wanted.streams,
        streams: Enum.sort(Enum.uniq(pass.kept ++ pass.made) -- Parking.streams()),
-       consumers: in_place,
+       consumers: length(in_place),
        waiting: length(waiting),
        lost:
          Enum.filter(
@@ -264,7 +265,7 @@ defmodule Ehos.Operator.Nats.Streams do
        refused: Enum.reverse(pass.refused),
        delivery: pass.delivery,
        unread: pass.unread,
-       in_place: Enum.map(in_place(pass, wanted), & &1.name) -- pass.absent,
+       in_place: in_place,
        wanted: Enum.map(wanted.consumers, & &1.name),
        parking: Map.get(pass, :parking)
      }}

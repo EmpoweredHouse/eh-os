@@ -6,8 +6,7 @@ body: |-
       `GET /api/v1/environments/:name` show the messages that wait, wait for an acknowledgement or were
       delivered again, and since when the oldest waits. They name a consumer that is stuck,
       blocked, at risk of a lost message, or that lost one, and a warning event announces each new
-      problem. The environment stays ready. `events.accounts.*.consumers` is now at most 1024, the
-      consumers an environment's status records: the chart refuses a higher value.
+      problem. The environment stays ready.
 time: 2026-12-04T11:30:00.000000+01:00
 custom:
     Breaking: "No"
