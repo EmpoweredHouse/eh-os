@@ -35,7 +35,7 @@ The records name five kinds ([ADR.md](../../ADR.md#c-1)):
 | Kind | What collides | Caught today |
 | --- | --- | --- |
 | C-1 | Two applications claiming the same name | Application names; entries' names, and so their addresses; cluster objects, when a deployment is decided |
-| C-2 | An application declaring under another's name | Capabilities and roles, when a manifest is submitted; what it publishes, only by ehos_contract when the application compiles |
+| C-2 | An application declaring under another's name | Capabilities, roles and the events it publishes, when a manifest is submitted ([`Ehos.Applications.Manifest.Publication`](../../../lib/ehos/applications/manifest/publication.ex)); ehos_contract refuses the event already when the application compiles |
 | C-3 | A field a reader uses, removed or changed by its owner | No: it needs the graph |
 | C-4 | A reader left on a version its owner no longer publishes | At a promotion, by the names and versions the graph documents declare and the subscriptions in force ([D-132](../../adr/0132-a-promotion-is-refused-when-it-would-stop-publishing-a-name-another-application-in-that-environment-subscribes-to-read-from-the-graph-documents-its-deployments-carry.md)) |
 | C-5 | Two applications claiming the same business event | No: no mechanism is proposed ([G-10](../../ADR.md#g-10)) |
