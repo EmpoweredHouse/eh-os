@@ -75,7 +75,7 @@ defmodule Ehos.Mcp.EndpointClient do
   A `tools/call` of `name` with `arguments`. `params` adds to the request's own, such as
   `requestState` and `inputResponses`; `capabilities` are the client's (elicitation, for one).
   """
-  @spec call(String.t(), map(), map(), map()) :: map()
+  @spec call(String.t(), term(), map(), map()) :: map()
   def call(name, arguments, params \\ %{}, capabilities \\ %{}) do
     request(
       "tools/call",

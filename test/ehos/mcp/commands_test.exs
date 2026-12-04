@@ -317,6 +317,43 @@ defmodule Ehos.Mcp.CommandsTest do
                "billing__billing.issue_invoice takes only arguments and idempotency_key, not customer_id."
     end
 
+    test "answers a call it cannot run with a message the model reads", c do
+      token = token(%{"scope" => @both})
+      stub(GovernanceMock, :view, fn _settings, ^token -> {:ok, view(billing())} end)
+
+      not_object = call("billing__billing.issue_invoice", ["c-7"])
+
+      assert c |> mcp("/staging", token, not_object) |> tool_error() ==
+               "The arguments of billing__billing.issue_invoice must be an object."
+
+      gone = call("billing__billing.cancel_invoice", %{})
+
+      assert c |> mcp("/staging", token, gone) |> tool_error() ==
+               "billing__billing.cancel_invoice is not a tool open to you here. " <>
+                 "Use find to see what is open to you."
+    end
+
+    test "keeps the definitions its input names, under either keyword", c do
+      token = token(%{"scope" => @both})
+
+      input = %{
+        "type" => "object",
+        "properties" => %{"customer_id" => %{"$ref" => "#/definitions/customer"}},
+        "definitions" => %{"customer" => %{"type" => "string"}}
+      }
+
+      capability = Map.put(issue_invoice(), "input", input)
+      stub(GovernanceMock, :view, fn _settings, ^token -> {:ok, view([capability])} end)
+
+      tools = c |> mcp("/staging", token, list_tools()) |> result() |> Map.fetch!("tools")
+
+      assert %{"billing__billing.issue_invoice" => %{"inputSchema" => schema}} =
+               Map.new(tools, &{&1["name"], &1})
+
+      assert schema["definitions"] == input["definitions"]
+      assert schema["properties"]["arguments"] == Map.delete(input, "definitions")
+    end
+
     test "that is a command is not listed under the read scope", c do
       token = token()
       stub(GovernanceMock, :view, fn _settings, ^token -> {:ok, view(billing())} end)
@@ -358,7 +395,7 @@ defmodule Ehos.Mcp.CommandsTest do
       assert %{"total" => 1} = c |> mcp("/staging", other, find()) |> text()
     end
 
-    test "refuses the 31st command or recording sent in a minute, before the exchange", c do
+    test "refuses the 31st command or recording sent in a minute, and lets queries through", c do
       token = token(%{"scope" => @both})
       stub(GovernanceMock, :view, fn _settings, ^token -> {:ok, view(billing())} end)
       expect_exchange(token)

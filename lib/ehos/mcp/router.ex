@@ -20,6 +20,9 @@ defmodule Ehos.Mcp.Router do
   # The most a featured tool's description holds of the capability's.
   @max_description 1_000
 
+  # Where a capability's input keeps the schemas a `$ref` within it names.
+  @hoisted ["$defs", "definitions"]
+
   defdelegate __phantom__(key), to: Tools
   defdelegate disconnect(session), to: Tools
   defdelegate terminate(session), to: Tools
@@ -102,8 +105,8 @@ defmodule Ehos.Mcp.Router do
       else: "#{entry["label"]}. #{text}"
   end
 
-  # The capability's own input under `arguments`, with its `$defs` at the root, where a `$ref`
-  # within it points.
+  # The capability's own input under `arguments`, with its `$defs` and `definitions` at the root,
+  # where a `$ref` within it points.
   defp schema(entry) do
     input = entry["input"] || %{"type" => "object"}
 
@@ -121,21 +124,19 @@ defmodule Ehos.Mcp.Router do
 
     %{
       "type" => "object",
-      "properties" => Map.put(key, "arguments", Map.drop(input, ["$defs", "$id", "$schema"])),
+      "properties" => Map.put(key, "arguments", Map.drop(input, @hoisted ++ ["$id", "$schema"])),
       "required" => Map.keys(key),
       "additionalProperties" => false
     }
-    |> maybe_put("$defs", input["$defs"])
+    |> Map.merge(Map.take(input, @hoisted))
   end
 
-  defp maybe_put(map, _key, nil), do: map
-  defp maybe_put(map, key, value), do: Map.put(map, key, value)
-
-  defp called(%{"name" => name} = params, request, session) do
-    case Enum.find(featured(session), &(&1.name == name)) do
-      nil -> Tools.dispatch_method(["tools/call", params, request, session])
-      featured -> featured_call(featured, params, request, session)
-    end
+  # A featured tool's name holds "__"; the read and write tools' names do not.
+  defp called(%{"name" => name} = params, request, session) when is_binary(name) do
+    if String.contains?(name, "__"),
+      do:
+        featured_call(Enum.find(featured(session), &(&1.name == name)), params, request, session),
+      else: Tools.dispatch_method(["tools/call", params, request, session])
   end
 
   defp called(params, request, session),
@@ -144,6 +145,17 @@ defmodule Ehos.Mcp.Router do
   # The call as `query` or `command` takes it. phantom_mcp binds a confirmation's state to the tool
   # that runs, `command`, and the state carries the call itself, so the call that answers a
   # confirmation maps the same way and sends what the person confirmed.
+  defp featured_call(nil, %{"name" => name}, _request, session) do
+    {:reply,
+     Tool.error("#{name} is not a tool open to you here. Use find to see what is open to you."),
+     session}
+  end
+
+  defp featured_call(featured, %{"arguments" => given}, _request, session)
+       when not is_map(given) and given != nil do
+    {:reply, Tool.error("The arguments of #{featured.name} must be an object."), session}
+  end
+
   defp featured_call(featured, params, request, session) do
     given = params["arguments"] || %{}
     tool = runs_as(featured.entry)
