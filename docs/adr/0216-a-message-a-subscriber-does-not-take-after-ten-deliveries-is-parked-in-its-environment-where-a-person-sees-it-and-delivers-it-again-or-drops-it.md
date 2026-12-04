@@ -1,11 +1,14 @@
 ---
-status: proposed
+status: accepted
 date: 2026-12-04
-decision-makers: []
+decision-makers: [Emil]
 consulted: [D-03, D-39, D-41, D-94, D-206, D-210, "#2107", "#2108", "ehos_contract's EhosContract.Inbox and EhosContract.Bus", "nats-server 2.15.3"]
 ---
 
 # D-216 · A message a subscriber does not take after ten deliveries is parked in its environment, where a person sees it and delivers it again or drops it
+
+*Accepted, 4 December 2026,* by Emil, under
+[#2108](https://github.com/EmpoweredHouse/eh-os/issues/2108). Nothing of it is built.
 
 Amends [D-206](0206-events-between-applications-travel-over-nats-jetstream-which-the-chart-installs-through-a-bus-proxy-of-each-application-s-own-that-holds-its-credential-and-checks-what-it-publishes.md):
 a durable consumer stops delivering a message after ten deliveries, and an environment's account
