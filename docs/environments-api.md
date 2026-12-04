@@ -164,10 +164,17 @@ The problems are:
 `events_taken` is null when EHOS cannot read the environment's status. The same problems show in
 the environment's condition `EventsDelivery`, and a warning event announces each new one.
 
-EHOS finds a missed message in two ways. A message waited longer than the maximum age of its
-stream. Or the server delivered it, the application did not acknowledge it, and the stream no
-longer holds it at the next pass. EHOS does not find a message that the server never delivered
-and that the stream dropped because of its size: `atRisk` shows that before it occurs. If the
+EHOS finds a missed message in three ways:
+
+- A message waited longer than the maximum age of its stream.
+- The server delivered it, the application did not acknowledge it, and the stream no longer holds
+  it at the next pass.
+- Messages waited at a pass, and at the next pass none waits and the application acknowledged
+  none.
+
+EHOS does not find a message that the server never delivered and that the stream dropped while
+other messages still wait. `atRisk` can show that before it occurs. If the stream fills between
+two passes, `atRisk` cannot warn before. If the
 application acknowledged a message in the last seconds before the stream dropped it, EHOS can show
 `missed` for it. EHOS can also show `missed` when the stream dropped a message of another event of
 the same publisher, before a message that the application did not acknowledge.

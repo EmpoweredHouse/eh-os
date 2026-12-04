@@ -129,8 +129,22 @@ defmodule Ehos.Operator.Nats.DeliveryTest do
     assert [%{"problems" => ["missed"], "missedAt" => "2026-12-04T12:00:00Z"}] =
              Delivery.records([facts(%{}, %{"first_seq" => 6})], [before], @now)
 
+    # Still held, and acknowledged: the floor moved.
+    acknowledged = %{"ack_floor" => %{"consumer_seq" => 8, "stream_seq" => 5}}
+
     assert [%{"problems" => []}] =
-             Delivery.records([facts(%{}, %{"first_seq" => 5})], [before], @now)
+             Delivery.records([facts(acknowledged, %{"first_seq" => 5})], [before], @now)
+  end
+
+  test "messages that waited and are gone with nothing acknowledged were missed" do
+    before = record(%{"since" => at(-60), "waiting" => 2})
+
+    assert [%{"problems" => ["missed"], "missedAt" => "2026-12-04T12:00:00Z"}] =
+             Delivery.records([facts()], [before], @now)
+
+    # Taken: the acknowledgement floor moved.
+    taken = facts(%{"ack_floor" => %{"consumer_seq" => 9, "stream_seq" => 11}})
+    assert [%{"problems" => []}] = Delivery.records([taken], [before], @now)
   end
 
   test "names the problems a consumer gained since the pass before" do

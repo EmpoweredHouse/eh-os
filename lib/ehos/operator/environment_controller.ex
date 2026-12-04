@@ -60,6 +60,8 @@ defmodule Ehos.Operator.EnvironmentController do
   @consumers_shown 3
   # The most consumers the status records, as its schema holds it.
   @consumers_recorded 1024
+  # The API server refuses an event's note over 1 kB.
+  @note_bytes 1024
 
   # RBAC takes a moment to see a new RoleBinding, and until it does the operator may not write in
   # the namespace. It asks again this many times, this far apart, before leaving it to the next
@@ -356,14 +358,14 @@ defmodule Ehos.Operator.EnvironmentController do
         do: [],
         else: Enum.filter(previous, &kept?(&1["consumer"], names, result.wanted))
 
-    records =
-      (read ++ kept)
-      |> Enum.sort_by(& &1["consumer"])
-      |> Enum.take(@consumers_recorded)
+    all = Enum.sort_by(read ++ kept, & &1["consumer"])
+    records = Enum.take(all, @consumers_recorded)
 
+    # The condition reads every consumer, also past what the status holds. A warning announces
+    # only what the status records, or a consumer past it would be new on every pass.
     axn
     |> Axn.update_status(&Map.put(&1, Delivery.field(), records))
-    |> delivery_condition(records, result.unread)
+    |> delivery_condition(all, result.unread)
     |> delivery_event(Delivery.new_problems(records, previous))
   end
 
@@ -416,6 +418,20 @@ defmodule Ehos.Operator.EnvironmentController do
 
   defp more_troubled(1), do: "1 more consumer has a problem."
   defp more_troubled(n), do: "#{n} more consumers have a problem."
+
+  # Names of up to 255 bytes each can take 3 entries past what an event's note holds.
+  defp noted(message) when byte_size(message) <= @note_bytes, do: message
+
+  defp noted(message) do
+    message
+    |> String.graphemes()
+    |> Enum.reduce_while("", fn grapheme, kept ->
+      if byte_size(kept) + byte_size(grapheme) > @note_bytes - 3,
+        do: {:halt, kept},
+        else: {:cont, kept <> grapheme}
+    end)
+    |> Kernel.<>("...")
+  end
 
   defp more_problems(n) when n <= 0, do: ""
   defp more_problems(1), do: " 1 more problem is in the status."
@@ -485,7 +501,7 @@ defmodule Ehos.Operator.EnvironmentController do
       |> Kernel.<>(more_problems(length(new) - @consumers_shown))
 
     Logger.warning("Environment #{axn.resource["metadata"]["name"]}: #{message}")
-    Axn.failure_event(axn, reason: "Events" <> reason(gravest), message: message)
+    Axn.failure_event(axn, reason: "Events" <> reason(gravest), message: noted(message))
   end
 
   # The account's storage and its revoked users have one writer each, `Ehos.Operator.Nats.Accounts`,

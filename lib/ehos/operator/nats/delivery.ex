@@ -20,13 +20,15 @@ defmodule Ehos.Operator.Nats.Delivery do
     * `missed` — its stream dropped a message the consumer had not acknowledged, at `missedAt`, when
       it was first found, kept for the stream's maximum age.
 
-  What `missed` finds: a message that waited longer than the stream's maximum age, and, while
-  messages were delivered and not acknowledged on the pass before, a stream that no longer holds
-  the message after the floor of that pass. It does not find a message never delivered that the
-  stream dropped for its size; `atRisk` says so before. The second can count as missed what was
-  not: a message the subscriber acknowledged in the last seconds before the stream dropped it,
-  and, as NATS sets a floor when it makes the consumer and when nothing waits, a message of
-  another event of the stream between the floor and the consumer's own.
+  What `missed` finds: a message that waited longer than the stream's maximum age; while messages
+  were delivered and not acknowledged on the pass before, a stream that no longer holds the
+  message after the floor of that pass; and messages that waited on the pass before when none
+  waits now and nothing was acknowledged. It does not find a message never delivered that the
+  stream dropped while others still wait; `atRisk` can say so before, but not of a stream that
+  fills between two passes. The second can count as missed what was not: a message the subscriber
+  acknowledged in the last seconds before the stream dropped it, and, as NATS sets a floor when it
+  makes the consumer and when nothing waits, a message of another event of the stream between the
+  floor and the consumer's own.
 
   Pure: `Ehos.Operator.Nats.Streams` reads NATS, and the environment's controller writes the status.
   """
@@ -100,7 +102,8 @@ defmodule Ehos.Operator.Nats.Delivery do
     limits = limits(facts)
 
     since = since(waiting + unacknowledged, ack_floor, previous, now)
-    missed_at = missed_at(missed?(since, floor, previous, limits, now), previous, limits, now)
+    now_held = %{since: since, floor: floor, ack_floor: ack_floor, held: waiting + unacknowledged}
+    missed_at = missed_at(missed?(now_held, previous, limits, now), previous, limits, now)
 
     problems =
       Enum.filter(@problems, fn
@@ -174,16 +177,21 @@ defmodule Ehos.Operator.Nats.Delivery do
   defp waited(nil, _now), do: 0
   defp waited(since, now), do: DateTime.diff(now, since)
 
-  # A message waited past the stream's maximum age, or the stream no longer holds the message
-  # after the floor of the pass before, which was delivered and not acknowledged then.
-  defp missed?(since, _floor, previous, limits, now) do
-    past_age = is_integer(limits.max_age) and waited(since, now) > limits.max_age
+  # A message waited past the stream's maximum age; the stream no longer holds the message after
+  # the floor of the pass before, which was delivered and not acknowledged then; or messages waited
+  # on the pass before and none does now, with nothing acknowledged: the stream dropped them.
+  defp missed?(held, previous, limits, now) do
+    past_age = is_integer(limits.max_age) and waited(held.since, now) > limits.max_age
 
     dropped =
       match?(%{"unacknowledged" => n} when n > 0, previous) and
-        limits.first > previous["floor"] + 1
+        limits.first > count(previous["floor"]) + 1
 
-    past_age or dropped
+    vanished =
+      held.held == 0 and match?(%{"ackFloor" => floor} when floor == held.ack_floor, previous) and
+        count(previous["waiting"]) + count(previous["unacknowledged"]) > 0
+
+    past_age or dropped or vanished
   end
 
   # When a miss was first found: kept for the stream's maximum age, also while it is found again.

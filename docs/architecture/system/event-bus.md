@@ -81,8 +81,9 @@ Whatever carries the events has to meet what ehos_contract already asks of a bus
   first, so a subscriber that does not acknowledge never stops its publisher; what a subscriber
   misses past those limits comes again only when a person resets its publisher's relay. Each engine consumer granted a name has a durable
   consumer of its own. The operator reads each durable consumer on its pass and reports the one
-  that is stuck or about to miss messages before it does, where the environment's other problems
-  show, so a person resets the relay or mends the subscriber while it still counts. What a
+  that is stuck or about to miss messages, where the environment's other problems show, so a
+  person resets the relay or mends the subscriber while it still counts. A stream that fills
+  between two passes can drop a message before the operator sees the risk. What a
   subscriber does with a message it can never handle is
   [#2108](https://github.com/EmpoweredHouse/eh-os/issues/2108)'s.
 - **The bus proxy.** The operator runs one for each application that publishes or subscribes, in
@@ -108,9 +109,11 @@ Whatever carries the events has to meet what ehos_contract already asks of a bus
   after the operator stops, and a publication or grant dropped meanwhile takes effect only when the
   operator runs again (below, "What it does not protect").
 - **What it does not protect.**
-  - The operator reads its consumers every 30 seconds, not as each message moves, so what it
-    reports is at most a pass old. It does not see a message the server never delivered that a
-    full stream drops: it reports the consumer at risk before that, not the loss after.
+  - The operator reads its consumers on its pass, not as each message moves
+    ([how an application takes its events](../../environments-api.md#how-an-application-takes-its-events)).
+    What it reports is as old as its last read, which is older while NATS does not answer. It
+    does not see a message the server never delivered that the stream drops while others wait: it
+    can report the consumer at risk before, not the loss after.
   - Whoever can make a pod labelled as an application's workload, or reaches the node's network,
     can publish as that application, and so put a fact into another application's inbox: the
     operator, the installation administrator, and a compromised governance plane through the

@@ -243,9 +243,10 @@ defmodule Ehos.Operator.Nats.Streams do
 
   # D-206 (#2107): how each consumer in place takes its messages, with what its stream holds of its
   # event. Like the rest of the pass, the reads stop at the first request NATS does not answer; a
-  # pass that stopped so reads nothing, while one that stopped at a refusal reads what is in place.
+  # pass that stopped so, or because nothing answered a stream's API, reads nothing, while one that
+  # stopped at a refusal reads what is in place.
   defp delivery_read(%{halted: true, refused: refused} = pass, connection, wanted) do
-    if unanswered_in?(refused),
+    if unanswered_in?(refused) or JetStream.unanswered(:no_responders) in refused,
       do: %{pass | unread: ["NATS did not answer before the operator read the durable consumers"]},
       else: delivery_read(%{pass | halted: false}, connection, wanted) |> Map.put(:halted, true)
   end
