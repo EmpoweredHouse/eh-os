@@ -111,30 +111,26 @@ defmodule EhosWeb.PersonLive.Settings do
           Each <code>ehosctl login</code> stays signed in for up to 7 days, or 3 days without use.
           If you change your password, EHOS signs out all your terminals.
         </:description>
-        <ul id="terminal-list" phx-update="stream" class="space-y-2">
-          <li id="no-terminals" class="hidden only:block text-sm">
-            No terminals. A terminal shows here when you run <code>ehosctl login</code>.
-          </li>
-          <li
-            :for={{id, terminal} <- @streams.terminals}
-            id={id}
-            class="flex items-center justify-between gap-4 text-sm"
-          >
-            <span>
-              Signed in {at(terminal.signed_in_at)}, last used {at(terminal.last_used_at)}, ends by {at(
-                terminal.ends_at
-              )}
-            </span>
-            <.link
+        <.table id="terminal-list" rows={@streams.terminals} align="middle">
+          <:col :let={{_id, terminal}} label="Signed in, UTC">{at(terminal.signed_in_at)}</:col>
+          <:col :let={{_id, terminal}} label="Last used, UTC">{at(terminal.last_used_at)}</:col>
+          <:col :let={{_id, terminal}} label="Ends by, UTC">{at(terminal.ends_at)}</:col>
+          <:action :let={{_id, terminal}}>
+            <.button
               id={"sign-out-#{terminal.id}"}
               phx-click="sign_out_terminal"
               phx-value-id={terminal.id}
               data-confirm="Sign out this terminal? Its commands stop within 10 minutes. You can sign in again with ehosctl login."
             >
               Sign out terminal
-            </.link>
-          </li>
-        </ul>
+            </.button>
+          </:action>
+          <:empty>
+            <span id="no-terminals">
+              No terminals. A terminal shows here when you run <code>ehosctl login</code>.
+            </span>
+          </:empty>
+        </.table>
       </.section>
 
       <div class="divider" />
@@ -146,33 +142,39 @@ defmodule EhosWeb.PersonLive.Settings do
           Each sign-in reaches one environment.
           If you change your password, EHOS also ends the sign-ins of the MCP Inspector.
         </:description>
-        <ul id="assistant-sign-in-list" phx-update="stream" class="space-y-2">
-          <li id="no-assistant-sign-ins" class="hidden only:block text-sm">
-            No AI assistants. An AI assistant shows here when you sign in to EHOS from it.
-          </li>
-          <li
-            :for={{id, sign_in} <- @streams.assistant_sign_ins}
-            id={id}
-            class="flex items-center justify-between gap-4 text-sm"
-          >
-            <span>
-              <code>{sign_in.client_id}</code>
-              in {sign_in.environment || "an environment that was removed"}, may {may(sign_in.scopes)}.
-              Signed in {at(sign_in.signed_in_at)}, last used {at(sign_in.last_used_at)}, ends by {at(
-                sign_in.ends_at
-              )}
-            </span>
-            <.link
+        <.table id="assistant-sign-in-list" rows={@streams.assistant_sign_ins} align="middle">
+          <:col :let={{_id, sign_in}} label="AI assistant">
+            <span class="block text-fg">{assistant(sign_in.client_id)}</span>
+            <span class="block font-mono text-xs text-fg-tertiary">{sign_in.client_id}</span>
+          </:col>
+          <:col :let={{_id, sign_in}} label="Environment">
+            <%= if sign_in.environment do %>
+              {sign_in.environment}
+            <% else %>
+              <.badge kind={:error}>removed</.badge>
+            <% end %>
+          </:col>
+          <:col :let={{_id, sign_in}} label="May">
+            <span class="whitespace-nowrap">{may(sign_in.scopes)}</span>
+          </:col>
+          <:col :let={{_id, sign_in}} label="Last used, UTC">{at(sign_in.last_used_at)}</:col>
+          <:col :let={{_id, sign_in}} label="Ends by, UTC">{at(sign_in.ends_at)}</:col>
+          <:action :let={{_id, sign_in}}>
+            <.button
               id={"end-assistant-sign-in-#{sign_in.id}"}
-              class="shrink-0 whitespace-nowrap"
               phx-click="end_assistant_sign_in"
               phx-value-id={sign_in.id}
               data-confirm="End this sign-in? The AI assistant stops within 10 minutes. You can sign in again from the AI assistant."
             >
               End sign-in
-            </.link>
-          </li>
-        </ul>
+            </.button>
+          </:action>
+          <:empty>
+            <span id="no-assistant-sign-ins">
+              No AI assistants. An AI assistant shows here when you sign in to EHOS from it.
+            </span>
+          </:empty>
+        </.table>
       </.section>
     </Layouts.app>
     """
@@ -236,11 +238,20 @@ defmodule EhosWeb.PersonLive.Settings do
     )
   end
 
+  # The name a person knows the assistant by: the MCP Inspector, or the host of the address that
+  # names a listed client, whose whole address shows under it.
+  defp assistant("mcp-inspector"), do: "MCP Inspector"
+  defp assistant(client_id), do: URI.parse(client_id).host || client_id
+
   defp may(scopes) do
     if "ehos.mcp.write" in scopes, do: "read and change", else: "read"
   end
 
-  defp at(%DateTime{} = at), do: Calendar.strftime(at, "%Y-%m-%d %H:%M UTC")
+  # In UTC, as the column's head says, on one line.
+  defp at(%DateTime{} = at) do
+    assigns = %{at: Calendar.strftime(at, "%Y-%m-%d %H:%M")}
+    ~H|<span class="whitespace-nowrap">{@at}</span>|
+  end
 
   @doc """
   What the settings say of a terminal's sign-out refused, which EHOS's API says too
