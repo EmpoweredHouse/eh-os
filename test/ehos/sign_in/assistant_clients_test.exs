@@ -14,6 +14,8 @@ defmodule Ehos.SignIn.AssistantClientsTest do
   alias Ehos.Audit.Event
   alias Ehos.SignIn.{AssistantClient, AssistantClients, RefreshStore, SettingsMock}
 
+  doctest AssistantClients, only: [check: 3]
+
   @moduletag evidence: "D-214"
 
   setup do

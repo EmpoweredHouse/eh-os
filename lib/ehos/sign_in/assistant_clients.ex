@@ -227,7 +227,8 @@ defmodule Ehos.SignIn.AssistantClients do
   checks, its `client_id` equal to `url` first; a public client, which authenticates with `none`;
   and at least one redirect URI `https`, or `http` on `127.0.0.1` or `[::1]` when `on_computer`,
   with no userinfo and no fragment. Answers those redirect URIs, the others dropped, or why the
-  whole document is refused.
+  whole document is refused: Attesto refuses it whole when any redirect URI has userinfo or a
+  fragment (D-217).
 
       iex> Ehos.SignIn.AssistantClients.check("https://a.example/c", %{"client_id" => "https://a.example/c", "redirect_uris" => ["https://a.example/cb"]}, false)
       {:ok, ["https://a.example/cb"]}
@@ -237,6 +238,12 @@ defmodule Ehos.SignIn.AssistantClients do
       {:ok, ["http://127.0.0.1/cb"]}
       iex> Ehos.SignIn.AssistantClients.check("https://a.example/c", %{"client_id" => "https://a.example/c", "redirect_uris" => ["http://localhost/cb", "http://127.0.0.1/cb"]}, true)
       {:ok, ["http://127.0.0.1/cb"]}
+      iex> Ehos.SignIn.AssistantClients.check("https://a.example/c", %{"client_id" => "https://a.example/c", "redirect_uris" => ["http://[::1]/cb"]}, true)
+      {:ok, ["http://[::1]/cb"]}
+      iex> Ehos.SignIn.AssistantClients.check("https://a.example/c", %{"client_id" => "https://a.example/c", "redirect_uris" => ["https://u@a.example/cb", "https://a.example/cb"]}, false)
+      {:error, :invalid_redirect_uris}
+      iex> Ehos.SignIn.AssistantClients.check("https://a.example/c", %{"client_id" => "https://a.example/c", "redirect_uris" => ["https://a.example/cb#", "https://a.example/cb"]}, false)
+      {:error, :invalid_redirect_uris}
       iex> Ehos.SignIn.AssistantClients.check("https://a.example/c", %{"client_id" => "https://a.example/c", "grant_types" => ["client_credentials"]}, false)
       {:error, :redirect_uri}
   """

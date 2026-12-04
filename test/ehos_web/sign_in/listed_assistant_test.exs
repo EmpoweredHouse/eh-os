@@ -175,10 +175,10 @@ defmodule EhosWeb.SignIn.ListedAssistantTest do
          %{grace: grace} do
       # Claude Code's own document lists both.
       client = listed_client_fixture(on_computer: true)
-      localhost = "http://localhost/callback"
       loopback = "http://127.0.0.1/callback"
-      mock_document(client.url, [localhost, loopback])
+      mock_document(client.url, ["http://localhost/callback", loopback])
 
+      localhost = "http://localhost:49152/callback"
       conn = grace |> signed_in_for(client.url, localhost) |> authorize(client.url, localhost)
       assert html_response(conn, 400) =~ ~s(data-refusal="invalid_redirect_uri")
 
