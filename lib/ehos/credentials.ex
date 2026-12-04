@@ -30,7 +30,7 @@ defmodule Ehos.Credentials do
     routes that grant a role under a rule.
 
   It issues for the signed-in person (`issue/2`), for a person through a sign-in client
-  (`issue_for_client/4`) or an assistant's (`issue_for_assistant/4`), for a workload
+  (`issue_for_client/4`) or an assistant's (`issue_for_assistant/5`), for a workload
   (`issue_for_workload/2`), for a deployment identity (`issue_for_deployment_identity/5`), for a
   person through a workload (`issue_for_grant/4`) and through the `mcp` role (`issue_for_mcp/5`);
   an agent holds no credential. `issue/2`, `issue_for_client/4` and `issue_for_workload/2` record
@@ -171,9 +171,10 @@ defmodule Ehos.Credentials do
   """
   @spec assistant_target(term()) :: {:ok, :root | {:name, String.t()}} | :error
   def assistant_target(address) when is_binary(address) do
+    # ASCII alone: a Unicode lowercasing would take the Kelvin sign for `k`.
     with false <- String.contains?(address, "%"),
          [_whole, authority, path] <- Regex.run(@assistant_address, address),
-         true <- String.downcase(authority) == "mcp." <> URI.parse(issuer()).host do
+         true <- String.downcase(authority, :ascii) == "mcp." <> URI.parse(issuer()).host do
       named_by(path)
     else
       _another -> :error
@@ -208,14 +209,14 @@ defmodule Ehos.Credentials do
 
   defp named_by(_path), do: :error
 
-  defp environment_at(:root),
-    do:
-      Repo.one(
-        from(e in Environments.current(), where: e.name == @production and e.type == :production)
-      )
+  defp environment_at(:root) do
+    case Environments.get_environment_by_name(@production) do
+      %Environment{type: :production} = environment -> environment
+      _none -> nil
+    end
+  end
 
-  defp environment_at({:name, name}),
-    do: Repo.one(from(e in Environments.current(), where: e.name == ^name))
+  defp environment_at({:name, name}), do: Environments.get_environment_by_name(name)
 
   defp written_as(:root), do: assistant_root()
   defp written_as({:name, name}), do: assistant_root() <> name
