@@ -799,8 +799,16 @@ jobs:
               and ((.event == "push" and .head_sha == env.GITHUB_SHA)
                 or (.event == "workflow_dispatch" and .display_title == "Tag the release at \(env.GITHUB_SHA)")))
             | "\(.id) \(.head_sha)"
+          # #2140: the plan's 3 minutes. A call to the API that does not answer in CALL_SECONDS
+          # counts as failed, and the search for a passed run stops after SEARCH_SECONDS. A plan
+          # that runs out of time writes no decision, and the night's Cluster is skipped with no
+          # issue; a search cut short leaves the night to run.
+          CALL_SECONDS: "15"
+          SEARCH_SECONDS: "100"
         run: |
           set -euo pipefail
+          # `timeout` runs the `gh` on PATH, not this function.
+          gh() { timeout "$CALL_SECONDS" gh "$@"; }
           full=false
           ref=$GITHUB_SHA
           run=true
@@ -830,8 +838,8 @@ jobs:
               # A full run of main's head that passed in every shard: the schedule's own, or one by
               # hand with `full`, of the head or with it as `commit`: every head it takes is main's
               # own head, or the run is named for it. A release reads the run of its own workflow
-              # instead (release-pull-request.yml, release.yml). A list the API does not give counts
-              # as empty, and the night runs: a failed plan would skip it with no issue.
+              # instead (release-pull-request.yml, release.yml). A list the API does not give in
+              # time counts as empty, and the night runs: a failed plan would skip it with no issue.
               ci=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?branch=main&per_page=100" \
                 --jq ".workflow_runs[] | select(.path == \".github/workflows/ci.yml\" and (
                   (.event == \"schedule\" and .head_sha == \"$GITHUB_SHA\")
@@ -848,11 +856,15 @@ jobs:
               # #2061, #2083: each run's head is on main. A run on a tag named `main` is reported as
               # the branch, with a workflow of its own that may name it for main's head and pass its
               # shards untested, so the head is compared with main's head by its SHA, which no tag
-              # can stand for. Each call spends part of the plan's 3 minutes, and a plan that runs
-              # out decides nothing, so the night's Cluster is skipped: a head is compared only once
-              # its run's shards all passed, and a head that is main's head needs no call.
+              # can stand for. Each call spends part of the search's SEARCH_SECONDS: a head is
+              # compared only once its run's shards all passed, and a head that is main's head needs
+              # no call.
               while read -r id head; do
                 [ -n "$id" ] || continue
+                if (( SECONDS >= SEARCH_SECONDS )); then
+                  echo "::warning::No passed full run of $GITHUB_SHA found in ${SEARCH_SECONDS}s: Cluster runs every tier"
+                  break
+                fi
                 gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id/jobs?per_page=100" --jq "$EVERY_SHARD_PASSED" |
                   grep -qx true || continue
                 if [[ "$head" != "$GITHUB_SHA" ]]; then

@@ -400,8 +400,8 @@ defmodule Ehos.CITest do
     assert plan_the_night(dir, gh.("diverged")) == night(true)
   end
 
-  # A run whose head is main's head needs no comparison: each one spends part of the plan's 3
-  # minutes, and a plan that runs out writes no decision, so the night's Cluster is skipped.
+  # A run whose head is main's head needs no comparison: each one spends part of the time the
+  # plan has to search for a passed run.
   @tag :tmp_dir
   test "the night takes a passed run of main's head with no comparison", %{tmp_dir: dir} do
     runs =
@@ -428,7 +428,7 @@ defmodule Ehos.CITest do
     assert plan_the_night(dir, gh) == night(false)
   end
 
-  # A comparison spends part of the plan's 3 minutes too, so it is made only for a run that would
+  # A comparison spends part of the search's time too, so it is made only for a run that would
   # skip the night: one whose shards all passed.
   @tag :tmp_dir
   test "the night compares the head of a run only once its shards passed", %{tmp_dir: dir} do
@@ -444,6 +444,45 @@ defmodule Ehos.CITest do
 
     assert plan_the_night(dir, gh) == night(true)
     refute File.exists?(compared)
+  end
+
+  # #2140: a plan that runs out of its 3 minutes writes no decision, so the night's Cluster is
+  # skipped and no issue says so. The plan's seconds are cut down here; `gh` hangs longer.
+  @tag :tmp_dir
+  test "the night runs every tier when the API does not answer in time", %{tmp_dir: dir} do
+    runs = for id <- 1..20, do: "#{id} #{String.duplicate("a", 40)}"
+
+    hung_lists = "sleep 20"
+
+    hung_jobs = """
+    case "$2" in
+      *ci.yml/runs?*) printf '%s\\n' #{Enum.map_join(runs, " ", &"'#{&1}'")} ;;
+      */jobs*) sleep 20 ;;
+    esac
+    """
+
+    for {gh, case_dir} <- [{hung_lists, "lists"}, {hung_jobs, "jobs"}] do
+      case_dir = Path.join(dir, case_dir)
+      File.mkdir_p!(case_dir)
+
+      plan =
+        Task.async(fn ->
+          run_the_plan(case_dir, gh, %{
+            "EVENT" => "schedule",
+            "CALL_SECONDS" => "1",
+            "SEARCH_SECONDS" => "3"
+          })
+        end)
+
+      assert {:ok, {output, 0}} = Task.yield(plan, 15_000) || Task.shutdown(plan, :brutal_kill)
+      assert output == night(true)
+    end
+
+    # The search stops between runs, so its last run's two calls may come after its time: with
+    # the job's start, all of it fits in the job's minutes.
+    %{"timeout-minutes" => minutes, "steps" => [%{"env" => env}]} = jobs()["cluster-plan"]
+    search = String.to_integer(env["SEARCH_SECONDS"]) + 2 * String.to_integer(env["CALL_SECONDS"])
+    assert search + 30 <= minutes * 60
   end
 
   # #2083: in a comparison, the short name `main` may name a tag `main`, and a commit only on that
