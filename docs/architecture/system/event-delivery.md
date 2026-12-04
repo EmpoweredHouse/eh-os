@@ -30,8 +30,8 @@ runs a bus proxy for each application that uses events, and the application's ad
 calls it ([what carries the events](event-bus.md)). CI's full Cluster run sends an event from one
 application's workload to another's, which takes it once, and to a third application that is not
 granted it, which takes nothing (`test/cluster/events_closing_test.exs`). On a server, two
-applications made from the template of `ehos_app` hand an accepted quote over as an event, which
-the subscriber takes once ([Stage 17's evidence](../../evidence/stage-17.md)).
+applications made from the application template of `ehos_app` hand an accepted quote over as an
+event, which the subscriber takes once ([Stage 17's evidence](../../evidence/stage-17.md)).
 
 ## The design
 
