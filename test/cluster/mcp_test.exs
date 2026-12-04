@@ -180,7 +180,9 @@ defmodule Ehos.Cluster.McpTest do
       failed in ExUnit.AssertionError ->
         reraise %{
                   failed
-                  | message: "#{failed.message}; it answered #{Process.get(:last_answer)}"
+                  | message:
+                      "#{failed.message}; it answered #{Process.get(:last_answer)}\n" <>
+                        "#{publisher()}'s workload:\n#{candidate_logs()}"
                 },
                 __STACKTRACE__
     end
