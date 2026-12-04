@@ -154,6 +154,8 @@ defmodule Ehos.Audit do
       "Take away, through an application, a role that a rule of the person's role names",
     "credential.exchange" =>
       "Exchange a person's credential, presented by their application, for one to grant a role",
+    "credential.assistant_exchange" =>
+      "Exchange a person's assistant token, presented by the mcp role, for a credential to one application",
     "sign_in.authorize" => "Sign in to an application's pages through EHOS",
     "sign_in.revoke" => "End a terminal's sign-in",
     "sign_in.agree" => "Agree that another application's pages may get credentials for this one",
@@ -267,7 +269,9 @@ defmodule Ehos.Audit do
   With `bounded: true`, a refusal is a row only while `recordable_refusal?/3` allows it: for a
   decision that a person who holds the capability can repeat at will, such as a setting refused
   for its value (D-169). A `:missing_capability`, the capability lost under the lock, counts as
-  `:capability`, and any other reason as `:decision`.
+  `:capability`, and any other reason as `:decision`. With `bounded: keys`, a list, it is counted
+  against those keys instead of whoever was refused, as `recordable_refusal_against?/3` says: for
+  a refusal counted against more than its principal, such as a person through one client (D-214).
 
   Before `decide` runs, and again before an allowed decision commits, a database that holds a
   migration this release does not ship raises `Ehos.Audit.NewerDatabase`, answered with 503 and
@@ -280,11 +284,11 @@ defmodule Ehos.Audit do
           action(),
           entry(),
           (-> {:ok, value, entry()} | {:error, term()} | {:error, term(), entry()}),
-          bounded: boolean()
+          bounded: boolean() | [String.t()]
         ) :: {:ok, value} | {:error, term()}
         when value: term()
   def decide(scope, action, entry, decide, opts \\ []) when is_function(decide, 0) do
-    bounded? = opts |> Keyword.validate!(bounded: false) |> Keyword.fetch!(:bounded)
+    bounded = opts |> Keyword.validate!(bounded: false) |> Keyword.fetch!(:bounded)
     action = action!(action)
 
     result =
@@ -312,11 +316,11 @@ defmodule Ehos.Audit do
         {:ok, value}
 
       {:error, {:refused, reason, more}} ->
-        refused_in_decision(scope, action, reason, merge(entry, more), bounded?)
+        refused_in_decision(scope, action, reason, merge(entry, more), bounded)
 
       # A transaction inside `decide` rolled back and `decide` went on: nothing was changed.
       {:error, reason} ->
-        refused_in_decision(scope, action, reason, entry, bounded?)
+        refused_in_decision(scope, action, reason, entry, bounded)
     end
   end
 
@@ -335,13 +339,21 @@ defmodule Ehos.Audit do
     if Migrations.newer?(), do: raise(NewerDatabase), else: :ok
   end
 
-  defp refused_in_decision(scope, action, reason, entry, bounded?) do
+  defp refused_in_decision(scope, action, reason, entry, bounded) do
     _recorded =
-      (not bounded? or recordable_refusal?(scope, action, kind(reason))) and
+      recordable_in_decision?(scope, action, reason, bounded) and
         refused(scope, action, reason, entry)
 
     {:error, reason}
   end
+
+  defp recordable_in_decision?(_scope, _action, _reason, false), do: true
+
+  defp recordable_in_decision?(scope, action, reason, true),
+    do: recordable_refusal?(scope, action, kind(reason))
+
+  defp recordable_in_decision?(_scope, action, reason, against) when is_list(against),
+    do: recordable_refusal_against?(against, action, kind(reason))
 
   # D-47: a capability lost while the decision waited for the lock is counted as one the caller
   # lacks, so that cheap refusals in a decision cannot hide it.

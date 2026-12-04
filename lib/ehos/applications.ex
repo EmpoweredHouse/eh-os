@@ -691,6 +691,15 @@ defmodule Ehos.Applications do
     do: Repo.one(from a in Application, where: a.id == ^id, lock: "FOR NO KEY UPDATE")
 
   @doc """
+  Locks the application's row against `lock_application/1` until the transaction ends, so nothing
+  in force for it changes while the holder reads it, and returns whether there is one. Readers
+  share it, and a deployment of the application waits for them (D-214).
+  """
+  @spec share_application(Ecto.UUID.t()) :: boolean()
+  def share_application(id),
+    do: Repo.exists?(from a in Application, where: a.id == ^id, lock: "FOR SHARE")
+
+  @doc """
   What a person named for an application, as a record of a decision keeps it: the application's
   name when `given` is an application's id, which a console or API looked up from the name the
   person sent, and `given` as it came otherwise. A refusal then reads the same whether the name
