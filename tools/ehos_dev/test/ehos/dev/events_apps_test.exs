@@ -98,6 +98,27 @@ defmodule Ehos.Dev.EventsAppsTest do
       entries = File.read!(Path.join(out, "projects/events_a/lib/events_a/contracts/entries.ex"))
       assert entries =~ "fields: [:entry_id, :amount],\n    idempotent_on: [:entry_id]"
 
+      # The read model and the query the Cluster test of the MCP server asks, before the
+      # publications, with the modules that implement them and the read model's table.
+      assert entries =~
+               ~r/read_model :entry_amounts, .*table: "events_a_entry_amounts".*query :entries_from, .*by: \[:clerk, :auditor\].*param :at_least, :integer.*\n\n  publish\(:entry_recorded,/s
+
+      a = Path.join(out, "projects/events_a")
+      reader = File.read!(Path.join(a, "lib/events_a/entries/entry_amounts.ex"))
+      assert reader =~ "use EventsA.Contracts.Entries, read_model: :entry_amounts"
+      assert reader =~ "def recorded(%Recorded{"
+      assert reader =~ "def flagged(%Flagged{"
+
+      query = File.read!(Path.join(a, "lib/events_a/entries/entries_from.ex"))
+      assert query =~ "use EventsA.Contracts.Entries, query: :entries_from"
+      assert query =~ "def entries_from(%EntriesFrom{at_least: at_least}, _ctx) do"
+
+      migration =
+        File.read!(Path.join(a, "priv/repo/migrations/20261204000000_create_entry_amounts.exs"))
+
+      assert migration =~ "defmodule EventsA.Repo.Migrations.CreateEntryAmounts do"
+      assert migration =~ "create table(:events_a_entry_amounts, primary_key: false) do"
+
       for {otp, module} <- [{"events_b", "EventsB"}, {"events_c", "EventsC"}] do
         sightings =
           File.read!(Path.join(out, "projects/#{otp}/lib/#{otp}/contracts/sightings.ex"))
