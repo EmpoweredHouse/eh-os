@@ -361,6 +361,8 @@ defmodule Ehos.Operator.BusProxyTest do
                "failureThreshold" => 90
              }
 
+      # Measured on a server with two applications (#2072): about 240 MiB at rest.
+      assert container["resources"]["requests"]["memory"] == "256Mi"
       assert container["resources"]["limits"]["memory"] == "1Gi"
 
       assert Enum.find(spec["volumes"], &(&1["name"] == "configuration")) == %{
