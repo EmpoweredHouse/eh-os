@@ -26,7 +26,8 @@ defmodule EhosWeb.EnvironmentsLiveTest do
     reason: "Realised",
     message: "In place.",
     clamped: nil,
-    deleting: false
+    deleting: false,
+    delivery: []
   }
 
   setup %{conn: conn} do
@@ -51,7 +52,8 @@ defmodule EhosWeb.EnvironmentsLiveTest do
              reason: "NotApplied",
              message: "no",
              clamped: nil,
-             deleting: false
+             deleting: false,
+             delivery: []
            }
          }}
       )
@@ -428,7 +430,8 @@ defmodule EhosWeb.EnvironmentsLiveTest do
            reason: "NamespaceTaken",
            message: "Taken.",
            clamped: nil,
-           deleting: false
+           deleting: false,
+           delivery: []
          }}
       )
 
@@ -451,7 +454,7 @@ defmodule EhosWeb.EnvironmentsLiveTest do
     test "shows an object being removed, and one the cluster has not got", %{conn: conn} do
       environment_fixture(%{name: "review-5"})
 
-      mock_environment_status({:ok, %{@ready | deleting: true}})
+      mock_environment_status({:ok, %{@ready | deleting: true, delivery: []}})
 
       {:ok, view, _html} = live(conn, ~p"/environments/review-5")
       render_async(view)

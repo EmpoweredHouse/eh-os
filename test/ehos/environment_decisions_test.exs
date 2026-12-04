@@ -120,7 +120,8 @@ defmodule Ehos.EnvironmentDecisionsTest do
            reason: "Realised",
            message: nil,
            clamped: nil,
-           deleting: true
+           deleting: true,
+           delivery: []
          }}
       )
 
@@ -141,7 +142,8 @@ defmodule Ehos.EnvironmentDecisionsTest do
            reason: "Realised",
            message: nil,
            clamped: nil,
-           deleting: false
+           deleting: false,
+           delivery: []
          }}
       )
 
@@ -183,7 +185,8 @@ defmodule Ehos.EnvironmentDecisionsTest do
         reason: nil,
         message: nil,
         clamped: nil,
-        deleting: false
+        deleting: false,
+        delivery: []
       })
 
       mock_apply_environment_once({:error, :timeout})
@@ -204,7 +207,8 @@ defmodule Ehos.EnvironmentDecisionsTest do
         reason: nil,
         message: nil,
         clamped: nil,
-        deleting: false
+        deleting: false,
+        delivery: []
       })
 
       mock_apply_environment_once({:error, :timeout})
@@ -468,7 +472,8 @@ defmodule Ehos.EnvironmentDecisionsTest do
          reason: "Realised",
          message: nil,
          clamped: nil,
-         deleting: name == deleting
+         deleting: name == deleting,
+         delivery: []
        }}
     end)
   end

@@ -47,7 +47,15 @@ defmodule Ehos.ReleaseEnvironmentObjectsTest do
   defp mock_environment_status_deleting(name) do
     stub(ClusterMock, :environment_status, fn ^name ->
       {:ok,
-       %{type: "ephemeral", ready: true, reason: nil, message: nil, clamped: nil, deleting: true}}
+       %{
+         type: "ephemeral",
+         ready: true,
+         reason: nil,
+         message: nil,
+         clamped: nil,
+         deleting: true,
+         delivery: []
+       }}
     end)
   end
 

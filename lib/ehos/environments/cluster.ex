@@ -20,8 +20,42 @@ defmodule Ehos.Environments.Cluster do
           reason: String.t() | nil,
           message: String.t() | nil,
           clamped: String.t() | nil,
-          deleting: boolean()
+          deleting: boolean(),
+          delivery: [delivery()]
         }
+
+  @typedoc """
+  How one durable consumer for events takes its messages, as the operator read it (D-206): the
+  application that takes the event, through which engine consumer; how many messages wait, wait
+  for an acknowledgement and were delivered again; since when the oldest message not acknowledged
+  waits, when its stream dropped one it had not acknowledged, and its problems, the gravest first.
+  """
+  @type delivery :: %{
+          application: String.t(),
+          event: String.t(),
+          engine_consumer: String.t(),
+          waiting: non_neg_integer(),
+          unacknowledged: non_neg_integer(),
+          redelivered: non_neg_integer(),
+          since: DateTime.t() | nil,
+          missed_at: DateTime.t() | nil,
+          problems: [problem()]
+        }
+
+  @typedoc """
+  A problem of a durable consumer: its stream dropped a message it had not acknowledged
+  (`:missed`), it delivers nothing more until a message is acknowledged (`:blocked`), its stream
+  drops one soon (`:at_risk`), or nothing was acknowledged for 5 minutes while messages waited
+  (`:stuck`).
+  """
+  @type problem :: :missed | :blocked | :at_risk | :stuck
+
+  @problems %{
+    "missed" => :missed,
+    "blocked" => :blocked,
+    "atRisk" => :at_risk,
+    "stuck" => :stuck
+  }
 
   @doc "Writes the environment's object, creating it or making it equal to `environment`."
   @callback apply_environment(Environment.t()) :: :ok | {:error, Ehos.Cluster.error()}
@@ -67,7 +101,8 @@ defmodule Ehos.Environments.Cluster do
   @doc """
   The status an `EhosEnvironment` object carries, read from its `Ready` condition (D-28). No
   condition yet is `:unknown`. `clamped` is what the operator said it held to the installation's
-  ceiling, from its `QuotaClamped` condition, or nil when it held nothing (D-143).
+  ceiling, from its `QuotaClamped` condition, or nil when it held nothing (D-143). `delivery` is
+  how each durable consumer for events takes its messages, from `eventsDelivery`.
   """
   @spec status(map()) :: status()
   def status(object) do
@@ -81,9 +116,39 @@ defmodule Ehos.Environments.Cluster do
       reason: ready && ready["reason"],
       message: ready && ready["message"],
       clamped: clamped(clamped),
-      deleting: is_map_key(object["metadata"] || %{}, "deletionTimestamp")
+      deleting: is_map_key(object["metadata"] || %{}, "deletionTimestamp"),
+      delivery:
+        object
+        |> get_in(["status", "eventsDelivery"])
+        |> List.wrap()
+        |> Enum.filter(&is_map/1)
+        |> Enum.map(&delivery/1)
     }
   end
+
+  defp delivery(record) do
+    %{
+      application: record["application"],
+      event: record["event"],
+      engine_consumer: record["engineConsumer"],
+      waiting: record["waiting"] || 0,
+      unacknowledged: record["unacknowledged"] || 0,
+      redelivered: record["redelivered"] || 0,
+      since: time(record["since"]),
+      missed_at: time(record["missedAt"]),
+      problems:
+        for(problem <- List.wrap(record["problems"]), known = @problems[problem], do: known)
+    }
+  end
+
+  defp time(at) when is_binary(at) do
+    case DateTime.from_iso8601(at) do
+      {:ok, time, _offset} -> time
+      {:error, _reason} -> nil
+    end
+  end
+
+  defp time(_none), do: nil
 
   defp clamped(%{"status" => "True", "message" => message}) when is_binary(message), do: message
   defp clamped(_none), do: nil

@@ -158,7 +158,8 @@ defmodule Ehos.ReleaseEnvironmentTest do
         reason: nil,
         message: nil,
         clamped: nil,
-        deleting: false
+        deleting: false,
+        delivery: []
       })
 
       mock_apply_environment({:error, :timeout})
