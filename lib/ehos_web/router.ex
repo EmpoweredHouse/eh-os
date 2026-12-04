@@ -467,6 +467,9 @@ defmodule EhosWeb.Router do
       # P-4 (#375): one's terminals, signed out as one's settings sign them out.
       get "/terminals", MeController, :terminals
       delete "/terminals/:id", MeController, :sign_out_terminal
+      # D-214 (#2134): one's assistant sign-ins, ended as one's settings end them.
+      get "/assistant-sign-ins", MeController, :assistant_sign_ins
+      delete "/assistant-sign-ins/:id", MeController, :end_assistant_sign_in
     end
 
     scope prefix <> "/people", EhosWeb do

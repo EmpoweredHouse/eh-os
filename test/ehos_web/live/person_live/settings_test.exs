@@ -35,6 +35,23 @@ defmodule EhosWeb.PersonLive.SettingsTest do
       assert RefreshStore.get(Secret.hash(issued.token)) == :error
     end
 
+    @tag evidence: "D-214"
+    test "lists the person's assistant sign-ins, and ends one", %{conn: conn} do
+      person = person_fixture()
+      staging = Ehos.AuthorityFixtures.environment_fixture(%{type: "ephemeral"})
+      issued = assistant_sign_in_fixture(person, staging)
+
+      {:ok, lv, _html} = conn |> log_in_person(person) |> live(~p"/people/settings")
+
+      assert has_element?(lv, "#assistant_sign_ins-#{issued.family_id}", "mcp-inspector")
+      assert has_element?(lv, "#assistant_sign_ins-#{issued.family_id}", staging.name)
+      lv |> element("#end-assistant-sign-in-#{issued.family_id}") |> render_click()
+
+      refute has_element?(lv, "#assistant_sign_ins-#{issued.family_id}")
+      assert has_element?(lv, "#no-assistant-sign-ins")
+      assert RefreshStore.get(Secret.hash(issued.token)) == :error
+    end
+
     test "redirects if person is not logged in", %{conn: conn} do
       assert {:error, redirect} = live(conn, ~p"/people/settings")
 

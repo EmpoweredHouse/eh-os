@@ -8,7 +8,8 @@ defmodule EhosWeb.MeController do
   the console uses, so the API is never wider than the page. Their refusals are `APIAuth`'s, which
   records them, a parameter that does not fit, and an agent refused as My roles refuses it: its
   name, or one past a person's 200. An allowed read is not recorded, as on the console. The
-  caller's activity comes in pages; the caller's terminals are signed out as their settings do.
+  caller's activity comes in pages; the caller's terminals are signed out, and their assistant
+  sign-ins ended, as their settings do.
   """
 
   use EhosWeb, :controller
@@ -19,7 +20,7 @@ defmodule EhosWeb.MeController do
   alias Ehos.Deployments
   alias Ehos.Principals
   alias Ehos.RoleBindings
-  alias Ehos.SignIn.Terminals
+  alias Ehos.SignIn.{AssistantSignIns, Terminals}
   alias EhosWeb.AuditRows
   alias EhosWeb.MyRolesLive
   alias EhosWeb.PersonLive.Settings
@@ -100,6 +101,33 @@ defmodule EhosWeb.MeController do
     end
   end
 
+  @doc "The caller's assistant sign-ins (D-214), newest first, as their settings list them."
+  @spec assistant_sign_ins(Plug.Conn.t(), map()) :: Plug.Conn.t()
+  def assistant_sign_ins(conn, _params) do
+    scope = conn.assigns.current_scope
+    sign_ins = scope |> AssistantSignIns.list(scope.person.id) |> Enum.map(&assistant_sign_in/1)
+    json(conn, %{assistant_sign_ins: sign_ins})
+  end
+
+  @doc """
+  Ends one of the caller's assistant sign-ins, as their settings do, recorded as `sign_in.revoke`.
+  A sign-in that is not one of theirs, or has ended, is 404 and not recorded, as by the console.
+  The scope is the caller's own, of someone not disabled (`EhosWeb.Plugs.APIAuth`), so it is never
+  refused.
+  """
+  @spec end_assistant_sign_in(Plug.Conn.t(), map()) :: Plug.Conn.t()
+  def end_assistant_sign_in(conn, %{"id" => id}) do
+    scope = conn.assigns.current_scope
+
+    case AssistantSignIns.revoke(scope, scope.person.id, id) do
+      :ok ->
+        json(conn, %{ended: 1})
+
+      {:error, :not_found} ->
+        refuse(conn, :not_found, :not_found, Settings.assistant_refusal(:not_found))
+    end
+  end
+
   @doc "Creates an agent of the caller's, as My roles does, recorded as `agent.create`."
   @spec create_agent(Plug.Conn.t(), map()) :: Plug.Conn.t()
   def create_agent(conn, %{"name" => name}) when is_binary(name) do
@@ -132,6 +160,18 @@ defmodule EhosWeb.MeController do
 
   defp terminal(terminal),
     do: Map.take(terminal, [:id, :signed_in_at, :last_used_at, :ends_at])
+
+  defp assistant_sign_in(sign_in),
+    do:
+      Map.take(sign_in, [
+        :id,
+        :client_id,
+        :scopes,
+        :environment,
+        :signed_in_at,
+        :last_used_at,
+        :ends_at
+      ])
 
   defp role(%{binding: binding} = listed) do
     %{
