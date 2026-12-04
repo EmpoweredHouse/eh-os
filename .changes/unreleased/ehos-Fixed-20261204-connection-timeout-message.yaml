@@ -1,8 +1,9 @@
 project: ehos
 kind: Fixed
 body: |-
-    When EHOS cannot open a connection to the Kubernetes API in time, its messages say "the
-      Kubernetes API did not accept a connection in time", not only "timeout"
+    When EHOS cannot open a connection to the Kubernetes API in time, the conditions and logs
+      of the operator say "the Kubernetes API did not accept a connection in time", instead of
+      "timeout"
 time: 2026-12-04T09:00:00.000000+01:00
 custom:
     Breaking: "No"
