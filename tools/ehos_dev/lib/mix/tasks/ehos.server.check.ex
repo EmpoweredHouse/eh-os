@@ -83,8 +83,9 @@ defmodule Mix.Tasks.Ehos.Server.Check do
 
   ## Options
 
-    * `:environment` — the `Ehos.Dev.Environment` the tokens, Oracle's credentials and
-      `GITHUB_STEP_SUMMARY` are read from. Defaults to `Ehos.Dev.EnvironmentImpl`; for tests.
+    * `:environment` — the `Ehos.Dev.Environment` the tokens, the state's passphrase, Oracle's
+      credentials and `GITHUB_STEP_SUMMARY` are read from. Defaults to
+      `Ehos.Dev.EnvironmentImpl`; for tests.
   """
   @spec run([String.t()], keyword()) :: :ok
   def run(args, run_opts) do
@@ -104,7 +105,7 @@ defmodule Mix.Tasks.Ehos.Server.Check do
         :gcp_project,
         :availability_domain
       ])
-      |> Keyword.merge(name: name, progress: progress)
+      |> Keyword.merge(name: name, progress: progress, env: &environment.get/1)
       |> Keyword.put(:ssh_from, Keyword.get_values(options, :ssh_from))
 
     result =
