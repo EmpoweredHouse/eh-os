@@ -278,12 +278,10 @@ defmodule Ehos.SignIn.AssistantExchange do
 
   # D-214: what the person's role bindings grant there, of the capabilities the assistant document
   # in force opens, of the kinds the scopes allow: each the document's entry, in its order.
-  defp carried(person, {application, environment} = target, scopes),
-    do: carried(person, target, scopes, in_force(application, environment))
+  defp carried(person, target, scopes),
+    do: carried(person, target, scopes, in_force(target))
 
-  defp carried(person, {application, environment}, scopes, document) do
-    authority = Applications.in_force_authority(application.id, environment.id)
-
+  defp carried(person, {application, environment}, scopes, {document, authority}) do
     held =
       RoleBindings.application_capabilities(person, application.id, environment.id, authority)
 
@@ -295,8 +293,20 @@ defmodule Ehos.SignIn.AssistantExchange do
         do: entry
   end
 
-  defp in_force(application, environment),
-    do: Deployments.assistant_document_in_force(application.id, environment.id)
+  # The assistant document and the authority of one version in force, never one of each: a
+  # deployment decided between the two reads commits both anew, so the document read again
+  # after the authority differs, and both are read again. Nothing after the last try.
+  defp in_force(target, tries \\ 3)
+  defp in_force(_target, 0), do: {nil, nil}
+
+  defp in_force({application, environment} = target, tries) do
+    document = Deployments.assistant_document_in_force(application.id, environment.id)
+    authority = Applications.in_force_authority(application.id, environment.id)
+
+    if Deployments.assistant_document_in_force(application.id, environment.id) == document,
+      do: {document, authority},
+      else: in_force(target, tries - 1)
+  end
 
   defp opened(%{"capabilities" => capabilities}), do: capabilities
   defp opened(nil), do: []
@@ -328,10 +338,10 @@ defmodule Ehos.SignIn.AssistantExchange do
 
     for audience <- Credentials.bound_audiences(person),
         String.ends_with?(audience, suffix),
-        {:ok, {application, environment} = target} <- [Credentials.audience_target(audience)],
+        {:ok, target} <- [Credentials.audience_target(audience)],
         # Read once: what the view carries and the document it shows are of the same deployment.
-        document = in_force(application, environment),
-        carried = carried(person, target, scopes, document),
+        {document, _authority} = in_force = in_force(target),
+        carried = carried(person, target, scopes, in_force),
         carried != [],
         do: application_view(target, carried, document)
   end
