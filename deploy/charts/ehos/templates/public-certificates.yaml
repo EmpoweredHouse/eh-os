@@ -37,7 +37,7 @@ the console's host or a name under it, as a CEL condition on `name`; false when 
 {{- /* D-215: the MCP server's own name, `mcp.<host>`, where it runs; no application's address has
 one label alone before the host. */ -}}
 {{- $mcp := "false" -}}
-{{- if include "ehos.gatewayEnabled" . -}}
+{{- if include "ehos.mcpEnabled" . -}}
 {{- $mcp = printf "name == %s" (include "ehos.mcpHost" . | squote) -}}
 {{- end -}}
 {{- $cluster := dict "solver" "acme.cert-manager.io/http01-solver" }}

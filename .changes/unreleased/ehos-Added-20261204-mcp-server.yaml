@@ -5,7 +5,8 @@ body: |-
       `https://mcp.<host>/<environment>` for another environment, in 2 replicas or more. An AI
       assistant signed in through EHOS uses the tools `find`, `describe`, `query` and `explain`
       on what the applications open to it, as the person who signed in. The ingress controller
-      limits each client address with `mcp.rateLimit`. A developer tests it with the MCP Inspector
+      limits each client address with `mcp.rateLimit`. `mcp.enabled: false`
+      installs without it, as an installation whose console address has a port must. A developer tests it with the MCP Inspector
       2.17.0, as docs/mcp-inspector.md tells
 time: 2026-12-04T18:00:00.000000+01:00
 custom:

@@ -347,6 +347,10 @@ gateway:
 # environment (D-215), as the person who signed the assistant in. It runs where the data gateway
 # runs, since it reaches EHOS through the same internal listener.
 mcp:
+  # -- Run the MCP server where the data gateway runs. It needs EHOS's issuer with no port
+  # (`governance.url.port` 443): `false` installs without it, and an assistant then has no
+  # address to call.
+  enabled: true
   # -- How many pods of the MCP server run, at least 2. Any pod answers any request. Each pod keeps
   # its own caches, and holds at most 8 connections to EHOS's internal listener.
   replicas: 2

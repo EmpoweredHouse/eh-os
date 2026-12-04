@@ -169,6 +169,21 @@ tests:
       - hasDocuments:
           count: 0
 
+  - it: makes nothing when the installation turns the MCP server off, even with an issuer that has a port
+    set:
+      mcp.enabled: false
+      governance.url.port: 8443
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: refuses an mcp.enabled that is not true or false
+    set:
+      mcp.enabled: "no"
+    asserts:
+      - failedTemplate:
+          errorPattern: "mcp.enabled must be true or false"
+
   - it: refuses fewer than 2 replicas
     set:
       mcp.replicas: 1

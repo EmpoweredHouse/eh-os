@@ -74,6 +74,8 @@ spec:
       ports:
         - port: 8443
           protocol: TCP
+    {{- end }}
+    {{- if include "ehos.mcpEnabled" . }}
     # D-214: the MCP server, on its HTTP port alone, behind `mcp.<host>` (mcp.yaml).
     - to:
         - namespaceSelector:

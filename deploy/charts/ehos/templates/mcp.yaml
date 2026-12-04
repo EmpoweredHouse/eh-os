@@ -10,7 +10,7 @@ Its address is served as an application's is (D-117): an ExternalName Service an
 ehos-addresses, where Traefik ends TLS with a certificate of the addresses' issuer (D-215), and
 reaches the role over plain HTTP inside the cluster.
 */ -}}
-{{- if include "ehos.gatewayEnabled" . }}
+{{- if include "ehos.mcpEnabled" . }}
 {{- $given := .Values.mcp | default dict -}}
 {{- $replicas := include "ehos.wholeNumber" (dict "value" (dig "replicas" 2 $given) "what" "mcp.replicas") | int -}}
 {{- if lt $replicas 2 -}}
@@ -35,7 +35,7 @@ reaches the role over plain HTTP inside the cluster.
   "limits" (dict "cpu" "500m" "memory" "256Mi" "ephemeral-storage" "64Mi")) -}}
 {{- $issuer := include "ehos.issuer" . -}}
 {{- if not (regexMatch `^https://[^:/]+$` $issuer) -}}
-{{- fail (printf "the MCP server needs EHOS's issuer as https://<host> with no port, not %s (D-214)" $issuer) -}}
+{{- fail (printf "the MCP server needs EHOS's issuer as https://<host> with no port, not %s (D-214): set mcp.enabled to false to install without it" $issuer) -}}
 {{- end -}}
 {{- $namespace := include "ehos.namespace" . -}}
 {{- $addresses := include "ehos.addressesNamespace" . -}}

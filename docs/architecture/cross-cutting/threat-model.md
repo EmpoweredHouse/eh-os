@@ -108,7 +108,9 @@ cluster is outside EHOS, by design. Two rows are not in the picture either. The 
 admits SSH only from the addresses that `ehosctl server up` is given or finds. Where the console
 is behind the ingress controller, its listeners admit, of the cluster's pods, the ingress
 controller's. The node, and whoever may make a pod or a workload in a namespace without Pod
-Security, can reach them too. The boundaries of a database outside the installation are not in
+Security, can reach them too. The two rows of the MCP server, from an AI assistant and to the
+governance plane, are not in the picture: [reaching applications from an AI assistant](../authority/assistants.md)
+says what crosses them. The boundaries of a database outside the installation are not in
 this picture, which holds as many connectors as one picture may. Their rows are in the table
 below, and its Open column says what does not hold, among it what a compromised operator can do
 through EHOS's Jobs. The picture of
