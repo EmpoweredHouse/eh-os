@@ -45,8 +45,9 @@ defmodule Ehos.Mcp.Tools do
   @read_tools ["describe", "explain", "find", "query"]
   # How long the person has to confirm a command before the call must be made again.
   @confirm_within :timer.minutes(10)
-  # What the person reads of a command's arguments when asked to confirm it.
-  @max_shown 2_000
+  # The most of a command's input the person reads when asked to confirm it: a larger one is not
+  # asked, so the person never confirms what they were not shown.
+  @max_shown 8_000
 
   @impl true
   def connect(session, %Plug.Conn{private: %{ehos_mcp: %{claims: claims} = assigns}}) do
@@ -206,11 +207,11 @@ defmodule Ehos.Mcp.Tools do
 
   @doc false
   @spec command(map(), Session.t()) :: reply() | {:noreply, Session.t()}
-  def command(answer, %Session{state: %{call: call, asked_at: asked_at}} = session) do
+  def command(_arguments, %Session{state: %{call: call, asked_at: asked_at}} = session) do
     %{token: token, opts: opts} = session.assigns
 
     reply =
-      with :ok <- confirmed(answer, call, asked_at),
+      with :ok <- confirmed(session.request, call, asked_at),
            {:ok, view} <- read(token, opts, fresh: true),
            {:ok, checked} <-
              Catalogue.command(view, call.application, call.capability, call.input, call.key),
@@ -238,30 +239,49 @@ defmodule Ehos.Mcp.Tools do
     do: {:reply, tool_reply(issued(call, session)), session}
 
   defp proceed({:ok, view, %{confirm: true} = call}, session) do
-    question = question(view["environment"], call)
+    shown = Jason.encode!(call.input, pretty: true)
+    question = question(view["environment"], call, shown)
 
-    if Session.elicitation_supported?(session, question) do
-      state = %{
-        call: Map.take(call, [:application, :capability, :kind, :input, :key, :label]),
-        asked_at: System.os_time(:millisecond)
-      }
+    cond do
+      byte_size(shown) > @max_shown ->
+        {:reply,
+         Tool.error(
+           ~s(The input of "#{call.label}" is too large to show the person for a confirmation. ) <>
+             "EHOS sent nothing."
+         ), session}
 
-      {:noreply, Session.elicit(session, question, state: state)}
-    else
-      {:reply,
-       Tool.error(
-         ~s("#{call.label}" needs a confirmation from the person, and this client cannot ask for one. ) <>
-           "EHOS sent nothing."
-       ), session}
+      Session.elicitation_supported?(session, question) ->
+        {:noreply, Session.elicit(session, question, state: asked(call))}
+
+      true ->
+        {:reply,
+         Tool.error(
+           ~s("#{call.label}" needs a confirmation from the person, and this client cannot ask for one. ) <>
+             "EHOS sent nothing."
+         ), session}
     end
   end
 
-  defp question(environment, call) do
+  # The call the person confirms, as the state the client sends back with their answer. A call
+  # without an idempotency key gets one of its own, so that the engine takes it once however
+  # often the client sends the same answer again.
+  defp asked(call) do
+    key = call.key || Base.url_encode64(:crypto.strong_rand_bytes(18), padding: false)
+
+    %{
+      call:
+        call |> Map.take([:application, :capability, :kind, :input, :label]) |> Map.put(:key, key),
+      asked_at: now()
+    }
+  end
+
+  defp now, do: DateTime.to_unix(Ehos.Clock.current().utc_now(), :millisecond)
+
+  defp question(environment, call, shown) do
     Phantom.Elicit.build(%{
       message:
         ~s(Send the #{noun(call.kind)} "#{call.label}" \(#{call.capability}\) ) <>
-          "to #{call.application} in #{environment}?\n" <>
-          shown(call.input),
+          "to #{call.application} in #{environment}?\n" <> shown,
       requested_schema: [
         %{
           type: :boolean,
@@ -275,28 +295,22 @@ defmodule Ehos.Mcp.Tools do
     })
   end
 
-  defp shown(input) do
-    text = Jason.encode!(input, pretty: true)
+  # The person's answer as the request carries it. phantom_mcp also merges it into the call's
+  # arguments, which the model writes and where a declined answer's content looks accepted.
+  defp confirmed(request, call, asked_at) do
+    answer = get_in(request.params, ["inputResponses", "elicitation"])
 
-    if byte_size(text) > @max_shown,
-      do: whole_characters(binary_part(text, 0, @max_shown)) <> " …",
-      else: text
-  end
-
-  # phantom_mcp merges the person's answer into the call's arguments: the form's content when they
-  # accepted, the answer itself when they declined or cancelled.
-  defp confirmed(answer, call, asked_at) do
     cond do
-      System.os_time(:millisecond) - asked_at > @confirm_within ->
+      not match?(%{"action" => "accept", "content" => %{"confirmed" => true}}, answer) ->
+        {:error, ~s(The person did not confirm "#{call.label}". EHOS sent nothing.)}
+
+      now() - asked_at > @confirm_within ->
         {:error,
          ~s(The person confirmed "#{call.label}" more than 10 minutes after the question. ) <>
            "EHOS sent nothing. Call the command again."}
 
-      answer["confirmed"] == true and answer["action"] in [nil, "accept"] ->
-        :ok
-
       true ->
-        {:error, ~s(The person did not confirm "#{call.label}". EHOS sent nothing.)}
+        :ok
     end
   end
 

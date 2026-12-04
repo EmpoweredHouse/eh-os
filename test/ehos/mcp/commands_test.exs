@@ -102,13 +102,18 @@ defmodule Ehos.Mcp.CommandsTest do
       stub(GovernanceMock, :view, fn _settings, ^token -> {:ok, view(billing())} end)
       expect_exchange(token)
 
-      expect(ApplicationsMock, :command, fn _settings,
-                                            @address,
-                                            :command,
-                                            "billing.send_invoice",
-                                            %{"invoice_id" => "i-1"},
-                                            nil,
-                                            "the-credential" ->
+      test = self()
+
+      # A command without a key of its own gets one with the question, so the engine takes it
+      # once however often the client sends the same answer.
+      expect(ApplicationsMock, :command, 2, fn _settings,
+                                               @address,
+                                               :command,
+                                               "billing.send_invoice",
+                                               %{"invoice_id" => "i-1"},
+                                               key,
+                                               "the-credential" ->
+        send(test, {:key, key})
         {:ok, 200, %{"positions" => [8]}}
       end)
 
@@ -131,6 +136,73 @@ defmodule Ehos.Mcp.CommandsTest do
 
       answered = mcp(c, "/staging", token, send_invoice_call(accepted(state), @asks))
       assert text(answered) == %{"positions" => [8]}
+      assert_received {:key, key}
+      assert key =~ ~r/\A[A-Za-z0-9_-]{24}\z/
+
+      again = mcp(c, "/staging", token, send_invoice_call(accepted(state), @asks))
+      assert text(again) == %{"positions" => [8]}
+      assert_received {:key, ^key}
+    end
+
+    test "an answer that is not an acceptance with confirmed true sends nothing, whatever the arguments say",
+         c do
+      token = token(%{"scope" => @both})
+      stub(GovernanceMock, :view, fn _settings, ^token -> {:ok, view(billing())} end)
+
+      assert %{"requestState" => state} =
+               c |> mcp("/staging", token, send_invoice_call(%{}, @asks)) |> result()
+
+      answers = [
+        %{"action" => "decline", "content" => %{"confirmed" => true}},
+        %{"action" => "accept", "content" => %{"confirmed" => false}},
+        %{"action" => "accept", "content" => %{"confirmed" => "true"}}
+      ]
+
+      for answer <- answers do
+        params = %{"requestState" => state, "inputResponses" => %{"elicitation" => answer}}
+
+        assert c |> mcp("/staging", token, send_invoice_call(params, @asks)) |> tool_error() ==
+                 ~s(The person did not confirm "Send an invoice". EHOS sent nothing.)
+      end
+    end
+
+    test "a confirmation given more than 10 minutes after the question sends nothing", c do
+      token = token(%{"scope" => @both})
+      stub(GovernanceMock, :view, fn _settings, ^token -> {:ok, view(billing())} end)
+      asked_at = ~U[2026-12-04 10:00:00.000Z]
+      stub(Ehos.ClockMock, :utc_now, fn -> asked_at end)
+
+      assert %{"requestState" => state} =
+               c |> mcp("/staging", token, send_invoice_call(%{}, @asks)) |> result()
+
+      stub(Ehos.ClockMock, :utc_now, fn -> DateTime.add(asked_at, 10 * 60 + 1, :second) end)
+
+      assert c
+             |> mcp("/staging", token, send_invoice_call(accepted(state), @asks))
+             |> tool_error() ==
+               ~s(The person confirmed "Send an invoice" more than 10 minutes after the question. ) <>
+                 "EHOS sent nothing. Call the command again."
+    end
+
+    test "one whose input is too large to show the person is not asked, and sends nothing", c do
+      token = token(%{"scope" => @both})
+      stub(GovernanceMock, :view, fn _settings, ^token -> {:ok, view(billing())} end)
+
+      call =
+        call(
+          "command",
+          %{
+            "application" => "billing",
+            "capability" => "billing.send_invoice",
+            "arguments" => %{"note" => String.duplicate("a", 8_000)}
+          },
+          %{},
+          @asks
+        )
+
+      assert c |> mcp("/staging", token, call) |> tool_error() ==
+               ~s(The input of "Send an invoice" is too large to show the person for a confirmation. ) <>
+                 "EHOS sent nothing."
     end
 
     test "one the person declines, or a client that cannot ask them, sends nothing", c do
