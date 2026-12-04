@@ -55,17 +55,18 @@ defmodule Ehos.SignIn.AssistantSignIns do
   @spec revoke(Scope.t() | nil, Ecto.UUID.t(), String.t()) ::
           :ok | {:error, :forbidden | :not_found}
   def revoke(scope, person_id, id) when is_binary(id) do
-    cond do
-      not own?(scope, person_id) -> {:error, :forbidden}
-      is_nil(client_of(person_id, id)) -> {:error, :not_found}
-      true -> record(scope, person_id, id)
-    end
+    if own?(scope, person_id),
+      do: record(scope, person_id, id, client_of(person_id, id)),
+      else: {:error, :forbidden}
   end
 
-  defp record(scope, person_id, id) do
+  defp record(_scope, _person_id, _id, nil), do: {:error, :not_found}
+
+  # A family's client never changes, so the one read before the decision is the one it records.
+  defp record(scope, person_id, id, client_id) do
     entry = [
       subject_id: person_id,
-      details: %{"client_id" => client_of(person_id, id), "how" => "assistant_sign_ins"}
+      details: %{"client_id" => client_id, "how" => "assistant_sign_ins"}
     ]
 
     case Audit.decide(scope, "sign_in.revoke", entry, fn -> revoke_one(person_id, id) end) do
@@ -115,7 +116,7 @@ defmodule Ehos.SignIn.AssistantSignIns do
           order_by: [desc: fragment("(?->>'auth_time')::bigint", t.data), desc: t.issued_at]
       )
 
-    environments = Map.new(Environments.list_environments(), &{&1.id, &1.name})
+    environments = Environments.list_environments()
 
     tokens
     |> Enum.map(&sign_in(&1, environments))
@@ -144,16 +145,20 @@ defmodule Ehos.SignIn.AssistantSignIns do
   end
 
   # D-215: the environment by its id, kept beside the consented address; a sign-in made before
-  # D-215 names none, and reaches the environment its address names.
+  # D-215 names none, and reaches the environment its address names, as its refresh does.
   defp environment(%{"environment" => id}, environments) when is_binary(id),
-    do: Map.get(environments, id)
+    do: Enum.find_value(environments, &(&1.id == id and &1.name))
 
-  defp environment(claims, _environments) do
+  defp environment(claims, environments) do
     with [address | _] <- List.wrap(claims["granted"]),
-         {:ok, _address, environment} <- Credentials.assistant_environment(address) do
-      environment.name
+         {:ok, target} <- Credentials.assistant_target(address) do
+      Enum.find_value(environments, &(at?(&1, target) and &1.name))
     else
       _none -> nil
     end
   end
+
+  # The environment whose own address is `target`, by the one rule of the addresses.
+  defp at?(environment, target),
+    do: Credentials.assistant_target(Credentials.assistant_address(environment)) == {:ok, target}
 end

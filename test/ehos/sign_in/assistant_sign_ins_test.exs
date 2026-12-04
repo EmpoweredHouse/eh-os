@@ -12,6 +12,7 @@ defmodule Ehos.SignIn.AssistantSignInsTest do
   alias Ehos.Environments.Environment
   alias Ehos.SignIn.{AssistantSignIns, RefreshStore}
   alias Ehos.SignInSessions
+  alias Ehos.SignInSessions.RefreshToken
 
   @moduletag evidence: "D-214"
 
@@ -82,6 +83,22 @@ defmodule Ehos.SignIn.AssistantSignInsTest do
     )
 
     assert [%{environment: nil}] = AssistantSignIns.list(scope, grace.id)
+  end
+
+  test "a sign-in made before environments had addresses of their own names the one its address names",
+       %{grace: grace, scope: scope, staging: staging} do
+    issued = assistant_sign_in_fixture(grace, staging)
+
+    row = Repo.get_by!(RefreshToken, family_id: issued.family_id)
+
+    row
+    |> Ecto.Changeset.change(
+      data: Map.update!(row.data, "claims", &Map.delete(&1, "environment"))
+    )
+    |> Repo.update!()
+
+    assert [%{environment: name}] = AssistantSignIns.list(scope, grace.id)
+    assert name == staging.name
   end
 
   test "a person ends one of their assistant sign-ins, recorded", %{
