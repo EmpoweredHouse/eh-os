@@ -22,9 +22,10 @@
 #   another, and seen active; for test/cluster/mcp_test.exs, which reaches it through the `mcp`
 #   role (D-214, D-215). It prints the deployment's id, its environment and its state.
 # - `action = "reader"`, with `email`, `password`, `application` and `environment`: a person
-#   invited, bound `<application>.clerk` on the application in the environment, who signs in with
-#   the invitation's link and sets the password, so that a test types it on EHOS's log-in page
-#   for an assistant's sign-in, as D-214's consent asks. It prints the person's id.
+#   invited, who signs in with the invitation's link and sets the password, then is bound
+#   `<application>.clerk` on the application in the environment, so that a test types the password
+#   on EHOS's log-in page for an assistant's sign-in, as D-214's consent asks. It prints the
+#   person's id.
 #
 # It prints one line, `EVENTS <json>`.
 
@@ -133,9 +134,11 @@ end
           environment = Environments.get_environment_by_name(given.environment)
           where = {:application, application.id, environment.id}
 
+          # Joined first: binding a role ends the sign-in links of a person who has not joined
+          # (D-47), the invitation's among them.
           {person, token} = invited.(admin, given.email)
-          :ok = clerk_bound.(admin, person, application, where)
           :ok = joined.(token, given.password)
+          :ok = clerk_bound.(admin, person, application, where)
           %{person_id: person.id}
 
         "credentials" ->
