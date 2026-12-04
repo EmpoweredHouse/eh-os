@@ -10,6 +10,8 @@ defmodule Ehos.Mcp.Keystore do
   @impl true
   def verification_pems, do: []
 
+  # The callback answers a key; the role has none, so a call is a defect and raises.
+  @dialyzer {:nowarn_function, signing_pem: 0}
   @impl true
   def signing_pem, do: raise("the mcp role signs nothing")
 
