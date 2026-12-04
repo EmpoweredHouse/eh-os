@@ -819,15 +819,19 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
 
       assert status(result)["eventsDelivery"] == [Map.put(before, "problems", ["stuck"])]
 
+      stuck = "Its oldest message waits for an acknowledgement for 5 minutes or more."
+
       message =
         "office takes #{@invoices} through #{@ledger}: 2 waiting, 1 not acknowledged, 1 " <>
-          "delivered again. The oldest message not acknowledged waits since #{since}. It " <>
-          "acknowledged nothing for 5 minutes or more."
+          "delivered again. The oldest message not acknowledged waits since #{since}. " <> stuck
 
       assert condition(result, "EventsDelivery") |> Map.take(["status", "reason", "message"]) ==
                %{"status" => "False", "reason" => "Stuck", "message" => message}
 
-      assert [%{reason: "EventsStuck", event_type: :Warning, message: ^message}] = events(result)
+      announced = "office takes #{@invoices} through #{@ledger}: " <> stuck
+
+      assert [%{reason: "EventsStuck", event_type: :Warning, message: ^announced}] =
+               events(result)
 
       # Stuck still on the next pass: in the status, with no new event.
       mock_with_account(c.keys, %{"billing" => {@billing, [@ledger_name]}},
@@ -849,6 +853,35 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
 
       mock_ledger()
 
+      # What the pass before read of it stays, with when its problem began.
+      recorded = %{
+        "consumer" => @ledger_name,
+        "application" => "office",
+        "event" => @invoices,
+        "engineConsumer" => @ledger,
+        "waiting" => 2,
+        "unacknowledged" => 0,
+        "redelivered" => 0,
+        "ackFloor" => 4,
+        "floor" => 6,
+        "since" => "2026-12-04T10:00:00Z",
+        "problems" => ["stuck"]
+      }
+
+      status = Map.put(@account, "eventsDelivery", [recorded])
+      result = run(:reconcile, environment(3, finalizers: [@finalizer], status: status))
+
+      assert status(result)["eventsDelivery"] == [recorded]
+      assert condition(result, "EventsDelivery")["reason"] == "Stuck"
+      assert events(result) == []
+
+      # With no problem recorded, the condition says the consumers were not read.
+      mock_with_account(c.keys, %{"billing" => {@billing, [@ledger_name]}},
+        refuse: "$JS.API.CONSUMER.INFO."
+      )
+
+      mock_ledger()
+
       result = run(:reconcile, environment(3, finalizers: [@finalizer], status: @account))
 
       assert status(result)["eventsDelivery"] == []
@@ -858,9 +891,9 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
                  "status" => "Unknown",
                  "reason" => "NotRead",
                  "message" =>
-                   "NATS did not say how 1 durable consumer takes its messages: NATS did not " <>
-                     "say what the consumer #{@ledger_name} of billing holds: insufficient " <>
-                     "resources. The operator asks again."
+                   "The operator did not read how every durable consumer takes its messages: " <>
+                     "NATS did not say what the consumer #{@ledger_name} of billing holds: " <>
+                     "insufficient resources. It reads them again on its next pass."
                }
     end
 

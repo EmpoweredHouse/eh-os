@@ -261,7 +261,11 @@ defmodule Ehos.Operator.EnvironmentController do
     |> delivery_status(result)
   end
 
-  defp streams_status(axn, {:error, message}), do: streams_condition(axn, [message], "")
+  defp streams_status(axn, {:error, message}) do
+    axn
+    |> streams_condition([message], "")
+    |> delivery_status(%{delivery: [], unread: [message]})
+  end
 
   defp streams_condition(axn, [], message),
     do: condition(axn, "EventsStreams", "True", "Made", message)
@@ -339,12 +343,21 @@ defmodule Ehos.Operator.EnvironmentController do
 
   # D-206 (#2107): how each durable consumer takes its messages, from what the status recorded on
   # the pass before.
+  # A consumer NATS said nothing of on this pass keeps what the status recorded of it, so neither
+  # its problems nor the time they began are lost to a pass that could not read it.
   defp delivery_status(axn, result) do
     previous = get_in(axn.resource, ["status", Delivery.field()]) || []
+    read = Delivery.records(result.delivery, previous, DateTime.utc_now())
+    names = MapSet.new(read, & &1["consumer"])
+
+    kept =
+      if result.unread == [],
+        do: [],
+        else: Enum.reject(previous, &MapSet.member?(names, &1["consumer"]))
 
     records =
-      result.delivery
-      |> Delivery.records(previous, DateTime.utc_now())
+      (read ++ kept)
+      |> Enum.sort_by(& &1["consumer"])
       |> Enum.take(@consumers_recorded)
 
     axn
@@ -372,7 +385,8 @@ defmodule Ehos.Operator.EnvironmentController do
           "EventsDelivery",
           "Unknown",
           "NotRead",
-          "NATS did not say how #{taking(length(unread))}: #{why}. The operator asks again."
+          "The operator did not read how every durable consumer takes its messages: #{why}. " <>
+            "It reads them again on its next pass."
         )
 
       {troubled, _unread} ->
@@ -429,7 +443,7 @@ defmodule Ehos.Operator.EnvironmentController do
     do: "The stream drops a message that it did not acknowledge soon, at its limits."
 
   defp problem_message("stuck", _record),
-    do: "It acknowledged nothing for 5 minutes or more."
+    do: "Its oldest message waits for an acknowledgement for 5 minutes or more."
 
   # Published when a consumer gains a problem; one that persists is in the status.
   defp delivery_event(axn, []), do: axn
@@ -437,11 +451,12 @@ defmodule Ehos.Operator.EnvironmentController do
   defp delivery_event(axn, new) do
     gravest = new |> Enum.map(&elem(&1, 1)) |> gravest()
 
+    # Without the counts, which move from pass to pass: the status has them.
     message =
-      new
-      |> Enum.map(&elem(&1, 0))
-      |> Enum.uniq_by(& &1["consumer"])
-      |> troubled_message()
+      Enum.map_join(new, " ", fn {record, problem} ->
+        "#{record["application"]} takes #{record["event"]} through " <>
+          "#{record["engineConsumer"]}: #{problem_message(problem, record)}"
+      end)
 
     Logger.warning("Environment #{axn.resource["metadata"]["name"]}: #{message}")
     Axn.failure_event(axn, reason: "Events" <> reason(gravest), message: message)

@@ -10,20 +10,23 @@ defmodule Ehos.Operator.Nats.Delivery do
   not acknowledged was in its stream at that time, so it is at least that old. Each record names
   its problems:
 
-    * `stuck` — nothing moved the floor for 5 minutes while messages waited;
+    * `stuck` — nothing moved the floor for 5 minutes while messages waited: the oldest message
+      waits for an acknowledgement, whatever later messages were acknowledged;
     * `blocked` — the consumer has as many messages unacknowledged as it hands out, and delivers
       nothing more until one is acknowledged;
     * `atRisk` — its stream will soon drop a message the consumer has not acknowledged: the oldest
       has waited for 80 % of the stream's maximum age, or every message of its event that the
       stream holds waits and the stream holds 80 % of its maximum size;
-    * `missed` — its stream dropped a message the consumer had not acknowledged, at `missedAt`,
-      kept for the stream's maximum age.
+    * `missed` — its stream dropped a message the consumer had not acknowledged, at `missedAt`, when
+      it was first found, kept for the stream's maximum age.
 
-  What `missed` finds: a message that waited longer than the stream's maximum age, and a message
-  delivered and not acknowledged on the pass before that the stream no longer holds. It does not
-  find a message never delivered that the stream dropped for its size; `atRisk` says so before.
-  A message the subscriber acknowledged in the last seconds before the stream dropped it can be
-  counted as missed.
+  What `missed` finds: a message that waited longer than the stream's maximum age, and, while
+  messages were delivered and not acknowledged on the pass before, a stream that no longer holds
+  the message after the floor of that pass. It does not find a message never delivered that the
+  stream dropped for its size; `atRisk` says so before. The second can count as missed what was
+  not: a message the subscriber acknowledged in the last seconds before the stream dropped it,
+  and, as NATS sets a floor when it makes the consumer and when nothing waits, a message of
+  another event of the stream between the floor and the consumer's own.
 
   Pure: `Ehos.Operator.Nats.Streams` reads NATS, and the environment's controller writes the status.
   """
@@ -50,8 +53,6 @@ defmodule Ehos.Operator.Nats.Delivery do
   # The share of a stream's limit at which a consumer's backlog is at risk.
   @risk 0.8
   @nanoseconds 1_000_000_000
-  # The most a consumer hands out unacknowledged, when NATS does not say (`Streams`'s).
-  @max_ack_pending 1_000
 
   @problems ["missed", "blocked", "atRisk", "stuck"]
 
@@ -92,10 +93,10 @@ defmodule Ehos.Operator.Nats.Delivery do
 
   defp record(facts, previous, now) do
     info = facts.consumer
-    waiting = info["num_pending"] || 0
-    unacknowledged = info["num_ack_pending"] || 0
-    ack_floor = get_in(info, ["ack_floor", "consumer_seq"]) || 0
-    floor = get_in(info, ["ack_floor", "stream_seq"]) || 0
+    waiting = count(info["num_pending"])
+    unacknowledged = count(info["num_ack_pending"])
+    ack_floor = count(get_in(info, ["ack_floor", "consumer_seq"]))
+    floor = count(get_in(info, ["ack_floor", "stream_seq"]))
     limits = limits(facts)
 
     since = since(waiting + unacknowledged, ack_floor, previous, now)
@@ -107,7 +108,7 @@ defmodule Ehos.Operator.Nats.Delivery do
           not is_nil(missed_at)
 
         "blocked" ->
-          unacknowledged >= (get_in(info, ["config", "max_ack_pending"]) || @max_ack_pending)
+          blocked?(unacknowledged, get_in(info, ["config", "max_ack_pending"]))
 
         "atRisk" ->
           at_risk?(since, waiting + unacknowledged, limits, now)
@@ -123,7 +124,7 @@ defmodule Ehos.Operator.Nats.Delivery do
       "engineConsumer" => facts.engine_consumer,
       "waiting" => waiting,
       "unacknowledged" => unacknowledged,
-      "redelivered" => info["num_redelivered"] || 0,
+      "redelivered" => count(info["num_redelivered"]),
       "ackFloor" => ack_floor,
       "floor" => floor,
       "problems" => problems
@@ -132,13 +133,23 @@ defmodule Ehos.Operator.Nats.Delivery do
     |> maybe_put("missedAt", missed_at && DateTime.to_iso8601(missed_at))
   end
 
+  # NATS's counts; anything else as none.
+  defp count(value) when is_integer(value) and value >= 0, do: value
+  defp count(_none), do: 0
+
+  # A consumer that hands out no more than a limit has reached it; one with none is never blocked.
+  defp blocked?(unacknowledged, limit) when is_integer(limit) and limit > 0,
+    do: unacknowledged >= limit
+
+  defp blocked?(_unacknowledged, _limit), do: false
+
   # What the stream holds and keeps: its first sequence, how many messages of the consumer's event
   # it holds, its size, and its limits, in seconds and bytes, nil where it has none.
   defp limits(%{stream_info: %{"config" => config, "state" => state}, event: event}) do
     %{
-      first: state["first_seq"] || 0,
-      of_event: get_in(state, ["subjects", event]) || 0,
-      bytes: state["bytes"] || 0,
+      first: count(state["first_seq"]),
+      of_event: count(get_in(state, ["subjects", event])),
+      bytes: count(state["bytes"]),
       max_age: positive(config["max_age"], &div(&1, @nanoseconds)),
       max_bytes: positive(config["max_bytes"], & &1)
     }
@@ -175,18 +186,25 @@ defmodule Ehos.Operator.Nats.Delivery do
     past_age or dropped
   end
 
-  defp missed_at(true, _previous, _limits, now), do: now
-
-  defp missed_at(false, %{"missedAt" => at}, %{max_age: max_age}, now) when is_binary(at) do
-    with {:ok, missed, _offset} <- DateTime.from_iso8601(at),
-         true <- is_nil(max_age) or DateTime.diff(now, missed) < max_age do
-      missed
-    else
-      _ -> nil
+  # When a miss was first found: kept for the stream's maximum age, also while it is found again.
+  defp missed_at(missed?, previous, limits, now) do
+    case {kept_missed_at(previous, limits, now), missed?} do
+      {nil, true} -> now
+      {kept, _missed?} -> kept
     end
   end
 
-  defp missed_at(false, _previous, _limits, _now), do: nil
+  defp kept_missed_at(%{"missedAt" => at}, %{max_age: max_age}, now) when is_binary(at) do
+    case DateTime.from_iso8601(at) do
+      {:ok, missed, _offset} ->
+        if is_nil(max_age) or DateTime.diff(now, missed) < max_age, do: missed
+
+      {:error, _reason} ->
+        nil
+    end
+  end
+
+  defp kept_missed_at(_previous, _limits, _now), do: nil
 
   defp at_risk?(since, unhandled, limits, now) do
     by_age = is_integer(limits.max_age) and waited(since, now) >= @risk * limits.max_age

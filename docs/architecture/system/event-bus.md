@@ -27,8 +27,8 @@ deletes those no longer in force. A stream the server lost is made again, and th
 status names its publisher, whose relay a person resets
 ([`Ehos.Operator.Nats.Streams`](../../../lib/ehos/operator/nats/streams.ex),
 `test/cluster/nats_streams_test.exs`). On the same pass, the operator reads how each durable
-consumer takes its messages, and the environment's status, its page in the console and `ehosctl env
-show` name a consumer that acknowledges nothing, one the server has stopped, and one whose stream
+consumer takes its messages, and the environment's status, its page in the console and EHOS's API
+name a consumer that acknowledges nothing, one the server has stopped, and one whose stream
 drops, or is about to drop, a message it has not acknowledged, with a warning event when one first
 does ([`Ehos.Operator.Nats.Delivery`](../../../lib/ehos/operator/nats/delivery.ex),
 [what each says](../../environments-api.md#how-an-application-takes-its-events)). EHOS's image starts as a bus proxy, which publishes only

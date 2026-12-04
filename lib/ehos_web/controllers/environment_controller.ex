@@ -266,9 +266,15 @@ defmodule EhosWeb.EnvironmentController do
     |> Map.merge(%{
       since: delivery.since,
       missed_at: delivery.missed_at,
-      problems: Enum.map(delivery.problems, &Atom.to_string/1)
+      problems: Enum.map(delivery.problems, &problem/1)
     })
   end
+
+  # As the environment's status names them.
+  defp problem(:missed), do: "missed"
+  defp problem(:blocked), do: "blocked"
+  defp problem(:at_risk), do: "atRisk"
+  defp problem(:stuck), do: "stuck"
 
   defp listed_binding(%Binding{} = binding) do
     %{

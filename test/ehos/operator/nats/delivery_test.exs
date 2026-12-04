@@ -93,6 +93,20 @@ defmodule Ehos.Operator.Nats.DeliveryTest do
     assert {gone["missedAt"], gone["problems"]} == {nil, []}
   end
 
+  test "a miss found again keeps when it was first found" do
+    before = record(%{"since" => at(-@week - 60), "waiting" => 1, "missedAt" => at(-30)})
+
+    assert [%{"missedAt" => "2026-12-04T11:59:30Z", "problems" => ["missed" | _]}] =
+             Delivery.records([facts(%{"num_pending" => 1})], [before], @now)
+  end
+
+  test "reads what NATS does not count as nothing" do
+    odd = facts(%{"num_pending" => "3", "num_ack_pending" => nil, "config" => %{}})
+
+    assert [%{"waiting" => 0, "unacknowledged" => 0, "problems" => []}] =
+             Delivery.records([odd], [], @now)
+  end
+
   test "a message delivered and not acknowledged that the stream dropped was missed" do
     before = record(%{"unacknowledged" => 1, "floor" => 4})
 

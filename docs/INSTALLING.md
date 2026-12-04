@@ -1420,8 +1420,7 @@ right to end connections.
   server loses its volume, the operator makes the streams again. The status of the environment then
   names each application that lost its stream, under `eventsStreamsLost`: reset the relay of each
   of these applications, so that it publishes its events again. The environment page of the console
-  and `ehosctl env show` show how each application takes the events that it subscribes to. They
-  show a subscriber that acknowledges no message, that the server stops, or that loses or will soon
+  shows how each application takes the events that it subscribes to. It shows a subscriber that acknowledges no message, that the server stops, or that loses or will soon
   lose a message which the stream deletes. The operator makes the keys the
   server trusts on its first start, in the Secret `ehos-nats-keys`. Do not delete it. If it is
   deleted, the operator makes new keys at its next start and restarts the server, which then trusts

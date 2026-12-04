@@ -121,7 +121,7 @@ defmodule EhosWeb.EnvironmentControllerTest do
         redelivered: 7,
         since: ~U[2026-12-04 10:00:00Z],
         missed_at: ~U[2026-12-04 11:00:00Z],
-        problems: [:missed, :stuck]
+        problems: [:missed, :at_risk, :stuck]
       }
 
       status = %{
@@ -153,7 +153,7 @@ defmodule EhosWeb.EnvironmentControllerTest do
                  "redelivered" => 7,
                  "since" => "2026-12-04T10:00:00Z",
                  "missed_at" => "2026-12-04T11:00:00Z",
-                 "problems" => ["missed", "stuck"]
+                 "problems" => ["missed", "atRisk", "stuck"]
                }
              ]
     end

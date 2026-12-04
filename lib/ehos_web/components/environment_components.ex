@@ -146,16 +146,22 @@ defmodule EhosWeb.EnvironmentComponents do
   @doc "What a consumer's problem means, and what to do, as its badge's title says it."
   @spec problem_help(Ehos.Environments.Cluster.problem(), Ehos.Environments.Cluster.delivery()) ::
           String.t()
-  def problem_help(:missed, row),
+  def problem_help(:missed, %{missed_at: %DateTime{} = at}),
     do:
-      "At #{Calendar.strftime(row.missed_at, "%Y-%m-%d %H:%M UTC")}, the stream dropped a " <>
-        "message that the application did not acknowledge. Reset the relay of the publisher, " <>
-        "so that it publishes its log again."
+      "At #{Calendar.strftime(at, "%Y-%m-%d %H:%M UTC")}, the stream dropped a message that " <>
+        "the application did not acknowledge. Reset the relay of the publisher, so that it " <>
+        "publishes its log again."
+
+  def problem_help(:missed, _row),
+    do:
+      "The stream dropped a message that the application did not acknowledge. Reset the relay " <>
+        "of the publisher, so that it publishes its log again."
 
   def problem_help(:blocked, _row),
     do:
-      "The application did not acknowledge 1000 messages. The server delivers no more until " <>
-        "the application acknowledges one. Read the logs of the application."
+      "The application did not acknowledge as many messages as the server hands out. The " <>
+        "server delivers no more until the application acknowledges one. Read the logs of the " <>
+        "application."
 
   def problem_help(:at_risk, _row),
     do:
@@ -164,8 +170,8 @@ defmodule EhosWeb.EnvironmentComponents do
 
   def problem_help(:stuck, _row),
     do:
-      "The application acknowledged no message for 5 minutes or more. Read the logs of the " <>
-        "application."
+      "The oldest message waits for an acknowledgement for 5 minutes or more. Read the logs of " <>
+        "the application."
 
   defp problem_kind(:at_risk), do: :neutral
   defp problem_kind(:stuck), do: :neutral

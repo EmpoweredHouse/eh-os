@@ -650,6 +650,68 @@ defmodule Ehos.Operator.Nats.StreamsTest do
               }}
   end
 
+  test "stops reading the consumers at the first request NATS does not answer", c do
+    ledger = Streams.consumer_name("office", @invoices, @ledger)
+    audit = Streams.consumer_name("office", @invoices, @audit)
+
+    account =
+      FakeJetStream.stub(%{"billing" => {stream("billing"), [audit, ledger]}},
+        unanswered: "$JS.API.CONSUMER.INFO."
+      )
+
+    mock_keys_and_ca(c.keys)
+
+    deployments = [
+      deployment("billing", publishes: [@invoices]),
+      deployment("office", subscribes: %{@invoices => [@ledger, @audit]})
+    ]
+
+    assert {:ok, %{delivery: [], unread: [unanswered]}} =
+             read(c, environment(["billing"]), deployments)
+
+    assert unanswered == "NATS did not answer within 5 seconds"
+    assert FakeJetStream.writes(account) == []
+  end
+
+  test "reads no consumer once the pass stopped because NATS did not answer", c do
+    FakeJetStream.stub(%{}, unanswered: "$JS.API.CONSUMER.CREATE.")
+    mock_keys_and_ca(c.keys)
+
+    deployments = [
+      deployment("billing", publishes: [@invoices]),
+      deployment("office", subscribes: %{@invoices => [@ledger]})
+    ]
+
+    assert {:ok, %{delivery: [], unread: [stopped]}} = read(c, environment([]), deployments)
+    assert stopped == "NATS did not answer before the operator read the durable consumers"
+  end
+
+  test "reads what is in place once the pass stopped at a refusal", c do
+    FakeJetStream.stub(%{}, max_consumers: 1)
+    mock_keys_and_ca(c.keys)
+
+    deployments = [
+      deployment("billing", publishes: [@invoices]),
+      deployment("office", subscribes: %{@invoices => [@ledger, @audit]})
+    ]
+
+    assert {:ok, %{consumers: 1, delivery: [%{engine_consumer: @audit}], unread: []}} =
+             read(c, environment([]), deployments)
+  end
+
+  test "says why NATS said nothing of a stream, and reads none of its consumers", c do
+    FakeJetStream.stub(%{}, refuse: "$JS.API.STREAM.INFO.")
+    mock_keys_and_ca(c.keys)
+
+    deployments = [
+      deployment("billing", publishes: [@invoices]),
+      deployment("office", subscribes: %{@invoices => [@ledger]})
+    ]
+
+    assert {:ok, %{delivery: [], unread: [refused]}} = read(c, environment([]), deployments)
+    assert refused == "NATS did not say what billing holds: insufficient resources"
+  end
+
   # What a pass made; what it read of the consumers is the tests' below that name it.
   defp ensure(c, environment, deployments) do
     with {:ok, result} <- read(c, environment, deployments),

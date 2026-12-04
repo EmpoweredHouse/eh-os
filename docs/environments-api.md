@@ -132,7 +132,8 @@ An application that subscribes to an event of another application takes each mes
 through a durable consumer on the publisher's stream
 ([D-206](adr/0206-events-between-applications-travel-over-nats-jetstream-which-the-chart-installs-through-a-bus-proxy-of-each-application-s-own-that-holds-its-credential-and-checks-what-it-publishes.md)).
 The operator reads each durable consumer on its pass, every 30 seconds, and the environment's
-status keeps what it read. `events_taken` lists one item for each engine consumer of an
+status keeps what it read. If the operator cannot read a consumer on a pass, the status keeps
+what it read before. `events_taken` lists one item for each engine consumer of an
 application that the caller can see in the environment:
 
 | Key | Value |
@@ -143,7 +144,7 @@ application that the caller can see in the environment:
 | `waiting` | The messages that the server has not delivered yet. |
 | `unacknowledged` | The messages that the server delivered and that wait for an acknowledgement. |
 | `redelivered` | The unacknowledged messages that the server delivered more than one time. |
-| `since` | The time from which the oldest unacknowledged message waits, or null when no message waits. |
+| `since` | The first pass that saw the oldest unacknowledged message wait, or null when no message waits. The message is at least this old. |
 | `missed_at` | The time when the stream dropped a message that the application did not acknowledge, or null. |
 | `problems` | The problems of the consumer, the gravest first, as the list below gives them. |
 
@@ -152,12 +153,13 @@ The problems are:
 - `missed`: the stream dropped a message that the application did not acknowledge. The
   application does not get it. Reset the relay of the publisher, so that it publishes its log
   again. EHOS keeps this problem for the maximum age of the stream.
-- `blocked`: the application did not acknowledge 1,000 messages. The server delivers no more
-  until the application acknowledges one.
+- `blocked`: the application did not acknowledge as many messages as the server hands out, 1,000.
+  The server delivers no more until the application acknowledges one.
 - `atRisk`: the stream will soon drop a message that the application did not acknowledge. The
   oldest message waited for 80 % of the maximum age of the stream, or each message of the event
   waits and the stream holds 80 % of its maximum size.
-- `stuck`: the application acknowledged no message for 5 minutes, and messages wait.
+- `stuck`: the oldest message waits for an acknowledgement for 5 minutes or more. The
+  application can acknowledge later messages in that time.
 
 `events_taken` is null when EHOS cannot read the environment's status. The same problems show in
 the environment's condition `EventsDelivery`, and a warning event announces each new one.
@@ -167,7 +169,8 @@ stream. Or the server delivered it, the application did not acknowledge it, and 
 longer holds it at the next pass. EHOS does not find a message that the server never delivered
 and that the stream dropped because of its size: `atRisk` shows that before it occurs. If the
 application acknowledged a message in the last seconds before the stream dropped it, EHOS can show
-`missed` for it.
+`missed` for it. EHOS can also show `missed` when the stream dropped a message of another event of
+the same publisher, before a message that the application did not acknowledge.
 
 ### An environment's own quota
 

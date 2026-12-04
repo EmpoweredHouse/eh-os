@@ -194,7 +194,7 @@ defmodule Ehos.Operator.Nats.Streams do
     with {:ok, held} <- JetStream.stream_names(connection) do
       %{held: held, kept: held, made: [], remade: [], consumers: %{}, unknown: [], created: []}
       |> Map.put(:refused, [])
-      |> Map.put(:halted, false)
+      |> Map.merge(%{halted: false, delivery: [], unread: []})
       |> step(&streams_deleted(&1, connection, wanted))
       |> step(&consumers_pruned(&1, connection, wanted))
       |> step(&streams_put(&1, connection, wanted, settings))
@@ -224,8 +224,8 @@ defmodule Ehos.Operator.Nats.Streams do
            &(&1 in wanted.streams and (&1 not in pass.held or &1 in pass.remade))
          ),
        refused: Enum.reverse(pass.refused),
-       delivery: Map.get(pass, :delivery, []),
-       unread: Map.get(pass, :unread, [])
+       delivery: pass.delivery,
+       unread: pass.unread
      }}
   end
 
@@ -239,8 +239,13 @@ defmodule Ehos.Operator.Nats.Streams do
   end
 
   # D-206 (#2107): how each consumer in place takes its messages, with what its stream holds of its
-  # event; nothing once NATS stopped answering.
-  defp delivery_read(%{halted: true} = pass, _connection, _wanted), do: pass
+  # event. Like the rest of the pass, the reads stop at the first request NATS does not answer; a
+  # pass that stopped so reads nothing, while one that stopped at a refusal reads what is in place.
+  defp delivery_read(%{halted: true, refused: [last | _]} = pass, connection, wanted) do
+    if JetStream.unanswered?(last),
+      do: %{pass | unread: ["NATS did not answer before the operator read the durable consumers"]},
+      else: delivery_read(%{pass | halted: false}, connection, wanted) |> Map.put(:halted, true)
+  end
 
   defp delivery_read(pass, connection, wanted) do
     consumers = in_place(pass, wanted)
@@ -248,23 +253,44 @@ defmodule Ehos.Operator.Nats.Streams do
     {streams, unread} =
       consumers
       |> Enum.group_by(& &1.stream, & &1.event)
-      |> Enum.reduce({%{}, []}, fn {stream, events}, {streams, unread} ->
-        case JetStream.stream_info(connection, stream, subjects(events)) do
-          {:ok, %{} = info} -> {Map.put(streams, stream, info), unread}
-          {:ok, nil} -> {streams, unread}
-          {:error, message} -> {streams, [message | unread]}
+      |> read_until_unanswered(fn {stream, events} ->
+        with {:ok, info} <- JetStream.stream_info(connection, stream, subjects(events)),
+             do: {:ok, info && {stream, info}}
+      end)
+
+    streams = Map.new(streams)
+
+    {delivery, unread} =
+      if unanswered_in?(unread),
+        do: {[], unread},
+        else:
+          consumers
+          |> Enum.filter(&is_map_key(streams, &1.stream))
+          |> read_until_unanswered(&consumer_read(&1, connection, streams))
+          |> then(fn {delivery, more} -> {delivery, unread ++ more} end)
+
+    %{pass | delivery: delivery, unread: unread}
+  end
+
+  # What `read` answered of each item, leaving out those NATS holds nothing of, and the message of
+  # each it did not answer, stopping at the first request NATS did not answer.
+  defp read_until_unanswered(items, read) do
+    {read, unread} =
+      Enum.reduce_while(items, {[], []}, fn item, {read_so_far, unread} ->
+        case read.(item) do
+          {:ok, nil} -> {:cont, {read_so_far, unread}}
+          {:ok, found} -> {:cont, {[found | read_so_far], unread}}
+          {:error, message} -> unread_step(message, {read_so_far, [message | unread]})
         end
       end)
 
-    {delivery, unread} =
-      consumers
-      |> Enum.filter(&is_map_key(streams, &1.stream))
-      |> Enum.reduce({[], unread}, &consumer_read(&1, &2, connection, streams))
-
-    pass
-    |> Map.put(:delivery, Enum.reverse(delivery))
-    |> Map.put(:unread, Enum.reverse(unread))
+    {Enum.reverse(read), Enum.reverse(unread)}
   end
+
+  defp unread_step(message, acc),
+    do: if(JetStream.unanswered?(message), do: {:halt, acc}, else: {:cont, acc})
+
+  defp unanswered_in?(unread), do: Enum.any?(unread, &JetStream.unanswered?/1)
 
   # One event's subject alone, or every subject of the stream when its consumers take several.
   defp subjects([event]), do: event
@@ -276,22 +302,16 @@ defmodule Ehos.Operator.Nats.Streams do
     end
   end
 
-  defp consumer_read(consumer, {delivery, unread}, connection, streams) do
-    case JetStream.consumer_info(connection, consumer.stream, consumer.name) do
-      {:ok, %{} = info} ->
-        facts =
-          consumer
-          |> Map.take([:name, :application, :event, :engine_consumer, :stream])
-          |> Map.merge(%{consumer: info, stream_info: streams[consumer.stream]})
-
-        {[facts | delivery], unread}
-
-      {:ok, nil} ->
-        {delivery, unread}
-
-      {:error, message} ->
-        {delivery, [message | unread]}
+  defp consumer_read(consumer, connection, streams) do
+    with {:ok, info} <- JetStream.consumer_info(connection, consumer.stream, consumer.name) do
+      {:ok, info && facts(consumer, info, streams[consumer.stream])}
     end
+  end
+
+  defp facts(consumer, info, stream_info) do
+    consumer
+    |> Map.take([:name, :application, :event, :engine_consumer, :stream])
+    |> Map.merge(%{consumer: info, stream_info: stream_info})
   end
 
   defp present(pass, wanted),

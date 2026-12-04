@@ -612,7 +612,7 @@ defmodule EhosWeb.EnvironmentsLiveTest do
         redelivered: 7,
         since: ~U[2026-12-04 10:00:00Z],
         missed_at: nil,
-        problems: [:stuck]
+        problems: [:missed, :stuck]
       }
 
       # An application the reader may not see there.
@@ -624,7 +624,9 @@ defmodule EhosWeb.EnvironmentsLiveTest do
 
       assert has_element?(view, row, "billing.invoice_issued.v1")
       assert has_element?(view, row, "2026-12-04 10:00 UTC")
-      assert has_element?(view, row <> " [title^='The application acknowledged no']", "stuck")
+      assert has_element?(view, row <> " [title^='The oldest message waits']", "stuck")
+      # A miss whose time the status does not say.
+      assert has_element?(view, row <> " [title^='The stream dropped a message']", "missed")
       refute has_element?(view, "[id^='environment-delivery-payroll-']")
 
       {:ok, view, _html} =
