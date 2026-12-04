@@ -171,11 +171,28 @@ defmodule EhosWeb.SignIn.ListedAssistantTest do
       assert length(refusals("client_document")) == 7
     end
 
+    test "keeps only the redirects it allows: a program on the computer that also lists localhost signs in at 127.0.0.1",
+         %{grace: grace} do
+      # Claude Code's own document lists both.
+      client = listed_client_fixture(on_computer: true)
+      localhost = "http://localhost/callback"
+      loopback = "http://127.0.0.1/callback"
+      mock_document(client.url, [localhost, loopback])
+
+      conn = grace |> signed_in_for(client.url, localhost) |> authorize(client.url, localhost)
+      assert html_response(conn, 400) =~ ~s(data-refusal="invalid_redirect_uri")
+
+      assert %{"access_token" => _token} =
+               signed_in(grace, client.url, "http://127.0.0.1:49152/callback")
+    end
+
     test "whose client_id is not its URL, or that is no public client, refuses the sign-in",
          %{grace: grace} do
       for document <- [
             &Map.put(&1, "client_id", "https://assistant.example/another"),
-            &Map.put(&1, "token_endpoint_auth_method", "private_key_jwt")
+            &Map.put(&1, "token_endpoint_auth_method", "private_key_jwt"),
+            # The draft accepts no redirect URI where the grants need none; EHOS answered 500.
+            &(&1 |> Map.delete("redirect_uris") |> Map.put("grant_types", ["client_credentials"]))
           ] do
         client = listed_client_fixture()
         mock_document(client.url, document.(document(client.url, [@web])))
@@ -183,6 +200,8 @@ defmodule EhosWeb.SignIn.ListedAssistantTest do
         conn = grace |> signed_in_for(client.url, @web) |> authorize(client.url, @web)
         assert html_response(conn, 400) =~ "EHOS does not know the application"
       end
+
+      assert length(refusals("client_document")) == 3
     end
 
     test "after it changed, refuses new sign-ins and refreshes once this node fetches it again",
@@ -225,12 +244,14 @@ defmodule EhosWeb.SignIn.ListedAssistantTest do
       conn = build_conn() |> authorize(url, @web)
       assert html_response(conn, 400) =~ "EHOS does not know the application"
 
-      assert %{"error" => "invalid_client"} =
-               token(%{"grant_type" => "authorization_code", "client_id" => url, "code" => "c"})
-               |> json_response(401)
+      assert token(%{"grant_type" => "authorization_code", "client_id" => url, "code" => "c"})
+             |> json_response(401) == %{
+               "error" => "invalid_client",
+               "error_description" => "EHOS does not accept this client now"
+             }
 
       assert [%Event{details: %{"client_id" => recorded}}] = refusals("unlisted_client")
-      assert recorded == String.slice(url, 0, 100)
+      assert recorded == Ehos.Audit.given(url)
       assert_received {:hit, "sign_in.authorize_refused_in_decision:unlisted_client", _, 60, 1}
     end
 
@@ -278,6 +299,12 @@ defmodule EhosWeb.SignIn.ListedAssistantTest do
 
       assert %{"error" => "invalid_client"} =
                exchange(code, client.url, @web) |> json_response(401)
+
+      # Listing the URL again brings no code of before back: the removal cut them off.
+      assert {:ok, _listed} = AssistantClients.add(admin, %{"url" => client.url})
+
+      assert %{"error" => "invalid_grant"} =
+               exchange(code, client.url, @web) |> json_response(400)
     end
 
     test "a password changed ends its sign-ins", %{grace: grace} do

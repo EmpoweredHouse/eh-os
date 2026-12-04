@@ -263,12 +263,20 @@ defmodule Ehos.SignIn.Token do
          {:ok, %Client{} = client} <- Clients.fetch(client_id) do
       {:ok, client}
     else
+      # D-214: a listed client whose document is refused now, or a URL no longer listed.
+      :error -> {:error, 401, "invalid_client", not_accepted(client_id)}
       _refused -> {:error, 401, "invalid_client", "private_key_jwt is required"}
     end
   end
 
   defp authenticate(_params),
     do: {:error, 401, "invalid_client", "private_key_jwt is required"}
+
+  defp not_accepted(client_id) do
+    if AssistantClients.url?(client_id),
+      do: "EHOS does not accept this client now",
+      else: "private_key_jwt is required"
+  end
 
   # RFC 7523 §3: the authorization server's issuer, or its token endpoint.
   defp audiences, do: [Credentials.issuer(), Credentials.issuer() <> path()]

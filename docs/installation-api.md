@@ -331,19 +331,17 @@ A client:
 }
 ```
 
-`listed_by` is null when the person who listed the client is gone.
-
 When a person signs in from a listed client, EHOS fetches the document at its URL through the
 egress proxy. EHOS follows no redirect, reads at most 5 KiB, and waits at most 5 seconds to connect
-and 5 seconds for the answer. EHOS keeps a document for what its `Cache-Control: max-age` says,
-from 1 minute to 1 day, or 1 hour without one. EHOS keeps a failed fetch for 1 minute. EHOS refuses
-the sign-in, and each renewal of a sign-in from the client, when the document:
+and 10 seconds in all. EHOS keeps a document for what its `Cache-Control: max-age` says,
+from 1 minute to 1 day, or 1 hour without one. EHOS keeps a failed fetch for 1 minute. EHOS keeps
+only the redirect URIs that it allows: `https`, or `http` on `127.0.0.1` or `[::1]` for a program on
+the computer, with no user or fragment. EHOS refuses the sign-in, and each renewal of a sign-in
+from the client, when the document:
 
 - has another `client_id` than the URL;
 - has a `token_endpoint_auth_method` other than `none`;
-- has a redirect URI that is not `https`, or not `http` on `127.0.0.1` or `[::1]` for a program on
-  the computer;
-- has a redirect URI with a user or a fragment.
+- has no redirect URI that EHOS allows.
 
 EHOS compares the redirect URI of a sign-in with those of the document as strings. For a program on
 the computer, EHOS compares all but the port.
@@ -351,7 +349,7 @@ the computer, EHOS compares all but the port.
 Removing a client ends each sign-in from it: EHOS refuses its renewals, its exchanges for the
 credentials of an application, and its reads of the applications. An exchanged credential stops
 working within 10 minutes. A sign-in from a URL that the installation does not list is refused and
-recorded, under the code `unlisted_client`, with the URL cut to 100 characters.
+recorded, under the code `unlisted_client`, with the URL cut to 64 characters.
 
 Each listing and removal is recorded as `assistant_client.add` or `assistant_client.remove`,
 allowed or refused. A refused read is recorded as `assistant_client.read`.

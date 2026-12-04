@@ -58,6 +58,24 @@ defmodule Ehos.SignIn.ClientDocumentTest do
     assert fetched() == {:error, :unreachable}
   end
 
+  # `receive_timeout` bounds each wait alone; a host that sends a byte at a time stays inside it.
+  test "a host that answers too slowly gives no document, by a deadline on the whole fetch" do
+    Req.Test.stub(ClientDocument, fn conn ->
+      conn = Plug.Conn.send_chunked(conn, 200)
+
+      Enum.reduce_while(1..100, conn, fn _byte, conn ->
+        Process.sleep(20)
+
+        case Plug.Conn.chunk(conn, " ") do
+          {:ok, conn} -> {:cont, conn}
+          {:error, _closed} -> {:halt, conn}
+        end
+      end)
+    end)
+
+    assert fetched(deadline_ms: 100) == {:error, :unreachable}
+  end
+
   test "takes no option that lifts a bound" do
     assert_raise ArgumentError, fn -> fetched(receive_timeout: 60_000) end
     assert_raise ArgumentError, fn -> fetched(redirect: true) end

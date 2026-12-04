@@ -49,25 +49,38 @@ end
 defmodule Ehos.SignIn.ClientDocumentImpl do
   @moduledoc """
   Fetches a client's document: HTTPS with TLS verified, no redirect, no retry, five seconds to
-  connect and five to answer, and a body of at most 5 KiB, as the Client ID Metadata Document draft
+  connect, ten seconds in all, and a body of at most 5 KiB, as the Client ID Metadata Document draft
   suggests. It may be kept for what its `Cache-Control: max-age` says, between a minute and a day;
   an hour without one.
 
-  `fetch/2` takes, beside the proxy, Req.Test's `plug:` for its own test, and nothing that lifts a
-  bound.
+  `fetch/2` takes, beside the proxy, Req.Test's `plug:` and a shorter `deadline_ms:` for its own
+  test, and nothing that lifts a bound.
   """
 
   @behaviour Ehos.SignIn.ClientDocument
 
   @max_body_bytes 5_120
   @timeout_ms 5_000
+  @deadline_ms 10_000
   @default_ms :timer.hours(1)
   @min_ms :timer.minutes(1)
   @max_ms :timer.hours(24)
 
   @impl true
   def fetch(url, opts) do
-    opts = Keyword.validate!(opts, [:plug, :connect_options])
+    # `receive_timeout` bounds each wait for data, not the read: a host that sends a byte every few
+    # seconds would hold the request for hours. So the whole fetch has a deadline of its own.
+    opts = Keyword.validate!(opts, [:plug, :connect_options, :deadline_ms])
+    deadline_ms = min(Keyword.get(opts, :deadline_ms, @deadline_ms), @deadline_ms)
+    task = Task.async(fn -> fetch_once(url, opts) end)
+
+    case Task.yield(task, deadline_ms) || Task.shutdown(task, :brutal_kill) do
+      {:ok, result} -> result
+      _late -> {:error, :unreachable}
+    end
+  end
+
+  defp fetch_once(url, opts) do
     proxy = opts |> Keyword.get(:connect_options, []) |> Keyword.take([:proxy])
     plug = if opts[:plug], do: [plug: opts[:plug]], else: []
 

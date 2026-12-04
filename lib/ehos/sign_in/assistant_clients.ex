@@ -7,7 +7,7 @@ defmodule Ehos.SignIn.AssistantClients do
     `ehos.assistant_client.manage` at the platform. Listing and removing are decisions in the audit
     record, allowed or refused; reading is recorded only when refused.
   - A URL is listed only when it is a Client ID Metadata Document's URL, on port 443, on a host the
-    chart names (`Ehos.SignIn.Settings.assistant_client_hosts/0`), since the egress proxy reaches
+    chart names (`c:Ehos.SignIn.Settings.assistant_client_hosts/0`), since the egress proxy reaches
     no other (D-125). It may be marked as a program on the person's computer, such as Claude Code.
   - Removing one deletes it and ends every sign-in of its client (`Ehos.SignInSessions.end_client/1`);
     `listed?/1` then refuses its exchanges and views.
@@ -62,7 +62,7 @@ defmodule Ehos.SignIn.AssistantClients do
 
   @typedoc """
   Why a client's document is refused: what `Attesto.ClientIdMetadata.validate_document/2` refuses,
-  a client that is not public, a redirect URI EHOS does not allow, or a fetch that failed.
+  a client that is not public, no redirect URI that EHOS allows, or a fetch that failed.
   """
   @type document_refusal ::
           ClientIdMetadata.document_error()
@@ -143,6 +143,10 @@ defmodule Ehos.SignIn.AssistantClients do
           [reading] = readings([client])
           _deleted = Repo.delete!(client)
           :ok = SignInSessions.end_client(client.url)
+
+          # A code being exchanged now would otherwise issue a family end_client did not see, which
+          # listing the URL again would bring back.
+          _deleted = SignInSessions.cut_off_codes(client_id: client.url)
           {:ok, reading, details: %{"url" => client.url, "on_computer" => client.on_computer}}
         end
       end
@@ -221,9 +225,9 @@ defmodule Ehos.SignIn.AssistantClients do
   @doc """
   Checks the document fetched from `url` (D-214): what `Attesto.ClientIdMetadata.validate_document/2`
   checks, its `client_id` equal to `url` first; a public client, which authenticates with `none`;
-  and each redirect URI `https`, or `http` on `127.0.0.1` or `[::1]` when `on_computer`, with no
-  userinfo and no fragment. Answers the redirect URIs it lists, or why the whole document is
-  refused.
+  and at least one redirect URI `https`, or `http` on `127.0.0.1` or `[::1]` when `on_computer`,
+  with no userinfo and no fragment. Answers those redirect URIs, the others dropped, or why the
+  whole document is refused.
 
       iex> Ehos.SignIn.AssistantClients.check("https://a.example/c", %{"client_id" => "https://a.example/c", "redirect_uris" => ["https://a.example/cb"]}, false)
       {:ok, ["https://a.example/cb"]}
@@ -231,13 +235,16 @@ defmodule Ehos.SignIn.AssistantClients do
       {:error, :redirect_uri}
       iex> Ehos.SignIn.AssistantClients.check("https://a.example/c", %{"client_id" => "https://a.example/c", "redirect_uris" => ["http://127.0.0.1/cb"]}, true)
       {:ok, ["http://127.0.0.1/cb"]}
+      iex> Ehos.SignIn.AssistantClients.check("https://a.example/c", %{"client_id" => "https://a.example/c", "redirect_uris" => ["http://localhost/cb", "http://127.0.0.1/cb"]}, true)
+      {:ok, ["http://127.0.0.1/cb"]}
+      iex> Ehos.SignIn.AssistantClients.check("https://a.example/c", %{"client_id" => "https://a.example/c", "grant_types" => ["client_credentials"]}, false)
+      {:error, :redirect_uri}
   """
   @spec check(String.t(), map(), boolean()) :: {:ok, [String.t()]} | {:error, document_refusal()}
   def check(url, document, on_computer) do
     with {:ok, metadata} <- ClientIdMetadata.validate_document(url, document),
-         :ok <- public(metadata),
-         :ok <- redirect_uris(metadata["redirect_uris"], on_computer) do
-      {:ok, metadata["redirect_uris"]}
+         :ok <- public(metadata) do
+      allowed_redirects(metadata["redirect_uris"], on_computer)
     end
   end
 
@@ -247,11 +254,17 @@ defmodule Ehos.SignIn.AssistantClients do
       else: {:error, :not_public}
   end
 
-  defp redirect_uris(uris, on_computer) do
-    if Enum.all?(uris, &allowed_redirect?(&1, on_computer)),
-      do: :ok,
-      else: {:error, :redirect_uri}
+  # Only the redirect URIs EHOS allows are kept: Claude Code's document lists `http://localhost`
+  # beside `http://127.0.0.1`. A document with none left, or with none at all, which the draft
+  # accepts where the grants need none, is no client a person signs in from.
+  defp allowed_redirects(uris, on_computer) when is_list(uris) do
+    case Enum.filter(uris, &allowed_redirect?(&1, on_computer)) do
+      [] -> {:error, :redirect_uri}
+      allowed -> {:ok, allowed}
+    end
   end
+
+  defp allowed_redirects(_none, _on_computer), do: {:error, :redirect_uri}
 
   # RFC 9700 §2.6, RFC 6749 §3.1.2: `https` anywhere; `http` only on a loopback address, only for a
   # program on the person's computer, never `localhost` (RFC 8252 §8.3); no userinfo or fragment.
@@ -274,17 +287,29 @@ defmodule Ehos.SignIn.AssistantClients do
   defp allowed_scheme?(%URI{}, _on_computer), do: false
 
   defp listable(url) do
-    with true <- is_binary(url) and String.length(url) <= @max_url_length,
+    with {:ok, uri} <- document_url(url),
+         :ok <- port_443(uri),
+         :ok <- named_host(uri) do
+      {:ok, url}
+    end
+  end
+
+  defp document_url(url) when is_binary(url) do
+    with true <- String.length(url) <= @max_url_length,
          {:ok, %URI{} = uri} <- ClientIdMetadata.validate_client_id(url) do
-      cond do
-        uri.port != 443 -> {:error, :port}
-        uri.host not in hosts() -> {:error, :host_not_named}
-        true -> {:ok, url}
-      end
+      {:ok, uri}
     else
       _not_a_url -> {:error, :invalid_url}
     end
   end
+
+  defp document_url(_url), do: {:error, :invalid_url}
+
+  defp port_443(%URI{port: 443}), do: :ok
+  defp port_443(%URI{}), do: {:error, :port}
+
+  defp named_host(%URI{host: host}),
+    do: if(host in hosts(), do: :ok, else: {:error, :host_not_named})
 
   defp inserted(scope, url, on_computer) do
     %AssistantClient{url: url, on_computer: on_computer, listed_by_id: scope.person.id}

@@ -116,8 +116,6 @@ defmodule Ehos.SignIn do
   @terminal_fresh_seconds 5 * 60
   # What a refusal's row keeps of the resources a request named (D-46): a request can name many.
   @recorded_resources 8
-  # D-214: what a refusal's row keeps of a client's URL, which anyone can make as long as they like.
-  @recorded_url_length 100
   # D-80: the scopes EHOS grants. Any other a request names is ignored (OpenID Connect Core §3.1.2.1).
   @scopes ["openid", "email", "profile"]
   # D-214: an assistant's, read first; write needs read.
@@ -649,7 +647,7 @@ defmodule Ehos.SignIn do
   defp refused_client(scope, reason, client_id),
     do:
       Audit.refused(scope, "sign_in.authorize", reason,
-        details: %{"client_id" => String.slice(client_id, 0, @recorded_url_length)}
+        details: %{"client_id" => Audit.given(client_id)}
       )
 
   # D-66: PKCE is asked of every client. Only a conformance build, compiled with `conformance:
