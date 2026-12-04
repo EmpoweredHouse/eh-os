@@ -63,7 +63,7 @@ when the step starts. The plan may run on another computer: ask the user before 
 | 7 · Commands through an assistant, featured tools and the rate limit | ☐ | |
 | 8 · The application records the client of every call | ☐ | |
 | 9 · An installation lists the assistant clients it allows | ☐ | |
-| 10 · A person ends their own assistant sign-ins | ☐ | |
+| 10 · A person ends their own assistant sign-ins | ◐ | [#2134](https://github.com/EmpoweredHouse/eh-os/issues/2134) |
 | 11 · A promotion's review lists what an assistant gains | ☐ | |
 | 12 · The threat model and the closing test | ☐ | |
 
@@ -341,8 +341,8 @@ URL whose host the chart does not name, as tests, and `ehosctl`'s commands relea
 ### 10 · A person ends their own assistant sign-ins
 
 In eh-os and ehos-tools. A person sees their assistant sign-ins, with the client and the scopes,
-and ends one, through the console, the API and `ehosctl`. Ending one revokes its refresh token, and
-EHOS refuses its next exchange.
+and the environment it reaches (D-215), and ends one, through the console, the API and `ehosctl`.
+Ending one revokes its refresh token, and EHOS refuses its next exchange.
 
 Depends on step 4. Ends with a test that an ended sign-in's refresh and next exchange are refused,
 and `ehosctl`'s command released.
