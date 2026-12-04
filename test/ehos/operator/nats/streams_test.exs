@@ -1283,6 +1283,44 @@ defmodule Ehos.Operator.Nats.StreamsTest do
              )
     end
 
+    test "parks and does requests in a pass NATS stopped at a refusal", c do
+      account =
+        stub_parking(c, parked: [copy(3, c.ledger)], refuse: "$JS.API.CONSUMER.CREATE")
+
+      environment =
+        put_in(environment(["billing"]), ["spec", "eventsParkedRequests"], [
+          %{"id" => "r-1", "action" => "drop", "consumer" => c.ledger, "sequence" => 3}
+        ])
+
+      # A second engine consumer's durable consumer is refused, as at the account's limit.
+      deployments = [
+        deployment("billing", publishes: [@invoices]),
+        deployment("office", subscribes: %{@invoices => [@ledger, "office.books:inbox:others"]})
+      ]
+
+      assert {:ok, %{parking: %{status: %{"handled" => ["r-1"]}}, refused: [_ | _]}} =
+               parked(c, environment, deployments)
+
+      assert FakeJetStream.messages(account, "EHOS_PARKED") == []
+    end
+
+    test "keeps the parking streams with the last publisher while a copy is parked, and then not",
+         c do
+      [parking, parked] = Parking.configs(1_073_741_824)
+      streams = %{"EHOS_PARKING" => {parking, []}, "EHOS_PARKED" => {parked, []}}
+
+      held = FakeJetStream.stub(streams, messages: %{"EHOS_PARKED" => [copy(3, c.ledger)]})
+      assert {:ok, _result} = parked(c, environment(["billing"]), [])
+      refute Enum.any?(FakeJetStream.writes(held), &match?({:delete_stream, _}, &1))
+
+      mock_keys_and_ca(c.keys)
+      empty = FakeJetStream.stub(streams)
+      assert {:ok, _result} = parked(c, environment(["billing"]), [])
+
+      assert Enum.sort(for {:delete_stream, name} <- FakeJetStream.writes(empty), do: name) ==
+               ["EHOS_PARKED", "EHOS_PARKING"]
+    end
+
     test "keeps the reason of a terminated message printable and within the status's limit", c do
       data = %{
         "type" => "io.nats.jetstream.advisory.v1.terminated",

@@ -237,14 +237,25 @@ defmodule Ehos.Operator.Nats.Streams do
       |> step(&parking_put(&1, connection, wanted, settings))
       |> step(&consumers_made(&1, connection, {wanted, recorded}, now))
       |> delivery_read(connection, wanted)
-      |> step(&consumers_updated(&1, connection))
-      |> step(&parked(&1, connection, environment, wanted, now))
+      |> after_refusal(&consumers_updated(&1, connection))
+      |> after_refusal(&parked(&1, connection, environment, wanted, now))
       |> result(wanted, recorded)
     end
   end
 
   defp step(%{halted: true} = pass, _fun), do: pass
   defp step(pass, fun), do: fun.(pass)
+
+  # A pass stopped at a refusal, as at the account's limit of consumers, still limits the
+  # deliveries of the consumers in place and parks what they did not take; one NATS stopped
+  # answering does nothing more, as `delivery_read/3`.
+  defp after_refusal(%{halted: true, refused: refused} = pass, fun) do
+    if unanswered_in?(refused) or JetStream.unanswered(:no_responders) in refused,
+      do: pass,
+      else: %{fun.(%{pass | halted: false}) | halted: true}
+  end
+
+  defp after_refusal(pass, fun), do: fun.(pass)
 
   defp result(pass, wanted, recorded) do
     waiting = Enum.reject(wanted.consumers, &(&1.stream in wanted.streams))
@@ -370,11 +381,29 @@ defmodule Ehos.Operator.Nats.Streams do
 
   # The parking streams stay while any application publishes there (D-216).
   defp streams_deleted(pass, connection, wanted) do
+    {parking, pass} = parking_deleted(pass, connection, wanted)
+
     pass.held
     |> Kernel.--(wanted.streams)
-    |> Kernel.--(if wanted.streams == [], do: [], else: Parking.streams())
+    |> Kernel.--(Parking.streams())
+    |> Kernel.++(parking)
     |> attempt(pass, &JetStream.delete_stream(connection, &1))
     |> then(fn {deleted, pass} -> %{pass | kept: pass.held -- deleted} end)
+  end
+
+  # D-216: the parking streams go with the last publisher, but only once nothing is parked: a
+  # copy stays until a person drops it. A stream NATS does not say it holds is kept.
+  defp parking_deleted(pass, _connection, %{streams: [_ | _]}), do: {[], pass}
+
+  defp parking_deleted(pass, connection, _wanted) do
+    held = Enum.filter(Parking.streams(), &(&1 in pass.held))
+    [_parking, parked] = Parking.streams()
+
+    case if(parked in held, do: JetStream.stream_info(connection, parked, ">"), else: {:ok, nil}) do
+      {:ok, %{"state" => %{"messages" => n}}} when n > 0 -> {[], pass}
+      {:ok, _empty} -> {held, pass}
+      {:error, message} -> {[], refused(pass, message)}
+    end
   end
 
   # The consumers each stream holds once those no grant names are deleted, before any is made, so
