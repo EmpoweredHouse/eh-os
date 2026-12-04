@@ -57,11 +57,12 @@ events between three applications that `ehosctl init` makes, through their bus p
 also with EHOS stopped and after NATS's volume is emptied; event-delivery and event-bus are Built.
 On the Kestrow installation, EHOS 0.36.0 runs events, and `kestrow-sales` hands an accepted quote
 to `kestrow-field-service` as an event, which field service takes once; the console and
-`ehosctl landscape` show the granted arrow. A bus proxy asks for the 256 MiB it was measured to use.
+`ehosctl landscape` show the granted arrow. A bus proxy used about 240 MiB there, and
+[#2106](https://github.com/EmpoweredHouse/eh-os/pull/2106) raises its request to 256 MiB.
 The stage closed on 4 December 2026 with its [evidence](../evidence/stage-17.md).
 
-**Next:** none in this stage. Its open follow-ups moved to the Hardening milestone, and the next
-stage is the user's to choose in [the roadmap](../ROADMAP.md).
+**Next:** none in this stage. Its open follow-ups move to the Hardening milestone when the
+milestone closes, and the user has not chosen the next stage in [the roadmap](../ROADMAP.md) yet.
 
 Each step ends in one pull request in eh-os, or in the repository its row names; a step that needs
 two says so. The steps run in order, except where a step's text says it can run beside another.
