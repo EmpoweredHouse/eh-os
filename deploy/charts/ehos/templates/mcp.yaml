@@ -24,6 +24,12 @@ reaches the role over plain HTTP inside the cluster.
 {{- if or (lt $maxViews 1) (gt $maxViews 10000) -}}
 {{- fail "mcp.maxViews must be from 1 to 10000" -}}
 {{- end -}}
+{{- $rateLimit := $given.rateLimit | default dict -}}
+{{- $average := include "ehos.wholeNumber" (dict "value" (dig "average" 10 $rateLimit) "what" "mcp.rateLimit.average") | int -}}
+{{- $burst := include "ehos.wholeNumber" (dict "value" (dig "burst" 30 $rateLimit) "what" "mcp.rateLimit.burst") | int -}}
+{{- if or (lt $average 1) (lt $burst 1) -}}
+{{- fail "mcp.rateLimit.average and mcp.rateLimit.burst must each be at least 1 (#2111)" -}}
+{{- end -}}
 {{- $resources := $given.resources | default (dict
   "requests" (dict "cpu" "50m" "memory" "128Mi" "ephemeral-storage" "32Mi")
   "limits" (dict "cpu" "500m" "memory" "256Mi" "ephemeral-storage" "64Mi")) -}}
@@ -259,10 +265,31 @@ spec:
     - name: http
       port: 80
 ---
+{{- $controller := include "ehos.ingressNamespace" . }}
+{{- $limit := include "ehos.name" (dict "context" . "component" "mcp-rate-limit") }}
 {{- $annotations := deepCopy $ingress.annotations }}
 {{- with $ingress.className }}
 {{- $_ := set $annotations "kubernetes.io/ingress.class" . }}
 {{- end }}
+{{- $middlewares := "traefik.ingress.kubernetes.io/router.middlewares" }}
+{{- $_ := set $annotations $middlewares (compact (list (printf "%s-%s@kubernetescrd" $controller $limit) (get $annotations $middlewares)) | join ",") }}
+# #2111: the requests one client address sends, limited before the MCP server checks a token. In
+# ehos-ingress beside the HSTS middleware (application-https.yaml), which Traefik reads, and which
+# an Ingress in ehos-addresses names by its annotation.
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: {{ $limit }}
+  namespace: {{ $controller }}
+  labels:
+    {{- include "ehos.labels" . | nindent 4 }}
+    app.kubernetes.io/component: mcp
+spec:
+  rateLimit:
+    average: {{ $average }}
+    burst: {{ $burst }}
+    period: 1s
+---
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:

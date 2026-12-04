@@ -104,6 +104,31 @@ tests:
       - equal:
           path: metadata.annotations["kubernetes.io/ingress.class"]
           value: traefik
+      - matchRegex:
+          path: metadata.annotations["traefik.ingress.kubernetes.io/router.middlewares"]
+          pattern: "^ehos-ingress-ehos-mcp-rate-limit@kubernetescrd,ehos-ingress-ehos-application-hsts@kubernetescrd"
+
+  - it: limits each client address before the MCP server checks a token (#2111)
+    documentSelector:
+      path: kind
+      value: Middleware
+    asserts:
+      - equal:
+          path: metadata.namespace
+          value: ehos-ingress
+      - equal:
+          path: spec.rateLimit
+          value:
+            average: 10
+            burst: 30
+            period: 1s
+
+  - it: refuses a rate limit of 0
+    set:
+      mcp.rateLimit.average: 0
+    asserts:
+      - failedTemplate:
+          errorPattern: "mcp.rateLimit.average and mcp.rateLimit.burst must each be at least 1"
 
   - it: admits the ingress controller alone, and reaches DNS, the internal listener and the ingress controller alone
     documentSelector:

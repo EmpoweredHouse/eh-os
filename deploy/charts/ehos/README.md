@@ -530,6 +530,8 @@ Kubernetes: `>=1.33.0-0`
 | keeper.resources | object | `{"limits":{"cpu":"200m","ephemeral-storage":"64Mi","memory":"256Mi"},"requests":{"cpu":"20m","ephemeral-storage":"32Mi","memory":"128Mi"}}` | Requests and limits of the keeper container, which ends database sessions' connections on every data instance (D-171). Its `ephemeral-storage` limit is also the most it may write to its `/tmp` (#586). |
 | mcp.maxCredentials | int | `5000` | The most credentials to an application one pod keeps at once, from 1 to 50000: one for each person, application and assistant sign-in in use. The oldest goes first. |
 | mcp.maxViews | int | `1000` | The most views of a person one pod keeps at once, from 1 to 10000: one for each assistant sign-in in use, each for at most a minute. A view holds every application's assistant document in its environment, so raise `resources` with it. |
+| mcp.rateLimit.average | int | `10` | The requests one client address may send each second, on average. |
+| mcp.rateLimit.burst | int | `30` | The most requests one client address may send at once, above the average. |
 | mcp.replicas | int | `2` | How many pods of the MCP server run, at least 2. Any pod answers any request. Each pod keeps its own caches, and holds at most 8 connections to EHOS's internal listener. |
 | mcp.resources | object | `{"limits":{"cpu":"500m","ephemeral-storage":"64Mi","memory":"256Mi"},"requests":{"cpu":"50m","ephemeral-storage":"32Mi","memory":"128Mi"}}` | Requests and limits of the MCP server's container. Its `ephemeral-storage` limit is also the most it may write to its `/tmp` (#586). |
 | operator.replicas | int | `1` | Number of operator replicas. Only the leader acts; the others wait on the lease. |

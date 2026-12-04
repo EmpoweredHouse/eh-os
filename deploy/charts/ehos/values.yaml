@@ -357,6 +357,15 @@ mcp:
   # sign-in in use, each for at most a minute. A view holds every application's assistant document
   # in its environment, so raise `resources` with it.
   maxViews: 1000
+  # Requests to `mcp.<host>` from one client address, which the ingress controller limits before
+  # the MCP server checks a token (#2111): the server asks EHOS about each token it has not seen,
+  # so callers who never sign in could otherwise take its few connections to EHOS. A client over
+  # the limit is answered 429. The address is the one the ingress controller's Service keeps.
+  rateLimit:
+    # -- The requests one client address may send each second, on average.
+    average: 10
+    # -- The most requests one client address may send at once, above the average.
+    burst: 30
   # -- Requests and limits of the MCP server's container. Its `ephemeral-storage` limit is also the
   # most it may write to its `/tmp` (#586).
   resources:
