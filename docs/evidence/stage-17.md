@@ -8,8 +8,8 @@ it is recorded.
 0.36.0: 0.33.0, tag `v0.33.0` on `5a649f12`, carries steps 1 to 8; 0.34.0, tag `v0.34.0` on
 `d7bda455`, steps 9 to 12, the bus proxy and the closing test; 0.35.0, tag `v0.35.0` on `8d499ba4`,
 carries them unchanged; and 0.36.0, tag `v0.36.0` on `98bea5a1`, turns events on by default
-(PR #2077). The bus proxy's memory request of 256 MiB, measured in step 13, is PR #2106, open when
-this record was written, and is carried by the next release once merged. The application's half is
+(PR #2077). The bus proxy's memory request of 256 MiB, measured in step 13, is PR #2106, merged as
+`859042b79` on 4 December 2026, and is carried by the next release. The application's half is
 released in ehos_contract v0.19.0 (`ehos_contract_auth` 0.20.0), and the template's in `ehos_bus`
 0.1.0, `ehos_app` 0.41.0 and 0.42.0, and `ehosctl` 0.56.0 to 0.59.0. Each step's record of decisions
 and proof is its issue under the
@@ -97,7 +97,7 @@ A.3 asks for one pair of contracts per class, each of which must block a deploym
 | The manifest's authority form, and its refusals | pass | `test/ehos/applications/manifest_v10_test.exs`, `authority_form_test.exs` (#1907) |
 | The landscape: in force or declared, fields, granted or declared readers, and a count of the hidden ones, only to a reader who may open the publisher | pass | `test/ehos/deployments/landscape_drawing_test.exs` (#1929, PR #1934). The arrow carries no mark of its own: the list beside the picture says it (EmpoweredHouse/ehos_contract#708) |
 | P-1 restated for applications on `ehos_contract` | not shown by this stage | A.1's P-1 row: ehos_contract's tests roll an append back on an exception |
-| The server's and a proxy's resources, measured with two applications, are the chart's defaults | in part | Measured on the Kestrow installation, not on k3d (Deviations). NATS: kept. A proxy: 128 MiB raised to 256 MiB in PR #2106, open |
+| The server's and a proxy's resources, measured with two applications, are the chart's defaults | in part | Measured on the Kestrow installation, not on k3d (Deviations). NATS: kept. A proxy: 128 MiB raised to 256 MiB in PR #2106, merged as `859042b79` |
 
 ## The roadmap's "done when"
 
@@ -230,7 +230,7 @@ workload to its proxy, and a workload identity.
   Kestrow installation, as #2072's "Out of scope" and the plan's step 13 decide.
 - **The resources were measured on the Kestrow installation**, not on k3d as D-206's confirmation
   says: the plan's step 13 moved the measurement to a server with two applications. NATS's requests
-  stay; the proxy's request rises to 256 MiB in PR #2106, not merged when this record was written.
+  stay; the proxy's request rises to 256 MiB in PR #2106, merged as `859042b79`, in the next release.
 - **D-206's numbers changed under the stage**, each with a dated note: NATS's own CA, not the data
   CA (28 November 2026, #1931), and a stream of 64 MiB, not 1 GiB, with 8 streams for a production
   account (3 December 2026, #2072).

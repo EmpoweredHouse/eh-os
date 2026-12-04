@@ -58,7 +58,7 @@ also with EHOS stopped and after NATS's volume is emptied; event-delivery and ev
 On the Kestrow installation, EHOS 0.36.0 runs events, and `kestrow-sales` hands an accepted quote
 to `kestrow-field-service` as an event, which field service takes once; the console and
 `ehosctl landscape` show the granted arrow. A bus proxy used about 240 MiB there, and
-[#2106](https://github.com/EmpoweredHouse/eh-os/pull/2106) raises its request to 256 MiB.
+[#2106](https://github.com/EmpoweredHouse/eh-os/pull/2106) raised its request to 256 MiB, for the next release.
 The stage closed on 4 December 2026 with its [evidence](../evidence/stage-17.md).
 
 **Next:** none in this stage. Its open follow-ups move to the Hardening milestone when the
