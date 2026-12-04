@@ -304,6 +304,54 @@ defmodule EhosWeb.PromotionControllerTest do
            }
   end
 
+  # D-214 (#2152): a candidate that opens a capability production hides lists it in the review,
+  # with who opened it and its guidance, as the console shows it.
+  @tag evidence: "D-214"
+  test "a review lists what the candidate changes for an AI assistant", c do
+    document =
+      Ehos.AssistantFixtures.document_with([
+        {{"ledger.record_entry", "command"},
+         %{"guidance" => "Ask for the amount.", "opened_by" => "domain"}}
+      ])
+
+    {:ok, candidate} =
+      Deployments.deploy(Scope.for_person(c.developer), c.ephemeral, @image, File.read!(@v2),
+        assistant: Jason.encode!(document)
+      )
+
+    Repo.update_all(from(d in Deployment, where: d.id == ^candidate.id), set: [state: :active])
+
+    %{"promotion" => %{"id" => id}} =
+      json_response(request(build_conn(), %{c | candidate: candidate}), 201)
+
+    review = build_conn() |> as(c.owner) |> get(~p"/api/v1/promotions/#{id}")
+
+    assert %{"assistants" => assistants, "diff" => %{"capabilities_opened" => opened}} =
+             json_response(review, 200)
+
+    assert assistants == [
+             %{
+               "capability" => "ledger.record_entry",
+               "kind" => "command",
+               "label" => "Do record_entry",
+               "from" => %{
+                 "exposure" => "hidden",
+                 "confirm" => nil,
+                 "guidance" => nil,
+                 "opened_by" => nil
+               },
+               "to" => %{
+                 "exposure" => "listed",
+                 "confirm" => true,
+                 "guidance" => "Ask for the amount.",
+                 "opened_by" => "domain"
+               }
+             }
+           ]
+
+    assert opened == ["ledger.record_entry"]
+  end
+
   # D-146 (#1012): production's side says what it would take to compare the candidate with it.
   @tag evidence: "D-146"
   test "a review gives the comparison with production, or what is missing for it", c do

@@ -1342,6 +1342,72 @@ defmodule Ehos.Applications do
     do: Enum.map(capabilities, & &1["capability"])
 
   @typedoc """
+  One side of an `t:assistant_change/0`: how a document opens a capability. A capability a
+  document does not name is hidden, with neither confirmation, guidance nor who opened it.
+  """
+  @type assistant_side :: %{
+          exposure: String.t(),
+          confirm: boolean() | nil,
+          guidance: String.t() | nil,
+          opened_by: String.t() | nil
+        }
+
+  @typedoc """
+  A capability whose exposure, confirmation or guidance differs between two assistant documents
+  (D-214): its name, kind and label as the document that opens it gives them, `to`'s first, and
+  each side.
+  """
+  @type assistant_change :: %{
+          capability: String.t(),
+          kind: String.t(),
+          label: String.t(),
+          from: assistant_side(),
+          to: assistant_side()
+        }
+
+  @doc """
+  The capabilities whose exposure, confirmation or guidance differ between `from`, the assistant
+  document in force, and `to`, sorted by name (D-214). Either may be nil, which opens nothing. A
+  change of only who opened a capability, the contract or its domain, is not one.
+  """
+  @spec assistant_changes(map() | nil, map() | nil) :: [assistant_change()]
+  def assistant_changes(from, to) do
+    from = assistant_capabilities(from)
+    to = assistant_capabilities(to)
+
+    for name <- (Map.keys(from) ++ Map.keys(to)) |> Enum.uniq() |> Enum.sort(),
+        was = assistant_side(from[name]),
+        now = assistant_side(to[name]),
+        Map.delete(was, :opened_by) != Map.delete(now, :opened_by) do
+      named = to[name] || from[name]
+
+      %{
+        capability: name,
+        kind: named["kind"],
+        label: named["label"],
+        from: was,
+        to: now
+      }
+    end
+  end
+
+  defp assistant_capabilities(nil), do: %{}
+
+  defp assistant_capabilities(%{"capabilities" => capabilities}),
+    do: Map.new(capabilities, &{&1["capability"], &1})
+
+  defp assistant_side(nil),
+    do: %{exposure: "hidden", confirm: nil, guidance: nil, opened_by: nil}
+
+  defp assistant_side(capability),
+    do: %{
+      exposure: capability["exposure"],
+      confirm: capability["confirm"],
+      guidance: capability["guidance"],
+      opened_by: capability["opened_by"]
+    }
+
+  @typedoc """
   A publication both versions have whose fields or `idempotent_on` changed (D-41): the fields
   added and removed, each `name: type`, and `idempotent_on` before and after, nil when it is the
   same.

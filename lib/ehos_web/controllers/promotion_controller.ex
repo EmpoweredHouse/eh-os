@@ -140,7 +140,10 @@ defmodule EhosWeb.PromotionController do
       # D-175 (#1645): what the application is, so a utility service's review says what an approver
       # confirms for a program with no contract, and its callers there with their agreements.
       kind: promotion.application.kind,
-      service_callers: review.service_callers
+      service_callers: review.service_callers,
+      # D-214: each capability whose exposure to an AI assistant, confirmation or guidance the
+      # candidate changes there, while it waits; null once it is decided.
+      assistants: review.assistants
     }
   end
 

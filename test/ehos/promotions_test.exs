@@ -1463,17 +1463,19 @@ defmodule Ehos.PromotionsTest do
       %{approver: Scope.for_person(approver)}
     end
 
-    defp opening(c, capabilities) do
+    defp opening(c, %{} = document) do
       environment = ephemeral(c, "open-#{System.unique_integer([:positive])}")
 
       {:ok, deployment} =
         Deployments.deploy(c.developer, environment, @later, File.read!(@v2),
-          assistant: Ehos.AssistantFixtures.bytes(capabilities)
+          assistant: Jason.encode!(document)
         )
 
       assert_received {:written, _spec}
       activated(deployment)
     end
+
+    defp opening(c, capabilities), do: opening(c, Ehos.AssistantFixtures.document(capabilities))
 
     test "waits for an approver who also holds ehos.application.register", c do
       candidate = opening(c, [{"ledger.flag_entry", "command"}])
@@ -1505,6 +1507,98 @@ defmodule Ehos.PromotionsTest do
 
       assert Deployments.assistant_document_in_force(c.application.id, c.production.id) ==
                Ehos.AssistantFixtures.document([{"ledger.flag_entry", "command"}])
+    end
+
+    # D-214's Confirmation item on the review: production opens "Record an entry", listed, with a
+    # confirmation and guidance; the candidate features it, drops the confirmation, rewrites the
+    # guidance and leaves it to its domain, and opens "Flag an entry".
+    test "lists each capability whose exposure, confirmation or guidance differs from production's",
+         c do
+      record = {"ledger.record_entry", "command"}
+      flag = {"ledger.flag_entry", "command"}
+      production = %{"guidance" => "Ask for the amount."}
+      in_force = opening(c, Ehos.AssistantFixtures.document_with([{record, production}]))
+      {:ok, promoted} = request(c, nil, in_force)
+      assert {:ok, %Promotion{state: :approved}} = Promotions.approve(c.owner, promoted.id)
+
+      candidate =
+        opening(
+          c,
+          Ehos.AssistantFixtures.document_with([
+            {flag, %{"opened_by" => "domain"}},
+            {record,
+             %{
+               "exposure" => "featured",
+               "confirm" => false,
+               "guidance" => "Ask for the amount and the account.",
+               "opened_by" => "domain"
+             }}
+          ])
+        )
+
+      {:ok, promotion} = request(c, nil, candidate)
+      assert {:ok, review} = Promotions.review(c.approver, promotion.id)
+
+      assert review.assistants == [
+               %{
+                 capability: "ledger.flag_entry",
+                 kind: "command",
+                 label: "Do flag_entry",
+                 from: %{exposure: "hidden", confirm: nil, guidance: nil, opened_by: nil},
+                 to: %{exposure: "listed", confirm: true, guidance: nil, opened_by: "domain"}
+               },
+               %{
+                 capability: "ledger.record_entry",
+                 kind: "command",
+                 label: "Do record_entry",
+                 from: %{
+                   exposure: "listed",
+                   confirm: true,
+                   guidance: "Ask for the amount.",
+                   opened_by: "contract"
+                 },
+                 to: %{
+                   exposure: "featured",
+                   confirm: false,
+                   guidance: "Ask for the amount and the account.",
+                   opened_by: "domain"
+                 }
+               }
+             ]
+
+      assert review.diff.capabilities_opened == ["ledger.flag_entry"]
+      assert review.register == %{needed: true, held: false}
+
+      assert {:ok, %Promotion{state: :approved}} = Promotions.approve(c.owner, promotion.id)
+      assert {:ok, %{assistants: nil}} = Promotions.review(c.approver, promotion.id)
+    end
+
+    test "lists a capability the candidate closes, and none whose only change is who opened it",
+         c do
+      record = {"ledger.record_entry", "command"}
+      flag = {"ledger.flag_entry", "command"}
+
+      in_force =
+        opening(c, Ehos.AssistantFixtures.document_with([{flag, %{}}, {record, %{}}]))
+
+      {:ok, promoted} = request(c, nil, in_force)
+      assert {:ok, %Promotion{state: :approved}} = Promotions.approve(c.owner, promoted.id)
+
+      candidate =
+        opening(c, Ehos.AssistantFixtures.document_with([{record, %{"opened_by" => "domain"}}]))
+
+      {:ok, promotion} = request(c, nil, candidate)
+
+      assert {:ok, %{assistants: [closed], register: %{needed: false}}} =
+               Promotions.review(c.approver, promotion.id)
+
+      assert closed == %{
+               capability: "ledger.flag_entry",
+               kind: "command",
+               label: "Do flag_entry",
+               from: %{exposure: "listed", confirm: true, guidance: nil, opened_by: "contract"},
+               to: %{exposure: "hidden", confirm: nil, guidance: nil, opened_by: nil}
+             }
     end
 
     test "needs no more than the approval when it opens nothing production hides", c do

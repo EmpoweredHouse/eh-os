@@ -125,7 +125,8 @@ defmodule Ehos.Promotions.Review do
       mail_relay: [],
       callers: nil,
       services_hosts: [],
-      service_callers: nil
+      service_callers: nil,
+      assistants: nil
     }
   end
 
@@ -143,12 +144,20 @@ defmodule Ehos.Promotions.Review do
     |> Enum.map(&"#{&1.host}:#{&1.port}")
   end
 
-  # D-214: what it opens to an assistant that production's deployment in force hides, which needs
-  # the right to register as a change of authority does; once decided, nothing.
-  defp opened_to_assistants(promotion, environment, true = _requested?),
-    do: Deployments.assistant_opened(promotion.candidate, environment.id)
+  # D-214: each capability whose exposure, confirmation or guidance it changes for an assistant
+  # against production's document in force, for the approver; once decided, nil, as production's
+  # document is then its own.
+  defp assistants_changed(promotion, environment, true = _requested?),
+    do: Deployments.assistant_changes(promotion.candidate, environment.id)
 
-  defp opened_to_assistants(_promotion, _environment, false = _requested?), do: []
+  defp assistants_changed(_promotion, _environment, false = _requested?), do: nil
+
+  # D-214: of those, what it opens that production hides, which needs the right to register as a
+  # change of authority does (`Ehos.Applications.opened/2`); once decided, nothing.
+  defp opened_to_assistants(nil = _assistants), do: []
+
+  defp opened_to_assistants(assistants),
+    do: for(%{from: %{exposure: "hidden"}} = change <- assistants, do: change.capability)
 
   defp production_side(scope, promotion, at) do
     person = person_of(scope)
@@ -166,7 +175,8 @@ defmodule Ehos.Promotions.Review do
     readers = readers_side(scope, promotion, requested?)
     {refusals, services_hosts} = waiting(promotion, readers, requested?)
 
-    opened = opened_to_assistants(promotion, environment, requested?)
+    assistants = assistants_changed(promotion, environment, requested?)
+    opened = opened_to_assistants(assistants)
 
     diff = %{Applications.diff(from, to) | capabilities_opened: opened}
     # Only a deployment moves the version in force in production, another promotion's (D-154): a
@@ -198,7 +208,8 @@ defmodule Ehos.Promotions.Review do
       requester_can_deploy: requested? && match?({:ok, _}, requester(promotion, at)),
       callers: callers_side(scope, promotion, requested?),
       services_hosts: services_hosts,
-      service_callers: service_callers(scope, promotion, requested?)
+      service_callers: service_callers(scope, promotion, requested?),
+      assistants: assistants
     }
   end
 
