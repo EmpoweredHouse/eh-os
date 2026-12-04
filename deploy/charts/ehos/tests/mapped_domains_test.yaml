@@ -111,7 +111,7 @@ tests:
           path: spec.validations[3].expression
           pattern: "\\(name.matches\\('\\^\\(\\[a-z0-9\\]\\(\\[-a-z0-9\\]\\{0,61\\}\\[a-z0-9\\]\\)\\?\\\\\\\\.\\)\\*\\(client\\\\\\\\.example\\|other\\\\\\\\.example\\)\\$'\\) && name != 'ehos.client.example' && !name.endsWith\\('.ehos.client.example'\\)\\)"
 
-  - it: lets the addresses' account certify D-158's names alone when no domain is allowed
+  - it: lets the addresses' account certify D-158's names and the MCP server's alone when no domain is allowed
     template: templates/public-certificates.yaml
     documentSelector:
       path: spec.variables[0].name
@@ -121,7 +121,7 @@ tests:
     asserts:
       - matchRegex:
           path: spec.validations[2].expression
-          pattern: "ehos\\\\\\\\.client\\\\\\\\.example\\$'\\) \\|\\|\n *false\\)"
+          pattern: "ehos\\\\\\\\.client\\\\\\\\.example\\$'\\) \\|\\|\n *name == 'mcp\\.ehos\\.client\\.example' \\|\\| false\\)"
 
   - it: admits a domain of three labels
     template: templates/application-https.yaml
