@@ -219,11 +219,15 @@ defmodule Ehos.Cluster.McpTest do
     from_pages = Ecto.UUID.generate()
     jar = ClusterPages.signed_in!(host, email, password)
 
-    assert {:ok, _rendered} =
-             ClusterPages.submit!(jar, host, "/entries/new", "record", [
-               {"entry[amount]", "11"},
-               {"entry_id", from_pages}
-             ])
+    :ok =
+      ClusterPages.submit!(
+        jar,
+        host,
+        "/entries/new",
+        "record",
+        [{"entry[amount]", "11"}, {"entry_id", from_pages}],
+        "The entry is recorded."
+      )
 
     from_ehosctl = Ecto.UUID.generate()
     terminal = ehosctl_terminal!()

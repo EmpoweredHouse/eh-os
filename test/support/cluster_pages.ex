@@ -25,7 +25,7 @@ defmodule Ehos.ClusterPages do
   # `{:ok, conn, websocket}`, so it finds no return from the socket on, and the functions after it
   # never called. The same call opens the gateway's socket in test/ehos/gateway_test.exs, which
   # dialyzer does not read.
-  @dialyzer {:nowarn_function, submit!: 5, connected!: 3, call: 2, reply: 2, replied: 1}
+  @dialyzer {:nowarn_function, submit!: 6, connected!: 3, call: 2, reply: 2, answered!: 3}
 
   @doc """
   Signs the person with `email` and `password` in to the pages at `host`, as a browser does: the
@@ -67,13 +67,19 @@ defmodule Ehos.ClusterPages do
 
   @doc """
   Opens the LiveView page at `path` on `host` with the jar's session, and submits its form as
-  the event `event` with `fields`, URL-encoded as the page's JavaScript sends a form. Answers the
-  LiveView's reply to the event: `{:ok, response}` or `{:error, response}`.
+  the event `event` with `fields`, URL-encoded as the page's JavaScript sends a form. Passes when
+  the page's answer says `said`, as its flash does; fails the test with what the page did
+  instead: sent the browser away, showed something else, or crashed.
   """
-  @spec submit!(Ehos.ClusterBrowser.jar(), String.t(), String.t(), String.t(), [
-          {String.t(), String.t()}
-        ]) :: {:ok, map()} | {:error, map()}
-  def submit!(jar, host, path, event, fields) do
+  @spec submit!(
+          Ehos.ClusterBrowser.jar(),
+          String.t(),
+          String.t(),
+          String.t(),
+          [{String.t(), String.t()}],
+          String.t()
+        ) :: :ok
+  def submit!(jar, host, path, event, fields, said) do
     {jar, page} = navigate(jar, "https://#{host}#{path}")
     if page.status != 200, do: flunk("#{path} answered #{page.status}")
 
@@ -95,7 +101,7 @@ defmodule Ehos.ClusterPages do
         {socket, %{"status" => "ok"}} ->
           value = %{"type" => "form", "event" => event, "value" => URI.encode_query(fields)}
           {_socket, reply} = call(socket, ["1", "2", topic, "event", value])
-          replied(reply)
+          answered!(reply, path, said)
 
         {_socket, _refused} ->
           flunk("#{path}'s LiveView did not join")
@@ -105,8 +111,22 @@ defmodule Ehos.ClusterPages do
     end
   end
 
-  defp replied(%{"status" => "ok", "response" => response}), do: {:ok, response}
-  defp replied(%{"response" => response}), do: {:error, response}
+  # The reply carries the page's diff, or where it sends the browser. The diff is not printed: it
+  # holds the form's tokens.
+  defp answered!(%{"status" => "ok", "response" => response}, path, said) do
+    cond do
+      Map.has_key?(response, "redirect") or Map.has_key?(response, "live_redirect") ->
+        flunk("#{path} sent the browser away instead of saying #{inspect(said)}")
+
+      String.contains?(Jason.encode!(response), said) ->
+        :ok
+
+      true ->
+        flunk("#{path} did not say #{inspect(said)}, so it refused the entry or failed")
+    end
+  end
+
+  defp answered!(_reply, path, _said), do: flunk("#{path} refused the event")
 
   # The page's LiveView: its element's id, and the session and static tokens the join hands back.
   defp live_view!(page, path) do
@@ -179,9 +199,14 @@ defmodule Ehos.ClusterPages do
     {:ok, websocket, frames} = Mint.WebSocket.decode(socket.websocket, data)
     socket = %{socket | conn: conn, websocket: websocket}
 
+    messages = for {:text, text} <- frames, do: Jason.decode!(text)
+
+    if Enum.any?(messages, &match?([_join_ref, _ref, _topic, "phx_error", _payload], &1)),
+      do: flunk("the LiveView crashed")
+
     replies =
-      for {:text, text} <- frames,
-          [_join_ref, ^ref, _topic, "phx_reply", payload] <- [Jason.decode!(text)],
+      for message <- messages,
+          [_join_ref, ^ref, _topic, "phx_reply", payload] <- [message],
           do: payload
 
     cond do
@@ -197,8 +222,9 @@ defmodule Ehos.ClusterPages do
   end
 
   defp next(conn) do
+    # Only the socket's own messages: anything else in the test's mailbox stays there.
     receive do
-      message ->
+      message when is_tuple(message) and elem(message, 0) in [:ssl, :ssl_closed, :ssl_error] ->
         case Mint.WebSocket.stream(conn, message) do
           {:ok, conn, responses} -> {conn, responses}
           {:error, _conn, error, _responses} -> flunk("the LiveView's socket: #{failure(error)}")
