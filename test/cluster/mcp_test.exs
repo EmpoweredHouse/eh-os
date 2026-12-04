@@ -85,7 +85,10 @@ defmodule Ehos.Cluster.McpTest do
   test "the role refuses a query the version in force hides, though it may hold a credential that carries it",
        %{built: built} do
     environment = candidate_environment()
-    token = signed_in(environment)
+
+    # Signed in to write, so events-a's recording keeps it in the person's view once its only query
+    # is hidden: the refusal names the capability, not an application left out for another reason.
+    token = signed_in(environment, :write)
 
     # The pod that answers exchanges the assistant token for a credential to events-a that carries
     # the query, and keeps it for its life. The refusal does not wait for it to end: each query
