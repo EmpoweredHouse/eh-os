@@ -71,12 +71,14 @@ defmodule Ehos.SignIn.AssistantSignInsTest do
     assert AssistantSignIns.list(nil, other.id) == []
   end
 
-  test "a sign-in past its client's limit is not listed, though its token has not expired",
+  test "a sign-in past its client's limit has ended, though its token has not expired",
        %{grace: grace, scope: scope, staging: staging} do
     # `mcp-inspector`'s sign-in lasts a day from when it was made.
-    assistant_sign_in_fixture(grace, staging, ago: 2 * 86_400, ttl: 86_400)
+    past = assistant_sign_in_fixture(grace, staging, ago: 2 * 86_400, ttl: 86_400)
 
     assert AssistantSignIns.list(scope, grace.id) == []
+    assert AssistantSignIns.revoke(scope, grace.id, past.family_id) == {:error, :not_found}
+    assert revocations() == []
   end
 
   test "a sign-in whose environment was removed names none", %{

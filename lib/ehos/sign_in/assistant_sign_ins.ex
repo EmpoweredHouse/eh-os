@@ -93,13 +93,13 @@ defmodule Ehos.SignIn.AssistantSignIns do
   defp own?(%Scope{person: %Person{disabled_at: nil, id: id}}, id), do: true
   defp own?(_scope, _person_id), do: false
 
+  # Live as the list shows it: a family whose rows outlive the limits the installation sets now
+  # has ended, so it is not found.
   defp client_of(person_id, family) do
-    Repo.one(
-      from t in assistants(person_id),
-        where: t.family_id == ^family,
-        limit: 1,
-        select: fragment("?->>'client_id'", t.data)
-    )
+    now = Clock.unix_now()
+
+    Repo.all(from t in assistants(person_id), where: t.family_id == ^family)
+    |> Enum.find_value(&(ends_at(&1) > now and &1.data["client_id"]))
   end
 
   # D-214: `mcp-inspector`, and a listed client, named by its document's HTTPS address.
@@ -122,30 +122,30 @@ defmodule Ehos.SignIn.AssistantSignIns do
       )
 
     environments = Environments.list_environments()
-
-    now = Clock.current().utc_now()
+    now = Clock.unix_now()
 
     # A sign-in past the limits the installation sets now has ended, though its row lives on.
     tokens
+    |> Enum.filter(&(ends_at(&1) > now))
     |> Enum.map(&sign_in(&1, environments))
-    |> Enum.filter(&(DateTime.compare(&1.ends_at, now) == :gt))
     |> Enum.uniq_by(& &1.id)
   end
 
   defp sign_in(%RefreshToken{data: data} = token, environments) do
-    auth_time = data["auth_time"]
-    absolute = limits(data["client_id"]).absolute
-
     %{
       id: token.family_id,
       client_id: data["client_id"],
       scopes: List.wrap(data["scope"]),
       environment: environment(data["claims"] || %{}, environments),
-      signed_in_at: DateTime.from_unix!(auth_time),
+      signed_in_at: DateTime.from_unix!(data["auth_time"]),
       last_used_at: token.issued_at,
-      ends_at: DateTime.from_unix!(min(token.expires_at, auth_time + absolute))
+      ends_at: DateTime.from_unix!(ends_at(token))
     }
   end
+
+  # The latest the sign-in lasts, by its token and by its client's limits now, as its refresh is.
+  defp ends_at(%RefreshToken{data: data, expires_at: expires_at}),
+    do: min(expires_at, data["auth_time"] + limits(data["client_id"]).absolute)
 
   defp limits(client_id) do
     if client_id == Client.inspector_id(),
