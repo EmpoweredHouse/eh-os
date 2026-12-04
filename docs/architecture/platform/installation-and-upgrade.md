@@ -89,16 +89,18 @@ of this: an installation made in another company's account moves to the owning c
 new server. On GCP and
 Oracle Cloud the guide gives the way in
 ([with no installation administrator left](../../INSTALLING.md#get-in-when-no-installation-administrator-is-left)).
-A run on a real GCP server passed it with a current copy of the state
-([#1974](https://github.com/EmpoweredHouse/eh-os/issues/1974)); nothing has run it on Oracle Cloud
-yet. On GCP and Oracle Cloud, when the company's copy of
+Runs on real servers passed it on GCP
+([#1974](https://github.com/EmpoweredHouse/eh-os/issues/1974)) and on Oracle Cloud
+([#2005](https://github.com/EmpoweredHouse/eh-os/issues/2005)), each with a current copy of the
+state. On GCP and Oracle Cloud, when the company's copy of
 the state is old or lost, `ehosctl` writes a new state from the resources of the module in the
 account, and changes nothing there
 ([ehos-tools T-39](https://github.com/EmpoweredHouse/ehos-tools/blob/main/docs/adr/0039-ehosctl-server-adopt-writes-a-new-state-for-a-server-that-exists-from-the-resources-its-module-names-in-the-cloud-account.md)).
 It refuses a missing or doubled resource, and a plan that would make, remove or replace one. It
 also refuses some kinds of resource on the module's network that the module does not make. It
-lists only some kinds, on Oracle Cloud in one compartment, and nothing has run it on a real server
-yet. On GCP the provider's guest agent puts the key on the
+lists only some kinds. On real GCP and Oracle Cloud servers, the next `up` used the state it wrote
+and made, removed and replaced nothing
+([#2005](https://github.com/EmpoweredHouse/eh-os/issues/2005)). On GCP the provider's guest agent puts the key on the
 server; on Oracle Cloud, which sets an instance's SSH key only when it makes it, a timer that the
 first boot installs adds a new key from the instance's metadata, so a server made before that timer
 takes one only by being made again. Whoever may update the instance, a smaller right than making it
@@ -146,7 +148,7 @@ cluster.
 
 What runs today departs from this in places:
 
-- Oracle Cloud and Google Cloud have made real servers, and Google Cloud has removed one.
+- Oracle Cloud and Google Cloud have made and removed real servers.
   The AWS and OVHcloud modules are checked, but no account has run them
   ([#273](https://github.com/EmpoweredHouse/eh-os/issues/273)).
 - Only the CPU is warned of. Nothing checks the memory yet
