@@ -100,6 +100,7 @@ config :ehos, Ehos.Gateway.Governance, impl: Ehos.Gateway.GovernanceMock
 config :ehos, Ehos.Gateway.Instance, impl: Ehos.Gateway.InstanceMock
 config :ehos, Ehos.Mcp.Governance, impl: Ehos.Mcp.GovernanceMock
 config :ehos, Ehos.Mcp.Applications, impl: Ehos.Mcp.ApplicationsMock
+config :ehos, Ehos.Mcp.RequestStateKey, impl: Ehos.Mcp.RequestStateKeyMock
 config :ehos, Ehos.Relay.Admission, impl: Ehos.Relay.AdmissionMock
 config :ehos, Ehos.Relay.Instance, impl: Ehos.Relay.InstanceMock
 config :ehos, Ehos.Version.Settings, impl: Ehos.Version.SettingsMock

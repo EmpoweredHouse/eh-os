@@ -93,7 +93,7 @@ change that.
 Six parts are built: an application says what it opens, EHOS keeps what it opens with each
 deployment and lists its changes in the review of a promotion, a person signs in to an assistant
 and ends that sign-in, EHOS exchanges the assistant token for the person's credential, and the MCP
-server answers the reads.
+server answers reads and sends commands.
 
 - In ehos_contract, a contract says which of its capabilities it opens, and its domain can give a
   default for its contracts
@@ -148,11 +148,22 @@ server answers the reads.
   ([`deploy/charts/ehos/templates/mcp.yaml`](../../../deploy/charts/ehos/templates/mcp.yaml),
   [`mcp_test.yaml`](../../../deploy/charts/ehos/tests/mcp_test.yaml)).
 - The MCP server takes an assistant token for the address it was sent to, under the read scope,
-  and offers `find`, `describe`, `query` and `explain`. It checks each call against the assistant
-  document in force and the capability's input schema. It sends a query to the application with
-  the person's credential, which the application's engine decides
+  and offers `find`, `describe`, `query` and `explain`, and `command` under the write scope too.
+  It checks each call against the assistant document in force and the capability's input schema.
+  It sends a query, a command or a recording to the application with the person's credential,
+  which the application's engine decides
   ([`lib/ehos/mcp/`](../../../lib/ehos/mcp/), [`endpoint_test.exs`](../../../test/ehos/mcp/endpoint_test.exs),
-  [`mcp_test.exs`](../../../test/cluster/mcp_test.exs)). It sends no command yet.
+  [`commands_test.exs`](../../../test/ehos/mcp/commands_test.exs),
+  [`mcp_test.exs`](../../../test/cluster/mcp_test.exs)).
+- Where the application asks for confirmation, `command` first asks the person through the
+  assistant, and sends the call only on their yes. A confirmed call carries a key that lets the
+  engine take it once, and a command that creates something needs a key from the model.
+- Each capability that an application features is a tool of its own, up to a bound for each
+  person.
+- The MCP server limits a person's calls through one client, and their commands and recordings
+  apart, in each replica. It counts a call once it has checked the token, before it reads the
+  person's view again or exchanges a credential. The bounds are in
+  [connecting the MCP Inspector](../../mcp-inspector.md).
 - The installation lists no other assistant.
 - The application template's pipeline writes no assistant document.
 

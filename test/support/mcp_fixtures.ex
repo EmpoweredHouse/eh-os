@@ -14,7 +14,8 @@ defmodule Ehos.McpFixtures do
           "aud" => "https://mcp.ehos.test/staging",
           "exp" => System.os_time(:second) + 600,
           "scope" => "ehos.mcp.read",
-          "sub" => "person_1",
+          "sub" => "person_#{System.unique_integer([:positive])}",
+          "client_id" => "mcp-inspector",
           "jti" => Base.url_encode64(:crypto.strong_rand_bytes(9))
         },
         claims
@@ -106,6 +107,49 @@ defmodule Ehos.McpFixtures do
       "confirm" => true,
       "creates" => false,
       "input" => %{"type" => "object"}
+    }
+  end
+
+  @doc "The command `billing.issue_invoice`, featured, which creates an invoice and asks no one."
+  @spec issue_invoice() :: map()
+  def issue_invoice do
+    %{
+      "capability" => "billing.issue_invoice",
+      "contract" => "billing.invoices",
+      "kind" => "command",
+      "name" => "issue_invoice",
+      "label" => "Issue an invoice",
+      "description" => "Issues an invoice to a customer.",
+      "guidance" => nil,
+      "exposure" => "featured",
+      "opened_by" => "contract",
+      "confirm" => false,
+      "creates" => true,
+      "input" => %{
+        "type" => "object",
+        "additionalProperties" => false,
+        "required" => ["customer_id"],
+        "properties" => %{"customer_id" => %{"$ref" => "#/$defs/customer"}},
+        "$defs" => %{"customer" => %{"type" => "string", "pattern" => "^c-[0-9]+$"}}
+      }
+    }
+  end
+
+  @doc "The recording `billing.payment_noted`."
+  @spec payment_noted() :: map()
+  def payment_noted do
+    %{
+      "capability" => "billing.payment_noted",
+      "contract" => "billing.invoices",
+      "kind" => "record",
+      "name" => "payment_noted",
+      "label" => "Note a payment",
+      "description" => "Notes a payment a customer made.",
+      "guidance" => nil,
+      "exposure" => "listed",
+      "opened_by" => "domain",
+      "confirm" => false,
+      "input" => %{"type" => "object", "properties" => %{"amount" => %{"type" => "integer"}}}
     }
   end
 end

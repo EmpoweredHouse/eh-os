@@ -54,7 +54,8 @@ start.
 ## Sign in and allow the Inspector
 
 1. Type the email address and the password of your EHOS account.
-2. On the consent page, read the environment that it names. Select **Allow read access**.
+2. On the consent page, read the environment that it names. Select **Allow read access**. To also
+   send commands, select **Allow read and change access**.
 
    The result: EHOS returns the browser to the Inspector, and the Inspector shows that it is
    connected.
@@ -65,8 +66,8 @@ that role within 10 minutes.
 
 ## Call the tools
 
-The MCP server has four tools. None of them takes an environment: the address of the server names
-it.
+The MCP server has four tools, and a fifth, `command`, if you allowed change access. None of them
+takes an environment: the address of the server names it.
 
 | Tool | What it does |
 | --- | --- |
@@ -74,6 +75,11 @@ it.
 | `describe` | Gives the label, the guidance and the input of one capability. |
 | `query` | Runs one query of an application, with its arguments, and gives the answer of the application. |
 | `explain` | Gives the description of one process. |
+| `command` | Sends one command or recording to an application, with its arguments, and gives the answer of the application. |
+
+The list can also show a tool for each capability that an application features, such as
+`billing__billing.issue_invoice`. It runs the capability as `query` or `command` does. You see at
+most 20 such tools.
 
 1. Open the tab **Tools**, and select **List tools**.
 2. Select `find`, enter a word from the label of a capability, and run it.
@@ -85,6 +91,15 @@ it.
    gave.
 
    The result: the rows that the application answers, as JSON.
+
+5. Select `command` with an application, a command, and its arguments. If `describe` says that the
+   command creates something, also enter an `idempotency_key`. Send the same key again when you
+   send the same command again.
+
+   If the command asks for confirmation, the Inspector shows its question. Select **Send it** and
+   submit. The application gets the command only after you confirm it.
+
+   The result: the answer of the application, as JSON.
 
 You can also call one tool from the command line. The Inspector opens the browser for the sign-in:
 
@@ -103,6 +118,8 @@ NODE_EXTRA_CA_CERTS="$PWD/_build/k3d/ca.crt" npx @modelcontextprotocol/inspector
 | `find` gives nothing. | The deployment in force carries no assistant document, or your role bindings grant none of its capabilities. | Deploy again with the assistant document, or ask for a role binding. |
 | A capability says that it is not open to you. | The deployment in force does not open it, or your role bindings do not grant it. | Read what `find` gives. |
 | The server answers `429`. | The installation limits the requests from one address. | Wait a few seconds. |
+| A tool says that you sent more than 120 calls, or more than 30 commands and recordings, in 1 minute. | The MCP server limits the calls of each person through each client. Each replica of the MCP server counts apart. | Wait for the time that the message gives. |
+| `command` says that the client cannot ask for a confirmation. | The command asks for confirmation, and the client did not say that it can ask you. | Use a client that supports elicitation, such as the Inspector. |
 
 ## Next steps
 
