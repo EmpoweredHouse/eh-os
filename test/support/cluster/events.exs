@@ -23,8 +23,8 @@
 #   role (D-214, D-215). It prints the deployment's id, its environment and its state.
 # - `action = "reader"`, with `email`, `password`, `application` and `environment`: a person
 #   invited, bound `<application>.clerk` on the application in the environment, who signs in with
-#   the invitation's link and sets the password, so that a test types it on EHOS's log-in page for an assistant's sign-in, as D-214's
-#   consent asks. It prints the person's id.
+#   the invitation's link and sets the password, so that a test types it on EHOS's log-in page
+#   for an assistant's sign-in, as D-214's consent asks. It prints the person's id.
 #
 # It prints one line, `EVENTS <json>`.
 
