@@ -428,6 +428,24 @@ defmodule Ehos.CITest do
     assert plan_the_night(dir, gh) == night(false)
   end
 
+  # A comparison spends part of the plan's 3 minutes too, so it is made only for a run that would
+  # skip the night: one whose shards all passed.
+  @tag :tmp_dir
+  test "the night compares the head of a run only once its shards passed", %{tmp_dir: dir} do
+    compared = Path.join(dir, "compared")
+
+    gh = """
+    case "$2" in
+      *release-pull-request.yml/runs?*event=workflow_dispatch*) echo "1 #{String.duplicate("b", 40)}" ;;
+      */compare/*) touch "#{compared}"; echo identical ;;
+      */jobs*) echo false ;;
+    esac
+    """
+
+    assert plan_the_night(dir, gh) == night(true)
+    refute File.exists?(compared)
+  end
+
   # #2083: in a comparison, the short name `main` may name a tag `main`, and a commit only on that
   # tag would pass for one on the branch.
   @tag :tmp_dir
