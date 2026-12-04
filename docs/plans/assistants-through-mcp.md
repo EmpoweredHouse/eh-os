@@ -9,8 +9,9 @@ with at most the rights they have by hand. The concept is
 
 ## Outcome
 
-A person adds EHOS's MCP server, at `https://mcp.<host>/`, as one connector in claude.ai or in the
-MCP Inspector, and signs in as themselves. They use `find`, `describe`, `query`, `explain` and
+A person adds EHOS's MCP server, at `https://mcp.<host>/` for production or
+`https://mcp.<host>/<environment>` for another environment ([D-215](../adr/0215-an-assistant-connects-to-one-environment-at-an-address-of-its-own-production-at-the-root-of-the-mcp-server-s-host.md)), as a connector
+in claude.ai or in the MCP Inspector, and signs in as themselves. They use `find`, `describe`, `query`, `explain` and
 `command`, and the featured tools, on what their applications open to assistants. They can do no
 more than by hand. The application records each call with the client it came through, and EHOS
 records each sign-in and exchange.
@@ -258,10 +259,17 @@ In eh-os. This step ends the read-only slice.
 - `Ehos.Role` gains `mcp`, which starts phantom_mcp's Streamable HTTP for the stateless protocol of
   2026-07-28, behind `Attesto.Plug.ProtectResource` with its protected resource metadata
   (RFC 9728). The version of phantom_mcp is the newest that day, pinned exactly.
-- The tools `find`, `describe`, `query` and `explain`, each with an optional `environment`,
-  production when none is named. [D-215](../adr/0215-an-assistant-connects-to-one-environment-at-an-address-of-its-own-production-at-the-root-of-the-mcp-server-s-host.md), proposed,
-  would give each environment an address of its own and drop the argument: settle it before this
-  step starts. The role checks each call against the assistant document in
+- One address for each environment ([D-215](../adr/0215-an-assistant-connects-to-one-environment-at-an-address-of-its-own-production-at-the-root-of-the-mcp-server-s-host.md)): production at
+  `https://mcp.<host>/`, another at `https://mcp.<host>/<environment>`, each a protected resource
+  with metadata of its own, each in one form. The consent page names the environment, and the
+  sign-in keeps the address it was consented for: its code and refreshes issue that audience alone.
+  The assistant token carries the environment's id. The exchange refuses an application in another
+  environment, the view reads the environment from the token, and an exchange, a view or a refresh
+  is refused once the environment is gone or its name belongs to another. `mcp-inspector` is
+  refused for a production environment at every step. The threat model's rows for the assistant
+  and the MCP server change in the same pull request.
+- The tools `find`, `describe`, `query` and `explain`, in the connector's environment, with no
+  `environment` argument. The role checks each call against the assistant document in
   force and the call's arguments against the capability's schema, with a time limit on `pattern`,
   and returns a schema's error to the model as a tool error.
 - The caches with Cachex: 5,000 exchanged credentials, 1,000 views and 64 documents, each entry
@@ -286,7 +294,7 @@ In eh-os.
   for confirmation returns `input_required` first. A command that creates something takes an
   `idempotency_key`, passed to the application as the key its engine asks for.
 - Featured tools named `<application>__<capability>`, listed only to a person who holds the
-  capability in production: at most 20 for a person, cut in the order of application and
+  capability in the connector's environment: at most 20 for a person, cut in the order of application and
   capability name, so `tools/list` returns at most 25.
 - The rate limit, before the exchange: 120 calls a minute per person and client, of which at most
   30 commands and recordings, per replica.

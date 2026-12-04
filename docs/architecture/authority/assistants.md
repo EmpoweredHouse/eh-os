@@ -4,7 +4,7 @@
 
 **Maturity:** [Building](../../plans/assistants-through-mcp.md) ([what it means](../glossary.md#how-real-a-part-is))
 
-**Records:** [D-214](../../adr/0214-a-person-reaches-applications-from-an-ai-assistant-through-one-mcp-server-ehos-runs-signed-in-as-themselves-with-a-fixed-set-of-tools-over-what-each-application-opens-to-assistants.md)
+**Records:** [D-214](../../adr/0214-a-person-reaches-applications-from-an-ai-assistant-through-one-mcp-server-ehos-runs-signed-in-as-themselves-with-a-fixed-set-of-tools-over-what-each-application-opens-to-assistants.md), [D-215](../../adr/0215-an-assistant-connects-to-one-environment-at-an-address-of-its-own-production-at-the-root-of-the-mcp-server-s-host.md)
 
 <!-- /generated -->
 
@@ -21,8 +21,12 @@ defines the words of this page.
 - **The assistant** is an OAuth client of EHOS. The installation lists each one it allows, apart
   from a built-in client for testing, `mcp-inspector`, that the chart turns on and that reaches no
   production environment. The person signs in with their own account and consents to read, or to
-  read and write. A proposed record, [D-215](../../adr/0215-an-assistant-connects-to-one-environment-at-an-address-of-its-own-production-at-the-root-of-the-mcp-server-s-host.md), would give each
-  environment an MCP address of its own, with production at the root.
+  read and write. The person adds the MCP server's address of one
+  environment, and the consent and the assistant token name that environment alone: production
+  at `https://mcp.<host>/`, another at `https://mcp.<host>/<environment>`
+  ([D-215](../../adr/0215-an-assistant-connects-to-one-environment-at-an-address-of-its-own-production-at-the-root-of-the-mcp-server-s-host.md)). What runs today takes
+  `https://mcp.<host>/` alone, and the exchange takes any environment the person holds a role in;
+  the plan's next step binds the token to its environment.
 - **The assistant document** comes with each deployment, from the same commit as the image. It
   names the capabilities the application opens to assistants. EHOS keeps it with the deployment,
   and the one in force is the one the deployment in force carried; a deployment without one opens
