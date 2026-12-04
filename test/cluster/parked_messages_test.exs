@@ -49,17 +49,26 @@ defmodule Ehos.Cluster.ParkedMessagesTest do
         %{"stream" => "billing"} = Jason.decode!(body)
       end
 
+      # JetStream delivers a pulled message on its own subject, to the pull's subscription, so
+      # `Gnat.request`, which matches an answer by its subject, drops it. The pull is answered on
+      # an inbox of this user's own, the one an answer to a request comes to.
+      {:ok, %{topic: answer}} = Gnat.request(connection, "$JS.API.INFO", "")
+      [prefix, key | _token] = String.split(answer, ".")
+      inbox = Enum.join([prefix, key, "pull"], ".")
+      {:ok, subscription} = Gnat.sub(connection, self(), inbox)
       next = "$JS.API.CONSUMER.MSG.NEXT.billing.__CONSUMER__"
 
-      # A pull NATS answers with a status, or cancels as the operator updates the consumer, is
-      # asked again: up to 6 times, 5 seconds each.
+      # A pull NATS ends with a status, such as 408 once it expires, is asked again: up to 6
+      # times, 5 seconds each.
       taken =
         Enum.reduce_while(1..6, nil, fn _try, _last ->
-          case Gnat.request(connection, next, ~s({"batch":1,"expires":5000000000}),
-                 receive_timeout: 10_000
-               ) do
-            {:ok, %{reply_to: "$JS.ACK." <> _} = message} -> {:halt, message}
-            other -> {:cont, other}
+          :ok = Gnat.pub(connection, next, ~s({"batch":1,"expires":5000000000}), reply_to: inbox)
+
+          receive do
+            {:msg, %{sid: ^subscription, reply_to: "$JS.ACK." <> _} = message} -> {:halt, message}
+            {:msg, %{sid: ^subscription} = status} -> {:cont, status}
+          after
+            10_000 -> {:cont, :no_answer}
           end
         end)
 
