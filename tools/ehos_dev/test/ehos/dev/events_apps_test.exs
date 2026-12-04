@@ -90,6 +90,9 @@ defmodule Ehos.Dev.EventsAppsTest do
       for name <- EventsApps.applications() do
         assert File.read!(Path.join(out, name <> ".manifest.json")) ==
                  ~s({"application":"#{name}"})
+
+        assert File.read!(Path.join(out, name <> ".assistant.json")) ==
+                 ~s({"schema":"ehos.assistant/v1"})
       end
 
       entries = File.read!(Path.join(out, "projects/events_a/lib/events_a/contracts/entries.ex"))
@@ -143,6 +146,27 @@ defmodule Ehos.Dev.EventsAppsTest do
       assert message =~ "manifests/events-a/ehos.manifest.json was not written"
     end
 
+    test "says when a build left no assistant document", %{ehosctl: ehosctl, out: out} do
+      stub(CommandRunnerMock, :run, fn "docker", ["build", "--file", file | args] ->
+        if String.ends_with?(file, "init.Dockerfile") do
+          generated(args)
+        else
+          dest = destination(args)
+          File.mkdir_p!(dest)
+          File.write!(Path.join(dest, "ehos.manifest.json"), "{}")
+        end
+
+        {"", 0}
+      end)
+
+      assert {:error, message} =
+               EventsApps.make(out, ehosctl, {"28.5.0.7", "1.20.4-otp-28"},
+                 runner: CommandRunnerMock
+               )
+
+      assert message =~ "manifests/events-a/ehos.assistant.json was not written"
+    end
+
     test "refuses a project whose build handed back a symbolic link, and writes nothing through it",
          %{ehosctl: ehosctl, out: out, tmp_dir: dir} do
       outside = Path.join(dir, "outside")
@@ -190,6 +214,66 @@ defmodule Ehos.Dev.EventsAppsTest do
       refute File.exists?(Path.join(out, "events-a.manifest.json"))
     end
 
+    test "refuses an assistant document larger than EHOS takes, and does not move it",
+         %{ehosctl: ehosctl, out: out} do
+      stub(CommandRunnerMock, :run, fn
+        "docker", ["build", "--file", file | args] ->
+          if String.ends_with?(file, "init.Dockerfile") do
+            generated(args)
+          else
+            dest = destination(args)
+            File.mkdir_p!(dest)
+            File.write!(Path.join(dest, "ehos.manifest.json"), "{}")
+
+            File.write!(
+              Path.join(dest, "ehos.assistant.json"),
+              :binary.copy("a", 1024 * 1024 + 1)
+            )
+          end
+
+          {"", 0}
+
+        "docker", _image_or_save ->
+          {"", 0}
+      end)
+
+      assert {:error, message} =
+               EventsApps.make(out, ehosctl, {"28.5.0.7", "1.20.4-otp-28"},
+                 runner: CommandRunnerMock
+               )
+
+      assert message =~ "manifests/events-a/ehos.assistant.json is 1048577 bytes"
+      refute File.exists?(Path.join(out, "events-a.assistant.json"))
+    end
+
+    test "refuses an assistant document that is not a regular file", %{ehosctl: ehosctl, out: out} do
+      stub(CommandRunnerMock, :run, fn
+        "docker", ["build", "--file", file | args] ->
+          if String.ends_with?(file, "init.Dockerfile") do
+            generated(args)
+          else
+            dest = destination(args)
+            File.mkdir_p!(Path.join(dest, "ehos.assistant.json"))
+            File.write!(Path.join(dest, "ehos.manifest.json"), "{}")
+          end
+
+          {"", 0}
+
+        "docker", _image_or_save ->
+          {"", 0}
+      end)
+
+      assert {:error, message} =
+               EventsApps.make(out, ehosctl, {"28.5.0.7", "1.20.4-otp-28"},
+                 runner: CommandRunnerMock
+               )
+
+      assert message =~
+               "manifests/events-a/ehos.assistant.json is not a regular file: directory"
+
+      refute File.exists?(Path.join(out, "events-a.assistant.json"))
+    end
+
     test "says Docker is missing", %{ehosctl: ehosctl, out: out} do
       expect(CommandRunnerMock, :run, fn "docker", _args -> {:error, :not_found} end)
 
@@ -216,7 +300,7 @@ defmodule Ehos.Dev.EventsAppsTest do
   end
 
   # What each Docker build leaves, as the builds would: the init build the generated project, the
-  # manifest build its manifest.
+  # manifest build its manifest and its assistant document.
   defp built(test_pid, "docker", args) do
     send(test_pid, {:ran, args})
 
@@ -247,6 +331,7 @@ defmodule Ehos.Dev.EventsAppsTest do
     name = Path.basename(dest)
     File.mkdir_p!(dest)
     File.write!(Path.join(dest, "ehos.manifest.json"), ~s({"application":"#{name}"}))
+    File.write!(Path.join(dest, "ehos.assistant.json"), ~s({"schema":"ehos.assistant/v1"}))
   end
 
   defp destination(args) do

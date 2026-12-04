@@ -6,8 +6,9 @@ defmodule Ehos.Dev.EventsApps do
 
   `make/4` makes each of `events-a`, `events-b` and `events-c` with `ehosctl init`, the release
   eh-os pins (`Ehos.Dev.Ehosctl`), changes its code (`changed/3`), writes its manifest with
-  `mix ehos_contract.manifest`, and builds its image from the generated `Dockerfile`. It leaves in
-  a directory `<name>.manifest.json` for each, and `events-apps.tar`, the three images
+  `mix ehos_contract.manifest` and its assistant document with `mix ehos_contract.assistant`, and
+  builds its image from the generated `Dockerfile`. It leaves in a directory `<name>.manifest.json`
+  and `<name>.assistant.json` for each, and `events-apps.tar`, the three images
   `ehos-events/<name>:closing` as `docker save` writes them.
 
   `ehosctl init` resolves the newest Phoenix project and its dependencies from Hex, with no lock,
@@ -15,7 +16,7 @@ defmodule Ehos.Dev.EventsApps do
   a Docker build (`tools/ehos_dev/priv/events/`), which reaches neither this machine nor what runs
   here, and hands back only files, through `--output type=local`. What runs on this machine reads
   and writes those files and calls Docker. CI runs it in a job of its own, "Events applications"
-  (`.github/workflows/ci.yml`).
+  (`.github/workflows/cluster.yml`).
   """
 
   alias EhosPlatform.CommandRunnerImpl
@@ -30,6 +31,8 @@ defmodule Ehos.Dev.EventsApps do
     {"sightings/note_seen_entries.ex", "note_seen_entries.ex.eex"}
   ]
   @saved "events-apps.tar"
+  # EHOS takes a manifest and an assistant document of at most 1 MiB each.
+  @max_bytes 1024 * 1024
 
   # The template's publication of an entry, which the publisher's `changed/3` gives a business key.
   @recorded ~r/(publish\(?:entry_recorded,\s*from: :recorded,\s*fields: \[:entry_id, :amount\])/
@@ -86,7 +89,7 @@ defmodule Ehos.Dev.EventsApps do
   defp made(runner, {dir, context, secret, {erlang, elixir}}, name) do
     otp = otp(name)
     project = Path.join([dir, "projects", otp])
-    described = Path.join([dir, "manifests", name])
+    manifests = Path.join([dir, "manifests", name])
 
     with :ok <-
            step(runner, "ehosctl init #{otp}", [
@@ -111,15 +114,11 @@ defmodule Ehos.Dev.EventsApps do
              "--file",
              Ehos.Dev.path(@events <> "/manifest.Dockerfile"),
              "--output",
-             "type=local,dest=#{described}",
+             "type=local,dest=#{manifests}",
              project
            ]),
-         :ok <- without_links(described),
-         :ok <-
-           moved(
-             Path.join(described, "ehos.manifest.json"),
-             Path.join(dir, name <> ".manifest.json")
-           ) do
+         :ok <- without_links(manifests),
+         :ok <- described(manifests, dir, name) do
       step(runner, "#{name}'s image", [
         "build",
         "--tag",
@@ -163,6 +162,36 @@ defmodule Ehos.Dev.EventsApps do
         {:error, _reason} = error -> {:halt, error}
       end
     end)
+  end
+
+  # The manifest and the assistant document the manifest's build wrote, beside the images: each a
+  # regular file no larger than EHOS takes one, since the projects' code writes it.
+  defp described(manifests, dir, name) do
+    first_error(["manifest", "assistant"], fn file ->
+      from = Path.join(manifests, "ehos.#{file}.json")
+
+      with :ok <- regular(from), do: moved(from, Path.join(dir, "#{name}.#{file}.json"))
+    end)
+  end
+
+  defp regular(path) do
+    case File.lstat(path) do
+      {:ok, %File.Stat{type: :regular, size: size}} when size <= @max_bytes ->
+        :ok
+
+      {:ok, %File.Stat{type: :regular, size: size}} ->
+        {:error, "#{path} is #{size} bytes; at most #{@max_bytes} are taken"}
+
+      {:ok, %File.Stat{type: type}} ->
+        {:error, "#{path} is not a regular file: #{type}"}
+
+      # Nothing there: `moved/2` says what is missing.
+      {:error, :enoent} ->
+        :ok
+
+      {:error, reason} ->
+        {:error, "#{path} could not be read: #{inspect(reason)}"}
+    end
   end
 
   defp moved(from, to) do

@@ -189,7 +189,7 @@ defmodule Ehos.Dev.ServerCheckTest do
       assert code =~ "manifest = "
       assert code =~ "administrator = fn"
       assert code =~ "served_by_shared = fn"
-      assert code =~ "Deployments.deploy(admin, environment, image, manifest)"
+      assert code =~ "Deployments.deploy(admin, environment, image, manifest, opts)"
     end
 
     test "takes the governance plane down, checks the console refuses and ledger decides, and puts it back",

@@ -4,11 +4,15 @@
 # reads the signing keys a credential is signed with, and starts Ehos.PubSub, which a decision
 # broadcasts its moves on.
 #
-# - `action = "deploy"`, with `applications`, a list of `%{"image" => ..., "manifest" => ...}`:
-#   each deployed to the environment `production` by the path D-105 leaves (`promoted`): a candidate
-#   in `<application>-candidate`, a promotion and its approval by a process owner, who may put the
-#   authority each manifest asks for in force (D-41: a publication and a subscription are both
-#   authority). It prints each production deployment's application, id and state.
+# - `action = "deploy"`, with `applications`, a list of
+#   `%{"image" => ..., "manifest" => ..., "assistant" => ...}`: each deployed to the environment
+#   `production` by the path D-105 leaves (`promoted`): a candidate in `<application>-candidate`
+#   that carries its assistant document (D-214), a promotion and its approval by a process owner,
+#   who may put the authority each manifest asks for in force (D-41: a publication and a
+#   subscription are both authority) and open what the document opens. It prints each production
+#   deployment's application, id and state.
+# - `action = "assistant"`, with `applications`, a list of names: the assistant document in force
+#   for each in `production`, as EHOS keeps it, or nil.
 # - `action = "credentials"`, with `application` and `environments`: a clerk of `run`, bound
 #   `<application>.clerk` on the application in each environment, and a credential issued to it
 #   for each; it prints each environment's token. A credential lives ten minutes (D-33), so a test
@@ -20,6 +24,7 @@ alias Ehos.Accounts.Scope
 alias Ehos.Applications
 alias Ehos.Credentials
 alias Ehos.Credentials.Keys
+alias Ehos.Deployments
 alias Ehos.Environments
 alias Ehos.Repo
 alias Ehos.RoleBindings
@@ -35,8 +40,12 @@ alias Ehos.RoleBindings
 
 given = Map.new(binding())
 
-deployed = fn admin, production, %{"image" => image, "manifest" => manifest} ->
-  case promoted.(admin, production, image, manifest) do
+deployed = fn admin,
+              production,
+              %{"image" => image, "manifest" => manifest, "assistant" => assistant} ->
+  candidate = candidate_carrying.(admin, manifest, image, "candidate", assistant: assistant)
+
+  case approved.(admin, candidate, production) do
     {:ok, deployment} ->
       application = Repo.get!(Applications.Application, deployment.application_id)
       %{application: application.name, id: deployment.id, state: deployment.state}
@@ -64,6 +73,15 @@ end
           production = served_by_shared.(admin, "production")
 
           Enum.map(given.applications, &deployed.(admin, production, &1))
+
+        "assistant" ->
+          production = Environments.get_environment_by_name("production")
+
+          Map.new(given.applications, fn name ->
+            application = Applications.get_application_by_name(name)
+
+            {name, Deployments.assistant_document_in_force(application.id, production.id)}
+          end)
 
         "credentials" ->
           application = Applications.get_application_by_name(given.application)

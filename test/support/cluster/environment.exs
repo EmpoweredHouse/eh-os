@@ -38,6 +38,10 @@
 # - `candidate_in.(admin, manifest, image, suffix)` is the same in `<application>-<suffix>`: for a
 #   test whose image must not reach `<application>-candidate`'s database. An image's migrations
 #   move that database on, and an earlier image may not start on it again (#803).
+# - `candidate_carrying.(admin, manifest, image, suffix, opts)` is `candidate_in` deployed with
+#   `opts`, those of `Ehos.Deployments.deploy/5`: `assistant:` for its assistant document (D-214),
+#   which a promotion of the candidate carries. A candidate an earlier run left is used again only
+#   without `opts`, since it may carry other ones.
 # - `candidate_environment.(admin, manifest)` is that environment and the manifest's version, made
 #   as `candidate` makes them, for a candidate deployed by other means (ehosctl_test.exs);
 #   `candidate_environment_in.(admin, manifest, suffix)` the same in `<application>-<suffix>`; and
@@ -246,7 +250,7 @@ active = fn deployment ->
   end) || raise "the candidate #{deployment.id} was not active after five minutes"
 end
 
-candidate_in = fn admin, manifest, image, suffix ->
+candidate_carrying = fn admin, manifest, image, suffix, opts ->
   import Ecto.Query, only: [from: 2]
 
   alias Ehos.Deployments
@@ -264,11 +268,18 @@ candidate_in = fn admin, manifest, image, suffix ->
         limit: 1
     )
 
+  # A running candidate may lack what `opts` give it, such as its assistant document.
+  running = if opts == [], do: running
+
   running ||
-    case Deployments.deploy(admin, environment, image, manifest) do
+    case Deployments.deploy(admin, environment, image, manifest, opts) do
       {:ok, deployment} -> active.(deployment)
       {:error, reason} -> raise "the candidate was refused: #{inspect(reason)}"
     end
+end
+
+candidate_in = fn admin, manifest, image, suffix ->
+  candidate_carrying.(admin, manifest, image, suffix, [])
 end
 
 candidate = fn admin, manifest, image -> candidate_in.(admin, manifest, image, "candidate") end

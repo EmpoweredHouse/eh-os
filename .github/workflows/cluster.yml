@@ -74,8 +74,9 @@ jobs:
   # that runs it is a Docker build (Ehos.Dev.EventsApps), which reaches neither this runner, its
   # file commands nor the runtime token an action is given, so that code can write no cache and no
   # artifact of this run. The job holds only a read token for its checkout and reaches no cluster.
-  # What leaves it is the images and the manifests, which the shard runs as an environment's
-  # workloads. On a full run the Cluster job, every shard of it, waits for this one.
+  # What leaves it is the images, the manifests and the assistant documents (#2041), which the shard
+  # deploys as an environment's workloads. On a full run the Cluster job, every shard of it, waits
+  # for this one.
   events-apps:
     name: Events applications
     needs: shards
@@ -117,7 +118,7 @@ jobs:
         working-directory: tools/ehos_dev
         run: mix ehos.events.apps "$RUNNER_TEMP/events-apps"
 
-      - name: Keep only the images and manifests
+      - name: Keep only the images, manifests and assistant documents
         run: |
           cd "$RUNNER_TEMP/events-apps"
           rm -rf context projects manifests github_token
