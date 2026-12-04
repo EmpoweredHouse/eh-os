@@ -23,7 +23,7 @@ defmodule Ehos.Mcp.Endpoint do
 
   import Plug.Conn
 
-  alias Attesto.Plug.ProtectResource
+  alias Attesto.Plug.{Authenticate, ProtectResource}
   alias Ehos.Mcp.{Access, Settings, Tools}
 
   @well_known ".well-known"
@@ -148,7 +148,7 @@ defmodule Ehos.Mcp.Endpoint do
   # so a scheme in another case or a space around the token reads as it did there.
   defp bearer(conn) do
     [value] = get_req_header(conn, "authorization")
-    {:ok, :bearer, token} = Attesto.Plug.Authenticate.parse_authorization(value)
+    {:ok, :bearer, token} = Authenticate.parse_authorization(value)
     token
   end
 
