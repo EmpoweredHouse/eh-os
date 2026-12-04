@@ -16,7 +16,8 @@ in to it as yourself, and it calls the MCP server with your authority in one env
 - The local cluster, made with `mix ehos.cluster deploy`, which turns the client `mcp-inspector`
   on. An installation turns it on with `governance.assistants.mcpInspector: true`
   ([Installing EHOS](INSTALLING.md)).
-- Node.js 20 or later, for `npx`.
+- Node.js 22.23.4 or a later 22, 24.22.1 or a later 24, or 26.12.1 or later, for `npx`. Version
+  2.17.0 of the Inspector does not start on other versions.
 - An application deployed to an environment that is not production, with the assistant document
   that its build writes (`mix ehos_contract.assistant`). A candidate in an ephemeral environment
   is such a deployment. EHOS refuses `mcp-inspector` for every production environment.
