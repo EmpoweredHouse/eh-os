@@ -1310,6 +1310,28 @@ defmodule Ehos.Operator.Nats.StreamsTest do
       assert FakeJetStream.messages(account, "EHOS_PARKED") == []
     end
 
+    test "parks nothing in a pass NATS stopped answering while it read the consumers", c do
+      account =
+        stub_parking(c,
+          parked: [copy(3, c.ledger)],
+          refuse: "$JS.API.CONSUMER.CREATE",
+          unanswered: "$JS.API.CONSUMER.INFO"
+        )
+
+      deployments = [
+        deployment("billing", publishes: [@invoices]),
+        deployment("office", subscribes: %{@invoices => [@ledger, "office.books:inbox:others"]})
+      ]
+
+      environment =
+        put_in(environment(["billing"]), ["spec", "eventsParkedRequests"], [
+          %{"id" => "r-1", "action" => "drop", "consumer" => c.ledger, "sequence" => 3}
+        ])
+
+      assert {:ok, %{parking: nil, unread: [_ | _]}} = parked(c, environment, deployments)
+      assert [%{seq: 3}] = FakeJetStream.messages(account, "EHOS_PARKED")
+    end
+
     test "keeps the parking streams with the last publisher while a copy is parked, and then not",
          c do
       [parking, parked] = Parking.configs(1_073_741_824)
@@ -1372,7 +1394,8 @@ defmodule Ehos.Operator.Nats.StreamsTest do
         "EHOS_PARKED" => opts[:parked] || []
       },
       full: opts[:full],
-      refuse: opts[:refuse]
+      refuse: opts[:refuse],
+      unanswered: opts[:unanswered]
     )
   end
 

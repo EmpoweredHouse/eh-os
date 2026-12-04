@@ -247,14 +247,19 @@ defmodule Ehos.Operator.Nats.Streams do
 
   # A pass stopped at a refusal, as at the account's limit of consumers, still limits the
   # deliveries of the consumers in place and parks what they did not take; one NATS stopped
-  # answering does nothing more, as `delivery_read/3`.
-  defp after_refusal(%{halted: true, refused: refused} = pass, fun) do
-    if unanswered_in?(refused) or JetStream.unanswered(:no_responders) in refused,
-      do: pass,
-      else: %{fun.(%{pass | halted: false}) | halted: true}
+  # answering, also while it read the consumers, does nothing more.
+  defp after_refusal(pass, fun) do
+    cond do
+      unanswered?(pass) -> pass
+      pass.halted -> %{fun.(%{pass | halted: false}) | halted: true}
+      true -> fun.(pass)
+    end
   end
 
-  defp after_refusal(pass, fun), do: fun.(pass)
+  defp unanswered?(%{refused: refused, unread: unread}),
+    do:
+      unanswered_in?(refused) or JetStream.unanswered(:no_responders) in refused or
+        unanswered_in?(unread)
 
   defp result(pass, wanted, recorded) do
     waiting = Enum.reject(wanted.consumers, &(&1.stream in wanted.streams))
