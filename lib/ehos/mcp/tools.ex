@@ -215,6 +215,7 @@ defmodule Ehos.Mcp.Tools do
            {:ok, view} <- read(token, opts, fresh: true),
            {:ok, checked} <-
              Catalogue.command(view, call.application, call.capability, call.input, call.key),
+           :ok <- same_kind(checked, call),
            do: issued(checked, session)
 
     {:reply, tool_reply(reply), session}
@@ -231,6 +232,16 @@ defmodule Ehos.Mcp.Tools do
            do: {:ok, view, call}
 
     proceed(checked, session)
+  end
+
+  # The person confirmed a command or a recording: an application that changed the capability's
+  # kind since then gets neither.
+  defp same_kind(%{kind: kind}, %{kind: kind}), do: :ok
+
+  defp same_kind(checked, call) do
+    {:error,
+     ~s(#{call.capability} is a #{noun(checked.kind)} now, and the person confirmed a #{noun(call.kind)}. ) <>
+       "EHOS sent nothing. Call the command again."}
   end
 
   defp proceed({:error, message}, session), do: {:reply, Tool.error(message), session}

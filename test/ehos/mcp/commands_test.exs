@@ -261,6 +261,23 @@ defmodule Ehos.Mcp.CommandsTest do
                response(replayed)
     end
 
+    test "a capability whose kind changed after the person confirmed it sends nothing", c do
+      token = token(%{"scope" => @both})
+      recording = Map.merge(send_invoice(), %{"kind" => "record"}) |> Map.delete("creates")
+
+      expect(GovernanceMock, :view, 2, fn _settings, ^token -> {:ok, view(billing())} end)
+      expect(GovernanceMock, :view, fn _settings, ^token -> {:ok, view([recording])} end)
+
+      assert %{"requestState" => state} =
+               c |> mcp("/staging", token, send_invoice_call(%{}, @asks)) |> result()
+
+      assert c
+             |> mcp("/staging", token, send_invoice_call(accepted(state), @asks))
+             |> tool_error() ==
+               "billing.send_invoice is a recording now, and the person confirmed a command. " <>
+                 "EHOS sent nothing. Call the command again."
+    end
+
     test "a capability hidden while an assistant is connected is refused, though the person had confirmed it",
          c do
       token = token(%{"scope" => @both})
@@ -353,6 +370,21 @@ defmodule Ehos.Mcp.CommandsTest do
       assert c |> mcp("/staging", token, gone) |> tool_error() ==
                "billing__billing.cancel_invoice is not a tool open to you here. " <>
                  "Use find to see what is open to you."
+    end
+
+    test "that changes something without creating it takes an idempotency key it does not require",
+         c do
+      token = token(%{"scope" => @both})
+      featured = Map.put(send_invoice(), "exposure", "featured")
+      stub(GovernanceMock, :view, fn _settings, ^token -> {:ok, view([featured])} end)
+
+      tools = c |> mcp("/staging", token, list_tools()) |> result() |> Map.fetch!("tools")
+
+      assert %{"billing__billing.send_invoice" => %{"inputSchema" => schema}} =
+               Map.new(tools, &{&1["name"], &1})
+
+      assert Map.keys(schema["properties"]) == ["arguments", "idempotency_key"]
+      assert schema["required"] == []
     end
 
     test "keeps the definitions its input names, under either keyword", c do

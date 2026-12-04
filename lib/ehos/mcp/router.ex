@@ -106,26 +106,27 @@ defmodule Ehos.Mcp.Router do
   end
 
   # The capability's own input under `arguments`, with its `$defs` and `definitions` at the root,
-  # where a `$ref` within it points.
+  # where a `$ref` within it points. A command or a recording takes an idempotency key, which one
+  # that creates something requires.
   defp schema(entry) do
     input = entry["input"] || %{"type" => "object"}
 
     key =
-      if entry["creates"] == true,
-        do: %{
+      if entry["kind"] == "query",
+        do: %{},
+        else: %{
           "idempotency_key" => %{
             "type" => "string",
             "description" => "A key of your own for this command, the same in each retry.",
             "minLength" => 1,
             "maxLength" => 255
           }
-        },
-        else: %{}
+        }
 
     %{
       "type" => "object",
       "properties" => Map.put(key, "arguments", Map.drop(input, @hoisted ++ ["$id", "$schema"])),
-      "required" => Map.keys(key),
+      "required" => if(entry["creates"] == true, do: ["idempotency_key"], else: []),
       "additionalProperties" => false
     }
     |> Map.merge(Map.take(input, @hoisted))
