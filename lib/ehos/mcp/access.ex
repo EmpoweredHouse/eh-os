@@ -18,6 +18,7 @@ defmodule Ehos.Mcp.Access do
   # A view is read again at least this often: a role binding removed, a sign-in ended or a
   # capability hidden shows within it, where nothing else asks EHOS.
   @view_lifetime :timer.minutes(1)
+  @credential_margin 5
 
   @typedoc "What `opts` names: the settings and the caches."
   @type opts :: keyword()
@@ -32,6 +33,7 @@ defmodule Ehos.Mcp.Access do
     audiences = Keyword.get(verify_opts, :trusted_audiences, [])
 
     with {:ok, claims} <- claims(token),
+         :ok <- unexpired(claims),
          :ok <- audience(claims, audiences),
          {:ok, _view} <- view(token, opts) do
       {:ok, claims}
@@ -39,6 +41,11 @@ defmodule Ehos.Mcp.Access do
       {:error, :unavailable} -> {:error, {:temporarily_unavailable, :governance}}
       {:error, _refused} -> {:error, :invalid_token}
     end
+  end
+
+  # Refused here, so a token already ended costs EHOS nothing.
+  defp unexpired(%{"exp" => exp}) do
+    if exp > System.os_time(:second), do: :ok, else: {:error, :expired}
   end
 
   defp audience(%{"aud" => audience}, audiences) do
@@ -87,7 +94,8 @@ defmodule Ehos.Mcp.Access do
   defp exchange(token, address, key, opts) do
     with {:ok, %{token: credential, expires_in: seconds}} <-
            Governance.current().exchange(settings(opts), token, address) do
-      expire = lifetime(token, :timer.seconds(seconds))
+      # Dropped a little before it ends, so a call made with it does not reach the application late.
+      expire = lifetime(token, :timer.seconds(max(seconds - @credential_margin, 1)))
       _cached = Cachex.put(credentials(opts), key, credential, expire: expire)
       {:ok, credential}
     end

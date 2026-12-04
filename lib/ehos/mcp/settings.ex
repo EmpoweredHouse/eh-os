@@ -16,6 +16,16 @@ defmodule Ehos.Mcp.Settings do
       caches.
   """
 
+  # Each key `EHOS_MCP` may leave out, and the field it sets.
+  @optional [
+    {"applicationsCa", :applications_ca},
+    {"origins", :origins},
+    {"port", :port},
+    {"healthPort", :health_port},
+    {"maxCredentials", :max_credentials},
+    {"maxViews", :max_views}
+  ]
+
   @enforce_keys [:governance, :governance_ca, :token_file, :issuer, :request_state_key_file]
   defstruct [
     :governance,
@@ -78,19 +88,21 @@ defmodule Ehos.Mcp.Settings do
        )
        when is_binary(governance_ca) and is_binary(token_file) and is_binary(issuer) and
               is_binary(request_state_key_file) do
-    settings = %__MODULE__{
-      governance: governance,
-      governance_ca: governance_ca,
-      token_file: token_file,
-      issuer: issuer,
-      request_state_key_file: request_state_key_file,
-      applications_ca: Map.get(given, "applicationsCa"),
-      origins: Map.get(given, "origins", []),
-      port: Map.get(given, "port", 8080),
-      health_port: Map.get(given, "healthPort", 4001),
-      max_credentials: Map.get(given, "maxCredentials", 5_000),
-      max_views: Map.get(given, "maxViews", 1_000)
-    }
+    # The struct's own fields are the defaults of what `given` leaves out.
+    given_optional =
+      for {key, field} <- @optional, Map.has_key?(given, key), do: {field, given[key]}
+
+    settings =
+      struct!(
+        __MODULE__,
+        [
+          governance: governance,
+          governance_ca: governance_ca,
+          token_file: token_file,
+          issuer: issuer,
+          request_state_key_file: request_state_key_file
+        ] ++ given_optional
+      )
 
     if valid?(settings),
       do: {:ok, settings},

@@ -10,7 +10,7 @@ defmodule Ehos.Mcp.Endpoint do
     * `/` and `/<environment>`: the MCP endpoint of that address, behind attesto's
       `Attesto.Plug.ProtectResource`, which takes only an assistant token for that address, with
       the read scope, and answers 401 with the metadata's address otherwise. Then the JSON body,
-      at most 1 MiB, and phantom_mcp's Streamable HTTP, with the tools of `Ehos.Mcp.Tools`.
+      at most 1 MiB, and phantom_mcp's Streamable HTTP, with the four read tools of Ehos.Mcp.Tools.
 
   The role does not know which environments exist: it answers the metadata of any address in the
   one form, and an assistant token is for an environment only while EHOS says so
@@ -144,9 +144,11 @@ defmodule Ehos.Mcp.Endpoint do
   defp metadata_address(settings, {:name, name}),
     do: "https://#{Settings.host(settings)}/#{@well_known}/#{@metadata}/#{name}"
 
-  # attesto's plug has checked it as a bearer token in the header.
+  # attesto's plug has checked it as a bearer token in the header; read with attesto's own parser,
+  # so a scheme in another case or a space around the token reads as it did there.
   defp bearer(conn) do
-    ["Bearer " <> token] = get_req_header(conn, "authorization")
+    [value] = get_req_header(conn, "authorization")
+    {:ok, :bearer, token} = Attesto.Plug.Authenticate.parse_authorization(value)
     token
   end
 

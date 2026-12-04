@@ -156,5 +156,20 @@ defmodule Ehos.Mcp.CatalogueTest do
                {:error,
                 "The argument filter is not a text, a number, a yes or no, or a list of them."}
     end
+
+    test "refuses more values than a query takes" do
+      loose = %{open_invoices() | "input" => %{"type" => "object"}}
+      arguments = Map.new(1..1_001, &{"a#{&1}", 1})
+
+      assert Catalogue.query(view([loose]), "billing", "billing.open_invoices", arguments) ==
+               {:error, "A query takes at most 1000 values in its arguments."}
+
+      assert {:ok, %{pairs: pairs}} =
+               Catalogue.query(view([loose]), "billing", "billing.open_invoices", %{
+                 "a" => Enum.to_list(1..1_000)
+               })
+
+      assert pairs == Enum.map(1..1_000, &{"a", Integer.to_string(&1)})
+    end
   end
 end

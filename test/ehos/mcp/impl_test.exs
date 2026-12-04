@@ -96,17 +96,17 @@ defmodule Ehos.Mcp.ImplTest do
     token = Path.join(dir, "token")
     File.write!(token, "the-role-token\n")
 
-    %{
-      address: "https://localhost:#{port}",
-      settings: %Settings{
-        governance: "https://localhost:#{port}",
-        governance_ca: ca,
-        token_file: token,
-        issuer: "https://ehos.test",
-        request_state_key_file: "unused",
-        applications_ca: ca
-      }
+    settings = %Settings{
+      governance: "https://localhost:#{port}",
+      governance_ca: ca,
+      token_file: token,
+      issuer: "https://ehos.test",
+      request_state_key_file: "unused",
+      applications_ca: ca
     }
+
+    start_supervised!(Ehos.Mcp.governance_pool(settings))
+    %{address: "https://localhost:#{port}", settings: settings}
   end
 
   test "reads the person's view, and each refusal", c do

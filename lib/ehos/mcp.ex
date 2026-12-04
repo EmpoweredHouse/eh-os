@@ -28,6 +28,8 @@ defmodule Ehos.Mcp do
 
   @views Ehos.Mcp.Views
   @credentials Ehos.Mcp.Credentials
+  # Well under the listener's connections (`EhosWeb.Internal`), which the data gateway shares.
+  @governance_connections 8
 
   @doc "Starts the role's supervision tree."
   @spec start_link(keyword()) :: Supervisor.on_start()
@@ -57,6 +59,7 @@ defmodule Ehos.Mcp do
     [
       cache(views, settings.max_views),
       cache(credentials, settings.max_credentials),
+      governance_pool(settings),
       {Bandit,
        plug: Ehos.Mcp.Health, port: settings.health_port, http_2_options: [enabled: false]},
       {Bandit,
@@ -64,6 +67,32 @@ defmodule Ehos.Mcp do
        ip: {0, 0, 0, 0, 0, 0, 0, 0},
        port: settings.port}
     ]
+  end
+
+  @doc """
+  The connections to the governance plane's internal listener (`Ehos.Mcp.GovernanceImpl`): at most
+  #{@governance_connections} from each replica, certified by the CA the settings name. The listener
+  also serves the data gateway, so a flood of tokens the role must ask EHOS about waits for these
+  few connections and is refused, rather than taking the listener's.
+  """
+  @spec governance_pool(Settings.t()) :: Supervisor.child_spec()
+  def governance_pool(%Settings{} = settings) do
+    {Finch,
+     name: Ehos.Mcp.GovernancePool,
+     pools: %{
+       default: [
+         size: @governance_connections,
+         count: 1,
+         conn_opts: [
+           transport_opts: [
+             cacertfile: settings.governance_ca,
+             versions: [:"tlsv1.3"],
+             timeout: 10_000
+           ]
+         ]
+       ]
+     }}
+    |> Supervisor.child_spec([])
   end
 
   @doc """

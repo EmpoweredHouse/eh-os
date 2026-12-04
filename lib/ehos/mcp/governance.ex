@@ -11,8 +11,9 @@ defmodule Ehos.Mcp.Governance do
 
   A behaviour, so the role's tests need no governance plane (`Ehos.Mcp.GovernanceMock`); the
   implementation is `Ehos.Mcp.GovernanceImpl`, chosen at compile time with
-  `config :ehos, Ehos.Mcp.Governance, impl: …` (D-160). A call that gets no answer within ten
-  seconds is `{:error, :unavailable}`.
+  `config :ehos, Ehos.Mcp.Governance, impl: …` (D-160). A call is `{:error, :unavailable}` when it
+  waits more than 1 second for a connection (`Ehos.Mcp.governance_pool/1`), or more than 10
+  seconds for the next part of an answer.
   """
 
   alias Ehos.Mcp.Settings
@@ -49,6 +50,8 @@ defmodule Ehos.Mcp.GovernanceImpl do
   @behaviour Ehos.Mcp.Governance
 
   @timeout 10_000
+  # A call that finds every connection of the pool busy waits this long, then is :unavailable.
+  @pool_timeout 1_000
 
   @impl true
   def view(settings, token) do
@@ -89,11 +92,8 @@ defmodule Ehos.Mcp.GovernanceImpl do
            Req.post(settings.governance <> path,
              json: body,
              auth: {:bearer, String.trim(token)},
+             finch: [name: Ehos.Mcp.GovernancePool, pool_timeout: @pool_timeout],
              receive_timeout: @timeout,
-             connect_options: [
-               timeout: @timeout,
-               transport_opts: [cacertfile: settings.governance_ca, versions: [:"tlsv1.3"]]
-             ],
              retry: false
            ) do
       {:ok, status, answer}

@@ -14,8 +14,10 @@ defmodule Ehos.Mcp.Catalogue do
   # What `find` shows of a description: its first line, up to so many characters.
   @max_line 200
   @check_timeout 1_000
+  # The values one query sends, lists counted by member: an argument object of 1 MiB holds far more.
+  @max_pairs 1_000
 
-  @typedoc "A person's view, as `Ehos.Mcp.Governance.view/2` answers it."
+  @typedoc "A person's view, as `c:Ehos.Mcp.Governance.view/2` answers it."
   @type view :: %{String.t() => term()}
 
   @doc """
@@ -189,23 +191,40 @@ defmodule Ehos.Mcp.Catalogue do
     end
   rescue
     _unusable -> {:error, "The capability's input schema cannot be read."}
+  catch
+    # A throw or an exit would end the request too: the task is linked to it.
+    _kind, _reason -> {:error, "The capability's input schema cannot be read."}
   end
 
   # The application reads a query's arguments from its query string, a list as its member
   # repeated (`EhosContract.Plug`).
   defp pairs(arguments) do
-    Enum.reduce_while(arguments, {:ok, []}, fn {name, value}, {:ok, pairs} ->
-      case values(value) do
-        {:ok, values} ->
-          {:cont, {:ok, pairs ++ Enum.map(values, &{name, &1})}}
-
-        :error ->
-          {:halt,
-           {:error,
-            "The argument #{name} is not a text, a number, a yes or no, or a list of them."}}
-      end
+    arguments
+    |> Enum.reduce_while({:ok, [], 0}, fn {name, value}, {:ok, pairs, count} ->
+      paired(name, values(value), pairs, count)
     end)
+    |> limited()
   end
+
+  defp paired(name, {:ok, values}, pairs, count) do
+    count = count + length(values)
+
+    if count > @max_pairs,
+      do: {:halt, :too_many},
+      else: {:cont, {:ok, Enum.reverse(Enum.map(values, &{name, &1}), pairs), count}}
+  end
+
+  defp paired(name, :error, _pairs, _count) do
+    {:halt,
+     {:error, "The argument #{name} is not a text, a number, a yes or no, or a list of them."}}
+  end
+
+  defp limited({:ok, pairs, _count}), do: {:ok, Enum.reverse(pairs)}
+
+  defp limited(:too_many),
+    do: {:error, "A query takes at most #{@max_pairs} values in its arguments."}
+
+  defp limited({:error, _message} = error), do: error
 
   defp values(nil), do: {:ok, []}
   defp values(value) when is_binary(value), do: {:ok, [value]}

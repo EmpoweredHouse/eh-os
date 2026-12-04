@@ -86,11 +86,24 @@ defmodule Ehos.Mcp.EndpointTest do
                ~s(resource_metadata="https://mcp.ehos.test/.well-known/oauth-protected-resource/staging")
     end
 
-    test "a token for another address is refused without asking EHOS", c do
+    test "a token for another address, or one already ended, is refused without asking EHOS", c do
       token = token(%{"aud" => "https://mcp.ehos.test/"})
 
       assert mcp(c, "/staging", token, list_tools()).status == 401
       assert mcp(c, "/", token(), list_tools()).status == 401
+
+      ended = token(%{"exp" => System.os_time(:second) - 1})
+      assert mcp(c, "/staging", ended, list_tools()).status == 401
+    end
+
+    test "a token is read as attesto reads it, whatever the scheme's case and the spaces", c do
+      token = token()
+      expect(GovernanceMock, :view, fn _settings, ^token -> {:ok, view()} end)
+
+      conn = mcp(c, "/staging", {"bearer  ", token <> " "}, call("find", %{}))
+
+      assert conn.status == 200
+      assert %{"total" => 2} = text(conn)
     end
 
     test "a token EHOS refuses is refused, and one it cannot check answers 503", c do
@@ -220,6 +233,33 @@ defmodule Ehos.Mcp.EndpointTest do
                "billing has no capability billing.open_invoices open to you. Use find to see what it opens."
     end
 
+    test "query cuts an answer larger than the model reads at a whole character", c do
+      token = token()
+      expect(GovernanceMock, :view, 2, fn _settings, ^token -> {:ok, view()} end)
+
+      expect(GovernanceMock, :exchange, fn _settings, ^token, _address ->
+        {:ok, %{token: "the-credential", expires_in: 600}}
+      end)
+
+      expect(ApplicationsMock, :query, fn _settings, _address, _capability, _pairs, _credential ->
+        {:ok, 200, %{"a" => String.duplicate("ż", 40_000)}}
+      end)
+
+      call =
+        call("query", %{
+          "application" => "billing",
+          "capability" => "billing.open_invoices",
+          "arguments" => %{"customer_id" => "c-7"}
+        })
+
+      assert %{"content" => [%{"text" => text}]} = c |> mcp("/staging", token, call) |> result()
+      assert String.valid?(text)
+      assert String.ends_with?(text, " … (cut: the answer is larger than the role shows)")
+
+      assert byte_size(text) <=
+               65_536 + byte_size(" … (cut: the answer is larger than the role shows)")
+    end
+
     test "query returns the schema's error, and the application's refusal, to the model", c do
       token = token()
       expect(GovernanceMock, :view, 3, fn _settings, ^token -> {:ok, view()} end)
@@ -260,10 +300,14 @@ defmodule Ehos.Mcp.EndpointTest do
         {"mcp-method", body["method"]}
       ] ++
         for({name, value} <- [{"mcp-name", body["params"]["name"]}], value, do: {name, value}) ++
-        if(token, do: [{"authorization", "Bearer " <> token}], else: [])
+        authorization(token)
 
     Req.post!(c.url <> path, json: body, headers: headers, retry: false)
   end
+
+  defp authorization(nil), do: []
+  defp authorization({scheme, token}), do: [{"authorization", scheme <> token}]
+  defp authorization(token), do: [{"authorization", "Bearer " <> token}]
 
   defp list_tools, do: request("tools/list", %{})
 

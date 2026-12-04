@@ -14,7 +14,9 @@ defmodule Ehos.Mcp.ChildrenTest do
   }
 
   test "starts its two caches, its probes and its listener" do
-    assert [views, credentials, _probes, _listener] = Ehos.Mcp.children(settings: @settings)
+    assert [views, credentials, _pool, _probes, _listener] =
+             Ehos.Mcp.children(settings: @settings)
+
     assert views.id == Ehos.Mcp.Views
     assert credentials.id == Ehos.Mcp.Credentials
   end

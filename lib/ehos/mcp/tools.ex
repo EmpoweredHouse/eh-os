@@ -1,15 +1,17 @@
 defmodule Ehos.Mcp.Tools do
-  @moduledoc """
-  The tools the `mcp` role shows an assistant under the read scope (D-214): `find`, `describe`,
-  `query` and `explain`, each in the one environment the assistant connected to (D-215), with no
-  argument that names another.
+  # Out of the reference: phantom_mcp's router writes docs into this module whose examples ExDoc
+  # cannot read, and the module answers MCP clients, not callers in eh-os.
+  @moduledoc false
 
-  `Ehos.Mcp.Endpoint` has checked the assistant token before a request reaches here, and puts the
-  token, with the role's options, in the session's assigns (`connect/2`). `find`, `describe` and
-  `explain` read the person's view from the cache; `query` reads it from EHOS again, so it refuses a
-  capability that a deployment hid a moment ago, even while the role holds a credential that
-  carries it. The application's engine decides every call the role sends.
-  """
+  # The tools the `mcp` role shows an assistant under the read scope (D-214): `find`, `describe`,
+  # `query` and `explain`, each in the one environment the assistant connected to (D-215), with no
+  # argument that names another.
+  #
+  # `Ehos.Mcp.Endpoint` has checked the assistant token before a request reaches here, and puts the
+  # token, with the role's options, in the session's assigns (`connect/2`). `find`, `describe` and
+  # `explain` read the person's view from the cache; `query` reads it from EHOS again, so it refuses a
+  # capability that a deployment hid a moment ago, even while the role holds a credential that
+  # carries it. The application's engine decides every call the role sends.
 
   use Phantom.Router,
     name: "EHOS",
@@ -29,6 +31,7 @@ defmodule Ehos.Mcp.Tools do
 
   # What the model reads of one answer.
   @max_answer 65_536
+  @cut " … (cut: the answer is larger than the role shows)"
 
   @impl true
   def connect(session, %Plug.Conn{private: %{ehos_mcp: assigns}}),
@@ -185,8 +188,14 @@ defmodule Ehos.Mcp.Tools do
     text = Jason.encode!(answer)
 
     if byte_size(text) > @max_answer,
-      do:
-        String.slice(text, 0, @max_answer) <> " … (cut: the answer is larger than the role shows)",
+      do: whole_characters(binary_part(text, 0, @max_answer)) <> @cut,
       else: text
+  end
+
+  # A cut by bytes can end inside a character of up to 4 bytes: drop what is left of it.
+  defp whole_characters(text) do
+    if String.valid?(text),
+      do: text,
+      else: whole_characters(binary_part(text, 0, byte_size(text) - 1))
   end
 end

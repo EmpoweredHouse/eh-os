@@ -5,8 +5,9 @@ defmodule Ehos.Mcp.Applications do
 
   A behaviour, so the role's tests need no application (`Ehos.Mcp.ApplicationsMock`); the
   implementation is `Ehos.Mcp.ApplicationsImpl`, chosen at compile time with
-  `config :ehos, Ehos.Mcp.Applications, impl: …` (D-160). A call that gets no answer within
-  fifteen seconds is `{:error, :unavailable}`.
+  `config :ehos, Ehos.Mcp.Applications, impl: …` (D-160). A call is `{:error, :unavailable}` when
+  it waits more than 15 seconds for the next part of an answer, or is still reading the answer
+  after 30 seconds.
   """
 
   alias Ehos.Mcp.Settings
@@ -39,6 +40,8 @@ defmodule Ehos.Mcp.ApplicationsImpl do
   @behaviour Ehos.Mcp.Applications
 
   @timeout 15_000
+  # An answer sent a little at a time is still read for no longer than this.
+  @deadline 30_000
   # What the role reads of one answer; the model reads less (`Ehos.Mcp.Tools`).
   @max_body 1_048_576
 
@@ -54,7 +57,7 @@ defmodule Ehos.Mcp.ApplicationsImpl do
            redirect: false,
            retry: false,
            decode_body: false,
-           into: bounded()
+           into: bounded(System.monotonic_time(:millisecond) + @deadline)
          ) do
       {:ok, %Req.Response{status: status, body: body}} -> decoded(status, body)
       {:error, _reason} -> {:error, :unavailable}
@@ -64,18 +67,26 @@ defmodule Ehos.Mcp.ApplicationsImpl do
   defp transport(%{applications_ca: nil}), do: []
   defp transport(%{applications_ca: file}), do: [cacertfile: file]
 
-  # Stops reading past the bound, so an application cannot fill the role's memory.
-  defp bounded do
+  # Stops reading past the bound or the deadline, so an application cannot fill the role's memory
+  # or hold a call.
+  defp bounded(deadline) do
     fn {:data, data}, {request, response} ->
       body = response.body <> data
 
-      if byte_size(body) > @max_body,
-        do: {:halt, {request, %{response | body: :too_large}}},
-        else: {:cont, {request, %{response | body: body}}}
+      cond do
+        byte_size(body) > @max_body ->
+          {:halt, {request, %{response | body: :unread}}}
+
+        System.monotonic_time(:millisecond) > deadline ->
+          {:halt, {request, %{response | body: :unread}}}
+
+        true ->
+          {:cont, {request, %{response | body: body}}}
+      end
     end
   end
 
-  defp decoded(_status, :too_large), do: {:error, :unavailable}
+  defp decoded(_status, :unread), do: {:error, :unavailable}
 
   defp decoded(status, body) do
     case Jason.decode(body) do
