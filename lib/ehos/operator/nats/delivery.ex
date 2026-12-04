@@ -59,6 +59,13 @@ defmodule Ehos.Operator.Nats.Delivery do
 
   @problems ["missed", "blocked", "atRisk", "stuck"]
 
+  @doc """
+  The most consumers an environment's status records. Each needs its record on the next pass, to
+  know since when its messages wait, so no account may have more.
+  """
+  @spec recorded() :: pos_integer()
+  def recorded, do: 1024
+
   @doc "The status field that records each durable consumer's delivery."
   @spec field() :: String.t()
   def field, do: "eventsDelivery"

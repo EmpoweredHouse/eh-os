@@ -63,6 +63,16 @@ defmodule Ehos.Operator.Nats.SettingsTest do
     end
   end
 
+  test "refuses more consumers than an environment's status records" do
+    for variable <- ~w(EHOS_NATS_PRODUCTION_CONSUMERS EHOS_NATS_EPHEMERAL_CONSUMERS) do
+      assert Settings.from_env(%{@env | variable => "1024"}) |> elem(0) == :ok
+
+      assert Settings.from_env(%{@env | variable => "1025"}) ==
+               {:error,
+                "#{variable} must be at most 1024, the consumers an environment's status records"}
+    end
+  end
+
   test "refuses limits under which one ephemeral environment's account would not fit the store" do
     assert Settings.from_env(%{@env | "EHOS_NATS_EPHEMERAL_STREAMS" => "10"}) ==
              {:error,

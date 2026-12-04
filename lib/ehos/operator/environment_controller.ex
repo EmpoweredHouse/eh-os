@@ -59,7 +59,6 @@ defmodule Ehos.Operator.EnvironmentController do
   # How many consumers with a problem the delivery condition names.
   @consumers_shown 3
   # The most consumers the status records, as its schema holds it.
-  @consumers_recorded 1024
   # The API server refuses an event's note over 1 kB.
   @note_bytes 1024
 
@@ -358,14 +357,15 @@ defmodule Ehos.Operator.EnvironmentController do
         do: [],
         else: Enum.filter(previous, &kept?(&1["consumer"], names, result.wanted))
 
-    all = Enum.sort_by(read ++ kept, & &1["consumer"])
-    records = Enum.take(all, @consumers_recorded)
+    # No account has more consumers than the status records (`Ehos.Operator.Nats.Settings`).
+    records =
+      (read ++ kept)
+      |> Enum.sort_by(& &1["consumer"])
+      |> Enum.take(Delivery.recorded())
 
-    # The condition reads every consumer, also past what the status holds. A warning announces
-    # only what the status records, or a consumer past it would be new on every pass.
     axn
     |> Axn.update_status(&Map.put(&1, Delivery.field(), records))
-    |> delivery_condition(all, result.unread)
+    |> delivery_condition(records, result.unread)
     |> delivery_event(Delivery.new_problems(records, previous))
   end
 
