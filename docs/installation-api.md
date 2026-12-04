@@ -336,11 +336,12 @@ egress proxy. EHOS follows no redirect, reads at most 5 KiB, and waits at most 5
 and 10 seconds in all. EHOS keeps a document for what its `Cache-Control: max-age` says,
 from 1 minute to 1 day, or 1 hour without one. EHOS keeps a failed fetch for 1 minute. EHOS keeps
 only the redirect URIs that it allows: `https`, or `http` on `127.0.0.1` or `[::1]` for a program on
-the computer, with no user or fragment. EHOS refuses the sign-in, and each renewal of a sign-in
-from the client, when the document:
+the computer. EHOS refuses the sign-in, and each renewal of a sign-in from the client, when the
+document:
 
 - has another `client_id` than the URL;
 - has a `token_endpoint_auth_method` other than `none`;
+- has a redirect URI with a user or a fragment;
 - has no redirect URI that EHOS allows.
 
 EHOS compares the redirect URI of a sign-in with those of the document as strings. For a program on
