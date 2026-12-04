@@ -99,22 +99,29 @@ defmodule Ehos.Mcp.Tools do
     read_only: true
   )
 
+  @typedoc "What a tool answers phantom_mcp: its result, and the session unchanged."
+  @type reply :: {:reply, map(), Phantom.Session.t()}
+
   @doc false
+  @spec find(map(), Phantom.Session.t()) :: reply()
   def find(arguments, session) do
     answer(session, fn view -> {:ok, Catalogue.find(view, arguments["text"])} end)
   end
 
   @doc false
+  @spec describe(map(), Phantom.Session.t()) :: reply()
   def describe(%{"application" => application, "capability" => capability}, session) do
     answer(session, &Catalogue.describe(&1, application, capability))
   end
 
   @doc false
+  @spec explain(map(), Phantom.Session.t()) :: reply()
   def explain(%{"application" => application, "id" => id}, session) do
     answer(session, &Catalogue.explain(&1, application, id))
   end
 
   @doc false
+  @spec query(map(), Phantom.Session.t()) :: reply()
   def query(%{"application" => application, "capability" => capability} = arguments, session) do
     %{token: token, opts: opts} = session.assigns
     given = Map.get(arguments, "arguments") || %{}

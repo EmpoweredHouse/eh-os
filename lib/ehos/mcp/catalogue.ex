@@ -51,19 +51,18 @@ defmodule Ehos.Mcp.Catalogue do
   def explain(view, application, id) do
     with {:ok, app} <- application(view, application) do
       document = app["document"]
-
-      case {find_by(document["processes"], id), find_by(document["contracts"], id)} do
-        {%{} = process, _contract} ->
-          {:ok, Map.merge(process, %{"application" => application, "kind" => "process"})}
-
-        {nil, %{} = contract} ->
-          {:ok, contract(app, contract)}
-
-        {nil, nil} ->
-          {:error,
-           "#{application} has no process or contract #{id} open to you. Use find to see what it opens."}
-      end
+      explained(app, id, find_by(document["processes"], id), find_by(document["contracts"], id))
     end
+  end
+
+  defp explained(app, _id, %{} = process, _contract),
+    do: {:ok, Map.merge(process, %{"application" => app["application"], "kind" => "process"})}
+
+  defp explained(app, _id, nil, %{} = contract), do: {:ok, contract(app, contract)}
+
+  defp explained(app, id, nil, nil) do
+    {:error,
+     "#{app["application"]} has no process or contract #{id} open to you. Use find to see what it opens."}
   end
 
   @doc """
@@ -130,17 +129,21 @@ defmodule Ehos.Mcp.Catalogue do
   end
 
   defp capability(view, application, capability) do
-    with {:ok, app} <- application(view, application) do
-      case find_by(app["document"]["capabilities"], capability, "capability") do
-        nil ->
-          {:error,
-           "#{application} has no capability #{capability} open to you. Use find to see what it opens."}
-
-        entry ->
-          {:ok, app, entry}
-      end
-    end
+    with {:ok, app} <- application(view, application),
+         do:
+           entry(
+             app,
+             capability,
+             find_by(app["document"]["capabilities"], capability, "capability")
+           )
   end
+
+  defp entry(app, capability, nil) do
+    {:error,
+     "#{app["application"]} has no capability #{capability} open to you. Use find to see what it opens."}
+  end
+
+  defp entry(app, _capability, entry), do: {:ok, app, entry}
 
   defp find_by(entries, value, key \\ "id"), do: Enum.find(entries || [], &(&1[key] == value))
 
