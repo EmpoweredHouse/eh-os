@@ -523,11 +523,19 @@ defmodule Ehos.Credentials do
         not_after
       )
       when is_list(capabilities) and is_binary(client_id) and is_integer(not_after) do
-    lifetime = min(@lifetime_seconds, not_after - Clock.unix_now())
+    # One reading of the clock for the lifetime and the claims, so `exp` is never past `not_after`.
+    issued_at = Clock.unix_now()
+    lifetime = min(@lifetime_seconds, not_after - issued_at)
     extra = %{"client_id" => client_id, "act" => %{"sub" => @mcp_actor}}
 
     person
-    |> sign(audience(application, environment), Enum.sort(capabilities), extra, lifetime)
+    |> sign_at(
+      issued_at,
+      audience(application, environment),
+      Enum.sort(capabilities),
+      extra,
+      lifetime
+    )
     |> Map.put(:lifetime, lifetime)
   end
 
@@ -681,9 +689,11 @@ defmodule Ehos.Credentials do
 
   # `extra` adds claims beside D-33's, never in place of one. The subject is a person or, for EHOS's
   # own API, a workload (D-81).
-  defp sign(%{id: _} = principal, audience, capabilities, extra, lifetime \\ @lifetime_seconds) do
+  defp sign(%{id: _} = principal, audience, capabilities, extra, lifetime \\ @lifetime_seconds),
+    do: sign_at(principal, Clock.unix_now(), audience, capabilities, extra, lifetime)
+
+  defp sign_at(principal, issued_at, audience, capabilities, extra, lifetime) do
     %{current: %{signer: signer}} = Keys.get()
-    issued_at = Clock.unix_now()
     jti = Ecto.UUID.generate()
 
     claims = %{

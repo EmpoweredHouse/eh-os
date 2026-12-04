@@ -155,6 +155,26 @@ defmodule Ehos.SignIn.AssistantExchangeTest do
       assert claims(credential)["exp"] == expires_at
     end
 
+    test "a credential never outlives its assistant token, though the clock moves while it is signed",
+         c do
+      {token, _sign_in} = assistant_token(c.grace, @both)
+      expires_at = claims(token)["exp"]
+
+      # Each reading of the clock is a second after the one before.
+      readings = :counters.new(1, [])
+
+      Hammox.stub(Ehos.ClockMock, :utc_now, fn ->
+        :counters.add(readings, 1, 1)
+        DateTime.from_unix!(expires_at - 60 + :counters.get(readings, 1))
+      end)
+
+      assert {:ok, %{"access_token" => credential, "expires_in" => expires_in}} =
+               exchange(token, c.address)
+
+      assert claims(credential)["exp"] == expires_at
+      assert claims(credential)["exp"] == claims(credential)["iat"] + expires_in
+    end
+
     test "an application with no document in force opens nothing, and is refused", c do
       Repo.update_all(from(d in Deployment, where: d.application_id == ^c.application.id),
         set: [assistant_document_id: nil]
