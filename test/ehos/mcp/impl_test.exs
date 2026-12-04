@@ -1,0 +1,179 @@
+defmodule Ehos.Mcp.ImplTest do
+  # The role's calls over HTTPS: to an internal listener and an application of the test's own,
+  # certified by a CA the role is given, with the role's token read from its file at each call.
+  use ExUnit.Case, async: true
+
+  alias Ehos.Mcp.{ApplicationsImpl, GovernanceImpl, Settings}
+
+  @moduletag :tmp_dir
+
+  defmodule Listener do
+    @moduledoc false
+    use Plug.Router
+
+    plug :match
+    plug Plug.Parsers, parsers: [:json], json_decoder: JSON
+    plug :dispatch
+
+    # The test names the answer in the subject token.
+    post "/internal/v1/assistants/:call" do
+      ["Bearer the-role-token"] = get_req_header(conn, "authorization")
+      subject = conn.body_params["subject_token"]
+      # "slow" holds its connection longer than a call waits for one.
+      if subject == "slow", do: Process.sleep(1_500)
+      {status, body} = Map.fetch!(answers(), {call, subject})
+      conn |> put_resp_content_type("application/json") |> send_resp(status, body)
+    end
+
+    get "/api/queries/:capability" do
+      ["Bearer the-credential"] = get_req_header(conn, "authorization")
+
+      case capability do
+        "billing.open_invoices" ->
+          answer = JSON.encode!(%{"query" => conn.query_string})
+          conn |> put_resp_content_type("application/json") |> send_resp(200, answer)
+
+        "billing.forbidden" ->
+          send_resp(conn, 403, ~s({"error":"forbidden"}))
+
+        "billing.large" ->
+          send_resp(conn, 200, JSON.encode!(%{"a" => String.duplicate("a", 1_100_000)}))
+
+        "billing.text" ->
+          send_resp(conn, 200, "not json")
+      end
+    end
+
+    defp answers do
+      %{
+        {"view", "ok"} => {200, ~s({"environment":"staging","applications":[]})},
+        {"view", "ended"} => {400, ~s({"error":"invalid_grant"})},
+        {"view", "production"} => {400, ~s({"error":"invalid_target"})},
+        {"view", "broken"} => {500, "oops"},
+        {"view", "slow"} => {400, ~s({"error":"invalid_grant"})},
+        {"exchange", "ok"} =>
+          {200,
+           ~s({"access_token":"c","issued_token_type":"x","token_type":"Bearer","expires_in":600})},
+        {"exchange", "nothing"} => {400, ~s({"error":"invalid_request"})},
+        {"exchange", "ended"} => {400, ~s({"error":"invalid_grant"})}
+      }
+    end
+  end
+
+  setup %{tmp_dir: dir} do
+    san = {:Extension, {2, 5, 29, 17}, false, [{:dNSName, ~c"localhost"}]}
+
+    data =
+      :public_key.pkix_test_data(%{
+        server_chain: %{
+          root: [key: {:namedCurve, :secp256r1}, digest: :sha256],
+          peer: [digest: :sha256, key: {:namedCurve, :secp256r1}, extensions: [san]]
+        },
+        client_chain: %{
+          root: [key: {:namedCurve, :secp256r1}, digest: :sha256],
+          peer: [digest: :sha256, key: {:namedCurve, :secp256r1}]
+        }
+      })
+
+    server = data[:server_config]
+
+    bandit =
+      start_supervised!(
+        {Bandit,
+         plug: Listener,
+         scheme: :https,
+         ip: :loopback,
+         port: 0,
+         thousand_island_options: [transport_options: [cert: server[:cert], key: server[:key]]]}
+      )
+
+    {:ok, {_address, port}} = ThousandIsland.listener_info(bandit)
+    ca = Path.join(dir, "ca.crt")
+
+    File.write!(
+      ca,
+      :public_key.pem_encode(
+        for der <- data[:client_config][:cacerts], do: {:Certificate, der, :not_encrypted}
+      )
+    )
+
+    token = Path.join(dir, "token")
+    File.write!(token, "the-role-token\n")
+
+    settings = %Settings{
+      governance: "https://localhost:#{port}",
+      governance_ca: ca,
+      token_file: token,
+      issuer: "https://ehos.test",
+      request_state_key_file: "unused",
+      applications_ca: ca
+    }
+
+    start_supervised!(Ehos.Mcp.governance_pool(settings))
+    %{address: "https://localhost:#{port}", settings: settings}
+  end
+
+  test "reads the person's view, and each refusal", c do
+    assert GovernanceImpl.view(c.settings, "ok") ==
+             {:ok, %{"environment" => "staging", "applications" => []}}
+
+    assert GovernanceImpl.view(c.settings, "ended") == {:error, :invalid_grant}
+    assert GovernanceImpl.view(c.settings, "production") == {:error, :invalid_target}
+    assert GovernanceImpl.view(c.settings, "broken") == {:error, :unavailable}
+  end
+
+  test "exchanges a token for a credential, and reads each refusal", c do
+    assert GovernanceImpl.exchange(c.settings, "ok", "https://billing.staging.ehos.test") ==
+             {:ok, %{token: "c", expires_in: 600}}
+
+    assert GovernanceImpl.exchange(c.settings, "nothing", "a") == {:error, :refused}
+    assert GovernanceImpl.exchange(c.settings, "ended", "a") == {:error, :invalid_grant}
+  end
+
+  test "answers :unavailable when every connection of the pool is busy", c do
+    answers =
+      1..9
+      |> Enum.map(fn _call -> Task.async(fn -> GovernanceImpl.view(c.settings, "slow") end) end)
+      |> Task.await_many(5_000)
+
+    assert Enum.frequencies(answers) == %{
+             {:error, :invalid_grant} => 8,
+             {:error, :unavailable} => 1
+           }
+  end
+
+  test "answers :unavailable when the listener is not there", c do
+    assert GovernanceImpl.view(%{c.settings | governance: "https://localhost:1"}, "ok") ==
+             {:error, :unavailable}
+  end
+
+  test "runs a query with its arguments in the query string and the credential", c do
+    pairs = [{"customer_id", "c-7"}, {"status", "sent"}, {"status", "late"}]
+
+    assert ApplicationsImpl.query(
+             c.settings,
+             c.address,
+             "billing.open_invoices",
+             pairs,
+             "the-credential"
+           ) ==
+             {:ok, 200, %{"query" => "customer_id=c-7&status=sent&status=late"}}
+
+    assert ApplicationsImpl.query(
+             c.settings,
+             c.address,
+             "billing.forbidden",
+             [],
+             "the-credential"
+           ) ==
+             {:ok, 403, %{"error" => "forbidden"}}
+  end
+
+  test "does not read an answer past 1 MiB, nor one that is not JSON", c do
+    assert ApplicationsImpl.query(c.settings, c.address, "billing.large", [], "the-credential") ==
+             {:error, :unavailable}
+
+    assert ApplicationsImpl.query(c.settings, c.address, "billing.text", [], "the-credential") ==
+             {:error, :unavailable}
+  end
+end

@@ -1,0 +1,163 @@
+defmodule Ehos.Mcp.Endpoint do
+  @moduledoc """
+  The `mcp` role's HTTP listener (D-214, D-215): one address for each environment, each an OAuth
+  protected resource with metadata of its own (RFC 9728).
+
+    * `GET /.well-known/oauth-protected-resource` and
+      `GET /.well-known/oauth-protected-resource/<environment>`: the metadata of the address
+      `https://mcp.<host>/` (production's) and `https://mcp.<host>/<environment>`, naming EHOS
+      as the authorization server and the two scopes.
+    * `/` and `/<environment>`: the MCP endpoint of that address, behind attesto's
+      `Attesto.Plug.ProtectResource`, which takes only an assistant token for that address, with
+      the read scope, and answers 401 with the metadata's address otherwise. Then the JSON body,
+      at most 1 MiB, and phantom_mcp's Streamable HTTP, with the four read tools of Ehos.Mcp.Tools.
+
+  The role does not know which environments exist: it answers the metadata of any address in the
+  one form, and an assistant token is for an environment only while EHOS says so
+  (`Ehos.Mcp.Access`). Every other path is 404.
+
+  Takes `settings:`, `views:` and `credentials:`, as `Ehos.Mcp.Access` names them.
+  """
+
+  @behaviour Plug
+
+  import Plug.Conn
+
+  alias Attesto.Plug.{Authenticate, ProtectResource}
+  alias Ehos.Mcp.{Access, Settings, Tools}
+
+  @well_known ".well-known"
+  @metadata "oauth-protected-resource"
+  @read "ehos.mcp.read"
+  @scopes ["ehos.mcp.read", "ehos.mcp.write"]
+  # The same form as EHOS reads an environment's name from an address (`Ehos.Credentials`).
+  @environment ~r/\A[a-z0-9]([-a-z0-9]*[a-z0-9])?\z/
+  @max_environment 63
+  @max_request 1_048_576
+
+  @impl true
+  def init(opts) do
+    %Settings{} = settings = Keyword.fetch!(opts, :settings)
+    access = Keyword.take(opts, [:settings, :views, :credentials])
+
+    %{
+      settings: settings,
+      access: access,
+      protection:
+        ProtectResource.init(
+          config: Attesto.Config.new(config(settings)),
+          verify: {Access, :verify, [access]},
+          resource_audience: {__MODULE__, :resource},
+          resource_metadata_url: {__MODULE__, :metadata_url},
+          scopes: [@read],
+          challenge_scopes: [@read]
+        ),
+      # Read once the token is checked, so a request without one costs no parsing.
+      parsers:
+        Plug.Parsers.init(
+          parsers: [:json],
+          pass: ["application/json", "text/event-stream"],
+          json_decoder: Jason,
+          length: @max_request
+        ),
+      mcp:
+        Phantom.Plug.init(
+          router: Tools,
+          origins: settings.origins,
+          max_request_size: @max_request
+        )
+    }
+  end
+
+  @impl true
+  def call(conn, state) do
+    case route(conn.method, conn.path_info) do
+      {:metadata, target} -> metadata(conn, state.settings, target)
+      {:mcp, target} -> mcp(conn, state, target)
+      :none -> conn |> send_resp(404, "not found") |> halt()
+    end
+  end
+
+  defp route("GET", [@well_known, @metadata]), do: {:metadata, :root}
+
+  defp route("GET", [@well_known, @metadata, name]),
+    do: if(environment?(name), do: {:metadata, {:name, name}}, else: :none)
+
+  defp route(_method, []), do: {:mcp, :root}
+  defp route(_method, [name]), do: if(environment?(name), do: {:mcp, {:name, name}}, else: :none)
+  defp route(_method, _path), do: :none
+
+  defp environment?(name),
+    do: byte_size(name) <= @max_environment and Regex.match?(@environment, name)
+
+  defp metadata(conn, settings, target) do
+    document = %{
+      resource: address(settings, target),
+      authorization_servers: [settings.issuer],
+      scopes_supported: @scopes,
+      bearer_methods_supported: ["header"],
+      resource_name: "EHOS"
+    }
+
+    conn
+    |> put_resp_content_type("application/json")
+    |> put_resp_header("cache-control", "public, max-age=3600")
+    |> send_resp(200, Jason.encode!(document))
+    |> halt()
+  end
+
+  defp mcp(conn, state, target) do
+    address = address(state.settings, target)
+
+    conn =
+      conn
+      |> put_private(:ehos_mcp_resource, address)
+      |> put_private(:ehos_mcp_metadata, metadata_address(state.settings, target))
+      |> ProtectResource.call(state.protection)
+
+    if conn.halted do
+      conn
+    else
+      conn
+      |> Plug.Parsers.call(state.parsers)
+      |> put_private(:ehos_mcp, %{token: bearer(conn), opts: state.access, address: address})
+      |> Phantom.Plug.call(state.mcp)
+    end
+  end
+
+  @doc "The address `conn` was sent to, the audience an assistant token must name there."
+  @spec resource(Plug.Conn.t()) :: String.t()
+  def resource(conn), do: conn.private.ehos_mcp_resource
+
+  @doc "The address of the metadata of the address `conn` was sent to (RFC 9728 §3.1)."
+  @spec metadata_url(Plug.Conn.t()) :: String.t()
+  def metadata_url(conn), do: conn.private.ehos_mcp_metadata
+
+  @doc "The address of `target` on the role, in its one form (D-215)."
+  @spec address(Settings.t(), :root | {:name, String.t()}) :: String.t()
+  def address(settings, :root), do: "https://#{Settings.host(settings)}/"
+  def address(settings, {:name, name}), do: "https://#{Settings.host(settings)}/#{name}"
+
+  defp metadata_address(settings, :root),
+    do: "https://#{Settings.host(settings)}/#{@well_known}/#{@metadata}"
+
+  defp metadata_address(settings, {:name, name}),
+    do: "https://#{Settings.host(settings)}/#{@well_known}/#{@metadata}/#{name}"
+
+  # attesto's plug has checked it as a bearer token in the header; read with attesto's own parser,
+  # so a scheme in another case or a space around the token reads as it did there.
+  defp bearer(conn) do
+    [value] = get_req_header(conn, "authorization")
+    {:ok, :bearer, token} = Authenticate.parse_authorization(value)
+    token
+  end
+
+  defp config(settings) do
+    [
+      issuer: settings.issuer,
+      audience: address(settings, :root),
+      keystore: Ehos.Mcp.Keystore,
+      principal_kinds: [Attesto.PrincipalKind.new("person", "person_")]
+    ]
+  end
+end

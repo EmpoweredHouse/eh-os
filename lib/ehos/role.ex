@@ -9,7 +9,8 @@ defmodule Ehos.Role do
   the instances and holds nothing that opens them (D-149), or as the **data relay**, which carries
   the gateway's connections to the instances from inside their namespace (D-194), or as the **bus
   proxy**, which holds one application's NATS user in one environment and checks what it publishes
-  and fetches (D-206). A node never runs two: the separation between them is enforced by the
+  and fetches (D-206), or as the **MCP server**, through which a person reaches applications from an
+  AI assistant and which holds no key and no database connection (D-214). A node never runs two: the separation between them is enforced by the
   cluster through different service accounts, and it only means something if each process holds
   just one of them.
 
@@ -19,7 +20,7 @@ defmodule Ehos.Role do
   use Boundary
 
   @typedoc "What a node runs as."
-  @type t :: :governance | :operator | :keeper | :gateway | :relay | :bus_proxy
+  @type t :: :governance | :operator | :keeper | :gateway | :relay | :bus_proxy | :mcp
 
   @roles %{
     "governance" => :governance,
@@ -27,7 +28,8 @@ defmodule Ehos.Role do
     "keeper" => :keeper,
     "gateway" => :gateway,
     "relay" => :relay,
-    "bus-proxy" => :bus_proxy
+    "bus-proxy" => :bus_proxy,
+    "mcp" => :mcp
   }
 
   @doc """
