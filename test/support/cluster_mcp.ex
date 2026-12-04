@@ -25,6 +25,7 @@ defmodule Ehos.ClusterMcp do
   @client "mcp-inspector"
   @protocol "2026-07-28"
   @read "ehos.mcp.read"
+  @both "ehos.mcp.read ehos.mcp.write"
 
   @doc "The MCP server's host at the cluster's ingress."
   @spec host() :: String.t()
@@ -36,15 +37,18 @@ defmodule Ehos.ClusterMcp do
 
   @doc """
   Signs in as `mcp-inspector` for `environment`, as the person with `email` and `password`, who
-  types the password on EHOS's log-in page and allows reading on its consent page. Answers the
-  token response, decoded; fails the test at the first step that went elsewhere.
+  types the password on EHOS's log-in page and allows `allowed` on its consent page: `:read`, or
+  `:write` to read and write. Answers the token response, decoded; fails the test at the first
+  step that went elsewhere.
   """
-  @spec sign_in!(String.t(), String.t(), String.t()) :: map()
-  def sign_in!(email, password, environment) do
+  @spec sign_in!(String.t(), String.t(), String.t(), :read | :write) :: map()
+  def sign_in!(email, password, environment, allowed \\ :read) do
     ehos = Cluster.host()
     verifier = random(32)
     state = random(12)
-    authorize = "https://#{ehos}/oauth/authorize?" <> request(verifier, state, environment)
+
+    authorize =
+      "https://#{ehos}/oauth/authorize?" <> request(verifier, state, environment, allowed)
 
     {jar, sent} = navigate(%{}, authorize)
     log_in = redirected!(sent, ehos, "/people/log-in", "the sign-in")
@@ -65,7 +69,7 @@ defmodule Ehos.ClusterMcp do
     {jar, answered} =
       post_form(jar, ehos, "/oauth/authorize/consent", [
         {"_csrf_token", csrf!(consent, "the consent page")},
-        {"answer", "read"},
+        {"answer", Atom.to_string(allowed)},
         {"request", consented_request!(consent)}
       ])
 
@@ -75,12 +79,12 @@ defmodule Ehos.ClusterMcp do
     exchanged!(code, verifier)
   end
 
-  defp request(verifier, state, environment) do
+  defp request(verifier, state, environment, allowed) do
     URI.encode_query(%{
       "response_type" => "code",
       "client_id" => @client,
       "redirect_uri" => McpInspector.redirect_uri(),
-      "scope" => @read,
+      "scope" => if(allowed == :write, do: @both, else: @read),
       "state" => state,
       "code_challenge" => Base.url_encode64(:crypto.hash(:sha256, verifier), padding: false),
       "code_challenge_method" => "S256",
@@ -151,15 +155,15 @@ defmodule Ehos.ClusterMcp do
 
   @doc """
   A JSON-RPC request `method` with `params` to `environment`'s address on the MCP server, as an
-  MCP client of the stateless protocol sends it, with `token`. Answers the status and the
-  JSON-RPC response, decoded from the one event phantom_mcp streams or from a JSON body, or the
-  body as it came for anything else.
+  MCP client of the stateless protocol sends it, with `token` and the client's `capabilities`
+  (elicitation, for one). Answers the status and the JSON-RPC response, decoded from the one
+  event phantom_mcp streams or from a JSON body, or the body as it came for anything else.
   """
-  @spec rpc(String.t(), String.t(), String.t(), map()) :: {pos_integer(), term()}
-  def rpc(token, environment, method, params) do
+  @spec rpc(String.t(), String.t(), String.t(), map(), map()) :: {pos_integer(), term()}
+  def rpc(token, environment, method, params, capabilities \\ %{}) do
     meta = %{
       "io.modelcontextprotocol/protocolVersion" => @protocol,
-      "io.modelcontextprotocol/clientCapabilities" => %{}
+      "io.modelcontextprotocol/clientCapabilities" => capabilities
     }
 
     name = if method == "tools/call", do: [{"mcp-name", params["name"]}], else: []

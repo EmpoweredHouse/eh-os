@@ -1,7 +1,8 @@
 defmodule Ehos.Cluster.McpTest do
-  # D-214, D-215, step 6 of assistants-through-mcp.md (#2095): an AI assistant signed in as
-  # `mcp-inspector`, with PKCE, through EHOS's log-in and consent pages, reads what an application
-  # made by `ehosctl init` opens, through the `mcp` role at `https://mcp.<host>/<environment>`.
+  # D-214, D-215, steps 6 and 7 of assistants-through-mcp.md (#2095, #2143): an AI assistant
+  # signed in as `mcp-inspector`, with PKCE, through EHOS's log-in and consent pages, reads what an
+  # application made by `ehosctl init` opens, and records an entry in it once the person confirms,
+  # through the `mcp` role at `https://mcp.<host>/<environment>`.
   # The application is `events-a` (Ehos.Dev.EventsApps), whose entries contract gains a read model
   # and the listed query `events-a.entries_from`, since the template's contract has no query. It
   # runs as a candidate in its ephemeral environment, where `mcp-inspector` may sign in; production
@@ -24,6 +25,8 @@ defmodule Ehos.Cluster.McpTest do
 
   @query "events-a.entries_from"
   @tools ["describe", "explain", "find", "query"]
+  # The client asks the person when a command asks for confirmation (MCP elicitation).
+  @asks %{"elicitation" => %{}}
   # The role uses a credential it exchanged until 5 seconds before its ten minutes end
   # (Ehos.Mcp.Access), and the hidden query must be refused while it still holds one.
   @credential_life :timer.minutes(10) - :timer.seconds(5)
@@ -113,6 +116,60 @@ defmodule Ehos.Cluster.McpTest do
     end)
   end
 
+  @tag evidence: "D-214"
+  test "an assistant with consent to write records an entry in events-a once the person confirms it" do
+    environment = candidate_environment()
+    amount = 950_000 + System.unique_integer([:positive, :monotonic])
+    entry = Ecto.UUID.generate()
+    token = signed_in(environment, :write)
+
+    assert {200, %{"result" => %{"tools" => tools}}} =
+             ClusterMcp.rpc(token, environment, "tools/list", %{})
+
+    assert "command" in Enum.map(tools, & &1["name"])
+
+    # The template's domain asks the person to confirm every command: the first call sends
+    # nothing, and answers what the assistant asks them.
+    record = %{
+      "name" => "command",
+      "arguments" => %{
+        "application" => publisher(),
+        "capability" => "#{publisher()}.record_entry",
+        "arguments" => %{"entry_id" => entry, "amount" => amount},
+        "idempotency_key" => "mcp-test-#{entry}"
+      }
+    }
+
+    assert {200, %{"result" => %{"resultType" => "input_required", "requestState" => state}}} =
+             ClusterMcp.rpc(token, environment, "tools/call", record, @asks)
+
+    assert {:ok, nothing} = query(token, environment, amount)
+    refute nothing |> Jason.decode!() |> rows() |> Enum.any?(&(&1["entry_id"] == entry))
+
+    confirmed =
+      Map.merge(record, %{
+        "requestState" => state,
+        "inputResponses" => %{
+          "elicitation" => %{"action" => "accept", "content" => %{"confirmed" => true}}
+        }
+      })
+
+    assert {200, %{"result" => %{"content" => [%{"text" => _decided}]} = result}} =
+             ClusterMcp.rpc(token, environment, "tools/call", confirmed, @asks)
+
+    refute result["isError"], "the command was refused: #{inspect(result)}"
+
+    await("the query did not show the entry the assistant recorded", 30, fn ->
+      case query(token, environment, amount) do
+        {:ok, answered} ->
+          %{"entry_id" => entry, "amount" => amount} in rows(Jason.decode!(answered))
+
+        {:error, _text} ->
+          false
+      end
+    end)
+  end
+
   # #2111: Traefik limits each client address at mcp.<host> before the role checks a token. This
   # test floods from its own address, the one every request from the runner comes from, and while
   # that address is refused, calls from a pod of the role, which each Traefik pod sees as another
@@ -138,14 +195,14 @@ defmodule Ehos.Cluster.McpTest do
   end
 
   # A person bound `events-a.clerk` in `environment`, signed in for it as `mcp-inspector`, with a
-  # password made for this run: the assistant token.
-  defp signed_in(environment) do
+  # password made for this run and `consent` to read or to write: the assistant token.
+  defp signed_in(environment, consent \\ :read) do
     email =
       "assistant-#{System.unique_integer([:positive])}-#{System.os_time(:millisecond)}@mcp.test"
 
     password = Base.url_encode64(:crypto.strong_rand_bytes(24), padding: false)
     %{"person_id" => _id} = reader!(email, password, environment)
-    %{"access_token" => token} = ClusterMcp.sign_in!(email, password, environment)
+    %{"access_token" => token} = ClusterMcp.sign_in!(email, password, environment, consent)
     token
   end
 
