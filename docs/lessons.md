@@ -14,7 +14,7 @@ eh-os (`CONTRIBUTING.md`, "What leaves eh-os"). A draft that was not sent has a 
 | --- | --- | --- |
 | [ehos-tools#1309](https://github.com/EmpoweredHouse/ehos-tools/issues/1309) | `ehos-core:plan` names what a person must keep, but not what makes it stale, replaces it or removes it | Nothing in eh-os's files. The next plan here that asks a person to keep something gets the question from `plan` |
 | [ehos-tools#1310](https://github.com/EmpoweredHouse/ehos-tools/issues/1310) | `ehosctl server admin list` shows the certificate requests of removed installation administrators as issued | Nothing in eh-os's files |
-| [ehos-tools#1432](https://github.com/EmpoweredHouse/ehos-tools/issues/1432) | `ehos-core:plan` does not send a plan's Expected to the repository's own closing criteria | `CONTRIBUTING.md`, "From a step to `main`", asks a stage's plan for its row of `docs/TESTING.md` meanwhile; once `plan` asks for it, that sentence can point to the skill |
+| [ehos-tools#1432](https://github.com/EmpoweredHouse/ehos-tools/issues/1432) | `ehos-core:plan` does not send a plan's Expected to the repository's own closing criteria | `CONTRIBUTING.md`, "From a step to `main`", asks a stage's plan for its row of `docs/TESTING.md` until then. Once `plan` asks for it, that sentence can point to the skill |
 | [ehos-tools#1433](https://github.com/EmpoweredHouse/ehos-tools/issues/1433) | `ehos-dev:pre-pr-review` has no class for rollout order, upstream statuses, empty permission lists, mounts or framing | Nothing in eh-os's files. The next change here that touches credentials, a rollout or a wire protocol gets the classes from the review |
 
 ## Done

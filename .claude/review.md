@@ -121,16 +121,19 @@ Nothing beyond the procedure.
 Look for these on purpose; each one has already happened here.
 
 - A cluster test that fails says why. Stage 17's closing test failed all six cases in its first
-  full run and printed nothing that named the cause, and a NATS defect showed only once a
-  timeout's message carried the system's state: each cost a Cluster run of about an hour. A new
-  or changed test in `test/cluster/` prints, when it fails, the state it waited for (the objects'
-  conditions, the pods' logs, what the server answered), not only that it timed out.
-- A number that a decision record marks as a first guess, to be measured, is not a rule to hold a
-  change to. #1951's review moved a stream's size back to D-206's 1 GiB from the 256 MiB that the
-  step's own arithmetic gave; with it, a production account reserved 4 GiB of the 9 GiB store, so
-  staging and production left room for one preview, and the size went to 64 MiB under a dated
-  note (#2072). Check the arithmetic the change gives, and
-  ask the user before a guessed number wins over it.
+  full run, and printed nothing that named the cause. The next run printed the workloads' and the
+  proxies' logs, and showed that the subscribers' contract had no modules (#2016). Each run took
+  about 90 minutes. A new or changed test in `test/cluster/` prints, when it fails, the state it
+  waited for: the objects' conditions, the pods' logs, what the server answered. It never prints
+  a credential: a Secret's data, a password or a sign-in link that a script prints, or a NATS
+  credential.
+- A number that a decision record gives with no measurement or arithmetic behind it is not a rule
+  to hold a change to. D-206 gave a stream 1 GiB, which was not measured. #1951's step computed
+  256 MiB, and its review moved the size back to 1 GiB. Then a production account reserved 4 GiB
+  of the 9 GiB store, and staging and production left room for one preview. The size went to 64
+  MiB under a dated note (#2072). Check the arithmetic that the change gives. Ask the user before
+  an estimated number wins over it. A bound on untrusted input (a payload or a body size) is a
+  guard, not a capacity, and "Security and performance" holds it.
 
 - A second provider's path for a deployment's data (D-170) writes what the first guards by reading
   CloudNativePG's objects before it. #1664's first draft wrote a binding's passwords in ehos-data
