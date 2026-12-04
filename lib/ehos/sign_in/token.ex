@@ -76,7 +76,7 @@ defmodule Ehos.SignIn.Token do
   alias Ehos.Repo
   alias Ehos.Repo.Prune
   alias Ehos.SignIn
-  alias Ehos.SignIn.{Client, Clients, CodeStore, PersonExchange, RefreshStore}
+  alias Ehos.SignIn.{AssistantClients, Client, Clients, CodeStore, PersonExchange, RefreshStore}
   alias Ehos.Workloads
 
   @assertion_type "urn:ietf:params:oauth:client-assertion-type:jwt-bearer"
@@ -250,15 +250,16 @@ defmodule Ehos.SignIn.Token do
     end
   end
 
-  # D-89, D-214: a public client, the terminal or `mcp-inspector` while it is on, names itself and
-  # sends nothing to prove it; no other client may, and none other is looked up.
+  # D-89, D-214: a public client, the terminal, `mcp-inspector` while it is on, or a listed
+  # assistant's client while its document is not refused, names itself and sends nothing to prove
+  # it; no other client may, and none other is looked up.
   defp authenticate(%{"client_id" => client_id} = params) when is_binary(client_id) do
     with false <-
            Enum.any?(
              ~w(client_assertion client_assertion_type client_secret),
              &Map.has_key?(params, &1)
            ),
-         true <- client_id in Client.loopback_ids(),
+         true <- client_id in Client.loopback_ids() or AssistantClients.url?(client_id),
          {:ok, %Client{} = client} <- Clients.fetch(client_id) do
       {:ok, client}
     else

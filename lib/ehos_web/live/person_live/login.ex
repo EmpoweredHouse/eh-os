@@ -8,7 +8,7 @@ defmodule EhosWeb.PersonLive.Login do
 
   alias Ehos.Accounts
   alias Ehos.Mailer
-  alias Ehos.SignIn.Client
+  alias Ehos.SignIn.{AssistantClients, Client}
   alias EhosWeb.SignInController
 
   @impl true
@@ -108,6 +108,29 @@ defmodule EhosWeb.PersonLive.Login do
             <p :if={@current_scope}>
               If you do not want to sign in {program_name(@program)}, <.link
                 id="cancel-terminal-sign-in"
+                href={~p"/people/log-in/sign-in"}
+                method="delete"
+                class="underline"
+              >
+                cancel its sign-in and go to the console
+              </.link>.
+            </p>
+          </div>
+        </.notice>
+
+        <%!-- D-214: a listed AI assistant's client signs in with the password alone too. --%>
+        <.notice :if={@assistant} id="assistant-sign-in" class="flex gap-3">
+          <.icon name="hero-sparkles" class="size-5 shrink-0 text-fg-tertiary" />
+          <div>
+            <p>
+              An AI assistant asks to sign in as you. Its client is
+              <code id="assistant-sign-in-client">{@assistant}</code>. If you did not add EHOS to
+              an AI assistant, close this page.
+            </p>
+            <p>Only your password signs in the assistant. A sign-in link by email does not.</p>
+            <p :if={@current_scope}>
+              If you do not want to sign in the assistant, <.link
+                id="cancel-assistant-sign-in"
                 href={~p"/people/log-in/sign-in"}
                 method="delete"
                 class="underline"
@@ -247,6 +270,7 @@ defmodule EhosWeb.PersonLive.Login do
        invitation_days: Accounts.invitation_validity_in_days(),
        mail: Mailer.enabled?(),
        application: pending && application(pending.client_id),
+       assistant: pending && assistant(pending.client_id),
        why: pending && pending.why,
        terminal_port: pending && terminal_port(pending.client_id, session["person_return_to"]),
        program: pending && pending.client_id
@@ -290,7 +314,11 @@ defmodule EhosWeb.PersonLive.Login do
   # The application a sign-in is in progress for, from its client. It is not looked up again: the
   # authorization endpoint found it, and decides the request again once the person has signed in,
   # where one EHOS no longer serves is refused on its own page.
-  defp application(client_id), do: Client.named(client_id)
+  # D-214: a listed AI assistant's client is no application; its URL names it.
+  defp application(client_id),
+    do: if(AssistantClients.url?(client_id), do: nil, else: Client.named(client_id))
+
+  defp assistant(client_id), do: if(AssistantClients.url?(client_id), do: client_id)
 
   @impl true
   def handle_event("submit_password", _params, socket) do

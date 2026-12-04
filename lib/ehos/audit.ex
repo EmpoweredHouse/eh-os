@@ -183,6 +183,11 @@ defmodule Ehos.Audit do
       "Read the domains mapped to applications (recorded only when refused, D-155)",
     "domain.map" => "Map a domain of the company to an application's entry (D-155)",
     "domain.remove" => "Remove a domain's mapping to an application (D-155)",
+    "assistant_client.read" =>
+      "Read the AI assistant clients the installation lists (recorded only when refused, D-214)",
+    "assistant_client.add" => "List the URL of an AI assistant's client (D-214)",
+    "assistant_client.remove" =>
+      "Remove the URL of an AI assistant's client, and end its sign-ins (D-214)",
     "mail.send" => "Send mail through EHOS, as an application's workload",
     "deployment_identity.trust" =>
       "Trust GitHub Actions in a repository to deploy an application's candidates",

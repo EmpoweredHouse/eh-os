@@ -2,7 +2,8 @@ defmodule Ehos.SignIn.Settings do
   @moduledoc """
   The installation's sign-in settings, as `config/runtime.exs` sets them from
   `Ehos.SignIn.Client.from_env!/1`: how long a workload's sign-in lasts (D-113), how long an
-  assistant's does, and whether the built-in `mcp-inspector` client is on (D-214).
+  assistant's does, whether the built-in `mcp-inspector` client is on, which hosts an assistant's
+  client may be listed on (D-214), and the egress proxy its document is fetched through (D-125).
 
   A test that needs other limits stubs them of `Ehos.SignIn.SettingsMock`; `Ehos.DataCase` stubs
   it with `Ehos.SignIn.SettingsImpl` for the rest (D-160). The implementation is chosen at compile
@@ -24,6 +25,18 @@ defmodule Ehos.SignIn.Settings do
   @doc "Whether the installation turns the built-in `mcp-inspector` client on (D-214)."
   @callback mcp_inspector?() :: boolean()
 
+  @doc """
+  The hosts the chart names for AI assistants' clients (D-214): a URL may be listed only on one of
+  them, since the egress proxy reaches no other.
+  """
+  @callback assistant_client_hosts() :: [String.t()]
+
+  @doc """
+  The egress proxy the governance plane reaches the internet through (D-125), `host:port`, or
+  `nil` where the chart runs none.
+  """
+  @callback egress_proxy() :: String.t() | nil
+
   @impl_module Application.compile_env!(:ehos, [__MODULE__, :impl])
 
   @doc "The implementation this build was compiled with."
@@ -44,6 +57,12 @@ defmodule Ehos.SignIn.SettingsImpl do
 
   @impl true
   def mcp_inspector?, do: setting(:mcp_inspector)
+
+  @impl true
+  def assistant_client_hosts, do: setting(:assistant_client_hosts)
+
+  @impl true
+  def egress_proxy, do: setting(:egress_proxy)
 
   defp setting(key),
     do: :ehos |> Application.fetch_env!(Ehos.SignIn.Client) |> Keyword.fetch!(key)

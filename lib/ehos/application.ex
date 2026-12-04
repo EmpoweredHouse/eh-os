@@ -203,6 +203,9 @@ defmodule Ehos.Application do
       Ehos.Applications.VersionsKept,
       # D-110: GitHub's OIDC keys, and the exchanges refused before a trust is known, counted.
       Ehos.DeploymentIdentities.GitHubKeys,
+      # D-214: the documents of the AI assistants' clients the installation lists, as this node
+      # last fetched and checked them.
+      Ehos.SignIn.AssistantClients,
       {Ehos.DeploymentIdentities.Refusals, flush: settings.starts.refusals_flush},
       # D-145, #1000: the refusals past the audit record's bound, counted into EHOS's own logs.
       {Ehos.Audit.Unrecorded, flush: settings.starts.unrecorded_flush}

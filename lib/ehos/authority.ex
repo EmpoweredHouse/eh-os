@@ -154,6 +154,16 @@ defmodule Ehos.Authority do
       description: "Map a domain of the company to an application, and remove the mapping.",
       stage: 16
     },
+    # D-214: which AI assistants' clients the people may sign in to EHOS from, and so to which
+    # model's provider an application's data may leave. Only the administrator holds it. The plan
+    # that builds it runs beside the stages, after Stage 16.
+    %{
+      name: "ehos.assistant_client.manage",
+      description:
+        "List and remove the AI assistant clients that people may sign in from. An assistant " <>
+          "sends what it reads in an application to its provider.",
+      stage: 16
+    },
     # D-131: the console itself, which a person a process brought in through an application never
     # opens. Every other capability implies it.
     %{
