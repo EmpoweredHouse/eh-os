@@ -20,6 +20,7 @@ defmodule EhosWeb.InstallationLive do
   alias Ehos.Applications.EhosYaml.Mail
   alias Ehos.Installation
   alias Ehos.Mail.Agreements, as: MailAgreements
+  alias Ehos.SignIn.AssistantClients
 
   # How often the cluster is read again while the page is open.
   @refresh_ms 15_000
@@ -304,10 +305,7 @@ defmodule EhosWeb.InstallationLive do
      |> assign(:ehos, Installation.ehos())
      |> assign(:four_eyes, Installation.four_eyes())
      |> assign(:maps_domains?, Ehos.Domains.manages?(socket.assigns.current_scope))
-     |> assign(
-       :lists_assistants?,
-       Ehos.SignIn.AssistantClients.manages?(socket.assigns.current_scope)
-     )
+     |> assign(:lists_assistants?, AssistantClients.manages?(socket.assigns.current_scope))
      # `_` is in no name of a node, an environment or an application, so it parts a row's id from
      # the names in it and from its cells' ids: no two rows or cells share one.
      |> stream_configure(:nodes, dom_id: &"node_#{&1.name}")
