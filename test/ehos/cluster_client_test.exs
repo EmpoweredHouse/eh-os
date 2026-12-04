@@ -168,14 +168,18 @@ defmodule Ehos.ClusterClientTest do
     # The kernel completes the connection on the listening socket, and nothing answers the TLS
     # handshake. Without a connect timeout, `k8s` would hold its one connecting process for Mint's
     # 30 seconds, and this call would answer :timeout.
-    test "answers the client's error within its caller's time when the API server accepts and never answers",
+    test "answers a connection's timeout within its caller's time when the API server accepts and never answers",
          %{tmp_dir: dir} do
       {:ok, listener} = :gen_tcp.listen(0, ip: {127, 0, 0, 1})
       {:ok, port} = :inet.port(listener)
       {:ok, conn} = connect({:kubeconfig, FakeKubernetes.kubeconfig!(dir, port), "fake"})
 
+      # Nothing was sent, so it is not the :timeout of a request a caller must confirm (#2088).
       assert {:error, reason} = read(conn, namespace("a"), 5_000)
-      assert Ehos.Cluster.describe(reason) == "timeout"
+      assert reason != :timeout
+
+      assert Ehos.Cluster.describe(reason) ==
+               "the Kubernetes API did not accept a connection in time"
     end
 
     test "ends the request when its caller is gone, leaving nothing waiting on the API",

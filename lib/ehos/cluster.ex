@@ -411,6 +411,15 @@ defmodule Ehos.Cluster do
   def describe(%K8s.Middleware.Error{middleware: middleware, error: error}),
     do: "#{inspect(middleware)} failed: #{describe(error)}"
 
+  # `k8s` runs Mint in active mode for the requests EHOS makes (only a websocket upgrade, which EHOS
+  # does not use, reads passively), so Mint's own timeout is only that of opening the connection,
+  # `Ehos.Cluster.ConnectTimeout`'s: nothing was sent. It stays apart from `:timeout`, a request
+  # that may have reached the API server, which a caller confirms by reading back (#2088).
+  def describe(%K8s.Client.HTTPError{
+        adapter_specific_error: %Mint.TransportError{reason: :timeout}
+      }),
+      do: "the Kubernetes API did not accept a connection in time"
+
   def describe(%{__exception__: true} = exception), do: Exception.message(exception)
   def describe({:exit, reason}), do: "the Kubernetes client stopped: " <> exited(reason)
   # Any other struct may hold the connection or the request, so it is named, never inspected.
