@@ -1601,6 +1601,25 @@ defmodule Ehos.PromotionsTest do
              }
     end
 
+    test "lists every capability production opens as closed by a candidate without a document",
+         c do
+      in_force = opening(c, [{"ledger.record_entry", "command"}])
+      {:ok, promoted} = request(c, nil, in_force)
+      assert {:ok, %Promotion{state: :approved}} = Promotions.approve(c.owner, promoted.id)
+
+      environment = ephemeral(c, "none-#{System.unique_integer([:positive])}")
+      {:ok, without} = Deployments.deploy(c.developer, environment, @later, File.read!(@v2))
+      assert_received {:written, _spec}
+      {:ok, promotion} = request(c, nil, activated(without))
+
+      assert {:ok, %{assistants: [closed], register: %{needed: false}} = review} =
+               Promotions.review(c.approver, promotion.id)
+
+      assert closed.capability == "ledger.record_entry"
+      assert closed.to == %{exposure: "hidden", confirm: nil, guidance: nil, opened_by: nil}
+      assert review.diff.capabilities_opened == []
+    end
+
     test "needs no more than the approval when it opens nothing production hides", c do
       candidate = opening(c, [])
       {:ok, promotion} = request(c, nil, candidate)
