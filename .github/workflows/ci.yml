@@ -848,8 +848,9 @@ jobs:
               # #2061, #2083: each run's head is on main. A run on a tag named `main` is reported as
               # the branch, with a workflow of its own that may name it for main's head and pass its
               # shards untested, so the head is compared with main's head by its SHA, which no tag
-              # can stand for. A head that is main's head needs no call: each one spends the plan's
-              # 3 minutes, and a plan that runs out decides nothing, so the night's Cluster is skipped.
+              # can stand for. A head that is main's head needs no call: each call spends part of the
+              # plan's 3 minutes, and a plan that runs out decides nothing, so the night's Cluster is
+              # skipped.
               ids=
               while read -r id head; do
                 [ -n "$id" ] || continue

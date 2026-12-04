@@ -346,7 +346,7 @@ defmodule Ehos.CITest do
     gh = fn on_main ->
       """
       case "$2" in
-        *release-pull-request.yml/runs?*event=push*) echo "1 #{String.duplicate("b", 40)}" ;;
+        *release-pull-request.yml/runs?*event=workflow_dispatch*) echo "1 #{String.duplicate("b", 40)}" ;;
         */compare/*...$GITHUB_SHA) echo #{on_main} ;;
         */compare/*) echo identical ;;
         */jobs*) echo true ;;
@@ -400,8 +400,8 @@ defmodule Ehos.CITest do
     assert plan_the_night(dir, gh.("diverged")) == night(true)
   end
 
-  # A run whose head is main's head needs no comparison: each one would spend the plan's 3 minutes,
-  # and a plan that runs out writes no decision, so the night's Cluster is skipped.
+  # A run whose head is main's head needs no comparison: each one spends part of the plan's 3
+  # minutes, and a plan that runs out writes no decision, so the night's Cluster is skipped.
   @tag :tmp_dir
   test "the night takes a passed run of main's head with no comparison", %{tmp_dir: dir} do
     runs =
