@@ -342,6 +342,33 @@ gateway:
       memory: 512Mi
       ephemeral-storage: 64Mi
 
+# The MCP server (D-214): an AI assistant reaches the company's applications through it, at
+# `https://mcp.<host>/` for production and `https://mcp.<host>/<environment>` for another
+# environment (D-215), as the person who signed the assistant in. It runs where the data gateway
+# runs, since it reaches EHOS through the same internal listener.
+mcp:
+  # -- How many pods of the MCP server run, at least 2. Any pod answers any request. Each pod keeps
+  # its own caches, and holds at most 8 connections to EHOS's internal listener.
+  replicas: 2
+  # -- The most credentials to an application one pod keeps at once, from 1 to 50000: one for each
+  # person, application and assistant sign-in in use. The oldest goes first.
+  maxCredentials: 5000
+  # -- The most views of a person one pod keeps at once, from 1 to 10000: one for each assistant
+  # sign-in in use, each for at most a minute. A view holds every application's assistant document
+  # in its environment, so raise `resources` with it.
+  maxViews: 1000
+  # -- Requests and limits of the MCP server's container. Its `ephemeral-storage` limit is also the
+  # most it may write to its `/tmp` (#586).
+  resources:
+    requests:
+      cpu: 50m
+      memory: 128Mi
+      ephemeral-storage: 32Mi
+    limits:
+      cpu: 500m
+      memory: 256Mi
+      ephemeral-storage: 64Mi
+
 # -- Where CloudNativePG's operator runs, a prerequisite release (D-30): the governance database
 # and every data resource admit it on their status and PostgreSQL ports, and nothing else but
 # their own clients (D-54, D-60).

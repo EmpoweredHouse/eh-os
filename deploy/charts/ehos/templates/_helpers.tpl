@@ -1712,6 +1712,11 @@ and a key that is there is kept as it is, `0` included, for the range checks in 
 {{- printf "data.%s" (include "ehos.host" .) -}}
 {{- end -}}
 
+{{/* The MCP server's host name, `mcp.<host>` (D-214, D-215). */}}
+{{- define "ehos.mcpHost" -}}
+{{- printf "mcp.%s" (include "ehos.host" .) -}}
+{{- end -}}
+
 {{/* The audience of the token the data gateway presents to the governance plane's internal listener. */}}
 {{- define "ehos.internalAudience" -}}
 ehos-governance-internal
