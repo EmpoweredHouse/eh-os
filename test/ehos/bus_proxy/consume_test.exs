@@ -138,6 +138,19 @@ defmodule Ehos.BusProxy.ConsumeTest do
     assert Registry.lookup(c.proxy.polls, %{stream: "office", durable: @durable}) == []
   end
 
+  # D-216: what the operator delivers again to this consumer alone comes on its own subject.
+  test "hands out a message delivered again under the name the fetch asked for", c do
+    mock_subscribe(c.inbox)
+    mock_unsubscribe()
+
+    expect(NatsMock, :publish, fn _connection, @next, _request, inbox ->
+      deliver(inbox, %{delivered("6") | topic: "#{@name}.again.#{@durable}"})
+      :ok
+    end)
+
+    assert fetch(c.proxy, %{"max_messages" => 1}) == {200, %{"messages" => [message("6")]}}
+  end
+
   @tag :capture_log
   test "terminates a message no proxy published, and leaves it out", c do
     mock_subscribe(c.inbox)
@@ -149,7 +162,10 @@ defmodule Ehos.BusProxy.ConsumeTest do
       :ok
     end)
 
-    expect(NatsMock, :publish, fn _connection, "$JS.ACK.office." <> _ = ack, "+TERM", nil ->
+    expect(NatsMock, :publish, fn _connection,
+                                  "$JS.ACK.office." <> _ = ack,
+                                  "+TERM " <> _reason,
+                                  nil ->
       assert ack == ack("4")
       :ok
     end)

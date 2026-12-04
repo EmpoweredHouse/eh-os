@@ -20,7 +20,8 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
   @uid "e7a0c2d4-0000-4000-8000-000000000000"
   @invoices "billing.invoice_issued.v1"
   # A production account recorded at its storage (D-206).
-  @account %{"eventsAccountBytes" => 4 * 1_073_741_824}
+  # D-216: four streams of 1 GiB, and two that park, in one more and 4 MiB.
+  @account %{"eventsAccountBytes" => 5 * 1_073_741_824 + 4_194_304}
   @ledger "office.ledger:inbox:invoices"
   @ledger_name "office_sbilling_dinvoice__issued_dv1_soffice_dledger_cinbox_cinvoices"
   @billing %{"max_age" => 604_800_000_000_000, "max_bytes" => 1_073_741_824}
@@ -642,7 +643,7 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
 
       recorded =
         put_in(environment(3, finalizers: [@finalizer]), ["status"], %{
-          "eventsAccountBytes" => 4 * 1_073_741_824
+          "eventsAccountBytes" => 5 * 1_073_741_824 + 4_194_304
         })
 
       result = run(:add, recorded)
@@ -686,7 +687,7 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
 
       assert message ==
                "The server for events has no room for this environment's account: it needs " <>
-                 "1024 MiB, and the accounts of the other environments hold 0 of 1024 MiB. " <>
+                 "2052 MiB, and the accounts of the other environments hold 0 of 1024 MiB. " <>
                  "It is made once another environment is removed."
 
       assert condition(result, "EventsAccount") |> Map.take(["status", "reason", "message"]) ==
@@ -742,7 +743,12 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
                "message" => "1 stream and 1 durable consumer are in place."
              }
 
-      assert Map.keys(FakeJetStream.streams(account)) == ["billing"]
+      assert Map.keys(FakeJetStream.streams(account)) == [
+               "EHOS_PARKED",
+               "EHOS_PARKING",
+               "billing"
+             ]
+
       assert [%{reason: "Realised"}] = events(result)
     end
 
@@ -1130,7 +1136,9 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
                "reason" => "NotMade",
                "message" =>
                  "The environment's streams for events are not all made: NATS did not make the " <>
-                   "stream billing: insufficient resources. The operator tries again. 0 streams " <>
+                   "stream billing: insufficient resources; NATS did not make the stream " <>
+                   "EHOS_PARKING: insufficient resources; NATS did not make the stream " <>
+                   "EHOS_PARKED: insufficient resources. The operator tries again. 0 streams " <>
                    "and 0 durable consumers are in place."
              }
     end
@@ -1169,7 +1177,10 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
           :add,
           environment(3,
             finalizers: [@finalizer],
-            status: %{"eventsAccountBytes" => 4 * 1_073_741_824, "eventsStreams" => ["billing"]}
+            status: %{
+              "eventsAccountBytes" => 5 * 1_073_741_824 + 4_194_304,
+              "eventsStreams" => ["billing"]
+            }
           )
         )
 

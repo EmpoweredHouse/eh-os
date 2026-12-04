@@ -29,13 +29,26 @@ defmodule Ehos.FakeJetStream do
     * `:state` — each stream's `state`, as `$JS.API.STREAM.INFO` answers it, by its name; an
       empty stream's otherwise;
     * `:consumer_info` — what `$JS.API.CONSUMER.INFO` answers of a consumer, by `{stream, name}`;
-      nothing waiting otherwise.
+      nothing waiting otherwise;
+    * `:messages` — each stream's messages, by its name: `{seq, subject, data, headers}`, which
+      `$JS.API.STREAM.MSG.GET` gives and a publish adds to (D-216);
+    * `:full` — a stream that refuses what is published to it, as one full that discards new.
   """
   @spec stub(%{String.t() => {map(), [String.t()]}}, keyword()) :: pid()
   def stub(streams, opts \\ []) do
     held =
       Map.new(streams, fn {name, {config, consumers}} ->
-        {name, %{config: config, consumers: Map.new(consumers, &{&1, %{}})}}
+        messages =
+          for {seq, subject, data, headers} <- get_in(opts, [:messages, name]) || [],
+              do: %{seq: seq, subject: subject, data: data, headers: headers}
+
+        {name,
+         %{
+           config: config,
+           consumers: Map.new(consumers, &consumer_held/1),
+           messages: messages,
+           last: Enum.reduce(messages, 0, &max(&1.seq, &2))
+         }}
       end)
 
     {:ok, account} =
@@ -52,6 +65,10 @@ defmodule Ehos.FakeJetStream do
 
     Hammox.stub(ConnectorMock, :close, fn ^connection -> :ok end)
 
+    Hammox.stub(ConnectorMock, :publish, fn ^connection, subject, body, headers, 5_000 ->
+      Agent.get_and_update(account, &published(&1, subject, IO.iodata_to_binary(body), headers))
+    end)
+
     Hammox.stub(ConnectorMock, :request, fn
       ^connection, subject, body, 5_000 ->
         Agent.get_and_update(account, &answer(&1, subject, IO.iodata_to_binary(body)))
@@ -62,6 +79,10 @@ defmodule Ehos.FakeJetStream do
 
     account
   end
+
+  @doc "The messages `stream` holds, in order: `%{seq, subject, data, headers}`."
+  @spec messages(pid(), String.t()) :: [map()]
+  def messages(account, stream), do: Agent.get(account, &(&1.streams[stream][:messages] || []))
 
   @doc "The writes the account took, in order: `{:create_stream, config}` and the like."
   @spec writes(pid()) :: [tuple()]
@@ -132,11 +153,51 @@ defmodule Ehos.FakeJetStream do
       nil ->
         {not_found("stream"), state}
 
-      %{config: config} ->
-        held =
-          get_in(state.opts, [:state, name]) || %{"messages" => 0, "bytes" => 0, "first_seq" => 1}
-
+      %{config: config} = stream ->
+        held = get_in(state.opts, [:state, name]) || held_state(stream)
         {json(%{"config" => config, "state" => held}), state}
+    end
+  end
+
+  defp handle(["$JS", "API", "STREAM", "MSG", "GET", name], body, state) do
+    query = Jason.decode!(body)
+
+    found =
+      case state.streams[name] do
+        nil ->
+          nil
+
+        stream ->
+          Enum.find(stream.messages, fn message ->
+            if query["next_by_subj"],
+              do:
+                message.seq >= query["seq"] and matches?(message.subject, query["next_by_subj"]),
+              else: message.seq == query["seq"]
+          end)
+      end
+
+    case found do
+      nil -> {not_found("message"), state}
+      message -> {json(%{"message" => wire(message)}), state}
+    end
+  end
+
+  defp handle(["$JS", "API", "STREAM", "MSG", "DELETE", name], body, state) do
+    %{"seq" => seq} = Jason.decode!(body)
+
+    case state.streams[name] do
+      %{messages: messages} = stream ->
+        if Enum.any?(messages, &(&1.seq == seq)) do
+          stream = %{stream | messages: Enum.reject(messages, &(&1.seq == seq))}
+
+          {json(%{"success" => true}),
+           write(put_in(state.streams[name], stream), {:delete_message, name, seq})}
+        else
+          {not_found("message"), state}
+        end
+
+      nil ->
+        {not_found("stream"), state}
     end
   end
 
@@ -164,7 +225,7 @@ defmodule Ehos.FakeJetStream do
   defp handle(["$JS", "API", "STREAM", "CREATE", name], body, state) do
     config = Jason.decode!(body)
     assert config["name"] == name
-    stream = %{config: config, consumers: %{}}
+    stream = %{config: config, consumers: %{}, messages: [], last: 0}
 
     {json(%{"config" => config}),
      write(put_in(state.streams[name], stream), {:create_stream, config})}
@@ -196,13 +257,14 @@ defmodule Ehos.FakeJetStream do
   end
 
   defp handle(["$JS", "API", "CONSUMER", "CREATE", stream, name], body, state) do
-    %{"stream_name" => ^stream, "config" => config, "action" => "create"} = Jason.decode!(body)
+    %{"stream_name" => ^stream, "config" => config, "action" => action} = Jason.decode!(body)
     assert config["durable_name"] == name
+    assert action in ["create", "update"]
 
     {json(%{"name" => name}),
      write(
        put_in(state.streams[stream].consumers[name], config),
-       {:create_consumer, stream, config}
+       {String.to_atom(action <> "_consumer"), stream, config}
      )}
   end
 
@@ -213,6 +275,82 @@ defmodule Ehos.FakeJetStream do
        {:delete_consumer, stream, name}
      )}
   end
+
+  # A consumer named alone holds nothing of its configuration; one given with it holds that.
+  defp consumer_held({name, config}), do: {name, config}
+  defp consumer_held(name), do: {name, %{}}
+
+  defp held_state(%{messages: [_ | _] = messages}) do
+    %{
+      "messages" => length(messages),
+      "bytes" => 0,
+      "first_seq" => messages |> Enum.map(& &1.seq) |> Enum.min(),
+      "last_seq" => messages |> Enum.map(& &1.seq) |> Enum.max()
+    }
+  end
+
+  defp held_state(stream),
+    do: %{
+      "messages" => 0,
+      "bytes" => 0,
+      "first_seq" => stream[:last] + 1,
+      "last_seq" => stream[:last] || 0
+    }
+
+  # A publish goes to the stream whose subjects match it, and is answered with its sequence.
+  defp published(state, subject, body, headers) do
+    case Enum.find(state.streams, fn {_name, stream} ->
+           Enum.any?(stream.config["subjects"] || [], &matches?(subject, &1))
+         end) do
+      nil ->
+        {{:error, :no_responders}, state}
+
+      {name, stream} ->
+        if name in List.wrap(state.opts[:full]) do
+          {{:ok,
+            Jason.encode!(%{
+              "error" => %{"code" => 400, "description" => "maximum bytes exceeded"}
+            })}, state}
+        else
+          seq = stream.last + 1
+          message = %{seq: seq, subject: subject, data: body, headers: headers}
+          stream = %{stream | messages: stream.messages ++ [message], last: seq}
+
+          {{:ok, Jason.encode!(%{"stream" => name, "seq" => seq})},
+           write(put_in(state.streams[name], stream), {:publish, subject, headers})}
+        end
+    end
+  end
+
+  defp wire(message) do
+    block =
+      case message.headers do
+        [] ->
+          nil
+
+        headers ->
+          "NATS/1.0\r\n" <>
+            Enum.map_join(headers, "", fn {k, v} -> "#{k}: #{v}\r\n" end) <> "\r\n"
+      end
+
+    %{
+      "subject" => message.subject,
+      "seq" => message.seq,
+      "time" => "2026-11-28T11:00:00.123456789Z",
+      "data" => Base.encode64(message.data)
+    }
+    |> then(&if(block, do: Map.put(&1, "hdrs", Base.encode64(block)), else: &1))
+  end
+
+  # NATS's subject matching: `*` one token, `>` the rest.
+  defp matches?(subject, filter),
+    do: tokens(String.split(subject, "."), String.split(filter, "."))
+
+  defp tokens(_rest, [">"]), do: true
+  defp tokens([_ | subject], ["*" | filter]), do: tokens(subject, filter)
+  defp tokens([token | subject], [token | filter]), do: tokens(subject, filter)
+  defp tokens([], []), do: true
+  defp tokens(_subject, _filter), do: false
 
   defp page(names, key, body, state) do
     %{"offset" => offset} = Jason.decode!(body)

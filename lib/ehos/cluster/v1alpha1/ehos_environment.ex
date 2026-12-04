@@ -50,6 +50,24 @@ defmodule Ehos.Cluster.V1Alpha1.EhosEnvironment do
                   description:
                     "The environment's own ResourceQuota hard limits: an ephemeral one's from its template (D-98), any other's set through EHOS (D-143)."
                 },
+                eventsParkedRequests: %{
+                  type: :array,
+                  maxItems: 100,
+                  "x-kubernetes-list-type": :map,
+                  "x-kubernetes-list-map-keys": ["id"],
+                  description:
+                    "What people asked of the messages parked for events: to deliver one again or drop it, or every one of a durable consumer; the operator does each once (D-216).",
+                  items: %{
+                    type: :object,
+                    required: ["id", "action", "consumer"],
+                    properties: %{
+                      id: %{type: :string, maxLength: 64},
+                      action: %{type: :string, enum: ["deliver", "drop"]},
+                      consumer: %{type: :string, maxLength: 255},
+                      sequence: %{type: :integer, format: :int64, minimum: 1}
+                    }
+                  }
+                },
                 limits: %{
                   type: :array,
                   maxItems: 16,
@@ -84,6 +102,69 @@ defmodule Ehos.Cluster.V1Alpha1.EhosEnvironment do
                 minimum: 1,
                 description:
                   "The storage of the environment's account on the server for events, which every account's together must fit (D-206)."
+              },
+              eventsParked: %{
+                type: :object,
+                description:
+                  "The messages for events that a subscriber did not take, parked in the environment's account, as the operator's last pass left them (D-216).",
+                properties: %{
+                  readTo: %{type: :integer, format: :int64, minimum: 0},
+                  unseen: %{type: :integer, format: :int64, minimum: 0},
+                  full: %{type: :boolean},
+                  count: %{type: :integer, format: :int64, minimum: 0},
+                  messages: %{
+                    type: :array,
+                    maxItems: 100,
+                    "x-kubernetes-list-type": :atomic,
+                    items: %{
+                      type: :object,
+                      required: ["consumer", "application", "event", "engineConsumer"],
+                      properties: %{
+                        sequence: %{type: :integer, format: :int64, minimum: 1},
+                        streamSequence: %{type: :integer, format: :int64, minimum: 1},
+                        consumer: %{type: :string, maxLength: 255},
+                        application: %{type: :string, maxLength: 63},
+                        event: %{type: :string, maxLength: 255},
+                        engineConsumer: %{type: :string, maxLength: 255},
+                        id: %{type: :string, maxLength: 512},
+                        publishedAt: %{type: :string, format: :"date-time"},
+                        parkedAt: %{type: :string, format: :"date-time"},
+                        at: %{type: :string, format: :"date-time"},
+                        deliveries: %{type: :integer, format: :int64, minimum: 0},
+                        reason: %{type: :string, maxLength: 1024}
+                      }
+                    }
+                  },
+                  lost: %{
+                    type: :array,
+                    maxItems: 100,
+                    "x-kubernetes-list-type": :atomic,
+                    items: %{
+                      type: :object,
+                      required: ["consumer", "application", "event", "engineConsumer"],
+                      properties: %{
+                        sequence: %{type: :integer, format: :int64, minimum: 1},
+                        streamSequence: %{type: :integer, format: :int64, minimum: 1},
+                        consumer: %{type: :string, maxLength: 255},
+                        application: %{type: :string, maxLength: 63},
+                        event: %{type: :string, maxLength: 255},
+                        engineConsumer: %{type: :string, maxLength: 255},
+                        id: %{type: :string, maxLength: 512},
+                        publishedAt: %{type: :string, format: :"date-time"},
+                        parkedAt: %{type: :string, format: :"date-time"},
+                        at: %{type: :string, format: :"date-time"},
+                        deliveries: %{type: :integer, format: :int64, minimum: 0},
+                        reason: %{type: :string, maxLength: 1024}
+                      }
+                    }
+                  },
+                  handled: %{
+                    type: :array,
+                    maxItems: 100,
+                    "x-kubernetes-list-type": :atomic,
+                    items: %{type: :string, maxLength: 64}
+                  }
+                }
               },
               eventsRevokedUsers: %{
                 type: :array,

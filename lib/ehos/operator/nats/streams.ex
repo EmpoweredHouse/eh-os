@@ -31,13 +31,15 @@ defmodule Ehos.Operator.Nats.Streams do
   """
 
   alias Ehos.Operator.Nats
-  alias Ehos.Operator.Nats.{Delivery, JetStream, Keys, Settings}
+  alias Ehos.Operator.Nats.{Delivery, JetStream, Keys, Parking, Settings}
 
   # The most messages a consumer hands out before one is acknowledged: the bus proxy fetches far
   # fewer at a time, and a stuck inbox then holds no more than this.
   @max_ack_pending 1_000
-  # How long a message handed out waits for its acknowledgement before it is handed out again.
-  @ack_wait_seconds 30
+  # D-216: how often a message is delivered before it is parked, and how long each delivery waits
+  # for its acknowledgement before the next: about 12 hours in all, far inside a stream's 7 days.
+  @max_deliver 10
+  @backoff_seconds [30, 60, 120, 300, 600, 1_800, 3_600, 7_200, 14_400]
   @nanoseconds 1_000_000_000
   # NATS keeps a consumer in a directory of its name: the longest a file's name may be.
   @max_name 255
@@ -61,7 +63,9 @@ defmodule Ehos.Operator.Nats.Streams do
           refused: [String.t()],
           delivery: [Delivery.facts()],
           unread: [String.t()],
-          in_place: [String.t()]
+          in_place: [String.t()],
+          wanted: [String.t()],
+          parking: Parking.result() | nil
         }
 
   @doc """
@@ -89,7 +93,9 @@ defmodule Ehos.Operator.Nats.Streams do
          refused: [],
          delivery: [],
          unread: [],
-         in_place: []
+         in_place: [],
+         wanted: Enum.map(wanted.consumers, & &1.name),
+         parking: nil
        }}
     else
       made(conn, environment, {wanted, recorded}, settings, now)
@@ -172,15 +178,22 @@ defmodule Ehos.Operator.Nats.Streams do
     end
   end
 
-  defp made(conn, %{"metadata" => metadata}, {wanted, recorded}, settings, now) do
+  defp made(conn, %{"metadata" => metadata} = environment, {wanted, recorded}, settings, now) do
     with {:ok, keys} <- Keys.read(conn, metadata["namespace"]),
          {:ok, ca} <- Nats.ca(conn, metadata["namespace"]) do
       account = Keys.account(keys, metadata["uid"])
 
       settings
-      |> JetStream.as_account(ca, account, now, "ehos-streams", fn connection ->
-        reconciled(connection, wanted, recorded, {settings, now})
-      end)
+      |> JetStream.as_account(
+        ca,
+        account,
+        now,
+        "ehos-streams",
+        fn connection ->
+          reconciled(connection, environment, {wanted, recorded}, {settings, now})
+        end,
+        publishing(wanted)
+      )
       |> without_jetstream()
     end
   end
@@ -192,7 +205,13 @@ defmodule Ehos.Operator.Nats.Streams do
 
   defp without_jetstream(result), do: result
 
-  defp reconciled(connection, wanted, recorded, {settings, now}) do
+  # D-216: the operator's user parks copies, and delivers them again on each consumer's own subject.
+  defp publishing(wanted) do
+    again = for consumer <- wanted.consumers, uniq: true, do: "#{consumer.event}.again.*"
+    Parking.subjects() ++ again
+  end
+
+  defp reconciled(connection, environment, {wanted, recorded}, {settings, now}) do
     with {:ok, held} <- JetStream.stream_names(connection) do
       %{held: held, kept: held, made: [], remade: [], consumers: %{}, unknown: [], created: []}
       |> Map.put(:refused, [])
@@ -200,8 +219,11 @@ defmodule Ehos.Operator.Nats.Streams do
       |> step(&streams_deleted(&1, connection, wanted))
       |> step(&consumers_pruned(&1, connection, wanted))
       |> step(&streams_put(&1, connection, wanted, settings))
+      |> step(&parking_put(&1, connection, wanted, settings))
       |> step(&consumers_made(&1, connection, {wanted, recorded}, now))
       |> delivery_read(connection, wanted)
+      |> step(&consumers_updated(&1, connection))
+      |> step(&parked(&1, connection, environment, wanted, now))
       |> result(wanted, recorded)
     end
   end
@@ -217,7 +239,7 @@ defmodule Ehos.Operator.Nats.Streams do
     {:ok,
      %{
        published: wanted.streams,
-       streams: Enum.sort(Enum.uniq(pass.kept ++ pass.made)),
+       streams: Enum.sort(Enum.uniq(pass.kept ++ pass.made) -- Parking.streams()),
        consumers: in_place,
        waiting: length(waiting),
        lost:
@@ -228,7 +250,9 @@ defmodule Ehos.Operator.Nats.Streams do
        refused: Enum.reverse(pass.refused),
        delivery: pass.delivery,
        unread: pass.unread,
-       in_place: Enum.map(in_place(pass, wanted), & &1.name)
+       in_place: Enum.map(in_place(pass, wanted), & &1.name),
+       wanted: Enum.map(wanted.consumers, & &1.name),
+       parking: Map.get(pass, :parking)
      }}
   end
 
@@ -325,9 +349,11 @@ defmodule Ehos.Operator.Nats.Streams do
   defp held_consumers(pass, stream),
     do: if(stream in pass.made, do: [], else: Map.get(pass.consumers, stream, []))
 
+  # The parking streams stay while any application publishes there (D-216).
   defp streams_deleted(pass, connection, wanted) do
     pass.held
     |> Kernel.--(wanted.streams)
+    |> Kernel.--(if wanted.streams == [], do: [], else: Parking.streams())
     |> attempt(pass, &JetStream.delete_stream(connection, &1))
     |> then(fn {deleted, pass} -> %{pass | kept: pass.held -- deleted} end)
   end
@@ -365,6 +391,67 @@ defmodule Ehos.Operator.Nats.Streams do
     wanted.streams
     |> attempt(pass, &stream_put(connection, &1, &1 in pass.kept, settings))
     |> then(fn {made, pass} -> %{pass | made: made} end)
+  end
+
+  # D-216: the streams that keep what is parked, made beside the publishers', and changed when
+  # their limits are not the chart's.
+  defp parking_put(pass, _connection, %{streams: []}, _settings), do: pass
+
+  defp parking_put(pass, connection, _wanted, settings) do
+    settings.stream_max_bytes
+    |> Parking.configs()
+    |> attempt(pass, &parking_stream_put(connection, &1, &1["name"] in pass.kept))
+    |> elem(1)
+  end
+
+  defp parking_stream_put(connection, config, false),
+    do: JetStream.put_stream(connection, config, :create)
+
+  defp parking_stream_put(connection, %{"name" => name} = config, true) do
+    case JetStream.stream(connection, name) do
+      {:ok, nil} ->
+        JetStream.put_stream(connection, config, :create)
+
+      {:ok, held} ->
+        limits = ["max_bytes", "max_msgs", "discard"]
+
+        if Map.take(held, limits) == Map.take(config, limits),
+          do: :kept,
+          else: with(:ok <- JetStream.put_stream(connection, config, :update), do: :kept)
+
+      {:error, message} ->
+        {:error, message}
+    end
+  end
+
+  # D-216: a consumer made before its limits on deliveries is changed to them; where it starts
+  # stays, as NATS refuses to change it.
+  defp consumers_updated(pass, connection) do
+    pass
+    |> Map.get(:delivery, [])
+    |> Enum.reject(&settled?(&1.consumer["config"] || %{}, &1))
+    |> attempt(pass, fn facts ->
+      config =
+        (facts.consumer["config"] || %{})
+        |> Map.delete("filter_subject")
+        |> Map.merge(settled(facts))
+        |> Map.put("durable_name", facts.name)
+
+      JetStream.update_consumer(connection, facts.stream, config)
+    end)
+    |> elem(1)
+  end
+
+  defp settled?(held, facts) do
+    wanted = settled(facts)
+    Map.take(held, Map.keys(wanted)) == wanted
+  end
+
+  # D-216: what is parked, and what a person asked of it.
+  defp parked(pass, connection, environment, wanted, now) do
+    consumers = in_place(pass, wanted)
+    parking = Parking.pass(connection, environment, consumers, now)
+    Map.put(%{pass | refused: Enum.reverse(parking.refused) ++ pass.refused}, :parking, parking)
   end
 
   # Once NATS refuses a consumer, as at the account's limit, the rest wait for the next pass.
@@ -466,14 +553,25 @@ defmodule Ehos.Operator.Nats.Streams do
   defp consumer_config(consumer, fresh?, now) do
     %{
       "durable_name" => consumer.name,
-      "filter_subject" => consumer.event,
       "ack_policy" => "explicit",
-      "ack_wait" => @ack_wait_seconds * @nanoseconds,
       "max_ack_pending" => @max_ack_pending,
-      "max_deliver" => -1,
       "replay_policy" => "instant"
     }
+    |> Map.merge(settled(consumer))
     |> Map.merge(delivery(fresh?, now))
+  end
+
+  # D-216: ten deliveries, further apart each time, of its event and of what is delivered again to
+  # it alone. The first wait is the acknowledgement wait, as NATS holds it.
+  defp settled(consumer) do
+    backoff = Enum.map(@backoff_seconds, &(&1 * @nanoseconds))
+
+    %{
+      "filter_subjects" => [consumer.event, Parking.again_subject(consumer.event, consumer.name)],
+      "ack_wait" => hd(backoff),
+      "backoff" => backoff,
+      "max_deliver" => @max_deliver
+    }
   end
 
   defp delivery(true, _now), do: %{"deliver_policy" => "all"}

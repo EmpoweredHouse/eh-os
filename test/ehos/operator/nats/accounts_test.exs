@@ -16,8 +16,11 @@ defmodule Ehos.Operator.Nats.AccountsTest do
   @conn %K8s.Conn{}
   @now ~U[2026-11-28 12:00:00Z]
   @gib 1_073_741_824
-  @production %{storage: 4 * @gib, streams: 4, consumers: 64, stream_max_bytes: @gib}
-  @ephemeral %{storage: @gib, streams: 1, consumers: 16, stream_max_bytes: @gib}
+  # D-216: two streams more, which park what a subscriber did not take, in a stream's room and 4 MiB.
+  @parking @gib + 4 * 1_048_576
+  @production %{storage: 4 * @gib + @parking, streams: 6, consumers: 64, stream_max_bytes: @gib}
+  @ephemeral %{storage: @gib + @parking, streams: 3, consumers: 16, stream_max_bytes: @gib}
+  @store_mib div(@production.storage + @ephemeral.storage, 1_048_576)
 
   setup :verify_on_exit!
 
@@ -30,7 +33,7 @@ defmodule Ehos.Operator.Nats.AccountsTest do
       production = environment("staging", "uid-1", "production")
       mock_keys(c.keys)
       expect_environments([])
-      expect_recorded(production, 4 * @gib)
+      expect_recorded(production, @production.storage)
       expect_fresh(production)
       expect_lookup(c.keys, "uid-1", "")
       expect_pushed(~s({"data":{"code":200,"message":"jwt updated"}}))
@@ -49,7 +52,7 @@ defmodule Ehos.Operator.Nats.AccountsTest do
       mock_keys(c.keys)
       expect_lookup(c.keys, "uid-1", held_jwt(c.keys, "uid-1", @production))
 
-      assert ensure(c, recorded("staging", "uid-1", "production", 4 * @gib)) == :ok
+      assert ensure(c, recorded("staging", "uid-1", "production", @production.storage)) == :ok
     end
 
     # D-206, when the volume is lost: the server's resolver lacks it, and it is pushed again.
@@ -59,34 +62,49 @@ defmodule Ehos.Operator.Nats.AccountsTest do
         expect_lookup(c.keys, "uid-1", held)
         expect_pushed(~s({"data":{"code":200}}))
 
-        assert ensure(c, recorded("staging", "uid-1", "production", 4 * @gib)) == :ok
+        assert ensure(c, recorded("staging", "uid-1", "production", @production.storage)) == :ok
       end
     end
 
     test "makes an ephemeral environment's account that fits beside the others", c do
       ephemeral = environment("try-1", "uid-1", "ephemeral")
       mock_keys(c.keys)
-      expect_environments([{"uid-2", 4 * @gib}, {"uid-3", @gib}, {"uid-4", nil}])
-      expect_recorded(ephemeral, @gib)
+
+      expect_environments([
+        {"uid-2", @production.storage},
+        {"uid-3", @ephemeral.storage},
+        {"uid-4", nil}
+      ])
+
+      expect_recorded(ephemeral, @ephemeral.storage)
       expect_fresh(ephemeral)
       expect_lookup(c.keys, "uid-1", "")
       expect_pushed(~s({"data":{"code":200}}))
 
-      assert Accounts.ensure(@conn, ephemeral, c.settings, @now) == :ok
+      settings =
+        Ehos.NatsSettings.settings(%{store_bytes: @production.storage + 3 * @ephemeral.storage})
+
+      assert Accounts.ensure(@conn, ephemeral, settings, @now) == :ok
     end
 
     test "makes no account that does not fit, of either type, and pushes nothing", c do
-      settings = Ehos.NatsSettings.settings(%{store_bytes: 5 * @gib})
+      settings =
+        Ehos.NatsSettings.settings(%{store_bytes: @production.storage + @ephemeral.storage})
 
-      for {type, gib} <- [{"ephemeral", 1}, {"production", 4}] do
+      for {type, limits} <- [{"ephemeral", @ephemeral}, {"production", @production}] do
         mock_keys(c.keys)
-        expect_environments([{"uid-2", 4 * @gib}, {"uid-3", @gib}, {"uid-1", @gib}])
+
+        expect_environments([
+          {"uid-2", @production.storage},
+          {"uid-3", @ephemeral.storage},
+          {"uid-1", @ephemeral.storage}
+        ])
 
         assert Accounts.ensure(@conn, environment("try-1", "uid-1", type), settings, @now) ==
                  {:no_room,
                   "The server for events has no room for this environment's account: it needs " <>
-                    "#{gib * 1024} MiB, and the accounts of the other environments hold " <>
-                    "5120 of 5120 MiB. It is made once another environment is removed."}
+                    "#{div(limits.storage, 1_048_576)} MiB, and the accounts of the other environments hold " <>
+                    "#{@store_mib} of #{@store_mib} MiB. It is made once another environment is removed."}
       end
     end
 
@@ -94,8 +112,8 @@ defmodule Ehos.Operator.Nats.AccountsTest do
          c do
       mock_keys(c.keys)
       expect_lookup(c.keys, "uid-1", held_jwt(c.keys, "uid-1", @ephemeral))
-      settings = Ehos.NatsSettings.settings(%{store_bytes: @gib})
-      environment = recorded("try-1", "uid-1", "ephemeral", @gib)
+      settings = Ehos.NatsSettings.settings(%{store_bytes: @ephemeral.storage})
+      environment = recorded("try-1", "uid-1", "ephemeral", @ephemeral.storage)
       expect_fresh(environment)
 
       assert Accounts.ensure(@conn, environment, settings, @now) == :ok
@@ -128,13 +146,13 @@ defmodule Ehos.Operator.Nats.AccountsTest do
       )
 
       expect_pushed(~s({"data":{"code":200}}))
-      expect_recorded(shrunk, 4 * @gib)
+      expect_recorded(shrunk, @production.storage)
 
       assert ensure(c, shrunk) == :ok
     end
 
     test "two environments made at once never both take the last room", c do
-      settings = Ehos.NatsSettings.settings(%{store_bytes: @gib})
+      settings = Ehos.NatsSettings.settings(%{store_bytes: @ephemeral.storage})
       test = self()
       {:ok, store} = Agent.start_link(fn -> [] end)
 
@@ -185,7 +203,7 @@ defmodule Ehos.Operator.Nats.AccountsTest do
       expect_lookup(c.keys, "uid-1", "")
       expect_pushed(~s({"error":{"code":500,"description":"jwt validation failed"}}))
 
-      assert ensure(c, recorded("staging", "uid-1", "production", 4 * @gib)) ==
+      assert ensure(c, recorded("staging", "uid-1", "production", @production.storage)) ==
                {:error, "NATS refused the account: jwt validation failed"}
     end
 
@@ -196,7 +214,7 @@ defmodule Ehos.Operator.Nats.AccountsTest do
         {:error, :not_connected}
       end)
 
-      assert ensure(c, recorded("staging", "uid-1", "production", 4 * @gib)) ==
+      assert ensure(c, recorded("staging", "uid-1", "production", @production.storage)) ==
                {:error, "the operator is not connected to NATS"}
     end
   end
@@ -211,7 +229,7 @@ defmodule Ehos.Operator.Nats.AccountsTest do
       expired = %{"user" => "UOLD", "at" => DateTime.to_unix(@now) - 31 * @day}
 
       environment =
-        recorded("staging", "uid-1", "production", 4 * @gib)
+        recorded("staging", "uid-1", "production", @production.storage)
         |> put_in(["status", "eventsRevokedUsers"], [expired, kept])
 
       expect_fresh(environment)
@@ -239,7 +257,7 @@ defmodule Ehos.Operator.Nats.AccountsTest do
 
     # A clock that stepped back would otherwise revoke before the user's issue, which NATS ignores.
     test "revokes a user no earlier than it was issued", c do
-      environment = recorded("staging", "uid-1", "production", 4 * @gib)
+      environment = recorded("staging", "uid-1", "production", @production.storage)
       later = DateTime.to_unix(@now) + 60
       expect_fresh(environment)
       expect_revoked(environment, [%{"user" => "UNEW", "at" => later}])
@@ -250,7 +268,7 @@ defmodule Ehos.Operator.Nats.AccountsTest do
     end
 
     test "records it, and pushes nothing, for an account the server does not hold yet", c do
-      environment = recorded("staging", "uid-1", "production", 4 * @gib)
+      environment = recorded("staging", "uid-1", "production", @production.storage)
       expect_fresh(environment)
       expect_revoked(environment, [%{"user" => "UNEW", "at" => DateTime.to_unix(@now)}])
       mock_keys(c.keys)
@@ -261,7 +279,7 @@ defmodule Ehos.Operator.Nats.AccountsTest do
 
     test "is recorded and tried again when the server holds the account with no limits it can read",
          c do
-      environment = recorded("staging", "uid-1", "production", 4 * @gib)
+      environment = recorded("staging", "uid-1", "production", @production.storage)
       expect_fresh(environment)
       expect_revoked(environment, [%{"user" => "UNEW", "at" => DateTime.to_unix(@now)}])
       mock_keys(c.keys)
@@ -272,7 +290,7 @@ defmodule Ehos.Operator.Nats.AccountsTest do
     end
 
     test "is not done when the API server does not record it, nor read the environment" do
-      environment = recorded("staging", "uid-1", "production", 4 * @gib)
+      environment = recorded("staging", "uid-1", "production", @production.storage)
       expect_fresh(environment)
 
       expect(KubeMock, :apply_status_as, fn @conn, _object, "ehos-operator-revocations" ->
@@ -304,7 +322,7 @@ defmodule Ehos.Operator.Nats.AccountsTest do
       at = DateTime.to_unix(@now) - 3600
 
       environment =
-        recorded("staging", "uid-1", "production", 4 * @gib)
+        recorded("staging", "uid-1", "production", @production.storage)
         |> put_in(["status", "eventsRevokedUsers"], [%{"user" => "UOLD", "at" => at}])
 
       held =
@@ -335,7 +353,7 @@ defmodule Ehos.Operator.Nats.AccountsTest do
       at = DateTime.to_unix(@now)
 
       environment =
-        recorded("staging", "uid-1", "production", 4 * @gib)
+        recorded("staging", "uid-1", "production", @production.storage)
         |> put_in(
           ["status", "eventsRevokedUsers"],
           for(n <- 1..1000, do: %{"user" => "U#{n}", "at" => at})
@@ -354,7 +372,7 @@ defmodule Ehos.Operator.Nats.AccountsTest do
       revoked = %{"user" => "UNEW", "at" => DateTime.to_unix(@now) - 3600}
 
       environment =
-        recorded("staging", "uid-1", "production", 4 * @gib)
+        recorded("staging", "uid-1", "production", @production.storage)
         |> put_in(["status", "eventsRevokedUsers"], [revoked])
 
       for held <- ["", held_jwt(c.keys, "uid-1", @production)] do
