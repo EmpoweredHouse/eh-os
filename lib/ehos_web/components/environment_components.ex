@@ -148,7 +148,7 @@ defmodule EhosWeb.EnvironmentComponents do
           String.t()
   def problem_help(:missed, %{missed_at: %DateTime{} = at}),
     do:
-      "At #{Calendar.strftime(at, "%Y-%m-%d %H:%M UTC")}, the stream dropped a message that " <>
+      "By #{Calendar.strftime(at, "%Y-%m-%d %H:%M UTC")}, the stream had dropped a message that " <>
         "the application did not acknowledge. Reset the relay of the publisher, so that it " <>
         "publishes its log again."
 

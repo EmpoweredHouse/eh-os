@@ -56,6 +56,49 @@ defmodule Ehos.Operator.Nats.JetStreamTest do
     end
   end
 
+  # #2107: what a stream holds of the events its consumers take, and what each consumer holds, read
+  # without a message's payload.
+  test "reads what a stream and a consumer hold, and says why when NATS does not say it" do
+    connection = self()
+    info = %{"config" => %{"max_age" => 1}, "state" => %{"first_seq" => 1}, "cluster" => %{}}
+    consumer = %{"num_pending" => 2, "ack_floor" => %{"consumer_seq" => 1}}
+
+    mock_requests([
+      {"$JS.API.STREAM.INFO.billing", ~s({"subjects_filter":"billing.>"}), info},
+      {"$JS.API.STREAM.INFO.billing", nil, %{"error" => %{"code" => 404}}},
+      {"$JS.API.STREAM.INFO.billing", nil,
+       %{"error" => %{"code" => 503, "description" => "busy"}}},
+      {"$JS.API.STREAM.INFO.billing", nil, %{"config" => %{}}},
+      {"$JS.API.STREAM.INFO.billing", nil, :timeout},
+      {"$JS.API.CONSUMER.INFO.billing.ledger", "", consumer},
+      {"$JS.API.CONSUMER.INFO.billing.ledger", "", %{"error" => %{"code" => 404}}},
+      {"$JS.API.CONSUMER.INFO.billing.ledger", "", %{"error" => %{"code" => 503}}},
+      {"$JS.API.CONSUMER.INFO.billing.ledger", "", %{"num_pending" => 2}},
+      {"$JS.API.CONSUMER.INFO.billing.ledger", "", :timeout}
+    ])
+
+    streams = for _ <- 1..5, do: JetStream.stream_info(connection, "billing", "billing.>")
+    consumers = for _ <- 1..5, do: JetStream.consumer_info(connection, "billing", "ledger")
+
+    assert streams == [
+             {:ok, Map.take(info, ["config", "state"])},
+             {:ok, nil},
+             {:error, "NATS did not say what billing holds: busy"},
+             {:error, "NATS did not say what billing holds: no state given"},
+             {:error, "NATS did not answer within 5 seconds"}
+           ]
+
+    assert consumers == [
+             {:ok, consumer},
+             {:ok, nil},
+             {:error,
+              "NATS did not say what the consumer ledger of billing holds: no reason given"},
+             {:error,
+              "NATS did not say what the consumer ledger of billing holds: no state given"},
+             {:error, "NATS did not answer within 5 seconds"}
+           ]
+  end
+
   defp expect_connect do
     connection = spawn(fn -> Process.sleep(:infinity) end)
     test = self()
@@ -67,5 +110,14 @@ defmodule Ehos.Operator.Nats.JetStreamTest do
     end)
 
     connection
+  end
+
+  defp mock_requests(replies) do
+    for {subject, body, reply} <- replies do
+      expect(ConnectorMock, :request, fn _connection, ^subject, sent, 5_000 ->
+        if body, do: assert(sent == body)
+        if reply == :timeout, do: {:error, :timeout}, else: {:ok, Jason.encode!(reply)}
+      end)
+    end
   end
 end

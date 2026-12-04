@@ -145,7 +145,7 @@ application that the caller can see in the environment:
 | `unacknowledged` | The messages that the server delivered and that wait for an acknowledgement. |
 | `redelivered` | The unacknowledged messages that the server delivered more than one time. |
 | `since` | The first pass that saw the oldest unacknowledged message wait, or null when no message waits. The message is at least this old. |
-| `missed_at` | The time when the stream dropped a message that the application did not acknowledge, or null. |
+| `missed_at` | The time when EHOS first found that the stream dropped a message that the application did not acknowledge, or null. |
 | `problems` | The problems of the consumer, the gravest first, as the list below gives them. |
 
 The problems are:

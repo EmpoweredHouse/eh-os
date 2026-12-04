@@ -49,8 +49,8 @@ defmodule Ehos.Operator.Nats.Streams do
   @typedoc """
   What a pass found and did: the streams in force, those the account holds, how many consumers are
   in place, how many wait for a publisher with no stream there, the recorded streams the server
-  lost, what NATS refused, what it said of each consumer in place, and why it said nothing of
-  others.
+  lost, what NATS refused, what it said of each consumer in place, why it said nothing of others,
+  and the NATS names of the consumers the environment's applications want.
   """
   @type result :: %{
           published: [String.t()],
@@ -60,7 +60,8 @@ defmodule Ehos.Operator.Nats.Streams do
           lost: [String.t()],
           refused: [String.t()],
           delivery: [Delivery.facts()],
-          unread: [String.t()]
+          unread: [String.t()],
+          wanted: [String.t()]
         }
 
   @doc """
@@ -87,7 +88,8 @@ defmodule Ehos.Operator.Nats.Streams do
          lost: [],
          refused: [],
          delivery: [],
-         unread: []
+         unread: [],
+         wanted: Enum.map(wanted.consumers, & &1.name)
        }}
     else
       made(conn, environment, {wanted, recorded}, settings, now)
@@ -225,7 +227,8 @@ defmodule Ehos.Operator.Nats.Streams do
          ),
        refused: Enum.reverse(pass.refused),
        delivery: pass.delivery,
-       unread: pass.unread
+       unread: pass.unread,
+       wanted: Enum.map(wanted.consumers, & &1.name)
      }}
   end
 
@@ -241,8 +244,8 @@ defmodule Ehos.Operator.Nats.Streams do
   # D-206 (#2107): how each consumer in place takes its messages, with what its stream holds of its
   # event. Like the rest of the pass, the reads stop at the first request NATS does not answer; a
   # pass that stopped so reads nothing, while one that stopped at a refusal reads what is in place.
-  defp delivery_read(%{halted: true, refused: [last | _]} = pass, connection, wanted) do
-    if JetStream.unanswered?(last),
+  defp delivery_read(%{halted: true, refused: refused} = pass, connection, wanted) do
+    if unanswered_in?(refused),
       do: %{pass | unread: ["NATS did not answer before the operator read the durable consumers"]},
       else: delivery_read(%{pass | halted: false}, connection, wanted) |> Map.put(:halted, true)
   end

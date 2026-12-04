@@ -868,11 +868,28 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
         "problems" => ["stuck"]
       }
 
-      status = Map.put(@account, "eventsDelivery", [recorded])
+      # A consumer no application wants any more keeps nothing.
+      gone = %{recorded | "consumer" => "gone", "problems" => ["missed"]}
+
+      status = Map.put(@account, "eventsDelivery", [recorded, gone])
       result = run(:reconcile, environment(3, finalizers: [@finalizer], status: status))
 
       assert status(result)["eventsDelivery"] == [recorded]
-      assert condition(result, "EventsDelivery")["reason"] == "Stuck"
+
+      # The problem recorded before, and that this pass did not read it.
+      assert condition(result, "EventsDelivery") |> Map.take(["status", "reason", "message"]) ==
+               %{
+                 "status" => "False",
+                 "reason" => "Stuck",
+                 "message" =>
+                   "office takes #{@invoices} through #{@ledger}: 2 waiting, 0 not acknowledged, " <>
+                     "0 delivered again. The oldest message not acknowledged waits since " <>
+                     "2026-12-04T10:00:00Z. Its oldest message waits for an acknowledgement for " <>
+                     "5 minutes or more. The operator did not read how every durable consumer " <>
+                     "takes its messages: NATS did not say what the consumer #{@ledger_name} of " <>
+                     "billing holds: insufficient resources. It reads them again on its next pass."
+               }
+
       assert events(result) == []
 
       # With no problem recorded, the condition says the consumers were not read.

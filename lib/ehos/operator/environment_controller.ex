@@ -264,7 +264,7 @@ defmodule Ehos.Operator.EnvironmentController do
   defp streams_status(axn, {:error, message}) do
     axn
     |> streams_condition([message], "")
-    |> delivery_status(%{delivery: [], unread: [message]})
+    |> delivery_status(%{delivery: [], unread: [message], wanted: :unknown})
   end
 
   defp streams_condition(axn, [], message),
@@ -343,8 +343,9 @@ defmodule Ehos.Operator.EnvironmentController do
 
   # D-206 (#2107): how each durable consumer takes its messages, from what the status recorded on
   # the pass before.
-  # A consumer NATS said nothing of on this pass keeps what the status recorded of it, so neither
-  # its problems nor the time they began are lost to a pass that could not read it.
+  # A consumer still wanted that NATS said nothing of on this pass keeps what the status recorded
+  # of it, so neither its problems nor the time they began are lost to a pass that could not read
+  # it. A pass that could not tell what is wanted keeps every record.
   defp delivery_status(axn, result) do
     previous = get_in(axn.resource, ["status", Delivery.field()]) || []
     read = Delivery.records(result.delivery, previous, DateTime.utc_now())
@@ -353,7 +354,7 @@ defmodule Ehos.Operator.EnvironmentController do
     kept =
       if result.unread == [],
         do: [],
-        else: Enum.reject(previous, &MapSet.member?(names, &1["consumer"]))
+        else: Enum.filter(previous, &kept?(&1["consumer"], names, result.wanted))
 
     records =
       (read ++ kept)
@@ -365,6 +366,11 @@ defmodule Ehos.Operator.EnvironmentController do
     |> delivery_condition(records, result.unread)
     |> delivery_event(Delivery.new_problems(records, previous))
   end
+
+  defp kept?(consumer, read, :unknown), do: not MapSet.member?(read, consumer)
+
+  defp kept?(consumer, read, wanted),
+    do: consumer in wanted and not MapSet.member?(read, consumer)
 
   defp delivery_condition(axn, records, unread) do
     troubled = Enum.filter(records, &(&1["problems"] != []))
@@ -380,26 +386,36 @@ defmodule Ehos.Operator.EnvironmentController do
         )
 
       {[], [why | _]} ->
+        condition(axn, "EventsDelivery", "Unknown", "NotRead", not_read(why))
+
+      {troubled, unread} ->
+        gravest = troubled |> Enum.flat_map(& &1["problems"]) |> gravest()
+        stale = Enum.map_join(Enum.take(unread, 1), &(" " <> not_read(&1)))
+
         condition(
           axn,
           "EventsDelivery",
-          "Unknown",
-          "NotRead",
-          "The operator did not read how every durable consumer takes its messages: #{why}. " <>
-            "It reads them again on its next pass."
+          "False",
+          reason(gravest),
+          troubled_message(troubled) <> stale
         )
-
-      {troubled, _unread} ->
-        gravest = troubled |> Enum.flat_map(& &1["problems"]) |> gravest()
-        condition(axn, "EventsDelivery", "False", reason(gravest), troubled_message(troubled))
     end
   end
+
+  defp not_read(why),
+    do:
+      "The operator did not read how every durable consumer takes its messages: #{why}. " <>
+        "It reads them again on its next pass."
 
   defp taking(1), do: "1 durable consumer takes its messages"
   defp taking(n), do: "#{n} durable consumers take their messages"
 
   defp more_troubled(1), do: "1 more consumer has a problem."
   defp more_troubled(n), do: "#{n} more consumers have a problem."
+
+  defp more_problems(n) when n <= 0, do: ""
+  defp more_problems(1), do: " 1 more problem is in the status."
+  defp more_problems(n), do: " #{n} more problems are in the status."
 
   defp gravest(problems), do: Enum.find(Delivery.problems(), &(&1 in problems))
 
@@ -433,7 +449,7 @@ defmodule Ehos.Operator.EnvironmentController do
 
   defp problem_message("missed", record),
     do:
-      "At #{record["missedAt"]}, the stream dropped a message that it did not acknowledge: " <>
+      "By #{record["missedAt"]}, the stream had dropped a message that it did not acknowledge: " <>
         "reset the relay of the publisher, so that it publishes its log again."
 
   defp problem_message("blocked", _record),
@@ -451,12 +467,16 @@ defmodule Ehos.Operator.EnvironmentController do
   defp delivery_event(axn, new) do
     gravest = new |> Enum.map(&elem(&1, 1)) |> gravest()
 
-    # Without the counts, which move from pass to pass: the status has them.
+    # Without the counts, which move from pass to pass: the status has them. As few consumers as
+    # the condition names, for the API server refuses an event's note over 1 kB.
     message =
-      Enum.map_join(new, " ", fn {record, problem} ->
+      new
+      |> Enum.take(@consumers_shown)
+      |> Enum.map_join(" ", fn {record, problem} ->
         "#{record["application"]} takes #{record["event"]} through " <>
           "#{record["engineConsumer"]}: #{problem_message(problem, record)}"
       end)
+      |> Kernel.<>(more_problems(length(new) - @consumers_shown))
 
     Logger.warning("Environment #{axn.resource["metadata"]["name"]}: #{message}")
     Axn.failure_event(axn, reason: "Events" <> reason(gravest), message: message)

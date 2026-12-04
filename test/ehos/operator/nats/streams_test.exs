@@ -646,7 +646,8 @@ defmodule Ehos.Operator.Nats.StreamsTest do
                 unread: [
                   "NATS did not say what the consumer #{ledger} of billing holds: " <>
                     "insufficient resources"
-                ]
+                ],
+                wanted: [ledger]
               }}
   end
 
@@ -677,9 +678,10 @@ defmodule Ehos.Operator.Nats.StreamsTest do
     FakeJetStream.stub(%{}, unanswered: "$JS.API.CONSUMER.CREATE.")
     mock_keys_and_ca(c.keys)
 
+    # Two to make: the pass says the second was not tried, after the request NATS did not answer.
     deployments = [
       deployment("billing", publishes: [@invoices]),
-      deployment("office", subscribes: %{@invoices => [@ledger]})
+      deployment("office", subscribes: %{@invoices => [@ledger, @audit]})
     ]
 
     assert {:ok, %{delivery: [], unread: [stopped]}} = read(c, environment([]), deployments)
@@ -715,7 +717,7 @@ defmodule Ehos.Operator.Nats.StreamsTest do
   # What a pass made; what it read of the consumers is the tests' below that name it.
   defp ensure(c, environment, deployments) do
     with {:ok, result} <- read(c, environment, deployments),
-         do: {:ok, Map.drop(result, [:delivery, :unread])}
+         do: {:ok, Map.drop(result, [:delivery, :unread, :wanted])}
   end
 
   defp read(c, environment, deployments),
