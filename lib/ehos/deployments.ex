@@ -1726,6 +1726,10 @@ defmodule Ehos.Deployments do
   @spec requests_parked?(Scope.t() | nil, Application.t(), Environment.t()) :: boolean()
   defdelegate requests_parked?(scope, application, environment), to: Parked, as: :requests?
 
+  @doc "The action the audit records for a request about parked messages with `attrs`."
+  @spec parked_action(map()) :: String.t()
+  defdelegate parked_action(attrs), to: Parked, as: :action
+
   @doc """
   Asks the operator to deliver again or drop a parked message, or every one of a durable
   consumer, in `environment` (D-216), as `Ehos.Deployments.Parked.request/3` decides.

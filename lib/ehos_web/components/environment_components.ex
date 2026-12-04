@@ -247,14 +247,14 @@ defmodule EhosWeb.EnvironmentComponents do
         </p>
         <.table
           id={"#{@id}-lost-list"}
-          rows={@parked.lost}
-          row_id={&"#{@id}-lost-#{:erlang.phash2(&1)}"}
+          rows={Enum.with_index(@parked.lost)}
+          row_id={fn {_row, index} -> "#{@id}-lost-#{index}" end}
         >
-          <:col :let={row} label="Application">{row.application}</:col>
-          <:col :let={row} label="Event">
+          <:col :let={{row, _index}} label="Application">{row.application}</:col>
+          <:col :let={{row, _index}} label="Event">
             <span class="font-mono text-xs break-all">{row.event}</span>
           </:col>
-          <:col :let={row} label="Found">
+          <:col :let={{row, _index}} label="Found">
             <span :if={row.parked_at} class="eh-record whitespace-nowrap">
               {Calendar.strftime(row.parked_at, "%Y-%m-%d %H:%M UTC")}
             </span>

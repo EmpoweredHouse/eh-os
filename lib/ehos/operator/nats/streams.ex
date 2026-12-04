@@ -221,7 +221,7 @@ defmodule Ehos.Operator.Nats.Streams do
     with {:ok, held} <- JetStream.stream_names(connection) do
       %{held: held, kept: held, made: [], remade: [], consumers: %{}, unknown: [], created: []}
       |> Map.put(:refused, [])
-      |> Map.merge(%{halted: false, delivery: [], unread: []})
+      |> Map.merge(%{halted: false, delivery: [], unread: [], parking?: false})
       |> step(&streams_deleted(&1, connection, wanted))
       |> step(&consumers_pruned(&1, connection, wanted))
       |> step(&streams_put(&1, connection, wanted, settings))
@@ -403,11 +403,14 @@ defmodule Ehos.Operator.Nats.Streams do
   # their limits are not the chart's.
   defp parking_put(pass, _connection, %{streams: []}, _settings), do: pass
 
+  # JetStream publishes an advisory only while a stream takes it: until `EHOS_PARKING` is held,
+  # a consumer is delivered without a limit, so that no message leaves it unrecorded.
   defp parking_put(pass, connection, _wanted, settings) do
-    settings.stream_max_bytes
-    |> Parking.configs()
-    |> attempt(pass, &parking_stream_put(connection, &1, &1["name"] in pass.kept))
-    |> elem(1)
+    [parking, parked] = Parking.configs(settings.stream_max_bytes)
+    put = &parking_stream_put(connection, &1, &1["name"] in pass.kept)
+    {_done, held} = attempt([parking], pass, put)
+    {_done, pass} = attempt([parked], %{held | parking?: held.refused == pass.refused}, put)
+    pass
   end
 
   defp parking_stream_put(connection, config, false),
@@ -443,12 +446,12 @@ defmodule Ehos.Operator.Nats.Streams do
   defp consumers_updated(pass, connection) do
     pass
     |> Map.get(:delivery, [])
-    |> Enum.reject(&settled?(&1.consumer["config"] || %{}, &1))
+    |> Enum.reject(&settled?(&1.consumer["config"] || %{}, &1, pass.parking?))
     |> attempt(pass, fn facts ->
       config =
         (facts.consumer["config"] || %{})
         |> Map.delete("filter_subject")
-        |> Map.merge(settled(facts))
+        |> Map.merge(settled(facts, pass.parking?))
         |> Map.put("durable_name", facts.name)
 
       JetStream.update_consumer(connection, facts.stream, config)
@@ -456,15 +459,16 @@ defmodule Ehos.Operator.Nats.Streams do
     |> elem(1)
   end
 
-  defp settled?(held, facts) do
-    wanted = settled(facts)
+  defp settled?(held, facts, parking?) do
+    wanted = settled(facts, parking?)
     Map.take(held, Map.keys(wanted)) == wanted
   end
 
   # D-216: what is parked, and what a person asked of it.
   defp parked(pass, connection, environment, wanted, now) do
     consumers = in_place(pass, wanted)
-    parking = Parking.pass(connection, environment, consumers, now)
+    names = Enum.map(wanted.consumers, & &1.name)
+    parking = Parking.pass(connection, environment, {consumers, names}, now)
     Map.put(%{pass | refused: Enum.reverse(parking.refused) ++ pass.refused}, :parking, parking)
   end
 
@@ -480,7 +484,12 @@ defmodule Ehos.Operator.Nats.Streams do
       end)
 
     {created, pass} =
-      attempt(missing, pass, &consumer_made(connection, &1, &1.stream in fresh, now), :any)
+      attempt(
+        missing,
+        pass,
+        &consumer_made(connection, &1, {&1.stream in fresh, pass.parking?}, now),
+        :any
+      )
 
     not_tried = length(missing) - length(created) - 1
 
@@ -560,31 +569,33 @@ defmodule Ehos.Operator.Nats.Streams do
     }
   end
 
-  defp consumer_made(connection, consumer, fresh?, now) do
-    JetStream.create_consumer(connection, consumer.stream, consumer_config(consumer, fresh?, now))
+  defp consumer_made(connection, consumer, {fresh?, parking?}, now) do
+    config = consumer_config(consumer, fresh?, now, parking?)
+    JetStream.create_consumer(connection, consumer.stream, config)
   end
 
-  defp consumer_config(consumer, fresh?, now) do
+  defp consumer_config(consumer, fresh?, now, parking?) do
     %{
       "durable_name" => consumer.name,
       "ack_policy" => "explicit",
       "max_ack_pending" => @max_ack_pending,
       "replay_policy" => "instant"
     }
-    |> Map.merge(settled(consumer))
+    |> Map.merge(settled(consumer, parking?))
     |> Map.merge(delivery(fresh?, now))
   end
 
   # D-216: ten deliveries, further apart each time, of its event and of what is delivered again to
-  # it alone. The first wait is the acknowledgement wait, as NATS holds it.
-  defp settled(consumer) do
+  # it alone. The first wait is the acknowledgement wait, as NATS holds it. Without `EHOS_PARKING`,
+  # the deliveries have no limit.
+  defp settled(consumer, parking?) do
     backoff = Enum.map(@backoff_seconds, &(&1 * @nanoseconds))
 
     %{
       "filter_subjects" => [consumer.event, Parking.again_subject(consumer.event, consumer.name)],
       "ack_wait" => hd(backoff),
       "backoff" => backoff,
-      "max_deliver" => @max_deliver
+      "max_deliver" => if(parking?, do: @max_deliver, else: -1)
     }
   end
 

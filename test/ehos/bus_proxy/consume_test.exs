@@ -139,12 +139,23 @@ defmodule Ehos.BusProxy.ConsumeTest do
   end
 
   # D-216: what the operator delivers again to this consumer alone comes on its own subject.
-  test "hands out a message delivered again under the name the fetch asked for", c do
+  # Its id is apart from JetStream's, which would take a second delivery again as a repeat.
+  test "hands out a message delivered again under the name the fetch asked for, and its id", c do
     mock_subscribe(c.inbox)
     mock_unsubscribe()
 
+    again = %{
+      delivered("6")
+      | topic: "#{@name}.again.#{@durable}",
+        headers: [
+          {"ehos-key", "key-6"},
+          {"ehos-correlation-id", "run-6"},
+          {"ehos-parked-id", "event-6"}
+        ]
+    }
+
     expect(NatsMock, :publish, fn _connection, @next, _request, inbox ->
-      deliver(inbox, %{delivered("6") | topic: "#{@name}.again.#{@durable}"})
+      deliver(inbox, again)
       :ok
     end)
 

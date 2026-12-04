@@ -263,11 +263,15 @@ defmodule Ehos.Operator.Nats.JetStream do
   gave it; `{:error, message}` when no stream took it.
   """
   @spec publish(pid(), String.t(), binary(), [{String.t(), String.t()}]) ::
-          {:ok, pos_integer()} | {:error, String.t()}
+          {:ok, pos_integer()} | {:duplicate, pos_integer()} | {:error, String.t()}
   def publish(connection, subject, body, headers) do
     case reply(Connector.current().publish(connection, subject, body, headers, @timeout)) do
       {:ok, %{"error" => %{} = error}} ->
         {:error, "NATS did not keep a message on #{subject}: #{described(error)}"}
+
+      # A message whose id the stream saw in its last 2 minutes is a repeat: it keeps nothing new.
+      {:ok, %{"duplicate" => true, "seq" => seq}} when is_integer(seq) ->
+        {:duplicate, seq}
 
       {:ok, %{"seq" => seq}} when is_integer(seq) ->
         {:ok, seq}

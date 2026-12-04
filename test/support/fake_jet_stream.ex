@@ -301,19 +301,35 @@ defmodule Ehos.FakeJetStream do
         {{:error, :no_responders}, state}
 
       {name, stream} ->
-        if name in List.wrap(state.opts[:full]) do
-          {{:ok,
-            Jason.encode!(%{
-              "error" => %{"code" => 400, "description" => "maximum bytes exceeded"}
-            })}, state}
-        else
-          seq = stream.last + 1
-          message = %{seq: seq, subject: subject, data: body, headers: headers}
-          stream = %{stream | messages: stream.messages ++ [message], last: seq}
+        repeat = repeat(stream, headers)
 
-          {{:ok, Jason.encode!(%{"stream" => name, "seq" => seq})},
-           write(put_in(state.streams[name], stream), {:publish, subject, headers})}
+        cond do
+          name in List.wrap(state.opts[:full]) ->
+            {{:ok,
+              Jason.encode!(%{
+                "error" => %{"code" => 400, "description" => "maximum bytes exceeded"}
+              })}, state}
+
+          # A stream keeps one message of an id, as JetStream does within its window.
+          repeat != nil ->
+            {{:ok, Jason.encode!(%{"stream" => name, "seq" => repeat.seq, "duplicate" => true})},
+             state}
+
+          true ->
+            seq = stream.last + 1
+            message = %{seq: seq, subject: subject, data: body, headers: headers}
+            stream = %{stream | messages: stream.messages ++ [message], last: seq}
+
+            {{:ok, Jason.encode!(%{"stream" => name, "seq" => seq})},
+             write(put_in(state.streams[name], stream), {:publish, subject, headers})}
         end
+    end
+  end
+
+  defp repeat(stream, headers) do
+    case List.keyfind(headers || [], "Nats-Msg-Id", 0) do
+      nil -> nil
+      id -> Enum.find(stream.messages, &(List.keyfind(&1.headers || [], "Nats-Msg-Id", 0) == id))
     end
   end
 

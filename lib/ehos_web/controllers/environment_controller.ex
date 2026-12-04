@@ -135,10 +135,7 @@ defmodule EhosWeb.EnvironmentController do
     scope = conn.assigns.current_scope
     attrs = Map.take(params, ["action", "consumer", "sequence"])
 
-    action =
-      if attrs["action"] == "drop", do: "parked_message.drop", else: "parked_message.deliver"
-
-    with :ok <- Environments.may_read(scope, action),
+    with :ok <- Environments.may_read(scope, Deployments.parked_action(attrs)),
          %Environment{} = env <- Environments.visible_named(scope, name),
          {:ok, request} <- Deployments.request_parked(scope, env, attrs) do
       conn

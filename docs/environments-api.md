@@ -28,7 +28,7 @@ An environment and a resource are named by their name; a binding by its `id`.
 | Creating, changing and removing a template, and naming its resources | `ehos.environment.manage`, at the whole platform |
 | Setting, changing and clearing the quota and limits of an environment that is not ephemeral | `ehos.environment.manage`, at the whole platform ([D-143](adr/0143-a-workload-asks-in-ehos-yaml-for-the-cpu-and-memory-it-needs-a-deployment-that-does-not-fit-its-environment-s-quota-is-refused-and-an-environment-s-quota-is-set-through-ehos-within-a-ceiling-the-chart-sets.md)) |
 | Binding, unbinding, classifying | `ehos.resource.manage`, at the whole platform |
-| Delivering again or dropping a parked message | `ehos.application.deploy` on the application that did not take it, in the environment, or wider. A caller who holds it nowhere is refused before EHOS reads the cluster |
+| Delivering again or dropping a parked message | `ehos.application.deploy` on the application that did not take it, in the environment, or wider. A caller who holds it for no application of the environment is refused before EHOS reads the cluster |
 | Reading the events in force in an environment | `ehos.application.deploy` or `ehos.application.register` on an application there, or at the whole platform. The answer names only the applications the caller holds one of them on there, as the environment's landscape does. A refused read is recorded as `deployment.read` |
 
 A refused read is recorded as `environment.read` or `resource.read`, an allowed one is not. Every
@@ -196,7 +196,7 @@ Otherwise it has these keys:
 | `count` | The number of messages parked in the environment, for all applications. |
 | `full` | True when the store of parked messages is full. The operator parks no more messages until a person delivers again or drops some. |
 | `unseen` | The number of messages that the server did not deliver again, and that the operator did not see in time to park. |
-| `messages` | The oldest parked messages, at most 100, of the applications that the caller can see there. |
+| `messages` | Of the 100 oldest parked messages of the environment, those of the applications that the caller can see there. A request without `sequence` acts on the messages after them too. |
 | `lost` | The newest messages, at most 100, that the stream dropped before the operator could park them. |
 | `requested` | The requests that the operator has not done yet, of the applications that the caller can see there. |
 
@@ -300,6 +300,7 @@ default is refused as 409 `default_taken`; trying again takes the place from it.
 | 422 | `application_required` | An ephemeral environment asked for without the application it belongs to |
 | 422 | `ephemeral` | Setting the quota of an ephemeral environment, whose quota is its template's |
 | 422 | `invalid` | A request about a parked message whose `action` is not `deliver` or `drop`, whose `consumer` is not a name, or whose `sequence` is not a whole number from 1 |
+| 409 | `not_in_force` | A request to deliver a parked message again to a durable consumer that no grant names any more. Drop it instead |
 | 422 | `confirmation_required` | A removal whose `confirm` is not the environment's name |
 | 422 | `expiry_too_long`, `invalid_expiry`, `not_ephemeral` | `expires_in` past the installation's maximum, or not a whole number of seconds from 60; extending a production environment |
 | 422 | `across_the_line`, `schema_too_long`, `schema_too_long_elsewhere`, `schema_reserved` | D-57's line, or a schema's name PostgreSQL would cut or reserves ([D-63](adr/0063-schema-names-carry-ehos-and-fit-when-chosen.md)) |

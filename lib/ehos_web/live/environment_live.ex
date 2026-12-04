@@ -650,6 +650,11 @@ defmodule EhosWeb.EnvironmentLive do
       "The request is not valid. The action must be deliver or drop, the consumer a name, " <>
         "and the sequence, if given, a whole number from 1."
 
+  def parked_refusal(:not_in_force),
+    do:
+      "No grant names this durable consumer any more, so nothing would take the message. " <>
+        "Drop it instead."
+
   def parked_refusal(:cluster_refused),
     do:
       "EHOS could not write the request to the cluster. Try again. If it fails again, read " <>

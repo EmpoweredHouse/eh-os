@@ -58,6 +58,14 @@ defmodule Ehos.Deployments.ParkedTest do
 
     Cluster.status(%{
       "status" => %{
+        "eventsDelivery" => [
+          %{
+            "consumer" => "ours",
+            "application" => application.name,
+            "event" => "billing.invoice_issued.v1",
+            "engineConsumer" => "#{application.name}.ledger:inbox:invoices"
+          }
+        ],
         "eventsParked" => %{
           "count" => 2,
           "messages" => [parked.("ours", application.name), parked.("theirs", "payroll")]
@@ -123,9 +131,28 @@ defmodule Ehos.Deployments.ParkedTest do
              recorded("parked_message.drop")
   end
 
-  test "refuses whoever deploys nothing before it reads the cluster", c do
+  test "refuses whoever deploys nothing in the environment before it reads the cluster", c do
     attrs = %{"action" => "deliver", "consumer" => "ours"}
     assert Deployments.request_parked(c.nobody, c.staging, attrs) == {:error, :forbidden}
+
+    # The deployer of staging learns nothing of production's consumers, known or not.
+    for consumer <- ["ours", "unknown"] do
+      attrs = %{"action" => "drop", "consumer" => consumer}
+      assert Deployments.request_parked(c.deployer, c.production, attrs) == {:error, :forbidden}
+    end
+  end
+
+  test "refuses to deliver again to a consumer no grant names any more, and drops for it", c do
+    # The operator reports no delivery of `ours`: no grant names it any more.
+    status = update_in(reported(c.application), [:delivery], fn _delivery -> [] end)
+    stub(ClusterMock, :environment_status, fn _name -> {:ok, status} end)
+    expect(ClusterMock, :request_parked, fn _name, %{action: :drop} -> :ok end)
+
+    attrs = %{"action" => "deliver", "consumer" => "ours", "sequence" => 3}
+    assert Deployments.request_parked(c.deployer, c.staging, attrs) == {:error, :not_in_force}
+
+    attrs = %{"action" => "drop", "consumer" => "ours", "sequence" => 3}
+    assert {:ok, %{action: :drop}} = Deployments.request_parked(c.deployer, c.staging, attrs)
   end
 
   test "refuses a request that is not one", c do

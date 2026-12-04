@@ -316,9 +316,11 @@ defmodule Ehos.Operator.Nats.StreamsTest do
                 ]
               }}
 
+    # With no stream to take its advisories, a consumer delivers without a limit (D-216).
     assert writes(account) == [
              {:create_stream, stream("billing")},
-             {:create_consumer, "billing", consumer("office", @ledger, "all")}
+             {:create_consumer, "billing",
+              Map.put(consumer("office", @ledger, "all"), "max_deliver", -1)}
            ]
   end
 
@@ -772,6 +774,7 @@ defmodule Ehos.Operator.Nats.StreamsTest do
                   "storage" => "file",
                   "discard" => "new",
                   "max_bytes" => 1_073_741_824,
+                  "max_msgs" => -1,
                   "num_replicas" => 1
                 }}
 
@@ -830,6 +833,7 @@ defmodule Ehos.Operator.Nats.StreamsTest do
       assert copy.headers == [
                {"Ehos-Key", "key-5"},
                {"Ehos-Correlation-Id", "run-5"},
+               {"Nats-Msg-Id", "billing.5.#{c.ledger}"},
                {"Ehos-Parked-Id", "event-5"},
                {"Ehos-Parked-Published-At", "2026-11-28T11:00:00.123456789Z"},
                {"Ehos-Parked-At", "2026-11-28T12:00:00Z"},
@@ -896,7 +900,8 @@ defmodule Ehos.Operator.Nats.StreamsTest do
       assert FakeJetStream.messages(account, "EHOS_PARKED") == []
     end
 
-    test "delivers a parked message again to its consumer alone, with its own id", c do
+    test "delivers a parked message again to its consumer alone, with its id apart from JetStream's",
+         c do
       account = stub_parking(c, parked: [copy(3, c.ledger)])
 
       environment =
@@ -916,10 +921,11 @@ defmodule Ehos.Operator.Nats.StreamsTest do
       assert [%{seq: 5}, %{subject: ^again, headers: headers}] =
                FakeJetStream.messages(account, "billing")
 
+      # A stream drops a message with an id it saw in its last 2 minutes: the id goes apart.
       assert headers == [
-               {"Nats-Msg-Id", "event-5"},
                {"Ehos-Key", "key-5"},
-               {"Ehos-Correlation-Id", "run-5"}
+               {"Ehos-Correlation-Id", "run-5"},
+               {"Ehos-Parked-Id", "event-5"}
              ]
     end
 
@@ -953,6 +959,99 @@ defmodule Ehos.Operator.Nats.StreamsTest do
       mock_keys_and_ca(c.keys)
       assert {:ok, _result} = parked(c, done, c.deployments)
       assert Enum.drop(FakeJetStream.writes(account), writes) == []
+    end
+
+    test "does at most 100 messages of all requests in a pass; the rest wait", c do
+      account = stub_parking(c, parked: Enum.map(1..101, &copy(&1, c.ledger)))
+
+      environment =
+        put_in(environment(["billing"]), ["spec", "eventsParkedRequests"], [
+          %{"id" => "r-1", "action" => "drop", "consumer" => c.ledger},
+          %{"id" => "r-2", "action" => "drop", "consumer" => c.ledger, "sequence" => 101}
+        ])
+
+      assert {:ok, %{parking: %{status: status}}} = parked(c, environment, c.deployments)
+      assert %{"handled" => [], "count" => 1} = status
+      assert [%{seq: 101}] = FakeJetStream.messages(account, "EHOS_PARKED")
+    end
+
+    test "keeps a request whose message NATS refused to deliver again, for the next pass", c do
+      account = stub_parking(c, parked: [copy(3, c.ledger)], full: "billing")
+
+      environment =
+        put_in(environment(["billing"]), ["spec", "eventsParkedRequests"], [
+          %{"id" => "r-1", "action" => "deliver", "consumer" => c.ledger}
+        ])
+
+      assert {:ok, %{parking: %{status: status}, refused: [refusal]}} =
+               parked(c, environment, c.deployments)
+
+      assert refusal =~ "maximum bytes exceeded"
+      assert %{"handled" => [], "count" => 1, "messages" => [%{"sequence" => 3}]} = status
+      assert [%{seq: 3}] = FakeJetStream.messages(account, "EHOS_PARKED")
+    end
+
+    test "does a request to deliver again to a consumer no grant names, and keeps its copy", c do
+      account = stub_parking(c, parked: [copy(3, "office_sgone")])
+
+      environment =
+        put_in(environment(["billing"]), ["spec", "eventsParkedRequests"], [
+          %{"id" => "r-1", "action" => "deliver", "consumer" => "office_sgone"}
+        ])
+
+      assert {:ok, %{parking: %{status: status}}} = parked(c, environment, c.deployments)
+      assert %{"handled" => ["r-1"], "count" => 1, "messages" => [%{"sequence" => 3}]} = status
+      assert [%{seq: 3}] = FakeJetStream.messages(account, "EHOS_PARKED")
+    end
+
+    test "keeps one copy of a message whose pass did not record it", c do
+      account = stub_parking(c, parking: [advisory(1, c.ledger, 5)])
+      assert {:ok, _result} = parked(c, environment(["billing"]), c.deployments)
+
+      # The status was not written: the next pass reads the same advisory.
+      mock_keys_and_ca(c.keys)
+
+      assert {:ok, %{parking: %{status: status}, refused: []}} =
+               parked(c, environment(["billing"]), c.deployments)
+
+      assert %{"readTo" => 1, "count" => 1, "messages" => [%{"sequence" => 1}]} = status
+      assert [%{seq: 1}] = FakeJetStream.messages(account, "EHOS_PARKED")
+    end
+
+    test "lists only what the stream of parked messages holds, as after a lost volume", c do
+      stub_parking(c, parked: [copy(1, c.ledger)])
+
+      environment =
+        put_in(environment(["billing"]), ["status", "eventsParked"], %{
+          "count" => 2,
+          "messages" => [%{"sequence" => 7}, %{"sequence" => 8}]
+        })
+
+      assert {:ok, %{parking: %{status: status}}} = parked(c, environment, c.deployments)
+      assert %{"count" => 1, "messages" => [%{"sequence" => 1}]} = status
+    end
+
+    test "keeps the reason of a terminated message printable and within the status's limit", c do
+      data = %{
+        "type" => "io.nats.jetstream.advisory.v1.terminated",
+        "stream" => "billing",
+        "consumer" => c.ledger,
+        "stream_seq" => 5,
+        "deliveries" => 1,
+        "reason" => "unreadable\r\nEhos-Key: forged " <> String.duplicate("x", 2000)
+      }
+
+      advisory =
+        {1, "$JS.EVENT.ADVISORY.CONSUMER.MSG_TERMINATED.billing.#{c.ledger}", Jason.encode!(data),
+         []}
+
+      stub_parking(c, parking: [advisory])
+
+      assert {:ok, %{parking: %{parked: [%{"reason" => reason}]}}} =
+               parked(c, environment(["billing"]), c.deployments)
+
+      assert byte_size(reason) == 1024
+      assert String.starts_with?(reason, "unreadable??Ehos-Key: forged x")
     end
   end
 

@@ -329,7 +329,7 @@ defmodule Ehos.Environments.ClusterTest do
     serve(context, fn
       %{method: "GET"} = conn ->
         respond(conn, 200, %{
-          "metadata" => %{"name" => "production-eu"},
+          "metadata" => %{"name" => "production-eu", "resourceVersion" => "41"},
           "spec" => %{
             "eventsParkedRequests" => [
               %{"id" => "r-1", "action" => "drop", "consumer" => "a"},
@@ -354,12 +354,51 @@ defmodule Ehos.Environments.ClusterTest do
              "force" => "true"
            }
 
+    assert body["metadata"]["resourceVersion"] == "41"
+
     assert body["spec"] == %{
              "eventsParkedRequests" => [
                %{"id" => "r-2", "action" => "deliver", "consumer" => "b"},
                %{"id" => "r-3", "action" => "drop", "consumer" => "c", "sequence" => 7}
              ]
            }
+  end
+
+  @tag evidence: "D-216"
+  test "reads the requests again when another was written meanwhile, and keeps both", context do
+    test = self()
+    {:ok, reads} = Agent.start_link(fn -> 0 end)
+
+    serve(context, fn
+      %{method: "GET"} = conn ->
+        read = Agent.get_and_update(reads, &{&1, &1 + 1})
+
+        requests =
+          if read == 0, do: [], else: [%{"id" => "r-1", "action" => "drop", "consumer" => "a"}]
+
+        respond(conn, 200, %{
+          "metadata" => %{"name" => "production-eu", "resourceVersion" => "#{40 + read}"},
+          "spec" => %{"eventsParkedRequests" => requests}
+        })
+
+      %{method: "PATCH"} = conn ->
+        send(test, {:patch, conn.assigns.body})
+
+        if conn.assigns.body["metadata"]["resourceVersion"] == "40",
+          do: respond(conn, 409, %{"reason" => "Conflict", "message" => "modified"}),
+          else: respond(conn, 200, conn.assigns.body)
+    end)
+
+    request = %{id: "r-2", action: :deliver, consumer: "b", sequence: nil}
+    assert request_parked("production-eu", request) == :ok
+
+    assert_received {:patch, %{"metadata" => %{"resourceVersion" => "40"}}}
+    assert_received {:patch, %{"metadata" => %{"resourceVersion" => "41"}} = body}
+
+    assert body["spec"]["eventsParkedRequests"] == [
+             %{"id" => "r-1", "action" => "drop", "consumer" => "a"},
+             %{"id" => "r-2", "action" => "deliver", "consumer" => "b"}
+           ]
   end
 
   test "is refused when no connection is configured" do

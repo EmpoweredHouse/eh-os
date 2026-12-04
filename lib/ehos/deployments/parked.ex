@@ -39,7 +39,7 @@ defmodule Ehos.Deployments.Parked do
         }
 
   @typedoc "Why a request about parked messages was refused."
-  @type refusal :: :forbidden | :not_found | :invalid | :cluster_refused
+  @type refusal :: :forbidden | :not_found | :invalid | :not_in_force | :cluster_refused
 
   @doc """
   What is parked in `environment`, from the operator's report, of the applications in `visible`.
@@ -79,8 +79,7 @@ defmodule Ehos.Deployments.Parked do
   @spec request(Scope.t() | nil, Environment.t(), map()) ::
           {:ok, Cluster.request()} | {:error, refusal()}
   def request(scope, %Environment{} = environment, attrs) do
-    action =
-      if attrs["action"] == "drop", do: "parked_message.drop", else: "parked_message.deliver"
+    action = action(attrs)
 
     details =
       %{"environment" => environment.name}
@@ -89,10 +88,11 @@ defmodule Ehos.Deployments.Parked do
     entry = [capability: @deploy, scope: :platform, details: details]
 
     Audit.decide(scope, action, entry, fn ->
-      with :ok <- deploys_somewhere(scope),
+      with :ok <- deploys_here(scope, environment),
            {:ok, request} <- parsed(attrs),
            {:ok, status} <- status(environment),
            {:ok, application} <- application_of(status, request.consumer),
+           :ok <- in_force(status, request),
            at = {:application, application.id, environment.id},
            :ok <- allowed(scope, at),
            request = Map.put(request, :id, Ecto.UUID.generate()),
@@ -103,13 +103,36 @@ defmodule Ehos.Deployments.Parked do
     end)
   end
 
+  @doc "The action the audit records for a request with `attrs`, and the one its caller reads for."
+  @spec action(map()) :: String.t()
+  def action(%{"action" => "drop"}), do: "parked_message.drop"
+  def action(_attrs), do: "parked_message.deliver"
+
   defp given({key, value}), do: {key, Audit.given(value)}
 
-  # Asked first, so a caller who may deploy nothing learns nothing of which consumers exist.
-  defp deploys_somewhere(scope) do
-    if Scope.principal(scope) && Authority.scopes(Scope.principal(scope), @deploy) != [],
+  # Asked first, so a caller who may deploy nothing in the environment learns nothing of which
+  # consumers exist there.
+  defp deploys_here(scope, environment) do
+    principal = Scope.principal(scope)
+
+    if principal && Enum.any?(Authority.scopes(principal, @deploy), &reaches?(&1, environment)),
       do: :ok,
       else: {:error, :forbidden}
+  end
+
+  defp reaches?({:application, _application, environment_id}, environment),
+    do: environment_id == environment.id
+
+  defp reaches?(_platform_or_application, _environment), do: true
+
+  # A durable consumer no grant names any more takes nothing: what is parked for it can be
+  # dropped, not delivered again.
+  defp in_force(_status, %{action: :drop}), do: :ok
+
+  defp in_force(status, %{consumer: consumer}) do
+    if Enum.any?(status.delivery, &(&1.consumer == consumer)),
+      do: :ok,
+      else: {:error, :not_in_force}
   end
 
   defp parsed(%{"action" => action, "consumer" => consumer} = attrs)

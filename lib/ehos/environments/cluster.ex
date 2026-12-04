@@ -313,7 +313,11 @@ defmodule Ehos.Environments.ClusterImpl do
   defp spec(type, _environment), do: %{"type" => type}
 
   @impl true
-  def request_parked(name, request) do
+  def request_parked(name, request), do: request_parked(name, request, 3)
+
+  # The requests are written whole, so each write names the version it read: a request written
+  # meanwhile makes it a conflict, and it is read and written again.
+  defp request_parked(name, request, tries) do
     with {:ok, object} <- @api_version |> K8s.Client.get(@kind, path(name)) |> read() do
       requests =
         object
@@ -324,13 +328,23 @@ defmodule Ehos.Environments.ClusterImpl do
       %{
         "apiVersion" => @api_version,
         "kind" => @kind,
-        "metadata" => %{"name" => name, "namespace" => Ehos.Cluster.namespace()},
+        "metadata" => %{
+          "name" => name,
+          "namespace" => Ehos.Cluster.namespace(),
+          "resourceVersion" => get_in(object, ["metadata", "resourceVersion"])
+        },
         "spec" => %{"eventsParkedRequests" => requests}
       }
       |> K8s.Client.apply(field_manager: @requests_manager, force: true)
       |> run()
+      |> requested_again(name, request, tries)
     end
   end
+
+  defp requested_again({:error, :conflict}, name, request, tries) when tries > 1,
+    do: request_parked(name, request, tries - 1)
+
+  defp requested_again(result, _name, _request, _tries), do: result
 
   defp wire(request) do
     %{

@@ -20,9 +20,9 @@ defmodule Ehos.Cluster.ParkedMessagesTest do
   @ledger "office.ledger:inbox:invoices"
 
   # Run in the operator's container with `bin/ehos eval`, as the operator: as a user of the account
-  # of the environment whose uid is ENVIRONMENT_UID, it publishes an invoice when ACTION is
-  # `publish`, and then takes the next message of office's durable consumer CONSUMER: it
-  # terminates it when ACTION is `publish`, and acknowledges it otherwise. It prints the subject
+  # of the environment whose uid is __ENVIRONMENT_UID__, it publishes an invoice when __ACTION__ is
+  # `publish`, and then takes the next message of office's durable consumer __CONSUMER__: it
+  # terminates it when __ACTION__ is `publish`, and acknowledges it otherwise. It prints the subject
   # and the payload of the message it took, or `none`.
   @consume """
   {:ok, _apps} = Application.ensure_all_started(:gnat)
@@ -31,7 +31,7 @@ defmodule Ehos.Cluster.ParkedMessagesTest do
   {:ok, settings} = Ehos.Operator.Nats.Settings.from_env(System.get_env())
   {:ok, keys} = Ehos.Operator.Nats.Keys.read(conn, namespace)
   {:ok, ca} = Ehos.Operator.Nats.ca(conn, namespace)
-  account = Ehos.Operator.Nats.Keys.account(keys, "ENVIRONMENT_UID")
+  account = Ehos.Operator.Nats.Keys.account(keys, "__ENVIRONMENT_UID__")
 
   Ehos.Operator.Nats.JetStream.as_account(
     settings,
@@ -40,7 +40,7 @@ defmodule Ehos.Cluster.ParkedMessagesTest do
     DateTime.utc_now(),
     "cluster-test",
     fn connection ->
-      if "ACTION" == "publish" do
+      if "__ACTION__" == "publish" do
         {:ok, %{body: body}} =
           Gnat.request(connection, "#{@invoices}", ~s({"invoice_id":"inv-1"}),
             headers: [{"Nats-Msg-Id", "event-1"}]
@@ -49,13 +49,13 @@ defmodule Ehos.Cluster.ParkedMessagesTest do
         %{"stream" => "billing"} = Jason.decode!(body)
       end
 
-      next = "$JS.API.CONSUMER.MSG.NEXT.billing.CONSUMER"
+      next = "$JS.API.CONSUMER.MSG.NEXT.billing.__CONSUMER__"
 
       case Gnat.request(connection, next, ~s({"batch":1,"expires":5000000000}),
              receive_timeout: 10_000
            ) do
         {:ok, %{reply_to: "$JS.ACK." <> _ = ack, topic: subject, body: payload}} ->
-          said = if "ACTION" == "publish", do: "+TERM cluster test", else: "+ACK"
+          said = if "__ACTION__" == "publish", do: "+TERM cluster test", else: "+ACK"
           :ok = Gnat.pub(connection, ack, said)
           Gnat.ping(connection)
           IO.puts("NATS_TAKEN " <> subject <> " " <> payload)
@@ -197,9 +197,9 @@ defmodule Ehos.Cluster.ParkedMessagesTest do
 
   defp consume(uid, consumer, action) do
     @consume
-    |> String.replace("ENVIRONMENT_UID", uid)
-    |> String.replace("CONSUMER", consumer)
-    |> String.replace("ACTION", action)
+    |> String.replace("__ENVIRONMENT_UID__", uid)
+    |> String.replace("__CONSUMER__", consumer)
+    |> String.replace("__ACTION__", action)
     |> operator_eval!()
   end
 

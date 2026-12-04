@@ -706,7 +706,20 @@ defmodule EhosWeb.EnvironmentsLiveTest do
         requested: []
       }
 
-      mock_environment_status({:ok, %{@ready | parked: parked}})
+      taking = %{
+        consumer: "ledger8_sinvoices",
+        application: "ledger8",
+        event: "billing.invoice_issued.v1",
+        engine_consumer: "ledger8.books:inbox:invoices",
+        waiting: 0,
+        unacknowledged: 0,
+        redelivered: 0,
+        since: nil,
+        missed_at: nil,
+        problems: []
+      }
+
+      mock_environment_status({:ok, %{@ready | parked: parked, delivery: [taking]}})
       test = self()
 
       expect(Ehos.Environments.ClusterMock, :request_parked, fn _name, request ->
