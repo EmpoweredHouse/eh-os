@@ -652,8 +652,8 @@ defmodule EhosWeb.EnvironmentLive do
 
   def parked_refusal(:not_in_force),
     do:
-      "No grant names this durable consumer any more, so nothing would take the message. " <>
-        "Drop it instead."
+      "This durable consumer does not take messages in this environment now, so nothing would " <>
+        "take the message. Drop it, or deliver it again once its application takes events here."
 
   def parked_refusal(:cluster_refused),
     do:

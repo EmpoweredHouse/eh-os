@@ -92,9 +92,9 @@ defmodule Ehos.Deployments.Parked do
            {:ok, request} <- parsed(attrs),
            {:ok, status} <- status(environment),
            {:ok, application} <- application_of(status, request.consumer),
-           :ok <- in_force(status, request),
            at = {:application, application.id, environment.id},
            :ok <- allowed(scope, at),
+           :ok <- in_force(status, request),
            request = Map.put(request, :id, Ecto.UUID.generate()),
            :ok <- written(environment, request) do
         {:ok, request,

@@ -63,6 +63,18 @@ defmodule Ehos.Operator.Nats.Parking do
         }
 
   @typedoc """
+  What the operator's pass knows of the environment's durable consumers: those in place, the names
+  a grant gives, those of a stream NATS did not list this pass, and whether it made `EHOS_PARKED`
+  this pass.
+  """
+  @type facts :: %{
+          in_place: [consumer()],
+          wanted: [String.t()],
+          unlisted: [String.t()],
+          made: boolean()
+        }
+
+  @typedoc """
   What a pass leaves: the status to write, the messages it parked in this pass, and what NATS
   refused or did not answer.
   """
@@ -136,27 +148,28 @@ defmodule Ehos.Operator.Nats.Parking do
 
   @doc """
   Runs one pass over `connection`, an account's, for `environment`, the `EhosEnvironment` as the
-  API server returned it, whose durable consumers in place are `consumers`, of the names a grant
-  gives, `wanted`, at `now`: first the
-  requests, then the advisories, then the list. It stops at the first request NATS does not answer,
-  and the status keeps what the pass did until then.
+  API server returned it, with what the pass knows of its durable consumers, `facts`, at `now`:
+  first the requests, then the advisories, then the list. It stops at the first request NATS does not
+  answer, and the status keeps what the pass did until then.
   """
-  @spec pass(pid(), map(), {[consumer()], [String.t()]}, DateTime.t()) :: result()
-  def pass(connection, environment, {consumers, wanted}, now) do
+  @spec pass(pid(), map(), facts(), DateTime.t()) :: result()
+  def pass(connection, environment, %{in_place: consumers} = facts, now) do
     requests = get_in(environment, ["spec", requests_field()]) || []
     by_name = Map.new(consumers, &{&1.name, &1})
 
     environment
     |> get_in(["status", field()])
-    |> begun(wanted)
+    |> begun(facts)
     |> step(&requests_done(&1, connection, requests, by_name))
     |> step(&advisories_read(&1, connection, by_name, DateTime.truncate(now, :second)))
     |> step(&listed(&1, connection))
     |> result()
   end
 
-  # What the last pass recorded, each value that is not there as none.
-  defp begun(previous, wanted) do
+  # What the last pass recorded, each value that is not there as none. A stream of parked messages
+  # made this pass holds none of what was listed.
+  defp begun(previous, %{wanted: wanted, unlisted: unlisted, made: made?}) do
+    previous = if made?, do: Map.drop(previous || %{}, ["messages", "count"]), else: previous
     recorded = Map.merge(@begun, previous || %{}, fn _key, none, value -> value || none end)
 
     %{
@@ -171,7 +184,8 @@ defmodule Ehos.Operator.Nats.Parking do
       refused: [],
       halted: false,
       budget: @per_pass,
-      wanted: wanted
+      wanted: wanted,
+      unlisted: unlisted
     }
   end
 
@@ -214,15 +228,19 @@ defmodule Ehos.Operator.Nats.Parking do
   end
 
   # Delivering again to a consumer no grant names any more would take nothing: the request is
-  # done, and its copies stay for a person to drop.
+  # done, and its copies stay for a person to drop. One a grant names that is not in place this
+  # pass waits for it.
   defp request_done(
          pass,
          _connection,
          %{"action" => "deliver", "consumer" => consumer} = request,
          by_name
        )
-       when not is_map_key(by_name, consumer),
-       do: %{pass | handled: pass.handled ++ [request["id"]]}
+       when not is_map_key(by_name, consumer) do
+    if consumer in pass.wanted,
+      do: pass,
+      else: %{pass | handled: pass.handled ++ [request["id"]]}
+  end
 
   defp request_done(pass, connection, request, by_name) do
     case targets(connection, request, pass.budget) do
@@ -298,38 +316,34 @@ defmodule Ehos.Operator.Nats.Parking do
 
   defp target_done(_connection, _action, _sequence, _by_name), do: :ok
 
-  # A consumer no grant names any more takes nothing: the copy stays for a person to drop.
-  defp delivered(connection, %{"subject" => subject, "headers" => headers} = copy, by_name) do
+  # The request's consumer is in place (`request_done/4`), and the copy is its own (`targets/3`).
+  defp delivered(connection, %{"subject" => subject} = copy, by_name) do
     consumer = subject |> String.split(".") |> List.last()
+    %{event: event} = Map.fetch!(by_name, consumer)
 
-    case by_name[consumer] do
-      nil ->
-        {:error, "#{consumer} takes nothing: no grant names it; drop its parked messages"}
-
-      %{event: event} ->
-        connection
-        |> JetStream.publish(again_subject(event, consumer), copy["data"], again(headers))
-        |> delivered_again(connection, copy)
-    end
+    connection
+    |> JetStream.publish(again_subject(event, consumer), copy["data"], again(copy, consumer))
+    |> delivered_again(connection, copy)
   end
 
-  defp delivered_again({:ok, _seq}, connection, copy),
+  # A repeat is this copy, published by a pass that did not delete it: it was delivered.
+  defp delivered_again({result, _seq}, connection, copy) when result in [:ok, :duplicate],
     do: JetStream.delete_message(connection, @parked, copy["seq"])
-
-  defp delivered_again({:duplicate, _seq}, _connection, %{"subject" => subject}),
-    do: {:error, "NATS took the message delivered again from #{subject} as a repeat"}
 
   defp delivered_again({:error, message}, _connection, _copy), do: {:error, message}
 
-  # The headers the bus proxy reads, with the message's own id kept apart from JetStream's: a
-  # stream takes a second message with an id it saw in the last 2 minutes as a repeat, and keeps
-  # nothing, so a copy delivered again to a second consumer, or again after a second parking,
-  # would be lost.
-  defp again(headers) do
-    Enum.reject(headers, fn {key, _value} ->
+  # The headers the bus proxy reads, the message's own id in `Ehos-Parked-Id`, and a JetStream id
+  # of this copy: a stream takes a second message with an id it saw in its last 2 minutes as a
+  # repeat and keeps nothing, so the message's own id would lose a copy delivered again to a
+  # second consumer, or again after a second parking, while this one keeps a retry from
+  # delivering it twice.
+  defp again(%{"seq" => seq, "headers" => headers}, consumer) do
+    headers
+    |> Enum.reject(fn {key, _value} ->
       key == "Nats-Msg-Id" or
         (String.starts_with?(key, "Ehos-Parked-") and key != "Ehos-Parked-Id")
     end)
+    |> Kernel.++([{"Nats-Msg-Id", "#{@parked}.#{seq}.#{consumer}"}])
   end
 
   defp unlisted(pass, sequence),
@@ -395,8 +409,8 @@ defmodule Ehos.Operator.Nats.Parking do
       Map.has_key?(by_name, name) ->
         copied(pass, connection, {stream, seq, advisory, by_name[name]}, now)
 
-      # A consumer a grant names whose stream NATS did not list this pass: its advisory waits.
-      name in pass.wanted ->
+      # A consumer whose stream NATS did not list this pass: its advisory waits for the next one.
+      name in pass.unlisted ->
         {:stop, pass}
 
       # A consumer no grant names any more: nothing would take it again.

@@ -155,6 +155,34 @@ defmodule Ehos.Deployments.ParkedTest do
     assert {:ok, %{action: :drop}} = Deployments.request_parked(c.deployer, c.staging, attrs)
   end
 
+  test "refuses the deployer of one application the consumer of another in the environment", c do
+    administrator = person_fixture()
+    bind_role(administrator, "ehos.administrator")
+    payroll = manifest_fixture() |> Jason.encode!() |> String.replace("office", "payroll")
+    submit_manifest!(administrator, Jason.decode!(payroll))
+    stub(ClusterMock, :environment_status, fn _name -> {:ok, reported(c.application)} end)
+
+    attrs = %{"action" => "drop", "consumer" => "theirs"}
+    assert Deployments.request_parked(c.deployer, c.staging, attrs) == {:error, :forbidden}
+
+    assert [%{outcome: :refused, details: %{"needs" => "ehos.application.deploy"}}] =
+             recorded("parked_message.drop")
+  end
+
+  test "says when the cluster does not hold the environment, or does not answer or write", c do
+    attrs = %{"action" => "drop", "consumer" => "ours"}
+
+    expect(ClusterMock, :environment_status, fn _name -> {:error, :not_found} end)
+    assert Deployments.request_parked(c.deployer, c.staging, attrs) == {:error, :not_found}
+
+    expect(ClusterMock, :environment_status, fn _name -> {:error, :timeout} end)
+    assert Deployments.request_parked(c.deployer, c.staging, attrs) == {:error, :cluster_refused}
+
+    stub(ClusterMock, :environment_status, fn _name -> {:ok, reported(c.application)} end)
+    expect(ClusterMock, :request_parked, fn _name, _request -> {:error, :conflict} end)
+    assert Deployments.request_parked(c.deployer, c.staging, attrs) == {:error, :cluster_refused}
+  end
+
   test "refuses a request that is not one", c do
     for attrs <- [
           %{"action" => "resend", "consumer" => "ours"},

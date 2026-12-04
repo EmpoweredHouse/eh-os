@@ -300,7 +300,7 @@ default is refused as 409 `default_taken`; trying again takes the place from it.
 | 422 | `application_required` | An ephemeral environment asked for without the application it belongs to |
 | 422 | `ephemeral` | Setting the quota of an ephemeral environment, whose quota is its template's |
 | 422 | `invalid` | A request about a parked message whose `action` is not `deliver` or `drop`, whose `consumer` is not a name, or whose `sequence` is not a whole number from 1 |
-| 409 | `not_in_force` | A request to deliver a parked message again to a durable consumer that no grant names any more. Drop it instead |
+| 409 | `not_in_force` | A request to deliver a parked message again to a durable consumer that does not take messages in the environment now, as the operator last reported. Drop it, or ask again once it does |
 | 422 | `confirmation_required` | A removal whose `confirm` is not the environment's name |
 | 422 | `expiry_too_long`, `invalid_expiry`, `not_ephemeral` | `expires_in` past the installation's maximum, or not a whole number of seconds from 60; extending a production environment |
 | 422 | `across_the_line`, `schema_too_long`, `schema_too_long_elsewhere`, `schema_reserved` | D-57's line, or a schema's name PostgreSQL would cut or reserves ([D-63](adr/0063-schema-names-carry-ehos-and-fit-when-chosen.md)) |

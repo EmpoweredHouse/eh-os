@@ -183,7 +183,10 @@ defmodule Ehos.FakeJetStream do
     case state.streams[name] do
       %{messages: messages} = stream ->
         if Enum.any?(messages, &(&1.seq == seq)) do
-          stream = %{stream | messages: Enum.reject(messages, &(&1.seq == seq))}
+          {deleted, kept} = Enum.split_with(messages, &(&1.seq == seq))
+
+          stream =
+            Map.merge(stream, %{messages: kept, deleted: Map.get(stream, :deleted, []) ++ deleted})
 
           {json(%{"success" => true}),
            write(put_in(state.streams[name], stream), {:delete_message, name, seq})}
@@ -326,10 +329,17 @@ defmodule Ehos.FakeJetStream do
     end
   end
 
+  # JetStream remembers an id after its message is deleted; the fake, for as long as it runs.
   defp repeat(stream, headers) do
     case List.keyfind(headers || [], "Nats-Msg-Id", 0) do
-      nil -> nil
-      id -> Enum.find(stream.messages, &(List.keyfind(&1.headers || [], "Nats-Msg-Id", 0) == id))
+      nil ->
+        nil
+
+      id ->
+        Enum.find(
+          stream.messages ++ Map.get(stream, :deleted, []),
+          &(List.keyfind(&1.headers || [], "Nats-Msg-Id", 0) == id)
+        )
     end
   end
 

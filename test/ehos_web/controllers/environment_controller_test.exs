@@ -220,6 +220,25 @@ defmodule EhosWeb.EnvironmentControllerTest do
                })
                |> json_response(404)
 
+      # Delivering again to a consumer the operator reports in no delivery there.
+      assert %{"error" => "not_in_force"} =
+               c.conn
+               |> as(c.operator)
+               |> post(~p"/api/v1/environments/#{env.name}/parked", %{
+                 action: "deliver",
+                 consumer: "ours"
+               })
+               |> json_response(409)
+
+      assert %{"error" => "not_found"} =
+               c.conn
+               |> as(c.operator)
+               |> post(~p"/api/v1/environments/nowhere/parked", %{
+                 action: "drop",
+                 consumer: "ours"
+               })
+               |> json_response(404)
+
       assert %{"error" => "forbidden"} =
                c.conn
                |> as(c.nobody)

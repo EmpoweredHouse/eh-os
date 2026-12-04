@@ -221,7 +221,13 @@ defmodule Ehos.Operator.Nats.Streams do
     with {:ok, held} <- JetStream.stream_names(connection) do
       %{held: held, kept: held, made: [], remade: [], consumers: %{}, unknown: [], created: []}
       |> Map.put(:refused, [])
-      |> Map.merge(%{halted: false, delivery: [], unread: [], parking?: false})
+      |> Map.merge(%{
+        halted: false,
+        delivery: [],
+        unread: [],
+        parking?: false,
+        parked_made?: false
+      })
       |> step(&streams_deleted(&1, connection, wanted))
       |> step(&consumers_pruned(&1, connection, wanted))
       |> step(&streams_put(&1, connection, wanted, settings))
@@ -409,8 +415,8 @@ defmodule Ehos.Operator.Nats.Streams do
     [parking, parked] = Parking.configs(settings.stream_max_bytes)
     put = &parking_stream_put(connection, &1, &1["name"] in pass.kept)
     {_done, held} = attempt([parking], pass, put)
-    {_done, pass} = attempt([parked], %{held | parking?: held.refused == pass.refused}, put)
-    pass
+    {made, pass} = attempt([parked], %{held | parking?: held.refused == pass.refused}, put)
+    %{pass | parked_made?: made != []}
   end
 
   defp parking_stream_put(connection, config, false),
@@ -466,9 +472,15 @@ defmodule Ehos.Operator.Nats.Streams do
 
   # D-216: what is parked, and what a person asked of it.
   defp parked(pass, connection, environment, wanted, now) do
-    consumers = in_place(pass, wanted)
-    names = Enum.map(wanted.consumers, & &1.name)
-    parking = Parking.pass(connection, environment, {consumers, names}, now)
+    facts = %{
+      in_place: in_place(pass, wanted),
+      wanted: Enum.map(wanted.consumers, & &1.name),
+      unlisted:
+        for(consumer <- wanted.consumers, consumer.stream in pass.unknown, do: consumer.name),
+      made: pass.parked_made?
+    }
+
+    parking = Parking.pass(connection, environment, facts, now)
     Map.put(%{pass | refused: Enum.reverse(parking.refused) ++ pass.refused}, :parking, parking)
   end
 

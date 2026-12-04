@@ -921,12 +921,72 @@ defmodule Ehos.Operator.Nats.StreamsTest do
       assert [%{seq: 5}, %{subject: ^again, headers: headers}] =
                FakeJetStream.messages(account, "billing")
 
-      # A stream drops a message with an id it saw in its last 2 minutes: the id goes apart.
+      # A stream drops a message with an id it saw in its last 2 minutes: the message's id goes
+      # apart, and JetStream's is this copy's.
       assert headers == [
                {"Ehos-Key", "key-5"},
                {"Ehos-Correlation-Id", "run-5"},
-               {"Ehos-Parked-Id", "event-5"}
+               {"Ehos-Parked-Id", "event-5"},
+               {"Nats-Msg-Id", "EHOS_PARKED.3.#{c.ledger}"}
              ]
+    end
+
+    test "delivers a copy once when a pass that published it did not delete it", c do
+      again = "#{@invoices}.again.#{c.ledger}"
+
+      published =
+        {6, again, ~s({"invoice_id":"inv-5"}), [{"Nats-Msg-Id", "EHOS_PARKED.3.#{c.ledger}"}]}
+
+      account = stub_parking(c, parked: [copy(3, c.ledger)], billing: [published])
+
+      environment =
+        put_in(environment(["billing"]), ["spec", "eventsParkedRequests"], [
+          %{"id" => "r-1", "action" => "deliver", "consumer" => c.ledger, "sequence" => 3}
+        ])
+
+      assert {:ok, %{parking: %{status: %{"handled" => ["r-1"]}}}} =
+               parked(c, environment, c.deployments)
+
+      assert FakeJetStream.messages(account, "EHOS_PARKED") == []
+      assert [%{seq: 5}, %{seq: 6}] = FakeJetStream.messages(account, "billing")
+    end
+
+    test "lists nothing of the last pass when it makes the stream of parked messages again", c do
+      [parking, _parked] = Parking.configs(1_073_741_824)
+
+      account =
+        FakeJetStream.stub(
+          %{
+            "billing" => {stream("billing"), [{c.ledger, consumer("office", @ledger, :recent)}]},
+            "EHOS_PARKING" => {parking, []}
+          },
+          messages: %{
+            "billing" => [
+              {5, @invoices, "{}", [{"Nats-Msg-Id", "event-5"}, {"Ehos-Key", "key-5"}]}
+            ],
+            "EHOS_PARKING" => [advisory(1, c.ledger, 5)]
+          }
+        )
+
+      environment =
+        put_in(environment(["billing"]), ["status", "eventsParked"], %{
+          "count" => 1,
+          "messages" => [%{"sequence" => 1, "id" => "event-old"}]
+        })
+
+      assert {:ok, %{parking: %{status: status}}} = parked(c, environment, c.deployments)
+      assert %{"count" => 1, "messages" => [%{"sequence" => 1, "id" => "event-5"}]} = status
+      assert [%{seq: 1}] = FakeJetStream.messages(account, "EHOS_PARKED")
+    end
+
+    test "records as lost a message its stream no longer holds", c do
+      stub_parking(c, parking: [advisory(1, c.ledger, 9)])
+
+      assert {:ok, %{parking: %{status: status}}} =
+               parked(c, environment(["billing"]), c.deployments)
+
+      assert %{"readTo" => 1, "count" => 0, "lost" => [lost]} = status
+      assert %{"consumer" => _, "streamSequence" => 9, "application" => "office"} = lost
     end
 
     test "leaves a parked message of another consumer than the request names", c do
@@ -973,6 +1033,40 @@ defmodule Ehos.Operator.Nats.StreamsTest do
       assert {:ok, %{parking: %{status: status}}} = parked(c, environment, c.deployments)
       assert %{"handled" => [], "count" => 1} = status
       assert [%{seq: 101}] = FakeJetStream.messages(account, "EHOS_PARKED")
+    end
+
+    test "keeps a request and an advisory of a consumer whose stream NATS did not list", c do
+      account =
+        stub_parking(c,
+          parked: [copy(3, c.ledger)],
+          parking: [advisory(1, c.ledger, 5)],
+          refuse: "$JS.API.CONSUMER.NAMES.billing"
+        )
+
+      environment =
+        put_in(environment(["billing"]), ["spec", "eventsParkedRequests"], [
+          %{"id" => "r-1", "action" => "deliver", "consumer" => c.ledger}
+        ])
+
+      assert {:ok, %{parking: %{status: status}}} = parked(c, environment, c.deployments)
+      assert %{"handled" => [], "readTo" => 0} = status
+      assert [%{seq: 3}] = FakeJetStream.messages(account, "EHOS_PARKED")
+    end
+
+    test "reads past an advisory of a consumer whose publisher is not in the environment", c do
+      waiting = Streams.consumer_name("office", "shop.order_placed.v2", @ledger)
+
+      deployments = [
+        deployment("billing", publishes: [@invoices]),
+        deployment("office",
+          subscribes: %{@invoices => [@ledger], "shop.order_placed.v2" => [@ledger]}
+        )
+      ]
+
+      stub_parking(c, parking: [advisory(1, waiting, 5)])
+
+      assert {:ok, %{parking: %{status: %{"readTo" => 1, "count" => 0}}}} =
+               parked(c, environment(["billing"]), deployments)
     end
 
     test "keeps a request whose message NATS refused to deliver again, for the next pass", c do
@@ -1067,14 +1161,16 @@ defmodule Ehos.Operator.Nats.StreamsTest do
         "EHOS_PARKED" => {parked, []}
       },
       messages: %{
-        "billing" => [
-          {5, @invoices, ~s({"invoice_id":"inv-5"}),
-           [{"Nats-Msg-Id", "event-5"}, {"Ehos-Key", "key-5"}, {"Ehos-Correlation-Id", "run-5"}]}
-        ],
+        "billing" =>
+          [
+            {5, @invoices, ~s({"invoice_id":"inv-5"}),
+             [{"Nats-Msg-Id", "event-5"}, {"Ehos-Key", "key-5"}, {"Ehos-Correlation-Id", "run-5"}]}
+          ] ++ (opts[:billing] || []),
         "EHOS_PARKING" => opts[:parking] || [],
         "EHOS_PARKED" => opts[:parked] || []
       },
-      full: opts[:full]
+      full: opts[:full],
+      refuse: opts[:refuse]
     )
   end
 

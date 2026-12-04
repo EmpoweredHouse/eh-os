@@ -19,7 +19,7 @@ defmodule Ehos.BusProxy.Consume do
   (D-216).
 
   A message the operator delivers again to one durable consumer comes on its own subject,
-  `<name>.again.<consumer>` (D-216), with its id in `Ehos-Parked-Id`, not JetStream's; it is handed
+  `<name>.again.<consumer>` (D-216), with its id in `Ehos-Parked-Id`, apart from JetStream's; it is handed
   out under that id and the name the fetch asked for, so the application sees the message it saw
   before.
   """
@@ -205,7 +205,7 @@ defmodule Ehos.BusProxy.Consume do
     headers = Map.new(Map.get(delivered, :headers, []))
 
     with {:ok, %{} = payload} <- Jason.decode(body),
-         id when is_binary(id) <- headers["nats-msg-id"] || headers["ehos-parked-id"],
+         id when is_binary(id) <- headers["ehos-parked-id"] || headers["nats-msg-id"],
          %{"ehos-key" => key, "ehos-correlation-id" => correlation} <- headers do
       [
         %{
