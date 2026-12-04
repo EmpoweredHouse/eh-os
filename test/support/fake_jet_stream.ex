@@ -28,8 +28,8 @@ defmodule Ehos.FakeJetStream do
       lookup with;
     * `:state` — each stream's `state`, as `$JS.API.STREAM.INFO` answers it, by its name; an
       empty stream's otherwise;
-    * `:consumer_info` — what `$JS.API.CONSUMER.INFO` answers of a consumer, by `{stream, name}`;
-      nothing waiting otherwise;
+    * `:consumer_info` — what `$JS.API.CONSUMER.INFO` answers of a consumer, by `{stream, name}`,
+      or `:gone` for one the server lists and no longer holds; nothing waiting otherwise;
     * `:messages` — each stream's messages, by its name: `{seq, subject, data, headers}`, which
       `$JS.API.STREAM.MSG.GET` gives and a publish adds to (D-216);
     * `:full` — a stream that refuses what is published to it, as one full that discards new.
@@ -202,18 +202,11 @@ defmodule Ehos.FakeJetStream do
   defp handle(["$JS", "API", "CONSUMER", "INFO", stream, name], "", state) do
     case state.streams[stream] do
       %{consumers: %{^name => config}} ->
-        info =
-          Map.merge(
-            %{
-              "num_pending" => 0,
-              "num_ack_pending" => 0,
-              "num_redelivered" => 0,
-              "ack_floor" => %{"consumer_seq" => 0, "stream_seq" => 0}
-            },
-            Map.get(state.opts[:consumer_info] || %{}, {stream, name}, %{})
-          )
-
-        {json(Map.put(info, "config", config)), state}
+        consumer_info(
+          config,
+          Map.get(state.opts[:consumer_info] || %{}, {stream, name}, %{}),
+          state
+        )
 
       _none ->
         {not_found("consumer"), state}
@@ -402,4 +395,21 @@ defmodule Ehos.FakeJetStream do
     do: message.seq >= seq and matches?(message.subject, subject)
 
   defp asked?(message, query), do: message.seq == query["seq"]
+
+  defp consumer_info(_config, :gone, state), do: {not_found("consumer"), state}
+
+  defp consumer_info(config, answered, state) do
+    info =
+      Map.merge(
+        %{
+          "num_pending" => 0,
+          "num_ack_pending" => 0,
+          "num_redelivered" => 0,
+          "ack_floor" => %{"consumer_seq" => 0, "stream_seq" => 0}
+        },
+        answered
+      )
+
+    {json(Map.put(info, "config", config)), state}
+  end
 end

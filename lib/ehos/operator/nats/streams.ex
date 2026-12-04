@@ -58,7 +58,8 @@ defmodule Ehos.Operator.Nats.Streams do
   What a pass found and did: the streams in force, those the account holds, how many consumers are
   in place, how many wait for a publisher with no stream there, the recorded streams the server
   lost, what NATS refused, what it said of each consumer in place, why it said nothing of others,
-  and the NATS names of the consumers in place, which the environment's applications want.
+  and the NATS names of the consumers in place, which the environment's applications want, less
+  those NATS said it does not hold.
   """
   @type result :: %{
           published: [String.t()],
@@ -226,7 +227,8 @@ defmodule Ehos.Operator.Nats.Streams do
         delivery: [],
         unread: [],
         parking?: false,
-        parked_made?: false
+        parked_made?: false,
+        absent: []
       })
       |> step(&streams_deleted(&1, connection, wanted))
       |> step(&consumers_pruned(&1, connection, wanted))
@@ -262,7 +264,7 @@ defmodule Ehos.Operator.Nats.Streams do
        refused: Enum.reverse(pass.refused),
        delivery: pass.delivery,
        unread: pass.unread,
-       in_place: Enum.map(in_place(pass, wanted), & &1.name),
+       in_place: Enum.map(in_place(pass, wanted), & &1.name) -- pass.absent,
        wanted: Enum.map(wanted.consumers, & &1.name),
        parking: Map.get(pass, :parking)
      }}
@@ -309,7 +311,8 @@ defmodule Ehos.Operator.Nats.Streams do
           |> read_until_unanswered(&consumer_read(&1, connection, streams))
           |> then(fn {delivery, more} -> {delivery, unread ++ more} end)
 
-    %{pass | delivery: delivery, unread: unread}
+    {absent, delivery} = Enum.split_with(delivery, &match?({:absent, _name}, &1))
+    %{pass | delivery: delivery, unread: unread, absent: Enum.map(absent, &elem(&1, 1))}
   end
 
   # What `read` answered of each item, leaving out those NATS holds nothing of, and the message of
@@ -343,8 +346,10 @@ defmodule Ehos.Operator.Nats.Streams do
   end
 
   defp consumer_read(consumer, connection, streams) do
-    with {:ok, info} <- JetStream.consumer_info(connection, consumer.stream, consumer.name) do
-      {:ok, info && facts(consumer, info, streams[consumer.stream])}
+    case JetStream.consumer_info(connection, consumer.stream, consumer.name) do
+      {:ok, nil} -> {:ok, {:absent, consumer.name}}
+      {:ok, info} -> {:ok, facts(consumer, info, streams[consumer.stream])}
+      {:error, message} -> {:error, message}
     end
   end
 

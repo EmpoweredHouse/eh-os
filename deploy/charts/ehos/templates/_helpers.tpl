@@ -1739,6 +1739,10 @@ checked, as JSON: each a whole number above 0, and one account of each type with
 {{- fail (printf "events.accounts.%s.%s must be a whole number above 0, not %v" $type $field $value) -}}
 {{- end -}}
 {{- end -}}
+{{- /* An environment's status records each consumer of its account, up to 1024 (#2107). */ -}}
+{{- if gt (int64 $account.consumers) 1024 -}}
+{{- fail (printf "events.accounts.%s.consumers must be at most 1024, the consumers an environment's status records, not %v" $type $account.consumers) -}}
+{{- end -}}
 {{- /* streams times maxBytes above the store, without a product that could pass int64's range */ -}}
 {{- if gt (int64 $account.streams) (div $store (int64 $max)) -}}
 {{- fail (printf "events.accounts.%s.streams times events.streams.maxBytes is more than the server's store, events.nats.storageSize times storePercent: one %s environment's account would not fit (D-206)" $type $type) -}}
