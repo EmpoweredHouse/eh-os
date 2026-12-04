@@ -12,16 +12,18 @@ defmodule Ehos.Dev.Ehosctl do
   # The release eh-os's tooling runs, in one place. Moving it to one that pins other versions of
   # OpenTofu, Helm or kubectl moves .tool-versions and the ehos_platform pin with it
   # (tools/ehos_dev/test/ehos/dev/pins_test.exs).
-  @version "0.63.0"
+  @version "0.67.0"
 
   # The SHA-256 of each binary of that release, as the release's SHA256SUMS lists them
   # (`<sha256>  <asset>`, a line each), copied from it once it is tagged. SHA256SUMS comes from the
   # same release as the binary, so it says the download is whole, not that it is the build pinned
   # here: a release replaced since is refused. A download is refused while its asset has no line
-  # here. Copied from v0.63.0 on 3 December 2026: from 0.62.0 on, `ehosctl init` makes an
-  # application from ehos_app 0.43.0 or later (0.44.0 from 0.63.0), on ehos_contract 0.21.0, which
-  # writes the application's assistant document (D-214), and whose domain opens its capabilities to
-  # an assistant as listed; Stage 17's closing test deploys its three with it (#2041). From 0.61.0
+  # here. Copied from v0.67.0 on 5 December 2026: from 0.67.0 on, `ehosctl init` makes an
+  # application from ehos_app 0.46.0, on ehos_contract 0.22.0, which records the client of each
+  # call; the cluster test of step 8 of the assistants plan reads it from events-a (#2158). From
+  # 0.62.0 on, `ehosctl init` makes an application from ehos_app 0.43.0 or later (0.44.0 from
+  # 0.63.0), on ehos_contract 0.21.0 until 0.67.0, which writes the application's assistant
+  # document (D-214), and whose domain opens its capabilities to an assistant as listed; Stage 17's closing test deploys its three with it (#2041). From 0.61.0
   # on, `ehosctl` reads `ehos.bundle/v3` and sends its assistant document to an EHOS that reads it.
   # From 0.59.0 on, `ehosctl init` makes an application from ehos_app 0.42.0, on ehos_contract
   # 0.19.0, whose manifest lists its events, which Stage 17's closing test makes three of (#2016).
@@ -35,10 +37,10 @@ defmodule Ehos.Dev.Ehosctl do
   # which the cluster test of D-188 runs (#1789). It runs the OpenTofu, Helm and kubectl that
   # .tool-versions names, as v0.37.0 did.
   @pinned_sha256sums """
-  8958757384e310d1b7d2a2b23eee2885ea61cf318d36f85445757628ef00f996  ehosctl_linux_arm64
-  cb75171e14d2744396fb3afa8e361363ad8a98de4f5726f3457933be2653fceb  ehosctl_linux_x64
-  3bd75e650ae2c8c0e612f046965e83d3ee5bd3fa3457471a390b9d8cf0e7c15c  ehosctl_macos_arm64
-  e93fe0182799a3a16669d87d1e91d9764bd703287054ba259025f84163b95fde  ehosctl_macos_x64
+  966ec100bfdfa35530682dbbef5b35e0fe3ae30cddf4bcfdc49e6ca9b2834046  ehosctl_linux_arm64
+  666993b11861857799244312f1f5f003bbe3b8353f04132f6c9dfbf7c7a6729f  ehosctl_linux_x64
+  de11b38eb9f5d74de4ae850824e30add88ffd5f2499ae6c3b82ddbb227e06b06  ehosctl_macos_arm64
+  6cec8ca07188687467cedde52d8e198a53762940ebe6c7648017cc667009b017  ehosctl_macos_x64
   """
   @repository "EmpoweredHouse/ehos-tools"
   @downloads "https://github.com/#{@repository}/releases/download/v#{@version}"
