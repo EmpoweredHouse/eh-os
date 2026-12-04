@@ -314,6 +314,45 @@ defmodule Ehos.CITest do
     [plan] = jobs()["cluster-plan"]["steps"]
     assert plan["env"]["EVERY_SHARD_PASSED"] == check["env"]["EVERY_SHARD_PASSED"]
     refute check["run"] =~ "pull_request"
+
+    # #2061: the night is skipped also on the release's run of main's head, found as the release
+    # finds it, its head on main.
+    assert plan["env"]["RELEASE_RUN"] ==
+             String.replace(check["env"]["RELEASE_RUN"], "env.COMMIT", "env.GITHUB_SHA")
+
+    assert plan["run"] =~
+             ~s(gh api "repos/$GITHUB_REPOSITORY/compare/$head...$GITHUB_SHA" --jq .status)
+
+    assert plan["run"] =~
+             "release-pull-request.yml/runs?branch=main&event=push&head_sha=$GITHUB_SHA&per_page=100"
+
+    assert plan["run"] =~ "release-pull-request.yml/runs?branch=main&event=workflow_dispatch"
+  end
+
+  # #2061: a night whose plan fails skips Cluster, and no issue says so.
+  @tag :tmp_dir
+  test "the night runs every tier when the API gives no list of runs", %{tmp_dir: dir} do
+    assert plan_the_night(dir, "echo 'HTTP 502' >&2\nexit 1") == night(true)
+  end
+
+  # #2061: a release run on a tag named `main` is reported as the branch, with a workflow of its own,
+  # and `main` in a comparison may name that tag, which is where the run's head is.
+  @tag :tmp_dir
+  test "the night is skipped on a passed release run only when its head is on main",
+       %{tmp_dir: dir} do
+    gh = fn on_main ->
+      """
+      case "$2" in
+        *release-pull-request.yml/runs?*event=push*) echo "1 $GITHUB_SHA" ;;
+        */compare/*...$GITHUB_SHA) echo #{on_main} ;;
+        */compare/*) echo identical ;;
+        */jobs*) echo true ;;
+      esac
+      """
+    end
+
+    assert plan_the_night(dir, gh.("identical")) == night(false)
+    assert plan_the_night(dir, gh.("behind")) == night(true)
   end
 
   # D-205: the release's own costly check is every tier of Cluster on the merge commit, once, with
@@ -636,6 +675,33 @@ defmodule Ehos.CITest do
   defp action(_step), do: nil
 
   defp jobs, do: YamlElixir.read_from_file!(@workflow)["jobs"]
+
+  # The Cluster plan's script on the schedule, with `gh` answered by the given shell script: the
+  # output it writes for the Cluster job.
+  defp plan_the_night(dir, gh_script) do
+    [plan] = jobs()["cluster-plan"]["steps"]
+    gh = Path.join(dir, "gh")
+    File.write!(gh, "#!/bin/sh\n" <> gh_script <> "\n")
+    File.chmod!(gh, 0o755)
+    output = Path.join(dir, "output")
+    File.rm(output)
+
+    env =
+      Map.merge(plan["env"], %{
+        "EVENT" => "schedule",
+        "GITHUB_SHA" => String.duplicate("a", 40),
+        "GITHUB_REPOSITORY" => "owner/repo",
+        "GITHUB_OUTPUT" => output,
+        "PATH" => "#{dir}:#{System.get_env("PATH")}"
+      })
+
+    assert {_, 0} =
+             System.cmd("bash", ["-e", "-c", plan["run"]], env: env, stderr_to_stdout: true)
+
+    File.read!(output)
+  end
+
+  defp night(run?), do: "run=#{run?}\nfull=true\nref=#{String.duplicate("a", 40)}\n"
 
   defp cluster_jobs, do: YamlElixir.read_from_file!(@cluster)["jobs"]
 
