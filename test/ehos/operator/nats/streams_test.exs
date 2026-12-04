@@ -1269,6 +1269,43 @@ defmodule Ehos.Operator.Nats.StreamsTest do
       assert %{"readTo" => 2, "count" => 2, "unseen" => 0} = status
     end
 
+    test "reads from its first advisory a stream of advisories a stopped pass made", c do
+      [_parking, parked] = Parking.configs(1_073_741_824)
+
+      account =
+        FakeJetStream.stub(
+          %{
+            "billing" => {stream("billing"), [{c.ledger, consumer("office", @ledger, :recent)}]},
+            "EHOS_PARKED" => {parked, []}
+          },
+          messages: %{
+            "billing" => [
+              {5, @invoices, "{}", [{"Nats-Msg-Id", "event-5"}]},
+              {6, @invoices, "{}", [{"Nats-Msg-Id", "event-6"}]}
+            ],
+            "EHOS_PARKING" => [advisory(1, c.ledger, 5), advisory(2, c.ledger, 6)]
+          },
+          unanswered: "$JS.API.CONSUMER.INFO"
+        )
+
+      # The status a pass before the volume was lost wrote.
+      environment =
+        put_in(environment(["billing"]), ["status", "eventsParked"], %{
+          "readTo" => 1,
+          "advisoriesSince" => "2026-11-01T00:00:00Z"
+        })
+
+      # The first pass makes EHOS_PARKING, and NATS stops answering before it parks.
+      assert {:ok, %{parking: nil}} = parked(c, environment, c.deployments)
+      assert "EHOS_PARKING" in Map.keys(FakeJetStream.streams(account))
+
+      FakeJetStream.answer(account)
+      mock_keys_and_ca(c.keys)
+
+      assert {:ok, %{parking: %{status: status}}} = parked(c, environment, c.deployments)
+      assert %{"readTo" => 2, "count" => 2, "unseen" => 0} = status
+    end
+
     test "tries no stream of parked messages after NATS does not answer for the advisories'", c do
       [parking, _parked] = Parking.configs(1_073_741_824)
 

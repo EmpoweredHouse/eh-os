@@ -92,6 +92,10 @@ defmodule Ehos.FakeJetStream do
   @spec streams(pid()) :: %{String.t() => %{config: map(), consumers: map()}}
   def streams(account), do: Agent.get(account, & &1.streams)
 
+  @doc "Answers again the subject the account was started with as `:unanswered`, as after a stall."
+  @spec answer(pid()) :: :ok
+  def answer(account), do: Agent.update(account, &put_in(&1.opts[:unanswered], nil))
+
   defp answer(state, subject, body) do
     case failure(state, subject) do
       nil -> handle(String.split(subject, "."), body, state)
