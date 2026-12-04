@@ -287,7 +287,7 @@ defmodule Ehos.CITest do
 
     assert package["permissions"]["actions"] == "read"
     assert check["run"] =~ ~S{[[ "$message" =~ ^ehos-release:\ run\ ([0-9]+)$ ]]}
-    assert check["run"] =~ ~s(git merge-base --is-ancestor "$head" origin/main)
+    assert check["run"] =~ ~s(git merge-base --is-ancestor "$head" refs/remotes/origin/main)
     assert check["run"] =~ ~s(--jq "$EVERY_SHARD_PASSED")
     assert check["env"]["EVERY_SHARD_PASSED"] =~ ~s{all(.conclusion == "success")}
     assert check["env"]["RELEASE_RUN"] =~ ~s(.path == "#{@release}")
@@ -353,6 +353,98 @@ defmodule Ehos.CITest do
 
     assert plan_the_night(dir, gh.("identical")) == night(false)
     assert plan_the_night(dir, gh.("behind")) == night(true)
+  end
+
+  # #2083: a CI run on a tag named `main` is reported as the branch, with a workflow of its own that
+  # can name it for main's head and pass its shards untested.
+  @tag :tmp_dir
+  test "the night is skipped on a passed CI run only when its head is on main", %{tmp_dir: dir} do
+    head = String.duplicate("b", 40)
+
+    gh = fn on_main ->
+      """
+      case "$2" in
+        *ci.yml/runs?*) echo "2 #{head}" ;;
+        */compare/#{head}...$GITHUB_SHA) echo #{on_main} ;;
+        */compare/*) echo identical ;;
+        */jobs*) echo true ;;
+      esac
+      """
+    end
+
+    assert plan_the_night(dir, gh.("ahead")) == night(false)
+    assert plan_the_night(dir, gh.("diverged")) == night(true)
+  end
+
+  # #2083: in a comparison, the short name `main` may name a tag `main`, and a commit only on that
+  # tag would pass for one on the branch.
+  @tag :tmp_dir
+  test "a run by hand takes a commit only when it is on the branch main", %{tmp_dir: dir} do
+    commit = String.duplicate("c", 40)
+    main = String.duplicate("a", 40)
+
+    gh = fn on_branch ->
+      """
+      case "$2" in
+        */commits/#{commit}) echo #{commit} ;;
+        */git/ref/heads/main) echo #{main} ;;
+        */compare/#{commit}...#{main}) echo #{on_branch} ;;
+        */compare/*) echo ahead ;;
+      esac
+      """
+    end
+
+    by_hand = %{"EVENT" => "workflow_dispatch", "FULL" => "true", "COMMIT" => commit}
+
+    assert run_the_plan(dir, gh.("ahead"), by_hand) == {"run=true\nfull=true\nref=#{commit}\n", 0}
+    assert run_the_plan(dir, gh.("diverged"), by_hand) == {"", 1}
+  end
+
+  # #2083: the release's checkout fetches every tag, and `origin/main` names a tag `origin/main`
+  # before the branch.
+  @tag :tmp_dir
+  test "a release takes a commit, and a release run's head, only on the branch main",
+       %{tmp_dir: dir} do
+    repo = Path.join(dir, "repo")
+    File.mkdir_p!(repo)
+    git = fn args -> System.cmd("git", args, cd: repo, stderr_to_stdout: true) end
+    {_, 0} = git.(["init", "-q", "-b", "main"])
+    commit = fn -> git.(~w(-c user.name=t -c user.email=t@t commit -q --allow-empty -m c)) end
+    {_, 0} = commit.()
+    {on_main, 0} = git.(["rev-parse", "HEAD"])
+    {_, 0} = git.(["checkout", "-q", "-b", "side"])
+    {_, 0} = commit.()
+    {on_tag, 0} = git.(["rev-parse", "HEAD"])
+    [on_main, on_tag] = Enum.map([on_main, on_tag], &String.trim/1)
+    {_, 0} = git.(["update-ref", "refs/remotes/origin/main", on_main])
+    {_, 0} = git.(["tag", "origin/main", on_tag])
+
+    assert release_step(dir, repo, "The commit is on main, and the tag names it", %{}) ==
+             {"::error::#{on_tag} is not on main\n", 1}
+
+    {_, 0} = git.(["checkout", "-q", on_main])
+
+    assert release_step(dir, repo, "The commit is on main, and the tag names it", %{}) ==
+             {"", 0}
+
+    gh = """
+    case "$2" in
+      *event=push*) echo "1 $COMMIT" ;;
+      */jobs*) echo true ;;
+    esac
+    """
+
+    File.write!(Path.join(dir, "gh"), "#!/bin/sh\n" <> gh)
+    File.chmod!(Path.join(dir, "gh"), 0o755)
+    check = "Every tier of the cluster tests passed on the commit"
+
+    assert release_step(dir, repo, check, %{"COMMIT" => on_tag}) ==
+             {"::warning::No run of the release workflow passed every tier of the cluster tests " <>
+                "on #{on_tag}; a release of it would stop here.\n", 0}
+
+    assert release_step(dir, repo, check, %{"COMMIT" => on_main}) ==
+             {"Every tier passed on #{on_main}: https://github.com/owner/repo/actions/runs/1\n",
+              0}
   end
 
   # D-205: the release's own costly check is every tier of Cluster on the merge commit, once, with
@@ -679,26 +771,53 @@ defmodule Ehos.CITest do
   # The Cluster plan's script on the schedule, with `gh` answered by the given shell script: the
   # output it writes for the Cluster job.
   defp plan_the_night(dir, gh_script) do
+    assert {output, 0} = run_the_plan(dir, gh_script, %{"EVENT" => "schedule"})
+    output
+  end
+
+  # The Cluster plan's script, with `gh` answered by the given shell script and main's head at
+  # `a…a`: the output it writes for the Cluster job, and its exit status.
+  defp run_the_plan(dir, gh_script, env) do
     [plan] = jobs()["cluster-plan"]["steps"]
     gh = Path.join(dir, "gh")
     File.write!(gh, "#!/bin/sh\n" <> gh_script <> "\n")
     File.chmod!(gh, 0o755)
     output = Path.join(dir, "output")
-    File.rm(output)
+    File.write!(output, "")
 
     env =
-      Map.merge(plan["env"], %{
-        "EVENT" => "schedule",
+      plan["env"]
+      |> Map.merge(%{
         "GITHUB_SHA" => String.duplicate("a", 40),
         "GITHUB_REPOSITORY" => "owner/repo",
         "GITHUB_OUTPUT" => output,
         "PATH" => "#{dir}:#{System.get_env("PATH")}"
       })
+      |> Map.merge(env)
 
-    assert {_, 0} =
-             System.cmd("bash", ["-e", "-c", plan["run"]], env: env, stderr_to_stdout: true)
+    {_, status} = System.cmd("bash", ["-e", "-c", plan["run"]], env: env, stderr_to_stdout: true)
+    {File.read!(output), status}
+  end
 
-    File.read!(output)
+  # A step of release.yml's `package` on a preview by hand, run in `repo` with `gh` from `dir`: what
+  # it prints and its exit status.
+  defp release_step(dir, repo, name, env) do
+    step =
+      YamlElixir.read_from_file!(".github/workflows/release.yml")["jobs"]["package"]["steps"]
+      |> Enum.find(&(&1["name"] == name))
+
+    env =
+      Map.merge(step["env"] || %{}, %{
+        "PUBLISH" => "false",
+        "GITHUB_REPOSITORY" => "owner/repo",
+        "GITHUB_SERVER_URL" => "https://github.com",
+        "GITHUB_ENV" => Path.join(dir, "env"),
+        "GITHUB_OUTPUT" => Path.join(dir, "output"),
+        "PATH" => "#{dir}:#{System.get_env("PATH")}"
+      })
+      |> Map.merge(env)
+
+    System.cmd("bash", ["-e", "-c", step["run"]], cd: repo, env: env, stderr_to_stdout: true)
   end
 
   defp night(run?), do: "run=#{run?}\nfull=true\nref=#{String.duplicate("a", 40)}\n"
