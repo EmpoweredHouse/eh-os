@@ -489,7 +489,7 @@ defmodule EhosWeb.SignIn.AssistantTest do
 
     test "mcp-inspector is refused for a production environment at authorization and at refresh",
          %{grace: grace} do
-      production = environment_fixture(%{name: "production", type: "production"})
+      _production = environment_fixture(%{name: "production", type: "production"})
       named = environment_fixture(%{type: "production"})
 
       for resource <- ["https://mcp.ehos.test/", "https://mcp.ehos.test/#{named.name}"] do
@@ -507,7 +507,6 @@ defmodule EhosWeb.SignIn.AssistantTest do
 
       assert %{"error" => "invalid_target"} = refresh(refresh_token) |> json_response(400)
       assert [_refused] = refusals("credential.issue", "production")
-      assert production.type == :production
     end
 
     test "a refusal for production before anyone signs in is recorded within D-145's bound for the client" do

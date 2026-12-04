@@ -1048,7 +1048,7 @@ defmodule Ehos.SignIn do
           # person's terminals is compared.
           "issued_us" => DateTime.to_unix(Clock.current().utc_now(), :microsecond)
         }
-        |> then(&if environment, do: Map.put(&1, "environment", environment), else: &1)
+        |> maybe_put("environment", environment)
     }
   end
 
@@ -1072,6 +1072,9 @@ defmodule Ehos.SignIn do
 
   defp capable?(_person, audience, {audience, :error}), do: false
   defp capable?(person, audience, _own), do: Credentials.capable?(person, audience)
+
+  defp maybe_put(map, _key, nil), do: map
+  defp maybe_put(map, key, value), do: Map.put(map, key, value)
 
   ## Responses
 

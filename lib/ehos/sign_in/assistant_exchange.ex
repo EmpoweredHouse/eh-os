@@ -345,16 +345,14 @@ defmodule Ehos.SignIn.AssistantExchange do
 
   ## The view
 
-  defp viewed_environment(subject) do
-    case environment_of(subject) do
-      nil ->
-        {:error, :invalid_grant}
+  defp viewed_environment(subject), do: viewed(environment_of(subject), subject.client_id)
 
-      environment ->
-        if Client.refused_in?(subject.client_id, environment),
-          do: {:error, :invalid_target},
-          else: {:ok, environment}
-    end
+  defp viewed(nil, _client_id), do: {:error, :invalid_grant}
+
+  defp viewed(environment, client_id) do
+    if Client.refused_in?(client_id, environment),
+      do: {:error, :invalid_target},
+      else: {:ok, environment}
   end
 
   defp applications(person, environment, scopes) do
