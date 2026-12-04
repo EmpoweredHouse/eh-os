@@ -126,6 +126,52 @@ defmodule EhosWeb.PromotionsLiveTest do
     view
   end
 
+  # D-214 (#2152): what the candidate changes for an AI assistant, beside the rest of what it changes
+  # in production, while it waits.
+  describe "a review of what a promotion changes for an AI assistant" do
+    @describetag evidence: "D-214"
+
+    test "shows the capability it opens, who opens it, the confirmation and the guidance", c do
+      document =
+        Ehos.AssistantFixtures.document_with([
+          {{"ledger.record_entry", "command"},
+           %{"guidance" => "Ask for the amount.", "opened_by" => "domain"}}
+        ])
+
+      {:ok, candidate} =
+        Deployments.deploy(Scope.for_person(c.developer), c.ephemeral, @later, File.read!(@v2),
+          assistant: Jason.encode!(document)
+        )
+
+      Repo.update_all(from(d in Deployment, where: d.id == ^candidate.id), set: [state: :active])
+
+      {:ok, promotion} =
+        Promotions.request(
+          Scope.for_person(c.developer),
+          "ledger",
+          candidate.id,
+          c.production.name
+        )
+
+      view = reviewed(c, promotion)
+
+      change =
+        ~s(#promotion-assistants .assistant-change[data-capability="ledger.record_entry"][data-from="hidden"][data-to="listed"])
+
+      assert has_element?(view, change)
+      assert has_element?(view, change <> ~s( [data-opened-by="domain"]))
+      assert has_element?(view, change <> ~s( [data-confirm="true"]))
+      assert has_element?(view, change <> ~s( [data-guidance="from"]), "none")
+      assert has_element?(view, change <> ~s( [data-guidance="to"]), "Ask for the amount.")
+    end
+
+    test "says none when the candidate changes nothing for an assistant", c do
+      view = reviewed(c, promoted(c, build_conn()))
+      assert has_element?(view, "#promotion-assistants", "none")
+      refute has_element?(view, "#promotion-assistants .assistant-change")
+    end
+  end
+
   # #802: the way to production, and where the application is on it, at each step.
   describe "the way to production" do
     defp way(c) do

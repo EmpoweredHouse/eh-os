@@ -1329,17 +1329,90 @@ defmodule Ehos.Applications do
   capability listed by one and featured by the other is open in both, so it is not named.
   """
   @spec opened(map() | nil, map() | nil) :: [String.t()]
-  def opened(_from, nil), do: []
+  def opened(from, to), do: from |> assistant_changes(to) |> opened_in()
 
-  def opened(from, to) do
-    open = Map.new(opened_names(from), &{&1, true})
-    to |> opened_names() |> Enum.reject(&is_map_key(open, &1)) |> Enum.sort()
+  @doc """
+  Of `changes`, as `assistant_changes/2` gives them, the capabilities hidden before and open
+  after, by name: what the later document opens. The one rule of what opens a capability, for a
+  review that already holds the changes.
+  """
+  @spec opened_in([assistant_change()]) :: [String.t()]
+  def opened_in(changes),
+    do:
+      for(
+        %{from: %{exposure: "hidden"}, to: %{exposure: exposure}} = change <- changes,
+        exposure != "hidden",
+        do: change.capability
+      )
+
+  @typedoc """
+  One side of an `t:assistant_change/0`: how a document opens a capability. A capability a
+  document does not name is hidden, with neither confirmation, guidance nor who opened it.
+  """
+  @type assistant_side :: %{
+          exposure: String.t(),
+          confirm: boolean() | nil,
+          guidance: String.t() | nil,
+          opened_by: String.t() | nil
+        }
+
+  @typedoc """
+  A capability whose exposure, confirmation or guidance differs between two assistant documents
+  (D-214): its name, kind and label as the document that opens it gives them, `to`'s first, and
+  each side.
+  """
+  @type assistant_change :: %{
+          capability: String.t(),
+          kind: String.t(),
+          label: String.t(),
+          from: assistant_side(),
+          to: assistant_side()
+        }
+
+  @doc """
+  The capabilities whose exposure, confirmation or guidance differ between `from`, the assistant
+  document in force, and `to`, sorted by name (D-214). Either may be nil, which opens nothing. A
+  change of only who opened a capability, the contract or its domain, is not one.
+  """
+  @spec assistant_changes(map() | nil, map() | nil) :: [assistant_change()]
+  def assistant_changes(from, to) do
+    from = assistant_capabilities(from)
+    to = assistant_capabilities(to)
+
+    (Map.keys(from) ++ Map.keys(to))
+    |> Enum.uniq()
+    |> Enum.sort()
+    |> Enum.flat_map(&assistant_change(&1, from[&1], to[&1]))
   end
 
-  defp opened_names(nil), do: []
+  # One capability's change, or none when only who opened it differs.
+  defp assistant_change(name, was, now) do
+    from = assistant_side(was)
+    to = assistant_side(now)
 
-  defp opened_names(%{"capabilities" => capabilities}),
-    do: Enum.map(capabilities, & &1["capability"])
+    if Map.delete(from, :opened_by) == Map.delete(to, :opened_by) do
+      []
+    else
+      named = now || was
+      [%{capability: name, kind: named["kind"], label: named["label"], from: from, to: to}]
+    end
+  end
+
+  defp assistant_capabilities(nil), do: %{}
+
+  defp assistant_capabilities(%{"capabilities" => capabilities}),
+    do: Map.new(capabilities, &{&1["capability"], &1})
+
+  defp assistant_side(nil),
+    do: %{exposure: "hidden", confirm: nil, guidance: nil, opened_by: nil}
+
+  defp assistant_side(capability),
+    do: %{
+      exposure: capability["exposure"],
+      confirm: capability["confirm"],
+      guidance: capability["guidance"],
+      opened_by: capability["opened_by"]
+    }
 
   @typedoc """
   A publication both versions have whose fields or `idempotent_on` changed (D-41): the fields

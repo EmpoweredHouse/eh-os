@@ -742,6 +742,13 @@ defmodule EhosWeb.PromotionsLive do
         <:item :if={not service?(@review)} title="Labels, kinds and principals that change">
           <.redescribed changes={@review.described.redescribed} />
         </:item>
+        <%!-- D-214: what the candidate changes for an AI assistant there, while it waits. --%>
+        <:item
+          :if={not service?(@review) and @review.assistants}
+          title="Changes for AI assistants"
+        >
+          <.assistant_changes id="promotion-assistants" changes={@review.assistants} />
+        </:item>
       </.list>
 
       <%!-- D-141: a host it adds that is the installation's mail relay, which the approver should know. --%>

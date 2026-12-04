@@ -91,8 +91,9 @@ change that.
 ## What runs today
 
 Six parts are built: an application says what it opens, EHOS keeps what it opens with each
-deployment, a person signs in to an assistant and ends that sign-in, EHOS exchanges the assistant
-token for the person's credential, and the MCP server answers the reads.
+deployment and lists its changes in the review of a promotion, a person signs in to an assistant
+and ends that sign-in, EHOS exchanges the assistant token for the person's credential, and the MCP
+server answers the reads.
 
 - In ehos_contract, a contract says which of its capabilities it opens, and its domain can give a
   default for its contracts
@@ -106,6 +107,11 @@ token for the person's credential, and the MCP server answers the reads.
 - A deployment or a promotion that opens a capability that the deployment in force hides needs
   `ehos.application.register`, as a change of authority does
   ([`keeping_test.exs`](../../../test/ehos/assistants/keeping_test.exs)).
+- The review of a promotion lists each capability whose exposure, confirmation or guidance differs
+  from production, with both versions of the guidance and if the contract or the domain opens it.
+  The approver reads the list in the console and through EHOS's API
+  ([`lib/ehos/promotions/review.ex`](../../../lib/ehos/promotions/review.ex),
+  [`promotions_test.exs`](../../../test/ehos/promotions_test.exs)).
 - EHOS signs a person in to `mcp-inspector`, where the installation turns it on. The person enters
   their password and consents, at every sign-in, to read, or to read and write. The client gets an
   assistant token for the environment it named, and EHOS refuses it a credential for an

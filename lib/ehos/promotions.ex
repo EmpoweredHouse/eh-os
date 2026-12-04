@@ -1003,7 +1003,11 @@ defmodule Ehos.Promotions do
     that ask to call it there or are agreed to, each with its service agreement as the service's
     tab lists it (`named`), those the reader may see as D-132 names readers, and, once, "an application
     you may not open" where there are others (`others`), else nil; nil for an application, once
-    it is decided, and to someone who does not act there.
+    it is decided, and to someone who does not act there;
+  - `assistants`, while it waits, each capability whose exposure to an AI assistant, confirmation
+    or guidance differs from the assistant document in force there, with both sides, each saying
+    whether the contract or its domain opened it (`Ehos.Applications.assistant_changes/2`, D-214);
+    nil once it is decided, and to someone who does not act there.
   """
   @type review :: map()
 
