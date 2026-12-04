@@ -217,7 +217,8 @@ defmodule Ehos.CITest do
     %{"jobs" => %{"start" => %{"steps" => [_release, start]}}} =
       YamlElixir.read_from_file!(".github/workflows/cluster-on-main.yml")
 
-    assert start["run"] == "gh workflow run ci.yml --ref main -f cluster_only=true"
+    # #2083: main by its full ref, which a tag `main` cannot stand for.
+    assert start["run"] == "gh workflow run ci.yml --ref refs/heads/main -f cluster_only=true"
 
     cluster_jobs = ~w(cluster-plan cluster cluster-on-main-fails publish publish-index)
 
