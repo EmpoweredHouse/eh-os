@@ -348,17 +348,15 @@ defmodule Ehos.Operator.Nats.Parking do
   # of this copy: a stream takes a second message with an id it saw in its last 2 minutes as a
   # repeat and keeps nothing, so the message's own id would lose a copy delivered again to a
   # second consumer, or again after a second parking, while this one keeps a retry from
-  # delivering it twice. When it was parked tells it from a copy of a stream made again, whose
-  # sequences count from 1.
-  defp again(%{"seq" => seq, "headers" => headers}, consumer) do
-    parked_at = Enum.find_value(headers, fn {key, value} -> key == "Ehos-Parked-At" && value end)
-
+  # delivering it twice. When JetStream stored the copy, to the nanosecond, tells it from a copy
+  # of a stream made again, whose sequences count from 1.
+  defp again(%{"seq" => seq, "headers" => headers} = copy, consumer) do
     headers
     |> Enum.reject(fn {key, _value} ->
       key == "Nats-Msg-Id" or
         (String.starts_with?(key, "Ehos-Parked-") and key != "Ehos-Parked-Id")
     end)
-    |> Kernel.++([{"Nats-Msg-Id", "#{@parked}.#{seq}.#{consumer}.#{parked_at}"}])
+    |> Kernel.++([{"Nats-Msg-Id", "#{@parked}.#{seq}.#{consumer}.#{copy["time"]}"}])
   end
 
   defp unlisted(pass, sequence),

@@ -948,7 +948,7 @@ defmodule Ehos.Operator.Nats.StreamsTest do
                {"Ehos-Key", "key-5"},
                {"Ehos-Correlation-Id", "run-5"},
                {"Ehos-Parked-Id", "event-5"},
-               {"Nats-Msg-Id", "EHOS_PARKED.3.#{c.ledger}.2026-11-28T12:00:00Z"}
+               {"Nats-Msg-Id", "EHOS_PARKED.3.#{c.ledger}.2026-11-28T11:00:00.123456789Z"}
              ]
     end
 
@@ -957,7 +957,7 @@ defmodule Ehos.Operator.Nats.StreamsTest do
 
       published =
         {6, again, ~s({"invoice_id":"inv-5"}),
-         [{"Nats-Msg-Id", "EHOS_PARKED.3.#{c.ledger}.2026-11-28T12:00:00Z"}]}
+         [{"Nats-Msg-Id", "EHOS_PARKED.3.#{c.ledger}.2026-11-28T11:00:00.123456789Z"}]}
 
       account = stub_parking(c, parked: [copy(3, c.ledger)], billing: [published])
 
@@ -974,11 +974,13 @@ defmodule Ehos.Operator.Nats.StreamsTest do
     end
 
     # A stream made again counts from 1: a copy of it, or delivered from it, is not one before it.
-    test "delivers again a copy at a sequence an older copy had, parked at another time", c do
+    # Parked in the same second as the older copy: JetStream stored them nanoseconds apart.
+    test "delivers again a copy at a sequence an older copy had, stored at another time", c do
       again = "#{@invoices}.again.#{c.ledger}"
 
       published =
-        {6, again, "{}", [{"Nats-Msg-Id", "EHOS_PARKED.3.#{c.ledger}.2026-11-01T00:00:00Z"}]}
+        {6, again, "{}",
+         [{"Nats-Msg-Id", "EHOS_PARKED.3.#{c.ledger}.2026-11-28T11:00:00.000000001Z"}]}
 
       account = stub_parking(c, parked: [copy(3, c.ledger)], billing: [published])
 
