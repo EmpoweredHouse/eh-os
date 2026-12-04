@@ -699,8 +699,8 @@ defmodule Ehos.SignIn do
   # production's when it names none, kept in its one form, with the environment it names;
   # `mcp-inspector` reaches no production environment.
   defp granted_set(scope, %Client{kind: :assistant} = client, request) do
-    with {:ok, address} <- one_address(request.resource),
-         {:ok, address, environment} <- Credentials.assistant_environment(address),
+    with {:ok, target} <- one_target(request.resource),
+         {:ok, address, environment} <- Credentials.assistant_environment_at(target),
          false <- Client.refused_in?(client, environment) do
       {:ok, {[address], [address], environment}}
     else
@@ -722,18 +722,13 @@ defmodule Ehos.SignIn do
     end
   end
 
-  # D-215: the root when a request names none; one address, however many times it names it.
-  defp one_address([]), do: {:ok, Credentials.assistant_root()}
+  # D-215: the root when a request names none; one target, however many times it names it. Read
+  # without the database, before anyone signs in, so the environment is looked up once.
+  defp one_target([]), do: {:ok, :root}
 
-  defp one_address([address | rest]) do
-    with {:ok, canonical, environment} <- Credentials.assistant_environment(address),
-         true <-
-           Enum.all?(
-             rest,
-             &(Credentials.assistant_environment(&1) == {:ok, canonical, environment})
-           ) do
-      {:ok, canonical}
-    else
+  defp one_target(addresses) do
+    case addresses |> Enum.map(&Credentials.assistant_target/1) |> Enum.uniq() do
+      [{:ok, target}] -> {:ok, target}
       _another -> :error
     end
   end

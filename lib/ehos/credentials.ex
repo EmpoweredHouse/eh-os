@@ -160,17 +160,17 @@ defmodule Ehos.Credentials do
   """
   @spec assistant_environment(term()) :: {:ok, String.t(), Environment.t()} | :error
   def assistant_environment(address) do
-    with {:ok, named} <- assistant_path(address),
-         %Environment{} = environment <- Repo.one(environment_at(named)),
-         canonical = assistant_address(environment),
-         true <- canonical == written_as(named) do
-      {:ok, canonical, environment}
-    else
-      _none -> :error
-    end
+    with {:ok, target} <- assistant_target(address), do: assistant_environment_at(target)
   end
 
-  defp assistant_path(address) when is_binary(address) do
+  @doc """
+  What `address` names on the `mcp` role, read without the database (D-215): `:root`, or
+  `{:name, name}` for an environment's name, or `:error` for an address in none of the forms
+  `assistant_environment/1` takes. Addresses that differ only in the case of the host name the
+  same target.
+  """
+  @spec assistant_target(term()) :: {:ok, :root | {:name, String.t()}} | :error
+  def assistant_target(address) when is_binary(address) do
     with false <- String.contains?(address, "%"),
          [_whole, authority, path] <- Regex.run(@assistant_address, address),
          true <- String.downcase(authority) == "mcp." <> URI.parse(issuer()).host do
@@ -180,7 +180,23 @@ defmodule Ehos.Credentials do
     end
   end
 
-  defp assistant_path(_address), do: :error
+  def assistant_target(_address), do: :error
+
+  @doc """
+  The environment that `target`, from `assistant_target/1`, names among those not removed, with
+  its address in its one form, or `:error`.
+  """
+  @spec assistant_environment_at(:root | {:name, String.t()}) ::
+          {:ok, String.t(), Environment.t()} | :error
+  def assistant_environment_at(target) do
+    with %Environment{} = environment <- environment_at(target),
+         canonical = assistant_address(environment),
+         true <- canonical == written_as(target) do
+      {:ok, canonical, environment}
+    else
+      _none -> :error
+    end
+  end
 
   defp named_by(path) when path in ["", "/"], do: {:ok, :root}
 
@@ -193,10 +209,13 @@ defmodule Ehos.Credentials do
   defp named_by(_path), do: :error
 
   defp environment_at(:root),
-    do: from(e in Environments.current(), where: e.name == @production and e.type == :production)
+    do:
+      Repo.one(
+        from(e in Environments.current(), where: e.name == @production and e.type == :production)
+      )
 
   defp environment_at({:name, name}),
-    do: from(e in Environments.current(), where: e.name == ^name)
+    do: Repo.one(from(e in Environments.current(), where: e.name == ^name))
 
   defp written_as(:root), do: assistant_root()
   defp written_as({:name, name}), do: assistant_root() <> name

@@ -510,6 +510,24 @@ defmodule EhosWeb.SignIn.AssistantTest do
       assert production.type == :production
     end
 
+    test "a request that names its address many times, in any case, looks the environment up once" do
+      # Each one differs, in the case of its host, as the same address written again would not.
+      resources =
+        for n <- 1..13 do
+          {upper, lower} = String.split_at("mcp.ehos.test", n)
+          "https://" <> String.upcase(upper) <> lower <> "/" <> @environment
+        end
+
+      query = request(%{}) <> Enum.map_join(resources, &("&resource=" <> URI.encode_www_form(&1)))
+
+      lookups =
+        count_environment_lookups(fn ->
+          build_conn() |> get("/oauth/authorize?" <> query) |> redirected_to(302)
+        end)
+
+      assert lookups == 1
+    end
+
     test "a refresh is refused once the environment is removed, and after one of its name is created again",
          %{grace: grace, environment: environment} do
       %{"refresh_token" => refresh_token} = signed_in(grace, "read")
@@ -843,6 +861,40 @@ defmodule EhosWeb.SignIn.AssistantTest do
     row
     |> Ecto.Changeset.change(data: Map.update!(data, "auth_time", &(&1 - seconds)))
     |> Repo.update!()
+  end
+
+  # How many statements this process makes on the environments table while `fun` runs; the
+  # handler sees every process's queries, and the tests run at the same time.
+  defp count_environment_lookups(fun) do
+    test = self()
+    handler = "environment-lookups-#{System.unique_integer([:positive])}"
+
+    :ok =
+      :telemetry.attach(
+        handler,
+        [:ehos, :repo, :query],
+        fn _event, _measurements, %{query: sql}, _config ->
+          if self() == test and sql =~ ~s(FROM "environments"),
+            do: send(test, :environment_lookup)
+        end,
+        nil
+      )
+
+    try do
+      fun.()
+    after
+      :telemetry.detach(handler)
+    end
+
+    count_messages(:environment_lookup, 0)
+  end
+
+  defp count_messages(message, count) do
+    receive do
+      ^message -> count_messages(message, count + 1)
+    after
+      0 -> count
+    end
   end
 
   # As a sign-in made before D-215 keeps it: consented for the root, and naming no environment.
