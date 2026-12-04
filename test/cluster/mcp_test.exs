@@ -144,7 +144,10 @@ defmodule Ehos.Cluster.McpTest do
              ClusterMcp.rpc(token, environment, "tools/call", record, @asks)
 
     assert {:ok, nothing} = query(token, environment, amount)
-    refute nothing |> Jason.decode!() |> rows() |> Enum.any?(&(&1["entry_id"] == entry))
+    before = nothing |> Jason.decode!() |> rows()
+
+    refute Enum.any?(before, &(&1["entry_id"] == entry)),
+           "the entry was recorded before the person confirmed it: #{inspect(before)}"
 
     confirmed =
       Map.merge(record, %{
@@ -159,15 +162,28 @@ defmodule Ehos.Cluster.McpTest do
 
     refute result["isError"], "the command was refused: #{inspect(result)}"
 
-    await("the query did not show the entry the assistant recorded", 30, fn ->
+    shown = fn ->
       case query(token, environment, amount) do
         {:ok, answered} ->
+          Process.put(:last_answer, answered)
           %{"entry_id" => entry, "amount" => amount} in rows(Jason.decode!(answered))
 
-        {:error, _text} ->
+        {:error, text} ->
+          Process.put(:last_answer, text)
           false
       end
-    end)
+    end
+
+    try do
+      await("the query did not show the entry the assistant recorded", 30, shown)
+    rescue
+      failed in ExUnit.AssertionError ->
+        reraise %{
+                  failed
+                  | message: "#{failed.message}; it answered #{Process.get(:last_answer)}"
+                },
+                __STACKTRACE__
+    end
   end
 
   # #2111: Traefik limits each client address at mcp.<host> before the role checks a token. This
