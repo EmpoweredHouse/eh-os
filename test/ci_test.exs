@@ -6,6 +6,8 @@ defmodule Ehos.CITest do
   # `docs/**` would hide it from the jobs after Check.
   use ExUnit.Case, async: true
 
+  alias Ehos.GitCheckout
+
   @workflow ".github/workflows/ci.yml"
   @cluster ".github/workflows/cluster.yml"
   @release ".github/workflows/release-pull-request.yml"
@@ -362,10 +364,31 @@ defmodule Ehos.CITest do
   test "the night is skipped on a passed CI run only when its head is on main", %{tmp_dir: dir} do
     head = String.duplicate("b", 40)
 
+    # The night's own filter picks run 2 from the list, as `gh --jq` would.
+    runs =
+      Jason.encode!(%{
+        "workflow_runs" => [
+          %{
+            "id" => 2,
+            "path" => ".github/workflows/ci.yml",
+            "event" => "workflow_dispatch",
+            "head_sha" => head,
+            "display_title" => "Cluster full on #{String.duplicate("a", 40)}"
+          },
+          %{
+            "id" => 3,
+            "path" => ".github/workflows/ci.yml",
+            "event" => "push",
+            "head_sha" => String.duplicate("a", 40),
+            "display_title" => "A change"
+          }
+        ]
+      })
+
     gh = fn on_main ->
       """
       case "$2" in
-        *ci.yml/runs?*) echo "2 #{head}" ;;
+        *ci.yml/runs?*) echo '#{runs}' | jq -r "$4" ;;
         */compare/#{head}...$GITHUB_SHA) echo #{on_main} ;;
         */compare/*) echo identical ;;
         */jobs*) echo true ;;
@@ -404,24 +427,17 @@ defmodule Ehos.CITest do
   @tag :tmp_dir
   test "a release takes a commit, and a release run's head, only on the branch main",
        %{tmp_dir: dir} do
-    repo = Path.join(dir, "repo")
-    File.mkdir_p!(repo)
-    git = fn args -> System.cmd("git", args, cd: repo, stderr_to_stdout: true) end
-    {_, 0} = git.(["init", "-q", "-b", "main"])
-    commit = fn -> git.(~w(-c user.name=t -c user.email=t@t commit -q --allow-empty -m c)) end
-    {_, 0} = commit.()
-    {on_main, 0} = git.(["rev-parse", "HEAD"])
-    {_, 0} = git.(["checkout", "-q", "-b", "side"])
-    {_, 0} = commit.()
-    {on_tag, 0} = git.(["rev-parse", "HEAD"])
-    [on_main, on_tag] = Enum.map([on_main, on_tag], &String.trim/1)
-    {_, 0} = git.(["update-ref", "refs/remotes/origin/main", on_main])
-    {_, 0} = git.(["tag", "origin/main", on_tag])
+    repo = GitCheckout.init!(Path.join(dir, "repo"))
+    on_main = GitCheckout.commit!(repo, %{})
+    _ = GitCheckout.git!(repo, ["checkout", "--quiet", "-b", "side"])
+    on_tag = GitCheckout.commit!(repo, %{})
+    _ = GitCheckout.git!(repo, ["update-ref", "refs/remotes/origin/main", on_main])
+    _ = GitCheckout.git!(repo, ["tag", "origin/main", on_tag])
 
     assert release_step(dir, repo, "The commit is on main, and the tag names it", %{}) ==
              {"::error::#{on_tag} is not on main\n", 1}
 
-    {_, 0} = git.(["checkout", "-q", on_main])
+    _ = GitCheckout.git!(repo, ["checkout", "--quiet", on_main])
 
     assert release_step(dir, repo, "The commit is on main, and the tag names it", %{}) ==
              {"", 0}
