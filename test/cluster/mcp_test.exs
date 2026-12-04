@@ -20,6 +20,9 @@ defmodule Ehos.Cluster.McpTest do
   import Ehos.ClusterEvents
 
   alias Ehos.ClusterMcp
+  alias Ehos.ClusterPages
+  alias Ehos.Dev.Cluster
+  alias Ehos.Ehosctl
 
   @moduletag timeout: :timer.minutes(30)
 
@@ -198,6 +201,60 @@ defmodule Ehos.Cluster.McpTest do
     end
   end
 
+  # Step 8 of assistants-through-mcp.md (#2158): events-a's record names the client of each call.
+  # One clerk records an entry from events-a's own page, signed in through EHOS, and another with
+  # `ehosctl call`; a clerk's credential from the function the console's Credentials page calls
+  # records a third. Each command's row and the event it appended name the credential's client.
+  # The assistant, the fourth client, joins with step 12.
+  test "events-a's record names the client of each call: its own pages, ehosctl and the console" do
+    environment = candidate_environment()
+    host = "#{publisher()}.#{environment}.ehos.localhost"
+
+    email =
+      "clients-#{System.unique_integer([:positive])}-#{System.os_time(:millisecond)}@mcp.test"
+
+    password = Base.url_encode64(:crypto.strong_rand_bytes(24), padding: false)
+    %{"person_id" => _id} = reader!(email, password, environment)
+
+    from_pages = Ecto.UUID.generate()
+    jar = ClusterPages.signed_in!(host, email, password)
+
+    assert {:ok, _rendered} =
+             ClusterPages.submit!(jar, host, "/entries/new", "record", [
+               {"entry[amount]", "11"},
+               {"entry_id", from_pages}
+             ])
+
+    from_ehosctl = Ecto.UUID.generate()
+    terminal = ehosctl_terminal!()
+
+    _signed_in =
+      Ehosctl.login!(terminal, "https://#{Cluster.host()}", %{
+        "email" => email,
+        "password" => password
+      })
+
+    assert %{"command_id" => _id} =
+             Ehosctl.json!(terminal, [
+               "call",
+               publisher(),
+               "#{publisher()}.record_entry",
+               "entry_id=#{from_ehosctl}",
+               "amount:=12",
+               "--env",
+               environment
+             ])
+
+    %{^environment => clerk} = credentials([environment])
+    from_console = record_entry!(clerk, environment, 13)
+
+    assert clients(environment, [from_pages, from_ehosctl, from_console]) == %{
+             from_pages => {"#{publisher()}/#{environment}", "#{publisher()}/#{environment}"},
+             from_ehosctl => {"ehosctl", "ehosctl"},
+             from_console => {"console", "console"}
+           }
+  end
+
   # #2111: Traefik limits each client address at mcp.<host> before the role checks a token. This
   # test floods from its own address, the one every request from the runner comes from, and while
   # that address is refused, calls from a pod of the role, which each Traefik pod sees as another
@@ -220,6 +277,31 @@ defmodule Ehos.Cluster.McpTest do
     await("#{ClusterMcp.host()} did not answer again after its limit", 30, fn ->
       status(ClusterMcp.metadata(environment)) == 200
     end)
+  end
+
+  # The client each entry's command names on its row in events-a's record, and the one the event it
+  # appended names in its metadata, by entry.
+  defp clients(environment, entries) do
+    schema = Ehos.Resources.schema_name(publisher(), environment)
+    listed = Enum.map_join(entries, ", ", &sql_literal/1)
+
+    """
+    SELECT e.payload->>'entry_id' AS entry, c.client_id AS command, e.metadata->>'client_id' AS event
+    FROM #{schema}.ehos_contract_events e
+    JOIN #{schema}.ehos_contract_commands c ON c.id = e.command_id
+    WHERE e.payload->>'entry_id' IN (#{listed})
+    """
+    |> Ehos.FirstDeployment.shared_rows()
+    |> Map.new(&{&1["entry"], {&1["command"], &1["event"]}})
+  end
+
+  # A terminal of `ehosctl`, the release eh-os pins, in a directory of the test's own.
+  defp ehosctl_terminal! do
+    root = Path.expand("_build/cluster-tests/clients-#{System.unique_integer([:positive])}")
+    File.mkdir_p!(root)
+    File.chmod!(root, 0o700)
+    on_exit(fn -> File.rm_rf!(root) end)
+    Ehosctl.terminal!(root, "clerk", Ehosctl.binary!())
   end
 
   # A person bound `events-a.clerk` in `environment`, signed in for it as `mcp-inspector`, with a
