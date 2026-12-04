@@ -110,7 +110,7 @@ defmodule EhosWeb.Internal.RouterTest do
     assert {conn.status, JSON.decode!(conn.resp_body)} == {400, %{"refused" => "invalid"}}
 
     conn = call(c, "/internal/v1/elsewhere", %{})
-    assert {conn.status, JSON.decode!(conn.resp_body)} == {404, %{"refused" => "not_found"}}
+    assert {conn.status, JSON.decode!(conn.resp_body)} == {401, %{"refused" => "unauthenticated"}}
   end
 
   test "refuses a request without the gateway's token before anything else", c do
@@ -137,6 +137,18 @@ defmodule EhosWeb.Internal.RouterTest do
       mock_review_token(@mcp, 1)
 
       for path <- ["/internal/v1/tunnels", "/internal/v1/checks"] do
+        conn = call(c, path, %{session: c.session.id, replica: "g-0"})
+
+        assert {conn.status, JSON.decode!(conn.resp_body)} ==
+                 {401, %{"refused" => "unauthenticated"}}
+      end
+    end
+
+    test "the mcp role's account is refused at the gateway's routes written with encoded characters",
+         c do
+      mock_review_token(@mcp, 1)
+
+      for path <- ["/internal/v1/%63hecks", "/internal/v1/%74unnels", "/internal/%76%31/checks"] do
         conn = call(c, path, %{session: c.session.id, replica: "g-0"})
 
         assert {conn.status, JSON.decode!(conn.resp_body)} ==

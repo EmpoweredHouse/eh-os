@@ -107,7 +107,8 @@ defmodule EhosWeb.Internal.Router do
   end
 
   # D-149, D-214: the caller's token, reviewed by the API server, before anything else is read;
-  # a caller at another's route is refused as a stranger is.
+  # a caller at another's route, or at no route, is refused as a stranger is. The path is decoded
+  # as `match` decodes it, so `%63hecks` is the gateway's `checks` here too.
   defp callers_only(conn, _opts) do
     opts = conn.assigns.internal
 
@@ -120,7 +121,7 @@ defmodule EhosWeb.Internal.Router do
              name: opts[:tokens],
              peer: conn.remote_ip
            ),
-         true <- route_of?(conn.path_info, caller(callers, account)) do
+         true <- route_of?(Plug.Router.Utils.decode_path_info!(conn), caller(callers, account)) do
       conn
     else
       _not_this_routes_caller -> conn |> json(401, %{refused: "unauthenticated"}) |> halt()
@@ -134,7 +135,7 @@ defmodule EhosWeb.Internal.Router do
     case Map.fetch(@callers, path) do
       {:ok, ^caller} -> true
       {:ok, _anothers} -> false
-      :error -> true
+      :error -> false
     end
   end
 
