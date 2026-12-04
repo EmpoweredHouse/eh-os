@@ -2,7 +2,7 @@
 
 <!-- generated: concept event-delivery -->
 
-**Maturity:** [Built](https://github.com/EmpoweredHouse/eh-os/pull/2018) ([what it means](../glossary.md#how-real-a-part-is))
+**Maturity:** [Built](../../evidence/stage-17.md) ([what it means](../glossary.md#how-real-a-part-is))
 
 **Records:** [D-04](../../ADR.md#d-04), [D-41](../../adr/0041-integration-events-publish-consumes-and-inbox.md)
 
@@ -29,7 +29,9 @@ check of the readers there counts the subscriptions in force as readers too
 runs a bus proxy for each application that uses events, and the application's adapter, `EhosBus`,
 calls it ([what carries the events](event-bus.md)). CI's full Cluster run sends an event from one
 application's workload to another's, which takes it once, and to a third application that is not
-granted it, which takes nothing (`test/cluster/events_closing_test.exs`).
+granted it, which takes nothing (`test/cluster/events_closing_test.exs`). On a server, two
+applications made from the application template of `ehos_app` hand an accepted quote over as an
+event, which the subscriber takes once ([Stage 17's evidence](../../evidence/stage-17.md)).
 
 ## The design
 
