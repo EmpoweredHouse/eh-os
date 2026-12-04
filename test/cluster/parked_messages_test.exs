@@ -130,8 +130,9 @@ defmodule Ehos.Cluster.ParkedMessagesTest do
     consumer = Streams.consumer_name("office", @invoices, @ledger)
 
     await("billing's stream and office's consumer were not made", 180, fn ->
+      # `[*]`, not `[0]`: kubectl refuses an index past an empty list, and the await would stop.
       get(c.environment, "{.status.eventsStreams}") == ~s(["billing"]) and
-        get(c.environment, "{.status.eventsDelivery[0].consumer}") == consumer
+        get(c.environment, "{.status.eventsDelivery[*].consumer}") == consumer
     end)
 
     assert c.uid |> consume(consumer, "publish") |> last_line() ==
