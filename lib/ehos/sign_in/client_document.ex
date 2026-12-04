@@ -19,6 +19,28 @@ defmodule Ehos.SignIn.ClientDocument do
 
   @impl_module Application.compile_env!(:ehos, [__MODULE__, :impl])
 
+  @tunnel_timeout_ms 5_000
+
+  @doc """
+  The options that send a fetch through the egress proxy at `address`, `host:port`, as the chart
+  names it (D-125): a `CONNECT` tunnel to the client's host, inside which TLS is still verified
+  against its name. None where the chart runs no proxy.
+  """
+  @spec proxy_options(String.t() | nil) :: keyword()
+  def proxy_options(nil), do: []
+
+  def proxy_options(address) when is_binary(address) do
+    [host, port] = String.split(address, ":")
+
+    [
+      connect_options: [
+        proxy:
+          {:http, host, String.to_integer(port),
+           [transport_opts: [timeout: @tunnel_timeout_ms], tunnel_timeout: @tunnel_timeout_ms]}
+      ]
+    ]
+  end
+
   @doc "The implementation this build was compiled with."
   @spec current() :: module()
   def current, do: @impl_module

@@ -202,29 +202,13 @@ defmodule Ehos.SignIn.AssistantClients do
 
   defp fetched({url, on_computer} = key, now) do
     {decision, kept_ms} =
-      case ClientDocument.current().fetch(url, proxy_options(Settings.current().egress_proxy())) do
+      case ClientDocument.current().fetch(url, ClientDocument.proxy_options(Settings.current().egress_proxy())) do
         {:ok, document, kept_ms} -> {check(url, document, on_computer), kept_ms}
         {:error, failure} -> {{:error, failure}, @failure_ms}
       end
 
     {:ok, true} = Cachex.put(@documents, key, {decision, now + kept_ms}, expire: kept_ms)
     decision
-  end
-
-  # D-125: a CONNECT tunnel through the proxy, inside which TLS is still verified against the
-  # client's host.
-  defp proxy_options(nil), do: []
-
-  defp proxy_options(address) do
-    [host, port] = String.split(address, ":")
-
-    [
-      connect_options: [
-        proxy:
-          {:http, host, String.to_integer(port),
-           [transport_opts: [timeout: 5_000], tunnel_timeout: 5_000]}
-      ]
-    ]
   end
 
   @doc """
