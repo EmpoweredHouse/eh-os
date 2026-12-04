@@ -510,6 +510,22 @@ defmodule EhosWeb.SignIn.AssistantTest do
       assert production.type == :production
     end
 
+    test "a refusal for production before anyone signs in is recorded within D-145's bound for the client" do
+      _production = environment_fixture(%{name: "production", type: "production"})
+
+      Ehos.RateLimits.stub_hits(%{
+        "sign_in.authorize_refused_in_decision:client:mcp-inspector" => {:deny, 1_000}
+      })
+
+      url =
+        build_conn()
+        |> authorize(%{"resource" => "https://mcp.ehos.test/"})
+        |> redirected_to(302)
+
+      assert query(url)["error"] == "invalid_target"
+      assert refusals("sign_in.authorize", "production") == []
+    end
+
     test "a request that names its address many times, in any case, looks the environment up once" do
       # Each one differs, in the case of its host, as the same address written again would not.
       resources =

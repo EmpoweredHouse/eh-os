@@ -733,11 +733,17 @@ defmodule Ehos.SignIn do
     end
   end
 
+  # Asked before anyone signs in, so recorded within D-145's bound for the client.
   defp refuse_production(scope, client, request) do
-    _ =
-      Audit.refused(scope, "sign_in.authorize", :production,
-        details: %{"client_id" => client.client_id}
-      )
+    _recorded =
+      Audit.recordable_refusal_against?(
+        ["client:#{client.client_id}"],
+        "sign_in.authorize",
+        :decision
+      ) and
+        Audit.refused(scope, "sign_in.authorize", :production,
+          details: %{"client_id" => client.client_id}
+        )
 
     refuse(request, "invalid_target", "#{client.client_id} reaches no production environment")
   end
