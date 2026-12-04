@@ -51,16 +51,27 @@ defmodule Ehos.Cluster.ParkedMessagesTest do
 
       next = "$JS.API.CONSUMER.MSG.NEXT.billing.__CONSUMER__"
 
-      case Gnat.request(connection, next, ~s({"batch":1,"expires":5000000000}),
-             receive_timeout: 10_000
-           ) do
-        {:ok, %{reply_to: "$JS.ACK." <> _ = ack, topic: subject, body: payload}} ->
+      # A pull NATS answers with a status, or cancels as the operator updates the consumer, is
+      # asked again: up to 6 times, 5 seconds each.
+      taken =
+        Enum.reduce_while(1..6, nil, fn _try, _last ->
+          case Gnat.request(connection, next, ~s({"batch":1,"expires":5000000000}),
+                 receive_timeout: 10_000
+               ) do
+            {:ok, %{reply_to: "$JS.ACK." <> _} = message} -> {:halt, message}
+            other -> {:cont, other}
+          end
+        end)
+
+      case taken do
+        %{reply_to: "$JS.ACK." <> _ = ack, topic: subject, body: payload} ->
           said = if "__ACTION__" == "publish", do: "+TERM cluster test", else: "+ACK"
           :ok = Gnat.pub(connection, ack, said)
           Gnat.ping(connection)
           IO.puts("NATS_TAKEN " <> subject <> " " <> payload)
 
-        _none ->
+        last ->
+          IO.puts("NATS_LAST " <> inspect(last))
           IO.puts("NATS_TAKEN none")
       end
     end,
@@ -135,8 +146,8 @@ defmodule Ehos.Cluster.ParkedMessagesTest do
         get(c.environment, "{.status.eventsDelivery[*].consumer}") == consumer
     end)
 
-    assert c.uid |> consume(consumer, "publish") |> last_line() ==
-             ~s(NATS_TAKEN #{@invoices} {"invoice_id":"inv-1"})
+    published = consume(c.uid, consumer, "publish")
+    assert last_line(published) == ~s(NATS_TAKEN #{@invoices} {"invoice_id":"inv-1"}), published
 
     await("the terminated message was not parked", 180, fn ->
       get(c.environment, "{.status.eventsParked.count}") == "1"
@@ -165,8 +176,11 @@ defmodule Ehos.Cluster.ParkedMessagesTest do
         get(c.environment, "{.status.eventsParked.count}") == "0"
     end)
 
-    assert c.uid |> consume(consumer, "take") |> last_line() ==
-             ~s(NATS_TAKEN #{@invoices}.again.#{consumer} {"invoice_id":"inv-1"})
+    again = consume(c.uid, consumer, "take")
+
+    assert last_line(again) ==
+             ~s(NATS_TAKEN #{@invoices}.again.#{consumer} {"invoice_id":"inv-1"}),
+           again
 
     await("the condition did not say that nothing is parked", 120, fn ->
       parked_condition(c.environment) == {"True", "NothingParked"}
