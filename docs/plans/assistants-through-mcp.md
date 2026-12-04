@@ -57,7 +57,7 @@ when the step starts. The plan may run on another computer: ask the user before 
 | 2 · EHOS takes the assistant document with a deployment | ☑ | [#2041](https://github.com/EmpoweredHouse/eh-os/issues/2041); [#2047](https://github.com/EmpoweredHouse/eh-os/pull/2047), [#2081](https://github.com/EmpoweredHouse/eh-os/pull/2081), [ehos_contract#736](https://github.com/EmpoweredHouse/ehos_contract/pull/736), [ehos_contract#737](https://github.com/EmpoweredHouse/ehos_contract/pull/737), [ehos-tools#1360](https://github.com/EmpoweredHouse/ehos-tools/pull/1360), [ehos-tools#1377](https://github.com/EmpoweredHouse/ehos-tools/pull/1377), [ehos-tools#1380](https://github.com/EmpoweredHouse/ehos-tools/pull/1380), [ehos-tools#1383](https://github.com/EmpoweredHouse/ehos-tools/pull/1383) |
 | 3 · attesto moves to the newest 2.x | ☑ | [#2017](https://github.com/EmpoweredHouse/eh-os/issues/2017); [#2019](https://github.com/EmpoweredHouse/eh-os/pull/2019) |
 | 4 · The `mcp-inspector` client, the two scopes and the assistant token | ☑ | [#2031](https://github.com/EmpoweredHouse/eh-os/issues/2031); [#2037](https://github.com/EmpoweredHouse/eh-os/pull/2037) |
-| 5 · The exchange and the person's view on the internal listener | ◐ | [#2082](https://github.com/EmpoweredHouse/eh-os/issues/2082) |
+| 5 · The exchange and the person's view on the internal listener | ☑ | [#2082](https://github.com/EmpoweredHouse/eh-os/issues/2082); [#2089](https://github.com/EmpoweredHouse/eh-os/pull/2089) |
 | 6 · The `mcp` role answers reads | ☐ | |
 | 7 · Commands through an assistant, featured tools and the rate limit | ☐ | |
 | 8 · The application records the client of every call | ☐ | |
@@ -66,14 +66,17 @@ when the step starts. The plan may run on another computer: ask the user before 
 | 11 · A promotion's review lists what an assistant gains | ☐ | |
 | 12 · The threat model and the closing test | ☐ | |
 
-**Current:** steps 1 to 4 are done. ehos_contract v0.21.0 adds the assistant document to
+**Current:** steps 1 to 5 are done. ehos_contract v0.21.0 adds the assistant document to
 `ehos.bundle/v3`, and `ehosctl` 0.62.0 and later send it with `verify`, `builds register` and
 `deploy`. EHOS refuses a document outside its bounds, keeps the one it accepts with the deployment,
 and calls a capability it opens a widening
-([#2041](https://github.com/EmpoweredHouse/eh-os/issues/2041)). In eh-os, `mcp-inspector` signs a
-person in with consent and gets an assistant token, which reaches nothing until step 5
-([#2037](https://github.com/EmpoweredHouse/eh-os/pull/2037)). **Next:** step 5. Step 10 needs only
-step 4 and can run beside it.
+([#2041](https://github.com/EmpoweredHouse/eh-os/issues/2041)). `mcp-inspector` signs a person in
+with consent and gets an assistant token, which names its sign-in
+([#2037](https://github.com/EmpoweredHouse/eh-os/pull/2037)). The internal listener admits the
+`mcp` role's account to its own two calls: it exchanges an assistant token for a credential to one
+application, and reads the person's view of an environment
+([#2089](https://github.com/EmpoweredHouse/eh-os/pull/2089)). **Next:** step 6, the `mcp` role
+that answers reads. Step 10 needs only step 4 and can run beside it.
 
 Each step ends in one pull request in eh-os, or in each repository its text names, and stops for
 the user's go before the next. The steps run in order, except where a step says it can run beside
