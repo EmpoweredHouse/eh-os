@@ -152,7 +152,7 @@ defmodule Ehos.Cluster.ParkedMessagesTest do
     sequence =
       c.environment |> get("{.status.eventsParked.messages[0].sequence}") |> String.to_integer()
 
-    request(c, %{
+    ask_parked(c, %{
       "id" => "r-1",
       "action" => "deliver",
       "consumer" => consumer,
@@ -174,7 +174,7 @@ defmodule Ehos.Cluster.ParkedMessagesTest do
 
   # A person's request, as the governance plane writes it: server-side apply, as a writer of its
   # own, of the requests alone.
-  defp request(c, request) do
+  defp ask_parked(c, request) do
     object = %{
       "apiVersion" => "#{Ehos.Cluster.group()}/v1alpha1",
       "kind" => "EhosEnvironment",
