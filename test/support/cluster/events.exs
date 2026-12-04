@@ -1,4 +1,4 @@
-# Run by test/cluster/events_closing_test.exs in the governance pod, with `bin/ehos eval`, after
+# Run by test/cluster/events_closing_test.exs and mcp_test.exs in the governance pod, with `bin/ehos eval`, after
 # administrator.exs and environment.exs, and after a prelude that binds `action` and what it needs
 # (Ehos.ClusterEvents). The release is not started there, so this opens the repository itself,
 # reads the signing keys a credential is signed with, and starts Ehos.PubSub, which a decision
@@ -17,6 +17,14 @@
 #   `<application>.clerk` on the application in each environment, and a credential issued to it
 #   for each; it prints each environment's token. A credential lives ten minutes (D-33), so a test
 #   asks for one just before it calls.
+# - `action = "candidate"`, with `application`, one of the maps `deploy` takes: a candidate in
+#   `<application>-candidate` that carries its assistant document, deployed again when it carries
+#   another, and seen active; for test/cluster/mcp_test.exs, which reaches it through the `mcp`
+#   role (D-214, D-215). It prints the deployment's id, its environment and its state.
+# - `action = "reader"`, with `email`, `password`, `application` and `environment`: a person
+#   invited, bound `<application>.clerk` on the application in the environment, who joins with the
+#   password, so that a test types it on EHOS's log-in page for an assistant's sign-in, as D-214's
+#   consent asks. It prints the person's id.
 #
 # It prints one line, `EVENTS <json>`.
 
@@ -82,6 +90,43 @@ end
 
             {name, Deployments.assistant_document_in_force(application.id, production.id)}
           end)
+
+        "candidate" ->
+          %{"image" => image, "manifest" => manifest, "assistant" => assistant} =
+            given.application
+
+          deployment =
+            candidate_carrying.(admin, manifest, image, "candidate", assistant: assistant)
+
+          environment = Repo.get!(Environments.Environment, deployment.environment_id)
+          %{id: deployment.id, environment: environment.name, state: deployment.state}
+
+        "reader" ->
+          application = Applications.get_application_by_name(given.application)
+          environment = Environments.get_environment_by_name(given.environment)
+          where = {:application, application.id, environment.id}
+
+          {person, token} =
+            case Ehos.People.invite_person(admin, given.email, & &1) do
+              {:ok, person, {:link, token}} -> {person, token}
+              {:ok, _person, other} -> raise "the invitation was delivered as #{inspect(other)}"
+              {:error, reason} -> raise "the invitation was refused: #{inspect(reason)}"
+            end
+
+          :ok = clerk_bound.(admin, person, application, where)
+          password = %{"password" => given.password, "password_confirmation" => given.password}
+
+          case Ehos.Accounts.accept_invitation(token, password) do
+            {:ok, _joined} ->
+              %{person_id: person.id}
+
+            # The fields alone: a changeset holds the password.
+            {:error, %Ecto.Changeset{errors: errors}} ->
+              raise "the reader did not join: #{inspect(Keyword.keys(errors))}"
+
+            {:error, reason} ->
+              raise "the reader did not join: #{inspect(reason)}"
+          end
 
         "credentials" ->
           application = Applications.get_application_by_name(given.application)

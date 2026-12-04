@@ -88,9 +88,9 @@ change that.
 
 ## What runs today
 
-Four parts are built: an application says what it opens, EHOS keeps what it opens with each
-deployment, a person signs in to an assistant, and EHOS exchanges the assistant token for the
-person's credential.
+Five parts are built: an application says what it opens, EHOS keeps what it opens with each
+deployment, a person signs in to an assistant, EHOS exchanges the assistant token for the person's
+credential, and the MCP server answers the reads.
 
 - In ehos_contract, a contract says which of its capabilities it opens, and its domain can give a
   default for its contracts
@@ -104,8 +104,6 @@ person's credential.
 - A deployment or a promotion that opens a capability that the deployment in force hides needs
   `ehos.application.register`, as a change of authority does
   ([`keeping_test.exs`](../../../test/ehos/assistants/keeping_test.exs)).
-- No MCP server reads the document in force yet, so what a contract opens or hides restricts no
-  caller.
 - EHOS signs a person in to `mcp-inspector`, where the installation turns it on. The person enters
   their password and consents, at every sign-in, to read, or to read and write. The client gets an
   assistant token for the environment it named, and EHOS refuses it a credential for an
@@ -126,8 +124,19 @@ person's credential.
   application, with the assistant document in force
   ([`lib/ehos/sign_in/assistant_exchange.ex`](../../../lib/ehos/sign_in/assistant_exchange.ex),
   [`assistant_exchange_test.exs`](../../../test/ehos/sign_in/assistant_exchange_test.exs)).
-- No MCP server runs yet, so nothing calls the exchange, and an assistant token reaches no
-  application.
+- The chart runs the MCP server at `https://mcp.<host>/` for production and
+  `https://mcp.<host>/<environment>` for another environment: at least 2 replicas, with an account
+  of its own, no key, no database and a memory limit of 256 MiB. Its network rule admits only the
+  internal listener, the cluster's DNS and the applications' addresses, and the ingress controller limits each client
+  address before the server reads a token
+  ([`deploy/charts/ehos/templates/mcp.yaml`](../../../deploy/charts/ehos/templates/mcp.yaml),
+  [`mcp_test.yaml`](../../../deploy/charts/ehos/tests/mcp_test.yaml)).
+- The MCP server takes an assistant token for the address it was sent to, under the read scope,
+  and offers `find`, `describe`, `query` and `explain`. It checks each call against the assistant
+  document in force and the capability's input schema. It sends a query to the application with
+  the person's credential, which the application's engine decides
+  ([`lib/ehos/mcp/`](../../../lib/ehos/mcp/), [`endpoint_test.exs`](../../../test/ehos/mcp/endpoint_test.exs),
+  [`mcp_test.exs`](../../../test/cluster/mcp_test.exs)). It sends no command yet.
 - The installation lists no other assistant.
 - The application template's pipeline writes no assistant document.
 
