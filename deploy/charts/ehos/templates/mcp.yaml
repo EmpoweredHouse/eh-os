@@ -67,7 +67,8 @@ reaches the role over plain HTTP inside the cluster.
 {{- with $existing }}{{ $key = dig "data" "key" $key . }}{{ end -}}
 # The key every pod shares to encrypt what a call carries over to the next (phantom_mcp's
 # requestState), generated once and read back on an upgrade. A render without the cluster makes a
-# new one, which only ends calls in progress: no tool carries anything over yet.
+# new one, which ends calls in progress: a confirmation the person has not given yet is refused,
+# EHOS sends nothing, and the person is asked again.
 apiVersion: v1
 kind: Secret
 metadata:
