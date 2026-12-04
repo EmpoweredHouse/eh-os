@@ -53,11 +53,13 @@ defmodule Ehos.Mcp.ApplicationsImpl do
            params: pairs,
            auth: {:bearer, credential},
            receive_timeout: @timeout,
+           # The whole call, its status line and headers included.
+           request_timeout: @deadline,
            connect_options: [timeout: @timeout, transport_opts: transport(settings)],
            redirect: false,
            retry: false,
            decode_body: false,
-           into: bounded(System.monotonic_time(:millisecond) + @deadline)
+           into: &bounded/2
          ) do
       {:ok, %Req.Response{status: status, body: body}} -> decoded(status, body)
       {:error, _reason} -> {:error, :unavailable}
@@ -67,23 +69,13 @@ defmodule Ehos.Mcp.ApplicationsImpl do
   defp transport(%{applications_ca: nil}), do: []
   defp transport(%{applications_ca: file}), do: [cacertfile: file]
 
-  # Stops reading past the bound or the deadline, so an application cannot fill the role's memory
-  # or hold a call.
-  defp bounded(deadline) do
-    fn {:data, data}, {request, response} ->
-      body = response.body <> data
+  # Stops reading past the bound, so an application cannot fill the role's memory.
+  defp bounded({:data, data}, {request, response}) do
+    body = response.body <> data
 
-      cond do
-        byte_size(body) > @max_body ->
-          {:halt, {request, %{response | body: :unread}}}
-
-        System.monotonic_time(:millisecond) > deadline ->
-          {:halt, {request, %{response | body: :unread}}}
-
-        true ->
-          {:cont, {request, %{response | body: body}}}
-      end
-    end
+    if byte_size(body) > @max_body,
+      do: {:halt, {request, %{response | body: :unread}}},
+      else: {:cont, {request, %{response | body: body}}}
   end
 
   defp decoded(_status, :unread), do: {:error, :unavailable}

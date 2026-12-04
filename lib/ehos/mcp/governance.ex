@@ -98,5 +98,8 @@ defmodule Ehos.Mcp.GovernanceImpl do
            ) do
       {:ok, status, answer}
     end
+  rescue
+    # Finch raises, rather than answers, when no connection of the pool frees up in time.
+    _no_connection in RuntimeError -> {:error, :unavailable}
   end
 end

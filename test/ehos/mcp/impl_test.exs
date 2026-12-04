@@ -18,7 +18,10 @@ defmodule Ehos.Mcp.ImplTest do
     # The test names the answer in the subject token.
     post "/internal/v1/assistants/:call" do
       ["Bearer the-role-token"] = get_req_header(conn, "authorization")
-      {status, body} = Map.fetch!(answers(), {call, conn.body_params["subject_token"]})
+      subject = conn.body_params["subject_token"]
+      # "slow" holds its connection longer than a call waits for one.
+      if subject == "slow", do: Process.sleep(1_500)
+      {status, body} = Map.fetch!(answers(), {call, subject})
       conn |> put_resp_content_type("application/json") |> send_resp(status, body)
     end
 
@@ -47,6 +50,7 @@ defmodule Ehos.Mcp.ImplTest do
         {"view", "ended"} => {400, ~s({"error":"invalid_grant"})},
         {"view", "production"} => {400, ~s({"error":"invalid_target"})},
         {"view", "broken"} => {500, "oops"},
+        {"view", "slow"} => {400, ~s({"error":"invalid_grant"})},
         {"exchange", "ok"} =>
           {200,
            ~s({"access_token":"c","issued_token_type":"x","token_type":"Bearer","expires_in":600})},
@@ -124,6 +128,18 @@ defmodule Ehos.Mcp.ImplTest do
 
     assert GovernanceImpl.exchange(c.settings, "nothing", "a") == {:error, :refused}
     assert GovernanceImpl.exchange(c.settings, "ended", "a") == {:error, :invalid_grant}
+  end
+
+  test "answers :unavailable when every connection of the pool is busy", c do
+    answers =
+      1..9
+      |> Enum.map(fn _call -> Task.async(fn -> GovernanceImpl.view(c.settings, "slow") end) end)
+      |> Task.await_many(5_000)
+
+    assert Enum.frequencies(answers) == %{
+             {:error, :invalid_grant} => 8,
+             {:error, :unavailable} => 1
+           }
   end
 
   test "answers :unavailable when the listener is not there", c do
