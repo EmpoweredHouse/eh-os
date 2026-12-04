@@ -361,6 +361,8 @@ defmodule Ehos.SignIn.AssistantExchange do
     for audience <- Credentials.bound_audiences(person),
         String.ends_with?(audience, suffix),
         {:ok, target} <- [Credentials.audience_target(audience)],
+        # D-215: the environment checked, not one created again under its name meanwhile.
+        elem(target, 1).id == environment.id,
         # Read once: what the view carries and the document it shows are of the same deployment.
         {document, _authority} = in_force = in_force(target),
         carried = carried(person, target, scopes, in_force),
