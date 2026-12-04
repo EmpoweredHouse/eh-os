@@ -382,14 +382,12 @@ defmodule Ehos.CITest do
   @tag :tmp_dir
   test "a run by hand takes a commit only when it is on the branch main", %{tmp_dir: dir} do
     commit = String.duplicate("c", 40)
-    main = String.duplicate("a", 40)
 
     gh = fn on_branch ->
       """
       case "$2" in
         */commits/#{commit}) echo #{commit} ;;
-        */git/ref/heads/main) echo #{main} ;;
-        */compare/#{commit}...#{main}) echo #{on_branch} ;;
+        */compare/#{commit}...refs/heads/main) echo #{on_branch} ;;
         */compare/*) echo ahead ;;
       esac
       """
