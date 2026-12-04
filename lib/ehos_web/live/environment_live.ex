@@ -167,6 +167,8 @@ defmodule EhosWeb.EnvironmentLive do
           </.table>
         </.section>
 
+        <.delivery id="environment-delivery" state={@state} applications={@visible} />
+
         <.section id="environment-resources" title="Resources">
           <:description>
             Each application here keeps its PostgreSQL data in a schema of its own on one
@@ -546,6 +548,7 @@ defmodule EhosWeb.EnvironmentLive do
          |> assign(:remove_form, removal_form(%{}))
          |> stream_configure(:deployed, dom_id: &"deployed-#{&1.application.name}")
          |> stream(:deployed, [])
+         |> assign(:visible, MapSet.new())
          |> assign(:setting, nil)
          |> assign(:state, :pending)
          |> assign(:manage_resources?, Resources.manage?(socket.assigns.current_scope))
@@ -976,6 +979,8 @@ defmodule EhosWeb.EnvironmentLive do
 
     socket
     |> stream(:deployed, deployed, reset: true)
+    # #2107: the events taken here, of the applications the reader may see here.
+    |> assign(:visible, MapSet.new(deployed, & &1.application.name))
   end
 
   # D-143: what an environment that is not ephemeral may be given, its own beside the
