@@ -141,7 +141,7 @@ defmodule EhosDev.MixProject do
       {:jason, "~> 1.2"},
       {:req, "~> 0.5"},
       # Reads deploy/k3d/ehos.yaml in `mix ehos.cluster`, and maturity.yml.
-      {:yaml_elixir, "~> 2.12"},
+      {:yaml_elixir, "~> 2.13"},
       {:hammox, "~> 1.0", only: :test},
       {:credo, "~> 1.7", only: :test, runtime: false},
       {:dialyxir, "~> 1.4", only: :test, runtime: false},
