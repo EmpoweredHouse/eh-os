@@ -10,7 +10,7 @@ defmodule Ehos.Mcp.Endpoint do
     * `/` and `/<environment>`: the MCP endpoint of that address, behind attesto's
       `Attesto.Plug.ProtectResource`, which takes only an assistant token for that address, with
       the read scope, and answers 401 with the metadata's address otherwise. Then the JSON body,
-      at most 1 MiB, and phantom_mcp's Streamable HTTP, with the tools of `Ehos.Mcp.Router`:
+      at most 1 MiB, and phantom_mcp's Streamable HTTP, with the tools of Ehos.Mcp.Router:
       `command` too under the write scope, and the person's featured tools.
 
   The role does not know which environments exist: it answers the metadata of any address in the
