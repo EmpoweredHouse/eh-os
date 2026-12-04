@@ -346,7 +346,7 @@ defmodule Ehos.CITest do
     gh = fn on_main ->
       """
       case "$2" in
-        *release-pull-request.yml/runs?*event=push*) echo "1 $GITHUB_SHA" ;;
+        *release-pull-request.yml/runs?*event=push*) echo "1 #{String.duplicate("b", 40)}" ;;
         */compare/*...$GITHUB_SHA) echo #{on_main} ;;
         */compare/*) echo identical ;;
         */jobs*) echo true ;;
@@ -398,6 +398,34 @@ defmodule Ehos.CITest do
 
     assert plan_the_night(dir, gh.("ahead")) == night(false)
     assert plan_the_night(dir, gh.("diverged")) == night(true)
+  end
+
+  # A run whose head is main's head needs no comparison: each one would spend the plan's 3 minutes,
+  # and a plan that runs out writes no decision, so the night's Cluster is skipped.
+  @tag :tmp_dir
+  test "the night takes a passed run of main's head with no comparison", %{tmp_dir: dir} do
+    runs =
+      Jason.encode!(%{
+        "workflow_runs" => [
+          %{
+            "id" => 4,
+            "path" => ".github/workflows/ci.yml",
+            "event" => "schedule",
+            "head_sha" => String.duplicate("a", 40),
+            "display_title" => "CI"
+          }
+        ]
+      })
+
+    gh = """
+    case "$2" in
+      *ci.yml/runs?*) echo '#{runs}' | jq -r "$4" ;;
+      */compare/*) exit 1 ;;
+      */jobs*) echo true ;;
+    esac
+    """
+
+    assert plan_the_night(dir, gh) == night(false)
   end
 
   # #2083: in a comparison, the short name `main` may name a tag `main`, and a commit only on that

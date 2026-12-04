@@ -848,10 +848,12 @@ jobs:
               # #2061, #2083: each run's head is on main. A run on a tag named `main` is reported as
               # the branch, with a workflow of its own that may name it for main's head and pass its
               # shards untested, so the head is compared with main's head by its SHA, which no tag
-              # can stand for.
+              # can stand for. A head that is main's head needs no call: each one spends the plan's
+              # 3 minutes, and a plan that runs out decides nothing, so the night's Cluster is skipped.
               ids=
               while read -r id head; do
                 [ -n "$id" ] || continue
+                if [[ "$head" == "$GITHUB_SHA" ]]; then ids+=" $id"; continue; fi
                 on_main=$(gh api "repos/$GITHUB_REPOSITORY/compare/$head...$GITHUB_SHA" --jq .status) || continue
                 if [[ "$on_main" == ahead || "$on_main" == identical ]]; then ids+=" $id"; fi
               done <<<"$(printf '%s\n%s\n%s\n' "$ci" "$released" "$tagged")"
