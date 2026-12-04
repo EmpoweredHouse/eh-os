@@ -113,6 +113,7 @@ defmodule EhosWeb.EnvironmentControllerTest do
         )
 
       taking = %{
+        consumer: "ledger8_sinvoices",
         application: "ledger8",
         event: "billing.invoice_issued.v1",
         engine_consumer: "ledger8.books:inbox:invoices",
@@ -132,12 +133,19 @@ defmodule EhosWeb.EnvironmentControllerTest do
         clamped: nil,
         deleting: false,
         # An application the caller may not see there.
-        delivery: [taking, %{taking | application: "payroll"}]
+        delivery: [taking, %{taking | application: "payroll"}],
+        parked: %{count: 0, full: false, unseen: 0, messages: [], lost: [], requested: []}
       }
 
       stub(ClusterMock, :environment_status, fn _name -> {:ok, status} end)
 
       assert %{"environment" => %{"events_taken" => taken}} =
+               c.conn
+               |> as(c.operator)
+               |> get(~p"/api/v1/environments/#{env.name}")
+               |> json_response(200)
+
+      assert %{"environment" => %{"events_parked" => %{"count" => 0, "messages" => []}}} =
                c.conn
                |> as(c.operator)
                |> get(~p"/api/v1/environments/#{env.name}")
@@ -156,6 +164,73 @@ defmodule EhosWeb.EnvironmentControllerTest do
                  "problems" => ["missed", "atRisk", "stuck"]
                }
              ]
+    end
+
+    # D-216 (#2108): deliver again, or drop, a message parked there.
+    @tag evidence: "D-216"
+    test "asks the operator to deliver a parked message again, as the console does", c do
+      env = environment_fixture()
+      version = submit_manifest!(c.operator)
+      application = Repo.get!(Ehos.Applications.Application, version.application_id)
+
+      status =
+        Ehos.Environments.Cluster.status(%{
+          "status" => %{
+            "eventsParked" => %{
+              "count" => 1,
+              "messages" => [
+                %{
+                  "sequence" => 3,
+                  "consumer" => "ours",
+                  "application" => application.name,
+                  "event" => "billing.invoice_issued.v1",
+                  "engineConsumer" => "x:inbox:y"
+                }
+              ]
+            }
+          }
+        })
+
+      stub(ClusterMock, :environment_status, fn _name -> {:ok, status} end)
+      expect(ClusterMock, :request_parked, fn _name, %{action: :drop, sequence: 3} -> :ok end)
+
+      assert %{"request" => %{"action" => "drop", "consumer" => "ours", "sequence" => 3}} =
+               c.conn
+               |> as(c.operator)
+               |> post(~p"/api/v1/environments/#{env.name}/parked", %{
+                 action: "drop",
+                 consumer: "ours",
+                 sequence: 3
+               })
+               |> json_response(202)
+
+      assert %{"error" => "invalid"} =
+               c.conn
+               |> as(c.operator)
+               |> post(~p"/api/v1/environments/#{env.name}/parked", %{action: "resend"})
+               |> json_response(422)
+
+      assert %{"error" => "not_found"} =
+               c.conn
+               |> as(c.operator)
+               |> post(~p"/api/v1/environments/#{env.name}/parked", %{
+                 action: "drop",
+                 consumer: "theirs"
+               })
+               |> json_response(404)
+
+      assert %{"error" => "forbidden"} =
+               c.conn
+               |> as(c.nobody)
+               |> post(~p"/api/v1/environments/#{env.name}/parked", %{
+                 action: "drop",
+                 consumer: "ours"
+               })
+               |> json_response(403)
+
+      assert %{reason: "missing_capability", via: :api, capability: "ehos.application.register"} in refused(
+               "parked_message.drop"
+             )
     end
 
     @tag evidence: "D-170"

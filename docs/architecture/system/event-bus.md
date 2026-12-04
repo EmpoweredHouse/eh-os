@@ -89,7 +89,6 @@ Whatever carries the events has to meet what ehos_contract already asks of a bus
   alone, or dropped. What runs delivers it again until its stream drops it, with no trace, until
   that is built
   ([D-216](../../adr/0216-a-message-a-subscriber-does-not-take-after-ten-deliveries-is-parked-in-its-environment-where-a-person-sees-it-and-delivers-it-again-or-drops-it.md), [#2108](https://github.com/EmpoweredHouse/eh-os/issues/2108)).
-  ([D-216](../../adr/0216-a-message-a-subscriber-does-not-take-after-ten-deliveries-is-parked-in-its-environment-where-a-person-sees-it-and-delivers-it-again-or-drops-it.md), [#2108](https://github.com/EmpoweredHouse/eh-os/issues/2108)).
 - **The bus proxy.** The operator runs one for each application that publishes or subscribes, in
   each environment, in `ehos-bus`. Its network rule admits that application's pods, with the
   limits below. No workload of the application holds its NATS user; the proxy does, issued by the

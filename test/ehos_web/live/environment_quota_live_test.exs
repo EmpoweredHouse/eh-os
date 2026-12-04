@@ -26,7 +26,8 @@ defmodule EhosWeb.EnvironmentQuotaLiveTest do
     message: "In place.",
     clamped: nil,
     deleting: false,
-    delivery: []
+    delivery: [],
+    parked: %{count: 0, full: false, unseen: 0, messages: [], lost: [], requested: []}
   }
 
   setup %{conn: conn} do

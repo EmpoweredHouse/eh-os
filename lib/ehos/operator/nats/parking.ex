@@ -204,8 +204,23 @@ defmodule Ehos.Operator.Nats.Parking do
   end
 
   # One message, or up to a pass's worth of a consumer's, and whether that is all of them.
-  defp targets(_connection, %{"sequence" => sequence}) when is_integer(sequence),
-    do: {:ok, [sequence], true}
+  # A person may act on the consumers of the applications they deploy alone, and the governance
+  # plane checked the consumer named: a sequence that is another consumer's is not taken.
+  defp targets(connection, %{"sequence" => sequence, "consumer" => consumer})
+       when is_integer(sequence) do
+    case JetStream.message(connection, @parked, %{"seq" => sequence}) do
+      {:ok, %{"subject" => "$EHOS.PARKED." <> rest}} ->
+        if rest |> String.split(".") |> List.last() == consumer,
+          do: {:ok, [sequence], true},
+          else: {:ok, [], true}
+
+      {:ok, _none} ->
+        {:ok, [], true}
+
+      {:error, message} ->
+        {:error, message}
+    end
+  end
 
   defp targets(connection, %{"consumer" => consumer}) when is_binary(consumer) do
     subject = "$EHOS.PARKED.*.#{consumer}"

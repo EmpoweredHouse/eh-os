@@ -21,16 +21,62 @@ defmodule Ehos.Environments.Cluster do
           message: String.t() | nil,
           clamped: String.t() | nil,
           deleting: boolean(),
-          delivery: [delivery()]
+          delivery: [delivery()],
+          parked: parked()
         }
 
   @typedoc """
-  How one durable consumer for events takes its messages, as the operator read it (D-206): the
-  application that takes the event, through which engine consumer; how many messages wait, wait
+  What is parked in the environment (D-216): how many messages, whether their stream is full, how
+  many parked messages the operator never saw, the oldest messages (at most 100), those that left
+  their stream before they were parked, and the requests of people the operator has not done yet.
+  """
+  @type parked :: %{
+          count: non_neg_integer(),
+          full: boolean(),
+          unseen: non_neg_integer(),
+          messages: [parked_message()],
+          lost: [parked_message()],
+          requested: [request()]
+        }
+
+  @typedoc """
+  A parked message, or one lost before it was parked: its sequence among the parked messages
+  (nil for a lost one), the durable consumer that did not take it and that consumer's
+  application, event and engine consumer; its id, when it was published and parked, how often it
+  was delivered, and the reason the transport gave, if any.
+  """
+  @type parked_message :: %{
+          sequence: pos_integer() | nil,
+          consumer: String.t(),
+          application: String.t(),
+          event: String.t(),
+          engine_consumer: String.t(),
+          id: String.t() | nil,
+          published_at: DateTime.t() | nil,
+          parked_at: DateTime.t() | nil,
+          deliveries: non_neg_integer() | nil,
+          reason: String.t() | nil
+        }
+
+  @typedoc """
+  A person's request to deliver again (`:deliver`) or drop (`:drop`) one parked message, by its
+  sequence, or every one of a durable consumer (`sequence: nil`).
+  """
+  @type request :: %{
+          id: String.t(),
+          action: :deliver | :drop,
+          consumer: String.t(),
+          sequence: pos_integer() | nil
+        }
+
+  @typedoc """
+  How one durable consumer for events takes its messages, as the operator read it (D-206): its
+  NATS name, the application that takes the event, through which engine consumer; how many messages wait, wait
   for an acknowledgement and were delivered again; since when the oldest message not acknowledged
   waits, when its stream dropped one it had not acknowledged, and its problems, the gravest first.
   """
   @type delivery :: %{
+          consumer: String.t() | nil,
           application: String.t(),
           event: String.t(),
           engine_consumer: String.t(),
@@ -73,6 +119,12 @@ defmodule Ehos.Environments.Cluster do
   @doc "The status of every environment's object, by name."
   @callback environment_statuses() ::
               {:ok, %{optional(String.t()) => status()}} | {:error, Ehos.Cluster.error()}
+
+  @doc """
+  Adds `request` to the requests on the environment's object that the operator has not done yet
+  (D-216), as a writer of its own, so that writing the environment again leaves them.
+  """
+  @callback request_parked(name :: String.t(), request()) :: :ok | {:error, Ehos.Cluster.error()}
 
   @doc "How long a call may take, in milliseconds."
   @spec timeout() :: pos_integer()
@@ -122,12 +174,66 @@ defmodule Ehos.Environments.Cluster do
         |> get_in(["status", "eventsDelivery"])
         |> List.wrap()
         |> Enum.filter(&is_map/1)
-        |> Enum.map(&delivery/1)
+        |> Enum.map(&delivery/1),
+      parked: parked(object)
+    }
+  end
+
+  @doc """
+  The requests on `object`, an `EhosEnvironment`, that the operator has not done yet, as its
+  spec holds them (D-216).
+  """
+  @spec pending(map()) :: [map()]
+  def pending(object) do
+    handled = List.wrap(get_in(object, ["status", "eventsParked", "handled"]))
+
+    object
+    |> get_in(["spec", "eventsParkedRequests"])
+    |> List.wrap()
+    |> Enum.filter(&(is_map(&1) and &1["id"] not in handled))
+  end
+
+  defp parked(object) do
+    parked = get_in(object, ["status", "eventsParked"]) || %{}
+
+    %{
+      count: parked["count"] || 0,
+      full: parked["full"] == true,
+      unseen: parked["unseen"] || 0,
+      messages: parked |> Map.get("messages") |> List.wrap() |> Enum.map(&parked_message/1),
+      lost: parked |> Map.get("lost") |> List.wrap() |> Enum.map(&parked_message/1),
+      requested:
+        object
+        |> pending()
+        |> Enum.map(fn request ->
+          %{
+            id: request["id"],
+            action: if(request["action"] == "drop", do: :drop, else: :deliver),
+            consumer: request["consumer"],
+            sequence: request["sequence"]
+          }
+        end)
+    }
+  end
+
+  defp parked_message(entry) do
+    %{
+      sequence: entry["sequence"],
+      consumer: entry["consumer"],
+      application: entry["application"],
+      event: entry["event"],
+      engine_consumer: entry["engineConsumer"],
+      id: entry["id"],
+      published_at: time(entry["publishedAt"]),
+      parked_at: time(entry["parkedAt"] || entry["at"]),
+      deliveries: entry["deliveries"],
+      reason: entry["reason"]
     }
   end
 
   defp delivery(record) do
     %{
+      consumer: record["consumer"],
       application: record["application"],
       event: record["event"],
       engine_consumer: record["engineConsumer"],
@@ -174,6 +280,9 @@ defmodule Ehos.Environments.ClusterImpl do
   @api_version "#{Ehos.Cluster.group()}/v1alpha1"
   @kind "EhosEnvironment"
   @field_manager "ehos-governance"
+  # D-216: the requests about parked messages have a writer of their own, so that writing the
+  # environment, which owns the rest of its spec, leaves them.
+  @requests_manager "ehos-governance-parked"
 
   @impl true
   def apply_environment(%Environment{name: name, type: type} = environment) do
@@ -202,6 +311,35 @@ defmodule Ehos.Environments.ClusterImpl do
   end
 
   defp spec(type, _environment), do: %{"type" => type}
+
+  @impl true
+  def request_parked(name, request) do
+    with {:ok, object} <- @api_version |> K8s.Client.get(@kind, path(name)) |> read() do
+      requests =
+        object
+        |> Cluster.pending()
+        |> Enum.reject(&(&1["id"] == request.id))
+        |> Kernel.++([wire(request)])
+
+      %{
+        "apiVersion" => @api_version,
+        "kind" => @kind,
+        "metadata" => %{"name" => name, "namespace" => Ehos.Cluster.namespace()},
+        "spec" => %{"eventsParkedRequests" => requests}
+      }
+      |> K8s.Client.apply(field_manager: @requests_manager, force: true)
+      |> run()
+    end
+  end
+
+  defp wire(request) do
+    %{
+      "id" => request.id,
+      "action" => Atom.to_string(request.action),
+      "consumer" => request.consumer
+    }
+    |> then(&if(request.sequence, do: Map.put(&1, "sequence", request.sequence), else: &1))
+  end
 
   @impl true
   def delete_environment(name) do

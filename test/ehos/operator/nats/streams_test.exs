@@ -923,6 +923,20 @@ defmodule Ehos.Operator.Nats.StreamsTest do
              ]
     end
 
+    test "leaves a parked message of another consumer than the request names", c do
+      account = stub_parking(c, parked: [copy(3, "other")])
+
+      environment =
+        put_in(environment(["billing"]), ["spec", "eventsParkedRequests"], [
+          %{"id" => "r-3", "action" => "drop", "consumer" => c.ledger, "sequence" => 3}
+        ])
+
+      assert {:ok, %{parking: %{status: %{"handled" => ["r-3"], "count" => 1}}}} =
+               parked(c, environment, c.deployments)
+
+      assert [%{seq: 3}] = FakeJetStream.messages(account, "EHOS_PARKED")
+    end
+
     test "drops every parked message of a consumer, and does a request once", c do
       account = stub_parking(c, parked: [copy(3, c.ledger), copy(4, c.ledger), copy(5, "other")])
       request = %{"id" => "r-2", "action" => "drop", "consumer" => c.ledger}

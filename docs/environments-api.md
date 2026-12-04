@@ -28,6 +28,7 @@ An environment and a resource are named by their name; a binding by its `id`.
 | Creating, changing and removing a template, and naming its resources | `ehos.environment.manage`, at the whole platform |
 | Setting, changing and clearing the quota and limits of an environment that is not ephemeral | `ehos.environment.manage`, at the whole platform ([D-143](adr/0143-a-workload-asks-in-ehos-yaml-for-the-cpu-and-memory-it-needs-a-deployment-that-does-not-fit-its-environment-s-quota-is-refused-and-an-environment-s-quota-is-set-through-ehos-within-a-ceiling-the-chart-sets.md)) |
 | Binding, unbinding, classifying | `ehos.resource.manage`, at the whole platform |
+| Delivering again or dropping a parked message | `ehos.application.deploy` on the application that did not take it, in the environment, or wider. A caller who holds it nowhere is refused before EHOS reads the cluster |
 | Reading the events in force in an environment | `ehos.application.deploy` or `ehos.application.register` on an application there, or at the whole platform. The answer names only the applications the caller holds one of them on there, as the environment's landscape does. A refused read is recorded as `deployment.read` |
 
 A refused read is recorded as `environment.read` or `resource.read`, an allowed one is not. Every
@@ -41,11 +42,12 @@ names exist, and the record keeps what they gave.
 | Call | Answer |
 | --- | --- |
 | `GET /api/v1/environments` | 200 `{"environments": [...]}`, those not removed, by name |
-| `GET /api/v1/environments/:name` | 200 `{"environment": {..., "bindings": [...], "events_taken": [...]}}`; 404 `not_found`. `events_taken` is described [below](#how-an-application-takes-its-events) |
+| `GET /api/v1/environments/:name` | 200 `{"environment": {..., "bindings": [...], "events_taken": [...], "events_parked": {...}}}`; 404 `not_found`. `events_taken` and `events_parked` are described [below](#how-an-application-takes-its-events) |
 | `GET /api/v1/environments/:name/events` | 200 `{"environment", "applications": [{"name", "publishes": [{"name", "fields", "idempotent_on"}], "subscribes": [names]}]}`: the integration events that the version in force of each application publishes and subscribes to there, for the applications the caller may see there, by name. Each field is `name: type`. An application whose version names neither is left out. 403 and 404 as for the environment's landscape ([D-41](adr/0041-integration-events-publish-consumes-and-inbox.md)) |
 | `POST /api/v1/environments` `{"name", "type": "production"}` | 201 `{"environment": ...}` |
 | `POST /api/v1/environments` `{"name", "type": "ephemeral", "application", "template"?, "expires_in"?}` | 201 `{"environment": ...}`: one that belongs to `application`, made from `template` (the installation's default without one), its default bindings the template's, expiring `expires_in` seconds from now (the installation's default without one, at most its maximum) |
 | `POST /api/v1/environments/:name/extend` `{"expires_in"?}` | 200 `{"environment": ...}`: an ephemeral environment now expires `expires_in` seconds from now, or the default from now; as often as needed |
+| `POST /api/v1/environments/:name/parked` `{"action", "consumer", "sequence"?}` | 202 `{"request": {"id", "action", "consumer", "sequence"}}`: the operator delivers again (`deliver`) or drops (`drop`) the parked message `sequence` of the durable consumer `consumer` on its next pass, or each one of that consumer without `sequence` ([below](#messages-an-application-did-not-take)) |
 | `DELETE /api/v1/environments/:name` `{"confirm"}` | 200 `{"environment": ...}`, removed; `confirm` must be its name |
 | `PATCH /api/v1/environments/:name` `{"quota"?, "limits"?}` | 200 `{"environment": ..., "no_longer_fit": [...]}`: an environment that is not ephemeral given its own quota and limits, either left out kept, null giving it back to the installation's; `no_longer_fit` names the applications deployed there whose next deployment no longer fits (below) |
 | `POST /api/v1/environments/:name/bindings` `{"resource", "application"?}` | 201 `{"binding": ...}`: the default for the resource's kind, or with `application` that application's own |
@@ -180,6 +182,42 @@ application acknowledged a message in the last seconds before the stream dropped
 `missed` for it. EHOS can also show `missed` when the stream dropped a message of another event of
 the same publisher, before a message that the application did not acknowledge.
 
+### Messages an application did not take
+
+The server delivers a message to a durable consumer 10 times at most, with more time between each
+delivery. If the application does not acknowledge it, the operator parks the message in the
+environment: it keeps a copy, so that the application takes the next messages. A person can then
+deliver it again to that durable consumer alone, or drop it
+([D-216](adr/0216-a-message-a-subscriber-does-not-take-after-ten-deliveries-is-parked-in-its-environment-where-a-person-sees-it-and-delivers-it-again-or-drops-it.md)). `events_parked` is null when EHOS cannot read the status of the environment.
+Otherwise it has these keys:
+
+| Key | Value |
+| --- | --- |
+| `count` | The number of messages parked in the environment, for all applications. |
+| `full` | True when the store of parked messages is full. The operator parks no more messages until a person delivers again or drops some. |
+| `unseen` | The number of messages that the server did not deliver again, and that the operator did not see in time to park. |
+| `messages` | The oldest parked messages, at most 100, of the applications that the caller can see there. |
+| `lost` | The newest messages, at most 100, that the stream dropped before the operator could park them. |
+| `requested` | The requests that the operator has not done yet, of the applications that the caller can see there. |
+
+A parked message has these keys:
+
+| Key | Value |
+| --- | --- |
+| `sequence` | The number of the parked message, which a request names. It is null for a lost message. |
+| `consumer` | The durable consumer that did not take the message. |
+| `application`, `event`, `engine_consumer` | The application that subscribes, the versioned name of the event, and the engine consumer, as in `events_taken`. |
+| `id` | The id of the message, which the publisher gave. |
+| `published_at`, `parked_at` | The time when the publisher published the message, and the time when the operator parked it or found it lost. |
+| `deliveries` | The number of deliveries before the operator parked the message. |
+| `reason` | The reason that the bus proxy gave when it could not read the message, or null. |
+
+EHOS does not show the content of a message. A message that the bus proxy cannot read is parked
+at once, with its reason. If you deliver again a message that the application still cannot take,
+the operator parks it again after 10 more deliveries. A message delivered again keeps its id, so
+the application drops it if it took it already. A dropped message is gone, and EHOS cannot bring it
+back. Each request is recorded as `parked_message.deliver` or `parked_message.drop`.
+
 ### An environment's own quota
 
 An environment that is not ephemeral gets the installation's `environments.quota` and
@@ -261,6 +299,7 @@ default is refused as 409 `default_taken`; trying again takes the place from it.
 | 422 | `invalid` | A field: an environment's name or type, with `fields`; a missing `resource`; a class that is neither |
 | 422 | `application_required` | An ephemeral environment asked for without the application it belongs to |
 | 422 | `ephemeral` | Setting the quota of an ephemeral environment, whose quota is its template's |
+| 422 | `invalid` | A request about a parked message whose `action` is not `deliver` or `drop`, whose `consumer` is not a name, or whose `sequence` is not a whole number from 1 |
 | 422 | `confirmation_required` | A removal whose `confirm` is not the environment's name |
 | 422 | `expiry_too_long`, `invalid_expiry`, `not_ephemeral` | `expires_in` past the installation's maximum, or not a whole number of seconds from 60; extending a production environment |
 | 422 | `across_the_line`, `schema_too_long`, `schema_too_long_elsewhere`, `schema_reserved` | D-57's line, or a schema's name PostgreSQL would cut or reserves ([D-63](adr/0063-schema-names-carry-ehos-and-fit-when-chosen.md)) |
