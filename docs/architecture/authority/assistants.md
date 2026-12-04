@@ -27,6 +27,8 @@ defines the words of this page.
   ([D-215](../../adr/0215-an-assistant-connects-to-one-environment-at-an-address-of-its-own-production-at-the-root-of-the-mcp-server-s-host.md)).
   When that environment is removed, its sign-ins end, and an environment created again under its
   name gets none of them.
+  The person sees each of their sign-ins, with its client, scopes and environment, and ends any of
+  them.
 - **The assistant document** comes with each deployment, from the same commit as the image. It
   names the capabilities the application opens to assistants. EHOS keeps it with the deployment,
   and the one in force is the one the deployment in force carried; a deployment without one opens
@@ -88,9 +90,9 @@ change that.
 
 ## What runs today
 
-Five parts are built: an application says what it opens, EHOS keeps what it opens with each
-deployment, a person signs in to an assistant, EHOS exchanges the assistant token for the person's
-credential, and the MCP server answers the reads.
+Six parts are built: an application says what it opens, EHOS keeps what it opens with each
+deployment, a person signs in to an assistant and ends that sign-in, EHOS exchanges the assistant
+token for the person's credential, and the MCP server answers the reads.
 
 - In ehos_contract, a contract says which of its capabilities it opens, and its domain can give a
   default for its contracts
@@ -110,6 +112,12 @@ credential, and the MCP server answers the reads.
   application, for EHOS's API or for another environment. The sign-in yields nothing once its
   environment is gone, and `mcp-inspector` reaches no production environment
   ([`lib/ehos/sign_in/token.ex`](../../../lib/ehos/sign_in/token.ex),
+  [`assistant_test.exs`](../../../test/ehos_web/sign_in/assistant_test.exs)).
+- The person lists their sign-ins from assistants, with the client, the scopes and the
+  environment, and ends one, in their settings, through EHOS's API and with `ehosctl assistants`.
+  Ending one revokes its refresh token, so EHOS refuses its next refresh, exchange and view
+  ([`lib/ehos/sign_in/assistant_sign_ins.ex`](../../../lib/ehos/sign_in/assistant_sign_ins.ex),
+  [`assistant_sign_ins_test.exs`](../../../test/ehos/sign_in/assistant_sign_ins_test.exs),
   [`assistant_test.exs`](../../../test/ehos_web/sign_in/assistant_test.exs)).
 - The internal listener admits the MCP server's service account beside the data gateway's, each
   to its own calls only, on a database pool of its own. It keeps a refused token refused for a
