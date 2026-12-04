@@ -164,6 +164,7 @@ defmodule EhosWeb.PersonLive.Settings do
             </span>
             <.link
               id={"end-assistant-sign-in-#{sign_in.id}"}
+              class="shrink-0 whitespace-nowrap"
               phx-click="end_assistant_sign_in"
               phx-value-id={sign_in.id}
               data-confirm="End this sign-in? The AI assistant stops within 10 minutes. You can sign in again from the AI assistant."
