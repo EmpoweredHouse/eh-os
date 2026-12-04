@@ -30,6 +30,11 @@ defmodule Ehos.Operator.EnvironmentController do
   lost with its store is made again, and the status (`eventsStreamsLost`), the condition and an
   event say whose, so that a person resets those publishers' relays.
 
+  It then records how each durable consumer takes its messages (`eventsDelivery`,
+  `Ehos.Operator.Nats.Delivery`), and says in the condition `EventsDelivery` which consumers are
+  stuck, blocked, at risk of missing messages or missed some. A consumer that gains such a problem
+  is announced with a warning event. Neither changes `Ready`: the environment's own workloads run.
+
   The namespace is tied to the object by its uid (D-172): a namespace an earlier object of the same
   name left is not taken over, and the environment is not ready until it is gone. An object deleted
   without the finalizer, or while a pass was still making its namespace, leaves that namespace with
@@ -43,7 +48,7 @@ defmodule Ehos.Operator.EnvironmentController do
 
   alias Bonny.Axn
   alias Ehos.Operator.{Condition, Environment, EnvironmentTeardown, Kube, Settings}
-  alias Ehos.Operator.Nats.{Accounts, Streams}
+  alias Ehos.Operator.Nats.{Accounts, Delivery, Streams}
 
   @finalizer "ehos.empowered.house/environment"
   @environment_uid Environment.environment_uid_label()
@@ -51,6 +56,10 @@ defmodule Ehos.Operator.EnvironmentController do
   @lost "eventsStreamsLost"
   # How many of NATS's refusals the condition quotes.
   @refusals_shown 3
+  # How many consumers with a problem the delivery condition names.
+  @consumers_shown 3
+  # The most consumers the status records, as its schema holds it.
+  @consumers_recorded 1024
 
   # RBAC takes a moment to see a new RoleBinding, and until it does the operator may not write in
   # the namespace. It asks again this many times, this far apart, before leaving it to the next
@@ -249,6 +258,7 @@ defmodule Ehos.Operator.EnvironmentController do
     end)
     |> streams_condition(result.refused, streams_message(result, lost))
     |> lost_event(result.lost)
+    |> delivery_status(result)
   end
 
   defp streams_status(axn, {:error, message}), do: streams_condition(axn, [message], "")
@@ -325,6 +335,111 @@ defmodule Ehos.Operator.EnvironmentController do
 
     Logger.warning("Environment #{axn.resource["metadata"]["name"]}: #{message}")
     Axn.failure_event(axn, reason: "StreamsLost", message: message)
+  end
+
+  # D-206 (#2107): how each durable consumer takes its messages, from what the status recorded on
+  # the pass before.
+  defp delivery_status(axn, result) do
+    previous = get_in(axn.resource, ["status", Delivery.field()]) || []
+
+    records =
+      result.delivery
+      |> Delivery.records(previous, DateTime.utc_now())
+      |> Enum.take(@consumers_recorded)
+
+    axn
+    |> Axn.update_status(&Map.put(&1, Delivery.field(), records))
+    |> delivery_condition(records, result.unread)
+    |> delivery_event(Delivery.new_problems(records, previous))
+  end
+
+  defp delivery_condition(axn, records, unread) do
+    troubled = Enum.filter(records, &(&1["problems"] != []))
+
+    case {troubled, unread} do
+      {[], []} ->
+        condition(
+          axn,
+          "EventsDelivery",
+          "True",
+          "Delivering",
+          "#{count(length(records), "durable consumer")} take their messages."
+        )
+
+      {[], [why | _]} ->
+        condition(
+          axn,
+          "EventsDelivery",
+          "Unknown",
+          "NotRead",
+          "NATS did not say how #{count(length(unread), "durable consumer")} take their " <>
+            "messages: #{why}. The operator asks again."
+        )
+
+      {troubled, _unread} ->
+        gravest = troubled |> Enum.flat_map(& &1["problems"]) |> gravest()
+        condition(axn, "EventsDelivery", "False", reason(gravest), troubled_message(troubled))
+    end
+  end
+
+  defp gravest(problems), do: Enum.find(Delivery.problems(), &(&1 in problems))
+
+  defp reason("missed"), do: "Missed"
+  defp reason("blocked"), do: "Blocked"
+  defp reason("atRisk"), do: "AtRisk"
+  defp reason("stuck"), do: "Stuck"
+
+  defp troubled_message(troubled) do
+    shown = troubled |> Enum.take(@consumers_shown) |> Enum.map_join(" ", &consumer_message/1)
+
+    more =
+      if length(troubled) > @consumers_shown,
+        do: " #{count(length(troubled) - @consumers_shown, "more consumer")} have a problem.",
+        else: ""
+
+    shown <> more
+  end
+
+  # Which application takes which event, how many of its messages wait, and each of its problems.
+  defp consumer_message(record) do
+    "#{record["application"]} takes #{record["event"]} through #{record["engineConsumer"]}: " <>
+      "#{record["waiting"]} waiting, #{record["unacknowledged"]} not acknowledged, " <>
+      "#{record["redelivered"]} delivered again." <>
+      since_message(record["since"]) <>
+      Enum.map_join(record["problems"], "", &(" " <> problem_message(&1, record)))
+  end
+
+  defp since_message(nil), do: ""
+  defp since_message(since), do: " The oldest message not acknowledged waits since #{since}."
+
+  defp problem_message("missed", record),
+    do:
+      "At #{record["missedAt"]}, the stream dropped a message that it did not acknowledge: " <>
+        "reset the relay of the publisher, so that it publishes its log again."
+
+  defp problem_message("blocked", _record),
+    do: "It delivers nothing more until the subscriber acknowledges a message."
+
+  defp problem_message("atRisk", _record),
+    do: "The stream drops a message that it did not acknowledge soon, at its limits."
+
+  defp problem_message("stuck", _record),
+    do: "It acknowledged nothing for 5 minutes or more."
+
+  # Published when a consumer gains a problem; one that persists is in the status.
+  defp delivery_event(axn, []), do: axn
+
+  defp delivery_event(axn, new) do
+    gravest = new |> Enum.map(&elem(&1, 1)) |> gravest()
+
+    message =
+      new
+      |> Enum.map(&elem(&1, 0))
+      |> Enum.uniq_by(& &1["consumer"])
+      |> troubled_message()
+
+    Logger.warning("Environment #{axn.resource["metadata"]["name"]}: #{message}")
+    Axn.failure_event(axn, reason: "Events" <> reason(gravest), message: message)
   end
 
   # The account's storage and its revoked users have one writer each, `Ehos.Operator.Nats.Accounts`,

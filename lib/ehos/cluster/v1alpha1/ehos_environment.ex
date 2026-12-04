@@ -108,6 +108,48 @@ defmodule Ehos.Cluster.V1Alpha1.EhosEnvironment do
                   "The streams the operator made on the server for events, one for each application that publishes there (D-206).",
                 items: %{type: :string, maxLength: 63}
               },
+              eventsDelivery: %{
+                type: :array,
+                maxItems: 1024,
+                "x-kubernetes-list-type": :map,
+                "x-kubernetes-list-map-keys": ["consumer"],
+                description:
+                  "How each durable consumer for events takes its messages, read on the operator's last pass (D-206).",
+                items: %{
+                  type: :object,
+                  required: [
+                    "consumer",
+                    "application",
+                    "event",
+                    "engineConsumer",
+                    "waiting",
+                    "unacknowledged",
+                    "redelivered",
+                    "ackFloor",
+                    "floor",
+                    "problems"
+                  ],
+                  properties: %{
+                    consumer: %{type: :string, maxLength: 255},
+                    application: %{type: :string, maxLength: 63},
+                    event: %{type: :string, maxLength: 255},
+                    engineConsumer: %{type: :string, maxLength: 255},
+                    waiting: %{type: :integer, format: :int64, minimum: 0},
+                    unacknowledged: %{type: :integer, format: :int64, minimum: 0},
+                    redelivered: %{type: :integer, format: :int64, minimum: 0},
+                    ackFloor: %{type: :integer, format: :int64, minimum: 0},
+                    floor: %{type: :integer, format: :int64, minimum: 0},
+                    since: %{type: :string, format: :"date-time"},
+                    missedAt: %{type: :string, format: :"date-time"},
+                    problems: %{
+                      type: :array,
+                      maxItems: 4,
+                      "x-kubernetes-list-type": :set,
+                      items: %{type: :string, enum: ["missed", "blocked", "atRisk", "stuck"]}
+                    }
+                  }
+                }
+              },
               eventsStreamsLost: %{
                 type: :array,
                 maxItems: 1024,

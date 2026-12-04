@@ -157,6 +157,76 @@ spec:
                   format: int64
                   minimum: 1
                   type: integer
+                eventsDelivery:
+                  description: How each durable consumer for events takes its messages, read on the operator's last pass (D-206).
+                  items:
+                    properties:
+                      ackFloor:
+                        format: int64
+                        minimum: 0
+                        type: integer
+                      application:
+                        maxLength: 63
+                        type: string
+                      consumer:
+                        maxLength: 255
+                        type: string
+                      engineConsumer:
+                        maxLength: 255
+                        type: string
+                      event:
+                        maxLength: 255
+                        type: string
+                      floor:
+                        format: int64
+                        minimum: 0
+                        type: integer
+                      missedAt:
+                        format: date-time
+                        type: string
+                      problems:
+                        items:
+                          enum:
+                            - missed
+                            - blocked
+                            - atRisk
+                            - stuck
+                          type: string
+                        maxItems: 4
+                        type: array
+                        x-kubernetes-list-type: set
+                      redelivered:
+                        format: int64
+                        minimum: 0
+                        type: integer
+                      since:
+                        format: date-time
+                        type: string
+                      unacknowledged:
+                        format: int64
+                        minimum: 0
+                        type: integer
+                      waiting:
+                        format: int64
+                        minimum: 0
+                        type: integer
+                    required:
+                      - consumer
+                      - application
+                      - event
+                      - engineConsumer
+                      - waiting
+                      - unacknowledged
+                      - redelivered
+                      - ackFloor
+                      - floor
+                      - problems
+                    type: object
+                  maxItems: 1024
+                  type: array
+                  x-kubernetes-list-map-keys:
+                    - consumer
+                  x-kubernetes-list-type: map
                 eventsRevokedUsers:
                   description: The NATS users of bus proxies the environment's account revokes, each with when it was revoked, kept as long as a user lasts (D-206).
                   items:
