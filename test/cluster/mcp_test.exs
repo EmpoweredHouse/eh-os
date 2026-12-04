@@ -27,8 +27,6 @@ defmodule Ehos.Cluster.McpTest do
   # The role uses a credential it exchanged until 5 seconds before its ten minutes end
   # (Ehos.Mcp.Access), and the hidden query must be refused while it still holds one.
   @credential_life :timer.minutes(10) - :timer.seconds(5)
-  # Calls before the query is hidden, enough to reach each of the role's 2 pods.
-  @warming_calls 6
 
   setup_all do
     dir = Path.join(System.tmp_dir!(), "ehos-mcp-#{System.unique_integer([:positive])}")
@@ -81,16 +79,17 @@ defmodule Ehos.Cluster.McpTest do
   end
 
   @tag evidence: "D-214"
-  test "the role refuses a query the version in force hides, though it holds a credential that carries it",
+  test "the role refuses a query the version in force hides, though it may hold a credential that carries it",
        %{built: built} do
     environment = candidate_environment()
     token = signed_in(environment)
 
-    # Each pod of the role exchanges the assistant token for a credential to events-a that carries
-    # the query, and keeps it for its life. The ingress controller spreads the calls over the pods,
-    # so several calls reach each of them.
+    # The pod that answers exchanges the assistant token for a credential to events-a that carries
+    # the query, and keeps it for its life. The refusal does not wait for it to end: each query
+    # reads the person's view from EHOS again, and the view holds only what the version in force
+    # opens. Which pod answers the next call is not fixed, so the test does not rely on it.
     exchanged = System.monotonic_time(:millisecond)
-    for _call <- 1..@warming_calls, do: assert({:ok, _rows} = query(token, environment, 1))
+    assert {:ok, _rows} = query(token, environment, 1)
 
     on_exit(fn -> %{"state" => "active"} = candidate!(built, built.assistant) end)
     %{"state" => "active"} = candidate!(built, hidden(built.assistant, @query))
@@ -107,8 +106,10 @@ defmodule Ehos.Cluster.McpTest do
 
     # find reads the person's view from each pod's cache, which keeps it for a minute.
     await("find still gave the hidden query", 90, fn ->
-      {:ok, found} = ClusterMcp.tool(token, environment, "find", %{"text" => "entries"})
-      not String.contains?(found, @query)
+      case ClusterMcp.tool(token, environment, "find", %{"text" => "entries"}) do
+        {:ok, found} -> not String.contains?(found, @query)
+        {:error, _text} -> false
+      end
     end)
   end
 

@@ -61,9 +61,6 @@ reaches the role over plain HTTP inside the cluster.
   "maxViews" $maxViews
 -}}
 {{- if $ca }}{{ $_ := set $settings "applicationsCa" "/etc/ehos/applications-ca/ca.crt" }}{{ end -}}
-{{- /* The MCP Inspector's page calls the role from the browser, from the loopback address of
-  Ehos.Dev.McpInspector; the role refuses every other origin (D-214). */ -}}
-{{- if dig "assistants" "mcpInspector" false (.Values.governance | default dict) }}{{ $_ := set $settings "origins" (list "http://127.0.0.1:6274") }}{{ end -}}
 {{- $keyName := printf "%s-request-state" $name -}}
 {{- $existing := lookup "v1" "Secret" $namespace $keyName -}}
 {{- $key := randAlphaNum 64 | b64enc -}}
