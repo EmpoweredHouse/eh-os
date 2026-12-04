@@ -10,7 +10,7 @@ defmodule EhosWeb.PersonLive.Settings do
 
   alias Ehos.Accounts
   alias Ehos.Mailer
-  alias Ehos.SignIn.{AssistantSignIns, Terminals}
+  alias Ehos.SignIn.{AssistantSignIns, Client, Terminals}
 
   @impl true
   def render(assigns) do
@@ -144,7 +144,9 @@ defmodule EhosWeb.PersonLive.Settings do
         </:description>
         <.table id="assistant-sign-in-list" rows={@streams.assistant_sign_ins} align="middle">
           <:col :let={{_id, sign_in}} label="AI assistant">
-            <span class="block text-fg">{assistant(sign_in.client_id)}</span>
+            <span id={"assistant-name-#{sign_in.id}"} class="block text-fg">
+              {assistant(sign_in.client_id)}
+            </span>
             <span class="block font-mono text-xs text-fg-tertiary">{sign_in.client_id}</span>
           </:col>
           <:col :let={{_id, sign_in}} label="Environment">
@@ -240,8 +242,13 @@ defmodule EhosWeb.PersonLive.Settings do
 
   # The name a person knows the assistant by: the MCP Inspector, or the host of the address that
   # names a listed client, whose whole address shows under it.
-  defp assistant("mcp-inspector"), do: "MCP Inspector"
-  defp assistant(client_id), do: URI.parse(client_id).host || client_id
+  defp assistant(client_id) do
+    cond do
+      client_id == Client.inspector_id() -> "MCP Inspector"
+      URI.parse(client_id).host in [nil, ""] -> client_id
+      true -> URI.parse(client_id).host
+    end
+  end
 
   defp may(scopes) do
     if "ehos.mcp.write" in scopes, do: "read and change", else: "read"
