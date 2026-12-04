@@ -185,4 +185,5 @@ with the scopes the person consented to
   recorded as `sign_in.revoke` with `how: "assistant_sign_ins"` and the AI assistant's
   `client_id`.
 - A sign-in that is not the caller's, or has ended, is 404 `not_found`, "That sign-in has ended
-  already.", and is not recorded, as by the console.
+  already.", and is not recorded, as by the console. If another request ends the sign-in while
+  this one runs, this one is also 404, and EHOS records it as refused.
