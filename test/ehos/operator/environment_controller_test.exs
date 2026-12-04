@@ -8,7 +8,7 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
 
   alias Ehos.FakeJetStream
   alias Ehos.Operator.{Environment, EnvironmentController, KubeMock}
-  alias Ehos.Operator.Nats.{ConnectorMock, Jwt, Keys, Nkey, Settings}
+  alias Ehos.Operator.Nats.{ConnectorMock, Jwt, Keys, Nkey, Settings, Streams}
 
   @moduletag evidence: "D-55"
   # A refused write is logged as a warning, which the tests expect.
@@ -844,6 +844,67 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
 
       assert events(run(:reconcile, environment(3, finalizers: [@finalizer], status: again))) ==
                []
+    end
+
+    # The API server refuses an event's note over 1 kB: long names are cut, so each problem the
+    # warning names keeps its sentence.
+    test "names each new problem in a warning that fits an event's note, whatever the names", c do
+      event = "billing." <> String.duplicate("e", 200) <> ".v1"
+      engine = "office." <> String.duplicate("c", 200) <> ":inbox:invoices"
+      name = Streams.consumer_name("office", event, engine)
+
+      waiting = %{
+        "num_pending" => 2,
+        "num_ack_pending" => 1,
+        "num_redelivered" => 0,
+        "ack_floor" => %{"consumer_seq" => 4, "stream_seq" => 6}
+      }
+
+      mock_with_account(c.keys, %{"billing" => {@billing, [name]}},
+        consumer_info: %{{"billing", name} => waiting}
+      )
+
+      mock_deployments(
+        {:ok,
+         [
+           deployment("billing", %{"publishes" => [%{"name" => event, "fields" => ["id"]}]}),
+           deployment("office", %{"subscribes" => [%{"name" => event, "consumers" => [engine]}]})
+         ]}
+      )
+
+      # Its oldest message waited past the stream's maximum age of 7 days.
+      since =
+        DateTime.utc_now()
+        |> DateTime.add(-604_860)
+        |> DateTime.truncate(:second)
+        |> DateTime.to_iso8601()
+
+      before = %{
+        "consumer" => name,
+        "application" => "office",
+        "event" => event,
+        "engineConsumer" => engine,
+        "waiting" => 2,
+        "unacknowledged" => 1,
+        "redelivered" => 0,
+        "ackFloor" => 4,
+        "floor" => 6,
+        "since" => since,
+        "problems" => []
+      }
+
+      status = Map.put(@account, "eventsDelivery", [before])
+      result = run(:reconcile, environment(3, finalizers: [@finalizer], status: status))
+
+      assert [%{"problems" => ~w(missed atRisk stuck)}] = status(result)["eventsDelivery"]
+      assert [%{reason: "EventsMissed", message: message}] = events(result)
+      assert byte_size(message) <= 1024
+
+      cut =
+        "office takes billing.#{String.duplicate("e", 37)}... through office.#{String.duplicate("c", 38)}...: "
+
+      assert [_, "By " <> _, "The stream drops" <> _, "Its oldest message waits" <> _] =
+               String.split(message, cut)
     end
 
     test "says when NATS did not say how a consumer takes its messages", c do

@@ -59,8 +59,9 @@ defmodule Ehos.Operator.EnvironmentController do
   # How many consumers with a problem the delivery condition names.
   @consumers_shown 3
   # The most consumers the status records, as its schema holds it.
-  # The API server refuses an event's note over 1 kB.
-  @note_bytes 1024
+  # The API server refuses an event's note over 1 kB: 3 entries of names this long, each with its
+  # problem's sentence, and the count of the others fit it.
+  @name_bytes 48
 
   # RBAC takes a moment to see a new RoleBinding, and until it does the operator may not write in
   # the namespace. It asks again this many times, this far apart, before leaving it to the next
@@ -419,14 +420,15 @@ defmodule Ehos.Operator.EnvironmentController do
   defp more_troubled(1), do: "1 more consumer has a problem."
   defp more_troubled(n), do: "#{n} more consumers have a problem."
 
-  # Names of up to 255 bytes each can take 3 entries past what an event's note holds.
-  defp noted(message) when byte_size(message) <= @note_bytes, do: message
+  # An event's or an engine consumer's name may take 255 bytes: each is cut to what lets 3
+  # entries, each with its problem, fit an event's note.
+  defp short(name) when byte_size(name) <= @name_bytes, do: name
 
-  defp noted(message) do
-    message
+  defp short(name) do
+    name
     |> String.graphemes()
     |> Enum.reduce_while("", fn grapheme, kept ->
-      if byte_size(kept) + byte_size(grapheme) > @note_bytes - 3,
+      if byte_size(kept) + byte_size(grapheme) > @name_bytes - 3,
         do: {:halt, kept},
         else: {:cont, kept <> grapheme}
     end)
@@ -495,13 +497,13 @@ defmodule Ehos.Operator.EnvironmentController do
       new
       |> Enum.take(@consumers_shown)
       |> Enum.map_join(" ", fn {record, problem} ->
-        "#{record["application"]} takes #{record["event"]} through " <>
-          "#{record["engineConsumer"]}: #{problem_message(problem, record)}"
+        "#{short(record["application"])} takes #{short(record["event"])} through " <>
+          "#{short(record["engineConsumer"])}: #{problem_message(problem, record)}"
       end)
       |> Kernel.<>(more_problems(length(new) - @consumers_shown))
 
     Logger.warning("Environment #{axn.resource["metadata"]["name"]}: #{message}")
-    Axn.failure_event(axn, reason: "Events" <> reason(gravest), message: noted(message))
+    Axn.failure_event(axn, reason: "Events" <> reason(gravest), message: message)
   end
 
   # The account's storage and its revoked users have one writer each, `Ehos.Operator.Nats.Accounts`,
