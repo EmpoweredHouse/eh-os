@@ -113,7 +113,7 @@ defmodule Ehos.Mcp.EndpointClient do
   @spec text(Req.Response.t()) :: term()
   def text(conn) do
     assert conn.status == 200
-    assert %{"content" => [%{"type" => "text", "text" => text}]} = result = result(conn)
+    %{"content" => [%{"type" => "text", "text" => text}]} = result = result(conn)
     refute result["isError"]
     JSON.decode!(text)
   end
@@ -121,7 +121,7 @@ defmodule Ehos.Mcp.EndpointClient do
   @doc "A tool's error, as the model reads it."
   @spec tool_error(Req.Response.t()) :: String.t()
   def tool_error(conn) do
-    assert %{"isError" => true, "content" => [%{"text" => text}]} = result(conn)
+    %{"isError" => true, "content" => [%{"text" => text}]} = result(conn)
     text
   end
 end

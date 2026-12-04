@@ -263,7 +263,14 @@ defmodule Ehos.Mcp.Tools do
           "to #{call.application} in #{environment}?\n" <>
           shown(call.input),
       requested_schema: [
-        %{type: :boolean, name: "confirmed", required: true, title: "Send it"}
+        %{
+          type: :boolean,
+          name: "confirmed",
+          required: true,
+          title: "Send it",
+          description: "Select it to send the call. The application gets nothing before you do.",
+          default: false
+        }
       ]
     })
   end
