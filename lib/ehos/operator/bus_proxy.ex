@@ -556,11 +556,12 @@ defmodule Ehos.Operator.BusProxy do
                   "readinessProbe" => probe.("/health/ready"),
                   "livenessProbe" => probe.("/health/live"),
                   # D-206: one publish at a time, whose largest body took about 360 MB to decode
-                  # (#1959); measured with two applications before the stage closes.
+                  # (#1959). Measured on a server with two applications (#2072): a proxy at rest
+                  # uses 1m of CPU and about 240 MiB, the release's own floor, so it asks for that.
                   "resources" => %{
                     "requests" => %{
                       "cpu" => "10m",
-                      "memory" => "128Mi",
+                      "memory" => "256Mi",
                       "ephemeral-storage" => "16Mi"
                     },
                     "limits" => %{
