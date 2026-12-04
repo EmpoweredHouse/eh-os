@@ -42,8 +42,8 @@ diff-sketch of a file tree or a call tree, pseudocode), and where to spend revie
 
 ## Changelog
 
-<!-- The line added under `## [Unreleased]` in CHANGELOG.md, or, if no user of EHOS sees the
-change, a line `No changelog: <why>`. CI's Changelog check reads it (D-91). -->
+<!-- The line of the changelog fragment that `changie new` added, or, if no user of EHOS sees the
+change, a line `No changelog: <why>`. CI's Changelog check reads it (D-205). -->
 
 ## Why
 

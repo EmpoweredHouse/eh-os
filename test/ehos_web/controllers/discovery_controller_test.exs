@@ -23,7 +23,7 @@ defmodule EhosWeb.DiscoveryControllerTest do
 
     assert Map.delete(body, "routes") == Ehos.Version.describe()
     assert body["produces"] == ["ehos.api/v1", "ehos.bus/v1", "ehos.credential/v1"]
-    assert body["requires"] == %{"ehosctl" => ">= 0.3.0-dev"}
+    assert body["requires"] == %{"ehosctl" => ">= 0.3.0"}
   end
 
   test "refuses a call without a credential", %{conn: conn} do

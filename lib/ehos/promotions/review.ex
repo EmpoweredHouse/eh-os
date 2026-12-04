@@ -143,6 +143,13 @@ defmodule Ehos.Promotions.Review do
     |> Enum.map(&"#{&1.host}:#{&1.port}")
   end
 
+  # D-214: what it opens to an assistant that production's deployment in force hides, which needs
+  # the right to register as a change of authority does; once decided, nothing.
+  defp opened_to_assistants(promotion, environment, true = _requested?),
+    do: Deployments.assistant_opened(promotion.candidate, environment.id)
+
+  defp opened_to_assistants(_promotion, _environment, false = _requested?), do: []
+
   defp production_side(scope, promotion, at) do
     person = person_of(scope)
     application = promotion.application
@@ -159,7 +166,9 @@ defmodule Ehos.Promotions.Review do
     readers = readers_side(scope, promotion, requested?)
     {refusals, services_hosts} = waiting(promotion, readers, requested?)
 
-    diff = Applications.diff(from, to)
+    opened = opened_to_assistants(promotion, environment, requested?)
+
+    diff = %{Applications.diff(from, to) | capabilities_opened: opened}
     # Only a deployment moves the version in force in production, another promotion's (D-154): a
     # request it overtook is told so.
     changed? = requested? and (in_force && in_force.digest) != promotion.in_force_digest
@@ -178,7 +187,7 @@ defmodule Ehos.Promotions.Review do
       described: Applications.described_diff(from, to),
       # Whether approving needs it: false once the promotion is decided.
       register: %{
-        needed: requested? and authority == "changed",
+        needed: requested? and (authority == "changed" or opened != []),
         held: Authority.allowed?(person, @register, at)
       },
       refusals: refusals,

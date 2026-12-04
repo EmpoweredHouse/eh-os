@@ -71,9 +71,15 @@ the migrations and `runtime` for the server: only the database role differs (D-3
 - name: HEALTH_PORT
   value: "4001"
 {{- if include "ehos.gatewayEnabled" . }}
-{{- /* D-149, D-179, D-181: the data gateway's internal listener, and the two CAs a client keeps. */}}
+{{- /* D-149, D-179, D-181: the internal listener, and the two CAs a client keeps. D-214: the `mcp`
+role's account beside the gateway's, its calls on a pool of their own; 3 where the values hold no
+pool, as after `helm upgrade --reuse-values` from a release before it. */}}
+{{- $mcpPoolSize := include "ehos.wholeNumber" (dict "value" (dig "assistants" "poolSize" 3 .Values.governance) "what" "governance.assistants.poolSize") | int }}
+{{- if or (lt $mcpPoolSize 1) (gt $mcpPoolSize 20) }}
+{{- fail "governance.assistants.poolSize must be from 1 to 20" }}
+{{- end }}
 - name: EHOS_INTERNAL_LISTENER
-  value: {{ dict "port" 4444 "directory" "/etc/ehos/internal-tls" "audience" (include "ehos.internalAudience" .) "account" (printf "system:serviceaccount:%s:%s" (include "ehos.namespace" .) (include "ehos.name" (dict "context" . "component" "gateway"))) | toJson | quote }}
+  value: {{ dict "port" 4444 "directory" "/etc/ehos/internal-tls" "audience" (include "ehos.internalAudience" .) "account" (printf "system:serviceaccount:%s:%s" (include "ehos.namespace" .) (include "ehos.name" (dict "context" . "component" "gateway"))) "mcpAccount" (printf "system:serviceaccount:%s:%s" (include "ehos.namespace" .) (include "ehos.name" (dict "context" . "component" "mcp"))) "mcpPoolSize" $mcpPoolSize | toJson | quote }}
 - name: EHOS_DATA_CA_FILE
   value: /etc/ehos/data-ca/ca.crt
 - name: EHOS_GATEWAY_CA_FILE
@@ -128,6 +134,20 @@ only the server decides promotions. */}}
   value: {{ $signIn.absolute | int64 | quote }}
 - name: EHOS_SIGN_IN_IDLE
   value: {{ $signIn.idle | int64 | quote }}
+{{- /* D-214: how long a sign-in to an AI assistant lasts, and whether `mcp-inspector` signs in. */}}
+{{- $assistants := include "ehos.assistantSignInLimits" . | fromJson }}
+- name: EHOS_ASSISTANT_SIGN_IN_ABSOLUTE
+  value: {{ $assistants.absolute | int64 | quote }}
+- name: EHOS_ASSISTANT_SIGN_IN_IDLE
+  value: {{ $assistants.idle | int64 | quote }}
+{{- $assistantValues := .Values.governance.assistants | default dict }}
+{{- $inspector := false }}
+{{- if hasKey $assistantValues "mcpInspector" }}{{ $inspector = $assistantValues.mcpInspector }}{{ end }}
+{{- if not (kindIs "bool" $inspector) }}
+{{- fail (printf "governance.assistants.mcpInspector must be true or false, not %q (D-214)" (toString $inspector)) }}
+{{- end }}
+- name: EHOS_MCP_INSPECTOR
+  value: {{ $inspector | toString | quote }}
 {{- /* D-117: the server ends the console's TLS itself, with the certificate mounted here. */}}
 {{- if (.Values.governance.ingress.tls | default dict).secretName }}
 - name: EHOS_TLS_DIR

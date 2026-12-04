@@ -116,8 +116,9 @@ password manager that the installation administrators share:
 
 - the state passphrase;
 - a copy of `~/.ehos/<installation>/`, made again after each `ehosctl server up` that changed the
-  server. [Share an installation](#share-an-installation-with-another-installation-administrator)
-  gives the command;
+  server. It is a file that the owner of the state writes with
+  `ehosctl server export --installation <installation> --passphrase`, right after each such
+  `up`. Keep the passphrase of the file beside it;
 - the backup of the key of OpenBao
   ([Backing up and restoring OpenBao](#backing-up-and-restoring-openbao));
 - the sign-in of the machine account that the cluster pulls images with, and its current token
@@ -1388,14 +1389,27 @@ right to end connections.
   They are read through EHOS: the console's logs pages, or `ehosctl logs`.
 - **Secrets' values**: OpenBao keeps them on the server's disk, encrypted with a key the
   installation keeps in a Secret; it unseals itself after a restart. Back both up, apart, as below.
-- **Events between applications** are off unless the chart's `events.enabled` is `true`. They are
-  not complete yet, and no event crosses. With them on, the chart runs a NATS server in
+- **AI assistants** sign people in to EHOS only through the built-in client `mcp-inspector`, and
+  only if the chart's `governance.assistants.mcpInspector` is `true`. It is `false` unless you
+  set it. A developer uses this client to test what an application opens to AI assistants, with
+  the MCP Inspector on their own computer. Each sign-in asks for the person's password and their
+  consent, and lasts at most 1 day. If you set it back to `false`, EHOS ends its sign-ins within
+  15 minutes. `governance.assistants.signIn.absolute` and `idle` set how long a sign-in to an AI
+  assistant lasts: at most, and by default, 7 days and 1 day unused
+  ([D-214](adr/0214-a-person-reaches-applications-from-an-ai-assistant-through-one-mcp-server-ehos-runs-signed-in-as-themselves-with-a-fixed-set-of-tools-over-what-each-application-opens-to-assistants.md)).
+  No MCP server runs yet, so a sign-in reaches no application.
+- **Events between applications** are on unless the chart's `events.enabled` is `false`. With them
+  on, an application whose manifest lists events publishes them, and receives those it is granted,
+  through a bus proxy EHOS runs for it. If you set `events.enabled` to `false` after events ran,
+  the server's volume stays, with the accounts and events that it holds. The numbers below are not
+  yet measured with applications on a server: the chart runs a NATS server in
   `ehos-system`. It asks for 55m of CPU and 80 MiB of memory, and is limited to 1.1 CPU and
   576 MiB. It keeps its data on a volume of 10 GiB on the server's disk, and fills at most 90% of
   it. `events.nats` in the chart's values changes these numbers. The operator gives each
-  environment an account on the server. An account holds at most 1 GiB for each of its streams:
-  4 GiB for a production environment, with 4 streams, and 1 GiB for an ephemeral one, with 1. The
-  volume of 10 GiB holds one production environment and five ephemeral ones. If an account does not
+  environment an account on the server. An account holds at most 64 MiB for each of its streams:
+  512 MiB for a production environment, with 8 streams, and 64 MiB for an ephemeral one, with 1.
+  A stream of 64 MiB holds about 30,000 events of 2 KB. The volume of 10 GiB holds two production
+  environments, such as staging and production, and 128 ephemeral ones. If an account does not
   fit beside the others, the operator makes it once another environment is removed: an ephemeral
   environment waits for it, and EHOS says why; a production environment is ready without it, and
   its events wait. `events.streams` and `events.accounts` change these numbers. In each
@@ -1551,9 +1565,11 @@ this section, with the values of your installation.
 Keep these in a password manager that the installation administrators share:
 
 - the state passphrase;
-- a copy of `~/.ehos/<installation>/`, which holds the encrypted state (below);
 - the token of the machine account that the cluster pulls images with
   ([A token for the cluster](#a-token-for-the-cluster)).
+
+The copy of `~/.ehos/<installation>/` does not go in the shared password manager.
+`ehosctl server export` writes it to a file that only the key of the person opens (below).
 
 The company that owns the installation keeps its recovery kit in a password manager of its own
 ([The recovery kit](#the-recovery-kit)), with the backup of the key of OpenBao. If the shared
@@ -1582,20 +1598,19 @@ Give the cloud role to installation administrators only.
 To add an installation administrator:
 
 1. The person makes an SSH key on their workstation:
-   `ssh-keygen -t ed25519 -f ~/.ssh/ehos_<installation>_admin`. They send you the `.pub` file. The
-   private key stays on their workstation.
+   `ehosctl server admin key --installation <installation>`. The command makes
+   `~/.ssh/ehos_<installation>_admin` if it is not there, and prints its fingerprint. They send you
+   the `.pub` file. The private key stays on their workstation.
 2. Add the person with their name as an installation administrator:
 
    ```bash
    ehosctl server admin add <name> --public-key <their key>.pub --installation <installation>
    ```
 
-3. Compare the fingerprint that the report shows with the one that
-   `ssh-keygen -l -f ~/.ssh/ehos_<installation>_admin.pub` shows on their workstation. If the two
-   differ, remove the person at once.
-4. Give the person the items of the shared password manager. They restore the copy as below, with
-   their own key. Their `ehosctl server tunnel` writes a `kubeconfig` with a certificate of their
-   own.
+3. Compare the fingerprint that the report shows with the one that `admin key` showed on their
+   workstation. If the two differ, remove the person at once.
+4. Give the person the items of the shared password manager, and a copy of the installation, as
+   below. Their `ehosctl server tunnel` writes a `kubeconfig` with a certificate of their own.
 
 [The installation administrators of a server](https://github.com/EmpoweredHouse/ehos-tools/blob/main/packages/ehosctl/docs/commands/server-admin.md)
 says what `admin add`, `admin remove` and `admin list` do.
@@ -1604,42 +1619,63 @@ says what `admin add`, `admin remove` and `admin list` do.
 file on the workstation that ran `up`. Two copies of it diverge. An `up` from an old copy can make
 a second server, and a `down` from it can remove resources that the current server uses. The
 installation administrator who owns the state does not see it. Until the state is shared and locked
-(#251), only that installation administrator runs `ehosctl server up` and `down`. The others keep
-the copy to restore the installation if that workstation is lost.
+(#251), only that installation administrator runs `ehosctl server up` and `down`. `ehosctl` keeps
+this rule: it refuses `up` and `down` in a copy. The others keep the copy to open the tunnel, and
+to restore the installation if that workstation is lost.
 
 SSH admits only the addresses that the last `up` was given. If the others must open the tunnel,
 the installation administrator who owns the state gives `up` the address of each of them as
 `--ssh-from`, on every `up`.
 
-Make the copy again after each `up`:
+To give a copy, and keep the state, run this with the `.pub` file of the person:
 
 ```bash
-(umask 077; tar czf ehos-<installation>-$(date +%F).tgz -C ~/.ehos \
-  --exclude '<installation>/tofu/providers' --exclude '<installation>/tunnel.*' \
-  --exclude '<installation>/kubeconfig' <installation>)
+ehosctl server export --installation <installation> --to <their key>.pub
 ```
 
-Put the file in the shared password manager, and give the company a copy for its recovery kit.
-Then remove it from the disk. The recovery kit then holds a second copy of the state.
-The copy leaves out three things that the next command writes again:
+To hand the state over, add `--hand-over`. After this, `ehosctl` refuses `up` and `down` on your
+workstation, and the person owns the state.
 
-- `tofu/providers`, the program of the cloud provider for your workstation;
-- the files of the tunnel;
-- `kubeconfig`, the administrator credential of the cluster, which `ehosctl server tunnel` writes
-  each time.
+The command writes `ehos-<installation>-<date>.age` in the current directory, readable by you
+alone. Only the key of the person opens it, so you can send it by any channel. It holds the state
+passphrase: remove the file when the person has imported it. A copy is current until the next
+`up`. Export it again after each `up`, for each person who keeps a copy.
 
-To restore the copy on another workstation:
+`export` does not write over a file. A second export of the day has the same default name, so give
+each export its own file with `--output`, for example `--output ehos-<installation>-<person>.age`.
 
-1. Run `mkdir -p ~/.ehos && tar xzf <file> -C ~/.ehos`. You now own the state.
-2. Run `ehosctl server up --installation <installation> --ssh-key <your key> --ssh-from <address>`
-   from your workstation, with your address and each address that SSH admits now.
-   `ehosctl server handover` lists them. This `up` changes nothing else on the server.
-3. Run `ehosctl server tunnel --installation <installation> --ssh-key <your key>`, which writes the
-   `kubeconfig` again.
-4. Run `ehosctl install --installation <installation> --version <the version that runs>` with the
-   token of the machine account as `GHCR_TOKEN`. It adds the
-   installation to the configuration of `ehosctl`. On the server it changes only the token that
-   the cluster pulls images with.
+For the recovery kit of the company, use `--passphrase` in place of `--to`. age asks for the
+passphrase of the file, or makes one and prints it.
+
+The file leaves out what the next commands write again: `tofu/`, the files of the tunnel, and
+`kubeconfig`, the administrator credential of the cluster.
+[Giving an installation to another installation administrator in a file](https://github.com/EmpoweredHouse/ehos-tools/blob/main/packages/ehosctl/docs/commands/server-export.md)
+says what the file holds, and what `import` refuses.
+
+Both workstations need `ehosctl` 0.64.0 or later, and age 1.3.2 through mise:
+`mise install age@1.3.2`.
+
+To import the file on the workstation of the person:
+
+1. Run `ehosctl server import <file>`. If `~/.ehos/<installation>/` is there, such as an older
+   copy, add `--force`. `import` then moves the folder to
+   `~/.ehos/<installation>.before-import-<time>`. The command opens the file with
+   `~/.ssh/ehos_<installation>_admin`, or with the key that `--ssh-key` gives. It puts the copy in
+   `~/.ehos/<installation>/`. It keeps the state passphrase in macOS's keychain, or in the Secret
+   Service on Linux. `ehosctl server` reads it there when `EHOS_STATE_PASSPHRASE` is not set.
+2. Run the commands that `import` prints:
+   - After a hand-over, an `ehosctl server up` with your address and each address that SSH admits
+     now, then `ehosctl server tunnel`. This `up` changes nothing else on the server.
+   - For a copy, `ehosctl server tunnel` alone. Send your public IPv4 address to the owner of the
+     state, whose next `up` admits it.
+3. Run `ehosctl install --installation <installation> --version <the version that runs>` with the
+   token of the machine account as `GHCR_TOKEN`. It adds the installation to the configuration of
+   `ehosctl`. On the server it changes only the token that the cluster pulls images with.
+4. Remove the file.
+
+If the owner of the state cannot run `up` or `down` any more, a copy takes the state over with
+`ehosctl server up --installation <installation> --force`. Every other copy is then stale. Do this
+only when the owner agrees, or when no owner is left.
 
 If an installation administrator leaves:
 
@@ -1692,9 +1728,6 @@ binding to `cluster-admin`. If you do not trust them, make a new server.
 `ehosctl` cannot change the state passphrase or the credentials of the cluster yet (#1115): what
 they could read stays valid.
 
-In 1Password, the passphrase and the copy go in with the CLI (`op item create`,
-`op document create`). `ehosctl server handover` prints these commands when `op` is on the path.
-
 ### Get in when no installation administrator is left
 
 If no installation administrator is left, the company that owns the installation gets in through
@@ -1707,10 +1740,10 @@ Prerequisites:
 - On GCP, a sign-in to the project with a role that changes its roles, such as Owner.
 - On Oracle Cloud, a sign-in to the tenancy as a member of the group `Administrators`, and the
   `oci` command with an API key of your own.
-- The recovery kit of the company ([The recovery kit](#the-recovery-kit)): a copy of
-  `~/.ehos/<installation>/`, the state passphrase, and the token of the machine account that the
-  cluster pulls images with. If the copy or the passphrase is lost, do steps 1 and 2, then follow
-  [Without a current copy](#without-a-current-copy).
+- The recovery kit of the company ([The recovery kit](#the-recovery-kit)): the file of the copy
+  of `~/.ehos/<installation>/` and its passphrase, the state passphrase, and the token of the
+  machine account that the cluster pulls images with. If the copy or the passphrase is lost, do
+  steps 1 and 2, then follow [Without a current copy](#without-a-current-copy).
 
 1. Remove the access to the cloud account of each person who left and of the company that built
    the installation:
@@ -1746,9 +1779,15 @@ Prerequisites:
    supplied if a copy left the project.
 3. Make sure that the copy is current. An `up` from an old copy can make a second server, or stop
    halfway.
-   1. Run `tar tzvf <file> | grep 'terraform.tfstate$'`. It gives the time of the state in the
-      copy, in the local time of the workstation that made it.
-   2. Run the command of step 2 again, from 1 day before that time.
+   1. Run `ehosctl server import <file>` with the passphrase of the file. If
+      `~/.ehos/<installation>/` is there, add `--force`: `import` moves the folder to
+      `~/.ehos/<installation>.before-import-<time>`. It puts the copy in
+      `~/.ehos/<installation>/`, and prints "Exported": the time when the file was made.
+   2. Run the command of step 2 again, from 1 day before that time. "Exported" is not the time of
+      the state: a copy that is already old can be exported again. If you do not know that the
+      owner of the state made the file right after an `up`, start from the day when the server
+      was made. If the audit log does not reach back to that day, the copy can be old: follow
+      [Without a current copy](#without-a-current-copy).
    3. Look for each line after that time that makes, replaces or removes the instance
       `ehos-<installation>`, its address, its network or its firewall, whoever made it. The audit
       log gives the time in UTC.
@@ -1767,15 +1806,18 @@ Prerequisites:
    nothing. It does not refuse a plan that makes one. If `up` refuses because the plan removes or
    replaces a resource, the copy is old too. Do not run it again with `--replace`. That makes the
    server again without its disk. Follow [Without a current copy](#without-a-current-copy).
-4. Restore the copy: `mkdir -p ~/.ehos && tar xzf <file> -C ~/.ehos`.
+4. If the copy is old, remove `~/.ehos/<installation>/`, and follow
+   [Without a current copy](#without-a-current-copy).
 5. Make a new SSH key for the company: `ssh-keygen -t ed25519 -f ~/.ssh/<installation>_owner`.
 6. Make that key the provisioning key, and name yourself an installation administrator with it,
    with the state passphrase in `EHOS_STATE_PASSPHRASE`:
 
    ```bash
    ehosctl server up --installation <installation> --ssh-key ~/.ssh/<installation>_owner \
-     --provisioning-key ~/.ssh/<installation>_owner.pub --administrator <your name>
+     --provisioning-key ~/.ssh/<installation>_owner.pub --administrator <your name> --force
    ```
+
+   The copy from the recovery kit does not own the state: `--force` takes the state over.
 
    The server keeps its disk and its address. The report shows your name. On Oracle Cloud, a timer
    on the server adds your key within 2 minutes, and `up` waits for it. On GCP, the old
@@ -1813,6 +1855,12 @@ Use `ehosctl server adopt` when the copy of `~/.ehos/<installation>/` is old, or
 the passphrase is lost. It writes a new state from the cloud account. It changes nothing in the
 account. It needs `ehosctl` 0.58.0 or later, and it works on GCP and Oracle Cloud.
 
+> **On Oracle Cloud, use `ehosctl` 0.61.0 or later.** With a state from an older `adopt`, the next
+> `up` deletes the reserved public address of the server and makes no new one. The domain of the
+> installation then points to an address that the server no longer has, and the address does not
+> come back. `up` from 0.61.0 refuses such a state and changes nothing. If an older `adopt` wrote
+> the state, move `~/.ehos/<installation>` aside and run `adopt` again.
+
 Do steps 1 and 2 of [Get in when no installation administrator is left](#get-in-when-no-installation-administrator-is-left) first. A person who still has access to the account can
 change the server while you adopt it.
 
@@ -1831,8 +1879,24 @@ change the server while you adopt it.
    ```
 
 3. On GCP, sign in with `gcloud auth login` and `gcloud auth application-default login`. `adopt`
-   lists the resources with the first, and OpenTofu reads them with the second. On Oracle Cloud,
-   `adopt` uses the profile `DEFAULT` of `~/.oci/config`.
+   lists the resources with the first, and OpenTofu reads them with the second. The account must
+   be able to read the firewall policies in effect on a network, as the owner of the project can.
+   On Oracle Cloud, `adopt` uses the profile `DEFAULT` of `~/.oci/config`, or the profile that
+   `--oci-profile` names. `adopt` does not record this profile. Its user must be able
+   to list the compartments of the tenancy, and to read the network and compute resources of each
+   compartment. These statements in a policy of the root compartment give the rights to a group
+   that the user is a member of:
+
+   ```text
+   Allow group <group> to inspect compartments in tenancy
+   Allow group <group> to read virtual-network-family in tenancy
+   Allow group <group> to read instance-family in tenancy
+   Allow group <group> to inspect volume-family in tenancy
+   ```
+
+   If the group is in an identity domain other than `Default`, write it as
+   `group '<domain>'/'<group>'`. `adopt` needs no right to change a resource.
+
 4. Make the SSH key of step 5 of [Get in when no installation administrator is left](#get-in-when-no-installation-administrator-is-left). Then write the new state:
 
    ```bash
@@ -1844,11 +1908,14 @@ change the server while you adopt it.
      --ssh-key ~/.ssh/<installation>_owner
    ```
 
+   On Oracle Cloud, add `--oci-profile <profile>` if the profile of step 3 is not `DEFAULT`.
    If `adopt` refuses, read the paragraphs after step 6.
 5. Go on with step 6 of [Get in when no installation administrator is left](#get-in-when-no-installation-administrator-is-left): `up` with your provisioning key and your name. Skip
    step 4 there, because the folder is new. Do not give `--ssh-from`, so that SSH admits only your
    address. A person who left can have added an address to the firewall: give `up` an address that
-   `adopt` printed only after the audit log shows who added it.
+   `adopt` printed only after the audit log shows who added it. On Oracle Cloud, give `up`
+   `--oci-profile` with a profile that can change the server, unless that profile is `DEFAULT`.
+   `up` records the profile.
 6. Put the new folder and the new passphrase in the recovery kit, in place of the old copy. Remove
    the old copy and its passphrase from the recovery kit and from the password manager that the
    installation administrators share. Delete `~/.ehos/<installation>.old`.
@@ -1856,16 +1923,25 @@ change the server while you adopt it.
 `adopt` finds each resource of the module by its name, `ehos-<installation>`. It also lists some
 other resources on the network of the module:
 
-- on GCP, the firewall rules, the subnets and the instances;
-- on Oracle Cloud, in the root compartment of the tenancy, the gateways of each kind, the route
-  tables, the security lists, the network security groups, the subnets, the DRG attachments and the
-  instances attached to the subnet.
+- on GCP, the firewall rules, the subnets and the instances on the network, the network
+  interfaces of the server on another network, and the firewall policies that apply to the network;
+- on Oracle Cloud, in the root compartment of the tenancy and in each compartment under it, the
+  gateways of each kind, the route tables, the security lists, the network security groups, the
+  subnets, the DRG attachments and the instances attached to the subnet. With many compartments,
+  this takes some minutes.
 
 It refuses if a resource of the module is missing, if one is there two times, or if one of those
 other resources is not one that the module makes. The refusal names each resource, and `adopt`
-writes nothing. It does not list other kinds of resources, such as a firewall policy on GCP, or a
-resource in another compartment on Oracle Cloud. The audit log of step 2 of
-[Get in when no installation administrator is left](#get-in-when-no-installation-administrator-is-left) shows them.
+writes nothing. On GCP, a folder or the organisation can set a hierarchical firewall policy, which
+the owners of the project cannot remove. `adopt` does not refuse it. It shows a warning for each
+rule of such a policy that lets traffic in to the server or mirrors it. Compare each rule with the
+audit log of the organisation.
+
+`adopt` does not list other kinds of resources, such as a route or a peering on GCP. The audit log
+of step 2 of
+[Get in when no installation administrator is left](#get-in-when-no-installation-administrator-is-left)
+shows them. `ehosctl` before 0.60.0 lists only the root compartment on Oracle Cloud, and does not
+list the firewall policies or the other network interfaces on GCP.
 
 If the refusal names two networks or two servers `ehos-<installation>`, an `up` from an old copy
 can have made the second. Keep the server, with its network, that serves the installation and holds

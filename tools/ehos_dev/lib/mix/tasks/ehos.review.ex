@@ -16,7 +16,8 @@ defmodule Mix.Tasks.Ehos.Review do
 
   `plugins` fails while this machine holds older Claude Code plugins than `.claude/settings.json`
   pins, and prints the commands that move it (`Ehos.Dev.Plugins.check/2`), or a note for each
-  marketplace it holds at a later tag. `record` and `gate` refuse for the same reason. The
+  marketplace it holds at a later tag, and for each plugin enabled without an install for this
+  checkout or for the user. `record` and `gate` refuse for the same reason. The
   `SessionStart` hook in `.claude/settings.json` runs it, so a session that is behind says so at
   its start.
 

@@ -13,6 +13,9 @@ defmodule Ehos.Bundle do
   bundle's root (D-175). The index cannot say whose bundle it is; whoever reads the manifest
   refuses `openapi` for an application's.
 
+  `ehos.bundle/v3` adds `assistant`, an application's assistant document, `ehos.assistant.json`
+  at the bundle's root (D-214); whoever reads the manifest refuses it for a utility service's.
+
   It checks the index, never the files: whoever reads the files checks each against its size and
   digest.
   """
@@ -23,7 +26,11 @@ defmodule Ehos.Bundle do
   alias Ehos.Applications.EhosYaml.Schema
   alias Ehos.Landscape
 
-  @versions %{"ehos.bundle/v1" => "v1.json", "ehos.bundle/v2" => "v2.json"}
+  @versions %{
+    "ehos.bundle/v1" => "v1.json",
+    "ehos.bundle/v2" => "v2.json",
+    "ehos.bundle/v3" => "v3.json"
+  }
   @dir Path.expand("../../priv/schemas/ehos.bundle", __DIR__)
 
   for {_version, file} <- @versions, do: @external_resource(Path.join(@dir, file))
@@ -38,7 +45,7 @@ defmodule Ehos.Bundle do
   """
   @type error :: %{path: [String.t() | non_neg_integer()], line: nil, message: String.t()}
 
-  @fields ~w(schema manifest graph openapi)
+  @fields ~w(schema manifest graph assistant openapi)
   # More keys than any version names is refused before the schema reads them, whatever they are.
   @max_keys 8
   @max_reasons 50
@@ -172,7 +179,8 @@ defmodule Ehos.Bundle do
 
   # Each file the index names, those a version does not take included, before the schema reads it.
   defp files(index) do
-    [index["manifest"] | List.wrap(index["graph"])] ++ List.wrap(index["openapi"])
+    [index["manifest"] | List.wrap(index["graph"])] ++
+      List.wrap(index["assistant"]) ++ List.wrap(index["openapi"])
   end
 
   defp refused(path, message), do: {:error, [%{path: path, line: nil, message: message}]}

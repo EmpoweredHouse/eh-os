@@ -249,7 +249,7 @@ defmodule Ehos.Dev.ReviewTest do
       "`claude plugin marketplace remove ehos-tools`. In a checkout, this command also " <>
       "deletes the marketplace from the checkout's `.claude/settings.json`.\n" <>
       "2. Run `claude plugin marketplace add EmpoweredHouse/ehos-tools#ehos-dev-v0.12.0`.\n" <>
-      "3. In this checkout, run `claude plugin install ehos-dev@ehos-tools --scope project`.\n" <>
+      "3. At the top of this checkout, run `claude plugin install ehos-dev@ehos-tools --scope project`.\n" <>
       "4. Restart Claude Code."
   end
 
@@ -315,7 +315,9 @@ defmodule Ehos.Dev.ReviewTest do
 
   defp mock_installed do
     expect(CommandRunnerMock, :run_bounded, fn "claude", ["plugin", "list", "--json"], _timeout ->
-      {Jason.encode!([%{"id" => "ehos-dev@ehos-tools", "version" => "0.12.0"}]), 0}
+      {Jason.encode!([
+         %{"id" => "ehos-dev@ehos-tools", "version" => "0.12.0", "scope" => "user"}
+       ]), 0}
     end)
   end
 end

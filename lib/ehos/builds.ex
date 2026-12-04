@@ -15,10 +15,13 @@ defmodule Ehos.Builds do
   `register/4` takes the parts of the request, each as its bytes: `build`, JSON with `image`,
   pinned by digest, and `stated`, the fields the run or the person stated
   (`Ehos.Builds.Stated`); `bundle`, its `bundle.json`; `manifest`; `graph`, each graph
-  document in the order `bundle.json` lists them; and `openapi`, a utility service's OpenAPI file,
+  document in the order `bundle.json` lists them; `assistant`, an application's assistant
+  document, when the index names one (D-214); and `openapi`, a utility service's OpenAPI file,
   when the index names one (D-175). Each file is checked against the index's size and SHA-256,
   the index against its schema (`Ehos.Bundle`), the manifest as a deployment's is and for this
-  application, and the graph documents as `Ehos.Landscape.read/2` reads them. The OpenAPI file is
+  application, the graph documents as `Ehos.Landscape.read/2` reads them, and the assistant
+  document as `Ehos.Assistants.read/2` reads it, against the manifest, kept with the build and only
+  an application's build carrying one. The OpenAPI file is
   kept as it came, never read, and only a utility service's build may carry one; `openapi/3`
   gives it back.
 
@@ -43,6 +46,7 @@ defmodule Ehos.Builds do
     deps: [
       Ehos.Accounts,
       Ehos.Applications,
+      Ehos.Assistants,
       Ehos.Audit,
       Ehos.Authority,
       Ehos.Bundle,
@@ -59,6 +63,7 @@ defmodule Ehos.Builds do
   alias Ehos.Accounts.Scope
   alias Ehos.Applications
   alias Ehos.Applications.{Application, Manifest}
+  alias Ehos.Assistants
   alias Ehos.Audit
   alias Ehos.Audit.Unrecorded
   alias Ehos.Authority
@@ -84,6 +89,7 @@ defmodule Ehos.Builds do
 
   @typedoc "The parts of a registration, each as its bytes."
   @type parts :: %{
+          optional(:assistant) => binary() | nil,
           optional(:openapi) => binary() | nil,
           required(:build) => binary(),
           required(:bundle) => binary(),
@@ -193,9 +199,11 @@ defmodule Ehos.Builds do
          {:ok, index} <- index(parts.bundle),
          :ok <- files(index, parts.manifest, parts.graph),
          {:ok, openapi} <- openapi_part(index, Map.get(parts, :openapi)),
+         {:ok, assistant} <- assistant_part(index, Map.get(parts, :assistant)),
          {:ok, parsed} <- manifest(application, parts.manifest),
          :ok <- described(parsed, openapi),
-         {:ok, graph} <- Landscape.read(application.name, parts.graph) do
+         {:ok, graph} <- Landscape.read(application.name, parts.graph),
+         {:ok, assistant} <- assistant(parsed, assistant) do
       build = %{
         application_id: application.id,
         image: image,
@@ -212,7 +220,7 @@ defmodule Ehos.Builds do
         registered_at: now
       }
 
-      decide(scope, application, Map.merge(build, token), graph)
+      decide(scope, application, Map.merge(build, token), graph, assistant)
     else
       {:error, refusal} -> refused(scope, application, refusal, %{})
     end
@@ -339,6 +347,36 @@ defmodule Ehos.Builds do
   defp openapi_part(_index, _bytes),
     do: {:error, ["openapi: was sent, and bundle.json names no OpenAPI file"]}
 
+  # D-214: the assistant document the index names, sent after the graph documents, or none on
+  # either side.
+  defp assistant_part(%{"assistant" => file}, bytes) when is_binary(bytes) do
+    if same?(file, bytes),
+      do: {:ok, bytes},
+      else: {:error, ["assistant: is not the one bundle.json names, by its size and SHA-256"]}
+  end
+
+  defp assistant_part(%{"assistant" => file}, nil),
+    do: {:error, ["assistant: bundle.json names #{file["path"]}, and none was sent"]}
+
+  defp assistant_part(_index, nil), do: {:ok, nil}
+
+  defp assistant_part(_index, _bytes),
+    do: {:error, ["assistant: was sent, and bundle.json names no assistant document"]}
+
+  # D-214: an application's document, read against its manifest; a utility service opens nothing
+  # to an assistant.
+  defp assistant(_parsed, nil), do: {:ok, nil}
+
+  defp assistant(parsed, bytes) do
+    case Manifest.kind(parsed.manifest) do
+      :application ->
+        Assistants.read(bytes, parsed.authority)
+
+      :service ->
+        {:error, ["assistant: a utility service's build carries no assistant document"]}
+    end
+  end
+
   # D-175: an application's description is computed from its contract; only a utility service's
   # build carries one of its own.
   defp described(_parsed, nil), do: :ok
@@ -386,8 +424,11 @@ defmodule Ehos.Builds do
   end
 
   # D-146: one build per run attempt of a repository, whoever wins a race to register it.
-  defp decide(scope, application, build, graph) do
+  defp decide(scope, application, build, graph, assistant) do
     Audit.decide(scope, @action, entry(application, build), fn ->
+      # D-214: kept first, since a build is written once and names it as it is.
+      build = Map.put(build, :assistant_document_id, assistant_kept(application, assistant))
+
       case insert(build) do
         {:ok, kept} ->
           :ok = Landscape.keep_for_build(kept.id, application.id, graph)
@@ -403,6 +444,9 @@ defmodule Ehos.Builds do
       {:error, _refusal} = refused -> refused
     end
   end
+
+  defp assistant_kept(_application, nil), do: nil
+  defp assistant_kept(application, kept), do: Assistants.keep(application.id, kept)
 
   defp insert(build) do
     {count, kept} =
@@ -963,7 +1007,16 @@ defmodule Ehos.Builds do
         )
       )
 
+    # The assistant documents' lock before the build's row is deleted, and before the graph
+    # documents' lock: the order a deployment and a registration take them, so neither waits on
+    # the other.
+    if build.assistant_document_id, do: Assistants.lock_for_removal(build.application_id)
+
     Repo.delete!(build)
+
+    _assistant_removed =
+      Assistants.remove_unkept(build.application_id, List.wrap(build.assistant_document_id))
+
     removed = Landscape.remove_unkept(build.application_id, links)
 
     _ =

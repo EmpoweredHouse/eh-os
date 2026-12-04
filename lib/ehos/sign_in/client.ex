@@ -31,6 +31,11 @@ defmodule Ehos.SignIn.Client do
   and getting a credential for EHOS's API or for any application × environment where a role is
   bound to the person, named at each renewal. Its sign-in is its own, apart from the browser's,
   and has limits of its own (`limits/1`).
+
+  `kind` is `:assistant` for an AI assistant's client (D-214): public, with no key, getting only
+  the assistant token, for the `mcp` role's address, under the scopes the person consented to.
+  The one built in is `mcp-inspector`, a program on the person's computer that returns to a
+  loopback address on any port at `/oauth/callback`, while the installation turns it on.
   """
 
   alias Ehos.SignIn.Settings
@@ -41,6 +46,13 @@ defmodule Ehos.SignIn.Client do
   # its own (D-113). D-89: the terminal's.
   @workload_limits %{absolute: 12 * 60 * 60, idle: 60 * 60}
   @terminal_limits %{absolute: 7 * 24 * 60 * 60, idle: 3 * 24 * 60 * 60}
+  # D-214: an assistant's, the longest an installation may set; `mcp-inspector`'s lasts a day.
+  @assistant_limits %{absolute: 7 * 24 * 60 * 60, idle: 24 * 60 * 60}
+  @inspector_absolute 24 * 60 * 60
+  @inspector Ehos.SignInSessions.inspector_client_id()
+  # D-113: what the chart may give a workload's limits.
+  @min_limit 60
+  @max_limit 366 * 24 * 60 * 60
 
   @enforce_keys [:client_id, :redirect_uri, :post_logout_redirect_uri, :jwks, :own, :resources]
   defstruct @enforce_keys ++
@@ -63,7 +75,7 @@ defmodule Ehos.SignIn.Client do
           resources: %{optional(String.t()) => String.t()},
           grant_types: [String.t()],
           workload: {Ecto.UUID.t(), Ecto.UUID.t()} | nil,
-          kind: :workload | :terminal
+          kind: :workload | :terminal | :assistant
         }
 
   @doc """
@@ -103,54 +115,157 @@ defmodule Ehos.SignIn.Client do
   @spec terminal?(t()) :: boolean()
   def terminal?(%__MODULE__{kind: kind}), do: kind == :terminal
 
+  @doc "The `client_id` of the MCP Inspector's built-in client (D-214)."
+  @spec inspector_id() :: String.t()
+  def inspector_id, do: @inspector
+
+  @doc """
+  The MCP Inspector's client (D-214), built into EHOS as the terminal's is: an assistant's, public,
+  with no key, no fixed address and no application of its own.
+  """
+  @spec inspector() :: t()
+  def inspector do
+    %__MODULE__{
+      client_id: @inspector,
+      redirect_uri: nil,
+      post_logout_redirect_uri: nil,
+      jwks: %{"keys" => []},
+      own: nil,
+      resources: %{},
+      kind: :assistant
+    }
+  end
+
+  @doc """
+  The ids of the built-in clients that sign in from a program on the person's computer: the
+  terminal's (D-89) and `mcp-inspector` (D-214).
+  """
+  @spec loopback_ids() :: [String.t()]
+  def loopback_ids, do: Ehos.SignInSessions.loopback_client_ids()
+
+  @doc "Whether `client` is an AI assistant's (D-214)."
+  @spec assistant?(t()) :: boolean()
+  def assistant?(%__MODULE__{kind: kind}), do: kind == :assistant
+
+  @doc """
+  Whether `client` is public: it proves nothing at the token endpoint but the PKCE verifier, and
+  signs in from a program on the person's computer, so the person enters their password for each
+  sign-in. The terminal's (D-89) and `mcp-inspector` (D-214).
+  """
+  @spec public?(t()) :: boolean()
+  def public?(%__MODULE__{kind: kind}), do: kind in [:terminal, :assistant]
+
+  @doc """
+  Whether `uri` is a redirect `client` may return to, when it returns to a loopback address: the
+  terminal's at `/callback` (D-89), `mcp-inspector`'s at `/oauth/callback` (D-214).
+  """
+  @spec loopback_redirect?(t(), term()) :: boolean()
+  def loopback_redirect?(%__MODULE__{kind: :terminal}, uri), do: loopback?(uri)
+
+  def loopback_redirect?(%__MODULE__{client_id: @inspector}, uri),
+    do: loopback?(uri, "/oauth/callback")
+
+  def loopback_redirect?(%__MODULE__{}, _uri), do: false
+
   @doc """
   A sign-in's limits for `client`, or for a kind of client, in seconds: `absolute` from the person's sign-in at EHOS, and
   `idle`, how long a refresh token lives unused. For a workload's pages, the installation's
   (D-113: the chart's `governance.signIn`, configured as `:workload_limits`), by default twelve
-  hours and one hour (D-66); seven days and three days for the terminal (D-89).
+  hours and one hour (D-66); seven days and three days for the terminal (D-89). For an assistant,
+  the installation's (D-214: the chart's `governance.assistants.signIn`), by default seven days
+  and one day; for `mcp-inspector`, at most one day of them.
   """
-  @spec limits(t() | :workload | :terminal) :: %{absolute: pos_integer(), idle: pos_integer()}
+  @spec limits(t() | :workload | :terminal | :assistant) ::
+          %{absolute: pos_integer(), idle: pos_integer()}
+  def limits(%__MODULE__{client_id: @inspector, kind: :assistant}) do
+    %{absolute: absolute, idle: idle} = limits(:assistant)
+    absolute = min(absolute, @inspector_absolute)
+    %{absolute: absolute, idle: min(idle, absolute)}
+  end
+
   def limits(%__MODULE__{kind: kind}), do: limits(kind)
   def limits(:terminal), do: @terminal_limits
+  def limits(:assistant), do: Settings.current().assistant_limits()
 
   def limits(:workload), do: Settings.current().workload_limits()
 
   @doc """
   The configuration `config/runtime.exs` gives this module from the environment `env`
-  (`System.get_env/0`'s map): `workload_limits:` from `EHOS_SIGN_IN_ABSOLUTE` and
-  `EHOS_SIGN_IN_IDLE` (D-113), which of EHOS's own containers the chart gives the governance
-  server alone, or D-66's limits when neither is set.
+  (`System.get_env/0`'s map), which of EHOS's own containers the chart gives the governance server
+  alone:
 
-  Raises `ArgumentError` when only one is set or either cannot be read, so the server stops rather
-  than leave D-66's limits in force unnoticed.
+  - `workload_limits:` from `EHOS_SIGN_IN_ABSOLUTE` and `EHOS_SIGN_IN_IDLE` (D-113), or D-66's
+    limits when neither is set;
+  - `assistant_limits:` from `EHOS_ASSISTANT_SIGN_IN_ABSOLUTE` and `EHOS_ASSISTANT_SIGN_IN_IDLE`
+    (D-214), at most seven days and one day, or those when neither is set;
+  - `mcp_inspector:` whether `EHOS_MCP_INSPECTOR` is `true`, which turns the built-in
+    `mcp-inspector` client on; `false` when it is not set.
+
+  Raises `ArgumentError` when only one limit of a pair is set, or any value cannot be read, so the
+  server stops rather than leave a default in force unnoticed.
 
       iex> Ehos.SignIn.Client.from_env!(%{})
-      [workload_limits: %{absolute: 43_200, idle: 3_600}]
-      iex> Ehos.SignIn.Client.from_env!(%{"EHOS_SIGN_IN_ABSOLUTE" => "2592000", "EHOS_SIGN_IN_IDLE" => "86400"})
-      [workload_limits: %{absolute: 2_592_000, idle: 86_400}]
+      [workload_limits: %{absolute: 43_200, idle: 3_600}, assistant_limits: %{absolute: 604_800, idle: 86_400}, mcp_inspector: false]
+      iex> Ehos.SignIn.Client.from_env!(%{"EHOS_SIGN_IN_ABSOLUTE" => "2592000", "EHOS_SIGN_IN_IDLE" => "86400", "EHOS_MCP_INSPECTOR" => "true"})
+      [workload_limits: %{absolute: 2_592_000, idle: 86_400}, assistant_limits: %{absolute: 604_800, idle: 86_400}, mcp_inspector: true]
   """
   @spec from_env!(%{optional(String.t()) => String.t()}) :: keyword()
   def from_env!(env) do
-    case {env["EHOS_SIGN_IN_ABSOLUTE"], env["EHOS_SIGN_IN_IDLE"]} do
-      {nil, nil} ->
-        [workload_limits: @workload_limits]
+    [
+      workload_limits:
+        limits_from_env!(env, "EHOS_SIGN_IN", @workload_limits, &workload_limits/2),
+      assistant_limits:
+        limits_from_env!(env, "EHOS_ASSISTANT_SIGN_IN", @assistant_limits, &assistant_limits/2),
+      mcp_inspector: inspector_from_env!(env["EHOS_MCP_INSPECTOR"])
+    ]
+  end
 
-      {absolute, idle} when is_binary(absolute) and is_binary(idle) ->
-        [workload_limits: workload_limits!(absolute, idle)]
+  defp inspector_from_env!(value) when value in [nil, "false"], do: false
+  defp inspector_from_env!("true"), do: true
+
+  defp inspector_from_env!(_value),
+    do: raise(ArgumentError, "EHOS_MCP_INSPECTOR is true or false")
+
+  # A pair of limits, `<prefix>_ABSOLUTE` and `<prefix>_IDLE`, both or neither, read by `read`.
+  defp limits_from_env!(env, prefix, default, read) do
+    {absolute, idle} = {prefix <> "_ABSOLUTE", prefix <> "_IDLE"}
+
+    case {env[absolute], env[idle]} do
+      {nil, nil} ->
+        default
+
+      {given_absolute, given_idle} when is_binary(given_absolute) and is_binary(given_idle) ->
+        given_absolute |> read.(given_idle) |> limits!(absolute, idle)
 
       _one ->
-        raise ArgumentError,
-              "EHOS_SIGN_IN_ABSOLUTE and EHOS_SIGN_IN_IDLE are set together or not at all"
+        raise ArgumentError, "#{absolute} and #{idle} are set together or not at all"
     end
   end
 
-  defp workload_limits!(absolute, idle) do
-    case workload_limits(absolute, idle) do
-      {:ok, limits} ->
-        limits
+  defp limits!({:ok, limits}, _absolute, _idle), do: limits
 
-      {:error, message} ->
-        raise ArgumentError, "EHOS_SIGN_IN_ABSOLUTE, EHOS_SIGN_IN_IDLE: #{message}"
+  defp limits!({:error, message}, absolute, idle),
+    do: raise(ArgumentError, "#{absolute}, #{idle}: #{message}")
+
+  @doc """
+  An assistant's limits as the chart gives them (D-214), `EHOS_ASSISTANT_SIGN_IN_ABSOLUTE` and
+  `EHOS_ASSISTANT_SIGN_IN_IDLE`: whole seconds, each at least a minute, `absolute` at most seven
+  days and `idle` at most one day and at most `absolute`. An installation may lower them, never
+  raise them.
+
+      iex> Ehos.SignIn.Client.assistant_limits("259200", "43200")
+      {:ok, %{absolute: 259_200, idle: 43_200}}
+      iex> Ehos.SignIn.Client.assistant_limits("1209600", "86400")
+      {:error, "the absolute limit must be whole seconds from 60 to 604800"}
+  """
+  @spec assistant_limits(String.t(), String.t()) ::
+          {:ok, %{absolute: pos_integer(), idle: pos_integer()}} | {:error, String.t()}
+  def assistant_limits(absolute, idle) do
+    with {:ok, absolute} <- seconds(absolute, "absolute", @assistant_limits.absolute),
+         {:ok, idle} <- seconds(idle, "idle", @assistant_limits.idle) do
+      if idle <= absolute,
+        do: {:ok, %{absolute: absolute, idle: idle}},
+        else: {:error, "the idle limit is longer than the absolute one"}
     end
   end
 
@@ -167,30 +282,28 @@ defmodule Ehos.SignIn.Client do
   @spec workload_limits(String.t(), String.t()) ::
           {:ok, %{absolute: pos_integer(), idle: pos_integer()}} | {:error, String.t()}
   def workload_limits(absolute, idle) do
-    with {:ok, absolute} <- seconds(absolute, "absolute"),
-         {:ok, idle} <- seconds(idle, "idle") do
+    with {:ok, absolute} <- seconds(absolute, "absolute", @max_limit),
+         {:ok, idle} <- seconds(idle, "idle", @max_limit) do
       if idle <= absolute,
         do: {:ok, %{absolute: absolute, idle: idle}},
         else: {:error, "the idle limit is longer than the absolute one"}
     end
   end
 
-  @min_limit 60
-  @max_limit 366 * 24 * 60 * 60
-
-  defp seconds(text, which) do
+  defp seconds(text, which, max) do
     case Integer.parse(text) do
-      {seconds, ""} when seconds >= @min_limit and seconds <= @max_limit ->
+      {seconds, ""} when seconds >= @min_limit and seconds <= max ->
         {:ok, seconds}
 
       _other ->
-        {:error, "the #{which} limit must be whole seconds from #{@min_limit} to #{@max_limit}"}
+        {:error, "the #{which} limit must be whole seconds from #{@min_limit} to #{max}"}
     end
   end
 
   @doc """
-  Whether `uri` is a redirect the terminal may return to (D-89, RFC 8252 §7.3): `http` to the
-  loopback address `127.0.0.1` or `[::1]`, any port, the path `/callback`, and nothing else. Not
+  Whether `uri` is a loopback redirect at `path` (D-89, RFC 8252 §7.3): `http` to the loopback
+  address `127.0.0.1` or `[::1]`, any port, the path `path`, `/callback` for the terminal, and
+  nothing else. Not
   `localhost`, which a resolver may send elsewhere (RFC 8252 §8.3).
 
       iex> Ehos.SignIn.Client.loopback?("http://127.0.0.1:53682/callback")
@@ -202,13 +315,15 @@ defmodule Ehos.SignIn.Client do
       iex> Ehos.SignIn.Client.loopback?("http://127.0.0.1:53682/callback?x=1")
       false
   """
-  @spec loopback?(term()) :: boolean()
-  def loopback?(uri) when is_binary(uri) do
-    Regex.match?(~r"\Ahttp://(127\.0\.0\.1|\[::1\]):([1-9][0-9]{0,4})/callback\z", uri) and
-      port(uri) in 1..65_535
+  @spec loopback?(term(), String.t()) :: boolean()
+  def loopback?(uri, path \\ "/callback")
+
+  def loopback?(uri, path) when is_binary(uri) do
+    Regex.match?(~r"\Ahttp://(127\.0\.0\.1|\[::1\]):([1-9][0-9]{0,4})(/[^?#]*)\z", uri) and
+      URI.parse(uri).path == path and port(uri) in 1..65_535
   end
 
-  def loopback?(_uri), do: false
+  def loopback?(_uri, _path), do: false
 
   defp port(uri), do: URI.parse(uri).port
 

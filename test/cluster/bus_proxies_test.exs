@@ -32,7 +32,12 @@ defmodule Ehos.Cluster.BusProxiesTest do
   {:ok, conn} = Ehos.Cluster.Client.current().connect(:service_account)
 
   connect = fn name ->
-    {:ok, secret} = Ehos.Operator.Kube.current().get(conn, "v1", "Secret", "ehos-bus", name)
+    secret =
+      case Ehos.Operator.Kube.current().get(conn, "v1", "Secret", "ehos-bus", name) do
+        {:ok, secret} -> secret
+        {:error, reason} -> raise Ehos.Cluster.describe(reason)
+      end
+
     {:ok, json} = Ehos.Operator.BusProxy.config_of(secret)
     {:ok, config} = Ehos.BusProxy.Config.parse(json)
     connection = :"rights_\#{config.application}"
@@ -188,8 +193,8 @@ defmodule Ehos.Cluster.BusProxiesTest do
         context.dir,
         Workload.selector(%{application: "billing"}),
         reach("own", proxy_ip(context, "billing"), 8080) <>
-          reach("other", proxy_ip(context, "office"), 8080) <>
-          reach("nats", cluster_ip(namespace(), "ehos-nats"), 4222)
+          refusal("other", proxy_ip(context, "office"), 8080) <>
+          refusal("nats", cluster_ip(namespace(), "ehos-nats"), 4222)
       )
 
     assert output =~ "own-reached"
@@ -201,12 +206,15 @@ defmodule Ehos.Cluster.BusProxiesTest do
        context do
     target = reach("billing", proxy_ip(context, "billing"), 8080)
 
+    # A pod in ehos-system has no rule of its own: billing's proxy refuses it at once. ehos-egress
+    # and the bus namespace hold their own rules, which a new pod gets a moment late.
     assert probe(namespace(), "", 0, context.dir, %{}, script: target) =~ "billing-blocked"
 
-    assert as_owned("ehos-egress", context.dir, %{}, target) =~ "billing-blocked"
+    refused = refusal("billing", proxy_ip(context, "billing"), 8080)
+    assert as_owned("ehos-egress", context.dir, %{}, refused) =~ "billing-blocked"
 
     office_proxy = BusProxy.selector(%{application: "office", environment: context.environment})
-    assert as_owned(@bus, context.dir, office_proxy, target) =~ "billing-blocked"
+    assert as_owned(@bus, context.dir, office_proxy, refused) =~ "billing-blocked"
   end
 
   test "one application's NATS user reaches none of another's, and no stream or consumer of its own",
@@ -240,9 +248,8 @@ defmodule Ehos.Cluster.BusProxiesTest do
         inspect(Streams.consumer_name("office", @invoices, @ledger))
       )
 
-    ["--namespace", namespace(), "exec", "deploy/ehos-operator", "--container", "operator"]
-    |> Kernel.++(["--", "/app/bin/ehos", "eval", script])
-    |> kubectl_stdout!()
+    script
+    |> operator_eval!()
     |> String.split("\n", trim: true)
     |> Enum.find_value(fn
       "BUS_RIGHTS " <> json -> Jason.decode!(json)
@@ -256,6 +263,14 @@ defmodule Ehos.Cluster.BusProxiesTest do
   defp reach(label, host, port) do
     "if timeout 3 bash -c '< /dev/tcp/#{host}/#{port}'; then echo #{label}-reached; " <>
       "else echo #{label}-blocked; fi\n"
+  end
+
+  # The same, for a connection the probe's own rules refuse: tried until they are in place, with
+  # the probe's `refused` (`Ehos.ClusterCase.probe/6`).
+  defp refusal(label, host, port) do
+    "if refused #{host} #{port}; " <>
+      "then echo \"#{host}:#{port} #{label}-blocked after ${SECONDS} s\"; " <>
+      "else echo #{label}-reached; fi\n"
   end
 
   # A bash script run in a pod with `labels` in `ns`, made as the ReplicaSet controller makes the

@@ -119,7 +119,7 @@ defmodule Ehos.Cluster.DataGatewayNetworkTest do
     # reaches no relay.
     @tag evidence: "D-194"
     test "a pod in ehos-data that is not the gateway's reaches no relay", c do
-      assert probe("ehos-data", relay(), 5433, c.dir) =~ "blocked"
+      assert probe("ehos-data", relay(), 5433, c.dir, %{}, until_blocked: true) =~ "blocked"
     end
   end
 end

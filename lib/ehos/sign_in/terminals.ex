@@ -8,7 +8,8 @@ defmodule Ehos.SignIn.Terminals do
   revoke the same way, and the record's `via` says which of them asked.
 
   A sign-in is one family of refresh tokens of the client `ehosctl`; its one live token says when
-  it was last renewed.
+  it was last renewed. A people manager's signing-out ends the MCP Inspector's sign-ins too, which
+  a password change ends with the terminal's (D-214), and records them apart.
   """
 
   import Ecto.Query
@@ -73,9 +74,11 @@ defmodule Ehos.SignIn.Terminals do
   @doc """
   Signs every terminal of `person_id` out, for `scope`, and records it once: a people manager's
   way to sign a person's terminals out without disabling them. As a password change does
-  (`Ehos.SignIn.sign_out_terminals/1`), it spends their codes not yet exchanged too, so one issued
-  a moment before cannot start a sign-in after. Recorded even when there was nothing to sign out,
-  since spending a code is a decision about the person. Answers how many sign-ins it ended.
+  (`Ehos.SignIn.sign_out_terminals/1`), it cuts off their codes not yet exchanged too, so one
+  issued a moment before cannot start a sign-in after, and ends their sign-ins to the MCP
+  Inspector, recorded as `mcp_inspector_families` (D-214). Recorded even when there was nothing to
+  sign out, since cutting off a code is a decision about the person. Answers how many sign-ins it
+  ended, of both clients.
 
   It is a people manager's decision whoever is named, the manager themselves included, and is
   recorded with `ehos.people.manage`: anyone else is refused, and recorded, before `person_id` is
@@ -94,8 +97,9 @@ defmodule Ehos.SignIn.Terminals do
          true <- Repo.exists?(from p in Person, where: p.id == ^person_id) do
       :ok = SignIn.lock_terminals(person_id, :exclusive)
       families = Enum.map(live(person_id), & &1.id)
+      inspector = person_id |> live_families(Client.inspector_id()) |> Repo.all()
       :ok = SignIn.sign_out_terminals(person_id)
-      {:ok, %{"families" => families}, person_id}
+      {:ok, %{"families" => families, "mcp_inspector_families" => inspector}, person_id}
     else
       _none -> {:error, :not_found}
     end
@@ -130,7 +134,7 @@ defmodule Ehos.SignIn.Terminals do
   end
 
   defp counted({:ok, details, subject_id}) do
-    count = length(details["families"])
+    count = length(details["families"]) + length(Map.get(details, "mcp_inspector_families", []))
     {:ok, count, subject_id: subject_id, details: Map.put(details, "count", count)}
   end
 
@@ -151,15 +155,20 @@ defmodule Ehos.SignIn.Terminals do
     Repo.exists?(from t in terminals(person_id), where: t.family_id == ^family)
   end
 
-  defp terminals(person_id) do
+  defp terminals(person_id), do: tokens(person_id, Client.terminal_id())
+
+  defp tokens(person_id, client_id) do
     now = Clock.unix_now()
 
     from t in RefreshToken,
       where:
-        fragment("?->>'client_id'", t.data) == ^Client.terminal_id() and
+        fragment("?->>'client_id'", t.data) == ^client_id and
           fragment("?->>'subject'", t.data) == ^person_id and not t.consumed and
           t.expires_at > ^now
   end
+
+  defp live_families(person_id, client_id),
+    do: from(t in tokens(person_id, client_id), distinct: true, select: t.family_id)
 
   defp live(person_id) do
     absolute = Client.limits(:terminal).absolute

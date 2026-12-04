@@ -336,6 +336,9 @@ defmodule Ehos.Dev.ClusterTest do
       # The NATS tests' second VM in the operator's container needs room beside the operator.
       assert values["operator"] == %{"resources" => %{"limits" => %{"memory" => "512Mi"}}}
 
+      # D-214: the MCP Inspector's built-in client, which the chart leaves off, is on.
+      assert values["governance"] == %{"assistants" => %{"mcpInspector" => true}}
+
       # D-206: the cluster tests run the NATS server, which the chart leaves off, on a small volume.
       assert values["events"] == %{
                "enabled" => true,
@@ -1025,6 +1028,41 @@ defmodule Ehos.Dev.ClusterTest do
 
       assert Cluster.status(runner: CommandRunnerMock) ==
                {:ok, "There is no cluster ehos. Run `mix ehos.cluster up`"}
+    end
+  end
+
+  describe "push_image/4" do
+    test "tags the image for the cluster's registry, pushes it, and answers the digest" do
+      cluster = Cluster.parse_config(File.read!(@config))
+      tag = "localhost:5111/events-a:dev"
+
+      expect(CommandRunnerMock, :run, fn "docker",
+                                         ["tag", "ehos-events/events-a:closing", ^tag] ->
+        {"", 0}
+      end)
+
+      expect(CommandRunnerMock, :run, fn "docker", ["push", ^tag] ->
+        {"dev: digest: #{@digest} size: 1234\n", 0}
+      end)
+
+      assert Cluster.push_image(cluster, "events-a", "ehos-events/events-a:closing",
+               runner: CommandRunnerMock
+             ) == {:ok, @digest}
+    end
+
+    test "says what docker said when the image is not there to tag" do
+      cluster = Cluster.parse_config(File.read!(@config))
+
+      expect(CommandRunnerMock, :run, fn "docker", ["tag" | _args] ->
+        {"Error response from daemon: No such image", 1}
+      end)
+
+      assert {:error, message} =
+               Cluster.push_image(cluster, "events-a", "ehos-events/events-a:closing",
+                 runner: CommandRunnerMock
+               )
+
+      assert message =~ "No such image"
     end
   end
 

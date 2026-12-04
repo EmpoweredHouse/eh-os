@@ -1445,6 +1445,78 @@ defmodule Ehos.PromotionsTest do
     )
   end
 
+  describe "an approval that opens to an assistant what production hides (D-214, #2041)" do
+    @describetag evidence: "D-214"
+
+    setup c do
+      # Production runs v2, opening nothing to an assistant, so the authority stays the same.
+      bind_role(
+        c.owner_person,
+        "ehos.registrar",
+        {:application, c.application.id, c.production.id}
+      )
+
+      {:ok, _approved} = Promotions.approve(c.owner, requested!(c).id)
+
+      approver = person_fixture()
+      bind_role(approver, "ehos.process_owner", {:application, c.application.id})
+      %{approver: Scope.for_person(approver)}
+    end
+
+    defp opening(c, capabilities) do
+      environment = ephemeral(c, "open-#{System.unique_integer([:positive])}")
+
+      {:ok, deployment} =
+        Deployments.deploy(c.developer, environment, @later, File.read!(@v2),
+          assistant: Ehos.AssistantFixtures.bytes(capabilities)
+        )
+
+      assert_received {:written, _spec}
+      activated(deployment)
+    end
+
+    test "waits for an approver who also holds ehos.application.register", c do
+      candidate = opening(c, [{"ledger.flag_entry", "command"}])
+      {:ok, promotion} = request(c, nil, candidate)
+
+      assert {:ok, %{authority: "unchanged", register: %{needed: true, held: false}} = review} =
+               Promotions.review(c.approver, promotion.id)
+
+      assert review.diff.capabilities_opened == ["ledger.flag_entry"]
+      refute review.approvable?
+      assert Promotions.waiting(c.approver) == []
+
+      assert Promotions.approve(c.approver, promotion.id) == {:error, :forbidden}
+
+      assert [
+               %Event{
+                 details: %{
+                   "needs" => "ehos.application.register",
+                   "opens_to_assistants" => ["ledger.flag_entry"]
+                 }
+               }
+             ] = events("promotion.approve", :refused)
+
+      assert {:ok, %Promotion{state: :approved} = approved} =
+               Promotions.approve(c.owner, promotion.id)
+
+      production = Repo.get!(Deployment, approved.deployment_id)
+      assert production.assistant_document_id == candidate.assistant_document_id
+
+      assert Deployments.assistant_document_in_force(c.application.id, c.production.id) ==
+               Ehos.AssistantFixtures.document([{"ledger.flag_entry", "command"}])
+    end
+
+    test "needs no more than the approval when it opens nothing production hides", c do
+      candidate = opening(c, [])
+      {:ok, promotion} = request(c, nil, candidate)
+
+      assert {:ok, %{register: %{needed: false}}} = Promotions.review(c.approver, promotion.id)
+      assert [%Promotion{}] = Promotions.waiting(c.approver)
+      assert {:ok, %Promotion{state: :approved}} = Promotions.approve(c.approver, promotion.id)
+    end
+  end
+
   defp mock_apply_deployment_reported do
     test = self()
 

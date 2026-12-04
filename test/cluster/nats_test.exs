@@ -102,7 +102,10 @@ defmodule Ehos.Cluster.NatsTest do
     labels = %{"ehos.empowered.house/application" => "nats#{System.unique_integer([:positive])}"}
 
     for target <- [@server, pod_ip!(namespace(), "app.kubernetes.io/component=nats")] do
-      assert probe(managed, target, 4222, dir, labels, as: replicaset_controller()) =~ "blocked",
+      assert probe(managed, target, 4222, dir, labels,
+               as: replicaset_controller(),
+               until_blocked: true
+             ) =~ "blocked",
              target
     end
   end

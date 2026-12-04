@@ -4,7 +4,7 @@ defmodule Ehos.MixProject do
   def project do
     [
       app: :ehos,
-      version: "0.34.0-dev",
+      version: "0.36.0",
       # The version CI tests and .tool-versions pins; `listeners` needs 1.18 at least.
       elixir: "~> 1.20",
       elixirc_paths: elixirc_paths(Mix.env()),
@@ -101,6 +101,7 @@ defmodule Ehos.MixProject do
         Ehos.ClusterBrowser,
         Ehos.ClusterBusSuite,
         Ehos.ClusterCase,
+        Ehos.ClusterEvents,
         Ehos.ClusterLedgerSignIn,
         Ehos.ClusterRelease,
         Ehos.ClusterSessionRoles,
@@ -189,12 +190,12 @@ defmodule Ehos.MixProject do
       {:ehos_dev, path: "tools/ehos_dev", only: [:dev, :test]},
       # D-123: the component that draws graph.v1 documents and joins domains into a landscape, the
       # same one an application's dashboard draws with. Not on Hex: from ehos_contract,
-      # pinned to the commit tagged `v0.16.0`, which releases it as 0.11.0. It carries the
+      # pinned to the commit tagged `v0.20.0`, which releases it as 0.13.0. It carries the
       # schema of the format it draws, which Ehos.Landscape.Document reads from it (#701).
-      {:ehos_contract_graph, "~> 0.11.0",
+      {:ehos_contract_graph, "~> 0.13.0",
        github: "EmpoweredHouse/ehos_contract",
        sparse: "packages/ehos_contract_graph",
-       ref: "9ed76758c3b67105a3068062fba678e0ff09c34f"},
+       ref: "cb7d90d9cac62209848a1c4b98166e789e415a17"},
       {:swoosh, "~> 1.16"},
       # The SMTP adapter's transport (D-36).
       {:gen_smtp, "~> 1.3"},
@@ -223,7 +224,10 @@ defmodule Ehos.MixProject do
       {:jose, ">= 1.11.13 and < 2.0.0"},
       # D-64, D-66: the OpenID Connect provider's protocol core, behind EHOS's own endpoints and
       # stores, without attesto_phoenix. Pinned exactly: every upgrade is reviewed as EHOS's code.
-      {:attesto, "== 2.19.0"},
+      {:attesto, "== 2.32.0"},
+      # D-214: the MCP Inspector's page calls the token, metadata and revocation endpoints from a
+      # loopback origin; CORS headers only there, never with credentials.
+      {:cors_plug, "~> 3.0"},
       {:bandit, "~> 1.14"},
       # D-194: the data relay's TCP listener; already a dependency of bandit.
       {:thousand_island, "~> 1.6"},
@@ -235,7 +239,7 @@ defmodule Ehos.MixProject do
       # The nkeys gnat signs with: the reference the operator's own keys are tested against.
       {:nkeys, "~> 0.3.1"},
       # The tests read the chart's values and CI's workflows with it; already a dependency of k8s.
-      {:yaml_elixir, "~> 2.12"},
+      {:yaml_elixir, "~> 2.13"},
       # D-51: `ehos.yaml` is read with yaml_elixir's parser directly, whose tokens show the anchors,
       # aliases and tags that are refused, and whose detailed tree keeps duplicate keys.
       {:yamerl, "~> 0.10"},

@@ -7,7 +7,8 @@ defmodule Ehos.Deployments.Serving do
   - `with_domains/2` is the spec a deployment is written with: its recorded spec, which stays as
     it was decided, with those domains;
   - `observed/3` keeps what the operator reported of them, for the deployments' poller;
-  - `served/2` reads all three, and `all_served/0` reads them everywhere, once a pass.
+  - `served/2` reads all three, `served_in/2` for several pages at once, and `all_served/0`
+    everywhere, once a pass.
 
   A domain is written only beside the public entry it is mapped to: a deployment whose manifest no
   longer serves that entry publicly is written without it, so the operator does not refuse its
@@ -20,7 +21,9 @@ defmodule Ehos.Deployments.Serving do
   alias Ehos.Repo
 
   @typedoc """
-  One of `spec.domains`, as JSON: `"entry"`, `"name"`, `"switched"` and `"removing"`, each given.
+  One of the domains wanted, as JSON: `"entry"`, `"name"`, `"switched"` and `"removing"`, each
+  given, as `spec.domains` has them; and `"lost"`, whether the governance plane found the DNS of
+  a switched one no longer agrees, which only the addresses EHOS shows read.
   """
   @type domain :: %{String.t() => String.t() | boolean()}
 
@@ -50,10 +53,24 @@ defmodule Ehos.Deployments.Serving do
   end
 
   defp served_now(application_id, environment_id, domains) do
-    now = DateTime.utc_now()
     before = served(application_id, environment_id)
-    reported = kept(before.reported, domains)
-    available = kept(before.available, domains)
+
+    wanted = %{
+      domains: domains,
+      reported: kept(before.reported, domains),
+      available: kept(before.available, domains)
+    }
+
+    # Ehos.Domains serves again after each DNS check: what it would write unchanged is not written.
+    if wanted == before, do: :ok, else: write(application_id, environment_id, wanted)
+  end
+
+  defp write(application_id, environment_id, %{
+         domains: domains,
+         reported: reported,
+         available: available
+       }) do
+    now = DateTime.utc_now()
 
     _row =
       Repo.insert!(
@@ -109,6 +126,21 @@ defmodule Ehos.Deployments.Serving do
     Map.new(Repo.all(ServedDomains), &{{&1.application_id, &1.environment_id}, read(&1)})
   end
 
+  @doc """
+  `served/2` of the applications `application_ids` in the environments `environment_ids` that have
+  a row, by application and environment id, in one query: for the addresses of several pages.
+  """
+  @spec served_in([Ecto.UUID.t()], [Ecto.UUID.t()]) :: %{
+          {Ecto.UUID.t(), Ecto.UUID.t()} => served()
+        }
+  def served_in(application_ids, environment_ids) do
+    Repo.all(
+      from s in ServedDomains,
+        where: s.application_id in ^application_ids and s.environment_id in ^environment_ids
+    )
+    |> Map.new(&{{&1.application_id, &1.environment_id}, read(&1)})
+  end
+
   @doc "What `served/2` gives where nothing was ever served."
   @spec none() :: served()
   def none, do: %{domains: [], reported: [], available: []}
@@ -117,7 +149,8 @@ defmodule Ehos.Deployments.Serving do
 
   @doc """
   `spec`, the recorded spec of `deployment`, with the domains `serve/3` set for its application and
-  environment whose entry the spec serves publicly; without the key when there are none. `served`
+  environment whose entry the spec serves publicly, without `"lost"`, which is no field of the
+  spec; without the key when there are none. `served`
   is what `served/2` gives there, read here when not given.
   """
   @spec with_domains(map(), Deployment.t()) :: map()
@@ -128,7 +161,9 @@ defmodule Ehos.Deployments.Serving do
   @spec with_domains(map(), Deployment.t(), served()) :: map()
   def with_domains(spec, %Deployment{}, served) do
     public = Reads.public_entries(spec)
-    domains = for domain <- served.domains, domain["entry"] in public, do: domain
+
+    domains =
+      for domain <- served.domains, domain["entry"] in public, do: Map.delete(domain, "lost")
 
     if domains == [], do: Map.delete(spec, "domains"), else: Map.put(spec, "domains", domains)
   end
@@ -172,6 +207,26 @@ defmodule Ehos.Deployments.Serving do
       )
 
     :ok
+  end
+
+  @doc """
+  Whether `report`, one of what `observed/3` kept of `status.domains`, says its certificate is
+  ready at `now`: cert-manager's Ready, and its expiry when it gives one, so a report kept from
+  before the certificate expired is not. A `notAfter` that does not parse counts as expired.
+  """
+  @spec certified?(map(), DateTime.t()) :: boolean()
+  def certified?(report, now) do
+    certificate = report["certificate"] || %{}
+    certificate["ready"] == "True" and unexpired?(certificate["notAfter"], now)
+  end
+
+  defp unexpired?(nil, _now), do: true
+
+  defp unexpired?(not_after, now) do
+    case DateTime.from_iso8601(not_after) do
+      {:ok, at, _offset} -> DateTime.after?(at, now)
+      {:error, _reason} -> false
+    end
   end
 
   @reported_keys ["entry", "name", "switched", "removing", "canonical", "certificate"]

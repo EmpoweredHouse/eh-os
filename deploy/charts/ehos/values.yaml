@@ -213,6 +213,27 @@ governance:
     # -- How long a sign-in to an application lasts unused before the person signs in again (D-113),
     # in hours or days, at most `absolute`. Given to every workload as `EHOS_SIGN_IN_IDLE`.
     idle: 1h
+  # AI assistants that a person signs in to EHOS (D-214).
+  assistants:
+    signIn:
+      # -- How long a person's sign-in to an AI assistant lasts from the moment they signed in at
+      # EHOS, however active (D-214): hours or days, at most `7d`. The assistant holds a refresh
+      # token for this long, outside the installation. Each refresh is decided again from the
+      # person's role bindings.
+      absolute: 7d
+      # -- How long a sign-in to an AI assistant lasts unused before the person signs in again
+      # (D-214), in hours or days, at most `1d` and at most `absolute`.
+      idle: 1d
+    # -- (bool) Whether the built-in client `mcp-inspector` signs people in (D-214), so that a
+    # developer can test what an application opens to AI assistants with the MCP Inspector, from
+    # their own computer. A sign-in lasts at most 1 day. `false` turns it off and ends its
+    # sign-ins within 15 minutes. `mix ehos.cluster deploy` turns it on for the local cluster.
+    mcpInspector: false
+    # -- How many connections to EHOS's database the governance plane keeps for the `mcp` role's
+    # calls (D-214), apart from the data gateway's and the console's, from 1 to 20. An assistant's
+    # traffic waits for these alone. Each replica of the governance plane keeps them open wherever
+    # the data gateway runs, also before the `mcp` role runs.
+    poolSize: 3
   # -- Where the governance plane may connect (D-125, #582): the cluster's DNS and API, its
   # database, OpenBao, the log store, the SMTP relay's port, and the internet only through a proxy
   # that admits the hosts named here. Nothing else, its other namespaces and the cloud's metadata
@@ -749,9 +770,10 @@ telemetry:
 # its keys on its first start and keeps them in the Secret `ehos-nats-keys`; the server waits for
 # the configuration it writes.
 events:
-  # -- Run the NATS server. Off until events between applications are complete. On, the chart also
-  # makes the NATS CA, as it makes the data CA, with cert-manager and trust-manager.
-  enabled: false
+  # -- Run the NATS server, and let the operator run a bus proxy for each application that publishes
+  # or subscribes. On, the chart also makes the NATS CA, as it makes the data CA, with cert-manager
+  # and trust-manager. Off, no application can publish or receive an event.
+  enabled: true
   nats:
     # -- NATS, pinned by digest: 2.15.3.
     imageName: docker.io/library/nats:2.15.3@sha256:4b83414183aa5fb87cd164962c47eaffd214e84668dc4fa4f1d4c44a3e765ee8
@@ -798,8 +820,9 @@ events:
   streams:
     # -- The most one stream holds, in bytes; once it is full, its oldest messages go first. Each
     # environment's account holds its streams times this, and every account together must fit
-    # `nats.storageSize` times `nats.storePercent`.
-    maxBytes: 1073741824
+    # `nats.storageSize` times `nats.storePercent`. 64 MiB holds some 30,000 events of 2 KB (D-206,
+    # note of 3 December 2026).
+    maxBytes: 67108864
     # -- How many hours a stream keeps a message, taken or not; then it goes. A subscriber away
     # longer gets what it missed only when a person resets its publisher's relay.
     maxAgeHours: 168
@@ -809,7 +832,7 @@ events:
   # environment waits for it, a production one does not.
   accounts:
     production:
-      streams: 4
+      streams: 8
       consumers: 64
     ephemeral:
       streams: 1

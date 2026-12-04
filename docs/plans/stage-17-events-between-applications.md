@@ -27,8 +27,8 @@ both accepted on 27 November 2026.
 | 9 · The `bus-proxy` role | ☑ | [#1959](https://github.com/EmpoweredHouse/eh-os/issues/1959); [#1964](https://github.com/EmpoweredHouse/eh-os/pull/1964) |
 | 10 · The operator runs a bus proxy per application and environment | ☑ | [#1969](https://github.com/EmpoweredHouse/eh-os/issues/1969); [#1975](https://github.com/EmpoweredHouse/eh-os/pull/1975), [#1990](https://github.com/EmpoweredHouse/eh-os/pull/1990) |
 | 11 · The application's adapter, and the template uses it | ☑ | [#1995](https://github.com/EmpoweredHouse/eh-os/issues/1995); [#2000](https://github.com/EmpoweredHouse/eh-os/pull/2000), [ehos-tools#1271](https://github.com/EmpoweredHouse/ehos-tools/pull/1271), [ehos-tools#1279](https://github.com/EmpoweredHouse/ehos-tools/pull/1279), [ehos-tools#1286](https://github.com/EmpoweredHouse/ehos-tools/pull/1286) |
-| 12 · The closing test | ☐ | |
-| 13 · Two applications on a server, and the stage closes | ☐ | |
+| 12 · The closing test | ☑ | [#2016](https://github.com/EmpoweredHouse/eh-os/issues/2016); [#2018](https://github.com/EmpoweredHouse/eh-os/pull/2018) |
+| 13 · Two applications on a server, and the stage closes | ◐ | [#2072](https://github.com/EmpoweredHouse/eh-os/issues/2072) |
 
 **Current:** the user agreed to the plan on 27 November 2026, with the proposed answers under
 [Decided with the plan](#decided-with-the-plan). EHOS accepts `ehos.manifest/v10`, with an
@@ -48,15 +48,18 @@ application's NATS user and serves its adapter JSON over HTTP under `/v1`, as
 decides. The operator runs one for each application and environment that uses events, in
 `ehos-bus`, with a NATS user of its own that it renews and revokes; the server takes a proxy's
 credential of up to 128 KiB. ehos-tools' `ehos_bus` 0.1.0 is an application's adapter to its proxy,
-and CI's Cluster job runs `EhosContract.Bus.Suite` through it, a proxy and NATS. `ehos_app` 0.41.0
-configures it, and `ehosctl` 0.57.0 makes new applications from that template; EHOS gives the proxy's
-address only to a manifest that lists events, which the template's `ehos_contract` 0.18.0 does not
-write yet ([#1997](https://github.com/EmpoweredHouse/eh-os/issues/1997)). No EHOS release reads v10
-yet ([#1917](https://github.com/EmpoweredHouse/eh-os/issues/1917)). Nothing delivers an event
-between two applications' workloads yet.
+and CI's Cluster job runs `EhosContract.Bus.Suite` through it, a proxy and NATS. `ehos_app` 0.42.0
+configures it on `ehos_contract` 0.19.0, so a new application's manifest is `ehos.manifest/v10` with
+its publications, and `ehosctl` 0.59.0 makes new applications from that template
+([#1997](https://github.com/EmpoweredHouse/eh-os/issues/1997)). EHOS 0.33.0 reads v10; the bus
+proxy, and so `EHOS_BUS_URL`, come with the next EHOS release. CI's full Cluster run delivers
+events between three applications that `ehosctl init` makes, through their bus proxies and NATS,
+also with EHOS stopped and after NATS's volume is emptied; event-delivery and event-bus are Built.
+No server runs it yet.
 
-**Next:** step 12, the closing test; it needs the template on `ehos_contract` 0.19.0
-([#1997](https://github.com/EmpoweredHouse/eh-os/issues/1997)). Its issue is not open yet.
+**Next:** step 13, two applications on a server, and the stage closes, on the Kestrow example,
+under [#2072](https://github.com/EmpoweredHouse/eh-os/issues/2072). EHOS 0.35.0 carries the bus
+proxy.
 
 Each step ends in one pull request in eh-os, or in the repository its row names; a step that needs
 two says so. The steps run in order, except where a step's text says it can run beside another.
@@ -329,11 +332,32 @@ and B's inbox takes each event once (FM-04, FM-08). The badges of
 
 ### 13 · Two applications on a server, and the stage closes
 
-On an installation of the user's, with the releases that carry the stage: two applications made by
-`ehosctl init`, the publication and the subscription approved in the console, an event crossing,
-and the landscape showing the granted arrow. The server's and a proxy's resources measured there
-with two applications become the chart's defaults if they differ. The evidence record, the
-milestone closed, the roadmap's status line.
+On the user's installation at <https://ehos.kestrow.empowered.house/>, with the releases that carry
+the stage, on the Kestrow example (decided by the user on 30 November 2026): its two applications,
+`kestrow-sales` (`ehos_kestrow_sales`) and `kestrow-field-service` (`ehos_kestrow_field_service`),
+made by `ehosctl init`. Today sales hands an accepted quote to field service as an order by calling
+it as the person signed in (`KestrowSales.FieldService`). In this step that hand-over becomes an
+event that sales publishes and field service subscribes to: the publication and the subscription
+are approved in the console, an accepted quote crosses as an event, and the landscape shows the
+granted arrow. The server's and a proxy's resources measured there with two applications become
+the chart's defaults if they differ. The evidence record, the milestone closed, the roadmap's status
+line.
+
+The step settles first:
+
+- both applications on `ehos_contract` 0.19.0, which writes `ehos.manifest/v10`, and on the
+  template that configures `ehos_bus`;
+- `events.enabled` on that server, and an EHOS release there that reads v10
+  ([#1917](https://github.com/EmpoweredHouse/eh-os/issues/1917));
+- whether sales needs anything back from field service once the hand-over is one-way: today the
+  call answers with the order, and sales also asks for an estimate and reads an order's progress,
+  which stay calls;
+- the demo's hand-over is no longer a person's click: an accepted quote publishes the event, and
+  the demo's script says so.
+
+Step 12 stays in CI's Cluster job, on applications from the template, unchanged: it stops the
+governance plane and the operator, empties the NATS volume and fills a stream, which a live demo
+cannot take, and it guards against regressions after the stage closes.
 
 ## Done when
 
@@ -341,7 +365,9 @@ Two applications made by `ehosctl init` and deployed to one environment exchange
 publication and B's subscription are approved as authority changes, B's inbox takes the event once,
 an application without the grant receives nothing, A's proxy refuses a field A did not have
 approved, delivery goes on with the governance plane and the operator stopped, and the landscape
-shows the granted arrow.
+shows the granted arrow. CI's Cluster job shows this on applications from the template (step 12);
+the Kestrow example shows the publication, the grant, the crossing and the arrow on the user's
+installation, with sales' hand-over of an accepted quote as the event (step 13).
 
 ## Decided with the plan
 

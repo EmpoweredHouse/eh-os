@@ -66,6 +66,9 @@ defmodule Ehos.Deployments.Deployment do
     # D-146: the build it was made from, which its promotion and its rotations keep; nil for one
     # made from files.
     belongs_to :build, Build
+    # D-214: the assistant document it carried, which its promotion and its rotations keep; nil
+    # for one that brought none, which opens nothing to an assistant.
+    belongs_to :assistant_document, Ehos.Assistants.AssistantDocument
     belongs_to :deployed_by, Principal
     # D-110: the deployment identity a pipeline decided it through, for deployed_by; nil by hand.
     # A rotation keeps both of the deployment it replaces (#559).

@@ -173,7 +173,7 @@ tests:
           path: spec.egress
           count: 3
 
-  - it: admits the gateway alone to the internal listener
+  - it: admits the gateway and the mcp role alone to the internal listener
     documentSelector:
       path: metadata.name
       value: ehos-governance-internal-ingress
@@ -189,6 +189,11 @@ tests:
                       app.kubernetes.io/name: ehos
                       app.kubernetes.io/instance: ehos
                       app.kubernetes.io/component: gateway
+                - podSelector:
+                    matchLabels:
+                      app.kubernetes.io/name: ehos
+                      app.kubernetes.io/instance: ehos
+                      app.kubernetes.io/component: mcp
               ports:
                 - port: 4444
                   protocol: TCP

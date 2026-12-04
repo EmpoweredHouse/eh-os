@@ -12,26 +12,33 @@ defmodule Ehos.Dev.Ehosctl do
   # The release eh-os's tooling runs, in one place. Moving it to one that pins other versions of
   # OpenTofu, Helm or kubectl moves .tool-versions and the ehos_platform pin with it
   # (tools/ehos_dev/test/ehos/dev/pins_test.exs).
-  @version "0.56.0"
+  @version "0.63.0"
 
   # The SHA-256 of each binary of that release, as the release's SHA256SUMS lists them
   # (`<sha256>  <asset>`, a line each), copied from it once it is tagged. SHA256SUMS comes from the
   # same release as the binary, so it says the download is whole, not that it is the build pinned
   # here: a release replaced since is refused. A download is refused while its asset has no line
-  # here. Copied from v0.56.0 on 29 November 2026: from 0.56.0 on, `ehosctl landscape --json`
-  # gives the events EHOS lists (EmpoweredHouse/ehos-tools#1220), which the cluster test of the
-  # landscape compares with the API. From 0.52.0 on, `ehosctl role-bindings bind`
-  # takes `--for` and `--reason` (EmpoweredHouse/ehos-tools#1164), which the cluster test of D-203
-  # runs (#1930). From 0.49.0 on, `ehosctl verify` runs the tasks of ehos_contract 0.16.0
-  # (`mix ehos_contract.*`), which the ehos-ledger that Stage 7's closing test verifies is built
-  # on. From 0.45.0 on, `ehosctl env template service-entry` manages a template's service entries
-  # (EmpoweredHouse/ehos-tools#1008), which the cluster test of D-188 runs (#1789). It runs the
-  # OpenTofu, Helm and kubectl that .tool-versions names, as v0.37.0 did.
+  # here. Copied from v0.63.0 on 3 December 2026: from 0.62.0 on, `ehosctl init` makes an
+  # application from ehos_app 0.43.0 or later (0.44.0 from 0.63.0), on ehos_contract 0.21.0, which
+  # writes the application's assistant document (D-214), and whose domain opens its capabilities to
+  # an assistant as listed; Stage 17's closing test deploys its three with it (#2041). From 0.61.0
+  # on, `ehosctl` reads `ehos.bundle/v3` and sends its assistant document to an EHOS that reads it.
+  # From 0.59.0 on, `ehosctl init` makes an application from ehos_app 0.42.0, on ehos_contract
+  # 0.19.0, whose manifest lists its events, which Stage 17's closing test makes three of (#2016).
+  # From 0.56.0 on, `ehosctl landscape --json` gives the events EHOS lists
+  # (EmpoweredHouse/ehos-tools#1220), which the cluster test of the landscape compares with the API.
+  # From 0.52.0 on, `ehosctl role-bindings bind` takes `--for` and `--reason`
+  # (EmpoweredHouse/ehos-tools#1164), which the cluster test of D-203 runs (#1930). From 0.49.0 on,
+  # `ehosctl verify` runs the tasks of ehos_contract 0.16.0 (`mix ehos_contract.*`), which the
+  # ehos-ledger that Stage 7's closing test verifies is built on. From 0.45.0 on, `ehosctl env
+  # template service-entry` manages a template's service entries (EmpoweredHouse/ehos-tools#1008),
+  # which the cluster test of D-188 runs (#1789). It runs the OpenTofu, Helm and kubectl that
+  # .tool-versions names, as v0.37.0 did.
   @pinned_sha256sums """
-  3be5895268d6ee02b62cbb3996e4b13258d75a2e27769ae0bca363db188be7f1  ehosctl_linux_arm64
-  1599ac0928ada24c22e77181b032f0f9fb4e0ee6f8ee5daa53e3b1de75be71b0  ehosctl_linux_x64
-  7ebad9452ddcda8ad16c3d4254070650e4d517ca9ee63fc28eee66b36bcb5f36  ehosctl_macos_arm64
-  835670673d77afc7e40a5139e3ea32d4e285f333fd4ef397a4074582b758ad3a  ehosctl_macos_x64
+  8958757384e310d1b7d2a2b23eee2885ea61cf318d36f85445757628ef00f996  ehosctl_linux_arm64
+  cb75171e14d2744396fb3afa8e361363ad8a98de4f5726f3457933be2653fceb  ehosctl_linux_x64
+  3bd75e650ae2c8c0e612f046965e83d3ee5bd3fa3457471a390b9d8cf0e7c15c  ehosctl_macos_arm64
+  e93fe0182799a3a16669d87d1e91d9764bd703287054ba259025f84163b95fde  ehosctl_macos_x64
   """
   @repository "EmpoweredHouse/ehos-tools"
   @downloads "https://github.com/#{@repository}/releases/download/v#{@version}"

@@ -4,6 +4,7 @@ defmodule Ehos.DeploymentHistoryTest do
   # a deployment whose preview no longer holds.
   use Ehos.DataCase, async: true, group: :ledger_application
 
+  import Ecto.Query, only: [from: 2]
   import Ehos.AccountsFixtures
   import Ehos.AuthorityFixtures
   import Ehos.ResourcesFixtures
@@ -14,7 +15,7 @@ defmodule Ehos.DeploymentHistoryTest do
   alias Ehos.Applications
   alias Ehos.Audit.Event
   alias Ehos.Deployments
-  alias Ehos.Deployments.{ClusterMock, Deployment}
+  alias Ehos.Deployments.{ClusterMock, Deployment, ServedDomains}
 
   @moduletag evidence: "D-52"
 
@@ -48,6 +49,17 @@ defmodule Ehos.DeploymentHistoryTest do
   defp ledger, do: Applications.get_application_by_name("ledger")
 
   defp domain, do: URI.parse(Ehos.Credentials.issuer()).host
+
+  # What the deployments' poller keeps of the operator's status.
+  defp reported!(application_id, environment_id, reported) do
+    {1, _rows} =
+      Repo.update_all(
+        from(s in ServedDomains,
+          where: s.application_id == ^application_id and s.environment_id == ^environment_id
+        ),
+        set: [reported: reported]
+      )
+  end
 
   # D-100: a teardown withdraws a pending deployment without its object's lock, so it may do so
   # while the deployment's writer is writing the object.
@@ -99,6 +111,81 @@ defmodule Ehos.DeploymentHistoryTest do
       assert by == c.operator.person.email
       assert refused.why == "ledger used a database in #{c.target.name}, which stays bound"
       assert refused.digest =~ "sha256:"
+    end
+
+    # D-155 (#2029): a person opens the entry where it answers, which a mapped domain changes.
+    @tag evidence: "D-155"
+    test "show an entry's mapped domain once it serves, and it alone once switched where the " <>
+           "canonical address does not serve",
+         c do
+      mock_apply_application_ok()
+      mock_apply_deployment_ok()
+      {:ok, _deployment} = deploy(c.admin, c.target, v2())
+      canonical = "https://ledger.#{c.target.name}.#{domain()}"
+      mapped = "https://ledger.client.example"
+      web = %{"entry" => "web", "name" => "ledger.client.example"}
+      ready = %{"ready" => "True"}
+
+      for {switched, report, addresses} <- [
+            {false, %{"certificate" => %{"ready" => "False"}, "canonical" => "Served"},
+             [canonical]},
+            {false, %{"certificate" => ready, "canonical" => "Served"}, [canonical, mapped]},
+            {true, %{"certificate" => ready, "canonical" => "Served"}, [canonical, mapped]},
+            {true, %{"certificate" => ready, "canonical" => "Withdrawn"}, [mapped]},
+            # A removal brings the canonical address back, not yet certified again.
+            {true, %{"certificate" => ready, "canonical" => "Issuing"}, [mapped]},
+            # The operator's report alone never hides the canonical address.
+            {false, %{"certificate" => ready, "canonical" => "Withdrawn"}, [canonical, mapped]},
+            # A domain is shown only with its certificate ready, and not expired.
+            {true, %{"certificate" => %{"ready" => "False"}, "canonical" => "Withdrawn"},
+             [canonical]},
+            {true,
+             %{
+               "certificate" => %{"ready" => "True", "notAfter" => "2000-01-01T00:00:00Z"},
+               "canonical" => "Withdrawn"
+             }, [canonical]},
+            {true,
+             %{
+               "certificate" => %{"ready" => "True", "notAfter" => "2999-01-01T00:00:00Z"},
+               "canonical" => "Withdrawn"
+             }, [mapped]}
+          ] do
+        :ok =
+          Deployments.serve_domains(ledger().id, c.target.id, [
+            Map.merge(web, %{"switched" => switched, "removing" => false, "lost" => false})
+          ])
+
+        reported!(ledger().id, c.target.id, [Map.merge(web, report)])
+
+        assert {:ok, history} = Deployments.history(c.operator, ledger(), c.target)
+        assert history.addresses == addresses
+      end
+
+      # A lost domain, whose DNS no longer agrees, may lead outside the installation.
+      :ok =
+        Deployments.serve_domains(ledger().id, c.target.id, [
+          Map.merge(web, %{"switched" => true, "removing" => false, "lost" => true})
+        ])
+
+      reported!(ledger().id, c.target.id, [
+        Map.merge(web, %{"certificate" => ready, "canonical" => "Withdrawn"})
+      ])
+
+      assert {:ok, history} = Deployments.history(c.operator, ledger(), c.target)
+      assert history.addresses == [canonical]
+
+      # A row written before EHOS wrote "lost" says nothing until the next DNS check serves it.
+      :ok =
+        Deployments.serve_domains(ledger().id, c.target.id, [
+          Map.merge(web, %{"switched" => true, "removing" => false})
+        ])
+
+      reported!(ledger().id, c.target.id, [
+        Map.merge(web, %{"certificate" => ready, "canonical" => "Withdrawn"})
+      ])
+
+      assert {:ok, history} = Deployments.history(c.operator, ledger(), c.target)
+      assert history.addresses == [canonical]
     end
 
     @tag evidence: "D-99"

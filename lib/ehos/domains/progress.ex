@@ -227,20 +227,8 @@ defmodule Ehos.Domains.Progress do
         &(&1["entry"] == mapping.entry and &1["name"] == mapping.name)
       )
 
-  # cert-manager's Ready, with its expiry when it gives one.
-  defp certified?(report, now) do
-    certificate = report["certificate"] || %{}
-    certificate["ready"] == "True" and unexpired?(certificate["notAfter"], now)
-  end
-
-  defp unexpired?(nil, _now), do: true
-
-  defp unexpired?(not_after, now) do
-    case DateTime.from_iso8601(not_after) do
-      {:ok, at, _offset} -> DateTime.after?(at, now)
-      {:error, _reason} -> false
-    end
-  end
+  # cert-manager's Ready, with its expiry when it gives one, as the addresses EHOS shows read it.
+  defp certified?(report, now), do: Ehos.Deployments.certified?(report, now)
 
   # cert-manager counts the issuances that failed; a certificate not ready that has failed once is
   # not retried by EHOS (D-155), which withdraws it so that cert-manager's backoff spends no more

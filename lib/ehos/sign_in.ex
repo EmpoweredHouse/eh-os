@@ -32,6 +32,15 @@ defmodule Ehos.SignIn do
   in, a role bound or not. Its code names no session at EHOS, so signing the browser out does
   not end the terminal's sign-in; signing the person's terminals out (`sign_out_terminals/1`)
   does, and refuses every code issued before it.
+
+  **An assistant** (D-214), such as `mcp-inspector`, signs in as the terminal does, with a
+  password typed for this very request, returning to its loopback address on any port, with two
+  differences. Its scopes are `ehos.mcp.read` and `ehos.mcp.write`, write only beside read
+  (`invalid_scope` otherwise), read when it names neither, and no `openid` is asked of it. And the
+  person consents on EHOS's page at every sign-in, to read, or to read and write when the request
+  asked for write: the authorization endpoint answers `{:consent, …}` until the person has
+  answered for this very request. Its only `resource` is the `mcp` role's address; any other is
+  `invalid_target`.
   """
 
   use Boundary,
@@ -56,7 +65,7 @@ defmodule Ehos.SignIn do
       Ehos.SignInSessions,
       Ehos.Workloads
     ],
-    exports: [Agreement, Agreements, Client, Clients, Pruner, Terminals]
+    exports: [Agreement, Agreements, AssistantExchange, Client, Clients, Pruner, Terminals]
 
   alias Attesto.AuthorizationCode
   alias Attesto.AuthorizationRequest
@@ -80,6 +89,7 @@ defmodule Ehos.SignIn do
     Clients,
     CodeStore,
     Keystore,
+    Settings,
     Token
   }
 
@@ -91,6 +101,10 @@ defmodule Ehos.SignIn do
   @recorded_resources 8
   # D-80: the scopes EHOS grants. Any other a request names is ignored (OpenID Connect Core §3.1.2.1).
   @scopes ["openid", "email", "profile"]
+  # D-214: an assistant's, read first; write needs read.
+  @mcp_read "ehos.mcp.read"
+  @mcp_write "ehos.mcp.write"
+  @mcp_scopes [@mcp_read, @mcp_write]
 
   @typedoc "Why a request is refused on EHOS's own page, without redirecting."
   @type refusal :: :unknown_client | :invalid_redirect_uri | :no_role
@@ -101,12 +115,21 @@ defmodule Ehos.SignIn do
   - `{:redirect, url}`: to the client's redirect URI, with a code or an error;
   - `{:sign_in, why}`: the person signs in at EHOS (`:required`) or again (`:again`), then the
     request is made again, without what that sign-in satisfied (`EhosWeb.SignInController`);
+  - `{:consent, consent}`: EHOS's page asks the person what an assistant may do (D-214), then the
+    request is made again with the answer;
   - `{:refused, refusal}`: EHOS's page says why, and nothing is redirected.
   """
   @type outcome ::
           {:redirect, String.t()}
           | {:sign_in, :required | :again}
+          | {:consent, consent()}
           | {:refused, refusal()}
+
+  @typedoc """
+  What an assistant's consent page offers (D-214): its client, and whether the request asked for
+  write as well as read. The person answers `"read"`, `"write"` (read and write) or `"deny"`.
+  """
+  @type consent :: %{client_id: String.t(), write?: boolean()}
 
   @doc "attesto's configuration: EHOS's issuer, and its keys through `Ehos.SignIn.Keystore`."
   @spec attesto_config() :: Attesto.Config.t()
@@ -165,7 +188,7 @@ defmodule Ehos.SignIn do
       "id_token_signing_alg_values_supported" => ["Ed25519"],
       "token_endpoint_auth_methods_supported" => methods,
       "token_endpoint_auth_signing_alg_values_supported" => algs,
-      "scopes_supported" => @scopes,
+      "scopes_supported" => @scopes ++ @mcp_scopes,
       "claims_supported" => ~w(sub iss aud exp iat auth_time nonce sid email email_verified name),
       "code_challenge_methods_supported" => ["S256"],
       "end_session_endpoint" => issuer <> "/oauth/end_session",
@@ -253,6 +276,46 @@ defmodule Ehos.SignIn do
     do: granted_scopes(String.split(requested, " ", trim: true))
 
   def granted_scopes(_requested), do: ["openid"]
+
+  @doc """
+  The scopes an assistant asks for of those a request names (D-214): `ehos.mcp.read`, and
+  `ehos.mcp.write` beside it; read when it names neither. `:error` for write without read, which
+  is `invalid_scope`. Any other scope is ignored.
+
+      iex> Ehos.SignIn.assistant_scopes("openid ehos.mcp.write ehos.mcp.read")
+      {:ok, ["ehos.mcp.read", "ehos.mcp.write"]}
+      iex> Ehos.SignIn.assistant_scopes(nil)
+      {:ok, ["ehos.mcp.read"]}
+      iex> Ehos.SignIn.assistant_scopes("ehos.mcp.write")
+      :error
+  """
+  @spec assistant_scopes(term()) :: {:ok, [String.t()]} | :error
+  def assistant_scopes(requested) when is_binary(requested),
+    do: assistant_scopes(String.split(requested, " ", trim: true))
+
+  def assistant_scopes(requested) when is_list(requested) do
+    case Enum.filter(@mcp_scopes, &(&1 in requested)) do
+      [] -> {:ok, [@mcp_read]}
+      [@mcp_write] -> :error
+      scopes -> {:ok, scopes}
+    end
+  end
+
+  def assistant_scopes(_requested), do: {:ok, [@mcp_read]}
+
+  @doc """
+  The scopes a sign-in of `client` keeps of `granted`: an assistant's `ehos.mcp.*` (D-214), any
+  other client's `granted_scopes/1` (D-80).
+  """
+  @spec client_scopes(Client.t(), term()) :: [String.t()]
+  def client_scopes(%Client{kind: :assistant}, granted) when is_list(granted),
+    do: Enum.filter(@mcp_scopes, &(&1 in granted))
+
+  def client_scopes(%Client{kind: :assistant} = client, granted) when is_binary(granted),
+    do: client_scopes(client, String.split(granted, " ", trim: true))
+
+  def client_scopes(%Client{kind: :assistant}, _granted), do: []
+  def client_scopes(%Client{}, granted), do: granted_scopes(granted)
 
   ## Signing out
 
@@ -365,6 +428,19 @@ defmodule Ehos.SignIn do
   """
   @spec lock_terminals(Ecto.UUID.t(), :shared | :exclusive) :: :ok
   defdelegate lock_terminals(person_id, mode), to: SignInSessions
+
+  @doc """
+  Ends the sign-ins of the built-in clients the installation turned off (D-214): `mcp-inspector`'s
+  while the chart does not turn it on, so a refresh token issued while it was on is revoked within
+  a pass of `Ehos.SignIn.Pruner`. Its token requests are refused before then: a client turned off
+  is unknown.
+  """
+  @spec end_turned_off_clients() :: :ok
+  def end_turned_off_clients do
+    if Settings.current().mcp_inspector?(),
+      do: :ok,
+      else: SignInSessions.end_client(Client.inspector_id())
+  end
 
   @doc """
   Forgets the sessions that ended longer ago than a sign-in can live, rows another holds left be.
@@ -503,7 +579,7 @@ defmodule Ehos.SignIn do
   def authorize(params, scope, sid, signed_in_for \\ nil) when is_map(params) do
     with {:ok, client} <- known_client(params),
          {:ok, request} <- validate(client, params),
-         :ok <- supported(request),
+         :ok <- supported(client, request),
          {:ok, sets} <- granted_set(scope, client, request) do
       decide(scope, client, request, sets, {sid, signed_in_for})
     end
@@ -542,7 +618,8 @@ defmodule Ehos.SignIn do
     |> AuthorizationRequest.validate(
       registered_redirect_uris: registered_redirect_uris(client, params),
       require_pkce: require_pkce?(client, refused_anyway?),
-      require_nonce: not refused_anyway?
+      # D-214: an assistant is an OAuth client, not an OpenID Connect one.
+      require_nonce: not refused_anyway? and not Client.assistant?(client)
     )
     |> case do
       {:ok, request} when refused_anyway? ->
@@ -561,13 +638,16 @@ defmodule Ehos.SignIn do
     end
   end
 
-  # D-89: the terminal returns to the loopback address it names, on any port, when it is one; a
-  # workload's pages to their address, and to its mapped domain's while a mapping moves (D-155).
-  defp registered_redirect_uris(%Client{kind: :terminal}, params) do
-    if Client.loopback?(params["redirect_uri"]), do: [params["redirect_uri"]], else: []
+  # D-89, D-214: the terminal and `mcp-inspector` return to the loopback address they name, on any
+  # port, at their own path, when it is one; a workload's pages to their address, and to its
+  # mapped domain's while a mapping moves (D-155).
+  defp registered_redirect_uris(%Client{} = client, params) do
+    cond do
+      not Client.public?(client) -> Client.redirect_uris(client)
+      Client.loopback_redirect?(client, params["redirect_uri"]) -> [params["redirect_uri"]]
+      true -> []
+    end
   end
-
-  defp registered_redirect_uris(%Client{} = client, _params), do: Client.redirect_uris(client)
 
   defp request_object(%{"request" => _object}),
     do: {"request_not_supported", "request objects are not supported"}
@@ -580,14 +660,15 @@ defmodule Ehos.SignIn do
   # What attesto accepts and EHOS does not offer (D-64): response modes other than the query, a
   # request without `openid`, and a request without `state`. And `prompt=none` with anything else,
   # which OpenID Connect Core §3.1.2.1 refuses. `consent` and `select_account` ask nothing of
-  # EHOS, which has no consent screen and one person per session.
-  defp supported(request) do
+  # EHOS: one person per session, and only an assistant is asked to consent, at every sign-in.
+  # D-214: an assistant asks for no `openid`, and for write only beside read.
+  defp supported(client, request) do
     cond do
       request.response_mode not in [nil, "query"] ->
         refuse(request, "invalid_request", "the one response mode is query")
 
-      "openid" not in request.scope ->
-        refuse(request, "invalid_scope", "openid is required")
+      description = scope_refused(client, request.scope) ->
+        refuse(request, "invalid_scope", description)
 
       request.state in [nil, ""] ->
         refuse(request, "invalid_request", "state is required")
@@ -600,11 +681,26 @@ defmodule Ehos.SignIn do
     end
   end
 
+  defp scope_refused(%Client{kind: :assistant}, scope) do
+    if assistant_scopes(scope) == :error, do: "ehos.mcp.write needs ehos.mcp.read"
+  end
+
+  defp scope_refused(_client, scope), do: if("openid" not in scope, do: "openid is required")
+
   # As audiences, the sign-in's requested set and its granted set. Requested (D-64): the client's
   # own application and each application the request names, in that order; the person needs a
   # role in one of them. Granted (D-88): those, then every other application the client may get
   # credentials for, sorted, named or not, which later token requests may name. A name outside
   # them is refused and recorded.
+  # D-214: an assistant's one audience is the `mcp` role's address, named or not.
+  defp granted_set(scope, %Client{kind: :assistant} = client, request) do
+    audience = Credentials.assistant_audience()
+
+    if Enum.all?(request.resource, &(&1 == audience)),
+      do: {:ok, {[audience], [audience]}},
+      else: refuse_target(scope, client, request)
+  end
+
   defp granted_set(scope, client, request) do
     case ResourceIndicator.authorize(request.resource, Map.keys(client.resources)) do
       {:ok, addresses} ->
@@ -614,23 +710,27 @@ defmodule Ehos.SignIn do
         {:ok, {Enum.uniq(requested ++ agreed), requested}}
 
       {:error, :invalid_target} ->
-        _ =
-          Audit.refused(
-            scope,
-            "sign_in.authorize",
-            :invalid_target,
-            [
-              details: %{
-                "client_id" => client.client_id,
-                "resource" =>
-                  request.resource |> Enum.take(@recorded_resources) |> Enum.map(&Audit.given/1),
-                "resource_count" => length(request.resource)
-              }
-            ] ++ client_scope(client)
-          )
-
-        refuse(request, "invalid_target", "a resource this client may not get credentials for")
+        refuse_target(scope, client, request)
     end
+  end
+
+  defp refuse_target(scope, client, request) do
+    _ =
+      Audit.refused(
+        scope,
+        "sign_in.authorize",
+        :invalid_target,
+        [
+          details: %{
+            "client_id" => client.client_id,
+            "resource" =>
+              request.resource |> Enum.take(@recorded_resources) |> Enum.map(&Audit.given/1),
+            "resource_count" => length(request.resource)
+          }
+        ] ++ client_scope(client)
+      )
+
+    refuse(request, "invalid_target", "a resource this client may not get credentials for")
   end
 
   # D-89: the terminal is given a code only for a log-in made for this request, minutes ago, and
@@ -655,6 +755,35 @@ defmodule Ehos.SignIn do
     end
   end
 
+  # D-214: an assistant, as the terminal, then the person's consent for this very request, asked
+  # at every sign-in: read, or read and write when the request asked for write, or nothing.
+  defp decide(
+         scope,
+         %Client{kind: :assistant} = client,
+         request,
+         {granted, requested},
+         {sid, signed_in_for}
+       ) do
+    {:ok, asked} = assistant_scopes(request.scope)
+
+    cond do
+      "none" in request.prompt ->
+        refuse(request, "login_required", "an assistant signs in with a password")
+
+      is_nil(signed_in(scope)) or not signed_in_for?(client, signed_in_for) ->
+        {:sign_in, :required}
+
+      true ->
+        answered(
+          scope,
+          client,
+          request,
+          {granted, requested, sid},
+          {asked, consented(asked, signed_in_for["consent"])}
+        )
+    end
+  end
+
   defp decide(scope, client, request, {granted, requested}, {sid, _signed_in_for}) do
     now = Clock.unix_now()
     person = signed_in(scope)
@@ -675,6 +804,24 @@ defmodule Ehos.SignIn do
     end
   end
 
+  defp answered(_scope, client, _request, _grant, {asked, nil}),
+    do: {:consent, %{client_id: client.client_id, write?: @mcp_write in asked}}
+
+  defp answered(_scope, _client, request, _grant, {_asked, []}),
+    do: refuse(request, "access_denied", "the person did not consent")
+
+  defp answered(scope, client, request, {granted, requested, sid}, {_asked, scopes}) do
+    issue_code(
+      scope,
+      signed_in(scope),
+      client,
+      %{request | scope: scopes},
+      {granted, sid},
+      requested,
+      false
+    )
+  end
+
   defp signed_in(%Scope{person: %Person{disabled_at: nil} = person}), do: person
   defp signed_in(_scope), do: nil
 
@@ -683,6 +830,13 @@ defmodule Ehos.SignIn do
        do: Clock.unix_now() - at <= @terminal_fresh_seconds
 
   defp signed_in_for?(_client, _signed_in_for), do: false
+
+  # The scopes the person's answer grants, never more than the request asked: read, or what it
+  # asked when they consented to write; none when they refused; nil when they have not answered.
+  defp consented(_asked, "read"), do: [@mcp_read]
+  defp consented(asked, "write"), do: asked
+  defp consented(_asked, "deny"), do: []
+  defp consented(_asked, _none), do: nil
 
   # D-64: the absolute limit runs from the person's sign-in at EHOS, whatever the client asks;
   # `max_age` can only shorten it.
@@ -711,7 +865,11 @@ defmodule Ehos.SignIn do
 
     about = [
       subject_id: person.id,
-      details: %{"client_id" => client.client_id, "granted" => granted}
+      details:
+        Map.merge(
+          %{"client_id" => client.client_id, "granted" => granted},
+          about(client, request)
+        )
     ]
 
     result =
@@ -747,6 +905,13 @@ defmodule Ehos.SignIn do
     end
   end
 
+  # D-214: an assistant's sign-in is recorded with the scopes the person consented to, and as a
+  # loopback one: any program on the person's computer can catch its code.
+  defp about(%Client{kind: :assistant}, request),
+    do: %{"scope" => Enum.join(request.scope, " "), "loopback" => true}
+
+  defp about(_client, _request), do: %{}
+
   defp code_for(person, client, request, {_granted, sid} = grant, requested, own) do
     with :ok <- session_holds(client, person, sid),
          :ok <- allowed_to_sign_in(person, client, requested, own),
@@ -765,7 +930,8 @@ defmodule Ehos.SignIn do
   # exclusively, and only while the browser session asking still exists. A password change ends
   # that session under the same lock, so a request already under way either commits its code first,
   # which the change then spends, or finds the session gone and signs the person in again.
-  defp session_holds(%Client{kind: :terminal}, person, sid) do
+  # D-214: an assistant's, as the terminal's.
+  defp session_holds(%Client{kind: kind}, person, sid) when kind in [:terminal, :assistant] do
     :ok = lock_terminals(person.id, :shared)
     if Accounts.session_exists?(sid), do: :ok, else: {:error, :session_ended}
   end
@@ -778,7 +944,9 @@ defmodule Ehos.SignIn do
   # nothing of its own.
   # D-131: anyone who may open the console, which a person a process brought in may not; decided
   # under the bindings' lock, as every sign-in is, and recorded as the console records it.
-  defp allowed_to_sign_in(person, %Client{kind: :terminal}, _requested, _own) do
+  # D-214: an assistant, as the terminal: its credentials are decided at the role's exchange.
+  defp allowed_to_sign_in(person, %Client{kind: kind}, _requested, _own)
+       when kind in [:terminal, :assistant] do
     if Authority.console?(person),
       do: :ok,
       else: {:error, :missing_capability, capability: "ehos.console.use"}
@@ -791,7 +959,8 @@ defmodule Ehos.SignIn do
   end
 
   # `sid` names the browser's session at EHOS, so that signing out of it revokes what it signed in
-  # to (D-64, *Signing out*). The terminal's names none: its sign-in is its own (D-89).
+  # to (D-64, *Signing out*). The terminal's and an assistant's name none: their sign-ins are their
+  # own (D-89, D-214).
   defp code_context(person, client, request, {granted, sid}, requested) do
     %{
       client_id: client.client_id,
@@ -799,8 +968,9 @@ defmodule Ehos.SignIn do
       code_challenge: request.code_challenge,
       code_challenge_method: request.code_challenge_method,
       subject: person.id,
-      # D-80: only the scopes EHOS grants are kept, so a code and its refresh tokens carry no other.
-      scope: granted_scopes(request.scope),
+      # D-80: only the scopes EHOS grants are kept, so a code and its refresh tokens carry no other;
+      # D-214: an assistant's, those the person consented to.
+      scope: client_scopes(client, request.scope),
       resource: request.resource,
       claims: %{
         "nonce" => request.nonce,
@@ -808,7 +978,7 @@ defmodule Ehos.SignIn do
         "granted" => granted,
         # D-88: what the code exchange may fall back to when it names no application.
         "requested" => requested,
-        "sid" => if(Client.terminal?(client), do: nil, else: sid),
+        "sid" => if(Client.public?(client), do: nil, else: sid),
         # D-89: when the code was issued, to the microsecond, against which a signing-out of the
         # person's terminals is compared.
         "issued_us" => DateTime.to_unix(Clock.current().utc_now(), :microsecond)

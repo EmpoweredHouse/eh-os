@@ -221,4 +221,48 @@ defmodule Ehos.Repo.PruneTest do
     assert plan =~ "Tid Scan on sign_in_refresh_tokens"
     refute plan =~ "Seq Scan"
   end
+
+  # As Ehos.SignIn.CodeStore.prune/0 narrows it: a redeemed code stays while its refresh family has
+  # a token, which each row asks of the refresh tokens' table.
+  test "the codes' narrowed batch asks each row's family by its index, without scanning either table" do
+    now = System.os_time(:second)
+
+    codes =
+      for n <- 1..20_000 do
+        %{
+          code_hash: Secret.hash("plan-code-#{n}"),
+          consumed_meta: %{"family_id" => "plan-family-#{n}", "subject" => "s"},
+          expires_at: now + :rand.uniform(7200) - 3600
+        }
+      end
+
+    tokens =
+      for n <- 1..20_000 do
+        %{
+          token_hash: Secret.hash("plan-token-#{n}"),
+          family_id: "plan-family-#{n}",
+          generation: 0,
+          data: %{"client_id" => "ledger/production"},
+          expires_at: now + 3600
+        }
+      end
+
+    for chunk <- Enum.chunk_every(codes, 5_000), do: Repo.insert_all(Code, chunk)
+    for chunk <- Enum.chunk_every(tokens, 5_000), do: Repo.insert_all(RefreshToken, chunk)
+    Repo.query!("ANALYZE sign_in_codes")
+    Repo.query!("ANALYZE sign_in_refresh_tokens")
+
+    {cutoff, prunable} = CodeStore.prunable(now)
+
+    {sql, params} =
+      Repo.to_sql(:delete_all, Prune.batch_query(Code, :expires_at, cutoff, 3, prunable))
+
+    plan =
+      Repo.query!("EXPLAIN (GENERIC_PLAN, COSTS OFF) " <> sql, params).rows
+      |> Enum.map_join("\n", &hd/1)
+
+    assert plan =~ "Index Scan using sign_in_codes_expires_at_index"
+    assert plan =~ "sign_in_refresh_tokens_family_id_generation_index"
+    refute plan =~ "Seq Scan"
+  end
 end

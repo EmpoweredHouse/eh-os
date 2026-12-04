@@ -406,7 +406,7 @@ checks the workflows (`actionlint`, `zizmor`).
   has none ([From a step to `main`](#from-a-step-to-main)); the description follows the template
   every EHOS repository shares, from the problem in plain words to the review, with this
   repository's Changelog and Traceability sections. The `ehos-dev:pull-request` skill writes it;
-  [its rules](https://github.com/EmpoweredHouse/ehos-tools/blob/ehos-dev-v0.17.0/plugins/ehos-dev/skills/pull-request/references/description.md)
+  [its rules](https://github.com/EmpoweredHouse/ehos-tools/blob/ehos-dev-v0.19.0/plugins/ehos-dev/skills/pull-request/references/description.md)
   say how each section is written.
 - The author reviews the change before opening the pull request: two reviews of
   `origin/main...HEAD` run in parallel, one for correctness and one for security and performance,
@@ -430,18 +430,19 @@ checks the workflows (`actionlint`, `zizmor`).
   fault or the same code. Work that touches what an open pull request touches starts from that
   branch, or waits for it to be merged, never from `main` beside it.
 - `main` is always releasable. Code changes on a branch and reaches `main` through a pull request.
-  A commit that changes no code goes to `main` directly: a plan's row and its "Current" and "Next",
-  a release's version and changelog section, and the next `-dev` after its tag (the user, 12 October
-  2026, while EHOS has one developer and no one using it). `mix ehos.docs.check` passes first.
+  A commit that changes no code goes to `main` directly: a plan's row and its "Current" and "Next"
+  (the user, 12 October 2026, while EHOS has one developer and no one using it). A release is the
+  exception: it goes through the pull request that the release workflow opens
+  ([Versions and releases](#versions-and-releases)). `mix ehos.docs.check` passes first.
 - The author merges their own pull request once its checks pass, with no one else's approval:
-  Check, Conformance, Docs, Workflows, Image, Changelog and the issue link. It waits for Cluster
+  Check, Conformance, Docs, Workflows, Image, Changelog, Pins and the issue link. It waits for Cluster
   only when the change touches what Cluster installs or runs: `deploy/`, `tools/ehos_dev/`,
   `lib/ehos/operator/`, `priv/repo/migrations/`, the image (`Dockerfile`), `test/cluster/`, the
   cluster tests' support (`test/support/cluster/`, `test/support/cluster_*.ex`,
   `test/support/open_bao.ex`, `test/support/first_deployment.ex`,
   `test/support/ehosctl.ex`), the applications it deploys (`test/apps/`), the versions of its tools
-  (`.tool-versions`, `docker-compose.yml`) or the workflow that defines the job
-  (`.github/workflows/ci.yml`). The check `Cluster gate` holds this rule
+  (`.tool-versions`, `docker-compose.yml`) or the workflows that define the job
+  (`.github/workflows/ci.yml`, `.github/workflows/cluster.yml`). The check `Cluster gate` holds this rule
   ([D-176](docs/adr/0176-a-required-cluster-gate-holds-a-pull-request-that-touches-what-cluster-installs-or-runs-until-its-cluster-passes-and-its-merge-starts-cluster-on-main.md)):
   `main` requires it from GitHub Actions, CI makes it pass at once for a pull request outside those paths, and
   otherwise only when Cluster passes on the pull request's current head. Do not merge past it with
@@ -487,15 +488,21 @@ considers the others in the same session:
 
 ## Versions and releases
 
-- Versions follow [Semantic Versioning](https://semver.org/). Between releases the version is the
-  next one's with `-dev`; only a release's commit, and the one after its tag, change it, and both go
-  to `main` directly ([Commits and pull requests](#commits-and-pull-requests)).
-- Every change a user of EHOS can see gets a line under `## [Unreleased]` in `CHANGELOG.md`, in
-  its own pull request, in the [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/)
-  format; a breaking one starts with `**Breaking:**`. A pull request without a line says why on a
-  line of its description, `No changelog: <why>`, and CI's Changelog check fails it otherwise.
-- A tag `vX.Y.Z` publishes a GitHub release whose notes are that section, with a `release.json` of
-  what this EHOS produces, accepts and requires. [docs/releases.md](docs/releases.md) says how to
+- Versions follow [Semantic Versioning](https://semver.org/). Between releases `main` keeps the
+  version of the last release, and a build is told apart by its commit. Only the pull request that
+  the release workflow opens changes the version
+  ([D-205](docs/adr/0205-a-release-is-one-pull-request-a-workflow-opens-from-changelog-fragments-and-tags-on-its-merge-main-keeps-the-last-released-version-and-a-component-pins-another-by-a-commit.md)).
+- Every change a user of EHOS can see adds a changelog fragment, in its own pull request:
+  `changie new` writes it in `.changes/unreleased/`, with its kind, its line, whether it breaks
+  something, and its issue as `owner/repo#n`. Nobody edits `CHANGELOG.md`: a release writes it, in
+  the [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/) format. A pull request without
+  a fragment says why on a line of its description, `No changelog: <why>`, and CI's Changelog check
+  fails it otherwise.
+- A maintainer starts a release with `gh workflow run release-pull-request.yml -f action=open -f
+  component=ehos`; an administrator merges the pull request it opens; every tier of the cluster
+  tests runs on the merge commit, and the release App tags it `vX.Y.Z`. The tag publishes a GitHub
+  release whose notes are the version's section, with a `release.json` of what this EHOS produces,
+  accepts and requires. [docs/releases.md](docs/releases.md) says how to
   make one, and holds the rules eh-os, ehos-tools and ehos_contract share
   ([D-91](docs/adr/0091-every-component-releases-the-same-way-and-says-which-interfaces-it-produces-and-accepts.md)).
 - The `ehos-dev:release` skill applies those rules. It comes from the `ehos-dev` plugin, which
@@ -506,15 +513,16 @@ considers the others in the same session:
 - The same marketplace lists `ehos-core`, the method that every EHOS repository and application
   shares, and `.claude/settings.json` enables it beside `ehos-dev`. It comes from the commit of the
   `ehos-dev` tag; no `ehos-core-v…` tag is pinned. `mix ehos.review plugins` compares the installed
-  version of `ehos-dev` alone with the tag. It does not show whether `ehos-core` is installed
-  ([#2006](https://github.com/EmpoweredHouse/eh-os/issues/2006)).
+  version of `ehos-dev` alone with the tag. For each plugin that the file enables, `ehos-core`
+  among them, it notes when the plugin has no install for the checkout or for the user, with the
+  command below.
 - If a session does not know a skill of a plugin that `.claude/settings.json` enables, the plugin
   may not be installed where the session runs. An assistant tells the user the commands below. In
   a run with no user, it stops and reports the missing skill.
   - In the main checkout, run `claude plugin install <plugin>@ehos-tools --scope project`.
   - In a worktree, run `claude plugin install <plugin>@ehos-tools --scope local` in the worktree.
     On 30 November 2026, a project-scope install did not make a session in a worktree load
-    `ehos-core`. `mix ehos.review plugins` still prints the project-scope command there (#2006).
+    `ehos-core`.
   - Run `/reload-plugins`.
   - If the session still does not know the skill, restart it.
 - The same marketplace lists `diagram-design`, Cathryn Lavery's plugin, pinned to one commit, which

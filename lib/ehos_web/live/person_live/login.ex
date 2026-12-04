@@ -83,29 +83,36 @@ defmodule EhosWeb.PersonLive.Login do
         signed in, after a sign-in link or with the console open, it says that being signed in
         does not count, and lets them end the terminal's sign-in and go to the console instead:
         left in the session, it would take every later log-in back to the terminal's request. --%>
+        <%!-- D-214: the MCP Inspector, a program on this computer too, is told the same. --%>
         <.notice :if={@terminal_port} id="terminal-sign-in" class="flex gap-3">
           <.icon name="hero-command-line" class="size-5 shrink-0 text-fg-tertiary" />
           <div>
-            <p>
+            <p :if={terminal?(@program)}>
               A terminal on this computer asks to sign in as you with <code>ehosctl</code>. It
               listens on port {@terminal_port}. If you did not run <code>ehosctl login</code>, close
               this page.
             </p>
+            <p :if={!terminal?(@program)} id="inspector-sign-in">
+              A program on this computer asks to sign in as you with <code>{@program}</code>, the
+              client of the MCP Inspector. It listens on port {@terminal_port}. If you did not start
+              the MCP Inspector, close this page.
+            </p>
             <p :if={!@current_scope}>
-              Only your password signs in the terminal. A sign-in link by email does not.
+              Only your password signs in {program_name(@program)}. A sign-in link by email does
+              not.
             </p>
             <p :if={@current_scope} id="terminal-needs-password">
-              You are signed in, but the terminal needs your password on this page. A sign-in link,
-              or an earlier sign-in, does not sign in the terminal.
+              You are signed in, but {program_name(@program)} needs your password on this page. A
+              sign-in link, or an earlier sign-in, does not sign in {program_name(@program)}.
             </p>
             <p :if={@current_scope}>
-              If you do not want to sign in a terminal, <.link
+              If you do not want to sign in {program_name(@program)}, <.link
                 id="cancel-terminal-sign-in"
                 href={~p"/people/log-in/sign-in"}
                 method="delete"
                 class="underline"
               >
-                cancel the terminal sign-in and go to the console
+                cancel its sign-in and go to the console
               </.link>.
             </p>
           </div>
@@ -241,7 +248,8 @@ defmodule EhosWeb.PersonLive.Login do
        mail: Mailer.enabled?(),
        application: pending && application(pending.client_id),
        why: pending && pending.why,
-       terminal_port: pending && terminal_port(pending.client_id, session["person_return_to"])
+       terminal_port: pending && terminal_port(pending.client_id, session["person_return_to"]),
+       program: pending && pending.client_id
      )}
   end
 
@@ -252,10 +260,12 @@ defmodule EhosWeb.PersonLive.Login do
   defp own_email?(_scope, _reauthenticate, true, _pending), do: false
   defp own_email?(_scope, reauthenticate, false, pending), do: reauthenticate or !!pending
 
-  # D-89: the local port the terminal's request returns to, from the request the log-in returns to.
-  defp terminal_port("ehosctl", "/oauth/authorize/continue?" <> query) do
-    with %{"redirect_uri" => uri} <- URI.decode_query(query),
-         true <- Client.loopback?(uri) do
+  # D-89: the local port the terminal's request returns to, from the request the log-in returns to;
+  # D-214: the MCP Inspector's, the same.
+  defp terminal_port(client_id, "/oauth/authorize/continue?" <> query) do
+    with {:ok, client} <- loopback_client(client_id),
+         %{"redirect_uri" => uri} <- URI.decode_query(query),
+         true <- Client.loopback_redirect?(client, uri) do
       URI.parse(uri).port
     else
       _other -> nil
@@ -263,6 +273,19 @@ defmodule EhosWeb.PersonLive.Login do
   end
 
   defp terminal_port(_client_id, _return_to), do: nil
+
+  defp loopback_client(client_id) do
+    cond do
+      client_id == Client.terminal_id() -> {:ok, Client.terminal()}
+      client_id == Client.inspector_id() -> {:ok, Client.inspector()}
+      true -> :error
+    end
+  end
+
+  defp terminal?(client_id), do: client_id == Client.terminal_id()
+
+  defp program_name(client_id),
+    do: if(terminal?(client_id), do: "the terminal", else: "the MCP Inspector")
 
   # The application a sign-in is in progress for, from its client. It is not looked up again: the
   # authorization endpoint found it, and decides the request again once the person has signed in,

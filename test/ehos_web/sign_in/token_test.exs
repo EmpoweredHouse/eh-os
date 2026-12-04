@@ -385,7 +385,7 @@ defmodule EhosWeb.SignIn.TokenTest do
                {context.own_application, context.production.id}
     end
 
-    test "a wrong PKCE verifier is refused, and spends the code", context do
+    test "a wrong PKCE verifier is refused, and leaves the code to its client", context do
       code = code(context)
 
       assert context
@@ -395,10 +395,7 @@ defmodule EhosWeb.SignIn.TokenTest do
                "error_description" => "pkce failed"
              }
 
-      assert context |> exchange(code) |> json_response(400) == %{
-               "error" => "invalid_grant",
-               "error_description" => "invalid grant"
-             }
+      assert context |> exchange(code) |> json_response(200)
     end
 
     test "a missing verifier and another redirect URI are refused", context do
@@ -471,7 +468,7 @@ defmodule EhosWeb.SignIn.TokenTest do
              |> exchange(code, %{"redirect_uri" => context.client.redirect_uri})
              |> json_response(400) == %{
                "error" => "invalid_grant",
-               "error_description" => "the code was used before"
+               "error_description" => "client mismatch"
              }
 
       assert json_response(refresh(context, body["refresh_token"]), 200)
@@ -484,10 +481,9 @@ defmodule EhosWeb.SignIn.TokenTest do
         Repo.get(Ehos.SignInSessions.Code, Secret.hash(code))
 
       past = System.os_time(:second) - 12 * 3600
+      data = put_in(data, ["claims", "auth_time"], past)
 
-      Repo.update_all(Ehos.SignInSessions.Code,
-        set: [data: put_in(data, ["claims", "auth_time"], past)]
-      )
+      Repo.update_all(Ehos.SignInSessions.Code, set: [data: data, grant_data: data])
 
       assert context |> exchange(code) |> json_response(400) == %{
                "error" => "invalid_grant",
@@ -1562,7 +1558,10 @@ defmodule EhosWeb.SignIn.TokenTest do
       # D-89, D-110: `none` is the terminal's, and the token exchange's, whose proof is its token.
       assert document["token_endpoint_auth_methods_supported"] == ["private_key_jwt", "none"]
       assert document["code_challenge_methods_supported"] == ["S256"]
-      assert document["scopes_supported"] == ["openid", "email", "profile"]
+
+      assert document["scopes_supported"] ==
+               ["openid", "email", "profile", "ehos.mcp.read", "ehos.mcp.write"]
+
       assert ~w(email email_verified name) -- document["claims_supported"] == []
       assert document["authorization_response_iss_parameter_supported"] == true
 

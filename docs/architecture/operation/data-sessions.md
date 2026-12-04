@@ -189,7 +189,9 @@ the HTTPS entry point, with a certificate from the gateway CA, and refuses a TLS
 client certificate. For each connection it asks the governance plane's internal listener for the
 session with the fingerprint of the client's key, and connects only to the instance named in the
 answer. The listener takes the gateway by its projected token, as the API server reviews it, and
-runs on a database pool of its own (`EhosWeb.Internal`). Every 15 seconds the gateway reports its
+runs on a database pool of its own (`EhosWeb.Internal`). It also admits the service account of the
+MCP server, to that server's own calls only, never the gateway's
+([reaching applications from an AI assistant](../authority/assistants.md)). Every 15 seconds the gateway reports its
 tunnels there; a tunnel of a session that ended, expired or whose person lost the right closes, and
 that last session ends as `revoked`. When an instance ends a tunnel's connection, the gateway
 reports within about a second instead of after up to 15 seconds, so the client is told the end reason of a

@@ -1,0 +1,33 @@
+defmodule <%= @module %>.Contracts.Sightings do
+  @moduledoc """
+  Takes the entries `events-a` publishes, written into this application by eh-os's closing test of
+  events between applications (`mix ehos.events.apps`): each entry it receives records a sighting of
+  that entry, which its inbox takes once.
+  """
+
+  use EhosContract.Contract,
+    domain: <%= @module %>.Domain,
+    context: :entries,
+    id: "<%= @name %>.sightings"
+
+  subscribe {:"events-a", :entry_recorded, 1}, as: :entry_seen do
+    field :entry_id, :id
+    field :amount, :integer
+  end
+
+  aggregate :sighting, "Sighting" do
+    identity :entry_id
+
+    command :note_sighting, "Note a sighting", emits: :sighting_noted do
+      field :amount, :integer
+    end
+
+    event :sighting_noted, "Sighting noted" do
+      field :amount, :integer
+    end
+  end
+
+  policy :note_seen_entries, "An entry seen is noted",
+    handles: :entry_seen,
+    issues: :note_sighting
+end

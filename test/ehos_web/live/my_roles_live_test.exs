@@ -256,6 +256,37 @@ defmodule EhosWeb.MyRolesLiveTest do
       assert LazyHTML.text(links) =~ "ledger in #{with_pages.name}"
     end
 
+    # D-155 (#2029): once the canonical address is withdrawn, the pages are at the domain alone.
+    @tag evidence: "D-155"
+    test "links the mapped domain once the canonical address of the pages is withdrawn", c do
+      {signing, with_pages} = active(c, true)
+      person = person_fixture()
+      a = bind_role(person, "ledger.clerk", {:application, signing.application_id, with_pages.id})
+      web = %{"entry" => "web", "name" => "ledger.client.example"}
+
+      :ok =
+        Ehos.Deployments.serve_domains(signing.application_id, with_pages.id, [
+          Map.merge(web, %{"switched" => true, "removing" => false, "lost" => false})
+        ])
+
+      Repo.update_all(
+        from(s in Ehos.Deployments.ServedDomains,
+          where:
+            s.application_id == ^signing.application_id and s.environment_id == ^with_pages.id
+        ),
+        set: [
+          reported: [
+            Map.merge(web, %{"canonical" => "Withdrawn", "certificate" => %{"ready" => "True"}})
+          ]
+        ]
+      )
+
+      {:ok, view, _html} = c.conn |> log_in_person(person) |> live(~p"/me")
+
+      assert view |> element("#open-#{a.id}") |> render() =~
+               ~s(href="https://ledger.client.example")
+    end
+
     test "links none of an agent's roles, a platform role, or a deployment not yet a client", c do
       {signing, with_pages} = active(c, true)
       person = person_fixture()

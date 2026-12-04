@@ -2,14 +2,14 @@
 
 <!-- generated: concept event-delivery -->
 
-**Maturity:** [Building](../../plans/stage-17-events-between-applications.md) ([what it means](../glossary.md#how-real-a-part-is))
+**Maturity:** [Built](https://github.com/EmpoweredHouse/eh-os/pull/2018) ([what it means](../glossary.md#how-real-a-part-is))
 
 **Records:** [D-04](../../ADR.md#d-04), [D-41](../../adr/0041-integration-events-publish-consumes-and-inbox.md)
 
 <!-- /generated -->
 
 An event recorded by one application, a visit booked, is something another, billing, may need to act
-on. The target is that the application publishes it under a versioned name its environment
+on. The application publishes it under a versioned name its environment
 approved, another application subscribes to that name, and EHOS lets the event through only where
 the receiving application is granted `<published name>.subscribe`, the name taken without its
 version, a capability of its own
@@ -25,8 +25,11 @@ names each publication with its fields and each subscription, as authority
 changes, and once it is approved the deployment's object in the cluster carries them for the
 operator ([`Ehos.Deployments.Cluster`](../../../lib/ehos/deployments/cluster.ex)). A promotion's
 check of the readers there counts the subscriptions in force as readers too
-([`Ehos.Promotions.ReaderCheck`](../../../lib/ehos/promotions/reader_check.ex)). Nothing carries
-an event yet, so no event crosses between two applications on EHOS.
+([`Ehos.Promotions.ReaderCheck`](../../../lib/ehos/promotions/reader_check.ex)). The operator
+runs a bus proxy for each application that uses events, and the application's adapter, `EhosBus`,
+calls it ([what carries the events](event-bus.md)). CI's full Cluster run sends an event from one
+application's workload to another's, which takes it once, and to a third application that is not
+granted it, which takes nothing (`test/cluster/events_closing_test.exs`).
 
 ## The design
 
@@ -66,22 +69,14 @@ ehos_contract has the application's half:
   between applications on EHOS is `EhosBus`, in ehos-tools, a client of the application's bus
   proxy.
 
-## What is not built
+## Where what runs falls short
 
-- **Between two applications' workloads**: no test has yet carried an event from one to the other.
-  EHOS approves publications and grants subscriptions as authority, makes the streams and durable
-  consumers, and runs a bus proxy for each application, and the application's adapter, `EhosBus`
-  in ehos-tools' `ehos_bus`, passes the bus's tests through a proxy
-  ([what carries the events](event-bus.md)). The template of `ehos_app` configures that adapter,
-  but its application is not given its proxy's address until the template writes the manifest's
-  events ([#1997](https://github.com/EmpoweredHouse/eh-os/issues/1997)). An application's relay
-  that has no bus waits.
-- **Who may publish under a name.** The design gives that check to a bus proxy of each
-  application's own, which takes a request as its application's by its network rule, with the
-  limits [what carries the events](event-bus.md) names
-  ([D-206](../../adr/0206-events-between-applications-travel-over-nats-jetstream-which-the-chart-installs-through-a-bus-proxy-of-each-application-s-own-that-holds-its-credential-and-checks-what-it-publishes.md)). The
-  operator runs the proxies, and the application's adapter calls its own once EHOS gives it the
-  address.
+- **Who may publish under a name.** A bus proxy takes a request as its application's by its
+  network rule, with the limits [what carries the events](event-bus.md) names
+  ([D-206](../../adr/0206-events-between-applications-travel-over-nats-jetstream-which-the-chart-installs-through-a-bus-proxy-of-each-application-s-own-that-holds-its-credential-and-checks-what-it-publishes.md)).
+- **An application without a bus.** Its relay waits. EHOS gives a proxy's address only to a
+  deployment whose manifest lists events, in an installation that runs them, as each does unless
+  it turns events off.
 - **How long an inbox keeps what it received**: for good, today.
 
 ## Where the detail is

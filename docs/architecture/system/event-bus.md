@@ -2,20 +2,20 @@
 
 <!-- generated: concept event-bus -->
 
-**Maturity:** [Building](../../plans/stage-17-events-between-applications.md) ([what it means](../glossary.md#how-real-a-part-is))
+**Maturity:** [Built](https://github.com/EmpoweredHouse/eh-os/pull/2018) ([what it means](../glossary.md#how-real-a-part-is))
 
 **Records:** [D-41](../../adr/0041-integration-events-publish-consumes-and-inbox.md), [D-206](../../adr/0206-events-between-applications-travel-over-nats-jetstream-which-the-chart-installs-through-a-bus-proxy-of-each-application-s-own-that-holds-its-credential-and-checks-what-it-publishes.md), [D-210](../../adr/0210-an-application-s-adapter-talks-to-its-bus-proxy-in-json-over-http-under-v1-with-a-batch-to-publish-a-long-poll-per-durable-consumer-and-an-opaque-acknowledgement.md)
 
-**Known gaps:** [G-14](../../ADR.md#g-14), [G-16](../../ADR.md#g-16)
+**Known gaps:** [G-14](../../ADR.md#g-14)
 
 <!-- /generated -->
 
 Something has to carry an event from the application that published it to each one that subscribed,
-and refuse it to any that did not. The target is NATS JetStream, installed by the chart, reached by
+and refuse it to any that did not. Events travel over NATS JetStream, installed by the chart, reached by
 each application only through a **bus proxy** of its own
 ([D-206](../../adr/0206-events-between-applications-travel-over-nats-jetstream-which-the-chart-installs-through-a-bus-proxy-of-each-application-s-own-that-holds-its-credential-and-checks-what-it-publishes.md)).
-What runs today is the server, its keys and the environments' accounts, when an installation
-turns events on: the chart installs the server, and the operator's replica that leads makes the
+What runs today is the server, its keys and the environments' accounts, unless an installation
+turns events off: the chart installs the server, and the operator's replica that leads makes the
 keys it trusts and connects to it. The operator makes each environment's account, with the limits
 of its type, when it makes the environment, and removes it with its streams when the environment
 goes. An account that does not fit the server's store beside the others is not made: an
@@ -37,12 +37,18 @@ a rollout runs ([`Ehos.Operator.BusProxy`](../../../lib/ehos/operator/bus_proxy.
 `test/cluster/bus_proxies_test.exs`). An application reaches its proxy through `EhosBus`, the
 adapter in ehos-tools' [`ehos_bus`](https://github.com/EmpoweredHouse/ehos-tools/tree/main/packages/ehos_bus),
 and `EhosContract.Bus.Suite` passes through it, a proxy the operator runs and the chart's NATS
-server (`test/cluster/bus_suite_test.exs`). The template of `ehos_app` configures it from
-`EHOS_BUS_URL` from its release 0.41.0, but EHOS gives that address only to a deployment whose
-manifest lists events, which the template's `ehos_contract` 0.18.0 does not write
-([#1997](https://github.com/EmpoweredHouse/eh-os/issues/1997)). So no application made from the
-template calls its proxy yet, and no test has carried an event from one application's workload to
-another's ([G-16](../../ADR.md#g-16)).
+server (`test/cluster/bus_suite_test.exs`). An application made from the template of `ehos_app`, from
+its release 0.42.0, lists its events in its manifest, and EHOS gives it its proxy's address in
+`EHOS_BUS_URL`. CI's full Cluster run deploys three such applications to one environment
+(`test/cluster/events_closing_test.exs`):
+
+- the application granted the subscription takes each event once, and the one not granted takes
+  none;
+- an event moves while the governance plane and the operator are stopped;
+- a full stream still takes its publisher's next message;
+- after the server's volume is lost, the operator makes the account, the stream and the durable
+  consumer again, the publisher's relay, reset by a person, publishes again, and the inbox drops
+  the repeats.
 
 ## What it must do
 
@@ -65,7 +71,8 @@ Whatever carries the events has to meet what ehos_contract already asks of a bus
   for an installation that asks for them. Each environment is an account of its own, with limits
   on its storage, streams and consumers, so one environment can neither see nor fill another's.
 - **Streams and consumers.** Each publishing application has a stream in each environment, which
-  keeps messages for a maximum age and size, 7 days and 1 GiB by default, and drops the oldest
+  keeps messages for a maximum age and size that the chart sets
+  ([`events.streams`](../../../deploy/charts/ehos/README.md)), and drops the oldest
   first, so a subscriber that does not acknowledge never stops its publisher; what a subscriber
   misses past those limits comes again only when a person resets its publisher's relay. Each engine consumer granted a name has a durable
   consumer of its own.
@@ -88,8 +95,9 @@ Whatever carries the events has to meet what ehos_contract already asks of a bus
   operator and the bus proxies through its network rule
   ([`events-nats.yaml`](../../../deploy/charts/ehos/templates/events-nats.yaml),
   `test/cluster/nats_test.exs`). The governance plane never reaches NATS. With EHOS
-  down, events keep moving on what is in force, and a publication or grant dropped meanwhile takes
-  effect only when the operator runs again ([G-20](../../ADR.md#g-20)).
+  down, events keep moving on what is in force until a proxy's NATS user expires, 10 to 30 days
+  after the operator stops, and a publication or grant dropped meanwhile takes effect only when the
+  operator runs again (below, "What it does not protect").
 - **What it does not protect.**
   - Whoever can make a pod labelled as an application's workload, or reaches the node's network,
     can publish as that application, and so put a fact into another application's inbox: the
@@ -100,10 +108,22 @@ Whatever carries the events has to meet what ehos_contract already asks of a bus
     the operator, a compromised governance plane through it, the installation administrator, the
     controllers that read every secret in the cluster, and whoever holds a backup of the cluster's
     store with its key.
+  - A subscription or a publication that a version drops goes on working for a time: until the
+    operator's next pass, through a rollout that has old pods left, and, with the operator
+    stopped, until the proxy's NATS user expires, 10 to 30 days later. A user the operator
+    replaces works until the proxy's new pod is available and no old pod of it is left, and past an account's 1000 revocations
+    until it expires ([the threat model](../cross-cutting/threat-model.md)).
   - Events are kept in the clear on the server's disk, for up to a stream's maximum age, where the
-    installation administrator, the node and any copy of the disk can read them; they carry no field declared
-    personal, but may carry identifiers of people and confidential amounts. They travel in the
+    installation administrator, the node and any copy of the disk can read them. They travel in the
     clear from a workload to its proxy, which in a cluster of three can cross between servers.
+  - That an event carries no field declared personal is the publisher's to hold: ehos_contract
+    refuses to publish such a field when the publishing application compiles
+    ([its rule](https://github.com/EmpoweredHouse/ehos_contract/blob/main/packages/ehos_contract/lib/ehos_contract/contract/rules/boundaries.ex)).
+    EHOS checks only the names of the top-level fields, and only the form of an event's key, id
+    and correlation ([`Ehos.BusProxy.Publish`](../../../lib/ehos/bus_proxy/publish.ex)). An
+    application built without that check, or with a changed contract, can send personal data in an
+    approved field, or in an event's key, id or correlation. A field not declared personal can
+    still hold identifiers of people and confidential amounts.
 
 ## What is open
 

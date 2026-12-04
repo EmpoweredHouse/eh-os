@@ -60,6 +60,15 @@ application, not the console. --%>
           The request names a sign-in that EHOS did not issue. Or it names a return address that
           EHOS did not give to the application.
         </p>
+      <% :no_consent -> %>
+        <.header>
+          EHOS has no sign-in for you to allow
+          <:subtitle>EHOS sent nothing back to the program that asked.</:subtitle>
+        </.header>
+        <p class="text-[15px] leading-relaxed text-fg-secondary">
+          The page that asked you was already used, or it expired. Go back to the program and sign
+          in again.
+        </p>
       <% :invalid_redirect_uri -> %>
         <.header>
           This sign-in request does not return to its application

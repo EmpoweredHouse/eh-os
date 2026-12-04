@@ -106,7 +106,7 @@ no promotion ([its trust boundary](governance-plane-trust.md)).
 - **The seventh has exceptions**: signing in, renewing a credential and the people directory, and
   nothing yet brings a workload's own grants up to date after an outage
   ([G-20](../../ADR.md#g-20)).
-- **The third holds for a running pod**, not for a new pod's first instant, before its network rules
+- **The third holds for a running pod**, not for a new pod's first seconds, before its network rules
   are in place ([G-23](../../ADR.md#g-23)); and applications on one database instance can stall one
   another, though not read one another ([#577](https://github.com/EmpoweredHouse/eh-os/issues/577)).
 

@@ -1,0 +1,369 @@
+defmodule Ehos.SignIn.AssistantExchange do
+  @moduledoc """
+  The `mcp` role's two calls on the internal listener, each with a person's assistant token as its
+  subject (D-214): the exchange, for a credential to one application in one environment, and the
+  person's view of an environment. EHOS takes the person, the client and the scopes from the
+  assistant token, never from the request. The internal listener admits only the role's service
+  account to them (`EhosWeb.Internal.Router`), and no other exchange takes an assistant token: its
+  audience is the role's address, which no other one verifies for.
+
+  The subject is refused when it does not verify for `Ehos.Credentials.assistant_audience/0`, names
+  no person, or names a person disabled or a sign-in that has ended: revoked, signed out, or past
+  its lifetime (`Ehos.SignInSessions.family_live?/1`).
+
+  **The exchange** takes `subject_token` and `resource`, the address of an application in an
+  environment, as D-64 names it. It issues `Ehos.Credentials.issue_for_mcp/5`: ten minutes at most,
+  never past the subject, carrying what the person's role bindings grant there, narrowed to what
+  the assistant document in force opens, then to its queries under `ehos.mcp.read`, or its
+  queries, commands and recordings with `ehos.mcp.write`. It is refused for `mcp-inspector` in a
+  production environment, and where nothing is left to carry. Every exchange whose subject has been
+  checked is a `credential.assistant_exchange` row; a refusal is a row up to 60 a minute for each
+  person and client, or for subjects that name none, on each node (D-145).
+
+  **The view** takes `subject_token` and `environment`, by name: for each application where the
+  exchange would carry a capability there, what it would carry, the application's address, and
+  its assistant document in force cut to those capabilities and their contracts, with its
+  processes.
+  It is a read, and not recorded.
+
+  Both run on the pool `opts` names as `repo:`, the role's own, so an assistant's traffic never
+  takes the data gateway's connections (`EhosWeb.Internal`).
+  """
+
+  alias Ehos.Accounts
+  alias Ehos.Accounts.{Person, Scope}
+  alias Ehos.Applications
+  alias Ehos.Audit
+  alias Ehos.Authority
+  alias Ehos.Clock
+  alias Ehos.Credentials
+  alias Ehos.Deployments
+  alias Ehos.Environments
+  alias Ehos.Environments.Environment
+  alias Ehos.Repo
+  alias Ehos.RoleBindings
+  alias Ehos.SignIn.Client
+  alias Ehos.SignInSessions
+
+  @access_token "urn:ietf:params:oauth:token-type:access_token"
+  @action "credential.assistant_exchange"
+  @read "ehos.mcp.read"
+  @write "ehos.mcp.write"
+  # A subject with less left than this is refused as expired: the credential would end before the
+  # role could use it.
+  @least_remaining_seconds 5
+
+  @typedoc "Why the exchange or the view is refused, as the internal listener answers it."
+  @type refusal :: :invalid_request | :invalid_grant | :invalid_target
+
+  @typedoc "The exchange's answer, RFC 8693 §2.2.1's names."
+  @type exchanged :: %{String.t() => String.t() | pos_integer()}
+
+  @typedoc "What one application carries for the person in the view."
+  @type application_view :: %{String.t() => term()}
+
+  @doc """
+  Exchanges `params["subject_token"]`, an assistant token, for the credential of the application
+  and environment at `params["resource"]`. `opts` takes `repo:`, the pool to run on.
+  """
+  @spec exchange(map(), keyword()) :: {:ok, exchanged()} | {:error, refusal()}
+  def exchange(params, opts \\ []) when is_map(params) do
+    on_pool(opts, fn ->
+      with :ok <- exchange_request(params),
+           {:ok, subject} <- subject(params["subject_token"], params["resource"]) do
+        decided(subject, params["resource"])
+      end
+    end)
+  end
+
+  @doc """
+  The person's view of the environment `params["environment"]`, by name, with
+  `params["subject_token"]`, an assistant token: each application where the exchange would carry
+  a capability there, sorted by name. `opts` takes `repo:`, the pool to run on.
+  """
+  @spec view(map(), keyword()) ::
+          {:ok, %{String.t() => String.t() | [application_view()]}} | {:error, refusal()}
+  def view(params, opts \\ []) when is_map(params) do
+    on_pool(opts, fn ->
+      with :ok <- view_request(params),
+           {:ok, subject} <- verified_subject(params["subject_token"]),
+           {:ok, person} <- live_person(subject),
+           {:ok, environment} <- environment(params["environment"], subject) do
+        {:ok,
+         %{
+           "environment" => environment.name,
+           "applications" => applications(person, environment, subject.scopes)
+         }}
+      end
+    end)
+  end
+
+  ## The requests
+
+  defp exchange_request(%{"subject_token" => token, "resource" => resource} = params)
+       when is_binary(token) and is_binary(resource) do
+    cond do
+      params["subject_token_type"] not in [nil, @access_token] ->
+        {:error, :invalid_request}
+
+      params["requested_token_type"] not in [nil, @access_token] ->
+        {:error, :invalid_request}
+
+      Enum.any?(~w(scope audience actor_token actor_token_type), &Map.has_key?(params, &1)) ->
+        {:error, :invalid_request}
+
+      true ->
+        :ok
+    end
+  end
+
+  defp exchange_request(_params), do: {:error, :invalid_request}
+
+  defp view_request(%{"subject_token" => token, "environment" => environment})
+       when is_binary(token) and is_binary(environment),
+       do: :ok
+
+  defp view_request(_params), do: {:error, :invalid_request}
+
+  ## The subject
+
+  # What the assistant token says, once it verifies and holds every claim an assistant token has.
+  defp verified_subject(token) do
+    with {:ok, claims} <- Credentials.verify(token, Credentials.assistant_audience()),
+         %{"sub" => sub, "client_id" => client_id, "scope" => scope, "exp" => exp} <- claims,
+         {:ok, person_id} <- Ecto.UUID.cast(sub),
+         sign_in when is_binary(sign_in) <- claims[Credentials.sign_in_claim()],
+         true <- is_binary(client_id) and is_binary(scope) do
+      {:ok,
+       %{
+         person_id: person_id,
+         client_id: client_id,
+         scopes: String.split(scope, " ", trim: true),
+         sign_in: sign_in,
+         expires_at: exp
+       }}
+    else
+      _not_an_assistant_token -> {:error, :invalid_grant}
+    end
+  end
+
+  # The exchange's subject, a refusal recorded within the bound of whoever it names.
+  defp subject(token, resource) do
+    case verified_subject(token) do
+      {:ok, subject} ->
+        {:ok, subject}
+
+      {:error, :invalid_grant} ->
+        refused_unnamed(:invalid_subject, resource)
+    end
+  end
+
+  defp live_person(subject) do
+    with %Person{disabled_at: nil} = person <- Accounts.get_person(subject.person_id),
+         true <- SignInSessions.family_live?(subject.sign_in) do
+      {:ok, person}
+    else
+      _gone_disabled_or_ended -> {:error, :invalid_grant}
+    end
+  end
+
+  ## The exchange
+
+  defp decided(subject, resource) do
+    case Accounts.get_person(subject.person_id) do
+      %Person{} = person -> issue(person, subject, resource)
+      nil -> refused_unnamed(:unknown_principal, resource)
+    end
+  end
+
+  defp issue(person, subject, resource) do
+    entry = [
+      subject_id: person.id,
+      details: %{
+        "client_id" => subject.client_id,
+        "scope" => Enum.join(subject.scopes, " "),
+        "resource" => Audit.given(resource)
+      }
+    ]
+
+    Scope.api(person)
+    |> Audit.decide(@action, entry, fn -> issue_decided(person, subject, resource) end,
+      bounded: [bound_key(person.id, subject.client_id)]
+    )
+    |> exchange_answer()
+  end
+
+  defp issue_decided(person, subject, resource) do
+    # D-47: before the person and their bindings are read, as every credential is decided.
+    :ok = Authority.lock_bindings(:shared)
+    person = Accounts.get_person(person.id)
+
+    cond do
+      is_nil(person) -> {:error, :unknown_principal}
+      not is_nil(person.disabled_at) -> {:error, :disabled}
+      not SignInSessions.family_live?(subject.sign_in) -> {:error, :sign_in_ended}
+      subject.expires_at - Clock.unix_now() < @least_remaining_seconds -> {:error, :expired}
+      true -> issue_at(person, subject, addressed(resource))
+    end
+  end
+
+  defp issue_at(_person, _subject, nil), do: {:error, :unknown_audience}
+
+  defp issue_at(person, subject, {_application, environment} = target) do
+    about = [scope: Credentials.audience_scope(target)]
+
+    if inspector_in_production?(subject.client_id, environment),
+      do: {:error, :production, about},
+      else: issue_carried(person, subject, target, carried(person, target, subject.scopes), about)
+  end
+
+  defp issue_carried(_person, _subject, _target, [], about), do: {:error, :no_capability, about}
+
+  defp issue_carried(person, subject, target, carried, about) do
+    names = Enum.map(carried, & &1["capability"])
+
+    issued =
+      Credentials.issue_for_mcp(person, target, names, subject.client_id, subject.expires_at)
+
+    details = %{
+      "audience" => issued.audience,
+      "capabilities" => issued.capabilities,
+      "jti" => issued.jti,
+      "expires_at" => DateTime.to_iso8601(issued.expires_at)
+    }
+
+    {:ok, issued, about ++ [details: details]}
+  end
+
+  defp exchange_answer({:ok, issued}) do
+    {:ok,
+     %{
+       "access_token" => issued.token,
+       "issued_token_type" => @access_token,
+       "token_type" => "Bearer",
+       "expires_in" => issued.lifetime
+     }}
+  end
+
+  defp exchange_answer({:error, _reason}), do: {:error, :invalid_grant}
+
+  # A subject that names no person EHOS can trust is counted against all such subjects together.
+  defp refused_unnamed(reason, resource) do
+    _recorded =
+      Audit.recordable_refusal_against?(["assistant:unnamed"], @action, :decision) and
+        Audit.refused(Scope.governance(), @action, reason,
+          details: %{"resource" => Audit.given(resource)}
+        )
+
+    {:error, :invalid_grant}
+  end
+
+  # D-145, D-214: a refused exchange is counted against its person and client together.
+  defp bound_key(person_id, client_id), do: "person:#{person_id}:client:#{client_id}"
+
+  ## What a credential carries
+
+  # The application and environment at `address`, D-64's web address of an application in an
+  # environment not removed.
+  defp addressed(address) do
+    with %URI{host: host} when is_binary(host) <- URI.parse(address),
+         [application, environment, _domain] <- String.split(host, ".", parts: 3),
+         true <- Deployments.web_address(application, environment) == address,
+         {:ok, target} <- Credentials.audience_target("#{application}/#{environment}") do
+      target
+    else
+      _no_application -> nil
+    end
+  end
+
+  # D-214: what the person's role bindings grant there, of the capabilities the assistant document
+  # in force opens, of the kinds the scopes allow: each the document's entry, in its order.
+  defp carried(person, target, scopes),
+    do: carried(person, target, scopes, in_force(target))
+
+  defp carried(person, {application, environment}, scopes, {document, authority}) do
+    held =
+      RoleBindings.application_capabilities(person, application.id, environment.id, authority)
+
+    kinds = kinds(scopes)
+
+    for entry <- opened(document),
+        entry["kind"] in kinds,
+        MapSet.member?(held, entry["capability"]),
+        do: entry
+  end
+
+  # The assistant document and the authority in force as one decision left them, not a decision's
+  # document with the next one's authority: a deployment decides both under the application's
+  # lock, which this shares until the transaction ends, the exchange's or one of its own.
+  defp in_force({application, environment}) do
+    {:ok, pair} =
+      Repo.transact(fn ->
+        true = Applications.share_application(application.id)
+
+        {:ok,
+         {Deployments.assistant_document_in_force(application.id, environment.id),
+          Applications.in_force_authority(application.id, environment.id)}}
+      end)
+
+    pair
+  end
+
+  defp opened(%{"capabilities" => capabilities}), do: capabilities
+  defp opened(nil), do: []
+
+  defp kinds(scopes) do
+    cond do
+      @read in scopes and @write in scopes -> ["query", "command", "record"]
+      @read in scopes -> ["query"]
+      true -> []
+    end
+  end
+
+  defp inspector_in_production?(client_id, %Environment{type: type}),
+    do: client_id == Client.inspector_id() and type == :production
+
+  ## The view
+
+  defp environment(name, subject) do
+    with %Environment{} = environment <- Environments.get_environment_by_name(name),
+         false <- inspector_in_production?(subject.client_id, environment) do
+      {:ok, environment}
+    else
+      _none_or_production -> {:error, :invalid_target}
+    end
+  end
+
+  defp applications(person, environment, scopes) do
+    suffix = "/" <> environment.name
+
+    for audience <- Credentials.bound_audiences(person),
+        String.ends_with?(audience, suffix),
+        {:ok, target} <- [Credentials.audience_target(audience)],
+        # Read once: what the view carries and the document it shows are of the same deployment.
+        {document, _authority} = in_force = in_force(target),
+        carried = carried(person, target, scopes, in_force),
+        carried != [],
+        do: application_view(target, carried, document)
+  end
+
+  defp application_view({application, environment}, carried, document) do
+    contracts = MapSet.new(carried, & &1["contract"])
+
+    %{
+      "application" => application.name,
+      "environment" => environment.name,
+      "address" => Deployments.web_address(application.name, environment.name),
+      "audience" => "#{application.name}/#{environment.name}",
+      "capabilities" => carried |> Enum.map(& &1["capability"]) |> Enum.sort(),
+      "document" => %{
+        "schema" => document["schema"],
+        "capabilities" => carried,
+        "contracts" => Enum.filter(document["contracts"], &MapSet.member?(contracts, &1["id"])),
+        "processes" => document["processes"]
+      }
+    }
+  end
+
+  defp on_pool(opts, fun), do: Repo.on_pool(Keyword.get(opts, :repo), fun)
+end

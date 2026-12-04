@@ -91,9 +91,8 @@ defmodule Ehos.Cluster.NatsAccountsTest do
   end
 
   defp lookup(uid) do
-    ["--namespace", namespace(), "exec", "deploy/ehos-operator", "--container", "operator"]
-    |> Kernel.++(["--", "/app/bin/ehos", "eval", String.replace(@lookup, "ENVIRONMENT_UID", uid)])
-    |> kubectl_stdout!()
+    String.replace(@lookup, "ENVIRONMENT_UID", uid)
+    |> operator_eval!()
     |> last_line()
   end
 end

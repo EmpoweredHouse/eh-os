@@ -213,6 +213,7 @@ defmodule Ehos.Cluster.TelemetryTest do
 
     output =
       probe(namespace(), target, 443, dir, collector,
+        until_blocked: true,
         owner: %{
           "apiVersion" => "v1",
           "kind" => "ConfigMap",

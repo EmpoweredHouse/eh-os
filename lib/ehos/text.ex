@@ -89,6 +89,32 @@ defmodule Ehos.Text do
     |> if_field_valid(field, &Ecto.Changeset.validate_length(&1, field, max: @max_label))
   end
 
+  @doc "A label is at most this many characters (D-75)."
+  @spec max_label() :: pos_integer()
+  def max_label, do: @max_label
+
+  @doc """
+  Why `text` is not a label (D-75), as `validate_label/2` would refuse it, or `nil` when it is one:
+  for text that arrives in a document rather than a changeset.
+  """
+  @spec label_refusal(String.t()) :: String.t() | nil
+  def label_refusal(text) do
+    cond do
+      byte_size(text) > @max_label_bytes ->
+        "is #{byte_size(text)} bytes; at most #{@max_label_bytes} are accepted"
+
+      not Regex.match?(@label_characters, text) ->
+        "holds a control, format or separator character, such as a line break or a direction " <>
+          "mark, or a private-use one"
+
+      String.length(text) > @max_label ->
+        "is #{String.length(text)} characters; at most #{@max_label} are accepted"
+
+      true ->
+        nil
+    end
+  end
+
   @doc "Runs `validate` only while `field` has no error, so a value gets one reason, not two."
   @spec if_field_valid(Ecto.Changeset.t(), atom(), (Ecto.Changeset.t() -> Ecto.Changeset.t())) ::
           Ecto.Changeset.t()

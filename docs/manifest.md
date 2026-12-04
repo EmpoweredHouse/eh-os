@@ -111,7 +111,7 @@ pinned is the digest.
 | --- | --- | --- |
 | 201 | `deployment`, `image`, `digest`, `authority_digest`, `state: "activating"`, `source`, `build` (null when made from files) | The deployment was decided, and its objects written |
 | 401 | `error` and `message` ([terminal-api.md](terminal-api.md#calling-it)), and a `WWW-Authenticate` challenge | As for a submission |
-| 403 | `forbidden` | The caller does not hold `ehos.application.deploy` there, or `ehos.application.register` too for a manifest that puts another authority in force |
+| 403 | `forbidden` | The caller does not hold `ehos.application.deploy` there, or `ehos.application.register` too for a manifest that puts another authority in force, or for an assistant document that opens a capability the deployment in force hides |
 | 404 | `not_found` | No environment has that name, or it was removed meanwhile |
 | 409 | `unbound`, `database_kept`, `name_taken`, `name_too_long`, `host_too_long`, `object_taken`, `schema_taken`, `binding_moved`, `not_its_environment`, `conflict` | The environment cannot take it: a need it cannot bind, a database the application used there that the manifest drops, a name another application's there, an entry's name past 63 characters or an address past 253, the deployment's object or a schema another's, a binding that moved meanwhile, an ephemeral environment of another application (D-98), or the deployment could not be recorded |
 | 413 | `too_large` | The body is larger than 1 MiB |
@@ -123,10 +123,24 @@ pinned is the digest.
 Every refusal is `{"error": "<code>", "message": "<sentence>"}`, the sentence the deploy page says
 ([refusals.md](refusals.md)), with the fields the table names beside it.
 
+To send the files of the application with the manifest, send a body of `multipart/form-data` with
+these parts, in this order:
+
+| Part | What it holds | At most |
+| --- | --- | --- |
+| `manifest` | The manifest, as written | 1 MiB |
+| `graph` | One graph document per part, none or more | 1 MiB each, 512 documents, 32 MiB in all |
+| `assistant` | The assistant document of the application, if it has one ([bundle.md](bundle.md#ehosbundlev3-an-applications-assistant-document)) | 1 MiB |
+
+EHOS reads the assistant document against the manifest. If EHOS refuses it, EHOS refuses the
+deployment with 422 `invalid` and its `reasons`. If the body has no part `assistant`, the
+application opens nothing to an AI assistant in that environment.
+
 ### Deploying a build
 
 A build an application's CI registered ([builds-api.md](builds-api.md)) is deployed by naming it,
-with no body: the build holds its image, its manifest and its graph documents
+with no body: the build holds its image, its manifest, its graph documents and its assistant
+document
 ([D-146](adr/0146-a-build-is-a-record-of-its-own-registered-by-ci-with-the-commit-it-came-from-a-deployment-names-a-build-and-a-promotion-s-review-links-to-what-changed.md)).
 
 ```bash
@@ -259,8 +273,8 @@ something to run with, or names a capability or a subscription, which puts it in
 below. `ehos.yaml`'s own keys are of the first kind but `egress`, the first of the second kind
 ([D-135](adr/0135-an-application-reaches-a-host-outside-the-installation-only-by-naming-it-in-ehos-yaml-through-a-proxy-of-its-own-that-checks-the-name-in-the-tls-handshake.md)).
 A key the contract adds is marked before EHOS accepts it, as `subscribes`, the names of another
-application's events it subscribes to, will be under [D-41](adr/0041-integration-events-publish-consumes-and-inbox.md),
-which also adds `offers.publishes` to the authority form; neither is built yet. A test fails while a key of any `ehos.yaml` version is unmarked.
+application's events it subscribes to, is under [D-41](adr/0041-integration-events-publish-consumes-and-inbox.md),
+which also adds `offers.publishes` to the authority form. A test fails while a key of any `ehos.yaml` version is unmarked.
 
 | Key of `needs` | Comes from | In the authority form |
 | --- | --- | --- |

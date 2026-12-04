@@ -2,9 +2,9 @@
 
 <!-- generated: concept assistants -->
 
-**Maturity:** [Decided](../../adr/0214-a-person-reaches-applications-from-an-ai-assistant-through-one-mcp-server-ehos-runs-signed-in-as-themselves-with-a-fixed-set-of-tools-over-what-each-application-opens-to-assistants.md) ([what it means](../glossary.md#how-real-a-part-is))
+**Maturity:** [Building](../../plans/assistants-through-mcp.md) ([what it means](../glossary.md#how-real-a-part-is))
 
-**Records:** [D-214](../../adr/0214-a-person-reaches-applications-from-an-ai-assistant-through-one-mcp-server-ehos-runs-signed-in-as-themselves-with-a-fixed-set-of-tools-over-what-each-application-opens-to-assistants.md)
+**Records:** [D-214](../../adr/0214-a-person-reaches-applications-from-an-ai-assistant-through-one-mcp-server-ehos-runs-signed-in-as-themselves-with-a-fixed-set-of-tools-over-what-each-application-opens-to-assistants.md), [D-215](../../adr/0215-an-assistant-connects-to-one-environment-at-an-address-of-its-own-production-at-the-root-of-the-mcp-server-s-host.md)
 
 <!-- /generated -->
 
@@ -21,9 +21,16 @@ defines the words of this page.
 - **The assistant** is an OAuth client of EHOS. The installation lists each one it allows, apart
   from a built-in client for testing, `mcp-inspector`, that the chart turns on and that reaches no
   production environment. The person signs in with their own account and consents to read, or to
-  read and write.
+  read and write. The person adds the MCP server's address of one
+  environment, and the consent and the assistant token name that environment alone: production
+  at `https://mcp.<host>/`, another at `https://mcp.<host>/<environment>`
+  ([D-215](../../adr/0215-an-assistant-connects-to-one-environment-at-an-address-of-its-own-production-at-the-root-of-the-mcp-server-s-host.md)). What runs today takes
+  `https://mcp.<host>/` alone, and the exchange takes any environment the person holds a role in;
+  the plan's next step binds the token to its environment.
 - **The assistant document** comes with each deployment, from the same commit as the image. It
-  names the capabilities the application opens to assistants. A contract opens them in its code,
+  names the capabilities the application opens to assistants. EHOS keeps it with the deployment,
+  and the one in force is the one the deployment in force carried; a deployment without one opens
+  nothing. A contract opens them in its code,
   and a capability stays hidden unless a contract or its domain opens it.
 - **The application's engine** decides every call, as it decides a call from the application's
   own pages or from `ehosctl`.
@@ -81,8 +88,48 @@ change that.
 
 ## What runs today
 
-Nothing of this is built. No MCP server runs, EHOS lists no assistant client, and the application
-template writes no assistant document.
+Four parts are built: an application says what it opens, EHOS keeps what it opens with each
+deployment, a person signs in to an assistant, and EHOS exchanges the assistant token for the
+person's credential.
+
+- In ehos_contract, a contract says which of its capabilities it opens, and its domain can give a
+  default for its contracts
+  ([ehos_contract#716](https://github.com/EmpoweredHouse/ehos_contract/pull/716)).
+- The engine writes the assistant document from what the contracts and their domains say.
+- EHOS takes the assistant document with a deployment and with a build, reads it against the
+  manifest, refuses one that opens what the manifest does not offer or refers outside itself, and
+  keeps it with the deployment
+  ([`lib/ehos/assistants.ex`](../../../lib/ehos/assistants.ex),
+  [`document_test.exs`](../../../test/ehos/assistants/document_test.exs)).
+- A deployment or a promotion that opens a capability that the deployment in force hides needs
+  `ehos.application.register`, as a change of authority does
+  ([`keeping_test.exs`](../../../test/ehos/assistants/keeping_test.exs)).
+- No MCP server reads the document in force yet, so what a contract opens or hides restricts no
+  caller.
+- EHOS signs a person in to `mcp-inspector`, where the installation turns it on. The person enters
+  their password and consents, at every sign-in, to read, or to read and write. The client gets an
+  assistant token, and EHOS refuses it a credential for an application or for EHOS's API
+  ([`lib/ehos/sign_in/token.ex`](../../../lib/ehos/sign_in/token.ex),
+  [`assistant_test.exs`](../../../test/ehos_web/sign_in/assistant_test.exs)).
+- The internal listener admits the MCP server's service account beside the data gateway's, each
+  to its own calls only, on a database pool of its own. It keeps a refused token refused for a
+  short time, and limits how many tokens it asks the cluster about
+  ([`lib/ehos_web/internal/router.ex`](../../../lib/ehos_web/internal/router.ex),
+  [`router_test.exs`](../../../test/ehos_web/internal/router_test.exs)).
+- There, EHOS exchanges an assistant token for the person's credential of one application in one
+  environment, narrowed as step 3 above says, for ten minutes at most and never past the assistant
+  token. It refuses an ended sign-in, and `mcp-inspector` in a production environment. It answers,
+  in one call, the person's view of an environment: what the credential would carry in each
+  application, with the assistant document in force
+  ([`lib/ehos/sign_in/assistant_exchange.ex`](../../../lib/ehos/sign_in/assistant_exchange.ex),
+  [`assistant_exchange_test.exs`](../../../test/ehos/sign_in/assistant_exchange_test.exs)).
+- No MCP server runs yet, so nothing calls the exchange, and an assistant token reaches no
+  application.
+- The installation lists no other assistant.
+- The application template's pipeline writes no assistant document.
+
+Whether a release of ehos_contract carries this part is in the plan's
+[current state](../../plans/assistants-through-mcp.md#current-state).
 
 ## Where the detail is
 

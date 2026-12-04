@@ -4,7 +4,8 @@ defmodule Ehos.SignIn.Pruner do
   (`Ehos.SignIn.prune_ended_sessions/0`), expired authorization codes
   (`Ehos.SignIn.CodeStore.prune/0`), expired refresh tokens (`Ehos.SignIn.RefreshStore.prune/0`)
   and used client assertions that expired (`Ehos.SignIn.Token.prune_client_assertions/0`), and
-  the keys of mail calls past their day (`Ehos.Mail.IdempotencyKeys.prune/0`), a minute
+  the keys of mail calls past their day (`Ehos.Mail.IdempotencyKeys.prune/0`), and ends the
+  sign-ins of a built-in client the installation turned off (`Ehos.SignIn.end_turned_off_clients/0`), a minute
   or less after the node starts and then `interval` milliseconds after each pass. Each table then
   holds what it must keep and about one interval more, whether or not anyone signs in.
   The first pass comes soon, at a random moment, so nodes that restart more often than the
@@ -13,8 +14,10 @@ defmodule Ehos.SignIn.Pruner do
   It runs apart from the requests that write those rows, and outside any transaction: a sign-out,
   an authorization, a code exchange or a renewal never fails because of it, after it has issued
   something, nor waits on another request's delete. One runs on each governance node; their
-  deletes skip the rows another holds, so two passes never wait on each other, and delete in
-  batches (`Ehos.Repo.Prune`), so a long backlog still shrinks. A store whose prune raises is
+  deletes skip the rows another holds, so two passes never wait on each other there, and delete in
+  batches (`Ehos.Repo.Prune`), so a long backlog still shrinks. Ending a turned-off client's
+  sign-ins is the exception: it revokes each family under that family's lock, so a second pass
+  that reaches the same family waits for the first. A store whose prune raises is
   logged, the stores after it are still pruned, and the next pass prunes it again.
 
   It takes `interval` (15 minutes) and `first_within` (a minute) as start options; whether a
@@ -81,7 +84,8 @@ defmodule Ehos.SignIn.Pruner do
       {"sign-in codes", &CodeStore.prune/0},
       {"refresh tokens", &RefreshStore.prune/0},
       {"client assertions", &Token.prune_client_assertions/0},
-      {"mail idempotency keys", &IdempotencyKeys.prune/0}
+      {"mail idempotency keys", &IdempotencyKeys.prune/0},
+      {"sign-ins of clients turned off", &SignIn.end_turned_off_clients/0}
     ]
 
   defp schedule(opts) do

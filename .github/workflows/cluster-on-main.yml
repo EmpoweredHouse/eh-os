@@ -5,7 +5,8 @@ name: Cluster on main
 # the other jobs (D-200, `cluster_only`). The paths are the Changes job's
 # `cluster` filter in ci.yml, as test/ci_test.exs keeps them. That run's concurrency group never
 # cancels a run that started: merges during a run leave one waiting, which tests the newest main.
-# A failure there opens an issue (ci.yml, Report Cluster on main).
+# A failure there opens an issue (ci.yml, Report Cluster on main). D-205: a release's merge starts
+# nothing, since release-pull-request.yml runs every tier on that commit once, before its tag.
 on:
   push:
     branches: [main]
@@ -25,6 +26,7 @@ on:
       - '.tool-versions'
       - 'docker-compose.yml'
       - '.github/workflows/ci.yml'
+      - '.github/workflows/cluster.yml'
 
 permissions: {}
 
@@ -35,8 +37,34 @@ jobs:
     timeout-minutes: 2
     permissions:
       actions: write
+      # Reads the pull request merged at the commit.
+      pull-requests: read
     steps:
+      # A release's pull request is the release App's (the variable RELEASE_BOT_SLUG), from this
+      # repository's `release/ehos-X.Y.Z`, and this commit is its merge: the pull request's own
+      # checks read the same App, in GitHub's expressions, which ignore case. ehos-release's `find`
+      # reads the branch alone. If GitHub does not answer, the push is taken as no release's:
+      # Cluster runs.
+      - id: release
+        name: Find whether the push is a release's merge
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+          APP: ${{ vars.RELEASE_BOT_SLUG }}
+        run: |
+          set -euo pipefail
+          release=$(gh api "repos/$GH_REPO/commits/$SHA/pulls" --jq '[.[]
+            | select(env.APP != "" and .merge_commit_sha == env.SHA
+              and (.user.login | ascii_downcase) == (env.APP + "[bot]" | ascii_downcase)
+              and (.head.ref | test("^release/ehos-[0-9]+\\.[0-9]+\\.[0-9]+$"))
+              and (.head.repo.full_name | ascii_downcase) == (env.GH_REPO | ascii_downcase))]
+            | length > 0') || release=false
+          if [ "$release" != true ]; then release=false; fi
+          echo "release=$release" >> "$GITHUB_OUTPUT"
+
       - name: Start CI on main
+        if: steps.release.outputs.release == 'false'
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}

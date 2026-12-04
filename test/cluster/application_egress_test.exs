@@ -268,7 +268,8 @@ defmodule Ehos.Cluster.ApplicationEgressTest do
       as_workload(
         context,
         "office",
-        "if timeout 3 bash -c '< /dev/tcp/1.1.1.1/443'; then echo reached; else echo blocked; fi\n"
+        "if refused 1.1.1.1 443; then echo \"1.1.1.1:443 blocked after ${SECONDS} s\"; " <>
+          "else echo reached; fi\n"
       )
 
     assert output =~ "blocked"
@@ -284,8 +285,8 @@ defmodule Ehos.Cluster.ApplicationEgressTest do
       as_workload(
         context,
         "billing",
-        "if timeout 3 bash -c '< /dev/tcp/#{proxy_host}/#{port}'; then echo reached; " <>
-          "else echo blocked; fi\n"
+        "if refused #{proxy_host} #{port}; " <>
+          "then echo \"#{proxy_host}:#{port} blocked after ${SECONDS} s\"; else echo reached; fi\n"
       )
 
     assert output =~ "blocked"

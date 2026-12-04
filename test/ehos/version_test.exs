@@ -55,9 +55,8 @@ defmodule Ehos.VersionTest do
     end
   end
 
-  test "between releases the version is the next one's -dev, and a release's is plain" do
-    assert {:ok, %Version{pre: pre}} = Version.parse(Ehos.Version.version())
-    assert pre in [[], ["dev"]]
+  test "the version is a release's, with no pre-release or build part" do
+    assert {:ok, %Version{pre: [], build: nil}} = Version.parse(Ehos.Version.version())
   end
 
   test "the commit is the one the build was given" do
@@ -74,7 +73,7 @@ defmodule Ehos.VersionTest do
              "commit" => "abc123",
              "produces" => produces,
              "accepts" => accepts,
-             "requires" => %{"ehosctl" => ">= 0.3.0-dev"}
+             "requires" => %{"ehosctl" => ">= 0.3.0"}
            } = Ehos.Version.describe(commit: "abc123")
 
     assert version == Ehos.Version.version()
