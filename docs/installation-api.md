@@ -291,3 +291,76 @@ refused read is recorded as `domain.read`.
 | 422 | `apex` | The domain is the apex of a zone |
 | 422 | `not_production` | The environment is ephemeral |
 | 422 | `not_public_entry` | The deployment there has no such public entry, or there is no deployment |
+
+## The AI assistant clients
+
+People can sign in to EHOS from an AI assistant, such as claude.ai or Claude Code, only when the
+installation lists the client of that AI assistant. A client is named by the URL of its Client ID
+Metadata Document, which is also its OAuth `client_id`. These calls list the clients, list a URL,
+and remove a client. The console's **AI assistant clients** page does the same, through the same
+functions. Each call needs `ehos.assistant_client.manage` at the whole platform, which only
+`ehos.administrator` grants.
+
+| Call | Answer |
+| --- | --- |
+| `GET /api/v1/assistant-clients` | 200, `{"assistant_clients": [client]}`, in the order of the URL |
+| `POST /api/v1/assistant-clients` | 201, the new client |
+| `DELETE /api/v1/assistant-clients/:id` | 200, the client as it was before EHOS removed it |
+
+The body of `POST` names the URL, and whether the client is a program on the person's computer:
+
+```json
+{"url": "https://claude.ai/oauth/claude-code-client-metadata", "on_computer": true}
+```
+
+- `url` is an `https` URL with a path, on port 443, with no user, fragment or `.` segment, and at
+  most 2000 characters. Its host must be in `governance.assistants.clientHosts` of the chart. The
+  egress proxy lets EHOS reach only these hosts.
+- `on_computer` is false if the body does not give it. A program on the computer receives the
+  sign-in at `http://127.0.0.1` or `http://[::1]`, on any port.
+
+A client:
+
+```json
+{
+  "id": "0d6f8a52-5c6e-4b8e-9a51-6c1b0f3e2a10",
+  "url": "https://claude.ai/oauth/claude-code-client-metadata",
+  "on_computer": true,
+  "listed_by": "admin@client.example",
+  "listed_at": "2026-12-04T10:00:00.000000Z"
+}
+```
+
+`listed_by` is null when the person who listed the client is gone.
+
+When a person signs in from a listed client, EHOS fetches the document at its URL through the
+egress proxy. EHOS follows no redirect, reads at most 5 KiB, and waits at most 5 seconds to connect
+and 5 seconds for the answer. EHOS keeps a document for what its `Cache-Control: max-age` says,
+from 1 minute to 1 day, or 1 hour without one. EHOS keeps a failed fetch for 1 minute. EHOS refuses
+the sign-in, and each renewal of a sign-in from the client, when the document:
+
+- has another `client_id` than the URL;
+- has a `token_endpoint_auth_method` other than `none`;
+- has a redirect URI that is not `https`, or not `http` on `127.0.0.1` or `[::1]` for a program on
+  the computer;
+- has a redirect URI with a user or a fragment.
+
+EHOS compares the redirect URI of a sign-in with those of the document as strings. For a program on
+the computer, EHOS compares all but the port.
+
+Removing a client ends each sign-in from it: EHOS refuses its renewals, its exchanges for the
+credentials of an application, and its reads of the applications. An exchanged credential stops
+working within 10 minutes. A sign-in from a URL that the installation does not list is refused and
+recorded, under the code `unlisted_client`, with the URL cut to 100 characters.
+
+Each listing and removal is recorded as `assistant_client.add` or `assistant_client.remove`,
+allowed or refused. A refused read is recorded as `assistant_client.read`.
+
+| Status | `error` | When |
+| --- | --- | --- |
+| 403 | `forbidden` | `ehos.assistant_client.manage` is not held at the whole platform |
+| 404 | `not_found` | No listed client has the id |
+| 409 | `taken` | The URL is listed already |
+| 422 | `invalid_url` | The URL is not the URL of a Client ID Metadata Document |
+| 422 | `port` | The URL names a port other than 443 |
+| 422 | `host_not_named` | The chart does not name the host of the URL |

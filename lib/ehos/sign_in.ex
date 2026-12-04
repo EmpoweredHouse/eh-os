@@ -33,16 +33,19 @@ defmodule Ehos.SignIn do
   not end the terminal's sign-in; signing the person's terminals out (`sign_out_terminals/1`)
   does, and refuses every code issued before it.
 
-  **An assistant** (D-214), such as `mcp-inspector`, signs in as the terminal does, with a
-  password typed for this very request, returning to its loopback address on any port, with two
-  differences. Its scopes are `ehos.mcp.read` and `ehos.mcp.write`, write only beside read
-  (`invalid_scope` otherwise), read when it names neither, and no `openid` is asked of it. And the
-  person consents on EHOS's page at every sign-in, to read, or to read and write when the request
-  asked for write: the authorization endpoint answers `{:consent, …}` until the person has
-  answered for this very request. Its one `resource` is the `mcp` role's address of one
-  environment (D-215), production's when it names none, which the consent page names and the
-  sign-in keeps; an address that names no environment is `invalid_target`, and `mcp-inspector` is
-  refused for a production environment.
+  **An assistant** (D-214) signs in as the terminal does, with a password typed for this very
+  request. It is `mcp-inspector`, returning to its loopback address on any port, or a client the
+  installation lists by the URL of its metadata document (`Ehos.SignIn.AssistantClients`),
+  returning to one of the document's redirect URIs, compared as a string, or with any port for a
+  client marked as a program on the computer. An unlisted URL is refused and recorded under one
+  key, and a document that fails its checks refuses the sign-in and each refresh. Its scopes are
+  `ehos.mcp.read` and `ehos.mcp.write`, write only beside read (`invalid_scope` otherwise), read
+  when it names neither, and no `openid` is asked of it. The person consents on EHOS's page at
+  every sign-in, to read, or to read and write when the request asked for write: the authorization
+  endpoint answers `{:consent, …}` until the person has answered for this very request. Its one
+  `resource` is the `mcp` role's address of one environment (D-215), production's when it names
+  none, which the consent page names and the sign-in keeps; an address that names no environment
+  is `invalid_target`, and `mcp-inspector` is refused for a production environment.
   """
 
   use Boundary,
