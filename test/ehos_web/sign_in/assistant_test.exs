@@ -554,8 +554,12 @@ defmodule EhosWeb.SignIn.AssistantTest do
 
       _again = environment_fixture(%{name: @environment})
 
-      # Asked again, for the environment now at the address.
-      assert html_response(answer(shown, "read"), 200) =~ "sign-in-consent"
+      # Asked again, for the environment now at the address, and that answer counts.
+      asked_again = answer(shown, "read")
+      assert html_response(asked_again, 200) =~ "sign-in-consent"
+
+      url = asked_again |> answer("read") |> redirected_to(302)
+      assert %{"code" => _code} = query(url)
     end
 
     test "a refresh is refused once the environment is removed, and after one of its name is created again",
