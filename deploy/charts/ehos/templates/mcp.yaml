@@ -61,10 +61,13 @@ reaches the role over plain HTTP inside the cluster.
   "maxViews" $maxViews
 -}}
 {{- if $ca }}{{ $_ := set $settings "applicationsCa" "/etc/ehos/applications-ca/ca.crt" }}{{ end -}}
+{{- /* The MCP Inspector's page calls the role from the browser, from the loopback address of
+  Ehos.Dev.McpInspector; the role refuses every other origin (D-214). */ -}}
+{{- if dig "assistants" "mcpInspector" false (.Values.governance | default dict) }}{{ $_ := set $settings "origins" (list "http://127.0.0.1:6274") }}{{ end -}}
 {{- $keyName := printf "%s-request-state" $name -}}
 {{- $existing := lookup "v1" "Secret" $namespace $keyName -}}
 {{- $key := randAlphaNum 64 | b64enc -}}
-{{- if $existing }}{{ $key = index $existing.data "key" }}{{ end -}}
+{{- with $existing }}{{ $key = dig "data" "key" $key . }}{{ end -}}
 # The key every pod shares to encrypt what a call carries over to the next (phantom_mcp's
 # requestState), generated once and read back on an upgrade. A render without the cluster makes a
 # new one, which only ends calls in progress: no tool carries anything over yet.
@@ -321,8 +324,9 @@ spec:
   {{- end }}
 ---
 # D-214: the ingress controller alone reaches the MCP server, on its port; the server reaches the
-# cluster's DNS, the governance plane's internal listener, and the applications' addresses through
-# the ingress controller, and nothing else. Its health port is the kubelet's, whose probes
+# cluster's DNS, the governance plane's internal listener, and the ingress controller, and nothing
+# else. NetworkPolicy cannot tell a host apart, so through the ingress controller it reaches every
+# address it serves: the applications', the console and EHOS's API, and the data gateway's. Its health port is the kubelet's, whose probes
 # NetworkPolicy does not filter on k3s. kube-router evaluates after a Service's translation, so the
 # rules name pods and their own ports.
 apiVersion: networking.k8s.io/v1
@@ -361,7 +365,7 @@ spec:
     - to:
         - namespaceSelector:
             matchLabels:
-              kubernetes.io/metadata.name: {{ $ingressController.namespace }}
+              kubernetes.io/metadata.name: {{ include "ehos.ingressNamespace" . }}
           podSelector:
             matchLabels:
               {{- toYaml $ingressController.podLabels | nindent 14 }}

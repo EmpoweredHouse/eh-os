@@ -73,6 +73,17 @@ tests:
           path: kind
           value: Deployment
 
+  - it: admits the MCP Inspector's page as an origin when mcp-inspector is on
+    documentSelector:
+      path: kind
+      value: Deployment
+    set:
+      governance.assistants.mcpInspector: true
+    asserts:
+      - matchRegex:
+          path: spec.template.spec.containers[0].env[1].value
+          pattern: '"origins":\["http://127.0.0.1:6274"\]'
+
   - it: generates a request-state key of 64 characters
     documentSelector:
       path: kind

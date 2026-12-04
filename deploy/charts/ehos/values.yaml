@@ -360,7 +360,9 @@ mcp:
   # Requests to `mcp.<host>` from one client address, which the ingress controller limits before
   # the MCP server checks a token (#2111): the server asks EHOS about each token it has not seen,
   # so callers who never sign in could otherwise take its few connections to EHOS. A client over
-  # the limit is answered 429. The address is the one the ingress controller's Service keeps.
+  # the limit is answered 429. The address is the one the ingress controller sees: where a proxy
+  # in front ends TLS, or the Service does not keep the client's address, every client shares one
+  # limit, and one caller can have every assistant refused.
   rateLimit:
     # -- The requests one client address may send each second, on average.
     average: 10
