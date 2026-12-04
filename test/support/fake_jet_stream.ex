@@ -25,7 +25,11 @@ defmodule Ehos.FakeJetStream do
     * `:gone` — streams listed with their consumers, or `:not_found`, that are gone once a pass
       asks after them;
     * `:account_jwt` — the account's JWT, which the server's resolver answers the operator's
-      lookup with.
+      lookup with;
+    * `:state` — each stream's `state`, as `$JS.API.STREAM.INFO` answers it, by its name; an
+      empty stream's otherwise;
+    * `:consumer_info` — what `$JS.API.CONSUMER.INFO` answers of a consumer, by `{stream, name}`;
+      nothing waiting otherwise.
   """
   @spec stub(%{String.t() => {map(), [String.t()]}}, keyword()) :: pid()
   def stub(streams, opts \\ []) do
@@ -118,6 +122,42 @@ defmodule Ehos.FakeJetStream do
     case state.streams[name] do
       nil -> {not_found("stream"), state}
       %{config: config} -> {json(%{"config" => config}), state}
+    end
+  end
+
+  defp handle(["$JS", "API", "STREAM", "INFO", name], body, state) do
+    %{"subjects_filter" => _subjects} = Jason.decode!(body)
+
+    case state.streams[name] do
+      nil ->
+        {not_found("stream"), state}
+
+      %{config: config} ->
+        held =
+          get_in(state.opts, [:state, name]) || %{"messages" => 0, "bytes" => 0, "first_seq" => 1}
+
+        {json(%{"config" => config, "state" => held}), state}
+    end
+  end
+
+  defp handle(["$JS", "API", "CONSUMER", "INFO", stream, name], "", state) do
+    case state.streams[stream] do
+      %{consumers: %{^name => config}} ->
+        info =
+          Map.merge(
+            %{
+              "num_pending" => 0,
+              "num_ack_pending" => 0,
+              "num_redelivered" => 0,
+              "ack_floor" => %{"consumer_seq" => 0, "stream_seq" => 0}
+            },
+            Map.get(state.opts[:consumer_info] || %{}, {stream, name}, %{})
+          )
+
+        {json(Map.put(info, "config", config)), state}
+
+      _none ->
+        {not_found("consumer"), state}
     end
   end
 

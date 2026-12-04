@@ -103,11 +103,20 @@ defmodule Ehos.Operator.Nats.JetStream do
     body = Jason.encode!(%{"subjects_filter" => subjects})
 
     case request(connection, "$JS.API.STREAM.INFO.#{name}", body) do
-      {:ok, %{"error" => %{"code" => 404}}} -> {:ok, nil}
-      {:ok, %{"error" => %{} = error}} -> {:error, "NATS did not say what #{name} holds: #{described(error)}"}
-      {:ok, %{"config" => %{}, "state" => %{}} = info} -> {:ok, Map.take(info, ["config", "state"])}
-      {:ok, _reply} -> {:error, "NATS did not say what #{name} holds: no state given"}
-      {:error, message} -> {:error, message}
+      {:ok, %{"error" => %{"code" => 404}}} ->
+        {:ok, nil}
+
+      {:ok, %{"error" => %{} = error}} ->
+        {:error, "NATS did not say what #{name} holds: #{described(error)}"}
+
+      {:ok, %{"config" => %{}, "state" => %{}} = info} ->
+        {:ok, Map.take(info, ["config", "state"])}
+
+      {:ok, _reply} ->
+        {:error, "NATS did not say what #{name} holds: no state given"}
+
+      {:error, message} ->
+        {:error, message}
     end
   end
 
@@ -124,7 +133,8 @@ defmodule Ehos.Operator.Nats.JetStream do
         {:ok, nil}
 
       {:ok, %{"error" => %{} = error}} ->
-        {:error, "NATS did not say what the consumer #{name} of #{stream} holds: #{described(error)}"}
+        {:error,
+         "NATS did not say what the consumer #{name} of #{stream} holds: #{described(error)}"}
 
       {:ok, %{"ack_floor" => %{}} = info} ->
         {:ok, info}

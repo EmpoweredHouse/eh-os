@@ -363,7 +363,7 @@ defmodule Ehos.Operator.EnvironmentController do
           "EventsDelivery",
           "True",
           "Delivering",
-          "#{count(length(records), "durable consumer")} take their messages."
+          "#{taking(length(records))}."
         )
 
       {[], [why | _]} ->
@@ -372,8 +372,7 @@ defmodule Ehos.Operator.EnvironmentController do
           "EventsDelivery",
           "Unknown",
           "NotRead",
-          "NATS did not say how #{count(length(unread), "durable consumer")} take their " <>
-            "messages: #{why}. The operator asks again."
+          "NATS did not say how #{taking(length(unread))}: #{why}. The operator asks again."
         )
 
       {troubled, _unread} ->
@@ -381,6 +380,12 @@ defmodule Ehos.Operator.EnvironmentController do
         condition(axn, "EventsDelivery", "False", reason(gravest), troubled_message(troubled))
     end
   end
+
+  defp taking(1), do: "1 durable consumer takes its messages"
+  defp taking(n), do: "#{n} durable consumers take their messages"
+
+  defp more_troubled(1), do: "1 more consumer has a problem."
+  defp more_troubled(n), do: "#{n} more consumers have a problem."
 
   defp gravest(problems), do: Enum.find(Delivery.problems(), &(&1 in problems))
 
@@ -394,7 +399,7 @@ defmodule Ehos.Operator.EnvironmentController do
 
     more =
       if length(troubled) > @consumers_shown,
-        do: " #{count(length(troubled) - @consumers_shown, "more consumer")} have a problem.",
+        do: " #{more_troubled(length(troubled) - @consumers_shown)}",
         else: ""
 
     shown <> more

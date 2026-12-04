@@ -577,7 +577,86 @@ defmodule Ehos.Operator.Nats.StreamsTest do
     end
   end
 
-  defp ensure(c, environment, deployments),
+  # #2107: how each consumer takes its messages, read in the pass that made it, with what its
+  # stream holds of its event.
+  test "reads how each consumer in place takes its messages, and what its stream holds", c do
+    ledger = Streams.consumer_name("office", @invoices, @ledger)
+    held = %{"messages" => 9, "bytes" => 900, "first_seq" => 3, "subjects" => %{@invoices => 4}}
+
+    taken = %{
+      "num_pending" => 2,
+      "num_ack_pending" => 1,
+      "num_redelivered" => 1,
+      "ack_floor" => %{"consumer_seq" => 5, "stream_seq" => 6}
+    }
+
+    FakeJetStream.stub(
+      %{"billing" => {stream("billing"), [ledger]}},
+      state: %{"billing" => held},
+      consumer_info: %{{"billing", ledger} => taken}
+    )
+
+    mock_keys_and_ca(c.keys)
+
+    deployments = [
+      deployment("billing", publishes: [@invoices]),
+      deployment("office", subscribes: %{@invoices => [@ledger]})
+    ]
+
+    assert {:ok, %{delivery: delivery, unread: []}} =
+             read(c, environment(["billing"]), deployments)
+
+    assert delivery == [
+             %{
+               name: ledger,
+               application: "office",
+               event: @invoices,
+               engine_consumer: @ledger,
+               stream: "billing",
+               consumer: Map.put(taken, "config", %{}),
+               stream_info: %{"config" => stream("billing"), "state" => held}
+             }
+           ]
+  end
+
+  test "says why NATS said nothing of a consumer, and reads the others", c do
+    ledger = Streams.consumer_name("office", @invoices, @ledger)
+
+    FakeJetStream.stub(%{"billing" => {stream("billing"), [ledger]}},
+      refuse: "$JS.API.CONSUMER.INFO."
+    )
+
+    mock_keys_and_ca(c.keys)
+
+    deployments = [
+      deployment("billing", publishes: [@invoices]),
+      deployment("office", subscribes: %{@invoices => [@ledger]})
+    ]
+
+    assert read(c, environment(["billing"]), deployments) ==
+             {:ok,
+              %{
+                published: ["billing"],
+                streams: ["billing"],
+                consumers: 1,
+                waiting: 0,
+                lost: [],
+                refused: [],
+                delivery: [],
+                unread: [
+                  "NATS did not say what the consumer #{ledger} of billing holds: " <>
+                    "insufficient resources"
+                ]
+              }}
+  end
+
+  # What a pass made; what it read of the consumers is the tests' below that name it.
+  defp ensure(c, environment, deployments) do
+    with {:ok, result} <- read(c, environment, deployments),
+         do: {:ok, Map.drop(result, [:delivery, :unread])}
+  end
+
+  defp read(c, environment, deployments),
     do: Streams.ensure(@conn, environment, deployments, c.settings, @now)
 
   defp environment(recorded),

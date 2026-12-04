@@ -103,10 +103,17 @@ defmodule Ehos.Operator.Nats.Delivery do
 
     problems =
       Enum.filter(@problems, fn
-        "missed" -> not is_nil(missed_at)
-        "blocked" -> unacknowledged >= (get_in(info, ["config", "max_ack_pending"]) || @max_ack_pending)
-        "atRisk" -> at_risk?(since, waiting + unacknowledged, limits, now)
-        "stuck" -> waited(since, now) >= @stuck_seconds
+        "missed" ->
+          not is_nil(missed_at)
+
+        "blocked" ->
+          unacknowledged >= (get_in(info, ["config", "max_ack_pending"]) || @max_ack_pending)
+
+        "atRisk" ->
+          at_risk?(since, waiting + unacknowledged, limits, now)
+
+        "stuck" ->
+          waited(since, now) >= @stuck_seconds
       end)
 
     %{
