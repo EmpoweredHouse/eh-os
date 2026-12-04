@@ -71,10 +71,15 @@ defmodule EhosWeb.SignInController do
       # D-214: the person's password, typed for this request, waits beside it for their answer.
       {:consent, consent} ->
         conn
-        |> put_session(:consent_for, %{"query" => conn.query_string, "mark" => signed_in_for})
+        |> put_session(:consent_for, %{
+          "query" => conn.query_string,
+          # D-215: the answer counts for the environment the page names, by its id.
+          "mark" => Map.put(signed_in_for, "environment", consent.environment_id)
+        })
         |> render(:consent,
           client: consent.client_id,
           write?: consent.write?,
+          environment: consent.environment,
           request: signed_in_for["request"],
           person: person(conn)
         )

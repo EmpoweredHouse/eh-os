@@ -24,9 +24,9 @@ defines the words of this page.
   read and write. The person adds the MCP server's address of one
   environment, and the consent and the assistant token name that environment alone: production
   at `https://mcp.<host>/`, another at `https://mcp.<host>/<environment>`
-  ([D-215](../../adr/0215-an-assistant-connects-to-one-environment-at-an-address-of-its-own-production-at-the-root-of-the-mcp-server-s-host.md)). What runs today takes
-  `https://mcp.<host>/` alone, and the exchange takes any environment the person holds a role in;
-  the plan's next step binds the token to its environment.
+  ([D-215](../../adr/0215-an-assistant-connects-to-one-environment-at-an-address-of-its-own-production-at-the-root-of-the-mcp-server-s-host.md)).
+  When that environment is removed, its sign-ins end, and an environment created again under its
+  name gets none of them.
 - **The assistant document** comes with each deployment, from the same commit as the image. It
   names the capabilities the application opens to assistants. EHOS keeps it with the deployment,
   and the one in force is the one the deployment in force carried; a deployment without one opens
@@ -108,7 +108,9 @@ person's credential.
   caller.
 - EHOS signs a person in to `mcp-inspector`, where the installation turns it on. The person enters
   their password and consents, at every sign-in, to read, or to read and write. The client gets an
-  assistant token, and EHOS refuses it a credential for an application or for EHOS's API
+  assistant token for the environment it named, and EHOS refuses it a credential for an
+  application, for EHOS's API or for another environment. The sign-in yields nothing once its
+  environment is gone, and `mcp-inspector` reaches no production environment
   ([`lib/ehos/sign_in/token.ex`](../../../lib/ehos/sign_in/token.ex),
   [`assistant_test.exs`](../../../test/ehos_web/sign_in/assistant_test.exs)).
 - The internal listener admits the MCP server's service account beside the data gateway's, each
@@ -118,8 +120,9 @@ person's credential.
   [`router_test.exs`](../../../test/ehos_web/internal/router_test.exs)).
 - There, EHOS exchanges an assistant token for the person's credential of one application in one
   environment, narrowed as step 3 above says, for ten minutes at most and never past the assistant
-  token. It refuses an ended sign-in, and `mcp-inspector` in a production environment. It answers,
-  in one call, the person's view of an environment: what the credential would carry in each
+  token. It refuses an ended sign-in, an application in another environment than the token's, an
+  environment that is gone, and `mcp-inspector` in a production environment. It answers, in one
+  call, the person's view of the token's environment: what the credential would carry in each
   application, with the assistant document in force
   ([`lib/ehos/sign_in/assistant_exchange.ex`](../../../lib/ehos/sign_in/assistant_exchange.ex),
   [`assistant_exchange_test.exs`](../../../test/ehos/sign_in/assistant_exchange_test.exs)).

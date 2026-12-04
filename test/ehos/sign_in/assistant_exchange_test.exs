@@ -16,6 +16,7 @@ defmodule Ehos.SignIn.AssistantExchangeTest do
   alias Ehos.Credentials
   alias Ehos.Deployments
   alias Ehos.Deployments.Deployment
+  alias Ehos.Environments.Environment
   alias Ehos.Repo
   alias Ehos.SignIn.AssistantExchange
   alias Ehos.SignInSessions
@@ -78,6 +79,7 @@ defmodule Ehos.SignIn.AssistantExchangeTest do
 
     %{
       admin: admin,
+      version: version,
       grace: grace,
       application: application,
       staging: staging,
@@ -91,7 +93,7 @@ defmodule Ehos.SignIn.AssistantExchangeTest do
   describe "the exchange" do
     test "issues the person's credential to the application, narrowed to what the document opens, naming the client and the role",
          c do
-      {token, _sign_in} = assistant_token(c.grace, @both)
+      {token, _sign_in} = assistant_token(c.grace, @both, c.staging)
 
       assert {:ok, body} = exchange(token, c.address)
 
@@ -118,14 +120,14 @@ defmodule Ehos.SignIn.AssistantExchangeTest do
     end
 
     test "carries only queries under the read scope", c do
-      {token, _sign_in} = assistant_token(c.grace, @read)
+      {token, _sign_in} = assistant_token(c.grace, @read, c.staging)
 
       assert {:ok, %{"access_token" => credential}} = exchange(token, c.address)
       assert claims(credential)["cap"] == [c.caps.entries]
     end
 
     test "a command, and a recording, under the read scope alone are refused by the engine", c do
-      {token, _sign_in} = assistant_token(c.grace, @read)
+      {token, _sign_in} = assistant_token(c.grace, @read, c.staging)
       {:ok, %{"access_token" => credential}} = exchange(token, c.address)
 
       assert engine(credential, :query, c.caps.entries) == :ok
@@ -135,7 +137,7 @@ defmodule Ehos.SignIn.AssistantExchangeTest do
 
     test "a capability the document hides is refused by the engine, though the person's role grants it",
          c do
-      {token, _sign_in} = assistant_token(c.grace, @both)
+      {token, _sign_in} = assistant_token(c.grace, @both, c.staging)
       {:ok, %{"access_token" => credential}} = exchange(token, c.address)
 
       assert engine(credential, :command, c.caps.flag) == :ok
@@ -143,7 +145,7 @@ defmodule Ehos.SignIn.AssistantExchangeTest do
     end
 
     test "a credential exchanged a minute before its assistant token ends ends with it", c do
-      {token, _sign_in} = assistant_token(c.grace, @both)
+      {token, _sign_in} = assistant_token(c.grace, @both, c.staging)
       expires_at = claims(token)["exp"]
 
       # The assistant token was issued nine minutes ago.
@@ -157,7 +159,7 @@ defmodule Ehos.SignIn.AssistantExchangeTest do
 
     test "a credential never outlives its assistant token, though the clock moves while it is signed",
          c do
-      {token, _sign_in} = assistant_token(c.grace, @both)
+      {token, _sign_in} = assistant_token(c.grace, @both, c.staging)
       expires_at = claims(token)["exp"]
 
       # Each reading of the clock is a second after the one before.
@@ -180,25 +182,61 @@ defmodule Ehos.SignIn.AssistantExchangeTest do
         set: [assistant_document_id: nil]
       )
 
-      {token, _sign_in} = assistant_token(c.grace, @both)
+      {token, _sign_in} = assistant_token(c.grace, @both, c.staging)
 
       assert exchange(token, c.address) == {:error, :invalid_grant}
       assert [%Event{outcome: :refused, reason: "no_capability"}] = rows(c.grace)
     end
 
     test "mcp-inspector is refused in a production environment, another client is not", c do
-      {inspector, _sign_in} = assistant_token(c.grace, @both)
+      {inspector, _sign_in} = assistant_token(c.grace, @both, c.production)
       assert exchange(inspector, c.production_address) == {:error, :invalid_grant}
 
       assert [%Event{outcome: :refused, reason: "production"} = row] = rows(c.grace)
       assert row.environment_id == c.production.id
 
-      {other, _sign_in} = assistant_token(c.grace, @both, "https://assistant.example/client")
+      {other, _sign_in} =
+        assistant_token(c.grace, @both, c.production, "https://assistant.example/client")
+
       assert {:ok, _body} = exchange(other, c.production_address)
     end
 
+    @tag evidence: "D-215"
+    test "refuses an application's address in another environment than the token's", c do
+      {other, _sign_in} =
+        assistant_token(c.grace, @both, c.staging, "https://assistant.example/client")
+
+      assert exchange(other, c.production_address) == {:error, :invalid_grant}
+
+      assert [%Event{outcome: :refused, reason: "other_environment"} = row] = rows(c.grace)
+      assert row.environment_id == c.production.id
+    end
+
+    @tag evidence: "D-215"
+    test "is refused once the environment is removed, and after one of its name is created again",
+         c do
+      {token, _sign_in} = assistant_token(c.grace, @both, c.staging)
+      remove!(c.staging)
+
+      assert exchange(token, c.address) == {:error, :invalid_grant}
+
+      again = environment_fixture(%{name: c.staging.name})
+      {:ok, _} = put_in_force(Scope.for_person(c.admin), c.version, again)
+
+      bind_role(
+        c.grace,
+        "#{c.application.name}.clerk",
+        {:application, c.application.id, again.id}
+      )
+
+      assert exchange(token, c.address) == {:error, :invalid_grant}
+
+      assert [%Event{reason: "environment_gone"}, %Event{reason: "environment_gone"}] =
+               rows(c.grace)
+    end
+
     test "an ended sign-in is refused", c do
-      {token, sign_in} = assistant_token(c.grace, @both)
+      {token, sign_in} = assistant_token(c.grace, @both, c.staging)
       :ok = SignInSessions.revoke_family(sign_in)
 
       assert exchange(token, c.address) == {:error, :invalid_grant}
@@ -206,7 +244,7 @@ defmodule Ehos.SignIn.AssistantExchangeTest do
     end
 
     test "a sign-in past its last refresh token is refused", c do
-      {token, sign_in} = assistant_token(c.grace, @both)
+      {token, sign_in} = assistant_token(c.grace, @both, c.staging)
 
       Repo.update_all(from(t in RefreshToken, where: t.family_id == ^sign_in),
         set: [expires_at: Clock.unix_now() - 1]
@@ -216,7 +254,7 @@ defmodule Ehos.SignIn.AssistantExchangeTest do
     end
 
     test "a person disabled is refused", c do
-      {token, _sign_in} = assistant_token(c.grace, @both)
+      {token, _sign_in} = assistant_token(c.grace, @both, c.staging)
       Repo.update!(Ecto.Changeset.change(c.grace, disabled_at: DateTime.utc_now(:second)))
 
       assert exchange(token, c.address) == {:error, :invalid_grant}
@@ -224,7 +262,7 @@ defmodule Ehos.SignIn.AssistantExchangeTest do
     end
 
     test "an address that is no application's is refused", c do
-      {token, _sign_in} = assistant_token(c.grace, @both)
+      {token, _sign_in} = assistant_token(c.grace, @both, c.staging)
 
       assert exchange(token, "https://nowhere.#{c.staging.name}.ehos.test") ==
                {:error, :invalid_grant}
@@ -250,7 +288,7 @@ defmodule Ehos.SignIn.AssistantExchangeTest do
 
     test "takes the person, the client and the scope from the subject, never from the request",
          c do
-      {token, _sign_in} = assistant_token(c.grace, @read)
+      {token, _sign_in} = assistant_token(c.grace, @read, c.staging)
 
       for extra <- [
             %{"scope" => "ehos.mcp.write"},
@@ -267,7 +305,7 @@ defmodule Ehos.SignIn.AssistantExchangeTest do
     end
 
     test "records a refused exchange within D-145's bound of its person and client", c do
-      {token, sign_in} = assistant_token(c.grace, @both)
+      {token, sign_in} = assistant_token(c.grace, @both, c.staging)
       :ok = SignInSessions.revoke_family(sign_in)
 
       Ehos.RateLimits.stub_hits(%{
@@ -281,11 +319,13 @@ defmodule Ehos.SignIn.AssistantExchangeTest do
   end
 
   describe "the person's view" do
-    test "lists each application of the environment with what the exchange would carry", c do
-      {token, _sign_in} = assistant_token(c.grace, @read)
+    @tag evidence: "D-215"
+    test "lists each application of the token's environment with what the exchange would carry, whatever the request names",
+         c do
+      {token, _sign_in} = assistant_token(c.grace, @read, c.staging)
 
       assert {:ok, %{"environment" => environment, "applications" => [view]}} =
-               view(token, c.staging.name)
+               view(token, c.production.name)
 
       assert environment == c.staging.name
 
@@ -304,20 +344,29 @@ defmodule Ehos.SignIn.AssistantExchangeTest do
     end
 
     test "lists nothing for a person who holds nothing there", c do
-      {token, _sign_in} = assistant_token(person_fixture(), @both)
+      {token, _sign_in} = assistant_token(person_fixture(), @both, c.staging)
 
       assert view(token, c.staging.name) ==
                {:ok, %{"environment" => c.staging.name, "applications" => []}}
     end
 
-    test "is refused for an ended sign-in, an environment that is none, and mcp-inspector in production",
-         c do
-      {token, sign_in} = assistant_token(c.grace, @both)
+    test "is refused for an ended sign-in and mcp-inspector in production", c do
+      {production, _sign_in} = assistant_token(c.grace, @both, c.production)
+      assert view(production, c.production.name) == {:error, :invalid_target}
 
-      assert view(token, "nowhere") == {:error, :invalid_target}
-      assert view(token, c.production.name) == {:error, :invalid_target}
-
+      {token, sign_in} = assistant_token(c.grace, @both, c.staging)
       :ok = SignInSessions.revoke_family(sign_in)
+      assert view(token, c.staging.name) == {:error, :invalid_grant}
+    end
+
+    @tag evidence: "D-215"
+    test "is refused once the environment is removed, and after one of its name is created again",
+         c do
+      {token, _sign_in} = assistant_token(c.grace, @both, c.staging)
+      remove!(c.staging)
+      assert view(token, c.staging.name) == {:error, :invalid_grant}
+
+      _again = environment_fixture(%{name: c.staging.name})
       assert view(token, c.staging.name) == {:error, :invalid_grant}
     end
   end
@@ -329,7 +378,7 @@ defmodule Ehos.SignIn.AssistantExchangeTest do
     do: AssistantExchange.view(%{"subject_token" => token, "environment" => environment})
 
   # An assistant token through a sign-in whose refresh family lives, as the token endpoint issues it.
-  defp assistant_token(person, scopes, client_id \\ @inspector) do
+  defp assistant_token(person, scopes, environment, client_id \\ @inspector) do
     sign_in = Ecto.UUID.generate()
 
     Repo.insert!(%RefreshToken{
@@ -341,8 +390,19 @@ defmodule Ehos.SignIn.AssistantExchangeTest do
       issued_at: DateTime.utc_now(:second)
     })
 
-    {:ok, issued} = Credentials.issue_for_assistant(person, client_id, scopes, sign_in)
+    address = Credentials.assistant_address(environment)
+
+    {:ok, issued} =
+      Credentials.issue_for_assistant(person, client_id, scopes, sign_in, {address, environment})
+
     {issued.token, sign_in}
+  end
+
+  # As removing an environment leaves its row (`Ehos.Environments`), for the name to be taken again.
+  defp remove!(environment) do
+    Repo.update_all(from(e in Environment, where: e.id == ^environment.id),
+      set: [removed_at: DateTime.utc_now(:second)]
+    )
   end
 
   defp claims(token), do: token |> Joken.peek_claims() |> elem(1)

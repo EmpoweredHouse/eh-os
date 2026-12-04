@@ -180,6 +180,9 @@ defmodule EhosWeb.Internal.RouterTest do
       assert {conn.status, JSON.decode!(conn.resp_body)} == {400, %{"error" => "invalid_grant"}}
 
       conn = call(c, "/internal/v1/assistants/view", %{subject_token: "not-an-assistant-token"})
+      assert {conn.status, JSON.decode!(conn.resp_body)} == {400, %{"error" => "invalid_grant"}}
+
+      conn = call(c, "/internal/v1/assistants/view", %{})
       assert {conn.status, JSON.decode!(conn.resp_body)} == {400, %{"error" => "invalid_request"}}
     end
 
