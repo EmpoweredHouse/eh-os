@@ -239,7 +239,7 @@ defmodule Ehos.Mcp.Tools do
     do: {:reply, tool_reply(issued(call, session)), session}
 
   defp proceed({:ok, view, %{confirm: true} = call}, session) do
-    shown = Jason.encode!(call.input, pretty: true)
+    shown = call.input |> Jason.encode!(pretty: true) |> visible()
     question = question(view["environment"], call, shown)
 
     cond do
@@ -295,8 +295,18 @@ defmodule Ehos.Mcp.Tools do
     })
   end
 
+  # A format character (Unicode's Cf: a direction override, a zero-width space) shown as its code,
+  # so that the person confirms the value the application gets, not one that only looks like it.
+  defp visible(text) do
+    Regex.replace(~r/\p{Cf}/u, text, fn <<code::utf8>> ->
+      "\\u" <> String.pad_leading(Integer.to_string(code, 16), 4, "0")
+    end)
+  end
+
   # The person's answer as the request carries it. phantom_mcp also merges it into the call's
-  # arguments, which the model writes and where a declined answer's content looks accepted.
+  # arguments, which the model writes and where a declined answer's content looks accepted. Only
+  # the stateless protocol carries it so: a client of an earlier one, which phantom_mcp answers
+  # within a session, is refused, as is any answer that is not an acceptance.
   defp confirmed(request, call, asked_at) do
     answer = get_in(request.params, ["inputResponses", "elicitation"])
 

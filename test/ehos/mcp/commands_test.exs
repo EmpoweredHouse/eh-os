@@ -184,6 +184,28 @@ defmodule Ehos.Mcp.CommandsTest do
                  "EHOS sent nothing. Call the command again."
     end
 
+    test "shows the person a format character in the input as its code", c do
+      token = token(%{"scope" => @both})
+      stub(GovernanceMock, :view, fn _settings, ^token -> {:ok, view(billing())} end)
+
+      call =
+        call(
+          "command",
+          %{
+            "application" => "billing",
+            "capability" => "billing.send_invoice",
+            "arguments" => %{"iban" => "PL61\u202E0001\u200B"}
+          },
+          %{},
+          @asks
+        )
+
+      assert %{"inputRequests" => %{"elicitation" => %{"params" => %{"message" => message}}}} =
+               c |> mcp("/staging", token, call) |> result()
+
+      assert message =~ ~s("iban": "PL61\\u202E0001\\u200B")
+    end
+
     test "one whose input is too large to show the person is not asked, and sends nothing", c do
       token = token(%{"scope" => @both})
       stub(GovernanceMock, :view, fn _settings, ^token -> {:ok, view(billing())} end)
