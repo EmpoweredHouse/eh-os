@@ -29,10 +29,11 @@ defmodule Ehos.DataAccess do
       Ehos.Authority,
       Ehos.Console,
       Ehos.Environments,
+      Ehos.RateLimit,
       Ehos.Repo,
       Ehos.Resources
     ],
-    exports: [GatewayTokens, Session, Settings, Watch]
+    exports: [ServiceAccountTokens, Session, Settings, Watch]
 
   import Ecto.Query, warn: false
 
@@ -1568,21 +1569,7 @@ defmodule Ehos.DataAccess do
   defp uuid(_value), do: :error
 
   # D-149: the gateway's calls run on a pool of their own, so they never take the console's.
-  defp on_pool(opts, fun) do
-    case Keyword.get(opts, :repo) do
-      nil ->
-        fun.()
-
-      pool ->
-        previous = Repo.put_dynamic_repo(pool)
-
-        try do
-          fun.()
-        after
-          Repo.put_dynamic_repo(previous)
-        end
-    end
-  end
+  defp on_pool(opts, fun), do: Repo.on_pool(Keyword.get(opts, :repo), fun)
 
   ## What the cluster says
 

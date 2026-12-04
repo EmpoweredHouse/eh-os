@@ -239,7 +239,7 @@ defmodule Ehos.MixProject do
       # The nkeys gnat signs with: the reference the operator's own keys are tested against.
       {:nkeys, "~> 0.3.1"},
       # The tests read the chart's values and CI's workflows with it; already a dependency of k8s.
-      {:yaml_elixir, "~> 2.12"},
+      {:yaml_elixir, "~> 2.13"},
       # D-51: `ehos.yaml` is read with yaml_elixir's parser directly, whose tokens show the anchors,
       # aliases and tags that are refused, and whose detailed tree keeps duplicate keys.
       {:yamerl, "~> 0.10"},

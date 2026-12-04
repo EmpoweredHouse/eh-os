@@ -935,6 +935,58 @@ tests:
               port: 4444
               targetPort: internal
 
+  - it: admits the gateway's and the mcp role's service accounts to the internal listener, the role's on a pool of its own
+    set:
+      governance.ingress.tls.secretName: ehos-governance-tls
+      governance.assistants.poolSize: 5
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: EHOS_INTERNAL_LISTENER
+            value: '{"account":"system:serviceaccount:ehos-system:ehos-gateway","audience":"ehos-governance-internal","directory":"/etc/ehos/internal-tls","mcpAccount":"system:serviceaccount:ehos-system:ehos-mcp","mcpPoolSize":5,"port":4444}'
+
+  - it: refuses a pool for the mcp role outside 1 to 20, which the governance plane would not start on
+    set:
+      governance.ingress.tls.secretName: ehos-governance-tls
+      governance.assistants.poolSize: 21
+    asserts:
+      - failedTemplate:
+          errorMessage: governance.assistants.poolSize must be from 1 to 20
+
+  - it: gives the mcp role a pool of 3 where the values hold none, as an upgrade that reuses a release's values from before it
+    set:
+      governance.ingress.tls.secretName: ehos-governance-tls
+      governance.assistants: null
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: EHOS_INTERNAL_LISTENER
+            value: '{"account":"system:serviceaccount:ehos-system:ehos-gateway","audience":"ehos-governance-internal","directory":"/etc/ehos/internal-tls","mcpAccount":"system:serviceaccount:ehos-system:ehos-mcp","mcpPoolSize":3,"port":4444}'
+
+  - it: refuses a pool of 0 for the mcp role, which the default does not replace
+    set:
+      governance.ingress.tls.secretName: ehos-governance-tls
+      governance.assistants.poolSize: 0
+    asserts:
+      - failedTemplate:
+          errorMessage: governance.assistants.poolSize must be from 1 to 20
+
+  - it: refuses a pool for the mcp role that is no whole number
+    set:
+      governance.ingress.tls.secretName: ehos-governance-tls
+      governance.assistants.poolSize: 2.5
+    asserts:
+      - failedTemplate:
+          errorMessage: governance.assistants.poolSize must be a whole number of zero or more
+
   - it: carries no internal port where the data gateway does not run
     set:
       governance.ingress.tls.secretName: ehos-governance-tls

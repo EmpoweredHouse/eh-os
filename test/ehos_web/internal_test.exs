@@ -19,7 +19,9 @@ defmodule EhosWeb.InternalTest do
              audience: "ehos-governance-internal",
              account: "system:serviceaccount:ehos-system:ehos-gateway",
              pool_size: 3,
-             connections: 32
+             connections: 32,
+             mcp_account: nil,
+             mcp_pool_size: 3
            }
 
     assert Internal.from_env!(%{}) == nil
@@ -31,7 +33,10 @@ defmodule EhosWeb.InternalTest do
           "[]",
           JSON.encode!(Map.delete(@given, "account")),
           JSON.encode!(Map.put(@given, "poolSize", 0)),
-          JSON.encode!(Map.put(@given, "connections", "many"))
+          JSON.encode!(Map.put(@given, "connections", "many")),
+          JSON.encode!(Map.put(@given, "mcpPoolSize", 21)),
+          JSON.encode!(Map.put(@given, "mcpAccount", @given["account"])),
+          JSON.encode!(Map.put(@given, "mcpAccount", 7))
         ] do
       assert_raise ArgumentError, fn ->
         Internal.from_env!(%{"EHOS_INTERNAL_LISTENER" => value})
@@ -58,6 +63,28 @@ defmodule EhosWeb.InternalTest do
     assert router[:ending] == Ehos.DataAccess.GatewayEnding
     assert options[:thousand_island_options][:num_acceptors] == 1
     assert router[:account] == "system:serviceaccount:ehos-system:ehos-gateway"
+    assert router[:mcp_account] == nil
+  end
+
+  @tag evidence: "D-214"
+  test "with the mcp role's account, starts its pool beside the gateway's and admits it" do
+    given =
+      Map.merge(@given, %{
+        "mcpAccount" => "system:serviceaccount:ehos-system:ehos-mcp",
+        "mcpPoolSize" => 5
+      })
+
+    settings = Internal.from_env!(%{"EHOS_INTERNAL_LISTENER" => JSON.encode!(given)})
+    assert settings.mcp_account == "system:serviceaccount:ehos-system:ehos-mcp"
+    assert settings.mcp_pool_size == 5
+
+    children = Internal.children(settings)
+    assert length(children) == 6
+    assert Enum.any?(children, &(&1.id == Ehos.SignIn.AssistantPool))
+
+    {EhosWeb.Internal.Router, router} = Internal.listener_options(settings)[:plug]
+    assert router[:mcp_repo] == Ehos.SignIn.AssistantPool
+    assert router[:mcp_account] == "system:serviceaccount:ehos-system:ehos-mcp"
   end
 
   # The options the listener is given, not only their shape: TLS 1.3 alone refuses an option of

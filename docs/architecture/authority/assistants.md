@@ -83,8 +83,9 @@ change that.
 
 ## What runs today
 
-Three parts are built: an application says what it opens, EHOS keeps what it opens with each
-deployment, and a person signs in to an assistant.
+Four parts are built: an application says what it opens, EHOS keeps what it opens with each
+deployment, a person signs in to an assistant, and EHOS exchanges the assistant token for the
+person's credential.
 
 - In ehos_contract, a contract says which of its capabilities it opens, and its domain can give a
   default for its contracts
@@ -105,7 +106,20 @@ deployment, and a person signs in to an assistant.
   assistant token, and EHOS refuses it a credential for an application or for EHOS's API
   ([`lib/ehos/sign_in/token.ex`](../../../lib/ehos/sign_in/token.ex),
   [`assistant_test.exs`](../../../test/ehos_web/sign_in/assistant_test.exs)).
-- No MCP server runs, so an assistant token reaches nothing yet.
+- The internal listener admits the MCP server's service account beside the data gateway's, each
+  to its own calls only, on a database pool of its own. It keeps a refused token refused for a
+  short time, and limits how many tokens it asks the cluster about
+  ([`lib/ehos_web/internal/router.ex`](../../../lib/ehos_web/internal/router.ex),
+  [`router_test.exs`](../../../test/ehos_web/internal/router_test.exs)).
+- There, EHOS exchanges an assistant token for the person's credential of one application in one
+  environment, narrowed as step 3 above says, for ten minutes at most and never past the assistant
+  token. It refuses an ended sign-in, and `mcp-inspector` in a production environment. It answers,
+  in one call, the person's view of an environment: what the credential would carry in each
+  application, with the assistant document in force
+  ([`lib/ehos/sign_in/assistant_exchange.ex`](../../../lib/ehos/sign_in/assistant_exchange.ex),
+  [`assistant_exchange_test.exs`](../../../test/ehos/sign_in/assistant_exchange_test.exs)).
+- No MCP server runs yet, so nothing calls the exchange, and an assistant token reaches no
+  application.
 - The installation lists no other assistant.
 - The application template's pipeline writes no assistant document.
 
