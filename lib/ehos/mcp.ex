@@ -7,12 +7,14 @@ defmodule Ehos.Mcp do
   governance plane's internal listener (`Ehos.Mcp.Governance`), and calls the applications at
   their own addresses.
 
-  The tree: the two caches (`Ehos.Mcp.Access`), the probes' listener and the MCP listener
-  (`Ehos.Mcp.Endpoint`). Each replica keeps no state a request depends on, so any replica answers
+  The tree: the two caches (`Ehos.Mcp.Access`), the rate limit's counter (`Ehos.Mcp.Rate`), the
+  probes' listener and the MCP listener (`Ehos.Mcp.Endpoint`). Each replica keeps no state a request depends on, so any replica answers
   any request. `config :ehos, Ehos.Mcp` names:
 
     * `settings:` — what `Ehos.Mcp.Settings.from_env/1` read from the chart's variables;
-    * `settings_error:` — why those were refused, which stops the role from starting.
+    * `settings_error:` — why those were refused, which stops the role from starting;
+    * `rate:` — the rate limit's `calls:` and `commands:` a minute, `Ehos.Mcp.Rate.defaults/0`
+      when none.
   """
 
   use Boundary,
@@ -60,10 +62,16 @@ defmodule Ehos.Mcp do
       cache(views, settings.max_views),
       cache(credentials, settings.max_credentials),
       governance_pool(settings),
+      {Ehos.RateLimit.Counter, clean_period: :timer.minutes(1)},
       {Bandit,
        plug: Ehos.Mcp.Health, port: settings.health_port, http_2_options: [enabled: false]},
       {Bandit,
-       plug: {Ehos.Mcp.Endpoint, settings: settings, views: views, credentials: credentials},
+       plug:
+         {Ehos.Mcp.Endpoint,
+          settings: settings,
+          views: views,
+          credentials: credentials,
+          rate: Keyword.get(config, :rate, Ehos.Mcp.Rate.defaults())},
        ip: {0, 0, 0, 0, 0, 0, 0, 0},
        port: settings.port}
     ]
@@ -97,17 +105,10 @@ defmodule Ehos.Mcp do
 
   @doc """
   The key every replica shares to encrypt what a call carries over to the next one (phantom_mcp's
-  `Phantom.RequestState`), read from the file the settings name.
+  `Phantom.RequestState`), from `Ehos.Mcp.RequestStateKey`.
   """
   @spec request_state_key() :: binary()
-  # The key's path is the chart's mount, from the release's configuration, never a request's.
-  # sobelow_skip ["Traversal.FileModule"]
-  def request_state_key do
-    %Settings{request_state_key_file: file} =
-      :ehos |> Application.fetch_env!(__MODULE__) |> Keyword.fetch!(:settings)
-
-    file |> File.read!() |> String.trim()
-  end
+  def request_state_key, do: Ehos.Mcp.RequestStateKey.current().read()
 
   # At most `limit` entries, the oldest written dropped first, each also dropped at its end.
   defp cache(name, limit) do

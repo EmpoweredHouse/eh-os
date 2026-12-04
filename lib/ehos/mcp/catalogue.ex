@@ -16,6 +16,12 @@ defmodule Ehos.Mcp.Catalogue do
   @check_timeout 1_000
   # The values one query sends, lists counted by member: an argument object of 1 MiB holds far more.
   @max_pairs 1_000
+  # D-214: the featured tools one person sees, so `tools/list` never returns more than 25.
+  @max_featured 20
+  # What an MCP client takes as a tool's name (phantom_mcp's `Phantom.Tool`).
+  @tool_name ~r/\A[A-Za-z0-9_.-]{1,128}\z/
+  # What the application's engine takes as an idempotency key (`EhosContract.Plug`).
+  @idempotency_key ~r/\A[\x21-\x7E]{1,255}\z/
 
   @typedoc "A person's view, as `c:Ehos.Mcp.Governance.view/2` answers it."
   @type view :: %{String.t() => term()}
@@ -81,6 +87,91 @@ defmodule Ehos.Mcp.Catalogue do
          {:ok, pairs} <- pairs(arguments) do
       {:ok, %{address: app["address"], capability: capability, pairs: pairs}}
     end
+  end
+
+  @doc """
+  The command or recording `capability` of `application` in `view`, with its address, once
+  `arguments` hold to its input schema within `timeout` milliseconds and `key` is an idempotency
+  key the engine takes: required for a command that creates its unit (D-214), sent whenever given.
+  `confirm` says whether the person confirms it before it is sent.
+  """
+  @spec command(view(), String.t(), String.t(), map(), String.t() | nil, pos_integer()) ::
+          {:ok,
+           %{
+             address: String.t(),
+             application: String.t(),
+             capability: String.t(),
+             kind: :command | :record,
+             label: String.t(),
+             confirm: boolean(),
+             input: map(),
+             key: String.t() | nil
+           }}
+          | {:error, String.t()}
+  def command(view, application, capability, arguments, key, timeout \\ @check_timeout) do
+    with {:ok, app, entry} <- capability(view, application, capability),
+         {:ok, kind} <- sent_kind(entry),
+         :ok <- key(entry, key),
+         :ok <- check(entry["input"], arguments, timeout) do
+      {:ok,
+       %{
+         address: app["address"],
+         application: app["application"],
+         capability: capability,
+         kind: kind,
+         label: entry["label"],
+         confirm: entry["confirm"] == true,
+         input: arguments,
+         key: key
+       }}
+    end
+  end
+
+  defp sent_kind(%{"kind" => "command"}), do: {:ok, :command}
+  defp sent_kind(%{"kind" => "record"}), do: {:ok, :record}
+
+  defp sent_kind(%{"capability" => capability, "kind" => kind}),
+    do: {:error, "#{capability} is a #{kind}, not a command or a recording. Use query for it."}
+
+  defp key(%{"creates" => true, "capability" => capability}, nil) do
+    {:error,
+     "#{capability} creates something, so it needs an idempotency_key. " <>
+       "Make a key, and send the same key again if you send this command again."}
+  end
+
+  defp key(_entry, nil), do: :ok
+
+  defp key(_entry, key) do
+    if Regex.match?(@idempotency_key, key),
+      do: :ok,
+      else:
+        {:error,
+         "The idempotency_key is not correct. Send 1 to 255 printable ASCII characters, with no spaces."}
+  end
+
+  @doc """
+  The featured capabilities in `view` (D-214), each a tool of its own named
+  `<application>__<capability>`: at most #{@max_featured}, in the order of application and
+  capability name. One whose name an MCP client cannot take is left to `find`.
+  """
+  @spec featured(view()) :: [
+          %{name: String.t(), application: String.t(), capability: String.t(), entry: map()}
+        ]
+  def featured(view) do
+    for application <- applications(view),
+        entry <- application["document"]["capabilities"] || [],
+        entry["exposure"] == "featured",
+        name = "#{application["application"]}__#{entry["capability"]}",
+        Regex.match?(@tool_name, name) do
+      %{
+        name: name,
+        application: application["application"],
+        capability: entry["capability"],
+        entry: entry
+      }
+    end
+    |> Enum.sort_by(&{&1.application, &1.capability})
+    |> Enum.take(@max_featured)
   end
 
   defp applications(view), do: Map.get(view, "applications", [])

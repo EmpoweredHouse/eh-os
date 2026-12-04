@@ -5,42 +5,19 @@ defmodule Ehos.Mcp.EndpointTest do
   # global and the test is not async; Ehos.DataCase gives them back to private as each test ends.
   use Ehos.DataCase, async: false
 
+  import Ehos.Mcp.EndpointClient
   import Ehos.McpFixtures
   import Hammox
 
-  alias Ehos.Mcp.{ApplicationsMock, Endpoint, GovernanceMock, Settings}
+  alias Ehos.Mcp.{ApplicationsMock, GovernanceMock}
 
   setup :set_mox_global
   setup :verify_on_exit!
 
   @staging "https://mcp.ehos.test/staging"
-  @protocol "2026-07-28"
 
   setup do
-    settings = %Settings{
-      governance: "https://ehos-governance.ehos-system.svc:4444",
-      governance_ca: "unused",
-      token_file: "unused",
-      issuer: "https://ehos.test",
-      request_state_key_file: "unused"
-    }
-
-    id = System.unique_integer([:positive])
-    views = :"mcp_views_#{id}"
-    credentials = :"mcp_credentials_#{id}"
-    start_supervised!(Supervisor.child_spec({Cachex, [views, []]}, id: views))
-    start_supervised!(Supervisor.child_spec({Cachex, [credentials, []]}, id: credentials))
-
-    bandit =
-      start_supervised!(
-        {Bandit,
-         plug: {Endpoint, settings: settings, views: views, credentials: credentials},
-         ip: :loopback,
-         port: 0}
-      )
-
-    {:ok, {_address, port}} = ThousandIsland.listener_info(bandit)
-    %{url: "http://127.0.0.1:#{port}"}
+    start_endpoint()
   end
 
   describe "the metadata" do
@@ -309,61 +286,5 @@ defmodule Ehos.Mcp.EndpointTest do
       assert c |> mcp("/staging", token, right) |> tool_error() ==
                ~s(The application refused the query \(403\): {"error":"forbidden"})
     end
-  end
-
-  defp get(c, path), do: Req.get!(c.url <> path, retry: false)
-
-  defp mcp(c, path, token, body) do
-    headers =
-      [
-        {"accept", "application/json, text/event-stream"},
-        {"mcp-protocol-version", @protocol},
-        {"mcp-method", body["method"]}
-      ] ++
-        for({name, value} <- [{"mcp-name", body["params"]["name"]}], value, do: {name, value}) ++
-        authorization(token)
-
-    Req.post!(c.url <> path, json: body, headers: headers, retry: false)
-  end
-
-  defp authorization(nil), do: []
-  defp authorization({scheme, token}), do: [{"authorization", scheme <> token}]
-  defp authorization(token), do: [{"authorization", "Bearer " <> token}]
-
-  defp list_tools, do: request("tools/list", %{})
-
-  defp call(name, arguments),
-    do: request("tools/call", %{"name" => name, "arguments" => arguments})
-
-  defp request(method, params) do
-    meta = %{
-      "io.modelcontextprotocol/protocolVersion" => @protocol,
-      "io.modelcontextprotocol/clientCapabilities" => %{}
-    }
-
-    %{
-      "jsonrpc" => "2.0",
-      "id" => 1,
-      "method" => method,
-      "params" => Map.put(params, "_meta", meta)
-    }
-  end
-
-  # The answer as phantom_mcp streams it: one event, whose data is the JSON-RPC response.
-  defp result(%Req.Response{body: "event: message\ndata: " <> data}),
-    do: data |> String.trim() |> JSON.decode!() |> Map.fetch!("result")
-
-  defp result(conn), do: conn.body["result"]
-
-  defp text(conn) do
-    assert conn.status == 200
-    assert %{"content" => [%{"type" => "text", "text" => text}]} = result = result(conn)
-    refute result["isError"]
-    JSON.decode!(text)
-  end
-
-  defp tool_error(conn) do
-    assert %{"isError" => true, "content" => [%{"text" => text}]} = result(conn)
-    text
   end
 end

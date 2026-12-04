@@ -10,13 +10,15 @@ defmodule Ehos.Mcp.Endpoint do
     * `/` and `/<environment>`: the MCP endpoint of that address, behind attesto's
       `Attesto.Plug.ProtectResource`, which takes only an assistant token for that address, with
       the read scope, and answers 401 with the metadata's address otherwise. Then the JSON body,
-      at most 1 MiB, and phantom_mcp's Streamable HTTP, with the four read tools of Ehos.Mcp.Tools.
+      at most 1 MiB, and phantom_mcp's Streamable HTTP, with the tools of `Ehos.Mcp.Router`:
+      `command` too under the write scope, and the person's featured tools.
 
   The role does not know which environments exist: it answers the metadata of any address in the
   one form, and an assistant token is for an environment only while EHOS says so
   (`Ehos.Mcp.Access`). Every other path is 404.
 
-  Takes `settings:`, `views:` and `credentials:`, as `Ehos.Mcp.Access` names them.
+  Takes `settings:`, `views:` and `credentials:`, as `Ehos.Mcp.Access` names them, and `rate:`,
+  the limits of `Ehos.Mcp.Rate` (its defaults when none).
   """
 
   @behaviour Plug
@@ -24,7 +26,7 @@ defmodule Ehos.Mcp.Endpoint do
   import Plug.Conn
 
   alias Attesto.Plug.{Authenticate, ProtectResource}
-  alias Ehos.Mcp.{Access, Settings, Tools}
+  alias Ehos.Mcp.{Access, Rate, Router, Settings}
 
   @well_known ".well-known"
   @metadata "oauth-protected-resource"
@@ -43,6 +45,7 @@ defmodule Ehos.Mcp.Endpoint do
     %{
       settings: settings,
       access: access,
+      rate: Keyword.get(opts, :rate, Rate.defaults()),
       protection:
         ProtectResource.init(
           config: Attesto.Config.new(config(settings)),
@@ -62,7 +65,7 @@ defmodule Ehos.Mcp.Endpoint do
         ),
       mcp:
         Phantom.Plug.init(
-          router: Tools,
+          router: Router,
           origins: settings.origins,
           max_request_size: @max_request
         )
@@ -118,9 +121,19 @@ defmodule Ehos.Mcp.Endpoint do
     if conn.halted do
       conn
     else
+      token = bearer(conn)
+      # attesto has verified it through Access.verify/4, which read the same claims.
+      {:ok, claims} = Access.claims(token)
+
       conn
       |> Plug.Parsers.call(state.parsers)
-      |> put_private(:ehos_mcp, %{token: bearer(conn), opts: state.access, address: address})
+      |> put_private(:ehos_mcp, %{
+        token: token,
+        claims: claims,
+        opts: state.access,
+        rate: state.rate,
+        address: address
+      })
       |> Phantom.Plug.call(state.mcp)
     end
   end
