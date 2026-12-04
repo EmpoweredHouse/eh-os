@@ -9,6 +9,7 @@ defmodule Ehos.Dev.ServerCheckTest do
   alias Ehos.Dev.ClockMock
   alias Ehos.Dev.CommandRunnerMock
   alias Ehos.Dev.Ehosctl
+  alias Ehos.Dev.EnvironmentMock
   alias Ehos.Dev.PortProbeMock
   alias Ehos.Dev.ServerCheck
   alias EhosPlatform.Server.Provider
@@ -835,7 +836,9 @@ defmodule Ehos.Dev.ServerCheckTest do
       opts =
         opts
         |> Keyword.delete(:ehosctl)
-        |> Keyword.merge(binary: "/bin/ehosctl", env: &%{"EHOS_STATE_PASSPHRASE" => "p"}[&1])
+        |> Keyword.merge(binary: "/bin/ehosctl", env: &EnvironmentMock.get/1)
+
+      mock_passphrase("p")
 
       mock_ehosctl_doctor_reported(
         {"helm: missing\nsee https://e.test/oauth/authorize?state=s\n", 1}
@@ -856,8 +859,9 @@ defmodule Ehos.Dev.ServerCheckTest do
       opts =
         opts
         |> Keyword.delete(:ehosctl)
-        |> Keyword.merge(binary: "/bin/ehosctl", env: fn _name -> nil end)
+        |> Keyword.merge(binary: "/bin/ehosctl", env: &EnvironmentMock.get/1)
 
+      mock_passphrase(nil)
       mock_ehosctl_doctor_reported({"helm: missing\n", 1})
 
       assert {:error, [_doctor | _]} = ServerCheck.run(opts)
@@ -1252,6 +1256,9 @@ defmodule Ehos.Dev.ServerCheckTest do
       _other -> kubectl(args)
     end
   end
+
+  defp mock_passphrase(passphrase),
+    do: expect(EnvironmentMock, :get, fn "EHOS_STATE_PASSPHRASE" -> passphrase end)
 
   defp mock_ehosctl_doctor_reported(answer) do
     test_pid = self()
