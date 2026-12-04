@@ -543,6 +543,21 @@ defmodule EhosWeb.SignIn.AssistantTest do
       assert lookups == 1
     end
 
+    test "an answer counts only for the environment its page named, not one created again under its name",
+         %{grace: grace, environment: environment} do
+      shown = grace |> signed_in_for_inspector() |> authorize()
+      assert html_response(shown, 200) =~ "sign-in-consent"
+
+      Repo.update_all(from(e in Environment, where: e.id == ^environment.id),
+        set: [removed_at: DateTime.utc_now(:second)]
+      )
+
+      _again = environment_fixture(%{name: @environment})
+
+      # Asked again, for the environment now at the address.
+      assert html_response(answer(shown, "read"), 200) =~ "sign-in-consent"
+    end
+
     test "a refresh is refused once the environment is removed, and after one of its name is created again",
          %{grace: grace, environment: environment} do
       %{"refresh_token" => refresh_token} = signed_in(grace, "read")

@@ -129,10 +129,15 @@ defmodule Ehos.SignIn do
 
   @typedoc """
   What an assistant's consent page offers (D-214): its client, whether the request asked for
-  write as well as read, and the environment it reaches (D-215), by name. The person answers
-  `"read"`, `"write"` (read and write) or `"deny"`.
+  write as well as read, and the environment it reaches (D-215), by name, and by the id the answer
+  counts for. The person answers `"read"`, `"write"` (read and write) or `"deny"`.
   """
-  @type consent :: %{client_id: String.t(), write?: boolean(), environment: String.t()}
+  @type consent :: %{
+          client_id: String.t(),
+          write?: boolean(),
+          environment: String.t(),
+          environment_id: Ecto.UUID.t()
+        }
 
   @doc "attesto's configuration: EHOS's issuer, and its keys through `Ehos.SignIn.Keystore`."
   @spec attesto_config() :: Attesto.Config.t()
@@ -821,7 +826,7 @@ defmodule Ehos.SignIn do
           client,
           request,
           {granted, requested, sid, environment},
-          {asked, consented(asked, signed_in_for["consent"])}
+          {asked, consented_in(asked, signed_in_for, environment)}
         )
     end
   end
@@ -858,7 +863,8 @@ defmodule Ehos.SignIn do
           %{
             client_id: client.client_id,
             write?: @mcp_write in asked,
-            environment: environment.name
+            environment: environment.name,
+            environment_id: environment.id
           }}
 
   defp answered(_scope, _client, request, _grant, {_asked, []}),
@@ -884,6 +890,13 @@ defmodule Ehos.SignIn do
        do: Clock.unix_now() - at <= @terminal_fresh_seconds
 
   defp signed_in_for?(_client, _signed_in_for), do: false
+
+  # D-215: an answer counts only for the environment its page named; for one created again under
+  # its name meanwhile, the person is asked again.
+  defp consented_in(asked, %{"environment" => id} = signed_in_for, %{id: id}),
+    do: consented(asked, signed_in_for["consent"])
+
+  defp consented_in(_asked, _signed_in_for, _environment), do: nil
 
   # The scopes the person's answer grants, never more than the request asked: read, or what it
   # asked when they consented to write; none when they refused; nil when they have not answered.
