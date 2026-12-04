@@ -16,6 +16,7 @@ defmodule Ehos.SignIn.AssistantExchangeTest do
   alias Ehos.Credentials
   alias Ehos.Deployments
   alias Ehos.Deployments.Deployment
+  alias Ehos.Environments.Environment
   alias Ehos.Repo
   alias Ehos.SignIn.AssistantExchange
   alias Ehos.SignInSessions
@@ -221,7 +222,12 @@ defmodule Ehos.SignIn.AssistantExchangeTest do
 
       again = environment_fixture(%{name: c.staging.name})
       {:ok, _} = put_in_force(Scope.for_person(c.admin), c.version, again)
-      bind_role(c.grace, "#{c.application.name}.clerk", {:application, c.application.id, again.id})
+
+      bind_role(
+        c.grace,
+        "#{c.application.name}.clerk",
+        {:application, c.application.id, again.id}
+      )
 
       assert exchange(token, c.address) == {:error, :invalid_grant}
 
@@ -394,7 +400,7 @@ defmodule Ehos.SignIn.AssistantExchangeTest do
 
   # As removing an environment leaves its row (`Ehos.Environments`), for the name to be taken again.
   defp remove!(environment) do
-    Repo.update_all(from(e in Ehos.Environments.Environment, where: e.id == ^environment.id),
+    Repo.update_all(from(e in Environment, where: e.id == ^environment.id),
       set: [removed_at: DateTime.utc_now(:second)]
     )
   end

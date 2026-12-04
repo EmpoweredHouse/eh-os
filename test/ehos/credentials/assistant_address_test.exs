@@ -6,7 +6,9 @@ defmodule Ehos.Credentials.AssistantAddressTest do
   import Ehos.AccountsFixtures
   import Ehos.AuthorityFixtures
 
+  alias Ehos.Accounts.Scope
   alias Ehos.Credentials
+  alias Ehos.Environments.Environment
 
   @moduletag evidence: "D-215"
 
@@ -81,7 +83,7 @@ defmodule Ehos.Credentials.AssistantAddressTest do
     test "names no environment that is removed" do
       staging = environment_fixture()
 
-      Repo.update_all(from(e in Ehos.Environments.Environment, where: e.id == ^staging.id),
+      Repo.update_all(from(e in Environment, where: e.id == ^staging.id),
         set: [removed_at: DateTime.utc_now(:second)]
       )
 
@@ -110,7 +112,7 @@ defmodule Ehos.Credentials.AssistantAddressTest do
     end
 
     test "is refused for a credential of EHOS's API and for what is no token" do
-      {:ok, ehos} = Credentials.issue(Ehos.Accounts.Scope.for_person(admin()), :ehos)
+      {:ok, ehos} = Credentials.issue(Scope.for_person(admin()), :ehos)
 
       assert Credentials.verify_assistant(ehos.token) == {:error, :wrong_audience}
       assert Credentials.verify_assistant("not.a.token") == {:error, :malformed}

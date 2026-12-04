@@ -155,8 +155,9 @@ defmodule Ehos.SignIn.Client do
   def refused_in?(%__MODULE__{client_id: client_id}, environment),
     do: refused_in?(client_id, environment)
 
-  def refused_in?(client_id, %Ehos.Environments.Environment{type: type}) when is_binary(client_id),
-    do: client_id == @inspector and type == :production
+  def refused_in?(client_id, %Ehos.Environments.Environment{type: type})
+      when is_binary(client_id),
+      do: client_id == @inspector and type == :production
 
   @doc """
   Whether `client` is public: it proves nothing at the token endpoint but the PKCE verifier, and

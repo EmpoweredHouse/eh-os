@@ -195,7 +195,8 @@ defmodule Ehos.Credentials do
   defp environment_at(:root),
     do: from(e in Environments.current(), where: e.name == @production and e.type == :production)
 
-  defp environment_at({:name, name}), do: from(e in Environments.current(), where: e.name == ^name)
+  defp environment_at({:name, name}),
+    do: from(e in Environments.current(), where: e.name == ^name)
 
   defp written_as(:root), do: assistant_root()
   defp written_as({:name, name}), do: assistant_root() <> name

@@ -727,7 +727,11 @@ defmodule Ehos.SignIn do
 
   defp one_address([address | rest]) do
     with {:ok, canonical, environment} <- Credentials.assistant_environment(address),
-         true <- Enum.all?(rest, &(Credentials.assistant_environment(&1) == {:ok, canonical, environment})) do
+         true <-
+           Enum.all?(
+             rest,
+             &(Credentials.assistant_environment(&1) == {:ok, canonical, environment})
+           ) do
       {:ok, canonical}
     else
       _another -> :error
@@ -841,14 +845,20 @@ defmodule Ehos.SignIn do
     end
   end
 
-  defp answered(_scope, client, _request, {_granted, _requested, _sid, environment}, {asked, nil}),
-    do:
-      {:consent,
-       %{
-         client_id: client.client_id,
-         write?: @mcp_write in asked,
-         environment: environment.name
-       }}
+  defp answered(
+         _scope,
+         client,
+         _request,
+         {_granted, _requested, _sid, environment},
+         {asked, nil}
+       ),
+       do:
+         {:consent,
+          %{
+            client_id: client.client_id,
+            write?: @mcp_write in asked,
+            environment: environment.name
+          }}
 
   defp answered(_scope, _client, request, _grant, {_asked, []}),
     do: refuse(request, "access_denied", "the person did not consent")
@@ -903,7 +913,15 @@ defmodule Ehos.SignIn do
   # shared with other sign-ins, so a binding removed meanwhile cannot still yield a code; the code
   # and the allowed row commit together. Nothing encloses this transaction, so a refusal's row is
   # kept after it rolls back.
-  defp issue_code(scope, person, client, request, {granted, _sid, _environment} = grant, requested, none?) do
+  defp issue_code(
+         scope,
+         person,
+         client,
+         request,
+         {granted, _sid, _environment} = grant,
+         requested,
+         none?
+       ) do
     own = resolve_own(client)
 
     about = [
@@ -1017,18 +1035,19 @@ defmodule Ehos.SignIn do
       # D-214: an assistant's, those the person consented to.
       scope: client_scopes(client, request.scope),
       resource: request.resource,
-      claims: %{
-        "nonce" => request.nonce,
-        "auth_time" => auth_time(person),
-        "granted" => granted,
-        # D-88: what the code exchange may fall back to when it names no application.
-        "requested" => requested,
-        "sid" => if(Client.public?(client), do: nil, else: sid),
-        # D-89: when the code was issued, to the microsecond, against which a signing-out of the
-        # person's terminals is compared.
-        "issued_us" => DateTime.to_unix(Clock.current().utc_now(), :microsecond)
-      }
-      |> then(&if environment, do: Map.put(&1, "environment", environment), else: &1)
+      claims:
+        %{
+          "nonce" => request.nonce,
+          "auth_time" => auth_time(person),
+          "granted" => granted,
+          # D-88: what the code exchange may fall back to when it names no application.
+          "requested" => requested,
+          "sid" => if(Client.public?(client), do: nil, else: sid),
+          # D-89: when the code was issued, to the microsecond, against which a signing-out of the
+          # person's terminals is compared.
+          "issued_us" => DateTime.to_unix(Clock.current().utc_now(), :microsecond)
+        }
+        |> then(&if environment, do: Map.put(&1, "environment", environment), else: &1)
     }
   end
 

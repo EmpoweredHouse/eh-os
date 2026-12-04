@@ -14,6 +14,7 @@ defmodule EhosWeb.SignIn.AssistantTest do
   alias Ehos.Applications.Application
   alias Ehos.Audit.Event
   alias Ehos.Deployments
+  alias Ehos.Environments.Environment
   alias Ehos.Repo
   alias Ehos.SignIn
   alias Ehos.SignIn.{ClientsMock, PersonExchange, SettingsMock}
@@ -513,7 +514,7 @@ defmodule EhosWeb.SignIn.AssistantTest do
          %{grace: grace, environment: environment} do
       %{"refresh_token" => refresh_token} = signed_in(grace, "read")
 
-      Repo.update_all(from(e in Ehos.Environments.Environment, where: e.id == ^environment.id),
+      Repo.update_all(from(e in Environment, where: e.id == ^environment.id),
         set: [removed_at: DateTime.utc_now(:second)]
       )
 
