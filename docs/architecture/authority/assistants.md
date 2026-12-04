@@ -21,7 +21,8 @@ defines the words of this page.
 - **The assistant** is an OAuth client of EHOS. The installation lists each one it allows, apart
   from a built-in client for testing, `mcp-inspector`, that the chart turns on and that reaches no
   production environment. The person signs in with their own account and consents to read, or to
-  read and write.
+  read and write. A proposed record, [D-215](../../adr/0215-an-assistant-connects-to-one-environment-at-an-address-of-its-own-production-at-the-root-of-the-mcp-server-s-host.md), would give each
+  environment an MCP address of its own, with production at the root.
 - **The assistant document** comes with each deployment, from the same commit as the image. It
   names the capabilities the application opens to assistants. EHOS keeps it with the deployment,
   and the one in force is the one the deployment in force carried; a deployment without one opens

@@ -259,7 +259,9 @@ In eh-os. This step ends the read-only slice.
   2026-07-28, behind `Attesto.Plug.ProtectResource` with its protected resource metadata
   (RFC 9728). The version of phantom_mcp is the newest that day, pinned exactly.
 - The tools `find`, `describe`, `query` and `explain`, each with an optional `environment`,
-  production when none is named. The role checks each call against the assistant document in
+  production when none is named. [D-215](../adr/0215-an-assistant-connects-to-one-environment-at-an-address-of-its-own-production-at-the-root-of-the-mcp-server-s-host.md), proposed,
+  would give each environment an address of its own and drop the argument: settle it before this
+  step starts. The role checks each call against the assistant document in
   force and the call's arguments against the capability's schema, with a time limit on `pattern`,
   and returns a schema's error to the model as a tool error.
 - The caches with Cachex: 5,000 exchanged credentials, 1,000 views and 64 documents, each entry
