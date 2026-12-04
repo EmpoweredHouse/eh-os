@@ -50,7 +50,7 @@ defmodule Ehos.Operator.Nats.Streams do
   What a pass found and did: the streams in force, those the account holds, how many consumers are
   in place, how many wait for a publisher with no stream there, the recorded streams the server
   lost, what NATS refused, what it said of each consumer in place, why it said nothing of others,
-  and the NATS names of the consumers the environment's applications want.
+  and the NATS names of the consumers in place, which the environment's applications want.
   """
   @type result :: %{
           published: [String.t()],
@@ -61,7 +61,7 @@ defmodule Ehos.Operator.Nats.Streams do
           refused: [String.t()],
           delivery: [Delivery.facts()],
           unread: [String.t()],
-          wanted: [String.t()]
+          in_place: [String.t()]
         }
 
   @doc """
@@ -89,7 +89,7 @@ defmodule Ehos.Operator.Nats.Streams do
          refused: [],
          delivery: [],
          unread: [],
-         wanted: Enum.map(wanted.consumers, & &1.name)
+         in_place: []
        }}
     else
       made(conn, environment, {wanted, recorded}, settings, now)
@@ -228,7 +228,7 @@ defmodule Ehos.Operator.Nats.Streams do
        refused: Enum.reverse(pass.refused),
        delivery: pass.delivery,
        unread: pass.unread,
-       wanted: Enum.map(wanted.consumers, & &1.name)
+       in_place: Enum.map(in_place(pass, wanted), & &1.name)
      }}
   end
 

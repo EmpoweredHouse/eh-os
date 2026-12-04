@@ -647,7 +647,7 @@ defmodule Ehos.Operator.Nats.StreamsTest do
                   "NATS did not say what the consumer #{ledger} of billing holds: " <>
                     "insufficient resources"
                 ],
-                wanted: [ledger]
+                in_place: [ledger]
               }}
   end
 
@@ -717,7 +717,7 @@ defmodule Ehos.Operator.Nats.StreamsTest do
   # What a pass made; what it read of the consumers is the tests' below that name it.
   defp ensure(c, environment, deployments) do
     with {:ok, result} <- read(c, environment, deployments),
-         do: {:ok, Map.drop(result, [:delivery, :unread, :wanted])}
+         do: {:ok, Map.drop(result, [:delivery, :unread, :in_place])}
   end
 
   defp read(c, environment, deployments),

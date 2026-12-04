@@ -266,7 +266,7 @@ defmodule Ehos.Operator.EnvironmentController do
   defp streams_status(axn, {:error, message}) do
     axn
     |> streams_condition([message], "")
-    |> delivery_status(%{delivery: [], unread: [message], wanted: :unknown})
+    |> delivery_status(%{delivery: [], unread: [message], in_place: :unknown})
   end
 
   defp streams_condition(axn, [], message),
@@ -345,9 +345,10 @@ defmodule Ehos.Operator.EnvironmentController do
 
   # D-206 (#2107): how each durable consumer takes its messages, from what the status recorded on
   # the pass before.
-  # A consumer still wanted that NATS said nothing of on this pass keeps what the status recorded
-  # of it, so neither its problems nor the time they began are lost to a pass that could not read
-  # it. A pass that could not tell what is wanted keeps every record.
+  # A consumer in place that NATS said nothing of on this pass keeps what the status recorded of
+  # it, so neither its problems nor the time they began are lost to a pass that could not read it.
+  # A pass that could not tell what is in place keeps every record. Neither is ever more than the
+  # status holds: an account has no more consumers than that, nor did the pass before.
   defp delivery_status(axn, result) do
     previous = get_in(axn.resource, ["status", Delivery.field()]) || []
     read = Delivery.records(result.delivery, previous, DateTime.utc_now())
@@ -356,7 +357,7 @@ defmodule Ehos.Operator.EnvironmentController do
     kept =
       if result.unread == [],
         do: [],
-        else: Enum.filter(previous, &kept?(&1["consumer"], names, result.wanted))
+        else: Enum.filter(previous, &kept?(&1["consumer"], names, result.in_place))
 
     # No account has more consumers than the status records (`Ehos.Operator.Nats.Settings`).
     records =
@@ -372,8 +373,8 @@ defmodule Ehos.Operator.EnvironmentController do
 
   defp kept?(consumer, read, :unknown), do: not MapSet.member?(read, consumer)
 
-  defp kept?(consumer, read, wanted),
-    do: consumer in wanted and not MapSet.member?(read, consumer)
+  defp kept?(consumer, read, in_place),
+    do: consumer in in_place and not MapSet.member?(read, consumer)
 
   defp delivery_condition(axn, records, unread) do
     # The gravest first, so the consumers the message names include the one its reason names.

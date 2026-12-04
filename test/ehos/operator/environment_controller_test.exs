@@ -912,7 +912,21 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
         refuse: "$JS.API.CONSUMER.INFO."
       )
 
-      mock_ledger()
+      # office also takes orders, which nothing publishes any more.
+      orders = "shop.order_placed.v1"
+
+      mock_deployments(
+        {:ok,
+         [
+           deployment("billing", %{"publishes" => [%{"name" => @invoices, "fields" => ["id"]}]}),
+           deployment("office", %{
+             "subscribes" => [
+               %{"name" => @invoices, "consumers" => [@ledger]},
+               %{"name" => orders, "consumers" => ["office.ledger:inbox:orders"]}
+             ]
+           })
+         ]}
+      )
 
       # What the pass before read of it stays, with when its problem began.
       recorded = %{
@@ -929,10 +943,16 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
         "problems" => ["stuck"]
       }
 
-      # A consumer no application wants any more keeps nothing.
+      # A consumer no application wants any more, and one whose publisher is gone, keep nothing.
       gone = %{recorded | "consumer" => "gone", "problems" => ["missed"]}
 
-      status = Map.put(@account, "eventsDelivery", [recorded, gone])
+      unpublished = %{
+        recorded
+        | "consumer" => Streams.consumer_name("office", orders, "office.ledger:inbox:orders"),
+          "event" => orders
+      }
+
+      status = Map.put(@account, "eventsDelivery", [recorded, gone, unpublished])
       result = run(:reconcile, environment(3, finalizers: [@finalizer], status: status))
 
       assert status(result)["eventsDelivery"] == [recorded]
@@ -975,7 +995,7 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
                }
     end
 
-    # A pass that reaches no NATS cannot tell which consumers are wanted: it keeps every record,
+    # A pass that reaches no NATS cannot tell which consumers are in place: it keeps every record,
     # names the gravest problem first and says that it read none.
     test "keeps every record through a pass that could not reach NATS", c do
       mock_with_account(c.keys, %{"billing" => {@billing, [@ledger_name]}})
