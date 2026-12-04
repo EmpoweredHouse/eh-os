@@ -294,19 +294,19 @@ defmodule Ehos.SignIn.AssistantExchange do
   end
 
   # The assistant document and the authority in force as one decision left them, not a decision's
-  # document with the next one's authority: a deployment decided between the two reads commits
-  # both anew, so the document read again after the authority differs, and both are read again.
-  # Nothing after the last try.
-  defp in_force(target, tries \\ 3)
-  defp in_force(_target, 0), do: {nil, nil}
+  # document with the next one's authority: a deployment decides both under the application's
+  # lock, which this shares until the transaction ends, the exchange's or one of its own.
+  defp in_force({application, environment}) do
+    {:ok, pair} =
+      Repo.transact(fn ->
+        true = Applications.share_application(application.id)
 
-  defp in_force({application, environment} = target, tries) do
-    document = Deployments.assistant_document_in_force(application.id, environment.id)
-    authority = Applications.in_force_authority(application.id, environment.id)
+        {:ok,
+         {Deployments.assistant_document_in_force(application.id, environment.id),
+          Applications.in_force_authority(application.id, environment.id)}}
+      end)
 
-    if Deployments.assistant_document_in_force(application.id, environment.id) == document,
-      do: {document, authority},
-      else: in_force(target, tries - 1)
+    pair
   end
 
   defp opened(%{"capabilities" => capabilities}), do: capabilities
