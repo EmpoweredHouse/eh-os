@@ -63,7 +63,7 @@ when the step starts. The plan may run on another computer: ask the user before 
 | 7 · Commands through an assistant, featured tools and the rate limit | ☐ | |
 | 8 · The application records the client of every call | ☐ | |
 | 9 · An installation lists the assistant clients it allows | ☐ | |
-| 10 · A person ends their own assistant sign-ins | ◐ | [#2134](https://github.com/EmpoweredHouse/eh-os/issues/2134) |
+| 10 · A person ends their own assistant sign-ins | ◐ | [#2134](https://github.com/EmpoweredHouse/eh-os/issues/2134); [#2138](https://github.com/EmpoweredHouse/eh-os/pull/2138), [ehos-tools#1436](https://github.com/EmpoweredHouse/ehos-tools/pull/1436) |
 | 11 · A promotion's review lists what an assistant gains | ☐ | |
 | 12 · The threat model and the closing test | ☐ | |
 
