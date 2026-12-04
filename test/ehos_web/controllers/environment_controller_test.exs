@@ -47,6 +47,7 @@ defmodule EhosWeb.EnvironmentControllerTest do
       env = environment_fixture(%{type: "production"})
       resource = resource_fixture(serves: :production)
       binding = default_binding_fixture(env, resource)
+      mock_environment_status_not_found()
 
       names =
         c.conn |> as(c.operator) |> get(~p"/api/v1/environments") |> json_response(200)
@@ -82,11 +83,79 @@ defmodule EhosWeb.EnvironmentControllerTest do
                }
              ]
 
+      # No object in the cluster to say how its applications take their events.
+      assert shown["events_taken"] == nil
+
       assert %{"resources" => resources} =
                c.conn |> as(c.operator) |> get(~p"/api/v1/resources") |> json_response(200)
 
       assert %{"kind" => "postgres", "serves" => "production"} =
                Enum.find(resources, &(&1["name"] == resource.name))
+    end
+
+    # #2107: how each application the caller may see there takes its events.
+    @tag evidence: "D-206"
+    test "shows how the applications the caller may see there take their events", c do
+      env = environment_fixture()
+      default_binding_fixture(env, resource_fixture(serves: :non_production))
+      mock_apply_application_ok()
+      mock_apply_deployment_ok()
+
+      {:ok, _} =
+        Ehos.Deployments.deploy(
+          Scope.for_person(c.operator),
+          env,
+          "ghcr.io/empoweredhouse/ledger@sha256:" <> String.duplicate("a", 64),
+          File.read!("test/support/fixtures/manifests/ledger.v2.json")
+          |> Jason.decode!()
+          |> rename_manifest_v2("ledger8")
+          |> Jason.encode!()
+        )
+
+      taking = %{
+        application: "ledger8",
+        event: "billing.invoice_issued.v1",
+        engine_consumer: "ledger8.books:inbox:invoices",
+        waiting: 3,
+        unacknowledged: 1,
+        redelivered: 7,
+        since: ~U[2026-12-04 10:00:00Z],
+        missed_at: ~U[2026-12-04 11:00:00Z],
+        problems: [:missed, :stuck]
+      }
+
+      status = %{
+        type: "ephemeral",
+        ready: true,
+        reason: "Realised",
+        message: "In place.",
+        clamped: nil,
+        deleting: false,
+        # An application the caller may not see there.
+        delivery: [taking, %{taking | application: "payroll"}]
+      }
+
+      stub(ClusterMock, :environment_status, fn _name -> {:ok, status} end)
+
+      assert %{"environment" => %{"events_taken" => taken}} =
+               c.conn
+               |> as(c.operator)
+               |> get(~p"/api/v1/environments/#{env.name}")
+               |> json_response(200)
+
+      assert taken == [
+               %{
+                 "application" => "ledger8",
+                 "event" => "billing.invoice_issued.v1",
+                 "engine_consumer" => "ledger8.books:inbox:invoices",
+                 "waiting" => 3,
+                 "unacknowledged" => 1,
+                 "redelivered" => 7,
+                 "since" => "2026-12-04T10:00:00Z",
+                 "missed_at" => "2026-12-04T11:00:00Z",
+                 "problems" => ["missed", "stuck"]
+               }
+             ]
     end
 
     @tag evidence: "D-170"

@@ -1682,6 +1682,21 @@ defmodule Ehos.Deployments do
   defdelegate deployed(scope, environment), to: Reads
 
   @doc """
+  How each application in `environment` that `scope` may see there (`deployed/2`) takes the events
+  it subscribes to, as the operator last read it (D-206): `{:ok, deliveries}`, in the order the
+  operator recorded them, or `{:error, reason}` when the cluster could not be asked.
+  """
+  @spec events_taken(Scope.t() | nil, Environment.t()) ::
+          {:ok, [Ehos.Environments.Cluster.delivery()]} | {:error, term()}
+  def events_taken(scope, %Environment{} = environment) do
+    visible = MapSet.new(deployed(scope, environment), & &1.application.name)
+
+    with {:ok, status} <- Environments.status(environment.name) do
+      {:ok, Enum.filter(status.delivery, &MapSet.member?(visible, &1.application))}
+    end
+  end
+
+  @doc """
   Whether `report`, one of `served_domains/2`'s `reported`, says its certificate is ready at `now`,
   its expiry included: what moves a mapping on and what the addresses shown read alike (D-155).
   """

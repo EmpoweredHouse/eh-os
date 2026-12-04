@@ -16,6 +16,7 @@ defmodule EhosWeb.EnvironmentController do
 
   import EhosWeb.APIRefusal, only: [refuse: 4, refuse: 5, refuse_changeset: 3]
 
+  alias Ehos.Deployments
   alias Ehos.EnvironmentLifecycle
   alias Ehos.Environments
   alias Ehos.Environments.Environment
@@ -37,13 +38,23 @@ defmodule EhosWeb.EnvironmentController do
     end
   end
 
-  @doc "`GET /api/v1/environments/:name`: one environment, with its resources bound."
+  @doc """
+  `GET /api/v1/environments/:name`: one environment, with its resources bound and how each
+  application the caller may see there takes its events.
+  """
   @spec show(Plug.Conn.t(), map()) :: Plug.Conn.t()
   def show(conn, %{"name" => name}) do
     case Environments.fetch(conn.assigns.current_scope, name) do
       {:ok, env} ->
         bindings = env |> Resources.bindings() |> Enum.map(&listed_binding/1)
-        json(conn, %{environment: Map.put(environment(env), :bindings, bindings)})
+
+        shown =
+          env
+          |> environment()
+          |> Map.put(:bindings, bindings)
+          |> Map.put(:events_taken, events_taken(conn.assigns.current_scope, env))
+
+        json(conn, %{environment: shown})
 
       {:error, :forbidden} ->
         unreadable(conn)
@@ -238,6 +249,25 @@ defmodule EhosWeb.EnvironmentController do
       # null for production, which has no template.
       template_entries: if(env.type == :ephemeral, do: env.template_entries)
     }
+  end
+
+  # #2107: how each application the caller may see there takes its events; null when the cluster
+  # could not be asked.
+  defp events_taken(scope, env) do
+    case Deployments.events_taken(scope, env) do
+      {:ok, taken} -> Enum.map(taken, &taken/1)
+      {:error, _reason} -> nil
+    end
+  end
+
+  defp taken(delivery) do
+    delivery
+    |> Map.take([:application, :event, :engine_consumer, :waiting, :unacknowledged, :redelivered])
+    |> Map.merge(%{
+      since: delivery.since,
+      missed_at: delivery.missed_at,
+      problems: Enum.map(delivery.problems, &Atom.to_string/1)
+    })
   end
 
   defp listed_binding(%Binding{} = binding) do
