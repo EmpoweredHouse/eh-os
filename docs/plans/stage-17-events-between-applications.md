@@ -28,7 +28,7 @@ both accepted on 27 November 2026.
 | 10 · The operator runs a bus proxy per application and environment | ☑ | [#1969](https://github.com/EmpoweredHouse/eh-os/issues/1969); [#1975](https://github.com/EmpoweredHouse/eh-os/pull/1975), [#1990](https://github.com/EmpoweredHouse/eh-os/pull/1990) |
 | 11 · The application's adapter, and the template uses it | ☑ | [#1995](https://github.com/EmpoweredHouse/eh-os/issues/1995); [#2000](https://github.com/EmpoweredHouse/eh-os/pull/2000), [ehos-tools#1271](https://github.com/EmpoweredHouse/ehos-tools/pull/1271), [ehos-tools#1279](https://github.com/EmpoweredHouse/ehos-tools/pull/1279), [ehos-tools#1286](https://github.com/EmpoweredHouse/ehos-tools/pull/1286) |
 | 12 · The closing test | ☑ | [#2016](https://github.com/EmpoweredHouse/eh-os/issues/2016); [#2018](https://github.com/EmpoweredHouse/eh-os/pull/2018) |
-| 13 · Two applications on a server, and the stage closes | ◐ | [#2072](https://github.com/EmpoweredHouse/eh-os/issues/2072) |
+| 13 · Two applications on a server, and the stage closes | ☑ | [#2072](https://github.com/EmpoweredHouse/eh-os/issues/2072); [#2077](https://github.com/EmpoweredHouse/eh-os/pull/2077), [#2106](https://github.com/EmpoweredHouse/eh-os/pull/2106), [ehos_kestrow_sales#14](https://github.com/EmpoweredHouse/ehos_kestrow_sales/pull/14), [ehos_kestrow_field_service#11](https://github.com/EmpoweredHouse/ehos_kestrow_field_service/pull/11), the stage's [evidence](../evidence/stage-17.md) |
 
 **Current:** the user agreed to the plan on 27 November 2026, with the proposed answers under
 [Decided with the plan](#decided-with-the-plan). EHOS accepts `ehos.manifest/v10`, with an
@@ -37,7 +37,7 @@ ehos_contract v0.19.0, writes it. A deployment's and a promotion's review show t
 EhosDeployment carries the publications and subscriptions of its version, and the environments API
 lists the events in force. A promotion's reader check counts the subscriptions in force as
 readers, and the landscape lists, beside the picture, which events are in force and who is granted
-them. With `events.enabled`, off by default, the chart runs a NATS server in operator mode, under a
+them. With `events.enabled`, on by default since EHOS 0.36.0, the chart runs a NATS server in operator mode, under a
 CA of its own, and the operator makes and holds its keys and connects to it over TLS, from the
 replica that leads. Each environment has an account there, with limits, within the server's store,
 removed with the environment. In each account, the operator makes a stream per
@@ -51,15 +51,17 @@ credential of up to 128 KiB. ehos-tools' `ehos_bus` 0.1.0 is an application's ad
 and CI's Cluster job runs `EhosContract.Bus.Suite` through it, a proxy and NATS. `ehos_app` 0.42.0
 configures it on `ehos_contract` 0.19.0, so a new application's manifest is `ehos.manifest/v10` with
 its publications, and `ehosctl` 0.59.0 makes new applications from that template
-([#1997](https://github.com/EmpoweredHouse/eh-os/issues/1997)). EHOS 0.33.0 reads v10; the bus
-proxy, and so `EHOS_BUS_URL`, come with the next EHOS release. CI's full Cluster run delivers
+([#1997](https://github.com/EmpoweredHouse/eh-os/issues/1997)). EHOS 0.33.0 reads v10, and EHOS
+0.34.0 carries the bus proxy, and so `EHOS_BUS_URL`. CI's full Cluster run delivers
 events between three applications that `ehosctl init` makes, through their bus proxies and NATS,
 also with EHOS stopped and after NATS's volume is emptied; event-delivery and event-bus are Built.
-No server runs it yet.
+On the Kestrow installation, EHOS 0.36.0 runs events, and `kestrow-sales` hands an accepted quote
+to `kestrow-field-service` as an event, which field service takes once; the console and
+`ehosctl landscape` show the granted arrow. A bus proxy asks for the 256 MiB it was measured to use.
+The stage closed on 4 December 2026 with its [evidence](../evidence/stage-17.md).
 
-**Next:** step 13, two applications on a server, and the stage closes, on the Kestrow example,
-under [#2072](https://github.com/EmpoweredHouse/eh-os/issues/2072). EHOS 0.35.0 carries the bus
-proxy.
+**Next:** none in this stage. Its open follow-ups moved to the Hardening milestone, and the next
+stage is the user's to choose in [the roadmap](../ROADMAP.md).
 
 Each step ends in one pull request in eh-os, or in the repository its row names; a step that needs
 two says so. The steps run in order, except where a step's text says it can run beside another.
