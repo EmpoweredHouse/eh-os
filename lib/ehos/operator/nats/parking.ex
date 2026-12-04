@@ -64,13 +64,14 @@ defmodule Ehos.Operator.Nats.Parking do
 
   @typedoc """
   What the operator's pass knows of the environment's durable consumers: those in place, the names
-  a grant gives, those of a stream NATS did not list this pass, and whether it made `EHOS_PARKED`
-  this pass.
+  a grant gives, those of a stream NATS did not list this pass, those NATS refused to change to
+  take what is delivered again, and whether it made `EHOS_PARKED` this pass.
   """
   @type facts :: %{
           in_place: [consumer()],
           wanted: [String.t()],
           unlisted: [String.t()],
+          unsettled: [String.t()],
           made: boolean()
         }
 
@@ -168,7 +169,7 @@ defmodule Ehos.Operator.Nats.Parking do
 
   # What the last pass recorded, each value that is not there as none. A stream of parked messages
   # made this pass holds none of what was listed.
-  defp begun(previous, %{wanted: wanted, unlisted: unlisted, made: made?}) do
+  defp begun(previous, %{wanted: wanted, unlisted: unlisted, made: made?} = facts) do
     previous = if made?, do: Map.drop(previous || %{}, ["messages", "count"]), else: previous
     recorded = Map.merge(@begun, previous || %{}, fn _key, none, value -> value || none end)
 
@@ -186,7 +187,8 @@ defmodule Ehos.Operator.Nats.Parking do
       halted: false,
       budget: @per_pass,
       wanted: wanted,
-      unlisted: unlisted
+      unlisted: unlisted,
+      unsettled: Map.get(facts, :unsettled, [])
     }
   end
 
@@ -244,7 +246,15 @@ defmodule Ehos.Operator.Nats.Parking do
       else: %{pass | handled: pass.handled ++ [request["id"]]}
   end
 
+  # A consumer NATS refused to change to take what is delivered again would not see it: the
+  # request waits for a pass that changes it.
   defp request_done(pass, connection, request, by_name) do
+    if request["action"] == "deliver" and request["consumer"] in pass.unsettled,
+      do: pass,
+      else: targets_requested(pass, connection, request, by_name)
+  end
+
+  defp targets_requested(pass, connection, request, by_name) do
     case targets(connection, request, pass.budget) do
       {:ok, sequences, complete?} ->
         {pass, all?} = targets_done(pass, connection, {request["action"], sequences}, by_name)
@@ -439,12 +449,27 @@ defmodule Ehos.Operator.Nats.Parking do
       {:ok, nil} ->
         {:ok, %{pass | lost: pass.lost ++ [lost(consumer, seq, now)]}}
 
+      # A stream made again counts from 1: a message at the advisory's sequence published after
+      # it, or of another event, is not the one the consumer did not take.
       {:ok, message} ->
-        kept(pass, connection, {message, advisory, consumer}, now)
+        if advised?(message, advisory, consumer),
+          do: kept(pass, connection, {message, advisory, consumer}, now),
+          else: {:ok, %{pass | lost: pass.lost ++ [lost(consumer, seq, now)]}}
 
       {:error, message} ->
         {:stop, failed(pass, message)}
     end
+  end
+
+  defp advised?(message, advisory, consumer) do
+    subject? = message["subject"] in [consumer.event, "#{consumer.event}.again.#{consumer.name}"]
+
+    subject? and
+      case {DateTime.from_iso8601(message["time"] || ""),
+            DateTime.from_iso8601(advisory["timestamp"] || "")} do
+        {{:ok, published, _}, {:ok, advised, _}} -> DateTime.compare(published, advised) != :gt
+        _unknown -> true
+      end
   end
 
   defp kept(pass, connection, {message, advisory, consumer}, now) do

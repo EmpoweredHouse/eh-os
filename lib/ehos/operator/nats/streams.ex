@@ -228,7 +228,8 @@ defmodule Ehos.Operator.Nats.Streams do
         unread: [],
         parking?: false,
         parked_made?: false,
-        absent: []
+        absent: [],
+        unsettled: []
       })
       |> step(&streams_deleted(&1, connection, wanted))
       |> step(&consumers_pruned(&1, connection, wanted))
@@ -493,9 +494,12 @@ defmodule Ehos.Operator.Nats.Streams do
   # D-216: a consumer made before its limits on deliveries is changed to them; where it starts
   # stays, as NATS refuses to change it.
   defp consumers_updated(pass, connection) do
-    pass
-    |> Map.get(:delivery, [])
-    |> Enum.reject(&settled?(&1.consumer["config"] || %{}, &1, pass.parking?))
+    changed =
+      pass
+      |> Map.get(:delivery, [])
+      |> Enum.reject(&settled?(&1.consumer["config"] || %{}, &1, pass.parking?))
+
+    changed
     |> attempt(pass, fn facts ->
       config =
         (facts.consumer["config"] || %{})
@@ -505,7 +509,7 @@ defmodule Ehos.Operator.Nats.Streams do
 
       JetStream.update_consumer(connection, facts.stream, config)
     end)
-    |> elem(1)
+    |> then(fn {done, pass} -> %{pass | unsettled: Enum.map(changed -- done, & &1.name)} end)
   end
 
   defp settled?(held, facts, parking?) do
@@ -513,7 +517,6 @@ defmodule Ehos.Operator.Nats.Streams do
     Map.take(held, Map.keys(wanted)) == wanted
   end
 
-  # D-216: what is parked, and what a person asked of it.
   # D-216: an environment whose status records what is parked is passed over until the parking
   # streams are gone, so that a copy kept after the last publisher can still be dropped.
   defp parked?(environment), do: is_map(get_in(environment, ["status", Parking.field()]))
@@ -525,8 +528,10 @@ defmodule Ehos.Operator.Nats.Streams do
       else: parking(pass, connection, environment, wanted, now)
   end
 
+  # D-216: what is parked, and what a person asked of it.
   defp parking(pass, connection, environment, wanted, now) do
     facts = %{
+      unsettled: pass.unsettled,
       in_place: in_place(pass, wanted),
       wanted: Enum.map(wanted.consumers, & &1.name),
       unlisted:

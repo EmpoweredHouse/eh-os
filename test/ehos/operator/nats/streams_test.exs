@@ -1007,6 +1007,58 @@ defmodule Ehos.Operator.Nats.StreamsTest do
       assert [%{seq: 1}, %{seq: 2}] = FakeJetStream.messages(account, "EHOS_PARKED")
     end
 
+    test "records as lost an advisory whose sequence holds a later message or another event", c do
+      later = advisory(1, c.ledger, 5, "2026-11-28T10:00:00Z")
+      other = advisory(2, c.ledger, 7)
+
+      account =
+        stub_parking(c,
+          billing: [{7, "billing.other.v1", "{}", [{"Nats-Msg-Id", "event-7"}]}],
+          parking: [later, other]
+        )
+
+      assert {:ok, %{parking: %{status: status}}} =
+               parked(c, environment(["billing"]), c.deployments)
+
+      assert %{
+               "readTo" => 2,
+               "count" => 0,
+               "lost" => [%{"streamSequence" => 5}, %{"streamSequence" => 7}]
+             } =
+               status
+
+      assert FakeJetStream.messages(account, "EHOS_PARKED") == []
+    end
+
+    test "keeps a request to deliver again to a consumer NATS refused to change to take it", c do
+      [parking, parked] = Parking.configs(1_073_741_824)
+      old = Map.put(consumer("office", @ledger, :recent), "filter_subjects", [@invoices])
+
+      account =
+        FakeJetStream.stub(
+          %{
+            "billing" => {stream("billing"), [{c.ledger, old}]},
+            "EHOS_PARKING" => {parking, []},
+            "EHOS_PARKED" => {parked, []}
+          },
+          messages: %{
+            "billing" => [{5, @invoices, "{}", [{"Nats-Msg-Id", "event-5"}]}],
+            "EHOS_PARKED" => [copy(3, c.ledger)]
+          },
+          refuse: "$JS.API.CONSUMER.CREATE"
+        )
+
+      environment =
+        put_in(environment(["billing"]), ["spec", "eventsParkedRequests"], [
+          %{"id" => "r-1", "action" => "deliver", "consumer" => c.ledger, "sequence" => 3}
+        ])
+
+      assert {:ok, %{parking: %{status: %{"handled" => []}}, refused: [_ | _]}} =
+               parked(c, environment, c.deployments)
+
+      assert [%{seq: 3}] = FakeJetStream.messages(account, "EHOS_PARKED")
+    end
+
     test "lists nothing of the last pass when it makes the stream of parked messages again", c do
       [parking, _parked] = Parking.configs(1_073_741_824)
 
@@ -1493,7 +1545,7 @@ defmodule Ehos.Operator.Nats.StreamsTest do
     )
   end
 
-  defp advisory(seq, consumer, stream_seq) do
+  defp advisory(seq, consumer, stream_seq, timestamp \\ nil) do
     data = %{
       "type" => "io.nats.jetstream.advisory.v1.max_deliver",
       "stream" => "billing",
@@ -1501,6 +1553,8 @@ defmodule Ehos.Operator.Nats.StreamsTest do
       "stream_seq" => stream_seq,
       "deliveries" => 10
     }
+
+    data = if timestamp, do: Map.put(data, "timestamp", timestamp), else: data
 
     {seq, "$JS.EVENT.ADVISORY.CONSUMER.MAX_DELIVERIES.billing.#{consumer}", Jason.encode!(data),
      []}
