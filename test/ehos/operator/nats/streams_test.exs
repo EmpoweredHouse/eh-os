@@ -854,7 +854,7 @@ defmodule Ehos.Operator.Nats.StreamsTest do
       assert copy.headers == [
                {"Ehos-Key", "key-5"},
                {"Ehos-Correlation-Id", "run-5"},
-               {"Nats-Msg-Id", "billing.5.#{c.ledger}"},
+               {"Nats-Msg-Id", "billing.5.#{c.ledger}.2026-11-28T11:00:00.123456789Z"},
                {"Ehos-Parked-Id", "event-5"},
                {"Ehos-Parked-Published-At", "2026-11-28T11:00:00.123456789Z"},
                {"Ehos-Parked-At", "2026-11-28T12:00:00Z"},
@@ -948,7 +948,7 @@ defmodule Ehos.Operator.Nats.StreamsTest do
                {"Ehos-Key", "key-5"},
                {"Ehos-Correlation-Id", "run-5"},
                {"Ehos-Parked-Id", "event-5"},
-               {"Nats-Msg-Id", "EHOS_PARKED.3.#{c.ledger}"}
+               {"Nats-Msg-Id", "EHOS_PARKED.3.#{c.ledger}.2026-11-28T12:00:00Z"}
              ]
     end
 
@@ -956,7 +956,8 @@ defmodule Ehos.Operator.Nats.StreamsTest do
       again = "#{@invoices}.again.#{c.ledger}"
 
       published =
-        {6, again, ~s({"invoice_id":"inv-5"}), [{"Nats-Msg-Id", "EHOS_PARKED.3.#{c.ledger}"}]}
+        {6, again, ~s({"invoice_id":"inv-5"}),
+         [{"Nats-Msg-Id", "EHOS_PARKED.3.#{c.ledger}.2026-11-28T12:00:00Z"}]}
 
       account = stub_parking(c, parked: [copy(3, c.ledger)], billing: [published])
 
@@ -970,6 +971,40 @@ defmodule Ehos.Operator.Nats.StreamsTest do
 
       assert FakeJetStream.messages(account, "EHOS_PARKED") == []
       assert [%{seq: 5}, %{seq: 6}] = FakeJetStream.messages(account, "billing")
+    end
+
+    # A stream made again counts from 1: a copy of it, or delivered from it, is not one before it.
+    test "delivers again a copy at a sequence an older copy had, parked at another time", c do
+      again = "#{@invoices}.again.#{c.ledger}"
+
+      published =
+        {6, again, "{}", [{"Nats-Msg-Id", "EHOS_PARKED.3.#{c.ledger}.2026-11-01T00:00:00Z"}]}
+
+      account = stub_parking(c, parked: [copy(3, c.ledger)], billing: [published])
+
+      environment =
+        put_in(environment(["billing"]), ["spec", "eventsParkedRequests"], [
+          %{"id" => "r-1", "action" => "deliver", "consumer" => c.ledger, "sequence" => 3}
+        ])
+
+      assert {:ok, %{parking: %{status: %{"handled" => ["r-1"]}}}} =
+               parked(c, environment, c.deployments)
+
+      assert [%{seq: 5}, %{seq: 6}, %{seq: 7, subject: ^again}] =
+               FakeJetStream.messages(account, "billing")
+    end
+
+    test "parks a message at a sequence an older copy had, published at another time", c do
+      older =
+        {1, "$EHOS.PARKED.billing.#{c.ledger}", "{}",
+         [{"Nats-Msg-Id", "billing.5.#{c.ledger}.2026-11-01T00:00:00Z"}]}
+
+      account = stub_parking(c, parked: [older], parking: [advisory(1, c.ledger, 5)])
+
+      assert {:ok, %{parking: %{parked: [_copy]}}} =
+               parked(c, environment(["billing"]), c.deployments)
+
+      assert [%{seq: 1}, %{seq: 2}] = FakeJetStream.messages(account, "EHOS_PARKED")
     end
 
     test "lists nothing of the last pass when it makes the stream of parked messages again", c do
@@ -1215,7 +1250,8 @@ defmodule Ehos.Operator.Nats.StreamsTest do
 
       [copy] = FakeJetStream.messages(account, "EHOS_PARKED")
       assert {"Ehos-Parked-Id", "event-5"} in copy.headers
-      assert {"Nats-Msg-Id", "billing.6.#{c.ledger}"} in copy.headers
+
+      assert {"Nats-Msg-Id", "billing.6.#{c.ledger}.2026-11-28T11:00:00.123456789Z"} in copy.headers
     end
 
     test "lists the oldest copies first when one is dropped and another parked in a pass", c do
@@ -1372,17 +1408,38 @@ defmodule Ehos.Operator.Nats.StreamsTest do
     test "keeps the parking streams with the last publisher while a copy is parked, and then not",
          c do
       [parking, parked] = Parking.configs(1_073_741_824)
-      streams = %{"EHOS_PARKING" => {parking, []}, "EHOS_PARKED" => {parked, []}}
 
-      held = FakeJetStream.stub(streams, messages: %{"EHOS_PARKED" => [copy(3, c.ledger)]})
-      assert {:ok, _result} = parked(c, environment(["billing"]), [])
-      refute Enum.any?(FakeJetStream.writes(held), &match?({:delete_stream, _}, &1))
+      account =
+        FakeJetStream.stub(
+          %{"EHOS_PARKING" => {parking, []}, "EHOS_PARKED" => {parked, []}},
+          messages: %{"EHOS_PARKED" => [copy(3, c.ledger)]}
+        )
+
+      # The pass after the last publisher left keeps the copy.
+      assert {:ok, %{streams: [], parking: %{status: status}}} =
+               parked(c, environment(["billing"]), [])
+
+      assert %{"count" => 1} = status
+      refute Enum.any?(FakeJetStream.writes(account), &match?({:delete_stream, _}, &1))
+
+      # With no stream recorded, a person may still drop it.
+      environment =
+        environment([])
+        |> put_in(["status", "eventsParked"], status)
+        |> put_in(["spec", "eventsParkedRequests"], [
+          %{"id" => "r-1", "action" => "drop", "consumer" => c.ledger}
+        ])
 
       mock_keys_and_ca(c.keys)
-      empty = FakeJetStream.stub(streams)
-      assert {:ok, _result} = parked(c, environment(["billing"]), [])
+      assert {:ok, %{parking: %{status: status}}} = parked(c, environment, [])
+      assert %{"count" => 0, "handled" => ["r-1"]} = status
 
-      assert Enum.sort(for {:delete_stream, name} <- FakeJetStream.writes(empty), do: name) ==
+      # Once nothing is parked, the streams go, and the status says none.
+      mock_keys_and_ca(c.keys)
+      done = put_in(environment, ["status", "eventsParked"], status)
+      assert {:ok, %{parking: :none}} = parked(c, done, [])
+
+      assert Enum.sort(for {:delete_stream, name} <- FakeJetStream.writes(account), do: name) ==
                ["EHOS_PARKED", "EHOS_PARKING"]
     end
 

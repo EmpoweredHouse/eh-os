@@ -72,7 +72,7 @@ defmodule Ehos.Operator.Nats.Streams do
           unread: [String.t()],
           in_place: [String.t()],
           wanted: [String.t()],
-          parking: Parking.result() | nil
+          parking: Parking.result() | :none | nil
         }
 
   @doc """
@@ -89,7 +89,7 @@ defmodule Ehos.Operator.Nats.Streams do
     wanted = wanted(deployments)
     recorded = recorded(environment)
 
-    if recorded == [] and wanted.streams == [] do
+    if recorded == [] and wanted.streams == [] and not parked?(environment) do
       {:ok,
        %{
          published: [],
@@ -514,7 +514,18 @@ defmodule Ehos.Operator.Nats.Streams do
   end
 
   # D-216: what is parked, and what a person asked of it.
+  # D-216: an environment whose status records what is parked is passed over until the parking
+  # streams are gone, so that a copy kept after the last publisher can still be dropped.
+  defp parked?(environment), do: is_map(get_in(environment, ["status", Parking.field()]))
+
+  # With no publisher left and the parking streams gone, nothing is parked: the status says none.
   defp parked(pass, connection, environment, wanted, now) do
+    if wanted.streams == [] and not Enum.any?(Parking.streams(), &(&1 in pass.kept)),
+      do: Map.put(pass, :parking, :none),
+      else: parking(pass, connection, environment, wanted, now)
+  end
+
+  defp parking(pass, connection, environment, wanted, now) do
     facts = %{
       in_place: in_place(pass, wanted),
       wanted: Enum.map(wanted.consumers, & &1.name),

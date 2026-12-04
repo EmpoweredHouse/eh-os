@@ -889,6 +889,27 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
       assert message =~ "1 more message parked."
     end
 
+    test "says nothing is parked once the parking streams went with the last publisher", c do
+      [parking, parked] = Parking.configs(1_073_741_824)
+
+      mock_with_account(c.keys, %{
+        "EHOS_PARKING" => {parking, []},
+        "EHOS_PARKED" => {parked, []}
+      })
+
+      mock_deployments({:ok, []})
+
+      status =
+        Map.put(@account, "eventsParked", %{"count" => 0, "full" => false, "unseen" => 0})
+
+      result = run(:reconcile, environment(3, finalizers: [@finalizer], status: status))
+
+      refute Map.has_key?(status(result), "eventsParked")
+
+      assert %{"status" => "True", "reason" => "NothingParked"} =
+               condition(result, "EventsParked")
+    end
+
     test "says which consumer is stuck, with a warning event when it first is", c do
       waiting = %{
         "num_pending" => 2,

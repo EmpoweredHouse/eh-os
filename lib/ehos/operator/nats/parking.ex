@@ -338,14 +338,17 @@ defmodule Ehos.Operator.Nats.Parking do
   # of this copy: a stream takes a second message with an id it saw in its last 2 minutes as a
   # repeat and keeps nothing, so the message's own id would lose a copy delivered again to a
   # second consumer, or again after a second parking, while this one keeps a retry from
-  # delivering it twice.
+  # delivering it twice. When it was parked tells it from a copy of a stream made again, whose
+  # sequences count from 1.
   defp again(%{"seq" => seq, "headers" => headers}, consumer) do
+    parked_at = Enum.find_value(headers, fn {key, value} -> key == "Ehos-Parked-At" && value end)
+
     headers
     |> Enum.reject(fn {key, _value} ->
       key == "Nats-Msg-Id" or
         (String.starts_with?(key, "Ehos-Parked-") and key != "Ehos-Parked-Id")
     end)
-    |> Kernel.++([{"Nats-Msg-Id", "#{@parked}.#{seq}.#{consumer}"}])
+    |> Kernel.++([{"Nats-Msg-Id", "#{@parked}.#{seq}.#{consumer}.#{parked_at}"}])
   end
 
   defp unlisted(pass, sequence),
@@ -485,8 +488,10 @@ defmodule Ehos.Operator.Nats.Parking do
       Enum.reject(
         [
           # One copy of a message for a consumer, if a pass parks it again before its status
-          # records that it did.
-          {"Nats-Msg-Id", "#{advisory["stream"]}.#{message["seq"]}.#{consumer.name}"},
+          # records that it did; when it was published tells it from a message of a stream made
+          # again, whose sequences count from 1.
+          {"Nats-Msg-Id",
+           "#{advisory["stream"]}.#{message["seq"]}.#{consumer.name}.#{message["time"]}"},
           {"Ehos-Parked-Id", id},
           {"Ehos-Parked-Published-At", message["time"]},
           {"Ehos-Parked-At", DateTime.to_iso8601(now)},

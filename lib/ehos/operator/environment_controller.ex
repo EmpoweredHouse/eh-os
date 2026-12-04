@@ -512,6 +512,13 @@ defmodule Ehos.Operator.EnvironmentController do
   # announced with a warning event.
   defp parked_status(axn, nil), do: axn
 
+  # The parking streams went with the last publisher, once nothing was parked in them.
+  defp parked_status(axn, :none) do
+    axn
+    |> Axn.update_status(&Map.delete(&1, Parking.field()))
+    |> condition("EventsParked", "True", "NothingParked", "No message is parked.")
+  end
+
   defp parked_status(axn, %{status: status, parked: parked}) do
     axn
     |> Axn.update_status(&Map.put(&1, Parking.field(), status))
