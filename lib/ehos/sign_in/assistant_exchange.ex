@@ -7,23 +7,27 @@ defmodule Ehos.SignIn.AssistantExchange do
   account to them (`EhosWeb.Internal.Router`), and no other exchange takes an assistant token: its
   audience is the role's address, which no other one verifies for.
 
-  The subject is refused when it does not verify for `Ehos.Credentials.assistant_audience/0`, names
-  no person, or names a person disabled or a sign-in that has ended: revoked, signed out, or past
-  its lifetime (`Ehos.SignInSessions.family_live?/1`).
+  An assistant token holds one environment (D-215): its audience is that environment's address on
+  the role, and it names the environment's id. The subject is refused when it does not verify as
+  an assistant token (`Ehos.Credentials.verify_assistant/2`), names no person, names a person
+  disabled or a sign-in that has ended: revoked, signed out, or past its lifetime
+  (`Ehos.SignInSessions.family_live?/1`), or names an environment that is gone: no environment of
+  that name exists, or the one that does has another id.
 
   **The exchange** takes `subject_token` and `resource`, the address of an application in an
   environment, as D-64 names it. It issues `Ehos.Credentials.issue_for_mcp/5`: ten minutes at most,
   never past the subject, carrying what the person's role bindings grant there, narrowed to what
   the assistant document in force opens, then to its queries under `ehos.mcp.read`, or its
-  queries, commands and recordings with `ehos.mcp.write`. It is refused for `mcp-inspector` in a
-  production environment, and where nothing is left to carry. Every exchange whose subject has been
+  queries, commands and recordings with `ehos.mcp.write`. It is refused for an application in
+  another environment than the subject's, for `mcp-inspector` in a production environment, and
+  where nothing is left to carry. Every exchange whose subject has been
   checked is a `credential.assistant_exchange` row; a refusal is a row up to 60 a minute for each
   person and client, or for subjects that name none, on each node (D-145).
 
-  **The view** takes `subject_token` and `environment`, by name: for each application where the
-  exchange would carry a capability there, what it would carry, the application's address, and
-  its assistant document in force cut to those capabilities and their contracts, with its
-  processes.
+  **The view** takes `subject_token`, and reads the environment from it, whatever else the request
+  names: for each application where the exchange would carry a capability there, what it would
+  carry, the application's address, and its assistant document in force cut to those capabilities
+  and their contracts, with its processes.
   It is a read, and not recorded.
 
   Both run on the pool `opts` names as `repo:`, the role's own, so an assistant's traffic never
@@ -38,7 +42,6 @@ defmodule Ehos.SignIn.AssistantExchange do
   alias Ehos.Clock
   alias Ehos.Credentials
   alias Ehos.Deployments
-  alias Ehos.Environments
   alias Ehos.Environments.Environment
   alias Ehos.Repo
   alias Ehos.RoleBindings
@@ -77,9 +80,9 @@ defmodule Ehos.SignIn.AssistantExchange do
   end
 
   @doc """
-  The person's view of the environment `params["environment"]`, by name, with
-  `params["subject_token"]`, an assistant token: each application where the exchange would carry
-  a capability there, sorted by name. `opts` takes `repo:`, the pool to run on.
+  The person's view of the environment of `params["subject_token"]`, an assistant token (D-215):
+  each application where the exchange would carry a capability there, sorted by name. `opts` takes
+  `repo:`, the pool to run on.
   """
   @spec view(map(), keyword()) ::
           {:ok, %{String.t() => String.t() | [application_view()]}} | {:error, refusal()}
@@ -88,7 +91,7 @@ defmodule Ehos.SignIn.AssistantExchange do
       with :ok <- view_request(params),
            {:ok, subject} <- verified_subject(params["subject_token"]),
            {:ok, person} <- live_person(subject),
-           {:ok, environment} <- environment(params["environment"], subject) do
+           {:ok, environment} <- viewed_environment(subject) do
         {:ok,
          %{
            "environment" => environment.name,
@@ -119,9 +122,7 @@ defmodule Ehos.SignIn.AssistantExchange do
 
   defp exchange_request(_params), do: {:error, :invalid_request}
 
-  defp view_request(%{"subject_token" => token, "environment" => environment})
-       when is_binary(token) and is_binary(environment),
-       do: :ok
+  defp view_request(%{"subject_token" => token}) when is_binary(token), do: :ok
 
   defp view_request(_params), do: {:error, :invalid_request}
 
@@ -129,7 +130,7 @@ defmodule Ehos.SignIn.AssistantExchange do
 
   # What the assistant token says, once it verifies and holds every claim an assistant token has.
   defp verified_subject(token) do
-    with {:ok, claims} <- Credentials.verify(token, Credentials.assistant_audience()),
+    with {:ok, claims} <- Credentials.verify_assistant(token),
          %{"sub" => sub, "client_id" => client_id, "scope" => scope, "exp" => exp} <- claims,
          {:ok, person_id} <- Ecto.UUID.cast(sub),
          sign_in when is_binary(sign_in) <- claims[Credentials.sign_in_claim()],
@@ -140,7 +141,9 @@ defmodule Ehos.SignIn.AssistantExchange do
          client_id: client_id,
          scopes: String.split(scope, " ", trim: true),
          sign_in: sign_in,
-         expires_at: exp
+         expires_at: exp,
+         address: claims["aud"],
+         environment_id: claims[Credentials.environment_claim()]
        }}
     else
       _not_an_assistant_token -> {:error, :invalid_grant}
@@ -203,18 +206,27 @@ defmodule Ehos.SignIn.AssistantExchange do
       not is_nil(person.disabled_at) -> {:error, :disabled}
       not SignInSessions.family_live?(subject.sign_in) -> {:error, :sign_in_ended}
       subject.expires_at - Clock.unix_now() < @least_remaining_seconds -> {:error, :expired}
+      is_nil(environment_of(subject)) -> {:error, :environment_gone}
       true -> issue_at(person, subject, addressed(resource))
     end
   end
 
   defp issue_at(_person, _subject, nil), do: {:error, :unknown_audience}
 
+  # D-215: only in the subject's environment, which is no production one for `mcp-inspector`.
   defp issue_at(person, subject, {_application, environment} = target) do
     about = [scope: Credentials.audience_scope(target)]
 
-    if inspector_in_production?(subject.client_id, environment),
-      do: {:error, :production, about},
-      else: issue_carried(person, subject, target, carried(person, target, subject.scopes), about)
+    cond do
+      environment.id != subject.environment_id ->
+        {:error, :other_environment, about}
+
+      Client.refused_in?(subject.client_id, environment) ->
+        {:error, :production, about}
+
+      true ->
+        issue_carried(person, subject, target, carried(person, target, subject.scopes), about)
+    end
   end
 
   defp issue_carried(_person, _subject, _target, [], about), do: {:error, :no_capability, about}
@@ -320,17 +332,28 @@ defmodule Ehos.SignIn.AssistantExchange do
     end
   end
 
-  defp inspector_in_production?(client_id, %Environment{type: type}),
-    do: client_id == Client.inspector_id() and type == :production
+  # D-215: the environment the subject's address names now, while it is the one its token names.
+  defp environment_of(subject) do
+    case Credentials.assistant_environment(subject.address) do
+      {:ok, _address, %Environment{id: id} = environment} when id == subject.environment_id ->
+        environment
+
+      _gone ->
+        nil
+    end
+  end
 
   ## The view
 
-  defp environment(name, subject) do
-    with %Environment{} = environment <- Environments.get_environment_by_name(name),
-         false <- inspector_in_production?(subject.client_id, environment) do
-      {:ok, environment}
-    else
-      _none_or_production -> {:error, :invalid_target}
+  defp viewed_environment(subject) do
+    case environment_of(subject) do
+      nil ->
+        {:error, :invalid_grant}
+
+      environment ->
+        if Client.refused_in?(subject.client_id, environment),
+          do: {:error, :invalid_target},
+          else: {:ok, environment}
     end
   end
 

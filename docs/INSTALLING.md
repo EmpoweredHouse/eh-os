@@ -1393,8 +1393,9 @@ right to end connections.
   only if the chart's `governance.assistants.mcpInspector` is `true`. It is `false` unless you
   set it. A developer uses this client to test what an application opens to AI assistants, with
   the MCP Inspector on their own computer. Each sign-in asks for the person's password and their
-  consent, and lasts at most 1 day. If you set it back to `false`, EHOS ends its sign-ins within
-  15 minutes. `governance.assistants.signIn.absolute` and `idle` set how long a sign-in to an AI
+  consent, and lasts at most 1 day. It reaches no production environment: the developer adds the
+  address `https://mcp.<host>/<environment>` of another environment. If you set it back to
+  `false`, EHOS ends its sign-ins within 15 minutes. `governance.assistants.signIn.absolute` and `idle` set how long a sign-in to an AI
   assistant lasts: at most, and by default, 7 days and 1 day unused
   ([D-214](adr/0214-a-person-reaches-applications-from-an-ai-assistant-through-one-mcp-server-ehos-runs-signed-in-as-themselves-with-a-fixed-set-of-tools-over-what-each-application-opens-to-assistants.md)).
   No MCP server runs yet, so a sign-in reaches no application.

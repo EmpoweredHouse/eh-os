@@ -15,9 +15,10 @@ defmodule EhosWeb.Internal.Router do
       `{"subject_token", "resource"}`, for a credential to the application at `resource`: 200 with
       RFC 8693's `access_token`, `issued_token_type`, `token_type` and `expires_in`, or 400 with
       its `error`, `invalid_request` or `invalid_grant` (`Ehos.SignIn.AssistantExchange`).
-    * `POST /internal/v1/assistants/view`, the role's, reads the person's view of an environment,
-      `{"subject_token", "environment"}`: 200 with its `applications`, or 400 with its `error`,
-      `invalid_request`, `invalid_grant` or `invalid_target`.
+    * `POST /internal/v1/assistants/view`, the role's, reads the person's view of the environment
+      their assistant token names (D-215), `{"subject_token"}`: 200 with its `environment` and
+      `applications`, or 400 with its `error`, `invalid_request`, `invalid_grant` or
+      `invalid_target`.
 
   A request whose token is neither caller's, or another caller's than its route's, or that names
   no route, is answered 401 before any work; a route asked with another method, 404.

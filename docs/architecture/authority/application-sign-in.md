@@ -76,9 +76,11 @@ described in [`ehosctl` and its two planes](../platform/ehosctl-planes.md).
 
 An AI assistant signs a person in as the terminal does: a client with no secret, a port on the
 person's machine for `mcp-inspector`, and the password at every sign-in. The person then consents
-on EHOS's page to read, or to read and write. The assistant gets an assistant token, never a
-credential for an application or for EHOS's API
-([D-214](../../adr/0214-a-person-reaches-applications-from-an-ai-assistant-through-one-mcp-server-ehos-runs-signed-in-as-themselves-with-a-fixed-set-of-tools-over-what-each-application-opens-to-assistants.md)).
+on EHOS's page to read, or to read and write, in the one environment whose address the assistant
+named. The assistant gets an assistant token for that environment, never a credential for an
+application or for EHOS's API
+([D-214](../../adr/0214-a-person-reaches-applications-from-an-ai-assistant-through-one-mcp-server-ehos-runs-signed-in-as-themselves-with-a-fixed-set-of-tools-over-what-each-application-opens-to-assistants.md),
+[D-215](../../adr/0215-an-assistant-connects-to-one-environment-at-an-address-of-its-own-production-at-the-root-of-the-mcp-server-s-host.md)).
 [Reaching applications from an AI assistant](assistants.md) describes the rest.
 
 ## On a developer's computer

@@ -148,6 +148,17 @@ defmodule Ehos.SignIn.Client do
   def assistant?(%__MODULE__{kind: kind}), do: kind == :assistant
 
   @doc """
+  Whether `client` is refused in `environment` whatever the person holds there: `mcp-inspector` in
+  a production environment, by its type (D-214, D-215), at authorization, token, exchange and view.
+  """
+  @spec refused_in?(t() | String.t(), Ehos.Environments.Environment.t()) :: boolean()
+  def refused_in?(%__MODULE__{client_id: client_id}, environment),
+    do: refused_in?(client_id, environment)
+
+  def refused_in?(client_id, %Ehos.Environments.Environment{type: type}) when is_binary(client_id),
+    do: client_id == @inspector and type == :production
+
+  @doc """
   Whether `client` is public: it proves nothing at the token endpoint but the PKCE verifier, and
   signs in from a program on the person's computer, so the person enters their password for each
   sign-in. The terminal's (D-89) and `mcp-inspector` (D-214).

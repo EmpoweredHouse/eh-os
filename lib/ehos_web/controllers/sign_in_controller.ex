@@ -75,6 +75,7 @@ defmodule EhosWeb.SignInController do
         |> render(:consent,
           client: consent.client_id,
           write?: consent.write?,
+          environment: consent.environment,
           request: signed_in_for["request"],
           person: person(conn)
         )

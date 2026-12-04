@@ -1,9 +1,15 @@
 <%!-- D-214: an assistant's consent, asked at every sign-in. A page of sign-in, bare whoever is
-signed in (#830). Read first; write only together with read. --%>
+signed in (#830). Read first; write only together with read. D-215: it names the one
+environment the sign-in reaches. --%>
 <Layouts.app flash={@flash} log_in={false}>
-  <section id="sign-in-consent" data-client={@client} class="mx-auto flex max-w-md flex-col gap-3">
+  <section
+    id="sign-in-consent"
+    data-client={@client}
+    data-environment={@environment}
+    class="mx-auto flex max-w-md flex-col gap-3"
+  >
     <.header>
-      Allow {@client} to use your applications?
+      Allow {@client} to use your applications in {@environment}?
       <:subtitle>A program on this computer asks to sign in as you.</:subtitle>
     </.header>
     <p class="text-[15px] leading-relaxed text-fg-secondary">
@@ -11,7 +17,8 @@ signed in (#830). Read first; write only together with read. --%>
       program on this computer can ask with this name.
     </p>
     <p class="text-[15px] leading-relaxed text-fg-secondary">
-      With read access, {@client} can run the queries that your roles give you. With read and
+      {@client} gets access to the environment <strong id="sign-in-consent-environment">{@environment}</strong>
+      only. With read access, it can run the queries that your roles give you there. With read and
       change access, it can also send commands. It can do no more than you can do yourself. EHOS
       asks you again at each sign-in.
     </p>
