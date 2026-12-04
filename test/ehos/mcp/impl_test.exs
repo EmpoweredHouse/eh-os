@@ -44,6 +44,22 @@ defmodule Ehos.Mcp.ImplTest do
       end
     end
 
+    # The request as the application read it: its route, its key and its body.
+    post "/api/:route/:capability" do
+      ["Bearer the-credential"] = get_req_header(conn, "authorization")
+      ["application/json" <> _charset] = get_req_header(conn, "content-type")
+
+      answer =
+        JSON.encode!(%{
+          "route" => route,
+          "capability" => capability,
+          "key" => get_req_header(conn, "idempotency-key"),
+          "body" => conn.body_params
+        })
+
+      conn |> put_resp_content_type("application/json") |> send_resp(200, answer)
+    end
+
     defp answers do
       %{
         {"view", "ok"} => {200, ~s({"environment":"staging","applications":[]})},
@@ -175,5 +191,42 @@ defmodule Ehos.Mcp.ImplTest do
 
     assert ApplicationsImpl.query(c.settings, c.address, "billing.text", [], "the-credential") ==
              {:error, :unavailable}
+  end
+
+  test "sends a command with its idempotency key, and a recording, as JSON with the credential",
+       c do
+    assert ApplicationsImpl.command(
+             c.settings,
+             c.address,
+             :command,
+             "billing.issue_invoice",
+             %{"customer_id" => "c-7"},
+             "invoice-c-7-1",
+             "the-credential"
+           ) ==
+             {:ok, 200,
+              %{
+                "route" => "commands",
+                "capability" => "billing.issue_invoice",
+                "key" => ["invoice-c-7-1"],
+                "body" => %{"customer_id" => "c-7"}
+              }}
+
+    assert ApplicationsImpl.command(
+             c.settings,
+             c.address,
+             :record,
+             "billing.payment_noted",
+             %{"amount" => 5},
+             nil,
+             "the-credential"
+           ) ==
+             {:ok, 200,
+              %{
+                "route" => "records",
+                "capability" => "billing.payment_noted",
+                "key" => [],
+                "body" => %{"amount" => 5}
+              }}
   end
 end

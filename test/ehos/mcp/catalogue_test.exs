@@ -180,4 +180,58 @@ defmodule Ehos.Mcp.CatalogueTest do
       assert pairs == Enum.map(1..1_000, &{"a", Integer.to_string(&1)})
     end
   end
+
+  describe "command" do
+    test "answers a command or a recording with what the role sends, and whether the person confirms it" do
+      view = view([send_invoice(), payment_noted()])
+
+      assert Catalogue.command(view, "billing", "billing.send_invoice", %{}, nil) ==
+               {:ok,
+                %{
+                  address: "https://billing.staging.ehos.test",
+                  application: "billing",
+                  capability: "billing.send_invoice",
+                  kind: :command,
+                  label: "Send an invoice",
+                  confirm: true,
+                  input: %{},
+                  key: nil
+                }}
+
+      assert {:ok, %{kind: :record, confirm: false, key: "k-1"}} =
+               Catalogue.command(view, "billing", "billing.payment_noted", %{}, "k-1")
+    end
+
+    test "refuses a query, and an idempotency key the engine does not take" do
+      view = view([open_invoices(), send_invoice()])
+
+      assert Catalogue.command(view, "billing", "billing.open_invoices", %{}, nil) ==
+               {:error,
+                "billing.open_invoices is a query, not a command or a recording. Use query for it."}
+
+      for key <- ["", "with space", String.duplicate("k", 256), "zażółć"] do
+        assert Catalogue.command(view, "billing", "billing.send_invoice", %{}, key) ==
+                 {:error,
+                  "The idempotency_key is not correct. Send 1 to 255 printable ASCII characters, with no spaces."}
+      end
+    end
+  end
+
+  describe "featured" do
+    test "takes the featured capabilities whose tool name a client takes, by application and name" do
+      long = String.duplicate("a", 120)
+
+      capabilities = [
+        %{issue_invoice() | "capability" => "billing.zeta"},
+        issue_invoice(),
+        %{issue_invoice() | "capability" => "billing.#{long}"},
+        send_invoice()
+      ]
+
+      assert view(capabilities) |> Catalogue.featured() |> Enum.map(& &1.name) == [
+               "billing__billing.issue_invoice",
+               "billing__billing.zeta"
+             ]
+    end
+  end
 end
