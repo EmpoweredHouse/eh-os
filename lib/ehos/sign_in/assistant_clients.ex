@@ -223,7 +223,7 @@ defmodule Ehos.SignIn.AssistantClients do
   end
 
   @doc """
-  Checks the document fetched from `url` (D-214): what `Attesto.ClientIdMetadata.validate_document/2`
+  Checks the document fetched from `url` (D-214, D-217): what `Attesto.ClientIdMetadata.validate_document/2`
   checks, its `client_id` equal to `url` first; a public client, which authenticates with `none`;
   and at least one redirect URI `https`, or `http` on `127.0.0.1` or `[::1]` when `on_computer`,
   with no userinfo and no fragment. Answers those redirect URIs, the others dropped, or why the

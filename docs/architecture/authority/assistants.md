@@ -172,7 +172,10 @@ server answers reads and sends commands.
 - An administrator lists and removes the clients of AI assistants by the URL of each client's
   metadata document, in the console, through EHOS's API and with `ehosctl assistant-clients`, on a
   host the chart names. EHOS fetches the document through the egress proxy, with no redirect and
-  bounds of size, time and caching, and checks it at every sign-in and refresh. It refuses a URL
+  bounds of size, time and caching, and checks it at every sign-in and refresh. It keeps only the
+  redirect addresses it allows, as the proposed
+  [D-217](../../adr/0217-ehos-keeps-the-redirect-uris-of-an-ai-assistant-s-client-document-that-it-allows-and-refuses-a-document-with-none-left.md)
+  amends D-214. It refuses a URL
   that is not listed. Removing a client cuts off its codes and revokes its refresh tokens, and
   EHOS refuses its exchanges and views
   ([`lib/ehos/sign_in/assistant_clients.ex`](../../../lib/ehos/sign_in/assistant_clients.ex),
