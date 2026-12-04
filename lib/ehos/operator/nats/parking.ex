@@ -42,6 +42,16 @@ defmodule Ehos.Operator.Nats.Parking do
   @per_pass 100
   # What the status holds of the reason JetStream gives, as its schema does.
   @reason_bytes 1024
+  # What a pass takes for a value the last one did not record.
+  @begun %{
+    "readTo" => 0,
+    "unseen" => 0,
+    "full" => false,
+    "count" => 0,
+    "messages" => [],
+    "lost" => [],
+    "handled" => []
+  }
 
   @typedoc "A durable consumer as `Ehos.Operator.Nats.Streams` makes it."
   @type consumer :: %{
@@ -133,28 +143,36 @@ defmodule Ehos.Operator.Nats.Parking do
   """
   @spec pass(pid(), map(), {[consumer()], [String.t()]}, DateTime.t()) :: result()
   def pass(connection, environment, {consumers, wanted}, now) do
-    previous = get_in(environment, ["status", field()]) || %{}
     requests = get_in(environment, ["spec", requests_field()]) || []
     by_name = Map.new(consumers, &{&1.name, &1})
 
-    %{
-      read_to: previous["readTo"] || 0,
-      unseen: previous["unseen"] || 0,
-      full: previous["full"] || false,
-      messages: previous["messages"] || [],
-      lost: previous["lost"] || [],
-      handled: previous["handled"] || [],
-      parked: [],
-      refused: [],
-      halted: false,
-      budget: @per_pass,
-      count: previous["count"] || 0,
-      wanted: wanted
-    }
+    environment
+    |> get_in(["status", field()])
+    |> begun(wanted)
     |> step(&requests_done(&1, connection, requests, by_name))
     |> step(&advisories_read(&1, connection, by_name, DateTime.truncate(now, :second)))
     |> step(&listed(&1, connection))
     |> result()
+  end
+
+  # What the last pass recorded, each value that is not there as none.
+  defp begun(previous, wanted) do
+    recorded = Map.merge(@begun, previous || %{}, fn _key, none, value -> value || none end)
+
+    %{
+      read_to: recorded["readTo"],
+      unseen: recorded["unseen"],
+      full: recorded["full"],
+      count: recorded["count"],
+      messages: recorded["messages"],
+      lost: recorded["lost"],
+      handled: recorded["handled"],
+      parked: [],
+      refused: [],
+      halted: false,
+      budget: @per_pass,
+      wanted: wanted
+    }
   end
 
   defp step(%{halted: true} = pass, _fun), do: pass
