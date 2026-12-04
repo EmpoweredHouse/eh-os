@@ -619,6 +619,25 @@ defmodule Ehos.Operator.Nats.StreamsTest do
            ]
   end
 
+  test "leaves out of what is in place a consumer NATS no longer holds", c do
+    ledger = Streams.consumer_name("office", @invoices, @ledger)
+    audit = Streams.consumer_name("office", @invoices, @audit)
+
+    FakeJetStream.stub(%{"billing" => {stream("billing"), [ledger, audit]}},
+      consumer_info: %{{"billing", ledger} => :gone}
+    )
+
+    mock_keys_and_ca(c.keys)
+
+    deployments = [
+      deployment("billing", publishes: [@invoices]),
+      deployment("office", subscribes: %{@invoices => [@ledger, @audit]})
+    ]
+
+    assert {:ok, %{delivery: [%{name: ^audit}], unread: [], in_place: [^audit]}} =
+             read(c, environment(["billing"]), deployments)
+  end
+
   test "says why NATS said nothing of a consumer, and reads the others", c do
     ledger = Streams.consumer_name("office", @invoices, @ledger)
 
