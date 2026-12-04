@@ -213,6 +213,15 @@ defmodule Ehos.Cluster.ClientImpl do
 
   defp result({:ok, object}), do: {:ok, object}
   defp result({:error, %K8s.Client.APIError{} = error}), do: {:error, reason(error)}
+  # A connection that `Ehos.Cluster.ConnectTimeout` gave up on is the API server not answering in
+  # time, as much as a request this module gave up on: callers that retry or describe a timeout
+  # see one reason for both (#2088).
+  defp result(
+         {:error,
+          %K8s.Client.HTTPError{adapter_specific_error: %Mint.TransportError{reason: :timeout}}}
+       ),
+       do: {:error, :timeout}
+
   defp result({:error, reason}), do: {:error, reason}
 
   defp reason(%{reason: "NotFound"}), do: :not_found
