@@ -26,8 +26,9 @@ namespace, it ends a database session's connections on each instance at the sess
 application's engine decides: AI assistants reach it at `mcp.<host>`, and it calls the applications
 as the person who signed in ([reaching applications from an AI assistant](../authority/assistants.md)).
 It holds no key and no database connection. Its own account's projected token reaches only the
-governance plane's internal listener, and its network rule admits only that listener, the
-cluster's DNS and the applications' addresses, through the ingress controller.
+governance plane's internal listener. Its network rule admits only that listener, the cluster's
+DNS and the ingress controller, through which it reaches every address the ingress controller
+serves: the applications', the console and EHOS's API, and the data gateway's.
 A further role, the bus proxy, holds one
 application's NATS user in one environment: the operator runs one for each application that publishes
 or subscribes, in `ehos-bus`, which the chart makes where events run, and holds the NATS signing keys

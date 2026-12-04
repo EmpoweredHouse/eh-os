@@ -127,7 +127,8 @@ credential, and the MCP server answers the reads.
 - The chart runs the MCP server at `https://mcp.<host>/` for production and
   `https://mcp.<host>/<environment>` for another environment: at least 2 replicas, with an account
   of its own, no key, no database and a memory limit of 256 MiB. Its network rule admits only the
-  internal listener, the cluster's DNS and the applications' addresses, and the ingress controller limits each client
+  internal listener, the cluster's DNS and the ingress controller, which serves the applications'
+  addresses and also the console, EHOS's API and the data gateway's, and the ingress controller limits each client
   address before the server reads a token
   ([`deploy/charts/ehos/templates/mcp.yaml`](../../../deploy/charts/ehos/templates/mcp.yaml),
   [`mcp_test.yaml`](../../../deploy/charts/ehos/tests/mcp_test.yaml)).

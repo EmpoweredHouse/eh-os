@@ -116,8 +116,7 @@ defmodule Ehos.ClusterMcp do
 
   defp returned_code!(back, state) do
     if back.status != 302, do: flunk("the sign-in answered #{back.status}, not the code")
-    [to] = Req.Response.get_header(back, "location")
-    uri = URI.parse(to)
+    uri = URI.parse(location(back, Cluster.host()))
 
     if "#{uri.scheme}://#{uri.host}:#{uri.port}#{uri.path}" != McpInspector.redirect_uri(),
       do: flunk("EHOS returned the sign-in elsewhere than the Inspector's address")

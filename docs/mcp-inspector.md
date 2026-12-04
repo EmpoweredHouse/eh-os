@@ -25,31 +25,28 @@ in to it as yourself, and it calls the MCP server with your authority in one env
   an email does not sign the Inspector in.
 
 Use version 2.17.0 of the Inspector, and no other version. Version 2.16.0 and earlier have
-security advisories, and the 1.x versions do not have the options below.
+security advisories, and the 1.x versions do not have the options below. `npx` fixes the version
+of the Inspector alone: it gets the newest versions of the packages that the Inspector uses at each
+start.
 
 ## Start the Inspector
 
-1. Give Node.js the certificate of the local cluster's CA, in the terminal that starts the
-   Inspector:
+1. Start the Inspector, with the address of the environment on the MCP server, from the root of
+   your eh-os checkout. Replace `<environment>` with the name of the environment, for example
+   `billing-candidate`. `NODE_EXTRA_CA_CERTS` gives this command alone the certificate of the
+   local cluster's CA:
 
    ```bash
-   export NODE_EXTRA_CA_CERTS="$PWD/_build/k3d/ca.crt"
-   ```
-
-2. Start the Inspector, with the address of the environment on the MCP server. Replace
-   `<environment>` with the name of the environment, for example `billing-candidate`:
-
-   ```bash
-   npx @modelcontextprotocol/inspector@2.17.0 --server-url https://mcp.ehos.localhost/<environment> --transport http --protocol-era modern
+   NODE_EXTRA_CA_CERTS="$PWD/_build/k3d/ca.crt" npx @modelcontextprotocol/inspector@2.17.0 --server-url https://mcp.ehos.localhost/<environment> --transport http --protocol-era modern
    ```
 
    The result: the Inspector prints the address of its page, with a session token.
 
-3. Open the page at `http://127.0.0.1:6274`, with the session token that the Inspector printed.
+2. Open the page at `http://127.0.0.1:6274`, with the session token that the Inspector printed.
    Do not use `localhost`. The Inspector makes the address of its sign-in from the address of the
    page, and EHOS refuses an address at `localhost`.
-4. In the OAuth settings of the server, enter `mcp-inspector` as the client ID.
-5. Select **Connect**.
+3. In the OAuth settings of the server, enter `mcp-inspector` as the client ID.
+4. Select **Connect**.
 
    The result: the browser opens EHOS's log-in page.
 
@@ -91,7 +88,7 @@ it.
 You can also call one tool from the command line. The Inspector opens the browser for the sign-in:
 
 ```bash
-npx @modelcontextprotocol/inspector@2.17.0 --cli https://mcp.ehos.localhost/<environment> --transport http --protocol-era modern --client-id mcp-inspector --method tools/list
+NODE_EXTRA_CA_CERTS="$PWD/_build/k3d/ca.crt" npx @modelcontextprotocol/inspector@2.17.0 --cli https://mcp.ehos.localhost/<environment> --transport http --protocol-era modern --client-id mcp-inspector --method tools/list
 ```
 
 ## What can go wrong
@@ -100,7 +97,7 @@ npx @modelcontextprotocol/inspector@2.17.0 --cli https://mcp.ehos.localhost/<env
 | --- | --- | --- |
 | EHOS refuses the sign-in for a production environment. | EHOS never lets `mcp-inspector` reach production. | Deploy a candidate to an ephemeral environment, and use its address. |
 | EHOS asks for your password again after a link from an email. | Only a password typed for this sign-in signs the Inspector in. | Set a password in your settings in the console, then sign in again. |
-| The Inspector cannot connect: the certificate is not trusted. | Node.js does not know the local cluster's CA. | Set `NODE_EXTRA_CA_CERTS` as the first step says, in the terminal that starts the Inspector. |
+| The Inspector cannot connect: the certificate is not trusted. | Node.js does not know the local cluster's CA. | Start the Inspector with `NODE_EXTRA_CA_CERTS`, as the first step says. |
 | The Inspector cannot connect: `mcp.ehos.localhost` does not answer. | Node.js can resolve `mcp.ehos.localhost` to `::1`, where the cluster may not listen. | Start Node.js with `NODE_OPTIONS=--dns-result-order=ipv4first`. |
 | `find` gives nothing. | The deployment in force carries no assistant document, or your role bindings grant none of its capabilities. | Deploy again with the assistant document, or ask for a role binding. |
 | A capability says that it is not open to you. | The deployment in force does not open it, or your role bindings do not grant it. | Read what `find` gives. |

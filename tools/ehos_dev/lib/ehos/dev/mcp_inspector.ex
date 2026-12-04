@@ -7,7 +7,7 @@ defmodule Ehos.Dev.McpInspector do
   (test/cluster/mcp_test.exs).
 
   The version is exact. Move it by hand, after its advisories are read again, so the version a
-  developer runs is the one checked.
+  developer runs is the one checked. `npx` pins the Inspector alone, not the packages it uses.
   """
 
   @version "2.17.0"

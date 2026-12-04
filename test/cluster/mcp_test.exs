@@ -27,6 +27,8 @@ defmodule Ehos.Cluster.McpTest do
   # The role uses a credential it exchanged until 5 seconds before its ten minutes end
   # (Ehos.Mcp.Access), and the hidden query must be refused while it still holds one.
   @credential_life :timer.minutes(10) - :timer.seconds(5)
+  # Calls before the query is hidden, enough to reach each of the role's 2 pods.
+  @warming_calls 6
 
   setup_all do
     dir = Path.join(System.tmp_dir!(), "ehos-mcp-#{System.unique_integer([:positive])}")
@@ -79,15 +81,16 @@ defmodule Ehos.Cluster.McpTest do
   end
 
   @tag evidence: "D-214"
-  test "the role refuses a query the version in force hides, while it holds a credential that carries it",
+  test "the role refuses a query the version in force hides, though it holds a credential that carries it",
        %{built: built} do
     environment = candidate_environment()
     token = signed_in(environment)
 
-    # The role exchanges the assistant token for a credential to events-a that carries the query,
-    # and keeps it for its life.
+    # Each pod of the role exchanges the assistant token for a credential to events-a that carries
+    # the query, and keeps it for its life. The ingress controller spreads the calls over the pods,
+    # so several calls reach each of them.
     exchanged = System.monotonic_time(:millisecond)
-    assert {:ok, _rows} = query(token, environment, 1)
+    for _call <- 1..@warming_calls, do: assert({:ok, _rows} = query(token, environment, 1))
 
     on_exit(fn -> %{"state" => "active"} = candidate!(built, built.assistant) end)
     %{"state" => "active"} = candidate!(built, hidden(built.assistant, @query))
@@ -102,8 +105,11 @@ defmodule Ehos.Cluster.McpTest do
     assert held < @credential_life,
            "the hidden version took #{div(held, 1000)} s to deploy: the credential had ended"
 
-    assert {:ok, found} = ClusterMcp.tool(token, environment, "find", %{"text" => "entries"})
-    refute found =~ @query
+    # find reads the person's view from each pod's cache, which keeps it for a minute.
+    await("find still gave the hidden query", 90, fn ->
+      {:ok, found} = ClusterMcp.tool(token, environment, "find", %{"text" => "entries"})
+      not String.contains?(found, @query)
+    end)
   end
 
   # #2111: Traefik limits each client address at mcp.<host> before the role checks a token.
