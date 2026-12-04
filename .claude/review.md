@@ -122,18 +122,22 @@ Look for these on purpose; each one has already happened here.
 
 - A cluster test that fails says why. Stage 17's closing test failed all six cases in its first
   full run, and printed nothing that named the cause. The next run printed the workloads' and the
-  proxies' logs, and showed that the subscribers' contract had no modules (#2016). Each run took
-  about 90 minutes. A new or changed test in `test/cluster/` prints, when it fails, the state it
-  waited for: the objects' conditions, the pods' logs, what the server answered. It never prints
-  a credential: a Secret's data, a password or a sign-in link that a script prints, or a NATS
-  credential.
+  proxies' logs, and showed that the subscribers' contract declared a policy and an aggregate that
+  no module implemented (#2016). Each run took about 90 minutes. A new or changed test in
+  `test/cluster/` prints, when it fails, the state it waited for: the objects' conditions, a
+  bounded tail of the named containers' logs, the server's status and error text. It never prints a
+  credential: a Secret's data, a password, a sign-in link or a NATS credential, also when a script
+  prints it. It never prints a whole body that can carry a token.
 - A number that a decision record gives with no measurement or arithmetic behind it is not a rule
-  to hold a change to. D-206 gave a stream 1 GiB, which was not measured. #1951's step computed
-  256 MiB, and its review moved the size back to 1 GiB. Then a production account reserved 4 GiB
-  of the 9 GiB store, and staging and production left room for one preview. The size went to 64
-  MiB under a dated note (#2072). Check the arithmetic that the change gives. Ask the user before
-  an estimated number wins over it. A bound on untrusted input (a payload or a body size) is a
-  guard, not a capacity, and "Security and performance" holds it.
+  to hold a change to, when the number is a capacity: a store's or a stream's size, a pool, a
+  reservation. D-206 gave a stream 1 GiB, which was not measured. #1951's step computed 256 MiB,
+  and its review moved the size back to 1 GiB. Then a production account reserved 4 GiB of the 9
+  GiB store, and staging and production left room for one preview. The size went to 64 MiB under a
+  dated note (#2072). Check the arithmetic that the change gives, and that it still bounds the
+  total. Ask the user before such a number wins over it. A security parameter is a guard, not a
+  capacity, and "Security and performance" holds it: a bound on untrusted input (a payload, a body,
+  a list or its depth), a rate limit, a credential's or a session's lifetime, a cost factor, a
+  timeout.
 
 - A second provider's path for a deployment's data (D-170) writes what the first guards by reading
   CloudNativePG's objects before it. #1664's first draft wrote a binding's passwords in ehos-data
