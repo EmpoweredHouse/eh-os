@@ -6,7 +6,7 @@ defmodule Ehos.Mcp.Router do
   # does not do for one person at a time.
   #
   #   * The rate limit (`Ehos.Mcp.Rate`), counted for each tool call before a tool reads the
-  #     person's view or exchanges a credential.
+  #     person's view again or exchanges a credential.
   #   * The person's featured tools (D-214): phantom_mcp keeps a router's tools in one table for
   #     the whole node, and these are each person's own, from their view of the environment. They
   #     are added to `tools/list`, and a call to one runs as `query` or `command` would with the

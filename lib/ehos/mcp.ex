@@ -8,8 +8,9 @@ defmodule Ehos.Mcp do
   their own addresses.
 
   The tree: the two caches (`Ehos.Mcp.Access`), the rate limit's counter (`Ehos.Mcp.Rate`), the
-  probes' listener and the MCP listener (`Ehos.Mcp.Endpoint`). Each replica keeps no state a request depends on, so any replica answers
-  any request. `config :ehos, Ehos.Mcp` names:
+  probes' listener and the MCP listener (`Ehos.Mcp.Endpoint`). A request depends on no state of
+  one replica, so any replica answers it: a confirmation's state comes back with the client, and
+  the rate limit's counts are each replica's own. `config :ehos, Ehos.Mcp` names:
 
     * `settings:` — what `Ehos.Mcp.Settings.from_env/1` read from the chart's variables;
     * `settings_error:` — why those were refused, which stops the role from starting;

@@ -2,8 +2,8 @@ defmodule Ehos.Mcp.Rate do
   @moduledoc """
   The `mcp` role's rate limit (D-214): how many tool calls one person makes through one client in
   a minute, and how many of them send a command or a recording to an application. It is taken
-  before the role reads the person's view or exchanges a credential, so a model in a loop is
-  stopped at the role, not at EHOS or the applications.
+  once the token is checked and before a tool reads the person's view again or exchanges a
+  credential, so a model in a loop is stopped at the role, not at EHOS or the applications.
 
   Each replica counts in its own memory (`Ehos.RateLimit`), so with N replicas a person gets up to
   N times the limit, and a restart resets the counts, as D-145 says of the governance plane's.

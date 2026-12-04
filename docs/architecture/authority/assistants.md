@@ -150,11 +150,12 @@ token for the person's credential, and the MCP server answers reads and sends co
   [`commands_test.exs`](../../../test/ehos/mcp/commands_test.exs),
   [`mcp_test.exs`](../../../test/cluster/mcp_test.exs)).
 - Where the application asks for confirmation, `command` first asks the person through the
-  assistant, and sends the call only on their yes. It sends the idempotency key the model gives,
-  and refuses a command that creates something without one.
+  assistant, and sends the call only on their yes, once for one question. It sends the
+  idempotency key the model gives, and refuses a command that creates something without one.
 - Each capability that an application features is a tool of its own, at most 20 for a person.
 - The MCP server refuses a person's calls through one client past 120 in a minute, and past 30
-  commands and recordings, in each replica, before it reads anything from EHOS.
+  commands and recordings, in each replica. It counts a call once it has checked the token, before
+  it reads the person's view again or exchanges a credential.
 - The installation lists no other assistant.
 - The application template's pipeline writes no assistant document.
 

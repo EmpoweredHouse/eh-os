@@ -8,12 +8,12 @@ defmodule Ehos.Mcp.EndpointClient do
   import ExUnit.Assertions
   import ExUnit.Callbacks, only: [start_supervised!: 1]
 
-  alias Ehos.Mcp.{Endpoint, Settings}
+  alias Ehos.Mcp.{Endpoint, Rate, Settings}
 
   @protocol "2026-07-28"
 
   @doc """
-  Starts the listener with `opts` added to its own (`rate:`), and answers its `url`, and the
+  Starts the listener with `opts` added to its own (`rate:`, `Ehos.Mcp.Rate.defaults/0` when none), and answers its `url`, and the
   `views:` and `credentials:` caches it uses.
   """
   @spec start_endpoint(keyword()) :: %{url: String.t(), views: atom(), credentials: atom()}
@@ -32,7 +32,9 @@ defmodule Ehos.Mcp.EndpointClient do
     start_supervised!(Supervisor.child_spec({Cachex, [views, []]}, id: views))
     start_supervised!(Supervisor.child_spec({Cachex, [credentials, []]}, id: credentials))
 
-    endpoint = [settings: settings, views: views, credentials: credentials] ++ opts
+    endpoint =
+      [settings: settings, views: views, credentials: credentials, rate: Rate.defaults()]
+      |> Keyword.merge(opts)
 
     bandit =
       start_supervised!({Bandit, plug: {Endpoint, endpoint}, ip: :loopback, port: 0})

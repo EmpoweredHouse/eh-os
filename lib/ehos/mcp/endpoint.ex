@@ -18,7 +18,7 @@ defmodule Ehos.Mcp.Endpoint do
   (`Ehos.Mcp.Access`). Every other path is 404.
 
   Takes `settings:`, `views:` and `credentials:`, as `Ehos.Mcp.Access` names them, and `rate:`,
-  the limits of `Ehos.Mcp.Rate` (its defaults when none).
+  the limits of `Ehos.Mcp.Rate`.
   """
 
   @behaviour Plug
@@ -26,7 +26,7 @@ defmodule Ehos.Mcp.Endpoint do
   import Plug.Conn
 
   alias Attesto.Plug.{Authenticate, ProtectResource}
-  alias Ehos.Mcp.{Access, Rate, Router, Settings}
+  alias Ehos.Mcp.{Access, Router, Settings}
 
   @well_known ".well-known"
   @metadata "oauth-protected-resource"
@@ -45,7 +45,7 @@ defmodule Ehos.Mcp.Endpoint do
     %{
       settings: settings,
       access: access,
-      rate: Keyword.get(opts, :rate, Rate.defaults()),
+      rate: Keyword.fetch!(opts, :rate),
       protection:
         ProtectResource.init(
           config: Attesto.Config.new(config(settings)),
