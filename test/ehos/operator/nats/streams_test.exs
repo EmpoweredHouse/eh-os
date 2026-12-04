@@ -1085,6 +1085,61 @@ defmodule Ehos.Operator.Nats.StreamsTest do
       assert [%{seq: 3}] = FakeJetStream.messages(account, "EHOS_PARKED")
     end
 
+    test "keeps each request, and stops at the advisories, when NATS does not read parked messages",
+         c do
+      account =
+        stub_parking(c,
+          parked: [copy(3, c.ledger)],
+          parking: [advisory(1, c.ledger, 5)],
+          refuse: "$JS.API.STREAM.MSG.GET.EHOS_PARK"
+        )
+
+      environment =
+        put_in(environment(["billing"]), ["spec", "eventsParkedRequests"], [
+          %{"id" => "r-1", "action" => "drop", "consumer" => c.ledger, "sequence" => 3},
+          %{"id" => "r-2", "action" => "deliver", "consumer" => c.ledger}
+        ])
+
+      assert {:ok, %{parking: %{status: status}, refused: [refusal | _]}} =
+               parked(c, environment, c.deployments)
+
+      assert refusal =~ "insufficient resources"
+      assert %{"handled" => [], "readTo" => 0} = status
+      assert [%{seq: 3}] = FakeJetStream.messages(account, "EHOS_PARKED")
+    end
+
+    test "stops at an advisory whose message NATS does not read, and reads past one unreadable",
+         c do
+      unreadable = {1, "$JS.EVENT.ADVISORY.CONSUMER.MAX_DELIVERIES.billing.x", "not json", []}
+
+      account =
+        stub_parking(c,
+          parking: [unreadable, advisory(2, c.ledger, 5)],
+          refuse: "$JS.API.STREAM.MSG.GET.billing"
+        )
+
+      assert {:ok, %{parking: %{status: status}, refused: [refusal]}} =
+               parked(c, environment(["billing"]), c.deployments)
+
+      assert refusal =~ "insufficient resources"
+      assert %{"readTo" => 1, "count" => 0} = status
+      assert FakeJetStream.messages(account, "EHOS_PARKED") == []
+    end
+
+    test "does a request for a message no longer parked, or with no consumer named", c do
+      account = stub_parking(c, parked: [copy(3, c.ledger)])
+
+      environment =
+        put_in(environment(["billing"]), ["spec", "eventsParkedRequests"], [
+          %{"id" => "r-1", "action" => "deliver", "consumer" => c.ledger, "sequence" => 9},
+          %{"id" => "r-2", "action" => "drop"}
+        ])
+
+      assert {:ok, %{parking: %{status: status}}} = parked(c, environment, c.deployments)
+      assert %{"handled" => ["r-1", "r-2"], "count" => 1} = status
+      assert [%{seq: 3}] = FakeJetStream.messages(account, "EHOS_PARKED")
+    end
+
     test "does a request to deliver again to a consumer no grant names, and keeps its copy", c do
       account = stub_parking(c, parked: [copy(3, "office_sgone")])
 
