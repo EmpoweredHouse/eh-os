@@ -617,7 +617,17 @@ defmodule EhosWeb.EnvironmentsLiveTest do
 
       # An application the reader may not see there.
       hidden = %{taking | application: "payroll", problems: []}
-      mock_environment_status({:ok, %{@ready | delivery: [taking, hidden]}})
+
+      blocked = %{
+        taking
+        | engine_consumer: "ledger8.audit:inbox:invoices",
+          missed_at: ~U[2026-12-04 09:00:00Z],
+          problems: [:missed, :blocked, :at_risk]
+      }
+
+      idle = %{taking | engine_consumer: "ledger8.archive:inbox:invoices", problems: []}
+
+      mock_environment_status({:ok, %{@ready | delivery: [taking, blocked, idle, hidden]}})
 
       {:ok, view, _html} = live(conn, ~p"/environments/#{environment.name}")
       row = "#environment-delivery-list [id^='environment-delivery-ledger8-']"
@@ -627,6 +637,16 @@ defmodule EhosWeb.EnvironmentsLiveTest do
       assert has_element?(view, row <> " [title^='The oldest message waits']", "stuck")
       # A miss whose time the status does not say.
       assert has_element?(view, row <> " [title^='The stream dropped a message']", "missed")
+      assert has_element?(view, row <> " [title^='By 2026-12-04 09:00 UTC']", "missed")
+
+      assert has_element?(
+               view,
+               row <> " [title^='The application did not acknowledge']",
+               "blocked"
+             )
+
+      assert has_element?(view, row <> " [title^='The stream will soon drop']", "at risk")
+      assert has_element?(view, row, "taking")
       refute has_element?(view, "[id^='environment-delivery-payroll-']")
 
       {:ok, view, _html} =

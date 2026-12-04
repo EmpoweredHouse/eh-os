@@ -373,7 +373,11 @@ defmodule Ehos.Operator.EnvironmentController do
     do: consumer in wanted and not MapSet.member?(read, consumer)
 
   defp delivery_condition(axn, records, unread) do
-    troubled = Enum.filter(records, &(&1["problems"] != []))
+    # The gravest first, so the consumers the message names include the one its reason names.
+    troubled =
+      records
+      |> Enum.filter(&(&1["problems"] != []))
+      |> Enum.sort_by(&gravity(&1["problems"]))
 
     case {troubled, unread} do
       {[], []} ->
@@ -416,6 +420,8 @@ defmodule Ehos.Operator.EnvironmentController do
   defp more_problems(n) when n <= 0, do: ""
   defp more_problems(1), do: " 1 more problem is in the status."
   defp more_problems(n), do: " #{n} more problems are in the status."
+
+  defp gravity(problems), do: Enum.find_index(Delivery.problems(), &(&1 in problems))
 
   defp gravest(problems), do: Enum.find(Delivery.problems(), &(&1 in problems))
 

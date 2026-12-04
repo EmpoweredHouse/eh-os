@@ -914,6 +914,64 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
                }
     end
 
+    # A pass that reaches no NATS cannot tell which consumers are wanted: it keeps every record,
+    # names the gravest problem first and says that it read none.
+    test "keeps every record through a pass that could not reach NATS", c do
+      mock_with_account(c.keys, %{"billing" => {@billing, [@ledger_name]}})
+      expect(ConnectorMock, :connect, fn _settings -> {:error, :econnrefused} end)
+      mock_ledger()
+
+      record = fn consumer, problems, fields ->
+        Map.merge(
+          %{
+            "consumer" => consumer,
+            "application" => "office",
+            "event" => @invoices,
+            "engineConsumer" => "office.#{consumer}:inbox:invoices",
+            "waiting" => 1,
+            "unacknowledged" => 0,
+            "redelivered" => 0,
+            "ackFloor" => 4,
+            "floor" => 6,
+            "problems" => problems
+          },
+          fields
+        )
+      end
+
+      recorded = [
+        record.("a", ["atRisk"], %{"since" => "2026-12-04T10:00:00Z"}),
+        record.("b", ["blocked"], %{}),
+        record.("c", ["missed"], %{"missedAt" => "2026-12-04T09:00:00Z"}),
+        record.("d", ["stuck"], %{"since" => "2026-12-04T10:00:00Z"})
+      ]
+
+      status = Map.put(@account, "eventsDelivery", recorded)
+      result = run(:reconcile, environment(3, finalizers: [@finalizer], status: status))
+
+      assert status(result)["eventsDelivery"] == recorded
+      assert events(result) == []
+
+      assert condition(result, "EventsDelivery") |> Map.take(["status", "reason", "message"]) ==
+               %{
+                 "status" => "False",
+                 "reason" => "Missed",
+                 "message" =>
+                   "office takes #{@invoices} through office.c:inbox:invoices: 1 waiting, 0 not " <>
+                     "acknowledged, 0 delivered again. By 2026-12-04T09:00:00Z, the stream had " <>
+                     "dropped a message that it did not acknowledge: reset the relay of the " <>
+                     "publisher, so that it publishes its log again. office takes #{@invoices} " <>
+                     "through office.b:inbox:invoices: 1 waiting, 0 not acknowledged, 0 delivered " <>
+                     "again. It delivers nothing more until the subscriber acknowledges a message. " <>
+                     "office takes #{@invoices} through office.a:inbox:invoices: 1 waiting, 0 not " <>
+                     "acknowledged, 0 delivered again. The oldest message not acknowledged waits " <>
+                     "since 2026-12-04T10:00:00Z. The stream drops a message that it did not " <>
+                     "acknowledge soon, at its limits. 1 more consumer has a problem. The operator " <>
+                     "did not read how every durable consumer takes its messages: cannot connect " <>
+                     "to NATS as the account. It reads them again on its next pass."
+               }
+    end
+
     test "makes again a stream the server lost, and records whose it was, with an event", c do
       mock_with_account(c.keys, %{})
 

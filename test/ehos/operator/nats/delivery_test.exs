@@ -107,6 +107,22 @@ defmodule Ehos.Operator.Nats.DeliveryTest do
              Delivery.records([odd], [], @now)
   end
 
+  test "starts the time again from a time it cannot read, and keeps no miss it cannot read" do
+    before = record(%{"since" => "yesterday", "waiting" => 1, "missedAt" => "earlier"})
+
+    assert [%{"since" => "2026-12-04T12:00:00Z", "problems" => []} = again] =
+             Delivery.records([facts(%{"num_pending" => 1})], [before], @now)
+
+    refute Map.has_key?(again, "missedAt")
+  end
+
+  test "a stream with no limits puts no message at risk, and drops none for its age" do
+    unlimited = put_in(facts(%{"num_pending" => 4}).stream_info["config"], %{})
+    before = record(%{"since" => at(-2 * @week), "waiting" => 4})
+
+    assert [%{"problems" => ["stuck"]}] = Delivery.records([unlimited], [before], @now)
+  end
+
   test "a message delivered and not acknowledged that the stream dropped was missed" do
     before = record(%{"unacknowledged" => 1, "floor" => 4})
 
