@@ -634,7 +634,7 @@ defmodule Ehos.Operator.Nats.StreamsTest do
       deployment("office", subscribes: %{@invoices => [@ledger, @audit]})
     ]
 
-    assert {:ok, %{delivery: [%{name: ^audit}], unread: [], in_place: [^audit]}} =
+    assert {:ok, %{consumers: 1, delivery: [%{name: ^audit}], unread: [], in_place: [^audit]}} =
              read(c, environment(["billing"]), deployments)
   end
 
