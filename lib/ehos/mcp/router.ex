@@ -26,7 +26,11 @@ defmodule Ehos.Mcp.Router do
   defdelegate server_info(session), to: Tools
   defdelegate instructions(session), to: Tools
 
+  @typedoc "What phantom_mcp passes a router: the method, its params, the request and the session."
+  @type dispatched :: [term()]
+
   @doc false
+  @spec connect(Phantom.Session.t(), term()) :: {:ok, Phantom.Session.t()} | {:error, term()}
   def connect(session, conn) do
     # Tools.dispatch_method/1 reads Tools's own table, which phantom_mcp fills only for the router
     # it serves.
@@ -35,6 +39,7 @@ defmodule Ehos.Mcp.Router do
   end
 
   @doc false
+  @spec dispatch_method(dispatched()) :: term()
   def dispatch_method(["tools/list", _params, _request, session] = args),
     do: args |> Tools.dispatch_method() |> with_featured(session)
 

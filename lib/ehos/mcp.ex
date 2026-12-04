@@ -26,7 +26,7 @@ defmodule Ehos.Mcp do
 
   import Cachex.Spec, only: [hook: 1]
 
-  alias Ehos.Mcp.Settings
+  alias Ehos.Mcp.{Rate, RequestStateKey, Settings}
 
   @views Ehos.Mcp.Views
   @credentials Ehos.Mcp.Credentials
@@ -71,7 +71,7 @@ defmodule Ehos.Mcp do
           settings: settings,
           views: views,
           credentials: credentials,
-          rate: Keyword.get(config, :rate, Ehos.Mcp.Rate.defaults())},
+          rate: Keyword.get(config, :rate, Rate.defaults())},
        ip: {0, 0, 0, 0, 0, 0, 0, 0},
        port: settings.port}
     ]
@@ -108,7 +108,7 @@ defmodule Ehos.Mcp do
   `Phantom.RequestState`), from `Ehos.Mcp.RequestStateKey`.
   """
   @spec request_state_key() :: binary()
-  def request_state_key, do: Ehos.Mcp.RequestStateKey.current().read()
+  def request_state_key, do: RequestStateKey.current().read()
 
   # At most `limit` entries, the oldest written dropped first, each also dropped at its end.
   defp cache(name, limit) do
