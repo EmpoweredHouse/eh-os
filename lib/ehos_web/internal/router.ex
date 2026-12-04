@@ -19,8 +19,8 @@ defmodule EhosWeb.Internal.Router do
       `{"subject_token", "environment"}`: 200 with its `applications`, or 400 with its `error`,
       `invalid_request`, `invalid_grant` or `invalid_target`.
 
-  A request whose token is neither caller's, or another caller's than its route's, is answered
-  401 before any work; anything else 404.
+  A request whose token is neither caller's, or another caller's than its route's, or that names
+  no route, is answered 401 before any work; a route asked with another method, 404.
   """
 
   use Plug.Router, copy_opts_to_assign: :internal
@@ -28,6 +28,7 @@ defmodule EhosWeb.Internal.Router do
   alias Ehos.DataAccess
   alias Ehos.DataAccess.ServiceAccountTokens
   alias Ehos.SignIn.AssistantExchange
+  alias Plug.Router.Utils
 
   # D-214: each route's caller; the listener answers one only to its own.
   @callers %{
@@ -121,7 +122,7 @@ defmodule EhosWeb.Internal.Router do
              name: opts[:tokens],
              peer: conn.remote_ip
            ),
-         true <- route_of?(Plug.Router.Utils.decode_path_info!(conn), caller(callers, account)) do
+         true <- route_of?(Utils.decode_path_info!(conn), caller(callers, account)) do
       conn
     else
       _not_this_routes_caller -> conn |> json(401, %{refused: "unauthenticated"}) |> halt()

@@ -293,9 +293,10 @@ defmodule Ehos.SignIn.AssistantExchange do
         do: entry
   end
 
-  # The assistant document and the authority of one version in force, never one of each: a
-  # deployment decided between the two reads commits both anew, so the document read again
-  # after the authority differs, and both are read again. Nothing after the last try.
+  # The assistant document and the authority in force as one decision left them, not a decision's
+  # document with the next one's authority: a deployment decided between the two reads commits
+  # both anew, so the document read again after the authority differs, and both are read again.
+  # Nothing after the last try.
   defp in_force(target, tries \\ 3)
   defp in_force(_target, 0), do: {nil, nil}
 
