@@ -41,7 +41,7 @@ names exist, and the record keeps what they gave.
 | Call | Answer |
 | --- | --- |
 | `GET /api/v1/environments` | 200 `{"environments": [...]}`, those not removed, by name |
-| `GET /api/v1/environments/:name` | 200 `{"environment": {..., "bindings": [...]}}`; 404 `not_found` |
+| `GET /api/v1/environments/:name` | 200 `{"environment": {..., "bindings": [...], "events_taken": [...]}}`; 404 `not_found`. `events_taken` is described [below](#how-an-application-takes-its-events) |
 | `GET /api/v1/environments/:name/events` | 200 `{"environment", "applications": [{"name", "publishes": [{"name", "fields", "idempotent_on"}], "subscribes": [names]}]}`: the integration events that the version in force of each application publishes and subscribes to there, for the applications the caller may see there, by name. Each field is `name: type`. An application whose version names neither is left out. 403 and 404 as for the environment's landscape ([D-41](adr/0041-integration-events-publish-consumes-and-inbox.md)) |
 | `POST /api/v1/environments` `{"name", "type": "production"}` | 201 `{"environment": ...}` |
 | `POST /api/v1/environments` `{"name", "type": "ephemeral", "application", "template"?, "expires_in"?}` | 201 `{"environment": ...}`: one that belongs to `application`, made from `template` (the installation's default without one), its default bindings the template's, expiring `expires_in` seconds from now (the installation's default without one, at most its maximum) |
@@ -125,6 +125,49 @@ first hour that its check does not pass, and when its entry in the chart changes
   caller who does not hold `ehos.resource.manage`.
 - `bindings` lists the bindings that name the resource, each `{"environment", "application",
   "schema", "used"}`.
+
+### How an application takes its events
+
+An application that subscribes to an event of another application takes each message of it
+through a durable consumer on the publisher's stream
+([D-206](adr/0206-events-between-applications-travel-over-nats-jetstream-which-the-chart-installs-through-a-bus-proxy-of-each-application-s-own-that-holds-its-credential-and-checks-what-it-publishes.md)).
+The operator reads each durable consumer on its pass, every 30 seconds, and the environment's
+status keeps what it read. `events_taken` lists one item for each engine consumer of an
+application that the caller can see in the environment:
+
+| Key | Value |
+| --- | --- |
+| `application` | The application that subscribes. |
+| `event` | The versioned name of the event, such as `billing.invoice_issued.v1`. |
+| `engine_consumer` | The engine consumer that takes the event. |
+| `waiting` | The messages that the server has not delivered yet. |
+| `unacknowledged` | The messages that the server delivered and that wait for an acknowledgement. |
+| `redelivered` | The unacknowledged messages that the server delivered more than one time. |
+| `since` | The time from which the oldest unacknowledged message waits, or null when no message waits. |
+| `missed_at` | The time when the stream dropped a message that the application did not acknowledge, or null. |
+| `problems` | The problems of the consumer, the gravest first, as the list below gives them. |
+
+The problems are:
+
+- `missed`: the stream dropped a message that the application did not acknowledge. The
+  application does not get it. Reset the relay of the publisher, so that it publishes its log
+  again. EHOS keeps this problem for the maximum age of the stream.
+- `blocked`: the application did not acknowledge 1,000 messages. The server delivers no more
+  until the application acknowledges one.
+- `atRisk`: the stream will soon drop a message that the application did not acknowledge. The
+  oldest message waited for 80 % of the maximum age of the stream, or each message of the event
+  waits and the stream holds 80 % of its maximum size.
+- `stuck`: the application acknowledged no message for 5 minutes, and messages wait.
+
+`events_taken` is null when EHOS cannot read the environment's status. The same problems show in
+the environment's condition `EventsDelivery`, and a warning event announces each new one.
+
+EHOS finds a missed message in two ways. A message waited longer than the maximum age of its
+stream. Or the server delivered it, the application did not acknowledge it, and the stream no
+longer holds it at the next pass. EHOS does not find a message that the server never delivered
+and that the stream dropped because of its size: `atRisk` shows that before it occurs. If the
+application acknowledged a message in the last seconds before the stream dropped it, EHOS can show
+`missed` for it.
 
 ### An environment's own quota
 

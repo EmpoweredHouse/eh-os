@@ -86,7 +86,7 @@ words, starting with "None:".
 | POST | /api/v1/environments | `ehosctl env create`; an ephemeral one with `--app`, `--template` and `--ttl` (D-98); `ehosctl deploy --build --create-env`; at the count, both list the environments that hold it, and `--json` gives them with the refusal's code (D-156, ehosctl 0.36.0, EmpoweredHouse/ehos-tools#780); `--no-role-bindings` on both sends `template_entries: false` (D-161, EmpoweredHouse/ehos-tools#836) |
 | DELETE | /api/v1/environments/:name | `ehosctl env remove`, which sends as `confirm` the name typed when asked on a terminal, or given as `--confirm` (D-100) |
 | POST | /api/v1/environments/:name/extend | `ehosctl env extend` |
-| GET | /api/v1/environments/:name | `ehosctl env show`, `ehosctl env quota show` (D-143); `ehosctl deploy --build --create-env`, to find whether the environment exists (ehosctl 0.36.0) |
+| GET | /api/v1/environments/:name | `ehosctl env show`, `ehosctl env quota show` (D-143); `ehosctl deploy --build --create-env`, to find whether the environment exists (ehosctl 0.36.0); its `events_taken`, how each application takes its events, `ehosctl env show` (EmpoweredHouse/eh-os#2107, ehos-tools PR to come) |
 | PATCH | /api/v1/environments/:name | `ehosctl env quota set` and `clear`: an environment's own quota and limits (D-143) |
 | GET | /api/v1/environments/:name/landscape | EmpoweredHouse/ehos-tools#361, for `ehosctl landscape`; its `events`, EmpoweredHouse/ehos-tools#1220, from `ehosctl` 0.56.0 |
 | GET | /api/v1/landscape/environments | EmpoweredHouse/ehos-tools#546, for `ehosctl landscape` without `--env`: the environments whose landscape the caller may read, as the console's landscape page offers them |
