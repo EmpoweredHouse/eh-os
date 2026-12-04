@@ -18,11 +18,7 @@ the components it calls admit it on their own side.
 {{- $proxyValues := $egress.proxy | default dict -}}
 {{- $proxy := include "ehos.egressProxy" . -}}
 {{- $hosts := required "governance.egress.proxy.allowedHosts is required (`helm upgrade --reuse-values` from a release before D-125 leaves it unset: pass the chart's values)" $proxyValues.allowedHosts -}}
-{{- range $hosts }}
-{{- if not (regexMatch "^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z]{2,63}$" .) }}
-{{- fail (printf "governance.egress.proxy.allowedHosts: %q is not a host name; the proxy admits names, never addresses or patterns" .) }}
-{{- end }}
-{{- end }}
+{{- include "ehos.hostNames" (dict "hosts" $hosts "value" "governance.egress.proxy.allowedHosts") }}
 {{- /* D-214: the hosts of the AI assistant clients EHOS may list, after the chart's own. */ -}}
 {{- $hosts = concat $hosts (include "ehos.assistantClientHosts" . | fromJsonArray) | uniq -}}
 {{- $smtp := dig "mail" "smtp" dict $governance -}}

@@ -268,6 +268,18 @@ before they existed, they are D-66's 12 hours and 1 hour.
 {{- end -}}
 
 {{/*
+D-125: refuses each of `hosts`, the value named `value`, that is not a host name: the egress proxy
+admits names, never addresses or patterns.
+*/ -}}
+{{- define "ehos.hostNames" -}}
+{{- range .hosts -}}
+{{- if not (regexMatch "^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z]{2,63}$" (toString .)) -}}
+{{- fail (printf "%s: %q is not a host name; the proxy admits names, never addresses or patterns" $.value (toString .)) -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+
+{{/*
 D-214: the hosts of the AI assistant clients that EHOS may list, from
 `governance.assistants.clientHosts`, as JSON. Each must be a host name, as for the egress proxy:
 the proxy admits them, and the governance plane lists a client's URL only on one of them.
@@ -277,11 +289,7 @@ the proxy admits them, and the governance plane lists a client's URL only on one
 {{- if not (kindIs "slice" $hosts) -}}
 {{- fail "governance.assistants.clientHosts must be a list of host names (D-214)" -}}
 {{- end -}}
-{{- range $hosts -}}
-{{- if not (regexMatch "^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z]{2,63}$" (toString .)) -}}
-{{- fail (printf "governance.assistants.clientHosts: %q is not a host name; the proxy admits names, never addresses or patterns (D-214)" (toString .)) -}}
-{{- end -}}
-{{- end -}}
+{{- include "ehos.hostNames" (dict "hosts" $hosts "value" "governance.assistants.clientHosts") -}}
 {{- toJson $hosts -}}
 {{- end -}}
 
