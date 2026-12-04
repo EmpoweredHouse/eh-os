@@ -210,14 +210,15 @@ defmodule Ehos.ClusterPages do
           do: payload
 
     cond do
+      # A redirect's reply comes with the socket's close: the reply says more.
+      replies != [] ->
+        {socket, hd(replies)}
+
       Enum.any?(frames, &match?({:close, _code, _reason}, &1)) ->
         flunk("the LiveView's socket closed")
 
-      replies == [] ->
-        reply(socket, ref)
-
       true ->
-        {socket, hd(replies)}
+        reply(socket, ref)
     end
   end
 
