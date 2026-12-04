@@ -31,7 +31,7 @@ the bus proxy's HTTP interface, accepted by the user on 29 November 2026 (#1959)
 | `ehos_contract` | v0.19.0 (EmpoweredHouse/ehos_contract#705), 28 November 2026: `ehos_contract_auth` 0.20.0 writes `offers.publishes` and `needs.subscribes` in `ehos.manifest/v10` (EmpoweredHouse/ehos_contract#704). The name of a published event, `<domain>.<publication>.v<version>`, came first (EmpoweredHouse/ehos_contract#697, PR EmpoweredHouse/ehos_contract#701). Kestrow's applications run 0.21.0 |
 | ehos-tools | `ehos_bus` 0.1.0, the application's adapter to its proxy (EmpoweredHouse/ehos-tools#1271); `ehos_app` 0.41.0 configures it from `EHOS_BUS_URL` (EmpoweredHouse/ehos-tools#1279); `ehos_app` 0.42.0 moves the template to ehos_contract 0.19.0 (EmpoweredHouse/ehos-tools#1320, EmpoweredHouse/ehos-tools#1322); `ehosctl` 0.56.0 shows the events on `landscape` (EmpoweredHouse/ehos-tools#1243); 0.57.0 (EmpoweredHouse/ehos-tools#1286) and 0.59.0 (EmpoweredHouse/ehos-tools#1340) make new applications from those templates. The closing test pins `ehosctl` 0.63.0, which makes applications from `ehos_app` 0.44.0 (`af081d6b2`, #2041) |
 | The applications on the cluster | `events-a`, `events-b` and `events-c`, made in CI's `Events applications` job by the pinned `ehosctl init`, inside Docker builds (`mix ehos.events.apps`, #2016), each `ehos.manifest/v10`. `events-a` publishes `events-a.entry_recorded.v1`, idempotent on `entry_id`; `events-b` subscribes and is granted in production; `events-c`'s code subscribes, and its version in force asks for nothing |
-| The user's installation | <https://ehos.kestrow.empowered.house/>, the Kestrow demo installation, an invented company: EHOS upgraded from 0.33.0 to 0.36.0 with `ehosctl upgrade` by the user on 4 December 2026, with `ehosctl` 0.63.0, which also ran `landscape`, `deploy`, `promote` and `call`. `kestrow-field-service` (EmpoweredHouse/ehos_kestrow_field_service#11; build of `main` at `d5e59b7`) and `kestrow-sales` (EmpoweredHouse/ehos_kestrow_sales#14; build of `main` at `89175c9`), both on `ehos_app` 0.44.0 and `ehos_contract` 0.21.0, manifest `ehos.manifest/v10` |
+| The user's installation | <https://ehos.kestrow.empowered.house/>, the Kestrow demo installation, an invented company: EHOS upgraded from 0.33.0 to 0.36.0 with `ehosctl upgrade` by the user on 4 December 2026, with `ehosctl` 0.63.0, which also ran `landscape`, `deploy`, `promote` and `call`; EHOS's image `ghcr.io/empoweredhouse/ehos@sha256:47c2229bd155a87be28f7f76293214a18520ddeb980f3b76a512ed31bbf96077`, which also runs the bus proxies. `kestrow-field-service` (EmpoweredHouse/ehos_kestrow_field_service#11; build of `main` at `d5e59b7`, image `sha256:0833caf06bbf8c8d55059de0f94be9055494f69599a2906125459fd38c27c0ce`) and `kestrow-sales` (EmpoweredHouse/ehos_kestrow_sales#14; build of `main` at `89175c9`, image `sha256:89b55b33216e58bdca49e4dafc2af3515af5f4b8efb92f010b2d8eac5c3e7de3`), both on `ehos_app` 0.44.0 and `ehos_contract` 0.21.0, manifest `ehos.manifest/v10` |
 
 ## Required to close the stage
 
@@ -205,7 +205,8 @@ Open under the milestone when this record was written; they move to the *Hardeni
 - #2105, a subscriber whose publisher is not in its environment logs a warning every 30 seconds;
 - #2107, nobody is told when an event between applications is stuck, redelivered or missed;
 - #2108, a message a subscriber never handles is retried until its stream drops it, with no trace;
-- #2109, nothing checks that a process across two applications finished.
+- #2109, nothing checks that a process across two applications finished;
+- #2128, FM-01 to FM-09 are not all shown across two applications.
 
 In the other repositories:
 
@@ -235,6 +236,9 @@ workload to its proxy, and a workload identity.
   account (3 December 2026, #2072).
 - **PE-03's and PE-06's domain owners** are the user, for an invented company: no client's domain
   owner verified their rules.
-- **TESTING.md's row** for the stage is "Second application", written before the stage had a
-  number; FM-01 to FM-09 "in full" asks for more than the plan built, and what is not shown is named
-  above, row by row.
+- **FM-01 to FM-09 are not shown in full**, though TESTING.md's row for the stage, "Second
+  application", asks for it. FM-08 passes across applications; FM-03, FM-04 and FM-06 are shown in
+  part, and FM-01, FM-02, FM-05, FM-07 and FM-09 not at all, as the rows above say. The user decided
+  on 4 December 2026 to close the stage with this deviation: the stage built the transport between
+  applications, and the rest belongs to the engine's inbox and relay in `ehos_contract` or to open
+  follow-ups. What is left is #2128.
