@@ -173,8 +173,8 @@ server answers reads and sends commands.
   metadata document, in the console, through EHOS's API and with `ehosctl assistant-clients`, on a
   host the chart names. EHOS fetches the document through the egress proxy, with no redirect and
   bounds of size, time and caching, and checks it at every sign-in and refresh. It refuses a URL
-  that is not listed. Removing a client revokes its refresh tokens, and EHOS refuses its exchanges
-  and views
+  that is not listed. Removing a client cuts off its codes and revokes its refresh tokens, and
+  EHOS refuses its exchanges and views
   ([`lib/ehos/sign_in/assistant_clients.ex`](../../../lib/ehos/sign_in/assistant_clients.ex),
   [`listed_assistant_test.exs`](../../../test/ehos_web/sign_in/listed_assistant_test.exs),
   [`assistant_clients_test.exs`](../../../test/ehos/sign_in/assistant_clients_test.exs),

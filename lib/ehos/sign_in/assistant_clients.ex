@@ -142,11 +142,11 @@ defmodule Ehos.SignIn.AssistantClients do
              %AssistantClient{} = client <- locked(id) || {:error, :not_found} do
           [reading] = readings([client])
           _deleted = Repo.delete!(client)
-          :ok = SignInSessions.end_client(client.url)
-
-          # A code being exchanged now would otherwise issue a family end_client did not see, which
-          # listing the URL again would bring back.
+          # Codes first, as SignInSessions.end_subject/2 does: a code being exchanged now is then
+          # flagged, or its family is there for end_client to find. The other order leaves a
+          # family that listing the URL again would bring back.
           _deleted = SignInSessions.cut_off_codes(client_id: client.url)
+          :ok = SignInSessions.end_client(client.url)
           {:ok, reading, details: %{"url" => client.url, "on_computer" => client.on_computer}}
         end
       end
