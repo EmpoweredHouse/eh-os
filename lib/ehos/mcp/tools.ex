@@ -49,6 +49,11 @@ defmodule Ehos.Mcp.Tools do
   # asked, so the person never confirms what they were not shown.
   @max_shown 8_000
 
+  # What a refused answer to a confirmation says: this answer reached no application, though an
+  # earlier answer to the same question may have.
+  @not_sent "EHOS did not send this answer. If it sent an earlier answer to the same question, " <>
+              "check that the application did not take it before you call the command again."
+
   @impl true
   def connect(session, %Plug.Conn{private: %{ehos_mcp: %{claims: claims} = assigns}}) do
     # A confirmation's state is good only for the person, the client and the address it was made for.
@@ -241,7 +246,7 @@ defmodule Ehos.Mcp.Tools do
   defp same_kind(checked, call) do
     {:error,
      ~s(#{call.capability} is a #{noun(checked.kind)} now, and the person confirmed a #{noun(call.kind)}. ) <>
-       "EHOS sent nothing. Call the command again."}
+       @not_sent}
   end
 
   defp proceed({:error, message}, session), do: {:reply, Tool.error(message), session}
@@ -328,7 +333,7 @@ defmodule Ehos.Mcp.Tools do
       now() - asked_at > @confirm_within ->
         {:error,
          ~s(The person confirmed "#{call.label}" more than 10 minutes after the question. ) <>
-           "EHOS sent nothing. Call the command again."}
+           @not_sent}
 
       true ->
         :ok

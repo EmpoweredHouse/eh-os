@@ -181,7 +181,8 @@ defmodule Ehos.Mcp.CommandsTest do
              |> mcp("/staging", token, send_invoice_call(accepted(state), @asks))
              |> tool_error() ==
                ~s(The person confirmed "Send an invoice" more than 10 minutes after the question. ) <>
-                 "EHOS sent nothing. Call the command again."
+                 "EHOS did not send this answer. If it sent an earlier answer to the same question, " <>
+                 "check that the application did not take it before you call the command again."
     end
 
     test "shows the person a format character in the input as its code", c do
@@ -275,7 +276,8 @@ defmodule Ehos.Mcp.CommandsTest do
              |> mcp("/staging", token, send_invoice_call(accepted(state), @asks))
              |> tool_error() ==
                "billing.send_invoice is a recording now, and the person confirmed a command. " <>
-                 "EHOS sent nothing. Call the command again."
+                 "EHOS did not send this answer. If it sent an earlier answer to the same question, " <>
+                 "check that the application did not take it before you call the command again."
     end
 
     test "a capability hidden while an assistant is connected is refused, though the person had confirmed it",
