@@ -2,7 +2,8 @@ defmodule Ehos.Dev.EventsApps do
   @moduledoc """
   The three applications of the closing test of events between applications
   (`test/cluster/events_closing_test.exs`), made from the template as a developer makes one, and
-  built into images.
+  built into images. The test of the MCP server (`test/cluster/mcp_test.exs`) reads the
+  publisher's query.
 
   `make/4` makes each of `events-a`, `events-b` and `events-c` with `ehosctl init`, the release
   eh-os pins (`Ehos.Dev.Ehosctl`), changes its code (`changed/3`), writes its manifest with
@@ -29,6 +30,14 @@ defmodule Ehos.Dev.EventsApps do
     {"contracts/sightings.ex", "sightings.ex.eex"},
     {"sightings/sighting.ex", "sighting.ex.eex"},
     {"sightings/note_seen_entries.ex", "note_seen_entries.ex.eex"}
+  ]
+  # The publisher's read model and query, which the Cluster test of the MCP server asks
+  # (`test/cluster/mcp_test.exs`): the template's contract has none.
+  @reader [
+    {"lib/events_a/entries/entry_amounts.ex", "entry_amounts.ex.eex"},
+    {"lib/events_a/entries/entries_from.ex", "entries_from.ex.eex"},
+    {"priv/repo/migrations/20261204000000_create_entry_amounts.exs",
+     "entry_amounts_migration.exs.eex"}
   ]
   @saved "events-apps.tar"
   # EHOS takes a manifest and an assistant document of at most 1 MiB each.
@@ -229,7 +238,9 @@ defmodule Ehos.Dev.EventsApps do
   new source, read with `read` where the change is to a file there.
 
   The publisher's `entry_recorded` publication gets `idempotent_on: [:entry_id]`, so a
-  subscriber's inbox knows an entry published again under a new id (FM-08). Each subscriber gets
+  subscriber's inbox knows an entry published again under a new id (FM-08), and its contract a
+  read model of the entries' amounts and a query of it, with their modules and the read model's
+  migration, which the Cluster test of the MCP server asks (D-214). Each subscriber gets
   a contract that subscribes to it and notes each entry it takes, with the modules that implement
   its aggregate and its policy (`tools/ehos_dev/priv/events/`).
   """
@@ -238,9 +249,22 @@ defmodule Ehos.Dev.EventsApps do
   def changed(project, "events-a", read) do
     path = Path.join(project, "lib/events_a/contracts/entries.ex")
 
+    assigns = [module: "EventsA", otp: "events_a"]
+    declaration = rendered("entry_amounts_declaration.ex.eex", assigns)
+
     with {:ok, source} <- read_source(read, path),
          :ok <- recorded(path, source) do
-      {:ok, [{path, Regex.replace(@recorded, source, "\\1,\n    idempotent_on: [:entry_id]")}]}
+      contract =
+        Regex.replace(@recorded, source, fn _match, publish ->
+          declaration <> "\n  " <> publish <> ",\n    idempotent_on: [:entry_id]"
+        end)
+
+      readers =
+        for {file, template} <- @reader do
+          {Path.join(project, file), rendered(template, assigns)}
+        end
+
+      {:ok, [{path, contract} | readers]}
     end
   end
 

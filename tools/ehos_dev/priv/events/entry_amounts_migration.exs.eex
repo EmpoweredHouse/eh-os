@@ -1,0 +1,16 @@
+defmodule <%= @module %>.Repo.Migrations.CreateEntryAmounts do
+  @moduledoc """
+  The table of the entries contract's read model `entry_amounts`, written by eh-os's Cluster test
+  of the MCP server, as `mix ehos_contract.gen.migration` writes it.
+  """
+
+  use Ecto.Migration
+
+  def change do
+    create table(:<%= @otp %>_entry_amounts, primary_key: false) do
+      add :entry_id, :text, primary_key: true
+      add :amount, :bigint, null: false
+      add :flagged, :boolean, null: false
+    end
+  end
+end

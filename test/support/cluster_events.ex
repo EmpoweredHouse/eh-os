@@ -1,7 +1,8 @@
 defmodule Ehos.ClusterEvents do
   @moduledoc """
   Three applications made from the template, as the closing test of events between applications
-  deploys and calls them (test/cluster/events_closing_test.exs).
+  deploys and calls them (test/cluster/events_closing_test.exs), and the publisher as a candidate
+  that the test of the MCP server reads through the `mcp` role (test/cluster/mcp_test.exs).
 
   `load!/1` takes what `mix ehos.events.apps` made (`Ehos.Dev.EventsApps`): from the directory
   `EHOS_EVENTS_APPS` names, where CI's job "Events applications" left it, or made here into the
@@ -201,6 +202,37 @@ defmodule Ehos.ClusterEvents do
     deployed
   end
 
+  @doc """
+  Deploys `built`, the publisher, as a candidate in its ephemeral environment
+  (`candidate_environment/0`) that carries `assistant`, its assistant document as JSON, and waits
+  until it is active. Answers the deployment's id, its environment and its state, by name.
+  """
+  @spec candidate!(built(), binary()) :: map()
+  def candidate!(%{image: image, manifest: manifest}, assistant) do
+    application = %{
+      "image" => image,
+      "manifest" => Jason.encode!(manifest),
+      "assistant" => assistant
+    }
+
+    governance_eval!(@script, "EVENTS", action: "candidate", application: application)
+  end
+
+  @doc """
+  A person bound `<publisher>.clerk` in `environment`, who joined with `password`, for a test that
+  types it on EHOS's log-in page. Answers the person's id, by name.
+  """
+  @spec reader!(String.t(), String.t(), String.t()) :: map()
+  def reader!(email, password, environment) do
+    governance_eval!(@script, "EVENTS",
+      action: "reader",
+      email: email,
+      password: password,
+      application: @publisher,
+      environment: environment
+    )
+  end
+
   # Every pod of the workload that is not finished, its Jobs' left out, runs `image` and is ready.
   defp serving?(name, image) do
     {output, status} =
@@ -250,18 +282,18 @@ defmodule Ehos.ClusterEvents do
   end
 
   @doc """
-  Records a new entry at the publisher's address in `environment` with `token`. Answers its
-  `entry_id`; fails the test unless the publisher decided it.
+  Records a new entry of `amount` at the publisher's address in `environment` with `token`.
+  Answers its `entry_id`; fails the test unless the publisher decided it.
   """
-  @spec record_entry!(String.t(), String.t()) :: String.t()
-  def record_entry!(token, environment \\ @environment) do
+  @spec record_entry!(String.t(), String.t(), pos_integer()) :: String.t()
+  def record_entry!(token, environment \\ @environment, amount \\ 7) do
     entry = Ecto.UUID.generate()
     host = "#{@publisher}.#{environment}.ehos.localhost"
 
     case Ehos.FirstDeployment.command(
            token,
            "#{@publisher}.record_entry",
-           %{entry_id: entry, amount: 7},
+           %{entry_id: entry, amount: amount},
            host
          ) do
       {200, _decided} -> entry

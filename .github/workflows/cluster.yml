@@ -69,7 +69,8 @@ jobs:
           echo "shards=$shards" >> "$GITHUB_OUTPUT"
 
   # #2016: the three applications of Stage 17's closing test, made with the pinned `ehosctl init`
-  # and built into images, for the Cluster job's failover shard. `ehosctl init` resolves the newest
+  # and built into images, for the Cluster job's failover shard, and the full shard's test of the
+  # MCP server (#2095), which reads events-a's query. `ehosctl init` resolves the newest
   # Phoenix project and its dependencies from Hex, with no lock, and runs their code: every step
   # that runs it is a Docker build (Ehos.Dev.EventsApps), which reaches neither this runner, its
   # file commands nor the runtime token an action is given, so that code can write no cache and no
@@ -175,19 +176,20 @@ jobs:
             /opt/hostedtoolcache/CodeQL /usr/share/swift /usr/local/share/powershell
           df -h /
 
-      # #2016: the applications the job "Events applications" made, which the closing test loads
-      # from EHOS_EVENTS_APPS (test/support/cluster_events.ex). Before the cluster is made, so a
+      # #2016: the applications the job "Events applications" made, which the closing test of
+      # events and the test of the MCP server load from EHOS_EVENTS_APPS
+      # (test/support/cluster_events.ex). Before the cluster is made, so a
       # shard whose applications were not made stops at once, saying why.
       - name: Events applications were made
-        if: matrix.only == 'cluster_failover' && needs.events-apps.result != 'success'
+        if: (matrix.only == 'cluster_failover' || matrix.only == 'cluster_full') && needs.events-apps.result != 'success'
         env:
           RESULT: ${{ needs.events-apps.result }}
         run: |
-          echo "::error::The job Events applications ended $RESULT: the closing test of events has no applications to deploy"
+          echo "::error::The job Events applications ended $RESULT: the tests of events and of the MCP server have no applications to deploy"
           exit 1
 
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        if: matrix.only == 'cluster_failover'
+        if: matrix.only == 'cluster_failover' || matrix.only == 'cluster_full'
         with:
           name: events-apps
           path: ${{ runner.temp }}/events-apps

@@ -1398,7 +1398,14 @@ right to end connections.
   `false`, EHOS ends its sign-ins within 15 minutes. `governance.assistants.signIn.absolute` and `idle` set how long a sign-in to an AI
   assistant lasts: at most, and by default, 7 days and 1 day unused
   ([D-214](adr/0214-a-person-reaches-applications-from-an-ai-assistant-through-one-mcp-server-ehos-runs-signed-in-as-themselves-with-a-fixed-set-of-tools-over-what-each-application-opens-to-assistants.md)).
-  No MCP server runs yet, so a sign-in reaches no application.
+- **The MCP server** lets an AI assistant reach the applications. Where the data gateway runs, it
+  runs at `https://mcp.<host>/` for production and `https://mcp.<host>/<environment>` for another
+  environment. Point `mcp.<host>` at the ingress controller, as you
+  do for the console's host. The MCP server needs the console's address with no port. If the
+  console's address has a port, set the chart's `mcp.enabled` to `false`. Then the chart makes
+  no MCP server, and an assistant has no address to call. The ingress controller limits the
+  requests from each client address with `mcp.rateLimit`. Behind a proxy that hides the
+  clients' addresses, all clients share one limit.
 - **Events between applications** are on unless the chart's `events.enabled` is `false`. With them
   on, an application whose manifest lists events publishes them, and receives those it is granted,
   through a bus proxy EHOS runs for it. If you set `events.enabled` to `false` after events ran,

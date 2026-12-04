@@ -137,7 +137,7 @@ jobs:
               - '!lychee.toml'
               - '!.markdownlint-cli2.jsonc'
             read_by_tests:
-              - 'docs/{ehos-yaml.md,manifest.md,ehosctl.md,architecture/cross-cutting/threat-model.md}'
+              - 'docs/{ehos-yaml.md,manifest.md,ehosctl.md,mcp-inspector.md,architecture/cross-cutting/threat-model.md}'
             architecture:
               - 'docs/**'
             # D-176: what Cluster installs or runs, which a pull request waits for Cluster to

@@ -103,6 +103,7 @@ defmodule Ehos.MixProject do
         Ehos.ClusterCase,
         Ehos.ClusterEvents,
         Ehos.ClusterLedgerSignIn,
+        Ehos.ClusterMcp,
         Ehos.ClusterRelease,
         Ehos.ClusterSessionRoles,
         Ehos.ClusterTemplateEntries,

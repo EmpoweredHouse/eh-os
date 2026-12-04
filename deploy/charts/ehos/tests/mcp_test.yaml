@@ -1,0 +1,199 @@
+suite: the MCP server (D-214, D-215)
+templates:
+  - templates/mcp.yaml
+release:
+  name: ehos
+  namespace: ehos-system
+set:
+  image.digest: sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+  governance.host: ehos.example.com
+  governance.ingress.enabled: true
+  governance.ingress.tls.secretName: ehos-governance-tls
+  governance.ingress.tls.clusterIssuer: ehos-local-ca
+  environments.ingress.tls: true
+tests:
+  - it: runs the image as the mcp role, with a token for the internal listener alone
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - equal:
+          path: spec.replicas
+          value: 2
+      - equal:
+          path: spec.template.spec.serviceAccountName
+          value: ehos-mcp
+      - equal:
+          path: spec.template.spec.automountServiceAccountToken
+          value: false
+      - equal:
+          path: spec.template.spec.containers[0].env[0]
+          value:
+            name: EHOS_ROLE
+            value: mcp
+      - equal:
+          path: spec.template.spec.containers[0].env[1].value
+          value: '{"governance":"https://ehos-governance.ehos-system.svc:4444","governanceCa":"/etc/ehos/gateway-ca/ca.crt","healthPort":4001,"issuer":"https://ehos.example.com","maxCredentials":5000,"maxViews":1000,"port":8080,"requestStateKeyFile":"/etc/ehos/mcp-request-state/key","tokenFile":"/var/run/ehos/governance/token"}'
+      - equal:
+          path: spec.template.spec.containers[0].resources.limits.memory
+          value: 256Mi
+      - equal:
+          path: spec.template.spec.volumes[1].projected.sources
+          value:
+            - serviceAccountToken:
+                audience: ehos-governance-internal
+                path: token
+                expirationSeconds: 3600
+      - equal:
+          path: spec.template.spec.volumes[2].secret.secretName
+          value: ehos-gateway-ca
+      - equal:
+          path: spec.template.spec.volumes[3].secret
+          value:
+            secretName: ehos-mcp-request-state
+            defaultMode: 288
+            items:
+              - key: key
+                path: key
+
+  - it: gives the role the CA of the applications' addresses, when the installation has one
+    set:
+      environments.caCertificate: "-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----\n"
+    asserts:
+      - equal:
+          path: data["ca.crt"]
+          value: "-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----\n"
+        documentSelector:
+          path: kind
+          value: ConfigMap
+      - matchRegex:
+          path: spec.template.spec.containers[0].env[1].value
+          pattern: '"applicationsCa":"/etc/ehos/applications-ca/ca.crt"'
+        documentSelector:
+          path: kind
+          value: Deployment
+
+  - it: generates a request-state key of 64 characters
+    documentSelector:
+      path: kind
+      value: Secret
+    asserts:
+      - matchRegex:
+          path: data.key
+          pattern: "^[A-Za-z0-9+/=]{88}$"
+
+  - it: serves mcp.<host> from ehos-addresses, with TLS at the ingress controller
+    documentSelector:
+      path: kind
+      value: Ingress
+    asserts:
+      - equal:
+          path: metadata.namespace
+          value: ehos-addresses
+      - equal:
+          path: spec.rules[0].host
+          value: mcp.ehos.example.com
+      - equal:
+          path: spec.rules[0].http.paths[0].backend.service.name
+          value: ehos-mcp
+      - equal:
+          path: spec.tls
+          value:
+            - hosts: [mcp.ehos.example.com]
+              secretName: ehos-mcp-tls
+      - equal:
+          path: metadata.annotations["kubernetes.io/ingress.class"]
+          value: traefik
+      - matchRegex:
+          path: metadata.annotations["traefik.ingress.kubernetes.io/router.middlewares"]
+          pattern: "^ehos-ingress-ehos-mcp-rate-limit@kubernetescrd,ehos-ingress-ehos-application-hsts@kubernetescrd"
+
+  - it: limits each client address before the MCP server checks a token (#2111)
+    documentSelector:
+      path: kind
+      value: Middleware
+    asserts:
+      - equal:
+          path: metadata.namespace
+          value: ehos-ingress
+      - equal:
+          path: spec.rateLimit
+          value:
+            average: 10
+            burst: 30
+            period: 1s
+
+  - it: refuses a rate limit of 0
+    set:
+      mcp.rateLimit.average: 0
+    asserts:
+      - failedTemplate:
+          errorPattern: "mcp.rateLimit.average and mcp.rateLimit.burst must each be at least 1"
+
+  - it: admits the ingress controller alone, and reaches DNS, the internal listener and the ingress controller alone
+    documentSelector:
+      path: kind
+      value: NetworkPolicy
+    asserts:
+      - equal:
+          path: spec.ingress
+          value:
+            - from:
+                - namespaceSelector:
+                    matchLabels:
+                      kubernetes.io/metadata.name: ehos-ingress
+                  podSelector:
+                    matchLabels:
+                      app.kubernetes.io/name: traefik
+              ports:
+                - port: 8080
+                  protocol: TCP
+      - lengthEqual:
+          path: spec.egress
+          count: 3
+      - equal:
+          path: spec.egress[1].ports
+          value:
+            - port: 4444
+              protocol: TCP
+      - equal:
+          path: spec.egress[2].ports
+          value:
+            - port: 8443
+              protocol: TCP
+
+  - it: makes nothing where the gateway does not run
+    set:
+      gateway.enabled: false
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: makes nothing when the installation turns the MCP server off, even with an issuer that has a port
+    set:
+      mcp.enabled: false
+      governance.url.port: 8443
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: refuses an mcp.enabled that is not true or false
+    set:
+      mcp.enabled: "no"
+    asserts:
+      - failedTemplate:
+          errorPattern: "mcp.enabled must be true or false"
+
+  - it: refuses fewer than 2 replicas
+    set:
+      mcp.replicas: 1
+    asserts:
+      - failedTemplate:
+          errorPattern: "mcp.replicas must be at least 2"
+
+  - it: refuses an issuer with a port
+    set:
+      governance.url.port: 8443
+    asserts:
+      - failedTemplate:
+          errorPattern: "the MCP server needs EHOS's issuer as https://<host> with no port"

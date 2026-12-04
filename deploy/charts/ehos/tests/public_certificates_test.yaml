@@ -113,6 +113,29 @@ tests:
           path: spec.validations[3].expression
           pattern: "clusterissuers.cert-manager.io/ehos-acme-addresses"
 
+  - it: admits the MCP server's name to the addresses' account where the server runs (D-215)
+    set:
+      governance.ingress.enabled: true
+    documentSelector:
+      path: spec.variables[0].name
+      value: issuer
+    asserts:
+      - matchRegex:
+          path: spec.validations[2].expression
+          pattern: "name == 'mcp.ehos.client.example'"
+
+  - it: admits no such name where the MCP server does not run
+    set:
+      governance.ingress.enabled: true
+      gateway.enabled: false
+    documentSelector:
+      path: spec.variables[0].name
+      value: issuer
+    asserts:
+      - notMatchRegex:
+          path: spec.validations[2].expression
+          pattern: "mcp\\."
+
   # An Order or a Challenge carries a CSR and an authorization of its own, which cert-manager acts
   # on whoever makes it.
   - it: holds ACME orders and challenges for either account to cert-manager, in its namespace
