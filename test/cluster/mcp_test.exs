@@ -116,7 +116,8 @@ defmodule Ehos.Cluster.McpTest do
   # #2111: Traefik limits each client address at mcp.<host> before the role checks a token. This
   # test floods from its own address, the one every request from the runner comes from, and while
   # that address is refused, calls from a pod of the role, which each Traefik pod sees as another
-  # address. A limit shared by every address would refuse those calls too.
+  # address. A limit shared by every address would refuse those calls, but for the few that come
+  # as it refills.
   test "mcp.<host> refuses a client address that sends more than its limit, and still answers another" do
     environment = candidate_environment()
     flood = Task.async(fn -> flooded(environment, :timer.seconds(12)) end)
@@ -128,6 +129,7 @@ defmodule Ehos.Cluster.McpTest do
 
     assert 429 in statuses
     assert answered < ended, "the calls from the role's pod outlasted the flood"
+    assert others != [], "no pod of the ingress controller runs"
     assert Enum.all?(others, &(&1 == "200")), "another address was refused: #{inspect(others)}"
 
     await("#{ClusterMcp.host()} did not answer again after its limit", 30, fn ->
@@ -218,12 +220,12 @@ defmodule Ehos.Cluster.McpTest do
         [
           "bash",
           "-c",
-          "printf '#{request}' | timeout 10 openssl s_client -quiet -connect #{traefik}:8443 " <>
+          "printf '#{request}' | timeout 5 openssl s_client -quiet -connect #{traefik}:8443 " <>
             "-servername #{host} 2>/dev/null | head -n 1"
         ]
     )
     |> String.split()
-    |> Enum.at(1)
+    |> Enum.at(1, "no answer")
   end
 
   defp status({:ok, %Req.Response{status: status}}), do: status
