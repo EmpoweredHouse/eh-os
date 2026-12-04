@@ -72,7 +72,8 @@ defmodule Ehos.Operator.Nats.Parking do
 
   @doc "The bytes an account's storage holds for parking beyond `stream_max_bytes`, `EHOS_PARKED`'s."
   @spec storage(pos_integer()) :: pos_integer()
-  def storage(stream_max_bytes), do: stream_max_bytes + @parking_bytes
+  def storage(stream_max_bytes) when is_integer(stream_max_bytes),
+    do: stream_max_bytes + @parking_bytes
 
   @doc """
   The subject on which a message parked for the durable consumer `consumer` of `event` is
