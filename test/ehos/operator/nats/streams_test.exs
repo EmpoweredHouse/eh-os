@@ -1219,7 +1219,7 @@ defmodule Ehos.Operator.Nats.StreamsTest do
   # What a pass made and read of the consumers; what it parked is the tests' below that name it.
   defp read(c, environment, deployments) do
     with {:ok, result} <- parked(c, environment, deployments),
-         do: {:ok, Map.delete(result, :parking)}
+         do: {:ok, Map.drop(result, [:parking, :wanted])}
   end
 
   defp parked(c, environment, deployments),
