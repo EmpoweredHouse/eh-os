@@ -512,10 +512,14 @@ defmodule Ehos.Operator.EnvironmentController do
   # announced with a warning event.
   defp parked_status(axn, nil), do: axn
 
-  # The parking streams went with the last publisher, once nothing was parked in them.
+  # The parking streams went with the last publisher, once nothing was parked in them. The
+  # requests in the spec stay done, should a publisher come back.
   defp parked_status(axn, :none) do
+    requests = get_in(axn.resource, ["spec", Parking.requests_field()]) || []
+    done = for %{"id" => id} when is_binary(id) <- requests, do: id
+
     axn
-    |> Axn.update_status(&Map.delete(&1, Parking.field()))
+    |> Axn.update_status(&Map.put(&1, Parking.field(), %{"handled" => done}))
     |> condition("EventsParked", "True", "NothingParked", "No message is parked.")
   end
 

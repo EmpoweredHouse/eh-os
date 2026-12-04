@@ -231,7 +231,7 @@ defmodule Ehos.Operator.Nats.Streams do
         absent: [],
         unsettled: []
       })
-      |> step(&streams_deleted(&1, connection, wanted))
+      |> step(&streams_deleted(&1, connection, wanted, environment))
       |> step(&consumers_pruned(&1, connection, wanted))
       |> step(&streams_put(&1, connection, wanted, settings))
       |> step(&parking_put(&1, connection, wanted, settings))
@@ -385,8 +385,8 @@ defmodule Ehos.Operator.Nats.Streams do
     do: if(stream in pass.made, do: [], else: Map.get(pass.consumers, stream, []))
 
   # The parking streams stay while any application publishes there (D-216).
-  defp streams_deleted(pass, connection, wanted) do
-    {parking, pass} = parking_deleted(pass, connection, wanted)
+  defp streams_deleted(pass, connection, wanted, environment) do
+    {parking, pass} = parking_deleted(pass, connection, wanted, environment)
 
     pass.held
     |> Kernel.--(wanted.streams)
@@ -396,18 +396,33 @@ defmodule Ehos.Operator.Nats.Streams do
     |> then(fn {deleted, pass} -> %{pass | kept: pass.held -- deleted} end)
   end
 
-  # D-216: the parking streams go with the last publisher, but only once nothing is parked: a
-  # copy stays until a person drops it. A stream NATS does not say it holds is kept.
-  defp parking_deleted(pass, _connection, %{streams: [_ | _]}), do: {[], pass}
+  # D-216: the parking streams go with the last publisher, but only once nothing is parked and
+  # every advisory was read: a copy stays until a person drops it, and an advisory until it is
+  # copied or recorded as lost. A stream NATS does not say it holds is kept.
+  defp parking_deleted(pass, _connection, %{streams: [_ | _]}, _environment), do: {[], pass}
 
-  defp parking_deleted(pass, connection, _wanted) do
+  defp parking_deleted(pass, connection, _wanted, environment) do
     held = Enum.filter(Parking.streams(), &(&1 in pass.held))
-    [_parking, parked] = Parking.streams()
+    [parking, parked] = Parking.streams()
+    read_to = get_in(environment, ["status", Parking.field(), "readTo"]) || 0
 
-    case if(parked in held, do: JetStream.stream_info(connection, parked, ">"), else: {:ok, nil}) do
-      {:ok, %{"state" => %{"messages" => n}}} when n > 0 -> {[], pass}
-      {:ok, _empty} -> {held, pass}
+    with {:ok, false} <- holds?(connection, {parked, held}, &((&1["messages"] || 0) > 0)),
+         {:ok, false} <- holds?(connection, {parking, held}, &((&1["last_seq"] || 0) > read_to)) do
+      {held, pass}
+    else
+      {:ok, true} -> {[], pass}
       {:error, message} -> {[], refused(pass, message)}
+    end
+  end
+
+  defp holds?(connection, {name, held}, more?) do
+    with true <- name in held,
+         {:ok, %{"state" => state}} <- JetStream.stream_info(connection, name, ">") do
+      {:ok, more?.(state)}
+    else
+      false -> {:ok, false}
+      {:ok, nil} -> {:ok, false}
+      {:error, message} -> {:error, message}
     end
   end
 
@@ -519,7 +534,8 @@ defmodule Ehos.Operator.Nats.Streams do
 
   # D-216: an environment whose status records what is parked is passed over until the parking
   # streams are gone, so that a copy kept after the last publisher can still be dropped.
-  defp parked?(environment), do: is_map(get_in(environment, ["status", Parking.field()]))
+  defp parked?(environment),
+    do: is_map_key(get_in(environment, ["status", Parking.field()]) || %{}, "count")
 
   # With no publisher left and the parking streams gone, nothing is parked: the status says none.
   defp parked(pass, connection, environment, wanted, now) do
@@ -530,9 +546,14 @@ defmodule Ehos.Operator.Nats.Streams do
 
   # D-216: what is parked, and what a person asked of it.
   defp parking(pass, connection, environment, wanted, now) do
+    in_place = in_place(pass, wanted)
+    read = Enum.map(pass.delivery, & &1.name)
+
     facts = %{
-      unsettled: pass.unsettled,
-      in_place: in_place(pass, wanted),
+      # A consumer whose configuration NATS did not give may not take what is delivered again.
+      unsettled: pass.unsettled ++ for(%{name: name} <- in_place, name not in read, do: name),
+      in_place: in_place,
+      granted: Enum.filter(wanted.consumers, &(&1.stream in wanted.streams)),
       wanted: Enum.map(wanted.consumers, & &1.name),
       unlisted:
         for(consumer <- wanted.consumers, consumer.stream in pass.unknown, do: consumer.name),

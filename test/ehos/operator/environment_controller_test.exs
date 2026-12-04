@@ -889,7 +889,8 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
       assert message =~ "1 more message parked."
     end
 
-    test "says nothing is parked once the parking streams went with the last publisher", c do
+    test "says nothing is parked once the parking streams went with the last publisher, and keeps the requests done",
+         c do
       [parking, parked] = Parking.configs(1_073_741_824)
 
       mock_with_account(c.keys, %{
@@ -902,9 +903,16 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
       status =
         Map.put(@account, "eventsParked", %{"count" => 0, "full" => false, "unseen" => 0})
 
-      result = run(:reconcile, environment(3, finalizers: [@finalizer], status: status))
+      request = %{"id" => "r-1", "action" => "drop", "consumer" => @ledger_name}
 
-      refute Map.has_key?(status(result), "eventsParked")
+      resource =
+        environment(3, finalizers: [@finalizer], status: status)
+        |> put_in(["spec", "eventsParkedRequests"], [request])
+
+      result = run(:reconcile, resource)
+
+      # The requests stay done, should a publisher come back; no count, so later passes skip it.
+      assert status(result)["eventsParked"] == %{"handled" => ["r-1"]}
 
       assert %{"status" => "True", "reason" => "NothingParked"} =
                condition(result, "EventsParked")

@@ -1061,6 +1061,61 @@ defmodule Ehos.Operator.Nats.StreamsTest do
       assert [%{seq: 3}] = FakeJetStream.messages(account, "EHOS_PARKED")
     end
 
+    test "keeps a request to deliver again to a consumer whose configuration NATS did not give",
+         c do
+      account = stub_parking(c, parked: [copy(3, c.ledger)], refuse: "$JS.API.CONSUMER.INFO")
+
+      environment =
+        put_in(environment(["billing"]), ["spec", "eventsParkedRequests"], [
+          %{"id" => "r-1", "action" => "deliver", "consumer" => c.ledger, "sequence" => 3}
+        ])
+
+      assert {:ok, %{parking: %{status: %{"handled" => []}}}} =
+               parked(c, environment, c.deployments)
+
+      assert [%{seq: 3}] = FakeJetStream.messages(account, "EHOS_PARKED")
+    end
+
+    test "copies the advisory of a consumer a grant names that NATS refused to make again", c do
+      [parking, parked] = Parking.configs(1_073_741_824)
+
+      account =
+        FakeJetStream.stub(
+          %{
+            "billing" => {stream("billing"), []},
+            "EHOS_PARKING" => {parking, []},
+            "EHOS_PARKED" => {parked, []}
+          },
+          messages: %{
+            "billing" => [{5, @invoices, "{}", [{"Nats-Msg-Id", "event-5"}]}],
+            "EHOS_PARKING" => [advisory(1, c.ledger, 5)]
+          },
+          refuse: "$JS.API.CONSUMER.CREATE"
+        )
+
+      assert {:ok, %{parking: %{status: %{"readTo" => 1, "count" => 1}}}} =
+               parked(c, environment(["billing"]), c.deployments)
+
+      assert [%{subject: subject}] = FakeJetStream.messages(account, "EHOS_PARKED")
+      assert subject == "$EHOS.PARKED.billing.#{c.ledger}"
+    end
+
+    test "keeps the parking streams with the last publisher while an advisory is unread", c do
+      [parking, parked] = Parking.configs(1_073_741_824)
+
+      account =
+        FakeJetStream.stub(
+          %{"EHOS_PARKING" => {parking, []}, "EHOS_PARKED" => {parked, []}},
+          messages: %{"EHOS_PARKING" => [advisory(1, c.ledger, 5)]}
+        )
+
+      environment =
+        put_in(environment(["billing"]), ["status", "eventsParked"], %{"readTo" => 0})
+
+      assert {:ok, %{parking: %{status: %{"readTo" => 1}}}} = parked(c, environment, [])
+      refute Enum.any?(FakeJetStream.writes(account), &match?({:delete_stream, _}, &1))
+    end
+
     test "lists nothing of the last pass when it makes the stream of parked messages again", c do
       [parking, _parked] = Parking.configs(1_073_741_824)
 

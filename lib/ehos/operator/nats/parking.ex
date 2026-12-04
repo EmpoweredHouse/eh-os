@@ -63,12 +63,13 @@ defmodule Ehos.Operator.Nats.Parking do
         }
 
   @typedoc """
-  What the operator's pass knows of the environment's durable consumers: those in place, the names
-  a grant gives, those of a stream NATS did not list this pass, those NATS refused to change to
+  What the operator's pass knows of the environment's durable consumers: those in place, those a
+  grant gives on a stream in the environment, the names a grant gives, those of a stream NATS did not list this pass, those NATS refused to change to
   take what is delivered again, and whether it made `EHOS_PARKED` this pass.
   """
   @type facts :: %{
           in_place: [consumer()],
+          granted: [consumer()],
           wanted: [String.t()],
           unlisted: [String.t()],
           unsettled: [String.t()],
@@ -157,12 +158,14 @@ defmodule Ehos.Operator.Nats.Parking do
   def pass(connection, environment, %{in_place: consumers} = facts, now) do
     requests = get_in(environment, ["spec", requests_field()]) || []
     by_name = Map.new(consumers, &{&1.name, &1})
+    # An advisory is copied for a consumer a grant names, also one NATS has not made again yet.
+    granted = Map.new(Map.get(facts, :granted, consumers), &{&1.name, &1})
 
     environment
     |> get_in(["status", field()])
     |> begun(facts)
     |> step(&requests_done(&1, connection, requests, by_name))
-    |> step(&advisories_read(&1, connection, by_name, DateTime.truncate(now, :second)))
+    |> step(&advisories_read(&1, connection, granted, DateTime.truncate(now, :second)))
     |> step(&listed(&1, connection))
     |> result()
   end
@@ -427,12 +430,12 @@ defmodule Ehos.Operator.Nats.Parking do
          {by_name, now}
        ) do
     cond do
-      Map.has_key?(by_name, name) ->
-        copied(pass, connection, {stream, seq, advisory, by_name[name]}, now)
-
       # A consumer whose stream NATS did not list this pass: its advisory waits for the next one.
       name in pass.unlisted ->
         {:stop, pass}
+
+      Map.has_key?(by_name, name) ->
+        copied(pass, connection, {stream, seq, advisory, by_name[name]}, now)
 
       # A consumer no grant names any more: nothing would take it again.
       true ->
