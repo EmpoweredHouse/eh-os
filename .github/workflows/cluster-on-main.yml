@@ -68,4 +68,5 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-        run: gh workflow run ci.yml --ref main -f cluster_only=true
+        # #2083: the branch by its full ref; the short name `main` may name a tag `main`.
+        run: gh workflow run ci.yml --ref refs/heads/main -f cluster_only=true

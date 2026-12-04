@@ -104,7 +104,8 @@ jobs:
         name: The commit is on main, and the tag names it
         run: |
           commit=$(git rev-parse HEAD)
-          if ! git merge-base --is-ancestor "$commit" origin/main; then
+          # #2083: the branch by its full ref; `origin/main` may name a tag the checkout fetched.
+          if ! git merge-base --is-ancestor "$commit" refs/remotes/origin/main; then
             echo "::error::$commit is not on main"
             exit 1
           fi
@@ -171,7 +172,8 @@ jobs:
           while read -r id head; do
             [ -n "$id" ] || continue
             # On main: a run on a tag named `main` is reported as the branch, with a workflow of its own.
-            git merge-base --is-ancestor "$head" origin/main 2>/dev/null || continue
+            # #2083: the branch by its full ref; `origin/main` may name a tag the checkout fetched.
+            git merge-base --is-ancestor "$head" refs/remotes/origin/main 2>/dev/null || continue
             if gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id/jobs?per_page=100" --jq "$EVERY_SHARD_PASSED" |
               grep -qx true; then
               passed=$id
