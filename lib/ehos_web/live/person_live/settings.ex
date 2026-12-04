@@ -159,6 +159,7 @@ defmodule EhosWeb.PersonLive.Settings do
           <:col :let={{_id, sign_in}} label="May">
             <span class="whitespace-nowrap">{may(sign_in.scopes)}</span>
           </:col>
+          <:col :let={{_id, sign_in}} label="Signed in, UTC">{at(sign_in.signed_in_at)}</:col>
           <:col :let={{_id, sign_in}} label="Last used, UTC">{at(sign_in.last_used_at)}</:col>
           <:col :let={{_id, sign_in}} label="Ends by, UTC">{at(sign_in.ends_at)}</:col>
           <:action :let={{_id, sign_in}}>

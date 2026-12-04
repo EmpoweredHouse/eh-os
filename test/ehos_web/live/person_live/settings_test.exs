@@ -5,7 +5,7 @@ defmodule EhosWeb.PersonLive.SettingsTest do
 
   alias Attesto.Secret
   alias Ehos.Accounts
-  alias Ehos.SignIn.RefreshStore
+  alias Ehos.SignIn.{AssistantSignIns, RefreshStore}
   import Phoenix.LiveViewTest
   import Ehos.AccountsFixtures
 
@@ -41,12 +41,17 @@ defmodule EhosWeb.PersonLive.SettingsTest do
     test "lists the person's assistant sign-ins, and ends one", %{conn: conn} do
       person = person_fixture()
       staging = Ehos.AuthorityFixtures.environment_fixture(%{type: "ephemeral"})
-      issued = assistant_sign_in_fixture(person, staging)
+      # Signed in a day ago, so that its first column differs from when it was last used.
+      issued = assistant_sign_in_fixture(person, staging, ago: 86_000, ttl: 3600)
 
       {:ok, lv, _html} = conn |> log_in_person(person) |> live(~p"/people/settings")
 
       assert has_element?(lv, "#assistant-name-#{issued.family_id}", "MCP Inspector")
       assert has_element?(lv, "#assistant_sign_ins-#{issued.family_id}", staging.name)
+
+      [listed] = AssistantSignIns.list(Accounts.Scope.for_person(person), person.id)
+      signed_in = Calendar.strftime(listed.signed_in_at, "%Y-%m-%d %H:%M")
+      assert has_element?(lv, "#assistant_sign_ins-#{issued.family_id}", signed_in)
       lv |> element("#end-assistant-sign-in-#{issued.family_id}") |> render_click()
 
       refute has_element?(lv, "#assistant_sign_ins-#{issued.family_id}")
