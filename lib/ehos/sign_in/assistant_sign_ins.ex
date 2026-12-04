@@ -21,6 +21,7 @@ defmodule Ehos.SignIn.AssistantSignIns do
   alias Ehos.Environments
   alias Ehos.Repo
   alias Ehos.SignIn.{Client, RefreshStore}
+  alias Ehos.SignInSessions
   alias Ehos.SignInSessions.RefreshToken
 
   @typedoc """
@@ -75,8 +76,12 @@ defmodule Ehos.SignIn.AssistantSignIns do
     end
   end
 
-  # Checked again inside the decision: a sign-in that ended meanwhile is not recorded as ended here.
+  # Checked again inside the decision, under the family's lock a refresh and a revocation take: a
+  # sign-in that ended meanwhile, by another request to end it among others, is not recorded as
+  # ended here.
   defp revoke_one(person_id, id) do
+    :ok = SignInSessions.lock_family(id)
+
     if client_of(person_id, id) do
       :ok = RefreshStore.revoke_family(id)
       {:ok, 1, details: %{"families" => [id], "count" => 1}}
@@ -118,8 +123,12 @@ defmodule Ehos.SignIn.AssistantSignIns do
 
     environments = Environments.list_environments()
 
+    now = Clock.current().utc_now()
+
+    # A sign-in past the limits the installation sets now has ended, though its row lives on.
     tokens
     |> Enum.map(&sign_in(&1, environments))
+    |> Enum.filter(&(DateTime.compare(&1.ends_at, now) == :gt))
     |> Enum.uniq_by(& &1.id)
   end
 

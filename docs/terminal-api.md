@@ -180,8 +180,8 @@ with the scopes the person consented to
   environment was removed.
 - `last_used_at` is the last renewal, and `ends_at` the latest the sign-in can last, idle or not.
 - `DELETE` answers 200 `{"ended": 1}`. The AI assistant cannot renew the sign-in, and the MCP
-  server gets no credential for it to any application. The assistant tokens it holds end within
-  their 10 minutes. It is recorded as `sign_in.revoke` with `how: "assistant_sign_ins"` and the
+  server gets no new credential for it to any application. The assistant tokens it holds, and a
+  credential that an exchange already under way issues, end within their 10 minutes. It is recorded as `sign_in.revoke` with `how: "assistant_sign_ins"` and the
   AI assistant's `client_id`.
 - A sign-in that is not the caller's, or has ended, is 404 `not_found`, "That sign-in has ended
   already.", and is not recorded, as by the console.

@@ -117,8 +117,8 @@ words, starting with "None:".
 | GET | /api/v1/me/roles | `ehosctl roles`, which says when a role binding to a production environment's data ends, `expires_at`, from ehosctl 0.52.0 on (D-203, EmpoweredHouse/ehos-tools#1164) |
 | GET | /api/v1/me/terminals | `ehosctl terminals` |
 | DELETE | /api/v1/me/terminals/:id | `ehosctl terminals sign-out` |
-| GET | /api/v1/me/assistant-sign-ins | `ehosctl assistants` |
-| DELETE | /api/v1/me/assistant-sign-ins/:id | `ehosctl assistants end` |
+| GET | /api/v1/me/assistant-sign-ins | `ehosctl assistants` (EmpoweredHouse/ehos-tools#1436, in no ehosctl release yet) |
+| DELETE | /api/v1/me/assistant-sign-ins/:id | `ehosctl assistants end` (EmpoweredHouse/ehos-tools#1436, in no ehosctl release yet) |
 | GET | /api/v1/people-agreements | `ehosctl people agreements` |
 | GET | /api/v1/mail-agreements | `ehosctl mail agreements` |
 | GET | /api/v1/people | `ehosctl people list`; `people show`, `rename`, `disable` and `enable` to find a person named by email |
