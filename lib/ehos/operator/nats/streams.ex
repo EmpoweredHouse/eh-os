@@ -28,6 +28,12 @@ defmodule Ehos.Operator.Nats.Streams do
   The environment's status records the streams the account holds after each pass. A recorded
   stream the server no longer holds was lost with its store: it is made again, and the pass says
   whose, so that a person resets those publishers' relays (`lost` in the result).
+
+  A consumer delivers a message ten times, further apart each time, and takes the messages of its
+  event and those delivered again to it alone (D-216). The pass keeps the account's two parking
+  streams while it has a stream, changes a consumer made before to that, and last parks what a
+  consumer did not take and does what people asked of it (`parking` in the result,
+  `Ehos.Operator.Nats.Parking`).
   """
 
   alias Ehos.Operator.Nats

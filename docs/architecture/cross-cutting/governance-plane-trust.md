@@ -143,7 +143,10 @@ application, without anything in EHOS saying so
    ([#624](https://github.com/EmpoweredHouse/eh-os/issues/624)). It sets any environment's quota
    within the chart's ceiling, down to nothing, so that no pod there starts again; it could already
    withdraw every deployment, so this is no new reach
-   ([D-143](../../adr/0143-a-workload-asks-in-ehos-yaml-for-the-cpu-and-memory-it-needs-a-deployment-that-does-not-fit-its-environment-s-quota-is-refused-and-an-environment-s-quota-is-set-through-ehos-within-a-ceiling-the-chart-sets.md)).
+   ([D-143](../../adr/0143-a-workload-asks-in-ehos-yaml-for-the-cpu-and-memory-it-needs-a-deployment-that-does-not-fit-its-environment-s-quota-is-refused-and-an-environment-s-quota-is-set-through-ehos-within-a-ceiling-the-chart-sets.md)). It has the operator drop
+   any parked message, or deliver it again, in any environment; a workload it deploys already
+   publishes as any application
+   ([D-216](../../adr/0216-a-message-a-subscriber-does-not-take-after-ten-deliveries-is-parked-in-its-environment-where-a-person-sees-it-and-delivers-it-again-or-drops-it.md)).
 7. **Mail from EHOS's address.** Where mail is set up, it holds the mail server's password, and
    sends mail as EHOS to anyone.
 8. **A few ways to send it out**: the mail relay's port, open to every public address unless the
