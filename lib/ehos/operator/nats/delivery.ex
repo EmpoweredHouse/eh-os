@@ -24,7 +24,8 @@ defmodule Ehos.Operator.Nats.Delivery do
   were delivered and not acknowledged on the pass before, a stream that no longer holds the
   message after the floor of that pass; and messages that waited on the pass before when none
   waits now and nothing was acknowledged. It does not find a message never delivered that the
-  stream dropped while others still wait; `atRisk` can say so before, but not of a stream that
+  stream dropped while others still wait, or that the subscriber took before the next pass;
+  `atRisk` can say so before, but not of a stream that
   fills between two passes. The second can count as missed what was not: a message the subscriber
   acknowledged in the last seconds before the stream dropped it, and, as NATS sets a floor when it
   makes the consumer and when nothing waits, a message of another event of the stream between the

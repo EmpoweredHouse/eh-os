@@ -173,7 +173,8 @@ EHOS finds a missed message in three ways:
   none.
 
 EHOS does not find a message that the server never delivered and that the stream dropped while
-other messages still wait. `atRisk` can show that before it occurs. If the stream fills between
+other messages still wait. It also does not find it if the application takes the other messages
+before the next pass. `atRisk` can show that before it occurs. If the stream fills between
 two passes, `atRisk` cannot warn before. If the
 application acknowledged a message in the last seconds before the stream dropped it, EHOS can show
 `missed` for it. EHOS can also show `missed` when the stream dropped a message of another event of
