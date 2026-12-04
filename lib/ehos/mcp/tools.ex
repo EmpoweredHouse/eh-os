@@ -328,7 +328,7 @@ defmodule Ehos.Mcp.Tools do
 
     cond do
       not match?(%{"action" => "accept", "content" => %{"confirmed" => true}}, answer) ->
-        {:error, ~s(The person did not confirm "#{call.label}". EHOS sent nothing.)}
+        {:error, ~s(The person did not confirm "#{call.label}". EHOS did not send this answer.)}
 
       now() - asked_at > @confirm_within ->
         {:error,

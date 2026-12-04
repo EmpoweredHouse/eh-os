@@ -162,7 +162,7 @@ defmodule Ehos.Mcp.CommandsTest do
         params = %{"requestState" => state, "inputResponses" => %{"elicitation" => answer}}
 
         assert c |> mcp("/staging", token, send_invoice_call(params, @asks)) |> tool_error() ==
-                 ~s(The person did not confirm "Send an invoice". EHOS sent nothing.)
+                 ~s(The person did not confirm "Send an invoice". EHOS did not send this answer.)
       end
     end
 
@@ -241,7 +241,7 @@ defmodule Ehos.Mcp.CommandsTest do
       }
 
       assert c |> mcp("/staging", token, send_invoice_call(declined, @asks)) |> tool_error() ==
-               ~s(The person did not confirm "Send an invoice". EHOS sent nothing.)
+               ~s(The person did not confirm "Send an invoice". EHOS did not send this answer.)
 
       assert c |> mcp("/staging", token, send_invoice_call(%{}, %{})) |> tool_error() ==
                ~s("Send an invoice" needs a confirmation from the person, ) <>
