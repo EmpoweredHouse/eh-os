@@ -93,6 +93,10 @@ defmodule Ehos.SignIn.AssistantClients do
     end
   end
 
+  @doc "The hosts the chart names, on which a URL may be listed, for the console's form."
+  @spec hosts() :: [String.t()]
+  def hosts, do: Settings.current().assistant_client_hosts()
+
   @doc "Whether `scope` holds `ehos.assistant_client.manage` at the platform, for a page's link."
   @spec manages?(Scope.t() | nil) :: boolean()
   def manages?(scope), do: allowed?(scope)
@@ -202,7 +206,10 @@ defmodule Ehos.SignIn.AssistantClients do
 
   defp fetched({url, on_computer} = key, now) do
     {decision, kept_ms} =
-      case ClientDocument.current().fetch(url, ClientDocument.proxy_options(Settings.current().egress_proxy())) do
+      case ClientDocument.current().fetch(
+             url,
+             ClientDocument.proxy_options(Settings.current().egress_proxy())
+           ) do
         {:ok, document, kept_ms} -> {check(url, document, on_computer), kept_ms}
         {:error, failure} -> {{:error, failure}, @failure_ms}
       end
@@ -271,7 +278,7 @@ defmodule Ehos.SignIn.AssistantClients do
          {:ok, %URI{} = uri} <- ClientIdMetadata.validate_client_id(url) do
       cond do
         uri.port != 443 -> {:error, :port}
-        uri.host not in Settings.current().assistant_client_hosts() -> {:error, :host_not_named}
+        uri.host not in hosts() -> {:error, :host_not_named}
         true -> {:ok, url}
       end
     else

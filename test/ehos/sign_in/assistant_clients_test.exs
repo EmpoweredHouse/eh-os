@@ -28,7 +28,8 @@ defmodule Ehos.SignIn.AssistantClientsTest do
     test "an administrator lists a URL on a host the chart names, recorded", c do
       url = unique_url("claude.ai")
 
-      assert {:ok, reading} = AssistantClients.add(c.admin, %{"url" => url, "on_computer" => "true"})
+      assert {:ok, reading} =
+               AssistantClients.add(c.admin, %{"url" => url, "on_computer" => "true"})
 
       assert Map.take(reading, [:url, :on_computer, :listed_by]) == %{
                url: url,

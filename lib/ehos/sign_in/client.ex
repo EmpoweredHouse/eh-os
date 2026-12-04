@@ -305,7 +305,8 @@ defmodule Ehos.SignIn.Client do
 
     if Enum.all?(hosts, &host_name?/1),
       do: hosts,
-      else: raise(ArgumentError, "EHOS_ASSISTANT_CLIENT_HOSTS lists host names, separated by commas")
+      else:
+        raise(ArgumentError, "EHOS_ASSISTANT_CLIENT_HOSTS lists host names, separated by commas")
   end
 
   defp host_name?(host),

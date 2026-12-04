@@ -11,10 +11,16 @@ environment the sign-in reaches. --%>
   >
     <.header>
       Allow {@client} to use your applications in {@environment}?
-      <:subtitle :if={@on_computer?}>A program on this computer asks to sign in as you.</:subtitle>
+      <:subtitle :if={@on_computer?}>
+        A program on this computer asks to sign in as you.
+      </:subtitle>
       <:subtitle :if={!@on_computer?}>An AI assistant asks to sign in as you.</:subtitle>
     </.header>
-    <p :if={@on_computer?} id="sign-in-consent-on-computer" class="text-[15px] leading-relaxed text-fg-secondary">
+    <p
+      :if={@on_computer?}
+      id="sign-in-consent-on-computer"
+      class="text-[15px] leading-relaxed text-fg-secondary"
+    >
       You are signed in as {@person.email}. Allow this only if you started {@client} yourself. Any
       program on this computer can ask with this name.
     </p>

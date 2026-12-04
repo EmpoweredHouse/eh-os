@@ -381,8 +381,7 @@ defmodule EhosWeb.SignIn.ListedAssistantTest do
   defp refusals(reason) do
     Repo.all(
       from e in Event,
-        where:
-          e.action == "sign_in.authorize" and e.outcome == :refused and e.reason == ^reason
+        where: e.action == "sign_in.authorize" and e.outcome == :refused and e.reason == ^reason
     )
   end
 

@@ -271,12 +271,12 @@ defmodule EhosWeb.PersonSessionController do
       if pending &&
            (pending.client_id in Client.loopback_ids() or
               AssistantClients.url?(pending.client_id)),
-        do:
-          conn
-          |> delete_session(:person_return_to)
-          |> delete_session(:sign_in)
-          |> delete_session(:signed_in_for),
-        else: conn
+         do:
+           conn
+           |> delete_session(:person_return_to)
+           |> delete_session(:sign_in)
+           |> delete_session(:signed_in_for),
+         else: conn
 
     redirect(conn, to: ~p"/")
   end

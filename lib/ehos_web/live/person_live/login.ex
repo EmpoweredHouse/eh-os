@@ -123,8 +123,7 @@ defmodule EhosWeb.PersonLive.Login do
           <.icon name="hero-sparkles" class="size-5 shrink-0 text-fg-tertiary" />
           <div>
             <p>
-              An AI assistant asks to sign in as you. Its client is
-              <code id="assistant-sign-in-client">{@assistant}</code>. If you did not add EHOS to
+              An AI assistant asks to sign in as you. Its client is <code id="assistant-sign-in-client">{@assistant}</code>. If you did not add EHOS to
               an AI assistant, close this page.
             </p>
             <p>Only your password signs in the assistant. A sign-in link by email does not.</p>
