@@ -115,9 +115,12 @@ defmodule Ehos.Operator.Nats.JetStreamTest do
   defp mock_requests(replies) do
     for {subject, body, reply} <- replies do
       expect(ConnectorMock, :request, fn _connection, ^subject, sent, 5_000 ->
-        if body, do: assert(sent == body)
-        if reply == :timeout, do: {:error, :timeout}, else: {:ok, Jason.encode!(reply)}
+        assert body in [nil, sent]
+        answered(reply)
       end)
     end
   end
+
+  defp answered(:timeout), do: {:error, :timeout}
+  defp answered(reply), do: {:ok, Jason.encode!(reply)}
 end
