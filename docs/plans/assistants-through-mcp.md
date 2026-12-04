@@ -63,11 +63,11 @@ when the step starts. The plan may run on another computer: ask the user before 
 | 7 · Commands through an assistant, featured tools and the rate limit | ◐ | [#2143](https://github.com/EmpoweredHouse/eh-os/issues/2143) |
 | 8 · The application records the client of every call | ☐ | |
 | 9 · An installation lists the assistant clients it allows | ☐ | |
-| 10 · A person ends their own assistant sign-ins | ◐ | [#2134](https://github.com/EmpoweredHouse/eh-os/issues/2134); [#2138](https://github.com/EmpoweredHouse/eh-os/pull/2138), [ehos-tools#1436](https://github.com/EmpoweredHouse/ehos-tools/pull/1436) |
+| 10 · A person ends their own assistant sign-ins | ☑ | [#2134](https://github.com/EmpoweredHouse/eh-os/issues/2134); [#2138](https://github.com/EmpoweredHouse/eh-os/pull/2138), [ehos-tools#1436](https://github.com/EmpoweredHouse/ehos-tools/pull/1436) |
 | 11 · A promotion's review lists what an assistant gains | ☐ | |
 | 12 · The threat model and the closing test | ☐ | |
 
-**Current:** steps 1 to 6 are done. ehos_contract v0.21.0 adds the assistant document to
+**Current:** steps 1 to 6 and 10 are done. ehos_contract v0.21.0 adds the assistant document to
 `ehos.bundle/v3`, and `ehosctl` 0.62.0 and later send it with `verify`, `builds register` and
 `deploy`. EHOS refuses a document outside its bounds, keeps the one it accepts with the deployment,
 and calls a capability it opens a widening
@@ -79,8 +79,11 @@ application, and reads the person's view of an environment
 ([#2089](https://github.com/EmpoweredHouse/eh-os/pull/2089)). The chart runs the `mcp` role at
 `mcp.<host>`, one address for each environment, with `find`, `describe`, `query` and `explain`;
 a Cluster test signs in as `mcp-inspector` and reads a query through it
-([#2095](https://github.com/EmpoweredHouse/eh-os/issues/2095)). Step 7, commands through an
-assistant, is under way ([#2143](https://github.com/EmpoweredHouse/eh-os/issues/2143)), and step 10 beside it.
+([#2095](https://github.com/EmpoweredHouse/eh-os/issues/2095)). A person sees their assistant
+sign-ins and ends one, in the settings, through EHOS's API and with `ehosctl assistants`; the
+refresh and the next exchange of an ended sign-in are refused
+([#2134](https://github.com/EmpoweredHouse/eh-os/issues/2134)). Step 7, commands through an
+assistant, is under way ([#2143](https://github.com/EmpoweredHouse/eh-os/issues/2143)).
 
 Each step ends in one pull request in eh-os, or in each repository its text names, and stops for
 the user's go before the next. The steps run in order, except where a step says it can run beside
