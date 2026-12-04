@@ -577,7 +577,169 @@ defmodule Ehos.Operator.Nats.StreamsTest do
     end
   end
 
-  defp ensure(c, environment, deployments),
+  # #2107: how each consumer takes its messages, read in the pass that made it, with what its
+  # stream holds of its event.
+  test "reads how each consumer in place takes its messages, and what its stream holds", c do
+    ledger = Streams.consumer_name("office", @invoices, @ledger)
+    held = %{"messages" => 9, "bytes" => 900, "first_seq" => 3, "subjects" => %{@invoices => 4}}
+
+    taken = %{
+      "num_pending" => 2,
+      "num_ack_pending" => 1,
+      "num_redelivered" => 1,
+      "ack_floor" => %{"consumer_seq" => 5, "stream_seq" => 6}
+    }
+
+    FakeJetStream.stub(
+      %{"billing" => {stream("billing"), [ledger]}},
+      state: %{"billing" => held},
+      consumer_info: %{{"billing", ledger} => taken}
+    )
+
+    mock_keys_and_ca(c.keys)
+
+    deployments = [
+      deployment("billing", publishes: [@invoices]),
+      deployment("office", subscribes: %{@invoices => [@ledger]})
+    ]
+
+    assert {:ok, %{delivery: delivery, unread: []}} =
+             read(c, environment(["billing"]), deployments)
+
+    assert delivery == [
+             %{
+               name: ledger,
+               application: "office",
+               event: @invoices,
+               engine_consumer: @ledger,
+               stream: "billing",
+               consumer: Map.put(taken, "config", %{}),
+               stream_info: %{"config" => stream("billing"), "state" => held}
+             }
+           ]
+  end
+
+  test "leaves out of what is in place a consumer NATS no longer holds", c do
+    ledger = Streams.consumer_name("office", @invoices, @ledger)
+    audit = Streams.consumer_name("office", @invoices, @audit)
+
+    FakeJetStream.stub(%{"billing" => {stream("billing"), [ledger, audit]}},
+      consumer_info: %{{"billing", ledger} => :gone}
+    )
+
+    mock_keys_and_ca(c.keys)
+
+    deployments = [
+      deployment("billing", publishes: [@invoices]),
+      deployment("office", subscribes: %{@invoices => [@ledger, @audit]})
+    ]
+
+    assert {:ok, %{consumers: 1, delivery: [%{name: ^audit}], unread: [], in_place: [^audit]}} =
+             read(c, environment(["billing"]), deployments)
+  end
+
+  test "says why NATS said nothing of a consumer, and reads the others", c do
+    ledger = Streams.consumer_name("office", @invoices, @ledger)
+
+    FakeJetStream.stub(%{"billing" => {stream("billing"), [ledger]}},
+      refuse: "$JS.API.CONSUMER.INFO."
+    )
+
+    mock_keys_and_ca(c.keys)
+
+    deployments = [
+      deployment("billing", publishes: [@invoices]),
+      deployment("office", subscribes: %{@invoices => [@ledger]})
+    ]
+
+    assert read(c, environment(["billing"]), deployments) ==
+             {:ok,
+              %{
+                published: ["billing"],
+                streams: ["billing"],
+                consumers: 1,
+                waiting: 0,
+                lost: [],
+                refused: [],
+                delivery: [],
+                unread: [
+                  "NATS did not say what the consumer #{ledger} of billing holds: " <>
+                    "insufficient resources"
+                ],
+                in_place: [ledger]
+              }}
+  end
+
+  test "stops reading the consumers at the first request NATS does not answer", c do
+    ledger = Streams.consumer_name("office", @invoices, @ledger)
+    audit = Streams.consumer_name("office", @invoices, @audit)
+
+    account =
+      FakeJetStream.stub(%{"billing" => {stream("billing"), [audit, ledger]}},
+        unanswered: "$JS.API.CONSUMER.INFO."
+      )
+
+    mock_keys_and_ca(c.keys)
+
+    deployments = [
+      deployment("billing", publishes: [@invoices]),
+      deployment("office", subscribes: %{@invoices => [@ledger, @audit]})
+    ]
+
+    assert {:ok, %{delivery: [], unread: [unanswered]}} =
+             read(c, environment(["billing"]), deployments)
+
+    assert unanswered == "NATS did not answer within 5 seconds"
+    assert FakeJetStream.writes(account) == []
+  end
+
+  test "reads no consumer once the pass stopped because NATS did not answer", c do
+    FakeJetStream.stub(%{}, unanswered: "$JS.API.CONSUMER.CREATE.")
+    mock_keys_and_ca(c.keys)
+
+    # Two to make: the pass says the second was not tried, after the request NATS did not answer.
+    deployments = [
+      deployment("billing", publishes: [@invoices]),
+      deployment("office", subscribes: %{@invoices => [@ledger, @audit]})
+    ]
+
+    assert {:ok, %{delivery: [], unread: [stopped]}} = read(c, environment([]), deployments)
+    assert stopped == "NATS did not answer before the operator read the durable consumers"
+  end
+
+  test "reads what is in place once the pass stopped at a refusal", c do
+    FakeJetStream.stub(%{}, max_consumers: 1)
+    mock_keys_and_ca(c.keys)
+
+    deployments = [
+      deployment("billing", publishes: [@invoices]),
+      deployment("office", subscribes: %{@invoices => [@ledger, @audit]})
+    ]
+
+    assert {:ok, %{consumers: 1, delivery: [%{engine_consumer: @audit}], unread: []}} =
+             read(c, environment([]), deployments)
+  end
+
+  test "says why NATS said nothing of a stream, and reads none of its consumers", c do
+    FakeJetStream.stub(%{}, refuse: "$JS.API.STREAM.INFO.")
+    mock_keys_and_ca(c.keys)
+
+    deployments = [
+      deployment("billing", publishes: [@invoices]),
+      deployment("office", subscribes: %{@invoices => [@ledger]})
+    ]
+
+    assert {:ok, %{delivery: [], unread: [refused]}} = read(c, environment([]), deployments)
+    assert refused == "NATS did not say what billing holds: insufficient resources"
+  end
+
+  # What a pass made; what it read of the consumers is the tests' below that name it.
+  defp ensure(c, environment, deployments) do
+    with {:ok, result} <- read(c, environment, deployments),
+         do: {:ok, Map.drop(result, [:delivery, :unread, :in_place])}
+  end
+
+  defp read(c, environment, deployments),
     do: Streams.ensure(@conn, environment, deployments, c.settings, @now)
 
   defp environment(recorded),

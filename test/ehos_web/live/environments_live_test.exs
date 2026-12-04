@@ -26,7 +26,8 @@ defmodule EhosWeb.EnvironmentsLiveTest do
     reason: "Realised",
     message: "In place.",
     clamped: nil,
-    deleting: false
+    deleting: false,
+    delivery: []
   }
 
   setup %{conn: conn} do
@@ -51,7 +52,8 @@ defmodule EhosWeb.EnvironmentsLiveTest do
              reason: "NotApplied",
              message: "no",
              clamped: nil,
-             deleting: false
+             deleting: false,
+             delivery: []
            }
          }}
       )
@@ -428,7 +430,8 @@ defmodule EhosWeb.EnvironmentsLiveTest do
            reason: "NamespaceTaken",
            message: "Taken.",
            clamped: nil,
-           deleting: false
+           deleting: false,
+           delivery: []
          }}
       )
 
@@ -451,7 +454,7 @@ defmodule EhosWeb.EnvironmentsLiveTest do
     test "shows an object being removed, and one the cluster has not got", %{conn: conn} do
       environment_fixture(%{name: "review-5"})
 
-      mock_environment_status({:ok, %{@ready | deleting: true}})
+      mock_environment_status({:ok, %{@ready | deleting: true, delivery: []}})
 
       {:ok, view, _html} = live(conn, ~p"/environments/review-5")
       render_async(view)
@@ -580,6 +583,79 @@ defmodule EhosWeb.EnvironmentsLiveTest do
       refute has_element?(view, "#deployed-ledger8")
       assert has_element?(view, "#deployed_empty:only-child #nothing-deployed")
       assert has_element?(view, "#environment-deployments-explained", "deployment in force")
+    end
+
+    # #2107: how each application there takes its events, as the operator read it.
+    test "shows how the applications it may see there take their events", %{conn: conn} do
+      environment = environment_fixture()
+      default_binding_fixture(environment, resource_fixture(serves: :non_production))
+      mock_apply_application_ok()
+      mock_apply_deployment_ok()
+
+      {:ok, _} =
+        Deployments.deploy(
+          Scope.for_person(admin()),
+          environment,
+          "ghcr.io/empoweredhouse/ledger@sha256:" <> String.duplicate("a", 64),
+          File.read!("test/support/fixtures/manifests/ledger.v2.json")
+          |> Jason.decode!()
+          |> rename_manifest_v2("ledger8")
+          |> Jason.encode!()
+        )
+
+      taking = %{
+        application: "ledger8",
+        event: "billing.invoice_issued.v1",
+        engine_consumer: "ledger8.books:inbox:invoices",
+        waiting: 3,
+        unacknowledged: 1,
+        redelivered: 7,
+        since: ~U[2026-12-04 10:00:00Z],
+        missed_at: nil,
+        problems: [:missed, :stuck]
+      }
+
+      # An application the reader may not see there.
+      hidden = %{taking | application: "payroll", problems: []}
+
+      blocked = %{
+        taking
+        | engine_consumer: "ledger8.audit:inbox:invoices",
+          missed_at: ~U[2026-12-04 09:00:00Z],
+          problems: [:missed, :blocked, :at_risk]
+      }
+
+      idle = %{taking | engine_consumer: "ledger8.archive:inbox:invoices", problems: []}
+
+      mock_environment_status({:ok, %{@ready | delivery: [taking, blocked, idle, hidden]}})
+
+      {:ok, view, _html} = live(conn, ~p"/environments/#{environment.name}")
+      row = "#environment-delivery-list [id^='environment-delivery-ledger8-']"
+
+      assert has_element?(view, row, "billing.invoice_issued.v1")
+      assert has_element?(view, row, "2026-12-04 10:00 UTC")
+      assert has_element?(view, row <> " [title^='The oldest message waits']", "stuck")
+      # A miss whose time the status does not say.
+      assert has_element?(view, row <> " [title^='The stream dropped a message']", "missed")
+      assert has_element?(view, row <> " [title^='By 2026-12-04 09:00 UTC']", "missed")
+
+      assert has_element?(
+               view,
+               row <> " [title^='The application did not acknowledge']",
+               "blocked"
+             )
+
+      assert has_element?(view, row <> " [title^='The stream will soon drop']", "at risk")
+      assert has_element?(view, row, "taking")
+      refute has_element?(view, "[id^='environment-delivery-payroll-']")
+
+      {:ok, view, _html} =
+        live(
+          log_in_person(conn, platform_viewer_fixture()),
+          ~p"/environments/#{environment.name}"
+        )
+
+      refute has_element?(view, "#environment-delivery")
     end
 
     # D-65: a deployment there moved, by the poller, while the page was open.

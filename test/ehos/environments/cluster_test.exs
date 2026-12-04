@@ -160,7 +160,8 @@ defmodule Ehos.Environments.ClusterTest do
                 reason: "Realised",
                 message: "ok",
                 clamped: nil,
-                deleting: false
+                deleting: false,
+                delivery: []
               }}
 
     assert environment_status("missing") == {:error, :not_found}
@@ -173,7 +174,8 @@ defmodule Ehos.Environments.ClusterTest do
              reason: "NotApplied",
              message: "no",
              clamped: nil,
-             deleting: true
+             deleting: true,
+             delivery: []
            }
 
     assert statuses["review-2"] == %{
@@ -182,7 +184,8 @@ defmodule Ehos.Environments.ClusterTest do
              reason: nil,
              message: nil,
              clamped: nil,
-             deleting: false
+             deleting: false,
+             delivery: []
            }
   end
 
@@ -221,6 +224,38 @@ defmodule Ehos.Environments.ClusterTest do
 
     assert %{clamped: nil} =
              Cluster.status(%{"status" => %{"conditions" => [ready, within]}})
+  end
+
+  # #2107: how each durable consumer for events takes its messages, as the operator read it.
+  test "reads how each durable consumer takes its messages" do
+    recorded = %{
+      "consumer" => "office_sbilling_dinvoice__issued_dv1_soffice_dledger_cinbox_cinvoices",
+      "application" => "office",
+      "event" => "billing.invoice_issued.v1",
+      "engineConsumer" => "office.ledger:inbox:invoices",
+      "waiting" => 2,
+      "unacknowledged" => 1,
+      "redelivered" => 1,
+      "ackFloor" => 4,
+      "floor" => 6,
+      "since" => "2026-12-04T10:00:00Z",
+      "missedAt" => "2026-12-04T11:00:00Z",
+      "problems" => ["missed", "atRisk", "stuck", "unheard-of"]
+    }
+
+    assert Cluster.status(%{"status" => %{"eventsDelivery" => [recorded]}}).delivery == [
+             %{
+               application: "office",
+               event: "billing.invoice_issued.v1",
+               engine_consumer: "office.ledger:inbox:invoices",
+               waiting: 2,
+               unacknowledged: 1,
+               redelivered: 1,
+               since: ~U[2026-12-04 10:00:00Z],
+               missed_at: ~U[2026-12-04 11:00:00Z],
+               problems: [:missed, :at_risk, :stuck]
+             }
+           ]
   end
 
   test "is refused when no connection is configured" do

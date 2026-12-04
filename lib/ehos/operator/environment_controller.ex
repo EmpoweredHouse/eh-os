@@ -30,6 +30,11 @@ defmodule Ehos.Operator.EnvironmentController do
   lost with its store is made again, and the status (`eventsStreamsLost`), the condition and an
   event say whose, so that a person resets those publishers' relays.
 
+  It then records how each durable consumer takes its messages (`eventsDelivery`,
+  `Ehos.Operator.Nats.Delivery`), and says in the condition `EventsDelivery` which consumers are
+  stuck, blocked, at risk of missing messages or missed some. A consumer that gains such a problem
+  is announced with a warning event. Neither changes `Ready`: the environment's own workloads run.
+
   The namespace is tied to the object by its uid (D-172): a namespace an earlier object of the same
   name left is not taken over, and the environment is not ready until it is gone. An object deleted
   without the finalizer, or while a pass was still making its namespace, leaves that namespace with
@@ -43,7 +48,7 @@ defmodule Ehos.Operator.EnvironmentController do
 
   alias Bonny.Axn
   alias Ehos.Operator.{Condition, Environment, EnvironmentTeardown, Kube, Settings}
-  alias Ehos.Operator.Nats.{Accounts, Streams}
+  alias Ehos.Operator.Nats.{Accounts, Delivery, Streams}
 
   @finalizer "ehos.empowered.house/environment"
   @environment_uid Environment.environment_uid_label()
@@ -51,6 +56,12 @@ defmodule Ehos.Operator.EnvironmentController do
   @lost "eventsStreamsLost"
   # How many of NATS's refusals the condition quotes.
   @refusals_shown 3
+  # How many consumers with a problem the delivery condition names.
+  @consumers_shown 3
+  # The most consumers the status records, as its schema holds it.
+  # The API server refuses an event's note over 1 kB: 3 entries of names this long, each with its
+  # problem's sentence, and the count of the others fit it.
+  @name_bytes 48
 
   # RBAC takes a moment to see a new RoleBinding, and until it does the operator may not write in
   # the namespace. It asks again this many times, this far apart, before leaving it to the next
@@ -249,9 +260,14 @@ defmodule Ehos.Operator.EnvironmentController do
     end)
     |> streams_condition(result.refused, streams_message(result, lost))
     |> lost_event(result.lost)
+    |> delivery_status(result)
   end
 
-  defp streams_status(axn, {:error, message}), do: streams_condition(axn, [message], "")
+  defp streams_status(axn, {:error, message}) do
+    axn
+    |> streams_condition([message], "")
+    |> delivery_status(%{delivery: [], unread: [message], in_place: :unknown})
+  end
 
   defp streams_condition(axn, [], message),
     do: condition(axn, "EventsStreams", "True", "Made", message)
@@ -325,6 +341,170 @@ defmodule Ehos.Operator.EnvironmentController do
 
     Logger.warning("Environment #{axn.resource["metadata"]["name"]}: #{message}")
     Axn.failure_event(axn, reason: "StreamsLost", message: message)
+  end
+
+  # D-206 (#2107): how each durable consumer takes its messages, from what the status recorded on
+  # the pass before.
+  # A consumer in place that NATS said nothing of on this pass keeps what the status recorded of
+  # it, so neither its problems nor the time they began are lost to a pass that could not read it.
+  # A pass that could not tell what is in place keeps every record. Neither is ever more than the
+  # status holds: an account has no more consumers than that, nor did the pass before.
+  defp delivery_status(axn, result) do
+    previous = get_in(axn.resource, ["status", Delivery.field()]) || []
+    read = Delivery.records(result.delivery, previous, DateTime.utc_now())
+    names = MapSet.new(read, & &1["consumer"])
+
+    kept =
+      if result.unread == [],
+        do: [],
+        else: Enum.filter(previous, &kept?(&1["consumer"], names, result.in_place))
+
+    # No account has more consumers than the status records (`Ehos.Operator.Nats.Settings`).
+    records =
+      (read ++ kept)
+      |> Enum.sort_by(& &1["consumer"])
+      |> Enum.take(Delivery.recorded())
+
+    axn
+    |> Axn.update_status(&Map.put(&1, Delivery.field(), records))
+    |> delivery_condition(records, result.unread)
+    |> delivery_event(Delivery.new_problems(records, previous))
+  end
+
+  defp kept?(consumer, read, :unknown), do: not MapSet.member?(read, consumer)
+
+  defp kept?(consumer, read, in_place),
+    do: consumer in in_place and not MapSet.member?(read, consumer)
+
+  defp delivery_condition(axn, records, unread) do
+    # The gravest first, so the consumers the message names include the one its reason names.
+    troubled =
+      records
+      |> Enum.filter(&(&1["problems"] != []))
+      |> Enum.sort_by(&gravity(&1["problems"]))
+
+    case {troubled, unread} do
+      {[], []} ->
+        condition(
+          axn,
+          "EventsDelivery",
+          "True",
+          "Delivering",
+          "#{taking(length(records))}."
+        )
+
+      {[], [why | _]} ->
+        condition(axn, "EventsDelivery", "Unknown", "NotRead", not_read(why))
+
+      {troubled, unread} ->
+        gravest = troubled |> Enum.flat_map(& &1["problems"]) |> gravest()
+        stale = Enum.map_join(Enum.take(unread, 1), &(" " <> not_read(&1)))
+
+        condition(
+          axn,
+          "EventsDelivery",
+          "False",
+          reason(gravest),
+          troubled_message(troubled) <> stale
+        )
+    end
+  end
+
+  defp not_read(why),
+    do:
+      "The operator did not read how every durable consumer takes its messages: #{why}. " <>
+        "It reads them again on its next pass."
+
+  defp taking(1), do: "1 durable consumer takes its messages"
+  defp taking(n), do: "#{n} durable consumers take their messages"
+
+  defp more_troubled(1), do: "1 more consumer has a problem."
+  defp more_troubled(n), do: "#{n} more consumers have a problem."
+
+  # An event's or an engine consumer's name may take 255 bytes: each is cut to what lets 3
+  # entries, each with its problem, fit an event's note.
+  defp short(name) when byte_size(name) <= @name_bytes, do: name
+
+  defp short(name) do
+    name
+    |> String.graphemes()
+    |> Enum.reduce_while("", fn grapheme, kept ->
+      if byte_size(kept) + byte_size(grapheme) > @name_bytes - 3,
+        do: {:halt, kept},
+        else: {:cont, kept <> grapheme}
+    end)
+    |> Kernel.<>("...")
+  end
+
+  defp more_problems(n) when n <= 0, do: ""
+  defp more_problems(1), do: " 1 more problem is in the status."
+  defp more_problems(n), do: " #{n} more problems are in the status."
+
+  defp gravity(problems), do: Enum.find_index(Delivery.problems(), &(&1 in problems))
+
+  defp gravest(problems), do: Enum.find(Delivery.problems(), &(&1 in problems))
+
+  defp reason("missed"), do: "Missed"
+  defp reason("blocked"), do: "Blocked"
+  defp reason("atRisk"), do: "AtRisk"
+  defp reason("stuck"), do: "Stuck"
+
+  defp troubled_message(troubled) do
+    shown = troubled |> Enum.take(@consumers_shown) |> Enum.map_join(" ", &consumer_message/1)
+
+    more =
+      if length(troubled) > @consumers_shown,
+        do: " #{more_troubled(length(troubled) - @consumers_shown)}",
+        else: ""
+
+    shown <> more
+  end
+
+  # Which application takes which event, how many of its messages wait, and each of its problems.
+  defp consumer_message(record) do
+    "#{record["application"]} takes #{record["event"]} through #{record["engineConsumer"]}: " <>
+      "#{record["waiting"]} waiting, #{record["unacknowledged"]} not acknowledged, " <>
+      "#{record["redelivered"]} delivered again." <>
+      since_message(record["since"]) <>
+      Enum.map_join(record["problems"], "", &(" " <> problem_message(&1, record)))
+  end
+
+  defp since_message(nil), do: ""
+  defp since_message(since), do: " The oldest message not acknowledged waits since #{since}."
+
+  defp problem_message("missed", record),
+    do:
+      "By #{record["missedAt"]}, the stream had dropped a message that it did not acknowledge: " <>
+        "reset the relay of the publisher, so that it publishes its log again."
+
+  defp problem_message("blocked", _record),
+    do: "It delivers nothing more until the subscriber acknowledges a message."
+
+  defp problem_message("atRisk", _record),
+    do: "The stream drops a message that it did not acknowledge soon, at its limits."
+
+  defp problem_message("stuck", _record),
+    do: "Its oldest message waits for an acknowledgement for 5 minutes or more."
+
+  # Published when a consumer gains a problem; one that persists is in the status.
+  defp delivery_event(axn, []), do: axn
+
+  defp delivery_event(axn, new) do
+    gravest = new |> Enum.map(&elem(&1, 1)) |> gravest()
+
+    # Without the counts, which move from pass to pass: the status has them. As few consumers as
+    # the condition names, for the API server refuses an event's note over 1 kB.
+    message =
+      new
+      |> Enum.take(@consumers_shown)
+      |> Enum.map_join(" ", fn {record, problem} ->
+        "#{short(record["application"])} takes #{short(record["event"])} through " <>
+          "#{short(record["engineConsumer"])}: #{problem_message(problem, record)}"
+      end)
+      |> Kernel.<>(more_problems(length(new) - @consumers_shown))
+
+    Logger.warning("Environment #{axn.resource["metadata"]["name"]}: #{message}")
+    Axn.failure_event(axn, reason: "Events" <> reason(gravest), message: message)
   end
 
   # The account's storage and its revoked users have one writer each, `Ehos.Operator.Nats.Accounts`,

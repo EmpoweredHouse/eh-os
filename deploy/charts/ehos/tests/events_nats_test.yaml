@@ -222,6 +222,14 @@ tests:
       - failedTemplate:
           errorMessage: "events.nats.storePercent must be between 1 and 95, not 100: the volume also holds the accounts and a margin (D-206)"
 
+  - it: refuses more consumers than an environment's status records
+    set:
+      events.accounts.production.consumers: 1025
+    template: templates/operator.yaml
+    asserts:
+      - failedTemplate:
+          errorMessage: "events.accounts.production.consumers must be at most 1024, the consumers an environment's status records, not 1025"
+
   - it: refuses a volume size it cannot read
     set:
       events.nats.storageSize: 10G

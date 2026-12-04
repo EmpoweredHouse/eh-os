@@ -25,7 +25,8 @@ defmodule EhosWeb.EnvironmentQuotaLiveTest do
     reason: "Realised",
     message: "In place.",
     clamped: nil,
-    deleting: false
+    deleting: false,
+    delivery: []
   }
 
   setup %{conn: conn} do

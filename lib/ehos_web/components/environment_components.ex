@@ -1,8 +1,9 @@
 defmodule EhosWeb.EnvironmentComponents do
   @moduledoc """
   Shows what the operator reported about an environment (D-55): `Ready` as the
-  one state that matters, anything else with its reason; and the ephemeral environments that hold
-  a count, when one refused a new environment (D-156).
+  one state that matters, anything else with its reason; how each application there takes the
+  events it subscribes to (D-206); and the ephemeral environments that hold a count, when one
+  refused a new environment (D-156).
   """
 
   use Phoenix.Component
@@ -65,6 +66,116 @@ defmodule EhosWeb.EnvironmentComponents do
     <% end %>
     """
   end
+
+  @doc """
+  How each application of `applications` takes the events it subscribes to in the environment,
+  from `state`, as the operator read it on its last pass: a row for each engine consumer, with the
+  messages that wait, those not acknowledged and those delivered again, and its problems. Nothing
+  when the environment has no such consumer, or the operator has not been asked yet.
+  """
+  attr :id, :string, required: true
+  attr :state, :any, required: true, doc: "a `t:state/0`"
+  attr :applications, :any, required: true, doc: "the names of the applications shown, a `MapSet`"
+
+  @spec delivery(map()) :: Phoenix.LiveView.Rendered.t()
+  def delivery(assigns) do
+    rows =
+      case assigns.state do
+        %{delivery: delivery} ->
+          Enum.filter(delivery, &MapSet.member?(assigns.applications, &1.application))
+
+        _not_read ->
+          []
+      end
+
+    assigns = assign(assigns, :rows, rows)
+
+    ~H"""
+    <.section :if={@rows != []} id={@id} title="Events taken here">
+      <:description>
+        How each application here takes the events that it subscribes to. EHOS reads this from
+        the server for events every 30 seconds. A message waits until the application acknowledges
+        it. If the stream of the publisher drops a message that waits, the application does not
+        get it.
+      </:description>
+      <.table
+        id={"#{@id}-list"}
+        rows={@rows}
+        row_id={&"#{@id}-#{&1.application}-#{:erlang.phash2({&1.event, &1.engine_consumer})}"}
+      >
+        <:col :let={row} label="Application">{row.application}</:col>
+        <:col :let={row} label="Event">
+          <span class="font-mono text-xs break-all">{row.event}</span>
+          <span class="block font-mono text-xs break-all text-fg-tertiary">
+            {row.engine_consumer}
+          </span>
+        </:col>
+        <:col :let={row} label="Waiting">{row.waiting}</:col>
+        <:col :let={row} label="Not acknowledged">{row.unacknowledged}</:col>
+        <:col :let={row} label="Delivered again">{row.redelivered}</:col>
+        <:col :let={row} label="Oldest waits since">
+          <span :if={row.since} class="eh-record whitespace-nowrap">
+            {Calendar.strftime(row.since, "%Y-%m-%d %H:%M UTC")}
+          </span>
+        </:col>
+        <:col :let={row} label="State">
+          <%= if row.problems == [] do %>
+            <.badge kind={:accent}>taking</.badge>
+          <% else %>
+            <.badge
+              :for={problem <- row.problems}
+              kind={problem_kind(problem)}
+              title={problem_help(problem, row)}
+            >
+              {problem_label(problem)}
+            </.badge>
+          <% end %>
+        </:col>
+      </.table>
+    </.section>
+    """
+  end
+
+  @doc "A consumer's problem as a person reads it, in a badge."
+  @spec problem_label(Ehos.Environments.Cluster.problem()) :: String.t()
+  def problem_label(:missed), do: "missed messages"
+  def problem_label(:blocked), do: "blocked"
+  def problem_label(:at_risk), do: "at risk"
+  def problem_label(:stuck), do: "stuck"
+
+  @doc "What a consumer's problem means, and what to do, as its badge's title says it."
+  @spec problem_help(Ehos.Environments.Cluster.problem(), Ehos.Environments.Cluster.delivery()) ::
+          String.t()
+  def problem_help(:missed, %{missed_at: %DateTime{} = at}),
+    do:
+      "By #{Calendar.strftime(at, "%Y-%m-%d %H:%M UTC")}, the stream had dropped a message that " <>
+        "the application did not acknowledge. Reset the relay of the publisher, so that it " <>
+        "publishes its log again."
+
+  def problem_help(:missed, _row),
+    do:
+      "The stream dropped a message that the application did not acknowledge. Reset the relay " <>
+        "of the publisher, so that it publishes its log again."
+
+  def problem_help(:blocked, _row),
+    do:
+      "The application did not acknowledge as many messages as the server hands out. The " <>
+        "server delivers no more until the application acknowledges one. Read the logs of the " <>
+        "application."
+
+  def problem_help(:at_risk, _row),
+    do:
+      "The stream will soon drop a message that the application did not acknowledge. Read the " <>
+        "logs of the application."
+
+  def problem_help(:stuck, _row),
+    do:
+      "The oldest message waits for an acknowledgement for 5 minutes or more. Read the logs of " <>
+        "the application."
+
+  defp problem_kind(:at_risk), do: :neutral
+  defp problem_kind(:stuck), do: :neutral
+  defp problem_kind(_grave), do: :error
 
   @doc """
   The ephemeral environments that hold a count, from a refusal of

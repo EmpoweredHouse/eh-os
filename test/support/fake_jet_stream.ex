@@ -25,7 +25,11 @@ defmodule Ehos.FakeJetStream do
     * `:gone` — streams listed with their consumers, or `:not_found`, that are gone once a pass
       asks after them;
     * `:account_jwt` — the account's JWT, which the server's resolver answers the operator's
-      lookup with.
+      lookup with;
+    * `:state` — each stream's `state`, as `$JS.API.STREAM.INFO` answers it, by its name; an
+      empty stream's otherwise;
+    * `:consumer_info` — what `$JS.API.CONSUMER.INFO` answers of a consumer, by `{stream, name}`,
+      or `:gone` for one the server lists and no longer holds; nothing waiting otherwise.
   """
   @spec stub(%{String.t() => {map(), [String.t()]}}, keyword()) :: pid()
   def stub(streams, opts \\ []) do
@@ -121,6 +125,35 @@ defmodule Ehos.FakeJetStream do
     end
   end
 
+  defp handle(["$JS", "API", "STREAM", "INFO", name], body, state) do
+    %{"subjects_filter" => _subjects} = Jason.decode!(body)
+
+    case state.streams[name] do
+      nil ->
+        {not_found("stream"), state}
+
+      %{config: config} ->
+        held =
+          get_in(state.opts, [:state, name]) || %{"messages" => 0, "bytes" => 0, "first_seq" => 1}
+
+        {json(%{"config" => config, "state" => held}), state}
+    end
+  end
+
+  defp handle(["$JS", "API", "CONSUMER", "INFO", stream, name], "", state) do
+    case state.streams[stream] do
+      %{consumers: %{^name => config}} ->
+        consumer_info(
+          config,
+          Map.get(state.opts[:consumer_info] || %{}, {stream, name}, %{}),
+          state
+        )
+
+      _none ->
+        {not_found("consumer"), state}
+    end
+  end
+
   defp handle(["$JS", "API", "STREAM", "CREATE", name], body, state) do
     config = Jason.decode!(body)
     assert config["name"] == name
@@ -198,4 +231,21 @@ defmodule Ehos.FakeJetStream do
 
   defp not_found(what),
     do: {:ok, Jason.encode!(%{"error" => %{"code" => 404, "description" => "#{what} not found"}})}
+
+  defp consumer_info(_config, :gone, state), do: {not_found("consumer"), state}
+
+  defp consumer_info(config, answered, state) do
+    info =
+      Map.merge(
+        %{
+          "num_pending" => 0,
+          "num_ack_pending" => 0,
+          "num_redelivered" => 0,
+          "ack_floor" => %{"consumer_seq" => 0, "stream_seq" => 0}
+        },
+        answered
+      )
+
+    {json(Map.put(info, "config", config)), state}
+  end
 end

@@ -26,7 +26,12 @@ durable consumer for each engine consumer granted a name, from the environment's
 deletes those no longer in force. A stream the server lost is made again, and the environment's
 status names its publisher, whose relay a person resets
 ([`Ehos.Operator.Nats.Streams`](../../../lib/ehos/operator/nats/streams.ex),
-`test/cluster/nats_streams_test.exs`). EHOS's image starts as a bus proxy, which publishes only
+`test/cluster/nats_streams_test.exs`). On the same pass, the operator reads how each durable
+consumer takes its messages, and the environment's status, its page in the console and EHOS's API
+name a consumer that acknowledges nothing, one the server has stopped, and one whose stream
+drops, or is about to drop, a message it has not acknowledged, with a warning event when one first
+does ([`Ehos.Operator.Nats.Delivery`](../../../lib/ehos/operator/nats/delivery.ex),
+[what each says](../../environments-api.md#how-an-application-takes-its-events)). EHOS's image starts as a bus proxy, which publishes only
 approved names with approved fields and fetches only the application's own durable consumers
 ([`Ehos.BusProxy`](../../../lib/ehos/bus_proxy.ex), [its HTTP interface](../../bus-proxy.md),
 [D-210](../../adr/0210-an-application-s-adapter-talks-to-its-bus-proxy-in-json-over-http-under-v1-with-a-batch-to-publish-a-long-poll-per-durable-consumer-and-an-opaque-acknowledgement.md), `test/cluster/bus_proxy_test.exs`). The operator runs one for
@@ -75,7 +80,12 @@ Whatever carries the events has to meet what ehos_contract already asks of a bus
   ([`events.streams`](../../../deploy/charts/ehos/README.md)), and drops the oldest
   first, so a subscriber that does not acknowledge never stops its publisher; what a subscriber
   misses past those limits comes again only when a person resets its publisher's relay. Each engine consumer granted a name has a durable
-  consumer of its own.
+  consumer of its own. The operator reads each durable consumer on its pass and reports the one
+  that is stuck or about to miss messages, where the environment's other problems show, so a
+  person resets the relay or mends the subscriber while it still counts. A stream that fills
+  between two passes can drop a message before the operator sees the risk. What a
+  subscriber does with a message it can never handle is
+  [#2108](https://github.com/EmpoweredHouse/eh-os/issues/2108)'s.
 - **The bus proxy.** The operator runs one for each application that publishes or subscribes, in
   each environment, in `ehos-bus`. Its network rule admits that application's pods, with the
   limits below. No workload of the application holds its NATS user; the proxy does, issued by the
@@ -99,6 +109,11 @@ Whatever carries the events has to meet what ehos_contract already asks of a bus
   after the operator stops, and a publication or grant dropped meanwhile takes effect only when the
   operator runs again (below, "What it does not protect").
 - **What it does not protect.**
+  - The operator reads its consumers on its pass, not as each message moves
+    ([how an application takes its events](../../environments-api.md#how-an-application-takes-its-events)).
+    What it reports is as old as its last read, which is older while NATS does not answer. It
+    does not see a message the server never delivered that the stream drops while others wait: it
+    can report the consumer at risk before, not the loss after.
   - Whoever can make a pod labelled as an application's workload, or reaches the node's network,
     can publish as that application, and so put a fact into another application's inbox: the
     operator, the installation administrator, and a compromised governance plane through the

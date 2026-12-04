@@ -2,7 +2,7 @@ defmodule Ehos.Operator.Nats.JetStream do
   @moduledoc """
   The JetStream API of one environment's account, as the operator calls it (D-206): a connection as
   a user of the account, issued for one pass and valid for minutes, and the requests that list,
-  make and delete its streams and consumers.
+  make, read and delete its streams and consumers.
 
   The requests are those of NATS's JetStream API, sent through `Ehos.Operator.Nats.Connector` with a
   timeout of their own: gnat's `Gnat.Jetstream.API` functions wait a minute for each answer, which
@@ -87,6 +87,60 @@ defmodule Ehos.Operator.Nats.JetStream do
 
       {:ok, _reply} ->
         {:error, "NATS did not say what #{name} is: no configuration given"}
+
+      {:error, message} ->
+        {:error, message}
+    end
+  end
+
+  @doc """
+  What NATS holds of the stream `name`: its `config` and its `state`, the state counting in
+  `state.subjects` how many messages of each subject `subjects` matches it holds; `nil` when it
+  holds no such stream.
+  """
+  @spec stream_info(pid(), String.t(), String.t()) :: {:ok, map() | nil} | {:error, String.t()}
+  def stream_info(connection, name, subjects) do
+    body = Jason.encode!(%{"subjects_filter" => subjects})
+
+    case request(connection, "$JS.API.STREAM.INFO.#{name}", body) do
+      {:ok, %{"error" => %{"code" => 404}}} ->
+        {:ok, nil}
+
+      {:ok, %{"error" => %{} = error}} ->
+        {:error, "NATS did not say what #{name} holds: #{described(error)}"}
+
+      {:ok, %{"config" => %{}, "state" => %{}} = info} ->
+        {:ok, Map.take(info, ["config", "state"])}
+
+      {:ok, _reply} ->
+        {:error, "NATS did not say what #{name} holds: no state given"}
+
+      {:error, message} ->
+        {:error, message}
+    end
+  end
+
+  @doc """
+  What NATS holds of the consumer `name` of `stream`, as its `$JS.API.CONSUMER.INFO` answers it:
+  how many messages it has not delivered (`num_pending`), how many it delivered and waits for an
+  acknowledgement of (`num_ack_pending`), how many of those it delivered again
+  (`num_redelivered`), and its `ack_floor`; `nil` when it holds no such consumer.
+  """
+  @spec consumer_info(pid(), String.t(), String.t()) :: {:ok, map() | nil} | {:error, String.t()}
+  def consumer_info(connection, stream, name) do
+    case request(connection, "$JS.API.CONSUMER.INFO.#{stream}.#{name}", "") do
+      {:ok, %{"error" => %{"code" => 404}}} ->
+        {:ok, nil}
+
+      {:ok, %{"error" => %{} = error}} ->
+        {:error,
+         "NATS did not say what the consumer #{name} of #{stream} holds: #{described(error)}"}
+
+      {:ok, %{"ack_floor" => %{}} = info} ->
+        {:ok, info}
+
+      {:ok, _reply} ->
+        {:error, "NATS did not say what the consumer #{name} of #{stream} holds: no state given"}
 
       {:error, message} ->
         {:error, message}
