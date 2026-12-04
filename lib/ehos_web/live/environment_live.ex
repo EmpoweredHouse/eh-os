@@ -695,7 +695,9 @@ defmodule EhosWeb.EnvironmentLive do
 
   @impl true
   def handle_async(:status, result, socket) do
-    _timer = Process.send_after(self(), :refresh, @refresh_ms)
+    # One timer: a read asked between two, as after a parked message's request, replaces it.
+    if timer = socket.assigns[:refresh], do: Process.cancel_timer(timer)
+    socket = assign(socket, :refresh, Process.send_after(self(), :refresh, @refresh_ms))
 
     state =
       case result do

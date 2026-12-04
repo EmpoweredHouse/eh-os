@@ -228,6 +228,7 @@ defmodule Ehos.Operator.Nats.Streams do
         unread: [],
         parking?: false,
         parked_made?: false,
+        parking_made?: false,
         absent: []
       })
       |> step(&streams_deleted(&1, connection, wanted))
@@ -420,9 +421,12 @@ defmodule Ehos.Operator.Nats.Streams do
   defp parking_put(pass, connection, _wanted, settings) do
     [parking, parked] = Parking.configs(settings.stream_max_bytes)
     put = &parking_stream_put(connection, &1, &1["name"] in pass.kept)
-    {_done, held} = attempt([parking], pass, put)
-    {made, pass} = attempt([parked], %{held | parking?: held.refused == pass.refused}, put)
-    %{pass | parked_made?: made != []}
+    {parking_made, held} = attempt([parking], pass, put)
+    held = %{held | parking?: held.refused == pass.refused}
+
+    # A request NATS did not answer stops the pass; a refusal does not.
+    {made, pass} = if held.halted, do: {[], held}, else: attempt([parked], held, put)
+    %{pass | parked_made?: made != [], parking_made?: parking_made != []}
   end
 
   defp parking_stream_put(connection, config, false),
@@ -483,7 +487,8 @@ defmodule Ehos.Operator.Nats.Streams do
       wanted: Enum.map(wanted.consumers, & &1.name),
       unlisted:
         for(consumer <- wanted.consumers, consumer.stream in pass.unknown, do: consumer.name),
-      made: pass.parked_made?
+      made: pass.parked_made?,
+      advisories_made: pass.parking_made?
     }
 
     parking = Parking.pass(connection, environment, facts, now)

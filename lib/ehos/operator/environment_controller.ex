@@ -566,13 +566,15 @@ defmodule Ehos.Operator.EnvironmentController do
 
   defp parked_event(axn, []), do: axn
 
+  # Each name and id shortened, as in `delivery_event/2`: the API server refuses a note over 1 kB.
   defp parked_event(axn, parked) do
     message =
       parked
       |> Enum.take(@consumers_shown)
       |> Enum.map_join(" ", fn entry ->
-        "#{entry["application"]} did not take #{entry["event"]} #{entry["id"]} through " <>
-          "#{entry["engineConsumer"]} after #{entry["deliveries"]} deliveries: it is parked."
+        "#{short(entry["application"])} did not take #{short(entry["event"])} " <>
+          "#{short(entry["id"])} through #{short(entry["engineConsumer"])} after " <>
+          "#{entry["deliveries"]} deliveries: it is parked."
       end)
 
     more =

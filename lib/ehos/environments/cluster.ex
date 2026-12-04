@@ -313,12 +313,18 @@ defmodule Ehos.Environments.ClusterImpl do
   defp spec(type, _environment), do: %{"type" => type}
 
   @impl true
-  def request_parked(name, request), do: request_parked(name, request, 3)
+  def request_parked(name, request) do
+    deadline = System.monotonic_time(:millisecond) + Cluster.timeout()
+    request_parked(name, request, {3, deadline})
+  end
 
   # The requests are written whole, so each write names the version it read: a request written
-  # meanwhile makes it a conflict, and it is read and written again.
-  defp request_parked(name, request, tries) do
-    with {:ok, object} <- @api_version |> K8s.Client.get(@kind, path(name)) |> read() do
+  # meanwhile makes it a conflict, and it is read and written again. Each read, write and try
+  # takes what is left of one `timeout/0`.
+  defp request_parked(name, request, {_tries, deadline} = budget) do
+    with {:ok, left} <- left(deadline),
+         {:ok, object} <- @api_version |> K8s.Client.get(@kind, path(name)) |> read(left),
+         {:ok, left} <- left(deadline) do
       requests =
         object
         |> Cluster.pending()
@@ -336,15 +342,22 @@ defmodule Ehos.Environments.ClusterImpl do
         "spec" => %{"eventsParkedRequests" => requests}
       }
       |> K8s.Client.apply(field_manager: @requests_manager, force: true)
-      |> run()
-      |> requested_again(name, request, tries)
+      |> run(left)
+      |> requested_again(name, request, budget)
     end
   end
 
-  defp requested_again({:error, :conflict}, name, request, tries) when tries > 1,
-    do: request_parked(name, request, tries - 1)
+  defp requested_again({:error, :conflict}, name, request, {tries, deadline}) when tries > 1,
+    do: request_parked(name, request, {tries - 1, deadline})
 
-  defp requested_again(result, _name, _request, _tries), do: result
+  defp requested_again(result, _name, _request, _budget), do: result
+
+  defp left(deadline) do
+    case deadline - System.monotonic_time(:millisecond) do
+      left when left > 0 -> {:ok, left}
+      _none -> {:error, :timeout}
+    end
+  end
 
   defp wire(request) do
     %{
@@ -381,15 +394,15 @@ defmodule Ehos.Environments.ClusterImpl do
 
   defp path(name), do: [namespace: Ehos.Cluster.namespace(), name: name]
 
-  defp run(operation) do
+  defp run(operation, timeout \\ Cluster.timeout()) do
     with {:ok, conn} <- Cluster.conn() do
-      Client.current().run(conn, operation, Cluster.timeout())
+      Client.current().run(conn, operation, timeout)
     end
   end
 
-  defp read(operation) do
+  defp read(operation, timeout \\ Cluster.timeout()) do
     with {:ok, conn} <- Cluster.conn() do
-      Client.current().read(conn, operation, Cluster.timeout())
+      Client.current().read(conn, operation, timeout)
     end
   end
 end

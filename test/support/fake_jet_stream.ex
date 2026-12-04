@@ -31,7 +31,7 @@ defmodule Ehos.FakeJetStream do
     * `:consumer_info` — what `$JS.API.CONSUMER.INFO` answers of a consumer, by `{stream, name}`,
       or `:gone` for one the server lists and no longer holds; nothing waiting otherwise;
     * `:messages` — each stream's messages, by its name: `{seq, subject, data, headers}`, which
-      `$JS.API.STREAM.MSG.GET` gives and a publish adds to (D-216);
+      `$JS.API.STREAM.MSG.GET` gives and a publish adds to, also of a stream a pass makes (D-216);
     * `:full` — a stream that refuses what is published to it, as one full that discards new.
   """
   @spec stub(%{String.t() => {map(), [String.t()]}}, keyword()) :: pid()
@@ -216,7 +216,13 @@ defmodule Ehos.FakeJetStream do
   defp handle(["$JS", "API", "STREAM", "CREATE", name], body, state) do
     config = Jason.decode!(body)
     assert config["name"] == name
-    stream = %{config: config, consumers: %{}, messages: [], last: 0}
+
+    # A stream made holds what `:messages` names for it, as what reached it before a pass reads it.
+    messages =
+      for {seq, subject, data, headers} <- get_in(state.opts, [:messages, name]) || [],
+          do: %{seq: seq, subject: subject, data: data, headers: headers}
+
+    stream = %{config: config, consumers: %{}, messages: messages, last: length(messages)}
 
     {json(%{"config" => config}),
      write(put_in(state.streams[name], stream), {:create_stream, config})}

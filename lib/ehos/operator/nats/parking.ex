@@ -65,13 +65,14 @@ defmodule Ehos.Operator.Nats.Parking do
   @typedoc """
   What the operator's pass knows of the environment's durable consumers: those in place, the names
   a grant gives, those of a stream NATS did not list this pass, and whether it made `EHOS_PARKED`
-  this pass.
+  and `EHOS_PARKING` this pass.
   """
   @type facts :: %{
           in_place: [consumer()],
           wanted: [String.t()],
           unlisted: [String.t()],
-          made: boolean()
+          made: boolean(),
+          advisories_made: boolean()
         }
 
   @typedoc """
@@ -167,9 +168,10 @@ defmodule Ehos.Operator.Nats.Parking do
   end
 
   # What the last pass recorded, each value that is not there as none. A stream of parked messages
-  # made this pass holds none of what was listed.
-  defp begun(previous, %{wanted: wanted, unlisted: unlisted, made: made?}) do
-    previous = if made?, do: Map.drop(previous || %{}, ["messages", "count"]), else: previous
+  # made this pass holds none of what was listed, and one of advisories counts from its first.
+  defp begun(previous, %{wanted: wanted, unlisted: unlisted} = facts) do
+    previous = if facts.made, do: Map.drop(previous || %{}, ["messages", "count"]), else: previous
+    previous = if facts.advisories_made, do: Map.delete(previous || %{}, "readTo"), else: previous
     recorded = Map.merge(@begun, previous || %{}, fn _key, none, value -> value || none end)
 
     %{
@@ -443,13 +445,10 @@ defmodule Ehos.Operator.Nats.Parking do
       {:duplicate, _sequence} ->
         {:ok, pass}
 
+      # Listed by `listed/2`, after the older copies the list does not hold yet.
       {:ok, sequence} ->
         entry = entry(sequence, consumer, Map.new(headers))
-
-        listed =
-          if length(pass.messages) < @listed, do: pass.messages ++ [entry], else: pass.messages
-
-        {:ok, %{pass | messages: listed, parked: [entry | pass.parked]}}
+        {:ok, %{pass | parked: [entry | pass.parked]}}
 
       {:error, refusal} ->
         {:stop, %{failed(pass, refusal) | full: full?(refusal)}}
@@ -469,9 +468,10 @@ defmodule Ehos.Operator.Nats.Parking do
         key == "Nats-Msg-Id" or String.starts_with?(key, "Ehos-Parked-")
       end)
 
+    # A copy delivered again carries an id of its own; the message's stays in Ehos-Parked-Id.
     id =
-      Enum.find_value(ids, fn {key, value} -> key == "Nats-Msg-Id" && value end) ||
-        Enum.find_value(ids, fn {key, value} -> key == "Ehos-Parked-Id" && value end)
+      Enum.find_value(ids, fn {key, value} -> key == "Ehos-Parked-Id" && value end) ||
+        Enum.find_value(ids, fn {key, value} -> key == "Nats-Msg-Id" && value end)
 
     rest ++
       Enum.reject(

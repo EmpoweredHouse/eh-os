@@ -836,6 +836,59 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
                events(result)
     end
 
+    test "names the messages it parked in a warning that fits an event's note, whatever the names",
+         c do
+      [parking, parked] = Parking.configs(1_073_741_824)
+      event = "billing." <> String.duplicate("e", 200) <> ".v1"
+      engine = "office." <> String.duplicate("c", 200) <> ":inbox:invoices"
+      name = Streams.consumer_name("office", event, engine)
+
+      advisories =
+        for seq <- 1..4 do
+          data = %{
+            "stream" => "billing",
+            "consumer" => name,
+            "stream_seq" => seq,
+            "deliveries" => 10
+          }
+
+          {seq, "$JS.EVENT.ADVISORY.CONSUMER.MAX_DELIVERIES.billing.x", Jason.encode!(data), []}
+        end
+
+      mock_with_account(
+        c.keys,
+        %{
+          "billing" => {@billing, [name]},
+          "EHOS_PARKING" => {parking, []},
+          "EHOS_PARKED" => {parked, []}
+        },
+        messages: %{
+          "billing" =>
+            for(
+              seq <- 1..4,
+              do: {seq, event, "{}", [{"Nats-Msg-Id", String.duplicate("i", 200) <> "#{seq}"}]}
+            ),
+          "EHOS_PARKING" => advisories
+        }
+      )
+
+      mock_deployments(
+        {:ok,
+         [
+           deployment("billing", %{"publishes" => [%{"name" => event, "fields" => ["id"]}]}),
+           deployment("office", %{"subscribes" => [%{"name" => event, "consumers" => [engine]}]})
+         ]}
+      )
+
+      result = run(:reconcile, environment(3, finalizers: [@finalizer], status: @account))
+
+      assert %{"count" => 4} = status(result)["eventsParked"]
+      assert [%{reason: "EventsParked", message: message}] = events(result)
+      assert byte_size(message) <= 1024
+      assert length(String.split(message, ": it is parked.")) == 4
+      assert message =~ "1 more message parked."
+    end
+
     test "says which consumer is stuck, with a warning event when it first is", c do
       waiting = %{
         "num_pending" => 2,
