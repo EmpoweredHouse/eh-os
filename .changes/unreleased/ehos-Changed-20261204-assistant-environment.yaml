@@ -1,0 +1,13 @@
+project: ehos
+kind: Changed
+body: |-
+    A sign-in to an AI assistant reaches one environment. The assistant names the MCP server's
+      address of that environment as its `resource`: `https://mcp.<host>/` for production, or
+      `https://mcp.<host>/<environment>` for another. The consent page names the environment. The
+      assistant token is for that address only and names the environment in the claim
+      `ehos_environment_id`. EHOS refuses the sign-in when the environment is removed.
+      `mcp-inspector` cannot sign in to a production environment.
+time: 2026-12-04T10:00:00.000000+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/eh-os#2095
