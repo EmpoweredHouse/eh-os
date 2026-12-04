@@ -113,20 +113,22 @@ defmodule Ehos.Cluster.McpTest do
     end)
   end
 
-  # #2111: Traefik limits each client address at mcp.<host> before the role checks a token.
-  test "mcp.<host> refuses a client address that sends more than its limit, and answers it again" do
+  # #2111: Traefik limits each client address at mcp.<host> before the role checks a token. This
+  # test floods from its own address, the one every request from the runner comes from, and while
+  # that address is refused, calls from a pod of the role, which each Traefik pod sees as another
+  # address. A limit shared by every address would refuse those calls too.
+  test "mcp.<host> refuses a client address that sends more than its limit, and still answers another" do
     environment = candidate_environment()
+    flood = Task.async(fn -> flooded(environment, :timer.seconds(12)) end)
+    Process.sleep(:timer.seconds(2))
 
-    statuses =
-      1..80
-      |> Task.async_stream(fn _n -> status(ClusterMcp.metadata(environment)) end,
-        max_concurrency: 40,
-        timeout: 30_000
-      )
-      |> Enum.map(fn {:ok, status} -> status end)
+    others = for traefik <- traefik_addresses(), do: from_role_pod(traefik, environment)
+    answered = System.monotonic_time(:millisecond)
+    {statuses, ended} = Task.await(flood, :timer.minutes(1))
 
-    assert 200 in statuses
     assert 429 in statuses
+    assert answered < ended, "the calls from the role's pod outlasted the flood"
+    assert Enum.all?(others, &(&1 == "200")), "another address was refused: #{inspect(others)}"
 
     await("#{ClusterMcp.host()} did not answer again after its limit", 30, fn ->
       status(ClusterMcp.metadata(environment)) == 200
@@ -167,6 +169,60 @@ defmodule Ehos.Cluster.McpTest do
     |> Jason.decode!()
     |> Map.update!("capabilities", &Enum.reject(&1, fn c -> c["capability"] == capability end))
     |> Jason.encode!()
+  end
+
+  # The statuses of the metadata, read by 20 callers at once from the runner's address until
+  # `duration` has passed, and when the last call ended.
+  defp flooded(environment, duration) do
+    until = System.monotonic_time(:millisecond) + duration
+
+    statuses =
+      1..20
+      |> Task.async_stream(fn _caller -> called_until(environment, until, []) end,
+        timeout: duration + :timer.seconds(30)
+      )
+      |> Enum.flat_map(fn {:ok, statuses} -> statuses end)
+
+    {statuses, System.monotonic_time(:millisecond)}
+  end
+
+  defp called_until(environment, until, statuses) do
+    if System.monotonic_time(:millisecond) >= until,
+      do: statuses,
+      else:
+        called_until(environment, until, [status(ClusterMcp.metadata(environment)) | statuses])
+  end
+
+  # The addresses of the ingress controller's pods: each counts its clients apart.
+  defp traefik_addresses do
+    kubectl_stdout!(
+      ["-n", "ehos-ingress", "get", "pods", "-l", "app.kubernetes.io/name=traefik"] ++
+        ["--field-selector=status.phase=Running", "-o", "jsonpath={.items[*].status.podIP}"]
+    )
+    |> String.split()
+  end
+
+  # The status line's code of the metadata, read over HTTPS from a pod of the role, whose network
+  # rule admits the ingress controller's pods on their HTTPS port, at the pod `traefik`.
+  defp from_role_pod(traefik, environment) do
+    host = ClusterMcp.host()
+
+    # printf turns each \\r\\n into a line end.
+    request =
+      "GET /.well-known/oauth-protected-resource/#{environment} HTTP/1.1\\r\\n" <>
+        "Host: #{host}\\r\\nConnection: close\\r\\n\\r\\n"
+
+    kubectl_stdout!(
+      ["--namespace", namespace(), "exec", "deploy/ehos-mcp", "--container", "mcp", "--"] ++
+        [
+          "bash",
+          "-c",
+          "printf '#{request}' | timeout 10 openssl s_client -quiet -connect #{traefik}:8443 " <>
+            "-servername #{host} 2>/dev/null | head -n 1"
+        ]
+    )
+    |> String.split()
+    |> Enum.at(1)
   end
 
   defp status({:ok, %Req.Response{status: status}}), do: status
