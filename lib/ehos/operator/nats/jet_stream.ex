@@ -117,7 +117,7 @@ defmodule Ehos.Operator.Nats.JetStream do
         {:error, "NATS did not say what #{name} holds: #{described(error)}"}
 
       {:ok, %{"config" => %{}, "state" => %{}} = info} ->
-        {:ok, Map.take(info, ["config", "state"])}
+        {:ok, Map.take(info, ["config", "state", "created"])}
 
       {:ok, _reply} ->
         {:error, "NATS did not say what #{name} holds: no state given"}

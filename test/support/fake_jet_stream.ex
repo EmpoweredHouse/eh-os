@@ -155,7 +155,8 @@ defmodule Ehos.FakeJetStream do
 
       %{config: config} = stream ->
         held = get_in(state.opts, [:state, name]) || held_state(stream)
-        {json(%{"config" => config, "state" => held}), state}
+        info = %{"config" => config, "state" => held, "created" => stream[:created]}
+        {json(Map.reject(info, &match?({_key, nil}, &1))), state}
     end
   end
 
@@ -222,7 +223,13 @@ defmodule Ehos.FakeJetStream do
       for {seq, subject, data, headers} <- get_in(state.opts, [:messages, name]) || [],
           do: %{seq: seq, subject: subject, data: data, headers: headers}
 
-    stream = %{config: config, consumers: %{}, messages: messages, last: length(messages)}
+    stream = %{
+      config: config,
+      consumers: %{},
+      messages: messages,
+      last: length(messages),
+      created: "2026-11-28T12:00:00.#{System.unique_integer([:positive])}Z"
+    }
 
     {json(%{"config" => config}),
      write(put_in(state.streams[name], stream), {:create_stream, config})}

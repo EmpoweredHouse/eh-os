@@ -797,7 +797,9 @@ defmodule Ehos.Operator.Nats.StreamsTest do
                   "num_replicas" => 1
                 }}
 
-      assert status == %{
+      assert %{"advisoriesSince" => "2026-11-28T12:00:00." <> _} = status
+
+      assert Map.delete(status, "advisoriesSince") == %{
                "readTo" => 0,
                "unseen" => 0,
                "full" => false,
@@ -1239,7 +1241,8 @@ defmodule Ehos.Operator.Nats.StreamsTest do
       assert length(FakeJetStream.messages(account, "EHOS_PARKED")) == 101
     end
 
-    test "reads from its first advisory a stream of advisories it makes again", c do
+    # Whether the pass that made it parked or stopped first: the stream says when it was made.
+    test "reads from its first advisory a stream of advisories made after the one recorded", c do
       [_parking, parked] = Parking.configs(1_073_741_824)
 
       FakeJetStream.stub(
@@ -1257,7 +1260,10 @@ defmodule Ehos.Operator.Nats.StreamsTest do
       )
 
       environment =
-        put_in(environment(["billing"]), ["status", "eventsParked"], %{"readTo" => 1})
+        put_in(environment(["billing"]), ["status", "eventsParked"], %{
+          "readTo" => 1,
+          "advisoriesSince" => "2026-11-01T00:00:00Z"
+        })
 
       assert {:ok, %{parking: %{status: status}}} = parked(c, environment, c.deployments)
       assert %{"readTo" => 2, "count" => 2, "unseen" => 0} = status

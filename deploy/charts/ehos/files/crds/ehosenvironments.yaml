@@ -259,6 +259,9 @@ spec:
                 eventsParked:
                   description: "The messages for events that a subscriber did not take, parked in the environment's account, as the operator's last pass left them (D-216)."
                   properties:
+                    advisoriesSince:
+                      format: date-time
+                      type: string
                     count:
                       format: int64
                       minimum: 0

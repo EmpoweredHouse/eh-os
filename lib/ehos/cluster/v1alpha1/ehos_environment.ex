@@ -109,6 +109,7 @@ defmodule Ehos.Cluster.V1Alpha1.EhosEnvironment do
                   "The messages for events that a subscriber did not take, parked in the environment's account, as the operator's last pass left them (D-216).",
                 properties: %{
                   readTo: %{type: :integer, format: :int64, minimum: 0},
+                  advisoriesSince: %{type: :string, format: :"date-time"},
                   unseen: %{type: :integer, format: :int64, minimum: 0},
                   full: %{type: :boolean},
                   count: %{type: :integer, format: :int64, minimum: 0},

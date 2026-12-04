@@ -65,14 +65,13 @@ defmodule Ehos.Operator.Nats.Parking do
   @typedoc """
   What the operator's pass knows of the environment's durable consumers: those in place, the names
   a grant gives, those of a stream NATS did not list this pass, and whether it made `EHOS_PARKED`
-  and `EHOS_PARKING` this pass.
+  this pass.
   """
   @type facts :: %{
           in_place: [consumer()],
           wanted: [String.t()],
           unlisted: [String.t()],
-          made: boolean(),
-          advisories_made: boolean()
+          made: boolean()
         }
 
   @typedoc """
@@ -168,14 +167,14 @@ defmodule Ehos.Operator.Nats.Parking do
   end
 
   # What the last pass recorded, each value that is not there as none. A stream of parked messages
-  # made this pass holds none of what was listed, and one of advisories counts from its first.
-  defp begun(previous, %{wanted: wanted, unlisted: unlisted} = facts) do
-    previous = if facts.made, do: Map.drop(previous || %{}, ["messages", "count"]), else: previous
-    previous = if facts.advisories_made, do: Map.delete(previous || %{}, "readTo"), else: previous
+  # made this pass holds none of what was listed.
+  defp begun(previous, %{wanted: wanted, unlisted: unlisted, made: made?}) do
+    previous = if made?, do: Map.drop(previous || %{}, ["messages", "count"]), else: previous
     recorded = Map.merge(@begun, previous || %{}, fn _key, none, value -> value || none end)
 
     %{
       read_to: recorded["readTo"],
+      since: recorded["advisoriesSince"],
       unseen: recorded["unseen"],
       full: recorded["full"],
       count: recorded["count"],
@@ -205,6 +204,7 @@ defmodule Ehos.Operator.Nats.Parking do
         "lost" => Enum.take(pass.lost, -@listed),
         "handled" => Enum.take(pass.handled, -@listed)
       }
+      |> maybe_put("advisoriesSince", pass.since)
 
     %{status: status, parked: Enum.reverse(pass.parked), refused: Enum.reverse(pass.refused)}
   end
@@ -361,8 +361,9 @@ defmodule Ehos.Operator.Nats.Parking do
         {:ok, nil} ->
           %{pass | full: false}
 
-        {:ok, %{"state" => state}} ->
-          from_parking(%{pass | full: false}, connection, state, {by_name, now})
+        {:ok, %{"state" => state} = info} ->
+          pass = since(%{pass | full: false}, info["created"])
+          from_parking(pass, connection, state, {by_name, now})
 
         {:error, message} ->
           failed(pass, message)
@@ -370,6 +371,13 @@ defmodule Ehos.Operator.Nats.Parking do
 
     if read.halted and not read.full, do: %{read | full: pass.full}, else: read
   end
+
+  # A stream of advisories made again, as after a lost volume or by a pass that stopped before it
+  # parked, counts from its first again: its creation is not the one the status recorded.
+  defp since(%{since: recorded} = pass, created) when recorded in [nil, created],
+    do: %{pass | since: created}
+
+  defp since(pass, created), do: %{pass | since: created, read_to: 0}
 
   defp from_parking(pass, connection, state, context) do
     first = state["first_seq"] || 0
