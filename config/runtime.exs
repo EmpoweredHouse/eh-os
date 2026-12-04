@@ -88,6 +88,15 @@ if config_env() != :test and role == :gateway do
   end
 end
 
+# D-214: the mcp role's settings from the chart; one it cannot read stops it, saying why
+# (Ehos.Mcp.children/1).
+if config_env() != :test and role == :mcp do
+  case Ehos.ProcessEnvironment.read!(fn -> Ehos.Mcp.Settings.from_env(env) end) do
+    {:ok, settings} -> config :ehos, Ehos.Mcp, settings: settings
+    {:error, message} -> config :ehos, Ehos.Mcp, settings_error: message
+  end
+end
+
 # D-194: the instances the data relay connects to, from the chart; settings it cannot read stop it,
 # saying why (Ehos.Relay.children/1).
 if config_env() != :test and role == :relay do
