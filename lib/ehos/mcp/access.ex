@@ -72,7 +72,9 @@ defmodule Ehos.Mcp.Access do
 
   defp read_view(token, key, opts) do
     with {:ok, view} <- Governance.current().view(settings(opts), token) do
-      _cached = Cachex.put(views(opts), key, view, expire: lifetime(token, @view_lifetime))
+      # EHOS has just answered for the token, so the view is good for this call even when the
+      # token ended since; it is kept only while time is left.
+      _cached = keep(views(opts), key, view, lifetime(token, @view_lifetime))
       {:ok, view}
     end
   end
@@ -99,12 +101,21 @@ defmodule Ehos.Mcp.Access do
       # `expires_in` counts from when EHOS issued it, at most the call's time ago; dropped a little
       # before it ends besides, so a call made with it does not reach the application late.
       taken = System.monotonic_time(:millisecond) - asked
-      left = :timer.seconds(seconds - @credential_margin) - taken
-      expire = lifetime(token, max(left, 1))
-      _cached = Cachex.put(credentials(opts), key, credential, expire: expire)
-      {:ok, credential}
+      lifetime = lifetime(token, :timer.seconds(seconds - @credential_margin) - taken)
+      usable(credentials(opts), key, credential, lifetime)
     end
   end
+
+  # A credential that ends, or whose token ends, before a call could use it is not used.
+  defp usable(_cache, _key, _credential, lifetime) when lifetime <= 0, do: {:error, :unavailable}
+
+  defp usable(cache, key, credential, lifetime) do
+    _cached = keep(cache, key, credential, lifetime)
+    {:ok, credential}
+  end
+
+  defp keep(_cache, _key, _value, lifetime) when lifetime <= 0, do: :not_kept
+  defp keep(cache, key, value, lifetime), do: Cachex.put(cache, key, value, expire: lifetime)
 
   @doc "The claims of `token`, read without verifying it: only once EHOS has answered for it."
   @spec claims(String.t()) :: {:ok, map()} | {:error, :malformed}
@@ -121,11 +132,11 @@ defmodule Ehos.Mcp.Access do
     _malformed -> {:error, :malformed}
   end
 
-  # Never past the token: a cached entry ends with it, however long it would otherwise live.
+  # Never past the token: a cached entry ends with it, however long it would otherwise live. Zero
+  # or less when no time is left.
   defp lifetime(token, at_most) do
     {:ok, %{"exp" => exp}} = claims(token)
-    left = :timer.seconds(exp) - System.os_time(:millisecond)
-    max(min(left, at_most), 1)
+    min(:timer.seconds(exp) - System.os_time(:millisecond), at_most)
   end
 
   defp digest(token), do: :crypto.hash(:sha256, token)

@@ -233,6 +233,27 @@ defmodule Ehos.Mcp.EndpointTest do
                "billing has no capability billing.open_invoices open to you. Use find to see what it opens."
     end
 
+    test "query does not use a credential that ends before a call could reach the application",
+         c do
+      token = token()
+      expect(GovernanceMock, :view, 2, fn _settings, ^token -> {:ok, view()} end)
+
+      # It lasts no longer than the margin the role keeps before a credential ends.
+      expect(GovernanceMock, :exchange, fn _settings, ^token, _address ->
+        {:ok, %{token: "the-credential", expires_in: 5}}
+      end)
+
+      call =
+        call("query", %{
+          "application" => "billing",
+          "capability" => "billing.open_invoices",
+          "arguments" => %{"customer_id" => "c-7"}
+        })
+
+      assert c |> mcp("/staging", token, call) |> tool_error() ==
+               "EHOS does not answer. Try again in a minute."
+    end
+
     test "query cuts an answer larger than the model reads at a whole character", c do
       token = token()
       expect(GovernanceMock, :view, 2, fn _settings, ^token -> {:ok, view()} end)
