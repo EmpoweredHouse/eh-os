@@ -23,8 +23,8 @@ defmodule Ehos.Dev.Ehosctl do
   # call; the cluster test of step 8 of the assistants plan reads it from events-a (#2158). From
   # 0.62.0 on, `ehosctl init` makes an application from ehos_app 0.43.0 or later (0.44.0 from
   # 0.63.0), on ehos_contract 0.21.0 until 0.67.0, which writes the application's assistant
-  # document (D-214), and whose domain opens its capabilities to an assistant as listed; Stage 17's closing test deploys its three with it (#2041). From 0.61.0
-  # on, `ehosctl` reads `ehos.bundle/v3` and sends its assistant document to an EHOS that reads it.
+  # document (D-214), and whose domain opens its capabilities to an assistant as listed; Stage
+  # 17's closing test deploys its three with it (#2041). From 0.61.0 on, `ehosctl` reads `ehos.bundle/v3` and sends its assistant document to an EHOS that reads it.
   # From 0.59.0 on, `ehosctl init` makes an application from ehos_app 0.42.0, on ehos_contract
   # 0.19.0, whose manifest lists its events, which Stage 17's closing test makes three of (#2016).
   # From 0.56.0 on, `ehosctl landscape --json` gives the events EHOS lists
