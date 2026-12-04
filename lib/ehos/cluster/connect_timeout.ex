@@ -6,8 +6,8 @@ defmodule Ehos.Cluster.ConnectTimeout do
   `k8s` opens each new connection inside one process for the node, and connects there before its
   caller's request goes out: an API server that accepts and never answers held that process, and
   every call through a new connection, for Mint's default of 30 seconds. With `timeout/0`, a call
-  that finds the API server silent answers `:timeout` before its caller's 5 to 10 seconds are up:
-  `Ehos.Cluster.ClientImpl` gives Mint's timeout the reason of its own. To an API server that speaks HTTP/2, as Kubernetes' does, `k8s` connects twice
+  that finds the API server silent answers the client's error before its caller's 5 to 10
+  seconds are up. To an API server that speaks HTTP/2, as Kubernetes' does, `k8s` connects twice
   for a new connection, which stays within that time too.
 
   The process connects for one call at a time, so calls made together wait for each other's
