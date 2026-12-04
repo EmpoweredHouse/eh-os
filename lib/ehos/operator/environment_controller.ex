@@ -523,28 +523,46 @@ defmodule Ehos.Operator.EnvironmentController do
     do: condition(axn, "EventsParked", "True", "NothingParked", "No message is parked.")
 
   defp parked_condition(axn, status) do
+    lost = length(status["lost"])
+
     {reason, first} =
       cond do
         status["full"] ->
           {"Full",
-           "The store of parked messages is full: deliver them again or drop them, so that more can be parked."}
+           "The stream of parked messages is full: deliver them again or drop them, so that " <>
+             "the operator can park more."}
 
-        status["lost"] != [] ->
+        lost > 0 ->
           {"Lost",
-           "#{count(length(status["lost"]), "message")} left its stream before it was parked: reset the relay of its publisher."}
+           "#{count(lost, "message")} left #{its(lost)} stream before the operator parked " <>
+             "#{them(lost)}: reset the relay of #{its(lost)} publisher."}
 
         status["unseen"] > 0 ->
-          {"Unseen", "#{count(status["unseen"], "message")} was parked and not recorded."}
+          {"Unseen",
+           "The operator did not record #{count(status["unseen"], "parked message")}: reset " <>
+             "the relays of the publishers."}
 
         true ->
           {"Parked", ""}
       end
 
+    n = status["count"]
+
     parked =
-      "#{count(status["count"], "message")} parked: deliver it again once its subscriber takes it, or drop it."
+      if n == 0,
+        do: "",
+        else:
+          "#{count(n, "message")} parked: deliver #{them(n)} again once the subscriber takes " <>
+            "#{them(n)}, or drop #{them(n)}."
 
     condition(axn, "EventsParked", "False", reason, String.trim("#{first} #{parked}"))
   end
+
+  defp its(1), do: "its"
+  defp its(_n), do: "their"
+
+  defp them(1), do: "it"
+  defp them(_n), do: "them"
 
   defp parked_event(axn, []), do: axn
 

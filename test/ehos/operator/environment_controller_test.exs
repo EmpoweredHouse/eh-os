@@ -785,6 +785,57 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
       assert events(result) == []
     end
 
+    # D-216: what a subscriber did not take is parked, where the environment's other problems show.
+    test "records a message it parked, says so, with a warning event", c do
+      [parking, parked] = Ehos.Operator.Nats.Parking.configs(1_073_741_824)
+
+      advisory =
+        Jason.encode!(%{
+          "stream" => "billing",
+          "consumer" => @ledger_name,
+          "stream_seq" => 5,
+          "deliveries" => 10
+        })
+
+      mock_with_account(
+        c.keys,
+        %{
+          "billing" => {@billing, [@ledger_name]},
+          "EHOS_PARKING" => {parking, []},
+          "EHOS_PARKED" => {parked, []}
+        },
+        messages: %{
+          "billing" => [{5, @invoices, "{}", [{"Nats-Msg-Id", "event-5"}]}],
+          "EHOS_PARKING" => [
+            {1, "$JS.EVENT.ADVISORY.CONSUMER.MAX_DELIVERIES.billing.x", advisory, []}
+          ]
+        }
+      )
+
+      mock_ledger()
+
+      result = run(:reconcile, environment(3, finalizers: [@finalizer], status: @account))
+
+      assert %{"count" => 1, "readTo" => 1, "messages" => [entry]} =
+               status(result)["eventsParked"]
+
+      assert %{"id" => "event-5", "application" => "office", "deliveries" => 10} = entry
+
+      assert condition(result, "EventsParked") |> Map.take(["status", "reason", "message"]) == %{
+               "status" => "False",
+               "reason" => "Parked",
+               "message" =>
+                 "1 message parked: deliver it again once the subscriber takes it, or drop it."
+             }
+
+      message =
+        "office did not take #{@invoices} event-5 through #{@ledger} after 10 deliveries: it " <>
+          "is parked."
+
+      assert [%{reason: "EventsParked", event_type: :Warning, message: ^message}] =
+               events(result)
+    end
+
     test "says which consumer is stuck, with a warning event when it first is", c do
       waiting = %{
         "num_pending" => 2,
