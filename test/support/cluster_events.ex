@@ -382,12 +382,28 @@ defmodule Ehos.ClusterEvents do
   end
 
   @doc """
-  The last lines of the publisher's workload in its candidate environment, for a test's failure
-  message.
+  The conditions and the last lines of the publisher's workload in its candidate environment, for a
+  test's failure message.
   """
-  @spec candidate_logs() :: String.t()
-  def candidate_logs do
-    logs("ehos-env-#{candidate_environment()}", "deployment/#{@publisher}", ["-c", "app"])
+  @spec candidate_state() :: String.t()
+  def candidate_state do
+    namespace = "ehos-env-#{candidate_environment()}"
+
+    {conditions, _status} =
+      kubectl([
+        "-n",
+        namespace,
+        "get",
+        "deployment/#{@publisher}",
+        "-o",
+        "jsonpath={range .status.conditions[*]}{.type}={.status} {.reason}: {.message}{\"\\n\"}{end}"
+      ])
+
+    """
+    #{@publisher}'s workload in #{candidate_environment()}:
+    #{conditions}
+    #{logs(namespace, "deployment/#{@publisher}", ["-c", "app"])}\
+    """
   end
 
   defp logs(namespace, workload, container) do

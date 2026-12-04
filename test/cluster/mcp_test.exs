@@ -165,11 +165,18 @@ defmodule Ehos.Cluster.McpTest do
     shown = fn ->
       case query(token, environment, amount) do
         {:ok, answered} ->
-          Process.put(:last_answer, answered)
-          %{"entry_id" => entry, "amount" => amount} in rows(Jason.decode!(answered))
+          found = rows(Jason.decode!(answered))
+          Process.put(:last_answer, "#{length(found)} rows, none of them #{entry}")
+          %{"entry_id" => entry, "amount" => amount} in found
 
+        # A refusal names why before its first colon; what follows can hold the application's body.
         {:error, text} ->
-          Process.put(:last_answer, text)
+          Process.put(
+            :last_answer,
+            "a refusal: " <>
+              (text |> String.split(["\n", ":"], parts: 2) |> hd() |> String.slice(0, 200))
+          )
+
           false
       end
     end
@@ -181,8 +188,8 @@ defmodule Ehos.Cluster.McpTest do
         reraise %{
                   failed
                   | message:
-                      "#{failed.message}; it answered #{Process.get(:last_answer)}\n" <>
-                        "#{publisher()}'s workload:\n#{candidate_logs()}"
+                      "#{failed.message}; the query answered #{Process.get(:last_answer)}\n" <>
+                        candidate_state()
                 },
                 __STACKTRACE__
     end
