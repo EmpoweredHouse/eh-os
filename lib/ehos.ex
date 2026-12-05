@@ -102,6 +102,7 @@ defmodule Ehos do
       SignIn.Agreement,
       SignIn.Agreements,
       SignIn.AssistantExchange,
+      SignIn.AssistantSignIns,
       SignIn.Client,
       SignIn.Clients,
       SignIn.Pruner,

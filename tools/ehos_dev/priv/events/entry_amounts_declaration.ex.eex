@@ -1,0 +1,17 @@
+# The entries and their amounts, which an AI assistant reads through EHOS's MCP server: written
+  # into this application by eh-os's Cluster test of the MCP server (`mix ehos.events.apps`).
+  read_model :entry_amounts, "Entry amounts",
+    projects: [:recorded, :flagged],
+    table: "<%= @otp %>_entry_amounts",
+    key: :entry_id do
+    field :entry_id, :id
+    field :amount, :integer
+    field :flagged, :boolean
+  end
+
+  query :entries_from, "Entries of at least an amount",
+    reads: :entry_amounts,
+    by: [:clerk, :auditor],
+    description: "The entries whose amount is the given amount or more, and whether each is flagged." do
+    param :at_least, :integer
+  end

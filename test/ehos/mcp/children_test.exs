@@ -13,12 +13,26 @@ defmodule Ehos.Mcp.ChildrenTest do
     max_credentials: 3
   }
 
-  test "starts its two caches, its probes and its listener" do
-    assert [views, credentials, _pool, _probes, _listener] =
+  test "starts its two caches, its rate limit's counter, its probes and its listener" do
+    assert [views, credentials, _pool, counter, _probes, listener] =
              Ehos.Mcp.children(settings: @settings)
 
     assert views.id == Ehos.Mcp.Views
     assert credentials.id == Ehos.Mcp.Credentials
+    assert counter == {Ehos.RateLimit.Counter, clean_period: :timer.minutes(1)}
+    assert endpoint(listener)[:rate] == [calls: 120, commands: 30]
+  end
+
+  test "the listener takes the rate limit's start options" do
+    [_views, _credentials, _pool, _counter, _probes, listener] =
+      Ehos.Mcp.children(settings: @settings, rate: [calls: 5, commands: 2])
+
+    assert endpoint(listener)[:rate] == [calls: 5, commands: 2]
+  end
+
+  defp endpoint({Bandit, options}) do
+    {Ehos.Mcp.Endpoint, endpoint} = Keyword.fetch!(options, :plug)
+    endpoint
   end
 
   test "each cache keeps at most its bound, the oldest written dropped first" do

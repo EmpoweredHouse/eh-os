@@ -1682,6 +1682,21 @@ true
 {{- end -}}
 
 {{/*
+"true" when the MCP server runs (D-214): where the data gateway runs, whose internal listener it
+reaches EHOS through, unless `mcp.enabled` is `false`; empty otherwise. A missing value, under
+`--reuse-values` from before it existed, means `true`.
+*/}}
+{{- define "ehos.mcpEnabled" -}}
+{{- $given := .Values.mcp | default dict -}}
+{{- if and (hasKey $given "enabled") (not (kindIs "bool" $given.enabled)) -}}
+{{- fail "mcp.enabled must be true or false" -}}
+{{- end -}}
+{{- if and (include "ehos.gatewayEnabled" .) (ne (toString $given.enabled) "false") -}}
+true
+{{- end -}}
+{{- end -}}
+
+{{/*
 The data gateway's settings, as JSON. `helm upgrade --reuse-values` from a release before the
 gateway leaves `gateway` or a key of it missing; a missing key is the default values.yaml gives,
 and a key that is there is kept as it is, `0` included, for the range checks in gateway.yaml.
@@ -1710,6 +1725,11 @@ and a key that is there is kept as it is, `0` included, for the range checks in 
 {{/* The data gateway's host name, `data.<host>` (D-179). */}}
 {{- define "ehos.gatewayHost" -}}
 {{- printf "data.%s" (include "ehos.host" .) -}}
+{{- end -}}
+
+{{/* The MCP server's host name, `mcp.<host>` (D-214, D-215). */}}
+{{- define "ehos.mcpHost" -}}
+{{- printf "mcp.%s" (include "ehos.host" .) -}}
 {{- end -}}
 
 {{/* The audience of the token the data gateway presents to the governance plane's internal listener. */}}

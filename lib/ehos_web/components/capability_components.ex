@@ -238,6 +238,86 @@ defmodule EhosWeb.CapabilityComponents do
   defp fields_said(fields), do: Enum.join(fields, ", ")
 
   @doc """
+  Capabilities whose exposure to an AI assistant, confirmation or guidance a version changes, as
+  `Ehos.Applications.assistant_changes/2` gives them (D-214): for each, its label and name, the
+  exposure before and after, whether the person confirms a call, who opens it, and the guidance
+  before and after. Without any, "none".
+  """
+  attr :changes, :list, required: true
+  attr :id, :string, required: true
+
+  @spec assistant_changes(map()) :: Phoenix.LiveView.Rendered.t()
+  def assistant_changes(assigns) do
+    ~H"""
+    <span id={@id}>
+      <%= if @changes == [] do %>
+        none
+      <% else %>
+        <span
+          :for={change <- @changes}
+          class="assistant-change mt-2 block first:mt-0"
+          data-capability={change.capability}
+          data-from={change.from.exposure}
+          data-to={change.to.exposure}
+        >
+          <span class="inline-flex flex-wrap items-center gap-x-2">
+            <bdi class="text-fg">{change.label}</bdi>
+            <span class="font-mono text-[11px] [overflow-wrap:anywhere] text-fg-tertiary">
+              {change.capability}
+            </span>
+          </span>
+          <span :if={change.from.exposure != change.to.exposure} class="block">
+            Exposure changes from {change.from.exposure} to {change.to.exposure}.
+          </span>
+          <span
+            :if={confirm_said?(change)}
+            class="block"
+            data-confirm={to_string(change.to.confirm)}
+          >
+            {confirm_said(change.to.confirm)}
+          </span>
+          <span
+            :if={change.to.opened_by}
+            class="block"
+            data-opened-by={change.to.opened_by}
+          >
+            {opened_by_said(change.to.opened_by)}
+          </span>
+          <span :if={change.from.guidance != change.to.guidance} class="block text-xs">
+            <span class="block" data-guidance="from">
+              Guidance before: <.guidance text={change.from.guidance} />
+            </span>
+            <span class="block" data-guidance="to">
+              Guidance after: <.guidance text={change.to.guidance} />
+            </span>
+          </span>
+        </span>
+      <% end %>
+    </span>
+    """
+  end
+
+  attr :text, :string, required: true
+
+  defp guidance(%{text: nil} = assigns), do: ~H"none"
+
+  defp guidance(assigns),
+    do: ~H"""
+    <bdi class="whitespace-pre-line break-words text-fg">{@text}</bdi>
+    """
+
+  # A query sends nothing, so the person never confirms one; a hidden capability is never called.
+  defp confirm_said?(%{kind: "query"}), do: false
+  defp confirm_said?(%{to: %{exposure: "hidden"}}), do: false
+  defp confirm_said?(%{from: from, to: to}), do: from.confirm != to.confirm
+
+  defp confirm_said(true), do: "The person confirms each call before the assistant sends it."
+  defp confirm_said(false), do: "The assistant sends each call without a confirmation."
+
+  defp opened_by_said("contract"), do: "The contract opens it."
+  defp opened_by_said("domain"), do: "The domain opens it, as the default of its contracts."
+
+  @doc """
   Hosts outside the installation, as `Ehos.Applications.diff/2` gives them: each `host:port`, one
   to a line (D-135). Without any, "none".
   """

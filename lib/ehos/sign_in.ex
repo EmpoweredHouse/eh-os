@@ -67,7 +67,16 @@ defmodule Ehos.SignIn do
       Ehos.SignInSessions,
       Ehos.Workloads
     ],
-    exports: [Agreement, Agreements, AssistantExchange, Client, Clients, Pruner, Terminals]
+    exports: [
+      Agreement,
+      Agreements,
+      AssistantExchange,
+      AssistantSignIns,
+      Client,
+      Clients,
+      Pruner,
+      Terminals
+    ]
 
   alias Attesto.AuthorizationCode
   alias Attesto.AuthorizationRequest

@@ -118,6 +118,8 @@ words, starting with "None:".
 | GET | /api/v1/me/roles | `ehosctl roles`, which says when a role binding to a production environment's data ends, `expires_at`, from ehosctl 0.52.0 on (D-203, EmpoweredHouse/ehos-tools#1164) |
 | GET | /api/v1/me/terminals | `ehosctl terminals` |
 | DELETE | /api/v1/me/terminals/:id | `ehosctl terminals sign-out` |
+| GET | /api/v1/me/assistant-sign-ins | `ehosctl assistants` (ehosctl 0.66.0) |
+| DELETE | /api/v1/me/assistant-sign-ins/:id | `ehosctl assistants end` (ehosctl 0.66.0) |
 | GET | /api/v1/people-agreements | `ehosctl people agreements` |
 | GET | /api/v1/mail-agreements | `ehosctl mail agreements` |
 | GET | /api/v1/people | `ehosctl people list`; `people show`, `rename`, `disable` and `enable` to find a person named by email |
@@ -266,6 +268,6 @@ when an action has no row, a row names no action, or a route named here is not t
 | session.sign_in | None: signing in to the console is the browser's; a terminal signs in through it (D-89) |
 | sign_in.agree | `POST /api/v1/applications/:name/environments/:environment/sign-in/:client` |
 | sign_in.authorize | `GET /oauth/authorize`, in the browser: for an application's pages ([D-64](adr/0064-people-sign-in-to-applications-through-ehos-with-oidc.md)) and for `ehosctl login` (D-89) |
-| sign_in.revoke | `POST /oauth/revoke`, for the terminal that asks (`ehosctl logout`); `DELETE /api/v1/me/terminals/:id`, `DELETE /api/v1/people/:id/terminals` |
+| sign_in.revoke | `POST /oauth/revoke`, for the terminal that asks (`ehosctl logout`); `DELETE /api/v1/me/terminals/:id`, `DELETE /api/v1/me/assistant-sign-ins/:id`, `DELETE /api/v1/people/:id/terminals` |
 | sign_in.withdraw | `DELETE /api/v1/applications/:name/environments/:environment/sign-in/:client` |
 | telemetry.read | `GET /api/v1/applications/:name/environments/:environment/logs`, `GET /api/v1/platform/logs`, and their `/tail`, which follow them |

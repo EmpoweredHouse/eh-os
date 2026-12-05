@@ -27,6 +27,20 @@ defmodule Ehos.Mcp.Applications do
               credential :: String.t()
             ) :: {:ok, pos_integer(), term()} | {:error, :unavailable}
 
+  @doc """
+  Sends the command or recording `capability` of the application at `address` with `input`, and
+  `key` as its idempotency key where one is given, and answers the application's status and body.
+  """
+  @callback command(
+              Settings.t(),
+              address :: String.t(),
+              kind :: :command | :record,
+              capability :: String.t(),
+              input :: map(),
+              key :: String.t() | nil,
+              credential :: String.t()
+            ) :: {:ok, pos_integer(), term()} | {:error, :unavailable}
+
   @impl_module Application.compile_env!(:ehos, [__MODULE__, :impl])
 
   @doc "The implementation this build was compiled with."
@@ -47,20 +61,43 @@ defmodule Ehos.Mcp.ApplicationsImpl do
 
   @impl true
   def query(settings, address, capability, pairs, credential) do
-    url = address <> "/api/queries/" <> URI.encode(capability, &URI.char_unreserved?/1)
+    called(settings, credential,
+      method: :get,
+      url: address <> "/api/queries/" <> path(capability),
+      params: pairs
+    )
+  end
 
-    case Req.get(url,
-           params: pairs,
-           auth: {:bearer, credential},
-           receive_timeout: @timeout,
-           # The whole call, its status line and headers included.
-           request_timeout: @deadline,
-           connect_options: [timeout: @timeout, transport_opts: transport(settings)],
-           redirect: false,
-           retry: false,
-           decode_body: false,
-           into: &bounded/2
-         ) do
+  @impl true
+  def command(settings, address, kind, capability, input, key, credential) do
+    route = if kind == :record, do: "/api/records/", else: "/api/commands/"
+
+    called(settings, credential,
+      method: :post,
+      url: address <> route <> path(capability),
+      json: input,
+      headers: if(key, do: [{"idempotency-key", key}], else: [])
+    )
+  end
+
+  defp path(capability), do: URI.encode(capability, &URI.char_unreserved?/1)
+
+  defp called(settings, credential, request) do
+    options =
+      request ++
+        [
+          auth: {:bearer, credential},
+          receive_timeout: @timeout,
+          # The whole call, its status line and headers included.
+          request_timeout: @deadline,
+          connect_options: [timeout: @timeout, transport_opts: transport(settings)],
+          redirect: false,
+          retry: false,
+          decode_body: false,
+          into: &bounded/2
+        ]
+
+    case Req.request(options) do
       {:ok, %Req.Response{status: status, body: body}} -> decoded(status, body)
       {:error, _reason} -> {:error, :unavailable}
     end

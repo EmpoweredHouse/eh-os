@@ -59,15 +59,15 @@ when the step starts. The plan may run on another computer: ask the user before 
 | 3 · attesto moves to the newest 2.x | ☑ | [#2017](https://github.com/EmpoweredHouse/eh-os/issues/2017); [#2019](https://github.com/EmpoweredHouse/eh-os/pull/2019) |
 | 4 · The `mcp-inspector` client, the two scopes and the assistant token | ☑ | [#2031](https://github.com/EmpoweredHouse/eh-os/issues/2031); [#2037](https://github.com/EmpoweredHouse/eh-os/pull/2037) |
 | 5 · The exchange and the person's view on the internal listener | ☑ | [#2082](https://github.com/EmpoweredHouse/eh-os/issues/2082); [#2089](https://github.com/EmpoweredHouse/eh-os/pull/2089) |
-| 6 · The `mcp` role answers reads | ◐ | [#2095](https://github.com/EmpoweredHouse/eh-os/issues/2095) |
-| 7 · Commands through an assistant, featured tools and the rate limit | ☐ | |
-| 8 · The application records the client of every call | ☐ | |
+| 6 · The `mcp` role answers reads | ☑ | [#2095](https://github.com/EmpoweredHouse/eh-os/issues/2095); [#2096](https://github.com/EmpoweredHouse/eh-os/pull/2096), [#2102](https://github.com/EmpoweredHouse/eh-os/pull/2102), [#2120](https://github.com/EmpoweredHouse/eh-os/pull/2120), [#2135](https://github.com/EmpoweredHouse/eh-os/pull/2135), [ehos-tools#1428](https://github.com/EmpoweredHouse/ehos-tools/pull/1428), [ehos-tools#1431](https://github.com/EmpoweredHouse/ehos-tools/pull/1431) |
+| 7 · Commands through an assistant, featured tools and the rate limit | ☑ | [#2143](https://github.com/EmpoweredHouse/eh-os/issues/2143); [#2145](https://github.com/EmpoweredHouse/eh-os/pull/2145) |
+| 8 · The application records the client of every call | ☑ | [#2158](https://github.com/EmpoweredHouse/eh-os/issues/2158); [#2163](https://github.com/EmpoweredHouse/eh-os/pull/2163), [ehos-tools#1470](https://github.com/EmpoweredHouse/ehos-tools/pull/1470), [ehos-tools#1474](https://github.com/EmpoweredHouse/ehos-tools/pull/1474), [ehos-tools#1476](https://github.com/EmpoweredHouse/ehos-tools/pull/1476), [ehos-tools#1477](https://github.com/EmpoweredHouse/ehos-tools/pull/1477) |
 | 9 · An installation lists the assistant clients it allows | ☐ | |
-| 10 · A person ends their own assistant sign-ins | ☐ | |
-| 11 · A promotion's review lists what an assistant gains | ☐ | |
+| 10 · A person ends their own assistant sign-ins | ☑ | [#2134](https://github.com/EmpoweredHouse/eh-os/issues/2134); [#2138](https://github.com/EmpoweredHouse/eh-os/pull/2138), [ehos-tools#1436](https://github.com/EmpoweredHouse/ehos-tools/pull/1436) |
+| 11 · A promotion's review lists what an assistant gains | ☑ | [#2152](https://github.com/EmpoweredHouse/eh-os/issues/2152); [#2155](https://github.com/EmpoweredHouse/eh-os/pull/2155), [ehos-tools#1456](https://github.com/EmpoweredHouse/ehos-tools/pull/1456) |
 | 12 · The threat model and the closing test | ☐ | |
 
-**Current:** steps 1 to 5 are done. ehos_contract v0.21.0 adds the assistant document to
+**Current:** steps 1 to 8, 10 and 11 are done. ehos_contract v0.21.0 adds the assistant document to
 `ehos.bundle/v3`, and `ehosctl` 0.62.0 and later send it with `verify`, `builds register` and
 `deploy`. EHOS refuses a document outside its bounds, keeps the one it accepts with the deployment,
 and calls a capability it opens a widening
@@ -76,8 +76,24 @@ with consent and gets an assistant token, which names its sign-in
 ([#2037](https://github.com/EmpoweredHouse/eh-os/pull/2037)). The internal listener admits the
 `mcp` role's account to its own two calls: it exchanges an assistant token for a credential to one
 application, and reads the person's view of an environment
-([#2089](https://github.com/EmpoweredHouse/eh-os/pull/2089)). **Next:** step 6, the `mcp` role
-that answers reads. Step 10 needs only step 4 and can run beside it.
+([#2089](https://github.com/EmpoweredHouse/eh-os/pull/2089)). The chart runs the `mcp` role at
+`mcp.<host>`, one address for each environment, with `find`, `describe`, `query` and `explain`;
+a Cluster test signs in as `mcp-inspector` and reads a query through it
+([#2095](https://github.com/EmpoweredHouse/eh-os/issues/2095)). A person sees their assistant
+sign-ins and ends one, in the settings, through EHOS's API and with `ehosctl assistants`; the
+refresh and the next exchange of an ended sign-in are refused
+([#2134](https://github.com/EmpoweredHouse/eh-os/issues/2134)). While a promotion waits, its
+review lists each capability whose exposure, confirmation or guidance differs from production, in
+the console, through EHOS's API and with `ehosctl promotions show` from its next release
+([#2152](https://github.com/EmpoweredHouse/eh-os/issues/2152)). A person who allows change access
+sends commands and recordings with the tool `command`, confirms through the assistant each one the
+application asks for, and sees each featured capability as a tool of its own; each replica limits a
+person and client to 120 calls a minute, 30 of them commands
+([#2143](https://github.com/EmpoweredHouse/eh-os/issues/2143)). An application's record names the
+client of each command and event: `<application>/<environment>` from its own pages, `ehosctl`, or
+`console` for a credential from the console's Credentials page; `ehosctl init` makes applications
+on ehos_contract 0.22.0 from `ehosctl` 0.67.0 on
+([#2158](https://github.com/EmpoweredHouse/eh-os/issues/2158)). Next: step 9, then 12.
 
 Each step ends in one pull request in eh-os, or in each repository its text names, and stops for
 the user's go before the next. The steps run in order, except where a step says it can run beside
@@ -341,8 +357,8 @@ URL whose host the chart does not name, as tests, and `ehosctl`'s commands relea
 ### 10 · A person ends their own assistant sign-ins
 
 In eh-os and ehos-tools. A person sees their assistant sign-ins, with the client and the scopes,
-and ends one, through the console, the API and `ehosctl`. Ending one revokes its refresh token, and
-EHOS refuses its next exchange.
+and the environment it reaches (D-215), and ends one, through the console, the API and `ehosctl`.
+Ending one revokes its refresh token, and EHOS refuses its next exchange.
 
 Depends on step 4. Ends with a test that an ended sign-in's refresh and next exchange are refused,
 and `ehosctl`'s command released.

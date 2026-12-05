@@ -75,6 +75,19 @@ spec:
         - port: 8443
           protocol: TCP
     {{- end }}
+    {{- if include "ehos.mcpEnabled" . }}
+    # D-214: the MCP server, on its HTTP port alone, behind `mcp.<host>` (mcp.yaml).
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ $namespace }}
+          podSelector:
+            matchLabels:
+              {{- include "ehos.selectorLabels" (dict "context" . "component" "mcp") | nindent 14 }}
+      ports:
+        - port: 8080
+          protocol: TCP
+    {{- end }}
     {{- if include "ehos.publicCertificates" . }}
     # D-155, D-158 (#1195): cert-manager's HTTP-01 solvers, on their port alone.
     - to:

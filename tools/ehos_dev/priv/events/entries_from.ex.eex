@@ -1,0 +1,16 @@
+defmodule <%= @module %>.Entries.EntriesFrom do
+  @moduledoc """
+  The entries contract's query `entries_from`, written by eh-os's Cluster test of the MCP server:
+  the entries of at least an amount, the smallest first.
+  """
+
+  use <%= @module %>.Contracts.Entries, query: :entries_from
+
+  import Ecto.Query
+
+  @impl true
+  def entries_from(%EntriesFrom{at_least: at_least}, _ctx) do
+    from(r in Row, where: r.amount >= ^at_least, order_by: [r.amount, r.entry_id])
+    |> EhosContract.Config.fetch!(:repo).all()
+  end
+end

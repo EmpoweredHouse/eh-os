@@ -695,6 +695,21 @@ defmodule Ehos.Deployments do
         Assistants.document(deployment.assistant_document_id)
       )
 
+  @doc """
+  The capabilities whose exposure, confirmation or guidance differ between `deployment`'s
+  assistant document and the one in force for its application in the environment
+  `environment_id` (`Ehos.Applications.assistant_changes/2`): what promoting it there changes for
+  an assistant (D-214). A deployment without a document opens nothing, so it closes whatever is
+  open there.
+  """
+  @spec assistant_changes(Deployment.t(), Ecto.UUID.t()) :: [Applications.assistant_change()]
+  def assistant_changes(%Deployment{} = deployment, environment_id),
+    do:
+      Applications.assistant_changes(
+        assistant_document_in_force(deployment.application_id, environment_id),
+        Assistants.document(deployment.assistant_document_id)
+      )
+
   # D-214: the document a deployment carries: its candidate's for a promotion, its build's, or the
   # one read with its files, as `{id, document}` or `{nil, kept}` until it is kept.
   defp carried_assistant(opts) do

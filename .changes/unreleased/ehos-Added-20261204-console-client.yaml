@@ -1,0 +1,10 @@
+project: ehos
+kind: Added
+body: |-
+    A credential from the console's Credentials page names `console` as its client, so an
+      application on ehos_contract 0.22.0 or later records `console` for each command sent with
+      it, beside `ehosctl` and the application's own pages
+time: 2026-12-04T12:00:00.000000+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/eh-os#2158

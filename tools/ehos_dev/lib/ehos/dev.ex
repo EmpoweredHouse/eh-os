@@ -20,6 +20,7 @@ defmodule Ehos.Dev do
       EhosYamlDoc,
       Ledger,
       Maturity,
+      McpInspector,
       Review,
       Tofu
     ]

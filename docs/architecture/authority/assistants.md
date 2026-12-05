@@ -27,6 +27,8 @@ defines the words of this page.
   ([D-215](../../adr/0215-an-assistant-connects-to-one-environment-at-an-address-of-its-own-production-at-the-root-of-the-mcp-server-s-host.md)).
   When that environment is removed, its sign-ins end, and an environment created again under its
   name gets none of them.
+  The person sees each of their sign-ins, with its client, scopes and environment, and ends any of
+  them.
 - **The assistant document** comes with each deployment, from the same commit as the image. It
   names the capabilities the application opens to assistants. EHOS keeps it with the deployment,
   and the one in force is the one the deployment in force carried; a deployment without one opens
@@ -88,9 +90,10 @@ change that.
 
 ## What runs today
 
-Four parts are built: an application says what it opens, EHOS keeps what it opens with each
-deployment, a person signs in to an assistant, and EHOS exchanges the assistant token for the
-person's credential.
+Six parts are built: an application says what it opens, EHOS keeps what it opens with each
+deployment and lists its changes in the review of a promotion, a person signs in to an assistant
+and ends that sign-in, EHOS exchanges the assistant token for the person's credential, and the MCP
+server answers reads and sends commands.
 
 - In ehos_contract, a contract says which of its capabilities it opens, and its domain can give a
   default for its contracts
@@ -104,14 +107,23 @@ person's credential.
 - A deployment or a promotion that opens a capability that the deployment in force hides needs
   `ehos.application.register`, as a change of authority does
   ([`keeping_test.exs`](../../../test/ehos/assistants/keeping_test.exs)).
-- No MCP server reads the document in force yet, so what a contract opens or hides restricts no
-  caller.
+- The review of a promotion lists each capability whose exposure, confirmation or guidance differs
+  from production, with both versions of the guidance and if the contract or the domain opens it.
+  The approver reads the list in the console and through EHOS's API
+  ([`lib/ehos/promotions/review.ex`](../../../lib/ehos/promotions/review.ex),
+  [`promotions_test.exs`](../../../test/ehos/promotions_test.exs)).
 - EHOS signs a person in to `mcp-inspector`, where the installation turns it on. The person enters
   their password and consents, at every sign-in, to read, or to read and write. The client gets an
   assistant token for the environment it named, and EHOS refuses it a credential for an
   application, for EHOS's API or for another environment. The sign-in yields nothing once its
   environment is gone, and `mcp-inspector` reaches no production environment
   ([`lib/ehos/sign_in/token.ex`](../../../lib/ehos/sign_in/token.ex),
+  [`assistant_test.exs`](../../../test/ehos_web/sign_in/assistant_test.exs)).
+- The person lists their sign-ins from assistants, with the client, the scopes and the
+  environment, and ends one, in their settings, through EHOS's API and with `ehosctl assistants`.
+  Ending one revokes its refresh token, so EHOS refuses its next refresh, exchange and view
+  ([`lib/ehos/sign_in/assistant_sign_ins.ex`](../../../lib/ehos/sign_in/assistant_sign_ins.ex),
+  [`assistant_sign_ins_test.exs`](../../../test/ehos/sign_in/assistant_sign_ins_test.exs),
   [`assistant_test.exs`](../../../test/ehos_web/sign_in/assistant_test.exs)).
 - The internal listener admits the MCP server's service account beside the data gateway's, each
   to its own calls only, on a database pool of its own. It keeps a refused token refused for a
@@ -126,8 +138,32 @@ person's credential.
   application, with the assistant document in force
   ([`lib/ehos/sign_in/assistant_exchange.ex`](../../../lib/ehos/sign_in/assistant_exchange.ex),
   [`assistant_exchange_test.exs`](../../../test/ehos/sign_in/assistant_exchange_test.exs)).
-- No MCP server runs yet, so nothing calls the exchange, and an assistant token reaches no
-  application.
+- The chart runs the MCP server at `https://mcp.<host>/` for production and
+  `https://mcp.<host>/<environment>` for another environment: in more than one replica, with an
+  account of its own, no key, no database and a memory limit, as
+  [`mcp.yaml`](../../../deploy/charts/ehos/templates/mcp.yaml) sets them. Its network rule admits only the
+  internal listener, the cluster's DNS and the ingress controller, which serves the applications'
+  addresses and also the console, EHOS's API and the data gateway's, and the ingress controller limits each client
+  address before the server reads a token
+  ([`deploy/charts/ehos/templates/mcp.yaml`](../../../deploy/charts/ehos/templates/mcp.yaml),
+  [`mcp_test.yaml`](../../../deploy/charts/ehos/tests/mcp_test.yaml)).
+- The MCP server takes an assistant token for the address it was sent to, under the read scope,
+  and offers `find`, `describe`, `query` and `explain`, and `command` under the write scope too.
+  It checks each call against the assistant document in force and the capability's input schema.
+  It sends a query, a command or a recording to the application with the person's credential,
+  which the application's engine decides
+  ([`lib/ehos/mcp/`](../../../lib/ehos/mcp/), [`endpoint_test.exs`](../../../test/ehos/mcp/endpoint_test.exs),
+  [`commands_test.exs`](../../../test/ehos/mcp/commands_test.exs),
+  [`mcp_test.exs`](../../../test/cluster/mcp_test.exs)).
+- Where the application asks for confirmation, `command` first asks the person through the
+  assistant, and sends the call only on their yes. A confirmed call carries a key that lets the
+  engine take it once, and a command that creates something needs a key from the model.
+- Each capability that an application features is a tool of its own, up to a bound for each
+  person.
+- The MCP server limits a person's calls through one client, and their commands and recordings
+  apart, in each replica. It counts a call once it has checked the token, before it reads the
+  person's view again or exchanges a credential. The bounds are in
+  [connecting the MCP Inspector](../../mcp-inspector.md).
 - The installation lists no other assistant.
 - The application template's pipeline writes no assistant document.
 
