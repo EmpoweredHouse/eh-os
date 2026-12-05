@@ -1,11 +1,13 @@
 ---
-status: proposed
+status: accepted
 date: 2026-12-04
-decision-makers: []
+decision-makers: [Emil]
 consulted: [D-214, "RFC 8252", "RFC 9700", "draft-ietf-oauth-client-id-metadata-document"]
 ---
 
 # D-217 · EHOS keeps the redirect URIs of an AI assistant's client document that it allows, and refuses a document with none left
+
+*Accepted by Emil on 5 December 2026.*
 
 Amends [D-214](0214-a-person-reaches-applications-from-an-ai-assistant-through-one-mcp-server-ehos-runs-signed-in-as-themselves-with-a-fixed-set-of-tools-over-what-each-application-opens-to-assistants.md),
 which is not rewritten.

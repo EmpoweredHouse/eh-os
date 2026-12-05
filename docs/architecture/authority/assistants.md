@@ -4,7 +4,7 @@
 
 **Maturity:** [Building](../../plans/assistants-through-mcp.md) ([what it means](../glossary.md#how-real-a-part-is))
 
-**Records:** [D-214](../../adr/0214-a-person-reaches-applications-from-an-ai-assistant-through-one-mcp-server-ehos-runs-signed-in-as-themselves-with-a-fixed-set-of-tools-over-what-each-application-opens-to-assistants.md), [D-215](../../adr/0215-an-assistant-connects-to-one-environment-at-an-address-of-its-own-production-at-the-root-of-the-mcp-server-s-host.md)
+**Records:** [D-214](../../adr/0214-a-person-reaches-applications-from-an-ai-assistant-through-one-mcp-server-ehos-runs-signed-in-as-themselves-with-a-fixed-set-of-tools-over-what-each-application-opens-to-assistants.md), [D-215](../../adr/0215-an-assistant-connects-to-one-environment-at-an-address-of-its-own-production-at-the-root-of-the-mcp-server-s-host.md), [D-217](../../adr/0217-ehos-keeps-the-redirect-uris-of-an-ai-assistant-s-client-document-that-it-allows-and-refuses-a-document-with-none-left.md)
 
 <!-- /generated -->
 
@@ -172,11 +172,10 @@ server answers reads and sends commands.
 - An administrator lists and removes the clients of AI assistants by the URL of each client's
   metadata document, in the console, through EHOS's API and with `ehosctl assistant-clients`, on a
   host the chart names. EHOS fetches the document through the egress proxy, with no redirect and
-  bounds of size, time and caching, and checks it at every sign-in and refresh. D-214 refuses a
-  whole document that lists a redirect address it does not allow. What runs keeps the allowed
-  addresses and refuses a document with none left, which the proposed
-  [D-217](../../adr/0217-ehos-keeps-the-redirect-uris-of-an-ai-assistant-s-client-document-that-it-allows-and-refuses-a-document-with-none-left.md)
-  would make the target. It refuses a URL that is not listed. Removing a client cuts off its codes and revokes its refresh tokens, and
+  bounds of size, time and caching, and checks it at every sign-in and refresh. It keeps the
+  redirect addresses it allows and refuses a document with none left
+  ([D-217](../../adr/0217-ehos-keeps-the-redirect-uris-of-an-ai-assistant-s-client-document-that-it-allows-and-refuses-a-document-with-none-left.md)).
+  It refuses a URL that is not listed. Removing a client cuts off its codes and revokes its refresh tokens, and
   EHOS refuses its exchanges and views
   ([`lib/ehos/sign_in/assistant_clients.ex`](../../../lib/ehos/sign_in/assistant_clients.ex),
   [`listed_assistant_test.exs`](../../../test/ehos_web/sign_in/listed_assistant_test.exs),
