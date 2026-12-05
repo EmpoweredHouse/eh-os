@@ -204,13 +204,20 @@ defmodule Ehos.FirstDeployment do
   superuser: each row as a JSON object, so NULL stays nil and no column is split on a separator.
   """
   @spec shared_rows(String.t()) :: [map()]
-  def shared_rows(query) do
+  def shared_rows(query), do: instance_rows("shared", query)
+
+  @doc """
+  Rows of `query` against the chart's `instance`, as `shared_rows/1` reads them: `trial` holds the
+  candidates' schemas (D-108).
+  """
+  @spec instance_rows(String.t(), String.t()) :: [map()]
+  def instance_rows(instance, query) do
     output =
       kubectl_stdout!([
         "-n",
         "ehos-data",
         "exec",
-        "shared-1",
+        "#{instance}-1",
         "-c",
         "postgres",
         "--",

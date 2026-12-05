@@ -88,6 +88,25 @@ defmodule Ehos.SignInSessions do
   end
 
   @doc """
+  Ends every sign-in of the person `subject` from a listed AI assistant's client (D-214), whose
+  `client_id` is an HTTPS address, as a password changed or reset ends the built-in clients'
+  (`end_subject/2`). A code such a client has not exchanged yet is refused at its exchange, by the
+  mark the caller sets on the person.
+  """
+  @spec end_listed_subject(String.t()) :: :ok
+  def end_listed_subject(subject) do
+    Repo.all(
+      from t in RefreshToken,
+        where:
+          fragment("starts_with(?->>'client_id', 'https://')", t.data) and
+            fragment("?->>'subject'", t.data) == ^subject,
+        distinct: true,
+        select: t.family_id
+    )
+    |> Enum.each(&(:ok = revoke_family(&1)))
+  end
+
+  @doc """
   Ends every sign-in of `client_id`, whoever made it, as a client turned off ends them (D-214):
   each refresh family is revoked, each in a transaction of its own, found by the index on the
   token's client. Its codes are left to expire: a client turned off exchanges none, and no index

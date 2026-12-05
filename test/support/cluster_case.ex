@@ -133,7 +133,7 @@ defmodule Ehos.ClusterCase do
           no_return()
   defp failed!(args, {stdout, stderr, status}, attempt) do
     tried =
-      if attempt > 1, do: " on attempt #{attempt}, after the API did not answer in time", else: ""
+      if attempt > 1, do: " on attempt #{attempt}, after the API timed out", else: ""
 
     ExUnit.Assertions.flunk(
       "kubectl #{Enum.join(args, " ")} exited #{status}#{tried}:\n#{stdout}\nstderr:\n#{stderr}"
@@ -146,11 +146,11 @@ defmodule Ehos.ClusterCase do
 
   Each call to the Kubernetes API first asks the API for its resources, since `k8s` keeps no
   discovery cache, and a new BEAM also opens a new connection, so a busy API server can take longer
-  than the client's 10 s. The operator then tries again on its next pass (#2058); this runs the
-  script again after 5 s, up to 3 times in all, when it failed with
-  `Ehos.Cluster.describe(:timeout)`. A script run here says that sentence only for a call to the
-  Kubernetes API, and calls the API only before it changes anything, so running it again repeats
-  nothing.
+  than the client's 10 s, or than the 2 s it gives a new connection. The operator then tries again
+  on its next pass (#2058); this runs the script again after 5 s, up to 3 times in all, when it
+  failed with `Ehos.Cluster.describe/1`'s sentence for either timeout (#2088). A script run here
+  says those sentences only for a call to the Kubernetes API, and calls the API only before it
+  changes anything, so running it again repeats nothing.
   """
   @spec operator_eval!(String.t()) :: String.t()
   def operator_eval!(script), do: operator_eval!(script, 1)
@@ -168,9 +168,18 @@ defmodule Ehos.ClusterCase do
 
   @eval_attempts 3
 
+  # The request's timeout, and the connection's: `k8s` answers Mint's error for the second.
+  @api_timeouts [
+    Ehos.Cluster.describe(:timeout),
+    Ehos.Cluster.describe(%K8s.Client.HTTPError{
+      message: "timeout",
+      adapter_specific_error: %Mint.TransportError{reason: :timeout}
+    })
+  ]
+
   defp evaluated_again(script, attempt, args, {_stdout, stderr, _status} = failure)
        when attempt < @eval_attempts do
-    if String.contains?(stderr, Ehos.Cluster.describe(:timeout)) do
+    if String.contains?(stderr, @api_timeouts) do
       Process.sleep(5_000)
       operator_eval!(script, attempt + 1)
     else

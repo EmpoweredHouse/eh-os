@@ -234,6 +234,11 @@ governance:
     # traffic waits for these alone. Each replica of the governance plane keeps them open wherever
     # the data gateway runs, also before the `mcp` role runs.
     poolSize: 3
+    # -- The hosts of the AI assistant clients that an administrator may list (D-214), such as
+    # `claude.ai`. EHOS fetches a listed client's document from its host, through the egress proxy,
+    # which admits these hosts as it admits `governance.egress.proxy.allowedHosts`. Host names
+    # only. Empty, no AI assistant client can be listed.
+    clientHosts: []
   # -- Where the governance plane may connect (D-125, #582): the cluster's DNS and API, its
   # database, OpenBao, the log store, the SMTP relay's port, and the internet only through a proxy
   # that admits the hosts named here. Nothing else, its other namespaces and the cloud's metadata
@@ -340,6 +345,48 @@ gateway:
     limits:
       cpu: 500m
       memory: 512Mi
+      ephemeral-storage: 64Mi
+
+# The MCP server (D-214): an AI assistant reaches the company's applications through it, at
+# `https://mcp.<host>/` for production and `https://mcp.<host>/<environment>` for another
+# environment (D-215), as the person who signed the assistant in. It runs where the data gateway
+# runs, since it reaches EHOS through the same internal listener.
+mcp:
+  # -- Run the MCP server where the data gateway runs. It needs EHOS's issuer with no port
+  # (`governance.url.port` 443): `false` installs without it, and an assistant then has no
+  # address to call.
+  enabled: true
+  # -- How many pods of the MCP server run, at least 2. Any pod answers any request. Each pod keeps
+  # its own caches, and holds at most 8 connections to EHOS's internal listener.
+  replicas: 2
+  # -- The most credentials to an application one pod keeps at once, from 1 to 50000: one for each
+  # person, application and assistant sign-in in use. The oldest goes first.
+  maxCredentials: 5000
+  # -- The most views of a person one pod keeps at once, from 1 to 10000: one for each assistant
+  # sign-in in use, each for at most a minute. A view holds every application's assistant document
+  # in its environment, so raise `resources` with it.
+  maxViews: 1000
+  # Requests to `mcp.<host>` from one client address, which the ingress controller limits before
+  # the MCP server checks a token (#2111): the server asks EHOS about each token it has not seen,
+  # so callers who never sign in could otherwise take its few connections to EHOS. A client over
+  # the limit is answered 429. The address is the one the ingress controller sees: where a proxy
+  # in front ends TLS, or the Service does not keep the client's address, every client shares one
+  # limit, and one caller can have every assistant refused.
+  rateLimit:
+    # -- The requests one client address may send each second, on average.
+    average: 10
+    # -- The most requests one client address may send at once, above the average.
+    burst: 30
+  # -- Requests and limits of the MCP server's container. Its `ephemeral-storage` limit is also the
+  # most it may write to its `/tmp` (#586).
+  resources:
+    requests:
+      cpu: 50m
+      memory: 128Mi
+      ephemeral-storage: 32Mi
+    limits:
+      cpu: 500m
+      memory: 256Mi
       ephemeral-storage: 64Mi
 
 # -- Where CloudNativePG's operator runs, a prerequisite release (D-30): the governance database
@@ -819,7 +866,8 @@ events:
   # The stream of each application that publishes in an environment (D-206).
   streams:
     # -- The most one stream holds, in bytes; once it is full, its oldest messages go first. Each
-    # environment's account holds its streams times this, and every account together must fit
+    # environment's account holds its streams times this, with one more and 4 MiB that park what a
+    # subscriber did not take (D-216), and every account together must fit
     # `nats.storageSize` times `nats.storePercent`. 64 MiB holds some 30,000 events of 2 KB (D-206,
     # note of 3 December 2026).
     maxBytes: 67108864
@@ -829,7 +877,8 @@ events:
   # -- How many streams, one for each application that publishes, and consumers, one for each
   # engine consumer that takes a granted event, an environment's account may have. An account that
   # does not fit beside the others is made once another environment is removed; an ephemeral
-  # environment waits for it, a production one does not.
+  # environment waits for it, a production one does not. Consumers are at most 1024, the most an
+  # environment's status records.
   accounts:
     production:
       streams: 8

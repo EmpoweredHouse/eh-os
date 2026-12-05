@@ -268,6 +268,32 @@ before they existed, they are D-66's 12 hours and 1 hour.
 {{- end -}}
 
 {{/*
+D-125: refuses each of `hosts`, the value named `value`, that is not a host name: the egress proxy
+admits names, never addresses or patterns.
+*/ -}}
+{{- define "ehos.hostNames" -}}
+{{- range .hosts -}}
+{{- if not (regexMatch "^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z]{2,63}$" (toString .)) -}}
+{{- fail (printf "%s: %q is not a host name; the proxy admits names, never addresses or patterns" $.value (toString .)) -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+
+{{/*
+D-214: the hosts of the AI assistant clients that EHOS may list, from
+`governance.assistants.clientHosts`, as JSON. Each must be a host name, as for the egress proxy:
+the proxy admits them, and the governance plane lists a client's URL only on one of them.
+*/ -}}
+{{- define "ehos.assistantClientHosts" -}}
+{{- $hosts := ((.Values.governance.assistants | default dict).clientHosts) | default list -}}
+{{- if not (kindIs "slice" $hosts) -}}
+{{- fail "governance.assistants.clientHosts must be a list of host names (D-214)" -}}
+{{- end -}}
+{{- include "ehos.hostNames" (dict "hosts" $hosts "value" "governance.assistants.clientHosts") -}}
+{{- toJson $hosts -}}
+{{- end -}}
+
+{{/*
 D-214: how long a person's sign-in to an AI assistant lasts, in seconds, from
 `governance.assistants.signIn`'s hours or days: `absolute` at most 7 days and `idle` at most 1 day
 and at most `absolute`. Refused here as the governance plane refuses them at start
@@ -1682,6 +1708,21 @@ true
 {{- end -}}
 
 {{/*
+"true" when the MCP server runs (D-214): where the data gateway runs, whose internal listener it
+reaches EHOS through, unless `mcp.enabled` is `false`; empty otherwise. A missing value, under
+`--reuse-values` from before it existed, means `true`.
+*/}}
+{{- define "ehos.mcpEnabled" -}}
+{{- $given := .Values.mcp | default dict -}}
+{{- if and (hasKey $given "enabled") (not (kindIs "bool" $given.enabled)) -}}
+{{- fail "mcp.enabled must be true or false" -}}
+{{- end -}}
+{{- if and (include "ehos.gatewayEnabled" .) (ne (toString $given.enabled) "false") -}}
+true
+{{- end -}}
+{{- end -}}
+
+{{/*
 The data gateway's settings, as JSON. `helm upgrade --reuse-values` from a release before the
 gateway leaves `gateway` or a key of it missing; a missing key is the default values.yaml gives,
 and a key that is there is kept as it is, `0` included, for the range checks in gateway.yaml.
@@ -1712,6 +1753,11 @@ and a key that is there is kept as it is, `0` included, for the range checks in 
 {{- printf "data.%s" (include "ehos.host" .) -}}
 {{- end -}}
 
+{{/* The MCP server's host name, `mcp.<host>` (D-214, D-215). */}}
+{{- define "ehos.mcpHost" -}}
+{{- printf "mcp.%s" (include "ehos.host" .) -}}
+{{- end -}}
+
 {{/* The audience of the token the data gateway presents to the governance plane's internal listener. */}}
 {{- define "ehos.internalAudience" -}}
 ehos-governance-internal
@@ -1738,6 +1784,10 @@ checked, as JSON: each a whole number above 0, and one account of each type with
 {{- if not (and (or (kindIs "float64" $value) (kindIs "int64" $value) (kindIs "int" $value)) (gt (int64 $value) 0) (eq (float64 (int64 $value)) (float64 $value))) -}}
 {{- fail (printf "events.accounts.%s.%s must be a whole number above 0, not %v" $type $field $value) -}}
 {{- end -}}
+{{- end -}}
+{{- /* An environment's status records each consumer of its account, up to 1024 (#2107). */ -}}
+{{- if gt (int64 $account.consumers) 1024 -}}
+{{- fail (printf "events.accounts.%s.consumers must be at most 1024, the consumers an environment's status records, not %v" $type $account.consumers) -}}
 {{- end -}}
 {{- /* streams times maxBytes above the store, without a product that could pass int64's range */ -}}
 {{- if gt (int64 $account.streams) (div $store (int64 $max)) -}}

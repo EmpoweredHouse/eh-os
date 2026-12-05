@@ -1,0 +1,12 @@
+project: ehos
+kind: Added
+body: |-
+    The review of a promotion lists each capability whose exposure to AI assistants,
+      confirmation or guidance differs from production. For each capability, it shows both
+      versions of the guidance and if the contract or the domain opens the capability. The
+      console shows the list under "Changes for AI assistants", and the API gives it as
+      `assistants`
+time: 2026-12-04T18:30:00.000000+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/eh-os#2152

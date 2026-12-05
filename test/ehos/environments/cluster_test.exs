@@ -160,7 +160,9 @@ defmodule Ehos.Environments.ClusterTest do
                 reason: "Realised",
                 message: "ok",
                 clamped: nil,
-                deleting: false
+                deleting: false,
+                delivery: [],
+                parked: %{count: 0, full: false, unseen: 0, messages: [], lost: [], requested: []}
               }}
 
     assert environment_status("missing") == {:error, :not_found}
@@ -173,7 +175,9 @@ defmodule Ehos.Environments.ClusterTest do
              reason: "NotApplied",
              message: "no",
              clamped: nil,
-             deleting: true
+             deleting: true,
+             delivery: [],
+             parked: %{count: 0, full: false, unseen: 0, messages: [], lost: [], requested: []}
            }
 
     assert statuses["review-2"] == %{
@@ -182,7 +186,9 @@ defmodule Ehos.Environments.ClusterTest do
              reason: nil,
              message: nil,
              clamped: nil,
-             deleting: false
+             deleting: false,
+             delivery: [],
+             parked: %{count: 0, full: false, unseen: 0, messages: [], lost: [], requested: []}
            }
   end
 
@@ -221,6 +227,178 @@ defmodule Ehos.Environments.ClusterTest do
 
     assert %{clamped: nil} =
              Cluster.status(%{"status" => %{"conditions" => [ready, within]}})
+  end
+
+  # #2107: how each durable consumer for events takes its messages, as the operator read it.
+  test "reads how each durable consumer takes its messages" do
+    recorded = %{
+      "consumer" => "office_sbilling_dinvoice__issued_dv1_soffice_dledger_cinbox_cinvoices",
+      "application" => "office",
+      "event" => "billing.invoice_issued.v1",
+      "engineConsumer" => "office.ledger:inbox:invoices",
+      "waiting" => 2,
+      "unacknowledged" => 1,
+      "redelivered" => 1,
+      "ackFloor" => 4,
+      "floor" => 6,
+      "since" => "2026-12-04T10:00:00Z",
+      "missedAt" => "2026-12-04T11:00:00Z",
+      "problems" => ["missed", "atRisk", "stuck", "unheard-of"]
+    }
+
+    assert Cluster.status(%{"status" => %{"eventsDelivery" => [recorded]}}).delivery == [
+             %{
+               consumer: "office_sbilling_dinvoice__issued_dv1_soffice_dledger_cinbox_cinvoices",
+               application: "office",
+               event: "billing.invoice_issued.v1",
+               engine_consumer: "office.ledger:inbox:invoices",
+               waiting: 2,
+               unacknowledged: 1,
+               redelivered: 1,
+               since: ~U[2026-12-04 10:00:00Z],
+               missed_at: ~U[2026-12-04 11:00:00Z],
+               problems: [:missed, :at_risk, :stuck]
+             }
+           ]
+  end
+
+  # D-216: what is parked, and the requests of people the operator has not done yet.
+  test "reads what is parked, and the requests not done yet" do
+    parked = %{
+      "sequence" => 3,
+      "consumer" => "office_sledger",
+      "application" => "office",
+      "event" => "billing.invoice_issued.v1",
+      "engineConsumer" => "office.ledger:inbox:invoices",
+      "id" => "event-5",
+      "publishedAt" => "2026-12-04T09:00:00Z",
+      "parkedAt" => "2026-12-04T10:00:00Z",
+      "deliveries" => 10,
+      "reason" => nil
+    }
+
+    object = %{
+      "spec" => %{
+        "eventsParkedRequests" => [
+          %{"id" => "r-1", "action" => "drop", "consumer" => "office_sledger", "sequence" => 3},
+          %{"id" => "r-2", "action" => "deliver", "consumer" => "office_sledger"}
+        ]
+      },
+      "status" => %{
+        "eventsParked" => %{
+          "count" => 4,
+          "full" => true,
+          "unseen" => 1,
+          "messages" => [parked],
+          "lost" => [%{parked | "sequence" => nil}],
+          "handled" => ["r-1"]
+        }
+      }
+    }
+
+    message = %{
+      sequence: 3,
+      consumer: "office_sledger",
+      application: "office",
+      event: "billing.invoice_issued.v1",
+      engine_consumer: "office.ledger:inbox:invoices",
+      id: "event-5",
+      published_at: ~U[2026-12-04 09:00:00Z],
+      parked_at: ~U[2026-12-04 10:00:00Z],
+      deliveries: 10,
+      reason: nil
+    }
+
+    assert Cluster.status(object).parked == %{
+             count: 4,
+             full: true,
+             unseen: 1,
+             messages: [message],
+             lost: [%{message | sequence: nil}],
+             requested: [
+               %{id: "r-2", action: :deliver, consumer: "office_sledger", sequence: nil}
+             ]
+           }
+  end
+
+  @tag evidence: "D-216"
+  test "adds a request about parked messages as a writer of its own, keeping those not done",
+       context do
+    test = self()
+
+    serve(context, fn
+      %{method: "GET"} = conn ->
+        respond(conn, 200, %{
+          "metadata" => %{"name" => "production-eu", "resourceVersion" => "41"},
+          "spec" => %{
+            "eventsParkedRequests" => [
+              %{"id" => "r-1", "action" => "drop", "consumer" => "a"},
+              %{"id" => "r-2", "action" => "deliver", "consumer" => "b"}
+            ]
+          },
+          "status" => %{"eventsParked" => %{"handled" => ["r-1"]}}
+        })
+
+      %{method: "PATCH"} = conn ->
+        send(test, {:patch, conn.query_string, conn.assigns.body})
+        respond(conn, 200, conn.assigns.body)
+    end)
+
+    request = %{id: "r-3", action: :drop, consumer: "c", sequence: 7}
+    assert request_parked("production-eu", request) == :ok
+
+    assert_received {:patch, query, body}
+
+    assert URI.decode_query(query) == %{
+             "fieldManager" => "ehos-governance-parked",
+             "force" => "true"
+           }
+
+    assert body["metadata"]["resourceVersion"] == "41"
+
+    assert body["spec"] == %{
+             "eventsParkedRequests" => [
+               %{"id" => "r-2", "action" => "deliver", "consumer" => "b"},
+               %{"id" => "r-3", "action" => "drop", "consumer" => "c", "sequence" => 7}
+             ]
+           }
+  end
+
+  @tag evidence: "D-216"
+  test "reads the requests again when another was written meanwhile, and keeps both", context do
+    test = self()
+    {:ok, reads} = Agent.start_link(fn -> 0 end)
+
+    serve(context, fn
+      %{method: "GET"} = conn ->
+        read = Agent.get_and_update(reads, &{&1, &1 + 1})
+
+        requests =
+          if read == 0, do: [], else: [%{"id" => "r-1", "action" => "drop", "consumer" => "a"}]
+
+        respond(conn, 200, %{
+          "metadata" => %{"name" => "production-eu", "resourceVersion" => "#{40 + read}"},
+          "spec" => %{"eventsParkedRequests" => requests}
+        })
+
+      %{method: "PATCH"} = conn ->
+        send(test, {:patch, conn.assigns.body})
+
+        if conn.assigns.body["metadata"]["resourceVersion"] == "40",
+          do: respond(conn, 409, %{"reason" => "Conflict", "message" => "modified"}),
+          else: respond(conn, 200, conn.assigns.body)
+    end)
+
+    request = %{id: "r-2", action: :deliver, consumer: "b", sequence: nil}
+    assert request_parked("production-eu", request) == :ok
+
+    assert_received {:patch, %{"metadata" => %{"resourceVersion" => "40"}}}
+    assert_received {:patch, %{"metadata" => %{"resourceVersion" => "41"}} = body}
+
+    assert body["spec"]["eventsParkedRequests"] == [
+             %{"id" => "r-1", "action" => "drop", "consumer" => "a"},
+             %{"id" => "r-2", "action" => "deliver", "consumer" => "b"}
+           ]
   end
 
   test "is refused when no connection is configured" do

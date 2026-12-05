@@ -143,6 +143,8 @@ defmodule Ehos.Dev.ServerCheck do
       `:gcp_project`, `:ssh_key`, `:ssh_from` and `:availability_domain`, never `--replace`.
     * `:ehosctl` — runs `ehosctl` with a list of arguments, `{:ok, output}` or `{:error,
       message}`. Defaults to running `:binary`; for tests.
+    * `:env` — reads an environment variable for the `ehosctl` that `:binary` runs. Defaults to
+      `System.get_env/1`; for tests.
     * `:remote` — runs a command on the server over SSH. Defaults to `EhosPlatform.Server`'s; for
       tests.
     * `:runner` and `:progress` — as for `EhosPlatform.Server`.
@@ -329,9 +331,20 @@ defmodule Ehos.Dev.ServerCheck do
         # Unpacked beside the binary, never into the user's application data, where another
         # build of the same version could run instead of the one checked.
         {"EHOSCTL_INSTALL_DIR", Path.join(Path.dirname(binary), "unpacked")}
+        | passphrase(Keyword.get(opts, :env, &System.get_env/1))
       ]
 
       ehosctl_output(runner, binary, args, env)
+    end
+  end
+
+  # EhosPlatform's runner withholds the state's passphrase from a program it starts unless the
+  # caller sets it, and `ehosctl server up` and `down` read it. Unset, it stays unset: a name
+  # given as nil would unset it all the same.
+  defp passphrase(env) do
+    case env.("EHOS_STATE_PASSPHRASE") do
+      nil -> []
+      passphrase -> [{"EHOS_STATE_PASSPHRASE", passphrase}]
     end
   end
 

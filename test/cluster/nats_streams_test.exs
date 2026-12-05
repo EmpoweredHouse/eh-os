@@ -1,7 +1,8 @@
 defmodule Ehos.Cluster.NatsStreamsTest do
   # D-206 (#1954): the operator makes an environment's streams and durable consumers on the chart's
   # NATS server from what its deployments carry, removes a consumer whose grant is dropped, and
-  # makes a stream the server lost again, recording whose it was. What the account holds is read
+  # makes a stream the server lost again, recording whose it was. #2107: it records how each
+  # consumer takes its messages, here three that no one fetches. What the account holds is read
   # as a user of it, from the operator's own container.
   #
   # Async: its environment and deployments are its own, written to the cluster rather than made
@@ -19,8 +20,9 @@ defmodule Ehos.Cluster.NatsStreamsTest do
   @ledger "office.ledger:inbox:invoices"
 
   # Run in the operator's container with `bin/ehos eval`, as the operator: as a user of the account
-  # of the environment whose uid is ENVIRONMENT_UID, it prints each stream with its consumers, or
-  # deletes every stream first when ACTION is `empty`, as a lost store leaves the account.
+  # of the environment whose uid is ENVIRONMENT_UID, it prints each stream of the applications with
+  # its consumers, or deletes every stream first when ACTION is `empty`, as a lost store leaves the
+  # account.
   @account """
   {:ok, _apps} = Application.ensure_all_started(:gnat)
   {:ok, conn} = Ehos.Cluster.Client.current().connect(:service_account)
@@ -35,6 +37,8 @@ defmodule Ehos.Cluster.NatsStreamsTest do
     {:ok, streams} = JetStream.stream_names(connection)
     if "ACTION" == "empty", do: Enum.each(streams, &(:ok = JetStream.delete_stream(connection, &1)))
     {:ok, streams} = JetStream.stream_names(connection)
+    # D-216: the streams that park messages come and go with the subscribers; not counted here.
+    streams = streams -- Ehos.Operator.Nats.Parking.streams()
 
     held =
       Enum.map_join(Enum.sort(streams), ";", fn stream ->
@@ -44,6 +48,46 @@ defmodule Ehos.Cluster.NatsStreamsTest do
 
     IO.puts("NATS_STREAMS " <> held)
   end)
+  """
+
+  # Run in the operator's container as `@account` is: as a user of the account that may publish on
+  # billing's stream, it publishes three invoices, each acknowledged by the stream.
+  @publish """
+  {:ok, _apps} = Application.ensure_all_started(:gnat)
+  {:ok, conn} = Ehos.Cluster.Client.current().connect(:service_account)
+  namespace = System.fetch_env!("BONNY_POD_NAMESPACE")
+  {:ok, settings} = Ehos.Operator.Nats.Settings.from_env(System.get_env())
+  {:ok, keys} = Ehos.Operator.Nats.Keys.read(conn, namespace)
+  {:ok, ca} = Ehos.Operator.Nats.ca(conn, namespace)
+  account = Ehos.Operator.Nats.Keys.account(keys, "ENVIRONMENT_UID")
+  alias Ehos.Operator.Nats.{Jwt, Nkey}
+
+  seed = Nkey.new(:user)
+  inbox = "_INBOX." <> Nkey.public_key(seed) <> "."
+  now = DateTime.utc_now()
+
+  jwt =
+    Jwt.user(account, Nkey.public_key(seed),
+      name: "cluster-test-publisher",
+      issued_at: now,
+      expires_at: DateTime.add(now, 5, :minute),
+      publish: ["billing.>"],
+      subscribe: [inbox <> ">"]
+    )
+
+  user =
+    settings
+    |> Ehos.Operator.Nats.connection_settings(ca, %{seed: seed, jwt: jwt})
+    |> Map.merge(%{no_responders: true, inbox_prefix: inbox})
+
+  {:ok, connection} = Ehos.Operator.Nats.Connector.current().connect(user)
+
+  for n <- 1..3 do
+    {:ok, %{body: body}} = Gnat.request(connection, "#{@invoices}", ~s({"n":\#{n}}))
+    %{"stream" => "billing"} = Jason.decode!(body)
+  end
+
+  IO.puts("NATS_PUBLISHED 3")
   """
 
   setup_all do
@@ -118,6 +162,13 @@ defmodule Ehos.Cluster.NatsStreamsTest do
         recorded(c.environment, "eventsStreams") == ~s(["billing"])
     end)
 
+    # #2107: no one fetches office's messages, and the status says they wait.
+    assert c.uid |> publish() |> last_line() == "NATS_PUBLISHED 3"
+
+    await("office's consumer was not recorded with three messages waiting", 180, fn ->
+      waiting(c.environment) == {"3", "0", "True"}
+    end)
+
     # The version in force no longer subscribes.
     kubectl!([
       "--as",
@@ -151,6 +202,16 @@ defmodule Ehos.Cluster.NatsStreamsTest do
     script
     |> operator_eval!()
     |> last_line()
+  end
+
+  defp publish(uid), do: @publish |> String.replace("ENVIRONMENT_UID", uid) |> operator_eval!()
+
+  # What the status recorded of office's consumer: the messages waiting, those not acknowledged,
+  # and the condition that says whether any consumer has a problem.
+  defp waiting(environment) do
+    {get(environment, "{.status.eventsDelivery[0].waiting}"),
+     get(environment, "{.status.eventsDelivery[0].unacknowledged}"),
+     condition(environment, "EventsDelivery")}
   end
 
   defp recorded(environment, field), do: get(environment, "{.status.#{field}}")

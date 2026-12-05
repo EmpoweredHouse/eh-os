@@ -9,13 +9,16 @@ defmodule Ehos.Operator.Nats.Settings do
     * `EHOS_NATS_STREAM_MAX_BYTES` — the most one stream may hold;
     * `EHOS_NATS_STREAM_MAX_AGE_HOURS` — how long a stream keeps a message;
     * `EHOS_NATS_PRODUCTION_STREAMS`, `EHOS_NATS_PRODUCTION_CONSUMERS` — how many streams and
-      consumers a production environment's account may have;
+      consumers a production environment's account may have, consumers no more than an
+      environment's status records (`Ehos.Operator.Nats.Delivery.recorded/0`);
     * `EHOS_NATS_EPHEMERAL_STREAMS`, `EHOS_NATS_EPHEMERAL_CONSUMERS` — the same for an ephemeral
       environment's.
 
   An account's storage is its streams times the most one stream may hold, so a full account still
   discards its oldest (D-206's first sum).
   """
+
+  alias Ehos.Operator.Nats.{Delivery, Parking}
 
   @enforce_keys [:host, :port, :store_bytes, :stream_max_bytes, :stream_max_age, :accounts]
   defstruct @enforce_keys
@@ -68,9 +71,10 @@ defmodule Ehos.Operator.Nats.Settings do
   def limits(%__MODULE__{} = settings, type) do
     %{streams: streams, consumers: consumers} = Map.fetch!(settings.accounts, type)
 
+    # D-216: two streams more, which park what a subscriber did not take.
     %{
-      storage: streams * settings.stream_max_bytes,
-      streams: streams,
+      storage: streams * settings.stream_max_bytes + Parking.storage(settings.stream_max_bytes),
+      streams: streams + length(Parking.streams()),
       consumers: consumers,
       stream_max_bytes: settings.stream_max_bytes
     }
@@ -102,12 +106,25 @@ defmodule Ehos.Operator.Nats.Settings do
 
   defp accounts(env) do
     Enum.reduce_while(@counts, {:ok, %{}}, fn {type, field, variable}, {:ok, accounts} ->
-      case positive(env, variable) do
+      case count(env, field, variable) do
         {:ok, count} -> {:cont, {:ok, put_in(accounts, [Access.key(type, %{}), field], count)}}
         error -> {:halt, error}
       end
     end)
   end
+
+  # An environment's status records each consumer of its account, up to a number.
+  defp count(env, :consumers, variable) do
+    with {:ok, count} <- positive(env, variable) do
+      if count <= Delivery.recorded(),
+        do: {:ok, count},
+        else:
+          {:error,
+           "#{variable} must be at most #{Delivery.recorded()}, the consumers an environment's status records"}
+    end
+  end
+
+  defp count(env, _field, variable), do: positive(env, variable)
 
   defp positive(env, variable) do
     with value when is_binary(value) <- Map.get(env, variable),
@@ -125,7 +142,7 @@ defmodule Ehos.Operator.Nats.Settings do
       do: {:ok, settings},
       else:
         {:error,
-         "EHOS_NATS_EPHEMERAL_STREAMS times EHOS_NATS_STREAM_MAX_BYTES must fit " <>
+         "EHOS_NATS_EPHEMERAL_STREAMS plus one, times EHOS_NATS_STREAM_MAX_BYTES, plus 4 MiB, must fit " <>
            "EHOS_NATS_STORE_BYTES: one ephemeral environment's account must fit the server's store"}
   end
 end

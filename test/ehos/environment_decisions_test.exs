@@ -120,7 +120,9 @@ defmodule Ehos.EnvironmentDecisionsTest do
            reason: "Realised",
            message: nil,
            clamped: nil,
-           deleting: true
+           deleting: true,
+           delivery: [],
+           parked: %{count: 0, full: false, unseen: 0, messages: [], lost: [], requested: []}
          }}
       )
 
@@ -141,7 +143,9 @@ defmodule Ehos.EnvironmentDecisionsTest do
            reason: "Realised",
            message: nil,
            clamped: nil,
-           deleting: false
+           deleting: false,
+           delivery: [],
+           parked: %{count: 0, full: false, unseen: 0, messages: [], lost: [], requested: []}
          }}
       )
 
@@ -183,7 +187,9 @@ defmodule Ehos.EnvironmentDecisionsTest do
         reason: nil,
         message: nil,
         clamped: nil,
-        deleting: false
+        deleting: false,
+        delivery: [],
+        parked: %{count: 0, full: false, unseen: 0, messages: [], lost: [], requested: []}
       })
 
       mock_apply_environment_once({:error, :timeout})
@@ -204,7 +210,9 @@ defmodule Ehos.EnvironmentDecisionsTest do
         reason: nil,
         message: nil,
         clamped: nil,
-        deleting: false
+        deleting: false,
+        delivery: [],
+        parked: %{count: 0, full: false, unseen: 0, messages: [], lost: [], requested: []}
       })
 
       mock_apply_environment_once({:error, :timeout})
@@ -468,7 +476,9 @@ defmodule Ehos.EnvironmentDecisionsTest do
          reason: "Realised",
          message: nil,
          clamped: nil,
-         deleting: name == deleting
+         deleting: name == deleting,
+         delivery: [],
+         parked: %{count: 0, full: false, unseen: 0, messages: [], lost: [], requested: []}
        }}
     end)
   end

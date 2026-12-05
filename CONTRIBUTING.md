@@ -46,6 +46,11 @@ records. Steps finished before 6 October 2026 keep their rows in their plans and
 A stage starts when its plan is written. The `ehos-core:plan` skill writes three things at the
 top of the plan, above "Status / handoff". They are the stage's outcome, its judge and what the
 judge must show ([D-209](docs/adr/0209-a-stage-starts-with-ehos-core-s-plan-naming-its-outcome-judge-and-expected-result-and-closes-with-its-retro-which-keeps-eh-os-s-lessons-in-docs-lessons-md.md)).
+What the judge must show includes the stage's row of [docs/TESTING.md](docs/TESTING.md), "What
+closes each stage": the row with the stage's number, or the row of the roadmap item the stage
+builds. The plan names the step that shows each item of that row. For each item it leaves out, the
+plan gives the reason. If no row fits, the plan says so. The user agrees to each of these before
+the first step starts.
 A plan outside the roadmap starts the same way. The stage's steps are the plan's phases, each in a
 few lines, as step 1 below says. When
 `ehos-core:plan` runs for one step, it writes only the step's own lines into the stage's plan. The

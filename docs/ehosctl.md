@@ -86,7 +86,8 @@ words, starting with "None:".
 | POST | /api/v1/environments | `ehosctl env create`; an ephemeral one with `--app`, `--template` and `--ttl` (D-98); `ehosctl deploy --build --create-env`; at the count, both list the environments that hold it, and `--json` gives them with the refusal's code (D-156, ehosctl 0.36.0, EmpoweredHouse/ehos-tools#780); `--no-role-bindings` on both sends `template_entries: false` (D-161, EmpoweredHouse/ehos-tools#836) |
 | DELETE | /api/v1/environments/:name | `ehosctl env remove`, which sends as `confirm` the name typed when asked on a terminal, or given as `--confirm` (D-100) |
 | POST | /api/v1/environments/:name/extend | `ehosctl env extend` |
-| GET | /api/v1/environments/:name | `ehosctl env show`, `ehosctl env quota show` (D-143); `ehosctl deploy --build --create-env`, to find whether the environment exists (ehosctl 0.36.0) |
+| POST | /api/v1/environments/:name/parked | `ehosctl env parked deliver` and `ehosctl env parked drop`: a message that an application did not take (D-216, EmpoweredHouse/ehos-tools#1415, ehosctl 0.65.0) |
+| GET | /api/v1/environments/:name | `ehosctl env show`, `ehosctl env quota show` (D-143); `ehosctl deploy --build --create-env`, to find whether the environment exists (ehosctl 0.36.0); its `events_taken`, how each application takes its events, `ehosctl env show` (EmpoweredHouse/ehos-tools#1412, in no ehosctl release yet); its `events_parked`, the messages parked there, `ehosctl env parked list` (EmpoweredHouse/ehos-tools#1415, ehosctl 0.65.0) |
 | PATCH | /api/v1/environments/:name | `ehosctl env quota set` and `clear`: an environment's own quota and limits (D-143) |
 | GET | /api/v1/environments/:name/landscape | EmpoweredHouse/ehos-tools#361, for `ehosctl landscape`; its `events`, EmpoweredHouse/ehos-tools#1220, from `ehosctl` 0.56.0 |
 | GET | /api/v1/landscape/environments | EmpoweredHouse/ehos-tools#546, for `ehosctl landscape` without `--env`: the environments whose landscape the caller may read, as the console's landscape page offers them |
@@ -110,6 +111,9 @@ words, starting with "None:".
 | POST | /api/v1/domains | EmpoweredHouse/ehos-tools#853, `ehosctl domains map <domain> --app <application> --env <environment> [--entry <entry>]` (D-155) |
 | GET | /api/v1/domains/:name | EmpoweredHouse/ehos-tools#853, `ehosctl domains show` (D-155) |
 | DELETE | /api/v1/domains/:name | EmpoweredHouse/ehos-tools#853, `ehosctl domains remove` (D-155) |
+| GET | /api/v1/assistant-clients | `ehosctl assistant-clients` (ehosctl 0.67.0, D-214) |
+| POST | /api/v1/assistant-clients | `ehosctl assistant-clients add <url> [--on-computer]` (ehosctl 0.67.0, D-214) |
+| DELETE | /api/v1/assistant-clients/:id | `ehosctl assistant-clients remove <url>`, which finds the id by its URL (ehosctl 0.67.0, D-214) |
 | GET | /api/v1/me/activity | `ehosctl activity` |
 | GET | /api/v1/me/agents | `ehosctl agents list` |
 | POST | /api/v1/me/agents | `ehosctl agents create` |
@@ -117,6 +121,8 @@ words, starting with "None:".
 | GET | /api/v1/me/roles | `ehosctl roles`, which says when a role binding to a production environment's data ends, `expires_at`, from ehosctl 0.52.0 on (D-203, EmpoweredHouse/ehos-tools#1164) |
 | GET | /api/v1/me/terminals | `ehosctl terminals` |
 | DELETE | /api/v1/me/terminals/:id | `ehosctl terminals sign-out` |
+| GET | /api/v1/me/assistant-sign-ins | `ehosctl assistants` (ehosctl 0.66.0) |
+| DELETE | /api/v1/me/assistant-sign-ins/:id | `ehosctl assistants end` (ehosctl 0.66.0) |
 | GET | /api/v1/people-agreements | `ehosctl people agreements` |
 | GET | /api/v1/mail-agreements | `ehosctl mail agreements` |
 | GET | /api/v1/people | `ehosctl people list`; `people show`, `rename`, `disable` and `enable` to find a person named by email |
@@ -160,6 +166,9 @@ when an action has no row, a row names no action, or a route named here is not t
 | --- | --- |
 | agent.create | `POST /api/v1/me/agents` |
 | api.call | None: the record of a call to the API itself |
+| assistant_client.add | `POST /api/v1/assistant-clients` (D-214) |
+| assistant_client.read | `GET /api/v1/assistant-clients`, recorded only when refused |
+| assistant_client.remove | `DELETE /api/v1/assistant-clients/:id` (D-214) |
 | audit.read | `GET /api/v1/audit` |
 | credential.assistant_exchange | None: the `mcp` role exchanges a person's assistant token on the governance plane's internal listener, which no person and no `ehosctl` reaches ([D-214](adr/0214-a-person-reaches-applications-from-an-ai-assistant-through-one-mcp-server-ehos-runs-signed-in-as-themselves-with-a-fixed-set-of-tools-over-what-each-application-opens-to-assistants.md), #2082) |
 | credential.exchange | None: an application's workload exchanges a signed-in person's credential at `POST /oauth/token` to grant a role through the application, which `ehosctl` does not do ([D-112](adr/0112-a-role-may-grant-roles-of-its-own-application-that-its-contract-names-and-ehos-checks-it-on-the-person-s-credential.md), #736); `ehosctl role-bindings list` shows the bindings granted, as #798 decided |
@@ -183,6 +192,8 @@ when an action has no row, a row names no action, or a route named here is not t
 | environment.create | `POST /api/v1/environments` |
 | environment.read | `GET /api/v1/environments`, `GET /api/v1/environments/:name` |
 | environment.extend | `POST /api/v1/environments/:name/extend` |
+| parked_message.deliver | `POST /api/v1/environments/:name/parked` with `action` `deliver` (D-216) |
+| parked_message.drop | `POST /api/v1/environments/:name/parked` with `action` `drop` (D-216) |
 | environment.expire | None: the governance plane's own decision when an ephemeral environment's expiry passes, which no person takes (D-100) |
 | environment.remove | `DELETE /api/v1/environments/:name` |
 | environment_quota.set | `PATCH /api/v1/environments/:name` (D-143) |
@@ -263,6 +274,6 @@ when an action has no row, a row names no action, or a route named here is not t
 | session.sign_in | None: signing in to the console is the browser's; a terminal signs in through it (D-89) |
 | sign_in.agree | `POST /api/v1/applications/:name/environments/:environment/sign-in/:client` |
 | sign_in.authorize | `GET /oauth/authorize`, in the browser: for an application's pages ([D-64](adr/0064-people-sign-in-to-applications-through-ehos-with-oidc.md)) and for `ehosctl login` (D-89) |
-| sign_in.revoke | `POST /oauth/revoke`, for the terminal that asks (`ehosctl logout`); `DELETE /api/v1/me/terminals/:id`, `DELETE /api/v1/people/:id/terminals` |
+| sign_in.revoke | `POST /oauth/revoke`, for the terminal that asks (`ehosctl logout`); `DELETE /api/v1/me/terminals/:id`, `DELETE /api/v1/me/assistant-sign-ins/:id`, `DELETE /api/v1/people/:id/terminals` |
 | sign_in.withdraw | `DELETE /api/v1/applications/:name/environments/:environment/sign-in/:client` |
 | telemetry.read | `GET /api/v1/applications/:name/environments/:environment/logs`, `GET /api/v1/platform/logs`, and their `/tail`, which follow them |

@@ -2,7 +2,7 @@ defmodule Ehos.Operator.Nats.JetStream do
   @moduledoc """
   The JetStream API of one environment's account, as the operator calls it (D-206): a connection as
   a user of the account, issued for one pass and valid for minutes, and the requests that list,
-  make and delete its streams and consumers.
+  make, read and delete its streams and consumers.
 
   The requests are those of NATS's JetStream API, sent through `Ehos.Operator.Nats.Connector` with a
   timeout of their own: gnat's `Gnat.Jetstream.API` functions wait a minute for each answer, which
@@ -18,17 +18,24 @@ defmodule Ehos.Operator.Nats.JetStream do
 
   @doc """
   Runs `fun` with a connection to the server in `settings`, checked against `ca`, as a user named
-  `name` of `account`, an account's seed, issued at `now`, which may only call the JetStream API
-  and take its own replies; closes the connection, also when `fun` raises, and answers what `fun`
+  `name` of `account`, an account's seed, issued at `now`, which may only call the JetStream API,
+  publish on the subjects `publish` names, and take its own replies; closes the connection, also when `fun` raises, and answers what `fun`
   answered, or `{:error, message}` when the server refuses the connection.
 
   The connection is told to say at once when nothing answers a request: an account without
   JetStream has nothing answering its API.
   """
-  @spec as_account(Settings.t(), binary(), String.t(), DateTime.t(), String.t(), (pid() -> result)) ::
-          result | {:error, String.t()}
+  @spec as_account(
+          Settings.t(),
+          binary(),
+          String.t(),
+          DateTime.t(),
+          String.t(),
+          (pid() -> result),
+          [String.t()]
+        ) :: result | {:error, String.t()}
         when result: term()
-  def as_account(%Settings{} = settings, ca, account, now, name, fun) do
+  def as_account(%Settings{} = settings, ca, account, now, name, fun, publish \\ []) do
     seed = Nkey.new(:user)
     # The user's replies come to an inbox of its own, so it reads no other user's.
     inbox = "_INBOX.#{Nkey.public_key(seed)}."
@@ -38,7 +45,7 @@ defmodule Ehos.Operator.Nats.JetStream do
         name: name,
         issued_at: now,
         expires_at: DateTime.add(now, @user_minutes, :minute),
-        publish: ["$JS.API.>"],
+        publish: ["$JS.API.>" | publish],
         subscribe: [inbox <> ">"]
       )
 
@@ -94,6 +101,60 @@ defmodule Ehos.Operator.Nats.JetStream do
   end
 
   @doc """
+  What NATS holds of the stream `name`: its `config` and its `state`, the state counting in
+  `state.subjects` how many messages of each subject `subjects` matches it holds; `nil` when it
+  holds no such stream.
+  """
+  @spec stream_info(pid(), String.t(), String.t()) :: {:ok, map() | nil} | {:error, String.t()}
+  def stream_info(connection, name, subjects) do
+    body = Jason.encode!(%{"subjects_filter" => subjects})
+
+    case request(connection, "$JS.API.STREAM.INFO.#{name}", body) do
+      {:ok, %{"error" => %{"code" => 404}}} ->
+        {:ok, nil}
+
+      {:ok, %{"error" => %{} = error}} ->
+        {:error, "NATS did not say what #{name} holds: #{described(error)}"}
+
+      {:ok, %{"config" => %{}, "state" => %{}} = info} ->
+        {:ok, Map.take(info, ["config", "state", "created"])}
+
+      {:ok, _reply} ->
+        {:error, "NATS did not say what #{name} holds: no state given"}
+
+      {:error, message} ->
+        {:error, message}
+    end
+  end
+
+  @doc """
+  What NATS holds of the consumer `name` of `stream`, as its `$JS.API.CONSUMER.INFO` answers it:
+  how many messages it has not delivered (`num_pending`), how many it delivered and waits for an
+  acknowledgement of (`num_ack_pending`), how many of those it delivered again
+  (`num_redelivered`), and its `ack_floor`; `nil` when it holds no such consumer.
+  """
+  @spec consumer_info(pid(), String.t(), String.t()) :: {:ok, map() | nil} | {:error, String.t()}
+  def consumer_info(connection, stream, name) do
+    case request(connection, "$JS.API.CONSUMER.INFO.#{stream}.#{name}", "") do
+      {:ok, %{"error" => %{"code" => 404}}} ->
+        {:ok, nil}
+
+      {:ok, %{"error" => %{} = error}} ->
+        {:error,
+         "NATS did not say what the consumer #{name} of #{stream} holds: #{described(error)}"}
+
+      {:ok, %{"ack_floor" => %{}} = info} ->
+        {:ok, info}
+
+      {:ok, _reply} ->
+        {:error, "NATS did not say what the consumer #{name} of #{stream} holds: no state given"}
+
+      {:error, message} ->
+        {:error, message}
+    end
+  end
+
+  @doc """
   Makes the stream `config` names, or, with `:update`, changes the one NATS holds to it.
   """
   @spec put_stream(pid(), map(), :create | :update) :: :ok | {:error, String.t()}
@@ -140,6 +201,105 @@ defmodule Ehos.Operator.Nats.JetStream do
     connection
     |> request("$JS.API.CONSUMER.CREATE.#{stream}.#{name}", body)
     |> done("NATS did not make the consumer #{name} of #{stream}")
+  end
+
+  @doc """
+  Changes the durable consumer `config` names on `stream` to `config`, as NATS lets it change one
+  (D-216): its limits on deliveries and its filters, never where it starts.
+  """
+  @spec update_consumer(pid(), String.t(), map()) :: :ok | {:error, String.t()}
+  def update_consumer(connection, stream, %{"durable_name" => name} = config) do
+    body = Jason.encode!(%{"stream_name" => stream, "config" => config, "action" => "update"})
+
+    connection
+    |> request("$JS.API.CONSUMER.CREATE.#{stream}.#{name}", body)
+    |> done("NATS did not change the consumer #{name} of #{stream}")
+  end
+
+  @doc """
+  The message of `stream` that `query` names, `$JS.API.STREAM.MSG.GET`'s request: `%{"seq" => n}`,
+  or with `"next_by_subj"` the first at or after it on a subject: its `subject`, `seq`, `time`,
+  `data` and `headers`, decoded; `nil` when the stream holds none.
+  """
+  @spec message(pid(), String.t(), map()) :: {:ok, map() | nil} | {:error, String.t()}
+  def message(connection, stream, query) do
+    case request(connection, "$JS.API.STREAM.MSG.GET.#{stream}", Jason.encode!(query)) do
+      {:ok, %{"error" => %{"code" => 404}}} ->
+        {:ok, nil}
+
+      {:ok, %{"error" => %{} = error}} ->
+        {:error, "NATS did not give a message of #{stream}: #{described(error)}"}
+
+      {:ok, %{"message" => %{"seq" => seq, "subject" => subject} = message}} ->
+        {:ok,
+         %{
+           "seq" => seq,
+           "subject" => subject,
+           "time" => message["time"],
+           "data" => decoded(message["data"]),
+           "headers" => headers(decoded(message["hdrs"]))
+         }}
+
+      {:ok, _reply} ->
+        {:error, "NATS did not give a message of #{stream}: no message in its answer"}
+
+      {:error, message} ->
+        {:error, message}
+    end
+  end
+
+  @doc "Deletes the message `seq` of `stream`; `:ok` also when it is gone."
+  @spec delete_message(pid(), String.t(), pos_integer()) :: :ok | {:error, String.t()}
+  def delete_message(connection, stream, seq) do
+    body = Jason.encode!(%{"seq" => seq, "no_erase" => true})
+
+    connection
+    |> request("$JS.API.STREAM.MSG.DELETE.#{stream}", body)
+    |> gone_or_done("NATS did not delete the message #{seq} of #{stream}")
+  end
+
+  @doc """
+  Publishes `body` with `headers` on `subject`, and answers the sequence the stream that took it
+  gave it; `{:error, message}` when no stream took it.
+  """
+  @spec publish(pid(), String.t(), binary(), [{String.t(), String.t()}]) ::
+          {:ok, pos_integer()} | {:duplicate, pos_integer()} | {:error, String.t()}
+  def publish(connection, subject, body, headers) do
+    case reply(Connector.current().publish(connection, subject, body, headers, @timeout)) do
+      {:ok, %{"error" => %{} = error}} ->
+        {:error, "NATS did not keep a message on #{subject}: #{described(error)}"}
+
+      # A message whose id the stream saw in its last 2 minutes is a repeat: it keeps nothing new.
+      {:ok, %{"duplicate" => true, "seq" => seq}} when is_integer(seq) ->
+        {:duplicate, seq}
+
+      {:ok, %{"seq" => seq}} when is_integer(seq) ->
+        {:ok, seq}
+
+      {:ok, _reply} ->
+        {:error, "NATS did not keep a message on #{subject}: no sequence in its answer"}
+
+      {:error, message} ->
+        {:error, message}
+    end
+  end
+
+  defp decoded(nil), do: ""
+  defp decoded(base64), do: Base.decode64!(base64)
+
+  # NATS's header block: `NATS/1.0`, then a `Key: value` line each, as gnat sends them.
+  defp headers(""), do: []
+
+  defp headers(block) do
+    block
+    |> String.split("\r\n", trim: true)
+    |> Enum.drop(1)
+    |> Enum.flat_map(fn line ->
+      case String.split(line, ":", parts: 2) do
+        [key, value] -> [{String.trim(key), String.trim(value)}]
+        _other -> []
+      end
+    end)
   end
 
   @doc "Deletes the consumer `name` of `stream`; `:ok` also when it is gone."

@@ -151,12 +151,14 @@ concepts:
     title: How an event crosses a boundary
     badge: built
     records: [D-04, D-41]
+    stages: [17]
     pulls: [2018]
   event-bus:
     area: system
     title: What carries the events
     badge: built
-    records: [D-41, D-206, D-210]
+    records: [D-41, D-206, D-210, D-216]
+    stages: [17]
     pulls: [2018]
     gaps: [G-14]
   dependencies-and-collisions:
@@ -221,7 +223,7 @@ concepts:
     area: authority
     title: Reaching applications from an AI assistant
     badge: building
-    records: [D-214, D-215]
+    records: [D-214, D-215, D-217]
     plans: [assistants-through-mcp.md]
   enforcement-points:
     area: authority

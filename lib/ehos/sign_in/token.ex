@@ -48,9 +48,12 @@ defmodule Ehos.SignIn.Token do
   three days unused (`Ehos.SignIn.Client.limits/1`).
 
   **An assistant** (D-214), such as `mcp-inspector`, is public as the terminal is. Each request
-  returns one assistant token (`Ehos.Credentials.issue_for_assistant/4`), for the `mcp` role's
-  address, which a request may name as its `resource` or leave out; any other `resource`, an
-  application's address or EHOS's issuer, is `invalid_target`, recorded. No ID token. Its sign-in
+  returns one assistant token (`Ehos.Credentials.issue_for_assistant/5`), for the `mcp` role's
+  address its sign-in was consented for (D-215), which a request may name as its `resource`, in
+  any of its forms, or leave out; any other `resource`, an application's address, EHOS's issuer or
+  another environment's address, is `invalid_target`, recorded. Once no environment of that name
+  exists, or the one that does has another id, the sign-in yields nothing, and `mcp-inspector`'s
+  yields nothing for a production environment. No ID token. Its sign-in
   lives the installation's assistant limits, seven days and one day unused unless it sets less,
   and `mcp-inspector`'s at most a day; each refresh is decided again, for someone who may open the
   console, and may narrow the scope, keeping read whenever it keeps write.
@@ -73,7 +76,7 @@ defmodule Ehos.SignIn.Token do
   alias Ehos.Repo
   alias Ehos.Repo.Prune
   alias Ehos.SignIn
-  alias Ehos.SignIn.{Client, Clients, CodeStore, PersonExchange, RefreshStore}
+  alias Ehos.SignIn.{AssistantClients, Client, Clients, CodeStore, PersonExchange, RefreshStore}
   alias Ehos.Workloads
 
   @assertion_type "urn:ietf:params:oauth:client-assertion-type:jwt-bearer"
@@ -247,24 +250,33 @@ defmodule Ehos.SignIn.Token do
     end
   end
 
-  # D-89, D-214: a public client, the terminal or `mcp-inspector` while it is on, names itself and
-  # sends nothing to prove it; no other client may, and none other is looked up.
+  # D-89, D-214: a public client, the terminal, `mcp-inspector` while it is on, or a listed
+  # assistant's client while its document is not refused, names itself and sends nothing to prove
+  # it; no other client may, and none other is looked up.
   defp authenticate(%{"client_id" => client_id} = params) when is_binary(client_id) do
     with false <-
            Enum.any?(
              ~w(client_assertion client_assertion_type client_secret),
              &Map.has_key?(params, &1)
            ),
-         true <- client_id in Client.loopback_ids(),
+         true <- client_id in Client.loopback_ids() or AssistantClients.url?(client_id),
          {:ok, %Client{} = client} <- Clients.fetch(client_id) do
       {:ok, client}
     else
+      # D-214: a listed client whose document is refused now, or a URL no longer listed.
+      :error -> {:error, 401, "invalid_client", not_accepted(client_id)}
       _refused -> {:error, 401, "invalid_client", "private_key_jwt is required"}
     end
   end
 
   defp authenticate(_params),
     do: {:error, 401, "invalid_client", "private_key_jwt is required"}
+
+  defp not_accepted(client_id) do
+    if AssistantClients.url?(client_id),
+      do: "EHOS does not accept this client now",
+      else: "private_key_jwt is required"
+  end
 
   # RFC 7523 §3: the authorization server's issuer, or its token endpoint.
   defp audiences, do: [Credentials.issuer(), Credentials.issuer() <> path()]
@@ -425,6 +437,9 @@ defmodule Ehos.SignIn.Token do
       {:error, :invalid_target} ->
         {:error, 400, "invalid_target", "not in the sign-in's granted set"}
 
+      {:error, :production} ->
+        refused_production()
+
       {:error, reason} ->
         invalid_grant(reason)
     end
@@ -454,8 +469,9 @@ defmodule Ehos.SignIn.Token do
     with {:ok, audience} <- terminal_audience(person, client, resource), do: {:ok, [audience]}
   end
 
-  defp code_audiences(person, %Client{kind: :assistant} = client, _claims, resource) do
-    with {:ok, audience} <- assistant_audience(person, client, resource), do: {:ok, [audience]}
+  defp code_audiences(person, %Client{kind: :assistant} = client, claims, resource) do
+    with {:ok, audience} <- assistant_audience(person, client, claims, resource),
+         do: {:ok, [audience]}
   end
 
   defp code_audiences(person, client, claims, nil) do
@@ -523,7 +539,8 @@ defmodule Ehos.SignIn.Token do
           scope: scopes,
           resource: grant.resource,
           auth_time: auth_time,
-          claims: Map.take(grant.claims, ["granted", "sid"])
+          # D-215: an assistant's environment, by id, beside the address it was consented for.
+          claims: Map.take(grant.claims, ["granted", "sid", "environment"])
         },
         ttl: refresh_ttl(client, auth_time),
         now: Clock.unix_now()
@@ -549,7 +566,14 @@ defmodule Ehos.SignIn.Token do
     do: refuse_without_console(person, client, resource)
 
   defp exchanged({:error, {:disabled, audience}}, client, person, _resource) do
-    :ok = Credentials.record_refusal_for_client(person, audience, client.client_id, :forbidden)
+    :ok =
+      Credentials.record_refusal_for_client(
+        person,
+        recorded_audience(audience),
+        client.client_id,
+        :forbidden
+      )
+
     invalid_grant("the person may not sign in")
   end
 
@@ -632,8 +656,7 @@ defmodule Ehos.SignIn.Token do
     with :ok <- unexpired(record),
          {:ok, person} <- person(record.data.subject),
          :ok <- within_limit(client, record.data.auth_time),
-         {:ok, audience} <-
-           refresh_audience(person, client, record.data.claims["granted"], resource) do
+         {:ok, audience} <- refresh_audience(person, client, record.data.claims, resource) do
       client
       |> renew_decided(presented, record, person, audience)
       |> renewal(client, person, audience, resource)
@@ -643,6 +666,9 @@ defmodule Ehos.SignIn.Token do
 
       {:error, :resource_required} ->
         {:error, 400, "invalid_request", "resource is required: the client is no application's"}
+
+      {:error, :production} ->
+        refused_production()
 
       {:error, reason} ->
         invalid_grant(reason)
@@ -684,7 +710,14 @@ defmodule Ehos.SignIn.Token do
     do: refuse_without_console(person, client, resource)
 
   defp renewal({:error, :disabled}, client, person, audience, _resource) do
-    :ok = Credentials.record_refusal_for_client(person, audience, client.client_id, :forbidden)
+    :ok =
+      Credentials.record_refusal_for_client(
+        person,
+        recorded_audience(audience),
+        client.client_id,
+        :forbidden
+      )
+
     invalid_grant("the person may not sign in")
   end
 
@@ -722,20 +755,20 @@ defmodule Ehos.SignIn.Token do
     )
   end
 
-  defp refresh_audience(person, %Client{kind: :terminal} = client, _granted, resource),
+  defp refresh_audience(person, %Client{kind: :terminal} = client, _claims, resource),
     do: terminal_audience(person, client, resource)
 
-  defp refresh_audience(person, %Client{kind: :assistant} = client, _granted, resource),
-    do: assistant_audience(person, client, resource)
+  defp refresh_audience(person, %Client{kind: :assistant} = client, claims, resource),
+    do: assistant_audience(person, client, claims, resource)
 
-  defp refresh_audience(_person, %Client{own: own}, _granted, nil) when is_binary(own),
+  defp refresh_audience(_person, %Client{own: own}, _claims, nil) when is_binary(own),
     do: {:ok, own}
 
   # A client that is no application's names, on every renewal, the application it renews for.
-  defp refresh_audience(_person, _client, _granted, nil), do: {:error, :resource_required}
+  defp refresh_audience(_person, _client, _claims, nil), do: {:error, :resource_required}
 
-  defp refresh_audience(person, client, granted, resource),
-    do: named(person, client, granted, resource)
+  defp refresh_audience(person, client, claims, resource),
+    do: named(person, client, claims["granted"], resource)
 
   # A refusal decided under the lock: for a resource named, of that one (invalid_target); naming
   # none, or for a person disabled, of the sign-in for this client (invalid_grant).
@@ -783,16 +816,63 @@ defmodule Ehos.SignIn.Token do
     end
   end
 
-  # D-214: an assistant's one audience, the `mcp` role's address, named by itself or by nothing; an
-  # application's address or EHOS's issuer is refused and recorded, so an assistant reaches an
-  # application only through the role's exchange.
-  defp assistant_audience(person, client, resource) do
-    audience = Credentials.assistant_audience()
+  # D-214, D-215: an assistant's one audience, the address its sign-in was consented for, with its
+  # environment. A request names it, in any of its forms, or nothing; another, an application's
+  # address, EHOS's issuer or another environment's, is refused and recorded, so an assistant
+  # reaches an application only through the role's exchange, and only in that environment. A
+  # sign-in made before D-215 was consented for the root and names no environment's id.
+  defp assistant_audience(person, client, claims, resource) do
+    consented = claims |> Map.get("granted") |> List.wrap() |> List.first()
 
-    if resource in [nil, audience],
-      do: {:ok, audience},
-      else: refuse_target(person, client, resource)
+    with {:ok, environment} <- consented_environment(consented, claims["environment"]),
+         :ok <- consented_address(person, client, consented, resource),
+         :ok <- reached_by(person, client, environment) do
+      {:ok, {consented, environment}}
+    end
   end
+
+  # D-215: the environment the consented address names now, while it is the one consented for: an
+  # environment created again under a removed one's name gets none of its sign-ins.
+  defp consented_environment(consented, environment_id) do
+    case Credentials.assistant_environment(consented) do
+      {:ok, ^consented, environment} when environment_id in [nil, environment.id] ->
+        {:ok, environment}
+
+      _gone ->
+        {:error, :environment_gone}
+    end
+  end
+
+  defp consented_address(_person, _client, _consented, nil), do: :ok
+
+  defp consented_address(person, client, consented, resource) do
+    case Credentials.assistant_environment(resource) do
+      {:ok, ^consented, _environment} -> :ok
+      _another -> refuse_target(person, client, resource)
+    end
+  end
+
+  # D-215: `mcp-inspector` reaches no production environment, at the token endpoint either.
+  defp reached_by(person, client, environment) do
+    if Client.refused_in?(client, environment) do
+      _ =
+        Audit.refused(Scope.api(person), "credential.issue", :production,
+          subject_id: person.id,
+          details: %{"client_id" => client.client_id}
+        )
+
+      {:error, :production}
+    else
+      :ok
+    end
+  end
+
+  defp refused_production,
+    do: {:error, 400, "invalid_target", "this client reaches no production environment"}
+
+  # An assistant's audience is its address and environment; a refusal records the address.
+  defp recorded_audience({address, _environment}), do: address
+  defp recorded_audience(audience), do: audience
 
   # D-214: an assistant token carries no authority, so whoever may sign an assistant in may have
   # one: `without_console?/2` decides it, before this, under the same lock.
@@ -801,8 +881,8 @@ defmodule Ehos.SignIn.Token do
 
   # D-214: an assistant token names its sign-in, the refresh family, which the role's exchange
   # checks is still live.
-  defp issue_credential(%Client{kind: :assistant} = client, person, _audience, scopes, sign_in),
-    do: Credentials.issue_for_assistant(person, client.client_id, scopes, sign_in)
+  defp issue_credential(%Client{kind: :assistant} = client, person, audience, scopes, sign_in),
+    do: Credentials.issue_for_assistant(person, client.client_id, scopes, sign_in, audience)
 
   defp issue_credential(client, person, audience, scopes, _sign_in),
     do: Credentials.issue_for_client(person, audience, client.client_id, scopes)

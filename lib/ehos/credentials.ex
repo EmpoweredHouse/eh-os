@@ -7,17 +7,20 @@ defmodule Ehos.Credentials do
 
   - `iss`, EHOS's public URL, and `sub`, the principal's id;
   - `aud`, exactly one: `<application>/<environment>`, `ehos` for a call to EHOS's own API, or
-    the `mcp` role's address, `https://mcp.<host>/`, for an assistant token (D-214);
+    the `mcp` role's address of one environment, `https://mcp.<host>/` or
+    `https://mcp.<host>/<environment>`, for an assistant token (D-214, D-215);
   - `iat`, `exp` ten minutes later, and `jti`;
   - `cap`, the capabilities that the roles bound to `sub` grant for `aud`, sorted. An `ehos`
     credential only proves who is calling: EHOS authorizes each call against its database,
     so its `cap` is empty.
-  - through sign-in only, `client_id`, the client it was issued to, and `scope`, the scopes the
+  - `client_id`, the client it was issued to: `console` for the console's Credentials page, and
+    the sign-in client for one issued through sign-in, which also carries `scope`, the scopes the
     sign-in was granted. `scope` says what userinfo may answer of the person, and grants
     nothing: what a caller may do is `cap`, never `scope`.
   - through an assistant's sign-in only, the assistant token: the `mcp` role's audience, an empty
-    `cap`, `client_id`, `scope`, the scopes the person consented to, and `ehos_sign_in`, the
-    sign-in it was issued through (D-214).
+    `cap`, `client_id`, `scope`, the scopes the person consented to, `ehos_sign_in`, the
+    sign-in it was issued through (D-214), and `ehos_environment_id`, the environment of its
+    address (D-215).
   - through the `mcp` role's exchange only, `client_id`, the assistant's client, and `act`,
     `{"sub": "mcp"}`, the role that presented the assistant token. It lives ten minutes at most,
     never past the assistant token, and its `cap` is a part of what the person's roles grant
@@ -28,7 +31,7 @@ defmodule Ehos.Credentials do
     routes that grant a role under a rule.
 
   It issues for the signed-in person (`issue/2`), for a person through a sign-in client
-  (`issue_for_client/4`) or an assistant's (`issue_for_assistant/4`), for a workload
+  (`issue_for_client/4`) or an assistant's (`issue_for_assistant/5`), for a workload
   (`issue_for_workload/2`), for a deployment identity (`issue_for_deployment_identity/5`), for a
   person through a workload (`issue_for_grant/4`) and through the `mcp` role (`issue_for_mcp/5`);
   an agent holds no credential. `issue/2`, `issue_for_client/4` and `issue_for_workload/2` record
@@ -75,9 +78,19 @@ defmodule Ehos.Credentials do
   # RFC 9864's fully specified name, which deprecates the polymorphic `EdDSA`.
   @alg "Ed25519"
   @ehos "ehos"
+  # D-214, step 8 of assistants-through-mcp.md (#2158): the client the console's credentials name,
+  # so the application's record tells them from its own pages', `ehosctl`'s and an assistant's.
+  @console_client "console"
   # D-214: the claim of an assistant token naming its sign-in, and the actor of the role's exchange.
   @sign_in_claim "ehos_sign_in"
   @mcp_actor "mcp"
+  # D-215: the claim of an assistant token naming its environment by id, and the environment at the
+  # root of the role's addresses. One address of the role: `https://`, its host, and the root or one
+  # path segment, compared without regard to the case of the scheme and the host.
+  @environment_claim "ehos_environment_id"
+  @production "production"
+  @assistant_address ~r/\Ahttps:\/\/([^\/?#]*)(\/[^\/?#]*|)\z/i
+  @environment_name ~r/\A[a-z0-9]([-a-z0-9]*[a-z0-9])?\z/
 
   @typedoc """
   What a credential is asked for: EHOS's own API, or one application in one environment, by the
@@ -118,14 +131,124 @@ defmodule Ehos.Credentials do
   def ehos_audience, do: @ehos
 
   @doc """
-  The audience of an assistant token (D-214): the `mcp` role's address, `https://mcp.<host>/`, on
-  the console's host, as the data gateway answers at `data.<host>` (D-179). No application and no
-  route of EHOS's API accepts it.
+  The root of the `mcp` role's addresses, `https://mcp.<host>/`, on the console's host, as the data
+  gateway answers at `data.<host>` (D-179): the address of production (D-215,
+  `assistant_address/1`). No application and no route of EHOS's API accepts an audience of the
+  role's.
   """
-  @spec assistant_audience() :: String.t()
-  def assistant_audience do
+  @spec assistant_root() :: String.t()
+  def assistant_root do
     %URI{host: host} = URI.parse(issuer())
     "https://mcp.#{host}/"
+  end
+
+  @doc """
+  The address of `environment` on the `mcp` role (D-215), an assistant token's audience: the root,
+  `https://mcp.<host>/`, for the environment named `production` while its type is production, and
+  `https://mcp.<host>/<environment>` for any other.
+  """
+  @spec assistant_address(Environment.t()) :: String.t()
+  def assistant_address(%Environment{name: @production, type: :production}), do: assistant_root()
+  def assistant_address(%Environment{name: name}), do: assistant_root() <> name
+
+  @doc """
+  The environment `address` names on the `mcp` role (D-215), among those not removed, with the
+  address in its one form, or `:error`.
+
+  The scheme and the host are compared without regard to case, and the root is taken with or
+  without its trailing slash: the environment named `production` while its type is production, and
+  no environment otherwise. Any other address is one path segment that is an environment's name,
+  with no trailing slash, and the environment's own address: the root's environment is not also at
+  `/production`. An address with a port, a query, a fragment, user information, percent-encoding or
+  another path names no environment.
+  """
+  @spec assistant_environment(term()) :: {:ok, String.t(), Environment.t()} | :error
+  def assistant_environment(address) do
+    with {:ok, target} <- assistant_target(address), do: assistant_environment_at(target)
+  end
+
+  @doc """
+  What `address` names on the `mcp` role, read without the database (D-215): `:root`, or
+  `{:name, name}` for an environment's name, or `:error` for an address in none of the forms
+  `assistant_environment/1` takes. Addresses that differ only in the case of the host name the
+  same target.
+  """
+  @spec assistant_target(term()) :: {:ok, :root | {:name, String.t()}} | :error
+  def assistant_target(address) when is_binary(address) do
+    # ASCII alone: a Unicode lowercasing would take the Kelvin sign for `k`.
+    with false <- String.contains?(address, "%"),
+         [_whole, authority, path] <- Regex.run(@assistant_address, address),
+         true <- String.downcase(authority, :ascii) == "mcp." <> URI.parse(issuer()).host do
+      named_by(path)
+    else
+      _another -> :error
+    end
+  end
+
+  def assistant_target(_address), do: :error
+
+  @doc """
+  The environment that `target`, from `assistant_target/1`, names among those not removed, with
+  its address in its one form, or `:error`.
+  """
+  @spec assistant_environment_at(:root | {:name, String.t()}) ::
+          {:ok, String.t(), Environment.t()} | :error
+  def assistant_environment_at(target) do
+    with %Environment{} = environment <- environment_at(target),
+         canonical = assistant_address(environment),
+         true <- canonical == written_as(target) do
+      {:ok, canonical, environment}
+    else
+      _none -> :error
+    end
+  end
+
+  defp named_by(path) when path in ["", "/"], do: {:ok, :root}
+
+  defp named_by("/" <> name) do
+    if name =~ @environment_name and byte_size(name) <= Environment.max_name_length(),
+      do: {:ok, {:name, name}},
+      else: :error
+  end
+
+  defp named_by(_path), do: :error
+
+  defp environment_at(:root) do
+    case Environments.get_environment_by_name(@production) do
+      %Environment{type: :production} = environment -> environment
+      _none -> nil
+    end
+  end
+
+  defp environment_at({:name, name}), do: Environments.get_environment_by_name(name)
+
+  defp written_as(:root), do: assistant_root()
+  defp written_as({:name, name}), do: assistant_root() <> name
+
+  @doc """
+  Verifies `token` as an assistant token (D-214, D-215): for the address it names as its audience,
+  which must be one of the `mcp` role's addresses in its one form, and naming the environment's id
+  in `ehos_environment_id`. Its claims, or why it is not one. Whether that environment still
+  exists with that id is the caller's to ask (`assistant_environment/1`).
+  """
+  @spec verify_assistant(String.t(), Keys.t()) :: {:ok, map()} | {:error, invalid()}
+  def verify_assistant(token, keys \\ Keys.get()) when is_binary(token) do
+    with {:ok, %{"aud" => audience}} when is_binary(audience) <- peek(token),
+         true <- String.starts_with?(audience, assistant_root()) || {:error, :wrong_audience},
+         {:ok, claims} <- verify(token, audience, keys),
+         true <- is_binary(claims[@environment_claim]) || {:error, :malformed} do
+      {:ok, claims}
+    else
+      {:error, reason} -> {:error, reason}
+      _no_audience -> {:error, :malformed}
+    end
+  end
+
+  defp peek(token) do
+    case Joken.peek_claims(token) do
+      {:ok, claims} -> {:ok, claims}
+      {:error, _reason} -> {:error, :malformed}
+    end
   end
 
   @doc "How long a credential lives, in seconds: ten minutes (D-33)."
@@ -274,7 +397,8 @@ defmodule Ehos.Credentials do
   ## Issuing
 
   @doc """
-  Issues a credential for the signed-in person, for `audience`, and records the decision.
+  Issues a credential for the signed-in person, for `audience`, and records the decision: the
+  console's Credentials page's, so it names the client `console` as `client_id`.
 
   An application credential carries the union of what the version in force grants the roles bound
   to the person in that application × environment (D-31). Where that is nothing, it is refused
@@ -290,7 +414,7 @@ defmodule Ehos.Credentials do
       with {:ok, person} <- still_signed_in(scope),
            :ok <- console(person),
            {:ok, target} <- target(audience) do
-        issue_decided(person, target)
+        issue_decided(person, target, %{"client_id" => @console_client})
       end
     end)
   end
@@ -396,26 +520,41 @@ defmodule Ehos.Credentials do
   end
 
   @doc """
-  Issues an assistant token through an assistant's sign-in (D-214): D-33's format, ten minutes,
-  for `assistant_audience/0`, its subject `person`, an empty `cap`, `client_id`, the assistant's
-  client, `scope`, the scopes the person consented to, and `ehos_sign_in`, `sign_in`, the refresh
-  family the sign-in keeps. It carries no authority: the role's exchange decides what the person
-  holds, while that sign-in lives. Recorded as `issue_for_client/4` records its credential.
+  Issues an assistant token through an assistant's sign-in (D-214, D-215): D-33's format, ten
+  minutes, for `address`, the `mcp` role's address of `environment` the sign-in was consented for,
+  its subject `person`, an empty `cap`, `client_id`, the assistant's client, `scope`, the scopes the
+  person consented to, `ehos_sign_in`, `sign_in`, the refresh family the sign-in keeps, and
+  `ehos_environment_id`, the environment's id. It carries no authority: the role's exchange decides
+  what the person holds, while that sign-in and that environment live. Recorded as
+  `issue_for_client/4` records its credential.
 
   Called inside a transaction, as `issue_for_client/4` is: decide first, under
   `Ehos.Authority.lock_bindings(:shared)`, that the person may sign the assistant in.
   """
-  @spec issue_for_assistant(Person.t(), String.t(), [String.t()], String.t()) ::
-          {:ok, issued()} | {:error, refusal()}
-  def issue_for_assistant(%Person{} = person, client_id, scopes, sign_in)
-      when is_binary(sign_in) do
+  @spec issue_for_assistant(
+          Person.t(),
+          String.t(),
+          [String.t()],
+          String.t(),
+          {String.t(), Environment.t()}
+        ) :: {:ok, issued()} | {:error, refusal()}
+  def issue_for_assistant(
+        %Person{} = person,
+        client_id,
+        scopes,
+        sign_in,
+        {address, %Environment{} = environment}
+      )
+      when is_binary(sign_in) and is_binary(address) do
     scope = Scope.api(person)
     details = %{"client_id" => client_id, "scope" => Enum.join(scopes, " ")}
-    claims = Map.put(details, @sign_in_claim, sign_in)
+
+    claims =
+      Map.merge(details, %{@sign_in_claim => sign_in, @environment_claim => environment.id})
 
     Audit.decide(scope, "credential.issue", [details: details], fn ->
       with {:ok, person} <- signed_in(scope) do
-        issued = sign(person, assistant_audience(), [], claims)
+        issued = sign(person, address, [], claims)
         {:ok, issued, subject_id: person.id, details: details(issued)}
       end
     end)
@@ -543,6 +682,10 @@ defmodule Ehos.Credentials do
   @spec sign_in_claim() :: String.t()
   def sign_in_claim, do: @sign_in_claim
 
+  @doc "The claim of an assistant token that names its environment by id (D-215)."
+  @spec environment_claim() :: String.t()
+  def environment_claim, do: @environment_claim
+
   @doc "The longest a credential exchanged for a person lives, in seconds (D-112)."
   @spec grant_lifetime_seconds() :: pos_integer()
   def grant_lifetime_seconds, do: @grant_lifetime_seconds
@@ -625,8 +768,6 @@ defmodule Ehos.Credentials do
 
   defp cast(id) when is_binary(id), do: Ecto.UUID.cast(id)
   defp cast(_id), do: :error
-
-  defp issue_decided(person, target, extra \\ %{})
 
   # D-131: EHOS's API as oneself is the console's, decided here under the bindings' lock, for the
   # console's Credentials page and the terminal's renewal alike.

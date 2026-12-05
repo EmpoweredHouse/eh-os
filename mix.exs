@@ -103,6 +103,8 @@ defmodule Ehos.MixProject do
         Ehos.ClusterCase,
         Ehos.ClusterEvents,
         Ehos.ClusterLedgerSignIn,
+        Ehos.ClusterMcp,
+        Ehos.ClusterPages,
         Ehos.ClusterRelease,
         Ehos.ClusterSessionRoles,
         Ehos.ClusterTemplateEntries,
@@ -244,7 +246,12 @@ defmodule Ehos.MixProject do
       # aliases and tags that are refused, and whose detailed tree keeps duplicate keys.
       {:yamerl, "~> 0.10"},
       # D-51: `ehos.yaml`'s JSON Schema is draft 2020-12, which JSV implements in full.
-      {:jsv, "~> 0.26.2"}
+      {:jsv, "~> 0.26.2"},
+      # D-214: the `mcp` role's protocol, Streamable HTTP for the stateless protocol of 2026-07-28.
+      # Pinned exactly, at 0.x: the newest release on 4 December 2026 (eh-os#2095).
+      {:phantom_mcp, "== 0.9.0"},
+      # D-214: the `mcp` role's caches, each with a bound on its entries and a lifetime per entry.
+      {:cachex, "~> 4.1"}
     ]
   end
 

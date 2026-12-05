@@ -187,7 +187,14 @@ confirms the acknowledgement. The proxy also answers `200` when the consumer is 
 grant was removed: NATS removed its messages with it.
 
 Acknowledge a message only after the inbox commits it. If the adapter does not acknowledge a
-message, NATS gives it again after 30 seconds.
+message, NATS gives it again after 30 seconds, then after 1, 2, 5, 10 and 30 minutes, and then
+after 1, 2 and 4 hours. After 10 deliveries, EHOS parks the message in the environment, and the
+consumer takes the next messages. A person who may deploy the application there sees the parked
+message on the page of the environment, and has it delivered again or dropped. A message
+delivered again comes in a fetch for the same consumer and name, with the same id and key.
+
+If the proxy cannot read the headers or the payload of a message, it does not give the message to
+the adapter. It tells NATS to stop the delivery, and EHOS parks the message at once.
 
 ## Where the proxy runs
 

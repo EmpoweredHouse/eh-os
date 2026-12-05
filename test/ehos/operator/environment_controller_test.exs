@@ -8,7 +8,7 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
 
   alias Ehos.FakeJetStream
   alias Ehos.Operator.{Environment, EnvironmentController, KubeMock}
-  alias Ehos.Operator.Nats.{ConnectorMock, Jwt, Keys, Nkey, Settings}
+  alias Ehos.Operator.Nats.{ConnectorMock, Jwt, Keys, Nkey, Parking, Settings, Streams}
 
   @moduletag evidence: "D-55"
   # A refused write is logged as a warning, which the tests expect.
@@ -20,7 +20,11 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
   @uid "e7a0c2d4-0000-4000-8000-000000000000"
   @invoices "billing.invoice_issued.v1"
   # A production account recorded at its storage (D-206).
-  @account %{"eventsAccountBytes" => 4 * 1_073_741_824}
+  # D-216: four streams of 1 GiB, and two that park, in one more and 4 MiB.
+  @account %{"eventsAccountBytes" => 5 * 1_073_741_824 + 4_194_304}
+  @ledger "office.ledger:inbox:invoices"
+  @ledger_name "office_sbilling_dinvoice__issued_dv1_soffice_dledger_cinbox_cinvoices"
+  @billing %{"max_age" => 604_800_000_000_000, "max_bytes" => 1_073_741_824}
 
   # D-117, #828: what an environment's deployments left in ehos-addresses, found by its namespace's
   # uid, so none of an environment made again under its name; and, once that namespace is gone, by
@@ -639,7 +643,7 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
 
       recorded =
         put_in(environment(3, finalizers: [@finalizer]), ["status"], %{
-          "eventsAccountBytes" => 4 * 1_073_741_824
+          "eventsAccountBytes" => 5 * 1_073_741_824 + 4_194_304
         })
 
       result = run(:add, recorded)
@@ -683,7 +687,7 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
 
       assert message ==
                "The server for events has no room for this environment's account: it needs " <>
-                 "1024 MiB, and the accounts of the other environments hold 0 of 1024 MiB. " <>
+                 "2052 MiB, and the accounts of the other environments hold 0 of 1024 MiB. " <>
                  "It is made once another environment is removed."
 
       assert condition(result, "EventsAccount") |> Map.take(["status", "reason", "message"]) ==
@@ -739,8 +743,453 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
                "message" => "1 stream and 1 durable consumer are in place."
              }
 
-      assert Map.keys(FakeJetStream.streams(account)) == ["billing"]
+      assert Map.keys(FakeJetStream.streams(account)) == [
+               "EHOS_PARKED",
+               "EHOS_PARKING",
+               "billing"
+             ]
+
       assert [%{reason: "Realised"}] = events(result)
+    end
+
+    # #2107: how each durable consumer takes its messages, where the environment's other problems
+    # show.
+    test "records how each durable consumer takes its messages", c do
+      mock_with_account(c.keys, %{"billing" => {@billing, [@ledger_name]}})
+      mock_ledger()
+
+      result = run(:reconcile, environment(3, finalizers: [@finalizer], status: @account))
+
+      assert status(result)["eventsDelivery"] == [
+               %{
+                 "consumer" => @ledger_name,
+                 "application" => "office",
+                 "event" => @invoices,
+                 "engineConsumer" => @ledger,
+                 "waiting" => 0,
+                 "unacknowledged" => 0,
+                 "redelivered" => 0,
+                 "ackFloor" => 0,
+                 "floor" => 0,
+                 "problems" => []
+               }
+             ]
+
+      assert condition(result, "EventsDelivery") |> Map.take(["status", "reason", "message"]) ==
+               %{
+                 "status" => "True",
+                 "reason" => "Delivering",
+                 "message" => "1 durable consumer takes its messages."
+               }
+
+      assert events(result) == []
+    end
+
+    # D-216: what a subscriber did not take is parked, where the environment's other problems show.
+    test "records a message it parked, says so, with a warning event", c do
+      [parking, parked] = Parking.configs(1_073_741_824)
+
+      advisory =
+        Jason.encode!(%{
+          "stream" => "billing",
+          "consumer" => @ledger_name,
+          "stream_seq" => 5,
+          "deliveries" => 10
+        })
+
+      mock_with_account(
+        c.keys,
+        %{
+          "billing" => {@billing, [@ledger_name]},
+          "EHOS_PARKING" => {parking, []},
+          "EHOS_PARKED" => {parked, []}
+        },
+        messages: %{
+          "billing" => [{5, @invoices, "{}", [{"Nats-Msg-Id", "event-5"}]}],
+          "EHOS_PARKING" => [
+            {1, "$JS.EVENT.ADVISORY.CONSUMER.MAX_DELIVERIES.billing.x", advisory, []}
+          ]
+        }
+      )
+
+      mock_ledger()
+
+      result = run(:reconcile, environment(3, finalizers: [@finalizer], status: @account))
+
+      assert %{"count" => 1, "readTo" => 1, "messages" => [entry]} =
+               status(result)["eventsParked"]
+
+      assert %{"id" => "event-5", "application" => "office", "deliveries" => 10} = entry
+
+      assert condition(result, "EventsParked") |> Map.take(["status", "reason", "message"]) == %{
+               "status" => "False",
+               "reason" => "Parked",
+               "message" =>
+                 "1 message parked: deliver it again once the subscriber takes it, or drop it."
+             }
+
+      message =
+        "office did not take #{@invoices} event-5 through #{@ledger} after 10 deliveries: it " <>
+          "is parked."
+
+      assert [%{reason: "EventsParked", event_type: :Warning, message: ^message}] =
+               events(result)
+    end
+
+    test "names the messages it parked in a warning that fits an event's note, whatever the names",
+         c do
+      [parking, parked] = Parking.configs(1_073_741_824)
+      event = "billing." <> String.duplicate("e", 200) <> ".v1"
+      engine = "office." <> String.duplicate("c", 200) <> ":inbox:invoices"
+      name = Streams.consumer_name("office", event, engine)
+
+      advisories =
+        for seq <- 1..4 do
+          data = %{
+            "stream" => "billing",
+            "consumer" => name,
+            "stream_seq" => seq,
+            "deliveries" => 10
+          }
+
+          {seq, "$JS.EVENT.ADVISORY.CONSUMER.MAX_DELIVERIES.billing.x", Jason.encode!(data), []}
+        end
+
+      mock_with_account(
+        c.keys,
+        %{
+          "billing" => {@billing, [name]},
+          "EHOS_PARKING" => {parking, []},
+          "EHOS_PARKED" => {parked, []}
+        },
+        messages: %{
+          "billing" =>
+            for(
+              seq <- 1..4,
+              do: {seq, event, "{}", [{"Nats-Msg-Id", String.duplicate("i", 200) <> "#{seq}"}]}
+            ),
+          "EHOS_PARKING" => advisories
+        }
+      )
+
+      mock_deployments(
+        {:ok,
+         [
+           deployment("billing", %{"publishes" => [%{"name" => event, "fields" => ["id"]}]}),
+           deployment("office", %{"subscribes" => [%{"name" => event, "consumers" => [engine]}]})
+         ]}
+      )
+
+      result = run(:reconcile, environment(3, finalizers: [@finalizer], status: @account))
+
+      assert %{"count" => 4} = status(result)["eventsParked"]
+      assert [%{reason: "EventsParked", message: message}] = events(result)
+      assert byte_size(message) <= 1024
+      assert length(String.split(message, ": it is parked.")) == 4
+      assert message =~ "1 more message parked."
+    end
+
+    test "says nothing is parked once the parking streams went with the last publisher, and keeps the requests done",
+         c do
+      [parking, parked] = Parking.configs(1_073_741_824)
+
+      mock_with_account(c.keys, %{
+        "EHOS_PARKING" => {parking, []},
+        "EHOS_PARKED" => {parked, []}
+      })
+
+      mock_deployments({:ok, []})
+
+      status =
+        Map.put(@account, "eventsParked", %{"count" => 0, "full" => false, "unseen" => 0})
+
+      request = %{"id" => "r-1", "action" => "drop", "consumer" => @ledger_name}
+
+      resource =
+        environment(3, finalizers: [@finalizer], status: status)
+        |> put_in(["spec", "eventsParkedRequests"], [request])
+
+      result = run(:reconcile, resource)
+
+      # The requests stay done, should a publisher come back; no count, so later passes skip it.
+      assert status(result)["eventsParked"] == %{"handled" => ["r-1"]}
+
+      assert %{"status" => "True", "reason" => "NothingParked"} =
+               condition(result, "EventsParked")
+    end
+
+    test "says which consumer is stuck, with a warning event when it first is", c do
+      waiting = %{
+        "num_pending" => 2,
+        "num_ack_pending" => 1,
+        "num_redelivered" => 1,
+        "ack_floor" => %{"consumer_seq" => 4, "stream_seq" => 6}
+      }
+
+      mock_with_account(c.keys, %{"billing" => {@billing, [@ledger_name]}},
+        consumer_info: %{{"billing", @ledger_name} => waiting}
+      )
+
+      mock_ledger()
+
+      # The pass reads the system's clock: the floor stood where it is 10 minutes before.
+      since =
+        DateTime.utc_now()
+        |> DateTime.add(-600)
+        |> DateTime.truncate(:second)
+        |> DateTime.to_iso8601()
+
+      before = %{
+        "consumer" => @ledger_name,
+        "application" => "office",
+        "event" => @invoices,
+        "engineConsumer" => @ledger,
+        "waiting" => 2,
+        "unacknowledged" => 1,
+        "redelivered" => 1,
+        "ackFloor" => 4,
+        "floor" => 6,
+        "since" => since,
+        "problems" => []
+      }
+
+      status = Map.put(@account, "eventsDelivery", [before])
+      result = run(:reconcile, environment(3, finalizers: [@finalizer], status: status))
+
+      assert status(result)["eventsDelivery"] == [Map.put(before, "problems", ["stuck"])]
+
+      stuck = "Its oldest message waits for an acknowledgement for 5 minutes or more."
+
+      message =
+        "office takes #{@invoices} through #{@ledger}: 2 waiting, 1 not acknowledged, 1 " <>
+          "delivered again. The oldest message not acknowledged waits since #{since}. " <> stuck
+
+      assert condition(result, "EventsDelivery") |> Map.take(["status", "reason", "message"]) ==
+               %{"status" => "False", "reason" => "Stuck", "message" => message}
+
+      announced = "office takes #{@invoices} through #{@ledger}: " <> stuck
+
+      assert [%{reason: "EventsStuck", event_type: :Warning, message: ^announced}] =
+               events(result)
+
+      # Stuck still on the next pass: in the status, with no new event.
+      mock_with_account(c.keys, %{"billing" => {@billing, [@ledger_name]}},
+        consumer_info: %{{"billing", @ledger_name} => waiting}
+      )
+
+      mock_ledger()
+
+      again = Map.put(@account, "eventsDelivery", status(result)["eventsDelivery"])
+
+      assert events(run(:reconcile, environment(3, finalizers: [@finalizer], status: again))) ==
+               []
+    end
+
+    # The API server refuses an event's note over 1 kB: long names are cut, so each problem the
+    # warning names keeps its sentence.
+    test "names each new problem in a warning that fits an event's note, whatever the names", c do
+      event = "billing." <> String.duplicate("e", 200) <> ".v1"
+      engine = "office." <> String.duplicate("c", 200) <> ":inbox:invoices"
+      name = Streams.consumer_name("office", event, engine)
+
+      waiting = %{
+        "num_pending" => 2,
+        "num_ack_pending" => 1,
+        "num_redelivered" => 0,
+        "ack_floor" => %{"consumer_seq" => 4, "stream_seq" => 6}
+      }
+
+      mock_with_account(c.keys, %{"billing" => {@billing, [name]}},
+        consumer_info: %{{"billing", name} => waiting}
+      )
+
+      mock_deployments(
+        {:ok,
+         [
+           deployment("billing", %{"publishes" => [%{"name" => event, "fields" => ["id"]}]}),
+           deployment("office", %{"subscribes" => [%{"name" => event, "consumers" => [engine]}]})
+         ]}
+      )
+
+      # Its oldest message waited past the stream's maximum age of 7 days.
+      since =
+        DateTime.utc_now()
+        |> DateTime.add(-604_860)
+        |> DateTime.truncate(:second)
+        |> DateTime.to_iso8601()
+
+      before = %{
+        "consumer" => name,
+        "application" => "office",
+        "event" => event,
+        "engineConsumer" => engine,
+        "waiting" => 2,
+        "unacknowledged" => 1,
+        "redelivered" => 0,
+        "ackFloor" => 4,
+        "floor" => 6,
+        "since" => since,
+        "problems" => []
+      }
+
+      status = Map.put(@account, "eventsDelivery", [before])
+      result = run(:reconcile, environment(3, finalizers: [@finalizer], status: status))
+
+      assert [%{"problems" => ~w(missed atRisk stuck)}] = status(result)["eventsDelivery"]
+      assert [%{reason: "EventsMissed", message: message}] = events(result)
+      assert byte_size(message) <= 1024
+
+      cut =
+        "office takes billing.#{String.duplicate("e", 37)}... through office.#{String.duplicate("c", 38)}...: "
+
+      assert [_, "By " <> _, "The stream drops" <> _, "Its oldest message waits" <> _] =
+               String.split(message, cut)
+    end
+
+    test "says when NATS did not say how a consumer takes its messages", c do
+      mock_with_account(c.keys, %{"billing" => {@billing, [@ledger_name]}},
+        refuse: "$JS.API.CONSUMER.INFO."
+      )
+
+      # office also takes orders, which nothing publishes any more.
+      orders = "shop.order_placed.v1"
+
+      mock_deployments(
+        {:ok,
+         [
+           deployment("billing", %{"publishes" => [%{"name" => @invoices, "fields" => ["id"]}]}),
+           deployment("office", %{
+             "subscribes" => [
+               %{"name" => @invoices, "consumers" => [@ledger]},
+               %{"name" => orders, "consumers" => ["office.ledger:inbox:orders"]}
+             ]
+           })
+         ]}
+      )
+
+      # What the pass before read of it stays, with when its problem began.
+      recorded = %{
+        "consumer" => @ledger_name,
+        "application" => "office",
+        "event" => @invoices,
+        "engineConsumer" => @ledger,
+        "waiting" => 2,
+        "unacknowledged" => 0,
+        "redelivered" => 0,
+        "ackFloor" => 4,
+        "floor" => 6,
+        "since" => "2026-12-04T10:00:00Z",
+        "problems" => ["stuck"]
+      }
+
+      # A consumer no application wants any more, and one whose publisher is gone, keep nothing.
+      gone = %{recorded | "consumer" => "gone", "problems" => ["missed"]}
+
+      unpublished = %{
+        recorded
+        | "consumer" => Streams.consumer_name("office", orders, "office.ledger:inbox:orders"),
+          "event" => orders
+      }
+
+      status = Map.put(@account, "eventsDelivery", [recorded, gone, unpublished])
+      result = run(:reconcile, environment(3, finalizers: [@finalizer], status: status))
+
+      assert status(result)["eventsDelivery"] == [recorded]
+
+      # The problem recorded before, and that this pass did not read it.
+      assert condition(result, "EventsDelivery") |> Map.take(["status", "reason", "message"]) ==
+               %{
+                 "status" => "False",
+                 "reason" => "Stuck",
+                 "message" =>
+                   "office takes #{@invoices} through #{@ledger}: 2 waiting, 0 not acknowledged, " <>
+                     "0 delivered again. The oldest message not acknowledged waits since " <>
+                     "2026-12-04T10:00:00Z. Its oldest message waits for an acknowledgement for " <>
+                     "5 minutes or more. The operator did not read how every durable consumer " <>
+                     "takes its messages: NATS did not say what the consumer #{@ledger_name} of " <>
+                     "billing holds: insufficient resources. It reads them again on its next pass."
+               }
+
+      assert events(result) == []
+
+      # With no problem recorded, the condition says the consumers were not read.
+      mock_with_account(c.keys, %{"billing" => {@billing, [@ledger_name]}},
+        refuse: "$JS.API.CONSUMER.INFO."
+      )
+
+      mock_ledger()
+
+      result = run(:reconcile, environment(3, finalizers: [@finalizer], status: @account))
+
+      assert status(result)["eventsDelivery"] == []
+
+      assert condition(result, "EventsDelivery") |> Map.take(["status", "reason", "message"]) ==
+               %{
+                 "status" => "Unknown",
+                 "reason" => "NotRead",
+                 "message" =>
+                   "The operator did not read how every durable consumer takes its messages: " <>
+                     "NATS did not say what the consumer #{@ledger_name} of billing holds: " <>
+                     "insufficient resources. It reads them again on its next pass."
+               }
+    end
+
+    # A pass that reaches no NATS cannot tell which consumers are in place: it keeps every record,
+    # names the gravest problem first and says that it read none.
+    test "keeps every record through a pass that could not reach NATS", c do
+      mock_with_account(c.keys, %{"billing" => {@billing, [@ledger_name]}})
+      expect(ConnectorMock, :connect, fn _settings -> {:error, :econnrefused} end)
+      mock_ledger()
+
+      record = fn consumer, problems, fields ->
+        Map.merge(
+          %{
+            "consumer" => consumer,
+            "application" => "office",
+            "event" => @invoices,
+            "engineConsumer" => "office.#{consumer}:inbox:invoices",
+            "waiting" => 1,
+            "unacknowledged" => 0,
+            "redelivered" => 0,
+            "ackFloor" => 4,
+            "floor" => 6,
+            "problems" => problems
+          },
+          fields
+        )
+      end
+
+      recorded = [
+        record.("a", ["atRisk"], %{"since" => "2026-12-04T10:00:00Z"}),
+        record.("b", ["blocked"], %{}),
+        record.("c", ["missed"], %{"missedAt" => "2026-12-04T09:00:00Z"}),
+        record.("d", ["stuck"], %{"since" => "2026-12-04T10:00:00Z"})
+      ]
+
+      status = Map.put(@account, "eventsDelivery", recorded)
+      result = run(:reconcile, environment(3, finalizers: [@finalizer], status: status))
+
+      assert status(result)["eventsDelivery"] == recorded
+      assert events(result) == []
+
+      assert condition(result, "EventsDelivery") |> Map.take(["status", "reason", "message"]) ==
+               %{
+                 "status" => "False",
+                 "reason" => "Missed",
+                 "message" =>
+                   "office takes #{@invoices} through office.c:inbox:invoices: 1 waiting, 0 not " <>
+                     "acknowledged, 0 delivered again. By 2026-12-04T09:00:00Z, the stream had " <>
+                     "dropped a message that it did not acknowledge: reset the relay of the " <>
+                     "publisher, so that it publishes its log again. office takes #{@invoices} " <>
+                     "through office.b:inbox:invoices: 1 waiting, 0 not acknowledged, 0 delivered " <>
+                     "again. It delivers nothing more until the subscriber acknowledges a message. " <>
+                     "office takes #{@invoices} through office.a:inbox:invoices: 1 waiting, 0 not " <>
+                     "acknowledged, 0 delivered again. The oldest message not acknowledged waits " <>
+                     "since 2026-12-04T10:00:00Z. The stream drops a message that it did not " <>
+                     "acknowledge soon, at its limits. 1 more consumer has a problem. The operator " <>
+                     "did not read how every durable consumer takes its messages: cannot connect " <>
+                     "to NATS as the account. It reads them again on its next pass."
+               }
     end
 
     test "makes again a stream the server lost, and records whose it was, with an event", c do
@@ -820,7 +1269,9 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
                "reason" => "NotMade",
                "message" =>
                  "The environment's streams for events are not all made: NATS did not make the " <>
-                   "stream billing: insufficient resources. The operator tries again. 0 streams " <>
+                   "stream billing: insufficient resources; NATS did not make the stream " <>
+                   "EHOS_PARKING: insufficient resources; NATS did not make the stream " <>
+                   "EHOS_PARKED: insufficient resources. The operator tries again. 0 streams " <>
                    "and 0 durable consumers are in place."
              }
     end
@@ -859,7 +1310,10 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
           :add,
           environment(3,
             finalizers: [@finalizer],
-            status: %{"eventsAccountBytes" => 4 * 1_073_741_824, "eventsStreams" => ["billing"]}
+            status: %{
+              "eventsAccountBytes" => 5 * 1_073_741_824 + 4_194_304,
+              "eventsStreams" => ["billing"]
+            }
           )
         )
 
@@ -1125,6 +1579,19 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
       )
 
     FakeJetStream.stub(streams, Keyword.put(opts, :account_jwt, held))
+  end
+
+  # billing publishes invoices, and office's ledger takes them.
+  defp mock_ledger do
+    mock_deployments(
+      {:ok,
+       [
+         deployment("billing", %{"publishes" => [%{"name" => @invoices, "fields" => ["id"]}]}),
+         deployment("office", %{
+           "subscribes" => [%{"name" => @invoices, "consumers" => [@ledger]}]
+         })
+       ]}
+    )
   end
 
   defp mock_ca do

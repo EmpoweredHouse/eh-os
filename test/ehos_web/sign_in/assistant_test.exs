@@ -14,16 +14,21 @@ defmodule EhosWeb.SignIn.AssistantTest do
   alias Ehos.Applications.Application
   alias Ehos.Audit.Event
   alias Ehos.Deployments
+  alias Ehos.Environments.Environment
   alias Ehos.Repo
   alias Ehos.SignIn
-  alias Ehos.SignIn.{ClientsMock, PersonExchange, SettingsMock}
+  alias Ehos.SignIn.{AssistantExchange, ClientsMock, PersonExchange, SettingsMock}
   alias Ehos.SignInSessions.RefreshToken
 
   @moduletag evidence: "D-214"
 
   @verifier String.duplicate("m", 43)
   @redirect "http://127.0.0.1:6274/oauth/callback"
-  @mcp "https://mcp.ehos.test/"
+  # D-215: the environment the sign-ins of this module consent for, an ephemeral one, which
+  # `mcp-inspector` may reach. Named, since its address is what the tests compare; this module's
+  # tests run one at a time, and no other names it.
+  @environment "assistant-sign-in"
+  @mcp "https://mcp.ehos.test/assistant-sign-in"
   @read "ehos.mcp.read"
   @both "ehos.mcp.read ehos.mcp.write"
 
@@ -35,7 +40,7 @@ defmodule EhosWeb.SignIn.AssistantTest do
     bind_role(administrator, "ehos.administrator")
     admin = Scope.for_person(administrator)
 
-    production = environment_fixture(%{name: "production-#{System.unique_integer([:positive])}"})
+    production = environment_fixture(%{name: @environment})
     version = submit_manifest!(administrator)
     {:ok, _} = put_in_force(admin, version, production)
     name = Repo.get!(Application, version.application_id).name
@@ -43,7 +48,11 @@ defmodule EhosWeb.SignIn.AssistantTest do
     grace = person_fixture()
     bind_role(grace, "office.accountant", {:application, version.application_id, production.id})
 
-    %{grace: grace, own_address: Deployments.web_address(name, production.name)}
+    %{
+      grace: grace,
+      environment: production,
+      own_address: Deployments.web_address(name, production.name)
+    }
   end
 
   ## Signing in
@@ -399,6 +408,175 @@ defmodule EhosWeb.SignIn.AssistantTest do
     end
   end
 
+  describe "the environment (D-215)" do
+    @describetag evidence: "D-215"
+
+    test "the consent page names the environment, and the token is for its address and id",
+         %{grace: grace, environment: environment} do
+      conn = grace |> signed_in_for_inspector() |> authorize()
+      assert html_response(conn, 200) =~ ~s(data-environment="#{@environment}")
+
+      body = conn |> answer("read") |> redirected_to(302) |> query() |> Map.fetch!("code")
+      token = body |> exchange() |> json_response(200) |> Map.fetch!("access_token") |> claims()
+
+      assert token["aud"] == @mcp
+      assert token["ehos_environment_id"] == environment.id
+    end
+
+    test "a code or a refresh naming another address is refused and recorded; none, or the address in capitals, gets the consented one",
+         %{grace: grace} do
+      elsewhere = environment_fixture()
+
+      others = [
+        "https://mcp.ehos.test/",
+        "https://mcp.ehos.test/#{elsewhere.name}",
+        "https://mcp.ehos.test/nowhere"
+      ]
+
+      for resource <- others do
+        assert %{"error" => "invalid_target"} =
+                 grace
+                 |> code("read")
+                 |> exchange(%{"resource" => resource})
+                 |> json_response(400),
+               resource
+      end
+
+      %{"refresh_token" => refresh_token} = signed_in(grace, "read")
+
+      for resource <- others do
+        assert %{"error" => "invalid_target"} =
+                 refresh(refresh_token, %{"resource" => resource}) |> json_response(400),
+               resource
+      end
+
+      assert length(refusals("credential.issue", "invalid_target")) == 6
+
+      Enum.reduce(
+        [%{}, %{"resource" => "HTTPS://MCP.EHOS.TEST/#{@environment}"}],
+        refresh_token,
+        fn extra, presented ->
+          body = refresh(presented, extra) |> json_response(200)
+          assert claims(body["access_token"])["aud"] == @mcp
+          body["refresh_token"]
+        end
+      )
+    end
+
+    test "an authorization request for an address that names no environment is refused and recorded",
+         %{grace: grace} do
+      refused = [
+        "https://mcp.ehos.test:443/#{@environment}",
+        "https://mcp.ehos.test/#{@environment}/",
+        "https://mcp.ehos.test/#{@environment}?a=b",
+        "https://mcp.ehos.test/#{@environment}#top",
+        "https://grace@mcp.ehos.test/#{@environment}",
+        "https://mcp.ehos.test/assistant%2Dsign-in",
+        "https://mcp.ehos.test/#{@environment}/tools",
+        "http://mcp.ehos.test/#{@environment}",
+        "https://mcp.ehos.test/nowhere"
+      ]
+
+      for resource <- refused do
+        extra = %{"resource" => resource}
+        url = grace |> signed_in_for_inspector(extra) |> authorize(extra) |> redirected_to(302)
+        assert query(url)["error"] == "invalid_target", resource
+      end
+
+      # attesto refuses a fragment itself, before EHOS reads the address (RFC 8707 §2).
+      assert length(refusals("sign_in.authorize", "invalid_target")) == length(refused) - 1
+    end
+
+    test "mcp-inspector is refused for a production environment at authorization and at refresh",
+         %{grace: grace} do
+      _production = environment_fixture(%{name: "production", type: "production"})
+      named = environment_fixture(%{type: "production"})
+
+      for resource <- ["https://mcp.ehos.test/", "https://mcp.ehos.test/#{named.name}"] do
+        extra = %{"resource" => resource}
+        url = grace |> signed_in_for_inspector(extra) |> authorize(extra) |> redirected_to(302)
+        assert query(url)["error"] == "invalid_target", resource
+      end
+
+      assert length(refusals("sign_in.authorize", "production")) == 2
+
+      # A sign-in made before each sign-in kept its environment was consented for the root, which is
+      # production's.
+      %{"refresh_token" => refresh_token} = signed_in(grace, "read")
+      before_environments(refresh_token)
+
+      assert %{"error" => "invalid_target"} = refresh(refresh_token) |> json_response(400)
+      assert [_refused] = refusals("credential.issue", "production")
+    end
+
+    test "a refusal for production before anyone signs in is recorded within D-145's bound for the client" do
+      _production = environment_fixture(%{name: "production", type: "production"})
+
+      Ehos.RateLimits.stub_hits(%{
+        "sign_in.authorize_refused_in_decision:client:mcp-inspector" => {:deny, 1_000}
+      })
+
+      url =
+        build_conn()
+        |> authorize(%{"resource" => "https://mcp.ehos.test/"})
+        |> redirected_to(302)
+
+      assert query(url)["error"] == "invalid_target"
+      assert refusals("sign_in.authorize", "production") == []
+    end
+
+    test "a request that names its address many times, in any case, looks the environment up once" do
+      # Each one differs, in the case of its host, as the same address written again would not.
+      resources =
+        for n <- 1..13 do
+          {upper, lower} = String.split_at("mcp.ehos.test", n)
+          "https://" <> String.upcase(upper) <> lower <> "/" <> @environment
+        end
+
+      query = request(%{}) <> Enum.map_join(resources, &("&resource=" <> URI.encode_www_form(&1)))
+
+      lookups =
+        count_environment_lookups(fn ->
+          build_conn() |> get("/oauth/authorize?" <> query) |> redirected_to(302)
+        end)
+
+      assert lookups == 1
+    end
+
+    test "an answer counts only for the environment its page named, not one created again under its name",
+         %{grace: grace, environment: environment} do
+      shown = grace |> signed_in_for_inspector() |> authorize()
+      assert html_response(shown, 200) =~ "sign-in-consent"
+
+      Repo.update_all(from(e in Environment, where: e.id == ^environment.id),
+        set: [removed_at: DateTime.utc_now(:second)]
+      )
+
+      _again = environment_fixture(%{name: @environment})
+
+      # Asked again, for the environment now at the address, and that answer counts.
+      asked_again = answer(shown, "read")
+      assert html_response(asked_again, 200) =~ "sign-in-consent"
+
+      url = asked_again |> answer("read") |> redirected_to(302)
+      assert %{"code" => _code} = query(url)
+    end
+
+    test "a refresh is refused once the environment is removed, and after one of its name is created again",
+         %{grace: grace, environment: environment} do
+      %{"refresh_token" => refresh_token} = signed_in(grace, "read")
+
+      Repo.update_all(from(e in Environment, where: e.id == ^environment.id),
+        set: [removed_at: DateTime.utc_now(:second)]
+      )
+
+      assert %{"error" => "invalid_grant"} = refresh(refresh_token) |> json_response(400)
+
+      _again = environment_fixture(%{name: @environment})
+      assert %{"error" => "invalid_grant"} = refresh(refresh_token) |> json_response(400)
+    end
+  end
+
   describe "the client" do
     test "turned off, it is an unknown client at every endpoint", %{grace: grace} do
       mock_inspector(false)
@@ -540,6 +718,38 @@ defmodule EhosWeb.SignIn.AssistantTest do
     end
   end
 
+  describe "ending a sign-in" do
+    test "the person ends it through EHOS's API; its refresh, its next exchange and its view are refused",
+         %{grace: grace, own_address: own_address} do
+      body = signed_in(grace, "read")
+      token = body["access_token"]
+      sign_in = row(body["refresh_token"]).family_id
+
+      # Before: the view answers, and the exchange is refused only because the application opens
+      # nothing to assistants.
+      assert {:ok, %{"environment" => @environment}} = view_for(token)
+      assert exchange_for(token, own_address) == {:error, :invalid_grant}
+      assert exchange_reasons(grace) == ["no_capability"]
+
+      assert [%{"id" => ^sign_in, "client_id" => "mcp-inspector"}] =
+               grace
+               |> me(:get, "/api/v1/me/assistant-sign-ins")
+               |> json_response(200)
+               |> Map.fetch!("assistant_sign_ins")
+
+      assert grace
+             |> me(:delete, "/api/v1/me/assistant-sign-ins/#{sign_in}")
+             |> json_response(200) == %{"ended" => 1}
+
+      assert %{"error" => "invalid_grant"} =
+               body["refresh_token"] |> refresh() |> json_response(400)
+
+      assert exchange_for(token, own_address) == {:error, :invalid_grant}
+      assert exchange_reasons(grace) == ["no_capability", "sign_in_ended"]
+      assert view_for(token) == {:error, :invalid_grant}
+    end
+  end
+
   describe "cross-origin requests" do
     test "are answered from a loopback origin at the token, metadata and revocation endpoints" do
       for path <- ["/oauth/token", "/oauth/revoke", "/.well-known/openid-configuration"] do
@@ -610,7 +820,8 @@ defmodule EhosWeb.SignIn.AssistantTest do
       "scope" => @both,
       "state" => "the-state",
       "code_challenge" => challenge,
-      "code_challenge_method" => "S256"
+      "code_challenge_method" => "S256",
+      "resource" => @mcp
     }
     |> Map.merge(extra)
     |> URI.encode_query()
@@ -703,6 +914,29 @@ defmodule EhosWeb.SignIn.AssistantTest do
     )
   end
 
+  defp exchange_for(token, resource),
+    do: AssistantExchange.exchange(%{"subject_token" => token, "resource" => resource})
+
+  defp view_for(token), do: AssistantExchange.view(%{"subject_token" => token})
+
+  defp exchange_reasons(person) do
+    Repo.all(
+      from e in Event,
+        where: e.action == "credential.assistant_exchange" and e.subject_id == ^person.id,
+        select: e.reason
+    )
+    |> Enum.sort()
+  end
+
+  # A call of EHOS's API as `person`, with a credential for its audience.
+  defp me(person, method, path) do
+    {:ok, %{token: token}} = ehos_credential(person)
+
+    build_conn()
+    |> put_req_header("authorization", "Bearer #{token}")
+    |> dispatch(@endpoint, method, path)
+  end
+
   defp claims(token) do
     {:ok, claims} = Joken.peek_claims(token)
     claims
@@ -716,6 +950,52 @@ defmodule EhosWeb.SignIn.AssistantTest do
     row
     |> Ecto.Changeset.change(data: Map.update!(data, "auth_time", &(&1 - seconds)))
     |> Repo.update!()
+  end
+
+  # How many statements this process makes on the environments table while `fun` runs; the
+  # handler sees every process's queries, and the tests run at the same time.
+  defp count_environment_lookups(fun) do
+    test = self()
+    handler = "environment-lookups-#{System.unique_integer([:positive])}"
+
+    :ok =
+      :telemetry.attach(
+        handler,
+        [:ehos, :repo, :query],
+        fn _event, _measurements, %{query: sql}, _config ->
+          if self() == test and sql =~ ~s(FROM "environments"),
+            do: send(test, :environment_lookup)
+        end,
+        nil
+      )
+
+    try do
+      fun.()
+    after
+      :telemetry.detach(handler)
+    end
+
+    count_messages(:environment_lookup, 0)
+  end
+
+  defp count_messages(message, count) do
+    receive do
+      ^message -> count_messages(message, count + 1)
+    after
+      0 -> count
+    end
+  end
+
+  # As a sign-in made before D-215 keeps it: consented for the root, and naming no environment.
+  defp before_environments(refresh_token) do
+    %RefreshToken{data: data} = row = row(refresh_token)
+
+    claims =
+      data["claims"]
+      |> Map.delete("environment")
+      |> Map.put("granted", ["https://mcp.ehos.test/"])
+
+    row |> Ecto.Changeset.change(data: Map.put(data, "claims", claims)) |> Repo.update!()
   end
 
   defp refusals(action, reason) do

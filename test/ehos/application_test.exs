@@ -92,6 +92,11 @@ defmodule Ehos.ApplicationTest do
       assert modules(Application.children(release(:bus_proxy))) == [Ehos.BusProxy]
       assert Application.preflight(:bus_proxy, []) == :ok
     end
+
+    test "the mcp role starts only its own tree: no database, no endpoint, no operator" do
+      assert modules(Application.children(release(:mcp))) == [Ehos.Mcp]
+      assert Application.preflight(:mcp, []) == :ok
+    end
   end
 
   test "the test suite runs the governance role" do

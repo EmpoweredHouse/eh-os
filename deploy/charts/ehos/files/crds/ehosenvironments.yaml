@@ -38,6 +38,35 @@ spec:
           properties:
             spec:
               properties:
+                eventsParkedRequests:
+                  description: 'What people asked of the messages parked for events: to deliver one again or drop it, or every one of a durable consumer; the operator does each once (D-216).'
+                  items:
+                    properties:
+                      action:
+                        enum:
+                          - deliver
+                          - drop
+                        type: string
+                      consumer:
+                        maxLength: 255
+                        type: string
+                      id:
+                        maxLength: 64
+                        type: string
+                      sequence:
+                        format: int64
+                        minimum: 1
+                        type: integer
+                    required:
+                      - id
+                      - action
+                      - consumer
+                    type: object
+                  maxItems: 100
+                  type: array
+                  x-kubernetes-list-map-keys:
+                    - id
+                  x-kubernetes-list-type: map
                 limits:
                   description: The environment's own LimitRange limits, as its quota is given (D-98, D-143).
                   items:
@@ -157,6 +186,206 @@ spec:
                   format: int64
                   minimum: 1
                   type: integer
+                eventsDelivery:
+                  description: How each durable consumer for events takes its messages, read on the operator's last pass (D-206).
+                  items:
+                    properties:
+                      ackFloor:
+                        format: int64
+                        minimum: 0
+                        type: integer
+                      application:
+                        maxLength: 63
+                        type: string
+                      consumer:
+                        maxLength: 255
+                        type: string
+                      engineConsumer:
+                        maxLength: 255
+                        type: string
+                      event:
+                        maxLength: 255
+                        type: string
+                      floor:
+                        format: int64
+                        minimum: 0
+                        type: integer
+                      missedAt:
+                        format: date-time
+                        type: string
+                      problems:
+                        items:
+                          enum:
+                            - missed
+                            - blocked
+                            - atRisk
+                            - stuck
+                          type: string
+                        maxItems: 4
+                        type: array
+                        x-kubernetes-list-type: set
+                      redelivered:
+                        format: int64
+                        minimum: 0
+                        type: integer
+                      since:
+                        format: date-time
+                        type: string
+                      unacknowledged:
+                        format: int64
+                        minimum: 0
+                        type: integer
+                      waiting:
+                        format: int64
+                        minimum: 0
+                        type: integer
+                    required:
+                      - consumer
+                      - application
+                      - event
+                      - engineConsumer
+                      - waiting
+                      - unacknowledged
+                      - redelivered
+                      - ackFloor
+                      - floor
+                      - problems
+                    type: object
+                  maxItems: 1024
+                  type: array
+                  x-kubernetes-list-map-keys:
+                    - consumer
+                  x-kubernetes-list-type: map
+                eventsParked:
+                  description: "The messages for events that a subscriber did not take, parked in the environment's account, as the operator's last pass left them (D-216)."
+                  properties:
+                    advisoriesSince:
+                      format: date-time
+                      type: string
+                    count:
+                      format: int64
+                      minimum: 0
+                      type: integer
+                    full:
+                      type: boolean
+                    handled:
+                      items:
+                        maxLength: 64
+                        type: string
+                      maxItems: 100
+                      type: array
+                      x-kubernetes-list-type: atomic
+                    lost:
+                      items:
+                        properties:
+                          application:
+                            maxLength: 63
+                            type: string
+                          at:
+                            format: date-time
+                            type: string
+                          consumer:
+                            maxLength: 255
+                            type: string
+                          deliveries:
+                            format: int64
+                            minimum: 0
+                            type: integer
+                          engineConsumer:
+                            maxLength: 255
+                            type: string
+                          event:
+                            maxLength: 255
+                            type: string
+                          id:
+                            maxLength: 512
+                            type: string
+                          parkedAt:
+                            format: date-time
+                            type: string
+                          publishedAt:
+                            format: date-time
+                            type: string
+                          reason:
+                            maxLength: 1024
+                            type: string
+                          sequence:
+                            format: int64
+                            minimum: 1
+                            type: integer
+                          streamSequence:
+                            format: int64
+                            minimum: 1
+                            type: integer
+                        required:
+                          - consumer
+                          - application
+                          - event
+                          - engineConsumer
+                        type: object
+                      maxItems: 100
+                      type: array
+                      x-kubernetes-list-type: atomic
+                    messages:
+                      items:
+                        properties:
+                          application:
+                            maxLength: 63
+                            type: string
+                          at:
+                            format: date-time
+                            type: string
+                          consumer:
+                            maxLength: 255
+                            type: string
+                          deliveries:
+                            format: int64
+                            minimum: 0
+                            type: integer
+                          engineConsumer:
+                            maxLength: 255
+                            type: string
+                          event:
+                            maxLength: 255
+                            type: string
+                          id:
+                            maxLength: 512
+                            type: string
+                          parkedAt:
+                            format: date-time
+                            type: string
+                          publishedAt:
+                            format: date-time
+                            type: string
+                          reason:
+                            maxLength: 1024
+                            type: string
+                          sequence:
+                            format: int64
+                            minimum: 1
+                            type: integer
+                          streamSequence:
+                            format: int64
+                            minimum: 1
+                            type: integer
+                        required:
+                          - consumer
+                          - application
+                          - event
+                          - engineConsumer
+                        type: object
+                      maxItems: 100
+                      type: array
+                      x-kubernetes-list-type: atomic
+                    readTo:
+                      format: int64
+                      minimum: 0
+                      type: integer
+                    unseen:
+                      format: int64
+                      minimum: 0
+                      type: integer
+                  type: object
                 eventsRevokedUsers:
                   description: The NATS users of bus proxies the environment's account revokes, each with when it was revoked, kept as long as a user lasts (D-206).
                   items:

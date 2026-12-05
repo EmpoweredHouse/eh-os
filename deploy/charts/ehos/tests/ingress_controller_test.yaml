@@ -173,3 +173,78 @@ tests:
       - notMatchRegex:
           path: spec.egress[-1].to[0].namespaceSelector.matchLabels["kubernetes.io/metadata.name"]
           pattern: ehos-addresses
+
+  # D-214: Traefik reaches the MCP server's pods on their HTTP port, where the server runs.
+  - it: lets the ingress controller reach the MCP server on its port where the gateway runs
+    set:
+      governance.ingress.enabled: true
+      governance.ingress.tls.secretName: ehos-governance-tls
+    documentSelector:
+      path: metadata.name
+      value: ehos-ingress-controller-egress
+    asserts:
+      - contains:
+          path: spec.egress
+          content:
+            to:
+              - namespaceSelector:
+                  matchLabels:
+                    kubernetes.io/metadata.name: ehos-system
+                podSelector:
+                  matchLabels:
+                    app.kubernetes.io/name: ehos
+                    app.kubernetes.io/instance: ehos
+                    app.kubernetes.io/component: mcp
+            ports:
+              - port: 8080
+                protocol: TCP
+
+  - it: reaches no MCP server where the gateway does not run
+    set:
+      governance.ingress.enabled: true
+      governance.ingress.tls.secretName: ehos-governance-tls
+      gateway.enabled: false
+    documentSelector:
+      path: metadata.name
+      value: ehos-ingress-controller-egress
+    asserts:
+      - notContains:
+          path: spec.egress
+          content:
+            to:
+              - namespaceSelector:
+                  matchLabels:
+                    kubernetes.io/metadata.name: ehos-system
+                podSelector:
+                  matchLabels:
+                    app.kubernetes.io/name: ehos
+                    app.kubernetes.io/instance: ehos
+                    app.kubernetes.io/component: mcp
+            ports:
+              - port: 8080
+                protocol: TCP
+
+  - it: reaches no MCP server where the installation turns it off
+    set:
+      governance.ingress.enabled: true
+      governance.ingress.tls.secretName: ehos-governance-tls
+      mcp.enabled: false
+    documentSelector:
+      path: metadata.name
+      value: ehos-ingress-controller-egress
+    asserts:
+      - notContains:
+          path: spec.egress
+          content:
+            to:
+              - namespaceSelector:
+                  matchLabels:
+                    kubernetes.io/metadata.name: ehos-system
+                podSelector:
+                  matchLabels:
+                    app.kubernetes.io/name: ehos
+                    app.kubernetes.io/instance: ehos
+                    app.kubernetes.io/component: mcp
+            ports:
+              - port: 8080
+                protocol: TCP

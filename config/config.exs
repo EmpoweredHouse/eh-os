@@ -72,11 +72,15 @@ config :ehos, Ehos.Mailer.Settings, impl: Ehos.Mailer.SettingsImpl
 config :ehos, Ehos.Mailer.Delivery, impl: Ehos.Mailer.DeliveryImpl
 config :ehos, Ehos.Environments.Settings, impl: Ehos.Environments.SettingsImpl
 config :ehos, Ehos.SignIn.Settings, impl: Ehos.SignIn.SettingsImpl
+config :ehos, Ehos.SignIn.ClientDocument, impl: Ehos.SignIn.ClientDocumentImpl
 config :ehos, Ehos.Installation.Settings, impl: Ehos.Installation.SettingsImpl
 config :ehos, Ehos.Console.Settings, impl: Ehos.Console.SettingsImpl
 config :ehos, Ehos.DataAccess.Settings, impl: Ehos.DataAccess.SettingsImpl
 config :ehos, Ehos.Gateway.Governance, impl: Ehos.Gateway.GovernanceImpl
 config :ehos, Ehos.Gateway.Instance, impl: Ehos.Gateway.InstanceImpl
+config :ehos, Ehos.Mcp.Governance, impl: Ehos.Mcp.GovernanceImpl
+config :ehos, Ehos.Mcp.Applications, impl: Ehos.Mcp.ApplicationsImpl
+config :ehos, Ehos.Mcp.RequestStateKey, impl: Ehos.Mcp.RequestStateKeyImpl
 config :ehos, Ehos.Relay.Admission, impl: Ehos.Relay.AdmissionImpl
 config :ehos, Ehos.Relay.Instance, impl: Ehos.Relay.InstanceImpl
 config :ehos, Ehos.Version.Settings, impl: Ehos.Version.SettingsImpl

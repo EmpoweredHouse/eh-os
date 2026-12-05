@@ -120,6 +120,25 @@ Nothing beyond the procedure.
 
 Look for these on purpose; each one has already happened here.
 
+- A cluster test that fails says why. Stage 17's closing test failed all six cases in its first
+  full run, and printed nothing that named the cause. The next run printed the workloads' and the
+  proxies' logs, and showed that the subscribers' contract declared a policy and an aggregate that
+  no module implemented (#2016). Each run took about 90 minutes. A new or changed test in
+  `test/cluster/` prints, when it fails, the state it waited for: the objects' conditions, a
+  bounded tail of the named containers' logs, the server's status and error text. It never prints a
+  credential: a Secret's data, a password, a sign-in link or a NATS credential, also when a script
+  prints it. It never prints a whole body that can carry a token.
+- A number that a decision record gives with no measurement or arithmetic behind it is not a rule
+  to hold a change to, when the number is a capacity: a store's or a stream's size, a pool, a
+  reservation. D-206 gave a stream 1 GiB, which was not measured. #1951's step computed 256 MiB,
+  and its review moved the size back to 1 GiB. Then a production account reserved 4 GiB of the 9
+  GiB store, and staging and production left room for one preview. The size went to 64 MiB under a
+  dated note (#2072). Check the arithmetic that the change gives, and that it still bounds the
+  total. Ask the user before such a number wins over it. A security parameter is a guard, not a
+  capacity, and "Security and performance" holds it: a bound on untrusted input (a payload, a body,
+  a list or its depth), a rate limit, a credential's or a session's lifetime, a cost factor, a
+  timeout.
+
 - A second provider's path for a deployment's data (D-170) writes what the first guards by reading
   CloudNativePG's objects before it. #1664's first draft wrote a binding's passwords in ehos-data
   before any claim, where the instance path first reads its role objects: a binding colliding
@@ -405,3 +424,17 @@ Look for these on purpose; each one has already happened here.
   `ehos_release-vX.Y.Z` tag, with that tag in its comment.
 - A change to what EHOS accepts (`ehos.yaml`, the manifest) or produces (the credential) shows in
   `Ehos.Version`; one that an older consumer would read wrongly raises that interface's version.
+- A value a library has already parsed, such as attesto's bearer token, is read again with that
+  library's parser, never with a stricter match: the scheme's case and the spaces around a token
+  then crash the request, and the `MatchError` prints the header, credential included.
+- A cost a request from outside can raise is bounded where it grows: the values sent on (not
+  `list ++ list` in a loop), the connections to a listener another component shares (a pool of its
+  own with a short `pool_timeout`), and the whole time an answer is read, since `receive_timeout`
+  bounds only each wait.
+- A message the operator publishes again into a stream carries a `Nats-Msg-Id` of its own, or
+  none: JetStream answers a repeat of an id within its window with `"duplicate": true` and keeps
+  nothing, and a caller that reads only `seq` takes that as kept. A list of work an operator's
+  pass does for people (requests, advisories) has one budget for the whole pass, and a request is
+  done only when each of its targets was (eh-os#2108).
+- A cluster test that fills a template with `String.replace` uses placeholders nothing else in it
+  can hold (`__CONSUMER__`, not `CONSUMER`, which NATS's own `$JS.API.CONSUMER` subjects hold).

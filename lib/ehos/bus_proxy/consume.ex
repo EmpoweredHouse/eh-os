@@ -15,7 +15,13 @@ defmodule Ehos.BusProxy.Consume do
   the consumer's acknowledgement wait.
 
   A message whose headers or payload the proxy cannot read was not published by a proxy; it is
-  terminated, so that it does not come again, and left out of the answer.
+  terminated, so that it does not come again, and left out of the answer: the operator parks it
+  (D-216).
+
+  A message the operator delivers again to one durable consumer comes on its own subject,
+  `<name>.again.<consumer>` (D-216), with its id in `Ehos-Parked-Id`, apart from JetStream's; it is handed
+  out under that id and the name the fetch asked for, so the application sees the message it saw
+  before.
   """
 
   require Logger
@@ -29,6 +35,8 @@ defmodule Ehos.BusProxy.Consume do
   @margin_ms 1_000
   @timeout 5_000
   @max_ack_bytes 512
+  # Why a message is terminated, which the operator records with it when it parks it (D-216).
+  @terminated "not published by a bus proxy: its headers or payload cannot be read"
 
   @doc "The longest a fetch may wait, in milliseconds."
   @spec max_wait_ms() :: pos_integer()
@@ -44,7 +52,7 @@ defmodule Ehos.BusProxy.Consume do
          {:ok, durable} <- granted(proxy.config.consumers, consumer, name),
          :ok <- hold(proxy.polls, durable) do
       try do
-        pulled(proxy, durable, batch, wait)
+        pulled(proxy, {durable, name}, batch, wait)
       after
         Registry.unregister(proxy.polls, durable)
       end
@@ -112,7 +120,7 @@ defmodule Ehos.BusProxy.Consume do
     end
   end
 
-  defp pulled(proxy, durable, batch, wait) do
+  defp pulled(proxy, {durable, name}, batch, wait) do
     nats = Nats.current()
     inbox = proxy.inbox_prefix <> "fetch." <> unique()
 
@@ -121,7 +129,7 @@ defmodule Ehos.BusProxy.Consume do
         try do
           proxy
           |> taken(durable, inbox, subscription, {batch, wait})
-          |> answered(proxy)
+          |> answered(proxy, name)
         after
           nats.unsubscribe(proxy.connection, subscription)
           drained(subscription)
@@ -186,18 +194,19 @@ defmodule Ehos.BusProxy.Consume do
     end
   end
 
-  defp answered({:ok, delivered}, proxy) do
-    {:ok, %{"messages" => Enum.flat_map(delivered, &message(&1, proxy))}}
+  defp answered({:ok, delivered}, proxy, name) do
+    {:ok, %{"messages" => Enum.flat_map(delivered, &message(&1, proxy, name))}}
   end
 
-  defp answered({:error, :unavailable}, _proxy), do: unavailable()
+  defp answered({:error, :unavailable}, _proxy, _name), do: unavailable()
 
-  defp message(%{topic: name, body: body, reply_to: ack} = delivered, proxy) do
+  # The durable consumer takes its name and its own `again` subject only: either is the name.
+  defp message(%{topic: topic, body: body, reply_to: ack} = delivered, proxy, name) do
     headers = Map.new(Map.get(delivered, :headers, []))
 
     with {:ok, %{} = payload} <- Jason.decode(body),
-         %{"nats-msg-id" => id, "ehos-key" => key, "ehos-correlation-id" => correlation} <-
-           headers do
+         id when is_binary(id) <- headers["ehos-parked-id"] || headers["nats-msg-id"],
+         %{"ehos-key" => key, "ehos-correlation-id" => correlation} <- headers do
       [
         %{
           "id" => id,
@@ -210,13 +219,13 @@ defmodule Ehos.BusProxy.Consume do
       ]
     else
       _unreadable ->
-        Logger.warning("a message of #{name} was not published by a bus proxy; terminated")
-        Nats.current().publish(proxy.connection, ack, "+TERM", nil)
+        Logger.warning("a message of #{topic} was not published by a bus proxy; terminated")
+        Nats.current().publish(proxy.connection, ack, "+TERM #{@terminated}", nil)
         []
     end
   end
 
-  defp message(_delivered, _proxy), do: []
+  defp message(_delivered, _proxy, _name), do: []
 
   # What JetStream delivered after the subscription ended is not taken: it comes again after its
   # acknowledgement wait. A long-lived connection process must not keep it.

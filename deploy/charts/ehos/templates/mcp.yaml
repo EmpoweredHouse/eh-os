@@ -1,0 +1,372 @@
+{{- /*
+D-214, D-215: the MCP server, the `mcp` role, at `https://mcp.<host>/` and
+`https://mcp.<host>/<environment>`. It verifies an assistant token through the governance plane's
+internal listener, as the data gateway reaches it (D-149), and calls an application at its public
+address with the person's credential. It has no connection to EHOS's database, no access to
+OpenBao or to the cluster's API, and holds no key that signs. It runs only where the gateway runs:
+the internal listener exists only there.
+
+Its address is served as an application's is (D-117): an ExternalName Service and an Ingress in
+ehos-addresses, where Traefik ends TLS with a certificate of the addresses' issuer (D-215), and
+reaches the role over plain HTTP inside the cluster.
+*/ -}}
+{{- if include "ehos.mcpEnabled" . }}
+{{- $given := .Values.mcp | default dict -}}
+{{- $replicas := include "ehos.wholeNumber" (dict "value" (dig "replicas" 2 $given) "what" "mcp.replicas") | int -}}
+{{- if lt $replicas 2 -}}
+{{- fail "mcp.replicas must be at least 2 (D-214): any pod answers any request, and one pod alone would stop the MCP server at each restart" -}}
+{{- end -}}
+{{- $maxCredentials := include "ehos.wholeNumber" (dict "value" (dig "maxCredentials" 5000 $given) "what" "mcp.maxCredentials") | int -}}
+{{- if or (lt $maxCredentials 1) (gt $maxCredentials 50000) -}}
+{{- fail "mcp.maxCredentials must be from 1 to 50000" -}}
+{{- end -}}
+{{- $maxViews := include "ehos.wholeNumber" (dict "value" (dig "maxViews" 1000 $given) "what" "mcp.maxViews") | int -}}
+{{- if or (lt $maxViews 1) (gt $maxViews 10000) -}}
+{{- fail "mcp.maxViews must be from 1 to 10000" -}}
+{{- end -}}
+{{- $rateLimit := $given.rateLimit | default dict -}}
+{{- $average := include "ehos.wholeNumber" (dict "value" (dig "average" 10 $rateLimit) "what" "mcp.rateLimit.average") | int -}}
+{{- $burst := include "ehos.wholeNumber" (dict "value" (dig "burst" 30 $rateLimit) "what" "mcp.rateLimit.burst") | int -}}
+{{- if or (lt $average 1) (lt $burst 1) -}}
+{{- fail "mcp.rateLimit.average and mcp.rateLimit.burst must each be at least 1 (#2111)" -}}
+{{- end -}}
+{{- $resources := $given.resources | default (dict
+  "requests" (dict "cpu" "50m" "memory" "128Mi" "ephemeral-storage" "32Mi")
+  "limits" (dict "cpu" "500m" "memory" "256Mi" "ephemeral-storage" "64Mi")) -}}
+{{- $issuer := include "ehos.issuer" . -}}
+{{- if not (regexMatch `^https://[^:/]+$` $issuer) -}}
+{{- fail (printf "the MCP server needs EHOS's issuer as https://<host> with no port, not %s (D-214): set mcp.enabled to false to install without it" $issuer) -}}
+{{- end -}}
+{{- $namespace := include "ehos.namespace" . -}}
+{{- $addresses := include "ehos.addressesNamespace" . -}}
+{{- $name := include "ehos.name" (dict "context" . "component" "mcp") -}}
+{{- $mcp := include "ehos.selectorLabels" (dict "context" . "component" "mcp") -}}
+{{- $governanceName := include "ehos.name" (dict "context" . "component" "governance") -}}
+{{- $governance := include "ehos.selectorLabels" (dict "context" . "component" "governance") -}}
+{{- $gatewayName := include "ehos.name" (dict "context" . "component" "gateway") -}}
+{{- $environment := include "ehos.environmentSettings" . | fromJson -}}
+{{- $ingressController := $environment.ingressController -}}
+{{- $ingress := include "ehos.applicationIngress" . | fromJson -}}
+{{- $host := include "ehos.mcpHost" . -}}
+{{- $ca := (.Values.environments | default dict).caCertificate -}}
+{{- $settings := dict
+  "governance" (printf "https://%s.%s.svc:4444" $governanceName $namespace)
+  "governanceCa" "/etc/ehos/gateway-ca/ca.crt"
+  "tokenFile" "/var/run/ehos/governance/token"
+  "issuer" $issuer
+  "requestStateKeyFile" "/etc/ehos/mcp-request-state/key"
+  "port" 8080
+  "healthPort" 4001
+  "maxCredentials" $maxCredentials
+  "maxViews" $maxViews
+-}}
+{{- if $ca }}{{ $_ := set $settings "applicationsCa" "/etc/ehos/applications-ca/ca.crt" }}{{ end -}}
+{{- $keyName := printf "%s-request-state" $name -}}
+{{- $existing := lookup "v1" "Secret" $namespace $keyName -}}
+{{- $key := randAlphaNum 64 | b64enc -}}
+{{- with $existing }}{{ $key = dig "data" "key" $key . }}{{ end -}}
+# The key every pod shares to encrypt what a call carries over to the next (phantom_mcp's
+# requestState), generated once and read back on an upgrade. A render without the cluster makes a
+# new one, which ends calls in progress: a confirmation the person has not given yet is refused,
+# EHOS sends nothing, and the person is asked again.
+apiVersion: v1
+kind: Secret
+metadata:
+  name: {{ $keyName }}
+  namespace: {{ $namespace }}
+  labels:
+    {{- include "ehos.labels" . | nindent 4 }}
+    app.kubernetes.io/component: mcp
+type: Opaque
+data:
+  key: {{ $key }}
+{{- if $ca }}
+---
+# The CA that certifies the applications' addresses (D-45), or the ACME server's roots with public
+# certificates: the MCP server verifies each application with it.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ $name }}-applications-ca
+  namespace: {{ $namespace }}
+  labels:
+    {{- include "ehos.labels" . | nindent 4 }}
+    app.kubernetes.io/component: mcp
+data:
+  ca.crt: {{ $ca | quote }}
+{{- end }}
+---
+# Bound to no role: its one token is projected for the internal listener's audience, which admits
+# this account to the view and the exchange alone (D-214).
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ $name }}
+  namespace: {{ $namespace }}
+  labels:
+    {{- include "ehos.labels" . | nindent 4 }}
+    app.kubernetes.io/component: mcp
+automountServiceAccountToken: false
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}
+  namespace: {{ $namespace }}
+  labels:
+    {{- include "ehos.labels" . | nindent 4 }}
+    app.kubernetes.io/component: mcp
+spec:
+  replicas: {{ $replicas }}
+  selector:
+    matchLabels:
+      {{- $mcp | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "ehos.labels" . | nindent 8 }}
+        app.kubernetes.io/component: mcp
+      annotations:
+        # A new key restarts the pods, so all of them encrypt with the same one.
+        checksum/request-state: {{ $key | sha256sum | trunc 16 | quote }}
+    spec:
+      serviceAccountName: {{ $name }}
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      priorityClassName: {{ include "ehos.priorityClass" (dict "context" $ "for" "platform") }}
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        {{- include "ehos.podSecurityContext" . | nindent 8 }}
+      containers:
+        - name: mcp
+          image: {{ include "ehos.image" . }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          env:
+            - name: EHOS_ROLE
+              value: mcp
+            - name: EHOS_MCP
+              value: {{ $settings | toJson | quote }}
+          # Traefik learns that a terminating pod left the Service a little after it is sent
+          # SIGTERM: the pause keeps it answering until then.
+          lifecycle:
+            preStop:
+              sleep:
+                seconds: 5
+          ports:
+            - name: http
+              containerPort: 8080
+            # The probes' own listener, in the pod spec only.
+            - name: health
+              containerPort: 4001
+          # The release boots before the probes' listener starts: as the gateway's (#1984).
+          startupProbe:
+            httpGet:
+              path: /health/live
+              port: health
+            periodSeconds: 2
+            failureThreshold: 90
+            timeoutSeconds: 1
+          livenessProbe:
+            httpGet:
+              path: /health/live
+              port: health
+            timeoutSeconds: 1
+          readinessProbe:
+            httpGet:
+              path: /health/ready
+              port: health
+            timeoutSeconds: 1
+          resources:
+            {{- toYaml $resources | nindent 12 }}
+          securityContext:
+            {{- include "ehos.containerSecurityContext" . | nindent 12 }}
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+            - name: governance-token
+              mountPath: /var/run/ehos/governance
+              readOnly: true
+            - name: gateway-ca
+              mountPath: /etc/ehos/gateway-ca
+              readOnly: true
+            - name: request-state
+              mountPath: /etc/ehos/mcp-request-state
+              readOnly: true
+            {{- if $ca }}
+            - name: applications-ca
+              mountPath: /etc/ehos/applications-ca
+              readOnly: true
+            {{- end }}
+      volumes:
+        # The release writes only under /tmp (rel/env.sh.eex); the root filesystem is read-only.
+        {{- include "ehos.tmpVolume" (dict "resources" $resources "default" "64Mi") | nindent 8 }}
+        # A token for the internal listener's audience alone, which the kubelet renews; it opens
+        # nothing of the API server's.
+        - name: governance-token
+          projected:
+            defaultMode: 288
+            sources:
+              - serviceAccountToken:
+                  audience: {{ include "ehos.internalAudience" . }}
+                  path: token
+                  expirationSeconds: 3600
+        # The gateway CA's certificate, without its key, which certified the internal listener.
+        - name: gateway-ca
+          secret:
+            secretName: {{ $gatewayName }}-ca
+            items:
+              - key: ca.crt
+                path: ca.crt
+        - name: request-state
+          secret:
+            secretName: {{ $keyName }}
+            defaultMode: 288
+            items:
+              - key: key
+                path: key
+        {{- if $ca }}
+        - name: applications-ca
+          configMap:
+            name: {{ $name }}-applications-ca
+        {{- end }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}
+  namespace: {{ $namespace }}
+  labels:
+    {{- include "ehos.labels" . | nindent 4 }}
+    app.kubernetes.io/component: mcp
+spec:
+  selector:
+    {{- $mcp | nindent 4 }}
+  ports:
+    - name: http
+      port: 80
+      targetPort: http
+---
+# The MCP server's address, as an application's (D-117, D-215): the Service in ehos-system named
+# from ehos-addresses, and an Ingress to it, whose certificate the addresses' issuer gives.
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}
+  namespace: {{ $addresses }}
+  labels:
+    {{- include "ehos.labels" . | nindent 4 }}
+    app.kubernetes.io/component: mcp
+spec:
+  type: ExternalName
+  externalName: {{ printf "%s.%s.svc.cluster.local" $name $namespace }}
+  ports:
+    - name: http
+      port: 80
+---
+{{- $controller := include "ehos.ingressNamespace" . }}
+{{- $limit := include "ehos.name" (dict "context" . "component" "mcp-rate-limit") }}
+{{- $annotations := deepCopy $ingress.annotations }}
+{{- with $ingress.className }}
+{{- $_ := set $annotations "kubernetes.io/ingress.class" . }}
+{{- end }}
+{{- $middlewares := "traefik.ingress.kubernetes.io/router.middlewares" }}
+{{- $_ := set $annotations $middlewares (compact (list (printf "%s-%s@kubernetescrd" $controller $limit) (get $annotations $middlewares)) | join ",") }}
+# #2111: the requests one client address sends, limited before the MCP server checks a token. In
+# ehos-ingress beside the HSTS middleware (application-https.yaml), which Traefik reads, and which
+# an Ingress in ehos-addresses names by its annotation.
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: {{ $limit }}
+  namespace: {{ $controller }}
+  labels:
+    {{- include "ehos.labels" . | nindent 4 }}
+    app.kubernetes.io/component: mcp
+spec:
+  rateLimit:
+    average: {{ $average }}
+    burst: {{ $burst }}
+    period: 1s
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ $name }}
+  namespace: {{ $addresses }}
+  labels:
+    {{- include "ehos.labels" . | nindent 4 }}
+    app.kubernetes.io/component: mcp
+  {{- with $annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  rules:
+    - host: {{ $host | quote }}
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ $name }}
+                port:
+                  name: http
+  {{- if $ingress.tls }}
+  tls:
+    - hosts: [{{ $host | quote }}]
+      secretName: {{ $name }}-tls
+  {{- end }}
+---
+# D-214: the ingress controller alone reaches the MCP server, on its port; the server reaches the
+# cluster's DNS, the governance plane's internal listener, and the ingress controller, and nothing
+# else. NetworkPolicy cannot tell a host apart, so through the ingress controller it reaches every
+# address it serves: the applications', the console and EHOS's API, and the data gateway's. Its health port is the kubelet's, whose probes
+# NetworkPolicy does not filter on k3s. kube-router evaluates after a Service's translation, so the
+# rules name pods and their own ports.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ $name }}-network
+  namespace: {{ $namespace }}
+  labels:
+    {{- include "ehos.labels" . | nindent 4 }}
+    app.kubernetes.io/component: mcp
+spec:
+  podSelector:
+    matchLabels:
+      {{- $mcp | nindent 6 }}
+  policyTypes: ["Ingress", "Egress"]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ include "ehos.ingressNamespace" . }}
+          podSelector:
+            matchLabels:
+              {{- toYaml $ingressController.podLabels | nindent 14 }}
+      ports:
+        - port: 8080
+          protocol: TCP
+  egress:
+    {{- include "ehos.dnsEgress" $ | nindent 4 }}
+    - to:
+        - podSelector:
+            matchLabels:
+              {{- $governance | nindent 14 }}
+      ports:
+        - port: 4444
+          protocol: TCP
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ include "ehos.ingressNamespace" . }}
+          podSelector:
+            matchLabels:
+              {{- toYaml $ingressController.podLabels | nindent 14 }}
+      ports:
+        {{- toYaml $ingressController.ports | nindent 8 }}
+{{- end }}

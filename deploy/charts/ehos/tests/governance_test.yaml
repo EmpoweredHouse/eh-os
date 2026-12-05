@@ -216,12 +216,18 @@ tests:
           content:
             name: EHOS_MCP_INSPECTOR
             value: "false"
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: EHOS_ASSISTANT_CLIENT_HOSTS
+            value: ""
 
   - it: gives the server the assistant limits and the mcp-inspector the chart sets (D-214)
     set:
       governance.assistants.signIn.absolute: 3d
       governance.assistants.signIn.idle: 12h
       governance.assistants.mcpInspector: true
+      governance.assistants.clientHosts: [claude.ai, assistant.example]
     documentSelector:
       path: kind
       value: Deployment
@@ -241,6 +247,11 @@ tests:
           content:
             name: EHOS_MCP_INSPECTOR
             value: "true"
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: EHOS_ASSISTANT_CLIENT_HOSTS
+            value: claude.ai,assistant.example
 
   - it: refuses an assistant's sign-in longer than 7 days (D-214)
     set:
@@ -1226,7 +1237,8 @@ tests:
   # variable more. D-33: the directory of the signing keys is one more, the server's alone, and
   # #464: the store's address and password file two more, D-99: OpenBao's address, role, CA and
   # token four more, D-113: the two sign-in limits two more, and D-214: an assistant's two limits
-  # and mcp-inspector three more. D-143: production's quota and limits are one more for both.
+  # and mcp-inspector three more, and the hosts of its AI assistant clients one more. D-143:
+  # production's quota and limits are one more for both.
   - it: gives the server the settings of its migrations, with the runtime role's database URL
     documentSelector:
       path: kind
@@ -1237,7 +1249,7 @@ tests:
           count: 15
       - lengthEqual:
           path: spec.template.spec.containers[0].env
-          count: 30
+          count: 31
 
   # D-125: the server reaches GitHub's keys through the egress proxy; the migrations leave nothing.
   - it: gives the server the egress proxy's address, and the migrations none

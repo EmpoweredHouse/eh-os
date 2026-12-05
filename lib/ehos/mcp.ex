@@ -1,0 +1,121 @@
+defmodule Ehos.Mcp do
+  @moduledoc """
+  Starts the `mcp` role (D-214, D-215): the MCP server through which a person reaches the
+  company's applications from an AI assistant, signed in as themselves, one environment at an
+  address of its own. It has no connection to EHOS's database, no access to OpenBao, no signing
+  key and none to the cluster's API: it learns each person's view and credentials from the
+  governance plane's internal listener (`Ehos.Mcp.Governance`), and calls the applications at
+  their own addresses.
+
+  The tree: the two caches (`Ehos.Mcp.Access`), the rate limit's counter (`Ehos.Mcp.Rate`), the
+  probes' listener and the MCP listener (`Ehos.Mcp.Endpoint`). A request depends on no state of
+  one replica, so any replica answers it: a confirmation's state comes back with the client, and
+  the rate limit's counts are each replica's own. `config :ehos, Ehos.Mcp` names:
+
+    * `settings:` — what `Ehos.Mcp.Settings.from_env/1` read from the chart's variables;
+    * `settings_error:` — why those were refused, which stops the role from starting;
+    * `rate:` — the rate limit's `calls:` and `commands:` a minute, `Ehos.Mcp.Rate.defaults/0`
+      when none.
+  """
+
+  use Boundary,
+    top_level?: true,
+    deps: [Ehos],
+    exports: [Settings, Governance, Applications]
+
+  use Supervisor
+
+  import Cachex.Spec, only: [hook: 1]
+
+  alias Ehos.Mcp.{Rate, RequestStateKey, Settings}
+
+  @views Ehos.Mcp.Views
+  @credentials Ehos.Mcp.Credentials
+  # Well under the listener's connections (`EhosWeb.Internal`), which the data gateway shares.
+  @governance_connections 8
+
+  @doc "Starts the role's supervision tree."
+  @spec start_link(keyword()) :: Supervisor.on_start()
+  def start_link(opts), do: Supervisor.start_link(__MODULE__, opts, name: __MODULE__)
+
+  @impl true
+  def init(_opts) do
+    :ehos
+    |> Application.get_env(__MODULE__, [])
+    |> children()
+    |> Supervisor.init(strategy: :one_for_one)
+  end
+
+  @doc """
+  The processes the tree starts for `config`, the keyword list described above, with the caches
+  named `views:` and `credentials:` where `config` names them. A node whose settings were refused
+  does not start, and says why.
+  """
+  @spec children(keyword()) :: [Supervisor.child_spec()]
+  def children(config) do
+    if message = config[:settings_error], do: raise("cannot start the mcp role: #{message}")
+
+    %Settings{} = settings = Keyword.fetch!(config, :settings)
+    views = Keyword.get(config, :views, @views)
+    credentials = Keyword.get(config, :credentials, @credentials)
+
+    [
+      cache(views, settings.max_views),
+      cache(credentials, settings.max_credentials),
+      governance_pool(settings),
+      {Ehos.RateLimit.Counter, clean_period: :timer.minutes(1)},
+      {Bandit,
+       plug: Ehos.Mcp.Health, port: settings.health_port, http_2_options: [enabled: false]},
+      {Bandit,
+       plug:
+         {Ehos.Mcp.Endpoint,
+          settings: settings,
+          views: views,
+          credentials: credentials,
+          rate: Keyword.get(config, :rate, Rate.defaults())},
+       ip: {0, 0, 0, 0, 0, 0, 0, 0},
+       port: settings.port}
+    ]
+  end
+
+  @doc """
+  The connections to the governance plane's internal listener (`Ehos.Mcp.GovernanceImpl`): at most
+  #{@governance_connections} from each replica, certified by the CA the settings name. The listener
+  also serves the data gateway, so a flood of tokens the role must ask EHOS about waits for these
+  few connections and is refused, rather than taking the listener's.
+  """
+  @spec governance_pool(Settings.t()) :: Supervisor.child_spec()
+  def governance_pool(%Settings{} = settings) do
+    {Finch,
+     name: Ehos.Mcp.GovernancePool,
+     pools: %{
+       default: [
+         size: @governance_connections,
+         count: 1,
+         conn_opts: [
+           transport_opts: [
+             cacertfile: settings.governance_ca,
+             versions: [:"tlsv1.3"],
+             timeout: 10_000
+           ]
+         ]
+       ]
+     }}
+    |> Supervisor.child_spec([])
+  end
+
+  @doc """
+  The key every replica shares to encrypt what a call carries over to the next one (phantom_mcp's
+  `Phantom.RequestState`), from `Ehos.Mcp.RequestStateKey`.
+  """
+  @spec request_state_key() :: binary()
+  def request_state_key, do: RequestStateKey.current().read()
+
+  # At most `limit` entries, the oldest written dropped first, each also dropped at its end.
+  defp cache(name, limit) do
+    Supervisor.child_spec(
+      {Cachex, [name, [hooks: [hook(module: Cachex.Limit.Evented, args: {limit, []})]]]},
+      id: name
+    )
+  end
+end

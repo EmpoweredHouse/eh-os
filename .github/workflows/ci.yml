@@ -137,7 +137,7 @@ jobs:
               - '!lychee.toml'
               - '!.markdownlint-cli2.jsonc'
             read_by_tests:
-              - 'docs/{ehos-yaml.md,manifest.md,ehosctl.md,architecture/cross-cutting/threat-model.md}'
+              - 'docs/{ehos-yaml.md,manifest.md,ehosctl.md,mcp-inspector.md,architecture/cross-cutting/threat-model.md}'
             architecture:
               - 'docs/**'
             # D-176: what Cluster installs or runs, which a pull request waits for Cluster to
@@ -816,7 +816,9 @@ jobs:
                   exit 1
                 fi
                 ref=$(gh api "repos/$GITHUB_REPOSITORY/commits/$COMMIT" --jq .sha)
-                on_main=$(gh api "repos/$GITHUB_REPOSITORY/compare/$ref...main" --jq .status)
+                # #2083: the branch by its full ref; in a comparison the short name `main` may name
+                # a tag `main`.
+                on_main=$(gh api "repos/$GITHUB_REPOSITORY/compare/$ref...refs/heads/main" --jq .status)
                 if [[ "$on_main" != ahead && "$on_main" != identical ]]; then
                   echo "::error::$COMMIT is not on main"
                   exit 1
@@ -834,31 +836,33 @@ jobs:
                 --jq ".workflow_runs[] | select(.path == \".github/workflows/ci.yml\" and (
                   (.event == \"schedule\" and .head_sha == \"$GITHUB_SHA\")
                   or (.event == \"workflow_dispatch\" and (.display_title == \"Cluster full on $GITHUB_SHA\"
-                    or (.head_sha == \"$GITHUB_SHA\" and (.display_title | startswith(\"Cluster full on \") | not)))))) | .id") || ci=
+                    or (.head_sha == \"$GITHUB_SHA\" and (.display_title | startswith(\"Cluster full on \") | not)))))) | \"\\(.id) \\(.head_sha)\"") || ci=
               # #2061: a release's merge commit ran every tier in the release workflow's `checks`
               # (release-pull-request.yml), found as release.yml finds it: the push run of the
-              # commit, or a run by hand named for it, whose head is on main. A run on a tag named
-              # `main` is reported as the branch, with a workflow of its own, so the head is compared
-              # with main's head by its SHA, which no tag can stand for. One that failed or was
-              # cancelled before every shard passed does not count, and the night runs.
+              # commit, or a run by hand named for it. One that failed or was cancelled before every
+              # shard passed does not count, and the night runs.
               released=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/release-pull-request.yml/runs?branch=main&event=push&head_sha=$GITHUB_SHA&per_page=100" \
                 --jq ".workflow_runs[] | $RELEASE_RUN") || released=
               tagged=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/release-pull-request.yml/runs?branch=main&event=workflow_dispatch&per_page=100" \
                 --jq ".workflow_runs[] | $RELEASE_RUN") || tagged=
-              ids=$ci
+              # #2061, #2083: each run's head is on main. A run on a tag named `main` is reported as
+              # the branch, with a workflow of its own that may name it for main's head and pass its
+              # shards untested, so the head is compared with main's head by its SHA, which no tag
+              # can stand for. Each call spends part of the plan's 3 minutes, and a plan that runs
+              # out decides nothing, so the night's Cluster is skipped: a head is compared only once
+              # its run's shards all passed, and a head that is main's head needs no call.
               while read -r id head; do
                 [ -n "$id" ] || continue
-                on_main=$(gh api "repos/$GITHUB_REPOSITORY/compare/$head...$GITHUB_SHA" --jq .status) || continue
-                if [[ "$on_main" == ahead || "$on_main" == identical ]]; then ids+=" $id"; fi
-              done <<<"$(printf '%s\n%s\n' "$released" "$tagged")"
-              for id in $ids; do
-                if gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id/jobs?per_page=100" --jq "$EVERY_SHARD_PASSED" |
-                  grep -qx true; then
-                  echo "A full run of $GITHUB_SHA passed: run $id"
-                  run=false
-                  break
+                gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id/jobs?per_page=100" --jq "$EVERY_SHARD_PASSED" |
+                  grep -qx true || continue
+                if [[ "$head" != "$GITHUB_SHA" ]]; then
+                  on_main=$(gh api "repos/$GITHUB_REPOSITORY/compare/$head...$GITHUB_SHA" --jq .status) || continue
+                  [[ "$on_main" == ahead || "$on_main" == identical ]] || continue
                 fi
-              done ;;
+                echo "A full run of $GITHUB_SHA passed: run $id"
+                run=false
+                break
+              done <<<"$(printf '%s\n%s\n%s\n' "$ci" "$released" "$tagged")" ;;
           esac
           {
             echo "run=$run"

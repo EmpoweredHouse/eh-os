@@ -1,0 +1,147 @@
+defmodule Ehos.Mcp.Access do
+  @moduledoc """
+  What the `mcp` role holds for a person, and for how long (D-214): their view of the environment
+  and their credentials to its applications, each cached in memory by a hash of the assistant
+  token, never past the token, and never past the credential.
+
+  The role holds no key, so it verifies an assistant token by asking EHOS for the view it opens
+  (`Ehos.Mcp.Governance`): a token EHOS answers is EHOS's, live, and for the environment it names.
+  The role then reads the token's own claims, and refuses it for another address than the one it
+  was sent to (D-215).
+
+  `opts` names, for every call: `settings:`, the role's `Ehos.Mcp.Settings`; `views:` and
+  `credentials:`, the two caches the role started (`Ehos.Mcp`).
+  """
+
+  alias Ehos.Mcp.Governance
+
+  # A view is read again at least this often: a role binding removed, a sign-in ended or a
+  # capability hidden shows within it, where nothing else asks EHOS.
+  @view_lifetime :timer.minutes(1)
+  @credential_margin 5
+
+  @typedoc "What `opts` names: the settings and the caches."
+  @type opts :: keyword()
+
+  @doc """
+  Verifies `token` for the address `audience`, as attesto's `:verify` callback (`Ehos.Mcp.Endpoint`):
+  the token's claims once EHOS answers its view, and the address its audience names is `audience`.
+  `{:error, {:temporarily_unavailable, _}}` while EHOS does not answer, which attesto answers 503.
+  """
+  @spec verify(term(), String.t(), keyword(), opts()) :: {:ok, map()} | {:error, term()}
+  def verify(_config, token, verify_opts, opts) do
+    audiences = Keyword.get(verify_opts, :trusted_audiences, [])
+
+    with {:ok, claims} <- claims(token),
+         :ok <- unexpired(claims),
+         :ok <- audience(claims, audiences),
+         {:ok, _view} <- view(token, opts) do
+      {:ok, claims}
+    else
+      {:error, :unavailable} -> {:error, {:temporarily_unavailable, :governance}}
+      {:error, _refused} -> {:error, :invalid_token}
+    end
+  end
+
+  # Refused here, so a token already ended costs EHOS nothing.
+  defp unexpired(%{"exp" => exp}) do
+    if exp > System.os_time(:second), do: :ok, else: {:error, :expired}
+  end
+
+  defp audience(%{"aud" => audience}, audiences) do
+    if audience in audiences, do: :ok, else: {:error, :invalid_audience}
+  end
+
+  @doc """
+  The person's view of the environment `token` names, from the cache while it holds one, read
+  from EHOS otherwise. `fresh: true` reads it from EHOS whatever the cache holds, as a call to an
+  application does, so a capability a deployment has just hidden is refused (D-214).
+  """
+  @spec view(String.t(), opts(), keyword()) :: {:ok, Governance.view()} | {:error, term()}
+  def view(token, opts, read \\ []) do
+    key = digest(token)
+
+    case cached(views(opts), key, Keyword.get(read, :fresh, false)) do
+      {:ok, %{} = view} -> {:ok, view}
+      _none -> read_view(token, key, opts)
+    end
+  end
+
+  defp cached(_cache, _key, true = _fresh), do: :none
+  defp cached(cache, key, false = _fresh), do: Cachex.get(cache, key)
+
+  defp read_view(token, key, opts) do
+    with {:ok, view} <- Governance.current().view(settings(opts), token) do
+      # EHOS has just answered for the token, so the view is good for this call even when the
+      # token ended since; it is kept only while time is left.
+      _cached = keep(views(opts), key, view, lifetime(token, @view_lifetime))
+      {:ok, view}
+    end
+  end
+
+  @doc """
+  A credential to the application at `address` for the person `token` names: from the cache while
+  it holds one, exchanged at EHOS otherwise, and kept until it ends.
+  """
+  @spec credential(String.t(), String.t(), opts()) :: {:ok, String.t()} | {:error, term()}
+  def credential(token, address, opts) do
+    key = {digest(token), address}
+
+    case Cachex.get(credentials(opts), key) do
+      {:ok, credential} when is_binary(credential) -> {:ok, credential}
+      _none -> exchange(token, address, key, opts)
+    end
+  end
+
+  defp exchange(token, address, key, opts) do
+    asked = System.monotonic_time(:millisecond)
+
+    with {:ok, %{token: credential, expires_in: seconds}} <-
+           Governance.current().exchange(settings(opts), token, address) do
+      # `expires_in` counts from when EHOS issued it, at most the call's time ago; dropped a little
+      # before it ends besides, so a call made with it does not reach the application late.
+      taken = System.monotonic_time(:millisecond) - asked
+      lifetime = lifetime(token, :timer.seconds(seconds - @credential_margin) - taken)
+      usable(credentials(opts), key, credential, lifetime)
+    end
+  end
+
+  # A credential that ends, or whose token ends, before a call could use it is not used.
+  defp usable(_cache, _key, _credential, lifetime) when lifetime <= 0, do: {:error, :unavailable}
+
+  defp usable(cache, key, credential, lifetime) do
+    _cached = keep(cache, key, credential, lifetime)
+    {:ok, credential}
+  end
+
+  defp keep(_cache, _key, _value, lifetime) when lifetime <= 0, do: :not_kept
+  defp keep(cache, key, value, lifetime), do: Cachex.put(cache, key, value, expire: lifetime)
+
+  @doc "The claims of `token`, read without verifying it: only once EHOS has answered for it."
+  @spec claims(String.t()) :: {:ok, map()} | {:error, :malformed}
+  def claims(token) do
+    case Joken.peek_claims(token) do
+      {:ok, %{"aud" => audience, "exp" => exp} = claims}
+      when is_binary(audience) and is_integer(exp) ->
+        {:ok, claims}
+
+      _malformed ->
+        {:error, :malformed}
+    end
+  rescue
+    _malformed -> {:error, :malformed}
+  end
+
+  # Never past the token: a cached entry ends with it, however long it would otherwise live. Zero
+  # or less when no time is left.
+  defp lifetime(token, at_most) do
+    {:ok, %{"exp" => exp}} = claims(token)
+    min(:timer.seconds(exp) - System.os_time(:millisecond), at_most)
+  end
+
+  defp digest(token), do: :crypto.hash(:sha256, token)
+
+  defp settings(opts), do: Keyword.fetch!(opts, :settings)
+  defp views(opts), do: Keyword.fetch!(opts, :views)
+  defp credentials(opts), do: Keyword.fetch!(opts, :credentials)
+end

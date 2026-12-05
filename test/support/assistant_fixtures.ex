@@ -24,6 +24,21 @@ defmodule Ehos.AssistantFixtures do
     }
   end
 
+  @doc """
+  `document/1` for each capability of `capabilities`, `{named, changes}`, its entry as
+  `capability/1` writes `named` with each key of `changes` in its place.
+  """
+  @spec document_with([{tuple(), map()}]) :: map()
+  def document_with(capabilities) do
+    document = capabilities |> Enum.map(&elem(&1, 0)) |> document()
+
+    %{
+      document
+      | "capabilities" =>
+          Enum.map(capabilities, fn {named, changes} -> Map.merge(capability(named), changes) end)
+    }
+  end
+
   @doc "`document/1`, as the bytes a deployment sends."
   @spec bytes([{String.t(), String.t()} | {String.t(), String.t(), String.t()}]) :: binary()
   def bytes(capabilities), do: capabilities |> document() |> Jason.encode!()

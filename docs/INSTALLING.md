@@ -936,6 +936,48 @@ to EHOS and back; a page that needs a person sends them there itself. The templa
 still Phoenix's welcome page, open to anyone, and none of its pages needs a person yet
 (ehos-tools#198).
 
+## Allow an AI assistant
+
+People can reach the applications from an AI assistant, such as claude.ai or Claude Code, through
+the MCP server of the installation. A person signs in to EHOS from the AI assistant only when the
+installation lists the client of that AI assistant. An AI assistant sends what it reads in an
+application to its provider. List a client only when your company accepts that.
+
+A client is named by a URL, at which its provider publishes a short document about the client. EHOS
+reads this document through the egress proxy, so the chart must name the host of the URL.
+
+1. Add the host of the URL to `governance.assistants.clientHosts` in the values of the chart, and
+   upgrade the installation:
+
+   ```yaml
+   governance:
+     assistants:
+       clientHosts: [claude.ai]
+   ```
+
+2. List the URL. In the console, open **Installation**, then **AI assistant clients**, and choose
+   **List client**. Or run:
+
+   ```sh
+   ehosctl assistant-clients add https://claude.ai/oauth/mcp-oauth-client-metadata
+   ```
+
+   For a program on the person's computer, such as Claude Code, select **A program on the person's
+   computer**, or give `--on-computer`. Such a program receives the sign-in on a port of the
+   computer. Any program on that computer can use the same URL, so EHOS tells the person at each
+   sign-in.
+
+To list or remove a client, you need `ehos.assistant_client.manage` at the whole platform. Only
+`ehos.administrator` grants it.
+
+When a person signs in, EHOS asks for their password and their consent. EHOS refuses the sign-in
+when the document of the client is not correct, or when its host does not answer. The
+[API of the AI assistant clients](installation-api.md#the-ai-assistant-clients) says what EHOS
+checks.
+
+If you remove a client, people can no longer sign in from it, and EHOS ends each sign-in from it
+within 10 minutes. A person who changes their password also ends their sign-ins from AI assistants.
+
 ## Use a database outside the installation
 
 An application can keep its data in a PostgreSQL database that your company runs outside the
@@ -1389,15 +1431,24 @@ right to end connections.
   They are read through EHOS: the console's logs pages, or `ehosctl logs`.
 - **Secrets' values**: OpenBao keeps them on the server's disk, encrypted with a key the
   installation keeps in a Secret; it unseals itself after a restart. Back both up, apart, as below.
-- **AI assistants** sign people in to EHOS only through the built-in client `mcp-inspector`, and
-  only if the chart's `governance.assistants.mcpInspector` is `true`. It is `false` unless you
+- **AI assistants** sign people in to EHOS through the clients that an administrator lists, as
+  [Allow an AI assistant](#allow-an-ai-assistant) says. A developer can also use the built-in
+  client `mcp-inspector`, only if the chart's `governance.assistants.mcpInspector` is `true`. It is `false` unless you
   set it. A developer uses this client to test what an application opens to AI assistants, with
   the MCP Inspector on their own computer. Each sign-in asks for the person's password and their
-  consent, and lasts at most 1 day. If you set it back to `false`, EHOS ends its sign-ins within
-  15 minutes. `governance.assistants.signIn.absolute` and `idle` set how long a sign-in to an AI
+  consent, and lasts at most 1 day. It reaches no production environment: the developer adds the
+  address `https://mcp.<host>/<environment>` of another environment. If you set it back to
+  `false`, EHOS ends its sign-ins within 15 minutes. `governance.assistants.signIn.absolute` and `idle` set how long a sign-in to an AI
   assistant lasts: at most, and by default, 7 days and 1 day unused
   ([D-214](adr/0214-a-person-reaches-applications-from-an-ai-assistant-through-one-mcp-server-ehos-runs-signed-in-as-themselves-with-a-fixed-set-of-tools-over-what-each-application-opens-to-assistants.md)).
-  No MCP server runs yet, so a sign-in reaches no application.
+- **The MCP server** lets an AI assistant reach the applications. Where the data gateway runs, it
+  runs at `https://mcp.<host>/` for production and `https://mcp.<host>/<environment>` for another
+  environment. Point `mcp.<host>` at the ingress controller, as you
+  do for the console's host. The MCP server needs the console's address with no port. If the
+  console's address has a port, set the chart's `mcp.enabled` to `false`. Then the chart makes
+  no MCP server, and an assistant has no address to call. The ingress controller limits the
+  requests from each client address with `mcp.rateLimit`. Behind a proxy that hides the
+  clients' addresses, all clients share one limit.
 - **Events between applications** are on unless the chart's `events.enabled` is `false`. With them
   on, an application whose manifest lists events publishes them, and receives those it is granted,
   through a bus proxy EHOS runs for it. If you set `events.enabled` to `false` after events ran,
@@ -1418,7 +1469,9 @@ right to end connections.
   oldest messages first. `events.streams.maxAgeHours` changes the 7 days. If the
   server loses its volume, the operator makes the streams again. The status of the environment then
   names each application that lost its stream, under `eventsStreamsLost`: reset the relay of each
-  of these applications, so that it publishes its events again. The operator makes the keys the
+  of these applications, so that it publishes its events again. The environment page of the console
+  shows how each application takes the events that it subscribes to. It shows a subscriber that acknowledges no message, that the server stops, or that loses or will soon
+  lose a message which the stream deletes. The operator makes the keys the
   server trusts on its first start, in the Secret `ehos-nats-keys`. Do not delete it. If it is
   deleted, the operator makes new keys at its next start and restarts the server, which then trusts
   only the new keys. Uninstalling EHOS keeps the

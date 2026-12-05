@@ -110,6 +110,9 @@ defmodule Ehos.Audit do
     "environment.create" => "Create an environment",
     "environment.remove" => "Remove an environment",
     "environment.extend" => "Extend an ephemeral environment's life",
+    "parked_message.deliver" =>
+      "Ask the operator to deliver a parked message again to the subscriber that did not take it (D-216)",
+    "parked_message.drop" => "Ask the operator to drop a parked message (D-216)",
     "environment.expire" => "Take down an ephemeral environment past its expiry",
     "environment_quota.set" =>
       "Set, change or clear the quota and limits of an environment that is not ephemeral (D-143)",
@@ -183,6 +186,11 @@ defmodule Ehos.Audit do
       "Read the domains mapped to applications (recorded only when refused, D-155)",
     "domain.map" => "Map a domain of the company to an application's entry (D-155)",
     "domain.remove" => "Remove a domain's mapping to an application (D-155)",
+    "assistant_client.read" =>
+      "Read the AI assistant clients the installation lists (recorded only when refused, D-214)",
+    "assistant_client.add" => "List the URL of an AI assistant's client (D-214)",
+    "assistant_client.remove" =>
+      "Remove the URL of an AI assistant's client, and end its sign-ins (D-214)",
     "mail.send" => "Send mail through EHOS, as an application's workload",
     "deployment_identity.trust" =>
       "Trust GitHub Actions in a repository to deploy an application's candidates",
