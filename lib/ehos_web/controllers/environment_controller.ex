@@ -132,7 +132,7 @@ defmodule EhosWeb.EnvironmentController do
   @spec parked(Plug.Conn.t(), map()) :: Plug.Conn.t()
   def parked(conn, %{"name" => name} = params) do
     scope = conn.assigns.current_scope
-    attrs = Map.take(params, ["action", "consumer", "sequence"])
+    attrs = Map.take(params, ["action", "consumer", "sequence", "parked_id"])
 
     with :ok <- Environments.may_read(scope, Deployments.parked_action(attrs)),
          %Environment{} = env <- Environments.visible_named(scope, name),

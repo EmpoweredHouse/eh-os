@@ -102,7 +102,9 @@ defmodule Ehos.Deployments.Parked do
 
     details =
       %{"environment" => environment.name}
-      |> Map.merge(Map.new(Map.take(attrs, ["action", "consumer", "sequence"]), &given/1))
+      |> Map.merge(
+        Map.new(Map.take(attrs, ["action", "consumer", "sequence", "parked_id"]), &given/1)
+      )
 
     entry = [capability: @deploy, scope: :platform, details: details]
 
@@ -178,44 +180,54 @@ defmodule Ehos.Deployments.Parked do
 
   defp parsed(%{"action" => action, "consumer" => consumer} = attrs)
        when action in ["deliver", "drop"] and is_binary(consumer) and consumer != "" do
-    case attrs["sequence"] do
-      nil ->
-        {:ok, wanted(action, consumer, nil)}
-
-      sequence when is_integer(sequence) and sequence > 0 ->
-        {:ok, wanted(action, consumer, sequence)}
-
-      _other ->
-        {:error, :invalid}
+    with {:ok, sequence} <- sequence_given(attrs["sequence"]),
+         {:ok, parked_id} <- parked_id_given(attrs["parked_id"], sequence) do
+      {:ok, wanted(action, consumer, sequence, parked_id)}
     end
   end
 
   defp parsed(_attrs), do: {:error, :invalid}
 
-  defp wanted(action, consumer, sequence),
+  defp sequence_given(nil), do: {:ok, nil}
+  defp sequence_given(sequence) when is_integer(sequence) and sequence > 0, do: {:ok, sequence}
+  defp sequence_given(_other), do: {:error, :invalid}
+
+  # The id of the message the caller saw at that sequence: the console sends it, so a stream made
+  # again since the page was read cannot put another message under the person's choice.
+  defp parked_id_given(nil, _sequence), do: {:ok, nil}
+
+  defp parked_id_given(id, sequence)
+       when is_binary(id) and id != "" and byte_size(id) <= 512 and sequence != nil,
+       do: {:ok, id}
+
+  defp parked_id_given(_other, _sequence), do: {:error, :invalid}
+
+  defp wanted(action, consumer, sequence, parked_id),
     do: %{
       action: String.to_existing_atom(action),
       consumer: consumer,
       sequence: sequence,
-      parked_id: nil,
+      parked_id: parked_id,
       parked_at: nil
     }
 
   # #2130: a sequence names a copy only while its stream lives; a stream made again counts from 1.
   # The request carries the id and the time of parking of the copy listed, and the operator acts
-  # on no other.
+  # on no other. An id the caller gave must be the listed copy's.
   defp copy_named(_status, %{sequence: nil} = request), do: {:ok, request}
 
   defp copy_named(status, %{sequence: sequence, consumer: consumer} = request) do
-    case Enum.find(status.parked.messages, &(&1.sequence == sequence and &1.consumer == consumer)) do
-      # A copy the status names without when it was parked could not be told from another.
-      %{parked_at: %DateTime{} = parked_at} = listed ->
-        {:ok, %{request | parked_id: listed.id || "", parked_at: parked_at}}
-
-      _none ->
-        {:error, :not_found}
-    end
+    status.parked.messages
+    |> Enum.find(&(&1.sequence == sequence and &1.consumer == consumer))
+    |> named(request)
   end
+
+  # A copy the status names without when it was parked could not be told from another.
+  defp named(%{parked_at: %DateTime{} = parked_at} = listed, %{parked_id: wanted} = request)
+       when wanted == nil or wanted == listed.id,
+       do: {:ok, %{request | parked_id: listed.id || "", parked_at: parked_at}}
+
+  defp named(_listed_or_none, _request), do: {:error, :not_found}
 
   # The object holds a bounded number of requests the operator has not done: the requests decided
   # and not taken yet, with those it held when its status was read, stay within it, under a lock.

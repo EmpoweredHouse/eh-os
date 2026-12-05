@@ -200,15 +200,35 @@ defmodule EhosWeb.EnvironmentControllerTest do
         {:ok, [request.id]}
       end)
 
-      assert %{"request" => %{"action" => "drop", "consumer" => "ours", "sequence" => 3}} =
+      assert %{
+               "request" => %{
+                 "action" => "drop",
+                 "consumer" => "ours",
+                 "sequence" => 3,
+                 "parked_id" => "event-5"
+               }
+             } =
                c.conn
                |> as(c.operator)
                |> post(~p"/api/v1/environments/#{env.name}/parked", %{
                  action: "drop",
                  consumer: "ours",
-                 sequence: 3
+                 sequence: 3,
+                 parked_id: "event-5"
                })
                |> json_response(202)
+
+      # Another message has that sequence now than the one the caller chose.
+      assert %{"error" => "not_found"} =
+               c.conn
+               |> as(c.operator)
+               |> post(~p"/api/v1/environments/#{env.name}/parked", %{
+                 action: "drop",
+                 consumer: "ours",
+                 sequence: 3,
+                 parked_id: "event-4"
+               })
+               |> json_response(404)
 
       assert %{"error" => "invalid"} =
                c.conn

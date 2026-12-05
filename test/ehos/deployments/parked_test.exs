@@ -136,6 +136,29 @@ defmodule Ehos.Deployments.ParkedTest do
     assert Repo.all(ParkedRequest) == []
   end
 
+  test "records the message the caller chose at a sequence, and refuses another message there",
+       c do
+    stub(ClusterMock, :environment_status, fn _name -> {:ok, reported(c.application)} end)
+    expect(ClusterMock, :request_parked, fn _name, [request] -> {:ok, [request.id]} end)
+
+    chosen = %{
+      "action" => "drop",
+      "consumer" => "ours",
+      "sequence" => 3,
+      "parked_id" => "event-5"
+    }
+
+    assert {:ok, %{parked_id: "event-5"}} =
+             Deployments.request_parked(c.deployer, c.staging, chosen)
+
+    # The stream was made again after the page was read: another message has sequence 3 now.
+    other = %{chosen | "parked_id" => "event-4"}
+    assert Deployments.request_parked(c.deployer, c.staging, other) == {:error, :not_found}
+
+    assert [%{outcome: :allowed}, %{outcome: :refused, details: %{"parked_id" => "event-4"}}] =
+             Enum.sort_by(recorded("parked_message.drop"), & &1.outcome)
+  end
+
   test "keeps a decided request the cluster did not take, and writes it on a later pass", c do
     stub(ClusterMock, :environment_status, fn _name -> {:ok, reported(c.application)} end)
     expect(ClusterMock, :request_parked, fn _name, _requests -> {:error, :timeout} end)
@@ -377,7 +400,9 @@ defmodule Ehos.Deployments.ParkedTest do
           %{"action" => "resend", "consumer" => "ours"},
           %{"action" => "drop"},
           %{"action" => "drop", "consumer" => "ours", "sequence" => 0},
-          %{"action" => "drop", "consumer" => "ours", "sequence" => "3"}
+          %{"action" => "drop", "consumer" => "ours", "sequence" => "3"},
+          %{"action" => "drop", "consumer" => "ours", "parked_id" => "event-5"},
+          %{"action" => "drop", "consumer" => "ours", "sequence" => 3, "parked_id" => ""}
         ] do
       assert Deployments.request_parked(c.deployer, c.staging, attrs) == {:error, :invalid}
     end

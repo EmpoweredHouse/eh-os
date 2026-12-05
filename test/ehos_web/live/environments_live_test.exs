@@ -737,7 +737,12 @@ defmodule EhosWeb.EnvironmentsLiveTest do
       view |> element("#environment-parked-3-deliver") |> render_click()
 
       assert_received {:requested,
-                       %{action: :deliver, consumer: "ledger8_sinvoices", sequence: 3}}
+                       %{
+                         action: :deliver,
+                         consumer: "ledger8_sinvoices",
+                         sequence: 3,
+                         parked_id: "event-5"
+                       }}
 
       assert render(view) =~ "deliver the message again"
 

@@ -642,8 +642,8 @@ defmodule EhosWeb.EnvironmentLive do
 
   def parked_refusal(:not_found),
     do:
-      "No application here has a durable consumer of that name, or the consumer has no " <>
-        "parked message with that sequence now. Read the parked messages of the environment again."
+      "No application here has a durable consumer of that name, or the message at that " <>
+        "sequence is not the message that you chose. Read the parked messages of the environment again."
 
   def parked_refusal(:invalid),
     do:
@@ -719,7 +719,8 @@ defmodule EhosWeb.EnvironmentLive do
     attrs = %{
       "action" => params["action"],
       "consumer" => params["consumer"],
-      "sequence" => sequence(params["sequence"])
+      "sequence" => sequence(params["sequence"]),
+      "parked_id" => params["parked-id"]
     }
 
     case Deployments.request_parked(

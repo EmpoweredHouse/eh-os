@@ -220,6 +220,7 @@ defmodule EhosWeb.EnvironmentComponents do
                   phx-value-action="deliver"
                   phx-value-consumer={row.consumer}
                   phx-value-sequence={row.sequence}
+                  phx-value-parked-id={row.id}
                 >
                   Deliver again
                 </.button>
@@ -230,6 +231,7 @@ defmodule EhosWeb.EnvironmentComponents do
                   phx-value-action="drop"
                   phx-value-consumer={row.consumer}
                   phx-value-sequence={row.sequence}
+                  phx-value-parked-id={row.id}
                   data-confirm={"Drop the message #{row.id} of #{row.event}? #{row.application} does not get it. You cannot undo this."}
                 >
                   Drop message
