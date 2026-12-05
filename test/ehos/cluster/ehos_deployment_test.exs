@@ -27,7 +27,7 @@ defmodule Ehos.Cluster.EhosDeploymentTest do
   # #2181: a server-side apply drops a list of type set once it is empty, and the API server then
   # refuses a deployment that lacks a required field. Each required list a new version can empty
   # is atomic.
-  test "signIn's applications and an event's fields are atomic lists, which an apply keeps empty" do
+  test "signIn's applications and an event's fields are atomic, and signIn names each application once" do
     spec = EhosDeployment.manifest().schema.openAPIV3Schema.properties.spec.properties
     sign_in = spec.signIn
     publication = spec.publishes.items
@@ -37,6 +37,9 @@ defmodule Ehos.Cluster.EhosDeploymentTest do
 
     assert [%{rule: "self.all(a, self.exists_one(b, b == a))"}] =
              sign_in.properties.applications."x-kubernetes-validations"
+
+    # Without it, the API server prices the rule past its budget and refuses the definition.
+    assert sign_in.properties.applications.items.maxLength == 63
 
     assert "fields" in publication.required
     assert publication.properties.fields."x-kubernetes-list-type" == :atomic

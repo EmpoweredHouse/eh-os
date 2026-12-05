@@ -469,7 +469,12 @@ defmodule Ehos.Cluster.V1Alpha1.EhosDeployment do
                 message: "signIn names each other application once (D-69)."
               }
             ],
-            items: %{type: :string, pattern: @application}
+            # The API server prices the rule from a string's maxLength, never from its pattern.
+            items: %{
+              type: :string,
+              maxLength: Ehos.Cluster.max_application_name(),
+              pattern: @application
+            }
           }
         }
       },
