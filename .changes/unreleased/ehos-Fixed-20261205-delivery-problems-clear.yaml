@@ -1,0 +1,10 @@
+project: ehos
+kind: Fixed
+body: |-
+    The operator writes an environment's status again after a durable consumer's last problem
+      clears. Before, the status stayed as it was from then on, and requests about parked messages
+      in that environment were not done.
+time: 2026-12-05T15:00:00.000000+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/eh-os#2180
