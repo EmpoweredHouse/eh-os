@@ -241,7 +241,7 @@ defmodule Ehos.Cluster.ParkedMessagesTest do
     ledger = Streams.consumer_name("office", @invoices, @ledger)
     books = Streams.consumer_name("office", @invoices, @books)
 
-    await("billing's stream and office's consumers were not made", 180, fn ->
+    await_room(c, "billing's stream and office's consumers were not made", 180, fn ->
       get(c.environment, "{.status.eventsStreams}") == ~s(["billing"]) and
         c.environment
         |> get("{.status.eventsDelivery[*].consumer}")
@@ -255,7 +255,7 @@ defmodule Ehos.Cluster.ParkedMessagesTest do
     terminated = consume(c.uid, ledger, "terminate")
     assert last_line(terminated) =~ ~r/^NATS_TAKEN #{@invoices} \d+ bytes$/, terminated
 
-    await("the large invoice was not parked", 180, fn ->
+    await_room(c, "the large invoice was not parked", 180, fn ->
       get(c.environment, "{.status.eventsParked.count}") == "1"
     end)
 
@@ -275,7 +275,7 @@ defmodule Ehos.Cluster.ParkedMessagesTest do
       "sequence" => sequence
     })
 
-    await("the request did not wait for room", 180, fn ->
+    await_room(c, "the request did not wait for room", 180, fn ->
       get(c.environment, "{.status.eventsParked.waiting[*].id}") == "r-1"
     end)
 
@@ -289,7 +289,7 @@ defmodule Ehos.Cluster.ParkedMessagesTest do
     # Once the books take theirs, the request is done, and the ledger gets the copy.
     assert room(c.uid, "drain", consumer: books) |> last_line() == "NATS_DRAINED 13"
 
-    await("the request was not done once the books took their messages", 180, fn ->
+    await_room(c, "the request was not done once the books took their messages", 180, fn ->
       get(c.environment, "{.status.eventsParked.handled}") == ~s(["r-1"]) and
         get(c.environment, "{.status.eventsParked.count}") == "0"
     end)
@@ -378,6 +378,42 @@ defmodule Ehos.Cluster.ParkedMessagesTest do
     |> String.replace("__CONSUMER__", consumer)
     |> String.replace("__ACTION__", action)
     |> operator_eval!()
+  end
+
+  # Waits as `await/3` does. When it does not see what it waits for, the failure also says what the
+  # environment's status, billing's stream and the operator's log held.
+  defp await_room(c, what, seconds, fun) do
+    await(what, seconds, fun)
+  rescue
+    error in ExUnit.AssertionError ->
+      reraise %{error | message: error.message <> "\n" <> room_state(c)}, __STACKTRACE__
+  end
+
+  # Names, sequences, floors and sizes only: no payload, and no credential.
+  defp room_state(c) do
+    {log, _status} =
+      kubectl([
+        "-n",
+        namespace(),
+        "logs",
+        "deployment/ehos-operator",
+        "--container",
+        "operator",
+        "--tail",
+        "40"
+      ])
+
+    """
+    eventsParked: #{get(c.environment, "{.status.eventsParked}")}
+    eventsDelivery: #{get(c.environment, "{.status.eventsDelivery}")}
+    conditions: #{get(c.environment, "{.status.conditions}")}
+    billing's stream: #{inspect(stream_state(c.uid))}
+    the operator's log:
+    #{log}
+    """
+  rescue
+    error in [ExUnit.AssertionError, MatchError, RuntimeError] ->
+      "The state could not be read: #{Exception.message(error)}"
   end
 
   defp room(uid, action, opts) do
