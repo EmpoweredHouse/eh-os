@@ -289,18 +289,21 @@ defmodule Ehos.Cluster.McpTest do
   end
 
   # The client each entry's command names on its row in events-a's record, and the one the event it
-  # appended names in its metadata, by entry.
+  # appended names in its metadata, by entry. The candidate's schema is on the instance `trial`,
+  # which the template `candidates` binds (D-108).
   defp clients(environment, entries) do
     schema = Ehos.Resources.schema_name(publisher(), environment)
     listed = Enum.map_join(entries, ", ", &sql_literal/1)
 
-    """
+    query = """
     SELECT e.payload->>'entry_id' AS entry, c.client_id AS command, e.metadata->>'client_id' AS event
     FROM #{schema}.ehos_contract_events e
     JOIN #{schema}.ehos_contract_commands c ON c.id = e.command_id
     WHERE e.payload->>'entry_id' IN (#{listed})
     """
-    |> Ehos.FirstDeployment.shared_rows()
+
+    "trial"
+    |> Ehos.FirstDeployment.instance_rows(query)
     |> Map.new(&{&1["entry"], {&1["command"], &1["event"]}})
   end
 
