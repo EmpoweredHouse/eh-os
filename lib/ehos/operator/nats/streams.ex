@@ -417,7 +417,7 @@ defmodule Ehos.Operator.Nats.Streams do
 
   defp holds?(connection, {name, held}, more?) do
     with true <- name in held,
-         {:ok, %{"state" => state}} <- JetStream.stream_info(connection, name, ">") do
+         {:ok, %{"state" => state}} <- JetStream.stream_info(connection, name) do
       {:ok, more?.(state)}
     else
       false -> {:ok, false}

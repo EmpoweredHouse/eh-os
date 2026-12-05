@@ -912,6 +912,39 @@ defmodule Ehos.Operator.Nats.StreamsTest do
       assert FakeJetStream.messages(account, "EHOS_PARKED") == []
     end
 
+    # #2124: a copy NATS can never keep does not hold up the advisories after it.
+    test "records as lost a message too large to park, with why, and parks the next", c do
+      large = {6, @invoices, String.duplicate("x", 2_048), [{"Nats-Msg-Id", "event-6"}]}
+
+      account =
+        stub_parking(c,
+          billing: [large],
+          parking: [advisory(1, c.ledger, 6), advisory(2, c.ledger, 5)],
+          max_payload: 1_024
+        )
+
+      assert {:ok, %{parking: %{status: status}, refused: [refusal]}} =
+               parked(c, environment(["billing"]), c.deployments)
+
+      assert refusal == "the message is larger than NATS takes"
+      assert %{"readTo" => 2, "full" => false, "count" => 1} = status
+
+      assert status["lost"] == [
+               %{
+                 "consumer" => c.ledger,
+                 "application" => "office",
+                 "event" => @invoices,
+                 "engineConsumer" => @ledger,
+                 "streamSequence" => 6,
+                 "at" => "2026-11-28T12:00:00Z",
+                 "reason" => "the message is larger than NATS takes"
+               }
+             ]
+
+      assert [%{data: ~s({"invoice_id":"inv-5"})}] =
+               FakeJetStream.messages(account, "EHOS_PARKED")
+    end
+
     test "leaves out an advisory of a consumer no grant names", c do
       account = stub_parking(c, parking: [advisory(1, "office_sgone", 5)])
 
@@ -1597,6 +1630,7 @@ defmodule Ehos.Operator.Nats.StreamsTest do
         "EHOS_PARKED" => opts[:parked] || []
       },
       full: opts[:full],
+      max_payload: opts[:max_payload] || 1_048_576,
       refuse: opts[:refuse],
       unanswered: opts[:unanswered]
     )

@@ -32,7 +32,9 @@ defmodule Ehos.FakeJetStream do
       or `:gone` for one the server lists and no longer holds; nothing waiting otherwise;
     * `:messages` — each stream's messages, by its name: `{seq, subject, data, headers}`, which
       `$JS.API.STREAM.MSG.GET` gives and a publish adds to, also of a stream a pass makes (D-216);
-    * `:full` — a stream that refuses what is published to it, as one full that discards new.
+    * `:full` — a stream that refuses what is published to it, as one full that discards new;
+    * `:max_payload` — the bytes past which a body is not sent, as gnat refuses one larger than
+      the server's `max_payload`.
   """
   @spec stub(%{String.t() => {map(), [String.t()]}}, keyword()) :: pid()
   def stub(streams, opts \\ []) do
@@ -143,15 +145,9 @@ defmodule Ehos.FakeJetStream do
   defp handle(["$JS", "API", "STREAM", "NAMES"], body, state),
     do: page(Map.keys(state.streams) ++ Map.keys(gone(state)), "streams", body, state)
 
-  defp handle(["$JS", "API", "STREAM", "INFO", name], "", state) do
-    case state.streams[name] do
-      nil -> {not_found("stream"), state}
-      %{config: config} -> {json(%{"config" => config}), state}
-    end
-  end
-
+  # As NATS does, with its state also when no subjects filter is given (#2123).
   defp handle(["$JS", "API", "STREAM", "INFO", name], body, state) do
-    %{"subjects_filter" => _subjects} = Jason.decode!(body)
+    if body != "", do: %{"subjects_filter" => _subjects} = Jason.decode!(body)
 
     case state.streams[name] do
       nil ->
@@ -317,6 +313,9 @@ defmodule Ehos.FakeJetStream do
         repeat = repeat(stream, headers)
 
         cond do
+          byte_size(body) > Keyword.get(state.opts, :max_payload, 1_048_576) ->
+            {{:error, :too_large}, state}
+
           name in List.wrap(state.opts[:full]) ->
             {{:ok,
               Jason.encode!(%{

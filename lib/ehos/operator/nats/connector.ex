@@ -8,7 +8,7 @@ defmodule Ehos.Operator.Nats.Connector do
   """
 
   @typedoc "Why a request got no reply."
-  @type failure :: :timeout | :no_responders | :not_connected | :refused
+  @type failure :: :timeout | :no_responders | :not_connected | :refused | :too_large
 
   @doc """
   Starts a process, linked to the caller, that connects to NATS with `options`, a
@@ -21,8 +21,9 @@ defmodule Ehos.Operator.Nats.Connector do
   Sends `body` on `subject` over `connection`, a connection's name or pid, and answers the body of
   the reply; or `{:error, :timeout}` when none comes within `timeout` milliseconds,
   `{:error, :no_responders}` when nothing listens and the connection was opened to say so,
-  `{:error, :not_connected}` when the connection is not there, and `{:error, :refused}` when it
-  refuses to send.
+  `{:error, :not_connected}` when the connection is not there, `{:error, :too_large}` when the
+  message is larger than the server takes, and `{:error, :refused}` when it refuses to send for
+  another reason.
   """
   @callback request(
               connection :: atom() | pid(),
@@ -89,6 +90,8 @@ defmodule Ehos.Operator.Nats.ConnectorImpl do
     case Gnat.request(connection, subject, body, headers: headers, receive_timeout: timeout) do
       {:ok, %{body: reply}} -> {:ok, reply}
       {:error, reason} when reason in [:timeout, :no_responders] -> {:error, reason}
+      # #2124: gnat sends nothing past the server's `max_payload`, which no later try changes.
+      {:error, :max_payload_exceeded} -> {:error, :too_large}
       {:error, _payload_or_inbox} -> {:error, :refused}
     end
   catch

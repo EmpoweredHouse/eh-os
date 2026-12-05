@@ -13,9 +13,11 @@ defmodule Ehos.Operator.Nats.Parking do
   lost.
 
   Every loss has a number in the status: advisories `EHOS_PARKING` discarded before the operator
-  read them (`unseen`), and messages gone from their stream before they were copied (`lost`). When
+  read them (`unseen`), and messages gone from their stream before they were copied, or too large
+  to copy (`lost`). When
   `EHOS_PARKED` is full, the operator stops at that advisory (`full`) and copies nothing more until
-  a person delivers again or drops what is parked.
+  a person delivers again or drops what is parked. A copy too large for NATS to keep is recorded
+  as lost, with that reason, and the pass goes on.
 
   A person's request is on the environment's object (`requests_field/0`), written by the governance
   plane: to deliver again, or to drop, one parked message or every one of a consumer. To deliver
@@ -371,7 +373,7 @@ defmodule Ehos.Operator.Nats.Parking do
   # before that keeps what the last one knew.
   defp advisories_read(pass, connection, by_name, now) do
     read =
-      case JetStream.stream_info(connection, @parking, ">") do
+      case JetStream.stream_info(connection, @parking) do
         {:ok, nil} ->
           %{pass | full: false}
 
@@ -487,8 +489,15 @@ defmodule Ehos.Operator.Nats.Parking do
         entry = entry(sequence, consumer, Map.new(headers))
         {:ok, %{pass | parked: [entry | pass.parked]}}
 
+      # #2124: a copy NATS can never keep is recorded as lost, with why, so that the advisories
+      # after it are read; one it may keep later stops the pass at this advisory.
       {:error, refusal} ->
-        {:stop, %{failed(pass, refusal) | full: full?(refusal)}}
+        if JetStream.too_large?(refusal) do
+          lost = Map.put(lost(consumer, message["seq"], now), "reason", reason(refusal))
+          {:ok, %{failed(pass, refusal) | lost: pass.lost ++ [lost]}}
+        else
+          {:stop, %{failed(pass, refusal) | full: full?(refusal)}}
+        end
     end
   end
 
@@ -571,7 +580,7 @@ defmodule Ehos.Operator.Nats.Parking do
   # The oldest parked messages, up to what the status lists: those listed, then the next ones
   # `EHOS_PARKED` holds after them.
   defp listed(pass, connection) do
-    case JetStream.stream_info(connection, @parked, ">") do
+    case JetStream.stream_info(connection, @parked) do
       {:ok, nil} ->
         %{pass | messages: [], count: 0}
 

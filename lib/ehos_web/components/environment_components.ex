@@ -242,8 +242,9 @@ defmodule EhosWeb.EnvironmentComponents do
 
       <div :if={@parked.lost != []} id={"#{@id}-lost"} class="mt-4">
         <p class="mb-2 text-[13px]">
-          An application did not take these messages, and their stream dropped them before EHOS
-          could park them. Reset the relay of the publisher, so that it publishes its log again.
+          An application did not take these messages, and EHOS could not park them. If a message
+          has no reason, its stream dropped it first. Reset the relay of the publisher, so that it
+          publishes its log again.
         </p>
         <.table
           id={"#{@id}-lost-list"}
@@ -257,6 +258,11 @@ defmodule EhosWeb.EnvironmentComponents do
           <:col :let={{row, _index}} label="Found">
             <span :if={row.parked_at} class="eh-record whitespace-nowrap">
               {Calendar.strftime(row.parked_at, "%Y-%m-%d %H:%M UTC")}
+            </span>
+          </:col>
+          <:col :let={{row, index}} label="Reason">
+            <span :if={row.reason} id={"#{@id}-lost-#{index}-reason"} class="text-[13px]">
+              {row.reason}
             </span>
           </:col>
         </.table>

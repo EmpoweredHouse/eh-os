@@ -99,6 +99,29 @@ defmodule Ehos.Operator.Nats.JetStreamTest do
            ]
   end
 
+  # #2124: a message too large for the client or for the stream, never one refused for room.
+  test "tells a message too large to keep from a refusal that may pass" do
+    assert JetStream.too_large?(JetStream.unanswered(:too_large))
+
+    assert JetStream.too_large?(
+             "NATS did not keep a message on $EHOS.PARKED.billing.x: message size exceeds maximum allowed"
+           )
+
+    refute JetStream.too_large?(
+             "NATS did not keep a message on $EHOS.PARKED.billing.x: maximum bytes exceeded"
+           )
+
+    refute JetStream.too_large?(JetStream.unanswered(:refused))
+  end
+
+  # #2123: a reader that needs no count of each subject asks for none, so NATS counts none.
+  test "reads a stream with no subjects filter when none is given" do
+    info = %{"config" => %{"max_age" => 1}, "state" => %{"first_seq" => 1, "messages" => 3}}
+    mock_requests([{"$JS.API.STREAM.INFO.EHOS_PARKED", "", info}])
+
+    assert JetStream.stream_info(self(), "EHOS_PARKED") == {:ok, info}
+  end
+
   defp expect_connect do
     connection = spawn(fn -> Process.sleep(:infinity) end)
     test = self()
