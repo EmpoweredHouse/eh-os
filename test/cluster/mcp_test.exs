@@ -362,9 +362,11 @@ defmodule Ehos.Cluster.McpTest do
   end
 
   # FM-20 through the `mcp` role (D-214): a clerk connected through an assistant loses
-  # `events-a.clerk`. The role holds a credential it exchanged before, which carries the query for
-  # up to ten minutes, and reads the person's view again for each query and command: the next call
-  # is refused within the credential's life, and EHOS exchanges the token for nothing new.
+  # `events-a.clerk`. Every replica reads the person's view again for each query and command, so
+  # the next call is refused within the credential's life whichever replica answers it, and EHOS
+  # exchanges the token for nothing new. The ingress chooses the replica, so this test does not
+  # show that the one answering holds the credential exchanged before:
+  # test/ehos/mcp/endpoint_test.exs shows a query refused while the role holds one that carries it.
   @tag evidence: "FM-20"
   test "a role binding removed while an assistant is connected stops taking effect within the credential's life" do
     environment = candidate_environment()
