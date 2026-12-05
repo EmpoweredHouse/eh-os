@@ -146,14 +146,19 @@ With it:
   pull request from someone who has not signed it is not merged. The CLA is checked by a GitHub
   check, chosen when this record is accepted.
 - **The names "Empowered House", "EHOS", "EmpoweredOS" and "Empowered Intelligence", and the
-  EmpoweredHouse logo, are protected as trademarks**, so that a copy of eh-os that ELv2 allows
-  cannot present itself as EHOS. [TRADEMARKS.md](../../TRADEMARKS.md) says what anyone may do with
-  them without permission (say that a product works with or is built on EHOS, offer work around
-  EHOS, keep the icon in a generated application) and what needs permission (a mark in the name of
-  a product, a company or a domain, a changed copy named EHOS, a package named `ehos_` or `ehos-`,
-  the logo). It applies to ehos-tools and ehos_contract too, whose Apache-2.0 license grants no
-  right to a trademark, and their READMEs link it once they are public. Registering the marks is a
-  step the founders take apart from this record.
+  EmpoweredHouse logo and icon, are protected as trademarks**, so that a copy of eh-os that ELv2
+  allows cannot present itself as EHOS. [TRADEMARKS.md](../../TRADEMARKS.md) lists what anyone may
+  do without permission: say that a product works with or is built on EHOS, name a product "… for
+  EHOS" unless the name suggests it is official, offer work around EHOS under their own name, keep
+  the names in the code and the notices in any copy, and keep the icon in a generated application.
+  It lists what needs permission: a mark as, or at the start of, the name of a product, a company,
+  a service or a domain, a changed copy presented as EHOS, a package published under `ehos_` or
+  `ehos-`, and the logo or icon otherwise. The policy grants no right that a license withholds,
+  such as hosting EHOS for others. It applies to ehos-tools and ehos_contract too, whose Apache-2.0
+  license grants no right to a trademark. Since eh-os is private, the policy is also published at
+  a public address on `empowered.house`, which the READMEs of the public repositories link; none
+  of them links eh-os. The page takes effect with this record. Registering the marks, and naming
+  the company that holds them, are steps the founders take apart from this record.
 
 ### Consequences
 
@@ -209,8 +214,8 @@ With it:
   where it and the license differ, the license wins; the pull request that adds it records the
   lawyer's review, including of what counts as operating EHOS for others.
 - A pull request from an author with no signed CLA has a failing CLA check.
-- `TRADEMARKS.md` exists at the root of eh-os, and the README of eh-os, ehos-tools and
-  ehos_contract links it.
+- `TRADEMARKS.md` exists at the root of eh-os and the README of eh-os links it; the READMEs of
+  ehos-tools and ehos_contract link the public copy on `empowered.house`, not eh-os.
 - A sandbox is removed, with its logs, traces, backups and images, no later than ten days after it
   opens; it reaches no other sandbox and no EmpoweredHouse system that holds a key or a
   customer's data; and its terms
