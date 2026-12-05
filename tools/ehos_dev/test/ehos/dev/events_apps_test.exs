@@ -105,7 +105,7 @@ defmodule Ehos.Dev.EventsAppsTest do
 
       # The command the Cluster test of the MCP server sees as a tool of its own.
       assert entries =~
-               ~r/def exposure\(%EhosContract.Assistant.Capability\{name: :record_entry\}\), do: :featured\n  def exposure\(_capability\), do: nil\n\n  publish\(:entry_recorded,/s
+               ~r/def exposure\(%EhosContract.Assistant.Capability\{name: :record_entry\}\), do: :featured\n  def exposure\(_capability\), do: :listed\n\n  publish\(:entry_recorded,/s
 
       a = Path.join(out, "projects/events_a")
       reader = File.read!(Path.join(a, "lib/events_a/entries/entry_amounts.ex"))
