@@ -231,7 +231,7 @@ spec:
                           type: string
                         maxItems: 4
                         type: array
-                        x-kubernetes-list-type: set
+                        x-kubernetes-list-type: atomic
                       redelivered:
                         format: int64
                         minimum: 0

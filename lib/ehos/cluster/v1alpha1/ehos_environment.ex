@@ -251,10 +251,12 @@ defmodule Ehos.Cluster.V1Alpha1.EhosEnvironment do
                     floor: %{type: :integer, format: :int64, minimum: 0},
                     since: %{type: :string, format: :"date-time"},
                     missedAt: %{type: :string, format: :"date-time"},
+                    # Atomic, not a set: a server-side apply drops an empty set, and the
+                    # status is refused for a required field it lacks (#2180).
                     problems: %{
                       type: :array,
                       maxItems: 4,
-                      "x-kubernetes-list-type": :set,
+                      "x-kubernetes-list-type": :atomic,
                       items: %{type: :string, enum: ["missed", "blocked", "atRisk", "stuck"]}
                     }
                   }
