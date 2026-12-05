@@ -54,15 +54,16 @@ This page states both halves, and what would contain it, which is only an idea.
   [README](../../../deploy/charts/ehos/README.md)).
 - **A network rule of its own.** Its pods reach the cluster's DNS and API, its database, OpenBao,
   the log store and the mail relay's port, and the internet only through a proxy that admits GitHub's
-  token host, the hosts an installation adds to it, and the hosts of the AI assistant clients it
-  lists
+  token host, the hosts an installation adds to it, and the hosts it names for AI assistant clients
+  to be listed on
   ([D-214](../../adr/0214-a-person-reaches-applications-from-an-ai-assistant-through-one-mcp-server-ehos-runs-signed-in-as-themselves-with-a-fixed-set-of-tools-over-what-each-application-opens-to-assistants.md)),
   by the name a tunnel is opened to and by the name its TLS asks for, so GitHub's API behind the
   same front end stays out
   ([D-135](../../adr/0135-an-application-reaches-a-host-outside-the-installation-only-by-naming-it-in-ehos-yaml-through-a-proxy-of-its-own-that-checks-the-name-in-the-tls-handshake.md),
   [#692](https://github.com/EmpoweredHouse/eh-os/issues/692)); not another namespace's pods, the
   node or the cloud's metadata service. What it leaves open: the mail relay's port, to every public
-  address unless the relay's are given; the cluster's DNS; and whatever the installation adds in
+  address unless the relay's are given; port 443 of each host the proxy admits, some of them run by
+  others; the cluster's DNS; and whatever the installation adds in
   `governance.egress.extraRules`, which the chart applies as given
   ([D-125](../../adr/0125-the-governance-plane-connects-only-to-what-it-names-and-reaches-the-internet-through-a-proxy-that-admits-only-the-hosts-it-needs.md)).
   On an installation with public certificates, also port 53, UDP and TCP, of every public address:
@@ -153,8 +154,8 @@ application, without anything in EHOS saying so
 7. **Mail from EHOS's address.** Where mail is set up, it holds the mail server's password, and
    sends mail as EHOS to anyone.
 8. **A few ways to send it out**: the mail relay's port, open to every public address unless the
-   relay's are given; port 443 of each host the egress proxy admits, among them the hosts of the AI
-   assistant clients the installation lists, which others run; and the cluster's DNS, which
+   relay's are given; port 443 of each host the egress proxy admits, among them the hosts the installation
+   names for AI assistant clients, which others run; and the cluster's DNS, which
    forwards to the internet's
    ([D-125](../../adr/0125-the-governance-plane-connects-only-to-what-it-names-and-reaches-the-internet-through-a-proxy-that-admits-only-the-hosts-it-needs.md)).
    With public certificates, port 53 of every public address too, to any server that listens
