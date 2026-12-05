@@ -13,7 +13,8 @@ defmodule Ehos.Credentials do
   - `cap`, the capabilities that the roles bound to `sub` grant for `aud`, sorted. An `ehos`
     credential only proves who is calling: EHOS authorizes each call against its database,
     so its `cap` is empty.
-  - through sign-in only, `client_id`, the client it was issued to, and `scope`, the scopes the
+  - `client_id`, the client it was issued to: `console` for the console's Credentials page, and
+    the sign-in client for one issued through sign-in, which also carries `scope`, the scopes the
     sign-in was granted. `scope` says what userinfo may answer of the person, and grants
     nothing: what a caller may do is `cap`, never `scope`.
   - through an assistant's sign-in only, the assistant token: the `mcp` role's audience, an empty
@@ -77,6 +78,9 @@ defmodule Ehos.Credentials do
   # RFC 9864's fully specified name, which deprecates the polymorphic `EdDSA`.
   @alg "Ed25519"
   @ehos "ehos"
+  # D-214, step 8 of assistants-through-mcp.md (#2158): the client the console's credentials name,
+  # so the application's record tells them from its own pages', `ehosctl`'s and an assistant's.
+  @console_client "console"
   # D-214: the claim of an assistant token naming its sign-in, and the actor of the role's exchange.
   @sign_in_claim "ehos_sign_in"
   @mcp_actor "mcp"
@@ -393,7 +397,8 @@ defmodule Ehos.Credentials do
   ## Issuing
 
   @doc """
-  Issues a credential for the signed-in person, for `audience`, and records the decision.
+  Issues a credential for the signed-in person, for `audience`, and records the decision: the
+  console's Credentials page's, so it names the client `console` as `client_id`.
 
   An application credential carries the union of what the version in force grants the roles bound
   to the person in that application × environment (D-31). Where that is nothing, it is refused
@@ -409,7 +414,7 @@ defmodule Ehos.Credentials do
       with {:ok, person} <- still_signed_in(scope),
            :ok <- console(person),
            {:ok, target} <- target(audience) do
-        issue_decided(person, target)
+        issue_decided(person, target, %{"client_id" => @console_client})
       end
     end)
   end
@@ -763,8 +768,6 @@ defmodule Ehos.Credentials do
 
   defp cast(id) when is_binary(id), do: Ecto.UUID.cast(id)
   defp cast(_id), do: :error
-
-  defp issue_decided(person, target, extra \\ %{})
 
   # D-131: EHOS's API as oneself is the console's, decided here under the bindings' lock, for the
   # console's Credentials page and the terminal's renewal alike.

@@ -208,17 +208,27 @@ defmodule EhosWeb.SignIn.PersonExchangeTest do
       {:ok, another_clients} =
         Credentials.issue_for_client(context.grace, context.own, "pages/elsewhere", ["openid"])
 
+      # #2158: the console's, which names its own client, `console`.
+      Ehos.Authority.bind_member(context.grace)
+
+      {:ok, consoles} =
+        Credentials.issue(
+          Scope.api(context.grace),
+          {:application, context.application.id, context.production.id}
+        )
+
       workload = workload(context)
 
-      for token <- [another_clients.token, "not-a-credential"] do
+      for token <- [another_clients.token, consoles.token, "not-a-credential"] do
         assert context |> exchange_params(token) |> token() |> json_response(400) == %{
                  "error" => "invalid_grant",
                  "error_description" => "the credential cannot be exchanged"
                }
       end
 
-      assert [another, malformed] = rows(:refused)
+      assert [another, console, malformed] = rows(:refused)
       assert another.reason == "another_client" and another.actor_id == workload.id
+      assert console.reason == "another_client" and console.actor_id == workload.id
       assert malformed.reason == "malformed" and malformed.actor_id == workload.id
     end
 

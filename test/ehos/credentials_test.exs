@@ -92,6 +92,8 @@ defmodule Ehos.CredentialsTest do
       assert claims["aud"] == "office/#{c.staging.name}"
       assert claims["exp"] - claims["iat"] == 600
       assert is_binary(claims["jti"])
+      # #2158: the application's record names the console as the client of each call made with it.
+      assert claims["client_id"] == "console"
 
       granted = Applications.roles(c.version)[@accountant]
       assert claims["cap"] == Enum.sort(granted)
@@ -206,6 +208,7 @@ defmodule Ehos.CredentialsTest do
       assert claims["aud"] == "ehos"
       assert claims["sub"] == c.grace.id
       assert claims["cap"] == []
+      assert claims["client_id"] == "console"
 
       event = latest("credential.issue")
       assert %Event{outcome: :allowed, application_id: nil, details: details} = event
