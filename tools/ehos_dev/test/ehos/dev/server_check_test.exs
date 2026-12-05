@@ -714,13 +714,15 @@ defmodule Ehos.Dev.ServerCheckTest do
   end
 
   describe "down/1" do
-    test "removes the server a run made with ehosctl, without asking", %{opts: opts, dir: dir} do
-      File.mkdir_p!(dir)
-      File.write!(Path.join(dir, "server.tfvars.json"), "{}")
-      # As `up` records it before any apply; an ehos_platform from ehos-tools#345 on needs it.
-      File.write!(Path.join(dir, "installation.json"), ~s({"provider": "oci"}))
+    test "removes the server a run made with ehosctl, without asking, then its folder", %{
+      opts: opts,
+      dir: dir
+    } do
+      made(dir)
+      File.write!(Path.join(dir, "ssh_from.json"), ~s({"entries": []}))
 
       assert ServerCheck.down(opts) == {:ok, "removed"}
+      refute File.exists?(dir)
 
       # With the release that made the server, whose modules remove it when `up` was cut off
       # before it kept them.
@@ -735,15 +737,27 @@ defmodule Ehos.Dev.ServerCheckTest do
                          "0.5.0"
                        ]}
 
+      made(dir)
       assert ServerCheck.down(Keyword.put(opts, :version, "newest")) == {:ok, "removed"}
       assert_received {:ehosctl, ["server", "down", "--installation", "check", "--yes"]}
 
       # Modules kept: ehosctl removes the server with them, and would refuse another version, as
       # for a server an earlier check made from another release.
+      made(dir)
       File.mkdir_p!(Path.join(dir, "release"))
       File.write!(Path.join([dir, "release", "release.json"]), ~s({"version":"0.4.0"}))
       assert ServerCheck.down(opts) == {:ok, "removed"}
       assert_received {:ehosctl, ["server", "down", "--installation", "check", "--yes"]}
+    end
+
+    test "keeps the folder when ehosctl does not remove the server", %{opts: opts, dir: dir} do
+      made(dir)
+
+      opts =
+        answering(opts, ["server", "down"], fn _args -> {:error, "The provider refused"} end)
+
+      assert ServerCheck.down(opts) == {:error, "The provider refused"}
+      assert File.exists?(Path.join(dir, "server.tfvars.json"))
     end
 
     test "succeeds without removing anything when no server was made", %{opts: opts} do
@@ -988,6 +1002,14 @@ defmodule Ehos.Dev.ServerCheckTest do
     Keyword.put(opts, :ehosctl, fn args ->
       if List.starts_with?(args, prefix), do: answer.(args), else: fake.(args)
     end)
+  end
+
+  # What `up` records before any apply; an ehos_platform from ehos-tools#345 on needs
+  # installation.json.
+  defp made(dir) do
+    File.mkdir_p!(dir)
+    File.write!(Path.join(dir, "server.tfvars.json"), "{}")
+    File.write!(Path.join(dir, "installation.json"), ~s({"provider": "oci"}))
   end
 
   # ehosctl, as it answers on a server, writing what it leaves beside the installation.

@@ -19,11 +19,11 @@ defmodule Ehos.Dev.Ehosctl do
   # same release as the binary, so it says the download is whole, not that it is the build pinned
   # here: a release replaced since is refused. A download is refused while its asset has no line
   # here. Copied from v0.68.0 on 5 December 2026: from 0.68.0 on, `ehosctl server up` keeps the
-  # SSH entries of `ssh_from.json`, and its `--ssh-from`, which the server check gives, replaces
-  # the entries without a name and warns that it is deprecated (EmpoweredHouse/ehos-tools#1413).
-  # From 0.67.0 on, `ehosctl init` makes an
-  # application from ehos_app 0.46.0, on ehos_contract 0.22.0, which records the client of each
-  # call; the cluster test of step 8 of the assistants plan reads it from events-a (#2158). From
+  # SSH entries of `ssh_from.json`, and its `--ssh-from`, which the server check passes on when a
+  # run names one, replaces the entries without a name and warns that it is deprecated
+  # (EmpoweredHouse/ehos-tools#1413). From 0.67.0 on, `ehosctl init` makes an application from
+  # ehos_app 0.46.0, on ehos_contract 0.22.0, which records the client of each call; the cluster
+  # test of step 8 of the assistants plan reads it from events-a (#2158). From
   # 0.62.0 on, `ehosctl init` makes an application from ehos_app 0.43.0 or later (0.44.0 from
   # 0.63.0), on ehos_contract 0.21.0 until 0.67.0, which writes the application's assistant
   # document (D-214), and whose domain opens its capabilities to an assistant as listed; Stage
