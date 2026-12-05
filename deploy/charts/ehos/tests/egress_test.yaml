@@ -232,6 +232,32 @@ tests:
           path: data["sni-given.sh"]
           pattern: "(?s)while read -r channel name _rest; do\n  if \\[ \"\\$name\" = \"-\" \\]; then echo \"\\$channel ERR\"; else echo \"\\$channel OK\"; fi\ndone"
 
+  # D-214: the proxy admits the hosts of the AI assistant clients too, each one time.
+  - it: admits the hosts of the AI assistant clients after the chart's own, each one time
+    set:
+      governance.egress.proxy.allowedHosts: [token.actions.githubusercontent.com, claude.ai]
+      governance.assistants.clientHosts: [claude.ai, assistant.example]
+    documentSelector:
+      path: kind
+      value: ConfigMap
+    asserts:
+      - matchRegex:
+          path: data["squid.conf"]
+          pattern: "(?m)^acl host_2 dstdomain -n claude\\.ai\nacl port_2 port 443\n"
+      - matchRegex:
+          path: data["squid.conf"]
+          pattern: "(?m)^acl host_3 dstdomain -n assistant\\.example\nacl port_3 port 443\n"
+      - notMatchRegex:
+          path: data["squid.conf"]
+          pattern: "host_4"
+
+  - it: refuses a host of an AI assistant client that is not a name
+    set:
+      governance.assistants.clientHosts: ["*.claude.ai"]
+    asserts:
+      - failedTemplate:
+          errorPattern: 'governance.assistants.clientHosts: "\*.claude.ai" is not a host name'
+
   - it: refuses a host that is not a name
     set:
       governance.egress.proxy.allowedHosts: ["140.82.113.21"]

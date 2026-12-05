@@ -44,6 +44,7 @@ config :ehos, Ehos.Environments.Settings, impl: Ehos.Environments.SettingsMock
 
 # D-160: the sign-in limits are a mock, which Ehos.DataCase stubs with the real ones.
 config :ehos, Ehos.SignIn.Settings, impl: Ehos.SignIn.SettingsMock
+config :ehos, Ehos.SignIn.ClientDocument, impl: Ehos.SignIn.ClientDocumentMock
 
 # Disable swoosh api client as it is only required for production adapters
 config :swoosh, :api_client, false

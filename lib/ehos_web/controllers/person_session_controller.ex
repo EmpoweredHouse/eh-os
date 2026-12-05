@@ -10,7 +10,7 @@ defmodule EhosWeb.PersonSessionController do
   alias Ehos.Accounts
   alias Ehos.Accounts.Scope
   alias Ehos.Audit
-  alias Ehos.SignIn.Client
+  alias Ehos.SignIn.{AssistantClients, Client}
   alias EhosWeb.PersonAuth
   alias EhosWeb.SignInController
 
@@ -265,15 +265,18 @@ defmodule EhosWeb.PersonSessionController do
         get_session(conn, :sign_in)
       )
 
-    # D-214: the MCP Inspector's too, a program on this computer as the terminal is.
+    # D-214: the MCP Inspector's too, a program on this computer as the terminal is, and a listed
+    # assistant's client, which also signs in with the password alone.
     conn =
-      if pending && pending.client_id in Client.loopback_ids(),
-        do:
-          conn
-          |> delete_session(:person_return_to)
-          |> delete_session(:sign_in)
-          |> delete_session(:signed_in_for),
-        else: conn
+      if pending &&
+           (pending.client_id in Client.loopback_ids() or
+              AssistantClients.url?(pending.client_id)),
+         do:
+           conn
+           |> delete_session(:person_return_to)
+           |> delete_session(:sign_in)
+           |> delete_session(:signed_in_for),
+         else: conn
 
     redirect(conn, to: ~p"/")
   end

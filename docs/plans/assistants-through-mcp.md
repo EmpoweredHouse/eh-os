@@ -62,12 +62,12 @@ when the step starts. The plan may run on another computer: ask the user before 
 | 6 · The `mcp` role answers reads | ☑ | [#2095](https://github.com/EmpoweredHouse/eh-os/issues/2095); [#2096](https://github.com/EmpoweredHouse/eh-os/pull/2096), [#2102](https://github.com/EmpoweredHouse/eh-os/pull/2102), [#2120](https://github.com/EmpoweredHouse/eh-os/pull/2120), [#2135](https://github.com/EmpoweredHouse/eh-os/pull/2135), [ehos-tools#1428](https://github.com/EmpoweredHouse/ehos-tools/pull/1428), [ehos-tools#1431](https://github.com/EmpoweredHouse/ehos-tools/pull/1431) |
 | 7 · Commands through an assistant, featured tools and the rate limit | ☑ | [#2143](https://github.com/EmpoweredHouse/eh-os/issues/2143); [#2145](https://github.com/EmpoweredHouse/eh-os/pull/2145) |
 | 8 · The application records the client of every call | ☑ | [#2158](https://github.com/EmpoweredHouse/eh-os/issues/2158); [#2163](https://github.com/EmpoweredHouse/eh-os/pull/2163), [ehos-tools#1470](https://github.com/EmpoweredHouse/ehos-tools/pull/1470), [ehos-tools#1474](https://github.com/EmpoweredHouse/ehos-tools/pull/1474), [ehos-tools#1476](https://github.com/EmpoweredHouse/ehos-tools/pull/1476), [ehos-tools#1477](https://github.com/EmpoweredHouse/ehos-tools/pull/1477) |
-| 9 · An installation lists the assistant clients it allows | ☐ | |
+| 9 · An installation lists the assistant clients it allows | ☑ | [#2159](https://github.com/EmpoweredHouse/eh-os/issues/2159); [#2162](https://github.com/EmpoweredHouse/eh-os/pull/2162), [ehos-tools#1473](https://github.com/EmpoweredHouse/ehos-tools/pull/1473) |
 | 10 · A person ends their own assistant sign-ins | ☑ | [#2134](https://github.com/EmpoweredHouse/eh-os/issues/2134); [#2138](https://github.com/EmpoweredHouse/eh-os/pull/2138), [ehos-tools#1436](https://github.com/EmpoweredHouse/ehos-tools/pull/1436) |
 | 11 · A promotion's review lists what an assistant gains | ☑ | [#2152](https://github.com/EmpoweredHouse/eh-os/issues/2152); [#2155](https://github.com/EmpoweredHouse/eh-os/pull/2155), [ehos-tools#1456](https://github.com/EmpoweredHouse/ehos-tools/pull/1456) |
-| 12 · The threat model and the closing test | ☐ | |
+| 12 · The threat model and the closing test | ◐ | [#2166](https://github.com/EmpoweredHouse/eh-os/issues/2166) |
 
-**Current:** steps 1 to 8, 10 and 11 are done. ehos_contract v0.21.0 adds the assistant document to
+**Current:** steps 1 to 11 are done. ehos_contract v0.21.0 adds the assistant document to
 `ehos.bundle/v3`, and `ehosctl` 0.62.0 and later send it with `verify`, `builds register` and
 `deploy`. EHOS refuses a document outside its bounds, keeps the one it accepts with the deployment,
 and calls a capability it opens a widening
@@ -93,7 +93,11 @@ person and client to 120 calls a minute, 30 of them commands
 client of each command and event: `<application>/<environment>` from its own pages, `ehosctl`, or
 `console` for a credential from the console's Credentials page; `ehosctl init` makes applications
 on ehos_contract 0.22.0 from `ehosctl` 0.67.0 on
-([#2158](https://github.com/EmpoweredHouse/eh-os/issues/2158)). Next: step 9, then 12.
+([#2158](https://github.com/EmpoweredHouse/eh-os/issues/2158)). An administrator lists the AI
+assistant clients that people may sign in from, by the URL of each client's metadata document, in
+the console, through EHOS's API and with `ehosctl assistant-clients` from 0.67.0, on a host the
+chart names; EHOS keeps the redirect URIs it allows (D-217), and removing a client ends its
+sign-ins ([#2159](https://github.com/EmpoweredHouse/eh-os/issues/2159)). Next: step 12.
 
 Each step ends in one pull request in eh-os, or in each repository its text names, and stops for
 the user's go before the next. The steps run in order, except where a step says it can run beside

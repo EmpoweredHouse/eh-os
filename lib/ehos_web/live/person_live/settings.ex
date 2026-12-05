@@ -140,7 +140,7 @@ defmodule EhosWeb.PersonLive.Settings do
         <:description>
           An AI assistant stays signed in for up to 7 days, or up to 1 day without use.
           Each sign-in reaches one environment.
-          If you change your password, EHOS also ends the sign-ins of the MCP Inspector.
+          If you change your password, EHOS also ends your sign-ins from AI assistants.
         </:description>
         <.table id="assistant-sign-in-list" rows={@streams.assistant_sign_ins} align="middle">
           <:col :let={{_id, sign_in}} label="AI assistant">

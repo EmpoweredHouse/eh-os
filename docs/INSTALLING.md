@@ -936,6 +936,48 @@ to EHOS and back; a page that needs a person sends them there itself. The templa
 still Phoenix's welcome page, open to anyone, and none of its pages needs a person yet
 (ehos-tools#198).
 
+## Allow an AI assistant
+
+People can reach the applications from an AI assistant, such as claude.ai or Claude Code, through
+the MCP server of the installation. A person signs in to EHOS from the AI assistant only when the
+installation lists the client of that AI assistant. An AI assistant sends what it reads in an
+application to its provider. List a client only when your company accepts that.
+
+A client is named by a URL, at which its provider publishes a short document about the client. EHOS
+reads this document through the egress proxy, so the chart must name the host of the URL.
+
+1. Add the host of the URL to `governance.assistants.clientHosts` in the values of the chart, and
+   upgrade the installation:
+
+   ```yaml
+   governance:
+     assistants:
+       clientHosts: [claude.ai]
+   ```
+
+2. List the URL. In the console, open **Installation**, then **AI assistant clients**, and choose
+   **List client**. Or run:
+
+   ```sh
+   ehosctl assistant-clients add https://claude.ai/oauth/mcp-oauth-client-metadata
+   ```
+
+   For a program on the person's computer, such as Claude Code, select **A program on the person's
+   computer**, or give `--on-computer`. Such a program receives the sign-in on a port of the
+   computer. Any program on that computer can use the same URL, so EHOS tells the person at each
+   sign-in.
+
+To list or remove a client, you need `ehos.assistant_client.manage` at the whole platform. Only
+`ehos.administrator` grants it.
+
+When a person signs in, EHOS asks for their password and their consent. EHOS refuses the sign-in
+when the document of the client is not correct, or when its host does not answer. The
+[API of the AI assistant clients](installation-api.md#the-ai-assistant-clients) says what EHOS
+checks.
+
+If you remove a client, people can no longer sign in from it, and EHOS ends each sign-in from it
+within 10 minutes. A person who changes their password also ends their sign-ins from AI assistants.
+
 ## Use a database outside the installation
 
 An application can keep its data in a PostgreSQL database that your company runs outside the
@@ -1389,8 +1431,9 @@ right to end connections.
   They are read through EHOS: the console's logs pages, or `ehosctl logs`.
 - **Secrets' values**: OpenBao keeps them on the server's disk, encrypted with a key the
   installation keeps in a Secret; it unseals itself after a restart. Back both up, apart, as below.
-- **AI assistants** sign people in to EHOS only through the built-in client `mcp-inspector`, and
-  only if the chart's `governance.assistants.mcpInspector` is `true`. It is `false` unless you
+- **AI assistants** sign people in to EHOS through the clients that an administrator lists, as
+  [Allow an AI assistant](#allow-an-ai-assistant) says. A developer can also use the built-in
+  client `mcp-inspector`, only if the chart's `governance.assistants.mcpInspector` is `true`. It is `false` unless you
   set it. A developer uses this client to test what an application opens to AI assistants, with
   the MCP Inspector on their own computer. Each sign-in asks for the person's password and their
   consent, and lasts at most 1 day. It reaches no production environment: the developer adds the

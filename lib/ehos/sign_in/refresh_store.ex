@@ -55,7 +55,8 @@ defmodule Ehos.SignIn.RefreshStore do
     # by its own limit, which may be the longer of the two (D-113).
     workload_kept = now() - Client.limits(:workload).absolute
 
-    # D-214: the built-in clients' rows, the terminal's and `mcp-inspector`'s, by the longer limit.
+    # D-214: the built-in clients' rows, the terminal's and `mcp-inspector`'s, and a listed
+    # assistant's, named by an HTTPS address, by the longer limit.
     terminal_kept =
       now() - max(Client.limits(:terminal).absolute, Client.limits(:assistant).absolute)
 
@@ -66,9 +67,19 @@ defmodule Ehos.SignIn.RefreshStore do
         where:
           dynamic(
             [t],
-            (fragment("?->>'client_id' = ANY(?)", t.data, ^terminal) and
+            (fragment(
+               "(?->>'client_id' = ANY(?) or starts_with(?->>'client_id', 'https://'))",
+               t.data,
+               ^terminal,
+               t.data
+             ) and
                t.expires_at < ^terminal_kept) or
-              (not fragment("coalesce(?->>'client_id' = ANY(?), false)", t.data, ^terminal) and
+              (not fragment(
+                 "coalesce(?->>'client_id' = ANY(?) or starts_with(?->>'client_id', 'https://'), false)",
+                 t.data,
+                 ^terminal,
+                 t.data
+               ) and
                  t.expires_at < ^workload_kept)
           )
       )

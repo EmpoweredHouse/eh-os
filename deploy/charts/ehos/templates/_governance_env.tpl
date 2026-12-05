@@ -148,6 +148,8 @@ only the server decides promotions. */}}
 {{- end }}
 - name: EHOS_MCP_INSPECTOR
   value: {{ $inspector | toString | quote }}
+- name: EHOS_ASSISTANT_CLIENT_HOSTS
+  value: {{ include "ehos.assistantClientHosts" . | fromJsonArray | join "," | quote }}
 {{- /* D-117: the server ends the console's TLS itself, with the certificate mounted here. */}}
 {{- if (.Values.governance.ingress.tls | default dict).secretName }}
 - name: EHOS_TLS_DIR

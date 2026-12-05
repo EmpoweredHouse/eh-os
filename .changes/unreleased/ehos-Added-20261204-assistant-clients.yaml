@@ -1,0 +1,12 @@
+project: ehos
+kind: Added
+body: |-
+    An administrator can list the AI assistant clients that people may sign in to EHOS from, such
+      as claude.ai and Claude Code, by the URL of each client's metadata document. Use the AI
+      assistant clients page of the console, EHOS's API or `ehosctl assistant-clients`. The chart
+      value `governance.assistants.clientHosts` names the hosts of these URLs. Removing a client
+      ends each sign-in from it.
+time: 2026-12-04T12:00:00.000000+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/eh-os#2159

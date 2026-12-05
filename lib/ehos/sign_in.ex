@@ -33,16 +33,19 @@ defmodule Ehos.SignIn do
   not end the terminal's sign-in; signing the person's terminals out (`sign_out_terminals/1`)
   does, and refuses every code issued before it.
 
-  **An assistant** (D-214), such as `mcp-inspector`, signs in as the terminal does, with a
-  password typed for this very request, returning to its loopback address on any port, with two
-  differences. Its scopes are `ehos.mcp.read` and `ehos.mcp.write`, write only beside read
-  (`invalid_scope` otherwise), read when it names neither, and no `openid` is asked of it. And the
-  person consents on EHOS's page at every sign-in, to read, or to read and write when the request
-  asked for write: the authorization endpoint answers `{:consent, …}` until the person has
-  answered for this very request. Its one `resource` is the `mcp` role's address of one
-  environment (D-215), production's when it names none, which the consent page names and the
-  sign-in keeps; an address that names no environment is `invalid_target`, and `mcp-inspector` is
-  refused for a production environment.
+  **An assistant** (D-214) signs in as the terminal does, with a password typed for this very
+  request. It is `mcp-inspector`, returning to its loopback address on any port, or a client the
+  installation lists by the URL of its metadata document (`Ehos.SignIn.AssistantClients`),
+  returning to one of the document's redirect URIs, compared as a string, or with any port for a
+  client marked as a program on the computer. An unlisted URL is refused and recorded under one
+  key, and a document that fails its checks refuses the sign-in and each refresh. Its scopes are
+  `ehos.mcp.read` and `ehos.mcp.write`, write only beside read (`invalid_scope` otherwise), read
+  when it names neither, and no `openid` is asked of it. The person consents on EHOS's page at
+  every sign-in, to read, or to read and write when the request asked for write: the authorization
+  endpoint answers `{:consent, …}` until the person has answered for this very request. Its one
+  `resource` is the `mcp` role's address of one environment (D-215), production's when it names
+  none, which the consent page names and the sign-in keeps; an address that names no environment
+  is `invalid_target`, and `mcp-inspector` is refused for a production environment.
   """
 
   use Boundary,
@@ -70,6 +73,8 @@ defmodule Ehos.SignIn do
     exports: [
       Agreement,
       Agreements,
+      AssistantClient,
+      AssistantClients,
       AssistantExchange,
       AssistantSignIns,
       Client,
@@ -96,6 +101,7 @@ defmodule Ehos.SignIn do
   alias Ehos.SignInSessions.EndedSession
 
   alias Ehos.SignIn.{
+    AssistantClients,
     Client,
     Clients,
     CodeStore,
@@ -137,12 +143,13 @@ defmodule Ehos.SignIn do
           | {:refused, refusal()}
 
   @typedoc """
-  What an assistant's consent page offers (D-214): its client, whether the request asked for
-  write as well as read, and the environment it reaches (D-215), by name, and by the id the answer
+  What an assistant's consent page offers (D-214): its client, whether it is a program on the
+  person's computer, whether the request asked for write as well as read, and the environment it reaches (D-215), by name, and by the id the answer
   counts for. The person answers `"read"`, `"write"` (read and write) or `"deny"`.
   """
   @type consent :: %{
           client_id: String.t(),
+          on_computer?: boolean(),
           write?: boolean(),
           environment: String.t(),
           environment_id: Ecto.UUID.t()
@@ -215,7 +222,9 @@ defmodule Ehos.SignIn do
       "authorization_response_iss_parameter_supported" => true,
       "request_parameter_supported" => false,
       "request_uri_parameter_supported" => false,
-      "claims_parameter_supported" => false
+      "claims_parameter_supported" => false,
+      # D-214: an assistant's client is the URL of its document, which the installation lists.
+      "client_id_metadata_document_supported" => true
     })
     |> installation_name(Ehos.Installation.description())
   end
@@ -594,7 +603,7 @@ defmodule Ehos.SignIn do
   """
   @spec authorize(map(), Scope.t() | nil, String.t() | nil, map() | nil) :: outcome()
   def authorize(params, scope, sid, signed_in_for \\ nil) when is_map(params) do
-    with {:ok, client} <- known_client(params),
+    with {:ok, client} <- known_client(scope, params),
          {:ok, request} <- validate(client, params),
          :ok <- supported(client, request),
          {:ok, sets} <- granted_set(scope, client, request) do
@@ -602,13 +611,44 @@ defmodule Ehos.SignIn do
     end
   end
 
-  defp known_client(params) do
+  defp known_client(scope, params) do
     # D-81: a client that only reads the people signs nobody in, and is no client here.
     case signing_in(params["client_id"]) do
-      {:ok, %Client{} = client} -> {:ok, client}
-      :error -> {:refused, :unknown_client}
+      {:ok, %Client{} = client} ->
+        {:ok, client}
+
+      :error ->
+        _recorded = record_unknown(scope, params["client_id"])
+        {:refused, :unknown_client}
     end
   end
+
+  # D-214, D-145: a sign-in from a URL not listed is recorded under one key, whatever the URL, cut
+  # short; one from a listed URL whose document is refused, under the client's key. Any other
+  # unknown client is not recorded.
+  defp record_unknown(scope, client_id) do
+    cond do
+      not AssistantClients.url?(client_id) ->
+        false
+
+      not AssistantClients.listed?(client_id) ->
+        Audit.recordable_refusal_against?(["unlisted_client"], "sign_in.authorize", :decision) and
+          refused_client(scope, :unlisted_client, client_id)
+
+      true ->
+        Audit.recordable_refusal_against?(
+          ["client:#{client_id}"],
+          "sign_in.authorize",
+          :decision
+        ) and refused_client(scope, :client_document, client_id)
+    end
+  end
+
+  defp refused_client(scope, reason, client_id),
+    do:
+      Audit.refused(scope, "sign_in.authorize", reason,
+        details: %{"client_id" => Audit.given(client_id)}
+      )
 
   # D-66: PKCE is asked of every client. Only a conformance build, compiled with `conformance:
   # true`, lets the clients its configuration names omit it, for the OpenID Foundation's suite: a
@@ -655,15 +695,14 @@ defmodule Ehos.SignIn do
     end
   end
 
-  # D-89, D-214: the terminal and `mcp-inspector` return to the loopback address they name, on any
-  # port, at their own path, when it is one; a workload's pages to their address, and to its
-  # mapped domain's while a mapping moves (D-155).
+  # D-89, D-214: the terminal, `mcp-inspector` and a listed program on the person's computer
+  # return to the loopback address they name, on any port, at their own path, when it is one; a
+  # workload's pages to their address, and to its mapped domain's while a mapping moves (D-155); a
+  # listed assistant's client to a redirect URI its document lists, compared as a string.
   defp registered_redirect_uris(%Client{} = client, params) do
-    cond do
-      not Client.public?(client) -> Client.redirect_uris(client)
-      Client.loopback_redirect?(client, params["redirect_uri"]) -> [params["redirect_uri"]]
-      true -> []
-    end
+    if Client.public?(client) and Client.loopback_redirect?(client, params["redirect_uri"]),
+      do: [params["redirect_uri"]],
+      else: Client.redirect_uris(client)
   end
 
   defp request_object(%{"request" => _object}),
@@ -871,6 +910,7 @@ defmodule Ehos.SignIn do
          {:consent,
           %{
             client_id: client.client_id,
+            on_computer?: client.on_computer,
             write?: @mcp_write in asked,
             environment: environment.name,
             environment_id: environment.id
@@ -990,9 +1030,10 @@ defmodule Ehos.SignIn do
   end
 
   # D-214: an assistant's sign-in is recorded with the scopes the person consented to, and as a
-  # loopback one: any program on the person's computer can catch its code.
-  defp about(%Client{kind: :assistant}, request),
-    do: %{"scope" => Enum.join(request.scope, " "), "loopback" => true}
+  # loopback one when it is a program on the person's computer, whose code any program there can
+  # catch.
+  defp about(%Client{kind: :assistant} = client, request),
+    do: %{"scope" => Enum.join(request.scope, " "), "loopback" => client.on_computer}
 
   defp about(_client, _request), do: %{}
 

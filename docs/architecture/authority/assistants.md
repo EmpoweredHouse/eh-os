@@ -4,7 +4,7 @@
 
 **Maturity:** [Building](../../plans/assistants-through-mcp.md) ([what it means](../glossary.md#how-real-a-part-is))
 
-**Records:** [D-214](../../adr/0214-a-person-reaches-applications-from-an-ai-assistant-through-one-mcp-server-ehos-runs-signed-in-as-themselves-with-a-fixed-set-of-tools-over-what-each-application-opens-to-assistants.md), [D-215](../../adr/0215-an-assistant-connects-to-one-environment-at-an-address-of-its-own-production-at-the-root-of-the-mcp-server-s-host.md)
+**Records:** [D-214](../../adr/0214-a-person-reaches-applications-from-an-ai-assistant-through-one-mcp-server-ehos-runs-signed-in-as-themselves-with-a-fixed-set-of-tools-over-what-each-application-opens-to-assistants.md), [D-215](../../adr/0215-an-assistant-connects-to-one-environment-at-an-address-of-its-own-production-at-the-root-of-the-mcp-server-s-host.md), [D-217](../../adr/0217-ehos-keeps-the-redirect-uris-of-an-ai-assistant-s-client-document-that-it-allows-and-refuses-a-document-with-none-left.md)
 
 <!-- /generated -->
 
@@ -18,8 +18,9 @@ defines the words of this page.
 - **The MCP server** is a role of EHOS's image, `mcp`. It has no connection to EHOS's database,
   no access to OpenBao, no signing key and no access to the cluster's API. It reaches only the
   governance plane's internal listener and the applications' addresses.
-- **The assistant** is an OAuth client of EHOS. The installation lists each one it allows, apart
-  from a built-in client for testing, `mcp-inspector`, that the chart turns on and that reaches no
+- **The assistant** is an OAuth client of EHOS. The installation lists each one it allows by the
+  URL of the client's metadata document, which is its client id, on a host the chart names. Apart
+  from these, a built-in client for testing, `mcp-inspector`, that the chart turns on, reaches no
   production environment. The person signs in with their own account and consents to read, or to
   read and write. The person adds the MCP server's address of one
   environment, and the consent and the assistant token name that environment alone: production
@@ -83,6 +84,10 @@ change that.
 - **A compromised MCP server.** For ten minutes, it holds the assistant token of each person who
   calls it. With those tokens, it can run their capabilities without confirmation and read every
   result. It cannot widen a credential.
+- **A client's own host.** EHOS trusts the document that a listed client's host publishes, as
+  long as it passes the checks. Whoever controls that host can name other `https` redirect
+  addresses, and so receive the codes of new sign-ins from that client. The chart's list of hosts
+  and an administrator's listing bound it to hosts the company chose.
 - **A program that claims another's name.** Any program on the person's computer can sign in as a
   client marked as such a program, or as `mcp-inspector`. The consent page says so.
 - **Text that steers the model.** A model can be led by what it reads to act in another
@@ -90,7 +95,7 @@ change that.
 
 ## What runs today
 
-Six parts are built: an application says what it opens, EHOS keeps what it opens with each
+Seven parts are built: an application says what it opens, an administrator lists the assistants' clients, EHOS keeps what it opens with each
 deployment and lists its changes in the review of a promotion, a person signs in to an assistant
 and ends that sign-in, EHOS exchanges the assistant token for the person's credential, and the MCP
 server answers reads and sends commands.
@@ -164,7 +169,19 @@ server answers reads and sends commands.
   apart, in each replica. It counts a call once it has checked the token, before it reads the
   person's view again or exchanges a credential. The bounds are in
   [connecting the MCP Inspector](../../mcp-inspector.md).
-- The installation lists no other assistant.
+- An administrator lists and removes the clients of AI assistants by the URL of each client's
+  metadata document, in the console, through EHOS's API and with `ehosctl assistant-clients`, on a
+  host the chart names. EHOS fetches the document through the egress proxy, with no redirect and
+  bounds of size and time. It checks the document at each fetch, and a node keeps that decision
+  for at most a day, for the sign-ins and refreshes of the client. It keeps the redirect addresses
+  it allows and refuses a document with none left
+  ([D-217](../../adr/0217-ehos-keeps-the-redirect-uris-of-an-ai-assistant-s-client-document-that-it-allows-and-refuses-a-document-with-none-left.md)).
+  It refuses a URL that is not listed. Removing a client cuts off its codes and revokes its refresh
+  tokens, and EHOS refuses its exchanges and views
+  ([`lib/ehos/sign_in/assistant_clients.ex`](../../../lib/ehos/sign_in/assistant_clients.ex),
+  [`listed_assistant_test.exs`](../../../test/ehos_web/sign_in/listed_assistant_test.exs),
+  [`assistant_clients_test.exs`](../../../test/ehos/sign_in/assistant_clients_test.exs),
+  [`egress_test.yaml`](../../../deploy/charts/ehos/tests/egress_test.yaml)).
 - The application template's pipeline writes no assistant document.
 
 Whether a release of ehos_contract carries this part is in the plan's

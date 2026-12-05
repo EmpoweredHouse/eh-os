@@ -3,14 +3,15 @@ defmodule Ehos.SignIn.Clients do
   Where the clients of sign-in come from (D-64): exactly the workloads EHOS deploys that serve
   pages, one per workload × environment, never registered by hand or dynamically, the
   terminal's one client, `ehosctl`, built in (D-89), and the MCP Inspector's, `mcp-inspector`,
-  built in and there only while the installation turns it on (D-214).
+  built in and there only while the installation turns it on, and the AI assistants' clients the
+  installation lists (D-214).
 
   The implementation is chosen at compile time (`config :ehos, Ehos.SignIn.Clients, impl: module`),
   so `config/runtime.exs` cannot point a release at another: a release derives them from the
   deployments EHOS has made (`Ehos.SignIn.ClientsImpl`), and tests supply theirs.
   """
 
-  alias Ehos.SignIn.{Client, Settings}
+  alias Ehos.SignIn.{AssistantClients, Client, Settings}
 
   @doc "The client with `client_id`, if there is one."
   @callback fetch(client_id :: String.t()) :: {:ok, Client.t()} | :error
@@ -23,15 +24,18 @@ defmodule Ehos.SignIn.Clients do
 
   @doc """
   The client with `client_id`: the terminal's (D-89) or `mcp-inspector` while it is on (D-214),
-  which are built in, or one from the implementation this build was compiled with. A workload's
-  `client_id` has a slash, so it is never a built-in one. Any other, a URL included, is unknown,
-  and nothing is fetched for it.
+  which are built in; a listed assistant's client, whose `client_id` is the URL of its document,
+  while its document is not refused (`Ehos.SignIn.AssistantClients.client/1`); or one from the
+  implementation this build was compiled with. A workload's `client_id` has a slash and no
+  scheme, so it is never one of the others. A URL that is not listed is unknown, and nothing is
+  fetched for it.
   """
   @spec fetch(term()) :: {:ok, Client.t()} | :error
   def fetch(client_id) when is_binary(client_id) do
     cond do
       client_id == Client.terminal_id() -> {:ok, Client.terminal()}
       client_id == Client.inspector_id() -> inspector(Settings.current().mcp_inspector?())
+      AssistantClients.url?(client_id) -> listed(AssistantClients.client(client_id))
       true -> current().fetch(client_id)
     end
   end
@@ -40,6 +44,9 @@ defmodule Ehos.SignIn.Clients do
 
   defp inspector(true), do: {:ok, Client.inspector()}
   defp inspector(false), do: :error
+
+  defp listed({:ok, %Client{} = client}), do: {:ok, client}
+  defp listed({:error, _unlisted_or_refused}), do: :error
 end
 
 defmodule Ehos.SignIn.ClientsImpl do

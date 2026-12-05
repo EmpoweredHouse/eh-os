@@ -268,6 +268,32 @@ before they existed, they are D-66's 12 hours and 1 hour.
 {{- end -}}
 
 {{/*
+D-125: refuses each of `hosts`, the value named `value`, that is not a host name: the egress proxy
+admits names, never addresses or patterns.
+*/ -}}
+{{- define "ehos.hostNames" -}}
+{{- range .hosts -}}
+{{- if not (regexMatch "^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z]{2,63}$" (toString .)) -}}
+{{- fail (printf "%s: %q is not a host name; the proxy admits names, never addresses or patterns" $.value (toString .)) -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+
+{{/*
+D-214: the hosts of the AI assistant clients that EHOS may list, from
+`governance.assistants.clientHosts`, as JSON. Each must be a host name, as for the egress proxy:
+the proxy admits them, and the governance plane lists a client's URL only on one of them.
+*/ -}}
+{{- define "ehos.assistantClientHosts" -}}
+{{- $hosts := ((.Values.governance.assistants | default dict).clientHosts) | default list -}}
+{{- if not (kindIs "slice" $hosts) -}}
+{{- fail "governance.assistants.clientHosts must be a list of host names (D-214)" -}}
+{{- end -}}
+{{- include "ehos.hostNames" (dict "hosts" $hosts "value" "governance.assistants.clientHosts") -}}
+{{- toJson $hosts -}}
+{{- end -}}
+
+{{/*
 D-214: how long a person's sign-in to an AI assistant lasts, in seconds, from
 `governance.assistants.signIn`'s hours or days: `absolute` at most 7 days and `idle` at most 1 day
 and at most `absolute`. Refused here as the governance plane refuses them at start
