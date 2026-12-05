@@ -216,13 +216,13 @@ defmodule Ehos.ClusterMcp do
   @doc """
   The exchange of `token`, an assistant token, for a credential to the application at `address`,
   made from a pod of the `mcp` role as the role makes it (`Ehos.Mcp.GovernanceImpl`): to the
-  internal listener the role's settings name, verified against their CA, with the pod's projected
-  service-account token. Answers the status and the decoded body. A test holds the credential the
-  role would hold, and sends it where the role would not: the call a compromised role, or a crafted
-  request, could make.
+  internal listener the role's settings name, verified against their CA and by its name, with the
+  pod's projected service-account token. Answers the status and the decoded body. A test holds the
+  credential the role would hold, and sends it where the role would not: the call a compromised
+  role, or a crafted request, could make.
 
-  The script it runs in the pod holds `token`. kubectl prints its arguments when it cannot reach the
-  pod, and only then: the token of a person made for this run, which ends within ten minutes.
+  The script it runs in the pod holds `token`, so a failure says kubectl's status and what the pod
+  wrote to stderr, never the script.
   """
   @spec role_exchange!(String.t(), String.t()) :: {pos_integer(), map()}
   def role_exchange!(token, address) do
@@ -239,34 +239,48 @@ defmodule Ehos.ClusterMcp do
     # A JWT and an https URL hold no quote, so the body goes in single quotes as it is.
     body = Jason.encode!(%{subject_token: token, resource: address})
 
-    # printf turns each \\r\\n into a line end. The script never fails, so kubectl does not print it
-    # for a refusal or a TLS error: what it printed is read instead.
+    # printf turns each \\r\\n into a line end. openssl's stderr holds no part of the request.
     script =
       "t=$(cat #{settings["tokenFile"]}); b='#{body}'; " <>
         "printf 'POST /internal/v1/assistants/exchange HTTP/1.1\\r\\nHost: %s\\r\\n" <>
         "Authorization: Bearer %s\\r\\nContent-Type: application/json\\r\\n" <>
         "Content-Length: %s\\r\\nConnection: close\\r\\n\\r\\n%s' " <>
         ~s|'#{governance}' "$t" "${#b}" "$b" \| timeout 10 openssl s_client -quiet | <>
-        "-verify_return_error -CAfile #{settings["governanceCa"]} " <>
-        "-connect #{governance}:#{port} -servername #{governance} 2>/dev/null || true"
+        "-verify_return_error -verify_hostname #{governance} " <>
+        "-CAfile #{settings["governanceCa"]} " <>
+        "-connect #{governance}:#{port} -servername #{governance}"
 
-    answer =
-      ClusterCase.kubectl_stdout!(
-        ["--namespace", ClusterCase.namespace(), "exec", "deploy/ehos-mcp", "--container", "mcp"] ++
-          ["--", "bash", "-c", script]
-      )
+    args =
+      ["--namespace", ClusterCase.namespace(), "exec", "deploy/ehos-mcp", "--container", "mcp"] ++
+        ["--", "bash", "-c", script]
 
-    answered(answer)
+    args |> ClusterCase.kubectl_stdout() |> answered()
   end
 
-  defp answered("HTTP/1.1 " <> rest) do
-    [head, body] = String.split(rest, "\r\n\r\n", parts: 2)
-    {status, _reason} = head |> String.split(" ", parts: 2) |> hd() |> Integer.parse()
-    {status, Jason.decode!(body)}
+  # The answer's status and body. Anything else fails with the status line at most: a body that
+  # does not parse may hold the credential.
+  defp answered({"HTTP/1.1 " <> rest, stderr, status}) do
+    with [head, body] <- String.split(rest, "\r\n\r\n", parts: 2),
+         {code, " " <> _reason} <- Integer.parse(head),
+         {:ok, decoded} <- Jason.decode(body) do
+      {code, decoded}
+    else
+      _unread ->
+        line = rest |> String.split("\r\n", parts: 2) |> hd()
+
+        flunk(
+          "the role's pod read an answer it could not parse, HTTP/1.1 #{line} " <>
+            "(kubectl exited #{status}): #{String.slice(stderr, 0, 2000)}"
+        )
+    end
   end
 
-  defp answered(_other),
-    do: flunk("the internal listener gave no HTTP answer to the role's pod")
+  defp answered({_stdout, stderr, status}) do
+    flunk(
+      "the internal listener gave the role's pod no HTTP answer (kubectl exited #{status}): " <>
+        String.slice(stderr, 0, 2000)
+    )
+  end
 
   @doc "The protected resource metadata of `environment`'s address, as a client first reads it."
   @spec metadata(String.t()) :: {:ok, Req.Response.t()} | {:error, Exception.t()}

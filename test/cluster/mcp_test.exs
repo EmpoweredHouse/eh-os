@@ -382,7 +382,10 @@ defmodule Ehos.Cluster.McpTest do
     held = System.monotonic_time(:millisecond) - removed
     assert held < @credential_life, "the removal took #{div(held, 1000)} s to take effect"
 
-    assert {400, %{"error" => _refused}} = ClusterMcp.role_exchange!(token, address(environment))
+    # Matched apart: a credential the exchange gave would be printed by a failed match.
+    {status, answer} = ClusterMcp.role_exchange!(token, address(environment))
+    assert status == 400, "the exchange answered #{status} after the removal"
+    assert Map.keys(answer) == ["error"]
   end
 
   # #2111: Traefik limits each client address at mcp.<host> before the role checks a token. This
