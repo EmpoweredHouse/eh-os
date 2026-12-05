@@ -32,6 +32,18 @@ defmodule Ehos.Operator.Nats.Connector do
             ) :: {:ok, binary()} | {:error, failure()}
 
   @doc """
+  Sends `body` with `headers` on `subject` over `connection` and answers the body of the reply, as
+  `c:request/4` does: for a message JetStream keeps, whose reply is its acknowledgement (D-216).
+  """
+  @callback publish(
+              connection :: atom() | pid(),
+              subject :: String.t(),
+              body :: iodata(),
+              headers :: [{String.t(), String.t()}],
+              timeout :: pos_integer()
+            ) :: {:ok, binary()} | {:error, failure()}
+
+  @doc """
   Opens a connection of its own with `settings`, a `Gnat` connection's, for a few requests and
   `close/1`: one that is not supervised, not connected again, and not linked to the caller, so a
   refused handshake or a lost connection is an error, not the caller's exit.
@@ -69,6 +81,17 @@ defmodule Ehos.Operator.Nats.ConnectorImpl do
   catch
     # A name with no connection behind it, while the supervisor connects again, or a connection
     # that went.
+    :exit, _reason -> {:error, :not_connected}
+  end
+
+  @impl true
+  def publish(connection, subject, body, headers, timeout) do
+    case Gnat.request(connection, subject, body, headers: headers, receive_timeout: timeout) do
+      {:ok, %{body: reply}} -> {:ok, reply}
+      {:error, reason} when reason in [:timeout, :no_responders] -> {:error, reason}
+      {:error, _payload_or_inbox} -> {:error, :refused}
+    end
+  catch
     :exit, _reason -> {:error, :not_connected}
   end
 

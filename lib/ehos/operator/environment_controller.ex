@@ -48,7 +48,7 @@ defmodule Ehos.Operator.EnvironmentController do
 
   alias Bonny.Axn
   alias Ehos.Operator.{Condition, Environment, EnvironmentTeardown, Kube, Settings}
-  alias Ehos.Operator.Nats.{Accounts, Delivery, Streams}
+  alias Ehos.Operator.Nats.{Accounts, Delivery, Parking, Streams}
 
   @finalizer "ehos.empowered.house/environment"
   @environment_uid Environment.environment_uid_label()
@@ -261,6 +261,7 @@ defmodule Ehos.Operator.EnvironmentController do
     |> streams_condition(result.refused, streams_message(result, lost))
     |> lost_event(result.lost)
     |> delivery_status(result)
+    |> parked_status(result.parking)
   end
 
   defp streams_status(axn, {:error, message}) do
@@ -505,6 +506,95 @@ defmodule Ehos.Operator.EnvironmentController do
 
     Logger.warning("Environment #{axn.resource["metadata"]["name"]}: #{message}")
     Axn.failure_event(axn, reason: "Events" <> reason(gravest), message: message)
+  end
+
+  # D-216: what is parked, said in the condition `EventsParked`, and each message parked in the pass
+  # announced with a warning event.
+  defp parked_status(axn, nil), do: axn
+
+  # The parking streams went with the last publisher, once nothing was parked in them. The
+  # requests in the spec stay done, should a publisher come back.
+  defp parked_status(axn, :none) do
+    requests = get_in(axn.resource, ["spec", Parking.requests_field()]) || []
+    done = for %{"id" => id} when is_binary(id) <- requests, do: id
+
+    axn
+    |> Axn.update_status(&Map.put(&1, Parking.field(), %{"handled" => done}))
+    |> condition("EventsParked", "True", "NothingParked", "No message is parked.")
+  end
+
+  defp parked_status(axn, %{status: status, parked: parked}) do
+    axn
+    |> Axn.update_status(&Map.put(&1, Parking.field(), status))
+    |> parked_condition(status)
+    |> parked_event(parked)
+  end
+
+  defp parked_condition(axn, %{"count" => 0, "full" => false, "unseen" => 0, "lost" => []}),
+    do: condition(axn, "EventsParked", "True", "NothingParked", "No message is parked.")
+
+  defp parked_condition(axn, status) do
+    lost = length(status["lost"])
+
+    {reason, first} =
+      cond do
+        status["full"] ->
+          {"Full",
+           "The stream of parked messages is full: deliver them again or drop them, so that " <>
+             "the operator can park more."}
+
+        lost > 0 ->
+          {"Lost",
+           "#{count(lost, "message")} left #{its(lost)} stream before the operator parked " <>
+             "#{them(lost)}: reset the relay of #{its(lost)} publisher."}
+
+        status["unseen"] > 0 ->
+          {"Unseen",
+           "The operator did not record #{count(status["unseen"], "parked message")}: reset " <>
+             "the relays of the publishers."}
+
+        true ->
+          {"Parked", ""}
+      end
+
+    n = status["count"]
+
+    parked =
+      if n == 0,
+        do: "",
+        else:
+          "#{count(n, "message")} parked: deliver #{them(n)} again once the subscriber takes " <>
+            "#{them(n)}, or drop #{them(n)}."
+
+    condition(axn, "EventsParked", "False", reason, String.trim("#{first} #{parked}"))
+  end
+
+  defp its(1), do: "its"
+  defp its(_n), do: "their"
+
+  defp them(1), do: "it"
+  defp them(_n), do: "them"
+
+  defp parked_event(axn, []), do: axn
+
+  # Each name and id shortened, as in `delivery_event/2`: the API server refuses a note over 1 kB.
+  defp parked_event(axn, parked) do
+    message =
+      parked
+      |> Enum.take(@consumers_shown)
+      |> Enum.map_join(" ", fn entry ->
+        "#{short(entry["application"])} did not take #{short(entry["event"])} " <>
+          "#{short(entry["id"])} through #{short(entry["engineConsumer"])} after " <>
+          "#{entry["deliveries"]} deliveries: it is parked."
+      end)
+
+    more =
+      if length(parked) > @consumers_shown,
+        do: " #{count(length(parked) - @consumers_shown, "more message")} parked.",
+        else: ""
+
+    Logger.warning("Environment #{axn.resource["metadata"]["name"]}: #{message}#{more}")
+    Axn.failure_event(axn, reason: "EventsParked", message: message <> more)
   end
 
   # The account's storage and its revoked users have one writer each, `Ehos.Operator.Nats.Accounts`,

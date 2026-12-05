@@ -18,7 +18,7 @@ defmodule Ehos.Operator.Nats.Settings do
   discards its oldest (D-206's first sum).
   """
 
-  alias Ehos.Operator.Nats.Delivery
+  alias Ehos.Operator.Nats.{Delivery, Parking}
 
   @enforce_keys [:host, :port, :store_bytes, :stream_max_bytes, :stream_max_age, :accounts]
   defstruct @enforce_keys
@@ -71,9 +71,10 @@ defmodule Ehos.Operator.Nats.Settings do
   def limits(%__MODULE__{} = settings, type) do
     %{streams: streams, consumers: consumers} = Map.fetch!(settings.accounts, type)
 
+    # D-216: two streams more, which park what a subscriber did not take.
     %{
-      storage: streams * settings.stream_max_bytes,
-      streams: streams,
+      storage: streams * settings.stream_max_bytes + Parking.storage(settings.stream_max_bytes),
+      streams: streams + length(Parking.streams()),
       consumers: consumers,
       stream_max_bytes: settings.stream_max_bytes
     }
@@ -141,7 +142,7 @@ defmodule Ehos.Operator.Nats.Settings do
       do: {:ok, settings},
       else:
         {:error,
-         "EHOS_NATS_EPHEMERAL_STREAMS times EHOS_NATS_STREAM_MAX_BYTES must fit " <>
+         "EHOS_NATS_EPHEMERAL_STREAMS plus one, times EHOS_NATS_STREAM_MAX_BYTES, plus 4 MiB, must fit " <>
            "EHOS_NATS_STORE_BYTES: one ephemeral environment's account must fit the server's store"}
   end
 end

@@ -20,19 +20,21 @@ defmodule Ehos.Operator.Nats.SettingsTest do
     assert Settings.from_env(@env) == {:ok, Ehos.NatsSettings.settings()}
   end
 
-  test "an account's storage is its streams times the most one stream holds" do
+  # D-216: with two streams more, which park what a subscriber did not take, in one stream's room
+  # and 4 MiB.
+  test "an account's storage is its streams and one more times the most one stream holds, and 4 MiB" do
     settings = Ehos.NatsSettings.settings()
 
     assert Settings.limits(settings, "production") == %{
-             storage: 4 * 1_073_741_824,
-             streams: 4,
+             storage: 5 * 1_073_741_824 + 4_194_304,
+             streams: 6,
              consumers: 64,
              stream_max_bytes: 1_073_741_824
            }
 
     assert Settings.limits(settings, "ephemeral") == %{
-             storage: 1_073_741_824,
-             streams: 1,
+             storage: 2 * 1_073_741_824 + 4_194_304,
+             streams: 3,
              consumers: 16,
              stream_max_bytes: 1_073_741_824
            }
@@ -76,8 +78,8 @@ defmodule Ehos.Operator.Nats.SettingsTest do
   test "refuses limits under which one ephemeral environment's account would not fit the store" do
     assert Settings.from_env(%{@env | "EHOS_NATS_EPHEMERAL_STREAMS" => "10"}) ==
              {:error,
-              "EHOS_NATS_EPHEMERAL_STREAMS times EHOS_NATS_STREAM_MAX_BYTES must fit " <>
-                "EHOS_NATS_STORE_BYTES: one ephemeral environment's account must fit the " <>
-                "server's store"}
+              "EHOS_NATS_EPHEMERAL_STREAMS plus one, times EHOS_NATS_STREAM_MAX_BYTES, plus " <>
+                "4 MiB, must fit EHOS_NATS_STORE_BYTES: one ephemeral environment's account " <>
+                "must fit the server's store"}
   end
 end

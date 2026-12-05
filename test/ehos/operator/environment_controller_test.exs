@@ -8,7 +8,7 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
 
   alias Ehos.FakeJetStream
   alias Ehos.Operator.{Environment, EnvironmentController, KubeMock}
-  alias Ehos.Operator.Nats.{ConnectorMock, Jwt, Keys, Nkey, Settings, Streams}
+  alias Ehos.Operator.Nats.{ConnectorMock, Jwt, Keys, Nkey, Parking, Settings, Streams}
 
   @moduletag evidence: "D-55"
   # A refused write is logged as a warning, which the tests expect.
@@ -20,7 +20,8 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
   @uid "e7a0c2d4-0000-4000-8000-000000000000"
   @invoices "billing.invoice_issued.v1"
   # A production account recorded at its storage (D-206).
-  @account %{"eventsAccountBytes" => 4 * 1_073_741_824}
+  # D-216: four streams of 1 GiB, and two that park, in one more and 4 MiB.
+  @account %{"eventsAccountBytes" => 5 * 1_073_741_824 + 4_194_304}
   @ledger "office.ledger:inbox:invoices"
   @ledger_name "office_sbilling_dinvoice__issued_dv1_soffice_dledger_cinbox_cinvoices"
   @billing %{"max_age" => 604_800_000_000_000, "max_bytes" => 1_073_741_824}
@@ -642,7 +643,7 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
 
       recorded =
         put_in(environment(3, finalizers: [@finalizer]), ["status"], %{
-          "eventsAccountBytes" => 4 * 1_073_741_824
+          "eventsAccountBytes" => 5 * 1_073_741_824 + 4_194_304
         })
 
       result = run(:add, recorded)
@@ -686,7 +687,7 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
 
       assert message ==
                "The server for events has no room for this environment's account: it needs " <>
-                 "1024 MiB, and the accounts of the other environments hold 0 of 1024 MiB. " <>
+                 "2052 MiB, and the accounts of the other environments hold 0 of 1024 MiB. " <>
                  "It is made once another environment is removed."
 
       assert condition(result, "EventsAccount") |> Map.take(["status", "reason", "message"]) ==
@@ -742,7 +743,12 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
                "message" => "1 stream and 1 durable consumer are in place."
              }
 
-      assert Map.keys(FakeJetStream.streams(account)) == ["billing"]
+      assert Map.keys(FakeJetStream.streams(account)) == [
+               "EHOS_PARKED",
+               "EHOS_PARKING",
+               "billing"
+             ]
+
       assert [%{reason: "Realised"}] = events(result)
     end
 
@@ -777,6 +783,139 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
                }
 
       assert events(result) == []
+    end
+
+    # D-216: what a subscriber did not take is parked, where the environment's other problems show.
+    test "records a message it parked, says so, with a warning event", c do
+      [parking, parked] = Parking.configs(1_073_741_824)
+
+      advisory =
+        Jason.encode!(%{
+          "stream" => "billing",
+          "consumer" => @ledger_name,
+          "stream_seq" => 5,
+          "deliveries" => 10
+        })
+
+      mock_with_account(
+        c.keys,
+        %{
+          "billing" => {@billing, [@ledger_name]},
+          "EHOS_PARKING" => {parking, []},
+          "EHOS_PARKED" => {parked, []}
+        },
+        messages: %{
+          "billing" => [{5, @invoices, "{}", [{"Nats-Msg-Id", "event-5"}]}],
+          "EHOS_PARKING" => [
+            {1, "$JS.EVENT.ADVISORY.CONSUMER.MAX_DELIVERIES.billing.x", advisory, []}
+          ]
+        }
+      )
+
+      mock_ledger()
+
+      result = run(:reconcile, environment(3, finalizers: [@finalizer], status: @account))
+
+      assert %{"count" => 1, "readTo" => 1, "messages" => [entry]} =
+               status(result)["eventsParked"]
+
+      assert %{"id" => "event-5", "application" => "office", "deliveries" => 10} = entry
+
+      assert condition(result, "EventsParked") |> Map.take(["status", "reason", "message"]) == %{
+               "status" => "False",
+               "reason" => "Parked",
+               "message" =>
+                 "1 message parked: deliver it again once the subscriber takes it, or drop it."
+             }
+
+      message =
+        "office did not take #{@invoices} event-5 through #{@ledger} after 10 deliveries: it " <>
+          "is parked."
+
+      assert [%{reason: "EventsParked", event_type: :Warning, message: ^message}] =
+               events(result)
+    end
+
+    test "names the messages it parked in a warning that fits an event's note, whatever the names",
+         c do
+      [parking, parked] = Parking.configs(1_073_741_824)
+      event = "billing." <> String.duplicate("e", 200) <> ".v1"
+      engine = "office." <> String.duplicate("c", 200) <> ":inbox:invoices"
+      name = Streams.consumer_name("office", event, engine)
+
+      advisories =
+        for seq <- 1..4 do
+          data = %{
+            "stream" => "billing",
+            "consumer" => name,
+            "stream_seq" => seq,
+            "deliveries" => 10
+          }
+
+          {seq, "$JS.EVENT.ADVISORY.CONSUMER.MAX_DELIVERIES.billing.x", Jason.encode!(data), []}
+        end
+
+      mock_with_account(
+        c.keys,
+        %{
+          "billing" => {@billing, [name]},
+          "EHOS_PARKING" => {parking, []},
+          "EHOS_PARKED" => {parked, []}
+        },
+        messages: %{
+          "billing" =>
+            for(
+              seq <- 1..4,
+              do: {seq, event, "{}", [{"Nats-Msg-Id", String.duplicate("i", 200) <> "#{seq}"}]}
+            ),
+          "EHOS_PARKING" => advisories
+        }
+      )
+
+      mock_deployments(
+        {:ok,
+         [
+           deployment("billing", %{"publishes" => [%{"name" => event, "fields" => ["id"]}]}),
+           deployment("office", %{"subscribes" => [%{"name" => event, "consumers" => [engine]}]})
+         ]}
+      )
+
+      result = run(:reconcile, environment(3, finalizers: [@finalizer], status: @account))
+
+      assert %{"count" => 4} = status(result)["eventsParked"]
+      assert [%{reason: "EventsParked", message: message}] = events(result)
+      assert byte_size(message) <= 1024
+      assert length(String.split(message, ": it is parked.")) == 4
+      assert message =~ "1 more message parked."
+    end
+
+    test "says nothing is parked once the parking streams went with the last publisher, and keeps the requests done",
+         c do
+      [parking, parked] = Parking.configs(1_073_741_824)
+
+      mock_with_account(c.keys, %{
+        "EHOS_PARKING" => {parking, []},
+        "EHOS_PARKED" => {parked, []}
+      })
+
+      mock_deployments({:ok, []})
+
+      status =
+        Map.put(@account, "eventsParked", %{"count" => 0, "full" => false, "unseen" => 0})
+
+      request = %{"id" => "r-1", "action" => "drop", "consumer" => @ledger_name}
+
+      resource =
+        environment(3, finalizers: [@finalizer], status: status)
+        |> put_in(["spec", "eventsParkedRequests"], [request])
+
+      result = run(:reconcile, resource)
+
+      # The requests stay done, should a publisher come back; no count, so later passes skip it.
+      assert status(result)["eventsParked"] == %{"handled" => ["r-1"]}
+
+      assert %{"status" => "True", "reason" => "NothingParked"} =
+               condition(result, "EventsParked")
     end
 
     test "says which consumer is stuck, with a warning event when it first is", c do
@@ -1130,7 +1269,9 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
                "reason" => "NotMade",
                "message" =>
                  "The environment's streams for events are not all made: NATS did not make the " <>
-                   "stream billing: insufficient resources. The operator tries again. 0 streams " <>
+                   "stream billing: insufficient resources; NATS did not make the stream " <>
+                   "EHOS_PARKING: insufficient resources; NATS did not make the stream " <>
+                   "EHOS_PARKED: insufficient resources. The operator tries again. 0 streams " <>
                    "and 0 durable consumers are in place."
              }
     end
@@ -1169,7 +1310,10 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
           :add,
           environment(3,
             finalizers: [@finalizer],
-            status: %{"eventsAccountBytes" => 4 * 1_073_741_824, "eventsStreams" => ["billing"]}
+            status: %{
+              "eventsAccountBytes" => 5 * 1_073_741_824 + 4_194_304,
+              "eventsStreams" => ["billing"]
+            }
           )
         )
 

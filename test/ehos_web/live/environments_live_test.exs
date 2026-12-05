@@ -27,7 +27,8 @@ defmodule EhosWeb.EnvironmentsLiveTest do
     message: "In place.",
     clamped: nil,
     deleting: false,
-    delivery: []
+    delivery: [],
+    parked: %{count: 0, full: false, unseen: 0, messages: [], lost: [], requested: []}
   }
 
   setup %{conn: conn} do
@@ -53,7 +54,8 @@ defmodule EhosWeb.EnvironmentsLiveTest do
              message: "no",
              clamped: nil,
              deleting: false,
-             delivery: []
+             delivery: [],
+             parked: %{count: 0, full: false, unseen: 0, messages: [], lost: [], requested: []}
            }
          }}
       )
@@ -431,7 +433,8 @@ defmodule EhosWeb.EnvironmentsLiveTest do
            message: "Taken.",
            clamped: nil,
            deleting: false,
-           delivery: []
+           delivery: [],
+           parked: %{count: 0, full: false, unseen: 0, messages: [], lost: [], requested: []}
          }}
       )
 
@@ -604,6 +607,7 @@ defmodule EhosWeb.EnvironmentsLiveTest do
         )
 
       taking = %{
+        consumer: "ledger8_sinvoices",
         application: "ledger8",
         event: "billing.invoice_issued.v1",
         engine_consumer: "ledger8.books:inbox:invoices",
@@ -656,6 +660,151 @@ defmodule EhosWeb.EnvironmentsLiveTest do
         )
 
       refute has_element?(view, "#environment-delivery")
+    end
+
+    # D-216: the messages parked there, which a person who deploys the application handles.
+    @tag evidence: "D-216"
+    test "shows the messages parked there, and asks the operator to deliver one again",
+         %{conn: conn} do
+      environment = environment_fixture()
+      default_binding_fixture(environment, resource_fixture(serves: :non_production))
+      mock_apply_application_ok()
+      mock_apply_deployment_ok()
+
+      {:ok, _} =
+        Deployments.deploy(
+          Scope.for_person(admin()),
+          environment,
+          "ghcr.io/empoweredhouse/ledger@sha256:" <> String.duplicate("a", 64),
+          File.read!("test/support/fixtures/manifests/ledger.v2.json")
+          |> Jason.decode!()
+          |> rename_manifest_v2("ledger8")
+          |> Jason.encode!()
+        )
+
+      message = %{
+        sequence: 3,
+        consumer: "ledger8_sinvoices",
+        application: "ledger8",
+        event: "billing.invoice_issued.v1",
+        engine_consumer: "ledger8.books:inbox:invoices",
+        id: "event-5",
+        published_at: nil,
+        parked_at: ~U[2026-12-04 10:00:00Z],
+        deliveries: 10,
+        reason: nil
+      }
+
+      hidden = %{message | sequence: 4, consumer: "payroll_s", application: "payroll"}
+
+      parked = %{
+        count: 2,
+        full: false,
+        unseen: 0,
+        messages: [message, hidden],
+        lost: [],
+        requested: []
+      }
+
+      taking = %{
+        consumer: "ledger8_sinvoices",
+        application: "ledger8",
+        event: "billing.invoice_issued.v1",
+        engine_consumer: "ledger8.books:inbox:invoices",
+        waiting: 0,
+        unacknowledged: 0,
+        redelivered: 0,
+        since: nil,
+        missed_at: nil,
+        problems: []
+      }
+
+      mock_environment_status({:ok, %{@ready | parked: parked, delivery: [taking]}})
+      test = self()
+
+      expect(Ehos.Environments.ClusterMock, :request_parked, fn _name, request ->
+        send(test, {:requested, request})
+        :ok
+      end)
+
+      {:ok, view, _html} = live(conn, ~p"/environments/#{environment.name}")
+
+      assert has_element?(view, "#environment-parked-3", "event-5")
+      assert has_element?(view, "#environment-parked-3", "2026-12-04 10:00 UTC")
+      refute has_element?(view, "#environment-parked-4")
+
+      view |> element("#environment-parked-3-deliver") |> render_click()
+
+      assert_received {:requested,
+                       %{action: :deliver, consumer: "ledger8_sinvoices", sequence: 3}}
+
+      assert render(view) =~ "deliver the message again"
+
+      {:ok, view, _html} =
+        live(
+          log_in_person(conn, platform_viewer_fixture()),
+          ~p"/environments/#{environment.name}"
+        )
+
+      refute has_element?(view, "#environment-parked")
+    end
+
+    @tag evidence: "D-216"
+    test "shows a request not done yet, the messages lost, and a drop the cluster refused",
+         %{conn: conn} do
+      environment = environment_fixture()
+      default_binding_fixture(environment, resource_fixture(serves: :non_production))
+      mock_apply_application_ok()
+      mock_apply_deployment_ok()
+
+      {:ok, _} =
+        Deployments.deploy(
+          Scope.for_person(admin()),
+          environment,
+          "ghcr.io/empoweredhouse/ledger@sha256:" <> String.duplicate("a", 64),
+          File.read!("test/support/fixtures/manifests/ledger.v2.json")
+          |> Jason.decode!()
+          |> rename_manifest_v2("ledger9")
+          |> Jason.encode!()
+        )
+
+      message = %{
+        sequence: 3,
+        consumer: "ledger9_sinvoices",
+        application: "ledger9",
+        event: "billing.invoice_issued.v1",
+        engine_consumer: "ledger9.books:inbox:invoices",
+        id: "event-5",
+        published_at: nil,
+        parked_at: ~U[2026-12-04 10:00:00Z],
+        deliveries: 10,
+        reason: "not published by a bus proxy"
+      }
+
+      parked = %{
+        count: 3,
+        full: true,
+        unseen: 0,
+        messages: [message, %{message | sequence: 4, id: "event-6"}],
+        lost: [%{message | sequence: nil}, %{message | sequence: nil}],
+        requested: [%{id: "r-1", action: :drop, consumer: "ledger9_sinvoices", sequence: 4}]
+      }
+
+      mock_environment_status({:ok, %{@ready | parked: parked}})
+
+      expect(Ehos.Environments.ClusterMock, :request_parked, fn _name, _request ->
+        {:error, :conflict}
+      end)
+
+      {:ok, view, _html} = live(conn, ~p"/environments/#{environment.name}")
+
+      assert has_element?(view, "#environment-parked-4-requested")
+      refute has_element?(view, "#environment-parked-4-drop")
+      assert has_element?(view, "#environment-parked-lost-1")
+      assert has_element?(view, "#environment-parked-3", "not published by a bus proxy")
+
+      view |> element("#environment-parked-3-drop") |> render_click()
+      assert render(view) =~ "could not write the request to the cluster"
     end
 
     # D-65: a deployment there moved, by the poller, while the page was open.

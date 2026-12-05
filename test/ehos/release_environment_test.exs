@@ -159,7 +159,8 @@ defmodule Ehos.ReleaseEnvironmentTest do
         message: nil,
         clamped: nil,
         deleting: false,
-        delivery: []
+        delivery: [],
+        parked: %{count: 0, full: false, unseen: 0, messages: [], lost: [], requested: []}
       })
 
       mock_apply_environment({:error, :timeout})

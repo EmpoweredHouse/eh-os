@@ -38,7 +38,7 @@ defmodule Ehos.Deployments do
       Ehos.Text,
       Ehos.Workloads
     ],
-    exports: [Deployment, Poller, Promotion]
+    exports: [Deployment, Parked, Poller, Promotion]
 
   require Logger
 
@@ -62,6 +62,7 @@ defmodule Ehos.Deployments do
     Fit,
     LandscapeDrawing,
     Locks,
+    Parked,
     Preview,
     Promotion,
     PromotionWithdrawal,
@@ -1710,6 +1711,47 @@ defmodule Ehos.Deployments do
       {:ok, Enum.filter(status.delivery, &MapSet.member?(visible, &1.application))}
     end
   end
+
+  @doc """
+  What is parked in `environment` (D-216), from `status`, the operator's report, of the
+  applications in `visible`, the names of those whose deployments a person may see there
+  (`deployed/2`).
+  """
+  @spec parked(Ehos.Environments.Cluster.status(), MapSet.t(String.t())) :: Parked.shown()
+  defdelegate parked(status, visible), to: Parked, as: :shown
+
+  @doc """
+  What is parked in `environment`, of the applications `scope` may see there (`deployed/2`), as
+  the operator last reported it (D-216), or `{:error, reason}` when the cluster could not be asked.
+  """
+  @spec parked_in(Scope.t() | nil, Environment.t()) ::
+          {:ok, Parked.shown()} | {:error, term()}
+  def parked_in(scope, %Environment{} = environment) do
+    visible = MapSet.new(deployed(scope, environment), & &1.application.name)
+
+    with {:ok, status} <- Environments.status(environment.name) do
+      {:ok, Parked.shown(status, visible)}
+    end
+  end
+
+  @doc """
+  Whether `scope` may ask to deliver again or drop the parked messages of `application` in
+  `environment` (D-216).
+  """
+  @spec requests_parked?(Scope.t() | nil, Application.t(), Environment.t()) :: boolean()
+  defdelegate requests_parked?(scope, application, environment), to: Parked, as: :requests?
+
+  @doc "The action the audit records for a request about parked messages with `attrs`."
+  @spec parked_action(map()) :: String.t()
+  defdelegate parked_action(attrs), to: Parked, as: :action
+
+  @doc """
+  Asks the operator to deliver again or drop a parked message, or every one of a durable
+  consumer, in `environment` (D-216), as `Ehos.Deployments.Parked.request/3` decides.
+  """
+  @spec request_parked(Scope.t() | nil, Environment.t(), map()) ::
+          {:ok, Ehos.Environments.Cluster.request()} | {:error, Parked.refusal()}
+  defdelegate request_parked(scope, environment, attrs), to: Parked, as: :request
 
   @doc """
   Whether `report`, one of `served_domains/2`'s `reported`, says its certificate is ready at `now`,
