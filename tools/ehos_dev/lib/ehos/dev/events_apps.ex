@@ -252,6 +252,7 @@ defmodule Ehos.Dev.EventsApps do
     path = Path.join(project, "lib/events_a/contracts/entries.ex")
 
     assigns = [module: "EventsA", otp: "events_a"]
+
     declaration =
       rendered("entry_amounts_declaration.ex.eex", assigns) <>
         rendered("featured_entry.ex.eex", assigns)
