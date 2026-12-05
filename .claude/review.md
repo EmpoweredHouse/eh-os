@@ -358,7 +358,7 @@ Look for these on purpose; each one has already happened here.
 - kubectl merges its warnings into the output a test reads: parse the value, not the whole
   output (the last line, or the lines that are JSON).
 - A failure message can reach CI's log: never put a credential or a sign-in link in it.
-- A token in the arguments of `kubectl_stdout!/1` or `kubectl/1`, such as a script run with `kubectl exec`,
+- A token in the arguments of `kubectl_stdout!/1` or `kubectl!/1`, such as a script run with `kubectl exec`,
   reaches CI's log on any failure of kubectl, since the failure names its arguments; and a match on
   an answer that can hold a credential prints it when the match fails, often on the very
   regression the test guards. Call `kubectl_stdout/1` and fail with its status and stderr, and
