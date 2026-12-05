@@ -1204,6 +1204,31 @@ defmodule Ehos.Operator.Nats.StreamsTest do
       assert length(FakeJetStream.messages(account, "EHOS_PARKED")) == 100
     end
 
+    # A request that waits costs the pass the one copy it read, so the requests before a drop do
+    # not spend its budget twice over.
+    test "spends one of the pass's budget for each request that waits on a copy", c do
+      large = put_elem(copy(1, c.ledger), 2, String.duplicate("x", 2_048))
+      account = stub_parking(c, parked: [large, copy(2, c.ledger)], max_payload: 1_024)
+
+      delivers =
+        for n <- 1..51, do: %{"id" => "r-#{n}", "action" => "deliver", "consumer" => c.ledger}
+
+      environment =
+        environment(["billing"])
+        |> put_in(
+          ["spec", "eventsParkedRequests"],
+          delivers ++
+            [%{"id" => "drop", "action" => "drop", "consumer" => c.ledger, "sequence" => 2}]
+        )
+        |> put_in(["status", "eventsParked"], %{"messages" => []})
+
+      assert {:ok, %{parking: %{status: status}}} = parked(c, environment, c.deployments)
+
+      assert status["handled"] == ["drop"]
+      assert length(status["waiting"]) == 51
+      assert [%{seq: 1}] = FakeJetStream.messages(account, "EHOS_PARKED")
+    end
+
     # A request to deliver all again delivers no more copies a pass than its budget, and stays.
     test "delivers again at most 100 copies a pass for a request to deliver all again", c do
       account =

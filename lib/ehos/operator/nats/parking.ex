@@ -296,6 +296,8 @@ defmodule Ehos.Operator.Nats.Parking do
   # left, and waits while one is (D-218): its pass's budget is not spent on copies it cannot
   # publish.
   defp delivered_into(0, pass, connection, request, _by_name) do
+    pass = %{pass | budget: pass.budget - 1}
+
     case targets(connection, request, 1) do
       {:ok, [], true} ->
         request_left({pass, :done}, request["id"], true)
@@ -375,15 +377,10 @@ defmodule Ehos.Operator.Nats.Parking do
   defp request_left({pass, :done}, _id, false), do: pass
   defp request_left({pass, :refused}, _id, _complete?), do: pass
 
-  # A request that waits takes one more of the pass's budget, so that each one that waits costs the
-  # pass at least one.
-  # Why it waits names the copy, when one copy alone stops it.
+  # A request that waits spent the budget for the copy it read. Why it waits names the copy, when
+  # one copy alone stops it.
   defp request_left({pass, {:waits, why}}, id, _complete?),
-    do: %{
-      pass
-      | waiting: [Map.put(why, "id", id) | pass.waiting],
-        budget: pass.budget - 1
-    }
+    do: %{pass | waiting: [Map.put(why, "id", id) | pass.waiting]}
 
   # How the targets went: all done, one refused, or one that waits, which stops the rest.
   defp targets_done(pass, connection, {action, sequences}, by_name) do
