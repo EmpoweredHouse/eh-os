@@ -923,10 +923,10 @@ defmodule Ehos.Operator.Nats.StreamsTest do
           max_payload: 1_024
         )
 
-      assert {:ok, %{parking: %{status: status}, refused: [refusal]}} =
+      # The lost entry says it; the streams are made, and nothing waits.
+      assert {:ok, %{parking: %{status: status}, refused: []}} =
                parked(c, environment(["billing"]), c.deployments)
 
-      assert refusal == "the message is larger than NATS takes"
       assert %{"readTo" => 2, "full" => false, "count" => 1} = status
 
       assert status["lost"] == [
@@ -963,6 +963,21 @@ defmodule Ehos.Operator.Nats.StreamsTest do
 
       assert Enum.map(status["messages"], &{&1["consumer"], &1["sequence"]}) ==
                Enum.map(1..97, &{c.ledger, &1}) ++ Enum.map(151..153, &{"office_sother", &1})
+    end
+
+    test "keeps the list of the last pass when NATS does not answer while it lists", c do
+      parked = for seq <- 1..3, do: copy(seq, c.ledger)
+      stub_parking(c, parked: parked, unanswered: "$JS.API.STREAM.MSG.GET.EHOS_PARKED")
+      listed = [%{"sequence" => 1, "consumer" => c.ledger}]
+
+      environment =
+        put_in(environment(["billing"]), ["status", "eventsParked"], %{"messages" => listed})
+
+      assert {:ok, %{parking: %{status: status}, refused: [refusal]}} =
+               parked(c, environment, c.deployments)
+
+      assert refusal == "NATS did not answer within 5 seconds"
+      assert %{"count" => 3, "messages" => ^listed} = status
     end
 
     test "leaves out an advisory of a consumer no grant names", c do

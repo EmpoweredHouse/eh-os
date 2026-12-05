@@ -493,11 +493,12 @@ defmodule Ehos.Operator.Nats.Parking do
         {:ok, %{pass | parked: [entry | pass.parked]}}
 
       # #2124: a copy NATS can never keep is recorded as lost, with why, so that the advisories
-      # after it are read; one it may keep later stops the pass at this advisory.
+      # after it are read; one it may keep later stops the pass at this advisory. The lost entry
+      # says it: the streams are made, and nothing is tried again.
       {:error, refusal} ->
         if JetStream.too_large?(refusal) do
           lost = Map.put(lost(consumer, message["seq"], now), "reason", reason(refusal))
-          {:ok, %{failed(pass, refusal) | lost: pass.lost ++ [lost]}}
+          {:ok, %{pass | lost: pass.lost ++ [lost]}}
         else
           {:stop, %{failed(pass, refusal) | full: full?(refusal)}}
         end
@@ -596,16 +597,19 @@ defmodule Ehos.Operator.Nats.Parking do
         |> Map.get("subjects", %{})
         |> per_consumer()
         |> shares(@listed)
-        |> Enum.reduce_while(%{pass | messages: []}, fn {consumer, share}, pass ->
-          case consumer_listed(connection, consumer, share, held) do
-            {:ok, entries} -> {:cont, %{pass | messages: pass.messages ++ entries}}
-            {:error, message} -> {:halt, %{failed(pass, message) | messages: held}}
-          end
-        end)
+        |> Enum.reduce_while(%{pass | messages: []}, &share_listed(&1, &2, connection, held))
         |> then(&%{&1 | messages: Enum.sort_by(&1.messages, fn entry -> entry["sequence"] end)})
 
       {:error, message} ->
         failed(pass, message)
+    end
+  end
+
+  # A NATS that does not answer leaves the list the last pass made, of messages still held.
+  defp share_listed({consumer, share}, pass, connection, held) do
+    case consumer_listed(connection, consumer, share, held) do
+      {:ok, entries} -> {:cont, %{pass | messages: pass.messages ++ entries}}
+      {:error, message} -> {:halt, %{failed(pass, message) | messages: held}}
     end
   end
 
