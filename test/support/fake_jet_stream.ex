@@ -145,16 +145,17 @@ defmodule Ehos.FakeJetStream do
   defp handle(["$JS", "API", "STREAM", "NAMES"], body, state),
     do: page(Map.keys(state.streams) ++ Map.keys(gone(state)), "streams", body, state)
 
-  # As NATS does, with its state also when no subjects filter is given (#2123).
+  # As NATS does, with its state also when no subjects filter is given (#2123), and the count of
+  # each subject the filter matches when one is (#2122).
   defp handle(["$JS", "API", "STREAM", "INFO", name], body, state) do
-    if body != "", do: %{"subjects_filter" => _subjects} = Jason.decode!(body)
+    filter = if body != "", do: Map.fetch!(Jason.decode!(body), "subjects_filter")
 
     case state.streams[name] do
       nil ->
         {not_found("stream"), state}
 
       %{config: config} = stream ->
-        held = get_in(state.opts, [:state, name]) || held_state(stream)
+        held = get_in(state.opts, [:state, name]) || held_state(stream, filter)
         info = %{"config" => config, "state" => held, "created" => stream[:created]}
         {json(Map.reject(info, &match?({_key, nil}, &1))), state}
     end
@@ -284,16 +285,28 @@ defmodule Ehos.FakeJetStream do
   defp consumer_held({name, config}), do: {name, config}
   defp consumer_held(name), do: {name, %{}}
 
-  defp held_state(%{messages: [_ | _] = messages}) do
+  defp held_state(%{messages: [_ | _] = messages}, filter) do
     %{
       "messages" => length(messages),
       "bytes" => 0,
       "first_seq" => messages |> Enum.map(& &1.seq) |> Enum.min(),
       "last_seq" => messages |> Enum.map(& &1.seq) |> Enum.max()
     }
+    |> then(fn held ->
+      if filter,
+        do:
+          Map.put(
+            held,
+            "subjects",
+            messages
+            |> Enum.filter(&matches?(&1.subject, filter))
+            |> Enum.frequencies_by(& &1.subject)
+          ),
+        else: held
+    end)
   end
 
-  defp held_state(stream),
+  defp held_state(stream, _filter),
     do: %{
       "messages" => 0,
       "bytes" => 0,

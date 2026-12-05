@@ -27,6 +27,9 @@ defmodule Ehos.Operator.Nats.Parking do
   deliver again to a consumer no grant names any more is done with nothing delivered. The status
   names each request done (`handled`), so the governance plane leaves it out the next time it
   writes them.
+
+  The status lists the oldest parked messages of each durable consumer in turn, 100 in all, so
+  that a consumer with many does not hide the others'.
   """
 
   alias Ehos.Operator.Nats.JetStream
@@ -577,50 +580,101 @@ defmodule Ehos.Operator.Nats.Parking do
 
   ## The list
 
-  # The oldest parked messages, up to what the status lists: those listed, then the next ones
-  # `EHOS_PARKED` holds after them.
+  # The oldest parked messages of each durable consumer, in turn, up to what the status lists in
+  # all (#2122): one consumer with many does not hide another's. Those listed stay listed, and only
+  # what a consumer's share lacks is read from `EHOS_PARKED`, after the last one listed of it.
   defp listed(pass, connection) do
-    case JetStream.stream_info(connection, @parked) do
+    case JetStream.stream_info(connection, @parked, @parked_subjects) do
       {:ok, nil} ->
         %{pass | messages: [], count: 0}
 
       {:ok, %{"state" => state}} ->
-        %{pass | count: state["messages"] || 0, messages: held(pass.messages, state)}
-        |> refilled(connection)
+        held = held(pass.messages, state)
+        pass = %{pass | count: state["messages"] || 0, messages: held}
+
+        state
+        |> Map.get("subjects", %{})
+        |> per_consumer()
+        |> shares(@listed)
+        |> Enum.reduce_while(%{pass | messages: []}, fn {consumer, share}, pass ->
+          case consumer_listed(connection, consumer, share, held) do
+            {:ok, entries} -> {:cont, %{pass | messages: pass.messages ++ entries}}
+            {:error, message} -> {:halt, %{failed(pass, message) | messages: held}}
+          end
+        end)
+        |> then(&%{&1 | messages: Enum.sort_by(&1.messages, fn entry -> entry["sequence"] end)})
 
       {:error, message} ->
         failed(pass, message)
+    end
+  end
+
+  # How many copies each durable consumer has, from the count of each subject of `EHOS_PARKED`.
+  defp per_consumer(subjects) do
+    Enum.reduce(subjects, %{}, fn {subject, count}, counts ->
+      Map.update(counts, subject |> String.split(".") |> List.last(), count, &(&1 + count))
+    end)
+  end
+
+  # Up to `room` in all, one to each consumer in turn while it has more: the share of each.
+  defp shares(counts, room) do
+    counts
+    |> Enum.sort()
+    |> Enum.map(fn {consumer, count} -> {consumer, 0, count} end)
+    |> dealt(room)
+    |> Enum.map(fn {consumer, share, _count} -> {consumer, share} end)
+  end
+
+  defp dealt(shares, room) do
+    if room > 0 and Enum.any?(shares, fn {_consumer, share, count} -> share < count end) do
+      {shares, room} =
+        Enum.map_reduce(shares, room, fn
+          {consumer, share, count}, room when room > 0 and share < count ->
+            {{consumer, share + 1, count}, room - 1}
+
+          held, room ->
+            {held, room}
+        end)
+
+      dealt(shares, room)
+    else
+      shares
+    end
+  end
+
+  # The oldest `share` copies of `consumer`: those listed, then the next after them.
+  defp consumer_listed(connection, consumer, share, held) do
+    kept = held |> Enum.filter(&(&1["consumer"] == consumer)) |> Enum.take(share)
+    from = Enum.reduce(kept, 0, &max(&1["sequence"], &2)) + 1
+    refilled(connection, "$EHOS.PARKED.*.#{consumer}", {from, share - length(kept)}, kept)
+  end
+
+  defp refilled(_connection, _subject, {_from, wanted}, entries) when wanted <= 0,
+    do: {:ok, entries}
+
+  defp refilled(connection, subject, {from, wanted}, entries) do
+    case JetStream.message(connection, @parked, %{"seq" => from, "next_by_subj" => subject}) do
+      {:ok, nil} ->
+        {:ok, entries}
+
+      {:ok, %{"seq" => seq, "subject" => subject_held, "headers" => headers}} ->
+        headers = Map.new(headers)
+        entry = entry(seq, consumer_of(subject_held, headers), headers)
+        refilled(connection, subject, {seq + 1, wanted - 1}, entries ++ [entry])
+
+      {:error, message} ->
+        {:error, message}
     end
   end
 
   # A stream made again, as after a lost volume, holds none of what was listed.
   defp held(messages, %{"first_seq" => first, "last_seq" => last}),
-    do: Enum.filter(messages, &(&1["sequence"] in first..last//1))
+    do:
+      messages
+      |> Enum.filter(&(&1["sequence"] in first..last//1))
+      |> Enum.sort_by(& &1["sequence"])
 
   defp held(_messages, _state), do: []
-
-  defp refilled(%{messages: messages, count: count} = pass, connection)
-       when length(messages) < @listed and count > length(messages) do
-    from = Enum.reduce(messages, 0, &max(&1["sequence"], &2)) + 1
-
-    case JetStream.message(connection, @parked, %{
-           "seq" => from,
-           "next_by_subj" => @parked_subjects
-         }) do
-      {:ok, nil} ->
-        pass
-
-      {:ok, %{"seq" => seq, "subject" => subject, "headers" => headers}} ->
-        headers = Map.new(headers)
-        entry = entry(seq, consumer_of(subject, headers), headers)
-        refilled(%{pass | messages: messages ++ [entry]}, connection)
-
-      {:error, message} ->
-        failed(pass, message)
-    end
-  end
-
-  defp refilled(pass, _connection), do: pass
 
   # A copy's consumer, from its subject and the headers it was parked with.
   defp consumer_of(subject, headers) do

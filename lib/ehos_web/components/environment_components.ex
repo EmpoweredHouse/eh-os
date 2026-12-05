@@ -182,7 +182,7 @@ defmodule EhosWeb.EnvironmentComponents do
       </p>
 
       <p :if={@parked.count > length(@parked.messages)} id={"#{@id}-more"} class="mb-3 text-[13px]">
-        {@parked.count} messages are parked here. The list shows the oldest that you can see.
+        {@parked.count} messages are parked here. The list shows the oldest messages of each subscriber that you can see.
       </p>
 
       <.table

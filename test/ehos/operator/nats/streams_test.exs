@@ -945,6 +945,26 @@ defmodule Ehos.Operator.Nats.StreamsTest do
                FakeJetStream.messages(account, "EHOS_PARKED")
     end
 
+    # #2122: one consumer with many parked messages does not hide another's from the list.
+    test "lists the oldest parked messages of each consumer in turn, 100 in all", c do
+      many = for seq <- 1..150, do: copy(seq, c.ledger)
+      few = for seq <- 151..153, do: copy(seq, "office_sother")
+      stub_parking(c, parked: many ++ few)
+
+      # The last pass listed the 100 oldest of the environment, all of one consumer.
+      listed = for seq <- 1..100, do: %{"sequence" => seq, "consumer" => c.ledger}
+
+      environment =
+        put_in(environment(["billing"]), ["status", "eventsParked"], %{"messages" => listed})
+
+      assert {:ok, %{parking: %{status: status}}} = parked(c, environment, c.deployments)
+
+      assert status["count"] == 153
+
+      assert Enum.map(status["messages"], &{&1["consumer"], &1["sequence"]}) ==
+               Enum.map(1..97, &{c.ledger, &1}) ++ Enum.map(151..153, &{"office_sother", &1})
+    end
+
     test "leaves out an advisory of a consumer no grant names", c do
       account = stub_parking(c, parking: [advisory(1, "office_sgone", 5)])
 
