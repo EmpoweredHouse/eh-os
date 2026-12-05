@@ -1,13 +1,13 @@
 ---
-status: proposed
+status: accepted
 date: 2026-12-05
-decision-makers: []
+decision-makers: [Emil]
 consulted: [D-206, D-210, D-216, "#2107", "#2144", "nats-server 2.15.3"]
 ---
 
 # D-218 · A message is delivered again only into room its publisher's stream has, without pushing out a message a subscriber has not taken
 
-*Proposed, 5 December 2026,* under
+*Accepted, 5 December 2026,* by Emil, under
 [#2144](https://github.com/EmpoweredHouse/eh-os/issues/2144).
 
 Amends [D-216](0216-a-message-a-subscriber-does-not-take-after-ten-deliveries-is-parked-in-its-environment-where-a-person-sees-it-and-delivers-it-again-or-drops-it.md):
