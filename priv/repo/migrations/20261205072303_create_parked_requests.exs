@@ -19,7 +19,9 @@ defmodule Ehos.Repo.Migrations.CreateParkedRequests do
       add :parked_id, :text
       add :parked_at, :utc_datetime
 
-      timestamps(type: :utc_datetime_usec, updated_at: false)
+      # The database's clock, read after the decision's lock, orders the requests of an
+      # environment as their decisions were made, whichever node made them.
+      add :inserted_at, :utc_datetime_usec, null: false, default: fragment("clock_timestamp()")
     end
 
     # Read in their order, by environment, by each decision and the poller's pass.

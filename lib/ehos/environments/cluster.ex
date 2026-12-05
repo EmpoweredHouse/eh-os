@@ -128,9 +128,11 @@ defmodule Ehos.Environments.Cluster do
   Adds `requests`, in their order, to the requests on the environment's object that the operator
   has not done yet (D-216), as a writer of its own, so that writing the environment again leaves
   them. A request there already keeps its place, and one the operator did already is left out.
+  The object holds at most 100 requests the operator has not done: those past them are not
+  written. Answers the ids of `requests` that the object holds now or the operator did.
   """
   @callback request_parked(name :: String.t(), [request()]) ::
-              :ok | {:error, Ehos.Cluster.error()}
+              {:ok, [String.t()]} | {:error, Ehos.Cluster.error()}
 
   @doc "How long a call may take, in milliseconds."
   @spec timeout() :: pos_integer()
@@ -296,6 +298,8 @@ defmodule Ehos.Environments.ClusterImpl do
   # D-216: the requests about parked messages have a writer of their own, so that writing the
   # environment, which owns the rest of its spec, leaves them.
   @requests_manager "ehos-governance-parked"
+  # The most requests the object holds that the operator has not done, as its schema's maxItems.
+  @requests 100
 
   @impl true
   def apply_environment(%Environment{name: name, type: type} = environment) do
@@ -343,17 +347,23 @@ defmodule Ehos.Environments.ClusterImpl do
          {:ok, left} <- left(deadline) do
       pending = Cluster.pending(object)
       ids = MapSet.new(pending, & &1["id"])
-      new = Enum.reject(requests, &(Cluster.handled?(object, &1.id) or &1.id in ids))
+      {held, new} = Enum.split_with(requests, &(Cluster.handled?(object, &1.id) or &1.id in ids))
+      new = Enum.take(new, max(@requests - length(pending), 0))
+      taken = Enum.map(held ++ new, & &1.id)
 
       if new == [],
-        do: :ok,
+        do: {:ok, taken},
         else:
           object
           |> requests_applied(name, pending ++ Enum.map(new, &wire/1))
           |> run(left)
           |> requested_again(name, requests, budget)
+          |> taken(taken)
     end
   end
+
+  defp taken(:ok, ids), do: {:ok, ids}
+  defp taken(error, _ids), do: error
 
   defp requests_applied(object, name, requests) do
     K8s.Client.apply(

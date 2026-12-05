@@ -55,7 +55,7 @@ defmodule Ehos.Deployments.Parked do
           | :not_found
           | :invalid
           | :not_in_force
-          | :too_many_requests
+          | :too_many_waiting
           | :cluster_refused
 
   @doc """
@@ -219,15 +219,20 @@ defmodule Ehos.Deployments.Parked do
   end
 
   # The object holds a bounded number of requests the operator has not done: the requests decided
-  # and not taken yet, with those it holds, stay within it, under a lock, so that a request the
-  # decision answers is one the cluster can take.
+  # and not taken yet, with those it held when its status was read, stay within it, under a lock.
+  # A request taken meanwhile is not counted; the cluster's side writes no more than the object
+  # holds, and keeps the rest for a later write (`Ehos.Environments.Cluster.request_parked/2`).
+  # The environment's row is shared, as every decision that makes something name it does, so a
+  # removal waits for the request or the request sees the removal (D-58).
   defp room(environment, status) do
     _locked = Locks.locked("parked-requests:" <> environment.id)
     decided = Repo.aggregate(of_environment(environment.id), :count)
 
-    if decided + length(status.parked.requested) < @requests,
-      do: :ok,
-      else: {:error, :too_many_requests}
+    cond do
+      Environments.lock_current(environment.id, :share) == nil -> {:error, :not_found}
+      decided + length(status.parked.requested) < @requests -> :ok
+      true -> {:error, :too_many_waiting}
+    end
   end
 
   defp of_environment(id),
@@ -282,6 +287,18 @@ defmodule Ehos.Deployments.Parked do
   # #2129: the decision committed, so it stands whatever the cluster answers; one the cluster did
   # not take stays for `write_pending/0`. The environment's requests not taken yet go with it, in
   # their order, so that the operator does them in the order they were decided.
+  @doc """
+  Drops the requests in the environment `environment_id` that the cluster has not taken, in the
+  decision that removes it: nothing is left for them to act on. Returns how many.
+  """
+  @spec dropped(Ecto.UUID.t()) :: non_neg_integer()
+  def dropped(environment_id) do
+    {count, _} =
+      Repo.delete_all(from r in ParkedRequest, where: r.environment_id == ^environment_id)
+
+    count
+  end
+
   defp written({:ok, request}, environment) do
     _taken = taken(environment.name, Repo.all(of_environment(environment.id)))
     {:ok, request}
@@ -296,8 +313,8 @@ defmodule Ehos.Deployments.Parked do
       Enum.map(rows, &Map.take(&1, [:id, :action, :consumer, :sequence, :parked_id, :parked_at]))
 
     case Cluster.current().request_parked(name, requests) do
-      :ok ->
-        forgotten(rows)
+      {:ok, taken} ->
+        rows |> Enum.filter(&(&1.id in taken)) |> forgotten()
 
       {:error, :not_found} ->
         Logger.warning(

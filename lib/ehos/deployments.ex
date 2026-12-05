@@ -1753,6 +1753,13 @@ defmodule Ehos.Deployments do
   defdelegate write_parked_requests(), to: Parked, as: :write_pending
 
   @doc """
+  Drops the requests about parked messages in the environment `environment_id` that the cluster
+  has not taken, in the decision that removes it. Returns how many.
+  """
+  @spec drop_parked_requests(Ecto.UUID.t()) :: non_neg_integer()
+  defdelegate drop_parked_requests(environment_id), to: Parked, as: :dropped
+
+  @doc """
   Whether `report`, one of `served_domains/2`'s `reported`, says its certificate is ready at `now`,
   its expiry included: what moves a mapping on and what the addresses shown read alike (D-155).
   """

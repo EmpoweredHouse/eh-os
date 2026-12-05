@@ -708,7 +708,16 @@ defmodule Ehos.EnvironmentLifecycle do
     do: taken_down(environment)
 
   defp taken_down_or_unused(environment) do
-    with :ok <- unused(environment), do: {:ok, %{}}
+    with :ok <- unused(environment), do: {:ok, parked_requests_dropped(environment)}
+  end
+
+  # D-216: the requests about parked messages the cluster had not taken go with the environment's
+  # object, which they were for.
+  defp parked_requests_dropped(%Environment{id: id}) do
+    case Deployments.drop_parked_requests(id) do
+      0 -> %{}
+      count -> %{"deleted" => %{"parked_requests" => count}}
+    end
   end
 
   # D-100, D-101: in the removal's transaction, under the environment's row: every deployment that
@@ -758,14 +767,19 @@ defmodule Ehos.EnvironmentLifecycle do
             mail_agreements: Ehos.Mail.Agreement,
             # D-188: those its template gave its copies of utility services among them.
             service_agreements: Ehos.Services.Agreement,
-            secrets: Secret,
-            # D-216: a request about parked messages the cluster had not taken.
-            parked_requests: Ehos.Deployments.ParkedRequest
+            secrets: Secret
           ],
           {count, _} = Repo.delete_all(from r in schema, where: r.environment_id == ^id),
           count > 0,
           into: %{},
           do: {Atom.to_string(what), count}
+
+    # D-216: and the requests about parked messages the cluster had not taken.
+    deleted_rows =
+      case Deployments.drop_parked_requests(id) do
+        0 -> deleted_rows
+        count -> Map.put(deleted_rows, "parked_requests", count)
+      end
 
     {:ok,
      %{

@@ -19,6 +19,7 @@ defmodule Ehos.Deployments.ParkedRequest do
     field :parked_id, :string
     field :parked_at, :utc_datetime
 
-    timestamps(type: :utc_datetime_usec, updated_at: false)
+    # Set by the database after the decision's lock, which orders an environment's requests.
+    field :inserted_at, :utc_datetime_usec, read_after_writes: true
   end
 end

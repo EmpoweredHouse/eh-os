@@ -225,9 +225,9 @@ consumer has no message with that sequence in `messages`, EHOS refuses the reque
 
 EHOS records a request before it writes the request to the cluster. If the cluster does not take
 the request, EHOS writes it again a few seconds later, until the cluster takes it. Until then, the
-request is not in `requested`. If the environment is removed first, EHOS drops the request. An
-environment holds at most 100 requests that the operator has not done. EHOS refuses a request past
-them (409 `too_many_requests`).
+request is not in `requested`. If the environment is removed first, EHOS drops the request. If 100
+requests wait for the operator in an environment, EHOS refuses the next request (409
+`too_many_waiting`).
 
 ### An environment's own quota
 
@@ -311,7 +311,7 @@ default is refused as 409 `default_taken`; trying again takes the place from it.
 | 422 | `application_required` | An ephemeral environment asked for without the application it belongs to |
 | 422 | `ephemeral` | Setting the quota of an ephemeral environment, whose quota is its template's |
 | 422 | `invalid` | A request about a parked message whose `action` is not `deliver` or `drop`, whose `consumer` is not a name, or whose `sequence` is not a whole number from 1 |
-| 409 | `too_many_requests` | A request about a parked message in an environment that holds 100 requests the operator has not done. Ask again after its next pass |
+| 409 | `too_many_waiting` | A request about a parked message in an environment where 100 requests wait for the operator. Ask again in about 30 seconds |
 | 409 | `not_in_force` | A request to deliver a parked message again to a durable consumer that does not take messages in the environment now, as the operator last reported. Drop it, or ask again once it does |
 | 422 | `confirmation_required` | A removal whose `confirm` is not the environment's name |
 | 422 | `expiry_too_long`, `invalid_expiry`, `not_ephemeral` | `expires_in` past the installation's maximum, or not a whole number of seconds from 60; extending a production environment |

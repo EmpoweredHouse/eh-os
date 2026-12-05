@@ -725,7 +725,7 @@ defmodule EhosWeb.EnvironmentsLiveTest do
 
       expect(Ehos.Environments.ClusterMock, :request_parked, fn _name, [request] ->
         send(test, {:requested, request})
-        :ok
+        {:ok, [request.id]}
       end)
 
       {:ok, view, _html} = live(conn, ~p"/environments/#{environment.name}")

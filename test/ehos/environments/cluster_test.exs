@@ -360,7 +360,7 @@ defmodule Ehos.Environments.ClusterTest do
       parked_at: ~U[2026-12-04 10:00:00Z]
     }
 
-    assert request_parked("production-eu", [request]) == :ok
+    assert request_parked("production-eu", [request]) == {:ok, [request.id]}
 
     assert_received {:patch, query, body}
 
@@ -415,7 +415,7 @@ defmodule Ehos.Environments.ClusterTest do
             parked_at: nil
           }
 
-    assert request_parked("production-eu", requests) == :ok
+    assert request_parked("production-eu", requests) == {:ok, ["r-1", "r-2"]}
     assert_received {:patch, body}
 
     assert body["spec"]["eventsParkedRequests"] == [
@@ -423,6 +423,39 @@ defmodule Ehos.Environments.ClusterTest do
              other,
              %{"id" => "r-2", "action" => "deliver", "consumer" => "a"}
            ]
+  end
+
+  @tag evidence: "D-216"
+  test "writes no more requests than the object holds, and answers those it took", context do
+    test = self()
+    held = for n <- 1..99, do: %{"id" => "r-#{n}", "action" => "drop", "consumer" => "a"}
+
+    serve(context, fn
+      %{method: "GET"} = conn ->
+        respond(conn, 200, %{
+          "metadata" => %{"name" => "production-eu", "resourceVersion" => "41"},
+          "spec" => %{"eventsParkedRequests" => held}
+        })
+
+      %{method: "PATCH"} = conn ->
+        send(test, {:patch, conn.assigns.body})
+        respond(conn, 200, conn.assigns.body)
+    end)
+
+    requests =
+      for id <- ["r-100", "r-101"],
+          do: %{
+            id: id,
+            action: :drop,
+            consumer: "a",
+            sequence: nil,
+            parked_id: nil,
+            parked_at: nil
+          }
+
+    assert request_parked("production-eu", requests) == {:ok, ["r-100"]}
+    assert_received {:patch, body}
+    assert length(body["spec"]["eventsParkedRequests"]) == 100
   end
 
   @tag evidence: "D-216"
@@ -451,7 +484,7 @@ defmodule Ehos.Environments.ClusterTest do
       parked_at: nil
     }
 
-    assert request_parked("production-eu", [request]) == :ok
+    assert request_parked("production-eu", [request]) == {:ok, [request.id]}
     refute_received :patched
   end
 
@@ -489,7 +522,7 @@ defmodule Ehos.Environments.ClusterTest do
       parked_at: nil
     }
 
-    assert request_parked("production-eu", [request]) == :ok
+    assert request_parked("production-eu", [request]) == {:ok, [request.id]}
 
     assert_received {:patch, %{"metadata" => %{"resourceVersion" => "40"}}}
     assert_received {:patch, %{"metadata" => %{"resourceVersion" => "41"}} = body}
