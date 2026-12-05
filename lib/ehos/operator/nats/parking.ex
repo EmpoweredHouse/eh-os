@@ -324,12 +324,10 @@ defmodule Ehos.Operator.Nats.Parking do
     end
   end
 
-  # A request that waits after it read its copies spends the budget for each copy it read, not
-  # only for those it did.
-  defp read_spent({pass, {:waits, _why} = waits}, budget, read),
-    do: {%{pass | budget: min(pass.budget, budget - read)}, waits}
-
-  defp read_spent(left, _budget, _read), do: left
+  # A request spends the budget for each copy it read, not only for those it did: one that waits
+  # or is refused part of the way read the rest too.
+  defp read_spent({pass, left}, budget, read),
+    do: {%{pass | budget: min(pass.budget, budget - read)}, left}
 
   # A request whose targets were all done is done; one with a target refused stays for the next
   # pass, and one with a target that cannot be done now waits, with why (D-218).
