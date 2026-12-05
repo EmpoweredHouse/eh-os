@@ -130,14 +130,14 @@ protects the installation, and stops only what widens access or adds something n
   expires, a review that removes access, an approval or another restriction it requires. A
   restriction an Enterprise feature configured is still enforced, and CE's simpler path does not
   replace it.
-- What protects keeps running: every change that secures or removes the feature's own
-  configuration, such as rotating an identity provider's
-  certificate or removing the provider. Turning off a restriction, such as a required approval,
-  stays allowed too, as an audit action: it is the only way CE's simpler path returns.
+- What protects stays allowed: every change that secures or removes the feature's own configuration,
+  such as rotating an identity provider's certificate or removing the provider. Turning off a
+  restriction, such as a required approval, stays allowed too, as an audit action: it is the only
+  way CE's simpler path returns.
 - What widens or adds waits for a license: a new grant or binding through the feature, a new
-  identity provider or group mapping, a new analysis across applications. Where a restriction the feature configured
-  requires an approval, approving a pending grant widens access and waits too, so no grant is made
-  in that area until a license returns or the restriction is turned off.
+  identity provider or group mapping, a new analysis across applications. Where a restriction the
+  feature configured requires an approval, approving a pending grant widens access and waits too, so
+  no grant is made in that area until a license returns or the restriction is turned off.
 
 No application stops running or deploying, and the console says that the license has lapsed. Each
 feature's own record applies this rule to it, for example whether a person the company's identity
@@ -320,8 +320,8 @@ Tests to write with the code (none exists yet):
   provider's certificate can still be rotated or the provider removed; a group bound to a role
   before the lapse keeps its binding; a new grant through the feature is refused. Each feature's
   own record adds its case.
-- CE's alerts, and D-93's log retention and destination, work the same with no license, with a
-  lapsed one and with a valid one.
+- CE's alerts, D-93's log retention and its external destination for logs and traces work the same
+  with no license, with a lapsed one and with a valid one.
 - After a license is installed, or a `kid` revoked, on one node of the governance plane, another
   node answers with the new set of features.
 - Asking whether a feature is on reads no database and checks no signature.
