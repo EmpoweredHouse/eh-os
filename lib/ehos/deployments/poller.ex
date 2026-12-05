@@ -56,6 +56,8 @@ defmodule Ehos.Deployments.Poller do
       _purged = Ehos.Secrets.purge_pending()
       # D-99: and the deployments a secret's setting did not move to it.
       _rotated = Deployments.rotate_lagging()
+      # D-216, #2129: and the requests about parked messages the cluster did not take.
+      _requested = Deployments.write_parked_requests()
       # D-161: and the role bindings a deployment could not give its environment.
       _bound =
         Deployments.give_missed_role_bindings(pending_after: Keyword.fetch!(opts, :pending_after))

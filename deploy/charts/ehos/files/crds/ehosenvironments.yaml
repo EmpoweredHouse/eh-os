@@ -53,6 +53,14 @@ spec:
                       id:
                         maxLength: 64
                         type: string
+                      parkedAt:
+                        description: When the parked copy at the sequence that the person saw was parked.
+                        format: date-time
+                        type: string
+                      parkedId:
+                        description: 'The id of the parked copy at the sequence that the person saw: the operator acts on no other copy.'
+                        maxLength: 512
+                        type: string
                       sequence:
                         format: int64
                         minimum: 1

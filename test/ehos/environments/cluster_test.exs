@@ -316,7 +316,14 @@ defmodule Ehos.Environments.ClusterTest do
              messages: [message],
              lost: [%{message | sequence: nil}],
              requested: [
-               %{id: "r-2", action: :deliver, consumer: "office_sledger", sequence: nil}
+               %{
+                 id: "r-2",
+                 action: :deliver,
+                 consumer: "office_sledger",
+                 sequence: nil,
+                 parked_id: nil,
+                 parked_at: nil
+               }
              ]
            }
   end
@@ -344,8 +351,16 @@ defmodule Ehos.Environments.ClusterTest do
         respond(conn, 200, conn.assigns.body)
     end)
 
-    request = %{id: "r-3", action: :drop, consumer: "c", sequence: 7}
-    assert request_parked("production-eu", request) == :ok
+    request = %{
+      id: "r-3",
+      action: :drop,
+      consumer: "c",
+      sequence: 7,
+      parked_id: "event-5",
+      parked_at: ~U[2026-12-04 10:00:00Z]
+    }
+
+    assert request_parked("production-eu", [request]) == {:ok, [request.id]}
 
     assert_received {:patch, query, body}
 
@@ -359,9 +374,118 @@ defmodule Ehos.Environments.ClusterTest do
     assert body["spec"] == %{
              "eventsParkedRequests" => [
                %{"id" => "r-2", "action" => "deliver", "consumer" => "b"},
-               %{"id" => "r-3", "action" => "drop", "consumer" => "c", "sequence" => 7}
+               %{
+                 "id" => "r-3",
+                 "action" => "drop",
+                 "consumer" => "c",
+                 "sequence" => 7,
+                 "parkedId" => "event-5",
+                 "parkedAt" => "2026-12-04T10:00:00Z"
+               }
              ]
            }
+  end
+
+  @tag evidence: "D-216"
+  test "keeps the place of a request written already, and adds the new ones after it", context do
+    test = self()
+    drop = %{"id" => "r-1", "action" => "drop", "consumer" => "a", "sequence" => 3}
+    other = %{"id" => "r-0", "action" => "drop", "consumer" => "b"}
+
+    serve(context, fn
+      %{method: "GET"} = conn ->
+        respond(conn, 200, %{
+          "metadata" => %{"name" => "production-eu", "resourceVersion" => "41"},
+          "spec" => %{"eventsParkedRequests" => [drop, other]}
+        })
+
+      %{method: "PATCH"} = conn ->
+        send(test, {:patch, conn.assigns.body})
+        respond(conn, 200, conn.assigns.body)
+    end)
+
+    requests =
+      for {id, action, sequence} <- [{"r-1", :drop, 3}, {"r-2", :deliver, nil}],
+          do: %{
+            id: id,
+            action: action,
+            consumer: "a",
+            sequence: sequence,
+            parked_id: nil,
+            parked_at: nil
+          }
+
+    assert request_parked("production-eu", requests) == {:ok, ["r-1", "r-2"]}
+    assert_received {:patch, body}
+
+    assert body["spec"]["eventsParkedRequests"] == [
+             drop,
+             other,
+             %{"id" => "r-2", "action" => "deliver", "consumer" => "a"}
+           ]
+  end
+
+  @tag evidence: "D-216"
+  test "writes no more requests than the object holds, and answers those it took", context do
+    test = self()
+    held = for n <- 1..99, do: %{"id" => "r-#{n}", "action" => "drop", "consumer" => "a"}
+
+    serve(context, fn
+      %{method: "GET"} = conn ->
+        respond(conn, 200, %{
+          "metadata" => %{"name" => "production-eu", "resourceVersion" => "41"},
+          "spec" => %{"eventsParkedRequests" => held}
+        })
+
+      %{method: "PATCH"} = conn ->
+        send(test, {:patch, conn.assigns.body})
+        respond(conn, 200, conn.assigns.body)
+    end)
+
+    requests =
+      for id <- ["r-100", "r-101"],
+          do: %{
+            id: id,
+            action: :drop,
+            consumer: "a",
+            sequence: nil,
+            parked_id: nil,
+            parked_at: nil
+          }
+
+    assert request_parked("production-eu", requests) == {:ok, ["r-100"]}
+    assert_received {:patch, body}
+    assert length(body["spec"]["eventsParkedRequests"]) == 100
+  end
+
+  @tag evidence: "D-216"
+  test "does not write again a request the operator did already", context do
+    test = self()
+
+    serve(context, fn
+      %{method: "GET"} = conn ->
+        respond(conn, 200, %{
+          "metadata" => %{"name" => "production-eu", "resourceVersion" => "41"},
+          "spec" => %{"eventsParkedRequests" => []},
+          "status" => %{"eventsParked" => %{"handled" => ["r-1"]}}
+        })
+
+      %{method: "PATCH"} = conn ->
+        send(test, :patched)
+        respond(conn, 200, conn.assigns.body)
+    end)
+
+    request = %{
+      id: "r-1",
+      action: :drop,
+      consumer: "a",
+      sequence: nil,
+      parked_id: nil,
+      parked_at: nil
+    }
+
+    assert request_parked("production-eu", [request]) == {:ok, [request.id]}
+    refute_received :patched
   end
 
   @tag evidence: "D-216"
@@ -389,8 +513,16 @@ defmodule Ehos.Environments.ClusterTest do
           else: respond(conn, 200, conn.assigns.body)
     end)
 
-    request = %{id: "r-2", action: :deliver, consumer: "b", sequence: nil}
-    assert request_parked("production-eu", request) == :ok
+    request = %{
+      id: "r-2",
+      action: :deliver,
+      consumer: "b",
+      sequence: nil,
+      parked_id: nil,
+      parked_at: nil
+    }
+
+    assert request_parked("production-eu", [request]) == {:ok, [request.id]}
 
     assert_received {:patch, %{"metadata" => %{"resourceVersion" => "40"}}}
     assert_received {:patch, %{"metadata" => %{"resourceVersion" => "41"}} = body}

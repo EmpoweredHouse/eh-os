@@ -7,6 +7,7 @@ defmodule EhosWeb.EnvironmentsLiveTest do
   import Ehos.AccountsFixtures
   import Ehos.AuthorityFixtures
   import Ehos.ResourcesFixtures
+  import ExUnit.CaptureLog
   import Hammox
   import Ehos.ClusterMocks
 
@@ -722,9 +723,9 @@ defmodule EhosWeb.EnvironmentsLiveTest do
       mock_environment_status({:ok, %{@ready | parked: parked, delivery: [taking]}})
       test = self()
 
-      expect(Ehos.Environments.ClusterMock, :request_parked, fn _name, request ->
+      expect(Ehos.Environments.ClusterMock, :request_parked, fn _name, [request] ->
         send(test, {:requested, request})
-        :ok
+        {:ok, [request.id]}
       end)
 
       {:ok, view, _html} = live(conn, ~p"/environments/#{environment.name}")
@@ -736,7 +737,12 @@ defmodule EhosWeb.EnvironmentsLiveTest do
       view |> element("#environment-parked-3-deliver") |> render_click()
 
       assert_received {:requested,
-                       %{action: :deliver, consumer: "ledger8_sinvoices", sequence: 3}}
+                       %{
+                         action: :deliver,
+                         consumer: "ledger8_sinvoices",
+                         sequence: 3,
+                         parked_id: "event-5"
+                       }}
 
       assert render(view) =~ "deliver the message again"
 
@@ -750,7 +756,7 @@ defmodule EhosWeb.EnvironmentsLiveTest do
     end
 
     @tag evidence: "D-216"
-    test "shows a request not done yet, the messages lost, and a drop the cluster refused",
+    test "shows a request not done yet, the messages lost, and a drop the cluster did not take",
          %{conn: conn} do
       environment = environment_fixture()
       default_binding_fixture(environment, resource_fixture(serves: :non_production))
@@ -785,17 +791,31 @@ defmodule EhosWeb.EnvironmentsLiveTest do
         count: 3,
         full: true,
         unseen: 0,
-        messages: [message, %{message | sequence: 4, id: "event-6"}],
+        # A message parked without an id is named by its sequence alone.
+        messages: [%{message | id: ""}, %{message | sequence: 4, id: "event-6"}],
         lost: [
           %{message | sequence: nil, reason: nil},
           %{message | sequence: nil, reason: "the message is larger than NATS takes"}
         ],
-        requested: [%{id: "r-1", action: :drop, consumer: "ledger9_sinvoices", sequence: 4}]
+        requested: [
+          %{
+            id: "r-1",
+            action: :drop,
+            consumer: "ledger9_sinvoices",
+            sequence: 4,
+            parked_id: "event-6",
+            parked_at: ~U[2026-12-04 10:00:00Z]
+          }
+        ]
       }
 
       mock_environment_status({:ok, %{@ready | parked: parked}})
 
-      expect(Ehos.Environments.ClusterMock, :request_parked, fn _name, _request ->
+      test = self()
+
+      # #2129: the decision stands, and the poller writes the request on a later pass.
+      expect(Ehos.Environments.ClusterMock, :request_parked, fn _name, [request] ->
+        send(test, {:requested, request})
         {:error, :conflict}
       end)
 
@@ -815,8 +835,12 @@ defmodule EhosWeb.EnvironmentsLiveTest do
 
       assert has_element?(view, "#environment-parked-3", "not published by a bus proxy")
 
-      view |> element("#environment-parked-3-drop") |> render_click()
-      assert render(view) =~ "could not write the request to the cluster"
+      capture_log(fn ->
+        view |> element("#environment-parked-3-drop") |> render_click()
+      end)
+
+      assert render(view) =~ "EHOS asked the operator to drop the message."
+      assert_received {:requested, %{action: :drop, sequence: 3, parked_id: ""}}
     end
 
     # D-65: a deployment there moved, by the poller, while the page was open.

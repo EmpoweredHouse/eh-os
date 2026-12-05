@@ -288,12 +288,13 @@ defmodule Ehos.Operator.Nats.Parking do
 
   # One message, or up to a pass's worth of a consumer's, and whether that is all of them.
   # A person may act on the consumers of the applications they deploy alone, and the governance
-  # plane checked the consumer named: a sequence that is another consumer's is not taken.
-  defp targets(connection, %{"sequence" => sequence, "consumer" => consumer}, _budget)
+  # plane checked the consumer named: a sequence that is another consumer's is not taken, nor a
+  # copy other than the one the request names (`named?/2`).
+  defp targets(connection, %{"sequence" => sequence} = request, _budget)
        when is_integer(sequence) do
     case JetStream.message(connection, @parked, %{"seq" => sequence}) do
-      {:ok, %{"subject" => "$EHOS.PARKED." <> rest}} ->
-        if rest |> String.split(".") |> List.last() == consumer,
+      {:ok, %{"subject" => "$EHOS.PARKED." <> _rest} = copy} ->
+        if named?(copy, request),
           do: {:ok, [sequence], true},
           else: {:ok, [], true}
 
@@ -311,6 +312,21 @@ defmodule Ehos.Operator.Nats.Parking do
   end
 
   defp targets(_connection, _request, _budget), do: {:ok, [], true}
+
+  # The copy is the request's consumer's and, when the request names one (#2130), the copy the
+  # governance plane listed: a stream made again counts its sequences from 1, and another copy can
+  # take a sequence a request was written for. A request written before it names none.
+  defp named?(%{"subject" => subject, "headers" => headers}, %{"consumer" => consumer} = request) do
+    headers = Map.new(headers)
+
+    subject |> String.split(".") |> List.last() == consumer and
+      same?(request, "parkedId", headers["Ehos-Parked-Id"] || "") and
+      same?(request, "parkedAt", time(headers["Ehos-Parked-At"]))
+  end
+
+  defp same?(request, key, _held) when not is_map_key(request, key), do: true
+  defp same?(request, "parkedAt", held), do: time(request["parkedAt"]) == held
+  defp same?(request, key, held), do: request[key] == held
 
   defp sequences(_connection, {_subject, budget}, _from, taken) when length(taken) >= budget,
     do: {:ok, Enum.reverse(taken), false}
