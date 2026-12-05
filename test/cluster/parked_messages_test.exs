@@ -421,8 +421,7 @@ defmodule Ehos.Cluster.ParkedMessagesTest do
   defp probe(read) do
     read.()
   rescue
-    error in [ExUnit.AssertionError, MatchError, RuntimeError] ->
-      "could not be read: #{Exception.message(error)}"
+    error -> "could not be read: #{Exception.message(error)}"
   end
 
   defp room(uid, action, opts) do
