@@ -1,6 +1,6 @@
 ---
 status: proposed
-date: 2026-11-29
+date: 2026-12-05
 decision-makers: [Emil]
 consulted: [D-20, D-212, "https://faircode.io/"]
 ---
@@ -9,7 +9,7 @@ consulted: [D-20, D-212, "https://faircode.io/"]
 
 Amends [D-20](../ADR.md#d-20) on one point: Enterprise is not a fork of Community. Both editions
 are one build from one repository, and a license tells them apart
-([D-212](0212-an-installation-runs-without-a-license-checks-a-signed-license-offline-limits-ce-to-one-application-and-renews-its-license-with-a-weekly-report.md)).
+([D-212](0212-an-installation-runs-without-a-license-turns-on-enterprise-features-from-a-signed-license-checked-offline-and-renews-it-with-a-weekly-report.md)).
 
 ## Context and problem statement
 
@@ -21,12 +21,13 @@ blocks every plan to let other companies use EHOS.
 
 [D-20](../ADR.md#d-20) set two editions: Community, open and complete for one application, and
 Enterprise, which adds the reasoning across applications, SSO/SAML and many repositories, as a fork
-of Community. The founders now want both editions in one repository, Community limited to one
-application and Enterprise allowing the number its license names and the features D-20 gives it
-([D-212](0212-an-installation-runs-without-a-license-checks-a-signed-license-offline-limits-ce-to-one-application-and-renews-its-license-with-a-weekly-report.md)).
+of Community. The founders now want both editions in one repository, with no limit on the number
+of applications in either, and Enterprise turning on, through a license, the features Community
+does not have
+([D-212](0212-an-installation-runs-without-a-license-turns-on-enterprise-features-from-a-signed-license-checked-offline-and-renews-it-with-a-weekly-report.md)).
 They want a community that reads, improves and contributes to the code, including other software
-houses that build applications for their clients on EHOS. They do not want anyone to remove the
-limit, to sell EHOS as a hosted service, or to build a competing product by taking the code and
+houses that build applications for their clients on EHOS. They do not want anyone to turn the
+Enterprise features on without a license, to sell EHOS as a hosted service, or to build a competing product by taking the code and
 removing what makes it paid. They do not want strong technical protection either: they rely on
 large companies respecting a license, and on smaller ones spreading EHOS.
 
@@ -37,8 +38,8 @@ company builds on EHOS, in code that the company owns.
 
 ## Decision drivers
 
-- What tells the editions apart, the limit of Community and the features of Enterprise, is
-  enforced by code in eh-os itself; whoever holds the code can delete that check, so only the
+- What tells the editions apart, the features only an Enterprise license turns on, is enforced by
+  code in eh-os itself; whoever holds the code can delete that check, so only the
   license can forbid it.
 - Anyone may read, change and contribute to eh-os, for any purpose that does not defeat the
   editions.
@@ -73,7 +74,7 @@ With it:
   open-source and commercial boundary say so. eh-os is described as "source-available" or
   "fair-code", never as "open source", since ELv2 is not approved by the OSI.
 - **The function the license key protects** is one module, `Ehos.Licensing`, and what it reads,
-  writes and enforces is documented in one page ([D-212](0212-an-installation-runs-without-a-license-checks-a-signed-license-offline-limits-ce-to-one-application-and-renews-its-license-with-a-weekly-report.md)).
+  writes and enforces is documented in one page ([D-212](0212-an-installation-runs-without-a-license-turns-on-enterprise-features-from-a-signed-license-checked-offline-and-renews-it-with-a-weekly-report.md)).
   A change elsewhere that does not bypass it is one ELv2 allows. A change that weakens it, in that
   module or around it, is one ELv2 forbids. A pull request that improves it is welcome.
 - **No separate Enterprise license or `ee/` directory.** With ELv2 one mechanism, the license,
@@ -98,16 +99,17 @@ With it:
   forbidden by the license, not only by the code; a large company's legal department reads that
   once.
 - Good, because a software house may build applications on EHOS and install it for its clients,
-  and a client that needs a second application, or an Enterprise feature, pays EmpoweredHouse.
+  and a client that needs an Enterprise feature, such as sign-in through its own identity
+  provider, pays EmpoweredHouse.
 - Good, because ELv2 is published, short and already used by Elastic and Airbyte, so a legal
   department meets a license it has reviewed before.
 - Good, because ELv2 reinstates a license retroactively when a violation stops within 30 days of
   notice: the first answer to a violation is a conversation, not a court.
 - Bad, because eh-os is not open source in the OSI sense; some developers and companies do not
   contribute to such projects. Accepted: the founders chose a paid edition over that audience.
-- Bad, because ELv2 does not forbid a renamed copy that keeps the license function and its limit.
-  Mitigation: such a copy carries the same limit, and the trademark keeps it from using EHOS's
-  name.
+- Bad, because ELv2 does not forbid a renamed copy that keeps the license function, and so
+  competes with CE's features. Mitigation: such a copy keeps the Enterprise features off, and the
+  trademark keeps it from using EHOS's name.
 - Bad, because ELv2 does not oblige anyone to give a change back. Mitigation: a change that the
   main repository takes is maintained by EmpoweredHouse, and a private copy is maintained by its
   owner.
@@ -133,7 +135,7 @@ With it:
 - Good, because it forbids a hosted or managed service that gives third parties a substantial set
   of the features or functionality.
 - Good, because it allows commercial use, change and redistribution otherwise.
-- Bad, because a renamed copy that keeps the limit may compete.
+- Bad, because a renamed copy that keeps the license function may compete with CE.
 - Bad, because it is not OSI open source.
 
 ### Functional Source License 1.1 for eh-os
@@ -141,8 +143,8 @@ With it:
 - Good, because it forbids any competing commercial product or service, not only a hosted one.
 - Good, because each version becomes Apache-2.0 two years after its release, which builds trust.
 - Bad, because it allows a change for any permitted purpose, internal use included, so a company
-  may delete the limit from its own copy without breaking the license.
-- Bad, because the code that holds the limit becomes Apache-2.0 after two years.
+  may turn the Enterprise features on in its own copy without breaking the license.
+- Bad, because the code of the Enterprise features becomes Apache-2.0 after two years.
 
 ### Sustainable Use License 1.0 for eh-os
 
@@ -150,16 +152,19 @@ With it:
 - Bad, because it forbids distributing EHOS except free of charge for non-commercial purposes, so a
   software house that delivers EHOS to a client as part of a paid project is at the edge of what
   it allows.
-- Bad, because it has no clause about a license key, so a company may delete the limit from its own
-  copy for its internal use without breaking it.
+- Bad, because it has no clause about a license key, so a company may turn the Enterprise features
+  on in its own copy for its internal use without breaking it.
 
 ### Apache-2.0 for eh-os with a separate commercial license for Enterprise code
 
 - Good, because eh-os is open source in the OSI sense and needs no legal review.
-- Good, because it is GitLab's proven structure.
-- Bad, because the limit of Community is in the open core, under Apache-2.0, and anyone may remove
-  it.
-- Bad, because anyone may offer EHOS as a hosted service.
+- Good, because it is GitLab's proven structure, and with editions told apart by features it fits:
+  the code of the Enterprise features sits under its own license, and the open core holds no limit
+  to remove.
+- Bad, because one repository holds two licenses, and a contributor, a reader and a legal
+  department have to know which applies to each file.
+- Bad, because anyone may offer the open core as a hosted service, or build their own Enterprise
+  features on it and sell them.
 
 ## More information
 
@@ -169,6 +174,9 @@ licenses that [faircode.io](https://faircode.io/) lists, the structure of n8n
 [LICENSE_EE.md](https://github.com/n8n-io/n8n/blob/master/LICENSE_EE.md)) and of GitLab
 ([ee/LICENSE](https://gitlab.com/gitlab-org/gitlab/-/blob/master/ee/LICENSE)). The text of ELv2 is
 at <https://www.elastic.co/licensing/elastic-license>.
+
+On 2026-12-05 the team dropped the limit of one application for Community, and the editions are
+told apart by features only (D-212); the choice of ELv2 did not change.
 
 Revisit if a paid feature needs code that Community installations must not run, or if the CLA keeps
 contributors away.

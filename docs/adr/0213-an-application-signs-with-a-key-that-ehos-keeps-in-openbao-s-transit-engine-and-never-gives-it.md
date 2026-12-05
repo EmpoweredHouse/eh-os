@@ -21,9 +21,9 @@ OpenBao…" and "A workload to the cluster's API, the node and the metadata serv
 ## Context and problem statement
 
 `get-license.empowered.house` signs every EHOS license
-([D-212](0212-an-installation-runs-without-a-license-checks-a-signed-license-offline-limits-ce-to-one-application-and-renews-its-license-with-a-weekly-report.md)).
+([D-212](0212-an-installation-runs-without-a-license-turns-on-enterprise-features-from-a-signed-license-checked-offline-and-renews-it-with-a-weekly-report.md)).
 It is an application on EmpoweredHouse's own installation of EHOS. Whoever holds its private key
-can sign an EE license for any installation, with any limit. If the key leaks, every later release
+can sign an EE license for any installation, with any features. If the key leaks, every later release
 of eh-os has to carry a new public key, and every license has to be signed again.
 
 Today EHOS gives an application a secret only as a value, given to the workload at start: one a
@@ -123,7 +123,7 @@ installation does not already run.
 
 For `get-license.empowered.house`, the public key of each version, read from OpenBao, is what a
 release of eh-os carries under a `kid`
-([D-212](0212-an-installation-runs-without-a-license-checks-a-signed-license-offline-limits-ce-to-one-application-and-renews-its-license-with-a-weekly-report.md)).
+([D-212](0212-an-installation-runs-without-a-license-turns-on-enterprise-features-from-a-signed-license-checked-offline-and-renews-it-with-a-weekly-report.md)).
 
 ### Consequences
 
@@ -217,7 +217,7 @@ Tests to write with the code (none exists yet):
 ## More information
 
 No issue. Decided in the same discussion as
-[D-212](0212-an-installation-runs-without-a-license-checks-a-signed-license-offline-limits-ce-to-one-application-and-renews-its-license-with-a-weekly-report.md),
+[D-212](0212-an-installation-runs-without-a-license-turns-on-enterprise-features-from-a-signed-license-checked-offline-and-renews-it-with-a-weekly-report.md),
 on 2026-11-29.
 
 When accepted, the threat model's two rows and the D-99 roles table change in the same pull
