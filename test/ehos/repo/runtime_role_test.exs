@@ -61,6 +61,9 @@ defmodule Ehos.Repo.RuntimeRoleTest do
       "build_graph_documents" -> @removed_whole
       # D-214: an assistant document is never changed, and removed once nothing names it.
       "assistant_documents" -> @removed_whole
+      # D-216: a decided request about a parked message is never changed, and removed once the
+      # cluster takes it (#2129).
+      "parked_requests" -> @removed_whole
       "schema_migrations" -> @read_only
       "installed_versions" -> @read_only
       _table -> @writable
