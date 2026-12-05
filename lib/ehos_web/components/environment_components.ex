@@ -244,7 +244,9 @@ defmodule EhosWeb.EnvironmentComponents do
         <p class="mb-2 text-[13px]">
           An application did not take these messages, and EHOS could not park them. If a message
           has no reason, its stream dropped it first. Reset the relay of the publisher, so that it
-          publishes its log again.
+          publishes its log again. If a message is too large, a reset does not help: the event
+          server refuses the message again. The message stays in the stream of its publisher until
+          the stream drops it.
         </p>
         <.table
           id={"#{@id}-lost-list"}

@@ -77,6 +77,7 @@ defmodule Ehos.Operator.Nats.ConnectorImpl do
     case Gnat.request(connection, subject, body, receive_timeout: timeout) do
       {:ok, %{body: reply}} -> {:ok, reply}
       {:error, reason} when reason in [:timeout, :no_responders] -> {:error, reason}
+      {:error, :max_payload_exceeded} -> {:error, :too_large}
       {:error, _payload_or_inbox} -> {:error, :refused}
     end
   catch
