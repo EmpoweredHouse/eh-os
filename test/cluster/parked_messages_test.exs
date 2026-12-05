@@ -2,8 +2,9 @@ defmodule Ehos.Cluster.ParkedMessagesTest do
   # D-216 (#2108): a message a subscriber does not take is parked in its environment, the
   # environment's status names it, and a person's request delivers it again to that durable
   # consumer alone. D-218 (#2173): the copy goes back into its publisher's stream only once every
-  # durable consumer there has taken enough that it pushes out no message one has not. The message is terminated, as the bus proxy terminates one it cannot read:
-  # its 10 deliveries take hours, by design, and the operator parks both alike.
+  # durable consumer there has taken enough that it pushes out no message one has not. The message
+  # is terminated, as the bus proxy terminates one it cannot read: its 10 deliveries take hours, by
+  # design, and the operator parks both alike.
   #
   # Async: its environment and deployments are its own, written to the cluster rather than made
   # through the governance plane, and EHOS's image stands in for both applications: only their
@@ -90,7 +91,7 @@ defmodule Ehos.Cluster.ParkedMessagesTest do
           Gnat.ping(connection)
 
           shown =
-            if byte_size(payload) > 1_000, do: "#{byte_size(payload)} bytes", else: payload
+            if byte_size(payload) > 1_000, do: "\#{byte_size(payload)} bytes", else: payload
 
           IO.puts("NATS_TAKEN " <> subject <> " " <> shown)
 
@@ -166,7 +167,7 @@ defmodule Ehos.Cluster.ParkedMessagesTest do
         {:ok, info} = JetStream.request(connection, "$JS.API.STREAM.INFO.billing", "")
         IO.puts("NATS_STATE " <> Jason.encode!(Map.take(info["state"], ["first_seq", "bytes"])))
     end
-  end)
+  end, ["billing.>", "$JS.ACK.>"])
   """
 
   setup_all do
@@ -175,7 +176,7 @@ defmodule Ehos.Cluster.ParkedMessagesTest do
   end
 
   # An environment of its own, with billing publishing invoices and office taking them through
-  # `consumers`, removed when the module ends.
+  # `consumers`, removed when the test or the module that made it ends.
   defp environment!(prefix, governance, consumers) do
     dir = Path.join(System.tmp_dir!(), "ehos-parked-#{System.unique_integer([:positive])}")
     File.mkdir_p!(dir)
@@ -263,7 +264,8 @@ defmodule Ehos.Cluster.ParkedMessagesTest do
 
     # The stream fills past its limit, and the ledger takes all of it; the books take nothing.
     assert room(c.uid, "fill", count: 14, name: "filler") =~ "NATS_FILLED"
-    assert room(c.uid, "drain", consumer: ledger) |> last_line() =~ ~r/^NATS_DRAINED \d+$/
+    # 15 messages of about 600 KiB: the stream kept the last 13.
+    assert room(c.uid, "drain", consumer: ledger) |> last_line() == "NATS_DRAINED 13"
     full = stream_state(c.uid)
 
     ask_parked(c, %{
@@ -274,10 +276,10 @@ defmodule Ehos.Cluster.ParkedMessagesTest do
     })
 
     await("the request did not wait for room", 180, fn ->
-      get(c.environment, "{.status.eventsParked.waiting[0].id}") == "r-1"
+      get(c.environment, "{.status.eventsParked.waiting[*].id}") == "r-1"
     end)
 
-    assert get(c.environment, "{.status.eventsParked.waiting[0].reason}") =~
+    assert get(c.environment, "{.status.eventsParked.waiting[*].reason}") =~
              "drops a message that a subscriber has not taken"
 
     # Nothing went into the stream: the books' oldest message is still there.
@@ -285,7 +287,7 @@ defmodule Ehos.Cluster.ParkedMessagesTest do
     assert get(c.environment, "{.status.eventsParked.count}") == "1"
 
     # Once the books take theirs, the request is done, and the ledger gets the copy.
-    assert room(c.uid, "drain", consumer: books) |> last_line() =~ ~r/^NATS_DRAINED \d+$/
+    assert room(c.uid, "drain", consumer: books) |> last_line() == "NATS_DRAINED 13"
 
     await("the request was not done once the books took their messages", 180, fn ->
       get(c.environment, "{.status.eventsParked.handled}") == ~s(["r-1"]) and
