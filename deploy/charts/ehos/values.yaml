@@ -861,7 +861,8 @@ events:
   # The stream of each application that publishes in an environment (D-206).
   streams:
     # -- The most one stream holds, in bytes; once it is full, its oldest messages go first. Each
-    # environment's account holds its streams times this, and every account together must fit
+    # environment's account holds its streams times this, with one more and 4 MiB that park what a
+    # subscriber did not take (D-216), and every account together must fit
     # `nats.storageSize` times `nats.storePercent`. 64 MiB holds some 30,000 events of 2 KB (D-206,
     # note of 3 December 2026).
     maxBytes: 67108864

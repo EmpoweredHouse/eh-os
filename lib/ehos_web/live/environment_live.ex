@@ -169,6 +169,13 @@ defmodule EhosWeb.EnvironmentLive do
 
         <.delivery id="environment-delivery" state={@state} applications={@visible} />
 
+        <.parked
+          id="environment-parked"
+          state={@state}
+          applications={@visible}
+          deployable={@deployable}
+        />
+
         <.section id="environment-resources" title="Resources">
           <:description>
             Each application here keeps its PostgreSQL data in a schema of its own on one
@@ -549,6 +556,7 @@ defmodule EhosWeb.EnvironmentLive do
          |> stream_configure(:deployed, dom_id: &"deployed-#{&1.application.name}")
          |> stream(:deployed, [])
          |> assign(:visible, MapSet.new())
+         |> assign(:deployable, MapSet.new())
          |> assign(:setting, nil)
          |> assign(:state, :pending)
          |> assign(:manage_resources?, Resources.manage?(socket.assigns.current_scope))
@@ -601,6 +609,57 @@ defmodule EhosWeb.EnvironmentLive do
     end
   end
 
+  # A sequence as the page sends it; anything else is handed on to be refused.
+  defp sequence(nil), do: nil
+
+  defp sequence(text) when is_binary(text) do
+    case Integer.parse(text) do
+      {number, ""} -> number
+      _other -> text
+    end
+  end
+
+  defp sequence(other), do: other
+
+  defp parked_done(%{action: :deliver}),
+    do:
+      "EHOS asked the operator to deliver the message again. The operator does it on its " <>
+        "next pass, and the message then leaves this list."
+
+  defp parked_done(%{action: :drop}),
+    do:
+      "EHOS asked the operator to drop the message. The operator does it on its next pass. " <>
+        "You cannot undo this."
+
+  @doc """
+  What the page and EHOS's API say when a request about a parked message is refused (D-216).
+  """
+  @spec parked_refusal(Ehos.Deployments.Parked.refusal()) :: String.t()
+  def parked_refusal(:forbidden),
+    do:
+      "You cannot deliver again or drop this message. This needs ehos.application.deploy on " <>
+        "its application in this environment. Ask an administrator for a role binding."
+
+  def parked_refusal(:not_found),
+    do:
+      "No application here has a durable consumer of that name. Read the parked messages " <>
+        "of the environment again."
+
+  def parked_refusal(:invalid),
+    do:
+      "The request is not valid. The action must be deliver or drop, the consumer a name, " <>
+        "and the sequence, if given, a whole number from 1."
+
+  def parked_refusal(:not_in_force),
+    do:
+      "This durable consumer does not take messages in this environment now, so nothing would " <>
+        "take the message. Drop it, or deliver it again once its application takes events here."
+
+  def parked_refusal(:cluster_refused),
+    do:
+      "EHOS could not write the request to the cluster. Try again. If it fails again, read " <>
+        "the logs of EHOS."
+
   defp extend_form(params, errors \\ []),
     do: Forms.form(%{hours: :string}, params, as: :extend, errors: errors)
 
@@ -636,7 +695,9 @@ defmodule EhosWeb.EnvironmentLive do
 
   @impl true
   def handle_async(:status, result, socket) do
-    _timer = Process.send_after(self(), :refresh, @refresh_ms)
+    # One timer: a read asked between two, as after a parked message's request, replaces it.
+    _left = if timer = socket.assigns[:refresh], do: Process.cancel_timer(timer)
+    socket = assign(socket, :refresh, Process.send_after(self(), :refresh, @refresh_ms))
 
     state =
       case result do
@@ -648,6 +709,27 @@ defmodule EhosWeb.EnvironmentLive do
   end
 
   @impl true
+  # D-216: a parked message delivered again, or dropped, by the operator on its next pass.
+  def handle_event("parked", params, socket) do
+    attrs = %{
+      "action" => params["action"],
+      "consumer" => params["consumer"],
+      "sequence" => sequence(params["sequence"])
+    }
+
+    case Deployments.request_parked(
+           socket.assigns.current_scope,
+           socket.assigns.environment,
+           attrs
+         ) do
+      {:ok, request} ->
+        {:noreply, socket |> put_flash(:info, parked_done(request)) |> ask()}
+
+      {:error, reason} ->
+        {:noreply, put_flash(socket, :error, parked_refusal(reason))}
+    end
+  end
+
   # D-100: the name typed is handed to the decision, which refuses any other; a crafted request
   # without it is refused the same way.
   def handle_event("remove", params, socket) do
@@ -981,6 +1063,16 @@ defmodule EhosWeb.EnvironmentLive do
     |> stream(:deployed, deployed, reset: true)
     # #2107: the events taken here, of the applications the reader may see here.
     |> assign(:visible, MapSet.new(deployed, & &1.application.name))
+    # D-216: the applications whose parked messages the reader may deliver again or drop.
+    |> assign(
+      :deployable,
+      for(
+        %{application: application} <- deployed,
+        Deployments.requests_parked?(socket.assigns.current_scope, application, environment),
+        into: MapSet.new(),
+        do: application.name
+      )
+    )
   end
 
   # D-143: what an environment that is not ephemeral may be given, its own beside the

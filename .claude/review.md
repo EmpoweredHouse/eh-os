@@ -431,3 +431,10 @@ Look for these on purpose; each one has already happened here.
   `list ++ list` in a loop), the connections to a listener another component shares (a pool of its
   own with a short `pool_timeout`), and the whole time an answer is read, since `receive_timeout`
   bounds only each wait.
+- A message the operator publishes again into a stream carries a `Nats-Msg-Id` of its own, or
+  none: JetStream answers a repeat of an id within its window with `"duplicate": true` and keeps
+  nothing, and a caller that reads only `seq` takes that as kept. A list of work an operator's
+  pass does for people (requests, advisories) has one budget for the whole pass, and a request is
+  done only when each of its targets was (eh-os#2108).
+- A cluster test that fills a template with `String.replace` uses placeholders nothing else in it
+  can hold (`__CONSUMER__`, not `CONSUMER`, which NATS's own `$JS.API.CONSUMER` subjects hold).

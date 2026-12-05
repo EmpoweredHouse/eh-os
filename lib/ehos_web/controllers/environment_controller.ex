@@ -22,6 +22,7 @@ defmodule EhosWeb.EnvironmentController do
   alias Ehos.Environments.Environment
   alias Ehos.Resources
   alias Ehos.Resources.Binding
+  alias EhosWeb.EnvironmentLive
   alias EhosWeb.EnvironmentsLive
   alias EhosWeb.ResourcesLive
 
@@ -39,8 +40,8 @@ defmodule EhosWeb.EnvironmentController do
   end
 
   @doc """
-  `GET /api/v1/environments/:name`: one environment, with its resources bound and how each
-  application the caller may see there takes its events.
+  `GET /api/v1/environments/:name`: one environment, with its resources bound, how each
+  application the caller may see there takes its events, and what is parked of those (D-216).
   """
   @spec show(Plug.Conn.t(), map()) :: Plug.Conn.t()
   def show(conn, %{"name" => name}) do
@@ -53,6 +54,7 @@ defmodule EhosWeb.EnvironmentController do
           |> environment()
           |> Map.put(:bindings, bindings)
           |> Map.put(:events_taken, events_taken(conn.assigns.current_scope, env))
+          |> Map.put(:events_parked, events_parked(conn.assigns.current_scope, env))
 
         json(conn, %{environment: shown})
 
@@ -119,6 +121,32 @@ defmodule EhosWeb.EnvironmentController do
     else
       nil -> no_environment(conn)
       {:error, reason} -> environment_refused(conn, reason, name)
+    end
+  end
+
+  @doc """
+  `POST /api/v1/environments/:name/parked`: asks the operator to deliver again (`action`
+  `deliver`) or drop (`drop`) the parked message `sequence` of the durable consumer `consumer`, or
+  every one of that consumer without `sequence` (D-216). Answers `202` with the request, which the
+  operator does on its next pass.
+  """
+  @spec parked(Plug.Conn.t(), map()) :: Plug.Conn.t()
+  def parked(conn, %{"name" => name} = params) do
+    scope = conn.assigns.current_scope
+    attrs = Map.take(params, ["action", "consumer", "sequence"])
+
+    with :ok <- Environments.may_read(scope, Deployments.parked_action(attrs)),
+         %Environment{} = env <- Environments.visible_named(scope, name),
+         {:ok, request} <- Deployments.request_parked(scope, env, attrs) do
+      conn
+      |> put_status(:accepted)
+      |> json(%{request: %{request | action: Atom.to_string(request.action)}})
+    else
+      nil ->
+        no_environment(conn)
+
+      {:error, reason} ->
+        refuse(conn, status(reason), reason, EnvironmentLive.parked_refusal(reason))
     end
   end
 
@@ -258,6 +286,40 @@ defmodule EhosWeb.EnvironmentController do
       {:ok, taken} -> Enum.map(taken, &taken/1)
       {:error, _reason} -> nil
     end
+  end
+
+  # D-216: what is parked of the applications the caller may see there; null when the cluster
+  # could not be asked.
+  defp events_parked(scope, env) do
+    case Deployments.parked_in(scope, env) do
+      {:ok, parked} ->
+        %{
+          count: parked.count,
+          full: parked.full,
+          unseen: parked.unseen,
+          messages: Enum.map(parked.messages, &parked_message/1),
+          lost: Enum.map(parked.lost, &parked_message/1),
+          requested: Enum.map(parked.requested, &%{&1 | action: Atom.to_string(&1.action)})
+        }
+
+      {:error, _reason} ->
+        nil
+    end
+  end
+
+  defp parked_message(message) do
+    Map.take(message, [
+      :sequence,
+      :consumer,
+      :application,
+      :event,
+      :engine_consumer,
+      :id,
+      :published_at,
+      :parked_at,
+      :deliveries,
+      :reason
+    ])
   end
 
   defp taken(delivery) do

@@ -121,7 +121,8 @@ defmodule Ehos.EnvironmentDecisionsTest do
            message: nil,
            clamped: nil,
            deleting: true,
-           delivery: []
+           delivery: [],
+           parked: %{count: 0, full: false, unseen: 0, messages: [], lost: [], requested: []}
          }}
       )
 
@@ -143,7 +144,8 @@ defmodule Ehos.EnvironmentDecisionsTest do
            message: nil,
            clamped: nil,
            deleting: false,
-           delivery: []
+           delivery: [],
+           parked: %{count: 0, full: false, unseen: 0, messages: [], lost: [], requested: []}
          }}
       )
 
@@ -186,7 +188,8 @@ defmodule Ehos.EnvironmentDecisionsTest do
         message: nil,
         clamped: nil,
         deleting: false,
-        delivery: []
+        delivery: [],
+        parked: %{count: 0, full: false, unseen: 0, messages: [], lost: [], requested: []}
       })
 
       mock_apply_environment_once({:error, :timeout})
@@ -208,7 +211,8 @@ defmodule Ehos.EnvironmentDecisionsTest do
         message: nil,
         clamped: nil,
         deleting: false,
-        delivery: []
+        delivery: [],
+        parked: %{count: 0, full: false, unseen: 0, messages: [], lost: [], requested: []}
       })
 
       mock_apply_environment_once({:error, :timeout})
@@ -473,7 +477,8 @@ defmodule Ehos.EnvironmentDecisionsTest do
          message: nil,
          clamped: nil,
          deleting: name == deleting,
-         delivery: []
+         delivery: [],
+         parked: %{count: 0, full: false, unseen: 0, messages: [], lost: [], requested: []}
        }}
     end)
   end

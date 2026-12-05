@@ -20,8 +20,9 @@ defmodule Ehos.Cluster.NatsStreamsTest do
   @ledger "office.ledger:inbox:invoices"
 
   # Run in the operator's container with `bin/ehos eval`, as the operator: as a user of the account
-  # of the environment whose uid is ENVIRONMENT_UID, it prints each stream with its consumers, or
-  # deletes every stream first when ACTION is `empty`, as a lost store leaves the account.
+  # of the environment whose uid is ENVIRONMENT_UID, it prints each stream of the applications with
+  # its consumers, or deletes every stream first when ACTION is `empty`, as a lost store leaves the
+  # account.
   @account """
   {:ok, _apps} = Application.ensure_all_started(:gnat)
   {:ok, conn} = Ehos.Cluster.Client.current().connect(:service_account)
@@ -36,6 +37,8 @@ defmodule Ehos.Cluster.NatsStreamsTest do
     {:ok, streams} = JetStream.stream_names(connection)
     if "ACTION" == "empty", do: Enum.each(streams, &(:ok = JetStream.delete_stream(connection, &1)))
     {:ok, streams} = JetStream.stream_names(connection)
+    # D-216: the streams that park messages come and go with the subscribers; not counted here.
+    streams = streams -- Ehos.Operator.Nats.Parking.streams()
 
     held =
       Enum.map_join(Enum.sort(streams), ";", fn stream ->

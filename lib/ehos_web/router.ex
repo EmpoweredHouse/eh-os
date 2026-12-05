@@ -225,6 +225,8 @@ defmodule EhosWeb.Router do
       get "/environments/:name", EnvironmentController, :show
       delete "/environments/:name", EnvironmentController, :delete
       post "/environments/:name/extend", EnvironmentController, :extend
+      # D-216 (#2108): deliver again, or drop, what a subscriber did not take.
+      post "/environments/:name/parked", EnvironmentController, :parked
 
       # #413: an application's deployments in an environment, as its page's tab shows them.
       get "/applications/:name/environments/:environment/deployments",
