@@ -150,15 +150,18 @@ With it:
   allows cannot present itself as EHOS. [TRADEMARKS.md](../../TRADEMARKS.md) lists what anyone may
   do without permission: say that a product works with or is built on EHOS, name a product "… for
   EHOS" unless the name suggests it is official, offer work around EHOS under their own name, keep
-  the names in the code and the notices in any copy, and keep the icon in a generated application.
+  the names in the code and the notices in any copy, publish the images and the chart of a changed
+  copy under their own namespace, and keep the icon in a generated application.
   It lists what needs permission: a mark as, or at the start of, the name of a product, a company,
   a service or a domain, a changed copy presented as EHOS, a package published under `ehos_` or
   `ehos-`, and the logo or icon otherwise. The policy grants no right that a license withholds,
   such as hosting EHOS for others. It applies to ehos-tools and ehos_contract too, whose Apache-2.0
   license grants no right to a trademark. Since eh-os is private, the policy is also published at
   a public address on `empowered.house`, which the READMEs of the public repositories link; none
-  of them links eh-os. The page takes effect with this record. Registering the marks, and naming
-  the company that holds them, are steps the founders take apart from this record.
+  of them links eh-os. The file in eh-os is the canonical text, and it links nothing in eh-os, so
+  the public copy is the same text. The page takes effect with this record. Registering the
+  marks, and naming the company that holds them, are steps the founders take apart from this
+  record.
 
 ### Consequences
 
