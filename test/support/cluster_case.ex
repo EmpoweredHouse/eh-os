@@ -98,15 +98,20 @@ defmodule Ehos.ClusterCase do
   @doc """
   Runs `kubectl` as `kubectl_stdout/1` does, with `input` on its stdin: for a secret that a command
   in a pod reads (`kubectl exec -i`), which kubectl's arguments would show to any process on this
-  machine. The shell's own printf writes it from the shell's environment, which only this user
-  reads, and no file holds it.
+  machine. The shell takes it from its environment, which only this user reads, and unsets it
+  there before kubectl starts, so kubectl's environment does not hold it; its own printf writes
+  it, and no file holds it.
   """
   @spec kubectl_stdout([String.t()], binary()) :: {String.t(), String.t(), non_neg_integer()}
   def kubectl_stdout(args, input),
     do:
-      captured(args, ~s(printf '%s' "$KUBECTL_INPUT" | kubectl "$@" 2>"$0"), [
-        {"KUBECTL_INPUT", input}
-      ])
+      captured(
+        args,
+        ~s(i=$KUBECTL_INPUT; unset KUBECTL_INPUT; printf '%s' "$i" | kubectl "$@" 2>"$0"),
+        [
+          {"KUBECTL_INPUT", input}
+        ]
+      )
 
   defp captured(args, script, env) do
     # Random, not System.unique_integer/1: parallel test runs share the directory.
