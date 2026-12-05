@@ -61,7 +61,7 @@ when the step starts. The plan may run on another computer: ask the user before 
 | 5 · The exchange and the person's view on the internal listener | ☑ | [#2082](https://github.com/EmpoweredHouse/eh-os/issues/2082); [#2089](https://github.com/EmpoweredHouse/eh-os/pull/2089) |
 | 6 · The `mcp` role answers reads | ☑ | [#2095](https://github.com/EmpoweredHouse/eh-os/issues/2095); [#2096](https://github.com/EmpoweredHouse/eh-os/pull/2096), [#2102](https://github.com/EmpoweredHouse/eh-os/pull/2102), [#2120](https://github.com/EmpoweredHouse/eh-os/pull/2120), [#2135](https://github.com/EmpoweredHouse/eh-os/pull/2135), [ehos-tools#1428](https://github.com/EmpoweredHouse/ehos-tools/pull/1428), [ehos-tools#1431](https://github.com/EmpoweredHouse/ehos-tools/pull/1431) |
 | 7 · Commands through an assistant, featured tools and the rate limit | ☑ | [#2143](https://github.com/EmpoweredHouse/eh-os/issues/2143); [#2145](https://github.com/EmpoweredHouse/eh-os/pull/2145) |
-| 8 · The application records the client of every call | ☐ | |
+| 8 · The application records the client of every call | ◐ | [#2158](https://github.com/EmpoweredHouse/eh-os/issues/2158) |
 | 9 · An installation lists the assistant clients it allows | ☐ | |
 | 10 · A person ends their own assistant sign-ins | ☑ | [#2134](https://github.com/EmpoweredHouse/eh-os/issues/2134); [#2138](https://github.com/EmpoweredHouse/eh-os/pull/2138), [ehos-tools#1436](https://github.com/EmpoweredHouse/ehos-tools/pull/1436) |
 | 11 · A promotion's review lists what an assistant gains | ☑ | [#2152](https://github.com/EmpoweredHouse/eh-os/issues/2152); [#2155](https://github.com/EmpoweredHouse/eh-os/pull/2155), [ehos-tools#1456](https://github.com/EmpoweredHouse/ehos-tools/pull/1456) |
