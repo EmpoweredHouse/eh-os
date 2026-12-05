@@ -97,12 +97,13 @@ shows, is:
 | --- | --- | --- |
 | Sign-in | EHOS's own accounts, with multi-factor authentication when it is built, and sign-in to applications through EHOS ([D-64](0064-people-sign-in-to-applications-through-ehos-with-oidc.md)) | sign-in through the company's identity provider (SSO with SAML or OIDC), people and groups provisioned from it (SCIM) |
 | Access | the roles each contract declares, bound to people and workloads ([D-31](0031-roles-and-the-union-credential.md)), and the audit of every grant | groups from the identity provider bound to roles, access reviews, grants that expire or need an approval beyond what [D-203](0203-a-binding-that-reaches-a-production-environment-s-data-ends-on-its-own-and-is-given-for-a-reason-and-a-second-person-s-approval-waits-for-an-installation-that-asks-for-it.md) requires, or lets an installation require, for a production environment's data |
-| Monitoring | each application's health, logs and the metrics the console shows, alerts on them, and the retention and destination of logs that [D-93](0093-every-workload-s-logs-and-traces-go-to-a-collector-ehos-runs-are-kept-per-application-and-environment-and-are-read-through-ehos.md) lets every installation set | one view over all applications |
+| Monitoring | each application's health, logs and the metrics the console shows, alerts on them, and the retention of the log store and the external destination for logs and traces that [D-93](0093-every-workload-s-logs-and-traces-go-to-a-collector-ehos-runs-are-kept-per-application-and-environment-and-are-read-through-ehos.md) lets every installation set | one view over all applications |
 | Many applications | any number, the plumbing two applications need to cooperate (D-20), and the refusal of a promotion that would break another application's subscription ([D-132](0132-a-promotion-is-refused-when-it-would-stop-publishing-a-name-another-application-in-that-environment-subscribes-to-read-from-the-graph-documents-its-deployments-carry.md)) | consistency across applications, impact analysis of a change, many repositories (D-20) |
 
 The line keeps a control that protects one team in CE, and puts in EE what an organization adds
-around it. EHOS is self-hosted: a company keeps its data on its own servers, so nothing that only
-costs the company its own storage, such as how long logs are kept, is a feature to pay for. A control that only an Enterprise feature can turn on would leave CE unsafe and make
+around it. EHOS is self-hosted: a company keeps its data on its own servers, so nothing that
+only costs the company its own storage, such as how long logs are kept, is a feature to pay
+for. A control that only an Enterprise feature can turn on would leave CE unsafe and make
 its users pay for safety; a record that draws the line there says why.
 
 ### The states of an installation
@@ -129,12 +130,12 @@ protects the installation, and stops only what widens access or adds something n
   expires, a review that removes access, an approval or another restriction it requires. A
   restriction an Enterprise feature configured is still enforced, and CE's simpler path does not
   replace it.
-- What protects keeps running: an alert and an export already set up, and every change that
-  secures or removes the feature's own configuration, such as rotating an identity provider's
+- What protects keeps running: every change that secures or removes the feature's own
+  configuration, such as rotating an identity provider's
   certificate or removing the provider. Turning off a restriction, such as a required approval,
   stays allowed too, as an audit action: it is the only way CE's simpler path returns.
-- What widens or adds waits for a license: a new grant or binding through the feature, a new alert
-  or export, a new analysis across applications. Where a restriction the feature configured
+- What widens or adds waits for a license: a new grant or binding through the feature, a new
+  identity provider or group mapping, a new analysis across applications. Where a restriction the feature configured
   requires an approval, approving a pending grant widens access and waits too, so no grant is made
   in that area until a license returns or the restriction is turned off.
 
@@ -315,11 +316,12 @@ Tests to write with the code (none exists yet):
 - With no license, any number of applications registers and deploys, and every Enterprise feature
   answers that it is off; a name in `features` that the release does not know turns nothing on.
 - With a lapsed EE license, every application keeps deploying; a deprovisioned person loses
-  access, an expiring grant ends, a required approval is still required, and an alert already set
-  up still fires, an export already set up still runs, and an identity provider's certificate can
-  still be rotated or the provider removed; a group bound to a role before the lapse keeps its
-  binding; a new grant or alert through the feature is refused.
-  Each feature's own record adds its case.
+  access, an expiring grant ends, a required approval is still required, and an identity
+  provider's certificate can still be rotated or the provider removed; a group bound to a role
+  before the lapse keeps its binding; a new grant through the feature is refused. Each feature's
+  own record adds its case.
+- CE's alerts, and D-93's log retention and destination, work the same with no license, with a
+  lapsed one and with a valid one.
 - After a license is installed, or a `kid` revoked, on one node of the governance plane, another
   node answers with the new set of features.
 - Asking whether a feature is on reads no database and checks no signature.

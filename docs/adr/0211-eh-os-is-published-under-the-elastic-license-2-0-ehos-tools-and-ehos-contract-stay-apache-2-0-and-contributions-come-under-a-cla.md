@@ -44,8 +44,8 @@ company builds on EHOS, in code that the company owns.
 - What tells the editions apart, the features only an Enterprise license turns on, is enforced by
   code in eh-os itself; whoever holds the code can delete that check, so only the
   license can forbid it.
-- Anyone may read, change and contribute to eh-os, for any purpose that does not defeat the
-  editions.
+- Anyone may read, change and contribute to eh-os, for any purpose that does not circumvent the
+  license key function or provide EHOS as a hosted or managed service.
 - Whoever earns from work around EHOS, such as building applications on it, installing it,
   training or advising, owes EmpoweredHouse nothing for that work.
 - Nobody may provide EHOS itself to others as a hosted or managed service that gives access to a
@@ -88,8 +88,8 @@ With it:
   questions the license leaves to its reader**, as Elastic publishes one for its products: what a
   company may do with CE, what needs an Enterprise license, what anyone may do for clients and
   what counts as providing EHOS as a service, what a contributor may change, and what the CLA
-  grants. The README links it, and it links the page that documents `Ehos.Licensing`. It explains
-  the license and does not change it: where the two differ, the license wins, and the FAQ says so.
+  grants. The README links it, and it links the page that documents `Ehos.Licensing`. It
+  explains the license and does not change it: where the two differ, the license wins, and the FAQ says so.
   A lawyer reads it before it is published.
 - **The function the license key protects** is one module, `Ehos.Licensing`, and what it reads,
   writes and enforces is documented in one page ([D-212](0212-an-installation-runs-without-a-license-turns-on-enterprise-features-from-a-signed-license-checked-offline-and-renews-it-with-a-weekly-report.md)).
@@ -101,18 +101,22 @@ With it:
 - **ehos-tools and ehos_contract stay Apache-2.0**, so the code that ends up in a company's
   application stays the company's to use as it wants.
 - **Anyone may earn from work around EHOS without an agreement**: a company, a software house or a
-  person may build applications on EHOS, install and change it for a client, train people in it
-  and advise on it, for pay. The client that runs EHOS is the licensee, and buys an Enterprise
-  license if it needs an Enterprise feature.
+  person may build applications on EHOS, install and change it for a client, train people in it,
+  advise on it, and support and maintain it when the client asks, for pay. The client runs EHOS:
+  it holds EHOS's administration and answers for EHOS running. It is the licensee, and buys an
+  Enterprise license if it needs an Enterprise feature.
 - **Providing EHOS itself to others as a service needs an agreement with EmpoweredHouse**, whoever
-  provides it: hosting EHOS for others, or operating it for them as an ongoing service, on the
-  provider's infrastructure or on theirs, when it gives them a substantial set of EHOS's features
-  or functionality. That is ELv2's limit on a hosted or managed service, which depends on what is
-  provided, not on whose infrastructure it runs on. The agreement is a partner agreement, whose
-  terms are not part of this record. The FAQ never answers more widely than ELv2's text.
+  provides it: hosting EHOS for others, or operating it for them, on the provider's infrastructure
+  or on theirs, when it gives them a substantial set of EHOS's features or functionality. A
+  provider operates EHOS when it, not the client, holds EHOS's administration day to day and
+  answers for EHOS running, for example under a promise of EHOS's availability. EmpoweredHouse
+  reads ELv2's limit on a hosted or managed service to cover that, since the limit depends on
+  what is provided, not on whose infrastructure it runs on; a lawyer confirms this reading before
+  the FAQ is published, and the FAQ never answers more widely than ELv2's text. The agreement is a
+  partner agreement, whose terms are not part of this record.
 - **Selling a copy of EHOS, changed or not, needs no agreement**, since ELv2 allows
   redistribution: the copy carries ELv2, so it keeps the license key function, and whoever runs it
-  needs an Enterprise license from EmpoweredHouse for an Enterprise feature.
+  needs an Enterprise license from EmpoweredHouse for the Enterprise features EHOS's code holds.
 - **Contributions to eh-os come under a contributor license agreement (CLA)**, which grants
   EmpoweredHouse the right to distribute the contribution under ELv2 and under commercial terms. A
   pull request from someone who has not signed it is not merged. The CLA is checked by a GitHub
@@ -128,8 +132,8 @@ With it:
 - Good, because anyone who builds on EHOS, installs it or trains people in it spreads it and
   earns from it freely, and a client that needs an Enterprise feature, such as sign-in through its
   own identity provider, pays EmpoweredHouse.
-- Good, because whoever earns from EHOS itself, by hosting or operating it for others, pays
-  EmpoweredHouse, and ELv2's own text says so.
+- Good, because whoever earns from EHOS itself, by hosting or operating it for others, needs a
+  partner agreement with EmpoweredHouse, since ELv2 forbids that service otherwise.
 - Good, because ELv2 is published, short and already used by Elastic and Airbyte, so a legal
   department meets a license it has reviewed before.
 - Good, because a software house or a legal department reads the answer to "is this a managed
@@ -143,7 +147,9 @@ With it:
   the trademark keeps it from using EHOS's name.
 - Bad, because ELv2 protects EmpoweredHouse's code behind the license key, not the idea of a
   feature: anyone may write their own sign-in through an identity provider, or another feature
-  Enterprise has, add it to a copy of CE, use it and sell it, without an Enterprise license.
+  Enterprise has, add it to a copy of CE, use it and sell it, without an Enterprise license, as
+  long as it is their own code, uses or unlocks none of EHOS's code that the license key
+  protects, and leaves `Ehos.Licensing` as it is.
   Accepted: no published license closes this without forbidding changes, which the founders want
   to allow. A copy has to keep up with every release of EHOS on its own, a large company buys a
   platform it depends on from its maker with support, and the trademark keeps the copy from
@@ -165,7 +171,7 @@ With it:
 - The repository has a `LICENSE` file with the text of ELv2, and the README names it, says that
   EHOS is fair-code with a link to faircode.io, and links `docs/licensing.md`, which says that
   where it and the license differ, the license wins; the pull request that adds it records the
-  lawyer's review.
+  lawyer's review, including of what counts as operating EHOS for others.
 - A pull request from an author with no signed CLA has a failing CLA check.
 - `Ehos.Licensing` is the only module that reads a license or answers whether an Enterprise
   feature is on: a test of the architecture's boundaries, written with the code of D-212, fails if
@@ -180,6 +186,8 @@ With it:
   of the features or functionality.
 - Good, because it allows commercial use, change and redistribution otherwise.
 - Bad, because a renamed copy that keeps the license function may compete with CE.
+- Bad, because anyone may write their own version of an Enterprise feature, add it to a copy and
+  sell it.
 - Bad, because it is not OSI open source.
 
 ### Functional Source License 1.1 for eh-os
@@ -207,8 +215,8 @@ With it:
   to remove.
 - Bad, because one repository holds two licenses, and a contributor, a reader and a legal
   department have to know which applies to each file.
-- Bad, because anyone may offer the open core as a hosted service, or build their own Enterprise
-  features on it and sell them.
+- Bad, because anyone may offer the open core as a hosted service, which ELv2 forbids, and, as
+  with ELv2, build their own Enterprise features on it and sell them.
 
 ## More information
 
