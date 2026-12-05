@@ -77,16 +77,17 @@ With it:
 - **eh-os** gets a `LICENSE` file with the text of ELv2, and the README and the vision's
   open-source and commercial boundary say so. eh-os is described as "source-available" or
   "fair-code", never as "open source", since ELv2 is not approved by the OSI.
-- **The README says that EHOS supports fair-code**: that EHOS is fair-code, distributed under
-  ELv2, with a link to [faircode.io](https://faircode.io/), which names ELv2 among the licenses
-  whose projects may use the term. fair-code has no badge or set wording, so the sentence is
+- **The README says that EHOS is fair-code**, distributed under ELv2, with a link to
+  [faircode.io](https://faircode.io/), which names ELv2 among the licenses whose projects may use
+  the term. The term has no badge or set wording, so the sentence is
   EHOS's own. Asking to be listed on faircode.io is a separate step the founders take.
-- **A licensing FAQ, `docs/licensing.md`, answers in plain words the questions the license leaves
-  to its reader**, as Elastic's FAQ does for ELv2: what a company may do with CE, what needs an
+- **A licensing FAQ, `docs/licensing.md`, answers in EHOS's own words, about EHOS's own cases, the
+  questions the license leaves to its reader**, as Elastic publishes one for its products: what a company may do with CE, what needs an
   Enterprise license, what a software house may do for a client on the client's infrastructure
   and what counts as hosting EHOS for clients, what a contributor may change, and what the CLA
-  grants. The README links it. It explains the license and does not change it: where the two
-  differ, the license wins, and the FAQ says so.
+  grants. The README links it, and it links the page that documents `Ehos.Licensing`. It explains
+  the license and does not change it: where the two differ, the license wins, and the FAQ says so.
+  A lawyer reads it before it is published.
 - **The function the license key protects** is one module, `Ehos.Licensing`, and what it reads,
   writes and enforces is documented in one page ([D-212](0212-an-installation-runs-without-a-license-turns-on-enterprise-features-from-a-signed-license-checked-offline-and-renews-it-with-a-weekly-report.md)).
   A change elsewhere that does not bypass it is one ELv2 allows. A change that weakens it, in that
@@ -99,7 +100,11 @@ With it:
 - **A software house may install, change and run EHOS on its client's own infrastructure**, with
   the client as the licensee. Hosting EHOS for clients on its own infrastructure is a managed
   service under ELv2 when it gives the clients a substantial set of EHOS's features or
-  functionality, and then needs an agreement with EmpoweredHouse.
+  functionality, and then needs an agreement with EmpoweredHouse. ELv2's limit depends on what is
+  provided, not on whose infrastructure it runs on, so whether operating EHOS for a client as an
+  ongoing service, on the client's infrastructure, is a managed service is open: the founders
+  decide it with a lawyer before the FAQ is published, and the FAQ never answers more widely than
+  ELv2's text.
 - **Contributions to eh-os come under a contributor license agreement (CLA)**, which grants
   EmpoweredHouse the right to distribute the contribution under ELv2 and under commercial terms. A
   pull request from someone who has not signed it is not merged. The CLA is checked by a GitHub
@@ -134,14 +139,16 @@ With it:
 - Bad, because a CLA adds a step before a first contribution. Mitigation: a GitHub check that asks
   once, in the pull request.
 - Neutral: the README and the vision, which today say no license is selected, change in the pull
-  request that adds `LICENSE` and `docs/licensing.md`, once this record is accepted. D-20 in [ADR.md](../ADR.md) then gets
-  an *Amended by* paragraph, its index row names this record, and the glossary's entry for an
-  edition drops "open".
+  request that adds `LICENSE` and `docs/licensing.md`, once this record is accepted. D-20 in
+  [ADR.md](../ADR.md) then gets an *Amended by* paragraph, its index row names this record, and the
+  glossary's entry for an edition drops "open".
 
 ### Confirmation
 
 - The repository has a `LICENSE` file with the text of ELv2, and the README names it, says that
-  EHOS is fair-code with a link to faircode.io, and links `docs/licensing.md`.
+  EHOS is fair-code with a link to faircode.io, and links `docs/licensing.md`, which says that
+  where it and the license differ, the license wins, and a lawyer has read it before it is
+  published.
 - A pull request from an author with no signed CLA has a failing CLA check.
 - `Ehos.Licensing` is the only module that reads a license or answers whether an Enterprise
   feature is on: a test of the architecture's boundaries, written with the code of D-212, fails if
@@ -193,7 +200,8 @@ licenses that [faircode.io](https://faircode.io/) lists, the structure of n8n
 ([LICENSE.md](https://github.com/n8n-io/n8n/blob/master/LICENSE.md),
 [LICENSE_EE.md](https://github.com/n8n-io/n8n/blob/master/LICENSE_EE.md)) and of GitLab
 ([ee/LICENSE](https://gitlab.com/gitlab-org/gitlab/-/blob/master/ee/LICENSE)). The text of ELv2 is
-at <https://www.elastic.co/licensing/elastic-license>.
+at <https://www.elastic.co/licensing/elastic-license>, and Elastic's FAQ about it at
+<https://www.elastic.co/licensing/elastic-license/faq>.
 
 On 2026-12-05 the team dropped the limit of one application for Community, and the editions are
 told apart by features only (D-212); the choice of ELv2 did not change.
