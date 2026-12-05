@@ -159,6 +159,31 @@ defmodule Ehos.Deployments.ParkedTest do
              Enum.sort_by(recorded("parked_message.drop"), & &1.outcome)
   end
 
+  # D-218: a request that waits for room holds a place of the environment's 100 while it waits.
+  test "refuses to deliver again for a consumer whose request waits, and still drops", c do
+    waiting = %{
+      id: "r-1",
+      action: :deliver,
+      consumer: "ours",
+      sequence: nil,
+      parked_id: nil,
+      parked_at: nil,
+      waiting: "no room"
+    }
+
+    status = put_in(reported(c.application), [:parked, :requested], [waiting])
+    stub(ClusterMock, :environment_status, fn _name -> {:ok, status} end)
+    expect(ClusterMock, :request_parked, fn _name, [request] -> {:ok, [request.id]} end)
+
+    deliver = %{"action" => "deliver", "consumer" => "ours"}
+
+    assert Deployments.request_parked(c.deployer, c.staging, deliver) ==
+             {:error, :delivery_waiting}
+
+    assert {:ok, %{action: :drop}} =
+             Deployments.request_parked(c.deployer, c.staging, %{deliver | "action" => "drop"})
+  end
+
   test "keeps a decided request the cluster did not take, and writes it on a later pass", c do
     stub(ClusterMock, :environment_status, fn _name -> {:ok, reported(c.application)} end)
     expect(ClusterMock, :request_parked, fn _name, _requests -> {:error, :timeout} end)

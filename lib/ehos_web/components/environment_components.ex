@@ -142,7 +142,8 @@ defmodule EhosWeb.EnvironmentComponents do
   application, the event, the id of the message and when it was parked, never its content. A row
   of an application in `deployable` has **Deliver again** and **Drop message**, which send
   `parked` with the action, the durable consumer, the sequence and the id of the message. A row a
-  request not done yet covers says so, and why the request waits when the operator said. Under the list, the messages
+  request not done yet covers says so, and why the request waits when the operator said; a row
+  whose request waits keeps **Drop message**. Under the list, the messages
   lost before they were parked. Nothing when nothing is parked or lost of those applications.
   """
   attr :id, :string, required: true
@@ -219,6 +220,12 @@ defmodule EhosWeb.EnvironmentComponents do
               >
                 {request.waiting}
               </span>
+              <div
+                :if={request.waiting && MapSet.member?(@deployable, row.application)}
+                class="mt-2 flex justify-end"
+              >
+                <.drop_button id={@id} row={row} />
+              </div>
             <% MapSet.member?(@deployable, row.application) -> %>
               <div class="flex justify-end gap-2">
                 <.button
@@ -232,18 +239,7 @@ defmodule EhosWeb.EnvironmentComponents do
                 >
                   Deliver again
                 </.button>
-                <.button
-                  id={"#{@id}-#{row.sequence}-drop"}
-                  class="btn btn-secondary btn-sm"
-                  phx-click="parked"
-                  phx-value-action="drop"
-                  phx-value-consumer={row.consumer}
-                  phx-value-sequence={row.sequence}
-                  phx-value-parked-id={row.id}
-                  data-confirm={"Drop the message #{row.id} of #{row.event}? #{row.application} does not get it. You cannot undo this."}
-                >
-                  Drop message
-                </.button>
+                <.drop_button id={@id} row={row} />
               </div>
             <% true -> %>
           <% end %>
@@ -280,6 +276,26 @@ defmodule EhosWeb.EnvironmentComponents do
         </.table>
       </div>
     </.section>
+    """
+  end
+
+  attr :id, :string, required: true
+  attr :row, :map, required: true
+
+  defp drop_button(assigns) do
+    ~H"""
+    <.button
+      id={"#{@id}-#{@row.sequence}-drop"}
+      class="btn btn-secondary btn-sm"
+      phx-click="parked"
+      phx-value-action="drop"
+      phx-value-consumer={@row.consumer}
+      phx-value-sequence={@row.sequence}
+      phx-value-parked-id={@row.id}
+      data-confirm={"Drop the message #{@row.id} of #{@row.event}? #{@row.application} does not get it. You cannot undo this."}
+    >
+      Drop message
+    </.button>
     """
   end
 

@@ -80,10 +80,11 @@ which must take the advisories of the second consumer. Option 4 only slows the h
 
 - **The check.** Before it publishes a request's copies, the operator reads the publisher's stream
   (its bytes, its maximum bytes, its messages, its first sequence) and the acknowledgement floor of
-  each of its durable consumers. The room is the free bytes, and the bytes of the messages from the
-  first sequence up to the lowest acknowledgement floor, estimated from the stream's average message
-  size, of which half is kept back as a margin. A copy is published only while its size fits what is
-  left.
+  each of its durable consumers. The room is half of two amounts together: the free bytes, and the
+  bytes of the messages from the first sequence up to the lowest acknowledgement floor, estimated
+  from the stream's average message size. The other half is kept back as a margin, for the estimate
+  and for what the publisher writes after the read. A copy is published only while its size fits
+  what is left.
 - **A request that does not fit.** It waits for a later pass, as a request does when NATS does not
   answer. The status records each waiting request with the reason, and the console and `ehosctl`
   show it beside the request.
@@ -98,9 +99,9 @@ which must take the advisories of the second consumer. Option 4 only slows the h
 - Good, because the bus proxy, the adapter, the inbox and D-210 do not change.
 - Bad, because a request can wait while another subscriber of the publisher is behind. Mitigation:
   the status says so, and #2107's alerts name the subscriber that is behind.
-- Bad, because the room is an estimate from the average message size. A stream whose oldest
-  messages are much larger than its average can still lose one. Mitigation: the margin of half the
-  room, and at most 100 copies a pass.
+- Bad, because the room is an estimate from the average message size. A stream whose acknowledged
+  oldest messages are smaller than half its average can still lose a message. Mitigation: the margin
+  of half the room, and at most 100 copies a pass.
 - Good, because the check needs no request to NATS beyond the pass's own: the operator reads each
   durable consumer and its stream on every pass already, to report how it takes its messages.
 
@@ -113,6 +114,7 @@ which must take the advisories of the second consumer. Option 4 only slows the h
 - A cluster test in CI's Cluster job: a publisher's stream at its limit with a second subscriber
   behind; delivering again to the first subscriber leaves the second subscriber's messages in the
   stream.
+  Not written yet: [#2173](https://github.com/EmpoweredHouse/eh-os/issues/2173).
 
 ## Pros and cons of the options
 

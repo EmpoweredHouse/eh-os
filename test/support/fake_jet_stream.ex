@@ -54,7 +54,7 @@ defmodule Ehos.FakeJetStream do
       end)
 
     {:ok, account} =
-      Agent.start_link(fn -> %{streams: held, writes: [], opts: opts} end)
+      Agent.start_link(fn -> %{streams: held, writes: [], reads: [], opts: opts} end)
 
     connection = spawn(fn -> Process.sleep(:infinity) end)
     test = self()
@@ -89,6 +89,10 @@ defmodule Ehos.FakeJetStream do
   @doc "The writes the account took, in order: `{:create_stream, config}` and the like."
   @spec writes(pid()) :: [tuple()]
   def writes(account), do: Agent.get(account, &Enum.reverse(&1.writes))
+
+  @doc "The messages the account was asked for, in order: `{stream, seq}`."
+  @spec reads(pid()) :: [{String.t(), pos_integer()}]
+  def reads(account), do: Agent.get(account, &Enum.reverse(&1.reads))
 
   @doc "Each stream the account holds, with its configuration and its consumers' configurations."
   @spec streams(pid()) :: %{String.t() => %{config: map(), consumers: map()}}
@@ -163,6 +167,7 @@ defmodule Ehos.FakeJetStream do
 
   defp handle(["$JS", "API", "STREAM", "MSG", "GET", name], body, state) do
     query = Jason.decode!(body)
+    state = %{state | reads: [{name, query["seq"]} | state.reads]}
 
     found =
       case state.streams[name] do

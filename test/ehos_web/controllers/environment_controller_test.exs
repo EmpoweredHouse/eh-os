@@ -134,8 +134,26 @@ defmodule EhosWeb.EnvironmentControllerTest do
         clamped: nil,
         deleting: false,
         # An application the caller may not see there.
-        delivery: [taking, %{taking | application: "payroll"}],
-        parked: %{count: 0, full: false, unseen: 0, messages: [], lost: [], requested: []}
+        delivery: [taking, %{taking | application: "payroll", consumer: "payroll_sinvoices"}],
+        parked: %{
+          count: 0,
+          full: false,
+          unseen: 0,
+          messages: [],
+          lost: [],
+          # D-218: a request the operator could not do, and why.
+          requested: [
+            %{
+              id: "r-1",
+              action: :deliver,
+              consumer: "ledger8_sinvoices",
+              sequence: nil,
+              parked_id: nil,
+              parked_at: nil,
+              waiting: "no room"
+            }
+          ]
+        }
       }
 
       # #2123: one read of the environment's status for both.
@@ -144,7 +162,13 @@ defmodule EhosWeb.EnvironmentControllerTest do
       assert %{
                "environment" => %{
                  "events_taken" => taken,
-                 "events_parked" => %{"count" => 0, "messages" => []}
+                 "events_parked" => %{
+                   "count" => 0,
+                   "messages" => [],
+                   "requested" => [
+                     %{"id" => "r-1", "action" => "deliver", "waiting" => "no room"}
+                   ]
+                 }
                }
              } =
                c.conn

@@ -827,7 +827,9 @@ defmodule EhosWeb.EnvironmentsLiveTest do
       # D-218: why the operator did not do the request yet.
       assert has_element?(view, "#environment-parked-4-waiting", "would push out a message")
       refute has_element?(view, "#environment-parked-3-waiting")
-      refute has_element?(view, "#environment-parked-4-drop")
+      # A request that waits leaves the message to drop.
+      assert has_element?(view, "#environment-parked-4-drop")
+      refute has_element?(view, "#environment-parked-4-deliver")
       assert has_element?(view, "#environment-parked-lost-1")
       # #2124: why EHOS could not park a message, when NATS said it.
       refute has_element?(view, "#environment-parked-lost-0-reason")
