@@ -7,8 +7,9 @@ consulted: [D-20, D-212, "https://faircode.io/"]
 
 # D-211 · eh-os is published under the Elastic License 2.0, ehos-tools and ehos_contract stay Apache-2.0, and contributions come under a CLA
 
-Amends [D-20](../ADR.md#d-20) on one point: Enterprise is not a fork of Community. Both editions
-are one build from one repository, and a license tells them apart
+Amends [D-20](../ADR.md#d-20) on two points: Enterprise is not a fork of Community, and Community
+is source-available under ELv2, not open. Both editions are one build from one repository, and a
+license tells them apart
 ([D-212](0212-an-installation-runs-without-a-license-turns-on-enterprise-features-from-a-signed-license-checked-offline-and-renews-it-with-a-weekly-report.md)).
 
 ## Context and problem statement
@@ -60,9 +61,12 @@ company builds on EHOS, in code that the company owns.
 ## Decision outcome
 
 Chosen option: **"Elastic License 2.0 (ELv2) for eh-os"**, because it is the only option that
-forbids, in the license text, to "move, change, disable, or circumvent the license key
-functionality", and what tells the editions apart is exactly such a function in eh-os's own code.
-It also forbids offering EHOS to third parties as a hosted or managed service that gives them a
+protects, with one license over the whole repository, both what tells the editions apart and the
+whole of EHOS as a service. It forbids, in the license text, to "move, change, disable, or
+circumvent the license key functionality", and what tells the editions apart is exactly such a
+function in eh-os's own code. A separate commercial license for the Enterprise code (option 4)
+would protect that code too, but with two licenses in one repository and a core under Apache-2.0
+that anyone may host. ELv2 also forbids offering EHOS to third parties as a hosted or managed service that gives them a
 substantial set of its features or functionality, and allows
 everything else: use in production, change, redistribution and contributions, on the conditions
 that a copy passed on carries the license's terms, a changed copy carries a prominent notice that
@@ -117,13 +121,15 @@ With it:
   once, in the pull request.
 - Neutral: the README and the vision, which today say no license is selected, change in the pull
   request that adds `LICENSE`, once this record is accepted. D-20 in [ADR.md](../ADR.md) then gets
-  an *Amended by* paragraph, and its index row names this record.
+  an *Amended by* paragraph, its index row names this record, and the glossary's entry for an
+  edition drops "open".
 
 ### Confirmation
 
 - The repository has a `LICENSE` file with the text of ELv2, and the README names it.
 - A pull request from an author with no signed CLA has a failing CLA check.
-- `Ehos.Licensing` is the only module that reads a license or counts applications against it: a
+- `Ehos.Licensing` is the only module that reads a license or answers whether an Enterprise
+  feature is on: a
   test of the architecture's boundaries, written with the code of D-212, fails if another module
   does.
 

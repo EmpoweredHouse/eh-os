@@ -2,16 +2,16 @@
 status: proposed
 date: 2026-12-05
 decision-makers: [Emil]
-consulted: [D-20, D-211, D-213, D-31, D-33, D-64, D-125, "RFC 7519", "RFC 7638", "RFC 8628", "RFC 9864"]
+consulted: [D-20, D-211, D-213, D-31, D-33, D-64, D-93, D-125, D-132, D-203, "RFC 7519", "RFC 7638", "RFC 8628", "RFC 9864"]
 ---
 
 # D-212 · An installation runs without a license, turns on Enterprise features from a signed license checked offline, and renews it with a weekly report
 
-Amends [D-20](../ADR.md#d-20) on one point: the list of what Enterprise holds grows past D-20's
-four items, to signing in through the company's identity provider, managing access at scale and
-monitoring many applications, as "Features, not a count" below says. D-20's line through
-cross-application consistency stays, and Community has no limit on the number of applications.
-That Enterprise is not a fork is
+Amends [D-20](../ADR.md#d-20) on one point: Community has no limit on the number of applications,
+and what tells the editions apart is the list of features a license names. D-20's line through
+cross-application consistency stays. Which areas Enterprise holds beyond D-20's list, each
+feature's own record decides. That Enterprise is not a fork, and that Community is source-available
+rather than open, is
 [D-211](0211-eh-os-is-published-under-the-elastic-license-2-0-ehos-tools-and-ehos-contract-stay-apache-2-0-and-contributions-come-under-a-cla.md)'s
 amendment.
 
@@ -95,10 +95,10 @@ shows, is:
 
 | Area | CE | EE |
 | --- | --- | --- |
-| Sign-in | EHOS's own accounts, and sign-in to applications through EHOS ([D-64](0064-people-sign-in-to-applications-through-ehos-with-oidc.md)) | sign-in through the company's identity provider (SSO with SAML or OIDC), people and groups provisioned from it (SCIM) |
-| Access | the roles each contract declares, bound to people and workloads ([D-31](0031-roles-and-the-union-credential.md)), and the audit of every grant | groups from the identity provider bound to roles, access reviews, grants that expire or need an approval |
-| Monitoring | each application's health, logs and the metrics the console shows | alerts, longer retention, one view over all applications, export to a SIEM |
-| Many applications | any number, and the plumbing two applications need to cooperate (D-20) | consistency across applications, impact analysis of a change, many repositories (D-20) |
+| Sign-in | EHOS's own accounts, with multi-factor authentication when it is built, and sign-in to applications through EHOS ([D-64](0064-people-sign-in-to-applications-through-ehos-with-oidc.md)) | sign-in through the company's identity provider (SSO with SAML or OIDC), people and groups provisioned from it (SCIM) |
+| Access | the roles each contract declares, bound to people and workloads ([D-31](0031-roles-and-the-union-credential.md)), and the audit of every grant | groups from the identity provider bound to roles, access reviews, grants that expire or need an approval beyond what [D-203](0203-a-binding-that-reaches-a-production-environment-s-data-ends-on-its-own-and-is-given-for-a-reason-and-a-second-person-s-approval-waits-for-an-installation-that-asks-for-it.md) requires of every installation for a production environment's data |
+| Monitoring | each application's health, logs and the metrics the console shows | alerts, one view over all applications, and retention and export beyond the setting and destination [D-93](0093-every-workload-s-logs-and-traces-go-to-a-collector-ehos-runs-are-kept-per-application-and-environment-and-are-read-through-ehos.md) gives every installation |
+| Many applications | any number, the plumbing two applications need to cooperate (D-20), and the refusal of a promotion that would break another application's subscription ([D-132](0132-a-promotion-is-refused-when-it-would-stop-publishing-a-name-another-application-in-that-environment-subscribes-to-read-from-the-graph-documents-its-deployments-carry.md)) | consistency across applications, impact analysis of a change, many repositories (D-20) |
 
 The line keeps a control that protects one team in CE, and puts in EE what an organization adds
 around it. A control that only an Enterprise feature can turn on would leave CE unsafe and make
@@ -119,11 +119,22 @@ the request to register. EE has no trial: anyone can try EHOS's CE in full. An i
 registered keeps trying its report until the chart's setting turns the report off, so that it renews
 on its own after an outage.
 
-An Enterprise feature that stops when a license lapses never weakens a control that holds: a
-refusal it made keeps being made, a grant it made keeps holding until it would have ended anyway, a
-person who signs in through the company's identity provider can still sign in, and what the feature
-adds, such as a new grant, a new alert or a new analysis across applications, waits for a license.
-No application stops running or deploying. Each feature's record says how it lapses.
+When a license lapses, an Enterprise feature keeps doing everything that narrows access or
+protects the installation, and stops only what widens access or adds something new:
+
+- What narrows keeps running: a refusal it made, a person or group it deprovisions, a grant that
+  expires, a review that removes access, an approval or another restriction it requires. A
+  restriction an Enterprise feature configured is still enforced, and CE's simpler path does not
+  replace it.
+- What protects keeps running: an alert and an export already set up, and every change that
+  secures or removes the feature's own configuration, such as rotating an identity provider's
+  certificate, removing the provider or turning the feature off.
+- What widens or adds waits for a license: a new grant or binding, a new alert or export, a new
+  analysis across applications.
+
+No application stops running or deploying, and the console says that the license has lapsed. Each
+feature's own record applies this rule to it, for example whether a person the company's identity
+provider never signed in before may sign in after a lapse.
 
 ### The license
 
@@ -135,8 +146,12 @@ No application stops running or deploying. Each feature's record says how it lap
 - Its header's `typ` is `ehos-license+jwt`. Its claims: `iss`, `sub` (the installation's
   identifier), `org` (the company's name), `edition` (`ce` or `ee`), `features` (a list of names,
   empty in a CE license, and in an EE license until a record names the first feature), `iat` and
-  `exp`. An installation ignores a name in `features` that its release does not know, so a license
-  can name a feature before every installation runs the release that has it.
+  `exp`. A license whose `edition` is `ce` and whose `features` is not empty is refused. An
+  installation ignores a name in `features` that its release does not know, so a license can name
+  a feature before every installation runs the release that has it. It compares each name, as a
+  string, with its release's list once the signature holds. A feature's name is never reused or
+  renamed, so a license never turns on in a later release something other than what it was signed
+  for.
 - `exp` is 30 days after `iat`. A license for an installation with no internet access may last
   longer, at most a year; EmpoweredHouse decides that per agreement.
 - Each release of eh-os carries the public keys that may sign a license, each under its `kid`, the
@@ -197,12 +212,14 @@ from two places.
   with a new `exp`. A failed report is retried with a capped, growing delay, with jitter; the
   license's 30 days absorb weeks of outage.
 - The report holds: the installation's identifier, the license's identifier, the version of EHOS,
-  the number of applications, of utility services and of environments, and the names of the
-  Enterprise features in use. It holds no name of an application, no data of an application and
+  the number of applications, of utility services and of environments, and which of the features
+  the current license names are in use, as names from the release's list and nothing else. It
+  holds no name of an application, no data of an application and
   nothing about the company's people.
 - `get-license.empowered.house` links each report to the person who registered and their company,
   and sees the address it came from, so it processes personal data under the GDPR. It publishes
-  what it keeps, why and for how long before anyone registers.
+  what it keeps, why and for how long before anyone registers, and keeps only an installation's
+  latest list of features in use, since that list says which controls a company has.
 - An unregistered installation sends nothing, since nobody has accepted the terms that registration
   shows.
 - The call goes through the governance plane's egress proxy: `get-license.empowered.house` joins
@@ -220,7 +237,7 @@ EHOS does not obfuscate the license check, pin the license server's certificate,
 code was changed. A person who controls the server can change the code or the report; ELv2 forbids
 it (D-211), and the report cannot turn a feature on, since the license, not the report, names the
 features and only EmpoweredHouse can sign one. `get-license.empowered.house` flags what does not
-fit: a CE report that names an Enterprise feature in use, one identifier reporting from two places,
+fit: a report that names a feature in use that its license does not name, one identifier reporting from two places,
 a version that was never released. EmpoweredHouse answers a flag with a conversation, and an EE
 agreement may give it the right to audit an installation.
 
@@ -228,7 +245,11 @@ agreement may give it the right to audit an installation.
 
 All of it is in one module, `Ehos.Licensing`, the function ELv2 protects: checking a license,
 answering whether a feature is on, the installation's identity and the report. Every Enterprise
-feature asks `Ehos.Licensing` whether it is on, and nothing else decides it.
+feature asks `Ehos.Licensing` before it widens access or adds something, and nothing else decides
+it; what narrows access never asks. The license is verified once, when it is installed or renewed
+and when the governance plane starts, and the features it turns on are kept in memory on every
+node, so that a question is a lookup and a comparison of `exp` with the clock, with no database
+read and no signature check.
 `get-license.empowered.house` is an application EmpoweredHouse runs on its own installation of
 EHOS, made with `ehosctl init`, in a repository of its own.
 
@@ -266,12 +287,13 @@ EHOS, made with `ehosctl init`, in a repository of its own.
   a leaked signing key for as long as it runs that release. Mitigation: a license lasts at most 366
   days by the check itself, and every installation that renews receives the revocation.
 - Bad, because registration collects a person's email and a company's name, and every report is
-  linked to them. Mitigation: the GDPR notice above.
+  linked to them, including which Enterprise features, such as sign-in through an identity
+  provider, a company uses. Mitigation: the GDPR notice above, and only the latest list kept.
 - Neutral: the console gains a License page and a banner, the API its routes and `ehosctl` its
   `license` commands; each is built in the step that adds it. Once this record is accepted, D-20 in
-  [ADR.md](../ADR.md) gets an *Amended by* paragraph, its index row reads "amended by D-211 and
-  D-212", the glossary's entry for an edition drops "open" and says that a license's features tell
-  the editions apart, and the vision's open-source and commercial boundary names the line above.
+  [ADR.md](../ADR.md) gets an *Amended by* paragraph, its index row reads "amended by D-132,
+  D-211 and D-212", the glossary's entry for an edition says that a license's features tell the
+  editions apart, and the vision's open-source and commercial boundary names the line above.
 
 ### Confirmation
 
@@ -280,15 +302,17 @@ Tests to write with the code (none exists yet):
 - A license with a valid signature, the installation's `sub` and a future `exp` turns on the
   features it names; a changed claim, another `sub` or `iss`, a missing `typ`, a past `exp`, an
   `exp` more than 366 days after `iat`, an `iat` ahead of the clock, an unknown or revoked `kid`, an
-  `alg` other than `Ed25519` or a key in the header is treated as no license, and a license older
-  than the one held is not installed.
+  `alg` other than `Ed25519`, a key in the header, or `edition` `ce` with features is treated as
+  no license, and a license older than the one held is not installed.
 - With no license, any number of applications registers and deploys, and every Enterprise feature
   answers that it is off; a name in `features` that the release does not know turns nothing on.
-- With a lapsed EE license, every application keeps deploying, a refusal or a grant that an
-  Enterprise feature made still holds, and a new use of the feature is refused; each feature's own
-  record adds its case.
+- With a lapsed EE license, every application keeps deploying; a deprovisioned person loses
+  access, an expiring grant ends, a required approval is still required, and an alert already set
+  up still fires; a new grant or alert through the feature is refused. Each feature's own record
+  adds its case.
+- Asking whether a feature is on reads no database and checks no signature.
 - Registering an application, deploying it and serving it make no call to the license server: the
-  test runs with the license server unreachable, as [P-7](../TESTING.md) does with the governance
+  test runs with the license server unreachable, as [P-7](../TESTING.md#a1-the-nine-properties) does with the governance
   plane stopped.
 - An unregistered installation sends no report; a lapsed CE installation keeps sending it.
 - The report's body has exactly the fields this record lists, and the call has a bounded timeout
