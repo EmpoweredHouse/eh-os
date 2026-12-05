@@ -1,0 +1,70 @@
+defmodule EhosWeb.AssistantClientsLiveTest do
+  # D-214 (#2159) in the console: the listed AI assistant clients, the form that lists a URL, a
+  # refusal under its field, and the button that removes a client.
+  use EhosWeb.ConnCase, async: true
+
+  import Phoenix.LiveViewTest
+  import Ehos.AccountsFixtures
+  import Ehos.AssistantClientsFixtures
+  import Ehos.AuthorityFixtures
+  import Hammox
+
+  alias Ehos.Accounts.Scope
+  alias Ehos.SignIn.{AssistantClients, SettingsMock}
+
+  @moduletag :capture_log
+  @moduletag evidence: "D-214"
+
+  setup :verify_on_exit!
+
+  setup %{conn: conn} do
+    stub(SettingsMock, :assistant_client_hosts, fn -> ["claude.ai"] end)
+    administrator = person_fixture()
+    bind_role(administrator, "ehos.administrator")
+    %{conn: log_in_person(conn, administrator), administrator: administrator}
+  end
+
+  test "lists a URL from the form and removes it", c do
+    {:ok, view, _html} = live(c.conn, ~p"/assistant-clients")
+
+    assert has_element?(view, "#assistant-client-hosts", "claude.ai")
+    assert has_element?(view, "#no-assistant-clients")
+
+    url = unique_url("claude.ai")
+
+    view
+    |> form("#assistant-client-form", assistant_client: %{url: url, on_computer: "true"})
+    |> render_submit()
+
+    assert has_element?(view, "#assistant-client-list", url)
+    assert has_element?(view, "#assistant-client-list", "Program on the computer")
+
+    {:ok, [listed]} = AssistantClients.list(Scope.for_person(c.administrator))
+    view |> element("#remove-assistant-client-#{listed.id}") |> render_click()
+
+    refute has_element?(view, "#assistant-client-list", url)
+  end
+
+  test "says a refused URL under its field", c do
+    {:ok, view, _html} = live(c.conn, ~p"/assistant-clients")
+
+    html =
+      view
+      |> form("#assistant-client-form",
+        assistant_client: %{url: unique_url("elsewhere.example")}
+      )
+      |> render_submit()
+
+    assert html =~ "The installation does not name this host for AI assistant clients."
+    assert has_element?(view, "#no-assistant-clients")
+  end
+
+  test "the installation's page links the page only for a person who manages clients", c do
+    {:ok, view, _html} = live(c.conn, ~p"/installation")
+    assert has_element?(view, "#assistant-clients-link")
+
+    someone = log_in_person(build_conn(), person_fixture())
+
+    assert {:error, {:redirect, %{to: "/"}}} = live(someone, ~p"/assistant-clients")
+  end
+end

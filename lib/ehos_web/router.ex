@@ -357,6 +357,10 @@ defmodule EhosWeb.Router do
       post "/domains", DomainController, :create
       get "/domains/:name", DomainController, :show
       delete "/domains/:name", DomainController, :delete
+      # D-214 (#2159): the AI assistants' clients the installation lists.
+      get "/assistant-clients", AssistantClientController, :index
+      post "/assistant-clients", AssistantClientController, :create
+      delete "/assistant-clients/:id", AssistantClientController, :delete
 
       # #503 (D-99, D-103): an application's secrets in an environment, and its templates'
       # defaults; never a value back.
@@ -626,6 +630,8 @@ defmodule EhosWeb.Router do
       # D-155 (#1371): the domains of the company mapped to applications.
       live "/domains", DomainsLive, :index
       live "/domains/:name", DomainLive, :show
+      # D-214 (#2159): the AI assistants' clients the installation lists.
+      live "/assistant-clients", AssistantClientsLive, :index
       live "/bindings", BindingsLive, :index
       live "/bindings/:principal", BindingsLive, :principal
       live "/me", MyRolesLive, :index

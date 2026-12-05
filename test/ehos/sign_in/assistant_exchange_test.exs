@@ -5,6 +5,7 @@ defmodule Ehos.SignIn.AssistantExchangeTest do
 
   import Ecto.Query
   import Ehos.AccountsFixtures
+  import Ehos.AssistantClientsFixtures
   import Ehos.AuthorityFixtures
 
   alias Ehos.Accounts.Scope
@@ -200,16 +201,17 @@ defmodule Ehos.SignIn.AssistantExchangeTest do
       assert [%Event{outcome: :refused, reason: "production"} = row] = rows(c.grace)
       assert row.environment_id == c.production.id
 
-      {other, _sign_in} =
-        assistant_token(c.grace, @both, c.production, "https://assistant.example/client")
+      listed = listed_client_fixture()
+
+      {other, _sign_in} = assistant_token(c.grace, @both, c.production, listed.url)
 
       assert {:ok, _body} = exchange(other, c.production_address)
     end
 
     @tag evidence: "D-215"
     test "refuses an application's address in another environment than the token's", c do
-      {other, _sign_in} =
-        assistant_token(c.grace, @both, c.staging, "https://assistant.example/client")
+      listed = listed_client_fixture()
+      {other, _sign_in} = assistant_token(c.grace, @both, c.staging, listed.url)
 
       assert exchange(other, c.production_address) == {:error, :invalid_grant}
 

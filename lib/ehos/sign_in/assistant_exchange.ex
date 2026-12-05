@@ -19,7 +19,8 @@ defmodule Ehos.SignIn.AssistantExchange do
   never past the subject, carrying what the person's role bindings grant there, narrowed to what
   the assistant document in force opens, then to its queries under `ehos.mcp.read`, or its
   queries, commands and recordings with `ehos.mcp.write`. It is refused for an application in
-  another environment than the subject's, for `mcp-inspector` in a production environment, and
+  another environment than the subject's, for `mcp-inspector` in a production environment, for a
+  client whose URL the installation no longer lists, and
   where nothing is left to carry. Every exchange whose subject has been
   checked is a `credential.assistant_exchange` row; a refusal is a row up to 60 a minute for each
   person and client, or for subjects that name none, on each node (D-145).
@@ -45,7 +46,7 @@ defmodule Ehos.SignIn.AssistantExchange do
   alias Ehos.Environments.Environment
   alias Ehos.Repo
   alias Ehos.RoleBindings
-  alias Ehos.SignIn.Client
+  alias Ehos.SignIn.{AssistantClients, Client}
   alias Ehos.SignInSessions
 
   @access_token "urn:ietf:params:oauth:token-type:access_token"
@@ -205,6 +206,8 @@ defmodule Ehos.SignIn.AssistantExchange do
       is_nil(person) -> {:error, :unknown_principal}
       not is_nil(person.disabled_at) -> {:error, :disabled}
       not SignInSessions.family_live?(subject.sign_in) -> {:error, :sign_in_ended}
+      # D-214: a client removed meanwhile, whose sign-ins its removal ended or will have ended.
+      not AssistantClients.listed?(subject.client_id) -> {:error, :client_removed}
       subject.expires_at - Clock.unix_now() < @least_remaining_seconds -> {:error, :expired}
       is_nil(environment_of(subject)) -> {:error, :environment_gone}
       true -> issue_at(person, subject, addressed(resource))
@@ -350,9 +353,11 @@ defmodule Ehos.SignIn.AssistantExchange do
   defp viewed(nil, _client_id), do: {:error, :invalid_grant}
 
   defp viewed(environment, client_id) do
-    if Client.refused_in?(client_id, environment),
-      do: {:error, :invalid_target},
-      else: {:ok, environment}
+    cond do
+      not AssistantClients.listed?(client_id) -> {:error, :invalid_grant}
+      Client.refused_in?(client_id, environment) -> {:error, :invalid_target}
+      true -> {:ok, environment}
+    end
   end
 
   defp applications(person, environment, scopes) do

@@ -111,6 +111,9 @@ words, starting with "None:".
 | POST | /api/v1/domains | EmpoweredHouse/ehos-tools#853, `ehosctl domains map <domain> --app <application> --env <environment> [--entry <entry>]` (D-155) |
 | GET | /api/v1/domains/:name | EmpoweredHouse/ehos-tools#853, `ehosctl domains show` (D-155) |
 | DELETE | /api/v1/domains/:name | EmpoweredHouse/ehos-tools#853, `ehosctl domains remove` (D-155) |
+| GET | /api/v1/assistant-clients | `ehosctl assistant-clients` (ehosctl 0.67.0, D-214) |
+| POST | /api/v1/assistant-clients | `ehosctl assistant-clients add <url> [--on-computer]` (ehosctl 0.67.0, D-214) |
+| DELETE | /api/v1/assistant-clients/:id | `ehosctl assistant-clients remove <url>`, which finds the id by its URL (ehosctl 0.67.0, D-214) |
 | GET | /api/v1/me/activity | `ehosctl activity` |
 | GET | /api/v1/me/agents | `ehosctl agents list` |
 | POST | /api/v1/me/agents | `ehosctl agents create` |
@@ -163,6 +166,9 @@ when an action has no row, a row names no action, or a route named here is not t
 | --- | --- |
 | agent.create | `POST /api/v1/me/agents` |
 | api.call | None: the record of a call to the API itself |
+| assistant_client.add | `POST /api/v1/assistant-clients` (D-214) |
+| assistant_client.read | `GET /api/v1/assistant-clients`, recorded only when refused |
+| assistant_client.remove | `DELETE /api/v1/assistant-clients/:id` (D-214) |
 | audit.read | `GET /api/v1/audit` |
 | credential.assistant_exchange | None: the `mcp` role exchanges a person's assistant token on the governance plane's internal listener, which no person and no `ehosctl` reaches ([D-214](adr/0214-a-person-reaches-applications-from-an-ai-assistant-through-one-mcp-server-ehos-runs-signed-in-as-themselves-with-a-fixed-set-of-tools-over-what-each-application-opens-to-assistants.md), #2082) |
 | credential.exchange | None: an application's workload exchanges a signed-in person's credential at `POST /oauth/token` to grant a role through the application, which `ehosctl` does not do ([D-112](adr/0112-a-role-may-grant-roles-of-its-own-application-that-its-contract-names-and-ehos-checks-it-on-the-person-s-credential.md), #736); `ehosctl role-bindings list` shows the bindings granted, as #798 decided |

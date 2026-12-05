@@ -1,0 +1,361 @@
+defmodule Ehos.SignIn.AssistantClients do
+  @moduledoc """
+  The AI assistants' clients an installation lists (D-214): who lists and removes one, and the
+  client a listed URL is, from the Client ID Metadata Document at that URL.
+
+  - `list/1`, `add/2` and `remove/2` are what the console's page and EHOS's API do, each needing
+    `ehos.assistant_client.manage` at the platform. Listing and removing are decisions in the audit
+    record, allowed or refused; reading is recorded only when refused.
+  - A URL is listed only when it is a Client ID Metadata Document's URL, on port 443, on a host the
+    chart names (`c:Ehos.SignIn.Settings.assistant_client_hosts/0`), since the egress proxy reaches
+    no other (D-125). It may be marked as a program on the person's computer, such as Claude Code.
+  - Removing one deletes it and ends every sign-in of its client (`Ehos.SignInSessions.end_client/1`);
+    `listed?/1` then refuses its exchanges and views.
+  - `client/1` is the client a listed URL is: EHOS fetches its document through the egress proxy
+    (`Ehos.SignIn.ClientDocument`), checks it on every fetch (`check/3`), and keeps the document or
+    its refusal on this node for what the fetch says, at most a day. A URL not listed is never
+    fetched.
+  """
+
+  import Ecto.Query, only: [from: 2]
+
+  alias Attesto.ClientIdMetadata
+  alias Ehos.Accounts.Scope
+  alias Ehos.Audit
+  alias Ehos.Authority
+  alias Ehos.Clock
+  alias Ehos.Principals
+  alias Ehos.Repo
+  alias Ehos.SignIn.{AssistantClient, Client, ClientDocument, Settings}
+  alias Ehos.SignInSessions
+
+  @manage "ehos.assistant_client.manage"
+  @documents __MODULE__.Documents
+  # What the cache holds at most, each entry also dropped at its end.
+  @documents_limit 256
+  # A fetch that failed is kept this long, so a client that is down is not asked at each request.
+  @failure_ms :timer.minutes(1)
+  @max_url_length 2_000
+  @loopback_hosts ["127.0.0.1", "::1"]
+
+  @typedoc "A listed client as the console and EHOS's API show it."
+  @type reading :: %{
+          id: Ecto.UUID.t(),
+          url: String.t(),
+          on_computer: boolean(),
+          listed_by: String.t() | nil,
+          listed_at: DateTime.t()
+        }
+
+  @typedoc """
+  Why listing or removing a URL was refused; each is recorded:
+
+    * `:forbidden` — the caller does not hold `ehos.assistant_client.manage` at the platform;
+    * `:invalid_url` — not the URL of a Client ID Metadata Document: `https`, a path, no fragment,
+      userinfo or dot segments, and at most 2,000 characters;
+    * `:port` — a port other than 443, which the egress proxy does not reach;
+    * `:host_not_named` — a host the chart does not name in `governance.assistants.clientHosts`;
+    * `:taken` — the URL is listed already;
+    * `:not_found` — no listed client of that id.
+  """
+  @type refusal :: :forbidden | :invalid_url | :port | :host_not_named | :taken | :not_found
+
+  @typedoc """
+  Why a client's document is refused: what `Attesto.ClientIdMetadata.validate_document/2` refuses,
+  a client that is not public, no redirect URI that EHOS allows, or a fetch that failed.
+  """
+  @type document_refusal ::
+          ClientIdMetadata.document_error()
+          | :not_public
+          | :redirect_uri
+          | ClientDocument.failure()
+
+  @doc "The cache of fetched documents, which the governance plane starts."
+  @spec child_spec(term()) :: Supervisor.child_spec()
+  def child_spec(_opts) do
+    import Cachex.Spec, only: [hook: 1]
+
+    Supervisor.child_spec(
+      {Cachex,
+       [@documents, [hooks: [hook(module: Cachex.Limit.Evented, args: {@documents_limit, []})]]]},
+      id: @documents
+    )
+  end
+
+  @doc "The listed clients, for `scope`, by URL."
+  @spec list(Scope.t() | nil) :: {:ok, [reading()]} | {:error, :forbidden}
+  def list(scope) do
+    if allowed?(scope) do
+      {:ok, readings(Repo.all(from c in AssistantClient, order_by: c.url))}
+    else
+      _ = Audit.refused(scope, "assistant_client.read", :missing_capability, capability: @manage)
+      {:error, :forbidden}
+    end
+  end
+
+  @doc "The hosts the chart names, on which a URL may be listed, for the console's form."
+  @spec hosts() :: [String.t()]
+  def hosts, do: Settings.current().assistant_client_hosts()
+
+  @doc "Whether `scope` holds `ehos.assistant_client.manage` at the platform, for a page's link."
+  @spec manages?(Scope.t() | nil) :: boolean()
+  def manages?(scope), do: allowed?(scope)
+
+  @doc """
+  Lists, as a decision of `scope`, the URL `"url"` from `params`, marked as a program on the
+  person's computer when `"on_computer"` is `true` or `"true"`. Nothing is fetched: the document
+  is checked at each sign-in.
+  """
+  @spec add(Scope.t() | nil, map()) :: {:ok, reading()} | {:error, refusal()}
+  def add(scope, params) when is_map(params) do
+    url = params["url"]
+    on_computer = params["on_computer"] in [true, "true"]
+    asked = %{"url" => given(url), "on_computer" => on_computer}
+
+    Audit.decide(
+      scope,
+      "assistant_client.add",
+      [capability: @manage, scope: :platform, details: asked],
+      fn ->
+        # D-47: first, before the capability is checked and any row is locked.
+        :ok = Authority.lock_bindings(:shared)
+
+        with :ok <- allowed(scope),
+             {:ok, url} <- listable(url),
+             {:ok, client} <- inserted(scope, url, on_computer) do
+          [reading] = readings([client])
+          {:ok, reading, []}
+        end
+      end
+    )
+  end
+
+  @doc """
+  Removes, as a decision of `scope`, the listed client `id`, and ends every sign-in of its client.
+  """
+  @spec remove(Scope.t() | nil, term()) :: {:ok, reading()} | {:error, refusal()}
+  def remove(scope, id) do
+    Audit.decide(
+      scope,
+      "assistant_client.remove",
+      [capability: @manage, scope: :platform, details: %{"id" => given(id)}],
+      fn ->
+        # D-47: first, before the capability is checked and any row is locked.
+        :ok = Authority.lock_bindings(:shared)
+
+        with :ok <- allowed(scope),
+             {:ok, id} <- found(Ecto.UUID.cast(id)),
+             %AssistantClient{} = client <- locked(id) || {:error, :not_found} do
+          [reading] = readings([client])
+          _deleted = Repo.delete!(client)
+          # Codes first, as SignInSessions.end_subject/2 does: a code being exchanged now is then
+          # flagged, or its family is there for end_client to find. The other order leaves a
+          # family that listing the URL again would bring back.
+          _deleted = SignInSessions.cut_off_codes(client_id: client.url)
+          :ok = SignInSessions.end_client(client.url)
+          {:ok, reading, details: %{"url" => client.url, "on_computer" => client.on_computer}}
+        end
+      end
+    )
+  end
+
+  defp found({:ok, id}), do: {:ok, id}
+  defp found(:error), do: {:error, :not_found}
+
+  defp locked(id),
+    do: Repo.one(from c in AssistantClient, where: c.id == ^id, lock: "FOR UPDATE")
+
+  @doc """
+  Whether `client_id` is shaped as a Client ID Metadata Document's URL, which only a listed client
+  may be; it checks nothing else, and reads nothing.
+  """
+  @spec url?(term()) :: boolean()
+  def url?(client_id), do: ClientIdMetadata.client_id_url?(client_id)
+
+  @doc """
+  Whether `client_id` may still exchange its assistant token: a built-in client, or a URL that is
+  listed. One that was removed may not, whatever its sign-ins (D-214).
+  """
+  @spec listed?(String.t()) :: boolean()
+  def listed?(client_id) when is_binary(client_id) do
+    if url?(client_id),
+      do: Repo.exists?(from c in AssistantClient, where: c.url == ^client_id),
+      else: true
+  end
+
+  @doc """
+  The client the listed URL `url` is, from its document: `{:error, :unlisted}` without a fetch
+  when it is not listed, and `{:error, reason}` when its document is refused or could not be
+  fetched.
+  """
+  @spec client(String.t()) ::
+          {:ok, Client.t()} | {:error, :unlisted | document_refusal()}
+  def client(url) when is_binary(url) do
+    case Repo.one(from c in AssistantClient, where: c.url == ^url) do
+      nil -> {:error, :unlisted}
+      %AssistantClient{} = listed -> listed |> document() |> to_client(listed)
+    end
+  end
+
+  defp to_client({:ok, redirect_uris}, %AssistantClient{} = listed),
+    do: {:ok, Client.listed(listed.url, redirect_uris, listed.on_computer)}
+
+  defp to_client({:error, reason}, _listed), do: {:error, reason}
+
+  # The document's decision as this node last made it, while it holds; else fetched and decided
+  # again. A client listed again with the other mark is decided anew.
+  defp document(%AssistantClient{url: url, on_computer: on_computer}) do
+    key = {url, on_computer}
+    now = Clock.current().utc_now() |> DateTime.to_unix(:millisecond)
+
+    case Cachex.get(@documents, key) do
+      {:ok, {decision, until}} when until > now -> decision
+      _missing_or_past -> fetched(key, now)
+    end
+  end
+
+  defp fetched({url, on_computer} = key, now) do
+    {decision, kept_ms} =
+      case ClientDocument.current().fetch(
+             url,
+             ClientDocument.proxy_options(Settings.current().egress_proxy())
+           ) do
+        {:ok, document, kept_ms} -> {check(url, document, on_computer), kept_ms}
+        {:error, failure} -> {{:error, failure}, @failure_ms}
+      end
+
+    {:ok, true} = Cachex.put(@documents, key, {decision, now + kept_ms}, expire: kept_ms)
+    decision
+  end
+
+  @doc """
+  Checks the document fetched from `url` (D-214, D-217): what `Attesto.ClientIdMetadata.validate_document/2`
+  checks, its `client_id` equal to `url` first; a public client, which authenticates with `none`;
+  and at least one redirect URI `https`, or `http` on `127.0.0.1` or `[::1]` when `on_computer`,
+  with no userinfo and no fragment. Answers those redirect URIs, the others dropped, or why the
+  whole document is refused: Attesto refuses it whole when any redirect URI has userinfo or a
+  fragment (D-217).
+
+      iex> Ehos.SignIn.AssistantClients.check("https://a.example/c", %{"client_id" => "https://a.example/c", "redirect_uris" => ["https://a.example/cb"]}, false)
+      {:ok, ["https://a.example/cb"]}
+      iex> Ehos.SignIn.AssistantClients.check("https://a.example/c", %{"client_id" => "https://a.example/c", "redirect_uris" => ["http://127.0.0.1/cb"]}, false)
+      {:error, :redirect_uri}
+      iex> Ehos.SignIn.AssistantClients.check("https://a.example/c", %{"client_id" => "https://a.example/c", "redirect_uris" => ["http://127.0.0.1/cb"]}, true)
+      {:ok, ["http://127.0.0.1/cb"]}
+      iex> Ehos.SignIn.AssistantClients.check("https://a.example/c", %{"client_id" => "https://a.example/c", "redirect_uris" => ["http://localhost/cb", "http://127.0.0.1/cb"]}, true)
+      {:ok, ["http://127.0.0.1/cb"]}
+      iex> Ehos.SignIn.AssistantClients.check("https://a.example/c", %{"client_id" => "https://a.example/c", "redirect_uris" => ["http://[::1]/cb"]}, true)
+      {:ok, ["http://[::1]/cb"]}
+      iex> Ehos.SignIn.AssistantClients.check("https://a.example/c", %{"client_id" => "https://a.example/c", "redirect_uris" => ["https://u@a.example/cb", "https://a.example/cb"]}, false)
+      {:error, :invalid_redirect_uris}
+      iex> Ehos.SignIn.AssistantClients.check("https://a.example/c", %{"client_id" => "https://a.example/c", "redirect_uris" => ["https://a.example/cb#", "https://a.example/cb"]}, false)
+      {:error, :invalid_redirect_uris}
+      iex> Ehos.SignIn.AssistantClients.check("https://a.example/c", %{"client_id" => "https://a.example/c", "grant_types" => ["client_credentials"]}, false)
+      {:error, :redirect_uri}
+  """
+  @spec check(String.t(), map(), boolean()) :: {:ok, [String.t()]} | {:error, document_refusal()}
+  def check(url, document, on_computer) do
+    with {:ok, metadata} <- ClientIdMetadata.validate_document(url, document),
+         :ok <- public(metadata) do
+      allowed_redirects(metadata["redirect_uris"], on_computer)
+    end
+  end
+
+  defp public(metadata) do
+    if Map.get(metadata, "token_endpoint_auth_method", "none") == "none",
+      do: :ok,
+      else: {:error, :not_public}
+  end
+
+  # Only the redirect URIs EHOS allows are kept: Claude Code's document lists `http://localhost`
+  # beside `http://127.0.0.1`. A document with none left, or with none at all, which the draft
+  # accepts where the grants need none, is no client a person signs in from.
+  defp allowed_redirects(uris, on_computer) when is_list(uris) do
+    case Enum.filter(uris, &allowed_redirect?(&1, on_computer)) do
+      [] -> {:error, :redirect_uri}
+      allowed -> {:ok, allowed}
+    end
+  end
+
+  defp allowed_redirects(_none, _on_computer), do: {:error, :redirect_uri}
+
+  # RFC 9700 §2.6, RFC 6749 §3.1.2: `https` anywhere; `http` only on a loopback address, only for a
+  # program on the person's computer, never `localhost` (RFC 8252 §8.3); no userinfo or fragment.
+  defp allowed_redirect?(uri, on_computer) do
+    case URI.new(uri) do
+      {:ok, %URI{userinfo: nil, fragment: nil, host: host} = parsed}
+      when is_binary(host) and host != "" ->
+        allowed_scheme?(parsed, on_computer)
+
+      _other ->
+        false
+    end
+  end
+
+  defp allowed_scheme?(%URI{scheme: "https"}, _on_computer), do: true
+
+  defp allowed_scheme?(%URI{scheme: "http", host: host, port: port}, true),
+    do: host in @loopback_hosts and port in 1..65_535
+
+  defp allowed_scheme?(%URI{}, _on_computer), do: false
+
+  defp listable(url) do
+    with {:ok, uri} <- document_url(url),
+         :ok <- port_443(uri),
+         :ok <- named_host(uri) do
+      {:ok, url}
+    end
+  end
+
+  # The scheme as written `https`: the queries that find an assistant's sign-ins look for a client
+  # id that starts with `https://`, and a sign-in's client id equals a listed URL.
+  defp document_url(url) when is_binary(url) do
+    with true <- String.length(url) <= @max_url_length,
+         true <- String.starts_with?(url, "https://"),
+         {:ok, %URI{} = uri} <- ClientIdMetadata.validate_client_id(url) do
+      {:ok, uri}
+    else
+      _not_a_url -> {:error, :invalid_url}
+    end
+  end
+
+  defp document_url(_url), do: {:error, :invalid_url}
+
+  defp port_443(%URI{port: 443}), do: :ok
+  defp port_443(%URI{}), do: {:error, :port}
+
+  defp named_host(%URI{host: host}),
+    do: if(host in hosts(), do: :ok, else: {:error, :host_not_named})
+
+  defp inserted(scope, url, on_computer) do
+    %AssistantClient{url: url, on_computer: on_computer, listed_by_id: scope.person.id}
+    |> Ecto.Changeset.change()
+    |> Ecto.Changeset.unique_constraint(:url, name: :assistant_clients_url_index)
+    |> Repo.insert()
+    |> case do
+      {:ok, client} -> {:ok, client}
+      {:error, %Ecto.Changeset{}} -> {:error, :taken}
+    end
+  end
+
+  defp readings(clients) do
+    labels = clients |> Enum.map(& &1.listed_by_id) |> Principals.labels()
+
+    for client <- clients do
+      %{
+        id: client.id,
+        url: client.url,
+        on_computer: client.on_computer,
+        listed_by: get_in(labels, [client.listed_by_id, :label]),
+        listed_at: client.inserted_at
+      }
+    end
+  end
+
+  defp allowed(scope), do: if(allowed?(scope), do: :ok, else: {:error, :forbidden})
+
+  defp allowed?(scope), do: Authority.allowed?(scope && scope.person, @manage, :platform)
+
+  defp given(value) when is_binary(value), do: Audit.given(value)
+  defp given(_value), do: nil
+end

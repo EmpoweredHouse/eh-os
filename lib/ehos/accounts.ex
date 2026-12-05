@@ -1685,6 +1685,9 @@ defmodule Ehos.Accounts do
           &(:ok = SignInSessions.end_subject(&1, person_id))
         )
 
+        # D-214: and the AI assistants' clients the installation lists.
+        :ok = SignInSessions.end_listed_subject(person_id)
+
         {:ok, :ok}
       end)
 

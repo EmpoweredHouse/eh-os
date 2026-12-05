@@ -76,7 +76,7 @@ defmodule Ehos.SignIn.Token do
   alias Ehos.Repo
   alias Ehos.Repo.Prune
   alias Ehos.SignIn
-  alias Ehos.SignIn.{Client, Clients, CodeStore, PersonExchange, RefreshStore}
+  alias Ehos.SignIn.{AssistantClients, Client, Clients, CodeStore, PersonExchange, RefreshStore}
   alias Ehos.Workloads
 
   @assertion_type "urn:ietf:params:oauth:client-assertion-type:jwt-bearer"
@@ -250,24 +250,33 @@ defmodule Ehos.SignIn.Token do
     end
   end
 
-  # D-89, D-214: a public client, the terminal or `mcp-inspector` while it is on, names itself and
-  # sends nothing to prove it; no other client may, and none other is looked up.
+  # D-89, D-214: a public client, the terminal, `mcp-inspector` while it is on, or a listed
+  # assistant's client while its document is not refused, names itself and sends nothing to prove
+  # it; no other client may, and none other is looked up.
   defp authenticate(%{"client_id" => client_id} = params) when is_binary(client_id) do
     with false <-
            Enum.any?(
              ~w(client_assertion client_assertion_type client_secret),
              &Map.has_key?(params, &1)
            ),
-         true <- client_id in Client.loopback_ids(),
+         true <- client_id in Client.loopback_ids() or AssistantClients.url?(client_id),
          {:ok, %Client{} = client} <- Clients.fetch(client_id) do
       {:ok, client}
     else
+      # D-214: a listed client whose document is refused now, or a URL no longer listed.
+      :error -> {:error, 401, "invalid_client", not_accepted(client_id)}
       _refused -> {:error, 401, "invalid_client", "private_key_jwt is required"}
     end
   end
 
   defp authenticate(_params),
     do: {:error, 401, "invalid_client", "private_key_jwt is required"}
+
+  defp not_accepted(client_id) do
+    if AssistantClients.url?(client_id),
+      do: "EHOS does not accept this client now",
+      else: "private_key_jwt is required"
+  end
 
   # RFC 7523 §3: the authorization server's issuer, or its token endpoint.
   defp audiences, do: [Credentials.issuer(), Credentials.issuer() <> path()]

@@ -223,7 +223,7 @@ concepts:
     area: authority
     title: Reaching applications from an AI assistant
     badge: building
-    records: [D-214, D-215]
+    records: [D-214, D-215, D-217]
     plans: [assistants-through-mcp.md]
   enforcement-points:
     area: authority

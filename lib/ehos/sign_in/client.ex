@@ -35,7 +35,14 @@ defmodule Ehos.SignIn.Client do
   `kind` is `:assistant` for an AI assistant's client (D-214): public, with no key, getting only
   the assistant token, for the `mcp` role's address, under the scopes the person consented to.
   The one built in is `mcp-inspector`, a program on the person's computer that returns to a
-  loopback address on any port at `/oauth/callback`, while the installation turns it on.
+  loopback address on any port at `/oauth/callback`, while the installation turns it on. A listed
+  one (`listed/3`) is named by its document's URL, returns to a redirect URI its document lists,
+  and is a program on the person's computer when the installation marked it so.
+
+  `on_computer` is whether the client is a program on the person's computer: the terminal,
+  `mcp-inspector`, and a listed client marked so. Any program there can present its `client_id`
+  and catch its code (RFC 8252 §8.6), so the person is told, and its sign-in is recorded as a
+  loopback one.
   """
 
   alias Ehos.SignIn.Settings
@@ -61,7 +68,8 @@ defmodule Ehos.SignIn.Client do
                 other_post_logout_redirect_uris: [],
                 grant_types: @sign_in,
                 workload: nil,
-                kind: :workload
+                kind: :workload,
+                on_computer: false
               ]
 
   @type t :: %__MODULE__{
@@ -75,7 +83,8 @@ defmodule Ehos.SignIn.Client do
           resources: %{optional(String.t()) => String.t()},
           grant_types: [String.t()],
           workload: {Ecto.UUID.t(), Ecto.UUID.t()} | nil,
-          kind: :workload | :terminal | :assistant
+          kind: :workload | :terminal | :assistant,
+          on_computer: boolean()
         }
 
   @doc """
@@ -107,7 +116,8 @@ defmodule Ehos.SignIn.Client do
       jwks: %{"keys" => []},
       own: nil,
       resources: %{},
-      kind: :terminal
+      kind: :terminal,
+      on_computer: true
     }
   end
 
@@ -132,7 +142,28 @@ defmodule Ehos.SignIn.Client do
       jwks: %{"keys" => []},
       own: nil,
       resources: %{},
-      kind: :assistant
+      kind: :assistant,
+      on_computer: true
+    }
+  end
+
+  @doc """
+  A listed client (D-214): an assistant's, public, named by the URL of its Client ID Metadata
+  Document, returning to one of the `redirect_uris` its document lists, and a program on the
+  person's computer when `on_computer`.
+  """
+  @spec listed(String.t(), [String.t(), ...], boolean()) :: t()
+  def listed(url, [redirect_uri | others], on_computer) do
+    %__MODULE__{
+      client_id: url,
+      redirect_uri: redirect_uri,
+      other_redirect_uris: others,
+      post_logout_redirect_uri: nil,
+      jwks: %{"keys" => []},
+      own: nil,
+      resources: %{},
+      kind: :assistant,
+      on_computer: on_computer
     }
   end
 
@@ -177,7 +208,36 @@ defmodule Ehos.SignIn.Client do
   def loopback_redirect?(%__MODULE__{client_id: @inspector}, uri),
     do: loopback?(uri, "/oauth/callback")
 
+  def loopback_redirect?(%__MODULE__{kind: :assistant, on_computer: true} = client, uri),
+    do: listed_loopback?(client, uri)
+
   def loopback_redirect?(%__MODULE__{}, _uri), do: false
+
+  # RFC 8252 §7.3, D-214: a listed program on the person's computer returns to a loopback redirect
+  # its document lists, on any port: both sides read by one parser, the port taken out, then
+  # compared as strings.
+  defp listed_loopback?(client, uri) do
+    with true <- is_binary(uri),
+         {:ok, %URI{scheme: "http", host: host, port: port} = parsed}
+         when host in ["127.0.0.1", "::1"] and port in 1..65_535 <- URI.new(uri) do
+      portless = without_port(parsed)
+      client |> redirect_uris() |> Enum.any?(&(loopback_without_port(&1) == portless))
+    else
+      _not_loopback -> false
+    end
+  end
+
+  defp loopback_without_port(listed) do
+    case URI.new(listed) do
+      {:ok, %URI{scheme: "http", host: host} = parsed} when host in ["127.0.0.1", "::1"] ->
+        without_port(parsed)
+
+      _not_loopback ->
+        nil
+    end
+  end
+
+  defp without_port(%URI{} = uri), do: URI.to_string(%URI{uri | port: nil})
 
   @doc """
   A sign-in's limits for `client`, or for a kind of client, in seconds: `absolute` from the person's sign-in at EHOS, and
@@ -211,15 +271,18 @@ defmodule Ehos.SignIn.Client do
   - `assistant_limits:` from `EHOS_ASSISTANT_SIGN_IN_ABSOLUTE` and `EHOS_ASSISTANT_SIGN_IN_IDLE`
     (D-214), at most seven days and one day, or those when neither is set;
   - `mcp_inspector:` whether `EHOS_MCP_INSPECTOR` is `true`, which turns the built-in
-    `mcp-inspector` client on; `false` when it is not set.
+    `mcp-inspector` client on; `false` when it is not set;
+  - `assistant_client_hosts:` the host names `EHOS_ASSISTANT_CLIENT_HOSTS` gives, separated by
+    commas, on which an assistant's client may be listed; none when it is not set;
+  - `egress_proxy:` the proxy `EHOS_EGRESS_PROXY` names, `host:port`, or `nil`.
 
   Raises `ArgumentError` when only one limit of a pair is set, or any value cannot be read, so the
   server stops rather than leave a default in force unnoticed.
 
       iex> Ehos.SignIn.Client.from_env!(%{})
-      [workload_limits: %{absolute: 43_200, idle: 3_600}, assistant_limits: %{absolute: 604_800, idle: 86_400}, mcp_inspector: false]
-      iex> Ehos.SignIn.Client.from_env!(%{"EHOS_SIGN_IN_ABSOLUTE" => "2592000", "EHOS_SIGN_IN_IDLE" => "86400", "EHOS_MCP_INSPECTOR" => "true"})
-      [workload_limits: %{absolute: 2_592_000, idle: 86_400}, assistant_limits: %{absolute: 604_800, idle: 86_400}, mcp_inspector: true]
+      [workload_limits: %{absolute: 43_200, idle: 3_600}, assistant_limits: %{absolute: 604_800, idle: 86_400}, mcp_inspector: false, assistant_client_hosts: [], egress_proxy: nil]
+      iex> Ehos.SignIn.Client.from_env!(%{"EHOS_SIGN_IN_ABSOLUTE" => "2592000", "EHOS_SIGN_IN_IDLE" => "86400", "EHOS_MCP_INSPECTOR" => "true", "EHOS_ASSISTANT_CLIENT_HOSTS" => "claude.ai,example.com", "EHOS_EGRESS_PROXY" => "proxy:3128"})
+      [workload_limits: %{absolute: 2_592_000, idle: 86_400}, assistant_limits: %{absolute: 604_800, idle: 86_400}, mcp_inspector: true, assistant_client_hosts: ["claude.ai", "example.com"], egress_proxy: "proxy:3128"]
   """
   @spec from_env!(%{optional(String.t()) => String.t()}) :: keyword()
   def from_env!(env) do
@@ -228,8 +291,33 @@ defmodule Ehos.SignIn.Client do
         limits_from_env!(env, "EHOS_SIGN_IN", @workload_limits, &workload_limits/2),
       assistant_limits:
         limits_from_env!(env, "EHOS_ASSISTANT_SIGN_IN", @assistant_limits, &assistant_limits/2),
-      mcp_inspector: inspector_from_env!(env["EHOS_MCP_INSPECTOR"])
+      mcp_inspector: inspector_from_env!(env["EHOS_MCP_INSPECTOR"]),
+      assistant_client_hosts: hosts_from_env!(env["EHOS_ASSISTANT_CLIENT_HOSTS"]),
+      egress_proxy: proxy_from_env!(env["EHOS_EGRESS_PROXY"])
     ]
+  end
+
+  # D-125: names, never addresses or patterns, as the proxy admits them; the chart checks the same.
+  defp hosts_from_env!(nil), do: []
+
+  defp hosts_from_env!(value) do
+    hosts = String.split(value, ",", trim: true)
+
+    if Enum.all?(hosts, &host_name?/1),
+      do: hosts,
+      else:
+        raise(ArgumentError, "EHOS_ASSISTANT_CLIENT_HOSTS lists host names, separated by commas")
+  end
+
+  defp host_name?(host),
+    do: Regex.match?(~r/\A([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}\z/, host)
+
+  defp proxy_from_env!(nil), do: nil
+
+  defp proxy_from_env!(address) do
+    if Regex.match?(~r/\A[a-z0-9.-]+:[0-9]{1,5}\z/i, address),
+      do: address,
+      else: raise(ArgumentError, "EHOS_EGRESS_PROXY must be host:port")
   end
 
   defp inspector_from_env!(value) when value in [nil, "false"], do: false
