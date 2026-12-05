@@ -198,7 +198,7 @@ Otherwise it has these keys:
 | `unseen` | The number of messages that the server did not deliver again, and that the operator did not see in time to park. |
 | `messages` | The oldest parked messages of each durable consumer, 100 in all, of the applications that the caller can see there. A request without `sequence` acts on the other messages of its durable consumer too. |
 | `lost` | The newest messages, at most 100, that the operator could not park: the stream dropped them first, or the message was too large for the server. |
-| `requested` | The requests that the operator has not done yet, of the applications that the caller can see there. |
+| `requested` | The requests that the operator has not done yet, of the applications that the caller can see there. Each one has the keys of the 202 answer below, and `waiting`. |
 
 A parked message has these keys:
 
@@ -217,6 +217,16 @@ at once, with its reason. If you deliver again a message that the application st
 the operator parks it again after 10 more deliveries. A message delivered again keeps its id, so
 the application drops it if it took it already. A dropped message is gone, and EHOS cannot bring it
 back. Each request is recorded as `parked_message.deliver` or `parked_message.drop`.
+
+The operator delivers a message again into the stream of its publisher. That stream drops its
+oldest messages when it is full. So the operator delivers a message again only if the stream has
+room for it without a message that a subscriber has not taken yet. Until then, the request waits,
+and its `waiting` says why. `waiting` is null when the operator did not say why. Two reasons are
+possible:
+
+- A subscriber of the publisher has not taken enough messages yet. The request waits until it
+  does.
+- The message is larger than the server takes now. Drop the message.
 
 A request with `sequence` names one message of `messages`. EHOS copies its `id` and `parked_at` into
 the request as `parked_id` and `parked_at`, and the operator acts on no other message. If the

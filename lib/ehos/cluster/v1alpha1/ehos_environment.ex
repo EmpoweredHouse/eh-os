@@ -176,6 +176,21 @@ defmodule Ehos.Cluster.V1Alpha1.EhosEnvironment do
                     maxItems: 100,
                     "x-kubernetes-list-type": :atomic,
                     items: %{type: :string, maxLength: 64}
+                  },
+                  waiting: %{
+                    type: :array,
+                    maxItems: 100,
+                    "x-kubernetes-list-type": :atomic,
+                    description:
+                      "The requests that the operator could not do on its last pass, each with why: a copy that does not fit the room of its publisher's stream, or one NATS takes no more (D-218).",
+                    items: %{
+                      type: :object,
+                      required: ["id", "reason"],
+                      properties: %{
+                        id: %{type: :string, maxLength: 64},
+                        reason: %{type: :string, maxLength: 1024}
+                      }
+                    }
                   }
                 }
               },

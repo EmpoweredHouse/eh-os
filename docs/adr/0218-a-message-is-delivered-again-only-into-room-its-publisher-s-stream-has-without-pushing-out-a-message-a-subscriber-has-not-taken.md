@@ -101,8 +101,8 @@ which must take the advisories of the second consumer. Option 4 only slows the h
 - Bad, because the room is an estimate from the average message size. A stream whose oldest
   messages are much larger than its average can still lose one. Mitigation: the margin of half the
   room, and at most 100 copies a pass.
-- Bad, because each pass with a request to deliver again reads every durable consumer of the
-  publisher's stream: one request more to NATS for each subscriber of that publisher.
+- Good, because the check needs no request to NATS beyond the pass's own: the operator reads each
+  durable consumer and its stream on every pass already, to report how it takes its messages.
 
 ### Confirmation
 

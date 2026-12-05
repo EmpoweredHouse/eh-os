@@ -141,7 +141,8 @@ defmodule EhosWeb.EnvironmentComponents do
   (D-216): an application did not take each one after 10 deliveries. Each row names the
   application, the event, the id of the message and when it was parked, never its content. A row
   of an application in `deployable` has **Deliver again** and **Drop message**, which send
-  `parked` with the action, the durable consumer and the sequence. Under the list, the messages
+  `parked` with the action, the durable consumer, the sequence and the id of the message. A row a
+  request not done yet covers says so, and why the request waits when the operator said. Under the list, the messages
   lost before they were parked. Nothing when nothing is parked or lost of those applications.
   """
   attr :id, :string, required: true
@@ -209,8 +210,15 @@ defmodule EhosWeb.EnvironmentComponents do
         </:col>
         <:col :let={row} label="">
           <%= cond do %>
-            <% requested?(@parked.requested, row) -> %>
+            <% request = request_of(@parked.requested, row) -> %>
               <.badge id={"#{@id}-#{row.sequence}-requested"}>requested</.badge>
+              <span
+                :if={request.waiting}
+                id={"#{@id}-#{row.sequence}-waiting"}
+                class="block text-xs text-fg-tertiary"
+              >
+                {request.waiting}
+              </span>
             <% MapSet.member?(@deployable, row.application) -> %>
               <div class="flex justify-end gap-2">
                 <.button
@@ -275,14 +283,11 @@ defmodule EhosWeb.EnvironmentComponents do
     """
   end
 
-  # A request the operator has not done yet covers the message: by its sequence, or all of its
-  # consumer's.
-  defp requested?(requested, row),
+  # The request the operator has not done yet that covers the message: by its sequence, or all of
+  # its consumer's. A request that waits says why (D-218).
+  defp request_of(requested, row),
     do:
-      Enum.any?(
-        requested,
-        &(&1.consumer == row.consumer and &1.sequence in [nil, row.sequence])
-      )
+      Enum.find(requested, &(&1.consumer == row.consumer and &1.sequence in [nil, row.sequence]))
 
   @doc "A consumer's problem as a person reads it, in a badge."
   @spec problem_label(Ehos.Environments.Cluster.problem()) :: String.t()

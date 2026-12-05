@@ -804,7 +804,9 @@ defmodule EhosWeb.EnvironmentsLiveTest do
             consumer: "ledger9_sinvoices",
             sequence: 4,
             parked_id: "event-6",
-            parked_at: ~U[2026-12-04 10:00:00Z]
+            parked_at: ~U[2026-12-04 10:00:00Z],
+            waiting:
+              "Delivering the message again would push out a message that another subscriber of the publisher has not taken."
           }
         ]
       }
@@ -822,6 +824,9 @@ defmodule EhosWeb.EnvironmentsLiveTest do
       {:ok, view, _html} = live(conn, ~p"/environments/#{environment.name}")
 
       assert has_element?(view, "#environment-parked-4-requested")
+      # D-218: why the operator did not do the request yet.
+      assert has_element?(view, "#environment-parked-4-waiting", "would push out a message")
+      refute has_element?(view, "#environment-parked-3-waiting")
       refute has_element?(view, "#environment-parked-4-drop")
       assert has_element?(view, "#environment-parked-lost-1")
       # #2124: why EHOS could not park a message, when NATS said it.

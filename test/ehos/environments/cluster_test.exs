@@ -291,7 +291,9 @@ defmodule Ehos.Environments.ClusterTest do
           "unseen" => 1,
           "messages" => [parked],
           "lost" => [%{parked | "sequence" => nil}],
-          "handled" => ["r-1"]
+          "handled" => ["r-1"],
+          # D-218: why the operator's last pass could not do a request.
+          "waiting" => [%{"id" => "r-2", "reason" => "no room"}]
         }
       }
     }
@@ -322,7 +324,8 @@ defmodule Ehos.Environments.ClusterTest do
                  consumer: "office_sledger",
                  sequence: nil,
                  parked_id: nil,
-                 parked_at: nil
+                 parked_at: nil,
+                 waiting: "no room"
                }
              ]
            }

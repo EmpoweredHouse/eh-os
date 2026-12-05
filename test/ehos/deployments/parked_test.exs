@@ -280,7 +280,8 @@ defmodule Ehos.Deployments.ParkedTest do
             consumer: "ours",
             sequence: nil,
             parked_id: nil,
-            parked_at: nil
+            parked_at: nil,
+            waiting: nil
           }
 
     status = put_in(reported(c.application), [:parked, :requested], pending)

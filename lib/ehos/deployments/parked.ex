@@ -46,7 +46,7 @@ defmodule Ehos.Deployments.Parked do
           unseen: non_neg_integer(),
           messages: [Cluster.parked_message()],
           lost: [Cluster.parked_message()],
-          requested: [Cluster.request()]
+          requested: [Cluster.requested()]
         }
 
   @typedoc "Why a request about parked messages was refused."

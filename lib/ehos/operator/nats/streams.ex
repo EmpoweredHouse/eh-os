@@ -557,7 +557,9 @@ defmodule Ehos.Operator.Nats.Streams do
       wanted: Enum.map(wanted.consumers, & &1.name),
       unlisted:
         for(consumer <- wanted.consumers, consumer.stream in pass.unknown, do: consumer.name),
-      made: pass.parked_made?
+      made: pass.parked_made?,
+      # D-218: the room a copy delivered again may take in its publisher's stream.
+      delivery: pass.delivery
     }
 
     parking = Parking.pass(connection, environment, facts, now)
