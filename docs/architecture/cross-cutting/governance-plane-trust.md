@@ -56,7 +56,9 @@ This page states both halves, and what would contain it, which is only an idea.
   the log store and the mail relay's port, and the internet only through a proxy that admits GitHub's
   token host, the hosts an installation adds to it, and the hosts it names for AI assistant clients
   to be listed on
-  ([D-214](../../adr/0214-a-person-reaches-applications-from-an-ai-assistant-through-one-mcp-server-ehos-runs-signed-in-as-themselves-with-a-fixed-set-of-tools-over-what-each-application-opens-to-assistants.md)),
+  ([`governance-egress.yaml`](../../../deploy/charts/ehos/templates/governance-egress.yaml),
+  [`egress_test.yaml`](../../../deploy/charts/ehos/tests/egress_test.yaml);
+  [D-214](../../adr/0214-a-person-reaches-applications-from-an-ai-assistant-through-one-mcp-server-ehos-runs-signed-in-as-themselves-with-a-fixed-set-of-tools-over-what-each-application-opens-to-assistants.md)),
   by the name a tunnel is opened to and by the name its TLS asks for, so GitHub's API behind the
   same front end stays out
   ([D-135](../../adr/0135-an-application-reaches-a-host-outside-the-installation-only-by-naming-it-in-ehos-yaml-through-a-proxy-of-its-own-that-checks-the-name-in-the-tls-handshake.md),
@@ -155,7 +157,8 @@ application, without anything in EHOS saying so
    sends mail as EHOS to anyone.
 8. **A few ways to send it out**: the mail relay's port, open to every public address unless the
    relay's are given; port 443 of each host the egress proxy admits, among them the hosts the installation
-   names for AI assistant clients, which others run; and the cluster's DNS, which
+   names for AI assistant clients, which others run
+   ([`governance-egress.yaml`](../../../deploy/charts/ehos/templates/governance-egress.yaml)); and the cluster's DNS, which
    forwards to the internet's
    ([D-125](../../adr/0125-the-governance-plane-connects-only-to-what-it-names-and-reaches-the-internet-through-a-proxy-that-admits-only-the-hosts-it-needs.md)).
    With public certificates, port 53 of every public address too, to any server that listens
