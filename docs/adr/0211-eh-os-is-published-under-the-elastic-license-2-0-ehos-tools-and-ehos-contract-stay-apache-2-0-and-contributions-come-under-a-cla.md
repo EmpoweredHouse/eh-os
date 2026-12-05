@@ -126,21 +126,21 @@ With it:
   and is then removed. The sandbox's own record decides how it is built, before the first one
   opens, and holds it to these conditions:
   - each sandbox is isolated from every other and from every EmpoweredHouse system that holds a
-    key or a customer's data, in a cluster and cloud account of its own, with no OpenBao shared
-    with `get-license.empowered.house`;
+    key or a customer's data, apart from EmpoweredHouse's systems, with no OpenBao shared with
+    `get-license.empowered.house`;
   - a sign-up is verified, one person or company has one sandbox at a time and a limited number
     in a period, and each sandbox has limits on CPU, memory, storage and outbound traffic, sends
-    no mail, and can be removed early for abuse;
+    mail only to the addresses of its verified sign-ups, and can be removed early for abuse;
   - its terms of use forbid production data, other people's personal data and real credentials,
     and its GDPR notice covers the data of the people who try it, since EmpoweredHouse then
     processes it;
-  - removal covers the sandbox's logs, traces, backups and images as well, and the GDPR notice
-    says how long any copy is kept;
+  - removal covers the sandbox's logs, traces, backups and images as well, all within ten days of
+    the sandbox opening, and the GDPR notice says which sign-up data is kept to enforce the limits
+    and for how long;
   - if a sandbox shows the Enterprise features, it gets its own license, valid no longer than the
-    sandbox and held where a person in it cannot read it.
-
-  Whether a sandbox shows the Enterprise features is open; the founders decide it before the first
-  one opens, and a yes amends D-212's "EE has no trial" for the sandbox.
+    sandbox and held where a person in it cannot read it;
+  - whether a sandbox shows the Enterprise features is open: the founders decide it before the
+    first one opens.
 - **Contributions to eh-os come under a contributor license agreement (CLA)**, which grants
   EmpoweredHouse the right to distribute the contribution under ELv2 and under commercial terms. A
   pull request from someone who has not signed it is not merged. The CLA is checked by a GitHub
@@ -203,7 +203,8 @@ With it:
   lawyer's review, including of what counts as operating EHOS for others.
 - A pull request from an author with no signed CLA has a failing CLA check.
 - A sandbox is removed, with its logs, traces, backups and images, no later than ten days after it
-  opens; it reaches no other sandbox and no EmpoweredHouse system that holds a key; and its terms
+  opens; it reaches no other sandbox and no EmpoweredHouse system that holds a key or a
+  customer's data; and its terms
   of use and GDPR notice are published before the first one opens.
 - `Ehos.Licensing` is the only module that reads a license or answers whether an Enterprise
   feature is on: a test of the architecture's boundaries, written with the code of D-212, fails if

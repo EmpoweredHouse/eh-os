@@ -117,10 +117,10 @@ its users pay for safety; a record that draws the line there says why.
 | EE lapsed | an EE license whose `exp` passed | everything CE has; each feature keeps what narrows and protects, and stops what widens, as the paragraph below says | weekly, still tried |
 
 Registration takes nothing away: CE and unregistered allow the same, and registration only removes
-the request to register. EE has no trial license for an installation: anyone can try EHOS's CE in
-full. Whether EmpoweredHouse's sandbox shows EE is D-211's open question. An installation that was
-registered keeps trying its report until the chart's setting turns the report off, so that it renews
-on its own after an outage.
+the request to register. EE has no trial license for an installation a company runs: anyone can try
+EHOS's CE in full. Whether EmpoweredHouse's sandbox shows EE is D-211's open question. An
+installation that was registered keeps trying its report until the chart's setting turns the report
+off, so that it renews on its own after an outage.
 
 When a license lapses, an Enterprise feature keeps doing everything that narrows access or
 protects the installation, and stops only what widens access or adds something new:
