@@ -298,10 +298,8 @@ defmodule Ehos.EnvironmentDecisionsTest do
       assert event.details["environment_id"] == environment.id
     end
 
-    test "drops the requests about parked messages the cluster had not taken", %{
-      operator: operator
-    } do
-      environment = environment_fixture(%{name: "review-8"})
+    test "drops the requests about parked messages the cluster had not taken" do
+      environment = environment_fixture(%{type: "production"})
 
       Repo.insert!(%Ehos.Deployments.ParkedRequest{
         id: Ecto.UUID.generate(),
@@ -310,10 +308,10 @@ defmodule Ehos.EnvironmentDecisionsTest do
         consumer: "office_sinvoices"
       })
 
-      mock_delete_environment_once("review-8")
+      mock_delete_environment_once(environment.name)
 
       assert {:ok, _removed} =
-               Ehos.EnvironmentLifecycle.remove(operator, environment, environment.name)
+               Ehos.EnvironmentLifecycle.remove(admin(), environment, environment.name)
 
       assert Repo.all(Ehos.Deployments.ParkedRequest) == []
       assert [%{details: details}] = events("environment.remove")
