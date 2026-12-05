@@ -141,8 +141,7 @@ defmodule Ehos.Deployments.Parked do
     )
     |> Repo.all()
     |> Enum.group_by(&elem(&1, 0), &elem(&1, 1))
-    |> Enum.map(fn {name, rows} -> taken(name, rows) end)
-    |> Enum.sum()
+    |> Enum.reduce(0, fn {name, rows}, settled -> settled + taken(name, rows) end)
   end
 
   @doc "The action the audit records for a request with `attrs`, and the one its caller reads for."
