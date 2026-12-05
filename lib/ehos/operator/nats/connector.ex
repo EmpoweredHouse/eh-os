@@ -74,12 +74,9 @@ defmodule Ehos.Operator.Nats.ConnectorImpl do
 
   @impl true
   def request(connection, subject, body, timeout) do
-    case Gnat.request(connection, subject, body, receive_timeout: timeout) do
-      {:ok, %{body: reply}} -> {:ok, reply}
-      {:error, reason} when reason in [:timeout, :no_responders] -> {:error, reason}
-      {:error, :max_payload_exceeded} -> {:error, :too_large}
-      {:error, _payload_or_inbox} -> {:error, :refused}
-    end
+    connection
+    |> Gnat.request(subject, body, receive_timeout: timeout)
+    |> answer()
   catch
     # A name with no connection behind it, while the supervisor connects again, or a connection
     # that went.
@@ -88,16 +85,18 @@ defmodule Ehos.Operator.Nats.ConnectorImpl do
 
   @impl true
   def publish(connection, subject, body, headers, timeout) do
-    case Gnat.request(connection, subject, body, headers: headers, receive_timeout: timeout) do
-      {:ok, %{body: reply}} -> {:ok, reply}
-      {:error, reason} when reason in [:timeout, :no_responders] -> {:error, reason}
-      # #2124: gnat sends nothing past the server's `max_payload`, which no later try changes.
-      {:error, :max_payload_exceeded} -> {:error, :too_large}
-      {:error, _payload_or_inbox} -> {:error, :refused}
-    end
+    connection
+    |> Gnat.request(subject, body, headers: headers, receive_timeout: timeout)
+    |> answer()
   catch
     :exit, _reason -> {:error, :not_connected}
   end
+
+  defp answer({:ok, %{body: reply}}), do: {:ok, reply}
+  defp answer({:error, reason}) when reason in [:timeout, :no_responders], do: {:error, reason}
+  # #2124: gnat sends nothing past the server's `max_payload`, which no later try changes.
+  defp answer({:error, :max_payload_exceeded}), do: {:error, :too_large}
+  defp answer({:error, _payload_or_inbox}), do: {:error, :refused}
 
   @impl true
   def connect(settings), do: GenServer.start(Gnat, settings)
