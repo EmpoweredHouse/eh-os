@@ -1,0 +1,9 @@
+project: ehos
+kind: Fixed
+body: |-
+    The console and the API list the oldest parked messages of each subscriber, 100 in all, so
+      that one subscriber with many parked messages does not hide the messages of another
+time: 2026-12-05T09:00:00.000000+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/eh-os#2122
