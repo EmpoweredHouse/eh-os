@@ -1,10 +1,13 @@
 defmodule Ehos.Cluster.McpTest do
-  # D-214, D-215, steps 6 and 7 of assistants-through-mcp.md (#2095, #2143): an AI assistant
-  # signed in as `mcp-inspector`, with PKCE, through EHOS's log-in and consent pages, reads what an
-  # application made by `ehosctl init` opens, and records an entry in it once the person confirms,
-  # through the `mcp` role at `https://mcp.<host>/<environment>`.
+  # D-214, D-215, assistants-through-mcp.md (#2095, #2143, #2166): an AI assistant signed in as
+  # `mcp-inspector`, with PKCE, through EHOS's log-in and consent pages, reads what an application
+  # made by `ehosctl init` opens, and records an entry in it once the person confirms, through the
+  # `mcp` role at `https://mcp.<host>/<environment>`. The closing test is the plan's judge; the
+  # tests after it are D-214's Confirmation items that need a cluster: the four clients of one
+  # command, and FM-16, FM-20 and FM-21 through the role.
   # The application is `events-a` (Ehos.Dev.EventsApps), whose entries contract gains a read model
-  # and the listed query `events-a.entries_from`, since the template's contract has no query. It
+  # and the listed query `events-a.entries_from`, since the template's contract has no query, and
+  # features `events-a.record_entry`, which the template's domain asks the person to confirm. It
   # runs as a candidate in its ephemeral environment, where `mcp-inspector` may sign in; production
   # refuses it.
   #
@@ -27,7 +30,17 @@ defmodule Ehos.Cluster.McpTest do
   @moduletag timeout: :timer.minutes(30)
 
   @query "events-a.entries_from"
+  @record "events-a.record_entry"
+  @flag "events-a.flag_entry"
   @tools ["describe", "explain", "find", "query"]
+  # The tool of events-a's featured command: `<application>__<capability>`.
+  @featured "events-a__" <> @record
+  # What a decision row of events-a's record (`ehos_contract_auth_decisions`) says was decided, as
+  # test/cluster/ehosctl_test.exs compares ledger's: not its id, its time or its client.
+  @decided ~w(subject kind capability contract contract_version scope_dimension scope_value
+              outcome reason)
+  # What ehosctl's exit code says of a refusal (Ehosctl.Output).
+  @refused 3
   # The client asks the person when a command asks for confirmation (MCP elicitation).
   @asks %{"elicitation" => %{}}
   # The role uses a credential it exchanged until 5 seconds before its ten minutes end
@@ -122,8 +135,12 @@ defmodule Ehos.Cluster.McpTest do
     end)
   end
 
+  # The plan's judge (#2166): what a person does in claude.ai, through EHOS's real log-in and
+  # consent pages and the role's Streamable HTTP. Signed in to write, the person sees the five
+  # tools and events-a's featured command, records an entry through it once they confirm, and
+  # reads it back with the query. events-a's record names the assistant's client and the role.
   @tag evidence: "D-214"
-  test "an assistant with consent to write records an entry in events-a once the person confirms it" do
+  test "the closing test: an assistant signed in to write lists 5 tools and the featured one, records once the person confirms, and reads it back" do
     environment = candidate_environment()
     amount = 950_000 + System.unique_integer([:positive, :monotonic])
     entry = Ecto.UUID.generate()
@@ -132,22 +149,20 @@ defmodule Ehos.Cluster.McpTest do
     assert {200, %{"result" => %{"tools" => tools}}} =
              ClusterMcp.rpc(token, environment, "tools/list", %{})
 
-    assert "command" in Enum.map(tools, & &1["name"])
+    assert tools |> Enum.map(& &1["name"]) |> Enum.sort() ==
+             Enum.sort(["command", @featured | @tools])
 
     # The template's domain asks the person to confirm every command: the first call sends
     # nothing, and answers what the assistant asks them.
     record = %{
-      "name" => "command",
+      "name" => @featured,
       "arguments" => %{
-        "application" => publisher(),
-        "capability" => "#{publisher()}.record_entry",
         "arguments" => %{"entry_id" => entry, "amount" => amount},
         "idempotency_key" => "mcp-test-#{entry}"
       }
     }
 
-    assert {200, %{"result" => %{"resultType" => "input_required", "requestState" => state}}} =
-             ClusterMcp.rpc(token, environment, "tools/call", record, @asks)
+    state = asked!(token, environment, record)
 
     assert {:ok, nothing} = query(token, environment, amount)
     before = nothing |> Jason.decode!() |> rows()
@@ -155,58 +170,59 @@ defmodule Ehos.Cluster.McpTest do
     refute Enum.any?(before, &(&1["entry_id"] == entry)),
            "the entry was recorded before the person confirmed it: #{inspect(before)}"
 
-    confirmed =
-      Map.merge(record, %{
-        "requestState" => state,
-        "inputResponses" => %{
-          "elicitation" => %{"action" => "accept", "content" => %{"confirmed" => true}}
-        }
-      })
+    :ok = confirmed!(token, environment, record, state)
+    shown!(token, environment, entry, amount)
 
-    assert {200, %{"result" => %{"content" => [%{"text" => _decided}]} = result}} =
-             ClusterMcp.rpc(token, environment, "tools/call", confirmed, @asks)
-
-    refute result["isError"], "the command was refused: #{inspect(result)}"
-
-    shown = fn ->
-      case query(token, environment, amount) do
-        {:ok, answered} ->
-          found = rows(Jason.decode!(answered))
-          Process.put(:last_answer, "#{length(found)} rows, none of them #{entry}")
-          %{"entry_id" => entry, "amount" => amount} in found
-
-        # A refusal names why before its first colon; what follows can hold the application's body.
-        {:error, text} ->
-          Process.put(
-            :last_answer,
-            "a refusal: " <>
-              (text |> String.split(["\n", ":"], parts: 2) |> hd() |> String.slice(0, 200))
-          )
-
-          false
-      end
-    end
-
-    try do
-      await("the query did not show the entry the assistant recorded", 30, shown)
-    rescue
-      failed in ExUnit.AssertionError ->
-        reraise %{
-                  failed
-                  | message:
-                      "#{failed.message}; the query answered #{Process.get(:last_answer)}\n" <>
-                        candidate_state()
-                },
-                __STACKTRACE__
-    end
+    assert clients(environment, [entry]) == %{
+             entry => {{"mcp-inspector", "mcp"}, {"mcp-inspector", "mcp"}}
+           }
   end
 
-  # Step 8 of assistants-through-mcp.md (#2158): events-a's record names the client of each call.
-  # One clerk records an entry from events-a's own page, signed in through EHOS, and another with
-  # `ehosctl call`; a clerk's credential from the function the console's Credentials page calls
-  # records a third. Each command's row and the event it appended name the credential's client.
-  # The assistant, the fourth client, joins with step 12.
-  test "events-a's record names the client of each call: its own pages, ehosctl and the console" do
+  # D-214: a credential exchanged under the read scope carries the query alone, and events-a's
+  # engine refuses a command sent with it. The role does not send one: under read, it lists no
+  # tool `command`. So the credential is exchanged from a pod of the role, as the role exchanges
+  # it, and sent to events-a as a crafted request would. The refusal is in events-a's record.
+  @tag evidence: "D-214"
+  test "a command with a credential exchanged under read-only consent is refused by events-a's engine and recorded" do
+    environment = candidate_environment()
+    {person, token} = signed_in_person(environment, :read)
+
+    assert {200, %{"result" => %{"tools" => tools}}} =
+             ClusterMcp.rpc(token, environment, "tools/list", %{})
+
+    refute "command" in Enum.map(tools, & &1["name"])
+
+    assert {200, %{"access_token" => credential}} =
+             ClusterMcp.role_exchange!(token, address(environment))
+
+    entry = Ecto.UUID.generate()
+
+    assert {403, %{"refused" => "missing_capability"}} =
+             Ehos.FirstDeployment.command(
+               credential,
+               @record,
+               %{entry_id: entry, amount: 3},
+               host(environment)
+             )
+
+    assert [refused] = decisions(environment, person, @record)
+
+    assert Map.take(refused, ["outcome", "reason", "client_id", "act"]) == %{
+             "outcome" => "refused",
+             "reason" => "missing_capability",
+             "client_id" => "mcp-inspector",
+             "act" => "mcp"
+           }
+  end
+
+  # Steps 8 and 12 of assistants-through-mcp.md (#2158, #2166): events-a's record names the client
+  # of each call. One clerk records an entry from events-a's own page, signed in through EHOS,
+  # another with `ehosctl call`, and a third through an assistant signed in as `mcp-inspector`; a
+  # clerk's credential from the function the console's Credentials page calls records a fourth.
+  # Each command's row and the event it appended name the credential's client, and the assistant's
+  # also the `mcp` role, which acts for the person.
+  @tag evidence: "D-214"
+  test "events-a's record names the client of each call: its own pages, ehosctl, the console and an assistant" do
     environment = candidate_environment()
     host = "#{publisher()}.#{environment}.ehos.localhost"
 
@@ -254,19 +270,122 @@ defmodule Ehos.Cluster.McpTest do
                environment
              ])
 
+    from_assistant = Ecto.UUID.generate()
+
+    %{"access_token" => token} =
+      ClusterMcp.sign_in!(email, password, environment, :write)
+
+    record = %{
+      "name" => "command",
+      "arguments" => %{
+        "application" => publisher(),
+        "capability" => @record,
+        "arguments" => %{"entry_id" => from_assistant, "amount" => 14},
+        "idempotency_key" => "mcp-test-#{from_assistant}"
+      }
+    }
+
+    :ok = confirmed!(token, environment, record, asked!(token, environment, record))
+
     %{^environment => clerk} = credentials([environment])
     from_console = record_entry!(clerk, environment, 13)
+    pages = "#{publisher()}/#{environment}"
 
     try do
-      assert clients(environment, [from_pages, from_ehosctl, from_console]) == %{
-               from_pages => {"#{publisher()}/#{environment}", "#{publisher()}/#{environment}"},
-               from_ehosctl => {"ehosctl", "ehosctl"},
-               from_console => {"console", "console"}
+      assert clients(environment, [from_pages, from_ehosctl, from_console, from_assistant]) == %{
+               from_pages => {{pages, nil}, {pages, nil}},
+               from_ehosctl => {{"ehosctl", nil}, {"ehosctl", nil}},
+               from_console => {{"console", nil}, {"console", nil}},
+               from_assistant => {{"mcp-inspector", "mcp"}, {"mcp-inspector", "mcp"}}
              }
     rescue
       failed in ExUnit.AssertionError ->
         reraise %{failed | message: "#{failed.message}\n" <> candidate_state()}, __STACKTRACE__
     end
+  end
+
+  # FM-16 and FM-21 through the `mcp` role (D-214, P-4): a clerk of events-a, who does not hold
+  # `flag_entry`, an auditor's command, asks an assistant for it. The role refuses it, since the
+  # person's view does not carry it. The credential the role holds is then sent with it to events-a,
+  # as a crafted request would send it: events-a's engine refuses it, and records the refusal as it
+  # records the same call through `ehosctl`, but for the client and the role acting for the person.
+  @tag evidence: "FM-21"
+  test "a command the clerk does not hold is refused through the assistant by the role and by events-a, recorded as through ehosctl" do
+    environment = candidate_environment()
+    email = "fm21-#{System.unique_integer([:positive])}-#{System.os_time(:millisecond)}@mcp.test"
+    password = Base.url_encode64(:crypto.strong_rand_bytes(24), padding: false)
+    %{"person_id" => person} = reader!(email, password, environment)
+    %{"access_token" => token} = ClusterMcp.sign_in!(email, password, environment, :write)
+    entry = Ecto.UUID.generate()
+
+    flag = %{
+      "application" => publisher(),
+      "capability" => @flag,
+      "arguments" => %{"entry_id" => entry}
+    }
+
+    assert ClusterMcp.tool(token, environment, "command", flag) ==
+             {:error,
+              "events-a has no capability #{@flag} open to you. Use find to see what it opens."}
+
+    assert {200, %{"access_token" => credential}} =
+             ClusterMcp.role_exchange!(token, address(environment))
+
+    assert {403, %{"refused" => "missing_capability"}} =
+             Ehos.FirstDeployment.command(
+               credential,
+               @flag,
+               %{entry_id: entry},
+               host(environment)
+             )
+
+    terminal = ehosctl_terminal!()
+
+    _signed_in =
+      Ehosctl.login!(terminal, "https://#{Cluster.host()}", %{
+        "email" => email,
+        "password" => password
+      })
+
+    args = ["call", publisher(), @flag, "entry_id=#{entry}", "--env", environment, "--json"]
+    {status, output} = Ehosctl.run(terminal, args)
+    assert status == @refused, "ehosctl call exited #{status}:\n#{Ehosctl.shown(output)}"
+
+    assert [through_assistant, through_ehosctl] = decisions(environment, person, @flag)
+    assert Map.take(through_assistant, @decided) == Map.take(through_ehosctl, @decided)
+
+    assert %{"outcome" => "refused", "reason" => "missing_capability", "capability" => @flag} =
+             through_assistant
+
+    assert {through_assistant["client_id"], through_assistant["act"]} == {"mcp-inspector", "mcp"}
+    assert {through_ehosctl["client_id"], through_ehosctl["act"]} == {"ehosctl", nil}
+  end
+
+  # FM-20 through the `mcp` role (D-214): a clerk connected through an assistant loses
+  # `events-a.clerk`. Every replica reads the person's view again for each query and command, so
+  # the next call is refused within the credential's life whichever replica answers it, and EHOS
+  # exchanges the token for nothing new. The ingress chooses the replica, so this test does not
+  # show that the one answering holds the credential exchanged before:
+  # test/ehos/mcp/endpoint_test.exs shows a query refused while the role holds one that carries it.
+  @tag evidence: "FM-20"
+  test "a role binding removed while an assistant is connected stops taking effect within the credential's life" do
+    environment = candidate_environment()
+    {person, token} = signed_in_person(environment, :write)
+    assert {:ok, _rows} = query(token, environment, 1)
+
+    removed = System.monotonic_time(:millisecond)
+    assert unbind!(person, environment) == 1
+
+    refused!(token, environment)
+
+    held = System.monotonic_time(:millisecond) - removed
+    assert held < @credential_life, "the removal took #{div(held, 1000)} s to take effect"
+
+    # Matched apart: a credential the exchange gave would be printed by a failed match.
+    {status, answer} = ClusterMcp.role_exchange!(token, address(environment))
+    assert status == 400, "the exchange answered #{status} after the removal"
+    assert is_map(answer)
+    assert Map.keys(answer) == ["error"]
   end
 
   # #2111: Traefik limits each client address at mcp.<host> before the role checks a token. This
@@ -293,15 +412,18 @@ defmodule Ehos.Cluster.McpTest do
     end)
   end
 
-  # The client each entry's command names on its row in events-a's record, and the one the event it
-  # appended names in its metadata, by entry. The candidate's schema is on the instance `trial`,
-  # which the template `candidates` binds (D-108).
+  # The client and the party acting for the person (`act`'s `sub`) that each entry's command names
+  # on its row in events-a's record, and those the event it appended names in its metadata, by
+  # entry. The candidate's schema is on the instance `trial`, which the template `candidates`
+  # binds (D-108).
   defp clients(environment, entries) do
     schema = Ehos.Resources.schema_name(publisher(), environment)
     listed = Enum.map_join(entries, ", ", &sql_literal/1)
 
     query = """
-    SELECT e.payload->>'entry_id' AS entry, c.client_id AS command, e.metadata->>'client_id' AS event
+    SELECT e.payload->>'entry_id' AS entry,
+      c.client_id AS command_client, c.act->>'sub' AS command_act,
+      e.metadata->>'client_id' AS event_client, e.metadata->'act'->>'sub' AS event_act
     FROM #{schema}.ehos_contract_events e
     JOIN #{schema}.ehos_contract_commands c ON c.id = e.command_id
     WHERE e.payload->>'entry_id' IN (#{listed})
@@ -309,8 +431,30 @@ defmodule Ehos.Cluster.McpTest do
 
     "trial"
     |> Ehos.FirstDeployment.instance_rows(query)
-    |> Map.new(&{&1["entry"], {&1["command"], &1["event"]}})
+    |> Map.new(fn row ->
+      {row["entry"],
+       {{row["command_client"], row["command_act"]}, {row["event_client"], row["event_act"]}}}
+    end)
   end
+
+  # events-a's decisions about `capability` for `person`, oldest first: what was decided, the
+  # client and the party acting for the person (`act`'s `sub`).
+  defp decisions(environment, person, capability) do
+    schema = Ehos.Resources.schema_name(publisher(), environment)
+    columns = Enum.join(@decided, ", ")
+
+    query = """
+    SELECT #{columns}, client_id, act->>'sub' AS act
+    FROM #{schema}.ehos_contract_auth_decisions
+    WHERE subject = #{sql_literal(person)} AND capability = #{sql_literal(capability)}
+    ORDER BY id
+    """
+
+    Ehos.FirstDeployment.instance_rows("trial", query)
+  end
+
+  defp address(environment), do: "https://#{host(environment)}"
+  defp host(environment), do: "#{publisher()}.#{environment}.ehos.localhost"
 
   # A terminal of `ehosctl`, the release eh-os pins, in a directory of the test's own.
   defp ehosctl_terminal! do
@@ -324,13 +468,107 @@ defmodule Ehos.Cluster.McpTest do
   # A person bound `events-a.clerk` in `environment`, signed in for it as `mcp-inspector`, with a
   # password made for this run and `consent` to read or to write: the assistant token.
   defp signed_in(environment, consent \\ :read) do
+    {_person, token} = signed_in_person(environment, consent)
+    token
+  end
+
+  # The same, with the person's id.
+  defp signed_in_person(environment, consent) do
     email =
       "assistant-#{System.unique_integer([:positive])}-#{System.os_time(:millisecond)}@mcp.test"
 
     password = Base.url_encode64(:crypto.strong_rand_bytes(24), padding: false)
-    %{"person_id" => _id} = reader!(email, password, environment)
+    %{"person_id" => person} = reader!(email, password, environment)
     %{"access_token" => token} = ClusterMcp.sign_in!(email, password, environment, consent)
-    token
+    {person, token}
+  end
+
+  # The command `call`, a tool call, sent once: the role sends nothing and asks the person to
+  # confirm it. Answers the state the confirmation sends back.
+  defp asked!(token, environment, call) do
+    assert {200, %{"result" => %{"resultType" => "input_required", "requestState" => state}}} =
+             ClusterMcp.rpc(token, environment, "tools/call", call, @asks)
+
+    state
+  end
+
+  # The command `call` sent again with the person's acceptance of the question `state` holds.
+  defp confirmed!(token, environment, call, state) do
+    confirmed =
+      Map.merge(call, %{
+        "requestState" => state,
+        "inputResponses" => %{
+          "elicitation" => %{"action" => "accept", "content" => %{"confirmed" => true}}
+        }
+      })
+
+    assert {200, %{"result" => %{"content" => [%{"text" => _decided}]} = result}} =
+             ClusterMcp.rpc(token, environment, "tools/call", confirmed, @asks)
+
+    refute result["isError"], "the command was refused: #{inspect(result)}"
+    :ok
+  end
+
+  # The query refused within 60 seconds, as the role refuses an application no longer open to the
+  # person.
+  defp refused!(token, environment) do
+    refusal = "No application #{publisher()} is open to you here. Use find to see what is."
+
+    refused = fn ->
+      case query(token, environment, 1) do
+        {:error, ^refusal} ->
+          true
+
+        {:error, text} ->
+          Process.put(:last_answer, refusal(text))
+          false
+
+        {:ok, _answered} ->
+          Process.put(:last_answer, "rows")
+          false
+      end
+    end
+
+    answered_await("the query was still answered after the role binding was removed", 60, refused)
+  end
+
+  # A refusal names why before its first colon; what follows can hold the application's body.
+  defp refusal(text),
+    do:
+      "a refusal: " <>
+        (text |> String.split(["\n", ":"], parts: 2) |> hd() |> String.slice(0, 200))
+
+  # The query shows `entry` of `amount` within 30 seconds, as events-a's read model takes it.
+  defp shown!(token, environment, entry, amount) do
+    shown = fn ->
+      case query(token, environment, amount) do
+        {:ok, answered} ->
+          found = rows(Jason.decode!(answered))
+          Process.put(:last_answer, "#{length(found)} rows, none of them #{entry}")
+          %{"entry_id" => entry, "amount" => amount} in found
+
+        {:error, text} ->
+          Process.put(:last_answer, refusal(text))
+          false
+      end
+    end
+
+    answered_await("the query did not show the entry the assistant recorded", 30, shown)
+  end
+
+  # `await/3` of a query that keeps its last answer under :last_answer: a failure says it, with the
+  # candidate's state.
+  defp answered_await(what, seconds, answered?) do
+    await(what, seconds, answered?)
+  rescue
+    failed in ExUnit.AssertionError ->
+      reraise %{
+                failed
+                | message:
+                    "#{failed.message}; the query answered #{Process.get(:last_answer)}\n" <>
+                      candidate_state()
+              },
+              __STACKTRACE__
   end
 
   defp query(token, environment, at_least) do

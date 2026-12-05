@@ -1,0 +1,9 @@
+
+  # The command an AI assistant sees as a tool of its own, which only a contract may feature.
+  # Once a contract answers exposure/1, its domain's answer is not asked, so this contract lists
+  # the rest itself, as the template's domain lists every capability. The domain still asks the
+  # person to confirm each command. Written into this application by eh-os's Cluster test of the
+  # MCP server (`mix ehos.events.apps`).
+  @impl EhosContract.Assistant
+  def exposure(%EhosContract.Assistant.Capability{name: :record_entry}), do: :featured
+  def exposure(_capability), do: :listed
