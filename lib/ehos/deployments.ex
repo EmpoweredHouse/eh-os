@@ -1698,17 +1698,23 @@ defmodule Ehos.Deployments do
   defdelegate deployed(scope, environment), to: Reads
 
   @doc """
-  How each application in `environment` that `scope` may see there (`deployed/2`) takes the events
-  it subscribes to, as the operator last read it (D-206): `{:ok, deliveries}`, in the order the
-  operator recorded them, or `{:error, reason}` when the cluster could not be asked.
+  The events of `environment` (D-206, D-216), of the applications `scope` may see there
+  (`deployed/2`), from one read of the operator's report: `taken`, how each takes the events it
+  subscribes to, in the order the operator recorded them, and `parked`, what is parked for them;
+  or `{:error, reason}` when the cluster could not be asked.
   """
-  @spec events_taken(Scope.t() | nil, Environment.t()) ::
-          {:ok, [Ehos.Environments.Cluster.delivery()]} | {:error, term()}
-  def events_taken(scope, %Environment{} = environment) do
+  @spec events_in(Scope.t() | nil, Environment.t()) ::
+          {:ok, %{taken: [Ehos.Environments.Cluster.delivery()], parked: Parked.shown()}}
+          | {:error, term()}
+  def events_in(scope, %Environment{} = environment) do
     visible = MapSet.new(deployed(scope, environment), & &1.application.name)
 
     with {:ok, status} <- Environments.status(environment.name) do
-      {:ok, Enum.filter(status.delivery, &MapSet.member?(visible, &1.application))}
+      {:ok,
+       %{
+         taken: Enum.filter(status.delivery, &MapSet.member?(visible, &1.application)),
+         parked: Parked.shown(status, visible)
+       }}
     end
   end
 
@@ -1719,20 +1725,6 @@ defmodule Ehos.Deployments do
   """
   @spec parked(Ehos.Environments.Cluster.status(), MapSet.t(String.t())) :: Parked.shown()
   defdelegate parked(status, visible), to: Parked, as: :shown
-
-  @doc """
-  What is parked in `environment`, of the applications `scope` may see there (`deployed/2`), as
-  the operator last reported it (D-216), or `{:error, reason}` when the cluster could not be asked.
-  """
-  @spec parked_in(Scope.t() | nil, Environment.t()) ::
-          {:ok, Parked.shown()} | {:error, term()}
-  def parked_in(scope, %Environment{} = environment) do
-    visible = MapSet.new(deployed(scope, environment), & &1.application.name)
-
-    with {:ok, status} <- Environments.status(environment.name) do
-      {:ok, Parked.shown(status, visible)}
-    end
-  end
 
   @doc """
   Whether `scope` may ask to deliver again or drop the parked messages of `application` in
