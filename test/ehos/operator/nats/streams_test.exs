@@ -1177,7 +1177,8 @@ defmodule Ehos.Operator.Nats.StreamsTest do
 
     # A request to deliver all again that waits on its first copy reads no more of them, so a drop
     # after it is done in the same pass.
-    test "leaves the pass's budget to a drop after a request to deliver all again that waits", c do
+    test "leaves the pass's budget to a drop after a request to deliver all again that waits",
+         c do
       parked = for seq <- 1..100, do: copy(seq, c.ledger)
 
       account =
@@ -1201,6 +1202,23 @@ defmodule Ehos.Operator.Nats.StreamsTest do
       assert status["handled"] == ["r-2"]
       assert status["waiting"] == [%{"id" => "r-1", "reason" => @no_room}]
       assert length(FakeJetStream.messages(account, "EHOS_PARKED")) == 100
+    end
+
+    # A request to deliver all again delivers no more copies a pass than its budget, and stays.
+    test "delivers again at most 100 copies a pass for a request to deliver all again", c do
+      account =
+        stub_parking(c,
+          parked: for(seq <- 1..101, do: copy(seq, c.ledger)),
+          state: %{"billing" => %{at_limit() | "bytes" => 0}},
+          consumer_info: %{{"billing", c.ledger} => %{"ack_floor" => %{"stream_seq" => 0}}}
+        )
+
+      assert {:ok, %{parking: %{status: status}}} =
+               parked(c, requested(c, "deliver", nil), c.deployments)
+
+      assert status["handled"] == []
+      assert status["waiting"] == []
+      assert [%{seq: 101}] = FakeJetStream.messages(account, "EHOS_PARKED")
     end
 
     # A request into a stream out of room whose copy a person dropped is done, not left waiting.

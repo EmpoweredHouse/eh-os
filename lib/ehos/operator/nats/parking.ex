@@ -375,7 +375,8 @@ defmodule Ehos.Operator.Nats.Parking do
   defp request_left({pass, :done}, _id, false), do: pass
   defp request_left({pass, :refused}, _id, _complete?), do: pass
 
-  # A request that waits takes one more of the pass's budget, for the read that found it waits.
+  # A request that waits takes one more of the pass's budget, so that each one that waits costs the
+  # pass at least one.
   # Why it waits names the copy, when one copy alone stops it.
   defp request_left({pass, {:waits, why}}, id, _complete?),
     do: %{
