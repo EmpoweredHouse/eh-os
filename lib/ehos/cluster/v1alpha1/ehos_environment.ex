@@ -64,7 +64,19 @@ defmodule Ehos.Cluster.V1Alpha1.EhosEnvironment do
                       id: %{type: :string, maxLength: 64},
                       action: %{type: :string, enum: ["deliver", "drop"]},
                       consumer: %{type: :string, maxLength: 255},
-                      sequence: %{type: :integer, format: :int64, minimum: 1}
+                      sequence: %{type: :integer, format: :int64, minimum: 1},
+                      parkedId: %{
+                        type: :string,
+                        maxLength: 512,
+                        description:
+                          "The id of the parked copy at the sequence that the person saw: the operator acts on no other copy."
+                      },
+                      parkedAt: %{
+                        type: :string,
+                        format: :"date-time",
+                        description:
+                          "When the parked copy at the sequence that the person saw was parked."
+                      }
                     }
                   }
                 },

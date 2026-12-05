@@ -1236,6 +1236,44 @@ defmodule Ehos.Operator.Nats.StreamsTest do
       assert [%{seq: 3}] = FakeJetStream.messages(account, "EHOS_PARKED")
     end
 
+    @tag evidence: "#2130"
+    test "acts only on the copy a request names, and on the copy at its sequence otherwise", c do
+      account = stub_parking(c, parked: [copy(3, c.ledger), copy(4, c.ledger)])
+
+      request = fn id, sequence, named ->
+        Map.merge(
+          %{"id" => id, "action" => "drop", "consumer" => c.ledger, "sequence" => sequence},
+          named
+        )
+      end
+
+      # The copy listed when the person asked; another one, as after EHOS_PARKED was made
+      # again; and a request written before requests named their copy.
+      environment =
+        put_in(environment(["billing"]), ["spec", "eventsParkedRequests"], [
+          request.("r-1", 3, %{"parkedId" => "event-5", "parkedAt" => "2026-11-28T12:00:00Z"}),
+          request.("r-2", 4, %{"parkedId" => "event-5", "parkedAt" => "2026-12-01T08:00:00Z"}),
+          request.("r-3", 4, %{"parkedId" => "event-9"})
+        ])
+
+      assert {:ok, %{parking: %{status: %{"handled" => ["r-1", "r-2", "r-3"]}}}} =
+               parked(c, environment, c.deployments)
+
+      assert [%{seq: 4}] = FakeJetStream.messages(account, "EHOS_PARKED")
+
+      mock_keys_and_ca(c.keys)
+
+      environment =
+        put_in(environment(["billing"]), ["spec", "eventsParkedRequests"], [
+          request.("r-4", 4, %{})
+        ])
+
+      assert {:ok, %{parking: %{status: %{"handled" => ["r-4"]}}}} =
+               parked(c, environment, c.deployments)
+
+      assert FakeJetStream.messages(account, "EHOS_PARKED") == []
+    end
+
     test "drops every parked message of a consumer, and does a request once", c do
       account = stub_parking(c, parked: [copy(3, c.ledger), copy(4, c.ledger), copy(5, "other")])
       request = %{"id" => "r-2", "action" => "drop", "consumer" => c.ledger}

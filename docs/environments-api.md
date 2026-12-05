@@ -47,7 +47,7 @@ names exist, and the record keeps what they gave.
 | `POST /api/v1/environments` `{"name", "type": "production"}` | 201 `{"environment": ...}` |
 | `POST /api/v1/environments` `{"name", "type": "ephemeral", "application", "template"?, "expires_in"?}` | 201 `{"environment": ...}`: one that belongs to `application`, made from `template` (the installation's default without one), its default bindings the template's, expiring `expires_in` seconds from now (the installation's default without one, at most its maximum) |
 | `POST /api/v1/environments/:name/extend` `{"expires_in"?}` | 200 `{"environment": ...}`: an ephemeral environment now expires `expires_in` seconds from now, or the default from now; as often as needed |
-| `POST /api/v1/environments/:name/parked` `{"action", "consumer", "sequence"?}` | 202 `{"request": {"id", "action", "consumer", "sequence"}}`: the operator delivers again (`deliver`) or drops (`drop`) the parked message `sequence` of the durable consumer `consumer` on its next pass, or each one of that consumer without `sequence` ([below](#messages-an-application-did-not-take)) |
+| `POST /api/v1/environments/:name/parked` `{"action", "consumer", "sequence"?}` | 202 `{"request": {"id", "action", "consumer", "sequence", "parked_id", "parked_at"}}`: the operator delivers again (`deliver`) or drops (`drop`) the parked message `sequence` of the durable consumer `consumer` on its next pass, or each one of that consumer without `sequence` ([below](#messages-an-application-did-not-take)) |
 | `DELETE /api/v1/environments/:name` `{"confirm"}` | 200 `{"environment": ...}`, removed; `confirm` must be its name |
 | `PATCH /api/v1/environments/:name` `{"quota"?, "limits"?}` | 200 `{"environment": ..., "no_longer_fit": [...]}`: an environment that is not ephemeral given its own quota and limits, either left out kept, null giving it back to the installation's; `no_longer_fit` names the applications deployed there whose next deployment no longer fits (below) |
 | `POST /api/v1/environments/:name/bindings` `{"resource", "application"?}` | 201 `{"binding": ...}`: the default for the resource's kind, or with `application` that application's own |
@@ -217,6 +217,15 @@ at once, with its reason. If you deliver again a message that the application st
 the operator parks it again after 10 more deliveries. A message delivered again keeps its id, so
 the application drops it if it took it already. A dropped message is gone, and EHOS cannot bring it
 back. Each request is recorded as `parked_message.deliver` or `parked_message.drop`.
+
+A request with `sequence` names one message of `messages`. EHOS copies its `id` and `parked_at` into
+the request as `parked_id` and `parked_at`, and the operator acts on no other message. If the
+consumer has no message with that sequence in `messages`, EHOS refuses the request (404
+`not_found`). Read `events_parked` again, and ask again with a sequence from it.
+
+EHOS records a request before it writes the request to the cluster. If the cluster does not take
+the request, EHOS writes it again a few seconds later, until the cluster takes it. Until then, the
+request is not in `requested`.
 
 ### An environment's own quota
 

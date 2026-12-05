@@ -316,7 +316,14 @@ defmodule Ehos.Environments.ClusterTest do
              messages: [message],
              lost: [%{message | sequence: nil}],
              requested: [
-               %{id: "r-2", action: :deliver, consumer: "office_sledger", sequence: nil}
+               %{
+                 id: "r-2",
+                 action: :deliver,
+                 consumer: "office_sledger",
+                 sequence: nil,
+                 parked_id: nil,
+                 parked_at: nil
+               }
              ]
            }
   end
@@ -344,7 +351,15 @@ defmodule Ehos.Environments.ClusterTest do
         respond(conn, 200, conn.assigns.body)
     end)
 
-    request = %{id: "r-3", action: :drop, consumer: "c", sequence: 7}
+    request = %{
+      id: "r-3",
+      action: :drop,
+      consumer: "c",
+      sequence: 7,
+      parked_id: "event-5",
+      parked_at: ~U[2026-12-04 10:00:00Z]
+    }
+
     assert request_parked("production-eu", request) == :ok
 
     assert_received {:patch, query, body}
@@ -359,9 +374,46 @@ defmodule Ehos.Environments.ClusterTest do
     assert body["spec"] == %{
              "eventsParkedRequests" => [
                %{"id" => "r-2", "action" => "deliver", "consumer" => "b"},
-               %{"id" => "r-3", "action" => "drop", "consumer" => "c", "sequence" => 7}
+               %{
+                 "id" => "r-3",
+                 "action" => "drop",
+                 "consumer" => "c",
+                 "sequence" => 7,
+                 "parkedId" => "event-5",
+                 "parkedAt" => "2026-12-04T10:00:00Z"
+               }
              ]
            }
+  end
+
+  @tag evidence: "D-216"
+  test "does not write again a request the operator did already", context do
+    test = self()
+
+    serve(context, fn
+      %{method: "GET"} = conn ->
+        respond(conn, 200, %{
+          "metadata" => %{"name" => "production-eu", "resourceVersion" => "41"},
+          "spec" => %{"eventsParkedRequests" => []},
+          "status" => %{"eventsParked" => %{"handled" => ["r-1"]}}
+        })
+
+      %{method: "PATCH"} = conn ->
+        send(test, :patched)
+        respond(conn, 200, conn.assigns.body)
+    end)
+
+    request = %{
+      id: "r-1",
+      action: :drop,
+      consumer: "a",
+      sequence: nil,
+      parked_id: nil,
+      parked_at: nil
+    }
+
+    assert request_parked("production-eu", request) == :ok
+    refute_received :patched
   end
 
   @tag evidence: "D-216"
@@ -389,7 +441,15 @@ defmodule Ehos.Environments.ClusterTest do
           else: respond(conn, 200, conn.assigns.body)
     end)
 
-    request = %{id: "r-2", action: :deliver, consumer: "b", sequence: nil}
+    request = %{
+      id: "r-2",
+      action: :deliver,
+      consumer: "b",
+      sequence: nil,
+      parked_id: nil,
+      parked_at: nil
+    }
+
     assert request_parked("production-eu", request) == :ok
 
     assert_received {:patch, %{"metadata" => %{"resourceVersion" => "40"}}}

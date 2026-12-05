@@ -8,19 +8,27 @@ defmodule Ehos.Deployments.Parked do
   person reads those of the applications whose deployments they may see there, as the events
   taken are read (`Ehos.Deployments.events_in/2`). Whoever holds `ehos.application.deploy` on
   a subscriber in the environment asks the operator to deliver again, to that durable consumer
-  alone, or to drop, one of its parked messages or all of them. The request is written on the
-  environment's object, which the governance plane writes as a writer of its own; the operator
-  does it on its next pass, and checks again that the message is that consumer's. Each request is
-  recorded, allowed or refused.
+  alone, or to drop, one of its parked messages or all of them. Each request is recorded, allowed
+  or refused. An allowed one commits with its record first, and is then written on the
+  environment's object, which the governance plane writes as a writer of its own; one the cluster
+  did not take is written by the poller's next pass (`write_pending/0`), as D-101 does for a
+  teardown. The operator does it on its next pass, and checks again that the message is that
+  consumer's, and the copy the person saw.
   """
+
+  import Ecto.Query, only: [from: 2]
+
+  require Logger
 
   alias Ehos.Accounts.Scope
   alias Ehos.Applications
   alias Ehos.Applications.Application
   alias Ehos.Audit
   alias Ehos.Authority
+  alias Ehos.Deployments.ParkedRequest
   alias Ehos.Environments
   alias Ehos.Environments.{Cluster, Environment}
+  alias Ehos.Repo
 
   @deploy Authority.capability!("ehos.application.deploy")
 
@@ -73,8 +81,10 @@ defmodule Ehos.Deployments.Parked do
   @doc """
   Asks the operator to deliver again (`"deliver"`) or drop (`"drop"`), as `attrs`'s `action`
   says, the parked message `sequence` of the durable consumer `consumer` in `environment`, or
-  every one of that consumer without a sequence. `scope` needs `ehos.application.deploy` on the
-  consumer's application in `environment`. Answers the request written.
+  every one of that consumer without a sequence. A sequence must be one the operator listed of that
+  consumer: the request names that copy. `scope` needs `ehos.application.deploy` on the
+  consumer's application in `environment`. Answers the request decided, which reaches the cluster
+  once the decision commits.
   """
   @spec request(Scope.t() | nil, Environment.t(), map()) ::
           {:ok, Cluster.request()} | {:error, refusal()}
@@ -95,12 +105,32 @@ defmodule Ehos.Deployments.Parked do
            at = {:application, application.id, environment.id},
            :ok <- allowed(scope, at),
            :ok <- in_force(status, request),
-           request = Map.put(request, :id, Ecto.UUID.generate()),
-           :ok <- written(environment, request) do
+           {:ok, request} <- copy_named(status, request) do
+        request = recorded(environment, request)
+
         {:ok, request,
          scope: at, details: %{"application" => application.name, "request" => request.id}}
       end
     end)
+    |> written(environment)
+  end
+
+  @doc """
+  Writes on their environments' objects the requests whose decisions committed and that the
+  cluster has not taken, the oldest first: the poller's pass calls it. A request whose
+  environment's object is gone is dropped, since nothing is left for it to act on. Returns how
+  many it no longer holds.
+  """
+  @spec write_pending() :: non_neg_integer()
+  def write_pending do
+    from(r in ParkedRequest,
+      join: e in assoc(r, :environment),
+      order_by: r.inserted_at,
+      limit: 100,
+      select: {e.name, r}
+    )
+    |> Repo.all()
+    |> Enum.count(fn {name, row} -> taken(name, row) == :ok end)
   end
 
   @doc "The action the audit records for a request with `attrs`, and the one its caller reads for."
@@ -152,7 +182,25 @@ defmodule Ehos.Deployments.Parked do
   defp parsed(_attrs), do: {:error, :invalid}
 
   defp wanted(action, consumer, sequence),
-    do: %{action: String.to_existing_atom(action), consumer: consumer, sequence: sequence}
+    do: %{
+      action: String.to_existing_atom(action),
+      consumer: consumer,
+      sequence: sequence,
+      parked_id: nil,
+      parked_at: nil
+    }
+
+  # #2130: a sequence names a copy only while its stream lives; a stream made again counts from 1.
+  # The request carries the id and the time of parking of the copy listed, and the operator acts
+  # on no other.
+  defp copy_named(_status, %{sequence: nil} = request), do: {:ok, request}
+
+  defp copy_named(status, %{sequence: sequence, consumer: consumer} = request) do
+    case Enum.find(status.parked.messages, &(&1.sequence == sequence and &1.consumer == consumer)) do
+      nil -> {:error, :not_found}
+      listed -> {:ok, %{request | parked_id: listed.id, parked_at: listed.parked_at}}
+    end
+  end
 
   defp status(environment) do
     case Environments.status(environment.name) do
@@ -185,10 +233,59 @@ defmodule Ehos.Deployments.Parked do
       else: {:error, :forbidden, scope: at, details: %{"needs" => @deploy}}
   end
 
-  defp written(environment, request) do
-    case Cluster.current().request_parked(environment.name, request) do
-      :ok -> :ok
-      {:error, _reason} -> {:error, :cluster_refused}
+  defp recorded(environment, request) do
+    row =
+      Repo.insert!(%ParkedRequest{
+        id: Ecto.UUID.generate(),
+        environment_id: environment.id,
+        action: request.action,
+        consumer: request.consumer,
+        sequence: request.sequence,
+        parked_id: request.parked_id,
+        parked_at: request.parked_at && DateTime.truncate(request.parked_at, :second)
+      })
+
+    Map.put(request, :id, row.id)
+  end
+
+  # #2129: the decision committed, so it stands whatever the cluster answers; one the cluster did
+  # not take stays for `write_pending/0`.
+  defp written({:ok, request}, environment) do
+    _taken = taken(environment.name, request)
+    {:ok, request}
+  end
+
+  defp written(refused, _environment), do: refused
+
+  defp taken(name, %ParkedRequest{} = row) do
+    taken(name, Map.take(row, [:id, :action, :consumer, :sequence, :parked_id, :parked_at]))
+  end
+
+  defp taken(name, request) do
+    case Cluster.current().request_parked(name, request) do
+      :ok ->
+        forgotten(request.id)
+
+      {:error, :not_found} ->
+        Logger.warning(
+          "The request #{request.id} about parked messages in #{name} is dropped: " <>
+            "the environment's object is gone"
+        )
+
+        forgotten(request.id)
+
+      {:error, reason} ->
+        Logger.warning(
+          "The request #{request.id} about parked messages in #{name} is on the next pass: " <>
+            Ehos.Cluster.describe(reason)
+        )
+
+        :later
     end
+  end
+
+  defp forgotten(id) do
+    _deleted = Repo.delete_all(from r in ParkedRequest, where: r.id == ^id)
+    :ok
   end
 end

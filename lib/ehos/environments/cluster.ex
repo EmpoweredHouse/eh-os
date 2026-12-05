@@ -60,13 +60,17 @@ defmodule Ehos.Environments.Cluster do
 
   @typedoc """
   A person's request to deliver again (`:deliver`) or drop (`:drop`) one parked message, by its
-  sequence, or every one of a durable consumer (`sequence: nil`).
+  sequence, or every one of a durable consumer (`sequence: nil`). A request for one message names
+  the copy it was made for, by the id and the time of parking the status listed (`parked_id`,
+  `parked_at`), so that the operator acts on no other copy at that sequence.
   """
   @type request :: %{
           id: String.t(),
           action: :deliver | :drop,
           consumer: String.t(),
-          sequence: pos_integer() | nil
+          sequence: pos_integer() | nil,
+          parked_id: String.t() | nil,
+          parked_at: DateTime.t() | nil
         }
 
   @typedoc """
@@ -185,13 +189,18 @@ defmodule Ehos.Environments.Cluster do
   """
   @spec pending(map()) :: [map()]
   def pending(object) do
-    handled = List.wrap(get_in(object, ["status", "eventsParked", "handled"]))
-
     object
     |> get_in(["spec", "eventsParkedRequests"])
     |> List.wrap()
-    |> Enum.filter(&(is_map(&1) and &1["id"] not in handled))
+    |> Enum.filter(&(is_map(&1) and not handled?(object, &1["id"])))
   end
+
+  @doc """
+  Whether the operator reported the request `id` done on `object`, an `EhosEnvironment` (D-216).
+  """
+  @spec handled?(map(), String.t()) :: boolean()
+  def handled?(object, id),
+    do: id in List.wrap(get_in(object, ["status", "eventsParked", "handled"]))
 
   defp parked(object) do
     parked = get_in(object, ["status", "eventsParked"]) || %{}
@@ -210,7 +219,9 @@ defmodule Ehos.Environments.Cluster do
             id: request["id"],
             action: if(request["action"] == "drop", do: :drop, else: :deliver),
             consumer: request["consumer"],
-            sequence: request["sequence"]
+            sequence: request["sequence"],
+            parked_id: request["parkedId"],
+            parked_at: time(request["parkedAt"])
           }
         end)
     }
@@ -320,17 +331,31 @@ defmodule Ehos.Environments.ClusterImpl do
 
   # The requests are written whole, so each write names the version it read: a request written
   # meanwhile makes it a conflict, and it is read and written again. Each read, write and try
-  # takes what is left of one `timeout/0`.
+  # takes what is left of one `timeout/0`. A request the operator did already is not written
+  # again: it is written once more when the cluster's answer to a write was lost (#2129), and the
+  # operator, which lists only the last requests it did, could do it twice.
   defp request_parked(name, request, {_tries, deadline} = budget) do
     with {:ok, left} <- left(deadline),
          {:ok, object} <- @api_version |> K8s.Client.get(@kind, path(name)) |> read(left),
          {:ok, left} <- left(deadline) do
-      requests =
-        object
-        |> Cluster.pending()
-        |> Enum.reject(&(&1["id"] == request.id))
-        |> Kernel.++([wire(request)])
+      if Cluster.handled?(object, request.id),
+        do: :ok,
+        else:
+          object
+          |> requests_applied(name, request)
+          |> run(left)
+          |> requested_again(name, request, budget)
+    end
+  end
 
+  defp requests_applied(object, name, request) do
+    requests =
+      object
+      |> Cluster.pending()
+      |> Enum.reject(&(&1["id"] == request.id))
+      |> Kernel.++([wire(request)])
+
+    K8s.Client.apply(
       %{
         "apiVersion" => @api_version,
         "kind" => @kind,
@@ -340,11 +365,10 @@ defmodule Ehos.Environments.ClusterImpl do
           "resourceVersion" => get_in(object, ["metadata", "resourceVersion"])
         },
         "spec" => %{"eventsParkedRequests" => requests}
-      }
-      |> K8s.Client.apply(field_manager: @requests_manager, force: true)
-      |> run(left)
-      |> requested_again(name, request, budget)
-    end
+      },
+      field_manager: @requests_manager,
+      force: true
+    )
   end
 
   defp requested_again({:error, :conflict}, name, request, {tries, deadline}) when tries > 1,
@@ -365,8 +389,13 @@ defmodule Ehos.Environments.ClusterImpl do
       "action" => Atom.to_string(request.action),
       "consumer" => request.consumer
     }
-    |> then(&if(request.sequence, do: Map.put(&1, "sequence", request.sequence), else: &1))
+    |> maybe_put("sequence", request.sequence)
+    |> maybe_put("parkedId", request.parked_id)
+    |> maybe_put("parkedAt", request.parked_at && DateTime.to_iso8601(request.parked_at))
   end
+
+  defp maybe_put(map, _key, nil), do: map
+  defp maybe_put(map, key, value), do: Map.put(map, key, value)
 
   @impl true
   def delete_environment(name) do

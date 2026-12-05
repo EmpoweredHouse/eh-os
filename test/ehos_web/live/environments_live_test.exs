@@ -7,6 +7,7 @@ defmodule EhosWeb.EnvironmentsLiveTest do
   import Ehos.AccountsFixtures
   import Ehos.AuthorityFixtures
   import Ehos.ResourcesFixtures
+  import ExUnit.CaptureLog
   import Hammox
   import Ehos.ClusterMocks
 
@@ -750,7 +751,7 @@ defmodule EhosWeb.EnvironmentsLiveTest do
     end
 
     @tag evidence: "D-216"
-    test "shows a request not done yet, the messages lost, and a drop the cluster refused",
+    test "shows a request not done yet, the messages lost, and a drop the cluster did not take",
          %{conn: conn} do
       environment = environment_fixture()
       default_binding_fixture(environment, resource_fixture(serves: :non_production))
@@ -790,11 +791,21 @@ defmodule EhosWeb.EnvironmentsLiveTest do
           %{message | sequence: nil, reason: nil},
           %{message | sequence: nil, reason: "the message is larger than NATS takes"}
         ],
-        requested: [%{id: "r-1", action: :drop, consumer: "ledger9_sinvoices", sequence: 4}]
+        requested: [
+          %{
+            id: "r-1",
+            action: :drop,
+            consumer: "ledger9_sinvoices",
+            sequence: 4,
+            parked_id: "event-6",
+            parked_at: ~U[2026-12-04 10:00:00Z]
+          }
+        ]
       }
 
       mock_environment_status({:ok, %{@ready | parked: parked}})
 
+      # #2129: the decision stands, and the poller writes the request on a later pass.
       expect(Ehos.Environments.ClusterMock, :request_parked, fn _name, _request ->
         {:error, :conflict}
       end)
@@ -815,8 +826,11 @@ defmodule EhosWeb.EnvironmentsLiveTest do
 
       assert has_element?(view, "#environment-parked-3", "not published by a bus proxy")
 
-      view |> element("#environment-parked-3-drop") |> render_click()
-      assert render(view) =~ "could not write the request to the cluster"
+      capture_log(fn ->
+        view |> element("#environment-parked-3-drop") |> render_click()
+      end)
+
+      assert render(view) =~ "EHOS asked the operator to drop the message."
     end
 
     # D-65: a deployment there moved, by the poller, while the page was open.

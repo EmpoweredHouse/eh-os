@@ -642,8 +642,8 @@ defmodule EhosWeb.EnvironmentLive do
 
   def parked_refusal(:not_found),
     do:
-      "No application here has a durable consumer of that name. Read the parked messages " <>
-        "of the environment again."
+      "No application here has a durable consumer of that name, or the consumer has no " <>
+        "parked message with that sequence now. Read the parked messages of the environment again."
 
   def parked_refusal(:invalid),
     do:
@@ -657,8 +657,8 @@ defmodule EhosWeb.EnvironmentLive do
 
   def parked_refusal(:cluster_refused),
     do:
-      "EHOS could not write the request to the cluster. Try again. If it fails again, read " <>
-        "the logs of EHOS."
+      "EHOS could not read the status of the environment from the cluster. Try again. If it " <>
+        "fails again, read the logs of EHOS."
 
   defp extend_form(params, errors \\ []),
     do: Forms.form(%{hours: :string}, params, as: :extend, errors: errors)

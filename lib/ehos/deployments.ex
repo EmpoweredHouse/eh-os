@@ -1746,6 +1746,13 @@ defmodule Ehos.Deployments do
   defdelegate request_parked(scope, environment, attrs), to: Parked, as: :request
 
   @doc """
+  Writes the requests about parked messages that committed and that the cluster has not taken, as
+  `Ehos.Deployments.Parked.write_pending/0` does: the poller's pass calls it.
+  """
+  @spec write_parked_requests() :: non_neg_integer()
+  defdelegate write_parked_requests(), to: Parked, as: :write_pending
+
+  @doc """
   Whether `report`, one of `served_domains/2`'s `reported`, says its certificate is ready at `now`,
   its expiry included: what moves a mapping on and what the addresses shown read alike (D-155).
   """
