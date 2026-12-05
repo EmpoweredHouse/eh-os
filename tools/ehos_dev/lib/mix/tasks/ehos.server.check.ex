@@ -16,8 +16,9 @@ defmodule Mix.Tasks.Ehos.Server.Check do
       $ mix ehos.server.check --version 0.17.0 --provider oci --upgrade-to 0.18.0  # make and check
       $ mix ehos.server.check down --version 0.17.0                                # remove it
 
-  The server stays after the checks, whatever they found, until `down`, which asks nothing and
-  succeeds when nothing was made: run it after every check.
+  The server stays after the checks, whatever they found, until `down`, which asks nothing,
+  removes the installation's folder, `~/.ehos/<name>`, once the server is removed, and succeeds when nothing was
+  made: run it after every check.
 
   Nothing is asked and nothing read from a keychain. It needs, in its environment:
 

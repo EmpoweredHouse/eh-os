@@ -283,9 +283,18 @@ defmodule Ehos.Dev.ServerCheck do
   # addresses and not reach its server. The server is gone, so nothing in the folder is needed;
   # the name was held to the installation's rule before the folder was read.
   # sobelow_skip ["Traversal.FileModule"]
-  defp forget_installation({:ok, _output} = removed, dir) do
-    _paths = File.rm_rf!(dir)
-    removed
+  # ehosctl's own advice about the folder is done once it is gone, which the result says.
+  defp forget_installation({:ok, output}, dir) do
+    case File.rm_rf(dir) do
+      {:ok, _paths} ->
+        {:ok,
+         output <> "\nThe check removed the folder #{dir}, so ehosctl's advice about it is done."}
+
+      {:error, reason, path} ->
+        {:error,
+         "The server is removed, but the check could not remove #{path} " <>
+           "(#{:file.format_error(reason)}). Remove the folder #{dir} before the next run."}
+    end
   end
 
   defp forget_installation(failed, _dir), do: failed
