@@ -65,7 +65,7 @@ when the step starts. The plan may run on another computer: ask the user before 
 | 9 · An installation lists the assistant clients it allows | ☐ | |
 | 10 · A person ends their own assistant sign-ins | ☑ | [#2134](https://github.com/EmpoweredHouse/eh-os/issues/2134); [#2138](https://github.com/EmpoweredHouse/eh-os/pull/2138), [ehos-tools#1436](https://github.com/EmpoweredHouse/ehos-tools/pull/1436) |
 | 11 · A promotion's review lists what an assistant gains | ☑ | [#2152](https://github.com/EmpoweredHouse/eh-os/issues/2152); [#2155](https://github.com/EmpoweredHouse/eh-os/pull/2155), [ehos-tools#1456](https://github.com/EmpoweredHouse/ehos-tools/pull/1456) |
-| 12 · The threat model and the closing test | ☐ | |
+| 12 · The threat model and the closing test | ◐ | [#2166](https://github.com/EmpoweredHouse/eh-os/issues/2166) |
 
 **Current:** steps 1 to 8, 10 and 11 are done. ehos_contract v0.21.0 adds the assistant document to
 `ehos.bundle/v3`, and `ehosctl` 0.62.0 and later send it with `verify`, `builds register` and
