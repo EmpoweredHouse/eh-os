@@ -19,6 +19,6 @@ defmodule Ehos.Deployments.ParkedRequest do
     field :parked_id, :string
     field :parked_at, :utc_datetime
 
-    timestamps(type: :utc_datetime, updated_at: false)
+    timestamps(type: :utc_datetime_usec, updated_at: false)
   end
 end

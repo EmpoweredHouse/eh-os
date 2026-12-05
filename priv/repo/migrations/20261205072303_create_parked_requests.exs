@@ -19,8 +19,11 @@ defmodule Ehos.Repo.Migrations.CreateParkedRequests do
       add :parked_id, :text
       add :parked_at, :utc_datetime
 
-      timestamps(type: :utc_datetime, updated_at: false)
+      timestamps(type: :utc_datetime_usec, updated_at: false)
     end
+
+    # Read in their order, by environment, by each decision and the poller's pass.
+    create index(:parked_requests, [:environment_id, :inserted_at])
 
     create constraint(:parked_requests, :action_is_known, check: "action IN ('deliver', 'drop')")
 

@@ -25,12 +25,15 @@ defmodule Ehos.Deployments.Parked do
   alias Ehos.Applications.Application
   alias Ehos.Audit
   alias Ehos.Authority
-  alias Ehos.Deployments.ParkedRequest
+  alias Ehos.Deployments.{Locks, ParkedRequest}
   alias Ehos.Environments
   alias Ehos.Environments.{Cluster, Environment}
   alias Ehos.Repo
 
   @deploy Authority.capability!("ehos.application.deploy")
+  # The most requests the environment's object holds that the operator has not done, as its schema
+  # does.
+  @requests 100
 
   @typedoc """
   What is parked in an environment, as a person may see it: how many messages in all, whether
@@ -47,7 +50,13 @@ defmodule Ehos.Deployments.Parked do
         }
 
   @typedoc "Why a request about parked messages was refused."
-  @type refusal :: :forbidden | :not_found | :invalid | :not_in_force | :cluster_refused
+  @type refusal ::
+          :forbidden
+          | :not_found
+          | :invalid
+          | :not_in_force
+          | :too_many_requests
+          | :cluster_refused
 
   @doc """
   What is parked in `environment`, from the operator's report, of the applications in `visible`.
@@ -83,8 +92,8 @@ defmodule Ehos.Deployments.Parked do
   says, the parked message `sequence` of the durable consumer `consumer` in `environment`, or
   every one of that consumer without a sequence. A sequence must be one the operator listed of that
   consumer: the request names that copy. `scope` needs `ehos.application.deploy` on the
-  consumer's application in `environment`. Answers the request decided, which reaches the cluster
-  once the decision commits.
+  consumer's application in `environment`, which holds fewer than #{@requests} requests the operator
+  has not done. Answers the request decided, which reaches the cluster once the decision commits.
   """
   @spec request(Scope.t() | nil, Environment.t(), map()) ::
           {:ok, Cluster.request()} | {:error, refusal()}
@@ -105,7 +114,8 @@ defmodule Ehos.Deployments.Parked do
            at = {:application, application.id, environment.id},
            :ok <- allowed(scope, at),
            :ok <- in_force(status, request),
-           {:ok, request} <- copy_named(status, request) do
+           {:ok, request} <- copy_named(status, request),
+           :ok <- room(environment, status) do
         request = recorded(environment, request)
 
         {:ok, request,
@@ -117,20 +127,22 @@ defmodule Ehos.Deployments.Parked do
 
   @doc """
   Writes on their environments' objects the requests whose decisions committed and that the
-  cluster has not taken, the oldest first: the poller's pass calls it. A request whose
-  environment's object is gone is dropped, since nothing is left for it to act on. Returns how
-  many it no longer holds.
+  cluster has not taken, each environment's in one write, in the order they were decided: the
+  poller's pass calls it. The requests of a removed environment, or of one whose object is gone,
+  are dropped, since nothing is left for them to act on. Returns how many it no longer holds.
   """
   @spec write_pending() :: non_neg_integer()
   def write_pending do
     from(r in ParkedRequest,
       join: e in assoc(r, :environment),
-      order_by: r.inserted_at,
-      limit: 100,
+      where: is_nil(e.removed_at),
+      order_by: [r.inserted_at, r.id],
       select: {e.name, r}
     )
     |> Repo.all()
-    |> Enum.count(fn {name, row} -> taken(name, row) == :ok end)
+    |> Enum.group_by(&elem(&1, 0), &elem(&1, 1))
+    |> Enum.map(fn {name, rows} -> taken(name, rows) end)
+    |> Enum.sum()
   end
 
   @doc "The action the audit records for a request with `attrs`, and the one its caller reads for."
@@ -197,10 +209,29 @@ defmodule Ehos.Deployments.Parked do
 
   defp copy_named(status, %{sequence: sequence, consumer: consumer} = request) do
     case Enum.find(status.parked.messages, &(&1.sequence == sequence and &1.consumer == consumer)) do
-      nil -> {:error, :not_found}
-      listed -> {:ok, %{request | parked_id: listed.id, parked_at: listed.parked_at}}
+      # A copy the status names without when it was parked could not be told from another.
+      %{parked_at: %DateTime{} = parked_at} = listed ->
+        {:ok, %{request | parked_id: listed.id || "", parked_at: parked_at}}
+
+      _none ->
+        {:error, :not_found}
     end
   end
+
+  # The object holds a bounded number of requests the operator has not done: the requests decided
+  # and not taken yet, with those it holds, stay within it, under a lock, so that a request the
+  # decision answers is one the cluster can take.
+  defp room(environment, status) do
+    _locked = Locks.locked("parked-requests:" <> environment.id)
+    decided = Repo.aggregate(of_environment(environment.id), :count)
+
+    if decided + length(status.parked.requested) < @requests,
+      do: :ok,
+      else: {:error, :too_many_requests}
+  end
+
+  defp of_environment(id),
+    do: from(r in ParkedRequest, where: r.environment_id == ^id, order_by: [r.inserted_at, r.id])
 
   defp status(environment) do
     case Environments.status(environment.name) do
@@ -249,43 +280,46 @@ defmodule Ehos.Deployments.Parked do
   end
 
   # #2129: the decision committed, so it stands whatever the cluster answers; one the cluster did
-  # not take stays for `write_pending/0`.
+  # not take stays for `write_pending/0`. The environment's requests not taken yet go with it, in
+  # their order, so that the operator does them in the order they were decided.
   defp written({:ok, request}, environment) do
-    _taken = taken(environment.name, request)
+    _taken = taken(environment.name, Repo.all(of_environment(environment.id)))
     {:ok, request}
   end
 
   defp written(refused, _environment), do: refused
 
-  defp taken(name, %ParkedRequest{} = row) do
-    taken(name, Map.take(row, [:id, :action, :consumer, :sequence, :parked_id, :parked_at]))
-  end
+  defp taken(_name, []), do: 0
 
-  defp taken(name, request) do
-    case Cluster.current().request_parked(name, request) do
+  defp taken(name, rows) do
+    requests =
+      Enum.map(rows, &Map.take(&1, [:id, :action, :consumer, :sequence, :parked_id, :parked_at]))
+
+    case Cluster.current().request_parked(name, requests) do
       :ok ->
-        forgotten(request.id)
+        forgotten(rows)
 
       {:error, :not_found} ->
         Logger.warning(
-          "The request #{request.id} about parked messages in #{name} is dropped: " <>
+          "#{length(rows)} requests about parked messages in #{name} are dropped: " <>
             "the environment's object is gone"
         )
 
-        forgotten(request.id)
+        forgotten(rows)
 
       {:error, reason} ->
         Logger.warning(
-          "The request #{request.id} about parked messages in #{name} is on the next pass: " <>
+          "#{length(rows)} requests about parked messages in #{name} are on the next pass: " <>
             Ehos.Cluster.describe(reason)
         )
 
-        :later
+        0
     end
   end
 
-  defp forgotten(id) do
-    _deleted = Repo.delete_all(from r in ParkedRequest, where: r.id == ^id)
-    :ok
+  defp forgotten(rows) do
+    ids = Enum.map(rows, & &1.id)
+    {deleted, _} = Repo.delete_all(from r in ParkedRequest, where: r.id in ^ids)
+    deleted
   end
 end

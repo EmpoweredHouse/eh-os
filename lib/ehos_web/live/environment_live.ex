@@ -655,6 +655,11 @@ defmodule EhosWeb.EnvironmentLive do
       "This durable consumer does not take messages in this environment now, so nothing would " <>
         "take the message. Drop it, or deliver it again once its application takes events here."
 
+  def parked_refusal(:too_many_requests),
+    do:
+      "100 requests about parked messages wait for the operator in this environment. Ask " <>
+        "again after the operator does some of them, on its next pass."
+
   def parked_refusal(:cluster_refused),
     do:
       "EHOS could not read the status of the environment from the cluster. Try again. If it " <>

@@ -758,7 +758,9 @@ defmodule Ehos.EnvironmentLifecycle do
             mail_agreements: Ehos.Mail.Agreement,
             # D-188: those its template gave its copies of utility services among them.
             service_agreements: Ehos.Services.Agreement,
-            secrets: Secret
+            secrets: Secret,
+            # D-216: a request about parked messages the cluster had not taken.
+            parked_requests: Ehos.Deployments.ParkedRequest
           ],
           {count, _} = Repo.delete_all(from r in schema, where: r.environment_id == ^id),
           count > 0,

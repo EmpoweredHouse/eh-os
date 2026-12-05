@@ -125,10 +125,12 @@ defmodule Ehos.Environments.Cluster do
               {:ok, %{optional(String.t()) => status()}} | {:error, Ehos.Cluster.error()}
 
   @doc """
-  Adds `request` to the requests on the environment's object that the operator has not done yet
-  (D-216), as a writer of its own, so that writing the environment again leaves them.
+  Adds `requests`, in their order, to the requests on the environment's object that the operator
+  has not done yet (D-216), as a writer of its own, so that writing the environment again leaves
+  them. A request there already keeps its place, and one the operator did already is left out.
   """
-  @callback request_parked(name :: String.t(), request()) :: :ok | {:error, Ehos.Cluster.error()}
+  @callback request_parked(name :: String.t(), [request()]) ::
+              :ok | {:error, Ehos.Cluster.error()}
 
   @doc "How long a call may take, in milliseconds."
   @spec timeout() :: pos_integer()
@@ -324,37 +326,36 @@ defmodule Ehos.Environments.ClusterImpl do
   defp spec(type, _environment), do: %{"type" => type}
 
   @impl true
-  def request_parked(name, request) do
+  def request_parked(name, requests) do
     deadline = System.monotonic_time(:millisecond) + Cluster.timeout()
-    request_parked(name, request, {3, deadline})
+    request_parked(name, requests, {3, deadline})
   end
 
   # The requests are written whole, so each write names the version it read: a request written
   # meanwhile makes it a conflict, and it is read and written again. Each read, write and try
-  # takes what is left of one `timeout/0`. A request the operator did already is not written
-  # again: it is written once more when the cluster's answer to a write was lost (#2129), and the
-  # operator, which lists only the last requests it did, could do it twice.
-  defp request_parked(name, request, {_tries, deadline} = budget) do
+  # takes what is left of one `timeout/0`. A request is written once more when the cluster's answer
+  # to a write was lost (#2129): one there already keeps its place, so the operator does the
+  # requests in the order they were decided, and one the operator did already is not written again,
+  # since the operator lists only the last requests it did and could do it twice.
+  defp request_parked(name, requests, {_tries, deadline} = budget) do
     with {:ok, left} <- left(deadline),
          {:ok, object} <- @api_version |> K8s.Client.get(@kind, path(name)) |> read(left),
          {:ok, left} <- left(deadline) do
-      if Cluster.handled?(object, request.id),
+      pending = Cluster.pending(object)
+      ids = MapSet.new(pending, & &1["id"])
+      new = Enum.reject(requests, &(Cluster.handled?(object, &1.id) or &1.id in ids))
+
+      if new == [],
         do: :ok,
         else:
           object
-          |> requests_applied(name, request)
+          |> requests_applied(name, pending ++ Enum.map(new, &wire/1))
           |> run(left)
-          |> requested_again(name, request, budget)
+          |> requested_again(name, requests, budget)
     end
   end
 
-  defp requests_applied(object, name, request) do
-    requests =
-      object
-      |> Cluster.pending()
-      |> Enum.reject(&(&1["id"] == request.id))
-      |> Kernel.++([wire(request)])
-
+  defp requests_applied(object, name, requests) do
     K8s.Client.apply(
       %{
         "apiVersion" => @api_version,
@@ -371,10 +372,10 @@ defmodule Ehos.Environments.ClusterImpl do
     )
   end
 
-  defp requested_again({:error, :conflict}, name, request, {tries, deadline}) when tries > 1,
-    do: request_parked(name, request, {tries - 1, deadline})
+  defp requested_again({:error, :conflict}, name, requests, {tries, deadline}) when tries > 1,
+    do: request_parked(name, requests, {tries - 1, deadline})
 
-  defp requested_again(result, _name, _request, _budget), do: result
+  defp requested_again(result, _name, _requests, _budget), do: result
 
   defp left(deadline) do
     case deadline - System.monotonic_time(:millisecond) do
