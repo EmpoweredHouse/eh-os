@@ -335,6 +335,10 @@ Look for these on purpose; each one has already happened here.
   helm-unittest, kubeconform) passes an expression with a stray parenthesis, and `helm upgrade`
   then fails on the cluster (#468). Deploy a changed policy (`mix ehos.cluster deploy`) before the
   review is recorded.
+- A CRD's CEL rule is priced by the API server from each string's `maxLength`, never from its
+  `pattern`: a rule that compares the strings of a list without one is priced past its budget, and
+  the whole definition is refused on install (#2181). A list a server-side apply writes, and a
+  required field may leave empty, is atomic: the apply drops an empty set (#2180, #2181).
 - A label another policy or network rule trusts (`managed-by: ehos-operator`) is set, changed and
   removed by one principal only, and the admission policy that says so matches the subresources:
   a namespace's labels written through `namespaces/status` are kept. A common key such as

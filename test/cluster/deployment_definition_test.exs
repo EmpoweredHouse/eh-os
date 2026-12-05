@@ -26,6 +26,53 @@ defmodule Ehos.Cluster.DeploymentDefinitionTest do
     }
   end
 
+  # #2181: the governance plane writes a deployment with a server-side apply, which drops a list of
+  # type set once it is empty. A required list that a new version empties stays, as an empty list.
+  @tag evidence: "D-69"
+  test "a new version that empties signIn's applications or an event's fields is admitted", %{
+    tmp_dir: dir
+  } do
+    application = "em#{System.unique_integer([:positive])}"
+    name = "#{application}-nowhere"
+    event = "#{application}.invoice_issued.v1"
+
+    version = fn applications, fields ->
+      application
+      |> deployment("nowhere", name, nil)
+      |> put_in(["spec", "signIn"], %{"applications" => applications})
+      |> put_in(["spec", "publishes"], [%{"name" => event, "fields" => fields}])
+    end
+
+    apply = fn manifest ->
+      as_governance("apply", manifest, dir, [
+        "--server-side",
+        "--field-manager=ehos-governance",
+        "--force-conflicts"
+      ])
+    end
+
+    # Its environment does not exist, so the operator provisions nothing for it.
+    {output, status} = apply.(version.(["ledger"], ["invoice_id"]))
+    assert status == 0, output
+
+    on_exit(fn ->
+      kubectl(["-n", namespace(), "delete", "ehosdeployment", name, "--wait=false"])
+    end)
+
+    {output, status} = apply.(version.([], []))
+    assert status == 0, output
+
+    assert kubectl_stdout!([
+             "-n",
+             namespace(),
+             "get",
+             "ehosdeployment",
+             name,
+             "-o",
+             "jsonpath={.spec.signIn.applications} {.spec.publishes[0].fields}"
+           ]) == "[] []"
+  end
+
   @tag evidence: "D-55"
   test "a workload the operator could not make is refused", %{tmp_dir: dir} do
     # Not ledger in production: the first deployment test leaves that one in the cluster, and a
@@ -61,7 +108,7 @@ defmodule Ehos.Cluster.DeploymentDefinitionTest do
              |> put_in(["spec", "serves"], [%{"name" => "web", "port" => 4000, "public" => false}])
            end, "signIn without a public web", "needs a public entry web"},
           {&put_in(&1, ["spec", "signIn"], %{"applications" => ["ledger", "ledger"]}),
-           "signIn naming an application twice", "Duplicate value"},
+           "signIn naming an application twice", "each other application once"},
           {&put_in(&1, ["spec", "signIn"], %{"applications" => ["billing"]}),
            "signIn naming its own application", "other applications"}
         ] do

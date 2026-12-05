@@ -24,6 +24,27 @@ defmodule Ehos.Cluster.EhosDeploymentTest do
     assert egress()."x-kubernetes-list-map-keys" == ["host", "port"]
   end
 
+  # #2181: a server-side apply drops a list of type set once it is empty, and the API server then
+  # refuses a deployment that lacks a required field. Each required list a new version can empty
+  # is atomic.
+  test "signIn's applications and an event's fields are atomic, and signIn names each application once" do
+    spec = EhosDeployment.manifest().schema.openAPIV3Schema.properties.spec.properties
+    sign_in = spec.signIn
+    publication = spec.publishes.items
+
+    assert "applications" in sign_in.required
+    assert sign_in.properties.applications."x-kubernetes-list-type" == :atomic
+
+    assert [%{rule: "self.all(a, self.exists_one(b, b == a))"}] =
+             sign_in.properties.applications."x-kubernetes-validations"
+
+    # Without it, the API server prices the rule past its budget and refuses the definition.
+    assert sign_in.properties.applications.items.maxLength == 63
+
+    assert "fields" in publication.required
+    assert publication.properties.fields."x-kubernetes-list-type" == :atomic
+  end
+
   test "a host under a name only a network inside answers is refused, as ehos.yaml/v5 refuses it" do
     [%{rule: rule}] = egress().items."x-kubernetes-validations"
     [_all, names] = Regex.run(~r/\\\\\.\((.+)\)\$/, rule)
