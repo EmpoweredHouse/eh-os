@@ -66,9 +66,9 @@ whole of EHOS as a service. It forbids, in the license text, to "move, change, d
 circumvent the license key functionality", and what tells the editions apart is exactly such a
 function in eh-os's own code. A separate commercial license for the Enterprise code (option 4)
 would protect that code too, but with two licenses in one repository and a core under Apache-2.0
-that anyone may host. ELv2 also forbids offering EHOS to third parties as a hosted or managed service that gives them a
-substantial set of its features or functionality, and allows
-everything else: use in production, change, redistribution and contributions, on the conditions
+that anyone may host. ELv2 also forbids offering EHOS to third parties as a hosted or managed
+service that gives them a substantial set of its features or functionality, and allows everything
+else: use in production, change, redistribution and contributions, on the conditions
 that a copy passed on carries the license's terms, a changed copy carries a prominent notice that
 it was changed, and the licensor's notices stay in place.
 
@@ -129,9 +129,8 @@ With it:
 - The repository has a `LICENSE` file with the text of ELv2, and the README names it.
 - A pull request from an author with no signed CLA has a failing CLA check.
 - `Ehos.Licensing` is the only module that reads a license or answers whether an Enterprise
-  feature is on: a
-  test of the architecture's boundaries, written with the code of D-212, fails if another module
-  does.
+  feature is on: a test of the architecture's boundaries, written with the code of D-212, fails if
+  another module does.
 
 ## Pros and cons of the options
 
