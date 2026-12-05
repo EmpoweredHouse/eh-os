@@ -1,0 +1,9 @@
+project: ehos
+kind: Fixed
+body: |-
+    A message too large for the event server to park no longer stops parking in its
+      environment: EHOS shows it as lost, with the reason, and parks the messages after it
+time: 2026-12-05T09:01:00.000000+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/eh-os#2124

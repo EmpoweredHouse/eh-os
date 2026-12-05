@@ -836,6 +836,51 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
                events(result)
     end
 
+    # #2124: a relay's reset would only publish again a message NATS cannot keep a copy of.
+    test "says why a message too large to park was lost, without the advice to reset the relay",
+         c do
+      [parking, parked] = Parking.configs(1_073_741_824)
+
+      advisory =
+        Jason.encode!(%{
+          "stream" => "billing",
+          "consumer" => @ledger_name,
+          "stream_seq" => 5,
+          "deliveries" => 10
+        })
+
+      mock_with_account(
+        c.keys,
+        %{
+          "billing" => {@billing, [@ledger_name]},
+          "EHOS_PARKING" => {parking, []},
+          "EHOS_PARKED" => {parked, []}
+        },
+        messages: %{
+          "billing" => [{5, @invoices, String.duplicate("x", 64), [{"Nats-Msg-Id", "event-5"}]}],
+          "EHOS_PARKING" => [
+            {1, "$JS.EVENT.ADVISORY.CONSUMER.MAX_DELIVERIES.billing.x", advisory, []}
+          ]
+        },
+        max_payload: 32
+      )
+
+      mock_ledger()
+
+      result = run(:reconcile, environment(3, finalizers: [@finalizer], status: @account))
+
+      assert %{"lost" => [%{"reason" => "the message is larger than NATS takes"}]} =
+               status(result)["eventsParked"]
+
+      assert condition(result, "EventsParked") |> Map.take(["status", "reason", "message"]) == %{
+               "status" => "False",
+               "reason" => "Lost",
+               "message" =>
+                 "NATS did not keep the copy of 1 message: the list of lost messages gives the " <>
+                   "reason."
+             }
+    end
+
     test "names the messages it parked in a warning that fits an event's note, whatever the names",
          c do
       [parking, parked] = Parking.configs(1_073_741_824)

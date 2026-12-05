@@ -786,7 +786,10 @@ defmodule EhosWeb.EnvironmentsLiveTest do
         full: true,
         unseen: 0,
         messages: [message, %{message | sequence: 4, id: "event-6"}],
-        lost: [%{message | sequence: nil}, %{message | sequence: nil}],
+        lost: [
+          %{message | sequence: nil, reason: nil},
+          %{message | sequence: nil, reason: "the message is larger than NATS takes"}
+        ],
         requested: [%{id: "r-1", action: :drop, consumer: "ledger9_sinvoices", sequence: 4}]
       }
 
@@ -801,6 +804,15 @@ defmodule EhosWeb.EnvironmentsLiveTest do
       assert has_element?(view, "#environment-parked-4-requested")
       refute has_element?(view, "#environment-parked-4-drop")
       assert has_element?(view, "#environment-parked-lost-1")
+      # #2124: why EHOS could not park a message, when NATS said it.
+      refute has_element?(view, "#environment-parked-lost-0-reason")
+
+      assert has_element?(
+               view,
+               "#environment-parked-lost-1-reason",
+               "the message is larger than NATS takes"
+             )
+
       assert has_element?(view, "#environment-parked-3", "not published by a bus proxy")
 
       view |> element("#environment-parked-3-drop") |> render_click()

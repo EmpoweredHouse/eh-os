@@ -27,8 +27,8 @@ defmodule Ehos.Environments.Cluster do
 
   @typedoc """
   What is parked in the environment (D-216): how many messages, whether their stream is full, how
-  many parked messages the operator never saw, the oldest messages (at most 100), those that left
-  their stream before they were parked, and the requests of people the operator has not done yet.
+  many parked messages the operator never saw, the oldest messages of each durable consumer (100
+  in all), those it could not park, and the requests of people the operator has not done yet.
   """
   @type parked :: %{
           count: non_neg_integer(),

@@ -196,8 +196,8 @@ Otherwise it has these keys:
 | `count` | The number of messages parked in the environment, for all applications. |
 | `full` | True when the store of parked messages is full. The operator parks no more messages until a person delivers again or drops some. |
 | `unseen` | The number of messages that the server did not deliver again, and that the operator did not see in time to park. |
-| `messages` | Of the 100 oldest parked messages of the environment, those of the applications that the caller can see there. A request without `sequence` acts on the messages after them too. |
-| `lost` | The newest messages, at most 100, that the stream dropped before the operator could park them. |
+| `messages` | The oldest parked messages of each durable consumer, 100 in all, of the applications that the caller can see there. A request without `sequence` acts on the other messages of its durable consumer too. |
+| `lost` | The newest messages, at most 100, that the operator could not park: the stream dropped them first, or the message was too large for the server. |
 | `requested` | The requests that the operator has not done yet, of the applications that the caller can see there. |
 
 A parked message has these keys:
@@ -210,7 +210,7 @@ A parked message has these keys:
 | `id` | The id of the message, which the publisher gave. |
 | `published_at`, `parked_at` | The time when the publisher published the message, and the time when the operator parked it or found it lost. |
 | `deliveries` | The number of deliveries before the operator parked the message. |
-| `reason` | The reason that the bus proxy gave when it could not read the message, or null. |
+| `reason` | The reason that the bus proxy gave when it could not read the message, or why the operator could not park a lost message, or null. |
 
 EHOS does not show the content of a message. A message that the bus proxy cannot read is parked
 at once, with its reason. If you deliver again a message that the application still cannot take,

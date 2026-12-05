@@ -138,15 +138,15 @@ defmodule EhosWeb.EnvironmentControllerTest do
         parked: %{count: 0, full: false, unseen: 0, messages: [], lost: [], requested: []}
       }
 
-      stub(ClusterMock, :environment_status, fn _name -> {:ok, status} end)
+      # #2123: one read of the environment's status for both.
+      expect(ClusterMock, :environment_status, 1, fn _name -> {:ok, status} end)
 
-      assert %{"environment" => %{"events_taken" => taken}} =
-               c.conn
-               |> as(c.operator)
-               |> get(~p"/api/v1/environments/#{env.name}")
-               |> json_response(200)
-
-      assert %{"environment" => %{"events_parked" => %{"count" => 0, "messages" => []}}} =
+      assert %{
+               "environment" => %{
+                 "events_taken" => taken,
+                 "events_parked" => %{"count" => 0, "messages" => []}
+               }
+             } =
                c.conn
                |> as(c.operator)
                |> get(~p"/api/v1/environments/#{env.name}")

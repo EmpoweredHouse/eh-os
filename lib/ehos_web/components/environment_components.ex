@@ -182,7 +182,7 @@ defmodule EhosWeb.EnvironmentComponents do
       </p>
 
       <p :if={@parked.count > length(@parked.messages)} id={"#{@id}-more"} class="mb-3 text-[13px]">
-        {@parked.count} messages are parked here. The list shows the oldest that you can see.
+        {@parked.count} messages are parked here. The list shows the oldest messages of each subscriber that you can see.
       </p>
 
       <.table
@@ -242,8 +242,11 @@ defmodule EhosWeb.EnvironmentComponents do
 
       <div :if={@parked.lost != []} id={"#{@id}-lost"} class="mt-4">
         <p class="mb-2 text-[13px]">
-          An application did not take these messages, and their stream dropped them before EHOS
-          could park them. Reset the relay of the publisher, so that it publishes its log again.
+          An application did not take these messages, and EHOS could not park them. If a message
+          has no reason, its stream dropped it first. Reset the relay of the publisher, so that it
+          publishes its log again. If the reason says that the message is larger than NATS takes,
+          a reset does not help. NATS refuses the copy of the message again. The message stays in
+          the stream of its publisher until the stream drops it.
         </p>
         <.table
           id={"#{@id}-lost-list"}
@@ -257,6 +260,11 @@ defmodule EhosWeb.EnvironmentComponents do
           <:col :let={{row, _index}} label="Found">
             <span :if={row.parked_at} class="eh-record whitespace-nowrap">
               {Calendar.strftime(row.parked_at, "%Y-%m-%d %H:%M UTC")}
+            </span>
+          </:col>
+          <:col :let={{row, index}} label="Reason">
+            <span :if={row.reason} id={"#{@id}-lost-#{index}-reason"} class="text-[13px]">
+              {row.reason}
             </span>
           </:col>
         </.table>

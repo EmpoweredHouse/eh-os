@@ -6,7 +6,7 @@ defmodule Ehos.Deployments.Parked do
   The operator keeps them in the environment's account and reports them in the environment's
   status: their event, durable consumer, id and when they were parked, never their payload. A
   person reads those of the applications whose deployments they may see there, as the events
-  taken are read (`Ehos.Deployments.events_taken/2`). Whoever holds `ehos.application.deploy` on
+  taken are read (`Ehos.Deployments.events_in/2`). Whoever holds `ehos.application.deploy` on
   a subscriber in the environment asks the operator to deliver again, to that durable consumer
   alone, or to drop, one of its parked messages or all of them. The request is written on the
   environment's object, which the governance plane writes as a writer of its own; the operator
