@@ -111,10 +111,10 @@ which must take the advisories of the second consumer. Option 4 only slows the h
   consumers have acknowledged its oldest messages takes the copies; one whose slowest consumer has
   acknowledged nothing takes only what its free bytes hold; a request that does not fit waits, and
   the status gives the reason.
-- A cluster test in CI's Cluster job: a publisher's stream at its limit with a second subscriber
-  behind; delivering again to the first subscriber leaves the second subscriber's messages in the
-  stream.
-  Not written yet: [#2173](https://github.com/EmpoweredHouse/eh-os/issues/2173).
+- A cluster test in CI's Cluster job, in `test/cluster/parked_messages_test.exs`: a publisher's
+  stream at its limit with a second subscriber behind; delivering again to the first subscriber
+  waits, and leaves the second subscriber's messages in the stream, until the second subscriber
+  takes them.
 
 ## Pros and cons of the options
 
