@@ -97,11 +97,12 @@ shows, is:
 | --- | --- | --- |
 | Sign-in | EHOS's own accounts, with multi-factor authentication when it is built, and sign-in to applications through EHOS ([D-64](0064-people-sign-in-to-applications-through-ehos-with-oidc.md)) | sign-in through the company's identity provider (SSO with SAML or OIDC), people and groups provisioned from it (SCIM) |
 | Access | the roles each contract declares, bound to people and workloads ([D-31](0031-roles-and-the-union-credential.md)), and the audit of every grant | groups from the identity provider bound to roles, access reviews, grants that expire or need an approval beyond what [D-203](0203-a-binding-that-reaches-a-production-environment-s-data-ends-on-its-own-and-is-given-for-a-reason-and-a-second-person-s-approval-waits-for-an-installation-that-asks-for-it.md) requires, or lets an installation require, for a production environment's data |
-| Monitoring | each application's health, logs and the metrics the console shows | alerts, one view over all applications, and retention and export beyond the setting and destination [D-93](0093-every-workload-s-logs-and-traces-go-to-a-collector-ehos-runs-are-kept-per-application-and-environment-and-are-read-through-ehos.md) gives every installation |
+| Monitoring | each application's health, logs and the metrics the console shows, alerts on them, and the retention and destination of logs that [D-93](0093-every-workload-s-logs-and-traces-go-to-a-collector-ehos-runs-are-kept-per-application-and-environment-and-are-read-through-ehos.md) lets every installation set | one view over all applications |
 | Many applications | any number, the plumbing two applications need to cooperate (D-20), and the refusal of a promotion that would break another application's subscription ([D-132](0132-a-promotion-is-refused-when-it-would-stop-publishing-a-name-another-application-in-that-environment-subscribes-to-read-from-the-graph-documents-its-deployments-carry.md)) | consistency across applications, impact analysis of a change, many repositories (D-20) |
 
 The line keeps a control that protects one team in CE, and puts in EE what an organization adds
-around it. A control that only an Enterprise feature can turn on would leave CE unsafe and make
+around it. EHOS is self-hosted: a company keeps its data on its own servers, so nothing that only
+costs the company its own storage, such as how long logs are kept, is a feature to pay for. A control that only an Enterprise feature can turn on would leave CE unsafe and make
 its users pay for safety; a record that draws the line there says why.
 
 ### The states of an installation
