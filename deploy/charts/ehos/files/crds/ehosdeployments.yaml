@@ -279,7 +279,7 @@ spec:
                           type: string
                         maxItems: 100
                         type: array
-                        x-kubernetes-list-type: set
+                        x-kubernetes-list-type: atomic
                       name:
                         maxLength: 255
                         pattern: ^[a-z][a-z0-9-]*(\.[a-z][a-z0-9_]*)+\.v[1-9][0-9]*$
@@ -388,7 +388,10 @@ spec:
                         type: string
                       maxItems: 16
                       type: array
-                      x-kubernetes-list-type: set
+                      x-kubernetes-list-type: atomic
+                      x-kubernetes-validations:
+                        - message: signIn names each other application once (D-69).
+                          rule: self.all(a, self.exists_one(b, b == a))
                   required:
                     - applications
                   type: object
@@ -837,7 +840,7 @@ spec:
                               type: string
                             maxItems: 100
                             type: array
-                            x-kubernetes-list-type: set
+                            x-kubernetes-list-type: atomic
                           name:
                             maxLength: 255
                             pattern: ^[a-z][a-z0-9-]*(\.[a-z][a-z0-9_]*)+\.v[1-9][0-9]*$
@@ -946,7 +949,10 @@ spec:
                             type: string
                           maxItems: 16
                           type: array
-                          x-kubernetes-list-type: set
+                          x-kubernetes-list-type: atomic
+                          x-kubernetes-validations:
+                            - message: signIn names each other application once (D-69).
+                              rule: self.all(a, self.exists_one(b, b == a))
                       required:
                         - applications
                       type: object
