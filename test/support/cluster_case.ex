@@ -93,7 +93,22 @@ defmodule Ehos.ClusterCase do
   command prints in a pod with this, or with `kubectl_stdout!/1`.
   """
   @spec kubectl_stdout([String.t()]) :: {String.t(), String.t(), non_neg_integer()}
-  def kubectl_stdout(args) do
+  def kubectl_stdout(args), do: captured(args, ~s(exec kubectl "$@" 2>"$0"), [])
+
+  @doc """
+  Runs `kubectl` as `kubectl_stdout/1` does, with `input` on its stdin: for a secret that a command
+  in a pod reads (`kubectl exec -i`), which kubectl's arguments would show to any process on this
+  machine. The shell's own printf writes it from the shell's environment, which only this user
+  reads, and no file holds it.
+  """
+  @spec kubectl_stdout([String.t()], binary()) :: {String.t(), String.t(), non_neg_integer()}
+  def kubectl_stdout(args, input),
+    do:
+      captured(args, ~s(printf '%s' "$KUBECTL_INPUT" | kubectl "$@" 2>"$0"), [
+        {"KUBECTL_INPUT", input}
+      ])
+
+  defp captured(args, script, env) do
     # Random, not System.unique_integer/1: parallel test runs share the directory.
     name = "kubectl-stderr-" <> Base.url_encode64(:crypto.strong_rand_bytes(12), padding: false)
     stderr = Path.join(System.tmp_dir!(), name)
@@ -102,13 +117,11 @@ defmodule Ehos.ClusterCase do
     # file is the script's $0 and kubectl's arguments are its $@, so none is read as shell.
     try do
       {stdout, status} =
-        System.cmd("sh", [
-          "-c",
-          ~s(exec kubectl "$@" 2>"$0"),
-          stderr,
-          "--context",
-          Cluster.context(cluster()) | args
-        ])
+        System.cmd(
+          "sh",
+          ["-c", script, stderr, "--context", Cluster.context(cluster()) | args],
+          env: env
+        )
 
       {stdout, File.read!(stderr), status}
     after

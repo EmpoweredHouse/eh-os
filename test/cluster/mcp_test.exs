@@ -374,10 +374,7 @@ defmodule Ehos.Cluster.McpTest do
     removed = System.monotonic_time(:millisecond)
     assert unbind!(person, environment) == 1
 
-    await("the query was still answered after the role binding was removed", 60, fn ->
-      query(token, environment, 1) ==
-        {:error, "No application #{publisher()} is open to you here. Use find to see what is."}
-    end)
+    refused!(token, environment)
 
     held = System.monotonic_time(:millisecond) - removed
     assert held < @credential_life, "the removal took #{div(held, 1000)} s to take effect"
@@ -510,6 +507,35 @@ defmodule Ehos.Cluster.McpTest do
     :ok
   end
 
+  # The query refused within 60 seconds, as the role refuses an application no longer open to the
+  # person.
+  defp refused!(token, environment) do
+    refusal = "No application #{publisher()} is open to you here. Use find to see what is."
+
+    refused = fn ->
+      case query(token, environment, 1) do
+        {:error, ^refusal} ->
+          true
+
+        {:error, text} ->
+          Process.put(:last_answer, refusal(text))
+          false
+
+        {:ok, _answered} ->
+          Process.put(:last_answer, "rows")
+          false
+      end
+    end
+
+    answered_await("the query was still answered after the role binding was removed", 60, refused)
+  end
+
+  # A refusal names why before its first colon; what follows can hold the application's body.
+  defp refusal(text),
+    do:
+      "a refusal: " <>
+        (text |> String.split(["\n", ":"], parts: 2) |> hd() |> String.slice(0, 200))
+
   # The query shows `entry` of `amount` within 30 seconds, as events-a's read model takes it.
   defp shown!(token, environment, entry, amount) do
     shown = fn ->
@@ -519,19 +545,19 @@ defmodule Ehos.Cluster.McpTest do
           Process.put(:last_answer, "#{length(found)} rows, none of them #{entry}")
           %{"entry_id" => entry, "amount" => amount} in found
 
-        # A refusal names why before its first colon; what follows can hold the application's body.
         {:error, text} ->
-          Process.put(
-            :last_answer,
-            "a refusal: " <>
-              (text |> String.split(["\n", ":"], parts: 2) |> hd() |> String.slice(0, 200))
-          )
-
+          Process.put(:last_answer, refusal(text))
           false
       end
     end
 
-    await("the query did not show the entry the assistant recorded", 30, shown)
+    answered_await("the query did not show the entry the assistant recorded", 30, shown)
+  end
+
+  # `await/3` of a query that keeps its last answer under :last_answer: a failure says it, with the
+  # candidate's state.
+  defp answered_await(what, seconds, answered?) do
+    await(what, seconds, answered?)
   rescue
     failed in ExUnit.AssertionError ->
       reraise %{

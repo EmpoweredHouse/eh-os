@@ -221,8 +221,9 @@ defmodule Ehos.ClusterMcp do
   credential the role would hold, and sends it where the role would not: the call a compromised
   role, or a crafted request, could make.
 
-  The script it runs in the pod holds `token`, so a failure says kubectl's status and what the pod
-  wrote to stderr, never the script.
+  The request's body, which holds `token`, reaches the pod on kubectl's stdin, never in an
+  argument (`ClusterCase.kubectl_stdout/2`), and a failure says kubectl's status and what the pod
+  wrote to stderr.
   """
   @spec role_exchange!(String.t(), String.t()) :: {pos_integer(), map()}
   def role_exchange!(token, address) do
@@ -236,12 +237,11 @@ defmodule Ehos.ClusterMcp do
       |> Jason.decode!()
 
     %URI{host: governance, port: port} = URI.parse(settings["governance"])
-    # A JWT and an https URL hold no quote, so the body goes in single quotes as it is.
     body = Jason.encode!(%{subject_token: token, resource: address})
 
     # printf turns each \\r\\n into a line end. openssl's stderr holds no part of the request.
     script =
-      "t=$(cat #{settings["tokenFile"]}); b='#{body}'; " <>
+      "t=$(cat #{settings["tokenFile"]}); b=$(cat); " <>
         "printf 'POST /internal/v1/assistants/exchange HTTP/1.1\\r\\nHost: %s\\r\\n" <>
         "Authorization: Bearer %s\\r\\nContent-Type: application/json\\r\\n" <>
         "Content-Length: %s\\r\\nConnection: close\\r\\n\\r\\n%s' " <>
@@ -251,10 +251,10 @@ defmodule Ehos.ClusterMcp do
         "-connect #{governance}:#{port} -servername #{governance}"
 
     args =
-      ["--namespace", ClusterCase.namespace(), "exec", "deploy/ehos-mcp", "--container", "mcp"] ++
-        ["--", "bash", "-c", script]
+      ["--namespace", ClusterCase.namespace(), "exec", "-i", "deploy/ehos-mcp"] ++
+        ["--container", "mcp", "--", "bash", "-c", script]
 
-    args |> ClusterCase.kubectl_stdout() |> answered()
+    args |> ClusterCase.kubectl_stdout(body) |> answered()
   end
 
   # The answer's status and body. Anything else fails with the status line at most: a body that
