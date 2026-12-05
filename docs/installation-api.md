@@ -313,9 +313,10 @@ The body of `POST` names the URL, and whether the client is a program on the per
 {"url": "https://claude.ai/oauth/claude-code-client-metadata", "on_computer": true}
 ```
 
-- `url` is an `https` URL with a path, on port 443, with no user, fragment or `.` segment, and at
-  most 2000 characters. Its host must be in `governance.assistants.clientHosts` of the chart. The
-  egress proxy lets EHOS reach only these hosts.
+- `url` is an `https` URL, with the scheme in lowercase, with a path, on port 443, with no user,
+  fragment or `.` segment, and at most 2000 characters. Its host must be in
+  `governance.assistants.clientHosts` of the chart. The egress proxy lets EHOS reach only these
+  hosts.
 - `on_computer` is false if the body does not give it. A program on the computer receives the
   sign-in at `http://127.0.0.1` or `http://[::1]`, on any port.
 
@@ -345,7 +346,7 @@ document:
 - has no redirect URI that EHOS allows.
 
 EHOS compares the redirect URI of a sign-in with those of the document as strings. For a program on
-the computer, EHOS compares all but the port.
+the computer, EHOS compares a redirect URI over `http` on `127.0.0.1` or `[::1]` without its port.
 
 Removing a client ends each sign-in from it: EHOS refuses its renewals, its exchanges for the
 credentials of an application, and its reads of the applications. An exchanged credential stops

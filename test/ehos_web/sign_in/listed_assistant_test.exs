@@ -8,7 +8,7 @@ defmodule EhosWeb.SignIn.ListedAssistantTest do
   import Ehos.AssistantClientsFixtures
   import Ehos.AuthorityFixtures
   import Hammox
-  import Phoenix.LiveViewTest, only: [live: 2, element: 2, render: 1]
+  import Phoenix.LiveViewTest, only: [live: 2, element: 2, has_element?: 2, render: 1]
 
   alias Attesto.Secret
   alias Ehos.Accounts.Scope
@@ -92,6 +92,11 @@ defmodule EhosWeb.SignIn.ListedAssistantTest do
       {:ok, lv, _html} = sent |> recycle() |> live(~p"/people/log-in")
 
       assert lv |> element("#assistant-sign-in-client") |> render() =~ client.url
+
+      assert has_element?(
+               lv,
+               ~s(#log-out[href="/people/log-out?continue=sign-in"][data-method="delete"])
+             )
     end
 
     test "a redirect its document does not list is refused on EHOS's page", %{grace: grace} do

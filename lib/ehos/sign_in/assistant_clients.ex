@@ -117,6 +117,9 @@ defmodule Ehos.SignIn.AssistantClients do
       "assistant_client.add",
       [capability: @manage, scope: :platform, details: asked],
       fn ->
+        # D-47: first, before the capability is checked and any row is locked.
+        :ok = Authority.lock_bindings(:shared)
+
         with :ok <- allowed(scope),
              {:ok, url} <- listable(url),
              {:ok, client} <- inserted(scope, url, on_computer) do
@@ -137,6 +140,9 @@ defmodule Ehos.SignIn.AssistantClients do
       "assistant_client.remove",
       [capability: @manage, scope: :platform, details: %{"id" => given(id)}],
       fn ->
+        # D-47: first, before the capability is checked and any row is locked.
+        :ok = Authority.lock_bindings(:shared)
+
         with :ok <- allowed(scope),
              {:ok, id} <- found(Ecto.UUID.cast(id)),
              %AssistantClient{} = client <- locked(id) || {:error, :not_found} do
@@ -301,8 +307,11 @@ defmodule Ehos.SignIn.AssistantClients do
     end
   end
 
+  # The scheme as written `https`: the queries that find an assistant's sign-ins look for a client
+  # id that starts with `https://`, and a sign-in's client id equals a listed URL.
   defp document_url(url) when is_binary(url) do
     with true <- String.length(url) <= @max_url_length,
+         true <- String.starts_with?(url, "https://"),
          {:ok, %URI{} = uri} <- ClientIdMetadata.validate_client_id(url) do
       {:ok, uri}
     else

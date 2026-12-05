@@ -57,6 +57,8 @@ defmodule Ehos.SignIn.AssistantClientsTest do
     test "a URL that is no document's, or on another port, is refused", c do
       for {url, reason} <- [
             {"http://assistant.example/client.json", :invalid_url},
+            {"HTTPS://assistant.example/client.json", :invalid_url},
+            {"Https://assistant.example/client.json", :invalid_url},
             {"https://assistant.example/", :invalid_url},
             {"https://assistant.example/client.json#a", :invalid_url},
             {"https://user@assistant.example/client.json", :invalid_url},

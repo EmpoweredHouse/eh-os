@@ -221,7 +221,7 @@ defmodule EhosWeb.PersonLive.Login do
           <.link
             id="log-out"
             href={
-              if(@application,
+              if(@application || @assistant,
                 do: ~p"/people/log-out?continue=sign-in",
                 else: ~p"/people/log-out"
               )
