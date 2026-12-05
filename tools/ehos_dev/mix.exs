@@ -77,7 +77,8 @@ defmodule EhosDev.MixProject do
   # D-92: the installation code, shared with `ehosctl`, from ehos-tools as `ehos_design` is, pinned
   # by the commit of its tag, `ehos_platform-v0.25.0`, whose `up` keeps the SSH entries of
   # `ssh_from.json` and refuses a new public address without `move_address: true`
-  # (ehos-tools#1413, ehos-tools#1378), whose local CA certifies `mcp.<host>` for
+  # (ehos-tools#1413, ehos-tools#1378): eh-os calls neither, since the Server check's `up` is the
+  # pinned ehosctl's (`Ehos.Dev.Ehosctl`), whose local CA certifies `mcp.<host>` for
   # EHOS's MCP server (ehos-tools#1426), which gives a warning as a head and an
   # explanation and a program's output apart from a wait's sentence (ehos-tools#1076), whose
   # failed program is an
