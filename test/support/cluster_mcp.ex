@@ -216,7 +216,7 @@ defmodule Ehos.ClusterMcp do
   @doc """
   The exchange of `token`, an assistant token, for a credential to the application at `address`,
   made from a pod of the `mcp` role as the role makes it (`Ehos.Mcp.GovernanceImpl`): to the
-  internal listener the role's settings name, verified against their CA and by its name, with the
+  internal listener the role's settings name, verified against their CA alone and by its name, with the
   pod's projected service-account token. Answers the status and the decoded body. A test holds the
   credential the role would hold, and sends it where the role would not: the call a compromised
   role, or a crafted request, could make.
@@ -247,7 +247,7 @@ defmodule Ehos.ClusterMcp do
         "Content-Length: %s\\r\\nConnection: close\\r\\n\\r\\n%s' " <>
         ~s|'#{governance}' "$t" "${#b}" "$b" \| timeout 10 openssl s_client -quiet | <>
         "-verify_return_error -verify_hostname #{governance} " <>
-        "-CAfile #{settings["governanceCa"]} " <>
+        "-CAfile #{settings["governanceCa"]} -no-CApath -no-CAstore " <>
         "-connect #{governance}:#{port} -servername #{governance}"
 
     args =
@@ -261,8 +261,8 @@ defmodule Ehos.ClusterMcp do
   # does not parse may hold the credential.
   defp answered({"HTTP/1.1 " <> rest, stderr, status}) do
     with [head, body] <- String.split(rest, "\r\n\r\n", parts: 2),
-         {code, " " <> _reason} <- Integer.parse(head),
-         {:ok, decoded} <- Jason.decode(body) do
+         {code, _reason} <- Integer.parse(head),
+         {:ok, decoded} when is_map(decoded) <- Jason.decode(body) do
       {code, decoded}
     else
       _unread ->
@@ -270,7 +270,7 @@ defmodule Ehos.ClusterMcp do
 
         flunk(
           "the role's pod read an answer it could not parse, HTTP/1.1 #{line} " <>
-            "(kubectl exited #{status}): #{String.slice(stderr, 0, 2000)}"
+            "(kubectl exited #{status}): #{String.slice(stderr, -2000, 2000)}"
         )
     end
   end
@@ -278,7 +278,7 @@ defmodule Ehos.ClusterMcp do
   defp answered({_stdout, stderr, status}) do
     flunk(
       "the internal listener gave the role's pod no HTTP answer (kubectl exited #{status}): " <>
-        String.slice(stderr, 0, 2000)
+        String.slice(stderr, -2000, 2000)
     )
   end
 

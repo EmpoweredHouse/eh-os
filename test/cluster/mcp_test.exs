@@ -385,6 +385,7 @@ defmodule Ehos.Cluster.McpTest do
     # Matched apart: a credential the exchange gave would be printed by a failed match.
     {status, answer} = ClusterMcp.role_exchange!(token, address(environment))
     assert status == 400, "the exchange answered #{status} after the removal"
+    assert is_map(answer)
     assert Map.keys(answer) == ["error"]
   end
 
