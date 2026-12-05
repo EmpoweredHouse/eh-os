@@ -79,13 +79,12 @@ With it:
   "fair-code", never as "open source", since ELv2 is not approved by the OSI.
 - **The README says that EHOS is fair-code**, distributed under ELv2, with a link to
   [faircode.io](https://faircode.io/), which names ELv2 among the licenses whose projects may use
-  the term. The term has no badge or set wording, so the sentence is
-  EHOS's own. Asking to be listed on faircode.io is a separate step the founders take.
+  the term. The term has no badge or set wording, so the sentence is EHOS's own. Asking to be listed on faircode.io is a separate step the founders take.
 - **A licensing FAQ, `docs/licensing.md`, answers in EHOS's own words, about EHOS's own cases, the
-  questions the license leaves to its reader**, as Elastic publishes one for its products: what a company may do with CE, what needs an
-  Enterprise license, what a software house may do for a client on the client's infrastructure
-  and what counts as hosting EHOS for clients, what a contributor may change, and what the CLA
-  grants. The README links it, and it links the page that documents `Ehos.Licensing`. It explains
+  questions the license leaves to its reader**, as Elastic publishes one for its products: what a
+  company may do with CE, what needs an Enterprise license, what a software house may do for a
+  client on the client's infrastructure and what counts as hosting EHOS for clients, what a
+  contributor may change, and what the CLA grants. The README links it, and it links the page that documents `Ehos.Licensing`. It explains
   the license and does not change it: where the two differ, the license wins, and the FAQ says so.
   A lawyer reads it before it is published.
 - **The function the license key protects** is one module, `Ehos.Licensing`, and what it reads,
@@ -97,14 +96,14 @@ With it:
   run, a new record decides it.
 - **ehos-tools and ehos_contract stay Apache-2.0**, so the code that ends up in a company's
   application stays the company's to use as it wants.
-- **A software house may install, change and run EHOS on its client's own infrastructure**, with
-  the client as the licensee. Hosting EHOS for clients on its own infrastructure is a managed
+- **A software house may install and change EHOS on its client's own infrastructure**, with the
+  client as the licensee, which runs it. Hosting EHOS for clients on its own infrastructure is a managed
   service under ELv2 when it gives the clients a substantial set of EHOS's features or
   functionality, and then needs an agreement with EmpoweredHouse. ELv2's limit depends on what is
   provided, not on whose infrastructure it runs on, so whether operating EHOS for a client as an
   ongoing service, on the client's infrastructure, is a managed service is open: the founders
-  decide it with a lawyer before the FAQ is published, and the FAQ never answers more widely than
-  ELv2's text.
+  decide it with a lawyer before the FAQ is published, in an amendment to this record, and the FAQ
+  never answers more widely than ELv2's text.
 - **Contributions to eh-os come under a contributor license agreement (CLA)**, which grants
   EmpoweredHouse the right to distribute the contribution under ELv2 and under commercial terms. A
   pull request from someone who has not signed it is not merged. The CLA is checked by a GitHub
@@ -147,8 +146,9 @@ With it:
 
 - The repository has a `LICENSE` file with the text of ELv2, and the README names it, says that
   EHOS is fair-code with a link to faircode.io, and links `docs/licensing.md`, which says that
-  where it and the license differ, the license wins, and a lawyer has read it before it is
-  published.
+  where it and the license differ, the license wins; the pull request that adds it records the
+  lawyer's review and links the amendment that settles whether operating EHOS for a client is a
+  managed service.
 - A pull request from an author with no signed CLA has a failing CLA check.
 - `Ehos.Licensing` is the only module that reads a license or answers whether an Enterprise
   feature is on: a test of the architecture's boundaries, written with the code of D-212, fails if
