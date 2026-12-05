@@ -75,7 +75,9 @@ defmodule EhosDev.MixProject do
   end
 
   # D-92: the installation code, shared with `ehosctl`, from ehos-tools as `ehos_design` is, pinned
-  # by the commit of its tag, `ehos_platform-v0.24.0`, whose local CA certifies `mcp.<host>` for
+  # by the commit of its tag, `ehos_platform-v0.25.0`, whose `up` keeps the SSH entries of
+  # `ssh_from.json` and refuses a new public address without `move_address: true`
+  # (ehos-tools#1413, ehos-tools#1378), whose local CA certifies `mcp.<host>` for
   # EHOS's MCP server (ehos-tools#1426), which gives a warning as a head and an
   # explanation and a program's output apart from a wait's sentence (ehos-tools#1076), whose
   # failed program is an
@@ -107,10 +109,10 @@ defmodule EhosDev.MixProject do
            |> Path.join("packages/ehos_platform")}
 
       _pinned ->
-        {:ehos_platform, "~> 0.24.0",
+        {:ehos_platform, "~> 0.25.0",
          github: "EmpoweredHouse/ehos-tools",
          sparse: "packages/ehos_platform",
-         ref: "5f67415f9cb95906b7fd2ffedc9b5f04f882c154"}
+         ref: "6ef753f2b72a8fd036e7171e47af69fe209cf2a0"}
     end
   end
 
