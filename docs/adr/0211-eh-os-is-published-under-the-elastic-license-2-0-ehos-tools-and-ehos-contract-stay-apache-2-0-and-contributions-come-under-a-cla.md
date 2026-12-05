@@ -45,8 +45,8 @@ company builds on EHOS, in code that the company owns.
   code in eh-os itself; whoever holds the code can delete that check, so only the
   license can forbid it.
 - Anyone may read, change and contribute to eh-os, for any purpose ELv2 allows: nobody circumvents
-  the license key function or removes the licensor's notices, and nobody provides EHOS as a
-  hosted or managed service without an agreement with EmpoweredHouse.
+  the license key function or removes what it protects, nobody removes the licensor's notices, and
+  nobody provides EHOS as a hosted or managed service without an agreement with EmpoweredHouse.
 - Whoever earns from work around EHOS, such as building applications on it, installing it,
   training or advising, owes EmpoweredHouse nothing for that work.
 - Nobody may provide EHOS itself to others as a hosted or managed service that gives access to a
@@ -114,19 +114,33 @@ With it:
   for EHOS running, for example under a promise of EHOS's availability. A standing instruction to
   keep EHOS running is operating, not work the client asks for. A case that is not clearly work
   around EHOS is a question for EmpoweredHouse before it starts. EmpoweredHouse reads ELv2's limit
-  on a hosted or managed service to cover operating, since the limit depends on what is provided, not on
-  whose infrastructure it runs on; a lawyer confirms this reading before the FAQ is published, and
-  the FAQ never answers more widely than ELv2's text. The agreement is a partner agreement, whose
-  terms are not part of this record.
+  on a hosted or managed service to cover operating, since the limit depends on what is provided,
+  not on whose infrastructure it runs on; a lawyer confirms this reading before the FAQ is
+  published, and the FAQ never answers more widely than ELv2's text. The agreement is a partner
+  agreement, whose terms are not part of this record.
 - **Selling a copy of EHOS, changed or not, needs no agreement**, since ELv2 allows
   redistribution: the copy carries ELv2, so it keeps the license key function, and whoever runs it
   needs an Enterprise license from EmpoweredHouse for the Enterprise features EHOS's code holds.
 - **EmpoweredHouse may run EHOS on its own servers as a sandbox for a quick trial**, which ELv2
-  allows its licensor. Each sandbox lives for a fixed time, seven to ten days, so that it never
-  becomes free hosting, and is then removed with its data. Before the first sandbox opens, it has
-  terms of use and a GDPR notice, since EmpoweredHouse then processes the data of the people who
-  try it. Whether a sandbox shows the Enterprise features is open; the founders decide it before
-  the sandbox opens.
+  does not limit, since EmpoweredHouse is its licensor. Each sandbox lives for seven to ten days
+  and is then removed. The sandbox's own record decides how it is built, before the first one
+  opens, and holds it to these conditions:
+  - each sandbox is isolated from every other and from every EmpoweredHouse system that holds a
+    key or a customer's data, in a cluster and cloud account of its own, with no OpenBao shared
+    with `get-license.empowered.house`;
+  - a sign-up is verified, one person or company has one sandbox at a time and a limited number
+    in a period, and each sandbox has limits on CPU, memory, storage and outbound traffic, sends
+    no mail, and can be removed early for abuse;
+  - its terms of use forbid production data, other people's personal data and real credentials,
+    and its GDPR notice covers the data of the people who try it, since EmpoweredHouse then
+    processes it;
+  - removal covers the sandbox's logs, traces, backups and images as well, and the GDPR notice
+    says how long any copy is kept;
+  - if a sandbox shows the Enterprise features, it gets its own license, valid no longer than the
+    sandbox and held where a person in it cannot read it.
+
+  Whether a sandbox shows the Enterprise features is open; the founders decide it before the first
+  one opens, and a yes amends D-212's "EE has no trial" for the sandbox.
 - **Contributions to eh-os come under a contributor license agreement (CLA)**, which grants
   EmpoweredHouse the right to distribute the contribution under ELv2 and under commercial terms. A
   pull request from someone who has not signed it is not merged. The CLA is checked by a GitHub
@@ -149,6 +163,7 @@ With it:
   department meets a license it has reviewed before.
 - Good, because a software house or a legal department reads the answer to "is this a managed
   service?" in the FAQ, not only in ELv2's general words.
+- Good, because a company can try EHOS in a sandbox without installing anything.
 - Good, because ELv2 reinstates a license retroactively when a violation stops within 30 days of
   notice: the first answer to a violation is a conversation, not a court.
 - Bad, because eh-os is not open source in the OSI sense; some developers and companies do not
@@ -170,6 +185,9 @@ With it:
   owner.
 - Bad, because a reader may take an answer in the FAQ as a promise beyond the license.
   Mitigation: the FAQ says that the license wins, and a lawyer reads it before it is published.
+- Bad, because a sandbox makes EmpoweredHouse run servers for people who pay nothing, and process
+  their data. Mitigation: each sandbox is isolated and limited, lives at most ten days, and opens
+  only under its terms of use and GDPR notice.
 - Bad, because a CLA adds a step before a first contribution. Mitigation: a GitHub check that asks
   once, in the pull request.
 - Neutral: the README and the vision, which today say no license is selected, change in the pull
@@ -184,8 +202,9 @@ With it:
   where it and the license differ, the license wins; the pull request that adds it records the
   lawyer's review, including of what counts as operating EHOS for others.
 - A pull request from an author with no signed CLA has a failing CLA check.
-- A sandbox is removed with its data when its time ends, and its terms of use and GDPR notice are
-  published before the first one opens.
+- A sandbox is removed, with its logs, traces, backups and images, no later than ten days after it
+  opens; it reaches no other sandbox and no EmpoweredHouse system that holds a key; and its terms
+  of use and GDPR notice are published before the first one opens.
 - `Ehos.Licensing` is the only module that reads a license or answers whether an Enterprise
   feature is on: a test of the architecture's boundaries, written with the code of D-212, fails if
   another module does.
