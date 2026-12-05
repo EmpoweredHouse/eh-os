@@ -791,7 +791,8 @@ defmodule EhosWeb.EnvironmentsLiveTest do
         count: 3,
         full: true,
         unseen: 0,
-        messages: [message, %{message | sequence: 4, id: "event-6"}],
+        # A message parked without an id is named by its sequence alone.
+        messages: [%{message | id: ""}, %{message | sequence: 4, id: "event-6"}],
         lost: [
           %{message | sequence: nil, reason: nil},
           %{message | sequence: nil, reason: "the message is larger than NATS takes"}
@@ -810,8 +811,11 @@ defmodule EhosWeb.EnvironmentsLiveTest do
 
       mock_environment_status({:ok, %{@ready | parked: parked}})
 
+      test = self()
+
       # #2129: the decision stands, and the poller writes the request on a later pass.
-      expect(Ehos.Environments.ClusterMock, :request_parked, fn _name, _requests ->
+      expect(Ehos.Environments.ClusterMock, :request_parked, fn _name, [request] ->
+        send(test, {:requested, request})
         {:error, :conflict}
       end)
 
@@ -836,6 +840,7 @@ defmodule EhosWeb.EnvironmentsLiveTest do
       end)
 
       assert render(view) =~ "EHOS asked the operator to drop the message."
+      assert_received {:requested, %{action: :drop, sequence: 3, parked_id: ""}}
     end
 
     # D-65: a deployment there moved, by the poller, while the page was open.

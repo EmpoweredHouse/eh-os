@@ -225,7 +225,15 @@ consumer has no message with that sequence in `messages`, EHOS refuses the reque
 
 Send the `id` of the message that you chose as `parked_id`, with its `sequence`. If the store of
 parked messages was made again after you read `events_parked`, another message can have that
-sequence. Then EHOS refuses the request (404 `not_found`), and nothing is dropped or delivered.
+sequence. Then EHOS refuses the request (404 `not_found`), and nothing is dropped or delivered. If
+the `id` of the message is empty, send no `parked_id`.
+
+EHOS refuses a request (422 `invalid`) if one of these fields is not valid:
+
+- `action` is not `deliver` or `drop`.
+- `consumer` is not a name.
+- `sequence` is not a whole number from 1.
+- `parked_id` is empty, is longer than 512 bytes, or comes without `sequence`.
 
 EHOS records a request before it writes the request to the cluster. If the cluster does not take
 the request, EHOS writes it again a few seconds later, until the cluster takes it. Until then, the
@@ -314,7 +322,7 @@ default is refused as 409 `default_taken`; trying again takes the place from it.
 | 422 | `invalid` | A field: an environment's name or type, with `fields`; a missing `resource`; a class that is neither |
 | 422 | `application_required` | An ephemeral environment asked for without the application it belongs to |
 | 422 | `ephemeral` | Setting the quota of an ephemeral environment, whose quota is its template's |
-| 422 | `invalid` | A request about a parked message whose `action` is not `deliver` or `drop`, whose `consumer` is not a name, whose `sequence` is not a whole number from 1, or whose `parked_id` is empty, longer than 512 bytes, or without `sequence` |
+| 422 | `invalid` | A request about a parked message with a field that is not valid. [Messages an application did not take](#messages-an-application-did-not-take) gives the fields |
 | 409 | `too_many_waiting` | A request about a parked message in an environment where 100 requests wait for the operator. Ask again in about 30 seconds |
 | 409 | `not_in_force` | A request to deliver a parked message again to a durable consumer that does not take messages in the environment now, as the operator last reported. Drop it, or ask again once it does |
 | 422 | `confirmation_required` | A removal whose `confirm` is not the environment's name |

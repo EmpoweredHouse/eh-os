@@ -609,6 +609,11 @@ defmodule EhosWeb.EnvironmentLive do
     end
   end
 
+  # The id of the message on the row, so another message at its sequence is refused; a message
+  # parked without an id is named by its sequence alone.
+  defp chosen(attrs, id) when is_binary(id) and id != "", do: Map.put(attrs, "parked_id", id)
+  defp chosen(attrs, _none), do: attrs
+
   # A sequence as the page sends it; anything else is handed on to be refused.
   defp sequence(nil), do: nil
 
@@ -642,8 +647,8 @@ defmodule EhosWeb.EnvironmentLive do
 
   def parked_refusal(:not_found),
     do:
-      "No application here has a durable consumer of that name, or the message at that " <>
-        "sequence is not the message that you chose. Read the parked messages of the environment again."
+      "No application here has a durable consumer of that name, or the message that you chose " <>
+        "is no longer at that sequence. Read the parked messages of the environment again."
 
   def parked_refusal(:invalid),
     do:
@@ -716,12 +721,13 @@ defmodule EhosWeb.EnvironmentLive do
   @impl true
   # D-216: a parked message delivered again, or dropped, by the operator on its next pass.
   def handle_event("parked", params, socket) do
-    attrs = %{
-      "action" => params["action"],
-      "consumer" => params["consumer"],
-      "sequence" => sequence(params["sequence"]),
-      "parked_id" => params["parked-id"]
-    }
+    attrs =
+      %{
+        "action" => params["action"],
+        "consumer" => params["consumer"],
+        "sequence" => sequence(params["sequence"])
+      }
+      |> chosen(params["parked-id"])
 
     case Deployments.request_parked(
            socket.assigns.current_scope,
