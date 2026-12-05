@@ -257,11 +257,16 @@ defmodule Ehos.Cluster.McpTest do
     %{^environment => clerk} = credentials([environment])
     from_console = record_entry!(clerk, environment, 13)
 
-    assert clients(environment, [from_pages, from_ehosctl, from_console]) == %{
-             from_pages => {"#{publisher()}/#{environment}", "#{publisher()}/#{environment}"},
-             from_ehosctl => {"ehosctl", "ehosctl"},
-             from_console => {"console", "console"}
-           }
+    try do
+      assert clients(environment, [from_pages, from_ehosctl, from_console]) == %{
+               from_pages => {"#{publisher()}/#{environment}", "#{publisher()}/#{environment}"},
+               from_ehosctl => {"ehosctl", "ehosctl"},
+               from_console => {"console", "console"}
+             }
+    rescue
+      failed in ExUnit.AssertionError ->
+        reraise %{failed | message: "#{failed.message}\n" <> candidate_state()}, __STACKTRACE__
+    end
   end
 
   # #2111: Traefik limits each client address at mcp.<host> before the role checks a token. This
