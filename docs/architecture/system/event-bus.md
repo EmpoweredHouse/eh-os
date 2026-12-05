@@ -4,7 +4,7 @@
 
 **Maturity:** [Built](../../evidence/stage-17.md) ([what it means](../glossary.md#how-real-a-part-is))
 
-**Records:** [D-41](../../adr/0041-integration-events-publish-consumes-and-inbox.md), [D-206](../../adr/0206-events-between-applications-travel-over-nats-jetstream-which-the-chart-installs-through-a-bus-proxy-of-each-application-s-own-that-holds-its-credential-and-checks-what-it-publishes.md), [D-210](../../adr/0210-an-application-s-adapter-talks-to-its-bus-proxy-in-json-over-http-under-v1-with-a-batch-to-publish-a-long-poll-per-durable-consumer-and-an-opaque-acknowledgement.md), [D-216](../../adr/0216-a-message-a-subscriber-does-not-take-after-ten-deliveries-is-parked-in-its-environment-where-a-person-sees-it-and-delivers-it-again-or-drops-it.md)
+**Records:** [D-41](../../adr/0041-integration-events-publish-consumes-and-inbox.md), [D-206](../../adr/0206-events-between-applications-travel-over-nats-jetstream-which-the-chart-installs-through-a-bus-proxy-of-each-application-s-own-that-holds-its-credential-and-checks-what-it-publishes.md), [D-210](../../adr/0210-an-application-s-adapter-talks-to-its-bus-proxy-in-json-over-http-under-v1-with-a-batch-to-publish-a-long-poll-per-durable-consumer-and-an-opaque-acknowledgement.md), [D-216](../../adr/0216-a-message-a-subscriber-does-not-take-after-ten-deliveries-is-parked-in-its-environment-where-a-person-sees-it-and-delivers-it-again-or-drops-it.md), [D-218](../../adr/0218-a-message-is-delivered-again-only-into-room-its-publisher-s-stream-has-without-pushing-out-a-message-a-subscriber-has-not-taken.md)
 
 **Known gaps:** [G-14](../../ADR.md#g-14)
 
@@ -96,6 +96,10 @@ Whatever carries the events has to meet what ehos_contract already asks of a bus
   environment, where a person sees it by name and id and has it delivered again to that consumer
   alone, or dropped
   ([D-216](../../adr/0216-a-message-a-subscriber-does-not-take-after-ten-deliveries-is-parked-in-its-environment-where-a-person-sees-it-and-delivers-it-again-or-drops-it.md)).
+  A message delivered again goes back into its publisher's stream, but only into room that every
+  subscriber of that stream has already taken, so it does not push out a message another
+  subscriber still needs; what does not fit waits for a later pass, and the status says why
+  ([D-218](../../adr/0218-a-message-is-delivered-again-only-into-room-its-publisher-s-stream-has-without-pushing-out-a-message-a-subscriber-has-not-taken.md)).
 - **The bus proxy.** The operator runs one for each application that publishes or subscribes, in
   each environment, in `ehos-bus`. Its network rule admits that application's pods, with the
   limits below. No workload of the application holds its NATS user; the proxy does, issued by the
