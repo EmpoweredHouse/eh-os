@@ -26,6 +26,10 @@
 #   `<application>.clerk` on the application in the environment, so that a test types the password
 #   on EHOS's log-in page for an assistant's sign-in, as D-214's consent asks. It prints the
 #   person's id.
+# - `action = "unbind"`, with `person_id`, `application` and `environment`: the person's binding of
+#   `<application>.clerk` on the application in the environment removed, as the console removes
+#   one; for the test of a role binding removed while an assistant is connected (FM-20). It prints
+#   how many it removed.
 #
 # It prints one line, `EVENTS <json>`.
 
@@ -140,6 +144,23 @@ end
           :ok = joined.(token, given.password)
           :ok = clerk_bound.(admin, person, application, where)
           %{person_id: person.id}
+
+        "unbind" ->
+          application = Applications.get_application_by_name(given.application)
+          environment = Environments.get_environment_by_name(given.environment)
+          role = "#{application.name}.clerk"
+
+          {:ok, listed} = RoleBindings.list_bindings(admin, given.person_id)
+
+          removed =
+            for %{binding: binding} <- listed,
+                binding.role == role,
+                binding.application_id == application.id,
+                binding.environment_id == environment.id do
+              {:ok, _removed} = RoleBindings.unbind(admin, binding.id)
+            end
+
+          %{removed: length(removed)}
 
         "credentials" ->
           application = Applications.get_application_by_name(given.application)

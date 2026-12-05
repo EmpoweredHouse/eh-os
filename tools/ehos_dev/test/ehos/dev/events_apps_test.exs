@@ -103,6 +103,10 @@ defmodule Ehos.Dev.EventsAppsTest do
       assert entries =~
                ~r/read_model :entry_amounts, .*table: "events_a_entry_amounts".*query :entries_from, .*by: \[:clerk, :auditor\].*param :at_least, :integer.*\n\n  publish\(:entry_recorded,/s
 
+      # The command the Cluster test of the MCP server sees as a tool of its own.
+      assert entries =~
+               ~r/def exposure\(%EhosContract.Assistant.Capability\{name: :record_entry\}\), do: :featured\n  def exposure\(_capability\), do: nil\n\n  publish\(:entry_recorded,/s
+
       a = Path.join(out, "projects/events_a")
       reader = File.read!(Path.join(a, "lib/events_a/entries/entry_amounts.ex"))
       assert reader =~ "use EventsA.Contracts.Entries, read_model: :entry_amounts"

@@ -19,6 +19,7 @@ defmodule Ehos.ClusterMcp do
 
   import ExUnit.Assertions, only: [flunk: 1]
 
+  alias Ehos.ClusterCase
   alias Ehos.Dev.Cluster
   alias Ehos.Dev.McpInspector
 
@@ -211,6 +212,61 @@ defmodule Ehos.ClusterMcp do
         flunk("#{name} answered #{status} without a tool's result")
     end
   end
+
+  @doc """
+  The exchange of `token`, an assistant token, for a credential to the application at `address`,
+  made from a pod of the `mcp` role as the role makes it (`Ehos.Mcp.GovernanceImpl`): to the
+  internal listener the role's settings name, verified against their CA, with the pod's projected
+  service-account token. Answers the status and the decoded body. A test holds the credential the
+  role would hold, and sends it where the role would not: the call a compromised role, or a crafted
+  request, could make.
+
+  The script it runs in the pod holds `token`. kubectl prints its arguments when it cannot reach the
+  pod, and only then: the token of a person made for this run, which ends within ten minutes.
+  """
+  @spec role_exchange!(String.t(), String.t()) :: {pos_integer(), map()}
+  def role_exchange!(token, address) do
+    settings =
+      ClusterCase.kubectl_stdout!(
+        ["--namespace", ClusterCase.namespace(), "get", "deployment/ehos-mcp", "-o"] ++
+          [
+            ~S|jsonpath={.spec.template.spec.containers[?(@.name=="mcp")].env[?(@.name=="EHOS_MCP")].value}|
+          ]
+      )
+      |> Jason.decode!()
+
+    %URI{host: governance, port: port} = URI.parse(settings["governance"])
+    # A JWT and an https URL hold no quote, so the body goes in single quotes as it is.
+    body = Jason.encode!(%{subject_token: token, resource: address})
+
+    # printf turns each \\r\\n into a line end. The script never fails, so kubectl does not print it
+    # for a refusal or a TLS error: what it printed is read instead.
+    script =
+      "t=$(cat #{settings["tokenFile"]}); b='#{body}'; " <>
+        "printf 'POST /internal/v1/assistants/exchange HTTP/1.1\\r\\nHost: %s\\r\\n" <>
+        "Authorization: Bearer %s\\r\\nContent-Type: application/json\\r\\n" <>
+        "Content-Length: %s\\r\\nConnection: close\\r\\n\\r\\n%s' " <>
+        "'#{governance}' \"$t\" \"${#b}\" \"$b\" | timeout 10 openssl s_client -quiet " <>
+        "-verify_return_error -CAfile #{settings["governanceCa"]} " <>
+        "-connect #{governance}:#{port} -servername #{governance} 2>/dev/null || true"
+
+    answer =
+      ClusterCase.kubectl_stdout!(
+        ["--namespace", ClusterCase.namespace(), "exec", "deploy/ehos-mcp", "--container", "mcp"] ++
+          ["--", "bash", "-c", script]
+      )
+
+    answered(answer)
+  end
+
+  defp answered("HTTP/1.1 " <> rest) do
+    [head, body] = String.split(rest, "\r\n\r\n", parts: 2)
+    {status, _reason} = head |> String.split(" ", parts: 2) |> hd() |> Integer.parse()
+    {status, Jason.decode!(body)}
+  end
+
+  defp answered(_other),
+    do: flunk("the internal listener gave no HTTP answer to the role's pod")
 
   @doc "The protected resource metadata of `environment`'s address, as a client first reads it."
   @spec metadata(String.t()) :: {:ok, Req.Response.t()} | {:error, Exception.t()}

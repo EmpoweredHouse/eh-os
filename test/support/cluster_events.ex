@@ -233,6 +233,23 @@ defmodule Ehos.ClusterEvents do
     )
   end
 
+  @doc """
+  Removes the binding of `<publisher>.clerk` in `environment` from the person `person_id`, as the
+  console removes one. Answers how many it removed.
+  """
+  @spec unbind!(String.t(), String.t()) :: non_neg_integer()
+  def unbind!(person_id, environment) do
+    %{"removed" => removed} =
+      governance_eval!(@script, "EVENTS",
+        action: "unbind",
+        person_id: person_id,
+        application: @publisher,
+        environment: environment
+      )
+
+    removed
+  end
+
   # Every pod of the workload that is not finished, its Jobs' left out, runs `image` and is ready.
   defp serving?(name, image) do
     {output, status} =
