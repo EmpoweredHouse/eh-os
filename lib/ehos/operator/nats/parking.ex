@@ -308,8 +308,48 @@ defmodule Ehos.Operator.Nats.Parking do
     end
   end
 
+  defp delivered_into(_room, pass, connection, %{"sequence" => sequence} = request, by_name)
+       when is_integer(sequence),
+       do: targets_requested(pass, connection, request, by_name)
+
   defp delivered_into(_room, pass, connection, request, by_name),
-    do: targets_requested(pass, connection, request, by_name)
+    do: copies_delivered(pass, connection, {request, by_name}, 1)
+
+  # A request to deliver again all of a consumer's copies reads them one at a time, and stops at
+  # the first that waits: it spends the budget on the copies it read, and leaves the rest of the
+  # pass's budget to the requests after it, such as a drop.
+  defp copies_delivered(%{budget: budget} = pass, _connection, {request, _by_name}, _from)
+       when budget <= 0,
+       do: request_left({pass, :done}, request["id"], false)
+
+  defp copies_delivered(pass, connection, {request, _by_name} = asked, from) do
+    subject = "$EHOS.PARKED.*.#{request["consumer"]}"
+
+    connection
+    |> JetStream.message(@parked, %{"seq" => from, "next_by_subj" => subject})
+    |> copy_delivered(%{pass | budget: pass.budget - 1}, connection, asked)
+  end
+
+  defp copy_delivered({:ok, nil}, pass, _connection, {request, _by_name}),
+    do: request_left({pass, :done}, request["id"], true)
+
+  defp copy_delivered({:ok, copy}, pass, connection, {request, by_name} = asked) do
+    case delivered(pass, connection, copy, by_name) do
+      {:ok, pass} ->
+        copies_delivered(unlisted(pass, copy["seq"]), connection, asked, copy["seq"] + 1)
+
+      {:waits, why, pass} ->
+        request_left({pass, {:waits, why}}, request["id"], true)
+
+      {:error, message, pass} ->
+        failed(pass, message)
+
+      {:error, message} ->
+        failed(pass, message)
+    end
+  end
+
+  defp copy_delivered({:error, message}, pass, _connection, _asked), do: failed(pass, message)
 
   defp targets_requested(pass, connection, request, by_name) do
     case targets(connection, request, pass.budget) do

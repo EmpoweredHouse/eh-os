@@ -305,9 +305,16 @@ defmodule EhosWeb.EnvironmentComponents do
   defp waits_on?(request, row),
     do: request.waiting != nil and request.waiting_sequence in [nil, row.sequence]
 
-  defp request_of(requested, row),
-    do:
-      Enum.find(requested, &(&1.consumer == row.consumer and &1.sequence in [nil, row.sequence]))
+  # The request that waits on the row, when one does, or else the first that covers it.
+  defp request_of(requested, row) do
+    covering =
+      Enum.filter(
+        requested,
+        &(&1.consumer == row.consumer and &1.sequence in [nil, row.sequence])
+      )
+
+    Enum.find(covering, &waits_on?(&1, row)) || List.first(covering)
+  end
 
   @doc "A consumer's problem as a person reads it, in a badge."
   @spec problem_label(Ehos.Environments.Cluster.problem()) :: String.t()

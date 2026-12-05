@@ -1175,8 +1175,9 @@ defmodule Ehos.Operator.Nats.StreamsTest do
       assert [%{seq: 3}, %{seq: 4}] = FakeJetStream.messages(account, "EHOS_PARKED")
     end
 
-    # The copies a request read take the pass's budget even when it waits on the first of them.
-    test "spends the budget on the copies a waiting request read", c do
+    # A request to deliver all again that waits on its first copy reads no more of them, so a drop
+    # after it is done in the same pass.
+    test "leaves the pass's budget to a drop after a request to deliver all again that waits", c do
       parked = for seq <- 1..100, do: copy(seq, c.ledger)
 
       account =
@@ -1196,10 +1197,10 @@ defmodule Ehos.Operator.Nats.StreamsTest do
 
       assert {:ok, %{parking: %{status: status}}} = parked(c, environment, c.deployments)
 
-      # r-1 read 100 copies, the whole budget, so r-2 waits for the next pass.
-      assert status["handled"] == []
+      # Half the 100 free bytes do not hold the first copy of about 300.
+      assert status["handled"] == ["r-2"]
       assert status["waiting"] == [%{"id" => "r-1", "reason" => @no_room}]
-      assert length(FakeJetStream.messages(account, "EHOS_PARKED")) == 101
+      assert length(FakeJetStream.messages(account, "EHOS_PARKED")) == 100
     end
 
     # A request into a stream out of room whose copy a person dropped is done, not left waiting.
