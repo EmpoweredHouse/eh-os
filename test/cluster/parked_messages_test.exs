@@ -389,8 +389,20 @@ defmodule Ehos.Cluster.ParkedMessagesTest do
       reraise %{error | message: error.message <> "\n" <> room_state(c)}, __STACKTRACE__
   end
 
-  # Names, sequences, floors and sizes only: no payload, and no credential.
+  # Names, sequences, floors and sizes only: no payload, and no credential. Each part is read on its
+  # own, so one that cannot be read leaves the others.
   defp room_state(c) do
+    """
+    eventsParked: #{probe(fn -> get(c.environment, "{.status.eventsParked}") end)}
+    eventsDelivery: #{probe(fn -> get(c.environment, "{.status.eventsDelivery}") end)}
+    conditions: #{probe(fn -> get(c.environment, "{.status.conditions}") end)}
+    billing's stream: #{probe(fn -> inspect(stream_state(c.uid)) end)}
+    the operator's log:
+    #{probe(&operator_log/0)}
+    """
+  end
+
+  defp operator_log do
     {log, _status} =
       kubectl([
         "-n",
@@ -403,17 +415,14 @@ defmodule Ehos.Cluster.ParkedMessagesTest do
         "40"
       ])
 
-    """
-    eventsParked: #{get(c.environment, "{.status.eventsParked}")}
-    eventsDelivery: #{get(c.environment, "{.status.eventsDelivery}")}
-    conditions: #{get(c.environment, "{.status.conditions}")}
-    billing's stream: #{inspect(stream_state(c.uid))}
-    the operator's log:
-    #{log}
-    """
+    log
+  end
+
+  defp probe(read) do
+    read.()
   rescue
     error in [ExUnit.AssertionError, MatchError, RuntimeError] ->
-      "The state could not be read: #{Exception.message(error)}"
+      "could not be read: #{Exception.message(error)}"
   end
 
   defp room(uid, action, opts) do
