@@ -277,8 +277,7 @@ defmodule Ehos.Operator.Nats.Parking do
   end
 
   # A consumer NATS refused to change to take what is delivered again would not see it: the
-  # request waits for a pass that changes it. A request to deliver again into a stream that had no
-  # room for a copy this pass waits without a read (D-218).
+  # request waits for a pass that changes it.
   defp request_done(pass, connection, request, by_name) do
     cond do
       request["action"] != "deliver" ->
@@ -287,19 +286,37 @@ defmodule Ehos.Operator.Nats.Parking do
       request["consumer"] in pass.unsettled ->
         pass
 
-      Map.get(pass.rooms, by_name[request["consumer"]].stream) == 0 ->
-        request_left({pass, {:waits, @no_room}}, request["id"], true)
-
       true ->
-        targets_requested(pass, connection, request, by_name)
+        {room, pass} = room(pass, by_name[request["consumer"]].stream)
+        delivered_into(room, pass, connection, request, by_name)
     end
   end
+
+  # A request to deliver again into a stream with no room for a copy reads only whether a copy is
+  # left, and waits while one is (D-218): its pass's budget is not spent on copies it cannot
+  # publish.
+  defp delivered_into(0, pass, connection, request, _by_name) do
+    case targets(connection, request, 1) do
+      {:ok, [], true} ->
+        request_left({pass, :done}, request["id"], true)
+
+      {:ok, _left, _complete?} ->
+        request_left({pass, {:waits, %{"reason" => @no_room}}}, request["id"], true)
+
+      {:error, message} ->
+        failed(pass, message)
+    end
+  end
+
+  defp delivered_into(_room, pass, connection, request, by_name),
+    do: targets_requested(pass, connection, request, by_name)
 
   defp targets_requested(pass, connection, request, by_name) do
     case targets(connection, request, pass.budget) do
       {:ok, sequences, complete?} ->
         pass
         |> targets_done(connection, {request["action"], sequences}, by_name)
+        |> read_spent(pass.budget, length(sequences))
         |> request_left(request["id"], complete?)
 
       {:error, message} ->
@@ -307,17 +324,25 @@ defmodule Ehos.Operator.Nats.Parking do
     end
   end
 
+  # A request that waits after it read its copies spends the budget for each copy it read, not
+  # only for those it did.
+  defp read_spent({pass, {:waits, _why} = waits}, budget, read),
+    do: {%{pass | budget: min(pass.budget, budget - read)}, waits}
+
+  defp read_spent(left, _budget, _read), do: left
+
   # A request whose targets were all done is done; one with a target refused stays for the next
   # pass, and one with a target that cannot be done now waits, with why (D-218).
   defp request_left({pass, :done}, id, true), do: %{pass | handled: pass.handled ++ [id]}
   defp request_left({pass, :done}, _id, false), do: pass
   defp request_left({pass, :refused}, _id, _complete?), do: pass
 
-  # A request that waits takes one of the pass's budget, for the reads it made.
-  defp request_left({pass, {:waits, reason}}, id, _complete?),
+  # A request that waits takes one more of the pass's budget, for the read that found it waits.
+  # Why it waits names the copy, when one copy alone stops it.
+  defp request_left({pass, {:waits, why}}, id, _complete?),
     do: %{
       pass
-      | waiting: [%{"id" => id, "reason" => reason} | pass.waiting],
+      | waiting: [Map.put(why, "id", id) | pass.waiting],
         budget: pass.budget - 1
     }
 
@@ -326,7 +351,7 @@ defmodule Ehos.Operator.Nats.Parking do
     Enum.reduce_while(sequences, {pass, :done}, fn sequence, {pass, :done} ->
       case target_done(pass, connection, {action, sequence}, by_name) do
         {:ok, pass} -> {:cont, {%{unlisted(pass, sequence) | budget: pass.budget - 1}, :done}}
-        {:waits, reason, pass} -> {:halt, {pass, {:waits, reason}}}
+        {:waits, why, pass} -> {:halt, {pass, {:waits, why}}}
         {:error, message, pass} -> {:halt, {failed(pass, message), :refused}}
         {:error, message} -> {:halt, {failed(pass, message), :refused}}
       end
@@ -415,7 +440,7 @@ defmodule Ehos.Operator.Nats.Parking do
         connection
         |> JetStream.publish(again.subject, copy["data"], again.headers)
         |> delivered_again(connection, copy, taken(pass, stream, size), pass),
-      else: {:waits, @no_room, %{pass | rooms: Map.put(pass.rooms, stream, 0)}}
+      else: {:waits, %{"reason" => @no_room}, %{pass | rooms: Map.put(pass.rooms, stream, 0)}}
   end
 
   # A repeat is this copy, published by a pass that did not delete it: it was delivered. A copy
@@ -428,9 +453,9 @@ defmodule Ehos.Operator.Nats.Parking do
     end
   end
 
-  defp delivered_again({:error, message}, _connection, _copy, _taken, pass) do
+  defp delivered_again({:error, message}, _connection, copy, _taken, pass) do
     if JetStream.too_large?(message),
-      do: {:waits, @too_large, pass},
+      do: {:waits, %{"reason" => @too_large, "sequence" => copy["seq"]}, pass},
       else: {:error, message}
   end
 

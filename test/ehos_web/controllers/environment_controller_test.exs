@@ -150,7 +150,8 @@ defmodule EhosWeb.EnvironmentControllerTest do
               sequence: nil,
               parked_id: nil,
               parked_at: nil,
-              waiting: "no room"
+              waiting: "no room",
+              waiting_sequence: nil
             }
           ]
         }

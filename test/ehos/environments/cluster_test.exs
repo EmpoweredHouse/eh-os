@@ -293,7 +293,7 @@ defmodule Ehos.Environments.ClusterTest do
           "lost" => [%{parked | "sequence" => nil}],
           "handled" => ["r-1"],
           # D-218: why the operator's last pass could not do a request.
-          "waiting" => [%{"id" => "r-2", "reason" => "no room"}]
+          "waiting" => [%{"id" => "r-2", "reason" => "no room", "sequence" => 7}]
         }
       }
     }
@@ -325,7 +325,8 @@ defmodule Ehos.Environments.ClusterTest do
                  sequence: nil,
                  parked_id: nil,
                  parked_at: nil,
-                 waiting: "no room"
+                 waiting: "no room",
+                 waiting_sequence: 7
                }
              ]
            }

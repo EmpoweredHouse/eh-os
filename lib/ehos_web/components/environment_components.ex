@@ -214,14 +214,14 @@ defmodule EhosWeb.EnvironmentComponents do
             <% request = request_of(@parked.requested, row) -> %>
               <.badge id={"#{@id}-#{row.sequence}-requested"}>requested</.badge>
               <span
-                :if={request.waiting}
+                :if={waits_on?(request, row)}
                 id={"#{@id}-#{row.sequence}-waiting"}
                 class="block text-xs text-fg-tertiary"
               >
                 {request.waiting}
               </span>
               <div
-                :if={request.waiting && MapSet.member?(@deployable, row.application)}
+                :if={waits_on?(request, row) && MapSet.member?(@deployable, row.application)}
                 class="mt-2 flex justify-end"
               >
                 <.drop_button id={@id} row={row} />
@@ -301,6 +301,10 @@ defmodule EhosWeb.EnvironmentComponents do
 
   # The request the operator has not done yet that covers the message: by its sequence, or all of
   # its consumer's. A request that waits says why (D-218).
+  # A request waits on a row when why it waits names no copy, or names this one.
+  defp waits_on?(request, row),
+    do: request.waiting != nil and request.waiting_sequence in [nil, row.sequence]
+
   defp request_of(requested, row),
     do:
       Enum.find(requested, &(&1.consumer == row.consumer and &1.sequence in [nil, row.sequence]))

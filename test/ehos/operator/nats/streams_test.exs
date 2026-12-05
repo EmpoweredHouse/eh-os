@@ -1119,7 +1119,8 @@ defmodule Ehos.Operator.Nats.StreamsTest do
                parked(c, requested(c, "deliver", 3), c.deployments)
     end
 
-    # The room a copy takes is gone for the next one, and a stream out of room is not read again.
+    # The room a copy takes is gone for the next one, and a request into a stream out of room reads
+    # only whether its copy is left.
     test "delivers again what the room holds, and keeps the rest of the pass's requests", c do
       account =
         stub_parking(c,
@@ -1149,8 +1150,30 @@ defmodule Ehos.Operator.Nats.StreamsTest do
 
       assert [%{seq: 4}, %{seq: 6}] = FakeJetStream.messages(account, "EHOS_PARKED")
 
-      # r-3 was not read: its stream had no room left.
-      refute {"EHOS_PARKED", 6} in FakeJetStream.reads(account)
+      # r-3 was read once, to see that its copy is left: its stream had no room for it.
+      assert Enum.count(FakeJetStream.reads(account), &(&1 == {"EHOS_PARKED", 6})) == 1
+    end
+
+    # A request into a stream out of room whose copy a person dropped is done, not left waiting.
+    test "does a request to deliver again whose copy is gone, though its stream has no room", c do
+      stub_parking(c,
+        parked: [copy(3, c.ledger)],
+        state: %{"billing" => at_limit()},
+        consumer_info: %{{"billing", c.ledger} => %{"ack_floor" => %{"stream_seq" => 0}}}
+      )
+
+      environment =
+        environment(["billing"])
+        |> put_in(["spec", "eventsParkedRequests"], [
+          %{"id" => "r-1", "action" => "deliver", "consumer" => c.ledger, "sequence" => 3},
+          %{"id" => "r-2", "action" => "deliver", "consumer" => c.ledger, "sequence" => 9}
+        ])
+        |> put_in(["status", "eventsParked"], %{"messages" => []})
+
+      assert {:ok, %{parking: %{status: status}}} = parked(c, environment, c.deployments)
+
+      assert status["handled"] == ["r-2"]
+      assert status["waiting"] == [%{"id" => "r-1", "reason" => @no_room}]
     end
 
     # #2124, D-218: a copy parked before NATS's largest message was lowered waits to be dropped.
@@ -1168,7 +1191,8 @@ defmodule Ehos.Operator.Nats.StreamsTest do
                  "id" => "r-1",
                  "reason" =>
                    "The message is larger than NATS takes now, so the operator cannot deliver " <>
-                     "it again. Drop the message."
+                     "it again. Drop the message.",
+                 "sequence" => 3
                }
              ]
 

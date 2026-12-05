@@ -168,7 +168,8 @@ defmodule Ehos.Deployments.ParkedTest do
       sequence: nil,
       parked_id: nil,
       parked_at: nil,
-      waiting: "no room"
+      waiting: "no room",
+      waiting_sequence: nil
     }
 
     status = put_in(reported(c.application), [:parked, :requested], [waiting])
@@ -306,7 +307,8 @@ defmodule Ehos.Deployments.ParkedTest do
             sequence: nil,
             parked_id: nil,
             parked_at: nil,
-            waiting: nil
+            waiting: nil,
+            waiting_sequence: nil
           }
 
     status = put_in(reported(c.application), [:parked, :requested], pending)

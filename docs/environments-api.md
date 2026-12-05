@@ -198,7 +198,7 @@ Otherwise it has these keys:
 | `unseen` | The number of messages that the server did not deliver again, and that the operator did not see in time to park. |
 | `messages` | The oldest parked messages of each durable consumer, 100 in all, of the applications that the caller can see there. A request without `sequence` acts on the other messages of its durable consumer too. |
 | `lost` | The newest messages, at most 100, that the operator could not park: the stream dropped them first, or the message was too large for the server. |
-| `requested` | The requests that the operator has not done yet, of the applications that the caller can see there. Each one has the keys of the 202 answer below, and `waiting`. |
+| `requested` | The requests that the operator has not done yet, of the applications that the caller can see there. Each one has the keys of the 202 answer below, `waiting` and `waiting_sequence`. |
 
 A parked message has these keys:
 
@@ -227,7 +227,10 @@ possible:
 
 - A subscriber of the publisher has not taken enough messages yet. The request waits until it
   does.
-- The message is larger than the server takes now. Drop the message.
+- The message is larger than the server takes now. Drop the message. `waiting_sequence` gives the
+  sequence of that message in `messages`.
+
+`waiting_sequence` is null when the reason is not about one message.
 
 A request with `sequence` names one message of `messages`. EHOS copies its `id` and `parked_at` into
 the request as `parked_id` and `parked_at`, and the operator acts on no other message. If the

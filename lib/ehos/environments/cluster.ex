@@ -42,6 +42,7 @@ defmodule Ehos.Environments.Cluster do
   @typedoc """
   A request the operator has not done yet, with why it waits when the operator's last pass said
   (D-218): its copy does not fit the room of its publisher's stream, or NATS takes it no more.
+  `waiting_sequence` names the copy that stops it, when one copy alone does.
   """
   @type requested :: %{
           id: String.t(),
@@ -50,7 +51,8 @@ defmodule Ehos.Environments.Cluster do
           sequence: pos_integer() | nil,
           parked_id: String.t() | nil,
           parked_at: DateTime.t() | nil,
-          waiting: String.t() | nil
+          waiting: String.t() | nil,
+          waiting_sequence: pos_integer() | nil
         }
 
   @typedoc """
@@ -224,9 +226,9 @@ defmodule Ehos.Environments.Cluster do
     parked = get_in(object, ["status", "eventsParked"]) || %{}
 
     waiting =
-      for %{"id" => id, "reason" => reason} <- List.wrap(parked["waiting"]),
+      for %{"id" => id} = entry <- List.wrap(parked["waiting"]),
           into: %{},
-          do: {id, reason}
+          do: {id, entry}
 
     %{
       count: parked["count"] || 0,
@@ -245,7 +247,8 @@ defmodule Ehos.Environments.Cluster do
             sequence: request["sequence"],
             parked_id: request["parkedId"],
             parked_at: time(request["parkedAt"]),
-            waiting: waiting[request["id"]]
+            waiting: get_in(waiting, [request["id"], "reason"]),
+            waiting_sequence: get_in(waiting, [request["id"], "sequence"])
           }
         end)
     }
