@@ -93,6 +93,11 @@ defmodule Ehos.SignIn.AssistantExchangeTest do
   describe "the exchange" do
     test "issues the person's credential to the application, narrowed to what the document opens, naming the client and the role",
          c do
+      # #2132: one time for the token's issue and its exchange, so that the credential lives its
+      # whole lifetime, however long the test takes between them.
+      now = DateTime.utc_now()
+      Hammox.stub(Ehos.ClockMock, :utc_now, fn -> now end)
+
       {token, _sign_in} = assistant_token(c.grace, @both, c.staging)
 
       assert {:ok, body} = exchange(token, c.address)
