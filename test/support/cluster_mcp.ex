@@ -246,7 +246,7 @@ defmodule Ehos.ClusterMcp do
         "printf 'POST /internal/v1/assistants/exchange HTTP/1.1\\r\\nHost: %s\\r\\n" <>
         "Authorization: Bearer %s\\r\\nContent-Type: application/json\\r\\n" <>
         "Content-Length: %s\\r\\nConnection: close\\r\\n\\r\\n%s' " <>
-        "'#{governance}' \"$t\" \"${#b}\" \"$b\" | timeout 10 openssl s_client -quiet " <>
+        ~s|'#{governance}' "$t" "${#b}" "$b" \| timeout 10 openssl s_client -quiet | <>
         "-verify_return_error -CAfile #{settings["governanceCa"]} " <>
         "-connect #{governance}:#{port} -servername #{governance} 2>/dev/null || true"
 
