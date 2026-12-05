@@ -665,6 +665,11 @@ defmodule EhosWeb.EnvironmentLive do
       "100 requests about parked messages wait for the operator in this environment. Ask " <>
         "again in about 30 seconds, after the operator does some of them."
 
+  def parked_refusal(:delivery_waiting),
+    do:
+      "Another request to deliver again a message of this durable consumer waits, and the " <>
+        "status of the environment says why. Ask again after the operator does that request."
+
   def parked_refusal(:cluster_refused),
     do:
       "EHOS could not read the status of the environment from the cluster. Try again. If it " <>

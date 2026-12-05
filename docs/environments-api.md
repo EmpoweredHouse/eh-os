@@ -198,7 +198,7 @@ Otherwise it has these keys:
 | `unseen` | The number of messages that the server did not deliver again, and that the operator did not see in time to park. |
 | `messages` | The oldest parked messages of each durable consumer, 100 in all, of the applications that the caller can see there. A request without `sequence` acts on the other messages of its durable consumer too. |
 | `lost` | The newest messages, at most 100, that the operator could not park: the stream dropped them first, or the message was too large for the server. |
-| `requested` | The requests that the operator has not done yet, of the applications that the caller can see there. |
+| `requested` | The requests that the operator has not done yet, of the applications that the caller can see there. Each one has the keys of the 202 answer below, `waiting` and `waiting_sequence`. |
 
 A parked message has these keys:
 
@@ -217,6 +217,20 @@ at once, with its reason. If you deliver again a message that the application st
 the operator parks it again after 10 more deliveries. A message delivered again keeps its id, so
 the application drops it if it took it already. A dropped message is gone, and EHOS cannot bring it
 back. Each request is recorded as `parked_message.deliver` or `parked_message.drop`.
+
+The operator delivers a message again into the stream of its publisher. That stream drops its
+oldest messages when it is full. So the operator delivers a message again only if the copy does not
+make the stream drop a message that a subscriber has not taken yet. The room is an estimate from
+the average size of the messages in the stream, and the operator uses half of it. Until the copy
+fits, the request waits, and its `waiting` says why. `waiting` is null when the operator did not say why. Two reasons are
+possible:
+
+- A subscriber of the publisher has not taken enough messages yet. The request waits until it
+  does.
+- The message is larger than the server takes now. Drop the message. `waiting_sequence` gives the
+  sequence of that message in `messages`.
+
+`waiting_sequence` is null when the reason is not about one message.
 
 A request with `sequence` names one message of `messages`. EHOS copies its `id` and `parked_at` into
 the request as `parked_id` and `parked_at`, and the operator acts on no other message. If the
@@ -239,7 +253,9 @@ EHOS records a request before it writes the request to the cluster. If the clust
 the request, EHOS writes it again a few seconds later, until the cluster takes it. Until then, the
 request is not in `requested`. If the environment is removed first, EHOS drops the request. If 100
 requests wait for the operator in an environment, EHOS refuses the next request (409
-`too_many_waiting`).
+`too_many_waiting`). If a request to deliver again for the same durable consumer waits, and says
+why in `waiting`, EHOS refuses a new request to deliver again for it (409 `delivery_waiting`). A
+request to drop is not refused.
 
 ### An environment's own quota
 
@@ -323,6 +339,7 @@ default is refused as 409 `default_taken`; trying again takes the place from it.
 | 422 | `application_required` | An ephemeral environment asked for without the application it belongs to |
 | 422 | `ephemeral` | Setting the quota of an ephemeral environment, whose quota is its template's |
 | 422 | `invalid` | A request about a parked message with a field that is not valid. [Messages an application did not take](#messages-an-application-did-not-take) gives the fields |
+| 409 | `delivery_waiting` | A request to deliver a parked message again for a durable consumer whose earlier request to deliver again waits, with a reason in `waiting`. Ask again after the operator does that request, or drop the message |
 | 409 | `too_many_waiting` | A request about a parked message in an environment where 100 requests wait for the operator. Ask again in about 30 seconds |
 | 409 | `not_in_force` | A request to deliver a parked message again to a durable consumer that does not take messages in the environment now, as the operator last reported. Drop it, or ask again once it does |
 | 422 | `confirmation_required` | A removal whose `confirm` is not the environment's name |

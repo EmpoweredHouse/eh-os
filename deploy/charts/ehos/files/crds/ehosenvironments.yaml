@@ -393,6 +393,27 @@ spec:
                       format: int64
                       minimum: 0
                       type: integer
+                    waiting:
+                      description: "The requests that the operator could not do on its last pass, each with why: a copy that does not fit the room of its publisher's stream, or one NATS takes no more, whose sequence it names (D-218)."
+                      items:
+                        properties:
+                          id:
+                            maxLength: 64
+                            type: string
+                          reason:
+                            maxLength: 1024
+                            type: string
+                          sequence:
+                            format: int64
+                            minimum: 1
+                            type: integer
+                        required:
+                          - id
+                          - reason
+                        type: object
+                      maxItems: 100
+                      type: array
+                      x-kubernetes-list-type: atomic
                   type: object
                 eventsRevokedUsers:
                   description: The NATS users of bus proxies the environment's account revokes, each with when it was revoked, kept as long as a user lasts (D-206).

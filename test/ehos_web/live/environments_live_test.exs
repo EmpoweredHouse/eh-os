@@ -792,7 +792,12 @@ defmodule EhosWeb.EnvironmentsLiveTest do
         full: true,
         unseen: 0,
         # A message parked without an id is named by its sequence alone.
-        messages: [%{message | id: ""}, %{message | sequence: 4, id: "event-6"}],
+        # Rows 4 and 5 are of the consumer whose request to deliver all again waits on row 4.
+        messages: [
+          %{message | id: "", consumer: "ledger9_spayments"},
+          %{message | sequence: 4, id: "event-6"},
+          %{message | sequence: 5, id: "event-7"}
+        ],
         lost: [
           %{message | sequence: nil, reason: nil},
           %{message | sequence: nil, reason: "the message is larger than NATS takes"}
@@ -800,11 +805,14 @@ defmodule EhosWeb.EnvironmentsLiveTest do
         requested: [
           %{
             id: "r-1",
-            action: :drop,
+            action: :deliver,
             consumer: "ledger9_sinvoices",
-            sequence: 4,
-            parked_id: "event-6",
-            parked_at: ~U[2026-12-04 10:00:00Z]
+            sequence: nil,
+            parked_id: nil,
+            parked_at: nil,
+            waiting:
+              "Delivering the message again would push out a message that another subscriber of the publisher has not taken.",
+            waiting_sequence: 4
           }
         ]
       }
@@ -822,7 +830,16 @@ defmodule EhosWeb.EnvironmentsLiveTest do
       {:ok, view, _html} = live(conn, ~p"/environments/#{environment.name}")
 
       assert has_element?(view, "#environment-parked-4-requested")
-      refute has_element?(view, "#environment-parked-4-drop")
+      # D-218: why the operator did not do the request yet.
+      assert has_element?(view, "#environment-parked-4-waiting", "would push out a message")
+      refute has_element?(view, "#environment-parked-3-waiting")
+      # Why it waits names row 4's copy alone: row 5 shows only that a request covers it.
+      assert has_element?(view, "#environment-parked-5-requested")
+      refute has_element?(view, "#environment-parked-5-waiting")
+      refute has_element?(view, "#environment-parked-5-drop")
+      # A request that waits leaves the message to drop.
+      assert has_element?(view, "#environment-parked-4-drop")
+      refute has_element?(view, "#environment-parked-4-deliver")
       assert has_element?(view, "#environment-parked-lost-1")
       # #2124: why EHOS could not park a message, when NATS said it.
       refute has_element?(view, "#environment-parked-lost-0-reason")

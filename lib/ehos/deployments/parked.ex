@@ -46,7 +46,7 @@ defmodule Ehos.Deployments.Parked do
           unseen: non_neg_integer(),
           messages: [Cluster.parked_message()],
           lost: [Cluster.parked_message()],
-          requested: [Cluster.request()]
+          requested: [Cluster.requested()]
         }
 
   @typedoc "Why a request about parked messages was refused."
@@ -56,6 +56,7 @@ defmodule Ehos.Deployments.Parked do
           | :invalid
           | :not_in_force
           | :too_many_waiting
+          | :delivery_waiting
           | :cluster_refused
 
   @doc """
@@ -116,6 +117,7 @@ defmodule Ehos.Deployments.Parked do
            at = {:application, application.id, environment.id},
            :ok <- allowed(scope, at),
            :ok <- in_force(status, request),
+           :ok <- none_waits(status, request),
            {:ok, request} <- copy_named(status, request),
            :ok <- room(environment, status) do
         request = recorded(environment, request)
@@ -176,6 +178,16 @@ defmodule Ehos.Deployments.Parked do
     if Enum.any?(status.delivery, &(&1.consumer == consumer)),
       do: :ok,
       else: {:error, :not_in_force}
+  end
+
+  # D-218: while a request to deliver again to a consumer waits for room in its publisher's
+  # stream, another would wait too and hold a place of the environment's 100. A drop takes no room.
+  defp none_waits(_status, %{action: :drop}), do: :ok
+
+  defp none_waits(status, %{consumer: consumer}) do
+    if Enum.any?(status.parked.requested, &(&1.consumer == consumer and &1.waiting != nil)),
+      do: {:error, :delivery_waiting},
+      else: :ok
   end
 
   defp parsed(%{"action" => action, "consumer" => consumer} = attrs)

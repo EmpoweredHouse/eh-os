@@ -1,0 +1,10 @@
+project: ehos
+kind: Fixed
+body: |-
+    EHOS delivers a parked message again only when the stream of its publisher has room for it, so
+      that a subscriber does not lose a message it has not taken. A request that waits says why in
+      the console and the API. A message too large to deliver again waits until a person drops it.
+time: 2026-12-05T12:30:00.000000+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/eh-os#2144

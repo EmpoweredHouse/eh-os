@@ -36,7 +36,23 @@ defmodule Ehos.Environments.Cluster do
           unseen: non_neg_integer(),
           messages: [parked_message()],
           lost: [parked_message()],
-          requested: [request()]
+          requested: [requested()]
+        }
+
+  @typedoc """
+  A request the operator has not done yet, with why it waits when the operator's last pass said
+  (D-218): its copy does not fit the room of its publisher's stream, or NATS takes it no more.
+  `waiting_sequence` names the copy that stops it, when one copy alone does.
+  """
+  @type requested :: %{
+          id: String.t(),
+          action: :deliver | :drop,
+          consumer: String.t(),
+          sequence: pos_integer() | nil,
+          parked_id: String.t() | nil,
+          parked_at: DateTime.t() | nil,
+          waiting: String.t() | nil,
+          waiting_sequence: pos_integer() | nil
         }
 
   @typedoc """
@@ -209,6 +225,11 @@ defmodule Ehos.Environments.Cluster do
   defp parked(object) do
     parked = get_in(object, ["status", "eventsParked"]) || %{}
 
+    waiting =
+      for %{"id" => id} = entry <- List.wrap(parked["waiting"]),
+          into: %{},
+          do: {id, entry}
+
     %{
       count: parked["count"] || 0,
       full: parked["full"] == true,
@@ -225,7 +246,9 @@ defmodule Ehos.Environments.Cluster do
             consumer: request["consumer"],
             sequence: request["sequence"],
             parked_id: request["parkedId"],
-            parked_at: time(request["parkedAt"])
+            parked_at: time(request["parkedAt"]),
+            waiting: get_in(waiting, [request["id"], "reason"]),
+            waiting_sequence: get_in(waiting, [request["id"], "sequence"])
           }
         end)
     }
