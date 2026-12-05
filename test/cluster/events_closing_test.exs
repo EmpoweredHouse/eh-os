@@ -69,7 +69,9 @@ defmodule Ehos.Cluster.EventsClosingTest do
   # D-214, step 2 of assistants-through-mcp.md (#2041): a deployment from an application
   # `ehosctl init` made carries the assistant document its build wrote, and EHOS keeps it for the
   # deployment in force. The template's domain lists each capability a person may use, and the
-  # person confirms each command and recording; never a query.
+  # person confirms each command and recording; never a query. events-a's entries contract answers
+  # for its own capabilities instead, and features `record_entry`, which the Cluster test of the MCP
+  # server asks (`mix ehos.events.apps`).
   @tag evidence: "D-214"
   test "EHOS keeps each application's assistant document for its deployment in force",
        %{built: built} do
@@ -82,7 +84,7 @@ defmodule Ehos.Cluster.EventsClosingTest do
       assert [_one | _more] = document["capabilities"]
 
       for capability <- document["capabilities"] do
-        assert %{"exposure" => "listed", "opened_by" => "domain"} = capability
+        assert Map.take(capability, ["exposure", "opened_by"]) == opened(capability)
         assert capability["confirm"] == capability["kind"] in ["command", "record"]
       end
     end
@@ -408,4 +410,13 @@ defmodule Ehos.Cluster.EventsClosingTest do
 
     String.trim(output)
   end
+
+  # How events-a's entries contract, or else the template's domain, opens a capability.
+  defp opened(%{"capability" => "events-a.record_entry"}),
+    do: %{"exposure" => "featured", "opened_by" => "contract"}
+
+  defp opened(%{"contract" => "events-a.entries"}),
+    do: %{"exposure" => "listed", "opened_by" => "contract"}
+
+  defp opened(_capability), do: %{"exposure" => "listed", "opened_by" => "domain"}
 end
