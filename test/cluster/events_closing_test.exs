@@ -84,8 +84,9 @@ defmodule Ehos.Cluster.EventsClosingTest do
       assert [_one | _more] = document["capabilities"]
 
       for capability <- document["capabilities"] do
-        assert Map.take(capability, ["exposure", "opened_by"]) == opened(capability),
-               "#{capability["contract"]} #{capability["capability"]}"
+        # The capability's name on both sides, so a failure's diff says which one it is.
+        assert {capability["capability"], Map.take(capability, ["exposure", "opened_by"])} ==
+                 {capability["capability"], opened(capability)}
 
         assert capability["confirm"] == capability["kind"] in ["command", "record"]
       end
