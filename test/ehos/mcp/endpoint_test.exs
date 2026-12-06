@@ -63,6 +63,14 @@ defmodule Ehos.Mcp.EndpointTest do
                ~s(resource_metadata="https://mcp.ehos.test/.well-known/oauth-protected-resource/staging")
     end
 
+    test "without one, the role's 401 asks for the read and the write scope, so a client can ask for both",
+         c do
+      conn = mcp(c, "/staging", nil, list_tools())
+
+      assert [challenge] = conn.headers["www-authenticate"]
+      assert challenge =~ ~s(scope="ehos.mcp.read ehos.mcp.write")
+    end
+
     test "a token for another address, or one already ended, is refused without asking EHOS", c do
       token = token(%{"aud" => "https://mcp.ehos.test/"})
 

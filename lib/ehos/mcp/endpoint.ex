@@ -53,7 +53,10 @@ defmodule Ehos.Mcp.Endpoint do
           resource_audience: {__MODULE__, :resource},
           resource_metadata_url: {__MODULE__, :metadata_url},
           scopes: [@read],
-          challenge_scopes: [@read]
+          # An MCP client asks for the scopes the challenge names before scopes_supported, and
+          # `command` is listed only under the write scope: a challenge naming read alone would
+          # leave the person no write to consent to. The consent page still offers read first.
+          challenge_scopes: @scopes
         ),
       # Read once the token is checked, so a request without one costs no parsing.
       parsers:
