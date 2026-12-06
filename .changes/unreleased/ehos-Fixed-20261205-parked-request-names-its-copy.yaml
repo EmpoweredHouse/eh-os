@@ -1,9 +1,0 @@
-project: ehos
-kind: Fixed
-body: |-
-    A request about one parked message names the message that the person saw, and the operator
-      acts on no other message at that sequence
-time: 2026-12-05T09:41:00.000000+01:00
-custom:
-    Breaking: "No"
-    Issue: EmpoweredHouse/eh-os#2130

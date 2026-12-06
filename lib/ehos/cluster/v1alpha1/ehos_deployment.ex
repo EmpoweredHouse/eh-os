@@ -456,11 +456,25 @@ defmodule Ehos.Cluster.V1Alpha1.EhosDeployment do
             "through EHOS, and applications names the others its pages get credentials for.",
         required: ["applications"],
         properties: %{
+          # Atomic, not a set: a server-side apply drops a set once it is empty, and the API server
+          # then refuses the deployment for a required field it lacks (#2181). A rule keeps each
+          # name once instead.
           applications: %{
             type: :array,
             maxItems: 16,
-            "x-kubernetes-list-type": :set,
-            items: %{type: :string, pattern: @application}
+            "x-kubernetes-list-type": :atomic,
+            "x-kubernetes-validations": [
+              %{
+                rule: "self.all(a, self.exists_one(b, b == a))",
+                message: "signIn names each other application once (D-69)."
+              }
+            ],
+            # The API server prices the rule from a string's maxLength, never from its pattern.
+            items: %{
+              type: :string,
+              maxLength: Ehos.Cluster.max_application_name(),
+              pattern: @application
+            }
           }
         }
       },
@@ -588,10 +602,12 @@ defmodule Ehos.Cluster.V1Alpha1.EhosDeployment do
           required: ["name", "fields"],
           properties: %{
             name: %{type: :string, maxLength: 255, pattern: @event},
+            # Atomic, as signIn's applications (#2181). The governance plane names each field
+            # once, from a manifest that refuses one twice.
             fields: %{
               type: :array,
               maxItems: 100,
-              "x-kubernetes-list-type": :set,
+              "x-kubernetes-list-type": :atomic,
               items: %{type: :string, maxLength: 63, pattern: @event_field}
             }
           }

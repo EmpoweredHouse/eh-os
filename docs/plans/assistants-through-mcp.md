@@ -65,9 +65,9 @@ when the step starts. The plan may run on another computer: ask the user before 
 | 9 · An installation lists the assistant clients it allows | ☑ | [#2159](https://github.com/EmpoweredHouse/eh-os/issues/2159); [#2162](https://github.com/EmpoweredHouse/eh-os/pull/2162), [ehos-tools#1473](https://github.com/EmpoweredHouse/ehos-tools/pull/1473) |
 | 10 · A person ends their own assistant sign-ins | ☑ | [#2134](https://github.com/EmpoweredHouse/eh-os/issues/2134); [#2138](https://github.com/EmpoweredHouse/eh-os/pull/2138), [ehos-tools#1436](https://github.com/EmpoweredHouse/ehos-tools/pull/1436) |
 | 11 · A promotion's review lists what an assistant gains | ☑ | [#2152](https://github.com/EmpoweredHouse/eh-os/issues/2152); [#2155](https://github.com/EmpoweredHouse/eh-os/pull/2155), [ehos-tools#1456](https://github.com/EmpoweredHouse/ehos-tools/pull/1456) |
-| 12 · The threat model and the closing test | ◐ | [#2166](https://github.com/EmpoweredHouse/eh-os/issues/2166) |
+| 12 · The threat model and the closing test | ☑ | [#2166](https://github.com/EmpoweredHouse/eh-os/issues/2166); [#2168](https://github.com/EmpoweredHouse/eh-os/pull/2168), [#2183](https://github.com/EmpoweredHouse/eh-os/pull/2183) |
 
-**Current:** steps 1 to 11 are done. ehos_contract v0.21.0 adds the assistant document to
+**Current:** steps 1 to 12 are done. ehos_contract v0.21.0 adds the assistant document to
 `ehos.bundle/v3`, and `ehosctl` 0.62.0 and later send it with `verify`, `builds register` and
 `deploy`. EHOS refuses a document outside its bounds, keeps the one it accepts with the deployment,
 and calls a capability it opens a widening
@@ -97,7 +97,10 @@ on ehos_contract 0.22.0 from `ehosctl` 0.67.0 on
 assistant clients that people may sign in from, by the URL of each client's metadata document, in
 the console, through EHOS's API and with `ehosctl assistant-clients` from 0.67.0, on a host the
 chart names; EHOS keeps the redirect URIs it allows (D-217), and removing a client ends its
-sign-ins ([#2159](https://github.com/EmpoweredHouse/eh-os/issues/2159)). Next: step 12.
+sign-ins ([#2159](https://github.com/EmpoweredHouse/eh-os/issues/2159)). The closing test runs in
+the Cluster job, with FM-16, FM-20 and FM-21 through the `mcp` role, and the threat model names the
+boundaries an assistant adds ([#2166](https://github.com/EmpoweredHouse/eh-os/issues/2166)). Next:
+a release, the user's check in claude.ai on their own installation, and the retro.
 
 Each step ends in one pull request in eh-os, or in each repository its text names, and stops for
 the user's go before the next. The steps run in order, except where a step says it can run beside
