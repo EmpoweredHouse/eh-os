@@ -1,6 +1,6 @@
 project: ehos
 kind: Fixed
-body: 'An AI assistant such as claude.ai can now ask for change access. The consent page then offers **Allow read and change access**. An assistant that connected before keeps read access until you disconnect it and connect it again.'
+body: 'An AI assistant such as claude.ai can now ask for change access. The consent page then offers **Allow read and change access**. An assistant that signed in before this version keeps read access until its sign-in ends, within 7 days. To ask for change access now, end its sign-in in your settings and sign in again from the assistant.'
 time: 2026-12-06T18:39:10.592029+01:00
 custom:
     Breaking: "No"
