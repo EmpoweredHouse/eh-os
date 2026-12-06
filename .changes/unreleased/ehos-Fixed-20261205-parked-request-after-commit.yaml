@@ -1,9 +1,0 @@
-project: ehos
-kind: Fixed
-body: |-
-    A request to deliver again or drop a parked message reaches the cluster only after EHOS
-      records it, and EHOS writes it again until the cluster takes it
-time: 2026-12-05T09:40:00.000000+01:00
-custom:
-    Breaking: "No"
-    Issue: EmpoweredHouse/eh-os#2129
