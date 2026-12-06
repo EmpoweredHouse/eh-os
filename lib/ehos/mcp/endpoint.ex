@@ -9,8 +9,10 @@ defmodule Ehos.Mcp.Endpoint do
       as the authorization server and the two scopes.
     * `/` and `/<environment>`: the MCP endpoint of that address, behind attesto's
       `Attesto.Plug.ProtectResource`, which takes only an assistant token for that address, with
-      the read scope, and answers 401 with the metadata's address otherwise. Then the JSON body,
-      at most 1 MiB, and phantom_mcp's Streamable HTTP, with the tools of Ehos.Mcp.Router:
+      the read scope. It answers 401 with the metadata's address and both scopes to a request
+      without such a token, so a client can ask for change access, and 403 naming the read scope
+      to a token without it. Then the JSON body, at most 1 MiB, and phantom_mcp's Streamable
+      HTTP, with the tools of Ehos.Mcp.Router:
       `command` too under the write scope, and the person's featured tools.
 
   The role does not know which environments exist: it answers the metadata of any address in the
@@ -53,7 +55,10 @@ defmodule Ehos.Mcp.Endpoint do
           resource_audience: {__MODULE__, :resource},
           resource_metadata_url: {__MODULE__, :metadata_url},
           scopes: [@read],
-          challenge_scopes: [@read]
+          # An MCP client asks for the scopes the challenge names before scopes_supported, and
+          # `command` is listed only under the write scope: a challenge naming read alone would
+          # leave the person no write to consent to. The consent page still offers read first.
+          challenge_scopes: @scopes
         ),
       # Read once the token is checked, so a request without one costs no parsing.
       parsers:
