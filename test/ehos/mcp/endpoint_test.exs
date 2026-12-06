@@ -52,23 +52,15 @@ defmodule Ehos.Mcp.EndpointTest do
   end
 
   describe "the token" do
-    test "without one, the role answers 401 naming the metadata of the address", c do
+    test "without one, the role answers 401 naming the metadata of the address and both scopes, so a client can ask for change access",
+         c do
       conn = mcp(c, "/staging", nil, list_tools())
 
       assert conn.status == 401
 
-      assert [challenge] = conn.headers["www-authenticate"]
-
-      assert challenge =~
-               ~s(resource_metadata="https://mcp.ehos.test/.well-known/oauth-protected-resource/staging")
-    end
-
-    test "without one, the role's 401 asks for the read and the write scope, so a client can ask for both",
-         c do
-      conn = mcp(c, "/staging", nil, list_tools())
-
-      assert [challenge] = conn.headers["www-authenticate"]
-      assert challenge =~ ~s(scope="ehos.mcp.read ehos.mcp.write")
+      assert conn.headers["www-authenticate"] == [
+               ~s(Bearer error="invalid_token", error_description="missing or malformed Authorization header", resource_metadata="https://mcp.ehos.test/.well-known/oauth-protected-resource/staging", scope="ehos.mcp.read ehos.mcp.write")
+             ]
     end
 
     test "a token for another address, or one already ended, is refused without asking EHOS", c do

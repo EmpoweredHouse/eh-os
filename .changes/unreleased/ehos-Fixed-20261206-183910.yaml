@@ -1,6 +1,6 @@
 project: ehos
 kind: Fixed
-body: 'An AI assistant such as claude.ai can now ask for change access: the MCP server''s sign-in challenge names the write scope as well as the read scope, so the consent page offers **Allow read and change access**.'
+body: 'An AI assistant such as claude.ai can now ask for change access. The consent page then offers **Allow read and change access**. An assistant that connected before keeps read access until you disconnect it and connect it again.'
 time: 2026-12-06T18:39:10.592029+01:00
 custom:
     Breaking: "No"

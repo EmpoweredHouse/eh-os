@@ -9,7 +9,8 @@ defmodule Ehos.Mcp.Endpoint do
       as the authorization server and the two scopes.
     * `/` and `/<environment>`: the MCP endpoint of that address, behind attesto's
       `Attesto.Plug.ProtectResource`, which takes only an assistant token for that address, with
-      the read scope, and answers 401 with the metadata's address otherwise. Then the JSON body,
+      the read scope, and answers 401 with the metadata's address and both scopes otherwise, so
+      a client can ask for change access. Then the JSON body,
       at most 1 MiB, and phantom_mcp's Streamable HTTP, with the tools of Ehos.Mcp.Router:
       `command` too under the write scope, and the person's featured tools.
 
