@@ -1,7 +1,0 @@
-project: ehos
-kind: Added
-body: 'An administrator allows claude.ai, ChatGPT or Claude Code with one action: in the console, open **Installation**, then **AI assistant clients**, and choose **Allow**, or, with ehosctl 0.69.0 or later, run `ehosctl assistant-clients add claude`. Once the installation runs this version, the chart names `claude.ai` and `chatgpt.com` in `governance.assistants.clientHosts` by default, so no value needs to be added. The egress proxy admits these 2 hosts also when no client is listed; to admit neither, set the value to `[]`. If your values do not set it, the installation admits the 2 hosts after the upgrade, and a client listed before can work again: to keep the hosts out, set the value before you upgrade. Nothing is allowed until an administrator lists it.'
-time: 2026-12-07T01:30:00.000000+01:00
-custom:
-    Breaking: "No"
-    Issue: EmpoweredHouse/eh-os#2193

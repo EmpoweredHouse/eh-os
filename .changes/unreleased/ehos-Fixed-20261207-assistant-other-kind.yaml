@@ -1,7 +1,0 @@
-project: ehos
-kind: Fixed
-body: 'If a URL is listed already as the other kind of AI assistant client, the console and `ehosctl assistant-clients add` now say so. Remove the listed client first. The page **AI assistant clients** shows no **Allow** button for such a known AI assistant. EHOS''s API refuses with `listed_as_web_client` or `listed_on_computer`, status 409, where it refused with `taken` before.'
-time: 2026-12-07T12:00:00.000000+01:00
-custom:
-    Breaking: "No"
-    Issue: EmpoweredHouse/eh-os#2197
