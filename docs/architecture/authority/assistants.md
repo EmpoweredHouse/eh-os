@@ -84,6 +84,10 @@ change that.
 - **Ten minutes after a change.** A capability that a deployment hides, a removed role binding, an
   ended sign-in and a removed client stay usable for up to ten minutes, the life of a credential
   already issued.
+- **A sign-in blocked by the loss of the console.** EHOS does not end it. It works again when the
+  person may open the console again. While they may not, they cannot open the page of their
+  assistants. A change of their password, an administrator who removes the client, or the end of
+  the sign-in's lifetime ends it.
 - **A refresh token outside the installation.** The provider of the assistant holds it for up to
   7 days, and the assistant can use it with no person present. Only the sign-in's lifetime and
   scopes bound that ([G-3](../../ADR.md#g-3)).
@@ -147,6 +151,12 @@ server answers reads and sends commands.
   Ending one revokes its refresh token, so EHOS refuses its next refresh, exchange and view
   ([`lib/ehos/sign_in/assistant_sign_ins.ex`](../../../lib/ehos/sign_in/assistant_sign_ins.ex),
   [`assistant_sign_ins_test.exs`](../../../test/ehos/sign_in/assistant_sign_ins_test.exs),
+  [`assistant_test.exs`](../../../test/ehos_web/sign_in/assistant_test.exs)).
+- If the person may no longer open the console, EHOS refuses the next refresh, exchange and view
+  of each of their sign-ins from assistants. EHOS does not end the sign-ins: they work again when
+  the person may open the console again
+  ([`lib/ehos/sign_in/assistant_exchange.ex`](../../../lib/ehos/sign_in/assistant_exchange.ex),
+  [`assistant_exchange_test.exs`](../../../test/ehos/sign_in/assistant_exchange_test.exs),
   [`assistant_test.exs`](../../../test/ehos_web/sign_in/assistant_test.exs)).
 - The internal listener admits the MCP server's service account beside the data gateway's, each
   to its own calls only, on a database pool of its own. It keeps a refused token refused for a
