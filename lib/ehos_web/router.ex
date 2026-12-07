@@ -476,6 +476,9 @@ defmodule EhosWeb.Router do
       # D-214 (#2134): one's assistant sign-ins, ended as one's settings end them.
       get "/assistant-sign-ins", MeController, :assistant_sign_ins
       delete "/assistant-sign-ins/:id", MeController, :end_assistant_sign_in
+
+      # D-214, D-215 (#2195): the MCP server's addresses and the AI assistants one may sign in from.
+      get "/assistants", MeController, :assistants
     end
 
     scope prefix <> "/people", EhosWeb do
@@ -636,6 +639,9 @@ defmodule EhosWeb.Router do
       live "/bindings/:principal", BindingsLive, :principal
       live "/me", MyRolesLive, :index
       live "/me/activity", MyActivityLive, :index
+      # D-214, D-215 (#2195): the MCP server's addresses, how to add one, and one's assistant
+      # sign-ins; one's own, so no capability beyond the console's.
+      live "/me/assistants", MyAssistantsLive, :index
       live "/me/sessions", MyDataSessionsLive, :index
       # D-110 (#530): one's GitHub accounts, and for a people manager the claims waiting.
       live "/github-accounts", GitHubAccountsLive, :index

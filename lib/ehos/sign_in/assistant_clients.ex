@@ -123,6 +123,20 @@ defmodule Ehos.SignIn.AssistantClients do
     end
   end
 
+  @doc """
+  The URL of each listed client and whether it is a program on the person's computer, by URL: what
+  anyone signed in may know, since it is what they may sign in from. Who listed each, and when,
+  stays with `list/1`.
+  """
+  @spec listed_clients() :: [%{url: String.t(), on_computer: boolean()}]
+  def listed_clients,
+    do:
+      Repo.all(
+        from c in AssistantClient,
+          order_by: c.url,
+          select: %{url: c.url, on_computer: c.on_computer}
+      )
+
   @doc "The hosts the chart names, on which a URL may be listed, for the console's form."
   @spec hosts() :: [String.t()]
   def hosts, do: Settings.current().assistant_client_hosts()

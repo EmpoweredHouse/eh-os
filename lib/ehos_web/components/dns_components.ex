@@ -8,7 +8,7 @@ defmodule EhosWeb.DNSComponents do
 
   use Phoenix.Component
 
-  import EhosWeb.CoreComponents, only: [icon: 1]
+  import EhosWeb.CopyComponents, only: [copy_button: 1]
 
   attr :id, :string, required: true
   attr :value, :string, required: true
@@ -17,7 +17,7 @@ defmodule EhosWeb.DNSComponents do
   attr :wrap, :boolean, default: true, doc: "whether a long value may break, as a name may not"
 
   @doc """
-  A value to type at the DNS provider, and a button that copies it (the colocated `.Copy` hook);
+  A value to type at the DNS provider, and a button that copies it (`EhosWeb.CopyComponents`);
   an empty value says to leave the field empty.
   """
   @spec dns_value(map()) :: Phoenix.LiveView.Rendered.t()
@@ -32,36 +32,8 @@ defmodule EhosWeb.DNSComponents do
       >
         {@value}
       </span>
-      <button
-        type="button"
-        id={"#{@id}-copy"}
-        phx-hook=".Copy"
-        phx-update="ignore"
-        data-value={@value}
-        aria-label={"Copy #{@label}"}
-        title="Copy"
-        class="shrink-0 rounded-sm px-1 text-fg-tertiary transition-colors duration-200 ease-eh hover:text-fg"
-      >
-        <.icon name="hero-clipboard-document" class="size-4" />
-      </button>
+      <.copy_button id={"#{@id}-copy"} value={@value} label={@label} />
     </div>
-    <script :type={Phoenix.LiveView.ColocatedHook} name=".Copy">
-      // #1282, #1371: copies the value beside the button, and says so on the button for 2 seconds.
-      export default {
-        mounted() {
-          this.el.addEventListener("click", () => {
-            navigator.clipboard.writeText(this.el.dataset.value).then(() => {
-              this.el.setAttribute("title", "Copied")
-              this.el.dataset.copied = "true"
-              setTimeout(() => {
-                this.el.setAttribute("title", "Copy")
-                delete this.el.dataset.copied
-              }, 2000)
-            })
-          })
-        }
-      }
-    </script>
     """
   end
 end

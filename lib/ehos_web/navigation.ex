@@ -188,6 +188,15 @@ defmodule EhosWeb.Navigation do
          icon: "hero-clock",
          section: "Your access"
        }},
+      # D-214: how to connect an AI assistant, and one's own sign-ins from them.
+      {:signed_in,
+       %{
+         id: "nav-my-assistants",
+         label: "AI assistants",
+         to: ~p"/me/assistants",
+         icon: "hero-sparkles",
+         section: "Your access"
+       }},
       # D-116: one's own data sessions, which anyone signed in may see and end.
       {:signed_in,
        %{
