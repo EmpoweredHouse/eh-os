@@ -58,7 +58,8 @@ defmodule Ehos.Dev.McpMemory do
   Runs `image` with the `mcp` role in a container of its own, measures it, and removes the
   container, and the files it read, whether or not the measurement ended. A measurement that fails
   says why, with the end of the role's log. A container Docker did not remove fails the
-  measurement too, and is named, so it can be removed by hand.
+  measurement too, and is named, so it can be removed by hand; when the measurement raises, exits
+  or throws, a warning names it instead.
 
   Options: `:cpus`, the CPUs of the node measured for, 2 by default; `:runner`, an
   `EhosPlatform.CommandRunner`; `:clock`, an `EhosPlatform.Clock`; `:dir`, the directory the

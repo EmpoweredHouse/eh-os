@@ -191,6 +191,30 @@ defmodule Ehos.Dev.McpMemoryTest do
     assert warning =~ "Docker did not remove the container #{name} (1)"
   end
 
+  test "removes the container when the measurement exits", %{tmp_dir: dir} do
+    test = self()
+    stub(ClockMock, :sleep, fn _milliseconds -> exit(:stopped) end)
+
+    stub(CommandRunnerMock, :run, fn
+      "docker", ["run" | _args] ->
+        {"", 0}
+
+      "docker", ["rm", "--force", name] ->
+        send(test, {:removed, name})
+        {"", 0}
+    end)
+
+    assert catch_exit(
+             McpMemory.measure("ehos:measure",
+               runner: CommandRunnerMock,
+               clock: ClockMock,
+               dir: dir
+             )
+           ) == :stopped
+
+    assert_received {:removed, _name}
+  end
+
   test "says when the role did not fill its caches in time", %{tmp_dir: dir} do
     stub(CommandRunnerMock, :run, fn
       "docker", ["exec", _name, "cat", _stat] -> {"anon 1048576\n", 0}
