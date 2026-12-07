@@ -251,10 +251,12 @@ a server elsewhere.
   GCP](#a-project-on-gcp) checks it before `up`.
 - **SSH times out.** Your public address changed, or your network has two connections to the
   internet and sent SSH from one the services did not see; `up` names the addresses it admitted
-  (ehosctl 0.10.0 on, ehos-tools#157). Run `curl -4 https://checkip.amazonaws.com` a few times
-  and `curl -4 https://ifconfig.me`, then `ehosctl server up --ssh-from <address>` once for each
-  address you saw (an address alone is that address, `/32`; a block is `/16` or narrower), on
-  every later `up` too: each run replaces the admitted addresses.
+  (ehosctl 0.10.0 on, ehos-tools#157). A later `up` keeps the admitted addresses and does not add
+  your new one. Run `ehosctl server allow --installation <name>`: it gives your entry the public
+  addresses of this computer, and changes nothing else on the server. If your network has more
+  addresses, run `curl -4 https://checkip.amazonaws.com` a few times and
+  `curl -4 https://ifconfig.me`. Then give each address that you saw as `--address <address>` on
+  one `allow`. An address alone is that address, `/32`; a block is `/16` or narrower.
 - **`status: error` after the first boot.** cloud-init failed, usually a download; the reason is in
   `/var/log/cloud-init-output.log` on the server. `ehosctl server down` and `up` make it again.
 
@@ -1715,9 +1717,20 @@ installation administrator who owns the state does not see it. Until the state i
 this rule: it refuses `up` and `down` in a copy. The others keep the copy to open the tunnel, and
 to restore the installation if that workstation is lost.
 
-SSH admits only the addresses that the last `up` was given. If the others must open the tunnel,
-the installation administrator who owns the state gives `up` the address of each of them as
-`--ssh-from`, on every `up`.
+SSH admits only the addresses of the entries of the installation. Each entry has a name and one
+or more blocks. The first `up` writes the entry of the first installation administrator, and each
+later `up` keeps every entry. If the others must open the tunnel, the installation administrator
+who owns the state adds an entry for each of them:
+
+```bash
+ehosctl server allow --installation <installation> --name <their name> --address <their address>
+```
+
+Give each block of the entry as `--address`: the entry gets these blocks alone. `allow` changes the
+firewall rule of SSH, and nothing else on the server. A copy refuses `allow`. To see the entries,
+run `ehosctl server allow --installation <installation> --list`. To remove one, run
+`ehosctl server allow --installation <installation> --remove <name>`. `ehosctl` refuses to remove
+the last entry.
 
 To give a copy, and keep the state, run this with the `.pub` file of the person:
 
@@ -1756,10 +1769,11 @@ To import the file on the workstation of the person:
    `~/.ehos/<installation>/`. It keeps the state passphrase in macOS's keychain, or in the Secret
    Service on Linux. `ehosctl server` reads it there when `EHOS_STATE_PASSPHRASE` is not set.
 2. Run the commands that `import` prints:
-   - After a hand-over, an `ehosctl server up` with your address and each address that SSH admits
-     now, then `ehosctl server tunnel`. This `up` changes nothing else on the server.
+   - After a hand-over, `ehosctl server allow --installation <installation>`, then
+     `ehosctl server tunnel`. `allow` gives your entry the public addresses of your computer, and
+     changes nothing else on the server.
    - For a copy, `ehosctl server tunnel` alone. Send your public IPv4 address to the owner of the
-     state, whose next `up` admits it.
+     state, who adds it with `ehosctl server allow --name <your name> --address <your address>`.
 3. Run `ehosctl install --installation <installation> --version <the version that runs>` with the
    token of the machine account as `GHCR_TOKEN`. It adds the installation to the configuration of
    `ehosctl`. On the server it changes only the token that the cluster pulls images with.
@@ -1794,12 +1808,15 @@ If an installation administrator leaves:
    ```
 
    On GCP, `admin remove` refuses while their key is the provisioning key. First run
-   `ehosctl server up --installation <installation> --provisioning-key <your key>.pub --ssh-from <address>`,
-   with the key of an installation administrator who stays, and the address of each one who stays.
+   `ehosctl server up --installation <installation> --provisioning-key <your key>.pub`,
+   with the key of an installation administrator who stays.
    If the list shows `shared`, the key that every installation administrator shared before each had
    their own, run `ehosctl server admin remove shared --installation <installation>` too.
-5. Run `ehosctl server up --ssh-from <address>` with your address and those of the others who
-   stay. SSH then refuses the addresses of the person who left.
+5. `admin remove` also removes the SSH entry with the name of the person. Run
+   `ehosctl server allow --installation <installation> --list`, and remove each other entry that
+   holds an address of the person, such as a range of their office:
+   `ehosctl server allow --installation <installation> --remove <entry>`. SSH then refuses the
+   addresses of the person who left.
 6. Keep the snapshots of OpenBao and the backup of its key where the person who left cannot reach
    them. With the key, they can read every snapshot. `ehosctl` cannot rotate the key yet
    ([Rotate the key of OpenBao](#rotate-the-key-of-openbao)).
@@ -2003,9 +2020,11 @@ change the server while you adopt it.
    On Oracle Cloud, add `--oci-profile <profile>` if the profile of step 3 is not `DEFAULT`.
    If `adopt` refuses, read the paragraphs after step 6.
 5. Go on with step 6 of [Get in when no installation administrator is left](#get-in-when-no-installation-administrator-is-left): `up` with your provisioning key and your name. Skip
-   step 4 there, because the folder is new. Do not give `--ssh-from`, so that SSH admits only your
-   address. A person who left can have added an address to the firewall: give `up` an address that
-   `adopt` printed only after the audit log shows who added it. On Oracle Cloud, give `up`
+   step 4 there, because the folder is new. `adopt` keeps no address, so this `up` admits SSH from
+   the addresses of your computer alone. A person who left can have added an address to the
+   firewall: admit an address that `adopt` printed only after the audit log shows who added it,
+   with `ehosctl server allow --installation <installation> --name <entry> --address <address>`.
+   On Oracle Cloud, give `up`
    `--oci-profile` with a profile that can change the server, unless that profile is `DEFAULT`.
    `up` records the profile.
 6. Put the new folder and the new passphrase in the recovery kit, in place of the old copy. Remove
@@ -2254,7 +2273,7 @@ it was making, which the console then shows. If even that is lost, every resourc
 | You see | Why | What to do |
 | --- | --- | --- |
 | `Out of host capacity` from `up` | Oracle has no free ARM machine there now | Again later, or `--availability-domain` |
-| `ssh: connect … Operation timed out` | The firewall does not admit your current address | `up` again, with every address as `--ssh-from <address>` (step 1) |
+| `ssh: connect … Operation timed out` | The firewall does not admit your current address | `ehosctl server allow --installation <name>`, which gives your entry the addresses of this computer (step 1) |
 | `The cluster does not answer through the tunnel` | The tunnel closed | `ehosctl server tunnel`, with `EHOS_STATE_PASSPHRASE` as in step 2 |
 | `Permission denied (publickey)` from `ehosctl server tunnel` | The tunnel tried `~/.ssh/ehos_oci`, and `up` put another key on the server | `ehosctl server tunnel --ssh-key <the key up was given>` |
 | `403` or `rate limit` from `mise use -g github:EmpoweredHouse/ehos-tools` | GitHub limits requests without a token from one address | `MISE_GITHUB_TOKEN` set to any GitHub token, on the same command |
