@@ -202,9 +202,10 @@ What the caller needs to connect an AI assistant to EHOS, as their **AI assistan
 
 - `mcp_server` is `false` when the installation does not run the MCP server. Then no AI assistant
   can connect, whatever the addresses say.
-- `addresses` starts with production, at the root of the MCP server. Then it gives each other
-  environment that a role binding of the caller reaches, by name. A role binding of an agent of the
-  caller does not count.
+- `addresses` starts with production, at the root of the MCP server. Then it gives, by name, each
+  other environment that a role binding of the caller reaches. A caller who holds a platform
+  capability gets every environment, as the Environments page shows them. A role binding of an
+  agent of the caller does not count.
 - `assistants` holds each AI assistant client that the installation lists, by URL. `name` is the
   name of an AI assistant that EHOS knows (`claude`, `claude-code`, `chatgpt`), or `null`. `title`
   is the name a person knows it by, or the host of its URL. `on_computer` is `true` for a program
