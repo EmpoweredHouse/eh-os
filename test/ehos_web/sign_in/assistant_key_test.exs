@@ -1,0 +1,415 @@
+defmodule EhosWeb.SignIn.AssistantKeyTest do
+  # D-219: a listed assistant's client whose document names `private_key_jwt` proves itself at the
+  # token endpoint with a key from the `jwks_uri` on its document's host, as ChatGPT's does.
+  use EhosWeb.ConnCase, async: true, group: :office_application
+
+  import Ehos.AccountsFixtures
+  import Ehos.AssistantClientsFixtures
+  import Ehos.AuthorityFixtures
+  import Hammox
+
+  alias Ehos.Accounts.Scope
+  alias Ehos.Credentials
+  alias Ehos.SignIn
+  alias Ehos.SignIn.{Client, ClientDocumentMock, ClientsMock, SettingsMock}
+
+  @moduletag evidence: "D-219"
+
+  @verifier String.duplicate("k", 43)
+  # D-215: an ephemeral environment of this name, which the sign-ins consent for. This module's
+  # tests run one at a time, and no other module names it.
+  @environment "assistant-key"
+  @mcp "https://mcp.ehos.test/assistant-key"
+  @redirect "https://chatgpt.com/connector_platform_oauth_redirect"
+  @kid "cimd-20260428030119"
+  @assertion_type "urn:ietf:params:oauth:client-assertion-type:jwt-bearer"
+
+  setup_all do
+    # RSA keys are slow to make: one of ChatGPT's size, and one too small, for every test.
+    %{
+      rsa: JOSE.JWK.generate_key({:rsa, 2048}),
+      small_rsa: JOSE.JWK.generate_key({:rsa, 1024})
+    }
+  end
+
+  setup do
+    stub(SettingsMock, :mcp_inspector?, fn -> false end)
+    stub(SettingsMock, :assistant_client_hosts, fn -> ["chatgpt.com", "elsewhere.example"] end)
+
+    administrator = person_fixture()
+    bind_role(administrator, "ehos.administrator")
+    admin = Scope.for_person(administrator)
+
+    environment = environment_fixture(%{name: @environment})
+    version = submit_manifest!(administrator)
+    {:ok, _} = put_in_force(admin, version, environment)
+
+    grace = person_fixture()
+    bind_role(grace, "office.accountant", {:application, version.application_id, environment.id})
+
+    %{grace: grace}
+  end
+
+  describe "a client whose document names private_key_jwt, shaped as ChatGPT's" do
+    test "gets an assistant token with a valid RS256 assertion, and renews it with another",
+         %{grace: grace, rsa: rsa} do
+      url = chatgpt(rsa)
+      code = code(grace, url)
+
+      assert %{"access_token" => access_token, "refresh_token" => refresh_token} =
+               exchange(code, url, assertion(rsa, url, "RS256")) |> json_response(200)
+
+      {:ok, claims} = Joken.peek_claims(access_token)
+      assert {claims["client_id"], claims["aud"]} == {url, @mcp}
+      assert claims["scope"] == "ehos.mcp.read ehos.mcp.write"
+
+      assert %{"access_token" => _renewed, "refresh_token" => _rotated} =
+               refresh(url, refresh_token, assertion(rsa, url, "RS256")) |> json_response(200)
+    end
+
+    test "fetches its keys from the jwks_uri its document names, through the egress proxy",
+         %{grace: grace, rsa: rsa} do
+      stub(SettingsMock, :egress_proxy, fn -> "egress.ehos:3128" end)
+      url = chatgpt(rsa)
+      test = self()
+
+      stub(ClientDocumentMock, :fetch, fn fetched, opts ->
+        send(test, {:fetched, fetched, opts[:connect_options][:proxy]})
+        documents(url, rsa).(fetched, opts)
+      end)
+
+      assert %{"access_token" => _token} =
+               grace
+               |> code(url)
+               |> exchange(url, assertion(rsa, url, "RS256"))
+               |> json_response(200)
+
+      assert_received {:fetched, ^url, {:http, "egress.ehos", 3128, _options}}
+
+      assert_received {:fetched, "https://chatgpt.com/oauth/jwks.json",
+                       {:http, "egress.ehos", 3128, _options}}
+    end
+
+    test "is refused with no assertion, at the code exchange and at a renewal",
+         %{grace: grace, rsa: rsa} do
+      url = chatgpt(rsa)
+      code = code(grace, url)
+
+      assert exchange(code, url, nil) |> json_response(401) == %{
+               "error" => "invalid_client",
+               "error_description" => "private_key_jwt is required"
+             }
+
+      %{"refresh_token" => refresh_token} =
+        exchange(code, url, assertion(rsa, url, "RS256")) |> json_response(200)
+
+      assert %{"error" => "invalid_client"} =
+               refresh(url, refresh_token, nil) |> json_response(401)
+    end
+
+    test "is refused when it presents an assertion again", %{grace: grace, rsa: rsa} do
+      url = chatgpt(rsa)
+      assertion = assertion(rsa, url, "RS256")
+
+      %{"refresh_token" => refresh_token} =
+        grace |> code(url) |> exchange(url, assertion) |> json_response(200)
+
+      assert refresh(url, refresh_token, assertion) |> json_response(401) == %{
+               "error" => "invalid_client",
+               "error_description" => "client authentication failed"
+             }
+    end
+
+    test "is refused for an RSA key under 2048 bits", %{grace: grace, small_rsa: small_rsa} do
+      url = chatgpt(small_rsa)
+
+      assert %{"error" => "invalid_client"} =
+               grace
+               |> code(url)
+               |> exchange(url, assertion(small_rsa, url, "RS256"))
+               |> json_response(401)
+    end
+
+    test "is refused for an algorithm other than its key's, whatever the key says of itself",
+         %{grace: grace, rsa: rsa} do
+      for keys <- [jwks(rsa), jwks(rsa, without: "alg")], alg <- ["PS256", "RS384", "RS512"] do
+        url = chatgpt(rsa, keys)
+
+        assert %{"error" => "invalid_client"} =
+                 grace
+                 |> code(url)
+                 |> exchange(url, assertion(rsa, url, alg))
+                 |> json_response(401),
+               alg
+      end
+    end
+
+    test "is refused for an assertion signed by another key", %{grace: grace, rsa: rsa} do
+      url = chatgpt(rsa)
+      other = JOSE.JWK.generate_key({:rsa, 2048})
+
+      assert %{"error" => "invalid_client"} =
+               grace
+               |> code(url)
+               |> exchange(url, assertion(other, url, "RS256"))
+               |> json_response(401)
+    end
+
+    test "keeps its used assertion when its URL is longer than 255 characters",
+         %{grace: grace, rsa: rsa} do
+      url = "https://chatgpt.com/" <> String.duplicate("c", 300) <> ".json"
+      listed_client_fixture(url: url)
+      stub(ClientDocumentMock, :fetch, documents(url, rsa))
+      assertion = assertion(rsa, url, "RS256")
+
+      %{"refresh_token" => refresh_token} =
+        grace |> code(url) |> exchange(url, assertion) |> json_response(200)
+
+      assert %{"error" => "invalid_client"} =
+               refresh(url, refresh_token, assertion) |> json_response(401)
+    end
+
+    test "may sign with an Ed25519 key", %{grace: grace} do
+      ed25519 = JOSE.JWK.generate_key({:okp, :Ed25519})
+      url = chatgpt(ed25519)
+
+      assert %{"access_token" => _token} =
+               grace
+               |> code(url)
+               |> exchange(url, assertion(ed25519, url, "Ed25519"))
+               |> json_response(200)
+    end
+  end
+
+  describe "a document whose keys EHOS does not take" do
+    test "refuses the sign-in: a jwks_uri on another host, port or scheme, keys in the document, or keys that cannot be fetched",
+         %{grace: grace, rsa: rsa} do
+      for document <- [
+            &Map.put(&1, "jwks_uri", "https://elsewhere.example/oauth/jwks.json"),
+            &Map.put(&1, "jwks_uri", "https://chatgpt.com:8443/oauth/jwks.json"),
+            &Map.put(&1, "jwks_uri", "http://chatgpt.com/oauth/jwks.json"),
+            &(&1 |> Map.delete("jwks_uri") |> Map.put("jwks", jwks(rsa)))
+          ] do
+        url = unique_url("chatgpt.com")
+        listed_client_fixture(url: url)
+        mock_documents(%{url => document.(document(url))})
+
+        conn = authorize(build_conn() |> signed_in_for(grace, url), url)
+        assert html_response(conn, 400) =~ "EHOS does not know the application"
+      end
+
+      jwks_uri = "https://chatgpt.com/oauth/jwks.json"
+
+      for keys <- [{:error, :unreachable}, {:ok, %{"keys" => []}, 60_000}, {:ok, %{}, 60_000}] do
+        url = unique_url("chatgpt.com")
+        listed_client_fixture(url: url)
+
+        stub(ClientDocumentMock, :fetch, fn
+          ^url, _opts -> {:ok, document(url), :timer.hours(1)}
+          ^jwks_uri, _opts -> keys
+        end)
+
+        conn = authorize(build_conn() |> signed_in_for(grace, url), url)
+        assert html_response(conn, 400) =~ "EHOS does not know the application"
+      end
+    end
+  end
+
+  test "a workload's RS256 assertion is still refused, its Ed25519 one accepted", %{rsa: rsa} do
+    ed25519 = JOSE.JWK.generate_key({:okp, :Ed25519})
+    client_id = "ledger#{System.unique_integer([:positive])}/#{@environment}"
+
+    workload = %Client{
+      client_id: client_id,
+      redirect_uri: "https://ledger.example/auth/ehos/callback",
+      post_logout_redirect_uri: nil,
+      jwks: %{
+        "keys" => [
+          Map.put(public(rsa), "alg", "RS256"),
+          Map.put(public(ed25519), "alg", "Ed25519")
+        ]
+      },
+      own: client_id,
+      resources: %{}
+    }
+
+    stub(ClientsMock, :fetch, fn ^client_id -> {:ok, workload} end)
+    code = %{"grant_type" => "authorization_code", "code" => "no-such-code"}
+
+    assert token(Map.merge(code, client_auth(assertion(rsa, client_id, "RS256", nil))))
+           |> json_response(401) == %{
+             "error" => "invalid_client",
+             "error_description" => "client authentication failed"
+           }
+
+    assert %{"error" => "invalid_grant"} =
+             token(Map.merge(code, client_auth(assertion(ed25519, client_id, "Ed25519", nil))))
+             |> json_response(400)
+  end
+
+  test "discovery names RS256 beside Ed25519 for assertions" do
+    assert SignIn.discovery()["token_endpoint_auth_signing_alg_values_supported"] ==
+             ["Ed25519", "EdDSA", "RS256"]
+
+    assert SignIn.discovery()["token_endpoint_auth_methods_supported"] == [
+             "private_key_jwt",
+             "none"
+           ]
+  end
+
+  ## Helpers
+
+  # A listed URL on chatgpt.com whose document is ChatGPT's, with `keys` at its jwks_uri.
+  defp chatgpt(key, keys \\ nil) do
+    url = unique_url("chatgpt.com")
+    listed_client_fixture(url: url)
+    stub(ClientDocumentMock, :fetch, documents(url, key, keys))
+    url
+  end
+
+  defp documents(url, key, keys \\ nil) do
+    keys = keys || jwks(key)
+
+    fn
+      ^url, _opts -> {:ok, document(url), :timer.hours(1)}
+      "https://chatgpt.com/oauth/jwks.json", _opts -> {:ok, keys, :timer.minutes(5)}
+    end
+  end
+
+  defp mock_documents(documents),
+    do:
+      stub(ClientDocumentMock, :fetch, fn url, _opts ->
+        {:ok, Map.fetch!(documents, url), 60_000}
+      end)
+
+  # As https://chatgpt.com/oauth/client.json read on 7 December 2026, at another URL.
+  defp document(url) do
+    %{
+      "client_id" => url,
+      "client_uri" => "https://chatgpt.com/",
+      "redirect_uris" => [@redirect],
+      "token_endpoint_auth_method" => "private_key_jwt",
+      "token_endpoint_auth_methods_supported" => ["none", "private_key_jwt"],
+      "grant_types" => [
+        "authorization_code",
+        "refresh_token",
+        "urn:ietf:params:oauth:grant-type:jwt-bearer"
+      ],
+      "response_types" => ["code"],
+      "client_name" => "ChatGPT",
+      "token_endpoint_auth_signing_alg" => "RS256",
+      "jwks_uri" => "https://chatgpt.com/oauth/jwks.json"
+    }
+  end
+
+  # The key set as ChatGPT's: one key, its `kid`, `use` and, for RSA, `alg` RS256.
+  defp jwks(key, opts \\ []) do
+    public = public(key) |> Map.merge(%{"kid" => @kid, "use" => "sig"})
+    public = if public["kty"] == "RSA", do: Map.put(public, "alg", "RS256"), else: public
+    %{"keys" => [Map.drop(public, List.wrap(opts[:without]))]}
+  end
+
+  defp public(key) do
+    {_modules, public} = key |> JOSE.JWK.to_public() |> JOSE.JWK.to_map()
+    public
+  end
+
+  # Signed by `key` with `alg` in its header, naming `kid` there unless it is nil.
+  defp assertion(key, client_id, alg, kid \\ @kid) do
+    now = Ehos.Clock.unix_now()
+
+    claims = %{
+      "iss" => client_id,
+      "sub" => client_id,
+      "aud" => Credentials.issuer() <> "/oauth/token",
+      "jti" => Ecto.UUID.generate(),
+      "iat" => now,
+      "exp" => now + 60
+    }
+
+    header = if kid, do: %{"alg" => alg, "kid" => kid}, else: %{"alg" => alg}
+    {_modules, assertion} = key |> JOSE.JWT.sign(header, claims) |> JOSE.JWS.compact()
+
+    assertion
+  end
+
+  defp client_auth(nil), do: %{}
+
+  defp client_auth(assertion),
+    do: %{"client_assertion_type" => @assertion_type, "client_assertion" => assertion}
+
+  defp request(client_id) do
+    challenge = Base.url_encode64(:crypto.hash(:sha256, @verifier), padding: false)
+
+    # What ChatGPT asks: the OpenID scopes EHOS advertises beside the MCP ones, and the resource.
+    URI.encode_query(%{
+      "response_type" => "code",
+      "client_id" => client_id,
+      "redirect_uri" => @redirect,
+      "scope" => "openid email profile ehos.mcp.read ehos.mcp.write",
+      "state" => "the-state",
+      "code_challenge" => challenge,
+      "code_challenge_method" => "S256",
+      "resource" => @mcp
+    })
+  end
+
+  defp authorize(conn, client_id), do: get(conn, "/oauth/authorize?" <> request(client_id))
+
+  # A browser where `person` has just typed their password for this request.
+  defp signed_in_for(conn, person, client_id) do
+    conn
+    |> log_in_person(person)
+    |> put_session(:signed_in_for, %{
+      "client_id" => client_id,
+      "request" => EhosWeb.PersonAuth.request_digest(request(client_id)),
+      "at" => System.os_time(:second)
+    })
+  end
+
+  # The person's answer on the consent page, write, and the code it gives.
+  defp code(person, client_id) do
+    shown = build_conn() |> signed_in_for(person, client_id) |> authorize(client_id)
+    %{"mark" => %{"request" => request}} = get_session(shown, :consent_for)
+
+    answered =
+      shown
+      |> recycle()
+      |> post("/oauth/authorize/consent", %{"answer" => "write", "request" => request})
+
+    "/oauth/authorize/continue?" <> query = redirected_to(answered, 303)
+    url = answered |> recycle() |> get("/oauth/authorize?" <> query) |> redirected_to(302)
+    %{"code" => code} = url |> URI.parse() |> Map.fetch!(:query) |> URI.decode_query()
+    code
+  end
+
+  defp token(params) do
+    build_conn()
+    |> put_req_header("content-type", "application/x-www-form-urlencoded")
+    |> post("/oauth/token", URI.encode_query(params))
+  end
+
+  defp exchange(code, client_id, assertion) do
+    %{
+      "grant_type" => "authorization_code",
+      "client_id" => client_id,
+      "code" => code,
+      "redirect_uri" => @redirect,
+      "code_verifier" => @verifier,
+      "resource" => @mcp
+    }
+    |> Map.merge(client_auth(assertion))
+    |> token()
+  end
+
+  defp refresh(client_id, refresh_token, assertion) do
+    %{
+      "grant_type" => "refresh_token",
+      "client_id" => client_id,
+      "refresh_token" => refresh_token,
+      "resource" => @mcp
+    }
+    |> Map.merge(client_auth(assertion))
+    |> token()
+  end
+end

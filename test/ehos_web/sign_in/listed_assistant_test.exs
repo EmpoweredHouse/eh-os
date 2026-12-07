@@ -191,11 +191,13 @@ defmodule EhosWeb.SignIn.ListedAssistantTest do
                signed_in(grace, client.url, "http://127.0.0.1:49152/callback")
     end
 
-    test "whose client_id is not its URL, or that is no public client, refuses the sign-in",
+    test "whose client_id is not its URL, or that names a key it does not give, refuses the sign-in",
          %{grace: grace} do
       for document <- [
             &Map.put(&1, "client_id", "https://assistant.example/another"),
+            # D-219: private_key_jwt needs keys at a jwks_uri; AssistantKeyTest has the rest.
             &Map.put(&1, "token_endpoint_auth_method", "private_key_jwt"),
+            &Map.put(&1, "token_endpoint_auth_method", "tls_client_auth"),
             # The draft accepts no redirect URI where the grants need none; EHOS answered 500.
             &(&1 |> Map.delete("redirect_uris") |> Map.put("grant_types", ["client_credentials"]))
           ] do
@@ -206,7 +208,7 @@ defmodule EhosWeb.SignIn.ListedAssistantTest do
         assert html_response(conn, 400) =~ "EHOS does not know the application"
       end
 
-      assert length(refusals("client_document")) == 3
+      assert length(refusals("client_document")) == 4
     end
 
     test "after it changed, refuses new sign-ins and refreshes once this node fetches it again",

@@ -1,8 +1,8 @@
 defmodule Ehos.SignIn.ClientDocument do
   @moduledoc """
   The fetch of an AI assistant's Client ID Metadata Document from the URL the installation lists
-  (D-214), as a way out, so the tests of `Ehos.SignIn.AssistantClients` say what a client's host
-  answers (`Ehos.SignIn.ClientDocumentMock`, D-160). The implementation is
+  (D-214), and of the JWK Set at the `jwks_uri` such a document names (D-219), as a way out, so
+  the tests of `Ehos.SignIn.AssistantClients` say what a client's host answers (`Ehos.SignIn.ClientDocumentMock`, D-160). The implementation is
   `Ehos.SignIn.ClientDocumentImpl`, chosen at compile time with
   `config :ehos, Ehos.SignIn.ClientDocument, impl: …`.
   """
@@ -11,8 +11,8 @@ defmodule Ehos.SignIn.ClientDocument do
   @type failure :: {:status, pos_integer()} | :too_large | :not_json | :unreachable
 
   @doc """
-  Fetches the document at `url` once: the decoded JSON object, and how long it may be kept, in
-  milliseconds. `opts` take `connect_options: [proxy: …]`, the egress proxy (D-125).
+  Fetches the document, or the JWK Set, at `url` once: the decoded JSON object, and how long it
+  may be kept, in milliseconds. `opts` take `connect_options: [proxy: …]`, the egress proxy (D-125).
   """
   @callback fetch(url :: String.t(), opts :: keyword()) ::
               {:ok, map(), pos_integer()} | {:error, failure()}
@@ -48,9 +48,9 @@ end
 
 defmodule Ehos.SignIn.ClientDocumentImpl do
   @moduledoc """
-  Fetches a client's document: HTTPS with TLS verified, no redirect, no retry, five seconds to
-  connect, ten seconds in all, and a body of at most 5 KiB, as the Client ID Metadata Document draft
-  suggests. It may be kept for what its `Cache-Control: max-age` says, between a minute and a day;
+  Fetches a client's document or its keys: HTTPS with TLS verified, no redirect, no retry, five
+  seconds to connect, ten seconds in all, and a body of at most 5 KiB, as the Client ID Metadata
+  Document draft suggests; a JWK Set of a few RSA keys fits. It may be kept for what its `Cache-Control: max-age` says, between a minute and a day;
   an hour without one.
 
   `fetch/2` takes, beside the proxy, Req.Test's `plug:` and a shorter `deadline_ms:` for its own

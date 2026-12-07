@@ -14,7 +14,9 @@ defmodule Ehos.SignIn.AssistantClients do
   - `client/1` is the client a listed URL is: EHOS fetches its document through the egress proxy
     (`Ehos.SignIn.ClientDocument`), checks it on every fetch (`check/3`), and keeps the document or
     its refusal on this node for what the fetch says, at most a day. A URL not listed is never
-    fetched.
+    fetched. A client whose document names `private_key_jwt` proves itself with a key at the
+    document's `jwks_uri`, on the same host, which EHOS fetches the same way and keeps no longer
+    (D-219).
   """
 
   import Ecto.Query, only: [from: 2]
@@ -62,11 +64,15 @@ defmodule Ehos.SignIn.AssistantClients do
 
   @typedoc """
   Why a client's document is refused: what `Attesto.ClientIdMetadata.validate_document/2` refuses,
-  a client that is not public, no redirect URI that EHOS allows, or a fetch that failed.
+  a method other than `none` and `private_key_jwt` (`:auth_method`), `private_key_jwt` with no
+  `jwks_uri` on the document's host (`:jwks_uri`), keys that are no JWK Set (`:jwks`), no redirect
+  URI that EHOS allows, or a fetch of the document or its keys that failed.
   """
   @type document_refusal ::
           ClientIdMetadata.document_error()
-          | :not_public
+          | :auth_method
+          | :jwks_uri
+          | :jwks
           | :redirect_uri
           | ClientDocument.failure()
 
@@ -193,17 +199,12 @@ defmodule Ehos.SignIn.AssistantClients do
   def client(url) when is_binary(url) do
     case Repo.one(from c in AssistantClient, where: c.url == ^url) do
       nil -> {:error, :unlisted}
-      %AssistantClient{} = listed -> listed |> document() |> to_client(listed)
+      %AssistantClient{} = listed -> document(listed)
     end
   end
 
-  defp to_client({:ok, redirect_uris}, %AssistantClient{} = listed),
-    do: {:ok, Client.listed(listed.url, redirect_uris, listed.on_computer)}
-
-  defp to_client({:error, reason}, _listed), do: {:error, reason}
-
-  # The document's decision as this node last made it, while it holds; else fetched and decided
-  # again. A client listed again with the other mark is decided anew.
+  # The decision on the document and its keys as this node last made it, while it holds; else
+  # fetched and decided again. A client listed again with the other mark is decided anew.
   defp document(%AssistantClient{url: url, on_computer: on_computer}) do
     key = {url, on_computer}
     now = Clock.current().utc_now() |> DateTime.to_unix(:millisecond)
@@ -215,37 +216,71 @@ defmodule Ehos.SignIn.AssistantClients do
   end
 
   defp fetched({url, on_computer} = key, now) do
-    {decision, kept_ms} =
-      case ClientDocument.current().fetch(
-             url,
-             ClientDocument.proxy_options(Settings.current().egress_proxy())
-           ) do
-        {:ok, document, kept_ms} -> {check(url, document, on_computer), kept_ms}
-        {:error, failure} -> {{:error, failure}, @failure_ms}
-      end
-
+    {decision, kept_ms} = url |> fetch() |> decided(url, on_computer)
     {:ok, true} = Cachex.put(@documents, key, {decision, now + kept_ms}, expire: kept_ms)
     decision
   end
 
+  # D-125: through the egress proxy, which reaches only the hosts the chart names.
+  defp fetch(url),
+    do:
+      ClientDocument.current().fetch(
+        url,
+        ClientDocument.proxy_options(Settings.current().egress_proxy())
+      )
+
+  defp decided({:error, failure}, _url, _on_computer), do: {{:error, failure}, @failure_ms}
+
+  defp decided({:ok, document, kept_ms}, url, on_computer),
+    do: url |> check(document, on_computer) |> with_keys(url, on_computer, kept_ms)
+
+  defp with_keys({:ok, redirect_uris, :none}, url, on_computer, kept_ms),
+    do: {{:ok, Client.listed(url, redirect_uris, on_computer)}, kept_ms}
+
+  # D-219: the keys are fetched only for a document that passed, from its own host, and the
+  # decision is kept no longer than either answer allows.
+  defp with_keys({:ok, redirect_uris, {:private_key_jwt, jwks_uri}}, url, on_computer, kept_ms) do
+    case fetch(jwks_uri) do
+      {:ok, %{"keys" => [_ | _]} = jwks, keys_ms} ->
+        auth = {:private_key_jwt, jwks_uri, jwks}
+        {{:ok, Client.listed(url, redirect_uris, on_computer, auth)}, min(kept_ms, keys_ms)}
+
+      {:ok, _no_key_set, keys_ms} ->
+        {{:error, :jwks}, min(kept_ms, keys_ms)}
+
+      {:error, failure} ->
+        {{:error, failure}, @failure_ms}
+    end
+  end
+
+  defp with_keys({:error, reason}, _url, _on_computer, kept_ms), do: {{:error, reason}, kept_ms}
+
   @doc """
-  Checks the document fetched from `url` (D-214, D-217): what `Attesto.ClientIdMetadata.validate_document/2`
-  checks, its `client_id` equal to `url` first; a public client, which authenticates with `none`;
-  and at least one redirect URI `https`, or `http` on `127.0.0.1` or `[::1]` when `on_computer`,
-  with no userinfo and no fragment. Answers those redirect URIs, the others dropped, or why the
+  Checks the document fetched from `url` (D-214, D-217, D-219): what
+  `Attesto.ClientIdMetadata.validate_document/2` checks, its `client_id` equal to `url` first;
+  how the client proves itself, as its `token_endpoint_auth_method` says, `none` when it says
+  nothing; and at least one redirect URI `https`, or `http` on `127.0.0.1` or `[::1]` when
+  `on_computer`, with no userinfo and no fragment. Answers those redirect URIs, the others
+  dropped, and `:none`, or `{:private_key_jwt, jwks_uri}` for a client that proves itself with a
+  key at its `jwks_uri`, which must be `https` on `url`'s host and port 443, the one host the
+  egress proxy is known to reach for it; keys in the document itself are not taken. Or why the
   whole document is refused: Attesto refuses it whole when any redirect URI has userinfo or a
   fragment (D-217).
 
       iex> Ehos.SignIn.AssistantClients.check("https://a.example/c", %{"client_id" => "https://a.example/c", "redirect_uris" => ["https://a.example/cb"]}, false)
-      {:ok, ["https://a.example/cb"]}
+      {:ok, ["https://a.example/cb"], :none}
+      iex> Ehos.SignIn.AssistantClients.check("https://a.example/c", %{"client_id" => "https://a.example/c", "redirect_uris" => ["https://a.example/cb"], "token_endpoint_auth_method" => "private_key_jwt", "jwks_uri" => "https://a.example/jwks.json"}, false)
+      {:ok, ["https://a.example/cb"], {:private_key_jwt, "https://a.example/jwks.json"}}
+      iex> Ehos.SignIn.AssistantClients.check("https://a.example/c", %{"client_id" => "https://a.example/c", "redirect_uris" => ["https://a.example/cb"], "token_endpoint_auth_method" => "private_key_jwt", "jwks_uri" => "https://b.example/jwks.json"}, false)
+      {:error, :jwks_uri}
       iex> Ehos.SignIn.AssistantClients.check("https://a.example/c", %{"client_id" => "https://a.example/c", "redirect_uris" => ["http://127.0.0.1/cb"]}, false)
       {:error, :redirect_uri}
       iex> Ehos.SignIn.AssistantClients.check("https://a.example/c", %{"client_id" => "https://a.example/c", "redirect_uris" => ["http://127.0.0.1/cb"]}, true)
-      {:ok, ["http://127.0.0.1/cb"]}
+      {:ok, ["http://127.0.0.1/cb"], :none}
       iex> Ehos.SignIn.AssistantClients.check("https://a.example/c", %{"client_id" => "https://a.example/c", "redirect_uris" => ["http://localhost/cb", "http://127.0.0.1/cb"]}, true)
-      {:ok, ["http://127.0.0.1/cb"]}
+      {:ok, ["http://127.0.0.1/cb"], :none}
       iex> Ehos.SignIn.AssistantClients.check("https://a.example/c", %{"client_id" => "https://a.example/c", "redirect_uris" => ["http://[::1]/cb"]}, true)
-      {:ok, ["http://[::1]/cb"]}
+      {:ok, ["http://[::1]/cb"], :none}
       iex> Ehos.SignIn.AssistantClients.check("https://a.example/c", %{"client_id" => "https://a.example/c", "redirect_uris" => ["https://u@a.example/cb", "https://a.example/cb"]}, false)
       {:error, :invalid_redirect_uris}
       iex> Ehos.SignIn.AssistantClients.check("https://a.example/c", %{"client_id" => "https://a.example/c", "redirect_uris" => ["https://a.example/cb#", "https://a.example/cb"]}, false)
@@ -253,19 +288,43 @@ defmodule Ehos.SignIn.AssistantClients do
       iex> Ehos.SignIn.AssistantClients.check("https://a.example/c", %{"client_id" => "https://a.example/c", "grant_types" => ["client_credentials"]}, false)
       {:error, :redirect_uri}
   """
-  @spec check(String.t(), map(), boolean()) :: {:ok, [String.t()]} | {:error, document_refusal()}
+  @spec check(String.t(), map(), boolean()) ::
+          {:ok, [String.t()], :none | {:private_key_jwt, String.t()}}
+          | {:error, document_refusal()}
   def check(url, document, on_computer) do
     with {:ok, metadata} <- ClientIdMetadata.validate_document(url, document),
-         :ok <- public(metadata) do
-      allowed_redirects(metadata["redirect_uris"], on_computer)
+         {:ok, auth} <-
+           authentication(
+             url,
+             Map.get(metadata, "token_endpoint_auth_method", "none"),
+             metadata["jwks_uri"]
+           ),
+         {:ok, redirect_uris} <- allowed_redirects(metadata["redirect_uris"], on_computer) do
+      {:ok, redirect_uris, auth}
     end
   end
 
-  defp public(metadata) do
-    if Map.get(metadata, "token_endpoint_auth_method", "none") == "none",
-      do: :ok,
-      else: {:error, :not_public}
+  defp authentication(_url, "none", _jwks_uri), do: {:ok, :none}
+
+  defp authentication(url, "private_key_jwt", jwks_uri) when is_binary(jwks_uri) do
+    if same_host?(URI.new(url), URI.new(jwks_uri)),
+      do: {:ok, {:private_key_jwt, jwks_uri}},
+      else: {:error, :jwks_uri}
   end
+
+  defp authentication(_url, "private_key_jwt", _keys_in_the_document), do: {:error, :jwks_uri}
+  defp authentication(_url, _method, _jwks_uri), do: {:error, :auth_method}
+
+  # D-219: the keys' URL on the listed URL's host, as the chart names it, which is all the egress
+  # proxy is known to reach; `https` on port 443, with no userinfo and no fragment.
+  defp same_host?(
+         {:ok, %URI{host: host}},
+         {:ok, %URI{scheme: "https", host: host, port: 443, userinfo: nil, fragment: nil}}
+       )
+       when is_binary(host),
+       do: host != ""
+
+  defp same_host?(_url, _jwks_uri), do: false
 
   # Only the redirect URIs EHOS allows are kept: Claude Code's document lists `http://localhost`
   # beside `http://127.0.0.1`. A document with none left, or with none at all, which the draft

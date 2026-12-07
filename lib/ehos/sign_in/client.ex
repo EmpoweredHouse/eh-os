@@ -12,7 +12,10 @@ defmodule Ehos.SignIn.Client do
   - `other_redirect_uris` and `other_post_logout_redirect_uris` are the addresses a sign-in and a
     sign-out may return to as well, while a mapping moves the workload between two hosts: the
     mapped domain's at *Switching* and while a removal rolls it back. Empty otherwise;
-  - `jwks` holds the public key the client signs its assertions with (`private_key_jwt`);
+  - `auth_method` is how it proves itself at the token endpoint: `:private_key_jwt`, an assertion
+    signed by a key of `jwks`, or `:none`, its `client_id` and the PKCE verifier alone;
+  - `jwks` holds the public keys the client signs its assertions with (`private_key_jwt`), and
+    `jwks_uri` where EHOS fetched them, for a listed assistant's client (D-219);
   - `own` is the audience of the workload's own application, `<application>/<environment>`, or
     `nil` for a workload that is no application's;
   - `resources` maps each address a request may name as `resource` (RFC 8707) to the audience EHOS
@@ -32,12 +35,14 @@ defmodule Ehos.SignIn.Client do
   bound to the person, named at each renewal. Its sign-in is its own, apart from the browser's,
   and has limits of its own (`limits/1`).
 
-  `kind` is `:assistant` for an AI assistant's client (D-214): public, with no key, getting only
-  the assistant token, for the `mcp` role's address, under the scopes the person consented to.
-  The one built in is `mcp-inspector`, a program on the person's computer that returns to a
-  loopback address on any port at `/oauth/callback`, while the installation turns it on. A listed
-  one (`listed/3`) is named by its document's URL, returns to a redirect URI its document lists,
-  and is a program on the person's computer when the installation marked it so.
+  `kind` is `:assistant` for an AI assistant's client (D-214), getting only the assistant token,
+  for the `mcp` role's address, under the scopes the person consented to. The one built in is
+  `mcp-inspector`, public, a program on the person's computer that returns to a loopback address
+  on any port at `/oauth/callback`, while the installation turns it on. A listed one (`listed/4`)
+  is named by its document's URL, returns to a redirect URI its document lists, and is a program
+  on the person's computer when the installation marked it so. It is public, or proves itself
+  with `private_key_jwt` when its document says so, with the keys at the document's `jwks_uri`
+  (D-219).
 
   `on_computer` is whether the client is a program on the person's computer: the terminal,
   `mcp-inspector`, and a listed client marked so. Any program there can present its `client_id`
@@ -69,7 +74,9 @@ defmodule Ehos.SignIn.Client do
                 grant_types: @sign_in,
                 workload: nil,
                 kind: :workload,
-                on_computer: false
+                on_computer: false,
+                auth_method: :private_key_jwt,
+                jwks_uri: nil
               ]
 
   @type t :: %__MODULE__{
@@ -84,8 +91,16 @@ defmodule Ehos.SignIn.Client do
           grant_types: [String.t()],
           workload: {Ecto.UUID.t(), Ecto.UUID.t()} | nil,
           kind: :workload | :terminal | :assistant,
-          on_computer: boolean()
+          on_computer: boolean(),
+          auth_method: :private_key_jwt | :none,
+          jwks_uri: String.t() | nil
         }
+
+  @typedoc """
+  How a listed client proves itself: `:none`, or `private_key_jwt` with the URL of its keys and
+  the keys fetched from there (D-219).
+  """
+  @type listed_auth :: :none | {:private_key_jwt, jwks_uri :: String.t(), jwks :: map()}
 
   @doc """
   A client named as a person reads it: `<application> in <environment>`, or the terminal's own
@@ -117,7 +132,8 @@ defmodule Ehos.SignIn.Client do
       own: nil,
       resources: %{},
       kind: :terminal,
-      on_computer: true
+      on_computer: true,
+      auth_method: :none
     }
   end
 
@@ -143,29 +159,38 @@ defmodule Ehos.SignIn.Client do
       own: nil,
       resources: %{},
       kind: :assistant,
-      on_computer: true
+      on_computer: true,
+      auth_method: :none
     }
   end
 
   @doc """
-  A listed client (D-214): an assistant's, public, named by the URL of its Client ID Metadata
-  Document, returning to one of the `redirect_uris` its document lists, and a program on the
-  person's computer when `on_computer`.
+  A listed client (D-214): an assistant's, named by the URL of its Client ID Metadata Document,
+  returning to one of the `redirect_uris` its document lists, and a program on the person's
+  computer when `on_computer`. Public with `auth` `:none`; with `{:private_key_jwt, jwks_uri,
+  jwks}`, it proves itself with a key of `jwks`, fetched from `jwks_uri` (D-219).
   """
-  @spec listed(String.t(), [String.t(), ...], boolean()) :: t()
-  def listed(url, [redirect_uri | others], on_computer) do
+  @spec listed(String.t(), [String.t(), ...], boolean(), listed_auth()) :: t()
+  def listed(url, [redirect_uri | others], on_computer, auth \\ :none) do
+    {auth_method, jwks_uri, jwks} = listed_keys(auth)
+
     %__MODULE__{
       client_id: url,
       redirect_uri: redirect_uri,
       other_redirect_uris: others,
       post_logout_redirect_uri: nil,
-      jwks: %{"keys" => []},
+      jwks: jwks,
       own: nil,
       resources: %{},
       kind: :assistant,
-      on_computer: on_computer
+      on_computer: on_computer,
+      auth_method: auth_method,
+      jwks_uri: jwks_uri
     }
   end
+
+  defp listed_keys(:none), do: {:none, nil, %{"keys" => []}}
+  defp listed_keys({:private_key_jwt, jwks_uri, jwks}), do: {:private_key_jwt, jwks_uri, jwks}
 
   @doc """
   The ids of the built-in clients that sign in from a program on the person's computer: the
@@ -191,9 +216,11 @@ defmodule Ehos.SignIn.Client do
       do: client_id == @inspector and type == :production
 
   @doc """
-  Whether `client` is public: it proves nothing at the token endpoint but the PKCE verifier, and
-  signs in from a program on the person's computer, so the person enters their password for each
-  sign-in. The terminal's (D-89) and `mcp-inspector` (D-214).
+  Whether `client` signs in as a person's own program: the person enters their password for each
+  sign-in, and the sign-in names no session at EHOS. The terminal's (D-89) and every assistant's
+  (D-214). Each proves nothing at the token endpoint but the PKCE verifier, except a listed
+  assistant's client whose document names `private_key_jwt`, which proves itself with its key
+  too (D-219).
   """
   @spec public?(t()) :: boolean()
   def public?(%__MODULE__{kind: kind}), do: kind in [:terminal, :assistant]

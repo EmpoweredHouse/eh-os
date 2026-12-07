@@ -5,7 +5,9 @@ defmodule Ehos.SignIn.Token do
   **The client.** It proves itself with `private_key_jwt` only (RFC 7523): an assertion signed by
   the key its deployment names, for EHOS's issuer or its token endpoint, living at most five
   minutes, and accepted once: its `jti` is kept in `sign_in_client_assertions`, on every replica.
-  Anything else is `invalid_client`.
+  Anything else is `invalid_client`. A workload's key is Ed25519; a listed assistant's client
+  that proves itself so may sign with Ed25519 or `RS256` over a key of 2048 bits or more, from the
+  keys its document names (D-219). The algorithm is the key's, never only the assertion's.
 
   **What it returns.** Each request returns one credential, `Ehos.Credentials`', for one
   application: the one its `resource` names, which must be in the sign-in's granted set, or,
@@ -47,7 +49,9 @@ defmodule Ehos.SignIn.Token do
   `invalid_target`; one bound that grants nothing is refused as any credential is (FM-16). Its sign-in lives seven days from the person's sign-in at EHOS, and a refresh token
   three days unused (`Ehos.SignIn.Client.limits/1`).
 
-  **An assistant** (D-214), such as `mcp-inspector`, is public as the terminal is. Each request
+  **An assistant** (D-214), such as `mcp-inspector`, is public as the terminal is, unless its
+  document names `private_key_jwt`: then it proves itself with an assertion at each request, as a
+  workload does, and one without is `invalid_client` (D-219). Each request
   returns one assistant token (`Ehos.Credentials.issue_for_assistant/5`), for the `mcp` role's
   address its sign-in was consented for (D-215), which a request may name as its `resource`, in
   any of its forms, or leave out; any other `resource`, an application's address, EHOS's issuer or
@@ -84,6 +88,11 @@ defmodule Ehos.SignIn.Token do
   @assertion_max_lifetime_seconds 300
   # The algorithms a client's key may sign with: the operator generates Ed25519 keys (D-64).
   @assertion_algs ["Ed25519", "EdDSA"]
+  # D-219: a listed assistant's client may also sign with RS256, as ChatGPT does, over an RSA key of
+  # at least this many bits. RS256 is outside attesto's FAPI policy, which is then off, so EHOS
+  # checks the size itself rather than rely on the minimum attesto 2.32.0 keeps without it.
+  @assistant_assertion_algs @assertion_algs ++ ["RS256"]
+  @min_rsa_bits 2048
   # What a used assertion's jti may be, as `sign_in_client_assertions` keeps it.
   @max_jti_bytes 255
   # How long past its expiry a used assertion is kept: more than replicas' clocks disagree by.
@@ -100,11 +109,13 @@ defmodule Ehos.SignIn.Token do
 
   @doc """
   The client authentication methods EHOS accepts, and the algorithms it accepts assertions in:
-  `private_key_jwt` for a workload's pages (D-64), and `none` for the terminal (D-89) and for the
-  token exchange, whose proof is GitHub's token (D-110).
+  `private_key_jwt` for a workload's pages (D-64) and for a listed assistant's client whose
+  document names it (D-219), and `none` for the terminal (D-89), the other assistants' clients
+  (D-214) and the token exchange, whose proof is GitHub's token (D-110). The algorithms are each
+  client's together: Ed25519 for a workload, `RS256` as well for an assistant's client.
   """
   @spec authentication() :: {[String.t()], [String.t()]}
-  def authentication, do: {["private_key_jwt", "none"], @assertion_algs}
+  def authentication, do: {["private_key_jwt", "none"], @assistant_assertion_algs}
 
   @doc "Serves a token request, its form's parameters as `params`."
   @spec token(map()) :: response()
@@ -236,12 +247,15 @@ defmodule Ehos.SignIn.Token do
        when is_binary(assertion) do
     with {:ok, client_id} <- ClientAssertion.peek_client_id(assertion),
          true <- params["client_id"] in [nil, client_id],
-         {:ok, %Client{} = client} <- Clients.fetch(client_id),
+         {:ok, %Client{auth_method: :private_key_jwt} = client} <- Clients.fetch(client_id),
          {:ok, claims} <-
-           ClientAssertion.verify(assertion, client_id, audiences(), client.jwks,
-             max_lifetime: @assertion_max_lifetime_seconds,
-             accepted_algs: @assertion_algs,
-             now: Clock.unix_now()
+           ClientAssertion.verify(
+             assertion,
+             client_id,
+             audiences(),
+             trusted_keys(client),
+             [max_lifetime: @assertion_max_lifetime_seconds, now: Clock.unix_now()] ++
+               assertion_policy(client)
            ),
          :ok <- use_once(client_id, claims) do
       {:ok, client}
@@ -260,7 +274,8 @@ defmodule Ehos.SignIn.Token do
              &Map.has_key?(params, &1)
            ),
          true <- client_id in Client.loopback_ids() or AssistantClients.url?(client_id),
-         {:ok, %Client{} = client} <- Clients.fetch(client_id) do
+         # D-219: a listed client whose document names `private_key_jwt` always proves itself.
+         {:ok, %Client{auth_method: :none} = client} <- Clients.fetch(client_id) do
       {:ok, client}
     else
       # D-214: a listed client whose document is refused now, or a URL no longer listed.
@@ -277,6 +292,33 @@ defmodule Ehos.SignIn.Token do
       do: "EHOS does not accept this client now",
       else: "private_key_jwt is required"
   end
+
+  # D-64: a workload's key is Ed25519, under attesto's FAPI policy. D-219: an assistant's client's
+  # keys are those of its document's `jwks_uri` that are Ed25519 or RSA of 2048 bits or more, the
+  # others dropped, and the algorithm is still resolved from the key, never from the assertion.
+  defp assertion_policy(%Client{kind: :assistant}),
+    do: [accepted_algs: @assistant_assertion_algs, enforce_fapi_alg_policy: false]
+
+  defp assertion_policy(%Client{}), do: [accepted_algs: @assertion_algs]
+
+  defp trusted_keys(%Client{kind: :assistant, jwks: %{"keys" => keys}}) when is_list(keys),
+    do: %{"keys" => Enum.filter(keys, &assistant_key?/1)}
+
+  defp trusted_keys(%Client{jwks: jwks}), do: jwks
+
+  defp assistant_key?(%{"kty" => "OKP", "crv" => "Ed25519"}), do: true
+
+  defp assistant_key?(%{"kty" => "RSA", "n" => modulus}) when is_binary(modulus) do
+    case Base.url_decode64(modulus, padding: false) do
+      {:ok, bytes} ->
+        bytes |> :binary.decode_unsigned() |> Integer.digits(2) |> length() >= @min_rsa_bits
+
+      :error ->
+        false
+    end
+  end
+
+  defp assistant_key?(_key), do: false
 
   # RFC 7523 §3: the authorization server's issuer, or its token endpoint.
   defp audiences, do: [Credentials.issuer(), Credentials.issuer() <> path()]
