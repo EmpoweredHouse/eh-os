@@ -19,7 +19,9 @@ defines the words of this page.
   no access to OpenBao, no signing key and no access to the cluster's API. It reaches only the
   governance plane's internal listener and the applications' addresses.
 - **The assistant** is an OAuth client of EHOS. The installation lists each one it allows by the
-  URL of the client's metadata document, which is its client id, on a host the chart names. Apart
+  URL of the client's metadata document, which is its client id, on a host the chart names. EHOS
+  knows the clients of claude.ai, Claude Code and ChatGPT, whose hosts the chart names by default,
+  and an administrator lists each by its name ([D-219](../../adr/0219-ehos-knows-claude-ai-claude-code-and-chatgpt-whose-hosts-the-chart-names-by-default-and-an-assistant-s-client-may-prove-itself-with-a-key-its-document-names.md)). Apart
   from these, a built-in client for testing, `mcp-inspector`, that the chart turns on, reaches no
   production environment. The person signs in with their own account and consents to read, or to
   read and write. The person adds the MCP server's address of one
@@ -171,7 +173,10 @@ server answers reads and sends commands.
   [connecting the MCP Inspector](../../mcp-inspector.md).
 - An administrator lists and removes the clients of AI assistants by the URL of each client's
   metadata document, in the console, through EHOS's API and with `ehosctl assistant-clients`, on a
-  host the chart names. EHOS fetches the document through the egress proxy, with no redirect and
+  host the chart names; or one of the AI assistants EHOS knows by its name, with one action in the
+  console ([`known_assistants.ex`](../../../lib/ehos/sign_in/known_assistants.ex),
+  [`known_assistants_test.exs`](../../../test/ehos/sign_in/known_assistants_test.exs)). EHOS
+  fetches the document through the egress proxy, with no redirect and
   bounds of size and time. It checks the document at each fetch, and a node keeps that decision
   for at most a day, for the sign-ins and refreshes of the client. It keeps the redirect addresses
   it allows and refuses a document with none left

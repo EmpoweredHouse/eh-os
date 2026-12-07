@@ -45,6 +45,38 @@ defmodule EhosWeb.AssistantClientsLiveTest do
     refute has_element?(view, "#assistant-client-list", url)
   end
 
+  @tag evidence: "D-219"
+  test "allows a known AI assistant with one action, and says which host the chart lacks", c do
+    {:ok, view, _html} = live(c.conn, ~p"/assistant-clients")
+
+    assert has_element?(view, "#known-assistant-state-claude", "Not allowed")
+    assert has_element?(view, "#allow-known-assistant-chatgpt[disabled]")
+
+    assert has_element?(
+             view,
+             "#known-assistant-state-chatgpt",
+             "Add chatgpt.com to the chart value"
+           )
+
+    view |> element("#allow-known-assistant-claude") |> render_click()
+
+    assert has_element?(view, "#known-assistant-state-claude", "Allowed")
+    refute has_element?(view, "#allow-known-assistant-claude")
+
+    assert has_element?(
+             view,
+             "#assistant-client-list",
+             "https://claude.ai/oauth/mcp-oauth-client-metadata"
+           )
+
+    assert render(view) =~ "You allowed claude.ai. People can now sign in from it."
+
+    {:ok, [listed]} = AssistantClients.list(Scope.for_person(c.administrator))
+    view |> element("#remove-assistant-client-#{listed.id}") |> render_click()
+
+    assert has_element?(view, "#allow-known-assistant-claude")
+  end
+
   test "says a refused URL under its field", c do
     {:ok, view, _html} = live(c.conn, ~p"/assistant-clients")
 

@@ -220,7 +220,7 @@ tests:
           path: spec.template.spec.containers[0].env
           content:
             name: EHOS_ASSISTANT_CLIENT_HOSTS
-            value: ""
+            value: claude.ai,chatgpt.com
 
   - it: gives the server the assistant limits and the mcp-inspector the chart sets (D-214)
     set:

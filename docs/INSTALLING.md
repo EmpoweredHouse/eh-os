@@ -938,37 +938,71 @@ still Phoenix's welcome page, open to anyone, and none of its pages needs a pers
 
 ## Allow an AI assistant
 
-People can reach the applications from an AI assistant, such as claude.ai or Claude Code, through
-the MCP server of the installation. A person signs in to EHOS from the AI assistant only when the
-installation lists the client of that AI assistant. An AI assistant sends what it reads in an
-application to its provider. List a client only when your company accepts that.
+People can reach the applications from an AI assistant, such as claude.ai, ChatGPT or Claude Code,
+through the MCP server of the installation. A person signs in to EHOS from the AI assistant only
+when the installation lists the client of that AI assistant. An AI assistant sends what it reads in
+an application to its provider. List a client only when your company accepts that.
 
-A client is named by a URL, at which its provider publishes a short document about the client. EHOS
-reads this document through the egress proxy, so the chart must name the host of the URL.
+To list or remove a client, you need `ehos.assistant_client.manage` at the whole platform. Only
+`ehos.administrator` grants it.
 
-1. Add the host of the URL to `governance.assistants.clientHosts` in the values of the chart, and
-   upgrade the installation:
+### Allow claude.ai, ChatGPT or Claude Code
+
+EHOS knows the clients of these AI assistants. The chart names their hosts, `claude.ai` and
+`chatgpt.com`, in `governance.assistants.clientHosts` by default.
+
+1. In the console, open **Installation**, then **AI assistant clients**.
+2. Under **Allow a known AI assistant**, choose **Allow** for the AI assistant.
+
+   Or run one of these commands:
+
+   ```sh
+   ehosctl assistant-clients add claude
+   ehosctl assistant-clients add chatgpt
+   ehosctl assistant-clients add claude-code
+   ```
+
+The AI assistant shows as **Allowed**, and its client shows under **Listed AI assistant clients**.
+People can now sign in from it. They find the address of the MCP server and the steps on the
+**AI assistants** page of the console.
+
+Claude Code is a program on the person's computer. It receives the sign-in on a port of the
+computer. Any program on that computer can use the same client, so EHOS tells the person at each
+sign-in.
+
+If the button is not available, the chart does not name the host of that AI assistant. The page
+tells which host to add. Add it to `governance.assistants.clientHosts`, as the next section says.
+
+The egress proxy admits `claude.ai` and `chatgpt.com` also when no client is listed. EHOS fetches
+from them only for a listed client. If your company allows none of these AI assistants, set
+`clientHosts: []`.
+
+### Allow another AI assistant
+
+A client is named by a URL, at which its provider publishes a short document about the client. Get
+this URL from the provider of the AI assistant. EHOS reads this document through the egress proxy,
+so the chart must name the host of the URL.
+
+1. Add the host of the URL to `governance.assistants.clientHosts` in the values of the chart. Keep
+   the hosts of the known AI assistants that you allow. Upgrade the installation.
 
    ```yaml
    governance:
      assistants:
-       clientHosts: [claude.ai]
+       clientHosts: [claude.ai, chatgpt.com, assistant.example]
    ```
 
-2. List the URL. In the console, open **Installation**, then **AI assistant clients**, and choose
-   **List client**. Or run:
+2. List the URL. In the console, open **Installation**, then **AI assistant clients**, and give the
+   URL under **List another AI assistant client**. Or run:
 
    ```sh
-   ehosctl assistant-clients add https://claude.ai/oauth/mcp-oauth-client-metadata
+   ehosctl assistant-clients add https://assistant.example/oauth/client.json
    ```
 
-   For a program on the person's computer, such as Claude Code, select **A program on the person's
-   computer**, or give `--on-computer`. Such a program receives the sign-in on a port of the
-   computer. Any program on that computer can use the same URL, so EHOS tells the person at each
-   sign-in.
+   For a program on the person's computer, select **A program on the person's computer**, or give
+   `--on-computer`.
 
-To list or remove a client, you need `ehos.assistant_client.manage` at the whole platform. Only
-`ehos.administrator` grants it.
+### What EHOS checks
 
 When a person signs in, EHOS asks for their password and their consent. EHOS refuses the sign-in
 when the document of the client is not correct, or when its host does not answer. The

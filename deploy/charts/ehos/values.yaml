@@ -234,11 +234,14 @@ governance:
     # traffic waits for these alone. Each replica of the governance plane keeps them open wherever
     # the data gateway runs, also before the `mcp` role runs.
     poolSize: 3
-    # -- The hosts of the AI assistant clients that an administrator may list (D-214), such as
-    # `claude.ai`. EHOS fetches a listed client's document from its host, through the egress proxy,
-    # which admits these hosts as it admits `governance.egress.proxy.allowedHosts`. Host names
-    # only. Empty, no AI assistant client can be listed.
-    clientHosts: []
+    # -- The hosts of the AI assistant clients that an administrator may list (D-214). EHOS fetches
+    # a listed client's document from its host, through the egress proxy, which admits these hosts
+    # as it admits `governance.egress.proxy.allowedHosts`. Host names only. The default names the
+    # hosts of the AI assistants EHOS knows, claude.ai, Claude Code and ChatGPT (D-219), so an
+    # administrator allows each in the console with one action; the proxy admits them even while no
+    # client is listed. Add the host of any other client. Empty, no AI assistant client can be
+    # listed.
+    clientHosts: [claude.ai, chatgpt.com]
   # -- Where the governance plane may connect (D-125, #582): the cluster's DNS and API, its
   # database, OpenBao, the log store, the SMTP relay's port, and the internet only through a proxy
   # that admits the hosts named here. Nothing else, its other namespaces and the cloud's metadata
