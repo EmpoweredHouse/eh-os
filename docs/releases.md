@@ -86,11 +86,18 @@ request adds a changelog fragment, and a release writes the fragments into `CHAN
   notes of the package, not those of the component. So the pull request reads the notes of the
   component between the old commit and the new commit. For example, in the repository of the
   component, run `git diff <old> <new> -- '.changes/unreleased/<component>-*' .changes/<component>/`
-  and read the lines that it adds. For each line that a user of the package can see, the pull
-  request adds a fragment of the package:
+  and read the lines that it adds. Skip a line that the notes of the component already held at the
+  old commit, in a fragment or in its `CHANGELOG.md`. A release moves fragments into
+  `.changes/<component>/X.Y.Z.md`, so the diff shows them again. For each other line that a user of
+  the package can see, the pull request adds a fragment of the package:
   - the line names the component, for example "`ehos_bus`: …";
+  - the kind stays the same, and a `Security` line of code that the package runs always counts;
   - a breaking line stays breaking: it answers "Yes" to Breaking;
-  - the issue is the issue of the line in the component, as `owner/repo#n`.
+  - a line that starts with another marker of the component, such as `**Moves a verdict:**`, keeps
+    that marker;
+  - the issue is the issue of the line in the component, as `owner/repo#n`;
+  - in a public repository, the line keeps only what may leave eh-os, as `CONTRIBUTING.md` in eh-os
+    says in "What leaves eh-os".
 
   The pull request says `No changelog: <why>` only when no line of the component reaches a user of
   the package, and the reason says so.

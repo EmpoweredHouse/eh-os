@@ -503,12 +503,13 @@ considers the others in the same session:
   the [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/) format. A pull request without
   a fragment says why on a line of its description, `No changelog: <why>`, and CI's Changelog check
   fails it otherwise.
-- A pull request that moves a pin in `mix.lock` or in a workflow, such as that of `ehos_bus`,
-  `ehos_design` or the `ehos_contract` engine, reads the notes of that component between the two
-  commits. It adds an `ehos` fragment for each line that a user of EHOS can see, names the
-  component in the line, keeps Breaking, and gives the component's issue. An administrator reads
-  EHOS's notes before `ehosctl upgrade`, not the component's. [docs/releases.md](docs/releases.md),
-  "The changelog", says how to read the notes.
+- A pull request that moves a pin reads the notes of that component between the two commits. Such
+  a pin is `ehos_bus`, `ehos_design` or the `ehos_contract` engine in `mix.lock`, or a workflow of
+  `ehos_release`. It adds an `ehos` fragment for each line that a user of EHOS can see. The fragment
+  names the component, and keeps the kind, Breaking, any other marker and the component's issue. An
+  administrator reads EHOS's notes, which `ehosctl upgrade` prints, not the component's. If no line
+  reaches a user of EHOS, `No changelog: <why>` says so. [docs/releases.md](docs/releases.md), "The
+  changelog", says how to read the notes and which lines to skip.
 - A maintainer starts a release with `gh workflow run release-pull-request.yml -f action=open -f
   component=ehos`; an administrator merges the pull request it opens; every tier of the cluster
   tests runs on the merge commit, and the release App tags it `vX.Y.Z`. The tag publishes a GitHub

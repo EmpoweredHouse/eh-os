@@ -426,8 +426,10 @@ Look for these on purpose; each one has already happened here.
 - A pull request that moves a pin in `mix.lock` or a workflow brings the pinned component's
   visible changes into EHOS's notes, which `ehosctl upgrade` prints: it reads the component's
   notes between the two commits (`docs/releases.md`, "The changelog") and adds an `ehos` fragment
-  for each line a user of EHOS can see, naming the component, with Breaking kept and the
-  component's issue. `No changelog` on such a pull request says why no line reaches a user of EHOS
+  for each line a user of EHOS can see, naming the component, with its kind, Breaking, any other
+  marker (`**Moves a verdict:**`) and the component's issue kept. A `Security` line of code EHOS
+  runs always counts. A line the old pin already carried, which a release of the component moved
+  into `.changes/<component>/X.Y.Z.md`, is not added again. `No changelog` on such a pull request says why no line reaches a user of EHOS
   (eh-os#2187).
 - `CHANGELOG.md`, `.changes/ehos/` and the version in `mix.exs` and the chart change only in the
   pull request that the release workflow opens, never in a feature's.
