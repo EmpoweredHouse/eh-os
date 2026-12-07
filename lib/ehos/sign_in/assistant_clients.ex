@@ -149,27 +149,29 @@ defmodule Ehos.SignIn.AssistantClients do
   def add(scope, %{"known" => name}) do
     case KnownAssistants.fetch(name) do
       {:ok, assistant} ->
-        decide_add(scope, assistant.url, assistant.on_computer, %{"known" => name})
+        decide_add(
+          scope,
+          {:ok, assistant.url, assistant.on_computer},
+          %{"known" => name, "url" => assistant.url, "on_computer" => assistant.on_computer}
+        )
 
       :error ->
-        Audit.decide(
-          scope,
-          "assistant_client.add",
-          [capability: @manage, scope: :platform, details: %{"known" => given(name)}],
-          fn ->
-            :ok = Authority.lock_bindings(:shared)
-            with :ok <- allowed(scope), do: {:error, :unknown_assistant}
-          end
-        )
+        decide_add(scope, {:error, :unknown_assistant}, %{"known" => given(name)})
     end
   end
 
-  def add(scope, params) when is_map(params),
-    do: decide_add(scope, params["url"], params["on_computer"] in [true, "true"], %{})
+  def add(scope, params) when is_map(params) do
+    url = params["url"]
+    on_computer = params["on_computer"] in [true, "true"]
 
-  defp decide_add(scope, url, on_computer, known) do
-    asked = Map.merge(%{"url" => given(url), "on_computer" => on_computer}, known)
+    decide_add(scope, {:ok, url, on_computer}, %{
+      "url" => given(url),
+      "on_computer" => on_computer
+    })
+  end
 
+  # `target` is what is listed, or why nothing can be; the capability is checked before either.
+  defp decide_add(scope, target, asked) do
     Audit.decide(
       scope,
       "assistant_client.add",
@@ -179,6 +181,7 @@ defmodule Ehos.SignIn.AssistantClients do
         :ok = Authority.lock_bindings(:shared)
 
         with :ok <- allowed(scope),
+             {:ok, url, on_computer} <- target,
              {:ok, url} <- listable(url),
              {:ok, client} <- inserted(scope, url, on_computer) do
           [reading] = readings([client])
