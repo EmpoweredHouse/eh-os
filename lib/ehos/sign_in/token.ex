@@ -267,11 +267,7 @@ defmodule Ehos.SignIn.Token do
   # assistant's client while its document is not refused, names itself and sends nothing to prove
   # it; no other client may, and none other is looked up.
   defp authenticate(%{"client_id" => client_id} = params) when is_binary(client_id) do
-    with false <-
-           Enum.any?(
-             ~w(client_assertion client_assertion_type client_secret),
-             &Map.has_key?(params, &1)
-           ),
+    with false <- credentials_sent?(params),
          true <- client_id in Client.loopback_ids() or AssistantClients.url?(client_id),
          # D-219: a listed client whose document names `private_key_jwt` always proves itself.
          {:ok, %Client{auth_method: :none} = client} <- Clients.fetch(client_id) do
@@ -360,7 +356,8 @@ defmodule Ehos.SignIn.Token do
       {:ok, %{}}
     else
       {:ok, %Client{}} ->
-        {:error, 400, "unauthorized_client", "only a public client revokes its own tokens"}
+        {:error, 400, "unauthorized_client",
+         "only the terminal or an assistant revokes its own tokens"}
 
       {:error, _status, _error, _description} = refused ->
         refused
@@ -383,11 +380,7 @@ defmodule Ehos.SignIn.Token do
   end
 
   defp keyed_assistant(%{"client_id" => client_id} = params, refused) when is_binary(client_id) do
-    with false <-
-           Enum.any?(
-             ~w(client_assertion client_assertion_type client_secret),
-             &Map.has_key?(params, &1)
-           ),
+    with false <- credentials_sent?(params),
          true <- AssistantClients.url?(client_id),
          {:ok, %Client{kind: :assistant, auth_method: :private_key_jwt} = client} <-
            Clients.fetch(client_id) do
@@ -398,6 +391,14 @@ defmodule Ehos.SignIn.Token do
   end
 
   defp keyed_assistant(_params, refused), do: refused
+
+  # A request that sends anything to prove its client is authenticated by that proof alone.
+  defp credentials_sent?(params),
+    do:
+      Enum.any?(
+        ~w(client_assertion client_assertion_type client_secret),
+        &Map.has_key?(params, &1)
+      )
 
   # The family is revoked whenever the token is the terminal's; the record names the person while
   # they exist.

@@ -3,13 +3,16 @@ defmodule EhosWeb.SignIn.AssistantKeyTest do
   # token endpoint with a key from the `jwks_uri` on its document's host, as ChatGPT's does.
   use EhosWeb.ConnCase, async: true, group: :office_application
 
+  import Ecto.Query
   import Ehos.AccountsFixtures
   import Ehos.AssistantClientsFixtures
   import Ehos.AuthorityFixtures
   import Hammox
 
   alias Ehos.Accounts.Scope
+  alias Ehos.Audit.Event
   alias Ehos.Credentials
+  alias Ehos.Repo
   alias Ehos.SignIn
   alias Ehos.SignIn.{Client, ClientDocumentMock, ClientsMock, SettingsMock}
 
@@ -135,18 +138,28 @@ defmodule EhosWeb.SignIn.AssistantKeyTest do
       %{"refresh_token" => refresh_token} =
         grace |> code(url) |> exchange(url, assertion(rsa, url, "RS256")) |> json_response(200)
 
-      conn =
-        build_conn()
-        |> put_req_header("content-type", "application/x-www-form-urlencoded")
-        |> post(
-          "/oauth/revoke",
-          URI.encode_query(%{"client_id" => url, "token" => refresh_token})
-        )
+      %{"refresh_token" => other_sign_in} =
+        grace |> code(url) |> exchange(url, assertion(rsa, url, "RS256")) |> json_response(200)
 
-      assert response(conn, 200)
+      # An assertion it sends is checked: one from another key revokes nothing.
+      other = JOSE.JWK.generate_key({:rsa, 2048})
+      bad = Map.merge(%{"token" => refresh_token}, client_auth(assertion(other, url, "RS256")))
+      assert revoke(url, bad) |> json_response(401) == @refused
+
+      %{"refresh_token" => refresh_token} =
+        refresh(url, refresh_token, assertion(rsa, url, "RS256")) |> json_response(200)
+
+      assert response(revoke(url, %{"token" => refresh_token}), 200)
 
       assert %{"error" => "invalid_grant"} =
                refresh(url, refresh_token, assertion(rsa, url, "RS256")) |> json_response(400)
+
+      assert [%Event{outcome: :allowed, details: %{"client_id" => ^url, "how" => "logout"}}] =
+               Repo.all(from e in Event, where: e.action == "sign_in.revoke")
+
+      # Only the family of the token it presents ends.
+      assert %{"refresh_token" => _rotated} =
+               refresh(url, other_sign_in, assertion(rsa, url, "RS256")) |> json_response(200)
     end
 
     test "is refused for an assertion signed by another key", %{grace: grace, rsa: rsa} do
@@ -173,7 +186,8 @@ defmodule EhosWeb.SignIn.AssistantKeyTest do
          %{grace: grace, rsa: rsa, small_rsa: small_rsa} do
       old = small_rsa |> public() |> Map.merge(%{"kid" => "old", "alg" => "RS256"})
       %{"keys" => [current]} = jwks(rsa)
-      url = chatgpt(rsa, %{"keys" => [old, current]})
+      encryption = rsa |> public() |> Map.merge(%{"kid" => "enc", "use" => "enc"})
+      url = chatgpt(rsa, %{"keys" => [old, encryption, current]})
 
       assert %{"access_token" => _token} =
                grace
@@ -451,6 +465,12 @@ defmodule EhosWeb.SignIn.AssistantKeyTest do
     }
     |> Map.merge(client_auth(assertion))
     |> token()
+  end
+
+  defp revoke(client_id, params) do
+    build_conn()
+    |> put_req_header("content-type", "application/x-www-form-urlencoded")
+    |> post("/oauth/revoke", URI.encode_query(Map.put(params, "client_id", client_id)))
   end
 
   defp refresh(client_id, refresh_token, assertion) do
