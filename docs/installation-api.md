@@ -341,9 +341,17 @@ the computer. EHOS refuses the sign-in, and each renewal of a sign-in from the c
 document:
 
 - has another `client_id` than the URL;
-- has a `token_endpoint_auth_method` other than `none`;
+- has a `token_endpoint_auth_method` other than `none` or `private_key_jwt`;
+- has `private_key_jwt` with no `jwks_uri` over `https` on the host of the URL and port 443;
 - has a redirect URI with a user or a fragment;
 - has no redirect URI that EHOS allows.
+
+A client whose document has `private_key_jwt`, such as ChatGPT, proves itself with a key. EHOS
+fetches the keys at its `jwks_uri` as it fetches the document, and keeps them no longer than the
+document. The client must send an assertion signed with one of these keys at each token request.
+EHOS accepts `RS256` with an RSA key of 2048 bits or more, and Ed25519. The key decides the
+algorithm. EHOS accepts each assertion one time. If the keys cannot be fetched, or the set has no
+key, EHOS refuses the sign-in and each renewal.
 
 EHOS compares the redirect URI of a sign-in with those of the document as strings. For a program on
 the computer, EHOS compares a redirect URI over `http` on `127.0.0.1` or `[::1]` without its port.
