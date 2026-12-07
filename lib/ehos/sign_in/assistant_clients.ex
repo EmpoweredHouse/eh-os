@@ -39,6 +39,8 @@ defmodule Ehos.SignIn.AssistantClients do
   @failure_ms :timer.minutes(1)
   @max_url_length 2_000
   @loopback_hosts ["127.0.0.1", "::1"]
+  # D-219: the smallest modulus of an RSA key EHOS keeps, 2048 bits.
+  @min_rsa_modulus Bitwise.bsl(1, 2047)
 
   @typedoc "A listed client as the console and EHOS's API show it."
   @type reading :: %{
@@ -65,7 +67,8 @@ defmodule Ehos.SignIn.AssistantClients do
   @typedoc """
   Why a client's document is refused: what `Attesto.ClientIdMetadata.validate_document/2` refuses,
   a method other than `none` and `private_key_jwt` (`:auth_method`), `private_key_jwt` with no
-  `jwks_uri` on the document's host (`:jwks_uri`), keys that are no JWK Set (`:jwks`), no redirect
+  `jwks_uri` on the document's host (`:jwks_uri`), keys that are no JWK Set, hold private or
+  symmetric material, or hold no Ed25519 key and no RSA key of 2048 bits or more (`:jwks`), no redirect
   URI that EHOS allows, or a fetch of the document or its keys that failed.
   """
   @type document_refusal ::
@@ -241,12 +244,9 @@ defmodule Ehos.SignIn.AssistantClients do
   # decision is kept no longer than either answer allows.
   defp with_keys({:ok, redirect_uris, {:private_key_jwt, jwks_uri}}, url, on_computer, kept_ms) do
     case fetch(jwks_uri) do
-      {:ok, %{"keys" => [_ | _]} = jwks, keys_ms} ->
-        auth = {:private_key_jwt, jwks_uri, jwks}
-        {{:ok, Client.listed(url, redirect_uris, on_computer, auth)}, min(kept_ms, keys_ms)}
-
-      {:ok, _no_key_set, keys_ms} ->
-        {{:error, :jwks}, min(kept_ms, keys_ms)}
+      {:ok, jwks, keys_ms} ->
+        client = jwks |> usable_keys() |> keyed(url, redirect_uris, on_computer, jwks_uri)
+        {client, min(kept_ms, keys_ms)}
 
       {:error, failure} ->
         {{:error, failure}, @failure_ms}
@@ -255,11 +255,40 @@ defmodule Ehos.SignIn.AssistantClients do
 
   defp with_keys({:error, reason}, _url, _on_computer, kept_ms), do: {{:error, reason}, kept_ms}
 
+  # D-219: a set with private or symmetric material is refused whole, as the draft says; of the
+  # others, only Ed25519 keys and RSA keys of 2048 bits or more are kept, and a set with none left
+  # is refused, so a client EHOS could never verify is refused before a person consents to it.
+  defp usable_keys(jwks) do
+    with :ok <- ClientIdMetadata.validate_public_jwks(jwks),
+         [_ | _] = keys <- Enum.filter(jwks["keys"], &usable_key?/1) do
+      {:ok, %{"keys" => keys}}
+    else
+      _refused -> {:error, :jwks}
+    end
+  end
+
+  defp usable_key?(%{"kty" => "OKP", "crv" => "Ed25519"}), do: true
+
+  defp usable_key?(%{"kty" => "RSA", "n" => modulus}) when is_binary(modulus) do
+    case Base.url_decode64(modulus, padding: false) do
+      {:ok, bytes} -> :binary.decode_unsigned(bytes) >= @min_rsa_modulus
+      :error -> false
+    end
+  end
+
+  defp usable_key?(_key), do: false
+
+  defp keyed({:ok, jwks}, url, redirect_uris, on_computer, jwks_uri),
+    do: {:ok, Client.listed(url, redirect_uris, on_computer, {:private_key_jwt, jwks_uri, jwks})}
+
+  defp keyed({:error, reason}, _url, _redirect_uris, _on_computer, _jwks_uri),
+    do: {:error, reason}
+
   @doc """
   Checks the document fetched from `url` (D-214, D-217, D-219): what
   `Attesto.ClientIdMetadata.validate_document/2` checks, its `client_id` equal to `url` first;
-  how the client proves itself, as its `token_endpoint_auth_method` says, `none` when it says
-  nothing; and at least one redirect URI `https`, or `http` on `127.0.0.1` or `[::1]` when
+  how the client proves itself, as its `token_endpoint_auth_method` says, else `private_key_jwt`
+  when it lists that among its methods, and `none` when it says nothing; and at least one redirect URI `https`, or `http` on `127.0.0.1` or `[::1]` when
   `on_computer`, with no userinfo and no fragment. Answers those redirect URIs, the others
   dropped, and `:none`, or `{:private_key_jwt, jwks_uri}` for a client that proves itself with a
   key at its `jwks_uri`, which must be `https` on `url`'s host and port 443, the one host the
@@ -270,6 +299,8 @@ defmodule Ehos.SignIn.AssistantClients do
       iex> Ehos.SignIn.AssistantClients.check("https://a.example/c", %{"client_id" => "https://a.example/c", "redirect_uris" => ["https://a.example/cb"]}, false)
       {:ok, ["https://a.example/cb"], :none}
       iex> Ehos.SignIn.AssistantClients.check("https://a.example/c", %{"client_id" => "https://a.example/c", "redirect_uris" => ["https://a.example/cb"], "token_endpoint_auth_method" => "private_key_jwt", "jwks_uri" => "https://a.example/jwks.json"}, false)
+      {:ok, ["https://a.example/cb"], {:private_key_jwt, "https://a.example/jwks.json"}}
+      iex> Ehos.SignIn.AssistantClients.check("https://a.example/c", %{"client_id" => "https://a.example/c", "redirect_uris" => ["https://a.example/cb"], "token_endpoint_auth_methods_supported" => ["none", "private_key_jwt"], "jwks_uri" => "https://a.example/jwks.json"}, false)
       {:ok, ["https://a.example/cb"], {:private_key_jwt, "https://a.example/jwks.json"}}
       iex> Ehos.SignIn.AssistantClients.check("https://a.example/c", %{"client_id" => "https://a.example/c", "redirect_uris" => ["https://a.example/cb"], "token_endpoint_auth_method" => "private_key_jwt", "jwks_uri" => "https://b.example/jwks.json"}, false)
       {:error, :jwks_uri}
@@ -293,14 +324,24 @@ defmodule Ehos.SignIn.AssistantClients do
           | {:error, document_refusal()}
   def check(url, document, on_computer) do
     with {:ok, metadata} <- ClientIdMetadata.validate_document(url, document),
-         {:ok, auth} <-
-           authentication(
-             url,
-             Map.get(metadata, "token_endpoint_auth_method", "none"),
-             metadata["jwks_uri"]
-           ),
+         {:ok, auth} <- authentication(url, auth_method(metadata), metadata["jwks_uri"]),
          {:ok, redirect_uris} <- allowed_redirects(metadata["redirect_uris"], on_computer) do
       {:ok, redirect_uris, auth}
+    end
+  end
+
+  # The method the document prefers, `token_endpoint_auth_method`, which ChatGPT's names; else,
+  # from those it lists, `private_key_jwt` before `none`, so a client that may prove itself with a
+  # key always has to.
+  defp auth_method(%{"token_endpoint_auth_method" => method}), do: method
+
+  defp auth_method(metadata) do
+    methods = ClientIdMetadata.auth_methods(metadata)
+
+    cond do
+      "private_key_jwt" in methods -> "private_key_jwt"
+      "none" in methods -> "none"
+      true -> hd(methods)
     end
   end
 

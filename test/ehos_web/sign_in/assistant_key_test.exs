@@ -23,6 +23,11 @@ defmodule EhosWeb.SignIn.AssistantKeyTest do
   @redirect "https://chatgpt.com/connector_platform_oauth_redirect"
   @kid "cimd-20260428030119"
   @assertion_type "urn:ietf:params:oauth:client-assertion-type:jwt-bearer"
+  @refused %{"error" => "invalid_client", "error_description" => "client authentication failed"}
+  @key_required %{
+    "error" => "invalid_client",
+    "error_description" => "private_key_jwt is required"
+  }
 
   setup_all do
     # RSA keys are slow to make: one of ChatGPT's size, and one too small, for every test.
@@ -95,16 +100,12 @@ defmodule EhosWeb.SignIn.AssistantKeyTest do
       url = chatgpt(rsa)
       code = code(grace, url)
 
-      assert exchange(code, url, nil) |> json_response(401) == %{
-               "error" => "invalid_client",
-               "error_description" => "private_key_jwt is required"
-             }
+      assert exchange(code, url, nil) |> json_response(401) == @key_required
 
       %{"refresh_token" => refresh_token} =
         exchange(code, url, assertion(rsa, url, "RS256")) |> json_response(200)
 
-      assert %{"error" => "invalid_client"} =
-               refresh(url, refresh_token, nil) |> json_response(401)
+      assert refresh(url, refresh_token, nil) |> json_response(401) == @key_required
     end
 
     test "is refused when it presents an assertion again", %{grace: grace, rsa: rsa} do
@@ -114,45 +115,29 @@ defmodule EhosWeb.SignIn.AssistantKeyTest do
       %{"refresh_token" => refresh_token} =
         grace |> code(url) |> exchange(url, assertion) |> json_response(200)
 
-      assert refresh(url, refresh_token, assertion) |> json_response(401) == %{
-               "error" => "invalid_client",
-               "error_description" => "client authentication failed"
-             }
+      assert refresh(url, refresh_token, assertion) |> json_response(401) == @refused
     end
 
-    test "is refused for an RSA key under 2048 bits", %{grace: grace, small_rsa: small_rsa} do
-      url = chatgpt(small_rsa)
-
-      assert %{"error" => "invalid_client"} =
-               grace
-               |> code(url)
-               |> exchange(url, assertion(small_rsa, url, "RS256"))
-               |> json_response(401)
-    end
-
-    test "is refused for an algorithm other than its key's, whatever the key says of itself",
+    test "is refused for an algorithm other than its key's, whatever the key or the assertion says",
          %{grace: grace, rsa: rsa} do
-      for keys <- [jwks(rsa), jwks(rsa, without: "alg")], alg <- ["PS256", "RS384", "RS512"] do
+      for keys <- [jwks(rsa), jwks(rsa, without: "alg")],
+          alg <- ["PS256", "RS384", "RS512", "HS256", "none"] do
         url = chatgpt(rsa, keys)
-
-        assert %{"error" => "invalid_client"} =
-                 grace
-                 |> code(url)
-                 |> exchange(url, assertion(rsa, url, alg))
-                 |> json_response(401),
-               alg
+        conn = grace |> code(url) |> exchange(url, assertion(rsa, url, alg))
+        assert json_response(conn, 401) == @refused, alg
       end
+
+      # A key that names PS256 itself is used with nothing else, and EHOS does not accept PS256.
+      url = chatgpt(rsa, jwks(rsa, alg: "PS256"))
+      conn = grace |> code(url) |> exchange(url, assertion(rsa, url, "RS256"))
+      assert json_response(conn, 401) == @refused
     end
 
     test "is refused for an assertion signed by another key", %{grace: grace, rsa: rsa} do
       url = chatgpt(rsa)
       other = JOSE.JWK.generate_key({:rsa, 2048})
-
-      assert %{"error" => "invalid_client"} =
-               grace
-               |> code(url)
-               |> exchange(url, assertion(other, url, "RS256"))
-               |> json_response(401)
+      conn = grace |> code(url) |> exchange(url, assertion(other, url, "RS256"))
+      assert json_response(conn, 401) == @refused
     end
 
     test "keeps its used assertion when its URL is longer than 255 characters",
@@ -165,8 +150,7 @@ defmodule EhosWeb.SignIn.AssistantKeyTest do
       %{"refresh_token" => refresh_token} =
         grace |> code(url) |> exchange(url, assertion) |> json_response(200)
 
-      assert %{"error" => "invalid_client"} =
-               refresh(url, refresh_token, assertion) |> json_response(401)
+      assert refresh(url, refresh_token, assertion) |> json_response(401) == @refused
     end
 
     test "may sign with an Ed25519 key", %{grace: grace} do
@@ -182,7 +166,7 @@ defmodule EhosWeb.SignIn.AssistantKeyTest do
   end
 
   describe "a document whose keys EHOS does not take" do
-    test "refuses the sign-in: a jwks_uri on another host, port or scheme, keys in the document, or keys that cannot be fetched",
+    test "refuses the sign-in: a jwks_uri on another host, port or scheme, or keys in the document",
          %{grace: grace, rsa: rsa} do
       for document <- [
             &Map.put(&1, "jwks_uri", "https://elsewhere.example/oauth/jwks.json"),
@@ -197,10 +181,23 @@ defmodule EhosWeb.SignIn.AssistantKeyTest do
         conn = authorize(build_conn() |> signed_in_for(grace, url), url)
         assert html_response(conn, 400) =~ "EHOS does not know the application"
       end
+    end
 
+    test "refuses the sign-in: keys that cannot be fetched, hold a private or symmetric key, or no Ed25519 key and no RSA key of 2048 bits",
+         %{grace: grace, rsa: rsa, small_rsa: small_rsa} do
       jwks_uri = "https://chatgpt.com/oauth/jwks.json"
+      {_modules, private} = JOSE.JWK.to_map(rsa)
+      ec = JOSE.JWK.generate_key({:ec, "P-256"})
 
-      for keys <- [{:error, :unreachable}, {:ok, %{"keys" => []}, 60_000}, {:ok, %{}, 60_000}] do
+      for keys <- [
+            {:error, :unreachable},
+            {:ok, %{}, 60_000},
+            {:ok, %{"keys" => []}, 60_000},
+            {:ok, jwks(small_rsa), 60_000},
+            {:ok, jwks(ec), 60_000},
+            {:ok, %{"keys" => [private]}, 60_000},
+            {:ok, %{"keys" => [public(rsa), %{"kty" => "oct", "k" => "c2VjcmV0"}]}, 60_000}
+          ] do
         url = unique_url("chatgpt.com")
         listed_client_fixture(url: url)
 
@@ -237,10 +234,7 @@ defmodule EhosWeb.SignIn.AssistantKeyTest do
     code = %{"grant_type" => "authorization_code", "code" => "no-such-code"}
 
     assert token(Map.merge(code, client_auth(assertion(rsa, client_id, "RS256", nil))))
-           |> json_response(401) == %{
-             "error" => "invalid_client",
-             "error_description" => "client authentication failed"
-           }
+           |> json_response(401) == @refused
 
     assert %{"error" => "invalid_grant"} =
              token(Map.merge(code, client_auth(assertion(ed25519, client_id, "Ed25519", nil))))
@@ -302,10 +296,14 @@ defmodule EhosWeb.SignIn.AssistantKeyTest do
     }
   end
 
-  # The key set as ChatGPT's: one key, its `kid`, `use` and, for RSA, `alg` RS256.
+  # The key set as ChatGPT's: one key, its `kid`, `use` and, for RSA, `alg` RS256 unless `opts`
+  # name another or none.
   defp jwks(key, opts \\ []) do
     public = public(key) |> Map.merge(%{"kid" => @kid, "use" => "sig"})
-    public = if public["kty"] == "RSA", do: Map.put(public, "alg", "RS256"), else: public
+
+    public =
+      if public["kty"] == "RSA", do: Map.put(public, "alg", opts[:alg] || "RS256"), else: public
+
     %{"keys" => [Map.drop(public, List.wrap(opts[:without]))]}
   end
 
@@ -328,10 +326,29 @@ defmodule EhosWeb.SignIn.AssistantKeyTest do
     }
 
     header = if kid, do: %{"alg" => alg, "kid" => kid}, else: %{"alg" => alg}
-    {_modules, assertion} = key |> JOSE.JWT.sign(header, claims) |> JOSE.JWS.compact()
+    signed(key, header, claims)
+  end
 
+  # HS256 keyed with the public key's modulus, the confusion an RSA verifier must refuse.
+  defp signed(key, %{"alg" => "HS256"} = header, claims) do
+    {:ok, modulus} = key |> public() |> Map.fetch!("n") |> Base.url_decode64(padding: false)
+    compact(header, claims, &:crypto.mac(:hmac, :sha256, modulus, &1))
+  end
+
+  defp signed(_key, %{"alg" => "none"} = header, claims),
+    do: compact(header, claims, fn _input -> "" end)
+
+  defp signed(key, header, claims) do
+    {_modules, assertion} = key |> JOSE.JWT.sign(header, claims) |> JOSE.JWS.compact()
     assertion
   end
+
+  defp compact(header, claims, sign) do
+    input = encode(Jason.encode!(header)) <> "." <> encode(Jason.encode!(claims))
+    input <> "." <> encode(sign.(input))
+  end
+
+  defp encode(bytes), do: Base.url_encode64(bytes, padding: false)
 
   defp client_auth(nil), do: %{}
 
