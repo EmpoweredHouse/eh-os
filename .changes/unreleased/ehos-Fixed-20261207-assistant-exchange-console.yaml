@@ -1,6 +1,6 @@
 project: ehos
 kind: Fixed
-body: 'If a person may no longer open the console, EHOS refuses each credential and each list of applications that an AI assistant asks for in their name. EHOS already refused the renewal of the sign-in. EHOS does not end the sign-in: it works again if the person may open the console again within 1 day, or less if the installation sets less.'
+body: 'If a person may no longer open the console, EHOS refuses each credential and each list of applications that an AI assistant asks for in their name. EHOS already refused the renewal of the sign-in. EHOS does not end the sign-in: it works again if the person may open the console again before the sign-in passes its idle limit, which counts from its last renewal.'
 time: 2026-12-07T14:00:00.000000+01:00
 custom:
     Breaking: "No"
