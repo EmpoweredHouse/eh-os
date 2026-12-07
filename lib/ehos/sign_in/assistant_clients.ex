@@ -68,8 +68,8 @@ defmodule Ehos.SignIn.AssistantClients do
   Why a client's document is refused: what `Attesto.ClientIdMetadata.validate_document/2` refuses,
   a method other than `none` and `private_key_jwt` (`:auth_method`), `private_key_jwt` with no
   `jwks_uri` on the document's host (`:jwks_uri`), keys that are no JWK Set, hold private or
-  symmetric material, or hold no Ed25519 key and no RSA key of 2048 bits or more (`:jwks`), no
-  redirect URI that EHOS allows, or a fetch of the document or its keys that failed.
+  symmetric material, or hold no key for signing with Ed25519 or `RS256` over 2048 bits (`:jwks`),
+  no redirect URI that EHOS allows, or a fetch of the document or its keys that failed.
   """
   @type document_refusal ::
           ClientIdMetadata.document_error()
@@ -256,24 +256,34 @@ defmodule Ehos.SignIn.AssistantClients do
   defp with_keys({:error, reason}, _url, _on_computer, kept_ms), do: {{:error, reason}, kept_ms}
 
   # D-219: a set with private or symmetric material is refused whole, as the draft says; of the
-  # others, only Ed25519 keys and RSA keys of 2048 bits or more are kept, and a set with none left
-  # is refused before a person consents. A kept key that attesto finds malformed, or not for
-  # signing, still fails at the token request, closed.
+  # others, only the keys for signing with an algorithm EHOS accepts are kept, Ed25519 or RSA of
+  # 2048 bits or more, and a set with none left is refused before a person consents. A kept key
+  # that attesto finds malformed still fails at the token request, closed.
   defp usable_keys(jwks) do
     with :ok <- ClientIdMetadata.validate_public_jwks(jwks),
-         [_ | _] = keys <- Enum.filter(jwks["keys"], &usable_key?/1) do
+         [_ | _] = keys <- Enum.filter(jwks["keys"], &(signing?(&1) and usable_key?(&1))) do
       {:ok, %{"keys" => keys}}
     else
       _refused -> {:error, :jwks}
     end
   end
 
-  defp usable_key?(%{"kty" => "OKP", "crv" => "Ed25519"}), do: true
+  # RFC 7517 §4.2, §4.3: a key whose `use` or `key_ops` says it is not for verifying signatures is
+  # skipped at the token request.
+  defp signing?(key),
+    do: Map.get(key, "use", "sig") == "sig" and verify_op?(Map.get(key, "key_ops", ["verify"]))
 
-  defp usable_key?(%{"kty" => "RSA", "n" => modulus}) when is_binary(modulus) do
-    case Base.url_decode64(modulus, padding: false) do
-      {:ok, bytes} -> :binary.decode_unsigned(bytes) >= @min_rsa_modulus
-      :error -> false
+  defp verify_op?(ops) when is_list(ops), do: "verify" in ops
+  defp verify_op?(_ops), do: false
+
+  # The key's own `alg`, when it names one, must be one the token request accepts for its type.
+  defp usable_key?(%{"kty" => "OKP", "crv" => "Ed25519"} = key),
+    do: Map.get(key, "alg", "Ed25519") in ["Ed25519", "EdDSA"]
+
+  defp usable_key?(%{"kty" => "RSA", "n" => modulus} = key) when is_binary(modulus) do
+    case {Map.get(key, "alg", "RS256"), Base.url_decode64(modulus, padding: false)} do
+      {"RS256", {:ok, bytes}} -> :binary.decode_unsigned(bytes) >= @min_rsa_modulus
+      _other -> false
     end
   end
 

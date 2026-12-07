@@ -118,7 +118,7 @@ defmodule EhosWeb.SignIn.AssistantKeyTest do
       assert refresh(url, refresh_token, assertion) |> json_response(401) == @refused
     end
 
-    test "is refused for an algorithm other than its key's, whatever the key or the assertion says",
+    test "is refused for an algorithm other than its key's, whatever the assertion says",
          %{grace: grace, rsa: rsa} do
       for keys <- [jwks(rsa), jwks(rsa, without: "alg")],
           alg <- ["PS256", "RS384", "RS512", "HS256", "none"] do
@@ -126,11 +126,27 @@ defmodule EhosWeb.SignIn.AssistantKeyTest do
         conn = grace |> code(url) |> exchange(url, assertion(rsa, url, alg))
         assert json_response(conn, 401) == @refused, alg
       end
+    end
 
-      # A key that names PS256 itself is used with nothing else, and EHOS does not accept PS256.
-      url = chatgpt(rsa, jwks(rsa, alg: "PS256"))
-      conn = grace |> code(url) |> exchange(url, assertion(rsa, url, "RS256"))
-      assert json_response(conn, 401) == @refused
+    test "ends its own sign-in without an assertion, as the revocation endpoint asks none",
+         %{grace: grace, rsa: rsa} do
+      url = chatgpt(rsa)
+
+      %{"refresh_token" => refresh_token} =
+        grace |> code(url) |> exchange(url, assertion(rsa, url, "RS256")) |> json_response(200)
+
+      conn =
+        build_conn()
+        |> put_req_header("content-type", "application/x-www-form-urlencoded")
+        |> post(
+          "/oauth/revoke",
+          URI.encode_query(%{"client_id" => url, "token" => refresh_token})
+        )
+
+      assert response(conn, 200)
+
+      assert %{"error" => "invalid_grant"} =
+               refresh(url, refresh_token, assertion(rsa, url, "RS256")) |> json_response(400)
     end
 
     test "is refused for an assertion signed by another key", %{grace: grace, rsa: rsa} do
@@ -196,7 +212,7 @@ defmodule EhosWeb.SignIn.AssistantKeyTest do
       end
     end
 
-    test "refuses the sign-in: keys that cannot be fetched, hold a private or symmetric key, or no Ed25519 key and no RSA key of 2048 bits",
+    test "refuses the sign-in: keys that cannot be fetched, hold a private or symmetric key, or no key for signing with RS256 over 2048 bits or Ed25519",
          %{grace: grace, rsa: rsa, small_rsa: small_rsa} do
       jwks_uri = "https://chatgpt.com/oauth/jwks.json"
       {_modules, private} = JOSE.JWK.to_map(rsa)
@@ -208,6 +224,11 @@ defmodule EhosWeb.SignIn.AssistantKeyTest do
             {:ok, %{"keys" => []}, 60_000},
             {:ok, jwks(small_rsa), 60_000},
             {:ok, jwks(ec), 60_000},
+            # Keys EHOS would skip at the token request: one that names PS256, one for
+            # encryption, one whose operations do not include verify.
+            {:ok, jwks(rsa, alg: "PS256"), 60_000},
+            {:ok, %{"keys" => [Map.put(jwks(rsa)["keys"] |> hd(), "use", "enc")]}, 60_000},
+            {:ok, %{"keys" => [Map.put(jwks(rsa)["keys"] |> hd(), "key_ops", ["sign"])]}, 60_000},
             {:ok, %{"keys" => [private]}, 60_000},
             {:ok, %{"keys" => [public(rsa), %{"kty" => "oct", "k" => "c2VjcmV0"}]}, 60_000}
           ] do

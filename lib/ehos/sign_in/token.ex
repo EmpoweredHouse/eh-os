@@ -344,8 +344,9 @@ defmodule Ehos.SignIn.Token do
 
   @doc """
   Serves a revocation request (RFC 7009), its form's parameters as `params`: the terminal ends its
-  own sign-in (D-89), and an assistant its own (D-214). Only a public client may ask, and only its
-  own refresh tokens are revoked:
+  own sign-in (D-89), and an assistant its own (D-214), with an assertion or without one when its
+  client proves itself with a key (D-219). Only these clients may ask, and only their own refresh
+  tokens are revoked:
   the whole family of the one presented, recorded as `sign_in.revoke`. Anything else presented, an
   unknown token, one already revoked or a credential, is answered as served and changes nothing
   (RFC 7009 §2.2), so the answer says nothing of what a token was.
@@ -353,7 +354,7 @@ defmodule Ehos.SignIn.Token do
   @spec revoke(map()) :: response()
   def revoke(params) when is_map(params) do
     with {:ok, %Client{kind: kind} = client} when kind in [:terminal, :assistant] <-
-           authenticate(params),
+           revoking(params),
          token when is_binary(token) <- params["token"] do
       :ok = revoke_terminal(client, token)
       {:ok, %{}}
@@ -368,6 +369,35 @@ defmodule Ehos.SignIn.Token do
         {:error, 400, "invalid_request", "token is required"}
     end
   end
+
+  # D-219: revocation asks no client authentication (`revocation_endpoint_auth_methods_supported`
+  # is `none`), so a listed assistant's client that proves itself with a key at the token endpoint
+  # may name itself here with no assertion, as a public one does. The refresh token it presents is
+  # the proof, and only that token's own family is revoked. One that sends an assertion has it
+  # checked.
+  defp revoking(params) do
+    case authenticate(params) do
+      {:error, 401, _error, _description} = refused -> keyed_assistant(params, refused)
+      authenticated -> authenticated
+    end
+  end
+
+  defp keyed_assistant(%{"client_id" => client_id} = params, refused) when is_binary(client_id) do
+    with false <-
+           Enum.any?(
+             ~w(client_assertion client_assertion_type client_secret),
+             &Map.has_key?(params, &1)
+           ),
+         true <- AssistantClients.url?(client_id),
+         {:ok, %Client{kind: :assistant, auth_method: :private_key_jwt} = client} <-
+           Clients.fetch(client_id) do
+      {:ok, client}
+    else
+      _not_one -> refused
+    end
+  end
+
+  defp keyed_assistant(_params, refused), do: refused
 
   # The family is revoked whenever the token is the terminal's; the record names the person while
   # they exist.
