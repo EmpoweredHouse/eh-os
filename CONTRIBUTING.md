@@ -190,9 +190,21 @@ The rules a page follows:
 - **A stage is named only inside a link**, and status stays in the plans and ROADMAP.
 - **A claim about who can read, write, sign or reach something** cites the code, chart, policy or
   test that shows it, or the issue that says it does not hold, and is checked at every place that
-  can grant or refuse it, what a compromised part can have another do for it included
-  ([where a permission stops something](docs/architecture/authority/enforcement-points.md),
-  [the governance plane's trust boundary](docs/architecture/cross-cutting/governance-plane-trust.md)).
+  can grant or refuse it, what a compromised part can have another do for it included. These pages
+  list those places:
+  - [Where a permission stops something](docs/architecture/authority/enforcement-points.md): the
+    places that refuse.
+  - [The governance plane's trust boundary](docs/architecture/cross-cutting/governance-plane-trust.md):
+    what the governance plane holds, its database and the log store's password among them. It also
+    names others with the same reach, such as the operator, the controllers the installation brings,
+    the installation administrator and whoever holds a backup.
+  - [The network and its boundaries](docs/architecture/cross-cutting/network.md): the network rules,
+    and what no rule holds.
+  - [Secrets](docs/architecture/operation/secrets.md#who-can-reach-a-value): who can reach the
+    value of a secret. That includes a person who may deploy where it is set, and a person who may
+    read the logs.
+  - [The threat model](docs/architecture/cross-cutting/threat-model.md): each trust boundary, with
+    its guard.
 - **A badge moves only when what makes it true is there**, as `maturity.yml`'s header says: Built
   needs merged work, Decided accepted records, and a proposed record can make a concept Planned and
   nothing more. A record's change of status moves the badges that cite it in the same commit. The
