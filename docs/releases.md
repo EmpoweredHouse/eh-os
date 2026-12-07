@@ -81,6 +81,19 @@ request adds a changelog fragment, and a release writes the fragments into `CHAN
   ends with it.
 - **A line says what changed for its reader**, in their words. It is not a commit message. It names
   no internal module, unless the module is the public API of the package.
+- **A pull request that moves a pin carries the visible changes of the pinned component.** A
+  change in the component reaches the users of the package when the pin moves. These users read the
+  notes of the package, not those of the component. So the pull request reads the notes of the
+  component between the old commit and the new commit. For example, in the repository of the
+  component, run `git diff <old> <new> -- '.changes/unreleased/<component>-*' .changes/<component>/`
+  and read the lines that it adds. For each line that a user of the package can see, the pull
+  request adds a fragment of the package:
+  - the line names the component, for example "`ehos_bus`: …";
+  - a breaking line stays breaking: it answers "Yes" to Breaking;
+  - the issue is the issue of the line in the component, as `owner/repo#n`.
+
+  The pull request says `No changelog: <why>` only when no line of the component reaches a user of
+  the package, and the reason says so.
 
 A release moves the fragments of a package into `.changes/<package>/X.Y.Z.md`. Then it writes
 `CHANGELOG.md` again, from those files and the header in `.changes/header.tpl.md`. So
