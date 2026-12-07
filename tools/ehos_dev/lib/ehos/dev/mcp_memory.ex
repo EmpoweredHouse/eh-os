@@ -7,10 +7,11 @@ defmodule Ehos.Dev.McpMemory do
   a node with a set number of CPUs (2 by default, the least an installation has, D-138). The
   virtual machine starts one scheduler, with allocators of its own, for each CPU of the node, not
   of its limit, so a node with more CPUs uses more memory. Docker shows the container every CPU of
-  its host whatever its CPU set, so the node's count is given to the virtual machine as `+S`. It
-  reads the container's anonymous memory from its cgroup, which is most of
-  what a pod's memory limit counts, the page cache aside: while the role starts, sampled every
-  200 milliseconds, then once the role has filled its two caches to the chart's `maxViews` and
+  its host whatever its CPU set, so the node's count is given to the virtual machine as `+S`.
+
+  It reads the container's anonymous memory from its cgroup. That is most of what a pod's memory
+  limit counts; the limit also counts the page cache and the kernel's memory. It reads it 150 times
+  while the role starts, 200 milliseconds apart plus the time each `docker exec` takes, then once the role has filled its two caches to the chart's `maxViews` and
   `maxCredentials`. Each view is `priv/mcp_memory/view.json`, the view of two applications as the
   Kestrow demo deploys them, each decoded again as an answer of the governance plane is. Each
   credential is 900 bytes, an estimate of a signed access token.
@@ -26,8 +27,8 @@ defmodule Ehos.Dev.McpMemory do
 
   @max_views 1000
   @max_credentials 5000
-  # Samples while the role starts: every 200 milliseconds for 30 seconds, about as long as a pod
-  # of the chart takes to start and be ready.
+  # Samples while the role starts: 150, 200 milliseconds apart plus a `docker exec` each, so 30
+  # seconds at least, more than a pod of the chart takes to start and be ready.
   @interval 200
   @samples 150
   # After the caches are filled, for the garbage collector and the allocators to settle.
@@ -76,7 +77,8 @@ defmodule Ehos.Dev.McpMemory do
 
       with :ok <- docker(runner, run_args(name, image, dir, cpus)),
            {:ok, start} <- sample(runner, clock, name, @samples, [], nil),
-           :ok <- docker(runner, ["exec", name, "timeout", "#{@fill_seconds}"] ++ rpc(fill())),
+           :ok <-
+             filled(docker(runner, ["exec", name, "timeout", "#{@fill_seconds}"] ++ rpc(fill()))),
            :ok <- clock.sleep(@settle),
            {:ok, full} <- anon(runner, name) do
         {:ok, %{start_peak: Enum.max(start), started: hd(start), full: full}}
@@ -89,7 +91,8 @@ defmodule Ehos.Dev.McpMemory do
     end
   end
 
-  defp random, do: Base.url_encode64(:crypto.strong_rand_bytes(12), padding: false)
+  # Hexadecimal, so a cookie never starts with `-`, which `erl` would read as a flag.
+  defp random, do: Base.encode16(:crypto.strong_rand_bytes(12), case: :lower)
 
   # A new directory under the system's temporary directory, with a random name; `File.mkdir!`
   # fails rather than take one that is already there.
@@ -123,9 +126,8 @@ defmodule Ehos.Dev.McpMemory do
 
   @doc false
   # The `docker run` arguments: a scheduler for each of `cpus` CPUs, the chart's CPU limit, the
-  # role's settings as the
-  # chart's defaults give them, and the release started as `bin/server` starts it, with
-  # distribution on for `rpc`. Public for its test.
+  # role's settings as the chart's defaults give them, and the release started as `bin/server`
+  # starts it, with distribution on for `rpc`. Public for its test.
   @spec run_args(String.t(), String.t(), Path.t(), pos_integer()) :: [String.t()]
   def run_args(name, image, dir, cpus) do
     settings = %{
@@ -155,6 +157,12 @@ defmodule Ehos.Dev.McpMemory do
   end
 
   defp rpc(code), do: ["/app/bin/ehos", "rpc", code]
+
+  # `timeout` ends the fill with status 124, and prints nothing.
+  defp filled({:error, "docker exec failed (124):" <> _output}),
+    do: {:error, "the role did not fill its caches within #{@fill_seconds} seconds"}
+
+  defp filled(result), do: result
 
   @doc false
   # The code `rpc` runs in the role: each view decoded from its own copy of the JSON under a

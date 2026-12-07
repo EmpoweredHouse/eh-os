@@ -1,6 +1,6 @@
 project: ehos
 kind: Fixed
-body: 'The MCP server has a memory limit of 512Mi and a memory request of 256Mi. Before, its limit was 256Mi, and a pod of the MCP server could stop with `OOMKilled` as it started. On a node with 2 CPUs, the MCP server uses up to 200Mi as it starts, and 234Mi with 1000 views and 5000 credentials cached. If you set `mcp.resources` yourself, set the memory limit to 512Mi or more.'
+body: 'The MCP server has a memory limit of 512Mi and a memory request of 256Mi. Before, its limit was 256Mi, and on an installation a pod of the MCP server stopped with `OOMKilled` as it started. On a node with 2 CPUs, the MCP server uses up to 200Mi as it starts, and 234Mi with 1000 views and 5000 credentials cached. If you set `mcp.resources` yourself, set the memory limit to 512Mi or more.'
 time: 2026-12-07T13:30:00.000000+01:00
 custom:
     Breaking: "No"

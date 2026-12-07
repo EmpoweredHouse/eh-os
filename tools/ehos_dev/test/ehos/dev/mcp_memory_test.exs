@@ -102,6 +102,22 @@ defmodule Ehos.Dev.McpMemoryTest do
              {:error, "docker exec failed (1):\n** (MatchError) {:ok, 0}\n"}
   end
 
+  test "says when the role did not fill its caches in time", %{tmp_dir: dir} do
+    stub(CommandRunnerMock, :run, fn
+      "docker", ["exec", _name, "cat", _stat] -> {"anon 1048576\n", 0}
+      "docker", ["exec", _name, "timeout" | _rpc] -> {"", 124}
+      "docker", ["logs" | _args] -> {"", 0}
+      "docker", _args -> {"", 0}
+    end)
+
+    assert McpMemory.measure("ehos:measure",
+             runner: CommandRunnerMock,
+             clock: ClockMock,
+             dir: dir
+           ) ==
+             {:error, "the role did not fill its caches within 300 seconds"}
+  end
+
   test "removes the directory it made for the container's files" do
     test = self()
 
@@ -156,6 +172,17 @@ defmodule Ehos.Dev.McpMemoryTest do
              )
 
     assert List.last(args) =~ "RELEASE_DISTRIBUTION=sname"
+  end
+
+  test "makes a cookie erl never reads as a flag" do
+    for _run <- 1..200 do
+      "RELEASE_COOKIE=" <> cookie =
+        "n"
+        |> McpMemory.run_args("i", "/d", 2)
+        |> Enum.find(&String.starts_with?(&1, "RELEASE_COOKIE="))
+
+      assert cookie =~ ~r/\A[0-9a-f]{24}\z/
+    end
   end
 
   test "fills both caches of the role and checks that each is full" do

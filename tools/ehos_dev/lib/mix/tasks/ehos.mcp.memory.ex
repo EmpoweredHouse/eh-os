@@ -12,8 +12,9 @@ defmodule Mix.Tasks.Ehos.Mcp.Memory do
 
   `--cpus` is the CPUs of the node measured for, 2 by default: the virtual machine starts a
   scheduler for each. It needs Docker with cgroup v2, as Docker Desktop and current Linux have it.
-  It takes about a minute. A container interrupted with
-  Ctrl-C keeps running: `docker ps` shows it as `ehos-mcp-memory-…`; remove it with `docker rm -f`.
+  It takes about a minute. A run interrupted with Ctrl-C leaves its container running, which
+  `docker ps` shows as `ehos-mcp-memory-…`; remove it with `docker rm -f`. It also leaves a
+  directory of the same kind of name under the system's temporary directory.
   """
 
   use Mix.Task
