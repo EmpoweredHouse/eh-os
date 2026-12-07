@@ -8,8 +8,12 @@ defmodule Mix.Tasks.Ehos.Mcp.Memory do
 
       $ docker build -t ehos:measure .
       $ mix ehos.mcp.memory ehos:measure
+      $ mix ehos.mcp.memory ehos:measure --cpus 8   # as on a node with 8 CPUs
 
-  It needs Docker with cgroup v2, as Docker Desktop and current Linux have it.
+  `--cpus` is the CPUs of the node measured for, 2 by default: the virtual machine starts a
+  scheduler for each. It needs Docker with cgroup v2, as Docker Desktop and current Linux have it.
+  It takes about a minute. A container interrupted with
+  Ctrl-C keeps running: `docker ps` shows it as `ehos-mcp-memory-…`; remove it with `docker rm -f`.
   """
 
   use Mix.Task
@@ -25,20 +29,33 @@ defmodule Mix.Tasks.Ehos.Mcp.Memory do
   for tests.
   """
   @spec run([String.t()], keyword()) :: :ok
-  def run([image], opts) do
-    case McpMemory.measure(image, opts) do
-      {:ok, result} -> Mix.shell().info(report(result))
+  def run(args, opts) do
+    case OptionParser.parse(args, strict: [cpus: :integer]) do
+      {parsed, [image], []} -> measure(image, Keyword.get(parsed, :cpus, 2), opts)
+      _other -> usage()
+    end
+  end
+
+  defp measure(_image, cpus, _opts) when cpus < 1, do: usage()
+
+  defp measure(image, cpus, opts) do
+    Mix.shell().info(
+      "Measuring #{image} as on a node with #{cpus} CPUs, in a container named #{McpMemory.container_prefix()}…"
+    )
+
+    case McpMemory.measure(image, [cpus: cpus] ++ opts) do
+      {:ok, result} -> Mix.shell().info(report(result, cpus))
       {:error, reason} -> Mix.raise(reason)
     end
   end
 
-  def run(_args, _opts), do: Mix.raise("Usage: mix ehos.mcp.memory <image>")
+  defp usage, do: Mix.raise("Usage: mix ehos.mcp.memory <image> [--cpus <count>]")
 
-  defp report(%{start_peak: peak, started: started, full: full}) do
+  defp report(%{start_peak: peak, started: started, full: full}, cpus) do
     %{views: views, credentials: credentials} = McpMemory.filled()
 
     """
-    The MCP server's anonymous memory, with 2 CPUs:
+    The MCP server's anonymous memory, on a node with #{cpus} CPUs:
       while it starts: #{peak} MiB at most
       once started: #{started} MiB
       with #{views} views and #{credentials} credentials cached: #{full} MiB\

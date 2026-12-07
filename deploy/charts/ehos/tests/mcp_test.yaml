@@ -53,8 +53,9 @@ tests:
               - key: key
                 path: key
 
-  # #2212: `mix ehos.mcp.memory` measured the role at up to 241Mi as it starts and 269Mi with
-  # 1000 views and 5000 credentials cached, with 2 CPUs. Measure again before a limit goes lower.
+  # #2212: `mix ehos.mcp.memory` measured the role at up to 200Mi as it starts and 234Mi with
+  # 1000 views and 5000 credentials cached on a node with 2 CPUs, 256Mi on one with 32. Measure
+  # again before the limit goes lower.
   - it: gives the role a memory limit above what it was measured to use at maxViews
     documentSelector:
       path: kind

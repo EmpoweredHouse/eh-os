@@ -3,17 +3,22 @@ defmodule Ehos.Dev.McpMemory do
   Measures the memory of the MCP server, the `mcp` role (D-214), in a built EHOS image, so the
   chart's `mcp.resources` are set from a measurement (#2212).
 
-  `measure/2` runs the image in Docker as the chart runs it, with 2 CPUs, the least an installation
-  has (D-138), since the virtual machine starts one scheduler, and its allocators, for each. It
-  reads the container's anonymous memory from its cgroup: what the kernel cannot reclaim, and what
-  a pod's limit kills it at. It reads it while the role starts, then once the role has filled its
-  two caches to the chart's `maxViews` and `maxCredentials`. Each view is
-  `priv/mcp_memory/view.json`, the view of two applications as the Kestrow demo deploys them, each
-  decoded again as an answer of the governance plane is.
+  `measure/2` runs the image in Docker with the `mcp` role and the chart's CPU limit of 500m, as on
+  a node with a set number of CPUs (2 by default, the least an installation has, D-138). The
+  virtual machine starts one scheduler, with allocators of its own, for each CPU of the node, not
+  of its limit, so a node with more CPUs uses more memory. Docker shows the container every CPU of
+  its host whatever its CPU set, so the node's count is given to the virtual machine as `+S`. It
+  reads the container's anonymous memory from its cgroup, which is most of
+  what a pod's memory limit counts, the page cache aside: while the role starts, sampled every
+  200 milliseconds, then once the role has filled its two caches to the chart's `maxViews` and
+  `maxCredentials`. Each view is `priv/mcp_memory/view.json`, the view of two applications as the
+  Kestrow demo deploys them, each decoded again as an answer of the governance plane is. Each
+  credential is 900 bytes, an estimate of a signed access token.
 
   The role starts with no governance plane to reach: it asks for none until a request comes. The
   caches are filled through `bin/ehos rpc`, so the container runs the release with Erlang
-  distribution on, which the image turns off (`rel/env.sh.eex`); nothing else differs.
+  distribution on, which the image turns off (`rel/env.sh.eex`), as root, with no network, and with
+  a random cookie. The figures are therefore a little above a pod's: epmd runs beside the role.
   """
 
   alias EhosPlatform.ClockImpl
@@ -21,12 +26,14 @@ defmodule Ehos.Dev.McpMemory do
 
   @max_views 1000
   @max_credentials 5000
-  # Samples while the role starts: every half second, for as long as the pod's start can take
-  # before it is ready, about the time a Deployment's rollout waits for it.
-  @interval 500
-  @samples 60
+  # Samples while the role starts: every 200 milliseconds for 30 seconds, about as long as a pod
+  # of the chart takes to start and be ready.
+  @interval 200
+  @samples 150
   # After the caches are filled, for the garbage collector and the allocators to settle.
   @settle 3_000
+  # The most the fill may take; a role that does not answer ends the measurement.
+  @fill_seconds 300
   @mount "/etc/ehos-mcp-memory"
 
   @typedoc "Anonymous memory, in MiB."
@@ -42,41 +49,54 @@ defmodule Ehos.Dev.McpMemory do
   @spec filled() :: %{views: pos_integer(), credentials: pos_integer()}
   def filled, do: %{views: @max_views, credentials: @max_credentials}
 
+  @doc "The prefix of the container's name, which `docker ps` shows while a measurement runs."
+  @spec container_prefix() :: String.t()
+  def container_prefix, do: "ehos-mcp-memory-"
+
   @doc """
   Runs `image` with the `mcp` role in a container of its own, measures it, and removes the
-  container, whether or not the measurement ended.
+  container, and the files it read, whether or not the measurement ended. A measurement that fails
+  says why, with the end of the role's log.
 
-  Options: `:runner`, an `EhosPlatform.CommandRunner`; `:clock`, an `EhosPlatform.Clock`; `:dir`,
-  the directory the container reads its files from, a new one under the system's temporary
-  directory by default.
+  Options: `:cpus`, the CPUs of the node measured for, 2 by default; `:runner`, an
+  `EhosPlatform.CommandRunner`; `:clock`, an `EhosPlatform.Clock`; `:dir`, the directory the
+  container reads its files from, kept afterwards, a new one under the system's temporary
+  directory by default, removed afterwards.
   """
   @spec measure(String.t(), keyword()) :: {:ok, result()} | {:error, String.t()}
   def measure(image, opts \\ []) do
     runner = Keyword.get(opts, :runner, CommandRunnerImpl)
     clock = Keyword.get(opts, :clock, ClockImpl)
-    dir = Keyword.get_lazy(opts, :dir, &new_dir/0)
-    name = "ehos-mcp-memory-#{System.unique_integer([:positive])}"
-
-    write_files(dir)
+    cpus = Keyword.get(opts, :cpus, 2)
+    {dir, made?} = if dir = opts[:dir], do: {dir, false}, else: {new_dir(), true}
+    name = container_prefix() <> random()
 
     try do
-      with :ok <- docker(runner, run_args(name, image, dir)),
-           {:ok, start} <- sample(runner, clock, name, @samples, []),
-           :ok <- docker(runner, ["exec", name, "/app/bin/ehos", "rpc", fill()]),
+      write_files(dir)
+
+      with :ok <- docker(runner, run_args(name, image, dir, cpus)),
+           {:ok, start} <- sample(runner, clock, name, @samples, [], nil),
+           :ok <- docker(runner, ["exec", name, "timeout", "#{@fill_seconds}"] ++ rpc(fill())),
            :ok <- clock.sleep(@settle),
            {:ok, full} <- anon(runner, name) do
         {:ok, %{start_peak: Enum.max(start), started: hd(start), full: full}}
+      else
+        {:error, reason} -> {:error, reason <> logs(runner, name)}
       end
     after
       runner.run("docker", ["rm", "--force", name])
+      if made?, do: File.rm_rf!(dir)
     end
   end
 
-  # Under the system's temporary directory, with a name made here.
+  defp random, do: Base.url_encode64(:crypto.strong_rand_bytes(12), padding: false)
+
+  # A new directory under the system's temporary directory, with a random name; `File.mkdir!`
+  # fails rather than take one that is already there.
   # sobelow_skip ["Traversal.FileModule"]
   defp new_dir do
-    dir = Path.join(System.tmp_dir!(), "ehos-mcp-memory-#{System.unique_integer([:positive])}")
-    File.mkdir_p!(dir)
+    dir = Path.join(System.tmp_dir!(), container_prefix() <> random())
+    File.mkdir!(dir)
     dir
   end
 
@@ -102,10 +122,12 @@ defmodule Ehos.Dev.McpMemory do
   end
 
   @doc false
-  # The `docker run` arguments: the role's settings as the chart's defaults give them, and the
-  # release started as `bin/server` starts it, with distribution on for `rpc`. Public for its test.
-  @spec run_args(String.t(), String.t(), Path.t()) :: [String.t()]
-  def run_args(name, image, dir) do
+  # The `docker run` arguments: a scheduler for each of `cpus` CPUs, the chart's CPU limit, the
+  # role's settings as the
+  # chart's defaults give them, and the release started as `bin/server` starts it, with
+  # distribution on for `rpc`. Public for its test.
+  @spec run_args(String.t(), String.t(), Path.t(), pos_integer()) :: [String.t()]
+  def run_args(name, image, dir, cpus) do
     settings = %{
       "governance" => "https://governance.invalid:4444",
       "governanceCa" => "#{@mount}/ca.crt",
@@ -118,10 +140,11 @@ defmodule Ehos.Dev.McpMemory do
       "maxViews" => @max_views
     }
 
-    ["run", "--detach", "--name", name, "--cpus", "2", "--memory", "2g"] ++
+    ["run", "--detach", "--name", name, "--network", "none"] ++
+      ["--cpus", "0.5", "--memory", "2g", "--env", "ELIXIR_ERL_OPTIONS=+S #{cpus}"] ++
       ["--user", "root", "--volume", "#{dir}:#{@mount}:ro"] ++
       ["--env", "EHOS_ROLE=mcp", "--env", "EHOS_MCP=#{JSON.encode!(settings)}"] ++
-      ["--env", "RELEASE_COOKIE=ehos-mcp-memory"] ++
+      ["--env", "RELEASE_COOKIE=#{random()}"] ++
       [
         image,
         "sh",
@@ -131,32 +154,37 @@ defmodule Ehos.Dev.McpMemory do
       ]
   end
 
+  defp rpc(code), do: ["/app/bin/ehos", "rpc", code]
+
   @doc false
-  # The code `rpc` runs in the role: each view decoded from its own copy of the JSON, and a
-  # credential of a token's size for each person and application, then every process collected.
+  # The code `rpc` runs in the role: each view decoded from its own copy of the JSON under a
+  # token's hash, as `Ehos.Mcp.Access` keeps it, and a credential for each person and application,
+  # then every process collected. It raises, so `rpc` fails, unless both caches are full.
   # Public for its test.
   @spec fill() :: String.t()
   def fill do
     """
     json = File.read!("#{@mount}/view.json")
-    for i <- 1..#{@max_views}, do: Cachex.put(Ehos.Mcp.Views, :crypto.hash(:sha256, "view-\#{i}"), Jason.decode!(json), expire: :timer.minutes(10))
+    for i <- 1..#{@max_views}, do: {:ok, true} = Cachex.put(Ehos.Mcp.Views, :crypto.hash(:sha256, "view-\#{i}"), Jason.decode!(json), expire: :timer.minutes(10))
     token = String.duplicate("x", 900)
-    for i <- 1..#{@max_credentials}, do: Cachex.put(Ehos.Mcp.Credentials, {:crypto.hash(:sha256, "credential-\#{i}"), "application/production"}, %{token: token <> "\#{i}", expires_in: 300}, expire: :timer.minutes(10))
+    for i <- 1..#{@max_credentials}, do: {:ok, true} = Cachex.put(Ehos.Mcp.Credentials, {:crypto.hash(:sha256, "credential-\#{i}"), "https://application-\#{i}.example.com"}, token <> "\#{i}", expire: :timer.minutes(10))
+    {:ok, #{@max_views}} = Cachex.size(Ehos.Mcp.Views)
+    {:ok, #{@max_credentials}} = Cachex.size(Ehos.Mcp.Credentials)
     Enum.each(Process.list(), &:erlang.garbage_collect/1)
     """
   end
 
-  # The most recent sample first.
-  defp sample(_runner, _clock, _name, 0, []), do: {:error, "the role's memory could not be read"}
-  defp sample(_runner, _clock, _name, 0, samples), do: {:ok, samples}
+  # The most recent sample first. Until the first sample, a failed read is the container still
+  # starting; the last such failure is the reason when none ever succeeds.
+  defp sample(_runner, _clock, _name, 0, [], last), do: {:error, last}
+  defp sample(_runner, _clock, _name, 0, samples, _last), do: {:ok, samples}
 
-  defp sample(runner, clock, name, left, samples) do
+  defp sample(runner, clock, name, left, samples, last) do
     :ok = clock.sleep(@interval)
 
     case anon(runner, name) do
-      {:ok, mib} -> sample(runner, clock, name, left - 1, [mib | samples])
-      # The container's cgroup is not there yet, in the first moments.
-      {:error, _not_yet} when samples == [] -> sample(runner, clock, name, left - 1, samples)
+      {:ok, mib} -> sample(runner, clock, name, left - 1, [mib | samples], last)
+      {:error, reason} when samples == [] -> sample(runner, clock, name, left - 1, [], reason)
       {:error, _stopped} = error -> error
     end
   end
@@ -166,6 +194,14 @@ defmodule Ehos.Dev.McpMemory do
       {stat, 0} -> parse_anon(stat)
       {:error, :not_found} -> {:error, "`docker` is not installed"}
       {output, status} -> {:error, "reading the role's memory failed (#{status}):\n#{output}"}
+    end
+  end
+
+  # The end of the role's log, which says why it stopped; nothing when Docker cannot give it.
+  defp logs(runner, name) do
+    case runner.run("docker", ["logs", "--tail", "30", name]) do
+      {output, 0} when output != "" -> "\nThe end of the role's log:\n" <> output
+      _none -> ""
     end
   end
 
