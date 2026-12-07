@@ -336,7 +336,7 @@ EHOS knows these AI assistants:
 | `chatgpt` | ChatGPT | `https://chatgpt.com/oauth/client.json` | no |
 
 `GET` gives each of them as a `known` object. `host_named` tells if the chart names its host, and
-`listed` tells if the installation lists its URL:
+`listed` tells if the installation lists its URL as the same kind of client:
 
 ```json
 {
@@ -370,9 +370,21 @@ the computer. EHOS refuses the sign-in, and each renewal of a sign-in from the c
 document:
 
 - has another `client_id` than the URL;
-- has a `token_endpoint_auth_method` other than `none`;
+- has a `token_endpoint_auth_method` other than `none` or `private_key_jwt`;
+- has `private_key_jwt` with no `jwks_uri` over `https` on the host of the URL and port 443;
 - has a redirect URI with a user or a fragment;
 - has no redirect URI that EHOS allows.
+
+A client whose document has `private_key_jwt`, such as ChatGPT, proves itself with a key. A
+document with no `token_endpoint_auth_method` has `private_key_jwt` only when its
+`token_endpoint_auth_methods_supported` lists `private_key_jwt` and not `none`. EHOS fetches the
+keys at its `jwks_uri` as it fetches the document, and keeps them no longer than the document. The
+client must send an assertion signed with one of these keys at each token request. EHOS accepts
+`RS256` with an RSA key of 2048 bits or more, and Ed25519. The type of the key decides the
+algorithm. EHOS accepts each assertion one time. EHOS refuses the sign-in and each renewal when it
+cannot fetch the keys, when the set holds a private or symmetric key, or when the set holds no key
+for signing with Ed25519, or with `RS256` and 2048 bits or more. A sign-in made with a key is
+renewed only with a key, also after the document changes to `none`.
 
 EHOS compares the redirect URI of a sign-in with those of the document as strings. For a program on
 the computer, EHOS compares a redirect URI over `http` on `127.0.0.1` or `[::1]` without its port.

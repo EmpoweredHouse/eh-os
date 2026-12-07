@@ -76,7 +76,7 @@ when the step starts. The plan may run on another computer: ask the user before 
 | 11 · A promotion's review lists what an assistant gains | ☑ | [#2152](https://github.com/EmpoweredHouse/eh-os/issues/2152); [#2155](https://github.com/EmpoweredHouse/eh-os/pull/2155), [ehos-tools#1456](https://github.com/EmpoweredHouse/ehos-tools/pull/1456) |
 | 12 · The threat model and the closing test | ☑ | [#2166](https://github.com/EmpoweredHouse/eh-os/issues/2166); [#2168](https://github.com/EmpoweredHouse/eh-os/pull/2168), [#2183](https://github.com/EmpoweredHouse/eh-os/pull/2183) |
 | 13 · An administrator allows a known assistant with one action | ◐ | [#2193](https://github.com/EmpoweredHouse/eh-os/issues/2193) |
-| 14 · An assistant's client proves itself with its key | ◐ | [#2194](https://github.com/EmpoweredHouse/eh-os/issues/2194) |
+| 14 · An assistant's client proves itself with its key | ☑ | [#2194](https://github.com/EmpoweredHouse/eh-os/issues/2194); [#2198](https://github.com/EmpoweredHouse/eh-os/pull/2198) |
 | 15 · A person's page shows the addresses and the steps | ☐ | |
 
 **Current:** steps 1 to 12 are done. ehos_contract v0.21.0 adds the assistant document to

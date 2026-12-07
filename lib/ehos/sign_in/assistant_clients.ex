@@ -16,7 +16,9 @@ defmodule Ehos.SignIn.AssistantClients do
   - `client/1` is the client a listed URL is: EHOS fetches its document through the egress proxy
     (`Ehos.SignIn.ClientDocument`), checks it on every fetch (`check/3`), and keeps the document or
     its refusal on this node for what the fetch says, at most a day. A URL not listed is never
-    fetched.
+    fetched. A client whose document names `private_key_jwt` proves itself with a key at the
+    document's `jwks_uri`, on the same host, which EHOS fetches the same way and keeps no longer
+    (D-219).
   """
 
   import Ecto.Query, only: [from: 2]
@@ -39,6 +41,8 @@ defmodule Ehos.SignIn.AssistantClients do
   @failure_ms :timer.minutes(1)
   @max_url_length 2_000
   @loopback_hosts ["127.0.0.1", "::1"]
+  # D-219: the smallest modulus of an RSA key EHOS keeps, 2048 bits.
+  @min_rsa_modulus Bitwise.bsl(1, 2047)
 
   @typedoc "A listed client as the console and EHOS's API show it."
   @type reading :: %{
@@ -83,11 +87,16 @@ defmodule Ehos.SignIn.AssistantClients do
 
   @typedoc """
   Why a client's document is refused: what `Attesto.ClientIdMetadata.validate_document/2` refuses,
-  a client that is not public, no redirect URI that EHOS allows, or a fetch that failed.
+  a method other than `none` and `private_key_jwt` (`:auth_method`), `private_key_jwt` with no
+  `jwks_uri` on the document's host (`:jwks_uri`), keys that are no JWK Set, hold private or
+  symmetric material, or hold no key for signing with Ed25519 or `RS256` over 2048 bits (`:jwks`),
+  no redirect URI that EHOS allows, or a fetch of the document or its keys that failed.
   """
   @type document_refusal ::
           ClientIdMetadata.document_error()
-          | :not_public
+          | :auth_method
+          | :jwks_uri
+          | :jwks
           | :redirect_uri
           | ClientDocument.failure()
 
@@ -256,17 +265,12 @@ defmodule Ehos.SignIn.AssistantClients do
   def client(url) when is_binary(url) do
     case Repo.one(from c in AssistantClient, where: c.url == ^url) do
       nil -> {:error, :unlisted}
-      %AssistantClient{} = listed -> listed |> document() |> to_client(listed)
+      %AssistantClient{} = listed -> document(listed)
     end
   end
 
-  defp to_client({:ok, redirect_uris}, %AssistantClient{} = listed),
-    do: {:ok, Client.listed(listed.url, redirect_uris, listed.on_computer)}
-
-  defp to_client({:error, reason}, _listed), do: {:error, reason}
-
-  # The document's decision as this node last made it, while it holds; else fetched and decided
-  # again. A client listed again with the other mark is decided anew.
+  # The decision on the document and its keys as this node last made it, while it holds; else
+  # fetched and decided again. A client listed again with the other mark is decided anew.
   defp document(%AssistantClient{url: url, on_computer: on_computer}) do
     key = {url, on_computer}
     now = Clock.current().utc_now() |> DateTime.to_unix(:millisecond)
@@ -278,37 +282,113 @@ defmodule Ehos.SignIn.AssistantClients do
   end
 
   defp fetched({url, on_computer} = key, now) do
-    {decision, kept_ms} =
-      case ClientDocument.current().fetch(
-             url,
-             ClientDocument.proxy_options(Settings.current().egress_proxy())
-           ) do
-        {:ok, document, kept_ms} -> {check(url, document, on_computer), kept_ms}
-        {:error, failure} -> {{:error, failure}, @failure_ms}
-      end
-
+    {decision, kept_ms} = url |> fetch() |> decided(url, on_computer)
     {:ok, true} = Cachex.put(@documents, key, {decision, now + kept_ms}, expire: kept_ms)
     decision
   end
 
+  # D-125: through the egress proxy, which reaches only the hosts the chart names.
+  defp fetch(url),
+    do:
+      ClientDocument.current().fetch(
+        url,
+        ClientDocument.proxy_options(Settings.current().egress_proxy())
+      )
+
+  defp decided({:error, failure}, _url, _on_computer), do: {{:error, failure}, @failure_ms}
+
+  defp decided({:ok, document, kept_ms}, url, on_computer),
+    do: url |> check(document, on_computer) |> with_keys(url, on_computer, kept_ms)
+
+  defp with_keys({:ok, redirect_uris, :none}, url, on_computer, kept_ms),
+    do: {{:ok, Client.listed(url, redirect_uris, on_computer)}, kept_ms}
+
+  # D-219: the keys are fetched only for a document that passed, from its own host, and the
+  # decision is kept no longer than either answer allows.
+  defp with_keys({:ok, redirect_uris, {:private_key_jwt, jwks_uri}}, url, on_computer, kept_ms) do
+    case fetch(jwks_uri) do
+      {:ok, jwks, keys_ms} ->
+        client = jwks |> usable_keys() |> keyed(url, redirect_uris, on_computer, jwks_uri)
+        {client, min(kept_ms, keys_ms)}
+
+      {:error, failure} ->
+        {{:error, failure}, @failure_ms}
+    end
+  end
+
+  defp with_keys({:error, reason}, _url, _on_computer, kept_ms), do: {{:error, reason}, kept_ms}
+
+  # D-219: a set with private or symmetric material is refused whole, as the draft says; of the
+  # others, only the keys for signing with an algorithm EHOS accepts are kept, Ed25519 or RSA of
+  # 2048 bits or more, and a set with none left is refused before a person consents. A kept key
+  # that attesto finds malformed still fails at the token request, closed.
+  defp usable_keys(jwks) do
+    with :ok <- ClientIdMetadata.validate_public_jwks(jwks),
+         [_ | _] = keys <- Enum.filter(jwks["keys"], &(signing?(&1) and usable_key?(&1))) do
+      {:ok, %{"keys" => keys}}
+    else
+      _refused -> {:error, :jwks}
+    end
+  end
+
+  # RFC 7517 §4.2, §4.3: a key whose `use` or `key_ops` says it is not for verifying signatures is
+  # skipped at the token request.
+  defp signing?(key),
+    do: Map.get(key, "use", "sig") == "sig" and verify_op?(Map.get(key, "key_ops", ["verify"]))
+
+  defp verify_op?(ops) when is_list(ops), do: "verify" in ops
+  defp verify_op?(_ops), do: false
+
+  # The key's own `alg`, when it names one, must be one the token request accepts for its type.
+  defp usable_key?(%{"kty" => "OKP", "crv" => "Ed25519"} = key),
+    do: Map.get(key, "alg", "Ed25519") in ["Ed25519", "EdDSA"]
+
+  defp usable_key?(%{"kty" => "RSA", "n" => modulus} = key) when is_binary(modulus) do
+    case {Map.get(key, "alg", "RS256"), Base.url_decode64(modulus, padding: false)} do
+      {"RS256", {:ok, bytes}} -> :binary.decode_unsigned(bytes) >= @min_rsa_modulus
+      _other -> false
+    end
+  end
+
+  defp usable_key?(_key), do: false
+
+  defp keyed({:ok, jwks}, url, redirect_uris, on_computer, jwks_uri),
+    do: {:ok, Client.listed(url, redirect_uris, on_computer, {:private_key_jwt, jwks_uri, jwks})}
+
+  defp keyed({:error, reason}, _url, _redirect_uris, _on_computer, _jwks_uri),
+    do: {:error, reason}
+
   @doc """
-  Checks the document fetched from `url` (D-214, D-217): what `Attesto.ClientIdMetadata.validate_document/2`
-  checks, its `client_id` equal to `url` first; a public client, which authenticates with `none`;
-  and at least one redirect URI `https`, or `http` on `127.0.0.1` or `[::1]` when `on_computer`,
-  with no userinfo and no fragment. Answers those redirect URIs, the others dropped, or why the
+  Checks the document fetched from `url` (D-214, D-217, D-219): what
+  `Attesto.ClientIdMetadata.validate_document/2` checks, its `client_id` equal to `url` first;
+  how the client proves itself, as its `token_endpoint_auth_method` says, else `none` when it
+  says nothing or lists `none` among its methods, and `private_key_jwt` when it lists that and not
+  `none`; and at least one
+  redirect URI `https`, or `http` on `127.0.0.1` or `[::1]` when `on_computer`, with no userinfo and no fragment. Answers those redirect URIs, the others
+  dropped, and `:none`, or `{:private_key_jwt, jwks_uri}` for a client that proves itself with a
+  key at its `jwks_uri`, which must be `https` on `url`'s host and port 443, the one host the
+  egress proxy is known to reach for it; keys in the document itself are not taken. Or why the
   whole document is refused: Attesto refuses it whole when any redirect URI has userinfo or a
   fragment (D-217).
 
       iex> Ehos.SignIn.AssistantClients.check("https://a.example/c", %{"client_id" => "https://a.example/c", "redirect_uris" => ["https://a.example/cb"]}, false)
-      {:ok, ["https://a.example/cb"]}
+      {:ok, ["https://a.example/cb"], :none}
+      iex> Ehos.SignIn.AssistantClients.check("https://a.example/c", %{"client_id" => "https://a.example/c", "redirect_uris" => ["https://a.example/cb"], "token_endpoint_auth_method" => "private_key_jwt", "jwks_uri" => "https://a.example/jwks.json"}, false)
+      {:ok, ["https://a.example/cb"], {:private_key_jwt, "https://a.example/jwks.json"}}
+      iex> Ehos.SignIn.AssistantClients.check("https://a.example/c", %{"client_id" => "https://a.example/c", "redirect_uris" => ["https://a.example/cb"], "token_endpoint_auth_methods_supported" => ["private_key_jwt"], "jwks_uri" => "https://a.example/jwks.json"}, false)
+      {:ok, ["https://a.example/cb"], {:private_key_jwt, "https://a.example/jwks.json"}}
+      iex> Ehos.SignIn.AssistantClients.check("https://a.example/c", %{"client_id" => "https://a.example/c", "redirect_uris" => ["https://a.example/cb"], "token_endpoint_auth_methods_supported" => ["private_key_jwt", "none"], "jwks_uri" => "https://a.example/jwks.json"}, false)
+      {:ok, ["https://a.example/cb"], :none}
+      iex> Ehos.SignIn.AssistantClients.check("https://a.example/c", %{"client_id" => "https://a.example/c", "redirect_uris" => ["https://a.example/cb"], "token_endpoint_auth_method" => "private_key_jwt", "jwks_uri" => "https://b.example/jwks.json"}, false)
+      {:error, :jwks_uri}
       iex> Ehos.SignIn.AssistantClients.check("https://a.example/c", %{"client_id" => "https://a.example/c", "redirect_uris" => ["http://127.0.0.1/cb"]}, false)
       {:error, :redirect_uri}
       iex> Ehos.SignIn.AssistantClients.check("https://a.example/c", %{"client_id" => "https://a.example/c", "redirect_uris" => ["http://127.0.0.1/cb"]}, true)
-      {:ok, ["http://127.0.0.1/cb"]}
+      {:ok, ["http://127.0.0.1/cb"], :none}
       iex> Ehos.SignIn.AssistantClients.check("https://a.example/c", %{"client_id" => "https://a.example/c", "redirect_uris" => ["http://localhost/cb", "http://127.0.0.1/cb"]}, true)
-      {:ok, ["http://127.0.0.1/cb"]}
+      {:ok, ["http://127.0.0.1/cb"], :none}
       iex> Ehos.SignIn.AssistantClients.check("https://a.example/c", %{"client_id" => "https://a.example/c", "redirect_uris" => ["http://[::1]/cb"]}, true)
-      {:ok, ["http://[::1]/cb"]}
+      {:ok, ["http://[::1]/cb"], :none}
       iex> Ehos.SignIn.AssistantClients.check("https://a.example/c", %{"client_id" => "https://a.example/c", "redirect_uris" => ["https://u@a.example/cb", "https://a.example/cb"]}, false)
       {:error, :invalid_redirect_uris}
       iex> Ehos.SignIn.AssistantClients.check("https://a.example/c", %{"client_id" => "https://a.example/c", "redirect_uris" => ["https://a.example/cb#", "https://a.example/cb"]}, false)
@@ -316,19 +396,53 @@ defmodule Ehos.SignIn.AssistantClients do
       iex> Ehos.SignIn.AssistantClients.check("https://a.example/c", %{"client_id" => "https://a.example/c", "grant_types" => ["client_credentials"]}, false)
       {:error, :redirect_uri}
   """
-  @spec check(String.t(), map(), boolean()) :: {:ok, [String.t()]} | {:error, document_refusal()}
+  @spec check(String.t(), map(), boolean()) ::
+          {:ok, [String.t()], :none | {:private_key_jwt, String.t()}}
+          | {:error, document_refusal()}
   def check(url, document, on_computer) do
     with {:ok, metadata} <- ClientIdMetadata.validate_document(url, document),
-         :ok <- public(metadata) do
-      allowed_redirects(metadata["redirect_uris"], on_computer)
+         {:ok, auth} <- authentication(url, auth_method(metadata), metadata["jwks_uri"]),
+         {:ok, redirect_uris} <- allowed_redirects(metadata["redirect_uris"], on_computer) do
+      {:ok, redirect_uris, auth}
     end
   end
 
-  defp public(metadata) do
-    if Map.get(metadata, "token_endpoint_auth_method", "none") == "none",
-      do: :ok,
-      else: {:error, :not_public}
+  # The method the document prefers, `token_endpoint_auth_method`, which ChatGPT's names; else,
+  # from those it lists, `none` before `private_key_jwt`: a client that may be public stays public,
+  # as before D-219, and only one that lists no other method has to prove itself with a key.
+  defp auth_method(%{"token_endpoint_auth_method" => method}), do: method
+
+  defp auth_method(metadata) do
+    methods = ClientIdMetadata.auth_methods(metadata)
+
+    cond do
+      "none" in methods -> "none"
+      "private_key_jwt" in methods -> "private_key_jwt"
+      true -> hd(methods)
+    end
   end
+
+  defp authentication(_url, "none", _jwks_uri), do: {:ok, :none}
+
+  defp authentication(url, "private_key_jwt", jwks_uri) when is_binary(jwks_uri) do
+    if same_host?(URI.new(url), URI.new(jwks_uri)),
+      do: {:ok, {:private_key_jwt, jwks_uri}},
+      else: {:error, :jwks_uri}
+  end
+
+  defp authentication(_url, "private_key_jwt", _keys_in_the_document), do: {:error, :jwks_uri}
+  defp authentication(_url, _method, _jwks_uri), do: {:error, :auth_method}
+
+  # D-219: the keys' URL on the listed URL's host, as the chart names it, which is all the egress
+  # proxy is known to reach; `https` on port 443, with no userinfo and no fragment.
+  defp same_host?(
+         {:ok, %URI{host: host}},
+         {:ok, %URI{scheme: "https", host: host, port: 443, userinfo: nil, fragment: nil}}
+       )
+       when is_binary(host),
+       do: host != ""
+
+  defp same_host?(_url, _jwks_uri), do: false
 
   # Only the redirect URIs EHOS allows are kept: Claude Code's document lists `http://localhost`
   # beside `http://127.0.0.1`. A document with none left, or with none at all, which the draft

@@ -23,7 +23,11 @@ defines the words of this page.
   knows the clients of claude.ai, Claude Code and ChatGPT, whose hosts the chart names by default,
   and an administrator lists each by its name ([D-219](../../adr/0219-ehos-knows-claude-ai-claude-code-and-chatgpt-whose-hosts-the-chart-names-by-default-and-an-assistant-s-client-may-prove-itself-with-a-key-its-document-names.md)). Apart
   from these, a built-in client for testing, `mcp-inspector`, that the chart turns on, reaches no
-  production environment. The person signs in with their own account and consents to read, or to
+  production environment. A listed client is public, or proves itself with a key when its
+  document says so: the key is at an address on the document's own host, which EHOS fetches as
+  it fetches the document
+  ([D-219](../../adr/0219-ehos-knows-claude-ai-claude-code-and-chatgpt-whose-hosts-the-chart-names-by-default-and-an-assistant-s-client-may-prove-itself-with-a-key-its-document-names.md)).
+  The person signs in with their own account and consents to read, or to
   read and write. The person adds the MCP server's address of one
   environment, and the consent and the assistant token name that environment alone: production
   at `https://mcp.<host>/`, another at `https://mcp.<host>/<environment>`
@@ -88,7 +92,9 @@ change that.
   result. It cannot widen a credential.
 - **A client's own host.** EHOS trusts the document that a listed client's host publishes, as
   long as it passes the checks. Whoever controls that host can name other `https` redirect
-  addresses, and so receive the codes of new sign-ins from that client. The chart's list of hosts
+  addresses, and so receive the codes of new sign-ins from that client. For a client that proves
+  itself with a key, whoever controls the host also publishes the key, so the key proves no more
+  than the host does. The chart's list of hosts
   and an administrator's listing bound it to hosts the company chose.
 - **A program that claims another's name.** Any program on the person's computer can sign in as a
   client marked as such a program, or as `mcp-inspector`. The consent page says so.
@@ -182,9 +188,13 @@ server answers reads and sends commands.
   it allows and refuses a document with none left
   ([D-217](../../adr/0217-ehos-keeps-the-redirect-uris-of-an-ai-assistant-s-client-document-that-it-allows-and-refuses-a-document-with-none-left.md)).
   It refuses a URL that is not listed. Removing a client cuts off its codes and revokes its refresh
-  tokens, and EHOS refuses its exchanges and views
+  tokens, and EHOS refuses its exchanges and views. A client whose document names a key, such as
+  ChatGPT's, signs each token request with it; EHOS fetches the keys from the document's host with
+  the document, takes `RS256` or Ed25519 as the key says, and takes each signed request once
   ([`lib/ehos/sign_in/assistant_clients.ex`](../../../lib/ehos/sign_in/assistant_clients.ex),
+  [`token.ex`](../../../lib/ehos/sign_in/token.ex),
   [`listed_assistant_test.exs`](../../../test/ehos_web/sign_in/listed_assistant_test.exs),
+  [`assistant_key_test.exs`](../../../test/ehos_web/sign_in/assistant_key_test.exs),
   [`assistant_clients_test.exs`](../../../test/ehos/sign_in/assistant_clients_test.exs),
   [`egress_test.yaml`](../../../deploy/charts/ehos/tests/egress_test.yaml)).
 - A test in the cluster signs a person in to an assistant as `mcp-inspector`, in an ephemeral
