@@ -24,13 +24,14 @@ defmodule Ehos.SignIn.AssistantClients do
   import Ecto.Query, only: [from: 2]
 
   alias Attesto.ClientIdMetadata
+  alias Attesto.JWS
   alias Ehos.Accounts.Scope
   alias Ehos.Audit
   alias Ehos.Authority
   alias Ehos.Clock
   alias Ehos.Principals
   alias Ehos.Repo
-  alias Ehos.SignIn.{AssistantClient, Client, ClientDocument, KnownAssistants, Settings}
+  alias Ehos.SignIn.{AssistantClient, Client, ClientDocument, KnownAssistants, Settings, Token}
   alias Ehos.SignInSessions
 
   @manage "ehos.assistant_client.manage"
@@ -41,8 +42,8 @@ defmodule Ehos.SignIn.AssistantClients do
   @failure_ms :timer.minutes(1)
   @max_url_length 2_000
   @loopback_hosts ["127.0.0.1", "::1"]
-  # D-219: the smallest modulus of an RSA key EHOS keeps, 2048 bits.
-  @min_rsa_modulus Bitwise.bsl(1, 2047)
+  # D-219: the algorithms of the keys EHOS keeps for an assistant's client, Ed25519 and RS256.
+  @kept_algs ["Ed25519", "RS256"]
 
   @typedoc "A listed client as the console and EHOS's API show it."
   @type reading :: %{
@@ -94,7 +95,8 @@ defmodule Ehos.SignIn.AssistantClients do
   Why a client's document is refused: what `Attesto.ClientIdMetadata.validate_document/2` refuses,
   a method other than `none` and `private_key_jwt` (`:auth_method`), `private_key_jwt` with no
   `jwks_uri` on the document's host (`:jwks_uri`), keys that are no JWK Set, hold private or
-  symmetric material, or hold no key for signing with Ed25519 or `RS256` over 2048 bits (`:jwks`),
+  symmetric material, or hold no well-formed key for signing with Ed25519 or `RS256` over 2048
+  bits, as attesto checks a key at the token request (`:jwks`),
   no redirect URI that EHOS allows, or a fetch of the document or its keys that failed.
   """
   @type document_refusal ::
@@ -339,39 +341,37 @@ defmodule Ehos.SignIn.AssistantClients do
 
   defp with_keys({:error, reason}, _url, _on_computer, kept_ms), do: {{:error, reason}, kept_ms}
 
-  # D-219: a set with private or symmetric material is refused whole, as the draft says; of the
-  # others, only the keys for signing with an algorithm EHOS accepts are kept, Ed25519 or RSA of
-  # 2048 bits or more, and a set with none left is refused before a person consents. A kept key
-  # that attesto finds malformed still fails at the token request, closed.
+  # D-219: a set with private or symmetric material is refused whole, as the draft says. Of the
+  # others, a key is kept only when attesto builds a candidate from it alone, as the token request
+  # does (`Attesto.JWS.verify_trusted/4`, there with `malformed_key: :reject_set`), for one of the
+  # algorithms an assistant's assertion may name: a key that is malformed, for encryption, of
+  # another type, or RSA below 2048 bits is dropped. A set with none left is refused before a person
+  # consents, and a malformed key beside a good one no longer empties the set at the token request.
   defp usable_keys(jwks) do
+    {_methods, presented} = Token.authentication()
+
     with :ok <- ClientIdMetadata.validate_public_jwks(jwks),
-         [_ | _] = keys <- Enum.filter(jwks["keys"], &(signing?(&1) and usable_key?(&1))) do
+         [_ | _] = keys <- Enum.filter(jwks["keys"], &verifiable?(&1, presented)) do
       {:ok, %{"keys" => keys}}
     else
       _refused -> {:error, :jwks}
     end
   end
 
-  # RFC 7517 §4.2, §4.3: a key whose `use` or `key_ops` says it is not for verifying signatures is
-  # skipped at the token request.
-  defp signing?(key),
-    do: Map.get(key, "use", "sig") == "sig" and verify_op?(Map.get(key, "key_ops", ["verify"]))
-
-  defp verify_op?(ops) when is_list(ops), do: "verify" in ops
-  defp verify_op?(_ops), do: false
-
-  # The key's own `alg`, when it names one, must be one the token request accepts for its type.
-  defp usable_key?(%{"kty" => "OKP", "crv" => "Ed25519"} = key),
-    do: Map.get(key, "alg", "Ed25519") in ["Ed25519", "EdDSA"]
-
-  defp usable_key?(%{"kty" => "RSA", "n" => modulus} = key) when is_binary(modulus) do
-    case {Map.get(key, "alg", "RS256"), Base.url_decode64(modulus, padding: false)} do
-      {"RS256", {:ok, bytes}} -> :binary.decode_unsigned(bytes) >= @min_rsa_modulus
-      _other -> false
-    end
-  end
-
-  defp usable_key?(_key), do: false
+  # A key with no `alg` is tried with each algorithm an assertion's header may name, as the token
+  # request tries it; a key with one is held to it. Only Ed25519 and RS256 are accepted here: the
+  # token request also accepts `EdDSA`, which would keep an Ed448 key, and D-219 keeps Ed25519.
+  # `Attesto.JWS` is attesto's own module, pinned with it: the tests hold this filter to the token
+  # request at each upgrade.
+  defp verifiable?(key, presented),
+    do:
+      Enum.any?(presented, fn alg ->
+        JWS.verification_candidates([key],
+          accepted_algs: @kept_algs,
+          presented_alg: alg,
+          malformed_key: :reject_set
+        ) != []
+      end)
 
   defp keyed({:ok, jwks}, url, redirect_uris, on_computer, jwks_uri),
     do: {:ok, Client.listed(url, redirect_uris, on_computer, {:private_key_jwt, jwks_uri, jwks})}

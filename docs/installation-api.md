@@ -383,8 +383,9 @@ client must send an assertion signed with one of these keys at each token reques
 `RS256` with an RSA key of 2048 bits or more, and Ed25519. The type of the key decides the
 algorithm. EHOS accepts each assertion one time. EHOS refuses the sign-in and each renewal when it
 cannot fetch the keys, when the set holds a private or symmetric key, or when the set holds no key
-for signing with Ed25519, or with `RS256` and 2048 bits or more. A sign-in made with a key is
-renewed only with a key, also after the document changes to `none`.
+for signing with Ed25519, or with `RS256` and 2048 bits or more. EHOS ignores a key that is not
+well formed, such as an RSA key with no exponent, and uses the other keys of the set. A sign-in
+made with a key is renewed only with a key, also after the document changes to `none`.
 
 EHOS compares the redirect URI of a sign-in with those of the document as strings. For a program on
 the computer, EHOS compares a redirect URI over `http` on `127.0.0.1` or `[::1]` without its port.

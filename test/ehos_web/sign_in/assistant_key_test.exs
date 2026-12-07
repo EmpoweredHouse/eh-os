@@ -229,15 +229,36 @@ defmodule EhosWeb.SignIn.AssistantKeyTest do
                |> json_response(200)
     end
 
-    test "may sign with an Ed25519 key", %{grace: grace} do
-      ed25519 = JOSE.JWK.generate_key({:okp, :Ed25519})
-      url = chatgpt(ed25519)
+    test "keeps a good key from a set that also holds a key attesto finds malformed",
+         %{grace: grace, rsa: rsa} do
+      %{"keys" => [current]} = jwks(rsa)
+      malformed = current |> Map.delete("e") |> Map.put("kid", "malformed")
+      url = chatgpt(rsa, %{"keys" => [malformed, current]})
 
       assert %{"access_token" => _token} =
                grace
                |> code(url)
-               |> exchange(url, assertion(ed25519, url, "Ed25519"))
+               |> exchange(url, assertion(rsa, url, "RS256"))
                |> json_response(200)
+    end
+
+    test "may sign with an Ed25519 key, whose alg is none, Ed25519 or EdDSA", %{grace: grace} do
+      ed25519 = JOSE.JWK.generate_key({:okp, :Ed25519})
+
+      for keys <- [
+            jwks(ed25519),
+            malformed(ed25519, &Map.put(&1, "alg", "Ed25519")),
+            malformed(ed25519, &Map.put(&1, "alg", "EdDSA"))
+          ] do
+        url = chatgpt(ed25519, keys)
+
+        assert %{"access_token" => _token} =
+                 grace
+                 |> code(url)
+                 |> exchange(url, assertion(ed25519, url, "Ed25519"))
+                 |> json_response(200),
+               inspect(keys)
+      end
     end
   end
 
@@ -264,6 +285,8 @@ defmodule EhosWeb.SignIn.AssistantKeyTest do
       jwks_uri = "https://chatgpt.com/oauth/jwks.json"
       {_modules, private} = JOSE.JWK.to_map(rsa)
       ec = JOSE.JWK.generate_key({:ec, "P-256"})
+      ed25519 = JOSE.JWK.generate_key({:okp, :Ed25519})
+      ed448 = JOSE.JWK.generate_key({:okp, :Ed448})
 
       for keys <- [
             {:error, :unreachable},
@@ -277,6 +300,17 @@ defmodule EhosWeb.SignIn.AssistantKeyTest do
             {:ok, %{"keys" => [Map.put(jwks(rsa)["keys"] |> hd(), "use", "enc")]}, 60_000},
             {:ok, %{"keys" => [Map.put(jwks(rsa)["keys"] |> hd(), "key_ops", ["sign"])]}, 60_000},
             {:ok, %{"keys" => [private]}, 60_000},
+            # Keys attesto finds malformed at the token request: an RSA key with no exponent, an
+            # even one or one above 65537, an Ed25519 key whose point is not canonical, an `alg`
+            # that contradicts the key's type.
+            {:ok, malformed(rsa, &Map.delete(&1, "e")), 60_000},
+            {:ok, malformed(rsa, &Map.put(&1, "e", "Ag")), 60_000},
+            {:ok, malformed(rsa, &Map.put(&1, "e", "AQAAAQ")), 60_000},
+            {:ok, malformed(ed25519, &Map.put(&1, "x", non_canonical_point())), 60_000},
+            {:ok, malformed(ed25519, &Map.put(&1, "alg", "RS256")), 60_000},
+            # An Ed448 key, which attesto verifies under EdDSA, and EHOS does not keep.
+            {:ok, jwks(ed448), 60_000},
+            {:ok, malformed(ed448, &Map.put(&1, "alg", "EdDSA")), 60_000},
             {:ok, %{"keys" => [public(rsa), %{"kty" => "oct", "k" => "c2VjcmV0"}]}, 60_000}
           ] do
         url = unique_url("chatgpt.com")
@@ -387,6 +421,14 @@ defmodule EhosWeb.SignIn.AssistantKeyTest do
 
     %{"keys" => [Map.drop(public, List.wrap(opts[:without]))]}
   end
+
+  # The key set of `key`, its one key changed by `change`: made malformed, or given another `alg`.
+  defp malformed(key, change),
+    do: %{"keys" => [key |> jwks() |> Map.fetch!("keys") |> hd() |> change.()]}
+
+  # An Ed25519 point whose y is 2^255 - 1, at or above the field's prime: no canonical encoding.
+  defp non_canonical_point,
+    do: Base.url_encode64(:binary.copy(<<255>>, 31) <> <<127>>, padding: false)
 
   defp public(key) do
     {_modules, public} = key |> JOSE.JWK.to_public() |> JOSE.JWK.to_map()
