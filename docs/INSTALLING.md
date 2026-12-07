@@ -954,7 +954,7 @@ EHOS knows the clients of these AI assistants. The chart names their hosts, `cla
 1. In the console, open **Installation**, then **AI assistant clients**.
 2. Under **Allow a known AI assistant**, choose **Allow** for the AI assistant.
 
-   Or run one of these commands:
+   With an `ehosctl` released after 7 December 2026, you can also run one of these commands:
 
    ```sh
    ehosctl assistant-clients add claude
