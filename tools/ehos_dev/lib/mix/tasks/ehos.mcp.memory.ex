@@ -49,6 +49,7 @@ defmodule Mix.Tasks.Ehos.Mcp.Memory do
     end
   end
 
+  @spec usage() :: no_return()
   defp usage, do: Mix.raise("Usage: mix ehos.mcp.memory <image> [--cpus <count>]")
 
   defp report(%{start_peak: peak, started: started, full: full}, cpus) do
