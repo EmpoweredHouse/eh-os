@@ -75,7 +75,7 @@ when the step starts. The plan may run on another computer: ask the user before 
 | 10 · A person ends their own assistant sign-ins | ☑ | [#2134](https://github.com/EmpoweredHouse/eh-os/issues/2134); [#2138](https://github.com/EmpoweredHouse/eh-os/pull/2138), [ehos-tools#1436](https://github.com/EmpoweredHouse/ehos-tools/pull/1436) |
 | 11 · A promotion's review lists what an assistant gains | ☑ | [#2152](https://github.com/EmpoweredHouse/eh-os/issues/2152); [#2155](https://github.com/EmpoweredHouse/eh-os/pull/2155), [ehos-tools#1456](https://github.com/EmpoweredHouse/ehos-tools/pull/1456) |
 | 12 · The threat model and the closing test | ☑ | [#2166](https://github.com/EmpoweredHouse/eh-os/issues/2166); [#2168](https://github.com/EmpoweredHouse/eh-os/pull/2168), [#2183](https://github.com/EmpoweredHouse/eh-os/pull/2183) |
-| 13 · An administrator allows a known assistant with one action | ◐ | [#2193](https://github.com/EmpoweredHouse/eh-os/issues/2193) |
+| 13 · An administrator allows a known assistant with one action | ☑ | [#2193](https://github.com/EmpoweredHouse/eh-os/issues/2193); [#2196](https://github.com/EmpoweredHouse/eh-os/pull/2196) |
 | 14 · An assistant's client proves itself with its key | ☑ | [#2194](https://github.com/EmpoweredHouse/eh-os/issues/2194); [#2198](https://github.com/EmpoweredHouse/eh-os/pull/2198) |
 | 15 · A person's page shows the addresses and the steps | ☐ | |
 
@@ -115,7 +115,7 @@ boundaries an assistant adds ([#2166](https://github.com/EmpoweredHouse/eh-os/is
 administrator needs a URL from outside documentation and an upgrade of the chart, that no page
 tells a person the address, and that ChatGPT's client document is refused, since ChatGPT proves
 itself with `private_key_jwt`. Steps 13 to 15, decided on 7 December 2026 with
-[D-219](../adr/0219-ehos-knows-claude-ai-claude-code-and-chatgpt-whose-hosts-the-chart-names-by-default-and-an-assistant-s-client-may-prove-itself-with-a-key-its-document-names.md), make connecting simple. Next: step 13, then 14 and
+[D-219](../adr/0219-ehos-knows-claude-ai-claude-code-and-chatgpt-whose-hosts-the-chart-names-by-default-and-an-assistant-s-client-may-prove-itself-with-a-key-its-document-names.md), make connecting simple. Steps 13 and 14 are merged. Next: step
 15, a release, the user's check on demo-kestrow, and the retro.
 
 Each step ends in one pull request in eh-os, or in each repository its text names, and stops for
