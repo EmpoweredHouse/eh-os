@@ -53,8 +53,7 @@ defmodule EhosWeb.EnvironmentController do
           env
           |> environment()
           |> Map.put(:bindings, bindings)
-          |> Map.put(:events_taken, events_taken(conn.assigns.current_scope, env))
-          |> Map.put(:events_parked, events_parked(conn.assigns.current_scope, env))
+          |> Map.merge(events(conn.assigns.current_scope, env))
 
         json(conn, %{environment: shown})
 
@@ -133,7 +132,7 @@ defmodule EhosWeb.EnvironmentController do
   @spec parked(Plug.Conn.t(), map()) :: Plug.Conn.t()
   def parked(conn, %{"name" => name} = params) do
     scope = conn.assigns.current_scope
-    attrs = Map.take(params, ["action", "consumer", "sequence"])
+    attrs = Map.take(params, ["action", "consumer", "sequence", "parked_id"])
 
     with :ok <- Environments.may_read(scope, Deployments.parked_action(attrs)),
          %Environment{} = env <- Environments.visible_named(scope, name),
@@ -279,32 +278,27 @@ defmodule EhosWeb.EnvironmentController do
     }
   end
 
-  # #2107: how each application the caller may see there takes its events; null when the cluster
-  # could not be asked.
-  defp events_taken(scope, env) do
-    case Deployments.events_taken(scope, env) do
-      {:ok, taken} -> Enum.map(taken, &taken/1)
-      {:error, _reason} -> nil
+  # #2107, D-216: how each application the caller may see there takes its events, and what is
+  # parked of them, from one read of the cluster (#2123); each null when it could not be asked.
+  defp events(scope, env) do
+    case Deployments.events_in(scope, env) do
+      {:ok, %{taken: taken, parked: parked}} ->
+        %{events_taken: Enum.map(taken, &taken/1), events_parked: events_parked(parked)}
+
+      {:error, _reason} ->
+        %{events_taken: nil, events_parked: nil}
     end
   end
 
-  # D-216: what is parked of the applications the caller may see there; null when the cluster
-  # could not be asked.
-  defp events_parked(scope, env) do
-    case Deployments.parked_in(scope, env) do
-      {:ok, parked} ->
-        %{
-          count: parked.count,
-          full: parked.full,
-          unseen: parked.unseen,
-          messages: Enum.map(parked.messages, &parked_message/1),
-          lost: Enum.map(parked.lost, &parked_message/1),
-          requested: Enum.map(parked.requested, &%{&1 | action: Atom.to_string(&1.action)})
-        }
-
-      {:error, _reason} ->
-        nil
-    end
+  defp events_parked(parked) do
+    %{
+      count: parked.count,
+      full: parked.full,
+      unseen: parked.unseen,
+      messages: Enum.map(parked.messages, &parked_message/1),
+      lost: Enum.map(parked.lost, &parked_message/1),
+      requested: Enum.map(parked.requested, &%{&1 | action: Atom.to_string(&1.action)})
+    }
   end
 
   defp parked_message(message) do

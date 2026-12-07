@@ -544,9 +544,7 @@ defmodule Ehos.Operator.EnvironmentController do
              "the operator can park more."}
 
         lost > 0 ->
-          {"Lost",
-           "#{count(lost, "message")} left #{its(lost)} stream before the operator parked " <>
-             "#{them(lost)}: reset the relay of #{its(lost)} publisher."}
+          {"Lost", lost(status["lost"])}
 
         status["unseen"] > 0 ->
           {"Unseen",
@@ -567,6 +565,24 @@ defmodule Ehos.Operator.EnvironmentController do
             "#{them(n)}, or drop #{them(n)}."
 
     condition(axn, "EventsParked", "False", reason, String.trim("#{first} #{parked}"))
+  end
+
+  # #2124: a message whose copy NATS would not keep has its reason, and a relay's reset would
+  # publish it again only to lose it again.
+  defp lost(entries) do
+    {refused, dropped} = Enum.split_with(entries, &is_binary(&1["reason"]))
+    {dropped, refused} = {length(dropped), length(refused)}
+
+    [
+      dropped > 0 &&
+        "#{count(dropped, "message")} left #{its(dropped)} stream before the operator parked " <>
+          "#{them(dropped)}: reset the relay of #{its(dropped)} publisher.",
+      refused > 0 &&
+        "NATS did not keep the copy of #{count(refused, "message")}: the list of lost " <>
+          "messages gives the reason."
+    ]
+    |> Enum.filter(& &1)
+    |> Enum.join(" ")
   end
 
   defp its(1), do: "its"

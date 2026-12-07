@@ -141,7 +141,9 @@ defmodule EhosWeb.EnvironmentComponents do
   (D-216): an application did not take each one after 10 deliveries. Each row names the
   application, the event, the id of the message and when it was parked, never its content. A row
   of an application in `deployable` has **Deliver again** and **Drop message**, which send
-  `parked` with the action, the durable consumer and the sequence. Under the list, the messages
+  `parked` with the action, the durable consumer, the sequence and the id of the message. A row a
+  request not done yet covers says so, and why the request waits when the operator said; a row
+  whose request waits keeps **Drop message**. Under the list, the messages
   lost before they were parked. Nothing when nothing is parked or lost of those applications.
   """
   attr :id, :string, required: true
@@ -182,7 +184,7 @@ defmodule EhosWeb.EnvironmentComponents do
       </p>
 
       <p :if={@parked.count > length(@parked.messages)} id={"#{@id}-more"} class="mb-3 text-[13px]">
-        {@parked.count} messages are parked here. The list shows the oldest that you can see.
+        {@parked.count} messages are parked here. The list shows the oldest messages of each subscriber that you can see.
       </p>
 
       <.table
@@ -209,8 +211,21 @@ defmodule EhosWeb.EnvironmentComponents do
         </:col>
         <:col :let={row} label="">
           <%= cond do %>
-            <% requested?(@parked.requested, row) -> %>
+            <% request = request_of(@parked.requested, row) -> %>
               <.badge id={"#{@id}-#{row.sequence}-requested"}>requested</.badge>
+              <span
+                :if={waits_on?(request, row)}
+                id={"#{@id}-#{row.sequence}-waiting"}
+                class="block text-xs text-fg-tertiary"
+              >
+                {request.waiting}
+              </span>
+              <div
+                :if={waits_on?(request, row) && MapSet.member?(@deployable, row.application)}
+                class="mt-2 flex justify-end"
+              >
+                <.drop_button id={@id} row={row} />
+              </div>
             <% MapSet.member?(@deployable, row.application) -> %>
               <div class="flex justify-end gap-2">
                 <.button
@@ -220,20 +235,11 @@ defmodule EhosWeb.EnvironmentComponents do
                   phx-value-action="deliver"
                   phx-value-consumer={row.consumer}
                   phx-value-sequence={row.sequence}
+                  phx-value-parked-id={row.id}
                 >
                   Deliver again
                 </.button>
-                <.button
-                  id={"#{@id}-#{row.sequence}-drop"}
-                  class="btn btn-secondary btn-sm"
-                  phx-click="parked"
-                  phx-value-action="drop"
-                  phx-value-consumer={row.consumer}
-                  phx-value-sequence={row.sequence}
-                  data-confirm={"Drop the message #{row.id} of #{row.event}? #{row.application} does not get it. You cannot undo this."}
-                >
-                  Drop message
-                </.button>
+                <.drop_button id={@id} row={row} />
               </div>
             <% true -> %>
           <% end %>
@@ -242,8 +248,11 @@ defmodule EhosWeb.EnvironmentComponents do
 
       <div :if={@parked.lost != []} id={"#{@id}-lost"} class="mt-4">
         <p class="mb-2 text-[13px]">
-          An application did not take these messages, and their stream dropped them before EHOS
-          could park them. Reset the relay of the publisher, so that it publishes its log again.
+          An application did not take these messages, and EHOS could not park them. If a message
+          has no reason, its stream dropped it first. Reset the relay of the publisher, so that it
+          publishes its log again. If the reason says that the message is larger than NATS takes,
+          a reset does not help. NATS refuses the copy of the message again. The message stays in
+          the stream of its publisher until the stream drops it.
         </p>
         <.table
           id={"#{@id}-lost-list"}
@@ -259,20 +268,53 @@ defmodule EhosWeb.EnvironmentComponents do
               {Calendar.strftime(row.parked_at, "%Y-%m-%d %H:%M UTC")}
             </span>
           </:col>
+          <:col :let={{row, index}} label="Reason">
+            <span :if={row.reason} id={"#{@id}-lost-#{index}-reason"} class="text-[13px]">
+              {row.reason}
+            </span>
+          </:col>
         </.table>
       </div>
     </.section>
     """
   end
 
-  # A request the operator has not done yet covers the message: by its sequence, or all of its
-  # consumer's.
-  defp requested?(requested, row),
-    do:
-      Enum.any?(
+  attr :id, :string, required: true
+  attr :row, :map, required: true
+
+  defp drop_button(assigns) do
+    ~H"""
+    <.button
+      id={"#{@id}-#{@row.sequence}-drop"}
+      class="btn btn-secondary btn-sm"
+      phx-click="parked"
+      phx-value-action="drop"
+      phx-value-consumer={@row.consumer}
+      phx-value-sequence={@row.sequence}
+      phx-value-parked-id={@row.id}
+      data-confirm={"Drop the message #{@row.id} of #{@row.event}? #{@row.application} does not get it. You cannot undo this."}
+    >
+      Drop message
+    </.button>
+    """
+  end
+
+  # The request the operator has not done yet that covers the message: by its sequence, or all of
+  # its consumer's. A request that waits says why (D-218).
+  # A request waits on a row when why it waits names no copy, or names this one.
+  defp waits_on?(request, row),
+    do: request.waiting != nil and request.waiting_sequence in [nil, row.sequence]
+
+  # The request that waits on the row, when one does, or else the first that covers it.
+  defp request_of(requested, row) do
+    covering =
+      Enum.filter(
         requested,
         &(&1.consumer == row.consumer and &1.sequence in [nil, row.sequence])
       )
+
+    Enum.find(covering, &waits_on?(&1, row)) || List.first(covering)
+  end
 
   @doc "A consumer's problem as a person reads it, in a badge."
   @spec problem_label(Ehos.Environments.Cluster.problem()) :: String.t()

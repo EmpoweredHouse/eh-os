@@ -32,7 +32,9 @@ defmodule Ehos.FakeJetStream do
       or `:gone` for one the server lists and no longer holds; nothing waiting otherwise;
     * `:messages` — each stream's messages, by its name: `{seq, subject, data, headers}`, which
       `$JS.API.STREAM.MSG.GET` gives and a publish adds to, also of a stream a pass makes (D-216);
-    * `:full` — a stream that refuses what is published to it, as one full that discards new.
+    * `:full` — a stream that refuses what is published to it, as one full that discards new;
+    * `:max_payload` — the bytes past which a body is not sent, as gnat refuses one larger than
+      the server's `max_payload`.
   """
   @spec stub(%{String.t() => {map(), [String.t()]}}, keyword()) :: pid()
   def stub(streams, opts \\ []) do
@@ -52,7 +54,7 @@ defmodule Ehos.FakeJetStream do
       end)
 
     {:ok, account} =
-      Agent.start_link(fn -> %{streams: held, writes: [], opts: opts} end)
+      Agent.start_link(fn -> %{streams: held, writes: [], reads: [], opts: opts} end)
 
     connection = spawn(fn -> Process.sleep(:infinity) end)
     test = self()
@@ -87,6 +89,10 @@ defmodule Ehos.FakeJetStream do
   @doc "The writes the account took, in order: `{:create_stream, config}` and the like."
   @spec writes(pid()) :: [tuple()]
   def writes(account), do: Agent.get(account, &Enum.reverse(&1.writes))
+
+  @doc "The messages the account was asked for, in order: `{stream, seq}`."
+  @spec reads(pid()) :: [{String.t(), pos_integer()}]
+  def reads(account), do: Agent.get(account, &Enum.reverse(&1.reads))
 
   @doc "Each stream the account holds, with its configuration and its consumers' configurations."
   @spec streams(pid()) :: %{String.t() => %{config: map(), consumers: map()}}
@@ -143,22 +149,17 @@ defmodule Ehos.FakeJetStream do
   defp handle(["$JS", "API", "STREAM", "NAMES"], body, state),
     do: page(Map.keys(state.streams) ++ Map.keys(gone(state)), "streams", body, state)
 
-  defp handle(["$JS", "API", "STREAM", "INFO", name], "", state) do
-    case state.streams[name] do
-      nil -> {not_found("stream"), state}
-      %{config: config} -> {json(%{"config" => config}), state}
-    end
-  end
-
+  # As NATS does, with its state also when no subjects filter is given (#2123), and the count of
+  # each subject the filter matches when one is (#2122).
   defp handle(["$JS", "API", "STREAM", "INFO", name], body, state) do
-    %{"subjects_filter" => _subjects} = Jason.decode!(body)
+    filter = if body != "", do: Map.fetch!(Jason.decode!(body), "subjects_filter")
 
     case state.streams[name] do
       nil ->
         {not_found("stream"), state}
 
       %{config: config} = stream ->
-        held = get_in(state.opts, [:state, name]) || held_state(stream)
+        held = get_in(state.opts, [:state, name]) || held_state(stream, filter)
         info = %{"config" => config, "state" => held, "created" => stream[:created]}
         {json(Map.reject(info, &match?({_key, nil}, &1))), state}
     end
@@ -166,6 +167,7 @@ defmodule Ehos.FakeJetStream do
 
   defp handle(["$JS", "API", "STREAM", "MSG", "GET", name], body, state) do
     query = Jason.decode!(body)
+    state = %{state | reads: [{name, query["seq"]} | state.reads]}
 
     found =
       case state.streams[name] do
@@ -288,16 +290,28 @@ defmodule Ehos.FakeJetStream do
   defp consumer_held({name, config}), do: {name, config}
   defp consumer_held(name), do: {name, %{}}
 
-  defp held_state(%{messages: [_ | _] = messages}) do
+  defp held_state(%{messages: [_ | _] = messages}, filter) do
     %{
       "messages" => length(messages),
       "bytes" => 0,
       "first_seq" => messages |> Enum.map(& &1.seq) |> Enum.min(),
       "last_seq" => messages |> Enum.map(& &1.seq) |> Enum.max()
     }
+    |> then(fn held ->
+      if filter,
+        do:
+          Map.put(
+            held,
+            "subjects",
+            messages
+            |> Enum.filter(&matches?(&1.subject, filter))
+            |> Enum.frequencies_by(& &1.subject)
+          ),
+        else: held
+    end)
   end
 
-  defp held_state(stream),
+  defp held_state(stream, _filter),
     do: %{
       "messages" => 0,
       "bytes" => 0,
@@ -317,6 +331,9 @@ defmodule Ehos.FakeJetStream do
         repeat = repeat(stream, headers)
 
         cond do
+          byte_size(body) > Keyword.get(state.opts, :max_payload, 1_048_576) ->
+            {{:error, :too_large}, state}
+
           name in List.wrap(state.opts[:full]) ->
             {{:ok,
               Jason.encode!(%{

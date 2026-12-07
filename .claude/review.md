@@ -335,6 +335,10 @@ Look for these on purpose; each one has already happened here.
   helm-unittest, kubeconform) passes an expression with a stray parenthesis, and `helm upgrade`
   then fails on the cluster (#468). Deploy a changed policy (`mix ehos.cluster deploy`) before the
   review is recorded.
+- A CRD's CEL rule is priced by the API server from each string's `maxLength`, never from its
+  `pattern`: a rule that compares the strings of a list without one is priced past its budget, and
+  the whole definition is refused on install (#2181). A list a server-side apply writes, and a
+  required field may leave empty, is atomic: the apply drops an empty set (#2180, #2181).
 - A label another policy or network rule trusts (`managed-by: ehos-operator`) is set, changed and
   removed by one principal only, and the admission policy that says so matches the subresources:
   a namespace's labels written through `namespaces/status` are kept. A common key such as
@@ -358,6 +362,14 @@ Look for these on purpose; each one has already happened here.
 - kubectl merges its warnings into the output a test reads: parse the value, not the whole
   output (the last line, or the lines that are JSON).
 - A failure message can reach CI's log: never put a credential or a sign-in link in it.
+- A token in the arguments of `kubectl_stdout!/1` or `kubectl!/1`, such as a script run with `kubectl exec`,
+  reaches CI's log on any failure of kubectl, since the failure names its arguments; and a match on
+  an answer that can hold a credential prints it when the match fails, often on the very
+  regression the test guards. Call `kubectl_stdout/1` and fail with its status and stderr, and
+  compare a status and a body's keys apart (#2166).
+- A contract's assistant callback that a test application gains answers only what
+  ehos_contract takes: once a contract answers `exposure/1`, its domain is not asked, and `nil`
+  is no answer, so the application does not compile (#2166).
 - A label selector that finds a pod to test against matches only that pod's release: probes carry
   a component's name label to pass its network rules, and a test running at the same time can get
   a probe's address instead (#1349). A failure message names the pods kubectl found, never their

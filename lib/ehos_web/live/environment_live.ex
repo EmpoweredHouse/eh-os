@@ -609,6 +609,11 @@ defmodule EhosWeb.EnvironmentLive do
     end
   end
 
+  # The id of the message on the row, so another message at its sequence is refused; a message
+  # parked without an id is named by its sequence alone.
+  defp chosen(attrs, id) when is_binary(id) and id != "", do: Map.put(attrs, "parked_id", id)
+  defp chosen(attrs, _none), do: attrs
+
   # A sequence as the page sends it; anything else is handed on to be refused.
   defp sequence(nil), do: nil
 
@@ -642,8 +647,8 @@ defmodule EhosWeb.EnvironmentLive do
 
   def parked_refusal(:not_found),
     do:
-      "No application here has a durable consumer of that name. Read the parked messages " <>
-        "of the environment again."
+      "No application here has a durable consumer of that name, or the message that you chose " <>
+        "is no longer at that sequence. Read the parked messages of the environment again."
 
   def parked_refusal(:invalid),
     do:
@@ -655,10 +660,20 @@ defmodule EhosWeb.EnvironmentLive do
       "This durable consumer does not take messages in this environment now, so nothing would " <>
         "take the message. Drop it, or deliver it again once its application takes events here."
 
+  def parked_refusal(:too_many_waiting),
+    do:
+      "100 requests about parked messages wait for the operator in this environment. Ask " <>
+        "again in about 30 seconds, after the operator does some of them."
+
+  def parked_refusal(:delivery_waiting),
+    do:
+      "Another request to deliver again a message of this durable consumer waits, and the " <>
+        "status of the environment says why. Ask again after the operator does that request."
+
   def parked_refusal(:cluster_refused),
     do:
-      "EHOS could not write the request to the cluster. Try again. If it fails again, read " <>
-        "the logs of EHOS."
+      "EHOS could not read the status of the environment from the cluster. Try again. If it " <>
+        "fails again, read the logs of EHOS."
 
   defp extend_form(params, errors \\ []),
     do: Forms.form(%{hours: :string}, params, as: :extend, errors: errors)
@@ -711,11 +726,13 @@ defmodule EhosWeb.EnvironmentLive do
   @impl true
   # D-216: a parked message delivered again, or dropped, by the operator on its next pass.
   def handle_event("parked", params, socket) do
-    attrs = %{
-      "action" => params["action"],
-      "consumer" => params["consumer"],
-      "sequence" => sequence(params["sequence"])
-    }
+    attrs =
+      %{
+        "action" => params["action"],
+        "consumer" => params["consumer"],
+        "sequence" => sequence(params["sequence"])
+      }
+      |> chosen(params["parked-id"])
 
     case Deployments.request_parked(
            socket.assigns.current_scope,

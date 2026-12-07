@@ -27,6 +27,12 @@ records each sign-in and exchange.
    the item needs a cluster. Each step below lists the items it turns into tests.
 3. **The user's check**, after a release: on the user's own installation, the user adds the
    connector in claude.ai, signs in, and runs one query and one command.
+4. **Connecting is simple** (steps 13 to 15, added on 7 December 2026 after the user's first check
+   on demo-kestrow found the setup hard to discover): tests in ExUnit, the chart's unit tests and
+   `ehosctl`'s tests for each step, and after a release the user's check on demo-kestrow: an
+   administrator allows claude.ai and ChatGPT in the console without typing a URL or upgrading the
+   chart; a person who is no administrator opens **AI assistants** in the console, copies an
+   address, adds it in claude.ai, ChatGPT and Claude Code, signs in and sees EHOS's tools.
 
 ## Expected
 
@@ -39,6 +45,9 @@ records each sign-in and exchange.
 - In the same application, one command sent from its pages, through `ehosctl`, with a credential
   from the console and through the assistant names 4 different clients.
 - claude.ai lists the tools and runs the query and the command.
+- Steps 13 to 15 are green under `mix precommit` and in `ehosctl`'s CI; on demo-kestrow, claude.ai,
+  ChatGPT and Claude Code each sign in from the address the person's page shows, and neither the
+  administrator nor the person reads anything outside the console to get there.
 
 ## Status / handoff
 
@@ -65,9 +74,12 @@ when the step starts. The plan may run on another computer: ask the user before 
 | 9 · An installation lists the assistant clients it allows | ☑ | [#2159](https://github.com/EmpoweredHouse/eh-os/issues/2159); [#2162](https://github.com/EmpoweredHouse/eh-os/pull/2162), [ehos-tools#1473](https://github.com/EmpoweredHouse/ehos-tools/pull/1473) |
 | 10 · A person ends their own assistant sign-ins | ☑ | [#2134](https://github.com/EmpoweredHouse/eh-os/issues/2134); [#2138](https://github.com/EmpoweredHouse/eh-os/pull/2138), [ehos-tools#1436](https://github.com/EmpoweredHouse/ehos-tools/pull/1436) |
 | 11 · A promotion's review lists what an assistant gains | ☑ | [#2152](https://github.com/EmpoweredHouse/eh-os/issues/2152); [#2155](https://github.com/EmpoweredHouse/eh-os/pull/2155), [ehos-tools#1456](https://github.com/EmpoweredHouse/ehos-tools/pull/1456) |
-| 12 · The threat model and the closing test | ◐ | [#2166](https://github.com/EmpoweredHouse/eh-os/issues/2166) |
+| 12 · The threat model and the closing test | ☑ | [#2166](https://github.com/EmpoweredHouse/eh-os/issues/2166); [#2168](https://github.com/EmpoweredHouse/eh-os/pull/2168), [#2183](https://github.com/EmpoweredHouse/eh-os/pull/2183) |
+| 13 · An administrator allows a known assistant with one action | ◐ | [#2193](https://github.com/EmpoweredHouse/eh-os/issues/2193) |
+| 14 · An assistant's client proves itself with its key | ◐ | [#2194](https://github.com/EmpoweredHouse/eh-os/issues/2194) |
+| 15 · A person's page shows the addresses and the steps | ☐ | |
 
-**Current:** steps 1 to 11 are done. ehos_contract v0.21.0 adds the assistant document to
+**Current:** steps 1 to 12 are done. ehos_contract v0.21.0 adds the assistant document to
 `ehos.bundle/v3`, and `ehosctl` 0.62.0 and later send it with `verify`, `builds register` and
 `deploy`. EHOS refuses a document outside its bounds, keeps the one it accepts with the deployment,
 and calls a capability it opens a widening
@@ -97,11 +109,19 @@ on ehos_contract 0.22.0 from `ehosctl` 0.67.0 on
 assistant clients that people may sign in from, by the URL of each client's metadata document, in
 the console, through EHOS's API and with `ehosctl assistant-clients` from 0.67.0, on a host the
 chart names; EHOS keeps the redirect URIs it allows (D-217), and removing a client ends its
-sign-ins ([#2159](https://github.com/EmpoweredHouse/eh-os/issues/2159)). Next: step 12.
+sign-ins ([#2159](https://github.com/EmpoweredHouse/eh-os/issues/2159)). The closing test runs in
+the Cluster job, with FM-16, FM-20 and FM-21 through the `mcp` role, and the threat model names the
+boundaries an assistant adds ([#2166](https://github.com/EmpoweredHouse/eh-os/issues/2166)). The user's first check, on demo-kestrow after EHOS 0.37.1, found that an
+administrator needs a URL from outside documentation and an upgrade of the chart, that no page
+tells a person the address, and that ChatGPT's client document is refused, since ChatGPT proves
+itself with `private_key_jwt`. Steps 13 to 15, decided on 7 December 2026 with
+[D-219](../adr/0219-ehos-knows-claude-ai-claude-code-and-chatgpt-whose-hosts-the-chart-names-by-default-and-an-assistant-s-client-may-prove-itself-with-a-key-its-document-names.md), make connecting simple. Next: step 13, then 14 and
+15, a release, the user's check on demo-kestrow, and the retro.
 
 Each step ends in one pull request in eh-os, or in each repository its text names, and stops for
 the user's go before the next. The steps run in order, except where a step says it can run beside
-another: 3 beside 1 and 2; 8 beside 3 to 7; 10 and 11 once what they need is merged.
+another: 3 beside 1 and 2; 8 beside 3 to 7; 10 and 11 once what they need is merged; 14 and 15 beside each
+other once 13 is merged.
 
 ## Decided with the plan
 
@@ -117,6 +137,11 @@ The step that builds each records it again on its issue.
 | 5 | The version of phantom_mcp | The step that adds the role pins exactly the newest release on that day, after it reads the changelog, and records why on its issue. 0.9.0 was released on 30 November 2026; D-214 names 0.8.0. attesto follows the same rule in step 3 | Exactly 0.8.0: a version already behind, at 0.x, where a minor version can break |
 | 6 | How long an assistant's sign-in lasts | 7 days absolute and 1 day idle, as D-214 says, as values of the chart that an installation may lower | 3 days or 24 hours: the mitigations D-214 names hold either way, and the person signs in more often |
 | 7 | Where the work goes in the roadmap | A plan beside the stages, with a milestone of its own | Stage 18 after Stage 17: nothing here needs Stage 17, which waits for the template |
+| 8 | How ChatGPT signs in (7 December 2026, [D-219](../adr/0219-ehos-knows-claude-ai-claude-code-and-chatgpt-whose-hosts-the-chart-names-by-default-and-an-assistant-s-client-may-prove-itself-with-a-key-its-document-names.md)) | A listed client may authenticate with `private_key_jwt`, with the keys at the `jwks_uri` on its document's host, fetched as the document is; `RS256` of at least 2048 bits or Ed25519 for assistants' clients, Ed25519 alone for workloads | ChatGPT as a public client: EHOS's metadata advertises `private_key_jwt` for workloads and is one for every client, so ChatGPT would still send an assertion that EHOS would not verify |
+| 9 | How a known assistant's host is allowed (D-219) | One catalogue in code (`claude`, `claude-code`, `chatgpt`); the chart's default `governance.assistants.clientHosts` is its hosts, held to it by a test; the console allows a known assistant with one action, still by listing its URL | The proxy admits a host once an assistant is allowed, through the operator: the console would widen the egress D-125 fixes at install time, and fail silently when the operator does not run. No default: the administrator still upgrades the chart first |
+| 10 | Where a person finds the address and the steps | A page of the person's own, **AI assistants** at `/me/assistants`, needing no capability: the MCP address of each environment where they hold a binding, the steps for each listed assistant, and their assistant sign-ins, moved from the settings | A section of **My roles**: two places for one subject. The environment's page: it needs a capability most people lack |
+| 11 | Where steps 13 to 15 go | In this plan and its milestone; the user's check and the retro move after them | A plan of its own: this plan would close on an outcome its own check did not show |
+| 12 | `ehosctl` and the API | The commands that exist take more: `assistant-clients add <name>` as well as a URL (a URL starts with `https://`), `assistant-clients list` shows the known assistants not listed, `ehosctl assistants` shows the person's addresses; the API takes `{"known": "<name>"}` and serves `GET /api/v1/me/assistants` | Commands of their own (`known`, `allow`, `addresses`): two ways to list a client, and more to document |
 
 ## Current state
 
@@ -387,6 +412,70 @@ In eh-os.
 - Then `ehos-core:retro`.
 
 Depends on every step before it. Ends when the judge shows what is expected.
+
+### 13 · An administrator allows a known assistant with one action
+
+In eh-os and ehos-tools. [D-219](../adr/0219-ehos-knows-claude-ai-claude-code-and-chatgpt-whose-hosts-the-chart-names-by-default-and-an-assistant-s-client-may-prove-itself-with-a-key-its-document-names.md).
+
+- `Ehos.SignIn.KnownAssistants` (new): the catalogue, each entry a name, a display name, the URL of
+  its document, its host and whether it is a program on the person's computer: `claude`
+  (`https://claude.ai/oauth/mcp-oauth-client-metadata`), `claude-code`
+  (`https://claude.ai/oauth/claude-code-client-metadata`, on the computer) and `chatgpt`
+  (`https://chatgpt.com/oauth/client.json`).
+- The chart's default `governance.assistants.clientHosts` is `[claude.ai, chatgpt.com]`; an ExUnit
+  test reads `deploy/charts/ehos/values.yaml` and holds it to the catalogue's hosts; the chart's
+  README row says so.
+- `Ehos.SignIn.AssistantClients.add/2` takes `%{"known" => name}`: the entry's URL and its
+  `on_computer`, refused `:unknown_assistant` for another name; the rest as for a URL.
+- The console's **AI assistant clients** page gains **Known AI assistants**: each entry, whether it
+  is listed, and an action that lists it, disabled with the value to add while the chart does not
+  name its host. The URL form stays, for any other assistant.
+- EHOS's API: `POST /api/v1/assistant-clients` takes `{"known": "<name>"}`; `GET` also returns the
+  known assistants with whether each is listed and whether its host is named.
+- `ehosctl assistant-clients add <name|url>` and `list` (ehos-tools), the rows in
+  `docs/ehosctl.md`.
+- `docs/INSTALLING.md` "Allow an AI assistant": the one action first, the URL and the chart's value
+  for any other assistant; `docs/installation-api.md`; the threat model's rows on listed clients
+  and the egress proxy name the two default hosts.
+
+Ends with D-219's Confirmation items on the default hosts and listing by name as tests, and
+`ehosctl`'s commands released.
+
+### 14 · An assistant's client proves itself with its key
+
+In eh-os. [D-219](../adr/0219-ehos-knows-claude-ai-claude-code-and-chatgpt-whose-hosts-the-chart-names-by-default-and-an-assistant-s-client-may-prove-itself-with-a-key-its-document-names.md).
+
+- `check/3` accepts a document whose `token_endpoint_auth_method` is `private_key_jwt` when it
+  names a `jwks_uri` on the URL's host; `Ehos.SignIn.Client.listed/3` carries the method and the
+  keys' URL.
+- EHOS fetches the keys as it fetches the document (`Ehos.SignIn.ClientDocument`): only for a
+  listed URL, through the egress proxy, no redirect, a size and time limit, kept at most a day.
+- The token endpoint (`Ehos.SignIn.Token.authenticate/1`) verifies such a client's assertion with
+  `Attesto.ClientAssertion.verify/5` against those keys, with `RS256` (2048 bits or more) and
+  Ed25519 accepted for assistants' clients, and its `jti` used once; it refuses such a client with
+  no assertion. Workloads keep Ed25519 alone. The metadata names both algorithms.
+- The threat model's rows on listed clients and fetched documents.
+
+Ends with D-219's Confirmation items on `private_key_jwt` as tests, with a document and an RSA key
+shaped as ChatGPT's.
+
+### 15 · A person's page shows the addresses and the steps
+
+In eh-os and ehos-tools.
+
+- The chart gives the governance plane whether the MCP server runs (`mcp.enabled`).
+- **AI assistants** at `/me/assistants`, in the person's part of the navigation, needing no
+  capability: the MCP address of each environment where the person holds a binding
+  (`Ehos.Credentials.assistant_address/1`), each with a copy action; for each listed assistant, the
+  steps to add the address in it, known assistants by their catalogue entry and any other in
+  general words; the choice at consent between reading and reading and changing; the person's
+  assistant sign-ins and their end, moved from the settings, which link here. With no listed
+  assistant, or no MCP server, the page says so and who can change it.
+- EHOS's API: `GET /api/v1/me/assistants`, the addresses and the listed assistants; `ehosctl
+  assistants` shows the addresses before the sign-ins (ehos-tools), its row in `docs/ehosctl.md`.
+
+Depends on step 13. Ends with LiveView and controller tests as a person with no administrator's
+role, and `ehosctl`'s command released.
 
 ## Docs
 

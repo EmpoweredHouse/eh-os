@@ -32,7 +32,8 @@ defmodule Ehos.Dev.EventsApps do
     {"sightings/note_seen_entries.ex", "note_seen_entries.ex.eex"}
   ]
   # The publisher's read model and query, which the Cluster test of the MCP server asks
-  # (`test/cluster/mcp_test.exs`): the template's contract has none.
+  # (`test/cluster/mcp_test.exs`): the template's contract has none. Its featured command is
+  # written into the contract with the read model's declaration.
   @reader [
     {"lib/events_a/entries/entry_amounts.ex", "entry_amounts.ex.eex"},
     {"lib/events_a/entries/entries_from.ex", "entries_from.ex.eex"},
@@ -240,7 +241,8 @@ defmodule Ehos.Dev.EventsApps do
   The publisher's `entry_recorded` publication gets `idempotent_on: [:entry_id]`, so a
   subscriber's inbox knows an entry published again under a new id (FM-08), and its contract a
   read model of the entries' amounts and a query of it, with their modules and the read model's
-  migration, which the Cluster test of the MCP server asks (D-214). Each subscriber gets
+  migration, and `record_entry` featured, which the Cluster test of the MCP server asks (D-214).
+  Each subscriber gets
   a contract that subscribes to it and notes each entry it takes, with the modules that implement
   its aggregate and its policy (`tools/ehos_dev/priv/events/`).
   """
@@ -250,7 +252,10 @@ defmodule Ehos.Dev.EventsApps do
     path = Path.join(project, "lib/events_a/contracts/entries.ex")
 
     assigns = [module: "EventsA", otp: "events_a"]
-    declaration = rendered("entry_amounts_declaration.ex.eex", assigns)
+
+    declaration =
+      rendered("entry_amounts_declaration.ex.eex", assigns) <>
+        rendered("featured_entry.ex.eex", assigns)
 
     with {:ok, source} <- read_source(read, path),
          :ok <- recorded(path, source) do

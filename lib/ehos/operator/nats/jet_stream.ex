@@ -102,12 +102,13 @@ defmodule Ehos.Operator.Nats.JetStream do
 
   @doc """
   What NATS holds of the stream `name`: its `config` and its `state`, the state counting in
-  `state.subjects` how many messages of each subject `subjects` matches it holds; `nil` when it
-  holds no such stream.
+  `state.subjects` how many messages of each subject `subjects` matches it holds, and no count of
+  any subject without `subjects`; `nil` when it holds no such stream.
   """
-  @spec stream_info(pid(), String.t(), String.t()) :: {:ok, map() | nil} | {:error, String.t()}
-  def stream_info(connection, name, subjects) do
-    body = Jason.encode!(%{"subjects_filter" => subjects})
+  @spec stream_info(pid(), String.t(), String.t() | nil) ::
+          {:ok, map() | nil} | {:error, String.t()}
+  def stream_info(connection, name, subjects \\ nil) do
+    body = if subjects, do: Jason.encode!(%{"subjects_filter" => subjects}), else: ""
 
     case request(connection, "$JS.API.STREAM.INFO.#{name}", body) do
       {:ok, %{"error" => %{"code" => 404}}} ->
@@ -345,11 +346,22 @@ defmodule Ehos.Operator.Nats.JetStream do
   def unanswered(:not_connected), do: "the operator is not connected to NATS"
   def unanswered(:no_responders), do: "nothing in NATS answers the request"
   def unanswered(:refused), do: "NATS refused the request"
+  def unanswered(:too_large), do: "the message is larger than NATS takes"
 
   @doc "Whether `message` says that NATS did not answer a request, rather than refused it."
   @spec unanswered?(String.t()) :: boolean()
   def unanswered?(message),
     do: message in Enum.map([:timeout, :not_connected, :refused], &unanswered/1)
+
+  @doc """
+  Whether `message` says that a message is too large for NATS to keep: larger than the server's
+  `max_payload`, or than the stream's `max_msg_size`. No later try of the same message passes.
+  """
+  @spec too_large?(String.t()) :: boolean()
+  def too_large?(message),
+    do:
+      String.ends_with?(message, unanswered(:too_large)) or
+        message =~ ~r/message size exceeds maximum allowed/i
 
   # The server answers at most a page of names, and the offset of the next.
   defp names(connection, subject, key, what, taken) do

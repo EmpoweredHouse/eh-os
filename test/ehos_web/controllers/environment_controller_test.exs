@@ -134,19 +134,44 @@ defmodule EhosWeb.EnvironmentControllerTest do
         clamped: nil,
         deleting: false,
         # An application the caller may not see there.
-        delivery: [taking, %{taking | application: "payroll"}],
-        parked: %{count: 0, full: false, unseen: 0, messages: [], lost: [], requested: []}
+        delivery: [taking, %{taking | application: "payroll", consumer: "payroll_sinvoices"}],
+        parked: %{
+          count: 0,
+          full: false,
+          unseen: 0,
+          messages: [],
+          lost: [],
+          # D-218: a request the operator could not do, and why.
+          requested: [
+            %{
+              id: "r-1",
+              action: :deliver,
+              consumer: "ledger8_sinvoices",
+              sequence: nil,
+              parked_id: nil,
+              parked_at: nil,
+              waiting: "no room",
+              waiting_sequence: nil
+            }
+          ]
+        }
       }
 
-      stub(ClusterMock, :environment_status, fn _name -> {:ok, status} end)
+      # #2123: one read of the environment's status for both.
+      expect(ClusterMock, :environment_status, 1, fn _name -> {:ok, status} end)
 
-      assert %{"environment" => %{"events_taken" => taken}} =
-               c.conn
-               |> as(c.operator)
-               |> get(~p"/api/v1/environments/#{env.name}")
-               |> json_response(200)
-
-      assert %{"environment" => %{"events_parked" => %{"count" => 0, "messages" => []}}} =
+      assert %{
+               "environment" => %{
+                 "events_taken" => taken,
+                 "events_parked" => %{
+                   "count" => 0,
+                   "messages" => [],
+                   "requested" => [
+                     %{"id" => "r-1", "action" => "deliver", "waiting" => "no room"}
+                   ]
+                 }
+               }
+             } =
                c.conn
                |> as(c.operator)
                |> get(~p"/api/v1/environments/#{env.name}")
@@ -185,7 +210,9 @@ defmodule EhosWeb.EnvironmentControllerTest do
                   "consumer" => "ours",
                   "application" => application.name,
                   "event" => "billing.invoice_issued.v1",
-                  "engineConsumer" => "x:inbox:y"
+                  "engineConsumer" => "x:inbox:y",
+                  "id" => "event-5",
+                  "parkedAt" => "2026-12-04T10:00:00Z"
                 }
               ]
             }
@@ -193,17 +220,40 @@ defmodule EhosWeb.EnvironmentControllerTest do
         })
 
       stub(ClusterMock, :environment_status, fn _name -> {:ok, status} end)
-      expect(ClusterMock, :request_parked, fn _name, %{action: :drop, sequence: 3} -> :ok end)
 
-      assert %{"request" => %{"action" => "drop", "consumer" => "ours", "sequence" => 3}} =
+      expect(ClusterMock, :request_parked, fn _name, [%{action: :drop, sequence: 3} = request] ->
+        {:ok, [request.id]}
+      end)
+
+      assert %{
+               "request" => %{
+                 "action" => "drop",
+                 "consumer" => "ours",
+                 "sequence" => 3,
+                 "parked_id" => "event-5"
+               }
+             } =
                c.conn
                |> as(c.operator)
                |> post(~p"/api/v1/environments/#{env.name}/parked", %{
                  action: "drop",
                  consumer: "ours",
-                 sequence: 3
+                 sequence: 3,
+                 parked_id: "event-5"
                })
                |> json_response(202)
+
+      # Another message has that sequence now than the one the caller chose.
+      assert %{"error" => "not_found"} =
+               c.conn
+               |> as(c.operator)
+               |> post(~p"/api/v1/environments/#{env.name}/parked", %{
+                 action: "drop",
+                 consumer: "ours",
+                 sequence: 3,
+                 parked_id: "event-4"
+               })
+               |> json_response(404)
 
       assert %{"error" => "invalid"} =
                c.conn

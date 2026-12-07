@@ -27,8 +27,8 @@ defmodule Ehos.Environments.Cluster do
 
   @typedoc """
   What is parked in the environment (D-216): how many messages, whether their stream is full, how
-  many parked messages the operator never saw, the oldest messages (at most 100), those that left
-  their stream before they were parked, and the requests of people the operator has not done yet.
+  many parked messages the operator never saw, the oldest messages of each durable consumer (100
+  in all), those it could not park, and the requests of people the operator has not done yet.
   """
   @type parked :: %{
           count: non_neg_integer(),
@@ -36,7 +36,23 @@ defmodule Ehos.Environments.Cluster do
           unseen: non_neg_integer(),
           messages: [parked_message()],
           lost: [parked_message()],
-          requested: [request()]
+          requested: [requested()]
+        }
+
+  @typedoc """
+  A request the operator has not done yet, with why it waits when the operator's last pass said
+  (D-218): its copy does not fit the room of its publisher's stream, or NATS takes it no more.
+  `waiting_sequence` names the copy that stops it, when one copy alone does.
+  """
+  @type requested :: %{
+          id: String.t(),
+          action: :deliver | :drop,
+          consumer: String.t(),
+          sequence: pos_integer() | nil,
+          parked_id: String.t() | nil,
+          parked_at: DateTime.t() | nil,
+          waiting: String.t() | nil,
+          waiting_sequence: pos_integer() | nil
         }
 
   @typedoc """
@@ -60,13 +76,17 @@ defmodule Ehos.Environments.Cluster do
 
   @typedoc """
   A person's request to deliver again (`:deliver`) or drop (`:drop`) one parked message, by its
-  sequence, or every one of a durable consumer (`sequence: nil`).
+  sequence, or every one of a durable consumer (`sequence: nil`). A request for one message names
+  the copy it was made for, by the id and the time of parking the status listed (`parked_id`,
+  `parked_at`), so that the operator acts on no other copy at that sequence.
   """
   @type request :: %{
           id: String.t(),
           action: :deliver | :drop,
           consumer: String.t(),
-          sequence: pos_integer() | nil
+          sequence: pos_integer() | nil,
+          parked_id: String.t() | nil,
+          parked_at: DateTime.t() | nil
         }
 
   @typedoc """
@@ -121,10 +141,14 @@ defmodule Ehos.Environments.Cluster do
               {:ok, %{optional(String.t()) => status()}} | {:error, Ehos.Cluster.error()}
 
   @doc """
-  Adds `request` to the requests on the environment's object that the operator has not done yet
-  (D-216), as a writer of its own, so that writing the environment again leaves them.
+  Adds `requests`, in their order, to the requests on the environment's object that the operator
+  has not done yet (D-216), as a writer of its own, so that writing the environment again leaves
+  them. A request there already keeps its place, and one the operator did already is left out.
+  The object holds at most 100 requests the operator has not done: those past them are not
+  written. Answers the ids of `requests` that the object holds now or the operator did.
   """
-  @callback request_parked(name :: String.t(), request()) :: :ok | {:error, Ehos.Cluster.error()}
+  @callback request_parked(name :: String.t(), [request()]) ::
+              {:ok, [String.t()]} | {:error, Ehos.Cluster.error()}
 
   @doc "How long a call may take, in milliseconds."
   @spec timeout() :: pos_integer()
@@ -185,16 +209,26 @@ defmodule Ehos.Environments.Cluster do
   """
   @spec pending(map()) :: [map()]
   def pending(object) do
-    handled = List.wrap(get_in(object, ["status", "eventsParked", "handled"]))
-
     object
     |> get_in(["spec", "eventsParkedRequests"])
     |> List.wrap()
-    |> Enum.filter(&(is_map(&1) and &1["id"] not in handled))
+    |> Enum.filter(&(is_map(&1) and not handled?(object, &1["id"])))
   end
+
+  @doc """
+  Whether the operator reported the request `id` done on `object`, an `EhosEnvironment` (D-216).
+  """
+  @spec handled?(map(), String.t()) :: boolean()
+  def handled?(object, id),
+    do: id in List.wrap(get_in(object, ["status", "eventsParked", "handled"]))
 
   defp parked(object) do
     parked = get_in(object, ["status", "eventsParked"]) || %{}
+
+    waiting =
+      for %{"id" => id} = entry <- List.wrap(parked["waiting"]),
+          into: %{},
+          do: {id, entry}
 
     %{
       count: parked["count"] || 0,
@@ -210,7 +244,11 @@ defmodule Ehos.Environments.Cluster do
             id: request["id"],
             action: if(request["action"] == "drop", do: :drop, else: :deliver),
             consumer: request["consumer"],
-            sequence: request["sequence"]
+            sequence: request["sequence"],
+            parked_id: request["parkedId"],
+            parked_at: time(request["parkedAt"]),
+            waiting: get_in(waiting, [request["id"], "reason"]),
+            waiting_sequence: get_in(waiting, [request["id"], "sequence"])
           }
         end)
     }
@@ -283,6 +321,8 @@ defmodule Ehos.Environments.ClusterImpl do
   # D-216: the requests about parked messages have a writer of their own, so that writing the
   # environment, which owns the rest of its spec, leaves them.
   @requests_manager "ehos-governance-parked"
+  # The most requests the object holds that the operator has not done, as its schema's maxItems.
+  @requests 100
 
   @impl true
   def apply_environment(%Environment{name: name, type: type} = environment) do
@@ -313,24 +353,43 @@ defmodule Ehos.Environments.ClusterImpl do
   defp spec(type, _environment), do: %{"type" => type}
 
   @impl true
-  def request_parked(name, request) do
+  def request_parked(name, requests) do
     deadline = System.monotonic_time(:millisecond) + Cluster.timeout()
-    request_parked(name, request, {3, deadline})
+    request_parked(name, requests, {3, deadline})
   end
 
   # The requests are written whole, so each write names the version it read: a request written
   # meanwhile makes it a conflict, and it is read and written again. Each read, write and try
-  # takes what is left of one `timeout/0`.
-  defp request_parked(name, request, {_tries, deadline} = budget) do
+  # takes what is left of one `timeout/0`. A request is written once more when the cluster's answer
+  # to a write was lost (#2129): one there already keeps its place, so the operator does the
+  # requests in the order they were decided, and one the operator did already is not written again,
+  # since the operator lists only the last requests it did and could do it twice.
+  defp request_parked(name, requests, {_tries, deadline} = budget) do
     with {:ok, left} <- left(deadline),
          {:ok, object} <- @api_version |> K8s.Client.get(@kind, path(name)) |> read(left),
          {:ok, left} <- left(deadline) do
-      requests =
-        object
-        |> Cluster.pending()
-        |> Enum.reject(&(&1["id"] == request.id))
-        |> Kernel.++([wire(request)])
+      pending = Cluster.pending(object)
+      ids = MapSet.new(pending, & &1["id"])
+      {held, new} = Enum.split_with(requests, &(Cluster.handled?(object, &1.id) or &1.id in ids))
+      new = Enum.take(new, max(@requests - length(pending), 0))
+      taken = Enum.map(held ++ new, & &1.id)
 
+      if new == [],
+        do: {:ok, taken},
+        else:
+          object
+          |> requests_applied(name, pending ++ Enum.map(new, &wire/1))
+          |> run(left)
+          |> requested_again(name, requests, budget)
+          |> taken(taken)
+    end
+  end
+
+  defp taken(:ok, ids), do: {:ok, ids}
+  defp taken(error, _ids), do: error
+
+  defp requests_applied(object, name, requests) do
+    K8s.Client.apply(
       %{
         "apiVersion" => @api_version,
         "kind" => @kind,
@@ -340,17 +399,16 @@ defmodule Ehos.Environments.ClusterImpl do
           "resourceVersion" => get_in(object, ["metadata", "resourceVersion"])
         },
         "spec" => %{"eventsParkedRequests" => requests}
-      }
-      |> K8s.Client.apply(field_manager: @requests_manager, force: true)
-      |> run(left)
-      |> requested_again(name, request, budget)
-    end
+      },
+      field_manager: @requests_manager,
+      force: true
+    )
   end
 
-  defp requested_again({:error, :conflict}, name, request, {tries, deadline}) when tries > 1,
-    do: request_parked(name, request, {tries - 1, deadline})
+  defp requested_again({:error, :conflict}, name, requests, {tries, deadline}) when tries > 1,
+    do: request_parked(name, requests, {tries - 1, deadline})
 
-  defp requested_again(result, _name, _request, _budget), do: result
+  defp requested_again(result, _name, _requests, _budget), do: result
 
   defp left(deadline) do
     case deadline - System.monotonic_time(:millisecond) do
@@ -365,8 +423,13 @@ defmodule Ehos.Environments.ClusterImpl do
       "action" => Atom.to_string(request.action),
       "consumer" => request.consumer
     }
-    |> then(&if(request.sequence, do: Map.put(&1, "sequence", request.sequence), else: &1))
+    |> maybe_put("sequence", request.sequence)
+    |> maybe_put("parkedId", request.parked_id)
+    |> maybe_put("parkedAt", request.parked_at && DateTime.to_iso8601(request.parked_at))
   end
+
+  defp maybe_put(map, _key, nil), do: map
+  defp maybe_put(map, key, value), do: Map.put(map, key, value)
 
   @impl true
   def delete_environment(name) do

@@ -4,7 +4,7 @@
 
 **Maturity:** [Building](../../plans/assistants-through-mcp.md) ([what it means](../glossary.md#how-real-a-part-is))
 
-**Records:** [D-214](../../adr/0214-a-person-reaches-applications-from-an-ai-assistant-through-one-mcp-server-ehos-runs-signed-in-as-themselves-with-a-fixed-set-of-tools-over-what-each-application-opens-to-assistants.md), [D-215](../../adr/0215-an-assistant-connects-to-one-environment-at-an-address-of-its-own-production-at-the-root-of-the-mcp-server-s-host.md), [D-217](../../adr/0217-ehos-keeps-the-redirect-uris-of-an-ai-assistant-s-client-document-that-it-allows-and-refuses-a-document-with-none-left.md)
+**Records:** [D-214](../../adr/0214-a-person-reaches-applications-from-an-ai-assistant-through-one-mcp-server-ehos-runs-signed-in-as-themselves-with-a-fixed-set-of-tools-over-what-each-application-opens-to-assistants.md), [D-215](../../adr/0215-an-assistant-connects-to-one-environment-at-an-address-of-its-own-production-at-the-root-of-the-mcp-server-s-host.md), [D-217](../../adr/0217-ehos-keeps-the-redirect-uris-of-an-ai-assistant-s-client-document-that-it-allows-and-refuses-a-document-with-none-left.md), [D-219](../../adr/0219-ehos-knows-claude-ai-claude-code-and-chatgpt-whose-hosts-the-chart-names-by-default-and-an-assistant-s-client-may-prove-itself-with-a-key-its-document-names.md)
 
 <!-- /generated -->
 
@@ -182,6 +182,21 @@ server answers reads and sends commands.
   [`listed_assistant_test.exs`](../../../test/ehos_web/sign_in/listed_assistant_test.exs),
   [`assistant_clients_test.exs`](../../../test/ehos/sign_in/assistant_clients_test.exs),
   [`egress_test.yaml`](../../../deploy/charts/ehos/tests/egress_test.yaml)).
+- A test in the cluster signs a person in to an assistant as `mcp-inspector`, in an ephemeral
+  environment, to read and write. The assistant lists
+  its tools, records an entry through a featured capability once the person confirms, and reads it
+  back. The application records the call with the client it came through, beside the calls from
+  its own pages, `ehosctl` and the console. The MCP server refuses a capability the person does not
+  hold. The application refuses the same call sent to it directly with the credential the MCP
+  server would hold, and records it. It also refuses and records a command sent with a credential under read-only consent.
+  A role binding removed while the assistant is connected stops taking effect within the
+  credential's life ([`mcp_test.exs`](../../../test/cluster/mcp_test.exs)).
+- The [threat model](../cross-cutting/threat-model.md) names the boundaries an assistant adds:
+  - from the internet to the MCP server;
+  - a program on the person's computer, and a listed client, to EHOS's sign-in;
+  - from the MCP server to the governance plane: the exchange and the person's view;
+  - a listed client's document, fetched from its host;
+  - an application's data that leaves to the provider of the model.
 - The application template's pipeline writes no assistant document.
 
 Whether a release of ehos_contract carries this part is in the plan's

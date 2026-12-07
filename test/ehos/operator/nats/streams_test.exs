@@ -24,7 +24,11 @@ defmodule Ehos.Operator.Nats.StreamsTest do
   @backoff [30, 60, 120, 300, 600, 1_800, 3_600, 7_200, 14_400]
 
   @invoices "billing.invoice_issued.v1"
+  @no_room "If the operator delivers the message again now, the stream of the publisher drops " <>
+             "a message that a subscriber has not taken. The request waits until the subscribers " <>
+             "take more messages."
   @ledger "office.ledger:inbox:invoices"
+  @books "payroll.books:inbox:invoices"
   @audit "office.audit:inbox:invoices"
 
   setup :verify_on_exit!
@@ -806,7 +810,8 @@ defmodule Ehos.Operator.Nats.StreamsTest do
                "count" => 0,
                "messages" => [],
                "lost" => [],
-               "handled" => []
+               "handled" => [],
+               "waiting" => []
              }
 
       assert_received {:connected_as, jwt}
@@ -912,6 +917,74 @@ defmodule Ehos.Operator.Nats.StreamsTest do
       assert FakeJetStream.messages(account, "EHOS_PARKED") == []
     end
 
+    # #2124: a copy NATS can never keep does not hold up the advisories after it.
+    test "records as lost a message too large to park, with why, and parks the next", c do
+      large = {6, @invoices, String.duplicate("x", 2_048), [{"Nats-Msg-Id", "event-6"}]}
+
+      account =
+        stub_parking(c,
+          billing: [large],
+          parking: [advisory(1, c.ledger, 6), advisory(2, c.ledger, 5)],
+          max_payload: 1_024
+        )
+
+      # The lost entry says it; the streams are made, and nothing waits.
+      assert {:ok, %{parking: %{status: status}, refused: []}} =
+               parked(c, environment(["billing"]), c.deployments)
+
+      assert %{"readTo" => 2, "full" => false, "count" => 1} = status
+
+      assert status["lost"] == [
+               %{
+                 "consumer" => c.ledger,
+                 "application" => "office",
+                 "event" => @invoices,
+                 "engineConsumer" => @ledger,
+                 "streamSequence" => 6,
+                 "at" => "2026-11-28T12:00:00Z",
+                 "reason" => "the message is larger than NATS takes"
+               }
+             ]
+
+      assert [%{data: ~s({"invoice_id":"inv-5"})}] =
+               FakeJetStream.messages(account, "EHOS_PARKED")
+    end
+
+    # #2122: one consumer with many parked messages does not hide another's from the list.
+    test "lists the oldest parked messages of each consumer in turn, 100 in all", c do
+      many = for seq <- 1..150, do: copy(seq, c.ledger)
+      few = for seq <- 151..153, do: copy(seq, "office_sother")
+      stub_parking(c, parked: many ++ few)
+
+      # The last pass listed the 100 oldest of the environment, all of one consumer.
+      listed = for seq <- 1..100, do: %{"sequence" => seq, "consumer" => c.ledger}
+
+      environment =
+        put_in(environment(["billing"]), ["status", "eventsParked"], %{"messages" => listed})
+
+      assert {:ok, %{parking: %{status: status}}} = parked(c, environment, c.deployments)
+
+      assert status["count"] == 153
+
+      assert Enum.map(status["messages"], &{&1["consumer"], &1["sequence"]}) ==
+               Enum.map(1..97, &{c.ledger, &1}) ++ Enum.map(151..153, &{"office_sother", &1})
+    end
+
+    test "keeps the list of the last pass when NATS does not answer while it lists", c do
+      parked = for seq <- 1..3, do: copy(seq, c.ledger)
+      stub_parking(c, parked: parked, unanswered: "$JS.API.STREAM.MSG.GET.EHOS_PARKED")
+      listed = [%{"sequence" => 1, "consumer" => c.ledger}]
+
+      environment =
+        put_in(environment(["billing"]), ["status", "eventsParked"], %{"messages" => listed})
+
+      assert {:ok, %{parking: %{status: status}, refused: [refusal]}} =
+               parked(c, environment, c.deployments)
+
+      assert refusal == "NATS did not answer within 5 seconds"
+      assert %{"count" => 3, "messages" => ^listed} = status
+    end
+
     test "leaves out an advisory of a consumer no grant names", c do
       account = stub_parking(c, parking: [advisory(1, "office_sgone", 5)])
 
@@ -950,6 +1023,272 @@ defmodule Ehos.Operator.Nats.StreamsTest do
                {"Ehos-Parked-Id", "event-5"},
                {"Nats-Msg-Id", "EHOS_PARKED.3.#{c.ledger}.2026-11-28T11:00:00.123456789Z"}
              ]
+    end
+
+    # D-218: a stream at its size limit takes a copy into the room of what its consumers took.
+    test "delivers again into the room of the messages every consumer of the stream took", c do
+      account =
+        stub_parking(c,
+          parked: [copy(3, c.ledger)],
+          state: %{"billing" => at_limit()},
+          consumer_info: %{{"billing", c.ledger} => %{"ack_floor" => %{"stream_seq" => 500}}}
+        )
+
+      environment = requested(c, "deliver", 3)
+
+      assert {:ok, %{parking: %{status: status}}} = parked(c, environment, c.deployments)
+
+      assert %{"handled" => ["r-1"], "waiting" => []} = status
+      assert FakeJetStream.messages(account, "EHOS_PARKED") == []
+    end
+
+    test "keeps a request to deliver again that does not fit the room of its stream, and says why",
+         c do
+      account =
+        stub_parking(c,
+          parked: [copy(3, c.ledger)],
+          state: %{"billing" => at_limit()},
+          consumer_info: %{{"billing", c.ledger} => %{"ack_floor" => %{"stream_seq" => 0}}}
+        )
+
+      assert {:ok, %{parking: %{status: status}, refused: []}} =
+               parked(c, requested(c, "deliver", 3), c.deployments)
+
+      assert status["handled"] == []
+
+      assert status["waiting"] == [
+               %{
+                 "id" => "r-1",
+                 "reason" => @no_room
+               }
+             ]
+
+      assert [%{seq: 3}] = FakeJetStream.messages(account, "EHOS_PARKED")
+      assert [%{seq: 5}] = FakeJetStream.messages(account, "billing")
+    end
+
+    # D-218: another subscriber of the publisher that took nothing keeps every message it has not
+    # taken, though the requesting consumer took them.
+    test "keeps a request to deliver again while another subscriber of the stream is behind", c do
+      payroll = Streams.consumer_name("payroll", @invoices, @books)
+
+      stub_parking(c,
+        parked: [copy(3, c.ledger)],
+        consumers: [{payroll, consumer("payroll", @books, :recent)}],
+        state: %{"billing" => at_limit()},
+        consumer_info: %{
+          {"billing", c.ledger} => %{"ack_floor" => %{"stream_seq" => 1_000}},
+          {"billing", payroll} => %{"ack_floor" => %{"stream_seq" => 0}}
+        }
+      )
+
+      assert {:ok, %{parking: %{status: status}}} =
+               parked(c, requested(c, "deliver", 3), with_payroll(c))
+
+      assert %{"handled" => [], "waiting" => [%{"id" => "r-1", "reason" => @no_room}]} = status
+    end
+
+    # A subscriber a grant names that NATS said nothing of may have taken nothing.
+    test "takes only the free bytes for a stream with a consumer NATS did not give", c do
+      payroll = Streams.consumer_name("payroll", @invoices, @books)
+
+      stub_parking(c,
+        parked: [copy(3, c.ledger)],
+        consumers: [{payroll, consumer("payroll", @books, :recent)}],
+        state: %{"billing" => at_limit()},
+        consumer_info: %{
+          {"billing", c.ledger} => %{"ack_floor" => %{"stream_seq" => 1_000}},
+          {"billing", payroll} => :gone
+        }
+      )
+
+      assert {:ok, %{parking: %{status: status}}} =
+               parked(c, requested(c, "deliver", 3), with_payroll(c))
+
+      assert %{"handled" => [], "waiting" => [%{"id" => "r-1", "reason" => @no_room}]} = status
+    end
+
+    test "counts the first message of the stream once its consumers took it", c do
+      stub_parking(c,
+        parked: [copy(3, c.ledger)],
+        state: %{"billing" => at_limit()},
+        consumer_info: %{{"billing", c.ledger} => %{"ack_floor" => %{"stream_seq" => 1}}}
+      )
+
+      assert {:ok, %{parking: %{status: %{"handled" => ["r-1"], "waiting" => []}}}} =
+               parked(c, requested(c, "deliver", 3), c.deployments)
+    end
+
+    # The room a copy takes is gone for the next one, and a request into a stream out of room reads
+    # only whether its copy is left.
+    test "delivers again what the room holds, and keeps the rest of the pass's requests", c do
+      account =
+        stub_parking(c,
+          parked: [copy(3, c.ledger), copy(4, c.ledger), copy(6, c.ledger)],
+          state: %{"billing" => %{at_limit() | "bytes" => 1_073_741_824 - 1_000}},
+          consumer_info: %{{"billing", c.ledger} => %{"ack_floor" => %{"stream_seq" => 0}}}
+        )
+
+      environment =
+        environment(["billing"])
+        |> put_in(["spec", "eventsParkedRequests"], [
+          %{"id" => "r-1", "action" => "deliver", "consumer" => c.ledger, "sequence" => 3},
+          %{"id" => "r-2", "action" => "deliver", "consumer" => c.ledger, "sequence" => 4},
+          %{"id" => "r-3", "action" => "deliver", "consumer" => c.ledger, "sequence" => 6}
+        ])
+        |> put_in(["status", "eventsParked"], %{"messages" => []})
+
+      assert {:ok, %{parking: %{status: status}}} = parked(c, environment, c.deployments)
+
+      # Half the 1,000 free bytes hold one copy of about 300.
+      assert status["handled"] == ["r-1"]
+
+      assert status["waiting"] == [
+               %{"id" => "r-2", "reason" => @no_room},
+               %{"id" => "r-3", "reason" => @no_room}
+             ]
+
+      assert [%{seq: 4}, %{seq: 6}] = FakeJetStream.messages(account, "EHOS_PARKED")
+
+      # r-3 was read once, to see that its copy is left: its stream had no room for it.
+      assert Enum.count(FakeJetStream.reads(account), &(&1 == {"EHOS_PARKED", 6})) == 1
+    end
+
+    # A request for all of a consumer's copies into a stream out of room reads one, and waits
+    # while one is left.
+    test "keeps a request to deliver all again into a stream out of room, after one read", c do
+      account =
+        stub_parking(c,
+          parked: [copy(3, c.ledger), copy(4, c.ledger)],
+          state: %{"billing" => at_limit()},
+          consumer_info: %{{"billing", c.ledger} => %{"ack_floor" => %{"stream_seq" => 0}}}
+        )
+
+      assert {:ok, %{parking: %{status: status}}} =
+               parked(c, requested(c, "deliver", nil), c.deployments)
+
+      assert status["handled"] == []
+      assert status["waiting"] == [%{"id" => "r-1", "reason" => @no_room}]
+      # Neither the copy at 3 nor what follows the one at 4 was read for the request.
+      refute {"EHOS_PARKED", 3} in FakeJetStream.reads(account)
+      refute {"EHOS_PARKED", 5} in FakeJetStream.reads(account)
+      assert [%{seq: 3}, %{seq: 4}] = FakeJetStream.messages(account, "EHOS_PARKED")
+    end
+
+    # A request to deliver all again that waits on its first copy reads no more of them, so a drop
+    # after it is done in the same pass.
+    test "leaves the pass's budget to a drop after a request to deliver all again that waits",
+         c do
+      parked = for seq <- 1..100, do: copy(seq, c.ledger)
+
+      account =
+        stub_parking(c,
+          parked: parked ++ [copy(101, c.ledger)],
+          state: %{"billing" => %{at_limit() | "bytes" => 1_073_741_824 - 100}},
+          consumer_info: %{{"billing", c.ledger} => %{"ack_floor" => %{"stream_seq" => 0}}}
+        )
+
+      environment =
+        environment(["billing"])
+        |> put_in(["spec", "eventsParkedRequests"], [
+          %{"id" => "r-1", "action" => "deliver", "consumer" => c.ledger},
+          %{"id" => "r-2", "action" => "drop", "consumer" => c.ledger, "sequence" => 101}
+        ])
+        |> put_in(["status", "eventsParked"], %{"messages" => []})
+
+      assert {:ok, %{parking: %{status: status}}} = parked(c, environment, c.deployments)
+
+      # Half the 100 free bytes do not hold the first copy of about 300.
+      assert status["handled"] == ["r-2"]
+      assert status["waiting"] == [%{"id" => "r-1", "reason" => @no_room}]
+      assert length(FakeJetStream.messages(account, "EHOS_PARKED")) == 100
+    end
+
+    # A request that waits costs the pass the one copy it read, so the requests before a drop do
+    # not spend its budget twice over.
+    test "spends one of the pass's budget for each request that waits on a copy", c do
+      large = put_elem(copy(1, c.ledger), 2, String.duplicate("x", 2_048))
+      account = stub_parking(c, parked: [large, copy(2, c.ledger)], max_payload: 1_024)
+
+      delivers =
+        for n <- 1..51, do: %{"id" => "r-#{n}", "action" => "deliver", "consumer" => c.ledger}
+
+      environment =
+        environment(["billing"])
+        |> put_in(
+          ["spec", "eventsParkedRequests"],
+          delivers ++
+            [%{"id" => "drop", "action" => "drop", "consumer" => c.ledger, "sequence" => 2}]
+        )
+        |> put_in(["status", "eventsParked"], %{"messages" => []})
+
+      assert {:ok, %{parking: %{status: status}}} = parked(c, environment, c.deployments)
+
+      assert status["handled"] == ["drop"]
+      assert length(status["waiting"]) == 51
+      assert [%{seq: 1}] = FakeJetStream.messages(account, "EHOS_PARKED")
+    end
+
+    # A request to deliver all again delivers no more copies a pass than its budget, and stays.
+    test "delivers again at most 100 copies a pass for a request to deliver all again", c do
+      account =
+        stub_parking(c,
+          parked: for(seq <- 1..101, do: copy(seq, c.ledger)),
+          state: %{"billing" => %{at_limit() | "bytes" => 0}},
+          consumer_info: %{{"billing", c.ledger} => %{"ack_floor" => %{"stream_seq" => 0}}}
+        )
+
+      assert {:ok, %{parking: %{status: status}}} =
+               parked(c, requested(c, "deliver", nil), c.deployments)
+
+      assert status["handled"] == []
+      assert status["waiting"] == []
+      assert [%{seq: 101}] = FakeJetStream.messages(account, "EHOS_PARKED")
+    end
+
+    # A request into a stream out of room whose copy a person dropped is done, not left waiting.
+    test "does a request to deliver again whose copy is gone, though its stream has no room", c do
+      stub_parking(c,
+        parked: [copy(3, c.ledger)],
+        state: %{"billing" => at_limit()},
+        consumer_info: %{{"billing", c.ledger} => %{"ack_floor" => %{"stream_seq" => 0}}}
+      )
+
+      environment =
+        environment(["billing"])
+        |> put_in(["spec", "eventsParkedRequests"], [
+          %{"id" => "r-1", "action" => "deliver", "consumer" => c.ledger, "sequence" => 3},
+          %{"id" => "r-2", "action" => "deliver", "consumer" => c.ledger, "sequence" => 9}
+        ])
+        |> put_in(["status", "eventsParked"], %{"messages" => []})
+
+      assert {:ok, %{parking: %{status: status}}} = parked(c, environment, c.deployments)
+
+      assert status["handled"] == ["r-2"]
+      assert status["waiting"] == [%{"id" => "r-1", "reason" => @no_room}]
+    end
+
+    # #2124, D-218: a copy parked before NATS's largest message was lowered waits to be dropped.
+    test "keeps a request to deliver again a copy NATS takes no more, and says to drop it", c do
+      large = put_elem(copy(3, c.ledger), 2, String.duplicate("x", 2_048))
+      account = stub_parking(c, parked: [large], max_payload: 1_024)
+
+      assert {:ok, %{parking: %{status: status}, refused: []}} =
+               parked(c, requested(c, "deliver", 3), c.deployments)
+
+      assert status["handled"] == []
+
+      assert status["waiting"] == [
+               %{
+                 "id" => "r-1",
+                 "reason" =>
+                   "The message is larger than NATS takes now, so the operator cannot deliver " <>
+                     "it again. Drop the message.",
+                 "sequence" => 3
+               }
+             ]
+
+      assert [%{seq: 3}] = FakeJetStream.messages(account, "EHOS_PARKED")
     end
 
     test "delivers a copy once when a pass that published it did not delete it", c do
@@ -1166,6 +1505,44 @@ defmodule Ehos.Operator.Nats.StreamsTest do
                parked(c, environment, c.deployments)
 
       assert [%{seq: 3}] = FakeJetStream.messages(account, "EHOS_PARKED")
+    end
+
+    @tag evidence: "#2130"
+    test "acts only on the copy a request names, and on the copy at its sequence otherwise", c do
+      account = stub_parking(c, parked: [copy(3, c.ledger), copy(4, c.ledger)])
+
+      request = fn id, sequence, named ->
+        Map.merge(
+          %{"id" => id, "action" => "drop", "consumer" => c.ledger, "sequence" => sequence},
+          named
+        )
+      end
+
+      # The copy listed when the person asked; another one, as after EHOS_PARKED was made
+      # again; and a request written before requests named their copy.
+      environment =
+        put_in(environment(["billing"]), ["spec", "eventsParkedRequests"], [
+          request.("r-1", 3, %{"parkedId" => "event-5", "parkedAt" => "2026-11-28T12:00:00Z"}),
+          request.("r-2", 4, %{"parkedId" => "event-5", "parkedAt" => "2026-12-01T08:00:00Z"}),
+          request.("r-3", 4, %{"parkedId" => "event-9"})
+        ])
+
+      assert {:ok, %{parking: %{status: %{"handled" => ["r-1", "r-2", "r-3"]}}}} =
+               parked(c, environment, c.deployments)
+
+      assert [%{seq: 4}] = FakeJetStream.messages(account, "EHOS_PARKED")
+
+      mock_keys_and_ca(c.keys)
+
+      environment =
+        put_in(environment(["billing"]), ["spec", "eventsParkedRequests"], [
+          request.("r-4", 4, %{})
+        ])
+
+      assert {:ok, %{parking: %{status: %{"handled" => ["r-4"]}}}} =
+               parked(c, environment, c.deployments)
+
+      assert FakeJetStream.messages(account, "EHOS_PARKED") == []
     end
 
     test "drops every parked message of a consumer, and does a request once", c do
@@ -1583,7 +1960,9 @@ defmodule Ehos.Operator.Nats.StreamsTest do
 
     FakeJetStream.stub(
       %{
-        "billing" => {stream("billing"), [{c.ledger, consumer("office", @ledger, :recent)}]},
+        "billing" =>
+          {stream("billing"),
+           [{c.ledger, consumer("office", @ledger, :recent)} | opts[:consumers] || []]},
         "EHOS_PARKING" => {parking, []},
         "EHOS_PARKED" => {parked, []}
       },
@@ -1597,6 +1976,9 @@ defmodule Ehos.Operator.Nats.StreamsTest do
         "EHOS_PARKED" => opts[:parked] || []
       },
       full: opts[:full],
+      state: opts[:state],
+      consumer_info: opts[:consumer_info],
+      max_payload: opts[:max_payload] || 1_048_576,
       refuse: opts[:refuse],
       unanswered: opts[:unanswered]
     )
@@ -1615,6 +1997,27 @@ defmodule Ehos.Operator.Nats.StreamsTest do
 
     {seq, "$JS.EVENT.ADVISORY.CONSUMER.MAX_DELIVERIES.billing.#{consumer}", Jason.encode!(data),
      []}
+  end
+
+  # A stream at its size limit, its 1,000 messages of about 1 MiB each.
+  defp at_limit,
+    do: %{
+      "messages" => 1_000,
+      "bytes" => 1_073_741_824,
+      "first_seq" => 1,
+      "last_seq" => 1_000,
+      "subjects" => %{}
+    }
+
+  defp with_payroll(c),
+    do: c.deployments ++ [deployment("payroll", subscribes: %{@invoices => [@books]})]
+
+  defp requested(c, action, sequence) do
+    environment(["billing"])
+    |> put_in(["spec", "eventsParkedRequests"], [
+      %{"id" => "r-1", "action" => action, "consumer" => c.ledger, "sequence" => sequence}
+    ])
+    |> put_in(["status", "eventsParked"], %{"messages" => [%{"sequence" => sequence}]})
   end
 
   defp copy(seq, consumer) do

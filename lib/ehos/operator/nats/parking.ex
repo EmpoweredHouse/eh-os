@@ -13,9 +13,11 @@ defmodule Ehos.Operator.Nats.Parking do
   lost.
 
   Every loss has a number in the status: advisories `EHOS_PARKING` discarded before the operator
-  read them (`unseen`), and messages gone from their stream before they were copied (`lost`). When
+  read them (`unseen`), and messages gone from their stream before they were copied, or too large
+  to copy (`lost`). When
   `EHOS_PARKED` is full, the operator stops at that advisory (`full`) and copies nothing more until
-  a person delivers again or drops what is parked.
+  a person delivers again or drops what is parked. A copy too large for NATS to keep is recorded
+  as lost, with that reason, and the pass goes on.
 
   A person's request is on the environment's object (`requests_field/0`), written by the governance
   plane: to deliver again, or to drop, one parked message or every one of a consumer. To deliver
@@ -25,6 +27,15 @@ defmodule Ehos.Operator.Nats.Parking do
   deliver again to a consumer no grant names any more is done with nothing delivered. The status
   names each request done (`handled`), so the governance plane leaves it out the next time it
   writes them.
+
+  A copy delivered again takes room in its publisher's stream, which discards its oldest messages
+  first (D-218): the operator publishes it only into half of the stream's free room and of the room
+  of the oldest messages that every durable consumer of the stream has acknowledged, estimated from
+  the stream's average message size. A request that does not fit, or whose copy
+  NATS takes no more, waits, and the status says why (`waiting`).
+
+  The status lists the oldest parked messages of each durable consumer in turn, 100 in all, so
+  that a consumer with many does not hide the others'.
   """
 
   alias Ehos.Operator.Nats.JetStream
@@ -42,6 +53,14 @@ defmodule Ehos.Operator.Nats.Parking do
   @per_pass 100
   # What the status holds of the reason JetStream gives, as its schema does.
   @reason_bytes 1024
+  # D-218: what a copy takes in its stream beyond its subject, headers and body, as JetStream's
+  # file store keeps a message, rounded up.
+  @record_bytes 64
+  @no_room "If the operator delivers the message again now, the stream of the publisher drops " <>
+             "a message that a subscriber has not taken. The request waits until the subscribers " <>
+             "take more messages."
+  @too_large "The message is larger than NATS takes now, so the operator cannot deliver it " <>
+               "again. Drop the message."
   # What a pass takes for a value the last one did not record.
   @begun %{
     "readTo" => 0,
@@ -64,8 +83,10 @@ defmodule Ehos.Operator.Nats.Parking do
 
   @typedoc """
   What the operator's pass knows of the environment's durable consumers: those in place, those a
-  grant gives on a stream in the environment, the names a grant gives, those of a stream NATS did not list this pass, those NATS refused to change to
-  take what is delivered again, and whether it made `EHOS_PARKED` this pass.
+  grant gives on a stream in the environment, the names a grant gives, those of a stream NATS did
+  not list this pass, those NATS refused to change to take what is delivered again, whether it
+  made `EHOS_PARKED` this pass, and what NATS said of each consumer in place and of its stream
+  (`delivery`), which sets the room a copy delivered again may take (D-218).
   """
   @type facts :: %{
           in_place: [consumer()],
@@ -73,7 +94,8 @@ defmodule Ehos.Operator.Nats.Parking do
           wanted: [String.t()],
           unlisted: [String.t()],
           unsettled: [String.t()],
-          made: boolean()
+          made: boolean(),
+          delivery: [Ehos.Operator.Nats.Delivery.facts()]
         }
 
   @typedoc """
@@ -185,6 +207,10 @@ defmodule Ehos.Operator.Nats.Parking do
       messages: recorded["messages"],
       lost: recorded["lost"],
       handled: recorded["handled"],
+      waiting: [],
+      rooms: %{},
+      delivery: Map.fetch!(facts, :delivery),
+      granted: Map.fetch!(facts, :granted),
       parked: [],
       refused: [],
       halted: false,
@@ -207,7 +233,8 @@ defmodule Ehos.Operator.Nats.Parking do
         "count" => pass.count,
         "messages" => Enum.take(pass.messages, @listed),
         "lost" => Enum.take(pass.lost, -@listed),
-        "handled" => Enum.take(pass.handled, -@listed)
+        "handled" => Enum.take(pass.handled, -@listed),
+        "waiting" => Enum.take(Enum.reverse(pass.waiting), @listed)
       }
       |> maybe_put("advisoriesSince", pass.since)
 
@@ -252,43 +279,130 @@ defmodule Ehos.Operator.Nats.Parking do
   # A consumer NATS refused to change to take what is delivered again would not see it: the
   # request waits for a pass that changes it.
   defp request_done(pass, connection, request, by_name) do
-    if request["action"] == "deliver" and request["consumer"] in pass.unsettled,
-      do: pass,
-      else: targets_requested(pass, connection, request, by_name)
+    cond do
+      request["action"] != "deliver" ->
+        targets_requested(pass, connection, request, by_name)
+
+      request["consumer"] in pass.unsettled ->
+        pass
+
+      true ->
+        {room, pass} = room(pass, by_name[request["consumer"]].stream)
+        delivered_into(room, pass, connection, request, by_name)
+    end
   end
 
-  defp targets_requested(pass, connection, request, by_name) do
-    case targets(connection, request, pass.budget) do
-      {:ok, sequences, complete?} ->
-        {pass, all?} = targets_done(pass, connection, {request["action"], sequences}, by_name)
+  # A request to deliver again into a stream with no room for a copy reads only whether a copy is
+  # left, and waits while one is (D-218): its pass's budget is not spent on copies it cannot
+  # publish.
+  defp delivered_into(0, pass, connection, request, _by_name) do
+    pass = %{pass | budget: pass.budget - 1}
 
-        if complete? and all?,
-          do: %{pass | handled: pass.handled ++ [request["id"]]},
-          else: pass
+    case targets(connection, request, 1) do
+      {:ok, [], true} ->
+        request_left({pass, :done}, request["id"], true)
+
+      {:ok, _left, _complete?} ->
+        request_left({pass, {:waits, %{"reason" => @no_room}}}, request["id"], true)
 
       {:error, message} ->
         failed(pass, message)
     end
   end
 
-  # Whether each target was done: a request with one refused stays, for the next pass.
+  defp delivered_into(_room, pass, connection, %{"sequence" => sequence} = request, by_name)
+       when is_integer(sequence),
+       do: targets_requested(pass, connection, request, by_name)
+
+  defp delivered_into(_room, pass, connection, request, by_name),
+    do: copies_delivered(pass, connection, {request, by_name}, 1)
+
+  # A request to deliver again all of a consumer's copies reads them one at a time, and stops at
+  # the first that waits: it spends the budget on the copies it read, and leaves the rest of the
+  # pass's budget to the requests after it, such as a drop.
+  defp copies_delivered(%{budget: budget} = pass, _connection, {request, _by_name}, _from)
+       when budget <= 0,
+       do: request_left({pass, :done}, request["id"], false)
+
+  defp copies_delivered(pass, connection, {request, _by_name} = asked, from) do
+    subject = "$EHOS.PARKED.*.#{request["consumer"]}"
+
+    connection
+    |> JetStream.message(@parked, %{"seq" => from, "next_by_subj" => subject})
+    |> copy_delivered(%{pass | budget: pass.budget - 1}, connection, asked)
+  end
+
+  defp copy_delivered({:ok, nil}, pass, _connection, {request, _by_name}),
+    do: request_left({pass, :done}, request["id"], true)
+
+  defp copy_delivered({:ok, copy}, pass, connection, {request, by_name} = asked) do
+    case delivered(pass, connection, copy, by_name) do
+      {:ok, pass} ->
+        copies_delivered(unlisted(pass, copy["seq"]), connection, asked, copy["seq"] + 1)
+
+      {:waits, why, pass} ->
+        request_left({pass, {:waits, why}}, request["id"], true)
+
+      {:error, message, pass} ->
+        failed(pass, message)
+
+      {:error, message} ->
+        failed(pass, message)
+    end
+  end
+
+  defp copy_delivered({:error, message}, pass, _connection, _asked), do: failed(pass, message)
+
+  defp targets_requested(pass, connection, request, by_name) do
+    case targets(connection, request, pass.budget) do
+      {:ok, sequences, complete?} ->
+        pass
+        |> targets_done(connection, {request["action"], sequences}, by_name)
+        |> read_spent(pass.budget, length(sequences))
+        |> request_left(request["id"], complete?)
+
+      {:error, message} ->
+        failed(pass, message)
+    end
+  end
+
+  # A request spends the budget for each copy it read, not only for those it did: one that waits
+  # or is refused part of the way read the rest too.
+  defp read_spent({pass, left}, budget, read),
+    do: {%{pass | budget: min(pass.budget, budget - read)}, left}
+
+  # A request whose targets were all done is done; one with a target refused stays for the next
+  # pass, and one with a target that cannot be done now waits, with why (D-218).
+  defp request_left({pass, :done}, id, true), do: %{pass | handled: pass.handled ++ [id]}
+  defp request_left({pass, :done}, _id, false), do: pass
+  defp request_left({pass, :refused}, _id, _complete?), do: pass
+
+  # A request that waits spent the budget for the copy it read. Why it waits names the copy, when
+  # one copy alone stops it.
+  defp request_left({pass, {:waits, why}}, id, _complete?),
+    do: %{pass | waiting: [Map.put(why, "id", id) | pass.waiting]}
+
+  # How the targets went: all done, one refused, or one that waits, which stops the rest.
   defp targets_done(pass, connection, {action, sequences}, by_name) do
-    Enum.reduce_while(sequences, {pass, true}, fn sequence, {pass, true} ->
-      case target_done(connection, action, sequence, by_name) do
-        :ok -> {:cont, {%{unlisted(pass, sequence) | budget: pass.budget - 1}, true}}
-        {:error, message} -> {:halt, {failed(pass, message), false}}
+    Enum.reduce_while(sequences, {pass, :done}, fn sequence, {pass, :done} ->
+      case target_done(pass, connection, {action, sequence}, by_name) do
+        {:ok, pass} -> {:cont, {%{unlisted(pass, sequence) | budget: pass.budget - 1}, :done}}
+        {:waits, why, pass} -> {:halt, {pass, {:waits, why}}}
+        {:error, message, pass} -> {:halt, {failed(pass, message), :refused}}
+        {:error, message} -> {:halt, {failed(pass, message), :refused}}
       end
     end)
   end
 
   # One message, or up to a pass's worth of a consumer's, and whether that is all of them.
   # A person may act on the consumers of the applications they deploy alone, and the governance
-  # plane checked the consumer named: a sequence that is another consumer's is not taken.
-  defp targets(connection, %{"sequence" => sequence, "consumer" => consumer}, _budget)
+  # plane checked the consumer named: a sequence that is another consumer's is not taken, nor a
+  # copy other than the one the request names (`named?/2`).
+  defp targets(connection, %{"sequence" => sequence} = request, _budget)
        when is_integer(sequence) do
     case JetStream.message(connection, @parked, %{"seq" => sequence}) do
-      {:ok, %{"subject" => "$EHOS.PARKED." <> rest}} ->
-        if rest |> String.split(".") |> List.last() == consumer,
+      {:ok, %{"subject" => "$EHOS.PARKED." <> _rest} = copy} ->
+        if named?(copy, request),
           do: {:ok, [sequence], true},
           else: {:ok, [], true}
 
@@ -307,6 +421,21 @@ defmodule Ehos.Operator.Nats.Parking do
 
   defp targets(_connection, _request, _budget), do: {:ok, [], true}
 
+  # The copy is the request's consumer's and, when the request names one (#2130), the copy the
+  # governance plane listed: a stream made again counts its sequences from 1, and another copy can
+  # take a sequence a request was written for. A request written before it names none.
+  defp named?(%{"subject" => subject, "headers" => headers}, %{"consumer" => consumer} = request) do
+    headers = Map.new(headers)
+
+    subject |> String.split(".") |> List.last() == consumer and
+      same?(request, "parkedId", headers["Ehos-Parked-Id"] || "") and
+      same?(request, "parkedAt", time(headers["Ehos-Parked-At"]))
+  end
+
+  defp same?(request, key, _held) when not is_map_key(request, key), do: true
+  defp same?(request, "parkedAt", held), do: time(request["parkedAt"]) == held
+  defp same?(request, key, held), do: request[key] == held
+
   defp sequences(_connection, {_subject, budget}, _from, taken) when length(taken) >= budget,
     do: {:ok, Enum.reverse(taken), false}
 
@@ -318,34 +447,130 @@ defmodule Ehos.Operator.Nats.Parking do
     end
   end
 
-  defp target_done(connection, "drop", sequence, _by_name),
-    do: JetStream.delete_message(connection, @parked, sequence)
+  defp target_done(pass, connection, {"drop", sequence}, _by_name) do
+    with :ok <- JetStream.delete_message(connection, @parked, sequence), do: {:ok, pass}
+  end
 
-  defp target_done(connection, "deliver", sequence, by_name) do
+  defp target_done(pass, connection, {"deliver", sequence}, by_name) do
     case JetStream.message(connection, @parked, %{"seq" => sequence}) do
-      {:ok, nil} -> :ok
-      {:ok, copy} -> delivered(connection, copy, by_name)
+      {:ok, nil} -> {:ok, pass}
+      {:ok, copy} -> delivered(pass, connection, copy, by_name)
       {:error, message} -> {:error, message}
     end
   end
 
-  defp target_done(_connection, _action, _sequence, _by_name), do: :ok
+  defp target_done(pass, _connection, _target, _by_name), do: {:ok, pass}
 
   # The request's consumer is in place (`request_done/4`), and the copy is its own (`targets/3`).
-  defp delivered(connection, %{"subject" => subject} = copy, by_name) do
+  # The copy is published only into the room its stream has (D-218), and takes it once the stream
+  # kept it. A stream that has no room for a copy takes no more this pass.
+  defp delivered(pass, connection, %{"subject" => subject} = copy, by_name) do
     consumer = subject |> String.split(".") |> List.last()
-    %{event: event} = Map.fetch!(by_name, consumer)
+    %{event: event, stream: stream} = Map.fetch!(by_name, consumer)
+    again = %{subject: again_subject(event, consumer), headers: again(copy, consumer)}
+    size = stored(again, copy["data"])
+    {room, pass} = room(pass, stream)
 
-    connection
-    |> JetStream.publish(again_subject(event, consumer), copy["data"], again(copy, consumer))
-    |> delivered_again(connection, copy)
+    if fits?(room, size),
+      do:
+        connection
+        |> JetStream.publish(again.subject, copy["data"], again.headers)
+        |> delivered_again(connection, copy, taken(pass, stream, size), pass),
+      else: {:waits, %{"reason" => @no_room}, %{pass | rooms: Map.put(pass.rooms, stream, 0)}}
   end
 
-  # A repeat is this copy, published by a pass that did not delete it: it was delivered.
-  defp delivered_again({result, _seq}, connection, copy) when result in [:ok, :duplicate],
-    do: JetStream.delete_message(connection, @parked, copy["seq"])
+  # A repeat is this copy, published by a pass that did not delete it: it was delivered. A copy
+  # NATS takes no more, after its largest message was lowered, waits for a person to drop it.
+  defp delivered_again({result, _seq}, connection, copy, taken, _pass)
+       when result in [:ok, :duplicate] do
+    case JetStream.delete_message(connection, @parked, copy["seq"]) do
+      :ok -> {:ok, taken}
+      {:error, message} -> {:error, message, taken}
+    end
+  end
 
-  defp delivered_again({:error, message}, _connection, _copy), do: {:error, message}
+  defp delivered_again({:error, message}, _connection, copy, _taken, pass) do
+    if JetStream.too_large?(message),
+      do: {:waits, %{"reason" => @too_large, "sequence" => copy["seq"]}, pass},
+      else: {:error, message}
+  end
+
+  defp taken(pass, stream, size),
+    do: %{pass | rooms: Map.update!(pass.rooms, stream, &less(&1, size))}
+
+  ## Room in a publisher's stream (D-218)
+
+  # What a copy takes in its stream: its subject, headers and body, and JetStream's record.
+  defp stored(%{subject: subject, headers: headers}, data) do
+    header_bytes =
+      Enum.reduce(headers, 0, fn {k, v}, sum -> sum + byte_size(k) + byte_size(v) + 4 end)
+
+    byte_size(subject) + header_bytes + byte_size(data) + @record_bytes
+  end
+
+  defp fits?(:unlimited, _size), do: true
+  defp fits?(room, size), do: size <= room
+
+  defp less(:unlimited, _size), do: :unlimited
+  defp less(room, size), do: max(room - size, 0)
+
+  # The room of `stream`, read once a pass from what the pass read of it and of its consumers.
+  defp room(%{rooms: rooms} = pass, stream) when is_map_key(rooms, stream),
+    do: {rooms[stream], pass}
+
+  defp room(pass, stream) do
+    room = stream_room(stream, pass.delivery, pass.granted)
+    {room, %{pass | rooms: Map.put(pass.rooms, stream, room)}}
+  end
+
+  # Half of the free bytes of the stream and of the bytes of its messages that every durable
+  # consumer of it acknowledged, from its average message size: the half kept back covers the
+  # estimate, and what the publisher writes after the pass read the stream. A consumer a grant
+  # names whose state NATS did not give this pass may have acknowledged none, so its stream's room
+  # is half its free bytes alone. A stream the pass read nothing of has none.
+  defp stream_room(stream, delivery, granted) do
+    read = Enum.filter(delivery, &(&1.stream == stream))
+    info = Enum.find_value(read, & &1.stream_info)
+
+    all_read? =
+      Enum.all?(granted, fn consumer ->
+        consumer.stream != stream or Enum.any?(read, &(&1.name == consumer.name))
+      end)
+
+    room_of(info, read, all_read?)
+  end
+
+  defp room_of(%{"config" => config, "state" => state}, read, true),
+    do: half(more(free(config, state), acknowledged(state, read)))
+
+  defp room_of(%{"config" => config, "state" => state}, _read, false),
+    do: half(free(config, state))
+
+  defp room_of(_nothing_read, _read, _all_read?), do: 0
+
+  defp free(%{"max_bytes" => max}, state) when is_integer(max) and max > 0,
+    do: max(max - (state["bytes"] || 0), 0)
+
+  defp free(%{"max_bytes" => max}, _state) when is_integer(max), do: :unlimited
+  defp free(_config, _state), do: 0
+
+  defp more(:unlimited, _bytes), do: :unlimited
+  defp more(free, bytes), do: free + bytes
+
+  defp half(:unlimited), do: :unlimited
+  defp half(bytes), do: div(bytes, 2)
+
+  # The messages from the stream's first to the lowest acknowledgement floor of its consumers.
+  defp acknowledged(%{"bytes" => bytes, "messages" => messages, "first_seq" => first}, read)
+       when is_integer(bytes) and is_integer(messages) and messages > 0 and is_integer(first) do
+    floor =
+      read |> Enum.map(&(get_in(&1.consumer, ["ack_floor", "stream_seq"]) || 0)) |> Enum.min()
+
+    taken = min(max(floor - first + 1, 0), messages)
+    taken * div(bytes, messages)
+  end
+
+  defp acknowledged(_state, _read), do: 0
 
   # The headers the bus proxy reads, the message's own id in `Ehos-Parked-Id`, and a JetStream id
   # of this copy: a stream takes a second message with an id it saw in its last 2 minutes as a
@@ -371,7 +596,7 @@ defmodule Ehos.Operator.Nats.Parking do
   # before that keeps what the last one knew.
   defp advisories_read(pass, connection, by_name, now) do
     read =
-      case JetStream.stream_info(connection, @parking, ">") do
+      case JetStream.stream_info(connection, @parking) do
         {:ok, nil} ->
           %{pass | full: false}
 
@@ -487,8 +712,16 @@ defmodule Ehos.Operator.Nats.Parking do
         entry = entry(sequence, consumer, Map.new(headers))
         {:ok, %{pass | parked: [entry | pass.parked]}}
 
+      # #2124: a copy NATS can never keep is recorded as lost, with why, so that the advisories
+      # after it are read; one it may keep later stops the pass at this advisory. The lost entry
+      # says it: the streams are made, and nothing is tried again.
       {:error, refusal} ->
-        {:stop, %{failed(pass, refusal) | full: full?(refusal)}}
+        if JetStream.too_large?(refusal) do
+          lost = Map.put(lost(consumer, message["seq"], now), "reason", reason(refusal))
+          {:ok, %{pass | lost: pass.lost ++ [lost]}}
+        else
+          {:stop, %{failed(pass, refusal) | full: full?(refusal)}}
+        end
     end
   end
 
@@ -568,50 +801,104 @@ defmodule Ehos.Operator.Nats.Parking do
 
   ## The list
 
-  # The oldest parked messages, up to what the status lists: those listed, then the next ones
-  # `EHOS_PARKED` holds after them.
+  # The oldest parked messages of each durable consumer, in turn, up to what the status lists in
+  # all (#2122): one consumer with many does not hide another's. Those listed stay listed, and only
+  # what a consumer's share lacks is read from `EHOS_PARKED`, after the last one listed of it.
   defp listed(pass, connection) do
-    case JetStream.stream_info(connection, @parked, ">") do
+    case JetStream.stream_info(connection, @parked, @parked_subjects) do
       {:ok, nil} ->
         %{pass | messages: [], count: 0}
 
       {:ok, %{"state" => state}} ->
-        %{pass | count: state["messages"] || 0, messages: held(pass.messages, state)}
-        |> refilled(connection)
+        held = held(pass.messages, state)
+        pass = %{pass | count: state["messages"] || 0, messages: held}
+
+        state
+        |> Map.get("subjects", %{})
+        |> per_consumer()
+        |> shares(@listed)
+        |> Enum.reduce_while(%{pass | messages: []}, &share_listed(&1, &2, connection, held))
+        |> then(&%{&1 | messages: Enum.sort_by(&1.messages, fn entry -> entry["sequence"] end)})
 
       {:error, message} ->
         failed(pass, message)
+    end
+  end
+
+  # A NATS that does not answer leaves the list the last pass made, of messages still held.
+  defp share_listed({consumer, share}, pass, connection, held) do
+    case consumer_listed(connection, consumer, share, held) do
+      {:ok, entries} -> {:cont, %{pass | messages: pass.messages ++ entries}}
+      {:error, message} -> {:halt, %{failed(pass, message) | messages: held}}
+    end
+  end
+
+  # How many copies each durable consumer has, from the count of each subject of `EHOS_PARKED`.
+  defp per_consumer(subjects) do
+    Enum.reduce(subjects, %{}, fn {subject, count}, counts ->
+      Map.update(counts, subject |> String.split(".") |> List.last(), count, &(&1 + count))
+    end)
+  end
+
+  # Up to `room` in all, one to each consumer in turn while it has more: the share of each.
+  defp shares(counts, room) do
+    counts
+    |> Enum.sort()
+    |> Enum.map(fn {consumer, count} -> {consumer, 0, count} end)
+    |> dealt(room)
+    |> Enum.map(fn {consumer, share, _count} -> {consumer, share} end)
+  end
+
+  defp dealt(shares, room) do
+    if room > 0 and Enum.any?(shares, fn {_consumer, share, count} -> share < count end) do
+      {shares, room} =
+        Enum.map_reduce(shares, room, fn
+          {consumer, share, count}, room when room > 0 and share < count ->
+            {{consumer, share + 1, count}, room - 1}
+
+          held, room ->
+            {held, room}
+        end)
+
+      dealt(shares, room)
+    else
+      shares
+    end
+  end
+
+  # The oldest `share` copies of `consumer`: those listed, then the next after them.
+  defp consumer_listed(connection, consumer, share, held) do
+    kept = held |> Enum.filter(&(&1["consumer"] == consumer)) |> Enum.take(share)
+    from = Enum.reduce(kept, 0, &max(&1["sequence"], &2)) + 1
+    refilled(connection, "$EHOS.PARKED.*.#{consumer}", {from, share - length(kept)}, kept)
+  end
+
+  defp refilled(_connection, _subject, {_from, wanted}, entries) when wanted <= 0,
+    do: {:ok, entries}
+
+  defp refilled(connection, subject, {from, wanted}, entries) do
+    case JetStream.message(connection, @parked, %{"seq" => from, "next_by_subj" => subject}) do
+      {:ok, nil} ->
+        {:ok, entries}
+
+      {:ok, %{"seq" => seq, "subject" => subject_held, "headers" => headers}} ->
+        headers = Map.new(headers)
+        entry = entry(seq, consumer_of(subject_held, headers), headers)
+        refilled(connection, subject, {seq + 1, wanted - 1}, entries ++ [entry])
+
+      {:error, message} ->
+        {:error, message}
     end
   end
 
   # A stream made again, as after a lost volume, holds none of what was listed.
   defp held(messages, %{"first_seq" => first, "last_seq" => last}),
-    do: Enum.filter(messages, &(&1["sequence"] in first..last//1))
+    do:
+      messages
+      |> Enum.filter(&(&1["sequence"] in first..last//1))
+      |> Enum.sort_by(& &1["sequence"])
 
   defp held(_messages, _state), do: []
-
-  defp refilled(%{messages: messages, count: count} = pass, connection)
-       when length(messages) < @listed and count > length(messages) do
-    from = Enum.reduce(messages, 0, &max(&1["sequence"], &2)) + 1
-
-    case JetStream.message(connection, @parked, %{
-           "seq" => from,
-           "next_by_subj" => @parked_subjects
-         }) do
-      {:ok, nil} ->
-        pass
-
-      {:ok, %{"seq" => seq, "subject" => subject, "headers" => headers}} ->
-        headers = Map.new(headers)
-        entry = entry(seq, consumer_of(subject, headers), headers)
-        refilled(%{pass | messages: messages ++ [entry]}, connection)
-
-      {:error, message} ->
-        failed(pass, message)
-    end
-  end
-
-  defp refilled(pass, _connection), do: pass
 
   # A copy's consumer, from its subject and the headers it was parked with.
   defp consumer_of(subject, headers) do

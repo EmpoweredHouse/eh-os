@@ -3,6 +3,7 @@ defmodule Ehos.Deployments.ParkedTest do
   use Ehos.DataCase, async: true, group: :office_application
 
   import Ecto.Query
+  import ExUnit.CaptureLog
   import Ehos.AccountsFixtures
   import Ehos.AuthorityFixtures
   import Hammox
@@ -10,6 +11,7 @@ defmodule Ehos.Deployments.ParkedTest do
   alias Ehos.Accounts.Scope
   alias Ehos.Audit.Event
   alias Ehos.Deployments
+  alias Ehos.Deployments.ParkedRequest
   alias Ehos.Environments.{Cluster, ClusterMock}
 
   @moduletag evidence: "D-216"
@@ -86,28 +88,266 @@ defmodule Ehos.Deployments.ParkedTest do
     stub(ClusterMock, :environment_status, fn _name -> {:ok, reported(c.application)} end)
     test = self()
 
-    expect(ClusterMock, :request_parked, fn name, request ->
-      send(test, {:requested, name, request})
-      :ok
+    # #2129: the decision has committed, its record with it, before the request reaches the
+    # cluster.
+    expect(ClusterMock, :request_parked, fn name, [request] ->
+      send(test, {:requested, name, request, Repo.in_transaction?()})
+      {:ok, [request.id]}
     end)
 
     attrs = %{"action" => "deliver", "consumer" => "ours", "sequence" => 3}
+    assert {:ok, request} = Deployments.request_parked(c.deployer, c.staging, attrs)
 
-    assert {:ok, %{action: :deliver, consumer: "ours", sequence: 3, id: id}} =
-             Deployments.request_parked(c.deployer, c.staging, attrs)
+    # #2130: the request names the copy listed at that sequence.
+    assert request == %{
+             id: request.id,
+             action: :deliver,
+             consumer: "ours",
+             sequence: 3,
+             parked_id: "event-5",
+             parked_at: ~U[2026-12-04 10:00:00Z]
+           }
 
     staging = c.staging.name
-    assert_received {:requested, ^staging, %{id: ^id}}
+    assert_received {:requested, ^staging, ^request, false}
+
+    id = request.id
 
     assert [%{outcome: :allowed, details: %{"application" => name, "request" => ^id}}] =
              recorded("parked_message.deliver")
 
     assert name == c.application.name
+    # Taken by the cluster: nothing is left to write again.
+    assert Repo.all(ParkedRequest) == []
+  end
+
+  test "refuses a sequence the operator did not list of that consumer, or listed unparked", c do
+    status = reported(c.application)
+    stub(ClusterMock, :environment_status, fn _name -> {:ok, status} end)
+
+    attrs = %{"action" => "drop", "consumer" => "ours", "sequence" => 4}
+    assert Deployments.request_parked(c.deployer, c.staging, attrs) == {:error, :not_found}
+
+    # A copy listed without when it was parked could not be told from another.
+    status = update_in(status, [:parked, :messages, Access.at(0)], &%{&1 | parked_at: nil})
+    stub(ClusterMock, :environment_status, fn _name -> {:ok, status} end)
+    attrs = %{"action" => "drop", "consumer" => "ours", "sequence" => 3}
+    assert Deployments.request_parked(c.deployer, c.staging, attrs) == {:error, :not_found}
+    assert Repo.all(ParkedRequest) == []
+  end
+
+  test "records the message the caller chose at a sequence, and refuses another message there",
+       c do
+    stub(ClusterMock, :environment_status, fn _name -> {:ok, reported(c.application)} end)
+    expect(ClusterMock, :request_parked, fn _name, [request] -> {:ok, [request.id]} end)
+
+    chosen = %{
+      "action" => "drop",
+      "consumer" => "ours",
+      "sequence" => 3,
+      "parked_id" => "event-5"
+    }
+
+    assert {:ok, %{parked_id: "event-5"}} =
+             Deployments.request_parked(c.deployer, c.staging, chosen)
+
+    # The stream was made again after the page was read: another message has sequence 3 now.
+    other = %{chosen | "parked_id" => "event-4"}
+    assert Deployments.request_parked(c.deployer, c.staging, other) == {:error, :not_found}
+
+    assert [%{outcome: :allowed}, %{outcome: :refused, details: %{"parked_id" => "event-4"}}] =
+             Enum.sort_by(recorded("parked_message.drop"), & &1.outcome)
+  end
+
+  # D-218: a request that waits for room holds a place of the environment's 100 while it waits.
+  test "refuses to deliver again for a consumer whose request waits, and still drops", c do
+    waiting = %{
+      id: "r-1",
+      action: :deliver,
+      consumer: "ours",
+      sequence: nil,
+      parked_id: nil,
+      parked_at: nil,
+      waiting: "no room",
+      waiting_sequence: nil
+    }
+
+    status = put_in(reported(c.application), [:parked, :requested], [waiting])
+    stub(ClusterMock, :environment_status, fn _name -> {:ok, status} end)
+    expect(ClusterMock, :request_parked, fn _name, [request] -> {:ok, [request.id]} end)
+
+    deliver = %{"action" => "deliver", "consumer" => "ours"}
+
+    assert Deployments.request_parked(c.deployer, c.staging, deliver) ==
+             {:error, :delivery_waiting}
+
+    assert {:ok, %{action: :drop}} =
+             Deployments.request_parked(c.deployer, c.staging, %{deliver | "action" => "drop"})
+  end
+
+  test "keeps a decided request the cluster did not take, and writes it on a later pass", c do
+    stub(ClusterMock, :environment_status, fn _name -> {:ok, reported(c.application)} end)
+    expect(ClusterMock, :request_parked, fn _name, _requests -> {:error, :timeout} end)
+    attrs = %{"action" => "drop", "consumer" => "ours"}
+
+    log =
+      capture_log(fn ->
+        assert {:ok, request} = Deployments.request_parked(c.deployer, c.staging, attrs)
+        send(self(), {:request, request})
+      end)
+
+    assert_received {:request, request}
+    assert log =~ "1 requests about parked messages in #{c.staging.name} are on the next pass"
+    assert [%{outcome: :allowed}] = recorded("parked_message.drop")
+    assert [%ParkedRequest{id: id}] = Repo.all(ParkedRequest)
+    assert id == request.id
+
+    staging = c.staging.name
+    expect(ClusterMock, :request_parked, fn ^staging, [^request] -> {:ok, [request.id]} end)
+    assert Deployments.write_parked_requests() == 1
+    assert Repo.all(ParkedRequest) == []
+  end
+
+  test "writes the requests of an environment in the order they were decided, in one write", c do
+    stub(ClusterMock, :environment_status, fn _name -> {:ok, reported(c.application)} end)
+    expect(ClusterMock, :request_parked, fn _name, [_drop] -> {:error, :timeout} end)
+    test = self()
+
+    capture_log(fn ->
+      attrs = %{"action" => "drop", "consumer" => "ours", "sequence" => 3}
+      assert {:ok, _drop} = Deployments.request_parked(c.deployer, c.staging, attrs)
+    end)
+
+    # A later request goes with the one the cluster did not take, after it.
+    expect(ClusterMock, :request_parked, fn _name, requests ->
+      send(test, {:requested, Enum.map(requests, &{&1.action, &1.sequence})})
+      {:ok, Enum.map(requests, & &1.id)}
+    end)
+
+    attrs = %{"action" => "deliver", "consumer" => "ours"}
+    assert {:ok, _deliver} = Deployments.request_parked(c.deployer, c.staging, attrs)
+    assert_received {:requested, [drop: 3, deliver: nil]}
+    assert Repo.all(ParkedRequest) == []
+  end
+
+  test "keeps the requests the environment's object could not hold yet, for a later write", c do
+    stub(ClusterMock, :environment_status, fn _name -> {:ok, reported(c.application)} end)
+    expect(ClusterMock, :request_parked, fn _name, [_first] -> {:error, :timeout} end)
+    attrs = %{"action" => "drop", "consumer" => "ours"}
+
+    log =
+      capture_log(fn ->
+        assert {:ok, first} = Deployments.request_parked(c.deployer, c.staging, attrs)
+        send(self(), {:first, first.id})
+      end)
+
+    assert log =~ "are on the next pass"
+    assert_received {:first, first}
+
+    # The object held one place more: the second request waits for a later write.
+    expect(ClusterMock, :request_parked, fn _name, [%{id: ^first}, _second] -> {:ok, [first]} end)
+    assert {:ok, second} = Deployments.request_parked(c.deployer, c.staging, attrs)
+    assert [%ParkedRequest{id: id}] = Repo.all(ParkedRequest)
+    assert id == second.id
+    assert first != second.id
+  end
+
+  test "refuses a request in an environment removed meanwhile", c do
+    stub(ClusterMock, :environment_status, fn _name -> {:ok, reported(c.application)} end)
+
+    Repo.update_all(from(e in Ehos.Environments.Environment, where: e.id == ^c.staging.id),
+      set: [removed_at: DateTime.utc_now(:second)]
+    )
+
+    attrs = %{"action" => "drop", "consumer" => "ours"}
+    assert Deployments.request_parked(c.deployer, c.staging, attrs) == {:error, :not_found}
+    assert Repo.all(ParkedRequest) == []
+  end
+
+  test "drops the requests of a removed environment, or of one whose object is gone", c do
+    other = environment_fixture()
+    bind_role(person_fixture(), "ehos.administrator")
+
+    stub(ClusterMock, :environment_status, fn _name -> {:ok, reported(c.application)} end)
+    stub(ClusterMock, :request_parked, fn _name, _requests -> {:error, :timeout} end)
+    attrs = %{"action" => "drop", "consumer" => "ours"}
+
+    capture_log(fn ->
+      assert {:ok, _gone} = Deployments.request_parked(c.deployer, c.staging, attrs)
+    end)
+
+    Repo.insert!(%ParkedRequest{
+      id: Ecto.UUID.generate(),
+      environment_id: other.id,
+      action: :drop,
+      consumer: "ours"
+    })
+
+    Repo.update_all(from(e in Ehos.Environments.Environment, where: e.id == ^other.id),
+      set: [removed_at: DateTime.utc_now(:second)]
+    )
+
+    # The removed environment's request is never written: a new environment may take its name.
+    staging = c.staging.name
+    expect(ClusterMock, :request_parked, fn ^staging, [_request] -> {:error, :not_found} end)
+
+    log = capture_log(fn -> assert Deployments.write_parked_requests() == 1 end)
+    assert log =~ "1 requests about parked messages in #{staging} are dropped"
+    assert [%ParkedRequest{environment_id: removed}] = Repo.all(ParkedRequest)
+    assert removed == other.id
+  end
+
+  test "refuses a request past the 100 that an environment holds for the operator", c do
+    pending =
+      for n <- 1..60,
+          do: %{
+            id: "r-#{n}",
+            action: :drop,
+            consumer: "ours",
+            sequence: nil,
+            parked_id: nil,
+            parked_at: nil,
+            waiting: nil,
+            waiting_sequence: nil
+          }
+
+    status = put_in(reported(c.application), [:parked, :requested], pending)
+    stub(ClusterMock, :environment_status, fn _name -> {:ok, status} end)
+
+    Repo.insert_all(
+      ParkedRequest,
+      for(
+        _n <- 1..39,
+        do: %{
+          id: Ecto.UUID.generate(),
+          environment_id: c.staging.id,
+          action: :drop,
+          consumer: "ours",
+          inserted_at: DateTime.utc_now()
+        }
+      )
+    )
+
+    stub(ClusterMock, :request_parked, fn _name, _requests -> {:error, :timeout} end)
+    attrs = %{"action" => "drop", "consumer" => "ours"}
+
+    capture_log(fn ->
+      assert {:ok, _100th} = Deployments.request_parked(c.deployer, c.staging, attrs)
+    end)
+
+    assert Deployments.request_parked(c.deployer, c.staging, attrs) ==
+             {:error, :too_many_waiting}
+
+    assert [_allowed, %{outcome: :refused, reason: "too_many_waiting"}] =
+             recorded("parked_message.drop")
   end
 
   test "drops every parked message of a consumer", c do
     stub(ClusterMock, :environment_status, fn _name -> {:ok, reported(c.application)} end)
-    expect(ClusterMock, :request_parked, fn _name, %{action: :drop, sequence: nil} -> :ok end)
+
+    expect(ClusterMock, :request_parked, fn _name, [%{action: :drop, sequence: nil} = request] ->
+      {:ok, [request.id]}
+    end)
 
     assert {:ok, %{action: :drop}} =
              Deployments.request_parked(c.deployer, c.staging, %{
@@ -146,7 +386,10 @@ defmodule Ehos.Deployments.ParkedTest do
     # The operator reports no delivery of `ours`: no grant names it any more.
     status = update_in(reported(c.application), [:delivery], fn _delivery -> [] end)
     stub(ClusterMock, :environment_status, fn _name -> {:ok, status} end)
-    expect(ClusterMock, :request_parked, fn _name, %{action: :drop} -> :ok end)
+
+    expect(ClusterMock, :request_parked, fn _name, [%{action: :drop} = request] ->
+      {:ok, [request.id]}
+    end)
 
     attrs = %{"action" => "deliver", "consumer" => "ours", "sequence" => 3}
     assert Deployments.request_parked(c.deployer, c.staging, attrs) == {:error, :not_in_force}
@@ -169,7 +412,7 @@ defmodule Ehos.Deployments.ParkedTest do
              recorded("parked_message.drop")
   end
 
-  test "says when the cluster does not hold the environment, or does not answer or write", c do
+  test "says when the cluster does not hold the environment, or does not answer", c do
     attrs = %{"action" => "drop", "consumer" => "ours"}
 
     expect(ClusterMock, :environment_status, fn _name -> {:error, :not_found} end)
@@ -177,10 +420,7 @@ defmodule Ehos.Deployments.ParkedTest do
 
     expect(ClusterMock, :environment_status, fn _name -> {:error, :timeout} end)
     assert Deployments.request_parked(c.deployer, c.staging, attrs) == {:error, :cluster_refused}
-
-    stub(ClusterMock, :environment_status, fn _name -> {:ok, reported(c.application)} end)
-    expect(ClusterMock, :request_parked, fn _name, _request -> {:error, :conflict} end)
-    assert Deployments.request_parked(c.deployer, c.staging, attrs) == {:error, :cluster_refused}
+    assert Repo.all(ParkedRequest) == []
   end
 
   test "refuses a request that is not one", c do
@@ -188,7 +428,9 @@ defmodule Ehos.Deployments.ParkedTest do
           %{"action" => "resend", "consumer" => "ours"},
           %{"action" => "drop"},
           %{"action" => "drop", "consumer" => "ours", "sequence" => 0},
-          %{"action" => "drop", "consumer" => "ours", "sequence" => "3"}
+          %{"action" => "drop", "consumer" => "ours", "sequence" => "3"},
+          %{"action" => "drop", "consumer" => "ours", "parked_id" => "event-5"},
+          %{"action" => "drop", "consumer" => "ours", "sequence" => 3, "parked_id" => ""}
         ] do
       assert Deployments.request_parked(c.deployer, c.staging, attrs) == {:error, :invalid}
     end

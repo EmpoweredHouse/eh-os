@@ -64,7 +64,19 @@ defmodule Ehos.Cluster.V1Alpha1.EhosEnvironment do
                       id: %{type: :string, maxLength: 64},
                       action: %{type: :string, enum: ["deliver", "drop"]},
                       consumer: %{type: :string, maxLength: 255},
-                      sequence: %{type: :integer, format: :int64, minimum: 1}
+                      sequence: %{type: :integer, format: :int64, minimum: 1},
+                      parkedId: %{
+                        type: :string,
+                        maxLength: 512,
+                        description:
+                          "The id of the parked copy at the sequence that the person saw: the operator acts on no other copy."
+                      },
+                      parkedAt: %{
+                        type: :string,
+                        format: :"date-time",
+                        description:
+                          "When the parked copy at the sequence that the person saw was parked."
+                      }
                     }
                   }
                 },
@@ -164,6 +176,22 @@ defmodule Ehos.Cluster.V1Alpha1.EhosEnvironment do
                     maxItems: 100,
                     "x-kubernetes-list-type": :atomic,
                     items: %{type: :string, maxLength: 64}
+                  },
+                  waiting: %{
+                    type: :array,
+                    maxItems: 100,
+                    "x-kubernetes-list-type": :atomic,
+                    description:
+                      "The requests that the operator could not do on its last pass, each with why: a copy that does not fit the room of its publisher's stream, or one NATS takes no more, whose sequence it names (D-218).",
+                    items: %{
+                      type: :object,
+                      required: ["id", "reason"],
+                      properties: %{
+                        id: %{type: :string, maxLength: 64},
+                        sequence: %{type: :integer, format: :int64, minimum: 1},
+                        reason: %{type: :string, maxLength: 1024}
+                      }
+                    }
                   }
                 }
               },
@@ -223,10 +251,12 @@ defmodule Ehos.Cluster.V1Alpha1.EhosEnvironment do
                     floor: %{type: :integer, format: :int64, minimum: 0},
                     since: %{type: :string, format: :"date-time"},
                     missedAt: %{type: :string, format: :"date-time"},
+                    # Atomic, not a set: a server-side apply drops an empty set, and the
+                    # status is refused for a required field it lacks (#2180).
                     problems: %{
                       type: :array,
                       maxItems: 4,
-                      "x-kubernetes-list-type": :set,
+                      "x-kubernetes-list-type": :atomic,
                       items: %{type: :string, enum: ["missed", "blocked", "atRisk", "stuck"]}
                     }
                   }

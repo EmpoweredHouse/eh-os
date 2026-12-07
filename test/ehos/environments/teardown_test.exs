@@ -122,6 +122,15 @@ defmodule Ehos.Environments.TeardownTest do
       agreed_by_id: c.admin.person.id
     })
 
+    # D-216: a request about parked messages the cluster had not taken, which a new environment
+    # of the name must not get.
+    Repo.insert!(%Ehos.Deployments.ParkedRequest{
+      id: Ecto.UUID.generate(),
+      environment_id: environment.id,
+      action: :drop,
+      consumer: "#{c.application.name}_sinvoices"
+    })
+
     {environment, object}
   end
 
@@ -131,7 +140,8 @@ defmodule Ehos.Environments.TeardownTest do
           RoleBinding,
           Binding,
           Ehos.People.Agreement,
-          Ehos.Mail.Agreement
+          Ehos.Mail.Agreement,
+          Ehos.Deployments.ParkedRequest
         ],
         Repo.exists?(from r in schema, where: r.environment_id == ^environment.id),
         do: schema
@@ -185,7 +195,8 @@ defmodule Ehos.Environments.TeardownTest do
                "versions_in_force" => 1,
                "role_bindings" => 1,
                "people_agreements" => 1,
-               "mail_agreements" => 1
+               "mail_agreements" => 1,
+               "parked_requests" => 1
              }
 
       assert [_withdrawn] = details["withdrawn"]
@@ -248,7 +259,7 @@ defmodule Ehos.Environments.TeardownTest do
                {:error, :cluster_refused}
 
       assert Environments.get_environment_by_name("pr-2")
-      assert length(named(environment)) == 5
+      assert length(named(environment)) == 6
       refute Repo.exists?(from d in Deployment, where: d.state == :withdrawn)
     end
 
