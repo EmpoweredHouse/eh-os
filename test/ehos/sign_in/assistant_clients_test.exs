@@ -141,8 +141,11 @@ defmodule Ehos.SignIn.AssistantClientsTest do
 
       {:ok, listed} = AssistantClients.list(c.admin)
 
-      assert %{listed: false} =
-               Enum.find(AssistantClients.known(listed), &(&1.name == "claude-code"))
+      assert AssistantClients.known(listed) |> Enum.map(&{&1.name, &1.listed}) == [
+               {"claude", false},
+               {"claude-code", false},
+               {"chatgpt", false}
+             ]
     end
 
     test "one whose host the chart does not name is refused, with that reason", c do

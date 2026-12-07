@@ -23,7 +23,7 @@ defmodule Ehos.SignIn.KnownAssistants do
 
   # Each document was fetched on 7 December 2026: claude.ai's and Claude Code's passed the check
   # (Claude Code's keeping only `http://127.0.0.1/callback`, D-217); ChatGPT's names
-  # `private_key_jwt`, which D-219 lets a listed client use.
+  # `private_key_jwt`, which D-219's next step lets a listed client use.
   @assistants [
     %{
       name: "claude",
