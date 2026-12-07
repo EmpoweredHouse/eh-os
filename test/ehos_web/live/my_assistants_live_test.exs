@@ -37,36 +37,37 @@ defmodule EhosWeb.MyAssistantsLiveTest do
 
       {:ok, lv, _html} = c.conn |> log_in_person(person) |> live(~p"/me/assistants")
 
-      assert has_element?(lv, "#mcp-address-root-text", Credentials.assistant_root())
+      assert has_element?(lv, "#mcp-address_root_text", Credentials.assistant_root())
 
       assert has_element?(
                lv,
-               "#mcp-address-#{staging.name}-text",
+               "#mcp-address-#{staging.name}_text",
                Credentials.assistant_root() <> staging.name
              )
 
       assert has_element?(
                lv,
-               ~s(#mcp-address-#{staging.name}-copy[data-value="#{Credentials.assistant_root()}#{staging.name}"])
+               ~s(#mcp-address-#{staging.name}_copy[data-value="#{Credentials.assistant_root()}#{staging.name}"])
              )
 
       refute has_element?(lv, "#mcp-address-#{unreached.name}")
     end
 
-    test "keeps the root apart from an ephemeral environment named production", c do
+    test "keeps the root apart from ephemeral environments named production and root", c do
       person = person_fixture()
-      named = environment_fixture(%{name: "production", type: "ephemeral"})
-      bind_role(person, "ehos.data_reader", {:application, c.application_id, named.id})
+
+      for name <- ["production", "root"] do
+        named = environment_fixture(%{name: name, type: "ephemeral"})
+        bind_role(person, "ehos.data_reader", {:application, c.application_id, named.id})
+      end
 
       {:ok, lv, _html} = c.conn |> log_in_person(person) |> live(~p"/me/assistants")
 
-      assert has_element?(lv, "#mcp-address-root-text", Credentials.assistant_root())
+      assert has_element?(lv, "#mcp-address_root_text", Credentials.assistant_root())
 
-      assert has_element?(
-               lv,
-               "#mcp-address-production-text",
-               Credentials.assistant_root() <> "production"
-             )
+      for name <- ["production", "root"] do
+        assert has_element?(lv, "#mcp-address-#{name}_text", Credentials.assistant_root() <> name)
+      end
     end
 
     test "says when the installation runs no MCP server", c do
@@ -75,7 +76,7 @@ defmodule EhosWeb.MyAssistantsLiveTest do
       {:ok, lv, _html} = c.conn |> log_in_person(person_fixture()) |> live(~p"/me/assistants")
 
       assert has_element?(lv, "#no-mcp-server")
-      refute has_element?(lv, "#mcp-address-list")
+      refute has_element?(lv, "#mcp-addresses-list")
       refute has_element?(lv, "#assistant-steps")
     end
 

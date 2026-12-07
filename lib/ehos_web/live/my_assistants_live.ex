@@ -38,21 +38,21 @@ defmodule EhosWeb.MyAssistantsLive do
         </:description>
         <.table
           :if={@connections.mcp_server}
-          id="mcp-address-list"
+          id="mcp-addresses-list"
           rows={@connections.addresses}
-          row_id={&"mcp-address-#{address_id(&1, @connections.addresses)}"}
+          row_id={&address_id(&1, @connections.addresses)}
         >
           <:col :let={address} label="Environment">{address.environment}</:col>
           <:col :let={address} label="Address">
             <div class="flex items-start gap-2">
               <span
-                id={"mcp-address-#{address_id(address, @connections.addresses)}-text"}
+                id={address_id(address, @connections.addresses) <> "_text"}
                 class="break-all font-mono text-fg"
               >
                 {address.address}
               </span>
               <.copy_button
-                id={"mcp-address-#{address_id(address, @connections.addresses)}-copy"}
+                id={address_id(address, @connections.addresses) <> "_copy"}
                 value={address.address}
                 label={"the address of #{address.environment}"}
               />
@@ -249,9 +249,10 @@ defmodule EhosWeb.MyAssistantsLive do
 
   defp production(%{addresses: [%{address: address} | _others]}), do: address
 
-  # The root is `root` in an id, so an ephemeral environment named `production` keeps its own.
-  defp address_id(%{address: address}, [%{address: address} | _others]), do: "root"
-  defp address_id(%{environment: environment}, _addresses), do: environment
+  # A row's id. An environment's name holds no `_`, so the root's id and the suffixes `_text` and
+  # `_copy` meet no environment's, an ephemeral one named `production` or `root` included.
+  defp address_id(%{address: address}, [%{address: address} | _others]), do: "mcp-address_root"
+  defp address_id(%{environment: environment}, _addresses), do: "mcp-address-" <> environment
 
   # A known assistant by its name, any other by its URL, encoded to fit an id.
   defp assistant_id(%{name: nil, url: url}),
