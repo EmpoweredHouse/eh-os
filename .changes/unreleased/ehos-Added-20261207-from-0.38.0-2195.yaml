@@ -1,7 +1,0 @@
-project: ehos
-kind: Added
-body: 'Each person finds how to connect an AI assistant on the new page **AI assistants**, under "Your access" in the console. It shows the address of the MCP server for production and for each environment where the person has a role, each with a copy button, and the steps to add an address in each AI assistant that the installation allows. `GET /api/v1/me/assistants` gives the same addresses. The signed-in AI assistants, and the button that ends one, moved from the account settings to this page.'
-time: 2026-12-07T18:02:00.000000+01:00
-custom:
-    Breaking: "No"
-    Issue: EmpoweredHouse/eh-os#2195
