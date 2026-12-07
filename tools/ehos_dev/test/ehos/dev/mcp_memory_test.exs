@@ -132,6 +132,65 @@ defmodule Ehos.Dev.McpMemoryTest do
                "Remove it with `docker rm -f #{name}`."
   end
 
+  test "adds the container Docker did not remove to the reason a measurement failed",
+       %{tmp_dir: dir} do
+    stub(CommandRunnerMock, :run, fn
+      "docker", ["exec" | _args] -> {"Error: No such exec\n", 1}
+      "docker", ["logs" | _args] -> {"", 1}
+      "docker", ["rm", "--force", _name] -> {"busy\n", 1}
+      "docker", _args -> {"", 0}
+    end)
+
+    assert {:error, message} =
+             McpMemory.measure("ehos:measure",
+               runner: CommandRunnerMock,
+               clock: ClockMock,
+               dir: dir
+             )
+
+    assert message =~
+             ~r/\Areading the role's memory failed \(1\):\nError: No such exec\n\nDocker did not remove the container ehos-mcp-memory-[0-9a-f]{24} \(1\):\nbusy\n/
+  end
+
+  test "takes a container Docker no longer has as removed", %{tmp_dir: dir} do
+    stub(CommandRunnerMock, :run, fn
+      "docker", ["run" | _args] -> {"pull access denied\n", 1}
+      "docker", ["logs" | _args] -> {"", 1}
+      "docker", ["rm", "--force", name] -> {"Error: no such container: #{name}\n", 1}
+    end)
+
+    assert McpMemory.measure("ehos:measure",
+             runner: CommandRunnerMock,
+             clock: ClockMock,
+             dir: dir
+           ) ==
+             {:error, "docker run failed (1):\npull access denied\n"}
+  end
+
+  test "removes the container, or names it, when the measurement raises", %{tmp_dir: dir} do
+    test = self()
+    stub(ClockMock, :sleep, fn _milliseconds -> raise "the clock stopped" end)
+
+    stub(CommandRunnerMock, :run, fn
+      "docker", ["run" | _args] ->
+        {"", 0}
+
+      "docker", ["rm", "--force", name] ->
+        send(test, {:removed, name})
+        {"busy\n", 1}
+    end)
+
+    warning =
+      ExUnit.CaptureIO.capture_io(:stderr, fn ->
+        assert_raise RuntimeError, "the clock stopped", fn ->
+          McpMemory.measure("ehos:measure", runner: CommandRunnerMock, clock: ClockMock, dir: dir)
+        end
+      end)
+
+    assert_received {:removed, name}
+    assert warning =~ "Docker did not remove the container #{name} (1)"
+  end
+
   test "says when the role did not fill its caches in time", %{tmp_dir: dir} do
     stub(CommandRunnerMock, :run, fn
       "docker", ["exec", _name, "cat", _stat] -> {"anon 1048576\n", 0}

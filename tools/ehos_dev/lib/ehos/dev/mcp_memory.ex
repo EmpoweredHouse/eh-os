@@ -76,11 +76,12 @@ defmodule Ehos.Dev.McpMemory do
     try do
       write_files(dir)
       measured = run(runner, clock, name, image, dir, cpus)
-      removed(runner.run("docker", ["rm", "--force", name]), name, measured)
-    rescue
-      error ->
-        runner.run("docker", ["rm", "--force", name])
-        reraise error, __STACKTRACE__
+      merged(measured, remove(runner, name))
+    catch
+      # An exception, an exit or a throw: the container is removed, or named, before it goes on.
+      kind, reason ->
+        with {:error, left} <- remove(runner, name), do: IO.warn(left, [])
+        :erlang.raise(kind, reason, __STACKTRACE__)
     after
       if made?, do: File.rm_rf!(dir)
     end
@@ -99,25 +100,28 @@ defmodule Ehos.Dev.McpMemory do
     end
   end
 
-  # A container left behind keeps its memory and CPUs on the Docker host, so the run fails and
-  # names it. Docker answers "No such container" when `docker run` never made it.
-  defp removed({_output, 0}, _name, measured), do: measured
-  defp removed({:error, :not_found}, _name, measured), do: measured
-
-  defp removed({output, status}, name, measured) do
-    if output =~ "No such container" do
-      measured
-    else
-      left =
-        "Docker did not remove the container #{name} (#{status}):\n#{output}" <>
-          "Remove it with `docker rm -f #{name}`."
-
-      case measured do
-        {:ok, _result} -> {:error, left}
-        {:error, reason} -> {:error, reason <> "\n" <> left}
-      end
+  # A container left behind keeps its memory and CPUs on the Docker host, so it is named. Docker
+  # answers "No such container" when `docker run` never made it.
+  defp remove(runner, name) do
+    case runner.run("docker", ["rm", "--force", name]) do
+      {_output, 0} -> :ok
+      {:error, :not_found} -> :ok
+      {output, status} -> left(output, status, name)
     end
   end
+
+  defp left(output, status, name) do
+    if output =~ ~r/no such container/i,
+      do: :ok,
+      else:
+        {:error,
+         "Docker did not remove the container #{name} (#{status}):\n#{output}" <>
+           "Remove it with `docker rm -f #{name}`."}
+  end
+
+  defp merged(measured, :ok), do: measured
+  defp merged({:ok, _result}, {:error, left}), do: {:error, left}
+  defp merged({:error, reason}, {:error, left}), do: {:error, reason <> "\n" <> left}
 
   # Hexadecimal, so a cookie never starts with `-`, which `erl` would read as a flag.
   defp random, do: Base.encode16(:crypto.strong_rand_bytes(12), case: :lower)
