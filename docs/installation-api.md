@@ -349,9 +349,10 @@ document:
 A client whose document has `private_key_jwt`, such as ChatGPT, proves itself with a key. EHOS
 fetches the keys at its `jwks_uri` as it fetches the document, and keeps them no longer than the
 document. The client must send an assertion signed with one of these keys at each token request.
-EHOS accepts `RS256` with an RSA key of 2048 bits or more, and Ed25519. The key decides the
-algorithm. EHOS accepts each assertion one time. If the keys cannot be fetched, or the set has no
-key, EHOS refuses the sign-in and each renewal.
+EHOS accepts `RS256` with an RSA key of 2048 bits or more, and Ed25519. The type of the key
+decides the algorithm. EHOS accepts each assertion one time. EHOS refuses the sign-in and each
+renewal when it cannot fetch the keys, when the set holds a private or symmetric key, or when the
+set holds no Ed25519 key and no RSA key of 2048 bits or more.
 
 EHOS compares the redirect URI of a sign-in with those of the document as strings. For a program on
 the computer, EHOS compares a redirect URI over `http` on `127.0.0.1` or `[::1]` without its port.
