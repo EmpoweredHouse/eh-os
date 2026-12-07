@@ -13,7 +13,8 @@ defmodule Ehos.SignIn.ClientDocument do
 
   @doc """
   Fetches the document, or the JWK Set, at `url` once: the decoded JSON object, and how long it
-  may be kept, in milliseconds. `opts` take `connect_options: [proxy: …]`, the egress proxy (D-125).
+  may be kept, in milliseconds. `opts` take `connect_options: [proxy: …]`, the egress proxy
+  (D-125).
   """
   @callback fetch(url :: String.t(), opts :: keyword()) ::
               {:ok, map(), pos_integer()} | {:error, failure()}

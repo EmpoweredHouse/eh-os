@@ -153,6 +153,19 @@ defmodule EhosWeb.SignIn.AssistantKeyTest do
       assert refresh(url, refresh_token, assertion) |> json_response(401) == @refused
     end
 
+    test "keeps the keys it can verify from a set that also holds others",
+         %{grace: grace, rsa: rsa, small_rsa: small_rsa} do
+      old = small_rsa |> public() |> Map.merge(%{"kid" => "old", "alg" => "RS256"})
+      %{"keys" => [current]} = jwks(rsa)
+      url = chatgpt(rsa, %{"keys" => [old, current]})
+
+      assert %{"access_token" => _token} =
+               grace
+               |> code(url)
+               |> exchange(url, assertion(rsa, url, "RS256"))
+               |> json_response(200)
+    end
+
     test "may sign with an Ed25519 key", %{grace: grace} do
       ed25519 = JOSE.JWK.generate_key({:okp, :Ed25519})
       url = chatgpt(ed25519)

@@ -68,8 +68,8 @@ defmodule Ehos.SignIn.AssistantClients do
   Why a client's document is refused: what `Attesto.ClientIdMetadata.validate_document/2` refuses,
   a method other than `none` and `private_key_jwt` (`:auth_method`), `private_key_jwt` with no
   `jwks_uri` on the document's host (`:jwks_uri`), keys that are no JWK Set, hold private or
-  symmetric material, or hold no Ed25519 key and no RSA key of 2048 bits or more (`:jwks`), no redirect
-  URI that EHOS allows, or a fetch of the document or its keys that failed.
+  symmetric material, or hold no Ed25519 key and no RSA key of 2048 bits or more (`:jwks`), no
+  redirect URI that EHOS allows, or a fetch of the document or its keys that failed.
   """
   @type document_refusal ::
           ClientIdMetadata.document_error()
@@ -257,7 +257,8 @@ defmodule Ehos.SignIn.AssistantClients do
 
   # D-219: a set with private or symmetric material is refused whole, as the draft says; of the
   # others, only Ed25519 keys and RSA keys of 2048 bits or more are kept, and a set with none left
-  # is refused, so a client EHOS could never verify is refused before a person consents to it.
+  # is refused before a person consents. A kept key that attesto finds malformed, or not for
+  # signing, still fails at the token request, closed.
   defp usable_keys(jwks) do
     with :ok <- ClientIdMetadata.validate_public_jwks(jwks),
          [_ | _] = keys <- Enum.filter(jwks["keys"], &usable_key?/1) do
@@ -288,8 +289,8 @@ defmodule Ehos.SignIn.AssistantClients do
   Checks the document fetched from `url` (D-214, D-217, D-219): what
   `Attesto.ClientIdMetadata.validate_document/2` checks, its `client_id` equal to `url` first;
   how the client proves itself, as its `token_endpoint_auth_method` says, else `private_key_jwt`
-  when it lists that among its methods, and `none` when it says nothing; and at least one redirect URI `https`, or `http` on `127.0.0.1` or `[::1]` when
-  `on_computer`, with no userinfo and no fragment. Answers those redirect URIs, the others
+  when it lists that among its methods, and `none` when it says nothing; and at least one
+  redirect URI `https`, or `http` on `127.0.0.1` or `[::1]` when `on_computer`, with no userinfo and no fragment. Answers those redirect URIs, the others
   dropped, and `:none`, or `{:private_key_jwt, jwks_uri}` for a client that proves itself with a
   key at its `jwks_uri`, which must be `https` on `url`'s host and port 443, the one host the
   egress proxy is known to reach for it; keys in the document itself are not taken. Or why the
@@ -331,8 +332,8 @@ defmodule Ehos.SignIn.AssistantClients do
   end
 
   # The method the document prefers, `token_endpoint_auth_method`, which ChatGPT's names; else,
-  # from those it lists, `private_key_jwt` before `none`, so a client that may prove itself with a
-  # key always has to.
+  # from those it lists, `private_key_jwt` before `none`: a client whose document prefers no method
+  # but lists `private_key_jwt` has to prove itself with a key.
   defp auth_method(%{"token_endpoint_auth_method" => method}), do: method
 
   defp auth_method(metadata) do
