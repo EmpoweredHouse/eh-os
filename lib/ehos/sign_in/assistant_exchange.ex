@@ -209,8 +209,8 @@ defmodule Ehos.SignIn.AssistantExchange do
       is_nil(person) -> {:error, :unknown_principal}
       not is_nil(person.disabled_at) -> {:error, :disabled}
       not SignInSessions.family_live?(subject.sign_in) -> {:error, :sign_in_ended}
-      # D-131, D-214: as the renewal does; the sign-in is not ended, and serves again once the
-      # person may open the console again.
+      # D-131, D-214: as the renewal does; the sign-in is not ended, and serves again if the
+      # person may open the console again before its refresh token passes the idle limit.
       not Authority.console?(person) -> {:error, :missing_capability, @without_console}
       # D-214: a client removed meanwhile, whose sign-ins its removal ended or will have ended.
       not AssistantClients.listed?(subject.client_id) -> {:error, :client_removed}

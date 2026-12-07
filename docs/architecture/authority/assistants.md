@@ -84,10 +84,10 @@ change that.
 - **Ten minutes after a change.** A capability that a deployment hides, a removed role binding, an
   ended sign-in and a removed client stay usable for up to ten minutes, the life of a credential
   already issued.
-- **A sign-in blocked by the loss of the console.** EHOS does not end it. It works again when the
-  person may open the console again. While they may not, they cannot open the page of their
-  assistants. A change of their password, an administrator who removes the client, or the end of
-  the sign-in's lifetime ends it.
+- **A sign-in blocked by the loss of the console.** EHOS does not end it. It works again if the
+  person may open the console again within its idle limit, 1 day unless the installation sets
+  less. While they may not, they cannot open the page of their assistants. A change of their
+  password, an administrator who removes the client, or the idle limit ends it.
 - **A refresh token outside the installation.** The provider of the assistant holds it for up to
   7 days, and the assistant can use it with no person present. Only the sign-in's lifetime and
   scopes bound that ([G-3](../../ADR.md#g-3)).
@@ -153,9 +153,11 @@ server answers reads and sends commands.
   [`assistant_sign_ins_test.exs`](../../../test/ehos/sign_in/assistant_sign_ins_test.exs),
   [`assistant_test.exs`](../../../test/ehos_web/sign_in/assistant_test.exs)).
 - If the person may no longer open the console, EHOS refuses the next refresh, exchange and view
-  of each of their sign-ins from assistants. EHOS does not end the sign-ins: they work again when
-  the person may open the console again
-  ([`lib/ehos/sign_in/assistant_exchange.ex`](../../../lib/ehos/sign_in/assistant_exchange.ex),
+  of each of their sign-ins from assistants. EHOS does not end the sign-ins. A sign-in works again
+  if the person may open the console again within its idle limit, 1 day unless the installation
+  sets less
+  ([`lib/ehos/sign_in/token.ex`](../../../lib/ehos/sign_in/token.ex),
+  [`lib/ehos/sign_in/assistant_exchange.ex`](../../../lib/ehos/sign_in/assistant_exchange.ex),
   [`assistant_exchange_test.exs`](../../../test/ehos/sign_in/assistant_exchange_test.exs),
   [`assistant_test.exs`](../../../test/ehos_web/sign_in/assistant_test.exs)).
 - The internal listener admits the MCP server's service account beside the data gateway's, each
