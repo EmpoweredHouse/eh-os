@@ -81,6 +81,29 @@ request adds a changelog fragment, and a release writes the fragments into `CHAN
   ends with it.
 - **A line says what changed for its reader**, in their words. It is not a commit message. It names
   no internal module, unless the module is the public API of the package.
+- **A pull request that moves a pin carries the visible changes of the pinned component.** A
+  change in the component reaches the users of the package when the pin moves. These users read the
+  notes of the package, not those of the component. So the pull request reads the notes of the
+  component between the old commit and the new commit. For example, in the repository of the
+  component, run `git diff <old> <new> -- '.changes/unreleased/<component>-*' .changes/<component>/`
+  and read the lines that it adds. A line that the component already held at the old commit, in a
+  fragment or in its `CHANGELOG.md`, is not new. A release moves fragments into
+  `.changes/<component>/X.Y.Z.md`, so the diff shows them again. For each new line that a user of
+  the package can see, the pull request adds a fragment of the package:
+  - the line starts with the name of the component, for example "`ehos_design`: …";
+  - the kind stays the same;
+  - a `Security` line of code that the package runs is always a line that a user can see;
+  - a breaking line stays breaking: it answers "Yes" to Breaking;
+  - another marker of the component, such as `**Moves a verdict:**`, goes in the text of the line,
+    after the name of the component. ehos_contract writes that marker from a field of its fragment;
+  - the issue is the issue of the line in the component, as `owner/repo#n`.
+
+  In a public repository, the line keeps only what that repository accepts, as `CONTRIBUTING.md` in
+  eh-os says in "What leaves eh-os". If the issue of the component may not appear there, the
+  fragment gives an issue of that repository. The issue of the pull request is an example.
+
+  The pull request says `No changelog: <why>` only when no new line of the component reaches a user
+  of the package. The reason says so. A pin that only the tests use has no such line.
 
 A release moves the fragments of a package into `.changes/<package>/X.Y.Z.md`. Then it writes
 `CHANGELOG.md` again, from those files and the header in `.changes/header.tpl.md`. So
