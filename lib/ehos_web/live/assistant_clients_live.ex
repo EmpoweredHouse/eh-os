@@ -250,15 +250,15 @@ defmodule EhosWeb.AssistantClientsLive do
 
   defp state(%{listed: true}), do: "Allowed"
 
-  defp state(%{listed_as_other_kind: true, on_computer: on_computer, title: title}),
-    do:
-      "Its URL is listed as a #{other_kind(on_computer)}. To allow #{title}, remove that client " <>
-        "from the list below."
-
   defp state(%{host_named: false, host: host}),
     do:
       "The installation does not name #{host}. Add #{host} to the chart value " <>
         "governance.assistants.clientHosts, then upgrade the installation."
+
+  defp state(%{listed_as_other_kind: true, on_computer: on_computer, title: title}),
+    do:
+      "Its URL is listed as a #{other_kind(on_computer)}. To allow #{title}, remove that client " <>
+        "from the list below. EHOS then ends each sign-in from it."
 
   defp state(_assistant), do: "Not allowed"
 
