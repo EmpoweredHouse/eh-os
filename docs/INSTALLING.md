@@ -116,8 +116,8 @@ password manager that the installation administrators share:
 
 - the state passphrase;
 - a copy of `~/.ehos/<installation>/`, made again after each `ehosctl server up` that changed the
-  server, and after each `ehosctl server allow` that changed the SSH entries. It is a file that the
-  owner of the state writes with
+  server, and after each `ehosctl server allow` or `ehosctl server admin remove` that changed the
+  SSH entries. It is a file that the owner of the state writes with
   `ehosctl server export --installation <installation> --passphrase`, right after each such
   command. Keep the passphrase of the file beside it;
 - the backup of the key of OpenBao
@@ -1749,7 +1749,7 @@ workstation, and the person owns the state.
 The command writes `ehos-<installation>-<date>.age` in the current directory, readable by you
 alone. Only the key of the person opens it, so you can send it by any channel. It holds the state
 passphrase: remove the file when the person has imported it. A copy is current until the next
-`up` or `allow`. Export it again after each `up` and each `allow`, for each person who keeps a
+`up`, `allow` or `admin remove`. Export it again after each of these, for each person who keeps a
 copy. An `up --force` from an older copy applies the SSH entries of that copy.
 
 `export` does not write over a file. A second export of the day has the same default name, so give
