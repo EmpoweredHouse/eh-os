@@ -184,7 +184,14 @@ defmodule EhosWeb.AssistantClientsLive do
          |> refresh_known()
          |> put_flash(:info, "You listed #{client.url}. People can now sign in from it.")}
 
-      {:error, reason} when reason in [:invalid_url, :port, :host_not_named, :taken] ->
+      {:error, reason} when reason in [
+                         :invalid_url,
+                         :port,
+                         :host_not_named,
+                         :taken,
+                         :listed_as_web_client,
+                         :listed_on_computer
+                       ] ->
         {:noreply, assign(socket, :form, client_form(given, url: refusal(reason)))}
 
       {:error, reason} ->
@@ -284,6 +291,16 @@ defmodule EhosWeb.AssistantClientsLive do
         "chart value governance.assistants.clientHosts, then list the URL."
 
   def refusal(:taken), do: "This URL is listed already."
+
+  def refusal(:listed_as_web_client),
+    do:
+      "This URL is listed already as a web client, not as a program on the computer. Remove " <>
+        "the listed client, then list the URL again."
+
+  def refusal(:listed_on_computer),
+    do:
+      "This URL is listed already as a program on the computer, not as a web client. Remove " <>
+        "the listed client, then list the URL again."
 
   def refusal(:unknown_assistant),
     do:

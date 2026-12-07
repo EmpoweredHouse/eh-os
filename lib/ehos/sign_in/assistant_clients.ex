@@ -73,6 +73,8 @@ defmodule Ehos.SignIn.AssistantClients do
     * `:port` — a port other than 443, which the egress proxy does not reach;
     * `:host_not_named` — a host the chart does not name in `governance.assistants.clientHosts`;
     * `:taken` — the URL is listed already;
+    * `:listed_as_web_client`, `:listed_on_computer` — the URL is listed already as the other
+      kind of client, which must be removed before the URL is listed as this kind;
     * `:unknown_assistant` — a name that names no known assistant;
     * `:not_found` — no listed client of that id.
   """
@@ -82,6 +84,8 @@ defmodule Ehos.SignIn.AssistantClients do
           | :port
           | :host_not_named
           | :taken
+          | :listed_as_web_client
+          | :listed_on_computer
           | :unknown_assistant
           | :not_found
 
@@ -208,6 +212,7 @@ defmodule Ehos.SignIn.AssistantClients do
         with :ok <- allowed(scope),
              {:ok, url, on_computer} <- target,
              {:ok, url} <- listable(url),
+             :ok <- not_listed_as_other_kind(url, on_computer),
              {:ok, client} <- inserted(scope, url, on_computer) do
           [reading] = readings([client])
           {:ok, reading, []}
@@ -517,6 +522,18 @@ defmodule Ehos.SignIn.AssistantClients do
 
   defp named_host(%URI{host: host}),
     do: if(host in hosts(), do: :ok, else: {:error, :host_not_named})
+
+  # A URL listed as the other kind would answer `:taken`, which does not say that the listed client
+  # must be removed first; the unique index still decides a race.
+  defp not_listed_as_other_kind(url, on_computer) do
+    case Repo.one(from c in AssistantClient, where: c.url == ^url, select: c.on_computer) do
+      listed when is_boolean(listed) and listed != on_computer -> {:error, other_kind(listed)}
+      _not_listed_or_same_kind -> :ok
+    end
+  end
+
+  defp other_kind(true), do: :listed_on_computer
+  defp other_kind(false), do: :listed_as_web_client
 
   defp inserted(scope, url, on_computer) do
     %AssistantClient{url: url, on_computer: on_computer, listed_by_id: scope.person.id}
