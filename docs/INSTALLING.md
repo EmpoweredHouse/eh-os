@@ -252,8 +252,10 @@ a server elsewhere.
 - **SSH times out.** Your public address changed, or your network has two connections to the
   internet and sent SSH from one the services did not see; `up` names the addresses it admitted
   (ehosctl 0.10.0 on, ehos-tools#157). A later `up` keeps the admitted addresses and does not add
-  your new one. Run `ehosctl server allow --installation <name>`: it gives your entry the public
-  addresses of this computer, and changes nothing else on the server. If your network has more
+  your new one. Run `ehosctl server allow --installation <name>` (ehosctl 0.68.0 or later): it
+  gives your entry the public addresses of this computer, and changes nothing else on the server.
+  `allow` takes your user name on this computer as the name of the entry. If your entry has
+  another name, give it as `--name`: `allow --list` shows the names. If your network has more
   addresses, run `curl -4 https://checkip.amazonaws.com` a few times and
   `curl -4 https://ifconfig.me`. Then give each address that you saw as `--address <address>` on
   one `allow`. An address alone is that address, `/32`; a block is `/16` or narrower.
@@ -1717,10 +1719,11 @@ installation administrator who owns the state does not see it. Until the state i
 this rule: it refuses `up` and `down` in a copy. The others keep the copy to open the tunnel, and
 to restore the installation if that workstation is lost.
 
-SSH admits only the addresses of the entries of the installation. Each entry has a name and one
-or more blocks. The first `up` writes the entry of the first installation administrator, and each
-later `up` keeps every entry. If the others must open the tunnel, the installation administrator
-who owns the state adds an entry for each of them:
+SSH admits only the addresses of the entries of the installation. An entry has one or more blocks,
+and usually a name. An entry that an `ehosctl` before 0.68.0 wrote has no name. `allow` needs
+`ehosctl` 0.68.0 or later. The first `up` writes the entry of the first installation
+administrator, and each later `up` keeps every entry. If the others must open the tunnel, the
+installation administrator who owns the state adds an entry for each of them:
 
 ```bash
 ehosctl server allow --installation <installation> --name <their name> --address <their address>
@@ -1729,8 +1732,8 @@ ehosctl server allow --installation <installation> --name <their name> --address
 Give each block of the entry as `--address`: the entry gets these blocks alone. `allow` changes the
 firewall rule of SSH, and nothing else on the server. A copy refuses `allow`. To see the entries,
 run `ehosctl server allow --installation <installation> --list`. To remove one, run
-`ehosctl server allow --installation <installation> --remove <name>`. `ehosctl` refuses to remove
-the last entry.
+`ehosctl server allow --installation <installation> --remove <name>`, or give the block of an
+entry without a name. `ehosctl` refuses to remove the last entry.
 
 To give a copy, and keep the state, run this with the `.pub` file of the person:
 
@@ -1770,8 +1773,9 @@ To import the file on the workstation of the person:
    Service on Linux. `ehosctl server` reads it there when `EHOS_STATE_PASSPHRASE` is not set.
 2. Run the commands that `import` prints:
    - After a hand-over, `ehosctl server allow --installation <installation>`, then
-     `ehosctl server tunnel`. `allow` gives your entry the public addresses of your computer, and
-     changes nothing else on the server.
+     `ehosctl server tunnel`. `allow` gives the entry with your user name on this computer the
+     public addresses of your computer, and changes nothing else on the server. If your entry has
+     another name, add `--name <your entry>`.
    - For a copy, `ehosctl server tunnel` alone. Send your public IPv4 address to the owner of the
      state, who adds it with `ehosctl server allow --name <your name> --address <your address>`.
 3. Run `ehosctl install --installation <installation> --version <the version that runs>` with the
@@ -1812,11 +1816,16 @@ If an installation administrator leaves:
    with the key of an installation administrator who stays.
    If the list shows `shared`, the key that every installation administrator shared before each had
    their own, run `ehosctl server admin remove shared --installation <installation>` too.
-5. `admin remove` also removes the SSH entry with the name of the person. Run
-   `ehosctl server allow --installation <installation> --list`, and remove each other entry that
-   holds an address of the person, such as a range of their office:
-   `ehosctl server allow --installation <installation> --remove <entry>`. SSH then refuses the
-   addresses of the person who left.
+5. Keep only the SSH entries of the people who stay. `admin remove` removes the entry with the
+   name of the person, but not an entry with another name, an entry without a name, or the last
+   entry. From a copy, it prints the command that the owner of the state runs.
+   1. Give each person who stays an entry with their addresses:
+      `ehosctl server allow --installation <installation> --name <name> --address <address>`.
+   2. List the entries: `ehosctl server allow --installation <installation> --list`.
+   3. Remove each entry that is not of a person who stays, an entry without a name too:
+      `ehosctl server allow --installation <installation> --remove <name or block>`.
+
+   SSH then refuses the addresses of the person who left.
 6. Keep the snapshots of OpenBao and the backup of its key where the person who left cannot reach
    them. With the key, they can read every snapshot. `ehosctl` cannot rotate the key yet
    ([Rotate the key of OpenBao](#rotate-the-key-of-openbao)).
@@ -1932,8 +1941,17 @@ Prerequisites:
    on the server adds your key within 2 minutes, and `up` waits for it. On GCP, the old
    provisioning key leaves the metadata of the instance; on Oracle Cloud, it stays in the metadata
    that Oracle set when it made the instance, which changes nothing on the server. It logs in from
-   the line of an installation administrator, or from `shared`, until step 7 removes it. SSH admits your address only. If `up`
-   stops after the apply, run it again with the same options.
+   the line of an installation administrator, or from `shared`, until step 7 removes it.
+
+   `up` keeps the SSH entries of the copy, and does not add your address. If `up` stops because SSH
+   does not answer, admit your address, then run `up` again with the same options:
+
+   ```bash
+   ehosctl server allow --installation <installation> --name <your name>
+   ```
+
+   `allow` works here because `up --force` took the state over before the apply. If `up` stops
+   after the apply for another reason, run it again with the same options.
 7. Add the new installation administrator, and remove each person who left:
 
    ```bash
@@ -1949,8 +1967,8 @@ Prerequisites:
 8. Give the new installation administrator what
    [Share an installation with another installation administrator](#share-an-installation-with-another-installation-administrator)
    names. They run `ehosctl server tunnel` with their key.
-9. Do steps 2, 3 and 6 of "If an installation administrator leaves" in that section: the token
-   that the cluster pulls with, and OpenBao.
+9. Do steps 2, 3, 5 and 6 of "If an installation administrator leaves" in that section: the
+   token that the cluster pulls with, the SSH entries, and OpenBao.
 
 You stay an installation administrator with the provisioning key. On GCP, `admin remove` refuses
 to remove you while your key is the provisioning key. Keep the private key where only the company
@@ -2022,8 +2040,10 @@ change the server while you adopt it.
 5. Go on with step 6 of [Get in when no installation administrator is left](#get-in-when-no-installation-administrator-is-left): `up` with your provisioning key and your name. Skip
    step 4 there, because the folder is new. `adopt` keeps no address, so this `up` admits SSH from
    the addresses of your computer alone. A person who left can have added an address to the
-   firewall: admit an address that `adopt` printed only after the audit log shows who added it,
-   with `ehosctl server allow --installation <installation> --name <entry> --address <address>`.
+   firewall. After this `up`, admit an address that `adopt` printed only when the audit log shows
+   who added it:
+   `ehosctl server allow --installation <installation> --name <entry> --address <address>`.
+   An `allow` before this `up` writes an entry, and `up` then does not admit your computer.
    On Oracle Cloud, give `up`
    `--oci-profile` with a profile that can change the server, unless that profile is `DEFAULT`.
    `up` records the profile.
