@@ -1,6 +1,6 @@
 project: ehos
 kind: Fixed
-body: 'EHOS checks the keys of an AI assistant''s client as it checks them at each token request. If no key of the set is well formed, EHOS refuses the sign-in before a person allows the AI assistant, not after. An RSA key with no exponent is an example. EHOS ignores a key that is not well formed beside a good key, and the AI assistant signs in with the good key.'
+body: 'EHOS checks the keys of an AI assistant''s client as it checks them at each token request. If no key of the set is well formed, EHOS refuses the sign-in before a person allows the AI assistant, not after. An RSA key with no exponent is such a key. EHOS ignores a key that is not well formed beside a good key, and the AI assistant signs in with the good key.'
 time: 2026-12-07T12:30:00.000000+01:00
 custom:
     Breaking: "No"

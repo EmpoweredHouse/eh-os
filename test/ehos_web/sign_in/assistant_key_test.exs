@@ -242,15 +242,23 @@ defmodule EhosWeb.SignIn.AssistantKeyTest do
                |> json_response(200)
     end
 
-    test "may sign with an Ed25519 key", %{grace: grace} do
+    test "may sign with an Ed25519 key, whose alg is none, Ed25519 or EdDSA", %{grace: grace} do
       ed25519 = JOSE.JWK.generate_key({:okp, :Ed25519})
-      url = chatgpt(ed25519)
 
-      assert %{"access_token" => _token} =
-               grace
-               |> code(url)
-               |> exchange(url, assertion(ed25519, url, "Ed25519"))
-               |> json_response(200)
+      for keys <- [
+            jwks(ed25519),
+            malformed(ed25519, &Map.put(&1, "alg", "Ed25519")),
+            malformed(ed25519, &Map.put(&1, "alg", "EdDSA"))
+          ] do
+        url = chatgpt(ed25519, keys)
+
+        assert %{"access_token" => _token} =
+                 grace
+                 |> code(url)
+                 |> exchange(url, assertion(ed25519, url, "Ed25519"))
+                 |> json_response(200),
+               inspect(keys)
+      end
     end
   end
 
@@ -414,7 +422,7 @@ defmodule EhosWeb.SignIn.AssistantKeyTest do
     %{"keys" => [Map.drop(public, List.wrap(opts[:without]))]}
   end
 
-  # The key set of `key`, its one key changed by `change`.
+  # The key set of `key`, its one key changed by `change`: made malformed, or given another `alg`.
   defp malformed(key, change),
     do: %{"keys" => [key |> jwks() |> Map.fetch!("keys") |> hd() |> change.()]}
 
