@@ -566,6 +566,14 @@ defmodule Ehos.Environments do
     Repo.all(from e in current(), order_by: e.name)
   end
 
+  @doc """
+  `list_environments/0` narrowed by `readable/2`: every environment for a person who holds a
+  platform capability (D-82), none for one who holds none. Nothing is recorded, as a count records
+  nothing.
+  """
+  @spec list_readable(Scope.t() | nil) :: [Environment.t()]
+  def list_readable(scope), do: Repo.all(readable(scope, from(e in current(), order_by: e.name)))
+
   @doc "`list_environments/0`, each with the application that owns it when it is ephemeral (D-98)."
   @spec list_environments_with_applications() :: [Environment.t()]
   def list_environments_with_applications,

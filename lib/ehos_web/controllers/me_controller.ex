@@ -8,8 +8,8 @@ defmodule EhosWeb.MeController do
   the console uses, so the API is never wider than the page. Their refusals are `APIAuth`'s, which
   records them, a parameter that does not fit, and an agent refused as My roles refuses it: its
   name, or one past a person's 200. An allowed read is not recorded, as on the console. The
-  caller's activity comes in pages; the caller's terminals are signed out, and their assistant
-  sign-ins ended, as their settings do.
+  caller's activity comes in pages; the caller's terminals are signed out as their settings do, and
+  their assistant sign-ins ended as their AI assistants page does.
   """
 
   use EhosWeb, :controller
@@ -20,8 +20,9 @@ defmodule EhosWeb.MeController do
   alias Ehos.Deployments
   alias Ehos.Principals
   alias Ehos.RoleBindings
-  alias Ehos.SignIn.{AssistantSignIns, Terminals}
+  alias Ehos.SignIn.{AssistantConnections, AssistantSignIns, Terminals}
   alias EhosWeb.AuditRows
+  alias EhosWeb.MyAssistantsLive
   alias EhosWeb.MyRolesLive
   alias EhosWeb.PersonLive.Settings
 
@@ -101,7 +102,7 @@ defmodule EhosWeb.MeController do
     end
   end
 
-  @doc "The caller's assistant sign-ins (D-214), newest first, as their settings list them."
+  @doc "The caller's assistant sign-ins (D-214), newest first, as their AI assistants page has them."
   @spec assistant_sign_ins(Plug.Conn.t(), map()) :: Plug.Conn.t()
   def assistant_sign_ins(conn, _params) do
     scope = conn.assigns.current_scope
@@ -110,7 +111,25 @@ defmodule EhosWeb.MeController do
   end
 
   @doc """
-  Ends one of the caller's assistant sign-ins, as their settings do, recorded as `sign_in.revoke`.
+  What the caller needs to connect an AI assistant, as their **AI assistants** page shows it
+  (D-214, D-215): whether the MCP server runs, the MCP server's address of production and of each
+  environment the caller reaches, and the AI assistants the installation lists, each with its
+  name in `Ehos.SignIn.KnownAssistants` or `null`.
+  """
+  @spec assistants(Plug.Conn.t(), map()) :: Plug.Conn.t()
+  def assistants(conn, _params) do
+    connections = AssistantConnections.for_person(conn.assigns.current_scope)
+
+    json(conn, %{
+      mcp_server: connections.mcp_server,
+      addresses: connections.addresses,
+      assistants: connections.assistants
+    })
+  end
+
+  @doc """
+  Ends one of the caller's assistant sign-ins, as their AI assistants page does, recorded as
+  `sign_in.revoke`.
   A sign-in that is not one of theirs, or has ended, is 404 and not recorded, as by the console.
   The scope is the caller's own, of someone not disabled (`EhosWeb.Plugs.APIAuth`), so it is never
   refused.
@@ -124,7 +143,7 @@ defmodule EhosWeb.MeController do
         json(conn, %{ended: 1})
 
       {:error, :not_found} ->
-        refuse(conn, :not_found, :not_found, Settings.assistant_refusal(:not_found))
+        refuse(conn, :not_found, :not_found, MyAssistantsLive.assistant_refusal(:not_found))
     end
   end
 

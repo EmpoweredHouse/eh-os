@@ -75,6 +75,7 @@ defmodule Ehos.SignIn do
       Agreements,
       AssistantClient,
       AssistantClients,
+      AssistantConnections,
       AssistantExchange,
       AssistantSignIns,
       Client,

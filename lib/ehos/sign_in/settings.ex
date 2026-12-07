@@ -3,7 +3,8 @@ defmodule Ehos.SignIn.Settings do
   The installation's sign-in settings, as `config/runtime.exs` sets them from
   `Ehos.SignIn.Client.from_env!/1`: how long a workload's sign-in lasts (D-113), how long an
   assistant's does, whether the built-in `mcp-inspector` client is on, which hosts an assistant's
-  client may be listed on (D-214), and the egress proxy its document is fetched through (D-125).
+  client may be listed on (D-214), the egress proxy its document is fetched through (D-125), and
+  whether the installation runs the MCP server at all.
 
   A test that needs other limits stubs them of `Ehos.SignIn.SettingsMock`; `Ehos.DataCase` stubs
   it with `Ehos.SignIn.SettingsImpl` for the rest (D-160). The implementation is chosen at compile
@@ -37,6 +38,12 @@ defmodule Ehos.SignIn.Settings do
   """
   @callback egress_proxy() :: String.t() | nil
 
+  @doc """
+  Whether the installation runs the MCP server (D-214), as the chart's `mcp.enabled` says: without
+  it an assistant has no address to call.
+  """
+  @callback mcp_server?() :: boolean()
+
   @impl_module Application.compile_env!(:ehos, [__MODULE__, :impl])
 
   @doc "The implementation this build was compiled with."
@@ -63,6 +70,9 @@ defmodule Ehos.SignIn.SettingsImpl do
 
   @impl true
   def egress_proxy, do: setting(:egress_proxy)
+
+  @impl true
+  def mcp_server?, do: setting(:mcp_server)
 
   defp setting(key),
     do: :ehos |> Application.fetch_env!(Ehos.SignIn.Client) |> Keyword.fetch!(key)

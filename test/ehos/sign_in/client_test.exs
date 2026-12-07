@@ -120,6 +120,16 @@ defmodule Ehos.SignIn.ClientTest do
       end
     end
 
+    test "the MCP server runs unless the environment says false, as the chart's default" do
+      assert Client.from_env!(%{})[:mcp_server] == true
+      assert Client.from_env!(%{"EHOS_MCP_SERVER" => "true"})[:mcp_server] == true
+      assert Client.from_env!(%{"EHOS_MCP_SERVER" => "false"})[:mcp_server] == false
+
+      assert_raise ArgumentError, "EHOS_MCP_SERVER is true or false", fn ->
+        Client.from_env!(%{"EHOS_MCP_SERVER" => "no"})
+      end
+    end
+
     test "mcp-inspector is public, returns to /oauth/callback on a loopback port, and is no terminal" do
       inspector = Client.inspector()
 

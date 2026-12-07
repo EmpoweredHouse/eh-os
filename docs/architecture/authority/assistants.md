@@ -34,7 +34,9 @@ defines the words of this page.
   ([D-215](../../adr/0215-an-assistant-connects-to-one-environment-at-an-address-of-its-own-production-at-the-root-of-the-mcp-server-s-host.md)).
   When that environment is removed, its sign-ins end, and an environment created again under its
   name gets none of them.
-  The person sees each of their sign-ins, with its client, scopes and environment, and ends any of
+  The person finds the address of production and of each environment their role bindings reach,
+  and the steps for each listed assistant, on a page of their own, which needs no capability. The
+  person sees each of their sign-ins, with its client, scopes and environment, and ends any of
   them.
 - **The assistant document** comes with each deployment, from the same commit as the image. It
   names the capabilities the application opens to assistants. EHOS keeps it with the deployment,
@@ -103,7 +105,7 @@ change that.
 
 ## What runs today
 
-Seven parts are built: an application says what it opens, an administrator lists the assistants' clients, EHOS keeps what it opens with each
+Eight parts are built: an application says what it opens, an administrator lists the assistants' clients, a person finds the addresses, EHOS keeps what it opens with each
 deployment and lists its changes in the review of a promotion, a person signs in to an assistant
 and ends that sign-in, EHOS exchanges the assistant token for the person's credential, and the MCP
 server answers reads and sends commands.
@@ -132,8 +134,16 @@ server answers reads and sends commands.
   environment is gone, and `mcp-inspector` reaches no production environment
   ([`lib/ehos/sign_in/token.ex`](../../../lib/ehos/sign_in/token.ex),
   [`assistant_test.exs`](../../../test/ehos_web/sign_in/assistant_test.exs)).
+- The person finds the MCP server's addresses, with production's always first and the
+  environments their own role bindings reach, and the steps to add one in each listed assistant,
+  on their **AI assistants** page and through EHOS's API. A person who holds no platform
+  capability learns no environment that no role binding of theirs names. The page says so when
+  the chart runs no MCP server
+  ([`lib/ehos/sign_in/assistant_connections.ex`](../../../lib/ehos/sign_in/assistant_connections.ex),
+  [`assistant_connections_test.exs`](../../../test/ehos/sign_in/assistant_connections_test.exs),
+  [`my_assistants_live_test.exs`](../../../test/ehos_web/live/my_assistants_live_test.exs)).
 - The person lists their sign-ins from assistants, with the client, the scopes and the
-  environment, and ends one, in their settings, through EHOS's API and with `ehosctl assistants`.
+  environment, and ends one, on that page, through EHOS's API and with `ehosctl assistants`.
   Ending one revokes its refresh token, so EHOS refuses its next refresh, exchange and view
   ([`lib/ehos/sign_in/assistant_sign_ins.ex`](../../../lib/ehos/sign_in/assistant_sign_ins.ex),
   [`assistant_sign_ins_test.exs`](../../../test/ehos/sign_in/assistant_sign_ins_test.exs),

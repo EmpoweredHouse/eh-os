@@ -77,7 +77,7 @@ when the step starts. The plan may run on another computer: ask the user before 
 | 12 · The threat model and the closing test | ☑ | [#2166](https://github.com/EmpoweredHouse/eh-os/issues/2166); [#2168](https://github.com/EmpoweredHouse/eh-os/pull/2168), [#2183](https://github.com/EmpoweredHouse/eh-os/pull/2183) |
 | 13 · An administrator allows a known assistant with one action | ☑ | [#2193](https://github.com/EmpoweredHouse/eh-os/issues/2193); [#2196](https://github.com/EmpoweredHouse/eh-os/pull/2196) |
 | 14 · An assistant's client proves itself with its key | ☑ | [#2194](https://github.com/EmpoweredHouse/eh-os/issues/2194); [#2198](https://github.com/EmpoweredHouse/eh-os/pull/2198) |
-| 15 · A person's page shows the addresses and the steps | ☐ | |
+| 15 · A person's page shows the addresses and the steps | ◐ | [#2195](https://github.com/EmpoweredHouse/eh-os/issues/2195) |
 
 **Current:** steps 1 to 12 are done. ehos_contract v0.21.0 adds the assistant document to
 `ehos.bundle/v3`, and `ehosctl` 0.62.0 and later send it with `verify`, `builds register` and

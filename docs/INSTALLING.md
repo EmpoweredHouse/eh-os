@@ -1484,7 +1484,8 @@ right to end connections.
   environment. Point `mcp.<host>` at the ingress controller, as you
   do for the console's host. The MCP server needs the console's address with no port. If the
   console's address has a port, set the chart's `mcp.enabled` to `false`. Then the chart makes
-  no MCP server, and an assistant has no address to call. The ingress controller limits the
+  no MCP server, and an assistant has no address to call. The **AI assistants** page of each
+  person then says that the installation does not run the MCP server. The ingress controller limits the
   requests from each client address with `mcp.rateLimit`. Behind a proxy that hides the
   clients' addresses, all clients share one limit.
 - **Events between applications** are on unless the chart's `events.enabled` is `false`. With them

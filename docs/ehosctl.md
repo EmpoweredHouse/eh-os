@@ -123,6 +123,7 @@ words, starting with "None:".
 | DELETE | /api/v1/me/terminals/:id | `ehosctl terminals sign-out` |
 | GET | /api/v1/me/assistant-sign-ins | `ehosctl assistants` (ehosctl 0.66.0) |
 | DELETE | /api/v1/me/assistant-sign-ins/:id | `ehosctl assistants end` (ehosctl 0.66.0) |
+| GET | /api/v1/me/assistants | `ehosctl assistants`, which shows the MCP server's addresses before the sign-ins (ehosctl 0.69.0, EmpoweredHouse/ehos-tools#1495) |
 | GET | /api/v1/people-agreements | `ehosctl people agreements` |
 | GET | /api/v1/mail-agreements | `ehosctl mail agreements` |
 | GET | /api/v1/people | `ehosctl people list`; `people show`, `rename`, `disable` and `enable` to find a person named by email |

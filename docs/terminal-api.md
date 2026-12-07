@@ -5,8 +5,8 @@ After `ehosctl login`
 a terminal holds a credential for EHOS's API and knows nothing else. The calls under `/api/v1/me` tell
 it which roles the person holds, and which applications they may use: where each one is, and what
 they may do there. They also give what was done in the person's name, list and create their
-agents, list the person's terminals and sign any of them out, and list the person's sign-ins from AI
-assistants and end any of them. Each answers or does what the console shows or does for the same person, and needs no
+agents, list the person's terminals and sign any of them out, give the addresses an AI assistant
+connects to, and list the person's sign-ins from AI assistants and end any of them. Each answers or does what the console shows or does for the same person, and needs no
 capability, because it reaches only what is the caller's. Set by Stage 7's step 5
 ([#328](https://github.com/EmpoweredHouse/eh-os/issues/328)), and step 10
 ([#343](https://github.com/EmpoweredHouse/eh-os/issues/343)) for the activity and the agents, and
@@ -161,8 +161,8 @@ A people manager signs every terminal of another person out through the people A
 
 ## `GET /api/v1/me/assistant-sign-ins` and `DELETE /api/v1/me/assistant-sign-ins/:id`
 
-The caller's sign-ins from AI assistants, newest first, as their settings list them, and one of
-them ended, as the settings end it. An AI assistant signs in to the MCP server of one environment,
+The caller's sign-ins from AI assistants, newest first, as their **AI assistants** page lists
+them, and one of them ended, as that page ends it. An AI assistant signs in to the MCP server of one environment,
 with the scopes the person consented to
 ([D-214](adr/0214-a-person-reaches-applications-from-an-ai-assistant-through-one-mcp-server-ehos-runs-signed-in-as-themselves-with-a-fixed-set-of-tools-over-what-each-application-opens-to-assistants.md),
 [D-215](adr/0215-an-assistant-connects-to-one-environment-at-an-address-of-its-own-production-at-the-root-of-the-mcp-server-s-host.md)):
@@ -187,3 +187,27 @@ with the scopes the person consented to
 - A sign-in that is not the caller's, or has ended, is 404 `not_found`, "That sign-in has ended
   already.", and is not recorded, as by the console. If another request ends the sign-in while
   this one runs, this one is also 404, and EHOS records it as refused.
+
+## `GET /api/v1/me/assistants`
+
+What the caller needs to connect an AI assistant to EHOS, as their **AI assistants** page shows it:
+
+```json
+{"mcp_server": true,
+ "addresses": [{"environment": "production", "address": "https://mcp.ehos.example.com/"},
+               {"environment": "staging", "address": "https://mcp.ehos.example.com/staging"}],
+ "assistants": [{"name": "claude", "title": "claude.ai",
+                 "url": "https://claude.ai/oauth/mcp-oauth-client-metadata", "on_computer": false}]}
+```
+
+- `mcp_server` is `false` when the installation does not run the MCP server. Then no AI assistant
+  can connect, whatever the addresses say.
+- `addresses` starts with production, at the root of the MCP server. Then it gives, by name, each
+  other environment that a role binding of the caller reaches. A caller who holds a platform
+  capability gets every environment, as the Environments page shows them. A role binding of an
+  agent of the caller does not count. A role binding past its end does not count, also before the
+  expirer removes it.
+- `assistants` holds each AI assistant client that the installation lists, by URL. `name` is the
+  name of an AI assistant that EHOS knows (`claude`, `claude-code`, `chatgpt`), or `null`. `title`
+  is the name a person knows it by, or the host of its URL. `on_computer` is `true` for a program
+  on the person's computer, such as Claude Code.
