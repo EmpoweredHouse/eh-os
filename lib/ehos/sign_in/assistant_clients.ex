@@ -298,8 +298,9 @@ defmodule Ehos.SignIn.AssistantClients do
   @doc """
   Checks the document fetched from `url` (D-214, D-217, D-219): what
   `Attesto.ClientIdMetadata.validate_document/2` checks, its `client_id` equal to `url` first;
-  how the client proves itself, as its `token_endpoint_auth_method` says, else `private_key_jwt`
-  when it lists that among its methods, and `none` when it says nothing; and at least one
+  how the client proves itself, as its `token_endpoint_auth_method` says, else `none` when it
+  says nothing or lists `none` among its methods, and `private_key_jwt` when it lists that and not
+  `none`; and at least one
   redirect URI `https`, or `http` on `127.0.0.1` or `[::1]` when `on_computer`, with no userinfo and no fragment. Answers those redirect URIs, the others
   dropped, and `:none`, or `{:private_key_jwt, jwks_uri}` for a client that proves itself with a
   key at its `jwks_uri`, which must be `https` on `url`'s host and port 443, the one host the
@@ -311,8 +312,10 @@ defmodule Ehos.SignIn.AssistantClients do
       {:ok, ["https://a.example/cb"], :none}
       iex> Ehos.SignIn.AssistantClients.check("https://a.example/c", %{"client_id" => "https://a.example/c", "redirect_uris" => ["https://a.example/cb"], "token_endpoint_auth_method" => "private_key_jwt", "jwks_uri" => "https://a.example/jwks.json"}, false)
       {:ok, ["https://a.example/cb"], {:private_key_jwt, "https://a.example/jwks.json"}}
-      iex> Ehos.SignIn.AssistantClients.check("https://a.example/c", %{"client_id" => "https://a.example/c", "redirect_uris" => ["https://a.example/cb"], "token_endpoint_auth_methods_supported" => ["none", "private_key_jwt"], "jwks_uri" => "https://a.example/jwks.json"}, false)
+      iex> Ehos.SignIn.AssistantClients.check("https://a.example/c", %{"client_id" => "https://a.example/c", "redirect_uris" => ["https://a.example/cb"], "token_endpoint_auth_methods_supported" => ["private_key_jwt"], "jwks_uri" => "https://a.example/jwks.json"}, false)
       {:ok, ["https://a.example/cb"], {:private_key_jwt, "https://a.example/jwks.json"}}
+      iex> Ehos.SignIn.AssistantClients.check("https://a.example/c", %{"client_id" => "https://a.example/c", "redirect_uris" => ["https://a.example/cb"], "token_endpoint_auth_methods_supported" => ["private_key_jwt", "none"], "jwks_uri" => "https://a.example/jwks.json"}, false)
+      {:ok, ["https://a.example/cb"], :none}
       iex> Ehos.SignIn.AssistantClients.check("https://a.example/c", %{"client_id" => "https://a.example/c", "redirect_uris" => ["https://a.example/cb"], "token_endpoint_auth_method" => "private_key_jwt", "jwks_uri" => "https://b.example/jwks.json"}, false)
       {:error, :jwks_uri}
       iex> Ehos.SignIn.AssistantClients.check("https://a.example/c", %{"client_id" => "https://a.example/c", "redirect_uris" => ["http://127.0.0.1/cb"]}, false)
@@ -342,16 +345,16 @@ defmodule Ehos.SignIn.AssistantClients do
   end
 
   # The method the document prefers, `token_endpoint_auth_method`, which ChatGPT's names; else,
-  # from those it lists, `private_key_jwt` before `none`: a client whose document prefers no method
-  # but lists `private_key_jwt` has to prove itself with a key.
+  # from those it lists, `none` before `private_key_jwt`: a client that may be public stays public,
+  # as before D-219, and only one that lists no other method has to prove itself with a key.
   defp auth_method(%{"token_endpoint_auth_method" => method}), do: method
 
   defp auth_method(metadata) do
     methods = ClientIdMetadata.auth_methods(metadata)
 
     cond do
-      "private_key_jwt" in methods -> "private_key_jwt"
       "none" in methods -> "none"
+      "private_key_jwt" in methods -> "private_key_jwt"
       true -> hd(methods)
     end
   end

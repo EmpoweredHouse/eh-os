@@ -182,6 +182,39 @@ defmodule EhosWeb.SignIn.AssistantKeyTest do
       assert refresh(url, refresh_token, assertion) |> json_response(401) == @refused
     end
 
+    test "keeps requiring a key for a sign-in made with one after its document turns public",
+         %{grace: grace, rsa: rsa} do
+      url = unique_url("chatgpt.com")
+      listed_client_fixture(url: url)
+      # Kept 1 ms, so each request reads the document as it is now.
+      stub(ClientDocumentMock, :fetch, fn
+        ^url, _opts -> {:ok, document(url), 1}
+        "https://chatgpt.com/oauth/jwks.json", _opts -> {:ok, jwks(rsa), 1}
+      end)
+
+      %{"refresh_token" => refresh_token} =
+        grace |> code(url) |> exchange(url, assertion(rsa, url, "RS256")) |> json_response(200)
+
+      %{"refresh_token" => refresh_token} =
+        refresh(url, refresh_token, assertion(rsa, url, "RS256")) |> json_response(200)
+
+      public = url |> document() |> Map.put("token_endpoint_auth_method", "none")
+      stub(ClientDocumentMock, :fetch, fn ^url, _opts -> {:ok, public, 1} end)
+      Process.sleep(2)
+
+      assert refresh(url, refresh_token, nil) |> json_response(400) == %{
+               "error" => "invalid_grant",
+               "error_description" => "the sign-in was made with a key"
+             }
+
+      # A sign-in made while it is public needs none.
+      %{"refresh_token" => public_token} =
+        grace |> code(url) |> exchange(url, nil) |> json_response(200)
+
+      assert %{"refresh_token" => _rotated} =
+               refresh(url, public_token, nil) |> json_response(200)
+    end
+
     test "keeps the keys it can verify from a set that also holds others",
          %{grace: grace, rsa: rsa, small_rsa: small_rsa} do
       old = small_rsa |> public() |> Map.merge(%{"kid" => "old", "alg" => "RS256"})

@@ -593,7 +593,7 @@ defmodule Ehos.SignIn.Token do
           resource: grant.resource,
           auth_time: auth_time,
           # D-215: an assistant's environment, by id, beside the address it was consented for.
-          claims: Map.take(grant.claims, ["granted", "sid", "environment"])
+          claims: grant.claims |> Map.take(["granted", "sid", "environment"]) |> keyed(client)
         },
         ttl: refresh_ttl(client, auth_time),
         now: Clock.unix_now()
@@ -639,7 +639,8 @@ defmodule Ehos.SignIn.Token do
 
   defp refresh(client, %{"refresh_token" => presented} = params) when is_binary(presented) do
     with {:ok, record} <- found(RefreshStore.get(Secret.hash(presented))),
-         true <- record.data.client_id == client.client_id || {:error, :client_mismatch} do
+         true <- record.data.client_id == client.client_id || {:error, :client_mismatch},
+         true <- with_key_if_keyed?(record, client) || {:error, "the sign-in was made with a key"} do
       cond do
         record.consumed ->
           rotate_reused(client, presented)
@@ -663,6 +664,18 @@ defmodule Ehos.SignIn.Token do
 
   defp refresh(_client, _params),
     do: {:error, 400, "invalid_request", "refresh_token is required"}
+
+  # D-219: a sign-in made by a client that proved itself with a key keeps that mark, so it is renewed
+  # only with a key, also once the client's document names `none`.
+  defp keyed(claims, %Client{auth_method: :private_key_jwt}),
+    do: Map.put(claims, "auth_method", "private_key_jwt")
+
+  defp keyed(claims, _client), do: claims
+
+  defp with_key_if_keyed?(record, client),
+    do:
+      record.data.claims["auth_method"] != "private_key_jwt" or
+        client.auth_method == :private_key_jwt
 
   # RFC 6749 §6: a renewal may ask for fewer of the sign-in's scopes, never another; none asked is
   # all of them. Checked before the refresh token is rotated, so a refused one stays usable.
