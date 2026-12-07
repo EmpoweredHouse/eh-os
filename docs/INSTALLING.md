@@ -977,6 +977,10 @@ The egress proxy admits `claude.ai` and `chatgpt.com` also when no client is lis
 from them only for a listed client. If your company allows none of these AI assistants, set
 `clientHosts: []`.
 
+If your values do not set `governance.assistants.clientHosts`, the installation admits the 2
+hosts after the upgrade. A client listed before can then work again. To keep the hosts out, set the
+value, for example to `[]`, before you upgrade.
+
 ### Allow another AI assistant
 
 A client is named by a URL, at which its provider publishes a short document about the client. Get
