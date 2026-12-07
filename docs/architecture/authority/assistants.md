@@ -155,8 +155,9 @@ server answers reads and sends commands.
 - If the person may no longer open the console, EHOS refuses the next refresh, exchange and view
   of each of their sign-ins from assistants. EHOS does not end the sign-ins. A sign-in works again
   if the person may open the console again before it passes its idle limit, which counts from its
-  last renewal: 1 day unless the installation sets less
-  ([`lib/ehos/sign_in/token.ex`](../../../lib/ehos/sign_in/token.ex),
+  last renewal and which the chart sets as `assistants.signIn.idle`
+  ([`values.yaml`](../../../deploy/charts/ehos/values.yaml),
+  [`lib/ehos/sign_in/token.ex`](../../../lib/ehos/sign_in/token.ex),
   [`lib/ehos/sign_in/assistant_exchange.ex`](../../../lib/ehos/sign_in/assistant_exchange.ex),
   [`assistant_exchange_test.exs`](../../../test/ehos/sign_in/assistant_exchange_test.exs),
   [`assistant_test.exs`](../../../test/ehos_web/sign_in/assistant_test.exs)).
