@@ -6,8 +6,10 @@ defmodule Ehos.SignIn.KnownAssistants do
 
   An installation still lists each one it allows (D-214); knowing one only spares the
   administrator its URL. The chart's default `governance.assistants.clientHosts` is `hosts/0`, which
-  a test holds to the chart. An entry is added only after its document was fetched and passed
-  `Ehos.SignIn.AssistantClients.check/3`.
+  a test holds to the chart. An entry is added only after its document was fetched and checked:
+  ChatGPT's names `private_key_jwt`, which `Ehos.SignIn.AssistantClients.check/3` accepts only once
+  a listed client may prove itself with a key (D-219, its next step); until then, a sign-in from it
+  is refused.
   """
 
   @typedoc "A known assistant."

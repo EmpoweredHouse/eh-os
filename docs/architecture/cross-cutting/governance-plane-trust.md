@@ -157,7 +157,8 @@ application, without anything in EHOS saying so
    sends mail as EHOS to anyone.
 8. **A few ways to send it out**: the mail relay's port, open to every public address unless the
    relay's are given; port 443 of each host the egress proxy admits, among them the hosts the installation
-   names for AI assistant clients, which others run
+   names for AI assistant clients, which others run, by default `claude.ai` and `chatgpt.com`
+   ([D-219](../../adr/0219-ehos-knows-claude-ai-claude-code-and-chatgpt-whose-hosts-the-chart-names-by-default-and-an-assistant-s-client-may-prove-itself-with-a-key-its-document-names.md))
    ([`governance-egress.yaml`](../../../deploy/charts/ehos/templates/governance-egress.yaml)); and the cluster's DNS, which
    forwards to the internet's
    ([D-125](../../adr/0125-the-governance-plane-connects-only-to-what-it-names-and-reaches-the-internet-through-a-proxy-that-admits-only-the-hosts-it-needs.md)).
