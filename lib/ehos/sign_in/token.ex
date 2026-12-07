@@ -5,7 +5,9 @@ defmodule Ehos.SignIn.Token do
   **The client.** It proves itself with `private_key_jwt` only (RFC 7523): an assertion signed by
   the key its deployment names, for EHOS's issuer or its token endpoint, living at most five
   minutes, and accepted once: its `jti` is kept in `sign_in_client_assertions`, on every replica.
-  Anything else is `invalid_client`.
+  Anything else is `invalid_client`. A workload's key is Ed25519; a listed assistant's client
+  that proves itself so may sign with Ed25519 or `RS256` over a key of 2048 bits or more, from the
+  keys its document names (D-219). The type of the key decides the algorithm.
 
   **What it returns.** Each request returns one credential, `Ehos.Credentials`', for one
   application: the one its `resource` names, which must be in the sign-in's granted set, or,
@@ -47,7 +49,9 @@ defmodule Ehos.SignIn.Token do
   `invalid_target`; one bound that grants nothing is refused as any credential is (FM-16). Its sign-in lives seven days from the person's sign-in at EHOS, and a refresh token
   three days unused (`Ehos.SignIn.Client.limits/1`).
 
-  **An assistant** (D-214), such as `mcp-inspector`, is public as the terminal is. Each request
+  **An assistant** (D-214), such as `mcp-inspector`, is public as the terminal is, unless its
+  document names `private_key_jwt`: then it proves itself with an assertion at each request, as a
+  workload does, and one without is `invalid_client` (D-219). Each request
   returns one assistant token (`Ehos.Credentials.issue_for_assistant/5`), for the `mcp` role's
   address its sign-in was consented for (D-215), which a request may name as its `resource`, in
   any of its forms, or leave out; any other `resource`, an application's address, EHOS's issuer or
@@ -84,6 +88,10 @@ defmodule Ehos.SignIn.Token do
   @assertion_max_lifetime_seconds 300
   # The algorithms a client's key may sign with: the operator generates Ed25519 keys (D-64).
   @assertion_algs ["Ed25519", "EdDSA"]
+  # D-219: a listed assistant's client may also sign with RS256, as ChatGPT does. RS256 is outside
+  # attesto's FAPI policy, which is then off: `Ehos.SignIn.AssistantClients` keeps only Ed25519
+  # keys and RSA keys of 2048 bits or more when it fetches them.
+  @assistant_assertion_algs @assertion_algs ++ ["RS256"]
   # What a used assertion's jti may be, as `sign_in_client_assertions` keeps it.
   @max_jti_bytes 255
   # How long past its expiry a used assertion is kept: more than replicas' clocks disagree by.
@@ -100,11 +108,13 @@ defmodule Ehos.SignIn.Token do
 
   @doc """
   The client authentication methods EHOS accepts, and the algorithms it accepts assertions in:
-  `private_key_jwt` for a workload's pages (D-64), and `none` for the terminal (D-89) and for the
-  token exchange, whose proof is GitHub's token (D-110).
+  `private_key_jwt` for a workload's pages (D-64) and for a listed assistant's client whose
+  document names it (D-219), and `none` for the terminal (D-89), the other assistants' clients
+  (D-214) and the token exchange, whose proof is GitHub's token (D-110). The algorithms are each
+  client's together: Ed25519 for a workload, `RS256` as well for an assistant's client.
   """
   @spec authentication() :: {[String.t()], [String.t()]}
-  def authentication, do: {["private_key_jwt", "none"], @assertion_algs}
+  def authentication, do: {["private_key_jwt", "none"], @assistant_assertion_algs}
 
   @doc "Serves a token request, its form's parameters as `params`."
   @spec token(map()) :: response()
@@ -236,12 +246,15 @@ defmodule Ehos.SignIn.Token do
        when is_binary(assertion) do
     with {:ok, client_id} <- ClientAssertion.peek_client_id(assertion),
          true <- params["client_id"] in [nil, client_id],
-         {:ok, %Client{} = client} <- Clients.fetch(client_id),
+         {:ok, %Client{auth_method: :private_key_jwt} = client} <- Clients.fetch(client_id),
          {:ok, claims} <-
-           ClientAssertion.verify(assertion, client_id, audiences(), client.jwks,
-             max_lifetime: @assertion_max_lifetime_seconds,
-             accepted_algs: @assertion_algs,
-             now: Clock.unix_now()
+           ClientAssertion.verify(
+             assertion,
+             client_id,
+             audiences(),
+             client.jwks,
+             [max_lifetime: @assertion_max_lifetime_seconds, now: Clock.unix_now()] ++
+               assertion_policy(client)
            ),
          :ok <- use_once(client_id, claims) do
       {:ok, client}
@@ -254,13 +267,10 @@ defmodule Ehos.SignIn.Token do
   # assistant's client while its document is not refused, names itself and sends nothing to prove
   # it; no other client may, and none other is looked up.
   defp authenticate(%{"client_id" => client_id} = params) when is_binary(client_id) do
-    with false <-
-           Enum.any?(
-             ~w(client_assertion client_assertion_type client_secret),
-             &Map.has_key?(params, &1)
-           ),
+    with false <- credentials_sent?(params),
          true <- client_id in Client.loopback_ids() or AssistantClients.url?(client_id),
-         {:ok, %Client{} = client} <- Clients.fetch(client_id) do
+         # D-219: a listed client whose document names `private_key_jwt` always proves itself.
+         {:ok, %Client{auth_method: :none} = client} <- Clients.fetch(client_id) do
       {:ok, client}
     else
       # D-214: a listed client whose document is refused now, or a URL no longer listed.
@@ -277,6 +287,14 @@ defmodule Ehos.SignIn.Token do
       do: "EHOS does not accept this client now",
       else: "private_key_jwt is required"
   end
+
+  # D-64: a workload's key is Ed25519, under attesto's FAPI policy. D-219: an assistant's client's
+  # keys are the Ed25519 and RSA keys of 2048 bits or more of its document's `jwks_uri`, kept when
+  # fetched, and the key's type decides the algorithm: RS256 for RSA, Ed25519 for Ed25519.
+  defp assertion_policy(%Client{kind: :assistant}),
+    do: [accepted_algs: @assistant_assertion_algs, enforce_fapi_alg_policy: false]
+
+  defp assertion_policy(%Client{}), do: [accepted_algs: @assertion_algs]
 
   # RFC 7523 §3: the authorization server's issuer, or its token endpoint.
   defp audiences, do: [Credentials.issuer(), Credentials.issuer() <> path()]
@@ -322,8 +340,9 @@ defmodule Ehos.SignIn.Token do
 
   @doc """
   Serves a revocation request (RFC 7009), its form's parameters as `params`: the terminal ends its
-  own sign-in (D-89), and an assistant its own (D-214). Only a public client may ask, and only its
-  own refresh tokens are revoked:
+  own sign-in (D-89), and an assistant its own (D-214), with an assertion or without one when its
+  client proves itself with a key (D-219). Only these clients may ask, and only their own refresh
+  tokens are revoked:
   the whole family of the one presented, recorded as `sign_in.revoke`. Anything else presented, an
   unknown token, one already revoked or a credential, is answered as served and changes nothing
   (RFC 7009 §2.2), so the answer says nothing of what a token was.
@@ -331,13 +350,14 @@ defmodule Ehos.SignIn.Token do
   @spec revoke(map()) :: response()
   def revoke(params) when is_map(params) do
     with {:ok, %Client{kind: kind} = client} when kind in [:terminal, :assistant] <-
-           authenticate(params),
+           revoking(params),
          token when is_binary(token) <- params["token"] do
       :ok = revoke_terminal(client, token)
       {:ok, %{}}
     else
       {:ok, %Client{}} ->
-        {:error, 400, "unauthorized_client", "only a public client revokes its own tokens"}
+        {:error, 400, "unauthorized_client",
+         "only the terminal or an assistant revokes its own tokens"}
 
       {:error, _status, _error, _description} = refused ->
         refused
@@ -346,6 +366,39 @@ defmodule Ehos.SignIn.Token do
         {:error, 400, "invalid_request", "token is required"}
     end
   end
+
+  # D-219: revocation asks no client authentication (`revocation_endpoint_auth_methods_supported`
+  # is `none`), so a listed assistant's client that proves itself with a key at the token endpoint
+  # may name itself here with no assertion, as a public one does. The refresh token it presents is
+  # the proof, and only that token's own family is revoked. One that sends an assertion has it
+  # checked.
+  defp revoking(params) do
+    case authenticate(params) do
+      {:error, 401, _error, _description} = refused -> keyed_assistant(params, refused)
+      authenticated -> authenticated
+    end
+  end
+
+  defp keyed_assistant(%{"client_id" => client_id} = params, refused) when is_binary(client_id) do
+    with false <- credentials_sent?(params),
+         true <- AssistantClients.url?(client_id),
+         {:ok, %Client{kind: :assistant, auth_method: :private_key_jwt} = client} <-
+           Clients.fetch(client_id) do
+      {:ok, client}
+    else
+      _not_one -> refused
+    end
+  end
+
+  defp keyed_assistant(_params, refused), do: refused
+
+  # A request that sends anything to prove its client is authenticated by that proof alone.
+  defp credentials_sent?(params),
+    do:
+      Enum.any?(
+        ~w(client_assertion client_assertion_type client_secret),
+        &Map.has_key?(params, &1)
+      )
 
   # The family is revoked whenever the token is the terminal's; the record names the person while
   # they exist.
@@ -540,7 +593,7 @@ defmodule Ehos.SignIn.Token do
           resource: grant.resource,
           auth_time: auth_time,
           # D-215: an assistant's environment, by id, beside the address it was consented for.
-          claims: Map.take(grant.claims, ["granted", "sid", "environment"])
+          claims: grant.claims |> Map.take(["granted", "sid", "environment"]) |> keyed(client)
         },
         ttl: refresh_ttl(client, auth_time),
         now: Clock.unix_now()
@@ -586,7 +639,8 @@ defmodule Ehos.SignIn.Token do
 
   defp refresh(client, %{"refresh_token" => presented} = params) when is_binary(presented) do
     with {:ok, record} <- found(RefreshStore.get(Secret.hash(presented))),
-         true <- record.data.client_id == client.client_id || {:error, :client_mismatch} do
+         true <- record.data.client_id == client.client_id || {:error, :client_mismatch},
+         true <- with_key_if_keyed?(record, client) || {:error, "the sign-in was made with a key"} do
       cond do
         record.consumed ->
           rotate_reused(client, presented)
@@ -610,6 +664,18 @@ defmodule Ehos.SignIn.Token do
 
   defp refresh(_client, _params),
     do: {:error, 400, "invalid_request", "refresh_token is required"}
+
+  # D-219: a sign-in made by a client that proved itself with a key keeps that mark, so it is renewed
+  # only with a key, also once the client's document names `none`.
+  defp keyed(claims, %Client{auth_method: :private_key_jwt}),
+    do: Map.put(claims, "auth_method", "private_key_jwt")
+
+  defp keyed(claims, _client), do: claims
+
+  defp with_key_if_keyed?(record, client),
+    do:
+      record.data.claims["auth_method"] != "private_key_jwt" or
+        client.auth_method == :private_key_jwt
 
   # RFC 6749 §6: a renewal may ask for fewer of the sign-in's scopes, never another; none asked is
   # all of them. Checked before the refresh token is rotated, so a refused one stays usable.
