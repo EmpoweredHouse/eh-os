@@ -11,8 +11,8 @@ defmodule Ehos.Dev.McpMemory do
 
   It reads the container's anonymous memory from its cgroup. That is most of what a pod's memory
   limit counts; the limit also counts the page cache and the kernel's memory. It reads it 150 times
-  while the role starts, 200 milliseconds apart plus the time each `docker exec` takes, then once the role has filled its two caches to the chart's `maxViews` and
-  `maxCredentials`. Each view is `priv/mcp_memory/view.json`, the view of two applications as the
+  while the role starts, 200 milliseconds apart plus the time each `docker exec` takes, then once
+  the role has filled its two caches to the chart's `maxViews` and `maxCredentials`. Each view is `priv/mcp_memory/view.json`, the view of two applications as the
   Kestrow demo deploys them, each decoded again as an answer of the governance plane is. Each
   credential is 900 bytes, an estimate of a signed access token.
 
@@ -57,7 +57,8 @@ defmodule Ehos.Dev.McpMemory do
   @doc """
   Runs `image` with the `mcp` role in a container of its own, measures it, and removes the
   container, and the files it read, whether or not the measurement ended. A measurement that fails
-  says why, with the end of the role's log.
+  says why, with the end of the role's log. A container Docker did not remove fails the
+  measurement too, and is named, so it can be removed by hand.
 
   Options: `:cpus`, the CPUs of the node measured for, 2 by default; `:runner`, an
   `EhosPlatform.CommandRunner`; `:clock`, an `EhosPlatform.Clock`; `:dir`, the directory the
@@ -74,20 +75,47 @@ defmodule Ehos.Dev.McpMemory do
 
     try do
       write_files(dir)
-
-      with :ok <- docker(runner, run_args(name, image, dir, cpus)),
-           {:ok, start} <- sample(runner, clock, name, @samples, [], nil),
-           :ok <-
-             filled(docker(runner, ["exec", name, "timeout", "#{@fill_seconds}"] ++ rpc(fill()))),
-           :ok <- clock.sleep(@settle),
-           {:ok, full} <- anon(runner, name) do
-        {:ok, %{start_peak: Enum.max(start), started: hd(start), full: full}}
-      else
-        {:error, reason} -> {:error, reason <> logs(runner, name)}
-      end
+      measured = run(runner, clock, name, image, dir, cpus)
+      removed(runner.run("docker", ["rm", "--force", name]), name, measured)
+    rescue
+      error ->
+        runner.run("docker", ["rm", "--force", name])
+        reraise error, __STACKTRACE__
     after
-      runner.run("docker", ["rm", "--force", name])
       if made?, do: File.rm_rf!(dir)
+    end
+  end
+
+  defp run(runner, clock, name, image, dir, cpus) do
+    with :ok <- docker(runner, run_args(name, image, dir, cpus)),
+         {:ok, start} <- sample(runner, clock, name, @samples, [], nil),
+         :ok <-
+           filled(docker(runner, ["exec", name, "timeout", "#{@fill_seconds}"] ++ rpc(fill()))),
+         :ok <- clock.sleep(@settle),
+         {:ok, full} <- anon(runner, name) do
+      {:ok, %{start_peak: Enum.max(start), started: hd(start), full: full}}
+    else
+      {:error, reason} -> {:error, reason <> logs(runner, name)}
+    end
+  end
+
+  # A container left behind keeps its memory and CPUs on the Docker host, so the run fails and
+  # names it. Docker answers "No such container" when `docker run` never made it.
+  defp removed({_output, 0}, _name, measured), do: measured
+  defp removed({:error, :not_found}, _name, measured), do: measured
+
+  defp removed({output, status}, name, measured) do
+    if output =~ "No such container" do
+      measured
+    else
+      left =
+        "Docker did not remove the container #{name} (#{status}):\n#{output}" <>
+          "Remove it with `docker rm -f #{name}`."
+
+      case measured do
+        {:ok, _result} -> {:error, left}
+        {:error, reason} -> {:error, reason <> "\n" <> left}
+      end
     end
   end
 

@@ -102,6 +102,36 @@ defmodule Ehos.Dev.McpMemoryTest do
              {:error, "docker exec failed (1):\n** (MatchError) {:ok, 0}\n"}
   end
 
+  test "fails a measurement whose container Docker did not remove, and names it", %{tmp_dir: dir} do
+    test = self()
+
+    stub(CommandRunnerMock, :run, fn
+      "docker", ["exec", _name, "cat", _stat] ->
+        {"anon 1048576\n", 0}
+
+      "docker", ["rm", "--force", name] ->
+        send(test, {:name, name})
+        {"Error response from daemon: device or resource busy\n", 1}
+
+      "docker", _args ->
+        {"", 0}
+    end)
+
+    assert {:error, message} =
+             McpMemory.measure("ehos:measure",
+               runner: CommandRunnerMock,
+               clock: ClockMock,
+               dir: dir
+             )
+
+    assert_received {:name, name}
+
+    assert message ==
+             "Docker did not remove the container #{name} (1):\n" <>
+               "Error response from daemon: device or resource busy\n" <>
+               "Remove it with `docker rm -f #{name}`."
+  end
+
   test "says when the role did not fill its caches in time", %{tmp_dir: dir} do
     stub(CommandRunnerMock, :run, fn
       "docker", ["exec", _name, "cat", _stat] -> {"anon 1048576\n", 0}
