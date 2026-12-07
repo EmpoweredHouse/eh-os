@@ -67,6 +67,60 @@ defmodule EhosWeb.AssistantClientControllerTest do
            }
   end
 
+  @tag evidence: "D-219"
+  test "lists a known AI assistant by its name, and shows the known ones", c do
+    url = "https://claude.ai/oauth/claude-code-client-metadata"
+
+    assert %{"url" => ^url, "on_computer" => true} =
+             c.conn
+             |> as(c.administrator)
+             |> post(~p"/api/v1/assistant-clients", %{"known" => "claude-code"})
+             |> json_response(201)
+
+    assert %{"known_assistants" => known} =
+             c.conn
+             |> as(c.administrator)
+             |> get(~p"/api/v1/assistant-clients")
+             |> json_response(200)
+
+    assert known == [
+             %{
+               "name" => "claude",
+               "title" => "claude.ai",
+               "url" => "https://claude.ai/oauth/mcp-oauth-client-metadata",
+               "on_computer" => false,
+               "host_named" => true,
+               "listed" => false
+             },
+             %{
+               "name" => "claude-code",
+               "title" => "Claude Code",
+               "url" => url,
+               "on_computer" => true,
+               "host_named" => true,
+               "listed" => true
+             },
+             %{
+               "name" => "chatgpt",
+               "title" => "ChatGPT",
+               "url" => "https://chatgpt.com/oauth/client.json",
+               "on_computer" => false,
+               "host_named" => false,
+               "listed" => false
+             }
+           ]
+
+    assert c.conn
+           |> as(c.administrator)
+           |> post(~p"/api/v1/assistant-clients", %{"known" => "gemini"})
+           |> json_response(422) == %{
+             "error" => "unknown_assistant",
+             "message" =>
+               "EHOS does not know an AI assistant of this name. Use one of claude, " <>
+                 "claude-code, chatgpt, or list the URL of its client."
+           }
+  end
+
   test "refuses a host the chart does not name, a URL listed already, and a person without the capability",
        c do
     assert c.conn

@@ -101,6 +101,75 @@ defmodule Ehos.SignIn.AssistantClientsTest do
     end
   end
 
+  describe "listing a known assistant (D-219)" do
+    @describetag evidence: "D-219"
+
+    test "an administrator lists one by its name, with its URL and kind, recorded", c do
+      assert {:ok, reading} = AssistantClients.add(c.admin, %{"known" => "claude-code"})
+
+      assert Map.take(reading, [:url, :on_computer]) == %{
+               url: "https://claude.ai/oauth/claude-code-client-metadata",
+               on_computer: true
+             }
+
+      assert [%Event{outcome: :allowed, details: details}] = rows("assistant_client.add")
+
+      assert details == %{
+               "known" => "claude-code",
+               "url" => "https://claude.ai/oauth/claude-code-client-metadata",
+               "on_computer" => true
+             }
+    end
+
+    test "known/1 says which are listed and whose host the chart names", c do
+      assert {:ok, _reading} = AssistantClients.add(c.admin, %{"known" => "claude"})
+      {:ok, listed} = AssistantClients.list(c.admin)
+
+      assert AssistantClients.known(listed)
+             |> Enum.map(&{&1.name, &1.listed, &1.host_named}) == [
+               {"claude", true, true},
+               {"claude-code", false, true},
+               {"chatgpt", false, false}
+             ]
+    end
+
+    test "known/1 does not count its URL listed as the other kind of client", c do
+      assert {:ok, _reading} =
+               AssistantClients.add(c.admin, %{
+                 "url" => "https://claude.ai/oauth/claude-code-client-metadata"
+               })
+
+      {:ok, listed} = AssistantClients.list(c.admin)
+
+      assert AssistantClients.known(listed) |> Enum.map(&{&1.name, &1.listed}) == [
+               {"claude", false},
+               {"claude-code", false},
+               {"chatgpt", false}
+             ]
+    end
+
+    test "one whose host the chart does not name is refused, with that reason", c do
+      assert AssistantClients.add(c.admin, %{"known" => "chatgpt"}) == {:error, :host_not_named}
+    end
+
+    test "a name that names no known assistant is refused, recorded", c do
+      assert AssistantClients.add(c.admin, %{"known" => "Claude"}) ==
+               {:error, :unknown_assistant}
+
+      assert [%Event{outcome: :refused, reason: "unknown_assistant", details: details}] =
+               rows("assistant_client.add")
+
+      assert details == %{"known" => "Claude"}
+    end
+
+    test "a person without ehos.assistant_client.manage may not list one by name" do
+      scope = Scope.for_person(person_fixture())
+
+      assert AssistantClients.add(scope, %{"known" => "claude"}) == {:error, :forbidden}
+      assert AssistantClients.add(scope, %{"known" => "nobody"}) == {:error, :forbidden}
+    end
+  end
+
   describe "removing a URL" do
     test "deletes it and ends every sign-in of its client, and no other's, recorded", c do
       listed = listed_client_fixture()

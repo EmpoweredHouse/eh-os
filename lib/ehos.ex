@@ -107,6 +107,7 @@ defmodule Ehos do
       SignIn.AssistantSignIns,
       SignIn.Client,
       SignIn.Clients,
+      SignIn.KnownAssistants,
       SignIn.Pruner,
       SignIn.Terminals,
       Telemetry,

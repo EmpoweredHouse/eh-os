@@ -9,6 +9,8 @@ defmodule Ehos.SignIn.AssistantClients do
   - A URL is listed only when it is a Client ID Metadata Document's URL, on port 443, on a host the
     chart names (`c:Ehos.SignIn.Settings.assistant_client_hosts/0`), since the egress proxy reaches
     no other (D-125). It may be marked as a program on the person's computer, such as Claude Code.
+    An assistant EHOS knows (`Ehos.SignIn.KnownAssistants`) is listed by its name, which gives both
+    (D-219); `known/1` says which of them are listed, and which the chart allows.
   - Removing one deletes it and ends every sign-in of its client (`Ehos.SignInSessions.end_client/1`);
     `listed?/1` then refuses its exchanges and views.
   - `client/1` is the client a listed URL is: EHOS fetches its document through the egress proxy
@@ -28,7 +30,7 @@ defmodule Ehos.SignIn.AssistantClients do
   alias Ehos.Clock
   alias Ehos.Principals
   alias Ehos.Repo
-  alias Ehos.SignIn.{AssistantClient, Client, ClientDocument, Settings}
+  alias Ehos.SignIn.{AssistantClient, Client, ClientDocument, KnownAssistants, Settings}
   alias Ehos.SignInSessions
 
   @manage "ehos.assistant_client.manage"
@@ -51,6 +53,17 @@ defmodule Ehos.SignIn.AssistantClients do
           listed_at: DateTime.t()
         }
 
+  @typedoc "A known assistant (`Ehos.SignIn.KnownAssistants`) as the console and EHOS's API show it."
+  @type known :: %{
+          name: String.t(),
+          title: String.t(),
+          url: String.t(),
+          host: String.t(),
+          on_computer: boolean(),
+          host_named: boolean(),
+          listed: boolean()
+        }
+
   @typedoc """
   Why listing or removing a URL was refused; each is recorded:
 
@@ -60,9 +73,17 @@ defmodule Ehos.SignIn.AssistantClients do
     * `:port` — a port other than 443, which the egress proxy does not reach;
     * `:host_not_named` — a host the chart does not name in `governance.assistants.clientHosts`;
     * `:taken` — the URL is listed already;
+    * `:unknown_assistant` — a name that names no known assistant;
     * `:not_found` — no listed client of that id.
   """
-  @type refusal :: :forbidden | :invalid_url | :port | :host_not_named | :taken | :not_found
+  @type refusal ::
+          :forbidden
+          | :invalid_url
+          | :port
+          | :host_not_named
+          | :taken
+          | :unknown_assistant
+          | :not_found
 
   @typedoc """
   Why a client's document is refused: what `Attesto.ClientIdMetadata.validate_document/2` refuses,
@@ -106,21 +127,62 @@ defmodule Ehos.SignIn.AssistantClients do
   @spec hosts() :: [String.t()]
   def hosts, do: Settings.current().assistant_client_hosts()
 
+  @doc """
+  The known assistants (`Ehos.SignIn.KnownAssistants`), each with whether one of `listed`, the
+  readings `list/1` gave, is its URL listed as its kind of client, and whether the chart names its
+  host.
+  """
+  @spec known([reading()]) :: [known()]
+  def known(listed) do
+    # A URL listed as the other kind of client is not this assistant: its redirect URIs differ.
+    entries = MapSet.new(listed, &{&1.url, &1.on_computer})
+    hosts = hosts()
+
+    for assistant <- KnownAssistants.all() do
+      Map.merge(assistant, %{
+        host_named: assistant.host in hosts,
+        listed: MapSet.member?(entries, {assistant.url, assistant.on_computer})
+      })
+    end
+  end
+
   @doc "Whether `scope` holds `ehos.assistant_client.manage` at the platform, for a page's link."
   @spec manages?(Scope.t() | nil) :: boolean()
   def manages?(scope), do: allowed?(scope)
 
   @doc """
   Lists, as a decision of `scope`, the URL `"url"` from `params`, marked as a program on the
-  person's computer when `"on_computer"` is `true` or `"true"`. Nothing is fetched: the document
+  person's computer when `"on_computer"` is `true` or `"true"`; or, given `"known"`, the URL of the
+  known assistant of that name, marked as its entry says (D-219). Nothing is fetched: the document
   is checked at each sign-in.
   """
   @spec add(Scope.t() | nil, map()) :: {:ok, reading()} | {:error, refusal()}
+  def add(scope, %{"known" => name}) do
+    case KnownAssistants.fetch(name) do
+      {:ok, assistant} ->
+        decide_add(
+          scope,
+          {:ok, assistant.url, assistant.on_computer},
+          %{"known" => name, "url" => assistant.url, "on_computer" => assistant.on_computer}
+        )
+
+      :error ->
+        decide_add(scope, {:error, :unknown_assistant}, %{"known" => given(name)})
+    end
+  end
+
   def add(scope, params) when is_map(params) do
     url = params["url"]
     on_computer = params["on_computer"] in [true, "true"]
-    asked = %{"url" => given(url), "on_computer" => on_computer}
 
+    decide_add(scope, {:ok, url, on_computer}, %{
+      "url" => given(url),
+      "on_computer" => on_computer
+    })
+  end
+
+  # `target` is what is listed, or why nothing can be; the capability is checked before either.
+  defp decide_add(scope, target, asked) do
     Audit.decide(
       scope,
       "assistant_client.add",
@@ -130,6 +192,7 @@ defmodule Ehos.SignIn.AssistantClients do
         :ok = Authority.lock_bindings(:shared)
 
         with :ok <- allowed(scope),
+             {:ok, url, on_computer} <- target,
              {:ok, url} <- listable(url),
              {:ok, client} <- inserted(scope, url, on_computer) do
           [reading] = readings([client])

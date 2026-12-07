@@ -8,7 +8,8 @@ defmodule Ehos.Operator.EgressProxyTest do
   @chart Path.expand("../../../deploy/charts/ehos", __DIR__)
 
   # The chart's own rendering of the governance plane's proxy, for `hosts`: what the chart writes
-  # into the ConfigMap the proxy reads.
+  # into the ConfigMap the proxy reads. No AI assistant's host, which the chart admits by default
+  # (D-219), is added to them.
   defp chart(hosts) do
     {output, 0} =
       System.cmd(
@@ -17,6 +18,7 @@ defmodule Ehos.Operator.EgressProxyTest do
           ["--set", "image.digest=sha256:" <> String.duplicate("a", 64)] ++
           ["--set", "governance.host=ehos.localhost"] ++
           ["--set-json", "governance.egress.proxy.allowedHosts=" <> Jason.encode!(hosts)] ++
+          ["--set-json", "governance.assistants.clientHosts=[]"] ++
           ["--show-only", "templates/governance-egress.yaml"],
         stderr_to_stdout: true
       )

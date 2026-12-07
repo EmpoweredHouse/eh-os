@@ -303,7 +303,7 @@ functions. Each call needs `ehos.assistant_client.manage` at the whole platform,
 
 | Call | Answer |
 | --- | --- |
-| `GET /api/v1/assistant-clients` | 200, `{"assistant_clients": [client]}`, in the order of the URL |
+| `GET /api/v1/assistant-clients` | 200, `{"assistant_clients": [client], "known_assistants": [known]}`, the clients in the order of the URL |
 | `POST /api/v1/assistant-clients` | 201, the new client |
 | `DELETE /api/v1/assistant-clients/:id` | 200, the client as it was before EHOS removed it |
 
@@ -319,6 +319,35 @@ The body of `POST` names the URL, and whether the client is a program on the per
   hosts.
 - `on_computer` is false if the body does not give it. A program on the computer receives the
   sign-in at `http://127.0.0.1` or `http://[::1]`, on any port.
+
+For an AI assistant that EHOS knows, the body can give its name in place of the URL. EHOS then uses
+the URL of that assistant, and marks it as a program on the computer when the assistant is one:
+
+```json
+{"known": "claude"}
+```
+
+EHOS knows these AI assistants:
+
+| `known` | AI assistant | URL | Program on the computer |
+| --- | --- | --- | --- |
+| `claude` | claude.ai | `https://claude.ai/oauth/mcp-oauth-client-metadata` | no |
+| `claude-code` | Claude Code | `https://claude.ai/oauth/claude-code-client-metadata` | yes |
+| `chatgpt` | ChatGPT | `https://chatgpt.com/oauth/client.json` | no |
+
+`GET` gives each of them as a `known` object. `host_named` tells if the chart names its host, and
+`listed` tells if the installation lists its URL as the same kind of client:
+
+```json
+{
+  "name": "claude",
+  "title": "claude.ai",
+  "url": "https://claude.ai/oauth/mcp-oauth-client-metadata",
+  "on_computer": false,
+  "host_named": true,
+  "listed": false
+}
+```
 
 A client:
 
@@ -375,4 +404,5 @@ allowed or refused. A refused read is recorded as `assistant_client.read`.
 | 409 | `taken` | The URL is listed already |
 | 422 | `invalid_url` | The URL is not the URL of a Client ID Metadata Document |
 | 422 | `port` | The URL names a port other than 443 |
+| 422 | `unknown_assistant` | `known` names no AI assistant that EHOS knows |
 | 422 | `host_not_named` | The chart does not name the host of the URL |

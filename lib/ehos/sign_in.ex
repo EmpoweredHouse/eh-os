@@ -79,6 +79,7 @@ defmodule Ehos.SignIn do
       AssistantSignIns,
       Client,
       Clients,
+      KnownAssistants,
       Pruner,
       Terminals
     ]
