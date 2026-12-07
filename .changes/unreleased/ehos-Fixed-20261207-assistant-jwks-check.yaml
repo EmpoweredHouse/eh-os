@@ -1,0 +1,7 @@
+project: ehos
+kind: Fixed
+body: 'EHOS checks the keys of an AI assistant''s client as it checks them at each token request. A set whose keys are not well formed, such as an RSA key with no exponent, is refused before a person allows the AI assistant, not after. A key that is not well formed beside a good key is ignored, and the AI assistant signs in with the good key.'
+time: 2026-12-07T12:30:00.000000+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/eh-os#2199

@@ -89,8 +89,9 @@ defmodule Ehos.SignIn.Token do
   # The algorithms a client's key may sign with: the operator generates Ed25519 keys (D-64).
   @assertion_algs ["Ed25519", "EdDSA"]
   # D-219: a listed assistant's client may also sign with RS256, as ChatGPT does. RS256 is outside
-  # attesto's FAPI policy, which is then off: `Ehos.SignIn.AssistantClients` keeps only Ed25519
-  # keys and RSA keys of 2048 bits or more when it fetches them.
+  # attesto's FAPI policy, which is then off: `Ehos.SignIn.AssistantClients` keeps only the keys
+  # attesto verifies with these algorithms, Ed25519 and RSA of 2048 bits or more, when it fetches
+  # them.
   @assistant_assertion_algs @assertion_algs ++ ["RS256"]
   # What a used assertion's jti may be, as `sign_in_client_assertions` keeps it.
   @max_jti_bytes 255
