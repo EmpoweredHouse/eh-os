@@ -1,6 +1,8 @@
 defmodule EhosWeb.PersonLive.SettingsTest do
   use EhosWeb.ConnCase, async: true
 
+  import Ecto.Query, only: [where: 2]
+
   alias Attesto.Secret
   alias Ehos.Accounts
   alias Ehos.SignIn.RefreshStore
@@ -41,6 +43,19 @@ defmodule EhosWeb.PersonLive.SettingsTest do
 
       assert has_element?(lv, ~s(#assistant-sign-ins-moved a[href="/me/assistants"]))
       refute has_element?(lv, "#assistant-sign-ins")
+    end
+
+    @tag evidence: "D-214"
+    test "tells someone who may not open the console how to end their assistants' sign-ins",
+         %{conn: conn} do
+      person = person_fixture()
+
+      conn = log_in_person(conn, person)
+      Ehos.Repo.delete_all(where(Ehos.Authority.RoleBinding, principal_id: ^person.id))
+      {:ok, lv, _html} = live(conn, ~p"/people/settings")
+
+      assert has_element?(lv, "#assistant-sign-ins-ended-by-password")
+      refute has_element?(lv, "#assistant-sign-ins-moved")
     end
 
     test "redirects if person is not logged in", %{conn: conn} do

@@ -37,7 +37,7 @@ defmodule EhosWeb.MyAssistantsLiveTest do
 
       {:ok, lv, _html} = c.conn |> log_in_person(person) |> live(~p"/me/assistants")
 
-      assert has_element?(lv, "#mcp-address-production-text", Credentials.assistant_root())
+      assert has_element?(lv, "#mcp-address-root-text", Credentials.assistant_root())
 
       assert has_element?(
                lv,
@@ -51,6 +51,22 @@ defmodule EhosWeb.MyAssistantsLiveTest do
              )
 
       refute has_element?(lv, "#mcp-address-#{unreached.name}")
+    end
+
+    test "keeps the root apart from an ephemeral environment named production", c do
+      person = person_fixture()
+      named = environment_fixture(%{name: "production", type: "ephemeral"})
+      bind_role(person, "ehos.data_reader", {:application, c.application_id, named.id})
+
+      {:ok, lv, _html} = c.conn |> log_in_person(person) |> live(~p"/me/assistants")
+
+      assert has_element?(lv, "#mcp-address-root-text", Credentials.assistant_root())
+
+      assert has_element?(
+               lv,
+               "#mcp-address-production-text",
+               Credentials.assistant_root() <> "production"
+             )
     end
 
     test "says when the installation runs no MCP server", c do

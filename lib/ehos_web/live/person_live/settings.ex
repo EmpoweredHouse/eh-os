@@ -133,15 +133,19 @@ defmodule EhosWeb.PersonLive.Settings do
         </.table>
       </.section>
 
-      <div :if={@console?} class="divider" />
+      <div class="divider" />
 
       <%!-- D-214: the sign-ins from AI assistants are on the person's own page in the console, which
-      only someone who may open the console signs in from. --%>
+      only someone who may open the console signs in from. Without the console, an assistant renews
+      no sign-in, and a password change ends it. --%>
       <p :if={@console?} id="assistant-sign-ins-moved" class="text-sm">
         Your signed-in AI assistants, and how to connect one, are on the page <.link
           navigate={~p"/me/assistants"}
           class="underline"
         >AI assistants</.link>.
+      </p>
+      <p :if={!@console?} id="assistant-sign-ins-ended-by-password" class="text-sm">
+        To end the sign-ins of your AI assistants, change your password.
       </p>
     </Layouts.app>
     """

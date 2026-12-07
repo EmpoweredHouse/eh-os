@@ -40,16 +40,19 @@ defmodule EhosWeb.MyAssistantsLive do
           :if={@connections.mcp_server}
           id="mcp-address-list"
           rows={@connections.addresses}
-          row_id={&"mcp-address-#{&1.environment}"}
+          row_id={&"mcp-address-#{address_id(&1, @connections.addresses)}"}
         >
           <:col :let={address} label="Environment">{address.environment}</:col>
           <:col :let={address} label="Address">
             <div class="flex items-start gap-2">
-              <span id={"mcp-address-#{address.environment}-text"} class="break-all font-mono text-fg">
+              <span
+                id={"mcp-address-#{address_id(address, @connections.addresses)}-text"}
+                class="break-all font-mono text-fg"
+              >
                 {address.address}
               </span>
               <.copy_button
-                id={"mcp-address-#{address.environment}-copy"}
+                id={"mcp-address-#{address_id(address, @connections.addresses)}-copy"}
                 value={address.address}
                 label={"the address of #{address.environment}"}
               />
@@ -245,6 +248,10 @@ defmodule EhosWeb.MyAssistantsLive do
   end
 
   defp production(%{addresses: [%{address: address} | _others]}), do: address
+
+  # The root is `root` in an id, so an ephemeral environment named `production` keeps its own.
+  defp address_id(%{address: address}, [%{address: address} | _others]), do: "root"
+  defp address_id(%{environment: environment}, _addresses), do: environment
 
   # A known assistant by its name, any other by its URL, encoded to fit an id.
   defp assistant_id(%{name: nil, url: url}),
