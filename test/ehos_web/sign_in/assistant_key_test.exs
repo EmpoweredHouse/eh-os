@@ -278,6 +278,7 @@ defmodule EhosWeb.SignIn.AssistantKeyTest do
       {_modules, private} = JOSE.JWK.to_map(rsa)
       ec = JOSE.JWK.generate_key({:ec, "P-256"})
       ed25519 = JOSE.JWK.generate_key({:okp, :Ed25519})
+      ed448 = JOSE.JWK.generate_key({:okp, :Ed448})
 
       for keys <- [
             {:error, :unreachable},
@@ -299,6 +300,9 @@ defmodule EhosWeb.SignIn.AssistantKeyTest do
             {:ok, malformed(rsa, &Map.put(&1, "e", "AQAAAQ")), 60_000},
             {:ok, malformed(ed25519, &Map.put(&1, "x", non_canonical_point())), 60_000},
             {:ok, malformed(ed25519, &Map.put(&1, "alg", "RS256")), 60_000},
+            # An Ed448 key, which attesto verifies under EdDSA, and EHOS does not keep.
+            {:ok, jwks(ed448), 60_000},
+            {:ok, malformed(ed448, &Map.put(&1, "alg", "EdDSA")), 60_000},
             {:ok, %{"keys" => [public(rsa), %{"kty" => "oct", "k" => "c2VjcmV0"}]}, 60_000}
           ] do
         url = unique_url("chatgpt.com")
@@ -411,7 +415,8 @@ defmodule EhosWeb.SignIn.AssistantKeyTest do
   end
 
   # The key set of `key`, its one key changed by `change`.
-  defp malformed(key, change), do: %{"keys" => [key |> jwks() |> Map.fetch!("keys") |> hd() |> change.()]}
+  defp malformed(key, change),
+    do: %{"keys" => [key |> jwks() |> Map.fetch!("keys") |> hd() |> change.()]}
 
   # An Ed25519 point whose y is 2^255 - 1, at or above the field's prime: no canonical encoding.
   defp non_canonical_point,

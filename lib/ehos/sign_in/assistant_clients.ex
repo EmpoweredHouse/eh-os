@@ -42,6 +42,8 @@ defmodule Ehos.SignIn.AssistantClients do
   @failure_ms :timer.minutes(1)
   @max_url_length 2_000
   @loopback_hosts ["127.0.0.1", "::1"]
+  # D-219: the algorithms of the keys EHOS keeps for an assistant's client, Ed25519 and RS256.
+  @kept_algs ["Ed25519", "RS256"]
 
   @typedoc "A listed client as the console and EHOS's API show it."
   @type reading :: %{
@@ -339,23 +341,26 @@ defmodule Ehos.SignIn.AssistantClients do
   # another type, or RSA below 2048 bits is dropped. A set with none left is refused before a person
   # consents, and a malformed key beside a good one no longer empties the set at the token request.
   defp usable_keys(jwks) do
-    {_methods, algs} = Token.authentication()
+    {_methods, presented} = Token.authentication()
 
     with :ok <- ClientIdMetadata.validate_public_jwks(jwks),
-         [_ | _] = keys <- Enum.filter(jwks["keys"], &verifiable?(&1, algs)) do
+         [_ | _] = keys <- Enum.filter(jwks["keys"], &verifiable?(&1, presented)) do
       {:ok, %{"keys" => keys}}
     else
       _refused -> {:error, :jwks}
     end
   end
 
-  # A key with no `alg` is tried with the algorithm an assertion's header names, as the token
-  # request tries it; a key with one is held to it.
-  defp verifiable?(key, algs),
+  # A key with no `alg` is tried with each algorithm an assertion's header may name, as the token
+  # request tries it; a key with one is held to it. Only Ed25519 and RS256 are accepted here: the
+  # token request also accepts `EdDSA`, which would keep an Ed448 key, and D-219 keeps Ed25519.
+  # `Attesto.JWS` is attesto's own module, pinned with it: the tests hold this filter to the token
+  # request at each upgrade.
+  defp verifiable?(key, presented),
     do:
-      Enum.any?(algs, fn alg ->
+      Enum.any?(presented, fn alg ->
         JWS.verification_candidates([key],
-          accepted_algs: algs,
+          accepted_algs: @kept_algs,
           presented_alg: alg,
           malformed_key: :reject_set
         ) != []
