@@ -5,15 +5,17 @@ defmodule Ehos.SignIn.AssistantConnections do
   assistants an administrator listed, which they may sign in from. Their **AI assistants** page and
   EHOS's API show it; it needs no capability, since it is about the person themselves (D-82).
 
-  The addresses are production's, at the MCP server's root, always, and that of each environment
-  one of the person's own role bindings reaches: one in that environment; one for a whole
-  application, in each environment of that application (`Ehos.Environments.of_application?/2`);
-  one at the platform, in each environment the person may read (`Ehos.Environments.readable/2`),
-  so a person who holds only `ehos.member` learns no environment's name. An agent's role bindings
-  do not count: an assistant signs in as the person.
+  The addresses are production's, at the MCP server's root, always; every environment for a person
+  who may read them all (`Ehos.Environments.readable/2`: a platform capability at any scope, as
+  the Environments page asks); and otherwise each environment one of the person's own role bindings
+  in force reaches: one in that environment, or one for a whole application, in each environment of
+  that application (`Ehos.Environments.of_application?/2`). So a person who holds only
+  `ehos.member` learns no environment's name that no role binding of theirs names. An agent's role
+  bindings do not count: an assistant signs in as the person.
   """
 
   alias Ehos.Accounts.{Person, Scope}
+  alias Ehos.Authority
   alias Ehos.Authority.RoleBinding
   alias Ehos.Credentials
   alias Ehos.Environments
@@ -53,16 +55,15 @@ defmodule Ehos.SignIn.AssistantConnections do
   end
 
   defp addresses(%Scope{person: person} = scope) do
+    # D-203: a role binding past its end gives nothing, though the expirer has not removed it yet.
     bindings =
       for %{binding: %RoleBinding{principal_id: principal_id} = binding, gone?: false} <-
             RoleBindings.list_own_bindings(scope),
           principal_id == person.id,
+          not Authority.ended?(binding.expires_at),
           do: binding
 
-    platform? = Enum.any?(bindings, &(&1.application_id == nil and &1.environment_id == nil))
-
-    readable =
-      if platform?, do: MapSet.new(Environments.list_readable(scope), & &1.id), else: MapSet.new()
+    readable = MapSet.new(Environments.list_readable(scope), & &1.id)
 
     reached =
       for environment <- Environments.list_environments(),
@@ -76,6 +77,7 @@ defmodule Ehos.SignIn.AssistantConnections do
     Enum.uniq_by([root | reached], & &1.address)
   end
 
+  # One at the platform reaches what `readable/2` gives, or nothing.
   defp reaches?(%RoleBinding{environment_id: nil, application_id: nil}, _environment), do: false
 
   defp reaches?(%RoleBinding{environment_id: nil, application_id: application_id}, environment),

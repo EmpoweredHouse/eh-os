@@ -24,6 +24,7 @@ defmodule Ehos.SignIn.AssistantConnectionsTest do
 
     # A person holds `ehos.member` at the platform, as an invitation binds it.
     person = person_fixture()
+    _ = Ehos.Authority.bind_member(person)
 
     %{
       admin: Scope.for_person(administrator),
@@ -54,15 +55,39 @@ defmodule Ehos.SignIn.AssistantConnectionsTest do
     test "a role binding for a whole application reaches its environments, not another's", c do
       production = environment_fixture(%{type: "production"})
 
-      {:ok, template} =
-        Templates.create(c.admin, %{"name" => "sandbox-#{System.unique_integer([:positive])}"})
-
+      template = template(c)
       own = owned_by(environment_fixture(), c.application_id, template.id)
       _another = owned_by(environment_fixture(), other_application(), template.id)
-      bind_role(c.person, "ehos.application_administrator", {:application, c.application_id})
+      bind_role(c.person, "ehos.data_reader", {:application, c.application_id})
 
       assert AssistantConnections.for_person(c.scope).addresses ==
                [root() | Enum.sort_by([address(production), address(own)], & &1.environment)]
+    end
+
+    test "a platform capability in one application reaches every environment, as D-82 reads them",
+         c do
+      first = environment_fixture()
+      another = owned_by(environment_fixture(), other_application(), template(c).id)
+      bind_role(c.person, "ehos.application_administrator", {:application, c.application_id})
+
+      assert AssistantConnections.for_person(c.scope).addresses ==
+               [root() | Enum.sort_by([address(first), address(another)], & &1.environment)]
+    end
+
+    test "a role binding past its end gives no address", c do
+      environment = environment_fixture()
+
+      binding =
+        bind_role(c.person, "ehos.data_reader", {:application, c.application_id, environment.id})
+
+      binding
+      |> Ecto.Changeset.change(
+        expires_at: DateTime.add(DateTime.utc_now(:second), -60),
+        reason: "Ended for a test"
+      )
+      |> Repo.update!()
+
+      assert AssistantConnections.for_person(c.scope).addresses == [root()]
     end
 
     test "a platform capability reaches every environment", c do
@@ -105,8 +130,19 @@ defmodule Ehos.SignIn.AssistantConnectionsTest do
     test "says when the installation runs no MCP server", c do
       stub(SettingsMock, :mcp_server?, fn -> false end)
 
-      assert %{mcp_server: false, assistants: []} = AssistantConnections.for_person(c.scope)
+      assert AssistantConnections.for_person(c.scope) == %{
+               mcp_server: false,
+               addresses: [root()],
+               assistants: []
+             }
     end
+  end
+
+  defp template(c) do
+    {:ok, template} =
+      Templates.create(c.admin, %{"name" => "sandbox-#{System.unique_integer([:positive])}"})
+
+    template
   end
 
   defp root, do: %{environment: "production", address: Credentials.assistant_root()}
