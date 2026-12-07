@@ -141,10 +141,11 @@ defmodule Ehos.SignIn.AssistantClientsTest do
 
       {:ok, listed} = AssistantClients.list(c.admin)
 
-      assert AssistantClients.known(listed) |> Enum.map(&{&1.name, &1.listed}) == [
-               {"claude", false},
-               {"claude-code", false},
-               {"chatgpt", false}
+      assert AssistantClients.known(listed)
+             |> Enum.map(&{&1.name, &1.listed, &1.listed_as_other_kind}) == [
+               {"claude", false, false},
+               {"claude-code", false, true},
+               {"chatgpt", false, false}
              ]
     end
 
@@ -166,8 +167,10 @@ defmodule Ehos.SignIn.AssistantClientsTest do
       assert AssistantClients.add(c.admin, %{"known" => "claude"}) ==
                {:error, :listed_on_computer}
 
-      assert for(%Event{outcome: :refused, reason: reason} <- rows("assistant_client.add"),
-                 do: reason)
+      assert for(
+               %Event{outcome: :refused, reason: reason} <- rows("assistant_client.add"),
+               do: reason
+             )
              |> Enum.sort() == ["listed_as_web_client", "listed_on_computer"]
     end
 

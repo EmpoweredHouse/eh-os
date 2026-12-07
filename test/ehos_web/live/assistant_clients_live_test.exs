@@ -78,7 +78,8 @@ defmodule EhosWeb.AssistantClientsLiveTest do
   end
 
   @tag evidence: "D-219"
-  test "says why a known assistant whose URL is listed as the other kind is refused", c do
+  test "offers no Allow for a known assistant whose URL is listed as the other kind, and says why",
+       c do
     {:ok, _reading} =
       AssistantClients.add(Scope.for_person(c.administrator), %{
         "url" => "https://claude.ai/oauth/claude-code-client-metadata"
@@ -86,8 +87,23 @@ defmodule EhosWeb.AssistantClientsLiveTest do
 
     {:ok, view, _html} = live(c.conn, ~p"/assistant-clients")
 
-    assert view |> element("#allow-known-assistant-claude-code") |> render_click() =~
-             "This URL is listed already as a web client, not as a program on the computer."
+    refute has_element?(view, "#allow-known-assistant-claude-code")
+
+    assert has_element?(
+             view,
+             "#known-assistant-state-claude-code",
+             "Its URL is listed as a web client. To allow Claude Code, remove that client"
+           )
+
+    assert view
+           |> form("#assistant-client-form",
+             assistant_client: %{
+               url: "https://claude.ai/oauth/claude-code-client-metadata",
+               on_computer: "true"
+             }
+           )
+           |> render_submit() =~
+             "This URL is listed already as a web client. To list it as a program on the computer"
   end
 
   test "says a refused URL under its field", c do

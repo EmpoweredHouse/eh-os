@@ -1,6 +1,6 @@
 project: ehos
 kind: Fixed
-body: 'If the URL of an AI assistant is listed already as the other kind of client, **Allow** and `ehosctl assistant-clients add` now say so: "This URL is listed already as a web client, not as a program on the computer. Remove the listed client, then list the URL again." The refusal codes are `listed_as_web_client` and `listed_on_computer`, with status 409.'
+body: 'If a URL is listed already as the other kind of AI assistant client, the console and `ehosctl assistant-clients add` now say so, and that the listed client must be removed first. The page **AI assistant clients** shows no **Allow** button for such a known AI assistant. EHOS''s API refuses with `listed_as_web_client` or `listed_on_computer`, status 409, where it refused with `taken` before.'
 time: 2026-12-07T12:00:00.000000+01:00
 custom:
     Breaking: "No"
