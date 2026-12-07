@@ -2212,7 +2212,8 @@ runs the `ehosctl` release eh-os pins, downloaded and checked by its SHA-256. It
 installation `check` from nothing, installs release V, deploys `ehos-ledger` through the functions the console
 calls, runs Stage 10's checks, and with `--upgrade-to`, upgrades to W, finds ledger still serving
 and is refused the way back; it prints each step's time beside Stage 10's 23.4 minutes. `mix
-ehos.server.check down` removes it, and succeeds when nothing was made. It asks nothing and reads
+ehos.server.check down` removes it, then the installation's folder, `~/.ehos/check` or the one `--name` names, so the next run starts from
+nothing, and succeeds when nothing was made. It asks nothing and reads
 no keychain. CI's **Server check** workflow runs both, started by hand only
 ([D-85](adr/0085-a-ci-job-started-by-hand-makes-a-server-from-nothing-with-the-cloud-s-credentials-in-a-protected-environment-and-always-removes-it.md),
 issue #259), on Oracle for now. It checks releases, not commits
