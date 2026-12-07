@@ -33,8 +33,9 @@ admits ICMP for the path's packet size. It admits no other connection in:
 
 1. **SSH, from the installation's SSH entries alone.** Port 22 is open only to the addresses of
    the installation's SSH entries. The first `ehosctl server up` writes the entry of the first
-   installation administrator, each later `up` keeps every entry, and `ehosctl server allow` adds,
-   changes or removes one. SSH is the only way to administer the server
+   installation administrator, and `ehosctl server allow` adds, changes or removes one. A later
+   `up` keeps every entry, except that its deprecated `--ssh-from` replaces the entries without a
+   name. SSH is the only way to administer the server
    ([installation and upgrade](../platform/installation-and-upgrade.md)). The modules and
    `ehosctl` refuse a block wider than `/16`, 65,536 addresses.
 2. **The Kubernetes API, through SSH alone.** No firewall rule admits the API server's port. The

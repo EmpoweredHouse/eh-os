@@ -116,9 +116,10 @@ password manager that the installation administrators share:
 
 - the state passphrase;
 - a copy of `~/.ehos/<installation>/`, made again after each `ehosctl server up` that changed the
-  server. It is a file that the owner of the state writes with
+  server, and after each `ehosctl server allow` that changed the SSH entries. It is a file that the
+  owner of the state writes with
   `ehosctl server export --installation <installation> --passphrase`, right after each such
-  `up`. Keep the passphrase of the file beside it;
+  command. Keep the passphrase of the file beside it;
 - the backup of the key of OpenBao
   ([Backing up and restoring OpenBao](#backing-up-and-restoring-openbao));
 - the sign-in of the machine account that the cluster pulls images with, and its current token
@@ -256,8 +257,8 @@ a server elsewhere.
   gives your entry the public addresses of this computer, and changes nothing else on the server.
   `allow` takes your user name on this computer as the name of the entry. If your entry has
   another name, give it as `--name`: `allow --list` shows the names. If `allow` added a new entry,
-  remove your old address with `allow --remove <block>`. If your network has more
-  addresses, run `curl -4 https://checkip.amazonaws.com` a few times and
+  remove your old entry with `allow --remove <name>`, or with its block if it has no name. If your
+  network has more addresses, run `curl -4 https://checkip.amazonaws.com` a few times and
   `curl -4 https://ifconfig.me`. Then give each address that you saw as `--address <address>` on
   one `allow`. An address alone is that address, `/32`; a block is `/16` or narrower.
 - **`status: error` after the first boot.** cloud-init failed, usually a download; the reason is in
@@ -1748,7 +1749,8 @@ workstation, and the person owns the state.
 The command writes `ehos-<installation>-<date>.age` in the current directory, readable by you
 alone. Only the key of the person opens it, so you can send it by any channel. It holds the state
 passphrase: remove the file when the person has imported it. A copy is current until the next
-`up`. Export it again after each `up`, for each person who keeps a copy.
+`up` or `allow`. Export it again after each `up` and each `allow`, for each person who keeps a
+copy. An `up --force` from an older copy applies the SSH entries of that copy.
 
 `export` does not write over a file. A second export of the day has the same default name, so give
 each export its own file with `--output`, for example `--output ehos-<installation>-<person>.age`.
@@ -1826,7 +1828,9 @@ If an installation administrator leaves:
    3. Remove each entry that is not of a person who stays, an entry without a name too:
       `ehosctl server allow --installation <installation> --remove <name or block>`.
 
-   SSH then refuses the addresses of the person who left.
+   SSH then refuses the addresses of the person who left. If a person who stays has an address or
+   a block of the person who left, such as a shared office network, SSH still admits it. Make
+   such a block narrower if you can.
 6. Keep the snapshots of OpenBao and the backup of its key where the person who left cannot reach
    them. With the key, they can read every snapshot. `ehosctl` cannot rotate the key yet
    ([Rotate the key of OpenBao](#rotate-the-key-of-openbao)).
