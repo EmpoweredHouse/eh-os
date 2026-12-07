@@ -120,17 +120,19 @@ defmodule Ehos.SignIn.AssistantClients do
 
   @doc """
   The known assistants (`Ehos.SignIn.KnownAssistants`), each with whether one of `listed`, the
-  readings `list/1` gave, is its URL, and whether the chart names its host.
+  readings `list/1` gave, is its URL listed as its kind of client, and whether the chart names its
+  host.
   """
   @spec known([reading()]) :: [known()]
   def known(listed) do
-    urls = MapSet.new(listed, & &1.url)
+    # A URL listed as the other kind of client is not this assistant: its redirect URIs differ.
+    entries = MapSet.new(listed, &{&1.url, &1.on_computer})
     hosts = hosts()
 
     for assistant <- KnownAssistants.all() do
       Map.merge(assistant, %{
         host_named: assistant.host in hosts,
-        listed: MapSet.member?(urls, assistant.url)
+        listed: MapSet.member?(entries, {assistant.url, assistant.on_computer})
       })
     end
   end

@@ -133,6 +133,18 @@ defmodule Ehos.SignIn.AssistantClientsTest do
              ]
     end
 
+    test "known/1 does not count its URL listed as the other kind of client", c do
+      assert {:ok, _reading} =
+               AssistantClients.add(c.admin, %{
+                 "url" => "https://claude.ai/oauth/claude-code-client-metadata"
+               })
+
+      {:ok, listed} = AssistantClients.list(c.admin)
+
+      assert %{listed: false} =
+               Enum.find(AssistantClients.known(listed), &(&1.name == "claude-code"))
+    end
+
     test "one whose host the chart does not name is refused, with that reason", c do
       assert AssistantClients.add(c.admin, %{"known" => "chatgpt"}) == {:error, :host_not_named}
     end
