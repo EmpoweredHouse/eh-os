@@ -77,9 +77,9 @@ when the step starts. The plan may run on another computer: ask the user before 
 | 12 · The threat model and the closing test | ☑ | [#2166](https://github.com/EmpoweredHouse/eh-os/issues/2166); [#2168](https://github.com/EmpoweredHouse/eh-os/pull/2168), [#2183](https://github.com/EmpoweredHouse/eh-os/pull/2183) |
 | 13 · An administrator allows a known assistant with one action | ☑ | [#2193](https://github.com/EmpoweredHouse/eh-os/issues/2193); [#2196](https://github.com/EmpoweredHouse/eh-os/pull/2196) |
 | 14 · An assistant's client proves itself with its key | ☑ | [#2194](https://github.com/EmpoweredHouse/eh-os/issues/2194); [#2198](https://github.com/EmpoweredHouse/eh-os/pull/2198) |
-| 15 · A person's page shows the addresses and the steps | ◐ | [#2195](https://github.com/EmpoweredHouse/eh-os/issues/2195) |
+| 15 · A person's page shows the addresses and the steps | ☑ | [#2195](https://github.com/EmpoweredHouse/eh-os/issues/2195); [#2200](https://github.com/EmpoweredHouse/eh-os/pull/2200) |
 
-**Current:** steps 1 to 12 are done. ehos_contract v0.21.0 adds the assistant document to
+**Current:** steps 1 to 15 are done. ehos_contract v0.21.0 adds the assistant document to
 `ehos.bundle/v3`, and `ehosctl` 0.62.0 and later send it with `verify`, `builds register` and
 `deploy`. EHOS refuses a document outside its bounds, keeps the one it accepts with the deployment,
 and calls a capability it opens a widening
@@ -115,8 +115,12 @@ boundaries an assistant adds ([#2166](https://github.com/EmpoweredHouse/eh-os/is
 administrator needs a URL from outside documentation and an upgrade of the chart, that no page
 tells a person the address, and that ChatGPT's client document is refused, since ChatGPT proves
 itself with `private_key_jwt`. Steps 13 to 15, decided on 7 December 2026 with
-[D-219](../adr/0219-ehos-knows-claude-ai-claude-code-and-chatgpt-whose-hosts-the-chart-names-by-default-and-an-assistant-s-client-may-prove-itself-with-a-key-its-document-names.md), make connecting simple. Steps 13 and 14 are merged. Next: step
-15, a release, the user's check on demo-kestrow, and the retro.
+[D-219](../adr/0219-ehos-knows-claude-ai-claude-code-and-chatgpt-whose-hosts-the-chart-names-by-default-and-an-assistant-s-client-may-prove-itself-with-a-key-its-document-names.md), make connecting simple. Steps 13 to 15 are merged: an administrator allows a known assistant
+with one action ([#2193](https://github.com/EmpoweredHouse/eh-os/issues/2193)), ChatGPT's client
+proves itself with its key ([#2194](https://github.com/EmpoweredHouse/eh-os/issues/2194)), and a
+person's page **AI assistants** shows the addresses and the steps
+([#2195](https://github.com/EmpoweredHouse/eh-os/issues/2195)). Next: a release of EHOS, the
+user's check on demo-kestrow with claude.ai, ChatGPT and Claude Code, and the retro.
 
 Each step ends in one pull request in eh-os, or in each repository its text names, and stops for
 the user's go before the next. The steps run in order, except where a step says it can run beside
