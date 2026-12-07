@@ -74,7 +74,9 @@ defmodule Ehos.SignIn.AssistantExchangeTest do
     for environment <- [staging, production],
         do: deployment!(application, environment, version, admin, document)
 
+    # An assistant signs in only for a person who may open the console.
     grace = person_fixture()
+    bind_role(grace, "ehos.member")
     bind_role(grace, "#{name}.clerk", {:application, application.id, staging.id})
     bind_role(grace, "#{name}.clerk", {:application, application.id, production.id})
 
@@ -268,6 +270,33 @@ defmodule Ehos.SignIn.AssistantExchangeTest do
       assert [%Event{outcome: :refused, reason: "disabled"}] = rows(c.grace)
     end
 
+    test "a person who may no longer open the console is refused the exchange and the view, until they may again",
+         c do
+      {token, sign_in} = assistant_token(c.grace, @both, c.staging)
+
+      Repo.delete_all(
+        from b in Ehos.Authority.RoleBinding,
+          where: b.principal_id == ^c.grace.id and b.role == "ehos.member"
+      )
+
+      assert exchange(token, c.address) == {:error, :invalid_grant}
+      assert view(token, c.staging.name) == {:error, :invalid_grant}
+
+      assert [
+               %Event{
+                 outcome: :refused,
+                 reason: "missing_capability",
+                 capability: "ehos.console.use"
+               }
+             ] = rows(c.grace)
+
+      assert SignInSessions.family_live?(sign_in)
+
+      bind_role(c.grace, "ehos.member")
+      assert {:ok, %{"access_token" => _issued}} = exchange(token, c.address)
+      assert {:ok, %{"applications" => [_application]}} = view(token, c.staging.name)
+    end
+
     test "an address that is no application's is refused", c do
       {token, _sign_in} = assistant_token(c.grace, @both, c.staging)
 
@@ -351,7 +380,9 @@ defmodule Ehos.SignIn.AssistantExchangeTest do
     end
 
     test "lists nothing for a person who holds nothing there", c do
-      {token, _sign_in} = assistant_token(person_fixture(), @both, c.staging)
+      person = person_fixture()
+      bind_role(person, "ehos.member")
+      {token, _sign_in} = assistant_token(person, @both, c.staging)
 
       assert view(token, c.staging.name) ==
                {:ok, %{"environment" => c.staging.name, "applications" => []}}

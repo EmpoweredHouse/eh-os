@@ -12,7 +12,8 @@ defmodule Ehos.SignIn.AssistantExchange do
   an assistant token (`Ehos.Credentials.verify_assistant/2`), names no person, names a person
   disabled or a sign-in that has ended: revoked, signed out, or past its lifetime
   (`Ehos.SignInSessions.family_live?/1`), or names an environment that is gone: no environment of
-  that name exists, or the one that does has another id.
+  that name exists, or the one that does has another id. The exchange and the view are refused,
+  too, for a person who may not open the console (`ehos.console.use`), as the renewal is.
 
   **The exchange** takes `subject_token` and `resource`, the address of an application in an
   environment, as D-64 names it. It issues `Ehos.Credentials.issue_for_mcp/5`: ten minutes at most,
@@ -53,6 +54,7 @@ defmodule Ehos.SignIn.AssistantExchange do
   @action "credential.assistant_exchange"
   @read "ehos.mcp.read"
   @write "ehos.mcp.write"
+  @without_console [capability: "ehos.console.use"]
   # A subject with less left than this is refused as expired: the credential would end before the
   # role could use it.
   @least_remaining_seconds 5
@@ -164,10 +166,11 @@ defmodule Ehos.SignIn.AssistantExchange do
 
   defp live_person(subject) do
     with %Person{disabled_at: nil} = person <- Accounts.get_person(subject.person_id),
-         true <- SignInSessions.family_live?(subject.sign_in) do
+         true <- SignInSessions.family_live?(subject.sign_in),
+         true <- Authority.console?(person) do
       {:ok, person}
     else
-      _gone_disabled_or_ended -> {:error, :invalid_grant}
+      _gone_disabled_ended_or_without_console -> {:error, :invalid_grant}
     end
   end
 
@@ -206,6 +209,9 @@ defmodule Ehos.SignIn.AssistantExchange do
       is_nil(person) -> {:error, :unknown_principal}
       not is_nil(person.disabled_at) -> {:error, :disabled}
       not SignInSessions.family_live?(subject.sign_in) -> {:error, :sign_in_ended}
+      # D-131, D-214: as the renewal does; the sign-in is not ended, and serves again if the
+      # person may open the console again before its refresh token passes the idle limit.
+      not Authority.console?(person) -> {:error, :missing_capability, @without_console}
       # D-214: a client removed meanwhile, whose sign-ins its removal ended or will have ended.
       not AssistantClients.listed?(subject.client_id) -> {:error, :client_removed}
       subject.expires_at - Clock.unix_now() < @least_remaining_seconds -> {:error, :expired}
