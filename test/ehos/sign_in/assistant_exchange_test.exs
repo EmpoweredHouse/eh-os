@@ -74,7 +74,9 @@ defmodule Ehos.SignIn.AssistantExchangeTest do
     for environment <- [staging, production],
         do: deployment!(application, environment, version, admin, document)
 
+    # An assistant signs in only for a person who may open the console.
     grace = person_fixture()
+    bind_role(grace, "ehos.member")
     bind_role(grace, "#{name}.clerk", {:application, application.id, staging.id})
     bind_role(grace, "#{name}.clerk", {:application, application.id, production.id})
 
@@ -266,6 +268,34 @@ defmodule Ehos.SignIn.AssistantExchangeTest do
 
       assert exchange(token, c.address) == {:error, :invalid_grant}
       assert [%Event{outcome: :refused, reason: "disabled"}] = rows(c.grace)
+    end
+
+    test "a person who may no longer open the console is refused, and served again once they may",
+         c do
+      {token, sign_in} = assistant_token(c.grace, @both, c.staging)
+
+      member =
+        from b in Ehos.Authority.RoleBinding,
+          where: b.principal_id == ^c.grace.id and b.role == "ehos.member"
+
+      bindings = Repo.all(member)
+      Repo.delete_all(member)
+
+      assert exchange(token, c.address) == {:error, :invalid_grant}
+
+      assert [
+               %Event{
+                 outcome: :refused,
+                 reason: "missing_capability",
+                 capability: "ehos.console.use"
+               }
+             ] =
+               rows(c.grace)
+
+      assert SignInSessions.family_live?(sign_in)
+
+      for binding <- bindings, do: Repo.insert!(%{binding | id: nil})
+      assert {:ok, %{"access_token" => _issued}} = exchange(token, c.address)
     end
 
     test "an address that is no application's is refused", c do
