@@ -255,7 +255,8 @@ a server elsewhere.
   your new one. Run `ehosctl server allow --installation <name>` (ehosctl 0.68.0 or later): it
   gives your entry the public addresses of this computer, and changes nothing else on the server.
   `allow` takes your user name on this computer as the name of the entry. If your entry has
-  another name, give it as `--name`: `allow --list` shows the names. If your network has more
+  another name, give it as `--name`: `allow --list` shows the names. If `allow` added a new entry,
+  remove your old address with `allow --remove <block>`. If your network has more
   addresses, run `curl -4 https://checkip.amazonaws.com` a few times and
   `curl -4 https://ifconfig.me`. Then give each address that you saw as `--address <address>` on
   one `allow`. An address alone is that address, `/32`; a block is `/16` or narrower.
@@ -1943,8 +1944,9 @@ Prerequisites:
    that Oracle set when it made the instance, which changes nothing on the server. It logs in from
    the line of an installation administrator, or from `shared`, until step 7 removes it.
 
-   `up` keeps the SSH entries of the copy, and does not add your address. If `up` stops because SSH
-   does not answer, admit your address, then run `up` again with the same options:
+   From the copy of the kit, `up` keeps the SSH entries of the copy, and does not add your address.
+   If `up` stops because SSH does not answer, admit your address, then run `up` again with the
+   same options:
 
    ```bash
    ehosctl server allow --installation <installation> --name <your name>
@@ -1967,8 +1969,9 @@ Prerequisites:
 8. Give the new installation administrator what
    [Share an installation with another installation administrator](#share-an-installation-with-another-installation-administrator)
    names. They run `ehosctl server tunnel` with their key.
-9. Do steps 2, 3, 5 and 6 of "If an installation administrator leaves" in that section: the
-   token that the cluster pulls with, the SSH entries, and OpenBao.
+9. Do steps 2, 3, 5 and 6 of "If an installation administrator leaves" in that section, and end
+   the open SSH sessions as the paragraph after those steps says: the token that the cluster
+   pulls with, the SSH entries, the open sessions, and OpenBao.
 
 You stay an installation administrator with the provisioning key. On GCP, `admin remove` refuses
 to remove you while your key is the provisioning key. Keep the private key where only the company
