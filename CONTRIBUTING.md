@@ -423,7 +423,7 @@ checks the workflows (`actionlint`, `zizmor`).
   has none ([From a step to `main`](#from-a-step-to-main)); the description follows the template
   every EHOS repository shares, from the problem in plain words to the review, with this
   repository's Changelog and Traceability sections. The `ehos-dev:pull-request` skill writes it;
-  [its rules](https://github.com/EmpoweredHouse/ehos-tools/blob/ehos-dev-v0.19.0/plugins/ehos-dev/skills/pull-request/references/description.md)
+  [its rules](https://github.com/EmpoweredHouse/ehos-tools/blob/ehos-dev-v0.20.0/plugins/ehos-dev/skills/pull-request/references/description.md)
   say how each section is written.
 - The author reviews the change before opening the pull request: two reviews of
   `origin/main...HEAD` run in parallel, one for correctness and one for security and performance,
@@ -531,7 +531,8 @@ considers the others in the same session:
   accepts and requires. [docs/releases.md](docs/releases.md) says how to
   make one, and holds the rules eh-os, ehos-tools and ehos_contract share
   ([D-91](docs/adr/0091-every-component-releases-the-same-way-and-says-which-interfaces-it-produces-and-accepts.md)).
-- The `ehos-dev:release` skill applies those rules. It comes from the `ehos-dev` plugin, which
+- The `ehos-dev:changelog` skill applies the rules of a fragment, and the `ehos-dev:release` skill
+  those of a release. They come from the `ehos-dev` plugin, which
   ehos-tools publishes as a Claude Code marketplace and `.claude/settings.json` enables, pinned to
   its tag `ehos-dev-vX.Y.Z`; a new version of the plugin is taken by moving that `ref`, and a session
   picks it up after `/reload-plugins` or a restart. On a machine
