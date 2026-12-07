@@ -1,7 +1,0 @@
-project: ehos
-kind: Added
-body: A person can now sign in to EHOS from an AI assistant whose client proves itself with a key, such as ChatGPT, once an administrator lists its client. EHOS fetches the key from the address that the client's document names, on the same host, and checks it at each token request. EHOS accepts RS256 with an RSA key of 2048 bits or more, and Ed25519.
-time: 2026-12-07T01:11:24.126969+01:00
-custom:
-    Breaking: "No"
-    Issue: EmpoweredHouse/eh-os#2194
