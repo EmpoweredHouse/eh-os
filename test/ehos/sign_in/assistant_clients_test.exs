@@ -141,11 +141,37 @@ defmodule Ehos.SignIn.AssistantClientsTest do
 
       {:ok, listed} = AssistantClients.list(c.admin)
 
-      assert AssistantClients.known(listed) |> Enum.map(&{&1.name, &1.listed}) == [
-               {"claude", false},
-               {"claude-code", false},
-               {"chatgpt", false}
+      assert AssistantClients.known(listed)
+             |> Enum.map(&{&1.name, &1.listed, &1.listed_as_other_kind}) == [
+               {"claude", false, false},
+               {"claude-code", false, true},
+               {"chatgpt", false, false}
              ]
+    end
+
+    test "one whose URL is listed as the other kind of client is refused, with that kind", c do
+      assert {:ok, _reading} =
+               AssistantClients.add(c.admin, %{
+                 "url" => "https://claude.ai/oauth/claude-code-client-metadata"
+               })
+
+      assert AssistantClients.add(c.admin, %{"known" => "claude-code"}) ==
+               {:error, :listed_as_web_client}
+
+      assert {:ok, _reading} =
+               AssistantClients.add(c.admin, %{
+                 "url" => "https://claude.ai/oauth/mcp-oauth-client-metadata",
+                 "on_computer" => "true"
+               })
+
+      assert AssistantClients.add(c.admin, %{"known" => "claude"}) ==
+               {:error, :listed_on_computer}
+
+      assert for(
+               %Event{outcome: :refused, reason: reason} <- rows("assistant_client.add"),
+               do: reason
+             )
+             |> Enum.sort() == ["listed_as_web_client", "listed_on_computer"]
     end
 
     test "one whose host the chart does not name is refused, with that reason", c do

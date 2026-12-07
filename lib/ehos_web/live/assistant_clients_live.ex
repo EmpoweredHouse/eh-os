@@ -44,7 +44,7 @@ defmodule EhosWeb.AssistantClientsLive do
           </:col>
           <:action :let={assistant}>
             <.button
-              :if={not assistant.listed}
+              :if={not assistant.listed and not assistant.listed_as_other_kind}
               id={"allow-known-assistant-#{assistant.name}"}
               variant="primary"
               phx-click="allow"
@@ -184,7 +184,15 @@ defmodule EhosWeb.AssistantClientsLive do
          |> refresh_known()
          |> put_flash(:info, "You listed #{client.url}. People can now sign in from it.")}
 
-      {:error, reason} when reason in [:invalid_url, :port, :host_not_named, :taken] ->
+      {:error, reason}
+      when reason in [
+             :invalid_url,
+             :port,
+             :host_not_named,
+             :taken,
+             :listed_as_web_client,
+             :listed_on_computer
+           ] ->
         {:noreply, assign(socket, :form, client_form(given, url: refusal(reason)))}
 
       {:error, reason} ->
@@ -237,12 +245,20 @@ defmodule EhosWeb.AssistantClientsLive do
   defp kind(true), do: "Program on the computer"
   defp kind(false), do: "Web"
 
+  defp other_kind(true), do: "web client"
+  defp other_kind(false), do: "program on the computer"
+
   defp state(%{listed: true}), do: "Allowed"
 
   defp state(%{host_named: false, host: host}),
     do:
       "The installation does not name #{host}. Add #{host} to the chart value " <>
         "governance.assistants.clientHosts, then upgrade the installation."
+
+  defp state(%{listed_as_other_kind: true, on_computer: on_computer, title: title}),
+    do:
+      "Its URL is listed as a #{other_kind(on_computer)}. To allow #{title}, remove that client " <>
+        "from the list below. EHOS then ends each sign-in from it."
 
   defp state(_assistant), do: "Not allowed"
 
@@ -284,6 +300,16 @@ defmodule EhosWeb.AssistantClientsLive do
         "chart value governance.assistants.clientHosts, then list the URL."
 
   def refusal(:taken), do: "This URL is listed already."
+
+  def refusal(:listed_as_web_client),
+    do:
+      "This URL is listed already as a web client. To list it as a program on the computer, " <>
+        "remove the listed client first. EHOS then ends each sign-in from it."
+
+  def refusal(:listed_on_computer),
+    do:
+      "This URL is listed already as a program on the computer. To list it as a web client, " <>
+        "remove the listed client first. EHOS then ends each sign-in from it."
 
   def refusal(:unknown_assistant),
     do:

@@ -61,7 +61,8 @@ defmodule Ehos.SignIn.AssistantClients do
           host: String.t(),
           on_computer: boolean(),
           host_named: boolean(),
-          listed: boolean()
+          listed: boolean(),
+          listed_as_other_kind: boolean()
         }
 
   @typedoc """
@@ -73,6 +74,8 @@ defmodule Ehos.SignIn.AssistantClients do
     * `:port` — a port other than 443, which the egress proxy does not reach;
     * `:host_not_named` — a host the chart does not name in `governance.assistants.clientHosts`;
     * `:taken` — the URL is listed already;
+    * `:listed_as_web_client`, `:listed_on_computer` — the URL is listed already as the other
+      kind of client, which must be removed before the URL is listed as this kind;
     * `:unknown_assistant` — a name that names no known assistant;
     * `:not_found` — no listed client of that id.
   """
@@ -82,6 +85,8 @@ defmodule Ehos.SignIn.AssistantClients do
           | :port
           | :host_not_named
           | :taken
+          | :listed_as_web_client
+          | :listed_on_computer
           | :unknown_assistant
           | :not_found
 
@@ -143,8 +148,8 @@ defmodule Ehos.SignIn.AssistantClients do
 
   @doc """
   The known assistants (`Ehos.SignIn.KnownAssistants`), each with whether one of `listed`, the
-  readings `list/1` gave, is its URL listed as its kind of client, and whether the chart names its
-  host.
+  readings `list/1` gave, is its URL listed as its kind of client, or as the other kind, which
+  must be removed before it is allowed, and whether the chart names its host.
   """
   @spec known([reading()]) :: [known()]
   def known(listed) do
@@ -155,7 +160,8 @@ defmodule Ehos.SignIn.AssistantClients do
     for assistant <- KnownAssistants.all() do
       Map.merge(assistant, %{
         host_named: assistant.host in hosts,
-        listed: MapSet.member?(entries, {assistant.url, assistant.on_computer})
+        listed: MapSet.member?(entries, {assistant.url, assistant.on_computer}),
+        listed_as_other_kind: MapSet.member?(entries, {assistant.url, not assistant.on_computer})
       })
     end
   end
@@ -208,6 +214,7 @@ defmodule Ehos.SignIn.AssistantClients do
         with :ok <- allowed(scope),
              {:ok, url, on_computer} <- target,
              {:ok, url} <- listable(url),
+             :ok <- not_listed_as_other_kind(url, on_computer),
              {:ok, client} <- inserted(scope, url, on_computer) do
           [reading] = readings([client])
           {:ok, reading, []}
@@ -517,6 +524,18 @@ defmodule Ehos.SignIn.AssistantClients do
 
   defp named_host(%URI{host: host}),
     do: if(host in hosts(), do: :ok, else: {:error, :host_not_named})
+
+  # A URL listed as the other kind would answer `:taken`, which does not say that the listed client
+  # must be removed first; the unique index still decides a race.
+  defp not_listed_as_other_kind(url, on_computer) do
+    case Repo.one(from c in AssistantClient, where: c.url == ^url, select: c.on_computer) do
+      listed when is_boolean(listed) and listed != on_computer -> {:error, other_kind(listed)}
+      _not_listed_or_same_kind -> :ok
+    end
+  end
+
+  defp other_kind(true), do: :listed_on_computer
+  defp other_kind(false), do: :listed_as_web_client
 
   defp inserted(scope, url, on_computer) do
     %AssistantClient{url: url, on_computer: on_computer, listed_by_id: scope.person.id}

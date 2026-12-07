@@ -402,6 +402,8 @@ allowed or refused. A refused read is recorded as `assistant_client.read`.
 | 403 | `forbidden` | `ehos.assistant_client.manage` is not held at the whole platform |
 | 404 | `not_found` | No listed client has the id |
 | 409 | `taken` | The URL is listed already |
+| 409 | `listed_as_web_client` | The URL is listed already as a web client, and the request lists it as a program on the computer |
+| 409 | `listed_on_computer` | The URL is listed already as a program on the computer, and the request lists it as a web client |
 | 422 | `invalid_url` | The URL is not the URL of a Client ID Metadata Document |
 | 422 | `port` | The URL names a port other than 443 |
 | 422 | `unknown_assistant` | `known` names no AI assistant that EHOS knows |

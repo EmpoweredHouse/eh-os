@@ -64,7 +64,10 @@ defmodule EhosWeb.AssistantClientController do
 
   defp status(:forbidden), do: :forbidden
   defp status(:not_found), do: :not_found
-  defp status(:taken), do: :conflict
+
+  defp status(reason) when reason in [:taken, :listed_as_web_client, :listed_on_computer],
+    do: :conflict
+
   defp status(_reason), do: :unprocessable_entity
 
   defp asked(%{"known" => name}), do: %{"known" => name}

@@ -141,6 +141,12 @@ defmodule EhosWeb.AssistantClientControllerTest do
              |> post(~p"/api/v1/assistant-clients", %{"url" => listed.url})
              |> json_response(409)
 
+    assert %{"error" => "listed_as_web_client"} =
+             c.conn
+             |> as(c.administrator)
+             |> post(~p"/api/v1/assistant-clients", %{"url" => listed.url, "on_computer" => true})
+             |> json_response(409)
+
     someone = person_fixture()
 
     for conn <- [
