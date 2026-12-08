@@ -25,7 +25,8 @@ defmodule Ehos.SignIn.AssistantExchange do
   client whose URL the installation no longer lists, and
   where nothing is left to carry. Every exchange whose subject has been
   checked is a `credential.assistant_exchange` row; a refusal is a row up to 60 a minute for each
-  person and client, or for subjects that name none, on each node (D-145). Past 60 granted a minute
+  person and client, 60 more for refusals of capability, or for subjects that name none, on each
+  node (D-145). Past 60 granted a minute
   for one person and client on a node, an exchange is refused as `:too_many_calls`, so an MCP
   server that exchanges a token in a loop cannot grow the audit log without bound either.
 

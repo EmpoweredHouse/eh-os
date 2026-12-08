@@ -432,6 +432,7 @@ defmodule Ehos.SignIn.AssistantExchangeTest do
       Ehos.RateLimits.stub_hits()
 
       assert exchange(token, c.address) == {:error, :invalid_grant}
+      assert [%Event{outcome: :refused, reason: "sign_in_ended"}] = rows(c.grace)
       refute_received {:hit, "assistant_exchange.granted:" <> _key, _, _, _}
     end
   end
