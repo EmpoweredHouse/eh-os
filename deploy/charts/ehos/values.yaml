@@ -369,9 +369,9 @@ mcp:
   maxCredentials: 5000
   # -- The most entries of the views cache one pod keeps at once, from 1 to 10000: a view of a
   # person for each assistant sign-in in use, each for at most a minute, and each assistant
-  # document those views carry, kept once however many views carry it. An entry larger than 64KiB
-  # is not kept, and is read from EHOS at each call. Raise `resources` with it. 1000 views of two
-  # applications with 10 capabilities in all, and 5000 credentials, take about 47Mi.
+  # document those views carry, kept once however many views carry it. Each entry is kept
+  # compressed, at most 64KiB: a view with a larger one is read from EHOS at each call. The cache
+  # takes at most `maxViews` times 64KiB, 64Mi at 1000: raise `resources` with it.
   maxViews: 1000
   # Requests to `mcp.<host>` from one client address, which the ingress controller limits before
   # the MCP server checks a token (#2111): the server asks EHOS about each token it has not seen,
