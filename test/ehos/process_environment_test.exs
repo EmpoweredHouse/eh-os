@@ -3,7 +3,7 @@ defmodule Ehos.ProcessEnvironmentTest do
   # raises at start goes to a terminal or a log, formatted with its stacktrace.
   use ExUnit.Case, async: true
 
-  alias Ehos.DeploymentIdentities.GitHubKeys
+  alias Ehos.EgressProxy
   alias Ehos.ProcessEnvironment
 
   doctest ProcessEnvironment
@@ -14,9 +14,9 @@ defmodule Ehos.ProcessEnvironmentTest do
                "message, because it can contain the values of the environment. Call the " <>
                "function in a test to see the message."
 
-  test "a refusal of GitHubKeys.from_env!/1 names the variable, and prints no value" do
+  test "a refusal of EgressProxy.from_env!/1 names the variable, and prints no value" do
     assert {%ArgumentError{message: "EHOS_EGRESS_PROXY must be host:port"}, printed} =
-             raised(fn -> GitHubKeys.from_env!(@env) end)
+             raised(fn -> EgressProxy.from_env!(@env) end)
 
     refute printed =~ "the-token-value"
     refute printed =~ "no-port"
@@ -25,13 +25,13 @@ defmodule Ehos.ProcessEnvironmentTest do
   test "a function the build lacks is named, without the environment it was given" do
     # As a stale build lacks a from_env!/1 that config/runtime.exs calls; captured, so the compiler
     # does not refuse the call.
-    gone = Function.capture(GitHubKeys, :from_env_gone!, 1)
+    gone = Function.capture(EgressProxy, :from_env_gone!, 1)
 
     assert {%RuntimeError{message: message}, printed} = raised(fn -> gone.(@env) end)
 
     assert message ==
              "UndefinedFunctionError in " <>
-               "Ehos.DeploymentIdentities.GitHubKeys.from_env_gone!/1" <> @not_shown
+               "Ehos.EgressProxy.from_env_gone!/1" <> @not_shown
 
     refute printed =~ "the-token-value"
   end

@@ -8,6 +8,7 @@ defmodule Ehos.SignIn.ClientDocumentTest do
     module: Ehos.SignIn.ClientDocumentImpl,
     behaviour: Ehos.SignIn.ClientDocument
 
+  alias Ehos.EgressProxy
   alias Ehos.SignIn.ClientDocument
 
   @moduletag evidence: "D-214"
@@ -81,10 +82,6 @@ defmodule Ehos.SignIn.ClientDocumentTest do
     assert_raise ArgumentError, fn -> fetched(redirect: true) end
   end
 
-  test "takes no proxy where the chart runs none" do
-    assert ClientDocument.proxy_options(nil) == []
-  end
-
   describe "through the egress proxy (D-125)" do
     # A proxy of the test's own, which reads what the fetch asks it and refuses the tunnel, as
     # Squid refuses a host it does not admit.
@@ -108,7 +105,7 @@ defmodule Ehos.SignIn.ClientDocumentTest do
 
     test "asks the proxy for a tunnel to the client's host, and no document comes of a refusal",
          c do
-      options = ClientDocument.proxy_options("127.0.0.1:#{c.port}")
+      options = EgressProxy.request_options({"127.0.0.1", c.port})
 
       assert fetch(@url, options) == {:error, :unreachable}
       assert_received {:proxy_asked, "CONNECT assistant.example:443 " <> _}
