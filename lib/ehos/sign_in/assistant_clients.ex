@@ -123,7 +123,7 @@ defmodule Ehos.SignIn.AssistantClients do
     hooks = [hook(module: Cachex.Limit.Evented, args: {@documents_limit, []})]
 
     children = [
-      {Cachex, [documents(name), [hooks: hooks]]},
+      {Cachex, [documents(name), [hooks: hooks, transactions: true]]},
       {Task.Supervisor, name: tasks(name)},
       # Keeps the request options with the fetches, so a caller reads them without a call.
       {Registry,
@@ -329,7 +329,7 @@ defmodule Ehos.SignIn.AssistantClients do
   # The deadline is the node's monotonic time, so a step of the wall clock keeps nothing longer;
   # Cachex's own expiry, on the wall clock, only frees the memory.
   defp kept(server, key) do
-    now = Clock.current().monotonic_ms()
+    now = now()
 
     case Cachex.get(documents(server), key) do
       {:ok, {decision, until}} when until > now -> {:ok, decision}
@@ -341,15 +341,15 @@ defmodule Ehos.SignIn.AssistantClients do
   # fetches; a caller whose task finds the key taken waits for that fetch to end, then reads what
   # it kept. The task runs for the caller, as its `$callers`, so it reaches what the caller may.
   # The fetches are bounded (`Ehos.SignIn.ClientDocument`), so the waits are. A fetch that crashed
-  # kept nothing: the caller and those who waited for it are told the client is unreachable,
-  # rather than each fetching again in turn.
+  # kept nothing: its caller keeps the client unreachable, as long as a failed fetch, and those who
+  # waited for it are told so, rather than each fetching again in turn.
   defp coalesced(server, key) do
     task = Task.Supervisor.async_nolink(tasks(server), fn -> registered_fetch(server, key) end)
 
     case Task.yield(task, :infinity) do
       {:ok, {:fetched, decision}} -> decision
       {:ok, {:taken, fetcher}} -> waited(server, key, fetcher)
-      {:exit, _crashed} -> {:error, :unreachable}
+      {:exit, _crashed} -> crashed(server, key)
     end
   end
 
@@ -382,7 +382,7 @@ defmodule Ehos.SignIn.AssistantClients do
 
   defp fetched(server, {url, on_computer} = key) do
     {:ok, request_options} = Registry.meta(fetches(server), :request_options)
-    now = Clock.current().monotonic_ms()
+    now = now()
 
     {decision, kept_ms} =
       url |> fetch(request_options) |> decided(url, on_computer, request_options)
@@ -392,6 +392,27 @@ defmodule Ehos.SignIn.AssistantClients do
 
     decision
   end
+
+  # The key was freed when the fetch crashed, so another caller may have fetched since: its
+  # decision stays. The crash is kept a minute from now, and a cache that refuses it changes
+  # nothing for this caller. The cache is transactional, so no put lands between the read and
+  # the write.
+  defp crashed(server, key) do
+    now = now()
+    refused = {{:error, :unreachable}, now + @failure_ms}
+
+    _kept_or_refused =
+      Cachex.transaction(documents(server), [key], fn cache ->
+        case Cachex.get(cache, key) do
+          {:ok, {_decision, until}} when until > now -> :kept
+          _missing_or_past -> Cachex.put(cache, key, refused, expire: @failure_ms)
+        end
+      end)
+
+    {:error, :unreachable}
+  end
+
+  defp now, do: Clock.current().monotonic_ms()
 
   # D-125: through the egress proxy, which reaches only the hosts the chart names.
   defp fetch(url, request_options), do: ClientDocument.current().fetch(url, request_options)
