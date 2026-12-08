@@ -62,9 +62,10 @@ defmodule Ehos.SignIn.AssistantExchange do
   # A subject with less left than this is refused as expired: the credential would end before the
   # role could use it.
   @least_remaining_seconds 5
-  # Granted exchanges for one person and client, counted on each node: as many as the MCP server's
-  # own limit lets them make calls (`Ehos.Mcp.Rate`), so a working assistant is never refused here,
-  # even when the server's shared cache of credentials drops theirs before it ends.
+  # Granted exchanges for one person and client, counted on each node: as many calls as one replica
+  # of the MCP server lets them make (`Ehos.Mcp.Rate`). Each replica counts its own calls, so with
+  # several replicas an assistant can be refused here, but only when more than this many of its
+  # calls in a minute miss the replicas' caches of credentials, which keep one for up to ten minutes.
   @granted_per_window 120
   @granted_window_ms :timer.minutes(1)
 
