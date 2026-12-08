@@ -94,8 +94,9 @@ change that.
 - **An assistant that answers for the person.** The engine does not enforce confirmation. An
   assistant that answers its own question skips it.
 - **A compromised MCP server.** It holds the assistant token of each person who calls it, for
-  ten minutes at most, and exchanges it any number of times while the token lasts; each call a
-  person's assistant makes brings it the next token. With those tokens, it can run their
+  ten minutes at most, and exchanges it any number of times while the token lasts, until the
+  person ends the sign-in, as the list below says; each call a person's assistant makes brings it
+  the next token. With those tokens, it can run their
   capabilities without confirmation and read every result. It cannot widen a credential.
 - **A client's own host.** EHOS trusts the document that a listed client's host publishes, as
   long as it passes the checks. Whoever controls that host can name other `https` redirect

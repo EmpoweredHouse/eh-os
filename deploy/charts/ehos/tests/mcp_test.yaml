@@ -159,6 +159,22 @@ tests:
           path: kind
           value: Deployment
 
+  - it: names a Secret whose name reads as a number as a string
+    set:
+      mcp.requestState.existingSecret: "123"
+    asserts:
+      - isKind:
+          of: Deployment
+        documentSelector:
+          path: kind
+          value: Deployment
+      - equal:
+          path: spec.template.spec.volumes[3].secret.secretName
+          value: "123"
+        documentSelector:
+          path: kind
+          value: Deployment
+
   - it: refuses the chart's own request-state Secret, which an upgrade would delete
     set:
       mcp.requestState.existingSecret: ehos-mcp-request-state

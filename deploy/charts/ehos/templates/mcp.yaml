@@ -89,7 +89,7 @@ reaches the role over plain HTTP inside the cluster.
 apiVersion: v1
 kind: Secret
 metadata:
-  name: {{ $keyName }}
+  name: {{ $keyName | quote }}
   namespace: {{ $namespace }}
   labels:
     {{- include "ehos.labels" . | nindent 4 }}
@@ -243,7 +243,7 @@ spec:
                 path: ca.crt
         - name: request-state
           secret:
-            secretName: {{ $keyName }}
+            secretName: {{ $keyName | quote }}
             defaultMode: 288
             items:
               - key: key
