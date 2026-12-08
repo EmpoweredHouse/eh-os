@@ -355,8 +355,16 @@ defmodule Ehos.SignIn.AssistantClients do
 
   defp registered_fetch(server, key) do
     case Registry.register(fetches(server), key, nil) do
-      {:ok, _owner} -> {:fetched, fetched(server, key)}
+      {:ok, _owner} -> {:fetched, kept_or_fetched(server, key)}
       {:error, {:already_registered, fetcher}} -> {:taken, fetcher}
+    end
+  end
+
+  # A fetch that ended between this caller's read and its register kept its decision already.
+  defp kept_or_fetched(server, key) do
+    case kept(server, key) do
+      {:ok, decision} -> decision
+      :due -> fetched(server, key)
     end
   end
 
