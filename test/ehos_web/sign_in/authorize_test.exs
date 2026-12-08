@@ -287,7 +287,7 @@ defmodule EhosWeb.SignIn.AuthorizeTest do
     test "a resource refused before anyone signs in is recorded within the bound for the client",
          context do
       Ehos.RateLimits.stub_hits(%{
-        "sign_in.authorize_refused_in_decision:client:#{context.client.client_id}" =>
+        "sign_in.authorize_refused_in_decision:client:#{context.client.client_id}:target" =>
           {:deny, 1_000}
       })
 

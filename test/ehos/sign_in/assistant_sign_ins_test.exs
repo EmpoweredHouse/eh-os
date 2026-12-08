@@ -81,6 +81,17 @@ defmodule Ehos.SignIn.AssistantSignInsTest do
     assert revocations() == []
   end
 
+  test "a sign-in that names no time of its sign-in at EHOS has ended, as its refresh says",
+       %{grace: grace, scope: scope, staging: staging} do
+    issued = assistant_sign_in_fixture(grace, staging)
+    row = Repo.get_by!(RefreshToken, family_id: issued.family_id)
+    row |> Ecto.Changeset.change(data: Map.delete(row.data, "auth_time")) |> Repo.update!()
+
+    assert AssistantSignIns.list(scope, grace.id) == []
+    refute AssistantSignIns.live?(grace.id, issued.family_id)
+    assert AssistantSignIns.revoke(scope, grace.id, issued.family_id) == {:error, :not_found}
+  end
+
   test "a sign-in whose environment was removed names none", %{
     grace: grace,
     scope: scope,

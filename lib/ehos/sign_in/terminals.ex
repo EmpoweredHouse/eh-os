@@ -194,7 +194,11 @@ defmodule Ehos.SignIn.Terminals do
     |> Enum.uniq_by(& &1.id)
   end
 
-  # The latest the sign-in lasts, by its token and by its client's limit now, as its refresh is.
-  defp ends_at(%RefreshToken{data: data, expires_at: expires_at}),
-    do: min(expires_at, data["auth_time"] + Client.limits(:terminal).absolute)
+  # The latest the sign-in lasts, by its token and by its client's limit now, as its refresh is,
+  # which refuses one that names no time of its sign-in at EHOS as expired.
+  defp ends_at(%RefreshToken{data: %{"auth_time" => auth_time}, expires_at: expires_at})
+       when is_integer(auth_time),
+       do: min(expires_at, auth_time + Client.limits(:terminal).absolute)
+
+  defp ends_at(%RefreshToken{}), do: 0
 end

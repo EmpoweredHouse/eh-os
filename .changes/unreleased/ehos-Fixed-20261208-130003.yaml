@@ -1,7 +1,0 @@
-project: ehos
-kind: Fixed
-body: "If a person is disabled while their own `DELETE /api/v1/me/terminals/:id` or `DELETE /api/v1/me/assistant-sign-ins/:id` runs, EHOS's API answers 401 `disabled`, not 500."
-time: 2026-12-08T13:00:03.000000+01:00
-custom:
-    Breaking: "No"
-    Issue: EmpoweredHouse/eh-os#2139

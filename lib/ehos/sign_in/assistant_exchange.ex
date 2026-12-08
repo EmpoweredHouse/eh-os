@@ -11,8 +11,9 @@ defmodule Ehos.SignIn.AssistantExchange do
   the role, and it names the environment's id. The subject is refused when it does not verify as
   an assistant token (`Ehos.Credentials.verify_assistant/2`), names no person, names a person
   disabled or a sign-in that has ended: revoked, signed out, past its lifetime or past the limit
-  the installation sets now for its client (`Ehos.SignIn.AssistantSignIns.live?/2`), or names an environment that is gone: no environment of
-  that name exists, or the one that does has another id. The exchange and the view are refused,
+  the installation sets now for its client (`Ehos.SignIn.AssistantSignIns.live?/2`), or names an
+  environment that is gone: no environment of that name exists, or the one that does has another
+  id. The exchange and the view are refused,
   too, for a person who may not open the console (`ehos.console.use`), as the renewal is.
 
   **The exchange** takes `subject_token` and `resource`, the address of an application in an
@@ -370,32 +371,19 @@ defmodule Ehos.SignIn.AssistantExchange do
   end
 
   # The same number of queries however many applications the person is bound to: the role
-  # bindings in one, then what is in force for all of them under their shared locks.
+  # bindings in one, then what is in force for all of them, from one snapshot and with no lock, so
+  # the view never waits on, or deadlocks with, a deployment.
   defp applications(person, environment, scopes) do
     bound = RoleBindings.person_roles_by_application(person, environment.id)
     ids = Enum.map(bound, fn {application, _roles} -> application.id end)
-    {documents, authorities} = all_in_force(ids, environment.id)
+    in_force = Deployments.assistants_in_force(ids, environment.id)
 
     for {application, roles} <- bound,
-        document = documents[application.id],
-        held = RoleBindings.granted_by_authority(roles, authorities[application.id]),
+        {document, authority} <- [Map.get(in_force, application.id, {nil, nil})],
+        held = RoleBindings.granted_by_authority(roles, authority),
         carried = entries(document, scopes, held),
         carried != [],
         do: application_view({application, environment}, carried, document)
-  end
-
-  # As in_force/1, for many applications at once.
-  defp all_in_force(application_ids, environment_id) do
-    {:ok, pair} =
-      Repo.transact(fn ->
-        :ok = Applications.share_applications(application_ids)
-
-        {:ok,
-         {Deployments.assistant_documents_in_force(application_ids, environment_id),
-          Applications.in_force_authorities(application_ids, environment_id)}}
-      end)
-
-    pair
   end
 
   defp application_view({application, environment}, carried, document) do

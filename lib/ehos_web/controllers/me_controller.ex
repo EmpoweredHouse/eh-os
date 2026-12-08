@@ -24,6 +24,7 @@ defmodule EhosWeb.MeController do
   alias EhosWeb.AuditRows
   alias EhosWeb.MyAssistantsLive
   alias EhosWeb.MyRolesLive
+  alias EhosWeb.Plugs.APIAuth
   alias EhosWeb.PersonLive.Settings
 
   @doc "The roles bound to the caller and to their agents: what My roles lists."
@@ -86,8 +87,8 @@ defmodule EhosWeb.MeController do
   @doc """
   Signs one of the caller's terminals out, as their settings do, recorded as `sign_in.revoke`.
   A sign-in that is not one of theirs, or has ended, is 404 and not recorded, as by the console.
-  A caller disabled after `EhosWeb.Plugs.APIAuth` let them through is answered as it would have
-  answered them.
+  A refusal of the caller's own scope is answered as `EhosWeb.Plugs.APIAuth` answers someone
+  disabled, and a decision that did not finish as 500.
   """
   @spec sign_out_terminal(Plug.Conn.t(), map()) :: Plug.Conn.t()
   def sign_out_terminal(conn, %{"id" => id}) do
@@ -134,8 +135,8 @@ defmodule EhosWeb.MeController do
   Ends one of the caller's assistant sign-ins, as their AI assistants page does, recorded as
   `sign_in.revoke`.
   A sign-in that is not one of theirs, or has ended, is 404 and not recorded, as by the console.
-  A caller disabled after `EhosWeb.Plugs.APIAuth` let them through is answered as it would have
-  answered them.
+  A refusal of the caller's own scope is answered as `EhosWeb.Plugs.APIAuth` answers someone
+  disabled, and a decision that did not finish as 500.
   """
   @spec end_assistant_sign_in(Plug.Conn.t(), map()) :: Plug.Conn.t()
   def end_assistant_sign_in(conn, %{"id" => id}) do
@@ -174,17 +175,10 @@ defmodule EhosWeb.MeController do
   def create_agent(conn, _params),
     do: refuse(conn, :unprocessable_entity, :invalid, "name is required, as text.")
 
-  # #2139: the scope is the caller's own, so `:forbidden` means they were disabled after
-  # EhosWeb.Plugs.APIAuth let them through, answered as it would have answered them then
-  # (docs/refusals.md). Anything else is a decision that did not finish, which changed nothing.
-  defp not_decided(conn, :forbidden, _sentence),
-    do:
-      refuse(
-        conn,
-        :unauthorized,
-        :disabled,
-        "Your account is disabled. Ask someone who manages people to enable it."
-      )
+  # The scope is the caller's own, of someone EhosWeb.Plugs.APIAuth found not disabled, so the
+  # contexts refuse it nothing today; were it refused, it would be as disabled, answered as that
+  # plug answers it. Anything else is a decision that did not finish, which changed nothing.
+  defp not_decided(conn, :forbidden, _sentence), do: APIAuth.unauthorized(conn, :disabled)
 
   defp not_decided(conn, _reason, sentence),
     do: refuse(conn, :internal_server_error, :temporarily_unavailable, sentence)

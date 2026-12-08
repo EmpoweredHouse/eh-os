@@ -153,9 +153,13 @@ defmodule Ehos.SignIn.AssistantSignIns do
     }
   end
 
-  # The latest the sign-in lasts, by its token and by its client's limits now, as its refresh is.
-  defp ends_at(%RefreshToken{data: data, expires_at: expires_at}),
-    do: min(expires_at, data["auth_time"] + limits(data["client_id"]).absolute)
+  # The latest the sign-in lasts, by its token and by its client's limits now, as its refresh is,
+  # which refuses one that names no time of its sign-in at EHOS as expired.
+  defp ends_at(%RefreshToken{data: %{"auth_time" => auth_time} = data, expires_at: expires_at})
+       when is_integer(auth_time),
+       do: min(expires_at, auth_time + limits(data["client_id"]).absolute)
+
+  defp ends_at(%RefreshToken{}), do: 0
 
   defp limits(client_id) do
     if client_id == Client.inspector_id(),

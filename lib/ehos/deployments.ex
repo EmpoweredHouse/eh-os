@@ -681,19 +681,25 @@ defmodule Ehos.Deployments do
   end
 
   @doc """
-  As `assistant_document_in_force/2`, for each application of `application_ids` in the
-  environment, in two queries: the document by the application's id, and no key for an application
-  that opens nothing to an assistant there.
+  For each application of `application_ids` with a version in force in the environment, its
+  assistant document in force there, or nil, and the authority form of that version, by the
+  application's id: as `assistant_document_in_force/2` and
+  `Ehos.Applications.in_force_authority/2` read them, in two queries whatever the number. The
+  first reads both from one snapshot, so the pair is what one deployment's decision left, which
+  writes both in one transaction; an application with no version in force grants nothing, and is
+  left out.
   """
-  @spec assistant_documents_in_force([Ecto.UUID.t()], Ecto.UUID.t()) :: %{Ecto.UUID.t() => map()}
-  def assistant_documents_in_force(application_ids, environment_id) do
-    ids = Reads.assistant_document_ids_in_force(application_ids, environment_id)
-    documents = ids |> Map.values() |> Assistants.documents()
+  @spec assistants_in_force([Ecto.UUID.t()], Ecto.UUID.t()) ::
+          %{Ecto.UUID.t() => {map() | nil, map()}}
+  def assistants_in_force(application_ids, environment_id) do
+    in_force = Reads.assistants_in_force(application_ids, environment_id)
 
-    for {application_id, id} <- ids,
-        Map.has_key?(documents, id),
-        into: %{},
-        do: {application_id, Map.fetch!(documents, id)}
+    documents =
+      in_force |> Enum.map(&elem(&1, 2)) |> Enum.reject(&is_nil/1) |> Assistants.documents()
+
+    Map.new(in_force, fn {application_id, version, document_id} ->
+      {application_id, {documents[document_id], ManifestVersion.authority(version)}}
+    end)
   end
 
   @doc """

@@ -804,11 +804,13 @@ defmodule Ehos.SignIn do
   end
 
   # Asked before anyone signs in too, so recorded within D-145's bound for the client, as
-  # refuse_production/3 is: by client, not by address, which the request chooses.
+  # refuse_production/3 is: by client, not by address, which the request chooses, and under a key
+  # of its own, so a flood of addresses no client may reach leaves its refusals for production
+  # recorded.
   defp refuse_target(scope, client, request) do
     _recorded =
       Audit.recordable_refusal_against?(
-        ["client:#{client.client_id}"],
+        ["client:#{client.client_id}:target"],
         "sign_in.authorize",
         :decision
       ) and

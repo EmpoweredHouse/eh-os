@@ -113,16 +113,17 @@ defmodule EhosWeb.TerminalsAPITest do
       assert revocations(:allowed) == [] and revocations(:refused) == []
     end
 
-    test "a caller disabled after their credential was accepted is answered as disabled, and nothing is signed out",
+    test "a scope its context refuses is answered as a disabled caller, and nothing is signed out",
          %{conn: conn, grace: grace} do
       issued = terminal_sign_in_fixture(grace)
-      # As the plug left the scope, and the person disabled before the sign-out decides.
+      # A scope the context refuses as not the person's own, which APIAuth itself never builds.
       disabled = %{grace | disabled_at: DateTime.utc_now(:second)}
       conn = assign(conn, :current_scope, Scope.api(disabled))
 
       conn = MeController.sign_out_terminal(conn, %{"id" => issued.family_id})
 
       assert %{"error" => "disabled"} = json_response(conn, 401)
+      assert get_resp_header(conn, "www-authenticate") != []
       assert live?(issued)
     end
   end
