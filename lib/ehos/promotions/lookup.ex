@@ -119,30 +119,26 @@ defmodule Ehos.Promotions.Lookup do
   end
 
   @doc """
-  The assistant document a promotion's review compares the candidate with, and its approval is
-  bound to (D-214): `{:ok, id}`, that of production's deployment in force when it was requested,
-  nil for none; `:unknown` for one asked for before that deployment was kept. The promotion is read
-  with its in-force deployment preloaded.
+  The id of the assistant document a promotion's review compares the candidate with, and its
+  approval is bound to (D-214): that of production's deployment in force when it was requested, nil
+  when none was pending, starting or active there then. The promotion is read with its in-force
+  deployment preloaded.
   """
-  @spec assistant_shown(Promotion.t()) :: {:ok, Ecto.UUID.t() | nil} | :unknown
+  @spec assistant_shown(Promotion.t()) :: Ecto.UUID.t() | nil
   def assistant_shown(%Promotion{in_force_deployment: %Deployment{assistant_document_id: id}}),
-    do: {:ok, id}
+    do: id
 
-  def assistant_shown(%Promotion{in_force_deployment_id: nil, in_force_digest: nil}),
-    do: {:ok, nil}
+  def assistant_shown(%Promotion{in_force_deployment_id: nil}), do: nil
 
-  def assistant_shown(%Promotion{in_force_deployment_id: nil}), do: :unknown
+  # Read without its preload, it would be bound to no document: refused rather than told.
+  def assistant_shown(%Promotion{in_force_deployment_id: id}) when is_binary(id),
+    do: raise(ArgumentError, "a promotion is bound with its in-force deployment preloaded")
 
   @doc """
   Whether `assistant_in_force`, the id of the assistant document in force in production now, or
-  nil, is another than the one `promotion` was asked for against (`assistant_shown/1`); never for
-  one where that is unknown.
+  nil, is another than the one `promotion` was asked for against (`assistant_shown/1`).
   """
   @spec assistant_moved?(Promotion.t(), Ecto.UUID.t() | nil) :: boolean()
-  def assistant_moved?(%Promotion{} = promotion, assistant_in_force) do
-    case assistant_shown(promotion) do
-      {:ok, shown} -> shown != assistant_in_force
-      :unknown -> false
-    end
-  end
+  def assistant_moved?(%Promotion{} = promotion, assistant_in_force),
+    do: assistant_shown(promotion) != assistant_in_force
 end

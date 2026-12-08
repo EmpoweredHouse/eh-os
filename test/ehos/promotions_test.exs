@@ -1667,6 +1667,24 @@ defmodule Ehos.PromotionsTest do
       assert {:ok, %Promotion{state: :approved}} = Promotions.approve(c.owner, again.id)
     end
 
+    # #2053: a version in force with no deployment pending, starting or active then is no document,
+    # and one in force since moved it.
+    test "binds a request made while no deployment ran in production to no document" do
+      asked = %Promotion{
+        in_force_deployment_id: nil,
+        in_force_digest: "sha256:" <> String.duplicate("c", 64)
+      }
+
+      assert Ehos.Promotions.Lookup.assistant_moved?(asked, Ecto.UUID.generate())
+      refute Ehos.Promotions.Lookup.assistant_moved?(asked, nil)
+    end
+
+    test "is not read without the deployment in force when it was asked for" do
+      unread = %Promotion{in_force_deployment_id: Ecto.UUID.generate()}
+
+      assert_raise ArgumentError, fn -> Ehos.Promotions.Lookup.assistant_shown(unread) end
+    end
+
     # #2049: the document ids say it opens nothing, so neither document is read.
     test "reads no document for what waits when the candidate's is production's", c do
       flag = [{"ledger.flag_entry", "command"}]
