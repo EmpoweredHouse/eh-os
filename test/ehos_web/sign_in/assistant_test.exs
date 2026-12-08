@@ -533,10 +533,11 @@ defmodule EhosWeb.SignIn.AssistantTest do
         build_conn() |> authorize(%{"resource" => resource}) |> redirected_to(302)
       end
 
-      assert_received {:hit, production, _window, _limit, _increment}
-      assert_received {:hit, target, _window, _limit, _increment}
-      assert production == "sign_in.authorize_refused_in_decision:client:mcp-inspector"
-      assert target == production <> ":target"
+      assert_received {:hit, "sign_in.authorize_refused_in_decision:client:mcp-inspector",
+                       _window, _limit, _increment}
+
+      assert_received {:hit, "sign_in.authorize_refused_in_decision:client:mcp-inspector:target",
+                       _window, _limit, _increment}
     end
 
     test "a request that names its address many times, in any case, looks the environment up once" do

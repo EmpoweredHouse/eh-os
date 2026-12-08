@@ -398,9 +398,14 @@ defmodule Ehos.SignIn.AssistantExchangeTest do
       bound_application!(c)
       bound_application!(c)
 
-      {{:ok, %{"applications" => [_, _, _]}}, three} =
+      # Neither of these is listed: one opens nothing to an assistant, one has no version in force.
+      bound_application!(c, document: false)
+      bound_application!(c, in_force: false)
+
+      {{:ok, %{"applications" => listed}}, three} =
         Ehos.Queries.made(fn -> view(token, c.staging.name) end)
 
+      assert length(listed) == 3
       assert length(three) == length(one)
     end
 
@@ -497,7 +502,7 @@ defmodule Ehos.SignIn.AssistantExchangeTest do
 
   # Another application in force in staging, with a document that opens its query, where Grace
   # holds the role that grants it.
-  defp bound_application!(c) do
+  defp bound_application!(c, opts \\ []) do
     name = "aide#{System.unique_integer([:positive])}"
 
     caps =
@@ -507,9 +512,15 @@ defmodule Ehos.SignIn.AssistantExchangeTest do
 
     version = submit_manifest!(c.admin, manifest(name, caps))
     application = Repo.get!(Application, version.application_id)
-    {:ok, _} = put_in_force(Scope.for_person(c.admin), version, c.staging)
-    document = keep!(application, [{caps.entries, "query"}])
+
+    if Keyword.get(opts, :in_force, true),
+      do: {:ok, _} = put_in_force(Scope.for_person(c.admin), version, c.staging)
+
+    document =
+      if Keyword.get(opts, :document, true), do: keep!(application, [{caps.entries, "query"}])
+
     deployment!(application, c.staging, version, c.admin, document)
+
     bind_role(c.grace, "#{name}.clerk", {:application, application.id, c.staging.id})
   end
 

@@ -685,7 +685,7 @@ defmodule Ehos.Deployments do
   assistant document in force there, or nil, and the authority form of that version, by the
   application's id: as `assistant_document_in_force/2` and
   `Ehos.Applications.in_force_authority/2` read them, in two queries whatever the number. The
-  first reads both from one snapshot, so the pair is what one deployment's decision left, which
+  first reads both from one snapshot, as the decisions that change them left them, each of which
   writes both in one transaction; an application with no version in force grants nothing, and is
   left out.
   """

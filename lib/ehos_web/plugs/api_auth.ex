@@ -200,15 +200,16 @@ defmodule EhosWeb.Plugs.APIAuth do
   defp workload_refusals(claims, kind, %Workload{id: id}),
     do: ["api_refused:credential:#{claims["jti"]}", "api_refused:#{kind}:#{id}"]
 
-  # RFC 6750: the scheme is case-insensitive, and there is exactly one credential.
   @doc false
   # #980: the 401 this plug answers a credential it does not take, for `EhosWeb.Plugs.Parsers` to
-  # answer before it reads a body, as this plug would after.
+  # answer before it reads a body, as this plug would after, and for `EhosWeb.MeController` to
+  # answer a scope its context refuses as this plug answers someone disabled.
   @spec unauthorized(Plug.Conn.t(), atom()) :: Plug.Conn.t()
   def unauthorized(conn, reason), do: refuse(conn, reason)
 
   @doc false
-  # The bearer token of the request, as this plug reads it.
+  # The bearer token of the request, as this plug reads it. RFC 6750: the scheme is
+  # case-insensitive, and there is exactly one credential.
   @spec bearer(Plug.Conn.t()) :: {:ok, String.t()} | {:error, :missing}
   def bearer(conn) do
     with [header] <- get_req_header(conn, "authorization"),

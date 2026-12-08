@@ -88,7 +88,7 @@ defmodule EhosWeb.MeController do
   Signs one of the caller's terminals out, as their settings do, recorded as `sign_in.revoke`.
   A sign-in that is not one of theirs, or has ended, is 404 and not recorded, as by the console.
   A refusal of the caller's own scope is answered as `EhosWeb.Plugs.APIAuth` answers someone
-  disabled, and a decision that did not finish as 500.
+  disabled.
   """
   @spec sign_out_terminal(Plug.Conn.t(), map()) :: Plug.Conn.t()
   def sign_out_terminal(conn, %{"id" => id}) do
@@ -101,8 +101,8 @@ defmodule EhosWeb.MeController do
       {:error, :not_found} ->
         refuse(conn, :not_found, :not_found, Settings.terminal_refusal(:not_found))
 
-      {:error, reason} ->
-        not_decided(conn, reason, "EHOS did not sign the terminal out. Try again.")
+      {:error, :forbidden} ->
+        own_scope_refused(conn)
     end
   end
 
@@ -136,7 +136,7 @@ defmodule EhosWeb.MeController do
   `sign_in.revoke`.
   A sign-in that is not one of theirs, or has ended, is 404 and not recorded, as by the console.
   A refusal of the caller's own scope is answered as `EhosWeb.Plugs.APIAuth` answers someone
-  disabled, and a decision that did not finish as 500.
+  disabled.
   """
   @spec end_assistant_sign_in(Plug.Conn.t(), map()) :: Plug.Conn.t()
   def end_assistant_sign_in(conn, %{"id" => id}) do
@@ -149,8 +149,8 @@ defmodule EhosWeb.MeController do
       {:error, :not_found} ->
         refuse(conn, :not_found, :not_found, MyAssistantsLive.assistant_refusal(:not_found))
 
-      {:error, reason} ->
-        not_decided(conn, reason, "EHOS did not end the sign-in. Try again.")
+      {:error, :forbidden} ->
+        own_scope_refused(conn)
     end
   end
 
@@ -177,11 +177,8 @@ defmodule EhosWeb.MeController do
 
   # The scope is the caller's own, of someone EhosWeb.Plugs.APIAuth found not disabled, so the
   # contexts refuse it nothing today; were it refused, it would be as disabled, answered as that
-  # plug answers it. Anything else is a decision that did not finish, which changed nothing.
-  defp not_decided(conn, :forbidden, _sentence), do: APIAuth.unauthorized(conn, :disabled)
-
-  defp not_decided(conn, _reason, sentence),
-    do: refuse(conn, :internal_server_error, :temporarily_unavailable, sentence)
+  # plug answers it, rather than with a CaseClauseError (#2139).
+  defp own_scope_refused(conn), do: APIAuth.unauthorized(conn, :disabled)
 
   defp next_link(conn, _params, nil), do: conn
 
