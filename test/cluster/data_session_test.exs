@@ -158,6 +158,7 @@ defmodule Ehos.Cluster.DataSessionTest do
     # What D-177 bounds is the wait for these 50 roles, not for those a module before this one
     # ended, which CloudNativePG drops in turn with them (#1624).
     settled = await_roles_settled(@instance, @settle_s)
+    unapplied = unapplied_roles(@instance)
 
     results =
       readers
@@ -196,7 +197,7 @@ defmodule Ehos.Cluster.DataSessionTest do
       "#{@at_once} requests answered, ms: #{summary(answered)}; to the first sign-in, ms: " <>
         "#{summary(signed)}; past #{@together_ms} ms: #{Enum.count(signed, &(&1 > @together_ms))}; " <>
         "never signed in: #{@at_once - length(signed)}; #{settled} s for #{@instance}'s " <>
-        "roles to settle before"
+        "roles to settle before; not applied at the start: #{inspect(unapplied)}"
     )
 
     assert length(signed) == @at_once,

@@ -1028,6 +1028,25 @@ defmodule Ehos.ClusterCase do
   # A role's verifier, should any line of the failure hold one, is cut out.
   defp redacted(text), do: String.replace(text, ~r/SCRAM-SHA-256\$[^\s"]+/, "[verifier]")
 
+  @doc """
+  The roles of the chart's instance `instance` that CloudNativePG has not applied as their object
+  is now, of any kind, by name: what it still had to do when a timed test started. A role that
+  waits for its Secret is among them. A list that fails answers `{:unread, reason}`.
+  """
+  @spec unapplied_roles(String.t()) :: [String.t()] | {:unread, String.t()}
+  def unapplied_roles(instance) do
+    case listed(@data, "databaserole", @role_columns) do
+      {:ok, roles} ->
+        for [name, ^instance, _deleting, _session, applied, observed, generation, _message] <-
+              roles,
+            not (applied == "true" and observed == generation),
+            do: name
+
+      {:error, reason} ->
+        {:unread, reason}
+    end
+  end
+
   defp settled_by(instance, deadline) do
     waiting = unsettled(instance)
 
