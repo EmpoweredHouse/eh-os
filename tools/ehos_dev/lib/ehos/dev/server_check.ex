@@ -82,11 +82,11 @@ defmodule Ehos.Dev.ServerCheck do
   # (eh-os#778), which refused every probe from the first attempt and measured nothing.
   @probe_selector "app.kubernetes.io/name=traefik"
   @probe_port 8000
-  # What the provider's firewall admits from the machine that runs the check, which `--ssh-from`
-  # names: SSH, HTTP and HTTPS. What listens on the node's addresses behind it and must not answer
-  # from outside: the API server, reached only through the SSH tunnel, and the kubelet, besides
-  # every Service's node port (eh-os#1485). UDP is not tried: a probe cannot tell a closed UDP port
-  # from one that does not answer.
+  # What the provider's firewall admits from the machine that runs the check, whose addresses the
+  # first `up` admits SSH from: SSH, HTTP and HTTPS. What listens on the node's addresses behind it
+  # and must not answer from outside: the API server, reached only through the SSH tunnel, and the
+  # kubelet, besides every Service's node port (eh-os#1485). UDP is not tried: a probe cannot tell
+  # a closed UDP port from one that does not answer.
   @open_ports [22, 80, 443]
   @closed_ports [6443, 10_250]
 
@@ -140,7 +140,8 @@ defmodule Ehos.Dev.ServerCheck do
     * `:provider` — `oci`, `aws` or `gcp` (required, D-126): the `ehosctl` this repository pins
       may predate ehos-tools#343 and make a server on Oracle for a run that names none.
     * `ehosctl server up`'s other options, passed on to it: `:region`, `:aws_profile`,
-      `:gcp_project`, `:ssh_key`, `:ssh_from` and `:availability_domain`, never `--replace`.
+      `:gcp_project`, `:ssh_key` and `:availability_domain`, never `--replace`. SSH admits the
+      machine that runs the check, which the first `up` finds (eh-os#2218).
     * `:ehosctl` — runs `ehosctl` with a list of arguments, `{:ok, output}` or `{:error,
       message}`. Defaults to running `:binary`; for tests.
     * `:env` — reads an environment variable for the `ehosctl` that `:binary` runs. Defaults to
@@ -405,7 +406,6 @@ defmodule Ehos.Dev.ServerCheck do
       :aws_profile,
       :gcp_project,
       :ssh_key,
-      :ssh_from,
       :availability_domain,
       :oci_config,
       :oci_profile,
@@ -449,8 +449,7 @@ defmodule Ehos.Dev.ServerCheck do
           value not in [nil, ""],
           do: [flag, to_string(value)]
 
-    List.flatten(flags) ++
-      Enum.flat_map(List.wrap(opts[:ssh_from]), &["--ssh-from", &1])
+    List.flatten(flags)
   end
 
   # ehosctl does not keep the key `up` was given: every command that reaches the server over SSH

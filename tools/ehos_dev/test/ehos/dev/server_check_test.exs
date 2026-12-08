@@ -61,7 +61,6 @@ defmodule Ehos.Dev.ServerCheckTest do
       home: home,
       provider: "oci",
       ssh_key: Path.join(tmp_dir, "id_ed25519"),
-      ssh_from: ["198.51.100.4", "198.51.100.5"],
       runner: CommandRunnerMock,
       # Time passes only when the run sleeps, and a second as each step starts: what a test reads
       # of it does not depend on how often the run looks at the clock.
@@ -135,11 +134,7 @@ defmodule Ehos.Dev.ServerCheckTest do
                          "--provider",
                          "oci",
                          "--ssh-key",
-                         _key,
-                         "--ssh-from",
-                         "198.51.100.4",
-                         "--ssh-from",
-                         "198.51.100.5"
+                         _key
                        ]}
 
       # The key `up` was given, to every command that reaches the server over SSH.
