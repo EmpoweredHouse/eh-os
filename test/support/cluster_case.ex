@@ -825,18 +825,59 @@ defmodule Ehos.ClusterCase do
   end
 
   @doc """
-  Waits until `deployment` is in `state`, looking every five seconds, since each look is a release
-  command in the governance pod; fails the test past `bound` seconds.
+  Waits until `deployment` is in `state`, looking every five seconds; fails the test past `bound`
+  seconds, with the state and failure it was last in.
+
+  Each look reads the row with `psql` in the governance database's primary pod, not with a
+  release command in the governance pod (`deployment_states/1`): that starts a second BEAM beside
+  the server, in a container of 512Mi and one CPU, every five seconds for up to ten minutes, and
+  the failover tier's node stalled under such load (#2164). A look that fails, as while a test
+  replaces the database, counts as not yet.
   """
   @spec await_deployment(map(), String.t(), pos_integer()) :: true
   def await_deployment(deployment, state, bound) do
     found =
       Enum.find_value(1..div(bound, 5), fn attempt ->
         if attempt > 1, do: Process.sleep(5_000)
-        deployment_states([deployment])[deployment["id"]]["state"] == state
+        match?({:ok, ^state, _failure}, deployment_state(deployment["id"]))
       end)
 
-    found || ExUnit.Assertions.flunk("#{deployment["id"]} was not #{state} within #{bound} s")
+    found ||
+      ExUnit.Assertions.flunk(
+        "#{deployment["id"]} was not #{state} within #{bound} s: " <>
+          inspect(deployment_state(deployment["id"]))
+      )
+  end
+
+  defp deployment_state(id) do
+    with {primary, 0} <-
+           kubectl([
+             "-n",
+             namespace(),
+             "get",
+             "pods",
+             "--selector",
+             "cnpg.io/cluster=ehos-governance-db,cnpg.io/instanceRole=primary",
+             "-o",
+             "jsonpath={.items[0].metadata.name}"
+           ]),
+         {row, _stderr, 0} <-
+           kubectl_stdout(
+             ["-n", namespace(), "exec", last_line(primary), "-c", "postgres", "--"] ++
+               [
+                 "psql",
+                 "-d",
+                 "ehos",
+                 "-tAc",
+                 "SELECT state, coalesce(failure, '') FROM deployments WHERE id = " <>
+                   sql_literal(id)
+               ]
+           ),
+         [state, failure] <- row |> String.trim() |> String.split("|", parts: 2) do
+      {:ok, state, failure}
+    else
+      _unread -> :unread
+    end
   end
 
   @doc """
