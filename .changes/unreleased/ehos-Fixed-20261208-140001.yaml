@@ -1,0 +1,7 @@
+project: ehos
+kind: Fixed
+body: "A password typed for the terminal or an AI assistant before a people manager signed the person's terminals out no longer gives a code. Before, a sign-in that waited on its page, or on the person's consent, could still finish for up to 5 minutes."
+time: 2026-12-08T14:00:01.000000+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/eh-os#2039
