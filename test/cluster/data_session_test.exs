@@ -32,6 +32,8 @@ defmodule Ehos.Cluster.DataSessionTest do
   @at_once 50
   @alone_ms 2_000
   @together_ms 30_000
+  # How long a test waits for the roles that came before it to settle before it measures.
+  @settle_s 300
 
   # Signs in as the role on stdin's third line, with the password on its fourth, through the host
   # on its first, until it succeeds or the seconds on its second pass, and prints
@@ -113,6 +115,7 @@ defmodule Ehos.Cluster.DataSessionTest do
     end_opened(context)
 
     await("the other test's sessions were not all gone", 300, fn -> ledger_sessions() == [] end)
+    settled = await_roles_settled(@instance, @settle_s)
 
     # The client is started before the request, waiting on its stdin for the role EHOS makes, so
     # what starting it costs is not counted.
@@ -127,7 +130,7 @@ defmodule Ehos.Cluster.DataSessionTest do
     report(
       "alone",
       "answered #{answered - started} ms, signed in #{signed_at - started} ms after the " <>
-        "request (#{attempts} attempts)"
+        "request (#{attempts} attempts); #{settled} s for #{@instance}'s roles to settle before"
     )
 
     assert signed_at - started <= @alone_ms,
@@ -152,6 +155,10 @@ defmodule Ehos.Cluster.DataSessionTest do
   test "of 50 sessions opened together, each signs in within 30 seconds of its request",
        context do
     readers = context.readers |> Enum.drop(1) |> Enum.take(@at_once)
+    # What D-177 bounds is the wait for these 50 roles, not for those a module before this one
+    # ended, which CloudNativePG drops in turn with them (#1624).
+    settled = await_roles_settled(@instance, @settle_s)
+    unapplied = unapplied_roles(@instance)
 
     results =
       readers
@@ -189,7 +196,8 @@ defmodule Ehos.Cluster.DataSessionTest do
       "together",
       "#{@at_once} requests answered, ms: #{summary(answered)}; to the first sign-in, ms: " <>
         "#{summary(signed)}; past #{@together_ms} ms: #{Enum.count(signed, &(&1 > @together_ms))}; " <>
-        "never signed in: #{@at_once - length(signed)}"
+        "never signed in: #{@at_once - length(signed)}; #{settled} s for #{@instance}'s " <>
+        "roles to settle before; not applied at the start: #{inspect(unapplied)}"
     )
 
     assert length(signed) == @at_once,
