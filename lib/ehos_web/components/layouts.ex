@@ -2,8 +2,8 @@ defmodule EhosWeb.Layouts do
   @moduledoc """
   Renders the console's shell, after Empowered Intelligence's, formerly Shugyo's (D-42): a sidebar
   with the pages the signed-in person may open and their account at its foot, whose menu leads to
-  the account's settings and the system's, where the colour theme is. Someone signed out sees only the name, the theme and a
-  way to log in, in a top bar.
+  the account's settings and the system's, where the colour theme is. Someone signed out sees only
+  the name, the theme and a way to log in, in a top bar.
   """
   use EhosWeb, :html
 

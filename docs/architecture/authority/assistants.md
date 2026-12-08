@@ -109,7 +109,7 @@ change that.
 
 ## What runs today
 
-Eight parts are built: an application says what it opens, an administrator lists the assistants' clients, a person finds the addresses, EHOS keeps what it opens with each
+Each part runs: an application says what it opens, an administrator lists the assistants' clients, a person finds the addresses, EHOS keeps what it opens with each
 deployment and lists its changes in the review of a promotion, a person signs in to an assistant
 and ends that sign-in, EHOS exchanges the assistant token for the person's credential, and the MCP
 server answers reads and sends commands.
@@ -235,10 +235,10 @@ server answers reads and sends commands.
   - from the MCP server to the governance plane: the exchange and the person's view;
   - a listed client's document, fetched from its host;
   - an application's data that leaves to the provider of the model.
-- The application template's pipeline writes no assistant document.
+- An application made from the application template opens each capability of its domains to
+  assistants by default, and its pipeline sends the assistant document with each build.
 
-Whether a release of ehos_contract carries this part is in the plan's
-[current state](../../plans/assistants-through-mcp.md#current-state).
+What runs falls short of the target only where "What it does not protect against" says.
 
 ## Where the detail is
 
