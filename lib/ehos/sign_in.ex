@@ -803,21 +803,28 @@ defmodule Ehos.SignIn do
     refuse(request, "invalid_target", "#{client.client_id} reaches no production environment")
   end
 
+  # Asked before anyone signs in too, so recorded within D-145's bound for the client, as
+  # refuse_production/3 is: by client, not by address, which the request chooses.
   defp refuse_target(scope, client, request) do
-    _ =
-      Audit.refused(
-        scope,
+    _recorded =
+      Audit.recordable_refusal_against?(
+        ["client:#{client.client_id}"],
         "sign_in.authorize",
-        :invalid_target,
-        [
-          details: %{
-            "client_id" => client.client_id,
-            "resource" =>
-              request.resource |> Enum.take(@recorded_resources) |> Enum.map(&Audit.given/1),
-            "resource_count" => length(request.resource)
-          }
-        ] ++ client_scope(client)
-      )
+        :decision
+      ) and
+        Audit.refused(
+          scope,
+          "sign_in.authorize",
+          :invalid_target,
+          [
+            details: %{
+              "client_id" => client.client_id,
+              "resource" =>
+                request.resource |> Enum.take(@recorded_resources) |> Enum.map(&Audit.given/1),
+              "resource_count" => length(request.resource)
+            }
+          ] ++ client_scope(client)
+        )
 
     refuse(request, "invalid_target", "a resource this client may not get credentials for")
   end
