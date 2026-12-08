@@ -172,21 +172,11 @@ defmodule Ehos.ClusterCase do
   """
   @spec operator_eval!(String.t()) :: String.t()
   def operator_eval!(script) do
-    case operator_eval(script) do
+    case operator_eval(script, 1) do
       {:ok, stdout} -> stdout
       {:error, {args, failure, attempt}} -> failed!(args, failure, attempt)
     end
   end
-
-  @doc """
-  Runs `script` as `operator_eval!/1` does, with the same attempts, and answers `{:ok, stdout}`,
-  or `{:error, {args, failure, attempt}}` where that would fail the test: for a read inside
-  `await/3`, which a slow API server should hold back, not end (#2227).
-  """
-  @spec operator_eval(String.t()) ::
-          {:ok, String.t()}
-          | {:error, {[String.t()], {String.t(), String.t(), non_neg_integer()}, pos_integer()}}
-  def operator_eval(script), do: operator_eval(script, 1)
 
   defp operator_eval(script, attempt) do
     args =
@@ -209,6 +199,28 @@ defmodule Ehos.ClusterCase do
       adapter_specific_error: %Mint.TransportError{reason: :timeout}
     })
   ]
+
+  # kubectl's own words when its exec stream to the API server times out (#2227).
+  @exec_lost ["i/o timeout", "error reading from error stream"]
+
+  @doc """
+  Runs `script` as `operator_eval!/1` does, for a read inside `await/3`: answers `{:ok, stdout}`,
+  or `:slow` when the last attempt failed because the Kubernetes API, or kubectl's connection to
+  it, was slow, which a wait should outlast. Any other failure fails the test as
+  `operator_eval!/1` does, so it says why.
+  """
+  @spec operator_read(String.t()) :: {:ok, String.t()} | :slow
+  def operator_read(script) do
+    case operator_eval(script, 1) do
+      {:ok, stdout} ->
+        {:ok, stdout}
+
+      {:error, {args, {_stdout, stderr, _status} = failure, attempt}} ->
+        if String.contains?(stderr, @api_timeouts ++ @exec_lost),
+          do: :slow,
+          else: failed!(args, failure, attempt)
+    end
+  end
 
   defp evaluated_again(script, attempt, args, {_stdout, stderr, _status} = failure)
        when attempt < @eval_attempts do

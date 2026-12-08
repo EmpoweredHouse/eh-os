@@ -193,12 +193,12 @@ defmodule Ehos.Cluster.NatsStreamsTest do
     end)
   end
 
-  # What the account holds, read inside a wait: a read that fails while the API server is slow
-  # says nothing of the streams, so the wait goes on to its bound (#2227).
+  # What the account holds, read inside a wait: a read that the API server was too slow for says
+  # nothing of the streams, so the wait goes on to its bound (#2227).
   defp held(uid) do
-    case uid |> account_script("list") |> operator_eval() do
+    case uid |> account_script("list") |> operator_read() do
       {:ok, stdout} -> last_line(stdout)
-      {:error, _failure} -> :unread
+      :slow -> :slow
     end
   end
 
