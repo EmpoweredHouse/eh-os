@@ -24,8 +24,8 @@ defmodule EhosWeb.MeController do
   alias EhosWeb.AuditRows
   alias EhosWeb.MyAssistantsLive
   alias EhosWeb.MyRolesLive
-  alias EhosWeb.Plugs.APIAuth
   alias EhosWeb.PersonLive.Settings
+  alias EhosWeb.Plugs.APIAuth
 
   @doc "The roles bound to the caller and to their agents: what My roles lists."
   @spec roles(Plug.Conn.t(), map()) :: Plug.Conn.t()
