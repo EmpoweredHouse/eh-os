@@ -158,8 +158,12 @@ defmodule Ehos.Cluster.NatsStreamsTest do
     consumer = Streams.consumer_name("office", @invoices, @ledger)
 
     await_seen("billing's stream and office's consumer were not made", fn ->
-      seen = {held(c.uid), recorded(c.environment, "eventsStreams")}
-      {seen == {"NATS_STREAMS billing=#{consumer}", ~s(["billing"])}, seen}
+      held = held(c.uid)
+
+      streams =
+        held == "NATS_STREAMS billing=#{consumer}" && recorded(c.environment, "eventsStreams")
+
+      {streams == ~s(["billing"]), {held, streams}}
     end)
 
     # #2107: no one fetches office's messages, and the status says they wait.
@@ -189,25 +193,30 @@ defmodule Ehos.Cluster.NatsStreamsTest do
     _held = emptied(c.uid)
 
     await_seen("billing's lost stream was not made again", fn ->
-      {streams, lost} = seen = {held(c.uid), recorded(c.environment, "eventsStreamsLost")}
-      {streams == "NATS_STREAMS billing=" and lost =~ ~s("stream":"billing"), seen}
+      held = held(c.uid)
+      lost = held == "NATS_STREAMS billing=" && recorded(c.environment, "eventsStreamsLost")
+      {is_binary(lost) and lost =~ ~s("stream":"billing"), {held, lost}}
     end)
   end
 
   # Waits 180 s for `look` to answer `{true, seen}`, and fails with what it saw last: the account's
-  # streams, `:slow` for a read the API server was too slow for, and what the status recorded.
-  defp await_seen(what, look) do
-    last =
-      Enum.reduce_while(1..180, nil, fn attempt, _last ->
-        if attempt > 1, do: Process.sleep(1_000)
+  # streams, `:slow` for a read the API server was too slow for, and what the status recorded, or
+  # `false` where the streams did not match yet and the status was not read. A deadline, not a
+  # count of looks: a slow read takes many seconds, and the module's timeout would come first.
+  defp await_seen(what, look), do: seen_by(what, look, System.monotonic_time(:second) + 180)
 
-        case look.() do
-          {true, _seen} -> {:halt, :reached}
-          {false, seen} -> {:cont, seen}
-        end
-      end)
+  defp seen_by(what, look, deadline) do
+    case look.() do
+      {true, _seen} ->
+        true
 
-    last == :reached || flunk("#{what} within 180 s; last seen: #{inspect(last)}")
+      {false, seen} ->
+        if System.monotonic_time(:second) >= deadline,
+          do: flunk("#{what} within 180 s; last seen: #{inspect(seen)}")
+
+        Process.sleep(1_000)
+        seen_by(what, look, deadline)
+    end
   end
 
   # What the account holds, read inside a wait: a read that the API server was too slow for says
