@@ -18,8 +18,8 @@ A company that builds its own application must still do these tasks:
 - connect it to the other applications of the company;
 - watch it and repair it when it fails.
 
-These tasks cost the same for an application of 10 users and for one of 10,000 users. For a
-small internal application, these tasks cost more than the code. EHOS does these tasks one time,
+An application of 10 users needs these tasks, as an application of 10,000 users does. For a
+small internal application, these tasks can cost more than the code. EHOS does these tasks one time,
 for each application that the company deploys on it.
 
 ## Why do companies buy SaaS today?
@@ -35,8 +35,9 @@ SaaS model has these costs:
 - Each product keeps its own data. The company must buy or build connectors to keep the data of
   the products in agreement.
 
-When a company builds only the part that it uses, these costs go away. EHOS makes the remaining
-cost, to run the application, small.
+When a company builds only the part that it uses, it does not pay for unused functions or for
+each user. Its process does not have to fit a product. Connectors stay necessary for each SaaS
+product that the company keeps. EHOS makes the cost to run the application small.
 
 ### Example: a process that a product does not support
 
