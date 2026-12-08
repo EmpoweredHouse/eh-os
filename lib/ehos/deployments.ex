@@ -741,7 +741,7 @@ defmodule Ehos.Deployments do
   @doc """
   What promoting `deployment` to the environment `environment_id` changes for an AI assistant
   (D-214), each document read once, for a review read again on each event: `changes` against the
-  document in force, as `assistant_changes/2` gives them; `opened`, as `assistant_opened/3` gives
+  document in force, as `Ehos.Applications.assistant_changes/2` gives them; `opened`, as `assistant_opened/3` gives
   it; and `in_force`, the id of the document in force, or nil. A document whose id is the one in
   force is not read.
   """
@@ -753,7 +753,6 @@ defmodule Ehos.Deployments do
   def assistant_review(%Deployment{assistant_document_id: id} = deployment, environment_id) do
     pair = {deployment.application_id, environment_id}
     newest = Reads.assistant_document_id_in_force(deployment.application_id, environment_id)
-    changes = changes_against(newest, id)
 
     # The ones before it that are in force again if the newer fail, read only when there are any.
     earlier =
@@ -763,21 +762,29 @@ defmodule Ehos.Deployments do
       |> Enum.uniq()
       |> Kernel.--([newest, id])
 
+    document = candidate_document(id, newest, earlier)
+    changes = changes_against(newest, id, document)
+
     opened =
-      (Applications.opened_in(changes) ++ opened_before(earlier, id))
+      (Applications.opened_in(changes) ++ opened_before(earlier, document))
       |> Enum.uniq()
       |> Enum.sort()
 
     %{changes: changes, opened: opened, in_force: newest}
   end
 
-  defp changes_against(same, same), do: []
+  # The candidate's document, read once, and only when something is compared with it.
+  defp candidate_document(nil = _id, _newest, _earlier), do: nil
+  defp candidate_document(id, id, []), do: nil
+  defp candidate_document(id, _newest, _earlier), do: Assistants.document(id)
 
-  defp changes_against(in_force, id),
-    do: Applications.assistant_changes(Assistants.document(in_force), Assistants.document(id))
+  defp changes_against(same, same, _document), do: []
 
-  defp opened_before([], _id), do: []
-  defp opened_before(earlier, id), do: opened_against(earlier, {id, nil})
+  defp changes_against(in_force, _id, document),
+    do: Applications.assistant_changes(Assistants.document(in_force), document)
+
+  defp opened_before([], _document), do: []
+  defp opened_before(earlier, document), do: opened_against(earlier, {nil, document})
 
   # D-214: what a document, `{id, nil}` once kept or `{nil, read}` before, opens that the document
   # of any of `in_force_ids` hides. With none in force, nothing hides it; the documents with its
@@ -799,21 +806,6 @@ defmodule Ehos.Deployments do
         |> Enum.sort()
     end
   end
-
-  @doc """
-  The capabilities whose exposure, confirmation or guidance differ between `deployment`'s
-  assistant document and the one in force for its application in the environment
-  `environment_id` (`Ehos.Applications.assistant_changes/2`): what promoting it there changes for
-  an assistant (D-214). A deployment without a document opens nothing, so it closes whatever is
-  open there.
-  """
-  @spec assistant_changes(Deployment.t(), Ecto.UUID.t()) :: [Applications.assistant_change()]
-  def assistant_changes(%Deployment{} = deployment, environment_id),
-    do:
-      Applications.assistant_changes(
-        assistant_document_in_force(deployment.application_id, environment_id),
-        Assistants.document(deployment.assistant_document_id)
-      )
 
   # D-214: the document a deployment carries: its candidate's for a promotion, its build's, or the
   # one read with its files, as `{id, nil}`, read only when it is compared, or `{nil, kept}` until
@@ -1180,8 +1172,7 @@ defmodule Ehos.Deployments do
   its deployer. `approver` is the one who must also hold `ehos.application.register` there when
   the manifest's authority is not the one in force (D-52). `shown` is what production was when the
   promotion was requested: `in_force:`, the digest of the version in force then, or nil, and
-  `assistant_in_force:`, when known, the id of the assistant document in force then, or nil
-  (D-214). Another in force by now refuses it as `:changed`. `candidate` is the deployment promoted: the one decided keeps no graph document of
+  `assistant_in_force:`, the id of the assistant document in force then, or nil (D-214). Another in force by now refuses it as `:changed`. `candidate` is the deployment promoted: the one decided keeps no graph document of
   its own, and names the candidate's and the versions it skipped (D-123). `check`, when given, is
   run once the environment's lock is held, after every other check: `:ok`, or `{:ok, details}`
   merged into the decision's, lets the deployment be decided, and anything else is returned as its
@@ -1217,8 +1208,10 @@ defmodule Ehos.Deployments do
           environment,
           image,
           parsed,
-          [in_force: Keyword.fetch!(shown, :in_force)] ++
-            Keyword.take(shown, [:assistant_in_force]) ++
+          [
+            in_force: Keyword.fetch!(shown, :in_force),
+            assistant_in_force: Keyword.fetch!(shown, :assistant_in_force)
+          ] ++
             [approver: approver, carried_from: candidate, check: check]
         )
 

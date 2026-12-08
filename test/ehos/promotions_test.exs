@@ -1715,6 +1715,20 @@ defmodule Ehos.PromotionsTest do
       refute "assistant_documents" in sources
     end
 
+    # A newer deployment is starting in production, and the one before it is in force again if it
+    # fails: the candidate's document is read once all the same.
+    test "reads the candidate's document once when an earlier deployment may be in force", c do
+      {:ok, starting} = request(c, nil, opening(c, [{"ledger.record_entry", "command"}]))
+      {:ok, %Promotion{state: :approved}} = Promotions.approve(c.owner, starting.id)
+      assert_received {:written, _spec}
+
+      {:ok, promotion} = request(c, nil, opening(c, [{"ledger.flag_entry", "command"}]))
+      {{:ok, review}, sources} = queries(fn -> Promotions.review(c.owner, promotion.id) end)
+
+      assert review.diff.capabilities_opened == ["ledger.flag_entry"]
+      assert Enum.count(sources, &(&1 == "assistant_documents")) == 2
+    end
+
     test "needs no more than the approval when it opens nothing production hides", c do
       candidate = opening(c, [])
       {:ok, promotion} = request(c, nil, candidate)
