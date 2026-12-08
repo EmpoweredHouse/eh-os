@@ -10,8 +10,8 @@ defmodule Ehos.SignIn.AssistantExchange do
   An assistant token holds one environment (D-215): its audience is that environment's address on
   the role, and it names the environment's id. The subject is refused when it does not verify as
   an assistant token (`Ehos.Credentials.verify_assistant/2`), names no person, names a person
-  disabled or a sign-in that has ended: revoked, signed out, or past its lifetime
-  (`Ehos.SignInSessions.family_live?/1`), or names an environment that is gone: no environment of
+  disabled or a sign-in that has ended: revoked, signed out, past its lifetime or past the limit
+  the installation sets now for its client (`Ehos.SignIn.AssistantSignIns.live?/2`), or names an environment that is gone: no environment of
   that name exists, or the one that does has another id. The exchange and the view are refused,
   too, for a person who may not open the console (`ehos.console.use`), as the renewal is.
 
@@ -47,8 +47,7 @@ defmodule Ehos.SignIn.AssistantExchange do
   alias Ehos.Environments.Environment
   alias Ehos.Repo
   alias Ehos.RoleBindings
-  alias Ehos.SignIn.{AssistantClients, Client}
-  alias Ehos.SignInSessions
+  alias Ehos.SignIn.{AssistantClients, AssistantSignIns, Client}
 
   @access_token "urn:ietf:params:oauth:token-type:access_token"
   @action "credential.assistant_exchange"
@@ -166,7 +165,7 @@ defmodule Ehos.SignIn.AssistantExchange do
 
   defp live_person(subject) do
     with %Person{disabled_at: nil} = person <- Accounts.get_person(subject.person_id),
-         true <- SignInSessions.family_live?(subject.sign_in),
+         true <- AssistantSignIns.live?(person.id, subject.sign_in),
          true <- Authority.console?(person) do
       {:ok, person}
     else
@@ -208,7 +207,7 @@ defmodule Ehos.SignIn.AssistantExchange do
     cond do
       is_nil(person) -> {:error, :unknown_principal}
       not is_nil(person.disabled_at) -> {:error, :disabled}
-      not SignInSessions.family_live?(subject.sign_in) -> {:error, :sign_in_ended}
+      not AssistantSignIns.live?(person.id, subject.sign_in) -> {:error, :sign_in_ended}
       # D-131, D-214: as the renewal does; the sign-in is not ended, and serves again if the
       # person may open the console again before its refresh token passes the idle limit.
       not Authority.console?(person) -> {:error, :missing_capability, @without_console}

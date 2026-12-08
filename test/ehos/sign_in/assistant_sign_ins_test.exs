@@ -122,7 +122,8 @@ defmodule Ehos.SignIn.AssistantSignInsTest do
     assert AssistantSignIns.revoke(scope, grace.id, ended.family_id) == :ok
 
     refute live?(ended)
-    refute SignInSessions.family_live?(ended.family_id)
+    refute AssistantSignIns.live?(grace.id, ended.family_id)
+    assert AssistantSignIns.live?(grace.id, kept.family_id)
     assert live?(kept)
     assert [%{id: id}] = AssistantSignIns.list(scope, grace.id)
     assert id == kept.family_id

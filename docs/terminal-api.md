@@ -155,6 +155,8 @@ newest first, as their settings list them, and one of them signed out, as the se
   `how: "terminals"`, where `ehosctl logout`'s, the terminal signing itself out, says `"logout"`.
 - A sign-in that is not the caller's, or has ended, is 404 `not_found`, "That terminal is signed out
   already.", and is not recorded, as by the console: it decides nothing about anyone.
+- If a people manager disables the caller while the `DELETE` runs, it is 401 `disabled`, and the
+  terminal stays signed in.
 
 A people manager signs every terminal of another person out through the people API
 ([people-api.md](people-api.md)).
@@ -187,6 +189,8 @@ with the scopes the person consented to
 - A sign-in that is not the caller's, or has ended, is 404 `not_found`, "That sign-in has ended
   already.", and is not recorded, as by the console. If another request ends the sign-in while
   this one runs, this one is also 404, and EHOS records it as refused.
+- If a people manager disables the caller while the `DELETE` runs, it is 401 `disabled`, and the
+  sign-in does not end.
 
 ## `GET /api/v1/me/assistants`
 

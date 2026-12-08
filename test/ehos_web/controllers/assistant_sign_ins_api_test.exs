@@ -92,4 +92,17 @@ defmodule EhosWeb.AssistantSignInsAPITest do
     assert live?(theirs)
     assert revocations() == []
   end
+
+  test "a caller disabled after their credential was accepted is answered as disabled, and nothing is ended",
+       %{conn: conn, grace: grace, staging: staging} do
+    issued = assistant_sign_in_fixture(grace, staging)
+    # As the plug left the scope, and the person disabled before the ending decides.
+    disabled = %{grace | disabled_at: DateTime.utc_now(:second)}
+    conn = assign(conn, :current_scope, Ehos.Accounts.Scope.api(disabled))
+
+    conn = EhosWeb.MeController.end_assistant_sign_in(conn, %{"id" => issued.family_id})
+
+    assert %{"error" => "disabled"} = json_response(conn, 401)
+    assert live?(issued)
+  end
 end

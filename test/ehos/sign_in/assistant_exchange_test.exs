@@ -19,7 +19,7 @@ defmodule Ehos.SignIn.AssistantExchangeTest do
   alias Ehos.Deployments.Deployment
   alias Ehos.Environments.Environment
   alias Ehos.Repo
-  alias Ehos.SignIn.AssistantExchange
+  alias Ehos.SignIn.{AssistantExchange, AssistantSignIns}
   alias Ehos.SignInSessions
   alias Ehos.SignInSessions.RefreshToken
   alias EhosContract.Actor
@@ -252,6 +252,16 @@ defmodule Ehos.SignIn.AssistantExchangeTest do
       assert [%Event{outcome: :refused, reason: "sign_in_ended"}] = rows(c.grace)
     end
 
+    test "a sign-in past its client's limit is refused, though its refresh token lives", c do
+      # `mcp-inspector`'s sign-in lasts a day from when it was made, whatever its token says.
+      {token, sign_in} = assistant_token(c.grace, @both, c.staging, @inspector, ago: 2 * 86_400)
+
+      assert exchange(token, c.address) == {:error, :invalid_grant}
+      assert view(token, c.staging.name) == {:error, :invalid_grant}
+      assert [%Event{outcome: :refused, reason: "sign_in_ended"}] = rows(c.grace)
+      refute AssistantSignIns.live?(c.grace.id, sign_in)
+    end
+
     test "a sign-in past its last refresh token is refused", c do
       {token, sign_in} = assistant_token(c.grace, @both, c.staging)
 
@@ -290,7 +300,7 @@ defmodule Ehos.SignIn.AssistantExchangeTest do
                }
              ] = rows(c.grace)
 
-      assert SignInSessions.family_live?(sign_in)
+      assert AssistantSignIns.live?(c.grace.id, sign_in)
 
       bind_role(c.grace, "ehos.member")
       assert {:ok, %{"access_token" => _issued}} = exchange(token, c.address)
@@ -415,15 +425,20 @@ defmodule Ehos.SignIn.AssistantExchangeTest do
   defp view(token, environment),
     do: AssistantExchange.view(%{"subject_token" => token, "environment" => environment})
 
-  # An assistant token through a sign-in whose refresh family lives, as the token endpoint issues it.
-  defp assistant_token(person, scopes, environment, client_id \\ @inspector) do
+  # An assistant token through a sign-in whose refresh family lives, as the token endpoint issues it:
+  # made `ago:` seconds back, now by default.
+  defp assistant_token(person, scopes, environment, client_id \\ @inspector, opts \\ []) do
     sign_in = Ecto.UUID.generate()
 
     Repo.insert!(%RefreshToken{
       token_hash: Ecto.UUID.generate(),
       family_id: sign_in,
       generation: 0,
-      data: %{"client_id" => client_id, "subject" => person.id},
+      data: %{
+        "client_id" => client_id,
+        "subject" => person.id,
+        "auth_time" => Clock.unix_now() - Keyword.get(opts, :ago, 0)
+      },
       expires_at: Clock.unix_now() + 86_400,
       issued_at: DateTime.utc_now(:second)
     })

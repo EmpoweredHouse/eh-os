@@ -111,6 +111,19 @@ defmodule EhosWeb.TerminalsAPITest do
       assert Terminals.revoke(Scope.for_person(grace), grace.id, "none") == {:error, :not_found}
       assert revocations(:allowed) == [] and revocations(:refused) == []
     end
+
+    test "a caller disabled after their credential was accepted is answered as disabled, and nothing is signed out",
+         %{conn: conn, grace: grace} do
+      issued = terminal_sign_in_fixture(grace)
+      # As the plug left the scope, and the person disabled before the sign-out decides.
+      disabled = %{grace | disabled_at: DateTime.utc_now(:second)}
+      conn = assign(conn, :current_scope, Scope.api(disabled))
+
+      conn = EhosWeb.MeController.sign_out_terminal(conn, %{"id" => issued.family_id})
+
+      assert %{"error" => "disabled"} = json_response(conn, 401)
+      assert live?(issued)
+    end
   end
 
   describe "another person's terminals" do

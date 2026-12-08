@@ -61,6 +61,16 @@ defmodule Ehos.SignIn.AssistantSignIns do
       else: {:error, :forbidden}
   end
 
+  @doc """
+  Whether the assistant sign-in `family` of `person_id` lives, as the list shows it: a token of
+  the family not yet rotated away, within its own lifetime and within the absolute limit the
+  installation sets now for its client. The exchange and the view of the `mcp` role ask it
+  (`Ehos.SignIn.AssistantExchange`), so a sign-in the list no longer shows serves no exchange.
+  """
+  @spec live?(Ecto.UUID.t(), String.t()) :: boolean()
+  def live?(person_id, family) when is_binary(family),
+    do: is_binary(client_of(person_id, family))
+
   defp record(_scope, _person_id, _id, nil), do: {:error, :not_found}
 
   # A family's client never changes, so the one read before the decision is the one it records.
