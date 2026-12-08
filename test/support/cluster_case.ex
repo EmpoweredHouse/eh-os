@@ -171,15 +171,20 @@ defmodule Ehos.ClusterCase do
   changes anything, so running it again repeats nothing.
   """
   @spec operator_eval!(String.t()) :: String.t()
-  def operator_eval!(script), do: operator_eval!(script, 1)
+  def operator_eval!(script) do
+    case operator_eval(script, 1) do
+      {:ok, stdout} -> stdout
+      {:error, {args, failure, attempt}} -> failed!(args, failure, attempt)
+    end
+  end
 
-  defp operator_eval!(script, attempt) do
+  defp operator_eval(script, attempt) do
     args =
       ["--namespace", namespace(), "exec", "deploy/ehos-operator", "--container", "operator"] ++
         ["--", "/app/bin/ehos", "eval", script]
 
     case kubectl_stdout(args) do
-      {stdout, _stderr, 0} -> stdout
+      {stdout, _stderr, 0} -> {:ok, stdout}
       failure -> evaluated_again(script, attempt, args, failure)
     end
   end
@@ -195,17 +200,39 @@ defmodule Ehos.ClusterCase do
     })
   ]
 
+  # kubectl's own words when its exec stream to the API server times out (#2227).
+  @exec_lost ["i/o timeout", "error reading from error stream"]
+
+  @doc """
+  Runs `script` as `operator_eval!/1` does, for a read inside `await/3`: answers `{:ok, stdout}`,
+  or `:slow` when the last attempt failed because the Kubernetes API, or kubectl's connection to
+  it, was slow, which a wait should outlast. Any other failure fails the test as
+  `operator_eval!/1` does, so it says why.
+  """
+  @spec operator_read(String.t()) :: {:ok, String.t()} | :slow
+  def operator_read(script) do
+    case operator_eval(script, 1) do
+      {:ok, stdout} ->
+        {:ok, stdout}
+
+      {:error, {args, {_stdout, stderr, _status} = failure, attempt}} ->
+        if String.contains?(stderr, @api_timeouts ++ @exec_lost),
+          do: :slow,
+          else: failed!(args, failure, attempt)
+    end
+  end
+
   defp evaluated_again(script, attempt, args, {_stdout, stderr, _status} = failure)
        when attempt < @eval_attempts do
     if String.contains?(stderr, @api_timeouts) do
       Process.sleep(5_000)
-      operator_eval!(script, attempt + 1)
+      operator_eval(script, attempt + 1)
     else
-      failed!(args, failure, attempt)
+      {:error, {args, failure, attempt}}
     end
   end
 
-  defp evaluated_again(_script, attempt, args, failure), do: failed!(args, failure, attempt)
+  defp evaluated_again(_script, attempt, args, failure), do: {:error, {args, failure, attempt}}
 
   @doc """
   Asks the API server to create `manifest` in `namespace` as `user`, without creating it.
