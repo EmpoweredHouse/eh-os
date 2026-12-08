@@ -11,9 +11,9 @@ defmodule Ehos.Mcp.Settings do
       encrypt what a call carries over to the next one under the protocol of 2026-07-28;
     * optionally `applicationsCa`, the file of the CA that certified the applications' addresses,
       where they are not certified by a public one; `origins` ([]), the browser origins that may
-      call the role, which the chart sets to the MCP Inspector's `http://127.0.0.1:6274` while it turns `mcp-inspector` on; `port` (8080),
-      `healthPort` (4001), `maxCredentials` (5000) and `maxViews` (1000), the entries of the two
-      caches.
+      call the role, which the chart sets to the MCP Inspector's `http://127.0.0.1:6274` while
+      it turns `mcp-inspector` on; `port` (8080), `healthPort` (4001), `maxCredentials` (5000)
+      and `maxViews` (1000), the entries of the two caches.
   """
 
   # Each key `EHOS_MCP` may leave out, and the field it sets.
