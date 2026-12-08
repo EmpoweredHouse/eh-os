@@ -840,19 +840,22 @@ defmodule Ehos.ClusterCase do
   end
 
   # A deadline in seconds, not a count of looks: a look at a stalled node can take 20 s of its own.
+  # The last pause is cut to the time left, so a state reached just before the deadline is seen.
   defp deployment_by(id, state, bound, deadline) do
-    case deployment_state(id) do
-      {:ok, ^state, _failure} ->
-        true
+    deployment_state(id) |> looked(id, state, bound, deadline)
+  end
 
-      last ->
-        if System.monotonic_time(:second) + 5 > deadline,
-          do:
-            ExUnit.Assertions.flunk(
-              "#{id} was not #{state} within #{bound} s; last look: #{inspect(last)}"
-            )
+  defp looked({:ok, state, _failure}, _id, state, _bound, _deadline), do: true
 
-        Process.sleep(5_000)
+  defp looked(last, id, state, bound, deadline) do
+    case deadline - System.monotonic_time(:second) do
+      left when left <= 0 ->
+        ExUnit.Assertions.flunk(
+          "#{id} was not #{state} within #{bound} s; last look: #{inspect(last)}"
+        )
+
+      left ->
+        Process.sleep(:timer.seconds(min(left, 5)))
         deployment_by(id, state, bound, deadline)
     end
   end
