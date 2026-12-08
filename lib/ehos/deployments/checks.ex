@@ -8,11 +8,13 @@ defmodule Ehos.Deployments.Checks do
   # callers name Ehos.Deployments.
 
   alias Ehos.Accounts.Scope
+  alias Ehos.Applications
   alias Ehos.Applications.{Application, EhosYaml, Manifest}
+  alias Ehos.Assistants
   alias Ehos.Audit
   alias Ehos.Authority
   alias Ehos.Credentials
-  alias Ehos.Deployments.{Addresses, Cluster, Deployment}
+  alias Ehos.Deployments.{Addresses, Cluster, Deployment, Reads}
   alias Ehos.Environments.Environment
   alias Ehos.Repo
   alias Ehos.Resources
@@ -362,6 +364,36 @@ defmodule Ehos.Deployments.Checks do
       {:error, names} -> {:error, :secret_unresolved, details: %{"secrets" => names}}
     end
   end
+
+  # D-214: an application's assistant document, read as the deployment and its preview read it.
+  @spec read_assistant(Manifest.parsed(), binary()) ::
+          {:ok, Assistants.Document.kept()} | {:error, [String.t(), ...]}
+  def read_assistant(parsed, bytes) do
+    case Manifest.kind(parsed.manifest) do
+      :application -> Assistants.read(bytes, parsed.authority)
+      :service -> {:error, ["assistant document: a utility service carries none"]}
+    end
+  end
+
+  # D-214: the capabilities `document` opens to an assistant that the deployment in force hides.
+  @spec assistant_opened(Application.t() | nil, Environment.t(), map() | nil) :: [String.t()]
+  def assistant_opened(_application, _environment, nil), do: []
+
+  def assistant_opened(application, environment, document),
+    do:
+      Applications.opened(
+        application &&
+          application.id
+          |> Reads.assistant_document_id_in_force(environment.id)
+          |> Assistants.document(),
+        document
+      )
+
+  # D-52, D-214: a deployment that puts another authority in force, or opens to an assistant what
+  # the deployment in force hides, needs what registering it needs.
+  @spec registers?(String.t(), [String.t()]) :: boolean()
+  def registers?("unchanged", []), do: false
+  def registers?(_authority_change, _opened), do: true
 
   # D-135: the hosts are a set, shown in one order wherever they are, as the spec writes them.
   @spec sorted_egress([EhosYaml.Egress.t()]) :: [EhosYaml.Egress.t()]

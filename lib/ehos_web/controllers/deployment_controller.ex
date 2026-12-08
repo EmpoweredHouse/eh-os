@@ -32,20 +32,21 @@ defmodule EhosWeb.DeploymentController do
   | 403 | The caller does not hold `ehos.application.deploy` there, or `ehos.application.register` as well for a manifest that puts another authority in force or an assistant document that opens a capability the deployment in force hides |
   | 404 | No environment has that name, or it was removed while the deployment was decided |
   | 409 | `promotion_required`: the environment is a production one, which only a promotion reaches (`POST /api/v1/applications/:name/promotions`); or the environment cannot take it: a need it cannot bind, a database the application used there and the manifest drops, a name another application's is there, a name or a host too long, a schema another binding holds, a binding that moved meanwhile, or `no_room`, the environment's quota or limits having no room for what it asks for; or a later deployment of the application there was decided first, and this one is `superseded` |
-  | 413 | The body is larger than a manifest may be (`EhosWeb.Plugs.RawBody`), or a part of a multipart body larger than a manifest, a graph document or an assistant document may be, its graph documents larger than they may be in all, or a part's headers larger than theirs (`EhosWeb.Plugs.DeploymentParts`) |
+  | 413 | The body is larger than a manifest may be (`EhosWeb.Plugs.RawBody`), or a part of a multipart body larger than a manifest, a graph document or an assistant document may be, its graph documents larger than they may be in all or, in a preview, more than a deployment may bring, or a part's headers larger than theirs (`EhosWeb.Plugs.DeploymentParts`) |
   | 422 | The environment or the image is missing, the image is not pinned by digest, the manifest, a graph document or the assistant document is refused, with `reasons` as a submission's, or a multipart body does not start with its one `manifest` part, holds a part of another name or out of its place, or ends before its last part does |
-  | 429 | `too_many_calls`: another of the caller's deployments or build registrations reading its parts on this node (`EhosWeb.PartsReaders`), with `retry-after`, not recorded |
+  | 429 | `too_many_calls`: another of the caller's deployments, previews or build registrations reading its parts on this node (`EhosWeb.PartsReaders`), with `retry-after`, not recorded |
   | 502 | The deployment was decided, and the cluster did not take its objects: it is `failed`, with `failure` saying why |
 
-  `POST /api/v1/deployments/preview?environment=<name>`, with the same body and no image, nothing
-  after its manifest read or checked, answers 200 with what deploying that manifest there would do, as the deploy page shows it before it is
-  confirmed (`Ehos.Review.preview/3`), and writes nothing; `refusals` says why the deployment
+  `POST /api/v1/deployments/preview?environment=<name>`, with the same body and no image, its
+  graph documents read under their limits but neither kept nor checked, and its assistant
+  document read as a deployment's, answers 200 with what deploying that manifest there would do, as the deploy page shows it before it is
+  confirmed (`Ehos.Review.preview/4`), and writes nothing; `refusals` says why the deployment
   would be refused, empty when it would not. 403, refused and recorded as `deployment.preview` as
   the deploy page does, for a caller who holds `ehos.application.deploy` nowhere that reaches the
   environment, or not for that application there; 422 for a manifest EHOS refuses, with `reasons`,
   and 404 for a name no environment has, neither of them a decision recorded; 409
   `promotion_required`, recorded as `deployment.preview`, for a production environment, which only
-  a promotion reaches.
+  a promotion reaches; and 429 `too_many_calls`, not recorded, as for a deployment.
 
   `GET /api/v1/applications/:name/environments/:environment/deployments` answers 200 with what the
   application's page shows of the environment (`Ehos.Deployments.history_named/4`): the
@@ -84,7 +85,7 @@ defmodule EhosWeb.DeploymentController do
   import EhosWeb.APIRefusal, only: [refuse: 4, refuse: 5]
 
   # D-123, #785: a multipart body's parts, read once the caller is authenticated; a preview reads
-  # the manifest alone.
+  # the manifest, and an assistant document right after it, and no graph document.
   @parts [
     manifest: Ehos.Applications.max_manifest_bytes(),
     document: Ehos.Landscape.max_document_bytes(),
@@ -100,10 +101,12 @@ defmodule EhosWeb.DeploymentController do
   plug EhosWeb.Plugs.DeploymentParts, @parts when action == :create
   plug EhosWeb.Plugs.DeploymentParts, [{:documents, false} | @parts] when action == :preview
 
-  # #1033: a deployment reads its parts in one of its caller's few places, from before the caller is
-  # admitted to its answer.
+  # #1033: a deployment, and its preview, read their parts in one of the caller's few places, from
+  # before the caller is admitted to its answer.
   @impl Plug
-  def call(conn, :create), do: EhosWeb.PartsReaders.read(conn, fn -> super(conn, :create) end)
+  def call(conn, action) when action in [:create, :preview],
+    do: EhosWeb.PartsReaders.read(conn, fn -> super(conn, action) end)
+
   def call(conn, action), do: super(conn, action)
 
   @doc """
@@ -158,7 +161,9 @@ defmodule EhosWeb.DeploymentController do
   def preview(conn, _params) do
     %{environment: environment, current_scope: scope} = conn.assigns
 
-    case Review.preview(scope, environment, conn.private.ehos_raw_body) do
+    assistant = Map.get(conn.private, :ehos_trailing_parts, %{})["assistant"]
+
+    case Review.preview(scope, environment, conn.private.ehos_raw_body, assistant: assistant) do
       {:ok, preview} -> json(conn, previewed(preview))
       {:error, reasons} when is_list(reasons) -> refuse_manifest(conn, reasons)
       {:error, :forbidden} -> respond({:error, :forbidden}, conn, environment)
