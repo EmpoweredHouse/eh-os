@@ -95,7 +95,8 @@ defmodule Ehos.ApplicationTest do
 
     test "the mcp role starts only its own tree: no database, no endpoint, no operator" do
       assert modules(Application.children(release(:mcp))) == [Ehos.Mcp]
-      assert Application.preflight(:mcp, []) == :ok
+      # The tests read no settings of the role, which it refuses (Ehos.Mcp.ChildrenTest).
+      assert Application.preflight(:mcp, []) == {:error, "cannot start the mcp role: no settings"}
     end
   end
 

@@ -144,6 +144,9 @@ defmodule EhosWeb.PromotionController do
       # D-214: each capability whose exposure to an AI assistant, confirmation or guidance the
       # candidate changes there, while it waits; null once it is decided.
       assistants: review.assistants,
+      # what it opens that only an earlier deployment there, in force again if the newer ones
+      # fail, hides, which the list does not show opened (#2246);
+      assistants_opened_earlier: review.assistants_opened_earlier,
       # and whether the document in force there is no longer the one at the request (#2053).
       assistants_changed: review.assistants_changed
     }

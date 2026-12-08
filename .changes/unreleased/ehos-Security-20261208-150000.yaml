@@ -1,0 +1,7 @@
+project: ehos
+kind: Security
+body: 'A label, the title of a field in an assistant document and a person''s name refuse a character that Unicode lets a font show as nothing, such as a variation selector. One selector U+FE0F right after a character that is not a space is still accepted, so that an emoji shows as an emoji. Labels, guidance and descriptions refuse U+FE0F at the start, after a space or after another U+FE0F. To submit a manifest or an assistant document again that EHOS now refuses, remove the character from the label'
+time: 2026-12-08T15:00:00.000000+01:00
+custom:
+    Breaking: "Yes"
+    Issue: EmpoweredHouse/eh-os#2240

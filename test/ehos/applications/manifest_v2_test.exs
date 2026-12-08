@@ -607,12 +607,22 @@ defmodule Ehos.Applications.ManifestV2Test do
             "\u0007",
             "\u2028",
             "\u2029",
-            "\uE000"
+            "\uE000",
+            # Characters a font may draw as nothing: variation selectors, which can carry any
+            # bytes after one character, a grapheme joiner and a Hangul filler (D-220).
+            "\uFE00",
+            "\u{E0100}",
+            "\u034F",
+            "\u3164",
+            # The emoji's selector where it draws nothing: repeated, or after a space.
+            "\u2764\uFE0F\uFE0F",
+            " \uFE0F"
           ] do
         assert refused(put_in(fixture(), path ++ ["label"], "Lista" <> hidden <> "komputerów")) ==
                  [
-                   "#{at}.label: must hold no control, format or separator character, such as a " <>
-                     "line break or a direction mark, and no private-use one"
+                   "#{at}.label: must hold no control, format, separator or private-use character, " <>
+                     "and none a font may draw as nothing, such as a line break, a direction mark " <>
+                     "or a variation selector"
                  ]
       end
     end
@@ -633,8 +643,15 @@ defmodule Ehos.Applications.ManifestV2Test do
              ]
     end
 
-    test "a label in any script, with an emoji, is kept" do
-      for label <- ["Komputer zgubiony albo skradziony", "Список компьютеров", "在庫一覧", "Wydaj 💻"] do
+    test "a label in any script, with an emoji, its selector or a code point not yet assigned, is kept" do
+      for label <- [
+            "Komputer zgubiony albo skradziony",
+            "Список компьютеров",
+            "在庫一覧",
+            "Wydaj 💻",
+            "Wydaj ❤\uFE0F",
+            "Wydaj \u0378"
+          ] do
         assert {:ok, _} =
                  parse(
                    put_in(fixture(), ["offers", "capabilities", Access.at(0)] ++ ["label"], label)

@@ -1,7 +1,7 @@
 defmodule Ehos.Mcp.ChildrenTest do
   use ExUnit.Case, async: true
 
-  alias Ehos.Mcp.Settings
+  alias Ehos.Mcp.{RequestStateKeyImpl, Settings}
 
   @settings %Settings{
     governance: "https://ehos-governance.ehos-system.svc:4444",
@@ -28,6 +28,53 @@ defmodule Ehos.Mcp.ChildrenTest do
       Ehos.Mcp.children(settings: @settings, rate: [calls: 5, commands: 2])
 
     assert endpoint(listener)[:rate] == [calls: 5, commands: 2]
+  end
+
+  test "the listener holds at most 8 connections at once, each over HTTP/1.1, closes one after 2 seconds without a request, and keeps the next in line for 5 seconds" do
+    [_views, _credentials, _pool, _counter, _probes, {Bandit, listener}] =
+      Ehos.Mcp.children(settings: @settings)
+
+    assert listener[:thousand_island_options] ==
+             [
+               num_acceptors: 1,
+               num_connections: 8,
+               max_connections_retry_wait: 100,
+               max_connections_retry_count: 50,
+               read_timeout: 2_000
+             ]
+
+    assert listener[:http_2_options] == [enabled: false]
+  end
+
+  describe "preflight/1" do
+    @describetag :tmp_dir
+
+    test "keeps a key of 64 bytes or more, without the space around it", %{tmp_dir: dir} do
+      key = String.duplicate("k", 64)
+      file = Path.join(dir, "key")
+      File.write!(file, key <> "\n")
+
+      assert Ehos.Mcp.preflight(settings: %{@settings | request_state_key_file: file}) == :ok
+      assert RequestStateKeyImpl.read() == key
+    end
+
+    test "refuses to start without the key, or with a short one, and says why", %{tmp_dir: dir} do
+      missing = Path.join(dir, "missing")
+      short = Path.join(dir, "short")
+      File.write!(short, String.duplicate("k", 63))
+
+      assert Ehos.Mcp.preflight(settings: %{@settings | request_state_key_file: missing}) ==
+               {:error,
+                "the request-state key #{missing} does not read: no such file or directory"}
+
+      assert Ehos.Mcp.preflight(settings: %{@settings | request_state_key_file: short}) ==
+               {:error, "the request-state key #{short} is shorter than 64 bytes"}
+    end
+
+    test "refuses to start on settings it could not read" do
+      assert Ehos.Mcp.preflight(settings_error: "EHOS_MCP is not set") ==
+               {:error, "cannot start the mcp role: EHOS_MCP is not set"}
+    end
   end
 
   defp endpoint({Bandit, options}) do

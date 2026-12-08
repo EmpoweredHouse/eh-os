@@ -1,0 +1,7 @@
+project: ehos
+kind: Fixed
+body: 'The MCP server keeps each assistant document once in its cache, however many people and sign-ins use it. It keeps each entry compressed, and does not cache a view when the view or one of its documents is larger than 64KiB compressed: it reads that view from EHOS at each call. The cache then takes at most `mcp.maxViews` times 64KiB. Before, each view held its own copy of every document.'
+time: 2026-12-08T12:58:10.000000+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/eh-os#2100

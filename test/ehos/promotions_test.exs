@@ -1729,6 +1729,35 @@ defmodule Ehos.PromotionsTest do
       assert Enum.count(sources, &(&1 == "assistant_documents")) == 2
     end
 
+    # #2246: production's newest deployment, still starting, opens what the candidate opens, and the
+    # one in force before it, in force again if it fails, hides it. The list of changes compares
+    # with the newest, so the review names what needs the right to register apart.
+    test "names what only an earlier deployment that may be in force again hides", c do
+      flag = [{"ledger.flag_entry", "command"}]
+      {:ok, earlier} = request(c, nil, opening(c, flag))
+      {:ok, %Promotion{}} = Promotions.approve(c.owner, earlier.id)
+      assert_received {:written, _spec}
+
+      {:ok, promotion} = request(c, nil, opening(c, flag))
+
+      assert {:ok, review} = Promotions.review(c.approver, promotion.id)
+
+      assert {review.assistants, review.assistants_opened_earlier, review.register} ==
+               {[], ["ledger.flag_entry"], %{needed: true, held: false}}
+
+      # Production's side, which only a person who acts there reads.
+      tester = person_fixture()
+
+      bind_role(
+        tester,
+        "ehos.application_administrator",
+        {:application, c.application.id, c.ephemeral.id}
+      )
+
+      assert {:ok, unseen} = Promotions.review(Scope.for_person(tester), promotion.id)
+      assert {unseen.assistants, unseen.assistants_opened_earlier} == {nil, []}
+    end
+
     test "needs no more than the approval when it opens nothing production hides", c do
       candidate = opening(c, [])
       {:ok, promotion} = request(c, nil, candidate)

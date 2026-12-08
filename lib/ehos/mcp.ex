@@ -33,6 +33,23 @@ defmodule Ehos.Mcp do
   @credentials Ehos.Mcp.Credentials
   # Well under the listener's connections (`EhosWeb.Internal`), which the data gateway shares.
   @governance_connections 8
+  # The MCP listener holds at most 8 connections, on one acceptor, since ThousandIsland counts its
+  # bound per acceptor and would refuse on a full one while another has room. Connections past it
+  # wait in line, accepted one at a time as a slot frees, checked every 100 milliseconds; the first
+  # in line is closed after 5 seconds without one. A connection is closed after 2 seconds without
+  # a request, or between two pieces of its headers; a body keeps Plug's 15 seconds between pieces.
+  # So a slot whose request ends within 3 seconds of a connection's arrival in line still takes it,
+  # and the pooled connections of one proxy cannot hold the slots from another. A request a proxy
+  # sends on a connection as it closes fails, which #2237's shorter `idleConnTimeout` in Traefik
+  # ends. Each request is at most 1 MiB
+  # (`Ehos.Mcp.Endpoint`), which JSON decodes to as much as 19 MiB on the heap: 8 take about
+  # 150 MiB, beside the 210 MiB the role takes once started (#2213) and the views cache's
+  # `maxViews` times 64 KiB (`Ehos.Mcp.Access`), 64 MiB at the default. A call also holds the
+  # person's view and the application's answer decoded; the bound for those is #2237's to measure.
+  @connections 8
+  @retry_wait 100
+  @retries 50
+  @idle 2_000
 
   @doc "Starts the role's supervision tree."
   @spec start_link(keyword()) :: Supervisor.on_start()
@@ -44,6 +61,19 @@ defmodule Ehos.Mcp do
     |> Application.get_env(__MODULE__, [])
     |> children()
     |> Supervisor.init(strategy: :one_for_one)
+  end
+
+  @doc """
+  What must hold before the role starts, for `config`, the keyword list described above: its
+  settings were read, and the request-state key they name reads and is at least 64 bytes, which
+  `Ehos.Mcp.RequestStateKey.load/1` then keeps. A start refused says why.
+  """
+  @spec preflight(keyword()) :: :ok | {:error, String.t()}
+  def preflight(config) do
+    case config[:settings] do
+      %Settings{request_state_key_file: file} -> RequestStateKey.load(file)
+      nil -> {:error, "cannot start the mcp role: #{config[:settings_error] || "no settings"}"}
+    end
   end
 
   @doc """
@@ -66,15 +96,26 @@ defmodule Ehos.Mcp do
       {Ehos.RateLimit.Counter, clean_period: :timer.minutes(1)},
       {Bandit,
        plug: Ehos.Mcp.Health, port: settings.health_port, http_2_options: [enabled: false]},
-      {Bandit,
-       plug:
-         {Ehos.Mcp.Endpoint,
-          settings: settings,
-          views: views,
-          credentials: credentials,
-          rate: Keyword.get(config, :rate, Rate.defaults())},
-       ip: {0, 0, 0, 0, 0, 0, 0, 0},
-       port: settings.port}
+      {
+        Bandit,
+        # HTTP/1.1 alone, so each request takes a connection the bound counts.
+        plug:
+          {Ehos.Mcp.Endpoint,
+           settings: settings,
+           views: views,
+           credentials: credentials,
+           rate: Keyword.get(config, :rate, Rate.defaults())},
+        ip: {0, 0, 0, 0, 0, 0, 0, 0},
+        port: settings.port,
+        http_2_options: [enabled: false],
+        thousand_island_options: [
+          num_acceptors: 1,
+          num_connections: @connections,
+          max_connections_retry_wait: @retry_wait,
+          max_connections_retry_count: @retries,
+          read_timeout: @idle
+        ]
+      }
     ]
   end
 

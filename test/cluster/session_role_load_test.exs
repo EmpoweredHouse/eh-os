@@ -63,6 +63,8 @@ defmodule Ehos.Cluster.SessionRoleLoadTest do
   # with these numbers, so the test fails only when a session never signs in.
   test "sessions written at once each sign in, and how long each took is recorded", context do
     sessions = for n <- 1..@at_once, do: session(context, level(n), in_seconds(1800))
+    # The roles a module before this one ended are dropped first, so they are not timed (#1624).
+    settled = await_roles_settled(@instance, 300)
 
     started = os_now()
     create!(Enum.map(sessions, & &1.object), context.dir)
@@ -78,7 +80,8 @@ defmodule Ehos.Cluster.SessionRoleLoadTest do
       "at once",
       "#{@at_once} EhosSessions to the first sign-in, ms: #{summary(times)}; past 2 s: " <>
         "#{Enum.count(times, &(&1 > 2_000))}; never signed in: #{@at_once - length(times)}; " <>
-        "refused a connection slot: #{refused_slot}"
+        "refused a connection slot: #{refused_slot}; #{settled} s for #{@instance}'s roles " <>
+        "to settle before"
     )
 
     touched =

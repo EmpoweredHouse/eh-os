@@ -543,6 +543,15 @@ defmodule EhosWeb.PromotionsLive do
         role ehos.registrar there.
       </.notice>
 
+      <%!-- #2246: what only an earlier deployment there hides, which the list of changes, against the newest, does not show opened. --%>
+      <.notice
+        :if={@review.assistants_opened_earlier != []}
+        id="assistants-opened-earlier"
+      >
+        This promotion opens {Enum.join(@review.assistants_opened_earlier, ", ")} to AI assistants.
+        An earlier deployment in {@review.promotion.environment.name} hides them. If the newer deployments fail, that deployment is in force again. The list of changes compares with the newest deployment only, so it does not show them.
+      </.notice>
+
       <%!-- #689: told of a promotion that waits or put its version in force, not of one that did not. --%>
       <.notice
         :if={

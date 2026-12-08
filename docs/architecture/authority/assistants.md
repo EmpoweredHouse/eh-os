@@ -139,12 +139,19 @@ server answers reads and sends commands.
 - The approval of a promotion is bound to the assistant document that its review compared with.
   When the document in force in production changes after the request, EHOS refuses the approval
   ([`promotions_test.exs`](../../../test/ehos/promotions_test.exs),
-  [#2053](https://github.com/EmpoweredHouse/eh-os/issues/2053)).
+  [#2053](https://github.com/EmpoweredHouse/eh-os/issues/2053)). A request reads which waiting
+  promotion is still as asked under the lock that a decision and a failed rollout in production
+  take, so that document does not move while it decides
+  ([`binding_lock_test.exs`](../../../test/ehos/binding_lock_test.exs),
+  [#2258](https://github.com/EmpoweredHouse/eh-os/issues/2258)).
 - The review of a promotion lists each capability whose exposure, confirmation or guidance differs
   from production, with both versions of the guidance and if the contract or the domain opens it.
   The approver reads the list in the console and through EHOS's API
   ([`lib/ehos/promotions/review.ex`](../../../lib/ehos/promotions/review.ex),
-  [`promotions_test.exs`](../../../test/ehos/promotions_test.exs)).
+  [`promotions_test.exs`](../../../test/ehos/promotions_test.exs)). The list compares with the
+  newest deployment in production. The review names apart each capability that the candidate opens
+  and that only an earlier deployment, in force again if the newer ones fail, hides
+  ([#2246](https://github.com/EmpoweredHouse/eh-os/issues/2246)).
 - EHOS signs a person in to `mcp-inspector`, where the installation turns it on. The person enters
   their password and consents, at every sign-in, to read, or to read and write. The client gets an
   assistant token for the environment it named, and EHOS refuses it a credential for an

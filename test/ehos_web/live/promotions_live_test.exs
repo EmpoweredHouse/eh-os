@@ -225,6 +225,50 @@ defmodule EhosWeb.PromotionsLiveTest do
       refute has_element?(view, "#promotion-assistants-more")
     end
 
+    # #2246: production's newest deployment, still starting, opens what the candidate opens, so the
+    # list shows no change; the one before it hides it, and is in force again if the newer fails.
+    test "names what only an earlier deployment that may be in force again hides", c do
+      document = Ehos.AssistantFixtures.document([{"ledger.flag_entry", "command"}])
+
+      {:ok, candidate} =
+        Deployments.deploy(Scope.for_person(c.developer), c.ephemeral, @later, File.read!(@v2),
+          assistant: Jason.encode!(document)
+        )
+
+      Repo.update_all(from(d in Deployment, where: d.id == ^candidate.id), set: [state: :active])
+
+      %Deployment{} = built = Ecto.put_meta(candidate, state: :built)
+
+      in_production = fn state, document_id, at ->
+        Repo.insert!(%Deployment{
+          built
+          | id: nil,
+            environment_id: c.production.id,
+            object: "ledger-#{c.production.name}",
+            state: state,
+            assistant_document_id: document_id,
+            inserted_at: at
+        })
+      end
+
+      now = DateTime.utc_now()
+      in_production.(:active, nil, DateTime.add(now, -60))
+      in_production.(:activating, candidate.assistant_document_id, now)
+
+      {:ok, promotion} =
+        Promotions.request(
+          Scope.for_person(c.developer),
+          "ledger",
+          candidate.id,
+          c.production.name
+        )
+
+      view = reviewed(c, promotion)
+
+      assert has_element?(view, "#assistants-opened-earlier", "ledger.flag_entry")
+      assert has_element?(view, "#promotion-assistants", "none")
+    end
+
     test "says none when the candidate changes nothing for an assistant", c do
       view = reviewed(c, promoted(c, build_conn()))
       assert has_element?(view, "#promotion-assistants", "none")

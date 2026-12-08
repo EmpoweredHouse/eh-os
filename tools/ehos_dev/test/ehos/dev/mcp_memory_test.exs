@@ -42,7 +42,7 @@ defmodule Ehos.Dev.McpMemoryTest do
            ) ==
              {:ok, %{start_peak: 241, started: 220, full: 269}}
 
-    assert File.read!(Path.join(dir, "view.json")) =~ ~s("applications")
+    assert File.read!(Path.join(dir, "request-state-key")) =~ ~r/\A[A-Za-z0-9+\/]{64}\z/
   end
 
   test "says why the role stopped, from the end of its log, and removes the container",

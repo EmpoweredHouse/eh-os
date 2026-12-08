@@ -12,9 +12,9 @@ defmodule Ehos.Dev.McpMemory do
   It reads the container's anonymous memory from its cgroup. That is most of what a pod's memory
   limit counts; the limit also counts the page cache and the kernel's memory. It reads it 150 times
   while the role starts, 200 milliseconds apart plus the time each `docker exec` takes, then once
-  the role has filled its two caches to the chart's `maxViews` and `maxCredentials`. Each view is `priv/mcp_memory/view.json`, the view of two applications as the
-  Kestrow demo deploys them, each decoded again as an answer of the governance plane is. Each
-  credential is 900 bytes, an estimate of a signed access token.
+  the role has filled its two caches to the chart's `maxViews` and `maxCredentials`. Each entry of
+  the views cache is 64 KiB, the most `Ehos.Mcp.Access` keeps of one, so the figure is the cache's
+  bound. Each credential is 900 bytes, an estimate of a signed access token.
 
   The role starts with no governance plane to reach: it asks for none until a request comes. The
   caches are filled through `bin/ehos rpc`, so the container runs the release with Erlang
@@ -136,16 +136,15 @@ defmodule Ehos.Dev.McpMemory do
     dir
   end
 
-  # The files the chart mounts, with values the role reads only when a request comes, and the
-  # view the caches are filled with. Readable by the image's user.
+  # The files the chart mounts: the request-state key, which the role checks as it starts, and
+  # values it reads only when a request comes. Readable by the image's user.
   # The directory is the developer's own or a new one under the system's temporary directory.
   # sobelow_skip ["Traversal.FileModule"]
   defp write_files(dir) do
     files = %{
       "request-state-key" => Base.encode64(:crypto.strong_rand_bytes(48)),
       "token" => "unused",
-      "ca.crt" => "",
-      "view.json" => File.read!(Ehos.Dev.path("tools/ehos_dev/priv/mcp_memory/view.json"))
+      "ca.crt" => ""
     }
 
     for {file, content} <- files do
@@ -198,15 +197,15 @@ defmodule Ehos.Dev.McpMemory do
   defp filled(result), do: result
 
   @doc false
-  # The code `rpc` runs in the role: each view decoded from its own copy of the JSON under a
-  # token's hash, as `Ehos.Mcp.Access` keeps it, and a credential for each person and application,
-  # then every process collected. It raises, so `rpc` fails, unless both caches are full.
+  # The code `rpc` runs in the role: the views cache filled to its bound, each entry a binary of
+  # 64 KiB, the most `Ehos.Mcp.Access` keeps of a view or a document, compressed, and a credential
+  # for each person and application, then every process collected. It raises, so `rpc` fails,
+  # unless both caches are full.
   # Public for its test.
   @spec fill() :: String.t()
   def fill do
     """
-    json = File.read!("#{@mount}/view.json")
-    for i <- 1..#{@max_views}, do: {:ok, true} = Cachex.put(Ehos.Mcp.Views, :crypto.hash(:sha256, "view-\#{i}"), Jason.decode!(json), expire: :timer.minutes(10))
+    for i <- 1..#{@max_views}, do: {:ok, true} = Cachex.put(Ehos.Mcp.Views, :crypto.hash(:sha256, "view-\#{i}"), :crypto.strong_rand_bytes(65_536), expire: :timer.minutes(10))
     token = String.duplicate("x", 900)
     for i <- 1..#{@max_credentials}, do: {:ok, true} = Cachex.put(Ehos.Mcp.Credentials, {:crypto.hash(:sha256, "credential-\#{i}"), "https://application-\#{i}.example.com"}, token <> "\#{i}", expire: :timer.minutes(10))
     {:ok, #{@max_views}} = Cachex.size(Ehos.Mcp.Views)
