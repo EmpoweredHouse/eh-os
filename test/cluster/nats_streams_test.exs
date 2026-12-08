@@ -170,8 +170,9 @@ defmodule Ehos.Cluster.NatsStreamsTest do
     # #2107: no one fetches office's messages, and the status says they wait.
     assert c.uid |> publish() |> last_line() == "NATS_PUBLISHED 3"
 
-    await("office's consumer was not recorded with three messages waiting", 180, fn ->
-      waiting(c.environment) == {"3", "0", "True"}
+    await_seen("office's consumer was not recorded with three messages waiting", c, fn ->
+      seen = waiting(c.environment)
+      {seen == {"3", "0", "True"}, seen}
     end)
 
     # The version in force no longer subscribes.
