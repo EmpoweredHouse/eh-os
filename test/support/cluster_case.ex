@@ -832,51 +832,68 @@ defmodule Ehos.ClusterCase do
   release command in the governance pod (`deployment_states/1`): that starts a second BEAM beside
   the server, in a container of 512Mi and one CPU, every five seconds for up to ten minutes, and
   the failover tier's node stalled under such load (#2164). A look that fails, as while a test
-  replaces the database, counts as not yet.
+  replaces the database, counts as not yet, and the last one is said if the bound passes.
   """
   @spec await_deployment(map(), String.t(), pos_integer()) :: true
   def await_deployment(deployment, state, bound) do
-    found =
-      Enum.find_value(1..div(bound, 5), fn attempt ->
+    last =
+      Enum.reduce_while(1..div(bound, 5), nil, fn attempt, _last ->
         if attempt > 1, do: Process.sleep(5_000)
-        match?({:ok, ^state, _failure}, deployment_state(deployment["id"]))
+
+        case deployment_state(deployment["id"]) do
+          {:ok, ^state, _failure} -> {:halt, :reached}
+          other -> {:cont, other}
+        end
       end)
 
-    found ||
+    last == :reached ||
       ExUnit.Assertions.flunk(
-        "#{deployment["id"]} was not #{state} within #{bound} s: " <>
-          inspect(deployment_state(deployment["id"]))
+        "#{deployment["id"]} was not #{state} within #{bound} s; last look: #{inspect(last)}"
       )
   end
 
+  # Each call is bounded, so a look at a node that stalls fails rather than hangs.
   defp deployment_state(id) do
-    with {primary, 0} <-
-           kubectl([
-             "-n",
-             namespace(),
-             "get",
-             "pods",
-             "--selector",
-             "cnpg.io/cluster=ehos-governance-db,cnpg.io/instanceRole=primary",
-             "-o",
-             "jsonpath={.items[0].metadata.name}"
-           ]),
-         {row, _stderr, 0} <-
-           kubectl_stdout(
-             ["-n", namespace(), "exec", last_line(primary), "-c", "postgres", "--"] ++
-               [
-                 "psql",
-                 "-d",
-                 "ehos",
-                 "-tAc",
-                 "SELECT state, coalesce(failure, '') FROM deployments WHERE id = " <>
-                   sql_literal(id)
-               ]
-           ),
+    with {:ok, primary} <- governance_primary(),
+         {:ok, row} <- governance_select(primary, id),
          [state, failure] <- row |> String.trim() |> String.split("|", parts: 2) do
       {:ok, state, failure}
     else
-      _unread -> :unread
+      [_none] -> {:unread, "no deployment #{id}"}
+      {:unread, _why} = unread -> unread
+    end
+  end
+
+  defp governance_primary do
+    case kubectl_stdout([
+           "-n",
+           namespace(),
+           "get",
+           "pods",
+           "--request-timeout=10s",
+           "--selector",
+           "cnpg.io/cluster=ehos-governance-db,cnpg.io/instanceRole=primary",
+           "-o",
+           "jsonpath={.items[0].metadata.name}"
+         ]) do
+      {stdout, _stderr, 0} when stdout != "" -> {:ok, String.trim(stdout)}
+      {_stdout, stderr, status} -> {:unread, "no primary (#{status}): #{last_line(stderr)}"}
+    end
+  end
+
+  defp governance_select(primary, id) do
+    sql = "SELECT state, coalesce(failure, '') FROM deployments WHERE id = " <> sql_literal(id)
+
+    case kubectl_stdout(
+           ["-n", namespace(), "exec", "--request-timeout=10s", primary, "-c", "postgres"] ++
+             ["--", "env", "PGCONNECT_TIMEOUT=5", "PGOPTIONS=-c statement_timeout=5000"] ++
+             ["psql", "-d", "ehos", "-tAc", sql]
+         ) do
+      {stdout, _stderr, 0} ->
+        {:ok, stdout}
+
+      {_stdout, stderr, status} ->
+        {:unread, "psql in #{primary} exited #{status}: #{last_line(stderr)}"}
     end
   end
 
