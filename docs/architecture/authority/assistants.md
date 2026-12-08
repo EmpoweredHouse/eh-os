@@ -131,7 +131,9 @@ server answers reads and sends commands.
   `ehos.application.register`, as a change of authority does. EHOS also counts what an earlier
   deployment hides when that deployment is in force again if the newer ones fail
   ([`keeping_test.exs`](../../../test/ehos/assistants/keeping_test.exs),
-  [#2052](https://github.com/EmpoweredHouse/eh-os/issues/2052)).
+  [#2052](https://github.com/EmpoweredHouse/eh-os/issues/2052)). The preview of a deployment says
+  so, for a build with the assistant document it carries, and through EHOS's API when the body
+  carries the document right after the manifest; it compares with the deployment in force only.
 - The approval of a promotion is bound to the assistant document that its review compared with.
   When the document in force in production changes after the request, EHOS refuses the approval
   ([`promotions_test.exs`](../../../test/ehos/promotions_test.exs),
