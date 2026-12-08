@@ -1,0 +1,7 @@
+project: ehos
+kind: Security
+body: "EHOS now refuses an exchange of an AI assistant's sign-in for a credential past 60 granted a minute for one person and client on each node. Before, an MCP server that exchanged a token in a loop could grow the audit log without bound."
+time: 2026-12-08T15:00:01.000000+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/eh-os#2086

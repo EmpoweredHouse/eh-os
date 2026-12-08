@@ -362,6 +362,48 @@ defmodule Ehos.SignIn.AssistantExchangeTest do
       assert exchange(token, c.address) == {:error, :invalid_grant}
       assert rows(c.grace) == []
     end
+
+    test "counts each exchange it grants against its person and client, 60 a minute on each node",
+         c do
+      {token, _sign_in} = assistant_token(c.grace, @both, c.staging)
+      Ehos.RateLimits.stub_hits()
+
+      assert {:ok, _body} = exchange(token, c.address)
+
+      assert_received {:hit, "assistant_exchange.granted:person:" <> _ = key, 60_000, 60, 1}
+      assert key == "assistant_exchange.granted:person:#{c.grace.id}:client:#{@inspector}"
+    end
+
+    test "refuses an exchange past 60 granted a minute as too many calls, recorded within D-145's bound",
+         c do
+      {token, _sign_in} = assistant_token(c.grace, @both, c.staging)
+
+      Ehos.RateLimits.stub_hits(%{
+        "assistant_exchange.granted:person:#{c.grace.id}:client:#{@inspector}" => {:deny, 1_000}
+      })
+
+      assert exchange(token, c.address) == {:error, :too_many_calls}
+      assert [%Event{outcome: :refused, reason: "too_many_calls"}] = rows(c.grace)
+
+      assert_received {:hit,
+                       "credential.assistant_exchange_refused_in_decision:person:" <> _person, _,
+                       _, 1}
+    end
+
+    test "gives back the count of an exchange it refuses for another reason", c do
+      {token, sign_in} = assistant_token(c.grace, @both, c.staging)
+      :ok = SignInSessions.revoke_family(sign_in)
+      key = "assistant_exchange.granted:person:#{c.grace.id}:client:#{@inspector}"
+      test = self()
+
+      Hammox.stub(Ehos.RateLimitMock, :give_back, fn given ->
+        send(test, {:given_back, given})
+        :ok
+      end)
+
+      assert exchange(token, c.address) == {:error, :invalid_grant}
+      assert_received {:given_back, ^key}
+    end
   end
 
   describe "the person's view" do

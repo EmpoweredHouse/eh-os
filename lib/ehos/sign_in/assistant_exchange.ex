@@ -25,7 +25,9 @@ defmodule Ehos.SignIn.AssistantExchange do
   client whose URL the installation no longer lists, and
   where nothing is left to carry. Every exchange whose subject has been
   checked is a `credential.assistant_exchange` row; a refusal is a row up to 60 a minute for each
-  person and client, or for subjects that name none, on each node (D-145).
+  person and client, or for subjects that name none, on each node (D-145). Past 60 granted a minute
+  for one person and client on a node, an exchange is refused as `:too_many_calls`, so an MCP
+  server that exchanges a token in a loop cannot grow the audit log without bound either.
 
   **The view** takes `subject_token`, and reads the environment from it, whatever else the request
   names: for each application where the exchange would carry a capability there, what it would
@@ -58,9 +60,14 @@ defmodule Ehos.SignIn.AssistantExchange do
   # A subject with less left than this is refused as expired: the credential would end before the
   # role could use it.
   @least_remaining_seconds 5
+  # Granted exchanges for one person and client, counted on each node. The MCP server keeps a
+  # credential until it ends, so a person's assistant needs one exchange for each application in
+  # ten minutes.
+  @granted_per_window 60
+  @granted_window_ms :timer.minutes(1)
 
   @typedoc "Why the exchange or the view is refused, as the internal listener answers it."
-  @type refusal :: :invalid_request | :invalid_grant | :invalid_target
+  @type refusal :: :invalid_request | :invalid_grant | :invalid_target | :too_many_calls
 
   @typedoc "The exchange's answer, RFC 8693 §2.2.1's names."
   @type exchanged :: %{String.t() => String.t() | pos_integer()}
@@ -194,10 +201,28 @@ defmodule Ehos.SignIn.AssistantExchange do
     ]
 
     Scope.api(person)
-    |> Audit.decide(@action, entry, fn -> issue_decided(person, subject, resource) end,
+    |> Audit.decide(@action, entry, fn -> issue_counted(person, subject, resource) end,
       bounded: [bound_key(person.id, subject.client_id)]
     )
     |> exchange_answer()
+  end
+
+  # #2086: counted before it is decided, so that exchanges made at once cannot pass the bound
+  # together, and given back unless it is granted: only granted exchanges count.
+  defp issue_counted(person, subject, resource) do
+    key = granted_key(person.id, subject.client_id)
+
+    case Ehos.RateLimit.current().hit(key, @granted_window_ms, @granted_per_window, 1) do
+      {:allow, _count} -> person |> issue_decided(subject, resource) |> counted(key)
+      {:deny, _retry_after_ms} -> {:error, :too_many_calls}
+    end
+  end
+
+  defp counted({:ok, _issued, _about} = granted, _key), do: granted
+
+  defp counted(refused, key) do
+    :ok = Ehos.RateLimit.current().give_back(key)
+    refused
   end
 
   defp issue_decided(person, subject, resource) do
@@ -266,6 +291,7 @@ defmodule Ehos.SignIn.AssistantExchange do
      }}
   end
 
+  defp exchange_answer({:error, :too_many_calls}), do: {:error, :too_many_calls}
   defp exchange_answer({:error, _reason}), do: {:error, :invalid_grant}
 
   # A subject that names no person EHOS can trust is counted against all such subjects together.
@@ -281,6 +307,9 @@ defmodule Ehos.SignIn.AssistantExchange do
 
   # D-145, D-214: a refused exchange is counted against its person and client together.
   defp bound_key(person_id, client_id), do: "person:#{person_id}:client:#{client_id}"
+
+  defp granted_key(person_id, client_id),
+    do: "assistant_exchange.granted:" <> bound_key(person_id, client_id)
 
   ## What a credential carries
 

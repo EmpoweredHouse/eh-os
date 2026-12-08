@@ -45,7 +45,15 @@ defmodule EhosWeb.Internal.RouterTest do
       })
 
     opts = Router.init(audience: @audience, account: @account, mcp_account: @mcp, tokens: tokens)
-    %{opts: opts, session: session, key: key, resource: resource, token: token()}
+
+    %{
+      opts: opts,
+      session: session,
+      key: key,
+      resource: resource,
+      staging: staging,
+      token: token()
+    }
   end
 
   test "resolves a tunnel for the gateway's token, reviewing the token once", c do
@@ -184,6 +192,49 @@ defmodule EhosWeb.Internal.RouterTest do
 
       conn = call(c, "/internal/v1/assistants/view", %{})
       assert {conn.status, JSON.decode!(conn.resp_body)} == {400, %{"error" => "invalid_request"}}
+    end
+
+    test "an exchange past the bound of its person and client is answered 429 too_many_calls",
+         c do
+      mock_review_token(@mcp, 1)
+      person = person_fixture()
+      sign_in = Ecto.UUID.generate()
+
+      Repo.insert!(%Ehos.SignInSessions.RefreshToken{
+        token_hash: Ecto.UUID.generate(),
+        family_id: sign_in,
+        generation: 0,
+        data: %{
+          "client_id" => "mcp-inspector",
+          "subject" => person.id,
+          "auth_time" => System.os_time(:second)
+        },
+        expires_at: System.os_time(:second) + 86_400,
+        issued_at: DateTime.utc_now(:second)
+      })
+
+      address = Ehos.Credentials.assistant_address(c.staging)
+
+      {:ok, issued} =
+        Ehos.Credentials.issue_for_assistant(
+          person,
+          "mcp-inspector",
+          ["ehos.mcp.read"],
+          sign_in,
+          {address, c.staging}
+        )
+
+      Ehos.RateLimits.stub_hits(%{
+        "assistant_exchange.granted:person:#{person.id}:client:mcp-inspector" => {:deny, 1_000}
+      })
+
+      conn =
+        call(c, "/internal/v1/assistants/exchange", %{
+          subject_token: issued.token,
+          resource: address
+        })
+
+      assert {conn.status, JSON.decode!(conn.resp_body)} == {429, %{"error" => "too_many_calls"}}
     end
 
     test "with no mcp account named, the exchange admits no one", c do
