@@ -62,8 +62,12 @@ These functions are planned:
 
 - **Declared against observed.** EHOS will compare what a contract declares with what the
   application does at run time.
-- **Shared services.** EHOS will give shared access to business context, AI models and company
-  policies.
+- **Work with Shugyo.** Shugyo is a separate product that builds the context of the company and
+  analyses its structured and unstructured data. EHOS and Shugyo will work together.
+- **A gateway to AI models.** Applications will reach AI models through EHOS, which will show the
+  use and apply the access rules of the company.
+- **Company policies.** A company will turn a requirement, such as one of ISO 13485, into a control
+  that EHOS applies.
 
 The [architecture](docs/ARCHITECTURE.md) shows how real each part is. The status line of the
 [roadmap](docs/ROADMAP.md) shows the current stage.
