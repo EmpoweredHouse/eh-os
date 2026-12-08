@@ -94,7 +94,7 @@ most 20 such tools.
 
 5. Select `command` with an application, a command, and its arguments. If `describe` says that the
    command creates something, also enter an `idempotency_key`. Send the same key again when you
-   send the same command again.
+   send the same command again. To send the same arguments again on purpose, enter a new key.
 
    If the command asks for confirmation, the Inspector shows its question. Select **Send it** and
    submit. The application gets the command only after you confirm it.

@@ -147,7 +147,8 @@ defmodule Ehos.Mcp.Tools do
   @description """
   Issue a command or enter a recording of an application, with its arguments as describe gives its
   input schema. A command that creates something takes an idempotency_key: send the same key again
-  when you send the same command again. Some ask the person to confirm them first.
+  when you send the same command again. To send the same input again on purpose, send a new key.
+  Some ask the person to confirm them first.
   """
   tool(:command,
     input_schema: %{
@@ -159,7 +160,8 @@ defmodule Ehos.Mcp.Tools do
         arguments: %{type: "object", description: "The command's or the recording's input."},
         idempotency_key: %{
           type: "string",
-          description: "A key of your own for this command, the same in each retry.",
+          description:
+            "A key of your own for this command, the same in each retry. A new key sends the same input again.",
           minLength: 1,
           maxLength: 255
         }

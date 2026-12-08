@@ -193,10 +193,12 @@ server answers reads and sends commands.
   [`commands_test.exs`](../../../test/ehos/mcp/commands_test.exs),
   [`mcp_test.exs`](../../../test/cluster/mcp_test.exs)).
 - Where the application asks for confirmation, `command` first asks the person through the
-  assistant, and sends the call only on their yes. Each replica sends one answer to a question
-  once. A command that creates something needs a key from the model. The MCP server makes the key
-  that the engine gets from the model's key, the person and the input. So the engine takes a
-  confirmed call once, and the model's key used again with another input sends a new command.
+  assistant, and sends the call only on their yes. Each pod of the MCP server sends one answer to
+  a question once, and a pod that restarts forgets the answers it sent. A command that creates
+  something needs a key from the model. The MCP server makes the key that the engine gets from the
+  model's key, the person and the input. The model's key used again with another input sends a new
+  command. A confirmed call without a key of the model's is taken once for the same person and
+  input, so the model sends a new key to send it again on purpose.
 - Each capability that an application features is a tool of its own, up to a bound for each
   person.
 - The MCP server limits a person's calls through one client, and their commands and recordings

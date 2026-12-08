@@ -443,7 +443,7 @@ defmodule Ehos.Mcp.CommandsTest do
                    "idempotency_key" => %{
                      "type" => "string",
                      "description" =>
-                       "A key of your own for this command, the same in each retry.",
+                       "A key of your own for this command, the same in each retry. A new key sends the same input again.",
                      "minLength" => 1,
                      "maxLength" => 255
                    }
