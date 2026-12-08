@@ -32,7 +32,7 @@ permissions: {}
 
 jobs:
   # D-183: the core is `mix test --only cluster` split by file into partitions; the full run adds a
-  # shard for each other tier.
+  # shard for each other tier, and two for the failover tier.
   shards:
     name: Shards
     runs-on: ubuntu-24.04
@@ -56,9 +56,13 @@ jobs:
           core='[
             {"name": "core 1 of 2", "only": "cluster", "partition": "1", "partitions": "2", "timeout": "600000"},
             {"name": "core 2 of 2", "only": "cluster", "partition": "2", "partitions": "2", "timeout": "600000"}]'
+          # #2164: the failover tier in two shards. On one node of 8 GB, the applications its modules
+          # leave running filled the memory while EventsClosingTest deployed its own, and both of its
+          # longest modules, EventsClosingTest and BrowserSignInExpiryTest, now get a node each.
           tiers='[
             {"name": "load", "only": "cluster_load", "partition": "", "partitions": "", "timeout": "600000"},
-            {"name": "failover", "only": "cluster_failover", "partition": "", "partitions": "", "timeout": "600000"},
+            {"name": "failover 1 of 2", "only": "cluster_failover", "partition": "1", "partitions": "2", "timeout": "600000"},
+            {"name": "failover 2 of 2", "only": "cluster_failover", "partition": "2", "partitions": "2", "timeout": "600000"},
             {"name": "full", "only": "cluster_full", "partition": "", "partitions": "", "timeout": "600000"},
             {"name": "public certificates", "only": "public_certificates", "partition": "", "partitions": "", "timeout": "1200000"}]'
           if [[ "$FULL" == true ]]; then
@@ -69,7 +73,7 @@ jobs:
           echo "shards=$shards" >> "$GITHUB_OUTPUT"
 
   # #2016: the three applications of Stage 17's closing test, made with the pinned `ehosctl init`
-  # and built into images, for the Cluster job's failover shard, and the full shard's test of the
+  # and built into images, for the Cluster job's failover shards, and the full shard's test of the
   # MCP server (#2095), which reads events-a's query. `ehosctl init` resolves the newest
   # Phoenix project and its dependencies from Hex, with no lock, and runs their code: every step
   # that runs it is a Docker build (Ehos.Dev.EventsApps), which reaches neither this runner, its
@@ -495,6 +499,25 @@ jobs:
       - name: Start PostgreSQL
         run: docker compose up --detach --wait
 
+      # #2164: the node's pressure every 15 seconds while the tests run, from /proc alone so the
+      # sampling adds no load, for the dump below when a shard fails: a node that stalls leaves no
+      # record of its own of when or why. The runner ends it with the job.
+      - name: Record the node's pressure
+        run: |
+          log="$RUNNER_TEMP/node-pressure.log"
+          (
+            trap '' HUP
+            while :; do
+              printf '%s mem_available_kb=%s' "$(date -u +%H:%M:%S)" \
+                "$(awk '/^MemAvailable/ {print $2}' /proc/meminfo)"
+              for r in cpu memory io; do
+                printf ' %s:%s' "$r" "$(awk '/^some/ {print $2}' "/proc/pressure/$r")"
+              done
+              echo
+              sleep 15
+            done
+          ) >"$log" 2>&1 &
+
       # The shard's tier (D-183): D-26's role checks, the rest of Stage 3's cluster checks, step 6c's,
       # which deploys ehos-ledger's image by digest, Stage 7's, which runs the released ehosctl,
       # Stage 16's, and the installation with public certificates (D-158, D-155), which switches the
@@ -536,6 +559,17 @@ jobs:
           kubectl --context k3d-ehos get events -A --sort-by=.metadata.creationTimestamp || true
           # #862: a node short of disk fails pods in ways that do not name it.
           df -h /
+          # #2164: a node short of memory stalls every probe at once and kills a command with 137,
+          # and no pod shows OOMKilled: the node's memory, its pressure while the tests ran, and
+          # what the kernel killed.
+          kubectl --context k3d-ehos top node || true
+          kubectl --context k3d-ehos top pod -A --sort-by=memory || true
+          kubectl --context k3d-ehos describe node || true
+          free -m
+          cat /proc/meminfo
+          grep . /proc/pressure/* || true
+          sudo dmesg -T | grep -iE 'out of memory|oom-kill|killed process' | tail -n 50 || true
+          tail -n 400 "$RUNNER_TEMP/node-pressure.log" || true
           kubectl --context k3d-ehos -n ehos-env-production logs deploy/ledger --all-containers || true
 
       - name: Tear it down, leaving nothing

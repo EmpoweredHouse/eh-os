@@ -825,18 +825,84 @@ defmodule Ehos.ClusterCase do
   end
 
   @doc """
-  Waits until `deployment` is in `state`, looking every five seconds, since each look is a release
-  command in the governance pod; fails the test past `bound` seconds.
+  Waits until `deployment` is in `state`, looking every five seconds; fails the test past `bound`
+  seconds, with the state and failure it was last in.
+
+  Each look reads the row with `psql` in the governance database's primary pod, not with a
+  release command in the governance pod (`deployment_states/1`): that starts a second BEAM beside
+  the server, in a container of 512Mi and one CPU, every five seconds for up to ten minutes, and
+  the failover tier's node stalled under such load (#2164). A look that fails, as while a test
+  replaces the database, counts as not yet, and the last one is said if the bound passes.
   """
   @spec await_deployment(map(), String.t(), pos_integer()) :: true
   def await_deployment(deployment, state, bound) do
-    found =
-      Enum.find_value(1..div(bound, 5), fn attempt ->
-        if attempt > 1, do: Process.sleep(5_000)
-        deployment_states([deployment])[deployment["id"]]["state"] == state
-      end)
+    deployment_by(deployment["id"], state, bound, System.monotonic_time(:second) + bound)
+  end
 
-    found || ExUnit.Assertions.flunk("#{deployment["id"]} was not #{state} within #{bound} s")
+  # A deadline in seconds, not a count of looks: a look at a stalled node can take 20 s of its own.
+  # The last pause is cut to the time left, so a state reached just before the deadline is seen.
+  defp deployment_by(id, state, bound, deadline) do
+    deployment_state(id) |> looked(id, state, bound, deadline)
+  end
+
+  defp looked({:ok, state, _failure}, _id, state, _bound, _deadline), do: true
+
+  defp looked(last, id, state, bound, deadline) do
+    case deadline - System.monotonic_time(:second) do
+      left when left <= 0 ->
+        ExUnit.Assertions.flunk(
+          "#{id} was not #{state} within #{bound} s; last look: #{inspect(last)}"
+        )
+
+      left ->
+        Process.sleep(:timer.seconds(min(left, 5)))
+        deployment_by(id, state, bound, deadline)
+    end
+  end
+
+  # Each call is bounded, so a look at a node that stalls fails rather than hangs.
+  defp deployment_state(id) do
+    with {:ok, primary} <- governance_primary(),
+         {:ok, row} <- governance_select(primary, id),
+         [state, failure] <- row |> String.trim() |> String.split("|", parts: 2) do
+      {:ok, state, failure}
+    else
+      [_none] -> {:unread, "no deployment #{id}"}
+      {:unread, _why} = unread -> unread
+    end
+  end
+
+  defp governance_primary do
+    case kubectl_stdout([
+           "-n",
+           namespace(),
+           "get",
+           "pods",
+           "--request-timeout=10s",
+           "--selector",
+           "cnpg.io/cluster=ehos-governance-db,cnpg.io/instanceRole=primary",
+           "-o",
+           "jsonpath={.items[0].metadata.name}"
+         ]) do
+      {stdout, _stderr, 0} when stdout != "" -> {:ok, String.trim(stdout)}
+      {_stdout, stderr, status} -> {:unread, "no primary (#{status}): #{last_line(stderr)}"}
+    end
+  end
+
+  defp governance_select(primary, id) do
+    sql = "SELECT state, coalesce(failure, '') FROM deployments WHERE id = " <> sql_literal(id)
+
+    case kubectl_stdout(
+           ["-n", namespace(), "exec", "--request-timeout=10s", primary, "-c", "postgres"] ++
+             ["--", "env", "PGCONNECT_TIMEOUT=5", "PGOPTIONS=-c statement_timeout=5000"] ++
+             ["psql", "-d", "ehos", "-tAc", sql]
+         ) do
+      {stdout, _stderr, 0} ->
+        {:ok, stdout}
+
+      {_stdout, stderr, status} ->
+        {:unread, "psql in #{primary} exited #{status}: #{last_line(stderr)}"}
+    end
   end
 
   @doc """
