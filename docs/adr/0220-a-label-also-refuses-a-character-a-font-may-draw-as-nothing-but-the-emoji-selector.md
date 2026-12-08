@@ -1,5 +1,5 @@
 ---
-status: proposed
+status: accepted
 date: 2026-12-08
 decision-makers: [Emil Wojtaszek]
 consulted: []
@@ -47,30 +47,45 @@ to accept an unassigned code point: the runtime's regular expressions classify c
 older Unicode version than Elixir's, so a newly assigned emoji would be refused until Erlang/OTP
 caught up.
 
-U+FE0F stays accepted. It draws the character before it as an emoji, so a person sees what it does,
-and it carries no byte that a person does not see, since there is one of it. An assistant
-document's guidance accepts it for the same reason.
+U+FE0F stays accepted once, right after a character that is not a space. There it draws that
+character as an emoji, so a person sees what it does. At the start of a label, after a space or
+after another U+FE0F it draws nothing, and is refused. An assistant document's guidance holds it to
+the same rule.
+
+An unassigned code point stays accepted, but in the ranges that Unicode keeps for characters a
+font may draw as nothing (such as U+2065, U+FFF0 and U+E0080–U+E00FF): `\p{DI}` holds those ranges
+too.
 
 The rule is `Ehos.Text`'s, so a manifest's labels, a person's name and an assistant document's
 labels, field titles and enum members change together.
 
 ### Consequences
 
-- Good, because a label, a name or a field's title can no longer carry text that a person does not
-  see.
+- Good, because a label, a name or a field's title can no longer hold a character that Unicode
+  says a font may draw as nothing.
+- Bad, because a little hidden text is still possible: whether a U+FE0F follows a character is one
+  bit for each character, and a font may draw it the same way for a letter. Spaces of near-equal
+  width (U+2000–U+200A) and the braille blank U+2800 were accepted before and still are. A
+  reviewer sees that a label is odd only if a font shows it.
 - Bad, because a manifest, an assistant document or a name that EHOS accepts today can be refused
-  when it is submitted again. Versions already stored stay as they are. We know of none affected.
+  when it is submitted again. A stored manifest version is read again under the new rule when a
+  promotion is asked for, reviewed or approved, when a deployment is copied, and when a build is
+  deployed: one with a refused label then fails there. We know of none affected.
+- Bad, because traditional Mongolian needs its free variation selectors (U+180B–U+180D, U+180F)
+  for the correct letter forms, so a name or a label in that script is refused.
 - Bad, because a label in an ideographic variant (U+E0100–U+E01EF after a CJK ideograph) is
   refused. The ideograph without its selector is accepted, and draws in the font's default form.
-- Neutral: an unassigned code point is still accepted, as D-75 says. Its glyph, where a font has
-  none, is a visible box.
+- Neutral: an unassigned code point outside the ranges Unicode keeps for default ignorable
+  characters is still accepted, as D-75 says. Its glyph, where a font has none, is a visible box.
 
 ### Confirmation
 
 - `test/ehos/applications/manifest_test.exs` and `manifest_v2_test.exs`, "a label holding a control
   or format character is refused": U+FE00, U+E0100, U+034F and U+3164 are refused; "a label in any
   script, with an emoji, its selector or a code point not yet assigned, is kept": U+FE0F after an
-  emoji and U+0378 are accepted.
+  emoji and U+0378 are accepted, and two of them, or one after a space, are refused.
+- `test/ehos/text_test.exs`, "label_refusal/1": U+FE0F after a character and a keycap are accepted;
+  U+FE0F at the start, after a space or after another, is refused.
 - `test/ehos/assistants/document_test.exs`: an assistant document's label with a variation selector
   is refused.
 - `test/ehos/accounts_test.exs`: a person's name with a variation selector is refused.
@@ -103,4 +118,5 @@ Decided under #2240. It amends D-75 and does not replace it. An assistant docume
 descriptions have a stricter rule of their own, which also refuses unassigned code points, in
 `Ehos.Assistants.Document` (#2153).
 
-Revisit if a process owner needs an ideographic variant in a label.
+Revisit if a process owner needs an ideographic variant or traditional Mongolian in a label or a
+name.

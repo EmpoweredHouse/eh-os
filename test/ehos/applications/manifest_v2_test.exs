@@ -613,7 +613,10 @@ defmodule Ehos.Applications.ManifestV2Test do
             "\uFE00",
             "\u{E0100}",
             "\u034F",
-            "\u3164"
+            "\u3164",
+            # The emoji's selector where it draws nothing: repeated, or after a space.
+            "\u2764\uFE0F\uFE0F",
+            " \uFE0F"
           ] do
         assert refused(put_in(fixture(), path ++ ["label"], "Lista" <> hidden <> "komputerów")) ==
                  [

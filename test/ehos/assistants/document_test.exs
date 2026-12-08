@@ -148,13 +148,16 @@ defmodule Ehos.Assistants.DocumentTest do
                  @hidden <> " guidance of library.find_book"
              ]
 
-      # A variation selector after a letter, as text hidden in what a font draws as nothing.
-      selected = put_in(opened, ["capabilities", Access.at(0), "guidance"], "Use.\u{E0100}")
+      # A variation selector after a letter, as text hidden in what a font draws as nothing; and
+      # the emoji's selector where it draws nothing, repeated, at the start or after a space.
+      for guidance <- ["Use.\u{E0100}", "Use.\u26A0\uFE0F\uFE0F", "\uFE0FUse.", "Use. \uFE0F"] do
+        selected = put_in(opened, ["capabilities", Access.at(0), "guidance"], guidance)
 
-      assert refused(selected) == [
-               "assistant document: /capabilities/0/guidance: " <>
-                 @hidden <> " guidance of library.find_book"
-             ]
+        assert refused(selected) == [
+                 "assistant document: /capabilities/0/guidance: " <>
+                   @hidden <> " guidance of library.find_book"
+               ]
+      end
 
       described =
         opened

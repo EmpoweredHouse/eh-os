@@ -67,16 +67,18 @@ defmodule Ehos.Text do
   # or paragraph separator or private-use code point: nothing that reorders, hides or joins the
   # text around it, or draws as whatever a font makes of it. D-80 holds a person's name to it.
   # D-220: nor a character Unicode says a font may draw as nothing, such as a variation selector,
-  # but U+FE0F, which draws the character before it as an emoji. An unassigned code point stays
-  # accepted, as D-75 says why.
+  # but one U+FE0F right after a character that is not a space, which draws it as an emoji. A code point
+  # Unicode has not assigned stays accepted, as D-75 says why, but in the ranges Unicode keeps for
+  # characters a font may draw as nothing.
   @max_label 256
   @max_label_bytes 2048
-  @label_characters ~r/\A(?:\x{FE0F}|[^\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Co}\p{DI}])*\z/u
+  # The two branches never match the same character, so a refusal costs no backtracking.
+  @label_characters ~r/\A(?:[^\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Co}\p{DI}\p{Zs}]\x{FE0F}?|\p{Zs})*\z/u
 
   @doc """
   Validates `field` of `changeset` as a label (D-75): one line of at most 256 characters and 2048
   bytes, with no control, format, separator or private-use character, and no character a font may
-  draw as nothing but U+FE0F (D-220). A value gets one reason.
+  draw as nothing but one U+FE0F after a character (D-220). A value gets one reason.
   """
   @spec validate_label(Ecto.Changeset.t(), atom()) :: Ecto.Changeset.t()
   def validate_label(changeset, field) do
