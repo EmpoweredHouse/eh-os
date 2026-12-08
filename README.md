@@ -1,51 +1,84 @@
 # EHOS
 
-Software your company owns, can change safely, and can verify against the business intent it approved.
+EHOS is a platform for the software that a company builds and owns. It deploys, secures, records
+and connects the applications of the company, so that the company does not build these functions
+again for each application.
 
-[Vision](docs/VISION.md) · [Architecture](docs/ARCHITECTURE.md) · [Detail](docs/ADR.md) · [Building EHOS](docs/BUILDING.md) · [Roadmap](docs/ROADMAP.md) · [Requirements](docs/REQUIREMENTS.md)
+[Why EHOS](docs/why-ehos.md) · [Vision](docs/VISION.md) · [Architecture](docs/ARCHITECTURE.md) · [Install](docs/INSTALLING.md) · [Roadmap](docs/ROADMAP.md) · [Changelog](CHANGELOG.md)
+
+## Which problem does EHOS solve?
+
+AI agents make it fast to write a business application. They do not make it cheaper to run one.
+Each application still needs deployment, access control, a record of who did what, connections to
+the other systems of the company, and monitoring.
+
+Because of this cost, a company often buys a SaaS product. The company then pays for each user and
+for functions that it does not use. It changes its own process to fit the product.
+
+EHOS does the common work one time, for each application that the company deploys on it. The
+company builds only the part of the software that is specific to its business.
+[Why build company software on EHOS](docs/why-ehos.md) gives the full reason, with examples.
+
+## How does it work?
+
+1. A team describes one part of the business as a contract: its commands, events and queries.
+   The [contract library](https://github.com/EmpoweredHouse/ehos_contract) holds the language.
+2. The team, or an AI agent, builds an application around the contract from the application
+   template. The application uses the design system of EHOS.
+3. EHOS deploys the application into an ephemeral environment with sample data. People try it
+   there.
+4. The process owner approves a promotion of the version to production.
+5. People, other applications and AI assistants use the application. Each one can do only what
+   its roles allow.
+
+The [glossary](docs/architecture/glossary.md) defines the words of this page.
+
+## What does EHOS do now?
+
+These functions are built and released:
+
+- **Access from the contract.** The engine derives a capability from each command and query.
+  Each application declares its roles. A person binds people to these roles in the console.
+- **One directory of people.** People sign in to the console and to each application through EHOS.
+- **A record of each decision.** Each application records each allowed or refused request, and
+  each event. EHOS records its own decisions.
+- **Events between applications.** Applications exchange events through EHOS. EHOS refuses a
+  promotion that stops an event that another application uses.
+- **A map of the applications.** The landscape shows the applications of an environment, their
+  contracts and the events between them.
+- **Environments.** Each application has production environments and ephemeral environments. A
+  pull request can get its own ephemeral environment.
+- **Resources.** EHOS gives each application a PostgreSQL database, inside the installation or
+  from a cloud provider.
+- **Logs and data.** People read the logs of an application, and open its data, through EHOS.
+- **An installation on a server.** EHOS installs with one command on a server at Oracle Cloud, AWS
+  or GCP, with its own Kubernetes cluster.
+- **A command line.** `ehosctl` does what the console does.
+
+These functions are in development or planned:
+
+- **AI assistants.** A person uses an application from an AI assistant, signed in as themselves.
+  This function is in development.
+- **Declared against observed.** EHOS will compare what a contract declares with what the
+  application does at run time.
+- **Shared services.** EHOS will give shared access to business context, AI models and company
+  policies.
+
+The [architecture](docs/ARCHITECTURE.md) shows how real each part is. The status line of the
+[roadmap](docs/ROADMAP.md) shows the current stage.
 
 ![EHOS platform overview: people, agents and API clients use governed operations across domain apps, backed by evidence, knowledge, provider gateways and durable business memory.](.github/assets/ehos-platform-overview.png)
 
-> **Status:** where EHOS stands is the status line of the [roadmap](docs/ROADMAP.md), and what each version added is in the [changelog](CHANGELOG.md). The capabilities below describe the intended product, and the completion gates in the specification remain **not run** until a stage produces evidence for them.
+The picture shows the target of EHOS, with the planned functions.
 
-## What is EHOS?
+## Who is EHOS for?
 
-EHOS is the governed runtime intended to keep company-owned software faithful to authorized business intent. Its central question is: **does the deployed software still do what the company agreed it should do?**
-
-We provide mechanisms to codify the semantic model of a process, use it to build software, validate its contract against the rest of the system, and observe whether its critical moments occurred. The model captures business meaning, responsibilities, rules, exceptions and expected outcomes in a business-readable, versioned contract.
-
-The business process owner approves the meaning and remains accountable for the outcome. A technical owner is responsible for architecture, security, maintainability and material technical change. Developers, implementation partners and AI tools can produce the code; the company retains ownership of its process, data, domain model, code and improvement loop.
-
-The platform capabilities in this repository support that purpose: domain-owned applications, explicit contracts, governed operations and durable evidence. People, applications and AI agents act within assigned authority.
-
-## What you should be able to do
-
-Four core capabilities define the intended platform:
-
-1. **Codify a process's semantic model and turn it into code.** Describe business concepts, responsibilities, rules, operations and events in explicit contracts. Use that model to drive validation and scaffolding, with developers implementing and reviewing the business behavior.
-2. **Validate the contract against the rest of the system.** Check a new or changed contract against existing capabilities, event schemas, versions and dependent processes. Make incompatibilities and their impact visible before activation.
-3. **Observe whether critical process moments occurred.** Define the business events, transitions and conditions that matter in the process contract, then compare them with execution evidence. Show whether those moments occurred as expected, which assertions were violated and where expected behavior has not been observed, tied to the relevant contract version.
-4. **Provide productized event-driven architecture — EDA 2.0 (streaming/data-centric).** Make streams of business events and their data contracts a platform capability that applications use to cooperate and build derived views. Provide shared mechanisms for event publication and consumption, schema validation, permissions, durable delivery and traceability, while each domain retains ownership of its authoritative data.
-
-These capabilities also let you:
-
-- **Give agents useful, bounded authority.** Let an agent invoke approved capabilities, retrieve permitted context and request a human decision when required.
-- **Change the system with its dependencies in view.** Check proposed application changes against contracts and the processes that rely on them.
-- **Reuse an application.** Package it for another deployment, validate its configuration and apply that company's policies.
-
-## Why EHOS exists
-
-### Keep the business agreement visible as software changes
-
-A company needs software shaped around how it works. As its processes evolve and more code is produced, the people responsible need a way to establish whether the deployed system still implements the agreement. The approved contract provides that reference, including the rules and exceptions that would otherwise remain in conversations or people's heads.
-
-### Reveal the gap between intended and observed behavior
-
-A system can remain healthy while a required part of a process never runs. EHOS is intended to compare declared behavior with implementation and execution evidence: which paths are missing, which have never been exercised since deployment, which observed transitions were never declared, and which assertions real runs violate. Contract versions make it possible to distinguish legitimate historical behavior from drift.
-
-### Give responsible owners evidence for safe change
-
-Before a material change, the technical owner and process owner need to understand its impact and authorize it. After deployment, they need evidence that the intended behavior occurred. The product direction connects intent, contracts, tests, approvals, deployments and runtime evidence, with explicit authority and a reviewed way to stop or reverse a change. This responsibility remains regardless of which person, partner or AI tool wrote the code.
+| Reader | What EHOS gives |
+| --- | --- |
+| A process owner | Software that follows the process of the company, and a record of what occurred |
+| A developer or a partner | A template, a contract language and a platform, so the work is only the business logic |
+| An administrator | One place to control who can do what in each application |
+| An operator | One place to deploy, promote, read logs and repair |
 
 ## Getting started
 
@@ -69,15 +102,13 @@ mix phx.server
 
 ## Start here
 
-**Understand the product:** read the [vision](docs/VISION.md), then the [reference workflow](docs/examples/bounded-contexts.md).
+**Understand the product:** read [why EHOS](docs/why-ehos.md) and the [vision](docs/VISION.md), then the [reference workflow](docs/examples/bounded-contexts.md).
 
 **Review the design:** read the [architecture](docs/ARCHITECTURE.md), then [the detail](docs/ADR.md) and the [requirements](docs/REQUIREMENTS.md).
 
 **Install it on a server:** follow [Installing EHOS on a server](docs/INSTALLING.md), from an empty cloud account to an application serving.
 
 **Begin implementation:** read [Building EHOS](docs/BUILDING.md) and the [roadmap](docs/ROADMAP.md). The rules for code, tests and decision records are in [CONTRIBUTING.md](CONTRIBUTING.md); decisions from `D-24` on are in [docs/adr/](docs/adr/README.md).
-
-Setup, run and test commands will be documented when implementation makes them reproducible. Example APIs and package names in the specifications are proposed interfaces.
 
 ## Building with evidence
 
