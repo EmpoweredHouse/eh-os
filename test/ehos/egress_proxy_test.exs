@@ -33,6 +33,8 @@ defmodule Ehos.EgressProxyTest do
           "proxy:0",
           "proxy:3128:1",
           "proxy:70000",
+          "proxy:+3128",
+          "proxy:0003128",
           "pro xy:3128",
           "proxy/a:3128"
         ] do

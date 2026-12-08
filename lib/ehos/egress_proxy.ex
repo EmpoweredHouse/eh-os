@@ -33,6 +33,7 @@ defmodule Ehos.EgressProxy do
   defp parse!(address) do
     with [host, port] <- String.split(address, ":"),
          true <- Regex.match?(~r/\A[a-z0-9.-]+\z/i, host),
+         true <- Regex.match?(~r/\A[0-9]{1,5}\z/, port),
          {port, ""} when port in 1..65_535 <- Integer.parse(port) do
       {host, port}
     else
