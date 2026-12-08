@@ -1176,7 +1176,8 @@ defmodule Ehos.Deployments do
           environment,
           image,
           parsed,
-          Keyword.take(shown, [:in_force, :assistant_in_force]) ++
+          [in_force: Keyword.fetch!(shown, :in_force)] ++
+            Keyword.take(shown, [:assistant_in_force]) ++
             [approver: approver, carried_from: candidate, check: check]
         )
 
