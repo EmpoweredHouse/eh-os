@@ -883,7 +883,8 @@ defmodule EhosWeb.SignIn.AssistantTest do
     |> put_session(:signed_in_for, %{
       "client_id" => "mcp-inspector",
       "request" => EhosWeb.PersonAuth.request_digest(request(extra)),
-      "at" => System.os_time(:second)
+      "at" => System.os_time(:second),
+      "at_us" => System.os_time(:microsecond)
     })
   end
 

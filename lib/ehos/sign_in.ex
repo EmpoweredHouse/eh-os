@@ -962,9 +962,10 @@ defmodule Ehos.SignIn do
 
   defp signed_in_for?(_client, _signed_in_for), do: false
 
-  # A mark written before it carried microseconds counts as made at the end of its second.
+  # A mark written before it carried microseconds counts as made at the start of its second: one
+  # made in the second of a signing-out counts as before it, and the person types the password again.
   defp signed_in_us(%{"at_us" => at_us}) when is_integer(at_us), do: at_us
-  defp signed_in_us(%{"at" => at}) when is_integer(at), do: (at + 1) * 1_000_000 - 1
+  defp signed_in_us(%{"at" => at}) when is_integer(at), do: at * 1_000_000
   defp signed_in_us(_signed_in_for), do: nil
 
   # D-215: an answer counts only for the environment its page named; for one created again under

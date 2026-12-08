@@ -111,7 +111,7 @@ defmodule Ehos.SignInSessions do
   each refresh family is revoked, each in a transaction of its own, found by the index on the
   token's client. Its codes are left to expire: a client turned off exchanges none, and no index
   finds a code by its client. With `begun_before`, only the families whose first token was issued
-  before that moment, to the second, are revoked.
+  before that moment, or in its second, are revoked: a token's time is kept to the second.
   """
   @spec end_client(String.t(), [{:begun_before, DateTime.t()}]) :: :ok
   def end_client(client_id, opts \\ []) do
@@ -128,7 +128,7 @@ defmodule Ehos.SignInSessions do
   defp begun_before(nil), do: dynamic(true)
 
   defp begun_before(%DateTime{} = at),
-    do: dynamic([t], min(t.issued_at) < ^DateTime.truncate(at, :second))
+    do: dynamic([t], min(t.issued_at) <= ^DateTime.truncate(at, :second))
 
   @doc """
   Cuts off the codes `criteria` select, in one transaction: a live code is deleted, and a claimed
