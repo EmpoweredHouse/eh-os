@@ -7,6 +7,8 @@ consulted: []
 
 # D-75 · A manifest's label is at most 256 characters and holds no control or format character
 
+*Amended by [D-220](0220-a-label-also-refuses-a-character-a-font-may-draw-as-nothing-but-the-emoji-selector.md) (proposed, 8 December 2026):* a label also refuses a character that Unicode says a font may draw as nothing, such as a variation selector, but U+FE0F; an unassigned code point stays accepted.
+
 ## Context and problem statement
 
 A capability's `label` is "what a person reads before binding a role that holds it", and a role's

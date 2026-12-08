@@ -66,13 +66,17 @@ defmodule Ehos.Text do
   # emoji with a skin tone and the Indic scripts fit. It holds no control or format character, line
   # or paragraph separator or private-use code point: nothing that reorders, hides or joins the
   # text around it, or draws as whatever a font makes of it. D-80 holds a person's name to it.
+  # D-220: nor a character Unicode says a font may draw as nothing, such as a variation selector,
+  # but U+FE0F, which draws the character before it as an emoji. An unassigned code point stays
+  # accepted, as D-75 says why.
   @max_label 256
   @max_label_bytes 2048
-  @label_characters ~r/\A[^\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Co}]*\z/u
+  @label_characters ~r/\A(?:\x{FE0F}|[^\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Co}\p{DI}])*\z/u
 
   @doc """
   Validates `field` of `changeset` as a label (D-75): one line of at most 256 characters and 2048
-  bytes, with no control, format, separator or private-use character. A value gets one reason.
+  bytes, with no control, format, separator or private-use character, and no character a font may
+  draw as nothing but U+FE0F (D-220). A value gets one reason.
   """
   @spec validate_label(Ecto.Changeset.t(), atom()) :: Ecto.Changeset.t()
   def validate_label(changeset, field) do
@@ -82,8 +86,8 @@ defmodule Ehos.Text do
       field,
       &Ecto.Changeset.validate_format(&1, field, @label_characters,
         message:
-          "must hold no control, format or separator character, such as a line break or a " <>
-            "direction mark, and no private-use one"
+          "must hold no control, format, separator or private-use character, and none a font " <>
+            "may draw as nothing, such as a line break, a direction mark or a variation selector"
       )
     )
     |> if_field_valid(field, &Ecto.Changeset.validate_length(&1, field, max: @max_label))
@@ -104,8 +108,8 @@ defmodule Ehos.Text do
         "is #{byte_size(text)} bytes; at most #{@max_label_bytes} are accepted"
 
       not Regex.match?(@label_characters, text) ->
-        "holds a control, format or separator character, such as a line break or a direction " <>
-          "mark, or a private-use one"
+        "holds a control, format, separator or private-use character, or one a font may draw " <>
+          "as nothing, such as a line break, a direction mark or a variation selector"
 
       String.length(text) > @max_label ->
         "is #{String.length(text)} characters; at most #{@max_label} are accepted"

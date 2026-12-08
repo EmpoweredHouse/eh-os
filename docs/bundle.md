@@ -202,7 +202,8 @@ document that:
 - has the schema of a field more than 8 levels deep;
 - has a label, the title of a field, or a value of an enum, of more than 256 characters or
   2,048 bytes, or with a control, format, separator or private-use character, such as a line
-  break or a direction mark;
+  break or a direction mark, or a character that Unicode lets a font show as nothing, such as a
+  variation selector. The selector U+FE0F is accepted;
 - has guidance or a description with a character that a person does not see: a control, format,
   line separator, paragraph separator or private-use character other than a line feed or a tab, a character that Unicode
   lets a font show as nothing, such as a variation selector, or a code point that Unicode has not

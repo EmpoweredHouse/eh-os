@@ -660,7 +660,13 @@ defmodule Ehos.AccountsTest do
       person = person_fixture()
       scope = Scope.for_person(person)
 
-      for name <- ["Ada\u202ELovelace", "Ada\nLovelace", String.duplicate("a", 257), %{}] do
+      for name <- [
+            "Ada\u202ELovelace",
+            "Ada\nLovelace",
+            "Ada\uFE01Lovelace",
+            String.duplicate("a", 257),
+            %{}
+          ] do
         assert {:error, %Ecto.Changeset{} = changeset} =
                  Accounts.rename_person(scope, person, name)
 
