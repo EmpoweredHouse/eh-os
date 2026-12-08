@@ -16,8 +16,8 @@ defmodule EhosWeb.Plugs.DeploymentParts do
   chunks past either are held. Parts stop being read
   once there is one
   document more than `:most`, which `Ehos.Deployments.deploy/5` then refuses, recorded; with
-  `documents: false`, as for a preview, which reads none, they stop after the manifest, or after
-  a trailing `assistant` that comes right after it.
+  `documents: false`, as for a preview, which decodes none, each is read under the same limits
+  and not kept, so the parts after them are read as a deployment's are.
 
   With `trailing:`, a list of `{name, limit}`, parts of those names may follow the documents, each
   at most once, in that order, any of them left out, and nothing after the last: a deployment's
@@ -134,24 +134,6 @@ defmodule EhosWeb.Plugs.DeploymentParts do
     end
   end
 
-  # A preview reads no graph document, only an assistant document that comes right after the
-  # manifest; at any other part it stops reading.
-  defp documents(conn, %{documents: false} = opts, _graph) do
-    case headers(conn) do
-      {:ok, "assistant", conn} ->
-        trailing(conn, opts, "assistant", opts.trailing, %{}, [])
-
-      {:done, conn} ->
-        {:ok, [], %{}, Conn.put_private(conn, :ehos_multipart_read, true)}
-
-      {:ok, _name, conn} ->
-        {:ok, [], %{}, conn}
-
-      error ->
-        error
-    end
-  end
-
   defp documents(conn, opts, []), do: documents(conn, opts, [], 0, 0)
 
   # The documents read so far are counted, and their bytes summed, as they are read.
@@ -228,9 +210,14 @@ defmodule EhosWeb.Plugs.DeploymentParts do
     ]
 
     with {:ok, document, conn} <- body(conn, limits) do
-      documents(conn, opts, [document | graph], count + 1, bytes + byte_size(document))
+      documents(conn, opts, kept(opts, document, graph), count + 1, bytes + byte_size(document))
     end
   end
+
+  # A preview decodes no graph document: it reads past each, under the same limits, to the
+  # assistant document a deployment would read after them.
+  defp kept(%{documents: false}, _document, graph), do: graph
+  defp kept(_opts, document, graph), do: [document | graph]
 
   defp headers(conn) do
     case reading(conn, &Conn.read_part_headers(&1, length: @headers_length)) do

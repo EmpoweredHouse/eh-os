@@ -292,25 +292,35 @@ defmodule EhosWeb.DeploymentDocumentsTest do
     refute Repo.exists?(Deployment)
   end
 
-  # #785's review: the preview read every document, before the caller was known, to drop them.
-  test "a preview takes the same body, and reads no document", c do
+  # #785's review: the preview read every document, before the caller was known, to drop them. It
+  # reads them once the caller is known, under the deployment's limits, and keeps none (#2048).
+  test "a preview takes the same body, and keeps no document", c do
+    conn =
+      deploy(
+        c,
+        [{"manifest", File.read!(@v2)}, {"graph", ledger_graph()}, {"graph", ledger_graph()}],
+        "/api/v1/deployments/preview"
+      )
+
+    assert %{"application" => "ledger", "refusals" => []} = json_response(conn, 200)
+    refute Repo.exists?(GraphDocument)
+
     large = String.duplicate(" ", 3 * Landscape.max_document_bytes())
 
     conn =
       deploy(
         c,
-        [{"manifest", File.read!(@v2)}, {"graph", ledger_graph()}, {"graph", large}],
+        [{"manifest", File.read!(@v2)}, {"graph", large}],
         "/api/v1/deployments/preview"
       )
 
-    assert %{"application" => "ledger", "refusals" => []} = json_response(conn, 200)
+    assert %{"error" => "too_large"} = json_response(conn, 413)
     assert get_resp_header(conn, "connection") == ["close"]
-    refute Repo.exists?(GraphDocument)
   end
 
   # #2048: a preview reads the assistant document that follows its manifest, and says what deploying
   # it would open to an assistant, as the deployment's own check does.
-  test "a preview reads the assistant document right after its manifest", c do
+  test "a preview reads the assistant document where a deployment does", c do
     flag = {"ledger.flag_entry", "command"}
     record = {"ledger.record_entry", "command"}
     opened = deploy(c, [{"manifest", File.read!(@v2)}, {"assistant", assistant([flag])}])
@@ -329,7 +339,7 @@ defmodule EhosWeb.DeploymentDocumentsTest do
              "refusals" => []
            } = json_response(conn, 200)
 
-    # After the graph documents, which a preview does not read, it is not read either.
+    # After the graph documents, which a preview reads past, as a deployment's body has it.
     conn =
       deploy(
         c,
@@ -341,7 +351,21 @@ defmodule EhosWeb.DeploymentDocumentsTest do
         "/api/v1/deployments/preview"
       )
 
-    assert %{"register" => %{"needed" => false}} = json_response(conn, 200)
+    assert %{"register" => %{"needed" => true}} = json_response(conn, 200)
+
+    # A part after it is refused, as a deployment's is.
+    conn =
+      deploy(
+        c,
+        [
+          {"manifest", File.read!(@v2)},
+          {"assistant", assistant([flag])},
+          {"graph", ledger_graph()}
+        ],
+        "/api/v1/deployments/preview"
+      )
+
+    assert %{"error" => "invalid"} = json_response(conn, 422)
   end
 
   defp assistant(capabilities), do: Ehos.AssistantFixtures.bytes(capabilities)

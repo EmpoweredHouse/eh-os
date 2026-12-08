@@ -37,9 +37,9 @@ defmodule EhosWeb.DeploymentController do
   | 429 | `too_many_calls`: another of the caller's deployments, previews or build registrations reading its parts on this node (`EhosWeb.PartsReaders`), with `retry-after`, not recorded |
   | 502 | The deployment was decided, and the cluster did not take its objects: it is `failed`, with `failure` saying why |
 
-  `POST /api/v1/deployments/preview?environment=<name>`, with the same body and no image, nothing
-  after its manifest read or checked but an assistant document right after it, and no graph
-  document, answers 200 with what deploying that manifest there would do, as the deploy page shows it before it is
+  `POST /api/v1/deployments/preview?environment=<name>`, with the same body and no image, its
+  graph documents read under their limits but neither kept nor checked, and its assistant
+  document read as a deployment's, answers 200 with what deploying that manifest there would do, as the deploy page shows it before it is
   confirmed (`Ehos.Review.preview/4`), and writes nothing; `refusals` says why the deployment
   would be refused, empty when it would not. 403, refused and recorded as `deployment.preview` as
   the deploy page does, for a caller who holds `ehos.application.deploy` nowhere that reaches the

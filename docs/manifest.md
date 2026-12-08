@@ -191,9 +191,8 @@ the deploy page does. A name no environment has is 404 `not_found`, and a manife
 reads another deployment's, preview's or build registration's parts gets 429 `too_many_calls`,
 as for a deployment.
 
-The preview reads no graph document: send its body without them. It reads an `assistant` part
-that comes right after the manifest, and reads it as the deployment does. After a graph part, it
-reads nothing more.
+The preview takes the body of the deployment. It reads the graph documents under their limits,
+but does not check them. It reads the `assistant` part as the deployment does.
 
 - `diff.capabilities_opened` names each capability that the document opens to an assistant and
   that the deployment in force hides;

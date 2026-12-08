@@ -1096,6 +1096,7 @@ defmodule EhosWeb.DeployLive do
         preview: preview,
         image: image,
         document: document,
+        opts: opts,
         withdraws?: withdraws?(preview)
       })
     else
@@ -1200,12 +1201,12 @@ defmodule EhosWeb.DeployLive do
   # refusal is said, and a new preview of the same shows what it would do now. The image and the
   # document were checked by the preview, so they are not what is refused.
   defp deployed({:error, reason}, socket, preview) do
-    %{image: image, document: document} = socket.assigns.pending
+    %{image: image, document: document, opts: opts} = socket.assigns.pending
     refused = refusal(reason, preview.environment.name)
 
     {:noreply,
      socket
-     |> preview(preview.environment.name, image, document)
+     |> preview(preview.environment.name, image, document, opts)
      |> update(:refused, &[refused | &1])}
   end
 

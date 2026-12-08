@@ -256,6 +256,14 @@ defmodule EhosWeb.ApplicationBuildsLiveTest do
              "#deploy-register-needed",
              "ledger.flag_entry, ledger.record_entry"
            )
+
+    # The environment's binding removed since: the deployment is refused, and the new preview
+    # still reads the build's assistant document.
+    Repo.delete_all(from b in Ehos.Resources.Binding, where: b.environment_id == ^c.try.id)
+    deploy |> element("#confirm-deploy") |> render_click()
+
+    assert has_element?(deploy, "#deploy-refusals")
+    assert has_element?(deploy, "#deploy-register-needed", "ledger.record_entry")
   end
 
   # #1255: a name is free again once its environment is removed; the tab removes the one it showed.
