@@ -122,8 +122,8 @@ defmodule Ehos.Assistants.DocumentTest do
   # #2153: the approver of a promotion reads guidance in the review, and the assistant's model
   # reads it too, so it holds nothing one of them sees and the other does not.
   describe "guidance or a description that holds what a person does not see" do
-    @hidden "holds a character a person does not see, such as a control, format or " <>
-              "separator character other than a line feed or a tab; in the"
+    @hidden "holds a character a person does not see, such as a control, format, line " <>
+              "separator or paragraph separator character other than a line feed or a tab; in the"
 
     test "is refused at its place, naming the capability, the contract or the process" do
       opened = document([{"library.find_book", "query"}])
@@ -136,6 +136,14 @@ defmodule Ehos.Assistants.DocumentTest do
         )
 
       assert refused(guided) == [
+               "assistant document: /capabilities/0/guidance: " <>
+                 @hidden <> " guidance of library.find_book"
+             ]
+
+      # A code point Unicode has not assigned, which no font draws and a later Unicode may.
+      unassigned = put_in(opened, ["capabilities", Access.at(0), "guidance"], "Use.\u0378")
+
+      assert refused(unassigned) == [
                "assistant document: /capabilities/0/guidance: " <>
                  @hidden <> " guidance of library.find_book"
              ]

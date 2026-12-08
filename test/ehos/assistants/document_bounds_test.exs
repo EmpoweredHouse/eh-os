@@ -89,7 +89,15 @@ defmodule Ehos.Assistants.DocumentBoundsTest do
 
       {reductions, result} = counted({bytes, offering([{"library.q1", "record"}])})
 
-      assert {:error, [_ | _]} = result
+      assert {:error, reasons} = result
+      assert length(reasons) == Document.max_reasons()
+
+      assert Enum.all?(
+               reasons,
+               &(&1 =~
+                   ~r"^assistant document: /capabilities/0/input/properties/f\d+/x-ehos-contract-type: value did not conform to any of the given schemas$")
+             )
+
       assert_within(reductions)
     end
 
@@ -97,7 +105,15 @@ defmodule Ehos.Assistants.DocumentBoundsTest do
       branches = %{"anyOf" => [%{"type" => "text"}, %{"type" => "number"}]}
       {reductions, result} = counted(filled(fn _n -> branches end, 3))
 
-      assert {:error, [_ | _]} = result
+      assert {:error, reasons} = result
+      assert length(reasons) == Document.max_reasons()
+
+      assert Enum.all?(
+               reasons,
+               &(&1 =~
+                   ~r"^assistant document: /capabilities/\d+/input/properties/f\d+/anyOf/[01]/type: must be string or integer or boolean or array or object or null$")
+             )
+
       assert_within(reductions)
     end
   end

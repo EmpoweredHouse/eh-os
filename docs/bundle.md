@@ -204,7 +204,7 @@ document that:
   2,048 bytes, or with a control, format, separator or private-use character, such as a line
   break or a direction mark;
 - has guidance or a description with a character that a person does not see: a control, format,
-  separator or private-use character other than a line feed or a tab, a character that Unicode
+  line separator, paragraph separator or private-use character other than a line feed or a tab, a character that Unicode
   lets a font show as nothing, such as a variation selector, or a code point that Unicode has not
   assigned. The model of an assistant reads such a character. The selector U+FE0F, which shows
   the character before it as an emoji, is accepted.

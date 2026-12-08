@@ -120,7 +120,8 @@ server answers reads and sends commands.
 - The engine writes the assistant document from what the contracts and their domains say.
 - EHOS takes the assistant document with a deployment and with a build, reads it against the
   manifest, refuses one that opens what the manifest does not offer, refers outside itself, or
-  holds in its guidance or a description a character that a person does not see, and keeps it
+  holds in its guidance or a description
+  [a character that a person does not see](../../bundle.md#what-ehos-refuses-in-an-assistant-document), and keeps it
   with the deployment
   ([`lib/ehos/assistants.ex`](../../../lib/ehos/assistants.ex),
   [`document_test.exs`](../../../test/ehos/assistants/document_test.exs)).

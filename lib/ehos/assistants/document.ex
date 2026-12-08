@@ -395,7 +395,7 @@ defmodule Ehos.Assistants.Document do
           Regex.match?(@hidden, text),
           do:
             "#{pointer(path)}: holds a character a person does not see, such as a control, " <>
-              "format or separator character other than a line feed or a tab; in the #{key} " <>
+              "format, line separator or paragraph separator character other than a line feed or a tab; in the #{key} " <>
               "of #{name}"
 
     case Enum.take(reasons, @max_reasons) do

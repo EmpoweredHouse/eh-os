@@ -1,7 +1,7 @@
 project: ehos
 kind: Security
-body: EHOS refuses an assistant document whose guidance or descriptions hold a character that a person does not see, such as a direction mark, a zero-width space or a variation selector. A line feed and a tab stay allowed.
+body: EHOS refuses an assistant document whose guidance or descriptions hold a character that a person does not see, such as a direction mark, a zero-width space or a variation selector. A line feed and a tab stay allowed; convert the line ends of guidance and descriptions from CRLF to LF before you build again.
 time: 2026-12-08T12:40:41.039321+01:00
 custom:
-    Breaking: "No"
+    Breaking: "Yes"
     Issue: EmpoweredHouse/eh-os#2153
