@@ -84,6 +84,39 @@ defmodule Ehos.DeploymentDecisionsTest do
     end
   end
 
+  # A promotion's decision is always bound to the version in force it was asked for against: one
+  # that names none is a defect of its caller, not a decision with no binding.
+  # What a promotion's decision is bound to, but `key`.
+  defp without(key), do: Keyword.delete([in_force: nil, assistant_in_force: nil], key)
+
+  test "a promotion's decision names the assistant document it was asked for against" do
+    assert_raise KeyError, ~r/key :assistant_in_force not found/, fn ->
+      Deployments.decide_promoted(
+        nil,
+        nil,
+        %Ehos.Environments.Environment{},
+        @image,
+        %{manifest: %{application: "ledger", runtime: nil}},
+        without(:assistant_in_force),
+        %Deployment{}
+      )
+    end
+  end
+
+  test "a promotion's decision names the version in force it was asked for against" do
+    assert_raise KeyError, ~r/key :in_force not found/, fn ->
+      Deployments.decide_promoted(
+        nil,
+        nil,
+        %Ehos.Environments.Environment{},
+        @image,
+        %{manifest: %{application: "ledger", runtime: nil}},
+        without(:in_force),
+        %Deployment{}
+      )
+    end
+  end
+
   describe "a deployment allowed" do
     test "keeps the manifest, puts it in force, binds its database and writes both objects", c do
       mock_apply_application_reported()
@@ -667,7 +700,7 @@ defmodule Ehos.DeploymentDecisionsTest do
                     target,
                     @image,
                     parsed,
-                    nil,
+                    [in_force: nil, assistant_in_force: nil],
                     candidate
                   )}
                end)

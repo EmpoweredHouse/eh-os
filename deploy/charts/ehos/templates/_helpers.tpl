@@ -324,6 +324,21 @@ and at most `absolute`. Refused here as the governance plane refuses them at sta
 {{- end -}}
 
 {{/*
+D-214: "true" or "false", whether the built-in client `mcp-inspector` signs people in, from
+`governance.assistants.mcpInspector`, false when missing. The governance plane and the MCP server,
+which then allows the Inspector's page, read it here.
+*/ -}}
+{{- define "ehos.mcpInspector" -}}
+{{- $assistants := .Values.governance.assistants | default dict -}}
+{{- $inspector := false -}}
+{{- if hasKey $assistants "mcpInspector" }}{{ $inspector = $assistants.mcpInspector }}{{ end -}}
+{{- if not (kindIs "bool" $inspector) -}}
+{{- fail (printf "governance.assistants.mcpInspector must be true or false, not %q (D-214)" (toString $inspector)) -}}
+{{- end -}}
+{{- $inspector | toString -}}
+{{- end -}}
+
+{{/*
 D-116: the longest a person's database session lasts, in seconds: a whole number of hours, from 1h
 to 8h. A chart before it has no dataAccess, so it is 8h.
 */}}

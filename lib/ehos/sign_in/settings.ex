@@ -3,8 +3,7 @@ defmodule Ehos.SignIn.Settings do
   The installation's sign-in settings, as `config/runtime.exs` sets them from
   `Ehos.SignIn.Client.from_env!/1`: how long a workload's sign-in lasts (D-113), how long an
   assistant's does, whether the built-in `mcp-inspector` client is on, which hosts an assistant's
-  client may be listed on (D-214), the egress proxy its document is fetched through (D-125), and
-  whether the installation runs the MCP server at all.
+  client may be listed on (D-214), and whether the installation runs the MCP server at all.
 
   A test that needs other limits stubs them of `Ehos.SignIn.SettingsMock`; `Ehos.DataCase` stubs
   it with `Ehos.SignIn.SettingsImpl` for the rest (D-160). The implementation is chosen at compile
@@ -31,12 +30,6 @@ defmodule Ehos.SignIn.Settings do
   them, since the egress proxy reaches no other.
   """
   @callback assistant_client_hosts() :: [String.t()]
-
-  @doc """
-  The egress proxy the governance plane reaches the internet through (D-125), `host:port`, or
-  `nil` where the chart runs none.
-  """
-  @callback egress_proxy() :: String.t() | nil
 
   @doc """
   Whether the installation runs the MCP server (D-214), as the chart's `mcp.enabled` says: without
@@ -67,9 +60,6 @@ defmodule Ehos.SignIn.SettingsImpl do
 
   @impl true
   def assistant_client_hosts, do: setting(:assistant_client_hosts)
-
-  @impl true
-  def egress_proxy, do: setting(:egress_proxy)
 
   @impl true
   def mcp_server?, do: setting(:mcp_server)

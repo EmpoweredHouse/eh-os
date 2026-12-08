@@ -157,10 +157,9 @@ Ehos.ProcessEnvironment.read!(fn ->
   # D-113: how long a sign-in to an application lasts, as the chart's `governance.signIn` sets it.
   config :ehos, Ehos.SignIn.Client, Ehos.SignIn.Client.from_env!(env)
   # D-125: the governance plane reaches the internet only through the chart's proxy, which admits
-  # GitHub's token host; TLS is still verified against GitHub's name, through the tunnel.
-  config :ehos,
-         Ehos.DeploymentIdentities.GitHubKeys,
-         Ehos.DeploymentIdentities.GitHubKeys.from_env!(env)
+  # GitHub's token host and the hosts of the AI assistants' clients; TLS is still verified against
+  # each host's name, through the tunnel.
+  config :ehos, Ehos.EgressProxy, Ehos.EgressProxy.from_env!(env)
 
   # #464: the log store the chart runs, when the installation keeps logs. The password is read at
   # each reading, so a new one needs no restart.

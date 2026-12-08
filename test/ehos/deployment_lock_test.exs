@@ -23,7 +23,7 @@ defmodule Ehos.DeploymentLockTest do
   alias Ehos.DeploymentIdentities
   alias Ehos.DeploymentIdentities.DeploymentIdentity
   alias Ehos.Deployments
-  alias Ehos.Deployments.Deployment
+  alias Ehos.Deployments.{Deployment, Locks}
   alias Ehos.Landscape
   alias Ehos.Landscape.{Document, GraphDocument}
 
@@ -245,6 +245,51 @@ defmodule Ehos.DeploymentLockTest do
     # FOR UPDATE would make the version's foreign key wait for the holder.
     assert {:ok, {:ok, _version, :created}} = Task.yield(submit, 5_000)
     Ehos.Unboxed.commit(holder)
+  end
+
+  # #2053's review: a decision checks the assistant document in force under the object's lock, so a
+  # stalled rollout's failure, which puts an older document back in force, waits for it.
+  @tag evidence: "#2053"
+  test "a stalled rollout's failure waits for a decision holding the object's lock", c do
+    deployment =
+      Ehos.Unboxed.run(fn -> Deployments.deploy(c.admin, c.environment, @image, c.first) end)
+      |> then(fn {:ok, deployment} -> deployment end)
+
+    assert deployment.state == :activating
+
+    holder = Ehos.Unboxed.hold(fn -> {:ok, _} = Locks.held(c.environment, deployment.object) end)
+
+    {reconcile, backend} =
+      Ehos.Unboxed.async(fn ->
+        Deployments.reconcile(stalled(deployment), pending_after: 30_000)
+      end)
+
+    await_waiting_on_lock(reconcile, backend, "advisory")
+    Ehos.Unboxed.commit(holder)
+
+    assert [%Deployment{state: :failed}] = Task.await(reconcile)
+  end
+
+  # The object as the API server returns it once the operator recorded its rollout stalled.
+  defp stalled(%Deployment{} = deployment) do
+    %{
+      deployment.object => %{
+        "metadata" => %{"name" => deployment.object, "generation" => 1},
+        "spec" => deployment.spec,
+        "status" => %{
+          "deployment" => deployment.id,
+          "stalled" => 1,
+          "conditions" => [
+            %{
+              "type" => "Progressing",
+              "status" => "False",
+              "reason" => "ProgressDeadlineExceeded",
+              "message" => "The rollout did not become ready in time."
+            }
+          ]
+        }
+      }
+    }
   end
 
   defp manifest(name, auditor) do

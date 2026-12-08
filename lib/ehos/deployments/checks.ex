@@ -375,19 +375,25 @@ defmodule Ehos.Deployments.Checks do
     end
   end
 
-  # D-214: the capabilities `document` opens to an assistant that the deployment in force hides.
+  # D-214: the capabilities `document` opens to an assistant that the document of a deployment that
+  # may be in force hides, sorted, as the deployment counts them: the newest, and each before it
+  # that is in force again when the newer ones fail (#2052).
   @spec assistant_opened(Application.t() | nil, Environment.t(), map() | nil) :: [String.t()]
   def assistant_opened(_application, _environment, nil), do: []
 
-  def assistant_opened(application, environment, document),
-    do:
-      Applications.opened(
-        application &&
-          application.id
-          |> Reads.assistant_document_id_in_force(environment.id)
-          |> Assistants.document(),
-        document
-      )
+  def assistant_opened(nil, _environment, document), do: Applications.opened(nil, document)
+
+  def assistant_opened(application, environment, document) do
+    pair = {application.id, environment.id}
+
+    [pair]
+    |> Reads.assistant_document_ids_may_be_in_force()
+    |> Map.get(pair, [nil])
+    |> Enum.uniq()
+    |> Enum.flat_map(&Applications.opened(Assistants.document(&1), document))
+    |> Enum.uniq()
+    |> Enum.sort()
+  end
 
   # D-52, D-214: a deployment that puts another authority in force, or opens to an assistant what
   # the deployment in force hides, needs what registering it needs.
