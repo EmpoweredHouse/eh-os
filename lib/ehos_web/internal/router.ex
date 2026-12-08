@@ -14,7 +14,7 @@ defmodule EhosWeb.Internal.Router do
     * `POST /internal/v1/assistants/exchange`, the role's, exchanges a person's assistant token,
       `{"subject_token", "resource"}`, for a credential to the application at `resource`: 200 with
       RFC 8693's `access_token`, `issued_token_type`, `token_type` and `expires_in`, or 400 with
-      its `error`, `invalid_request` or `invalid_grant`, or 429 `too_many_calls` past 60 granted
+      its `error`, `invalid_request` or `invalid_grant`, or 429 `too_many_calls` past 120 granted
       a minute for the person and client on this node (`Ehos.SignIn.AssistantExchange`).
     * `POST /internal/v1/assistants/view`, the role's, reads the person's view of the environment
       their assistant token names (D-215), `{"subject_token"}`: 200 with its `environment` and

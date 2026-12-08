@@ -26,7 +26,7 @@ defmodule Ehos.SignIn.AssistantExchange do
   where nothing is left to carry. Every exchange whose subject has been
   checked is a `credential.assistant_exchange` row; a refusal is a row up to 60 a minute for each
   person and client, 60 more for refusals of capability, or for subjects that name none, on each
-  node (D-145). Past 60 granted a minute
+  node (D-145). Past 120 granted a minute
   for one person and client on a node, an exchange is refused as `:too_many_calls`, so an MCP
   server that exchanges a token in a loop cannot grow the audit log without bound either.
 
@@ -62,10 +62,10 @@ defmodule Ehos.SignIn.AssistantExchange do
   # A subject with less left than this is refused as expired: the credential would end before the
   # role could use it.
   @least_remaining_seconds 5
-  # Granted exchanges for one person and client, counted on each node. The MCP server keeps a
-  # credential until it ends, so a person's assistant needs one exchange for each application in
-  # ten minutes.
-  @granted_per_window 60
+  # Granted exchanges for one person and client, counted on each node: as many as the MCP server's
+  # own limit lets them make calls (`Ehos.Mcp.Rate`), so a working assistant is never refused here,
+  # even when the server's shared cache of credentials drops theirs before it ends.
+  @granted_per_window 120
   @granted_window_ms :timer.minutes(1)
 
   @typedoc "Why the exchange or the view is refused, as the internal listener answers it."

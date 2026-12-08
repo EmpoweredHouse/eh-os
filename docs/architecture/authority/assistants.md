@@ -170,7 +170,7 @@ server answers reads and sends commands.
   environment, narrowed as step 3 above says, for ten minutes at most and never past the assistant
   token. It refuses an ended sign-in, an application in another environment than the token's, an
   environment that is gone, and `mcp-inspector` in a production environment. It refuses an
-  exchange past 60 granted a minute for one person and client on each node, and records that
+  exchange past 120 granted a minute for one person and client on each node, and records that
   refusal within the same bound as its other refusals. It answers, in one
   call, the person's view of the token's environment: what the credential would carry in each
   application, with the assistant document in force

@@ -365,18 +365,18 @@ defmodule Ehos.SignIn.AssistantExchangeTest do
       assert rows(c.grace) == []
     end
 
-    test "counts each exchange it grants against its person and client, 60 a minute on each node",
+    test "counts each exchange it grants against its person and client, 120 a minute on each node, as the MCP server's own limit",
          c do
       {token, _sign_in} = assistant_token(c.grace, @both, c.staging)
       Ehos.RateLimits.stub_hits()
 
       assert {:ok, _body} = exchange(token, c.address)
 
-      assert_received {:hit, "assistant_exchange.granted:person:" <> _ = key, 60_000, 60, 1}
+      assert_received {:hit, "assistant_exchange.granted:person:" <> _ = key, 60_000, 120, 1}
       assert key == "assistant_exchange.granted:person:#{c.grace.id}:client:#{@inspector}"
     end
 
-    test "refuses an exchange past 60 granted a minute as too many calls, recorded within D-145's bound",
+    test "refuses an exchange past 120 granted a minute as too many calls, recorded within D-145's bound",
          c do
       {token, _sign_in} = assistant_token(c.grace, @both, c.staging)
 
