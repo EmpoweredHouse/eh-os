@@ -12,11 +12,21 @@ defmodule Ehos.SignIn.AssistantClientsTest do
   alias Attesto.Secret
   alias Ehos.Accounts.Scope
   alias Ehos.Audit.Event
-  alias Ehos.SignIn.{AssistantClient, AssistantClients, RefreshStore, SettingsMock}
+
+  alias Ehos.SignIn.{
+    AssistantClient,
+    AssistantClients,
+    Client,
+    ClientDocumentMock,
+    RefreshStore,
+    SettingsMock
+  }
 
   doctest AssistantClients, only: [check: 3]
 
   @moduletag evidence: "D-214"
+
+  @redirect "https://assistant.example/callback"
 
   setup do
     stub(SettingsMock, :assistant_client_hosts, fn -> ["assistant.example", "claude.ai"] end)
@@ -223,6 +233,103 @@ defmodule Ehos.SignIn.AssistantClientsTest do
     end
   end
 
+  describe "a listed client's document" do
+    test "two sign-ins at once fetch it once, and both are answered from that fetch" do
+      client = listed_client_fixture()
+      test = self()
+
+      expect(ClientDocumentMock, :fetch, fn url, _opts ->
+        send(test, {:fetching, self()})
+        receive do: (:answer -> {:ok, document(url), :timer.hours(1)})
+      end)
+
+      first = Task.async(fn -> AssistantClients.client(client.url) end)
+      assert_receive {:fetching, fetcher}
+      second = Task.async(fn -> AssistantClients.client(client.url) end)
+      :ok = waiting_on(fetcher, second.pid)
+      send(fetcher, :answer)
+
+      answer = {:ok, Client.listed(client.url, [@redirect], false)}
+      assert Task.await_many([first, second]) == [answer, answer]
+      refute_received {:fetching, _another}
+    end
+
+    test "a refused document is kept: two refused sign-ins fetch it once (D-217)" do
+      client = listed_client_fixture()
+      test = self()
+
+      stub(ClientDocumentMock, :fetch, fn url, _opts ->
+        send(test, :fetched)
+        {:ok, Map.put(document(url), "client_id", "https://assistant.example/another"), 60_000}
+      end)
+
+      assert AssistantClients.client(client.url) == {:error, :client_id_mismatch}
+      assert AssistantClients.client(client.url) == {:error, :client_id_mismatch}
+      assert_received :fetched
+      refute_received :fetched
+    end
+
+    test "is kept for the time the node counts, which a step of the wall clock does not move" do
+      client = listed_client_fixture()
+      test = self()
+
+      stub(ClientDocumentMock, :fetch, fn url, _opts ->
+        send(test, :fetched)
+        {:ok, document(url), :timer.minutes(1)}
+      end)
+
+      started = Ehos.ClockImpl.monotonic_ms()
+      answer = {:ok, Client.listed(client.url, [@redirect], false)}
+      assert AssistantClients.client(client.url) == answer
+
+      # The wall clock steps back a day: the document is still due after its minute.
+      a_day_ago = DateTime.add(DateTime.utc_now(), -1, :day)
+      stub(Ehos.ClockMock, :utc_now, fn -> a_day_ago end)
+      stub(Ehos.ClockMock, :monotonic_ms, fn -> started + :timer.minutes(2) end)
+
+      assert AssistantClients.client(client.url) == answer
+      assert_received :fetched
+      assert_received :fetched
+    end
+
+    test "is fetched, with its keys, through the egress proxy its cache was started with (D-125)" do
+      name = Module.concat(__MODULE__, Proxied)
+      start_supervised!({AssistantClients, name: name, proxy: {"egress.ehos", 3128}})
+      client = listed_client_fixture()
+      jwks_uri = "https://assistant.example/jwks.json"
+      {_kty, key} = {:okp, :Ed25519} |> JOSE.JWK.generate_key() |> JOSE.JWK.to_public_map()
+      test = self()
+
+      stub(ClientDocumentMock, :fetch, fn
+        ^jwks_uri, opts ->
+          send(test, {:fetched_through, jwks_uri, opts[:connect_options][:proxy]})
+          {:ok, %{"keys" => [key]}, :timer.hours(1)}
+
+        url, opts ->
+          send(test, {:fetched_through, url, opts[:connect_options][:proxy]})
+
+          {:ok,
+           Map.merge(document(url), %{
+             "token_endpoint_auth_method" => "private_key_jwt",
+             "jwks_uri" => jwks_uri
+           }), :timer.hours(1)}
+      end)
+
+      assert AssistantClients.client(client.url, name) ==
+               {:ok,
+                Client.listed(
+                  client.url,
+                  [@redirect],
+                  false,
+                  {:private_key_jwt, jwks_uri, %{"keys" => [key]}}
+                )}
+
+      url = client.url
+      assert_received {:fetched_through, ^url, {:http, "egress.ehos", 3128, _tunnel}}
+      assert_received {:fetched_through, ^jwks_uri, {:http, "egress.ehos", 3128, _tunnel}}
+    end
+  end
+
   test "a built-in client is always still listed, a URL only while it is" do
     assert AssistantClients.listed?("mcp-inspector")
     refute AssistantClients.listed?(unique_url())
@@ -232,4 +339,21 @@ defmodule Ehos.SignIn.AssistantClientsTest do
     do: match?({:ok, %{consumed: false}}, RefreshStore.get(Secret.hash(issued.token)))
 
   defp rows(action), do: Repo.all(from e in Event, where: e.action == ^action)
+
+  defp document(url), do: %{"client_id" => url, "redirect_uris" => [@redirect]}
+
+  # Until `waiter` waits for the fetch `fetcher` makes, a second at most.
+  defp waiting_on(fetcher, waiter, attempts \\ 100)
+  defp waiting_on(_fetcher, _waiter, 0), do: :timeout
+
+  defp waiting_on(fetcher, waiter, attempts) do
+    {:monitored_by, watchers} = Process.info(fetcher, :monitored_by)
+
+    if waiter in watchers do
+      :ok
+    else
+      Process.sleep(10)
+      waiting_on(fetcher, waiter, attempts - 1)
+    end
+  end
 end

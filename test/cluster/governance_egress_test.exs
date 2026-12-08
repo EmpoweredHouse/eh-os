@@ -85,7 +85,7 @@ defmodule Ehos.Cluster.GovernanceEgressTest do
     # Req, as the governance plane fetches GitHub's keys, through the address the chart gives it.
     @fetch """
     Application.ensure_all_started(:req)
-    options = Ehos.DeploymentIdentities.GitHubKeys.proxy_options(System.fetch_env!("EHOS_EGRESS_PROXY"))
+    options = Ehos.EgressProxy.request_options(Ehos.EgressProxy.configured())
 
     for url <- [
           "https://token.actions.githubusercontent.com/.well-known/jwks",

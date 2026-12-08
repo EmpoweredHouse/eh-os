@@ -33,12 +33,6 @@ defmodule Ehos.SignIn.Settings do
   @callback assistant_client_hosts() :: [String.t()]
 
   @doc """
-  The egress proxy the governance plane reaches the internet through (D-125), `host:port`, or
-  `nil` where the chart runs none.
-  """
-  @callback egress_proxy() :: String.t() | nil
-
-  @doc """
   Whether the installation runs the MCP server (D-214), as the chart's `mcp.enabled` says: without
   it an assistant has no address to call.
   """
@@ -67,9 +61,6 @@ defmodule Ehos.SignIn.SettingsImpl do
 
   @impl true
   def assistant_client_hosts, do: setting(:assistant_client_hosts)
-
-  @impl true
-  def egress_proxy, do: setting(:egress_proxy)
 
   @impl true
   def mcp_server?, do: setting(:mcp_server)

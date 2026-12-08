@@ -13,10 +13,11 @@ defmodule Ehos.SignIn.AssistantClients do
     (D-219); `known/1` says which of them are listed, and which the chart allows.
   - Removing one deletes it and ends every sign-in of its client (`Ehos.SignInSessions.end_client/1`);
     `listed?/1` then refuses its exchanges and views.
-  - `client/1` is the client a listed URL is: EHOS fetches its document through the egress proxy
+  - `client/2` is the client a listed URL is: EHOS fetches its document through the egress proxy
     (`Ehos.SignIn.ClientDocument`), checks it on every fetch (`check/3`), and keeps the document or
-    its refusal on this node for what the fetch says, at most a day. A URL not listed is never
-    fetched. A client whose document names `private_key_jwt` proves itself with a key at the
+    its refusal on this node for what the fetch says, at most a day, counted on the node's
+    monotonic clock. Sign-ins that find it due at once wait for one fetch. A URL not listed is
+    never fetched. A client whose document names `private_key_jwt` proves itself with a key at the
     document's `jwks_uri`, on the same host, which EHOS fetches the same way and keeps no longer
     (D-219).
   """
@@ -29,13 +30,13 @@ defmodule Ehos.SignIn.AssistantClients do
   alias Ehos.Audit
   alias Ehos.Authority
   alias Ehos.Clock
+  alias Ehos.EgressProxy
   alias Ehos.Principals
   alias Ehos.Repo
   alias Ehos.SignIn.{AssistantClient, Client, ClientDocument, KnownAssistants, Settings, Token}
   alias Ehos.SignInSessions
 
   @manage "ehos.assistant_client.manage"
-  @documents __MODULE__.Documents
   # What the cache holds at most, each entry also dropped at its end.
   @documents_limit 256
   # A fetch that failed is kept this long, so a client that is down is not asked at each request.
@@ -107,17 +108,38 @@ defmodule Ehos.SignIn.AssistantClients do
           | :redirect_uri
           | ClientDocument.failure()
 
-  @doc "The cache of fetched documents, which the governance plane starts."
-  @spec child_spec(term()) :: Supervisor.child_spec()
-  def child_spec(_opts) do
+  @doc """
+  The cache of fetched documents and the fetches under way, which the governance plane starts.
+  Options: `name:`, which `client/2` is given, `#{inspect(__MODULE__)}` by default; `proxy:`, the
+  egress proxy each fetch goes through, `Ehos.EgressProxy.configured/0` by default.
+  """
+  @spec child_spec(keyword()) :: Supervisor.child_spec()
+  def child_spec(opts) do
     import Cachex.Spec, only: [hook: 1]
 
-    Supervisor.child_spec(
-      {Cachex,
-       [@documents, [hooks: [hook(module: Cachex.Limit.Evented, args: {@documents_limit, []})]]]},
-      id: @documents
-    )
+    opts = Keyword.validate!(opts, [:proxy, name: __MODULE__])
+    name = opts[:name]
+    proxy = Keyword.get_lazy(opts, :proxy, &EgressProxy.configured/0)
+    hooks = [hook(module: Cachex.Limit.Evented, args: {@documents_limit, []})]
+
+    children = [
+      {Cachex, [documents(name), [hooks: hooks]]},
+      # Keeps the request options with the fetches, so a caller reads them without a call.
+      {Registry,
+       keys: :unique,
+       name: fetches(name),
+       meta: [request_options: EgressProxy.request_options(proxy)]}
+    ]
+
+    %{
+      id: name,
+      start: {Supervisor, :start_link, [children, [strategy: :one_for_all, name: name]]},
+      type: :supervisor
+    }
   end
+
+  defp documents(name), do: Module.concat(name, Documents)
+  defp fetches(name), do: Module.concat(name, Fetches)
 
   @doc "The listed clients, for `scope`, by URL."
   @spec list(Scope.t() | nil) :: {:ok, [reading()]} | {:error, :forbidden}
@@ -279,57 +301,101 @@ defmodule Ehos.SignIn.AssistantClients do
   end
 
   @doc """
-  The client the listed URL `url` is, from its document: `{:error, :unlisted}` without a fetch
-  when it is not listed, and `{:error, reason}` when its document is refused or could not be
-  fetched.
+  The client the listed URL `url` is, from its document, as the cache `server` keeps it:
+  `{:error, :unlisted}` without a fetch when it is not listed, and `{:error, reason}` when its
+  document is refused or could not be fetched.
   """
-  @spec client(String.t()) ::
+  @spec client(String.t(), atom()) ::
           {:ok, Client.t()} | {:error, :unlisted | document_refusal()}
-  def client(url) when is_binary(url) do
+  def client(url, server \\ __MODULE__) when is_binary(url) do
     case Repo.one(from c in AssistantClient, where: c.url == ^url) do
       nil -> {:error, :unlisted}
-      %AssistantClient{} = listed -> document(listed)
+      %AssistantClient{url: url, on_computer: on_computer} -> document(server, {url, on_computer})
     end
   end
 
   # The decision on the document and its keys as this node last made it, while it holds; else
-  # fetched and decided again. A client listed again with the other mark is decided anew.
-  defp document(%AssistantClient{url: url, on_computer: on_computer}) do
-    key = {url, on_computer}
-    now = Clock.current().utc_now() |> DateTime.to_unix(:millisecond)
-
-    case Cachex.get(@documents, key) do
-      {:ok, {decision, until}} when until > now -> decision
-      _missing_or_past -> fetched(key, now)
+  # fetched and decided again, once for all who ask at the time. A client listed again with the
+  # other mark is decided anew.
+  defp document(server, key) do
+    case kept(server, key) do
+      {:ok, decision} -> decision
+      :due -> coalesced(server, key)
     end
   end
 
-  defp fetched({url, on_computer} = key, now) do
-    {decision, kept_ms} = url |> fetch() |> decided(url, on_computer)
-    {:ok, true} = Cachex.put(@documents, key, {decision, now + kept_ms}, expire: kept_ms)
+  # The deadline is the node's monotonic time, so a step of the wall clock keeps nothing longer;
+  # Cachex's own expiry, on the wall clock, only frees the memory.
+  defp kept(server, key) do
+    now = Clock.current().monotonic_ms()
+
+    case Cachex.get(documents(server), key) do
+      {:ok, {decision, until}} when until > now -> {:ok, decision}
+      _missing_or_past -> :due
+    end
+  end
+
+  # One fetch per document on this node: a task of the caller's registers under the key and
+  # fetches; a caller whose task finds the key taken waits for that fetch to end, then reads what
+  # it kept. The task runs for the caller, as its `$callers`, so it reaches what the caller may.
+  # The fetches are bounded (`Ehos.SignIn.ClientDocument`), so the waits are.
+  defp coalesced(server, key) do
+    task = Task.async(fn -> registered_fetch(server, key) end)
+
+    case Task.await(task, :infinity) do
+      {:fetched, decision} -> decision
+      {:taken, fetcher} -> waited(server, key, fetcher)
+    end
+  end
+
+  defp registered_fetch(server, key) do
+    case Registry.register(fetches(server), key, nil) do
+      {:ok, _owner} -> {:fetched, fetched(server, key)}
+      {:error, {:already_registered, fetcher}} -> {:taken, fetcher}
+    end
+  end
+
+  defp waited(server, key, fetcher) do
+    ref = Process.monitor(fetcher)
+    receive do: ({:DOWN, ^ref, :process, ^fetcher, _reason} -> document(server, key))
+  end
+
+  defp fetched(server, {url, on_computer} = key) do
+    {:ok, request_options} = Registry.meta(fetches(server), :request_options)
+    now = Clock.current().monotonic_ms()
+
+    {decision, kept_ms} =
+      url |> fetch(request_options) |> decided(url, on_computer, request_options)
+
+    {:ok, true} =
+      Cachex.put(documents(server), key, {decision, now + kept_ms}, expire: kept_ms)
+
     decision
   end
 
   # D-125: through the egress proxy, which reaches only the hosts the chart names.
-  defp fetch(url),
-    do:
-      ClientDocument.current().fetch(
-        url,
-        ClientDocument.proxy_options(Settings.current().egress_proxy())
-      )
+  defp fetch(url, request_options), do: ClientDocument.current().fetch(url, request_options)
 
-  defp decided({:error, failure}, _url, _on_computer), do: {{:error, failure}, @failure_ms}
+  defp decided({:error, failure}, _url, _on_computer, _request_options),
+    do: {{:error, failure}, @failure_ms}
 
-  defp decided({:ok, document, kept_ms}, url, on_computer),
-    do: url |> check(document, on_computer) |> with_keys(url, on_computer, kept_ms)
+  defp decided({:ok, document, kept_ms}, url, on_computer, request_options) do
+    url
+    |> check(document, on_computer)
+    |> with_keys({url, on_computer, kept_ms}, request_options)
+  end
 
-  defp with_keys({:ok, redirect_uris, :none}, url, on_computer, kept_ms),
+  defp with_keys({:ok, redirect_uris, :none}, {url, on_computer, kept_ms}, _request_options),
     do: {{:ok, Client.listed(url, redirect_uris, on_computer)}, kept_ms}
 
   # D-219: the keys are fetched only for a document that passed, from its own host, and the
   # decision is kept no longer than either answer allows.
-  defp with_keys({:ok, redirect_uris, {:private_key_jwt, jwks_uri}}, url, on_computer, kept_ms) do
-    case fetch(jwks_uri) do
+  defp with_keys(
+         {:ok, redirect_uris, {:private_key_jwt, jwks_uri}},
+         {url, on_computer, kept_ms},
+         request_options
+       ) do
+    case fetch(jwks_uri, request_options) do
       {:ok, jwks, keys_ms} ->
         client = jwks |> usable_keys() |> keyed(url, redirect_uris, on_computer, jwks_uri)
         {client, min(kept_ms, keys_ms)}
@@ -339,7 +405,8 @@ defmodule Ehos.SignIn.AssistantClients do
     end
   end
 
-  defp with_keys({:error, reason}, _url, _on_computer, kept_ms), do: {{:error, reason}, kept_ms}
+  defp with_keys({:error, reason}, {_url, _on_computer, kept_ms}, _request_options),
+    do: {{:error, reason}, kept_ms}
 
   # D-219: a set with private or symmetric material is refused whole, as the draft says. Of the
   # others, a key is kept only when attesto builds a candidate from it alone, as the token request

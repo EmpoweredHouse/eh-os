@@ -75,14 +75,13 @@ defmodule EhosWeb.SignIn.AssistantKeyTest do
                refresh(url, refresh_token, assertion(rsa, url, "RS256")) |> json_response(200)
     end
 
-    test "fetches its keys from the jwks_uri its document names, through the egress proxy",
+    test "fetches its keys from the jwks_uri its document names, as it fetched the document",
          %{grace: grace, rsa: rsa} do
-      stub(SettingsMock, :egress_proxy, fn -> "egress.ehos:3128" end)
       url = chatgpt(rsa)
       test = self()
 
       stub(ClientDocumentMock, :fetch, fn fetched, opts ->
-        send(test, {:fetched, fetched, opts[:connect_options][:proxy]})
+        send(test, {:fetched, fetched, opts})
         documents(url, rsa).(fetched, opts)
       end)
 
@@ -92,10 +91,9 @@ defmodule EhosWeb.SignIn.AssistantKeyTest do
                |> exchange(url, assertion(rsa, url, "RS256"))
                |> json_response(200)
 
-      assert_received {:fetched, ^url, {:http, "egress.ehos", 3128, _options}}
-
-      assert_received {:fetched, "https://chatgpt.com/oauth/jwks.json",
-                       {:http, "egress.ehos", 3128, _options}}
+      # Ehos.SignIn.AssistantClientsTest has the egress proxy the options name (D-125).
+      assert_received {:fetched, ^url, options}
+      assert_received {:fetched, "https://chatgpt.com/oauth/jwks.json", ^options}
     end
 
     test "is refused with no assertion, at the code exchange and at a renewal",

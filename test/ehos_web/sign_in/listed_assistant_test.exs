@@ -222,8 +222,9 @@ defmodule EhosWeb.SignIn.ListedAssistantTest do
       assert %{"refresh_token" => refresh_token} =
                refresh(client.url, refresh_token) |> json_response(200)
 
-      later = DateTime.add(DateTime.utc_now(), 2, :minute)
-      stub(Ehos.ClockMock, :utc_now, fn -> later end)
+      # The node's own time, by which it keeps a document, two minutes on.
+      later = Ehos.ClockImpl.monotonic_ms() + :timer.minutes(2)
+      stub(Ehos.ClockMock, :monotonic_ms, fn -> later end)
       mock_document(client.url, ["http://localhost/callback"])
 
       assert %{"error" => "invalid_client"} =
