@@ -1,7 +1,7 @@
 defmodule Ehos.Mcp.ChildrenTest do
   use ExUnit.Case, async: true
 
-  alias Ehos.Mcp.Settings
+  alias Ehos.Mcp.{RequestStateKeyImpl, Settings}
 
   @settings %Settings{
     governance: "https://ehos-governance.ehos-system.svc:4444",
@@ -49,7 +49,7 @@ defmodule Ehos.Mcp.ChildrenTest do
       File.write!(file, key <> "\n")
 
       assert Ehos.Mcp.preflight(settings: %{@settings | request_state_key_file: file}) == :ok
-      assert Ehos.Mcp.RequestStateKeyImpl.read() == key
+      assert RequestStateKeyImpl.read() == key
     end
 
     test "refuses to start without the key, or with a short one, and says why", %{tmp_dir: dir} do

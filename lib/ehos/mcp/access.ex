@@ -80,7 +80,8 @@ defmodule Ehos.Mcp.Access do
 
   defp cached(cache, key, false = _fresh) do
     with {:ok, packed} when is_binary(packed) <- Cachex.get(cache, key),
-         %{"applications" => applications} = view <- :erlang.binary_to_term(packed),
+         %{"applications" => applications} = view <-
+           Plug.Crypto.non_executable_binary_to_term(packed, [:safe]),
          {:ok, applications} <- documents(cache, applications) do
       {:ok, %{view | "applications" => applications}}
     end
@@ -94,7 +95,7 @@ defmodule Ehos.Mcp.Access do
   defp documents(cache, [application | rest], found) do
     case Cachex.get(cache, application["document"]) do
       {:ok, packed} when is_binary(packed) ->
-        document = :erlang.binary_to_term(packed)
+        document = Plug.Crypto.non_executable_binary_to_term(packed, [:safe])
         documents(cache, rest, [Map.put(application, "document", document) | found])
 
       _dropped ->
