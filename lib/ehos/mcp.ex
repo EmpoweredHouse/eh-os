@@ -33,6 +33,11 @@ defmodule Ehos.Mcp do
   @credentials Ehos.Mcp.Credentials
   # Well under the listener's connections (`EhosWeb.Internal`), which the data gateway shares.
   @governance_connections 8
+  # The MCP listener holds at most 8 × 8 connections, each reading a request of at most 1 MiB
+  # (`Ehos.Mcp.Endpoint`), so a flood from many addresses waits or is closed rather than taking
+  # the pod's memory: ThousandIsland counts its bound per acceptor.
+  @acceptors 8
+  @connections_per_acceptor 8
 
   @doc "Starts the role's supervision tree."
   @spec start_link(keyword()) :: Supervisor.on_start()
@@ -44,6 +49,19 @@ defmodule Ehos.Mcp do
     |> Application.get_env(__MODULE__, [])
     |> children()
     |> Supervisor.init(strategy: :one_for_one)
+  end
+
+  @doc """
+  What must hold before the role starts, for `config`, the keyword list described above: its
+  settings were read, and the request-state key they name reads and is at least 64 bytes, which
+  `Ehos.Mcp.RequestStateKey.load/1` then keeps. A start refused says why.
+  """
+  @spec preflight(keyword()) :: :ok | {:error, String.t()}
+  def preflight(config) do
+    case config[:settings] do
+      %Settings{request_state_key_file: file} -> RequestStateKey.load(file)
+      nil -> {:error, "cannot start the mcp role: #{config[:settings_error] || "no settings"}"}
+    end
   end
 
   @doc """
@@ -74,7 +92,11 @@ defmodule Ehos.Mcp do
           credentials: credentials,
           rate: Keyword.get(config, :rate, Rate.defaults())},
        ip: {0, 0, 0, 0, 0, 0, 0, 0},
-       port: settings.port}
+       port: settings.port,
+       thousand_island_options: [
+         num_acceptors: @acceptors,
+         num_connections: @connections_per_acceptor
+       ]}
     ]
   end
 

@@ -1,0 +1,7 @@
+project: ehos
+kind: Fixed
+body: 'Each pod of the MCP server holds at most 64 connections at once. A connection past the bound waits up to 5 seconds, and is then closed. Before, many clients together could fill the memory of a pod and stop it.'
+time: 2026-12-08T12:58:10.000000+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/eh-os#2118

@@ -9,6 +9,12 @@ defmodule Ehos.Mcp.Access do
   The role then reads the token's own claims, and refuses it for another address than the one it
   was sent to (D-215).
 
+  A view is cached with each application's assistant document kept once, under a digest of the
+  document, however many views carry it: the people of one role, and each token of one person,
+  share it. An entry, a view or a document, larger than 64 KiB as Erlang's external
+  format counts it is not cached, and is read from EHOS at each call instead, so the views cache
+  holds at most its `maxViews` entries of that size each.
+
   `opts` names, for every call: `settings:`, the role's `Ehos.Mcp.Settings`; `views:` and
   `credentials:`, the two caches the role started (`Ehos.Mcp`).
   """
@@ -19,6 +25,8 @@ defmodule Ehos.Mcp.Access do
   # capability hidden shows within it, where nothing else asks EHOS.
   @view_lifetime :timer.minutes(1)
   @credential_margin 5
+  # The largest entry the views cache keeps, so its `maxViews` entries bound its memory (#2100).
+  @max_entry 65_536
 
   @typedoc "What `opts` names: the settings and the caches."
   @type opts :: keyword()
@@ -68,16 +76,59 @@ defmodule Ehos.Mcp.Access do
   end
 
   defp cached(_cache, _key, true = _fresh), do: :none
-  defp cached(cache, key, false = _fresh), do: Cachex.get(cache, key)
+
+  defp cached(cache, key, false = _fresh) do
+    with {:ok, %{"applications" => applications} = view} <- Cachex.get(cache, key),
+         {:ok, applications} <- documents(cache, applications) do
+      {:ok, %{view | "applications" => applications}}
+    end
+  end
+
+  # A view's documents, from the cache; a document dropped before its view drops the view too.
+  defp documents(cache, applications, found \\ [])
+
+  defp documents(_cache, [], found), do: {:ok, Enum.reverse(found)}
+
+  defp documents(cache, [application | rest], found) do
+    case Cachex.get(cache, application["document"]) do
+      {:ok, %{} = document} ->
+        documents(cache, rest, [Map.put(application, "document", document) | found])
+
+      _dropped ->
+        :none
+    end
+  end
 
   defp read_view(token, key, opts) do
     with {:ok, view} <- Governance.current().view(settings(opts), token) do
       # EHOS has just answered for the token, so the view is good for this call even when the
       # token ended since; it is kept only while time is left.
-      _cached = keep(views(opts), key, view, lifetime(token, @view_lifetime))
+      _cached = keep_view(views(opts), key, view, lifetime(token, @view_lifetime))
       {:ok, view}
     end
   end
+
+  # The view, each application's document replaced by its key, and each document under its key.
+  # Copied out of the governance plane's answer, whose strings refer to the whole answer.
+  defp keep_view(_cache, _key, _view, lifetime) when lifetime <= 0, do: :not_kept
+
+  defp keep_view(cache, key, %{"applications" => applications} = view, lifetime) do
+    {shared, documents} =
+      Enum.map_reduce(applications, [], fn application, documents ->
+        encoded = :erlang.term_to_binary(application["document"], [:deterministic])
+        document = :erlang.binary_to_term(encoded)
+        digest = {:document, :crypto.hash(:sha256, encoded)}
+        {Map.put(application, "document", digest), [{digest, document} | documents]}
+      end)
+
+    entries = [{key, copied(%{view | "applications" => shared})} | documents]
+
+    if Enum.all?(entries, fn {_key, entry} -> :erlang.external_size(entry) <= @max_entry end),
+      do: Cachex.put_many(cache, entries, expire: lifetime),
+      else: :not_kept
+  end
+
+  defp copied(term), do: term |> :erlang.term_to_binary() |> :erlang.binary_to_term()
 
   @doc """
   A credential to the application at `address` for the person `token` names: from the cache while
