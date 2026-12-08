@@ -706,6 +706,18 @@ defmodule Ehos.Deployments do
   end
 
   @doc """
+  Takes, until the transaction ends, the locks a decision to deploy the application named
+  `application_name` to `environment` takes, in its order: the environment's, then the lock on the
+  application's object there, which a stalled rollout's failure also takes, then the environment's
+  row, shared. Production's version and assistant document in force (D-214) do not change while it
+  is held. `{:error, :not_found}` when the environment is gone.
+  """
+  @spec lock_as_deciding(Environment.t(), String.t()) ::
+          {:ok, Environment.t()} | {:error, :not_found}
+  def lock_as_deciding(environment, application_name),
+    do: Locks.held(environment, Cluster.name(application_name, environment.name))
+
+  @doc """
   The id of the assistant document in force for the application `application_id` in the
   environment `environment_id` (D-214): the one the deployment in force there carried, or nil.
   """

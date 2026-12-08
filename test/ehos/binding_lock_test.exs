@@ -27,7 +27,7 @@ defmodule Ehos.BindingLockTest do
   alias Ehos.Applications
   alias Ehos.Credentials
   alias Ehos.Deployments
-  alias Ehos.Deployments.{ClusterMock, Deployment, Promotion}
+  alias Ehos.Deployments.{Cluster, ClusterMock, Deployment, Locks, Promotion}
   alias Ehos.Environments.Templates
   alias Ehos.Promotions
   alias Ehos.RoleBindings
@@ -195,6 +195,27 @@ defmodule Ehos.BindingLockTest do
     assert raced(c, c.administers, fn ->
              Promotions.request(c.scope, c.name, c.candidate.id, c.production.name)
            end) == {:error, :forbidden}
+  end
+
+  # #2258: a request reads which waiting promotion is still as asked under the lock a stalled
+  # rollout's failure takes, which can put an older assistant document back in force, so the
+  # production it reads does not move before it commits.
+  @tag evidence: "#2258"
+  test "a request waits for the lock on production's object that a stalled rollout's failure takes",
+       c do
+    object = Cluster.name(c.name, c.production.name)
+    # The object's lock alone, as a stalled rollout's failure takes it.
+    holder = Ehos.Unboxed.hold(fn -> Locks.locked(object) end)
+
+    {call, backend} =
+      Ehos.Unboxed.async(fn ->
+        Promotions.request(c.scope, c.name, c.candidate.id, c.production.name)
+      end)
+
+    await_waiting_on_lock(call, backend)
+    Ehos.Unboxed.commit(holder)
+
+    assert Task.await(call) == {:error, {:already_requested, c.promotion.id}}
   end
 
   test "a deployment waits for the deployer's binding being removed, and is refused", c do
