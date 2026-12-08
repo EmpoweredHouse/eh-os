@@ -1011,7 +1011,7 @@ defmodule Ehos.ClusterCase do
 
     "EHOS's operator's last 40 lines:\n" <>
       settling_log(ehos, fn _line -> true end) <>
-      "\nCloudNativePG's last 40 lines that name #{instance}:\n" <>
+      "\nCloudNativePG's lines that name #{instance}, the last 40 among its last 400:\n" <>
       settling_log(cnpg, &String.contains?(&1, instance))
   end
 
