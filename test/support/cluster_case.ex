@@ -995,30 +995,38 @@ defmodule Ehos.ClusterCase do
 
       {:waiting, what} ->
         ExUnit.Assertions.flunk(
-          "#{instance}'s roles did not settle within #{seconds} s: #{inspect(what)}\n" <>
-            settling_logs()
+          redacted(
+            "#{instance}'s roles did not settle within #{seconds} s: #{inspect(what)}\n" <>
+              settling_logs(instance)
+          )
         )
     end
   end
 
-  # The last lines of the two operators that settle a session's role, read on a best effort: a
-  # role's verifier, should a line hold one, is cut out.
-  defp settling_logs do
-    [
-      {"EHOS's operator", ["-n", namespace(), "logs", "deploy/ehos-operator", "-c", "operator"]},
-      {"CloudNativePG", ["-n", "cnpg-system", "logs", "deploy/cnpg-cloudnative-pg"]}
-    ]
-    |> Enum.map_join("\n", fn {who, args} ->
-      "#{who}'s last 40 lines:\n" <> settling_log(args ++ ["--tail=40", "--request-timeout=10s"])
-    end)
+  # The last lines of the two operators that settle a session's role, read on a best effort:
+  # CloudNativePG's are those that name `instance`.
+  defp settling_logs(instance) do
+    ehos = ["-n", namespace(), "logs", "deploy/ehos-operator", "-c", "operator", "--tail=40"]
+    cnpg = ["-n", "cnpg-system", "logs", "deploy/cnpg-cloudnative-pg", "--tail=400"]
+
+    "EHOS's operator's last 40 lines:\n" <>
+      settling_log(ehos, fn _line -> true end) <>
+      "\nCloudNativePG's last 40 lines that name #{instance}:\n" <>
+      settling_log(cnpg, &String.contains?(&1, instance))
   end
 
-  defp settling_log(args) do
-    case kubectl_stdout(args) do
-      {stdout, _stderr, 0} -> String.replace(stdout, ~r/SCRAM-SHA-256\$[^\s"]+/, "[verifier]")
-      {_stdout, stderr, status} -> "unread (#{status}): #{String.trim(stderr)}"
+  defp settling_log(args, keep) do
+    case kubectl_stdout(args ++ ["--request-timeout=10s"]) do
+      {stdout, _stderr, 0} ->
+        stdout |> String.split("\n") |> Enum.filter(keep) |> Enum.take(-40) |> Enum.join("\n")
+
+      {_stdout, stderr, status} ->
+        "unread (#{status}): #{String.trim(stderr)}"
     end
   end
+
+  # A role's verifier, should any line of the failure hold one, is cut out.
+  defp redacted(text), do: String.replace(text, ~r/SCRAM-SHA-256\$[^\s"]+/, "[verifier]")
 
   defp settled_by(instance, deadline) do
     waiting = unsettled(instance)
