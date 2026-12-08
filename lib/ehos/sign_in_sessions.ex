@@ -237,21 +237,6 @@ defmodule Ehos.SignInSessions do
     :ok
   end
 
-  @doc """
-  Whether the sign-in kept as the refresh family `family` still lives: it holds a token not yet
-  rotated away that has not expired. A family revoked, ended with its session, or past its last
-  token's lifetime holds none (D-214).
-  """
-  @spec family_live?(String.t()) :: boolean()
-  def family_live?(family) when is_binary(family) do
-    now = Clock.unix_now()
-
-    Repo.exists?(
-      from t in RefreshToken,
-        where: t.family_id == ^family and not t.consumed and t.expires_at > ^now
-    )
-  end
-
   @doc "Takes the lock on the refresh family `family` for the transaction."
   @spec lock_family(String.t()) :: :ok
   def lock_family(family), do: advisory_lock("sign_in_family", family, :exclusive)

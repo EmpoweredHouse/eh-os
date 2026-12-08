@@ -151,8 +151,13 @@ defmodule Ehos.SignIn.Terminals do
 
   defp manager?(_scope), do: false
 
+  # Live as the list shows it: a sign-in past the limit its client has now has ended, though its
+  # token lives on, as its refresh refuses it.
   defp live?(person_id, family) do
-    Repo.exists?(from t in terminals(person_id), where: t.family_id == ^family)
+    now = Clock.unix_now()
+
+    Repo.all(from t in terminals(person_id), where: t.family_id == ^family)
+    |> Enum.any?(&(ends_at(&1) > now))
   end
 
   defp terminals(person_id), do: tokens(person_id, Client.terminal_id())
@@ -171,22 +176,29 @@ defmodule Ehos.SignIn.Terminals do
     do: from(t in tokens(person_id, client_id), distinct: true, select: t.family_id)
 
   defp live(person_id) do
-    absolute = Client.limits(:terminal).absolute
+    now = Clock.unix_now()
 
     Repo.all(
       from t in terminals(person_id),
         order_by: [desc: fragment("(?->>'auth_time')::bigint", t.data), desc: t.issued_at]
     )
+    |> Enum.filter(&(ends_at(&1) > now))
     |> Enum.map(fn token ->
-      auth_time = token.data["auth_time"]
-
       %{
         id: token.family_id,
-        signed_in_at: DateTime.from_unix!(auth_time),
+        signed_in_at: DateTime.from_unix!(token.data["auth_time"]),
         last_used_at: token.issued_at,
-        ends_at: DateTime.from_unix!(min(token.expires_at, auth_time + absolute))
+        ends_at: DateTime.from_unix!(ends_at(token))
       }
     end)
     |> Enum.uniq_by(& &1.id)
   end
+
+  # The latest the sign-in lasts, by its token and by its client's limit now, as its refresh is,
+  # which refuses one that names no time of its sign-in at EHOS as expired.
+  defp ends_at(%RefreshToken{data: %{"auth_time" => auth_time}, expires_at: expires_at})
+       when is_integer(auth_time),
+       do: min(expires_at, auth_time + Client.limits(:terminal).absolute)
+
+  defp ends_at(%RefreshToken{}), do: 0
 end

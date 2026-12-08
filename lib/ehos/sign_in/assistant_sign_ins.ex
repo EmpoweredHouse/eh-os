@@ -61,6 +61,16 @@ defmodule Ehos.SignIn.AssistantSignIns do
       else: {:error, :forbidden}
   end
 
+  @doc """
+  Whether the assistant sign-in `family` of `person_id` lives, as the list shows it: a token of
+  the family not yet rotated away, within its own lifetime and within the absolute limit the
+  installation sets now for its client. The exchange and the view of the `mcp` role ask it
+  (`Ehos.SignIn.AssistantExchange`), so a sign-in the list no longer shows serves no exchange.
+  """
+  @spec live?(Ecto.UUID.t(), String.t()) :: boolean()
+  def live?(person_id, family) when is_binary(family),
+    do: is_binary(client_of(person_id, family))
+
   defp record(_scope, _person_id, _id, nil), do: {:error, :not_found}
 
   # A family's client never changes, so the one read before the decision is the one it records.
@@ -143,9 +153,13 @@ defmodule Ehos.SignIn.AssistantSignIns do
     }
   end
 
-  # The latest the sign-in lasts, by its token and by its client's limits now, as its refresh is.
-  defp ends_at(%RefreshToken{data: data, expires_at: expires_at}),
-    do: min(expires_at, data["auth_time"] + limits(data["client_id"]).absolute)
+  # The latest the sign-in lasts, by its token and by its client's limits now, as its refresh is,
+  # which refuses one that names no time of its sign-in at EHOS as expired.
+  defp ends_at(%RefreshToken{data: %{"auth_time" => auth_time} = data, expires_at: expires_at})
+       when is_integer(auth_time),
+       do: min(expires_at, auth_time + limits(data["client_id"]).absolute)
+
+  defp ends_at(%RefreshToken{}), do: 0
 
   defp limits(client_id) do
     if client_id == Client.inspector_id(),

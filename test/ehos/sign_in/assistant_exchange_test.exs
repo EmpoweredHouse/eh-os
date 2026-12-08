@@ -19,7 +19,7 @@ defmodule Ehos.SignIn.AssistantExchangeTest do
   alias Ehos.Deployments.Deployment
   alias Ehos.Environments.Environment
   alias Ehos.Repo
-  alias Ehos.SignIn.AssistantExchange
+  alias Ehos.SignIn.{AssistantExchange, AssistantSignIns}
   alias Ehos.SignInSessions
   alias Ehos.SignInSessions.RefreshToken
   alias EhosContract.Actor
@@ -252,6 +252,16 @@ defmodule Ehos.SignIn.AssistantExchangeTest do
       assert [%Event{outcome: :refused, reason: "sign_in_ended"}] = rows(c.grace)
     end
 
+    test "a sign-in past its client's limit is refused, though its refresh token lives", c do
+      # `mcp-inspector`'s sign-in lasts a day from when it was made, whatever its token says.
+      {token, sign_in} = assistant_token(c.grace, @both, c.staging, @inspector, ago: 2 * 86_400)
+
+      assert exchange(token, c.address) == {:error, :invalid_grant}
+      assert view(token, c.staging.name) == {:error, :invalid_grant}
+      assert [%Event{outcome: :refused, reason: "sign_in_ended"}] = rows(c.grace)
+      refute AssistantSignIns.live?(c.grace.id, sign_in)
+    end
+
     test "a sign-in past its last refresh token is refused", c do
       {token, sign_in} = assistant_token(c.grace, @both, c.staging)
 
@@ -290,7 +300,7 @@ defmodule Ehos.SignIn.AssistantExchangeTest do
                }
              ] = rows(c.grace)
 
-      assert SignInSessions.family_live?(sign_in)
+      assert AssistantSignIns.live?(c.grace.id, sign_in)
 
       bind_role(c.grace, "ehos.member")
       assert {:ok, %{"access_token" => _issued}} = exchange(token, c.address)
@@ -379,6 +389,26 @@ defmodule Ehos.SignIn.AssistantExchangeTest do
       assert view["document"]["processes"] == []
     end
 
+    test "reads as many times for three applications as for one", c do
+      {token, _sign_in} = assistant_token(c.grace, @read, c.staging)
+
+      {{:ok, %{"applications" => [_one]}}, one} =
+        Ehos.Queries.made(fn -> view(token, c.staging.name) end)
+
+      bound_application!(c)
+      bound_application!(c)
+
+      # Neither of these is listed: one opens nothing to an assistant, one has no version in force.
+      bound_application!(c, document: false)
+      bound_application!(c, in_force: false)
+
+      {{:ok, %{"applications" => listed}}, three} =
+        Ehos.Queries.made(fn -> view(token, c.staging.name) end)
+
+      assert length(listed) == 3
+      assert length(three) == length(one)
+    end
+
     test "lists nothing for a person who holds nothing there", c do
       person = person_fixture()
       bind_role(person, "ehos.member")
@@ -415,15 +445,20 @@ defmodule Ehos.SignIn.AssistantExchangeTest do
   defp view(token, environment),
     do: AssistantExchange.view(%{"subject_token" => token, "environment" => environment})
 
-  # An assistant token through a sign-in whose refresh family lives, as the token endpoint issues it.
-  defp assistant_token(person, scopes, environment, client_id \\ @inspector) do
+  # An assistant token through a sign-in whose refresh family lives, as the token endpoint issues it:
+  # made `ago:` seconds back, now by default.
+  defp assistant_token(person, scopes, environment, client_id \\ @inspector, opts \\ []) do
     sign_in = Ecto.UUID.generate()
 
     Repo.insert!(%RefreshToken{
       token_hash: Ecto.UUID.generate(),
       family_id: sign_in,
       generation: 0,
-      data: %{"client_id" => client_id, "subject" => person.id},
+      data: %{
+        "client_id" => client_id,
+        "subject" => person.id,
+        "auth_time" => Clock.unix_now() - Keyword.get(opts, :ago, 0)
+      },
       expires_at: Clock.unix_now() + 86_400,
       issued_at: DateTime.utc_now(:second)
     })
@@ -463,6 +498,30 @@ defmodule Ehos.SignIn.AssistantExchangeTest do
       from e in Event,
         where: e.action == "credential.assistant_exchange" and e.subject_id == ^person.id
     )
+  end
+
+  # Another application in force in staging, with a document that opens its query, where Grace
+  # holds the role that grants it.
+  defp bound_application!(c, opts \\ []) do
+    name = "aide#{System.unique_integer([:positive])}"
+
+    caps =
+      for kind <- ~w(entries flag audited secret unbound)a,
+          into: %{},
+          do: {kind, "#{name}.#{kind}"}
+
+    version = submit_manifest!(c.admin, manifest(name, caps))
+    application = Repo.get!(Application, version.application_id)
+
+    if Keyword.get(opts, :in_force, true),
+      do: {:ok, _} = put_in_force(Scope.for_person(c.admin), version, c.staging)
+
+    document =
+      if Keyword.get(opts, :document, true), do: keep!(application, [{caps.entries, "query"}])
+
+    deployment!(application, c.staging, version, c.admin, document)
+
+    bind_role(c.grace, "#{name}.clerk", {:application, application.id, c.staging.id})
   end
 
   defp manifest(name, caps) do
