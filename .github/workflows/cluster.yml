@@ -501,15 +501,18 @@ jobs:
       - name: Record the node's pressure
         run: |
           log="$RUNNER_TEMP/node-pressure.log"
-          nohup bash -c 'while :; do
-              printf "%s mem_available_kb=%s" "$(date -u +%H:%M:%S)" \
-                "$(awk "/^MemAvailable/ {print \$2}" /proc/meminfo)"
+          (
+            trap '' HUP
+            while :; do
+              printf '%s mem_available_kb=%s' "$(date -u +%H:%M:%S)" \
+                "$(awk '/^MemAvailable/ {print $2}' /proc/meminfo)"
               for r in cpu memory io; do
-                printf " %s:%s" "$r" "$(awk "/^some/ {print \$2}" /proc/pressure/$r)"
+                printf ' %s:%s' "$r" "$(awk '/^some/ {print $2}' "/proc/pressure/$r")"
               done
               echo
               sleep 15
-            done' >"$log" 2>&1 &
+            done
+          ) >"$log" 2>&1 &
 
       # The shard's tier (D-183): D-26's role checks, the rest of Stage 3's cluster checks, step 6c's,
       # which deploys ehos-ledger's image by digest, Stage 7's, which runs the released ehosctl,
