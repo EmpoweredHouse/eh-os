@@ -229,6 +229,17 @@ defmodule Ehos.Assistants.KeepingTest do
       assert [%Event{details: %{"opens_to_assistants" => ["ledger.record_entry"]}}] = refused()
     end
 
+    # #2247's review: the preview compared with the newest deployment alone, and said no register was
+    # needed for a deployment then refused for it.
+    test "is told by its preview when an earlier deployment that may still be in force hides it",
+         c do
+      assert {:ok, _wider} = deploy(c, c.admin, assistant: bytes([@flag, @record]))
+
+      assert {:ok, preview} = preview(c, c.operator, bytes([@flag, @record]))
+      assert preview.register == %{needed: true, held: false}
+      assert preview.diff.capabilities_opened == ["ledger.record_entry"]
+    end
+
     test "is none once the wider deployment is active and the earlier one superseded", c do
       assert {:ok, wider} = deploy(c, c.admin, assistant: bytes([@flag, @record]))
 
