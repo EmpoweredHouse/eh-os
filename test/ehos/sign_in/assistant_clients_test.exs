@@ -254,6 +254,30 @@ defmodule Ehos.SignIn.AssistantClientsTest do
       refute_received {:fetching, _another}
     end
 
+    @tag :capture_log
+    test "a fetch that crashed answers unreachable to each sign-in that waited for it, and fetches once" do
+      client = listed_client_fixture()
+      test = self()
+
+      expect(ClientDocumentMock, :fetch, fn _url, _opts ->
+        send(test, {:fetching, self()})
+        receive do: (:answer -> raise "a defect in the fetch")
+      end)
+
+      first = Task.async(fn -> AssistantClients.client(client.url) end)
+      assert_receive {:fetching, fetcher}
+      second = Task.async(fn -> AssistantClients.client(client.url) end)
+      :ok = waiting_on(fetcher, second.pid)
+      send(fetcher, :answer)
+
+      assert Task.await_many([first, second]) == [
+               {:error, :unreachable},
+               {:error, :unreachable}
+             ]
+
+      refute_received {:fetching, _another}
+    end
+
     test "a refused document is kept: two refused sign-ins fetch it once (D-217)" do
       client = listed_client_fixture()
       test = self()

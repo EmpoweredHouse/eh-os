@@ -124,6 +124,7 @@ defmodule Ehos.SignIn.AssistantClients do
 
     children = [
       {Cachex, [documents(name), [hooks: hooks]]},
+      {Task.Supervisor, name: tasks(name)},
       # Keeps the request options with the fetches, so a caller reads them without a call.
       {Registry,
        keys: :unique,
@@ -140,6 +141,7 @@ defmodule Ehos.SignIn.AssistantClients do
 
   defp documents(name), do: Module.concat(name, Documents)
   defp fetches(name), do: Module.concat(name, Fetches)
+  defp tasks(name), do: Module.concat(name, Tasks)
 
   @doc "The listed clients, for `scope`, by URL."
   @spec list(Scope.t() | nil) :: {:ok, [reading()]} | {:error, :forbidden}
@@ -338,13 +340,16 @@ defmodule Ehos.SignIn.AssistantClients do
   # One fetch per document on this node: a task of the caller's registers under the key and
   # fetches; a caller whose task finds the key taken waits for that fetch to end, then reads what
   # it kept. The task runs for the caller, as its `$callers`, so it reaches what the caller may.
-  # The fetches are bounded (`Ehos.SignIn.ClientDocument`), so the waits are.
+  # The fetches are bounded (`Ehos.SignIn.ClientDocument`), so the waits are. A fetch that crashed
+  # kept nothing: the caller and those who waited for it are told the client is unreachable,
+  # rather than each fetching again in turn.
   defp coalesced(server, key) do
-    task = Task.async(fn -> registered_fetch(server, key) end)
+    task = Task.Supervisor.async_nolink(tasks(server), fn -> registered_fetch(server, key) end)
 
-    case Task.await(task, :infinity) do
-      {:fetched, decision} -> decision
-      {:taken, fetcher} -> waited(server, key, fetcher)
+    case Task.yield(task, :infinity) do
+      {:ok, {:fetched, decision}} -> decision
+      {:ok, {:taken, fetcher}} -> waited(server, key, fetcher)
+      {:exit, _crashed} -> {:error, :unreachable}
     end
   end
 
@@ -357,8 +362,14 @@ defmodule Ehos.SignIn.AssistantClients do
 
   defp waited(server, key, fetcher) do
     ref = Process.monitor(fetcher)
-    receive do: ({:DOWN, ^ref, :process, ^fetcher, _reason} -> document(server, key))
+    receive do: ({:DOWN, ^ref, :process, ^fetcher, reason} -> after_fetch(server, key, reason))
   end
+
+  # `:noproc`: the fetch ended before the wait began.
+  defp after_fetch(server, key, reason) when reason in [:normal, :noproc],
+    do: document(server, key)
+
+  defp after_fetch(_server, _key, _crashed), do: {:error, :unreachable}
 
   defp fetched(server, {url, on_computer} = key) do
     {:ok, request_options} = Registry.meta(fetches(server), :request_options)
