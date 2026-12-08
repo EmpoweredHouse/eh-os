@@ -63,7 +63,7 @@ reaches the role over plain HTTP inside the cluster.
 -}}
 {{- if $ca }}{{ $_ := set $settings "applicationsCa" "/etc/ehos/applications-ca/ca.crt" }}{{ end -}}
 {{- /* The MCP Inspector's page, which may call the role from the browser (#2116). */ -}}
-{{- if eq (toString (dig "mcpInspector" false (.Values.governance.assistants | default dict))) "true" }}{{ $_ := set $settings "origins" (list "http://127.0.0.1:6274") }}{{ end -}}
+{{- if eq (include "ehos.mcpInspector" .) "true" }}{{ $_ := set $settings "origins" (list "http://127.0.0.1:6274") }}{{ end -}}
 {{- $keyName := printf "%s-request-state" $name -}}
 {{- $existing := lookup "v1" "Secret" $namespace $keyName -}}
 {{- $key := randAlphaNum 64 | b64enc -}}

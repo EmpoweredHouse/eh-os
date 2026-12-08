@@ -110,6 +110,13 @@ tests:
           path: spec.template.spec.containers[0].env[1].value
           pattern: '"origins":\["http://127.0.0.1:6274"\]'
 
+  - it: refuses an mcpInspector that is not true or false, as the governance plane does
+    set:
+      governance.assistants.mcpInspector: "true"
+    asserts:
+      - failedTemplate:
+          errorPattern: "governance.assistants.mcpInspector must be true or false"
+
   - it: lets no page call the role from the browser while mcp-inspector is off
     set:
       governance.assistants.mcpInspector: false
