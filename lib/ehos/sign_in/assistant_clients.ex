@@ -349,7 +349,7 @@ defmodule Ehos.SignIn.AssistantClients do
     case Task.yield(task, :infinity) do
       {:ok, {:fetched, decision}} -> decision
       {:ok, {:taken, fetcher}} -> waited(server, key, fetcher)
-      {:exit, _crashed} -> keep(server, key, {:error, :unreachable}, {now(), @failure_ms})
+      {:exit, _crashed} -> crashed(server, key)
     end
   end
 
@@ -382,18 +382,32 @@ defmodule Ehos.SignIn.AssistantClients do
 
   defp fetched(server, {url, on_computer} = key) do
     {:ok, request_options} = Registry.meta(fetches(server), :request_options)
-    started = now()
+    now = now()
 
     {decision, kept_ms} =
       url |> fetch(request_options) |> decided(url, on_computer, request_options)
 
-    keep(server, key, decision, {started, kept_ms})
+    {:ok, true} =
+      Cachex.put(documents(server), key, {decision, now + kept_ms}, expire: kept_ms)
+
+    decision
   end
 
-  # Kept from when the fetch began, so no answer is kept longer than it allows.
-  defp keep(server, key, decision, {from, kept_ms}) do
-    {:ok, true} = Cachex.put(documents(server), key, {decision, from + kept_ms}, expire: kept_ms)
-    decision
+  # The key was freed when the fetch crashed, so another caller may have fetched since: its
+  # decision stays. The crash is kept a minute from now, and a cache that refuses it changes
+  # nothing for this caller.
+  defp crashed(server, key) do
+    now = now()
+
+    Cachex.get_and_update(documents(server), key, fn
+      {_decision, until} = live when until > now ->
+        {:ignore, live}
+
+      _missing_or_past ->
+        {:commit, {{:error, :unreachable}, now + @failure_ms}, expire: @failure_ms}
+    end)
+
+    {:error, :unreachable}
   end
 
   defp now, do: Clock.current().monotonic_ms()

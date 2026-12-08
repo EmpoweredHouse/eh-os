@@ -293,14 +293,37 @@ defmodule Ehos.SignIn.AssistantClientsTest do
 
       started = Ehos.ClockImpl.monotonic_ms()
       stub(Ehos.ClockMock, :monotonic_ms, fn -> started end)
-
       assert AssistantClients.client(client.url) == {:error, :unreachable}
+
+      stub(Ehos.ClockMock, :monotonic_ms, fn -> started + :timer.minutes(1) - 1 end)
       assert AssistantClients.client(client.url) == {:error, :unreachable}
       assert_received :fetched
       refute_received :fetched
 
       stub(Ehos.ClockMock, :monotonic_ms, fn -> started + :timer.minutes(1) end)
+      assert AssistantClients.client(client.url) == {:error, :unreachable}
+      assert_received :fetched
+    end
 
+    test "a failed fetch is kept a minute" do
+      client = listed_client_fixture()
+      test = self()
+
+      stub(ClientDocumentMock, :fetch, fn _url, _opts ->
+        send(test, :fetched)
+        {:error, :unreachable}
+      end)
+
+      started = Ehos.ClockImpl.monotonic_ms()
+      stub(Ehos.ClockMock, :monotonic_ms, fn -> started end)
+      assert AssistantClients.client(client.url) == {:error, :unreachable}
+
+      stub(Ehos.ClockMock, :monotonic_ms, fn -> started + :timer.minutes(1) - 1 end)
+      assert AssistantClients.client(client.url) == {:error, :unreachable}
+      assert_received :fetched
+      refute_received :fetched
+
+      stub(Ehos.ClockMock, :monotonic_ms, fn -> started + :timer.minutes(1) end)
       assert AssistantClients.client(client.url) == {:error, :unreachable}
       assert_received :fetched
     end
