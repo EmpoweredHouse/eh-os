@@ -105,7 +105,8 @@ defmodule Ehos.Mcp do
         thousand_island_options: [
           num_acceptors: 1,
           num_connections: @connections,
-          read_timeout: @idle_timeout
+          max_connections_retry_wait: @retry_wait,
+          max_connections_retry_count: @retries
         ]
       }
     ]
