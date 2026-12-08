@@ -123,7 +123,7 @@ defmodule Ehos.SignIn.AssistantClients do
     hooks = [hook(module: Cachex.Limit.Evented, args: {@documents_limit, []})]
 
     children = [
-      {Cachex, [documents(name), [hooks: hooks]]},
+      {Cachex, [documents(name), [hooks: hooks, transactions: true]]},
       {Task.Supervisor, name: tasks(name)},
       # Keeps the request options with the fetches, so a caller reads them without a call.
       {Registry,
@@ -395,17 +395,19 @@ defmodule Ehos.SignIn.AssistantClients do
 
   # The key was freed when the fetch crashed, so another caller may have fetched since: its
   # decision stays. The crash is kept a minute from now, and a cache that refuses it changes
-  # nothing for this caller.
+  # nothing for this caller. The cache is transactional, so no put lands between the read and
+  # the write.
   defp crashed(server, key) do
     now = now()
+    refused = {{:error, :unreachable}, now + @failure_ms}
 
-    Cachex.get_and_update(documents(server), key, fn
-      {_decision, until} = live when until > now ->
-        {:ignore, live}
-
-      _missing_or_past ->
-        {:commit, {{:error, :unreachable}, now + @failure_ms}, expire: @failure_ms}
-    end)
+    _kept_or_refused =
+      Cachex.transaction(documents(server), [key], fn cache ->
+        case Cachex.get(cache, key) do
+          {:ok, {_decision, until}} when until > now -> :kept
+          _missing_or_past -> Cachex.put(cache, key, refused, expire: @failure_ms)
+        end
+      end)
 
     {:error, :unreachable}
   end
