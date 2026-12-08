@@ -22,7 +22,7 @@ defmodule Ehos.SignIn.AssistantExchange do
   the assistant document in force opens, then to its queries under `ehos.mcp.read`, or its
   queries, commands and recordings with `ehos.mcp.write`. It is refused for an application in
   another environment than the subject's, for `mcp-inspector` in a production environment, for a
-  client whose URL the installation no longer lists, and
+  client whose URL the installation no longer lists, for `mcp-inspector` turned off, and
   where nothing is left to carry. Every exchange whose subject has been
   checked is a `credential.assistant_exchange` row; a refusal is a row up to 60 a minute for each
   person and client, or for subjects that name none, on each node (D-145).
@@ -48,7 +48,7 @@ defmodule Ehos.SignIn.AssistantExchange do
   alias Ehos.Environments.Environment
   alias Ehos.Repo
   alias Ehos.RoleBindings
-  alias Ehos.SignIn.{AssistantClients, AssistantSignIns, Client}
+  alias Ehos.SignIn.{AssistantClients, AssistantSignIns, Client, Settings}
 
   @access_token "urn:ietf:params:oauth:token-type:access_token"
   @action "credential.assistant_exchange"
@@ -213,7 +213,7 @@ defmodule Ehos.SignIn.AssistantExchange do
       # person may open the console again before its refresh token passes the idle limit.
       not Authority.console?(person) -> {:error, :missing_capability, @without_console}
       # D-214: a client removed meanwhile, whose sign-ins its removal ended or will have ended.
-      not AssistantClients.listed?(subject.client_id) -> {:error, :client_removed}
+      not in_use?(subject.client_id) -> {:error, :client_removed}
       subject.expires_at - Clock.unix_now() < @least_remaining_seconds -> {:error, :expired}
       is_nil(environment_of(subject)) -> {:error, :environment_gone}
       true -> issue_at(person, subject, addressed(resource))
@@ -362,9 +362,18 @@ defmodule Ehos.SignIn.AssistantExchange do
 
   defp viewed(nil, _client_id), do: {:error, :invalid_grant}
 
+  # D-214: a listed client the installation removed, or `mcp-inspector` while the chart turns it
+  # off, whose sign-ins the removal or the pruner ends: one the pruner spares, begun after its node
+  # started, gets nothing either.
+  defp in_use?(client_id) do
+    if client_id == Client.inspector_id(),
+      do: Settings.current().mcp_inspector?(),
+      else: AssistantClients.listed?(client_id)
+  end
+
   defp viewed(environment, client_id) do
     cond do
-      not AssistantClients.listed?(client_id) -> {:error, :invalid_grant}
+      not in_use?(client_id) -> {:error, :invalid_grant}
       Client.refused_in?(client_id, environment) -> {:error, :invalid_target}
       true -> {:ok, environment}
     end
