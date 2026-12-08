@@ -101,8 +101,8 @@ These limits apply now:
 - EHOS does not compare what an application declares with what it does at run time.
 - EHOS does not yet give a gateway to AI models, or controls for company policies. The
   [vision](VISION.md) describes them.
-- EHOS does not build the context of the company. Shugyo, a separate product, will do this with
-  EHOS.
+- EHOS does not build the context of the company. Empowered Intelligence, a separate product,
+  will do this with EHOS.
 - EHOS does not change an application from a chat message. A person changes the code, and the
   pipeline builds a new version for a review.
 - EHOS has no catalogue of ready applications yet. Each application starts as a project of its

@@ -62,8 +62,9 @@ These functions are planned:
 
 - **Declared against observed.** EHOS will compare what a contract declares with what the
   application does at run time.
-- **Work with Shugyo.** Shugyo is a separate product that builds the context of the company and
-  analyses its structured and unstructured data. EHOS and Shugyo will work together.
+- **Work with Empowered Intelligence.** Empowered Intelligence is a separate product that builds the context of the company and
+  analyses its structured and unstructured data. EHOS and Empowered Intelligence will
+  work together.
 - **A gateway to AI models.** Applications will reach AI models through EHOS, which will show the
   use and apply the access rules of the company.
 - **Company policies.** A company will turn a requirement, such as one of ISO 13485, into a control
