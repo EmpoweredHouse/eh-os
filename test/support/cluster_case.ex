@@ -171,15 +171,30 @@ defmodule Ehos.ClusterCase do
   changes anything, so running it again repeats nothing.
   """
   @spec operator_eval!(String.t()) :: String.t()
-  def operator_eval!(script), do: operator_eval!(script, 1)
+  def operator_eval!(script) do
+    case operator_eval(script) do
+      {:ok, stdout} -> stdout
+      {:error, {args, failure, attempt}} -> failed!(args, failure, attempt)
+    end
+  end
 
-  defp operator_eval!(script, attempt) do
+  @doc """
+  Runs `script` as `operator_eval!/1` does, with the same attempts, and answers `{:ok, stdout}`,
+  or `{:error, {args, failure, attempt}}` where that would fail the test: for a read inside
+  `await/3`, which a slow API server should hold back, not end (#2227).
+  """
+  @spec operator_eval(String.t()) ::
+          {:ok, String.t()}
+          | {:error, {[String.t()], {String.t(), String.t(), non_neg_integer()}, pos_integer()}}
+  def operator_eval(script), do: operator_eval(script, 1)
+
+  defp operator_eval(script, attempt) do
     args =
       ["--namespace", namespace(), "exec", "deploy/ehos-operator", "--container", "operator"] ++
         ["--", "/app/bin/ehos", "eval", script]
 
     case kubectl_stdout(args) do
-      {stdout, _stderr, 0} -> stdout
+      {stdout, _stderr, 0} -> {:ok, stdout}
       failure -> evaluated_again(script, attempt, args, failure)
     end
   end
@@ -199,13 +214,13 @@ defmodule Ehos.ClusterCase do
        when attempt < @eval_attempts do
     if String.contains?(stderr, @api_timeouts) do
       Process.sleep(5_000)
-      operator_eval!(script, attempt + 1)
+      operator_eval(script, attempt + 1)
     else
-      failed!(args, failure, attempt)
+      {:error, {args, failure, attempt}}
     end
   end
 
-  defp evaluated_again(_script, attempt, args, failure), do: failed!(args, failure, attempt)
+  defp evaluated_again(_script, attempt, args, failure), do: {:error, {args, failure, attempt}}
 
   @doc """
   Asks the API server to create `manifest` in `namespace` as `user`, without creating it.

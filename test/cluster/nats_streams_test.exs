@@ -185,7 +185,7 @@ defmodule Ehos.Cluster.NatsStreamsTest do
     end)
 
     # The operator's next pass may make it again before this answers.
-    _held = held(c.uid, "empty")
+    _held = emptied(c.uid)
 
     await("billing's lost stream was not made again", 180, fn ->
       held(c.uid) == "NATS_STREAMS billing=" and
@@ -193,16 +193,20 @@ defmodule Ehos.Cluster.NatsStreamsTest do
     end)
   end
 
-  defp held(uid, action \\ "list") do
-    script =
-      @account
-      |> String.replace("ENVIRONMENT_UID", uid)
-      |> String.replace("ACTION", action)
-
-    script
-    |> operator_eval!()
-    |> last_line()
+  # What the account holds, read inside a wait: a read that fails while the API server is slow
+  # says nothing of the streams, so the wait goes on to its bound (#2227).
+  defp held(uid) do
+    case uid |> account_script("list") |> operator_eval() do
+      {:ok, stdout} -> last_line(stdout)
+      {:error, _failure} -> :unread
+    end
   end
+
+  # Deletes every stream of the account, which must not be taken for a state not reached yet.
+  defp emptied(uid), do: uid |> account_script("empty") |> operator_eval!() |> last_line()
+
+  defp account_script(uid, action),
+    do: @account |> String.replace("ENVIRONMENT_UID", uid) |> String.replace("ACTION", action)
 
   defp publish(uid), do: @publish |> String.replace("ENVIRONMENT_UID", uid) |> operator_eval!()
 
