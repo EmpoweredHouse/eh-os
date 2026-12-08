@@ -139,7 +139,8 @@ defmodule Ehos.Application do
   What must hold before a node in `role` starts: for the governance plane, that the longest
   credential it publishes covers the lifetime it issues (D-44), and that its issuer is HTTPS, or
   plain HTTP on a loopback host alone (#118); and, when it ends the console's TLS itself, that its
-  certificate reads (D-117).
+  certificate reads (D-117). For the MCP server, that the key its replicas share reads
+  (`Ehos.Mcp.preflight/1`).
 
   `credentials` is the credentials' configuration, `config :ehos, Ehos.Credentials`, read as the
   node starts, directly rather than through a settings behaviour: the check runs before any
@@ -161,7 +162,9 @@ defmodule Ehos.Application do
   def preflight(:gateway, _credentials), do: :ok
   def preflight(:relay, _credentials), do: :ok
   def preflight(:bus_proxy, _credentials), do: :ok
-  def preflight(:mcp, _credentials), do: :ok
+  # Its own settings, read as the node starts: the request-state key reads and is long enough.
+  def preflight(:mcp, _credentials),
+    do: Ehos.Mcp.preflight(Application.get_env(:ehos, Ehos.Mcp, []))
 
   defp configured_credentials, do: Application.get_env(:ehos, Ehos.Credentials, [])
 
