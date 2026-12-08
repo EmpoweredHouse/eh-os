@@ -119,7 +119,8 @@ The body is `{"name": "…"}`, and nothing else: an email is changed only by its
 from the new address, so a request naming any other field is answered 422. `null` or a blank
 name removes it. A name is one line of at most 256 characters with no control, format, separator or private-use
 character. It also has no character that Unicode lets a font show as nothing, such as a variation
-selector, other than one U+FE0F right after a character (D-75, D-220).
+selector, other than one U+FE0F right after a character that is not a space (D-75,
+D-220).
 
 ### Disabling and enabling
 

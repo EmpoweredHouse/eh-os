@@ -72,13 +72,14 @@ defmodule Ehos.Text do
   # characters a font may draw as nothing.
   @max_label 256
   @max_label_bytes 2048
-  # The two branches never match the same character, so a refusal costs no backtracking.
+  # The two branches never match the same character, so a refusal backtracks in linear time.
   @label_characters ~r/\A(?:[^\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Co}\p{DI}\p{Zs}]\x{FE0F}?|\p{Zs})*\z/u
 
   @doc """
   Validates `field` of `changeset` as a label (D-75): one line of at most 256 characters and 2048
   bytes, with no control, format, separator or private-use character, and no character a font may
-  draw as nothing but one U+FE0F after a character (D-220). A value gets one reason.
+  draw as nothing but one U+FE0F after a character that is not a space (D-220). A value gets one
+  reason.
   """
   @spec validate_label(Ecto.Changeset.t(), atom()) :: Ecto.Changeset.t()
   def validate_label(changeset, field) do

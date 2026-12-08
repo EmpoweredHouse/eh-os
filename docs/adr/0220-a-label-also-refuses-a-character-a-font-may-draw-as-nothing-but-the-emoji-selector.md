@@ -47,9 +47,9 @@ to accept an unassigned code point: the runtime's regular expressions classify c
 older Unicode version than Elixir's, so a newly assigned emoji would be refused until Erlang/OTP
 caught up.
 
-U+FE0F stays accepted once, right after a character that is not a space. There it draws that
-character as an emoji, so a person sees what it does. At the start of a label, after a space or
-after another U+FE0F it draws nothing, and is refused. An assistant document's guidance holds it to
+U+FE0F stays accepted once, right after a character that is not a space, so that an emoji draws as
+an emoji. After a letter it may draw nothing: the Consequences say what that leaves. At the start of
+a label, after a space or after another U+FE0F it draws nothing for any font, and is refused. An assistant document's guidance holds it to
 the same rule.
 
 An unassigned code point stays accepted, but in the ranges that Unicode keeps for characters a
@@ -83,14 +83,15 @@ labels, field titles and enum members change together.
 - `test/ehos/applications/manifest_test.exs` and `manifest_v2_test.exs`, "a label holding a control
   or format character is refused": U+FE00, U+E0100, U+034F and U+3164 are refused; "a label in any
   script, with an emoji, its selector or a code point not yet assigned, is kept": U+FE0F after an
-  emoji and U+0378 are accepted, and two of them, or one after a space, are refused.
+  emoji and U+0378 are accepted. The test of refusals also refuses U+FE0F twice after an emoji,
+  and U+FE0F after a space.
 - `test/ehos/text_test.exs`, "label_refusal/1": U+FE0F after a character and a keycap are accepted;
   U+FE0F at the start, after a space or after another, is refused.
 - `test/ehos/assistants/document_test.exs`: an assistant document's label with a variation selector
   is refused.
 - `test/ehos/accounts_test.exs`: a person's name with a variation selector is refused.
 
-Each fails if `\p{DI}` is taken out of `Ehos.Text`'s rule.
+Each test of a refusal fails if `\p{DI}` is taken out of `Ehos.Text`'s rule.
 
 ## Pros and cons of the options
 

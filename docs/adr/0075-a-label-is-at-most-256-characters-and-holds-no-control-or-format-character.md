@@ -7,7 +7,7 @@ consulted: []
 
 # D-75 · A manifest's label is at most 256 characters and holds no control or format character
 
-*Amended by [D-220](0220-a-label-also-refuses-a-character-a-font-may-draw-as-nothing-but-the-emoji-selector.md) (accepted, 8 December 2026):* a label also refuses a character that Unicode says a font may draw as nothing, such as a variation selector, but one U+FE0F right after a character; an unassigned code point stays accepted outside the ranges Unicode keeps for such characters.
+*Amended by [D-220](0220-a-label-also-refuses-a-character-a-font-may-draw-as-nothing-but-the-emoji-selector.md) (accepted, 8 December 2026):* a label also refuses a character that Unicode says a font may draw as nothing, such as a variation selector, but one U+FE0F right after a character that is not a space; an unassigned code point stays accepted outside the ranges Unicode keeps for such characters.
 
 ## Context and problem statement
 
