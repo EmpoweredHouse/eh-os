@@ -56,9 +56,13 @@ jobs:
           core='[
             {"name": "core 1 of 2", "only": "cluster", "partition": "1", "partitions": "2", "timeout": "600000"},
             {"name": "core 2 of 2", "only": "cluster", "partition": "2", "partitions": "2", "timeout": "600000"}]'
+          # #2164: the failover tier in two shards. On one node of 8 GB, the applications its modules
+          # leave running filled the memory while EventsClosingTest deployed its own, and both of its
+          # longest modules, EventsClosingTest and BrowserSignInExpiryTest, now get a node each.
           tiers='[
             {"name": "load", "only": "cluster_load", "partition": "", "partitions": "", "timeout": "600000"},
-            {"name": "failover", "only": "cluster_failover", "partition": "", "partitions": "", "timeout": "600000"},
+            {"name": "failover 1 of 2", "only": "cluster_failover", "partition": "1", "partitions": "2", "timeout": "600000"},
+            {"name": "failover 2 of 2", "only": "cluster_failover", "partition": "2", "partitions": "2", "timeout": "600000"},
             {"name": "full", "only": "cluster_full", "partition": "", "partitions": "", "timeout": "600000"},
             {"name": "public certificates", "only": "public_certificates", "partition": "", "partitions": "", "timeout": "1200000"}]'
           if [[ "$FULL" == true ]]; then
