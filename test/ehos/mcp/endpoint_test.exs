@@ -159,6 +159,7 @@ defmodule Ehos.Mcp.EndpointTest do
 
       assert conn.status == 200
       assert conn.headers["access-control-allow-origin"] == [@allowed]
+      refute Map.has_key?(conn.headers, "access-control-allow-credentials")
       assert length(result(conn)["tools"]) == 4
     end
 

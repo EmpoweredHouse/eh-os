@@ -163,6 +163,9 @@ defmodule Ehos.Mcp.Endpoint do
         rate: state.rate,
         address: address
       })
+      # phantom_mcp allows credentials to the origins it allows; the role reads none, so it
+      # allows them nowhere, as its preflight says.
+      |> register_before_send(&delete_resp_header(&1, "access-control-allow-credentials"))
       |> Phantom.Plug.call(state.mcp)
     end
   end
