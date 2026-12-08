@@ -171,15 +171,20 @@ defmodule Ehos.ClusterCase do
   changes anything, so running it again repeats nothing.
   """
   @spec operator_eval!(String.t()) :: String.t()
-  def operator_eval!(script), do: operator_eval!(script, 1)
+  def operator_eval!(script) do
+    case operator_eval(script, 1) do
+      {:ok, stdout} -> stdout
+      {:error, {args, failure, attempt}} -> failed!(args, failure, attempt)
+    end
+  end
 
-  defp operator_eval!(script, attempt) do
+  defp operator_eval(script, attempt) do
     args =
       ["--namespace", namespace(), "exec", "deploy/ehos-operator", "--container", "operator"] ++
         ["--", "/app/bin/ehos", "eval", script]
 
     case kubectl_stdout(args) do
-      {stdout, _stderr, 0} -> stdout
+      {stdout, _stderr, 0} -> {:ok, stdout}
       failure -> evaluated_again(script, attempt, args, failure)
     end
   end
@@ -195,17 +200,39 @@ defmodule Ehos.ClusterCase do
     })
   ]
 
+  # kubectl's own words when its exec stream to the API server times out (#2227).
+  @exec_lost ["i/o timeout", "error reading from error stream"]
+
+  @doc """
+  Runs `script` as `operator_eval!/1` does, for a read inside `await/3`: answers `{:ok, stdout}`,
+  or `:slow` when the last attempt failed because the Kubernetes API, or kubectl's connection to
+  it, was slow, which a wait should outlast. Any other failure fails the test as
+  `operator_eval!/1` does, so it says why.
+  """
+  @spec operator_read(String.t()) :: {:ok, String.t()} | :slow
+  def operator_read(script) do
+    case operator_eval(script, 1) do
+      {:ok, stdout} ->
+        {:ok, stdout}
+
+      {:error, {args, {_stdout, stderr, _status} = failure, attempt}} ->
+        if String.contains?(stderr, @api_timeouts ++ @exec_lost),
+          do: :slow,
+          else: failed!(args, failure, attempt)
+    end
+  end
+
   defp evaluated_again(script, attempt, args, {_stdout, stderr, _status} = failure)
        when attempt < @eval_attempts do
     if String.contains?(stderr, @api_timeouts) do
       Process.sleep(5_000)
-      operator_eval!(script, attempt + 1)
+      operator_eval(script, attempt + 1)
     else
-      failed!(args, failure, attempt)
+      {:error, {args, failure, attempt}}
     end
   end
 
-  defp evaluated_again(_script, attempt, args, failure), do: failed!(args, failure, attempt)
+  defp evaluated_again(_script, attempt, args, failure), do: {:error, {args, failure, attempt}}
 
   @doc """
   Asks the API server to create `manifest` in `namespace` as `user`, without creating it.
@@ -825,18 +852,76 @@ defmodule Ehos.ClusterCase do
   end
 
   @doc """
-  Waits until `deployment` is in `state`, looking every five seconds, since each look is a release
-  command in the governance pod; fails the test past `bound` seconds.
+  Waits until `deployment` is in `state`, looking every five seconds; fails the test past `bound`
+  seconds, with the state and failure it was last in.
+
+  Each look reads the row with `psql` in the governance database's primary pod, not with a
+  release command in the governance pod (`deployment_states/1`): that starts a second BEAM beside
+  the server, in a container of 512Mi and one CPU, every five seconds for up to ten minutes, and
+  the failover tier's node stalled under such load (#2164). A look that fails, as while a test
+  replaces the database, counts as not yet, and the last one is said if the bound passes.
   """
   @spec await_deployment(map(), String.t(), pos_integer()) :: true
   def await_deployment(deployment, state, bound) do
-    found =
-      Enum.find_value(1..div(bound, 5), fn attempt ->
+    last =
+      Enum.reduce_while(1..div(bound, 5), nil, fn attempt, _last ->
         if attempt > 1, do: Process.sleep(5_000)
-        deployment_states([deployment])[deployment["id"]]["state"] == state
+
+        case deployment_state(deployment["id"]) do
+          {:ok, ^state, _failure} -> {:halt, :reached}
+          other -> {:cont, other}
+        end
       end)
 
-    found || ExUnit.Assertions.flunk("#{deployment["id"]} was not #{state} within #{bound} s")
+    last == :reached ||
+      ExUnit.Assertions.flunk(
+        "#{deployment["id"]} was not #{state} within #{bound} s; last look: #{inspect(last)}"
+      )
+  end
+
+  # Each call is bounded, so a look at a node that stalls fails rather than hangs.
+  defp deployment_state(id) do
+    with {:ok, primary} <- governance_primary(),
+         {:ok, row} <- governance_select(primary, id),
+         [state, failure] <- row |> String.trim() |> String.split("|", parts: 2) do
+      {:ok, state, failure}
+    else
+      [_none] -> {:unread, "no deployment #{id}"}
+      {:unread, _why} = unread -> unread
+    end
+  end
+
+  defp governance_primary do
+    case kubectl_stdout([
+           "-n",
+           namespace(),
+           "get",
+           "pods",
+           "--request-timeout=10s",
+           "--selector",
+           "cnpg.io/cluster=ehos-governance-db,cnpg.io/instanceRole=primary",
+           "-o",
+           "jsonpath={.items[0].metadata.name}"
+         ]) do
+      {stdout, _stderr, 0} when stdout != "" -> {:ok, String.trim(stdout)}
+      {_stdout, stderr, status} -> {:unread, "no primary (#{status}): #{last_line(stderr)}"}
+    end
+  end
+
+  defp governance_select(primary, id) do
+    sql = "SELECT state, coalesce(failure, '') FROM deployments WHERE id = " <> sql_literal(id)
+
+    case kubectl_stdout(
+           ["-n", namespace(), "exec", "--request-timeout=10s", primary, "-c", "postgres"] ++
+             ["--", "env", "PGCONNECT_TIMEOUT=5", "PGOPTIONS=-c statement_timeout=5000"] ++
+             ["psql", "-d", "ehos", "-tAc", sql]
+         ) do
+      {stdout, _stderr, 0} ->
+        {:ok, stdout}
+
+      {_stdout, stderr, status} ->
+        {:unread, "psql in #{primary} exited #{status}: #{last_line(stderr)}"}
+    end
   end
 
   @doc """
@@ -956,6 +1041,112 @@ defmodule Ehos.ClusterCase do
     await("#{instance}'s pg_hba did not admit #{pod}'s address", 90, fn ->
       Enum.all?(pods, &admits?(&1, ip))
     end)
+  end
+
+  @role_columns Enum.join(
+                  [
+                    "NAME:.metadata.name",
+                    "CLUSTER:.spec.cluster.name",
+                    "DELETING:.metadata.deletionTimestamp",
+                    ~s|SESSION:.metadata.labels.ehos\\.empowered\\.house/session|,
+                    "APPLIED:.status.applied",
+                    "OBSERVED:.status.observedGeneration",
+                    "GENERATION:.metadata.generation",
+                    "MESSAGE:.status.message"
+                  ],
+                  ","
+                )
+  @session_columns "NAME:.metadata.name,ENDING:.metadata.deletionTimestamp"
+
+  @doc """
+  Waits until CloudNativePG has nothing left to do for the sessions' roles of the chart's instance
+  `instance`: no `DatabaseRole` of it in ehos-data being deleted, every session's role applied
+  as its object is now, and no `EhosSession` being ended. Returns how many seconds it waited;
+  past `seconds`, fails the test with what it still waited for.
+
+  A test that times roles made at once waits for it first (#1624): CloudNativePG reconciles an
+  instance's roles in turn, so the roles a module before it ended, still being dropped, would be
+  counted in its times. A role of a role binding or of the keeper that waits for its Secret is
+  not a session's, and holds no wait. A list that fails, on a busy API server, counts as not yet.
+  """
+  @spec await_roles_settled(String.t(), pos_integer()) :: non_neg_integer()
+  def await_roles_settled(instance, seconds) do
+    started = System.monotonic_time(:second)
+    deadline = started + seconds
+
+    case settled_by(instance, deadline) do
+      :settled ->
+        System.monotonic_time(:second) - started
+
+      {:waiting, what} ->
+        ExUnit.Assertions.flunk(
+          "#{instance}'s roles did not settle within #{seconds} s: #{inspect(what)}"
+        )
+    end
+  end
+
+  defp settled_by(instance, deadline) do
+    waiting = unsettled(instance)
+
+    cond do
+      waiting == [] ->
+        :settled
+
+      System.monotonic_time(:second) >= deadline ->
+        {:waiting, waiting}
+
+      true ->
+        Process.sleep(1_000)
+        settled_by(instance, deadline)
+    end
+  end
+
+  # What still holds the wait, by name: a role being deleted, a session's role not applied, a
+  # session being ended, or a list that could not be read. No spec is read whole: a session's
+  # holds its role's verifier.
+  defp unsettled(instance) do
+    with {:ok, roles} <- listed(@data, "databaserole", @role_columns),
+         {:ok, sessions} <- listed(namespace(), "ehossession", @session_columns) do
+      unsettled_roles(roles, instance) ++
+        for([name, ending] <- sessions, ending != "<none>", do: {:session_ending, name})
+    else
+      {:error, reason} -> [{:unread, reason}]
+    end
+  end
+
+  defp unsettled_roles(roles, instance) do
+    for [name, cluster, deleting, session, applied, observed, generation, message] <- roles,
+        cluster == instance,
+        reason = role_unsettled(deleting, session, applied == "true" and observed == generation),
+        reason != nil,
+        do: {reason, name, message}
+  end
+
+  defp role_unsettled(deleting, _session, _applied) when deleting != "<none>", do: :deleting
+  defp role_unsettled(_deleting, "<none>", _applied), do: nil
+  defp role_unsettled(_deleting, _session, false), do: :not_applied
+  defp role_unsettled(_deleting, _session, true), do: nil
+
+  # Each row's columns, split on runs of spaces: every column but the last is a name, a time, a
+  # number or `<none>`, so the last, CloudNativePG's message, keeps its own spaces.
+  defp listed(ns, resource, columns) do
+    args =
+      ["-n", ns, "get", resource, "--request-timeout=10s", "-o", "custom-columns=" <> columns] ++
+        ["--no-headers"]
+
+    case kubectl_stdout(args) do
+      {stdout, _stderr, 0} ->
+        count = columns |> String.split(",") |> length()
+
+        {:ok,
+         for(
+           line <- String.split(stdout, "\n", trim: true),
+           do: String.split(line, ~r/\s+/, parts: count)
+         )}
+
+      {_stdout, stderr, status} ->
+        {:error, "kubectl get #{resource} exited #{status}: #{last_line(stderr)}"}
+    end
   end
 
   defp admits?(instance_pod, ip) do

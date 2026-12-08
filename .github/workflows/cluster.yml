@@ -495,6 +495,22 @@ jobs:
       - name: Start PostgreSQL
         run: docker compose up --detach --wait
 
+      # #2164: the node's pressure every 15 seconds while the tests run, from /proc alone so the
+      # sampling adds no load, for the dump below when a shard fails: a node that stalls leaves no
+      # record of its own of when or why. The runner ends it with the job.
+      - name: Record the node's pressure
+        run: |
+          log="$RUNNER_TEMP/node-pressure.log"
+          nohup bash -c 'while :; do
+              printf "%s mem_available_kb=%s" "$(date -u +%H:%M:%S)" \
+                "$(awk "/^MemAvailable/ {print \$2}" /proc/meminfo)"
+              for r in cpu memory io; do
+                printf " %s:%s" "$r" "$(awk "/^some/ {print \$2}" /proc/pressure/$r)"
+              done
+              echo
+              sleep 15
+            done' >"$log" 2>&1 &
+
       # The shard's tier (D-183): D-26's role checks, the rest of Stage 3's cluster checks, step 6c's,
       # which deploys ehos-ledger's image by digest, Stage 7's, which runs the released ehosctl,
       # Stage 16's, and the installation with public certificates (D-158, D-155), which switches the
@@ -536,6 +552,17 @@ jobs:
           kubectl --context k3d-ehos get events -A --sort-by=.metadata.creationTimestamp || true
           # #862: a node short of disk fails pods in ways that do not name it.
           df -h /
+          # #2164: a node short of memory stalls every probe at once and kills a command with 137,
+          # and no pod shows OOMKilled: the node's memory, its pressure while the tests ran, and
+          # what the kernel killed.
+          kubectl --context k3d-ehos top node || true
+          kubectl --context k3d-ehos top pod -A --sort-by=memory || true
+          kubectl --context k3d-ehos describe node || true
+          free -m
+          cat /proc/meminfo
+          grep . /proc/pressure/* || true
+          sudo dmesg -T | grep -iE 'out of memory|oom-kill|killed process' | tail -n 50 || true
+          tail -n 400 "$RUNNER_TEMP/node-pressure.log" || true
           kubectl --context k3d-ehos -n ehos-env-production logs deploy/ledger --all-containers || true
 
       - name: Tear it down, leaving nothing

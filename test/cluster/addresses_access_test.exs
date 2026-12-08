@@ -142,15 +142,22 @@ defmodule Ehos.Cluster.AddressesAccessTest do
 
       on_exit(fn -> kubectl(["-n", namespace, "delete", "ingress", name, "--wait=false"]) end)
 
-      made = kubectl!(["-n", namespace, "get", "ingress", name, "-o", "json"]) |> Jason.decode!()
+      # Without its version: Traefik serves the Ingress and may write its status after the read,
+      # and a replace of the version read would then be a conflict, neither allowed nor refused.
+      made =
+        kubectl!(["-n", namespace, "get", "ingress", name, "-o", "json"])
+        |> Jason.decode!()
+        |> update_in(["metadata"], &Map.delete(&1, "resourceVersion"))
 
       reported =
         put_in(made, ["status"], %{"loadBalancer" => %{"ingress" => [%{"ip" => "192.0.2.1"}]}})
 
       replace = ["-n", namespace, "replace", "--dry-run=server", "-f"]
 
-      assert as(traefik, replace ++ [write!(reported, dir), "--subresource=status"]) == :allowed,
-             "Traefik could not write an Ingress's status in #{namespace}"
+      result = as(traefik, replace ++ [write!(reported, dir), "--subresource=status"])
+
+      assert result == :allowed,
+             "Traefik could not write an Ingress's status in #{namespace}: #{inspect(result)}"
 
       relabelled = put_in(made, ["metadata", "labels"], %{"cluster-test" => "x"})
       result = as(traefik, replace ++ [write!(relabelled, dir)])
