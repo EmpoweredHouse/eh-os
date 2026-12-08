@@ -4,7 +4,7 @@
 
 **Maturity:** [Built](../../evidence/stage-11.md), interim ([what it means](../glossary.md#how-real-a-part-is))
 
-**Records:** [D-32](../../adr/0032-application-manifest.md), [D-38](../../adr/0038-manifest-schema-and-digest.md), [D-48](../../adr/0048-manifest-names-are-at-most-63-characters.md), [D-52](../../adr/0052-one-manifest-generated-at-deploy-offers-and-needs.md), [D-75](../../adr/0075-a-label-is-at-most-256-characters-and-holds-no-control-or-format-character.md), [D-76](../../adr/0076-the-authority-form-leaves-out-a-capability-s-process-and-the-manifest-s-contracts.md), [D-105](../../adr/0105-production-is-reached-only-by-promoting-a-candidate-and-a-promotion-is-a-record-of-its-own-approved-by-the-application-s-process-owner.md), [D-112](../../adr/0112-a-role-may-grant-roles-of-its-own-application-that-its-contract-names-and-ehos-checks-it-on-the-person-s-credential.md), [D-154](../../adr/0154-the-authority-in-force-in-an-environment-changes-only-with-a-deployment-and-nobody-puts-a-registered-version-in-force-by-hand.md)
+**Records:** [D-32](../../adr/0032-application-manifest.md), [D-38](../../adr/0038-manifest-schema-and-digest.md), [D-48](../../adr/0048-manifest-names-are-at-most-63-characters.md), [D-52](../../adr/0052-one-manifest-generated-at-deploy-offers-and-needs.md), [D-75](../../adr/0075-a-label-is-at-most-256-characters-and-holds-no-control-or-format-character.md), [D-76](../../adr/0076-the-authority-form-leaves-out-a-capability-s-process-and-the-manifest-s-contracts.md), [D-105](../../adr/0105-production-is-reached-only-by-promoting-a-candidate-and-a-promotion-is-a-record-of-its-own-approved-by-the-application-s-process-owner.md), [D-112](../../adr/0112-a-role-may-grant-roles-of-its-own-application-that-its-contract-names-and-ehos-checks-it-on-the-person-s-credential.md), [D-154](../../adr/0154-the-authority-in-force-in-an-environment-changes-only-with-a-deployment-and-nobody-puts-a-registered-version-in-force-by-hand.md), [D-220](../../adr/0220-a-label-also-refuses-a-character-a-font-may-draw-as-nothing-but-the-emoji-selector.md)
 
 **Known gaps:** [G-17](../../ADR.md#g-17)
 
@@ -24,9 +24,10 @@ application is deployed, or alone, to register a version ahead of a deployment.
 
 ## What EHOS does with it
 
-- **Reads it strictly.** A key it does not know, a name too long, a label with control characters,
+- **Reads it strictly.** A key it does not know, a name too long, a label with a character a person does not see,
   or a document too large is refused, with its reasons, before anything is stored ([D-38](../../adr/0038-manifest-schema-and-digest.md),
-  [D-75](../../adr/0075-a-label-is-at-most-256-characters-and-holds-no-control-or-format-character.md)).
+  [D-75](../../adr/0075-a-label-is-at-most-256-characters-and-holds-no-control-or-format-character.md),
+  [D-220](../../adr/0220-a-label-also-refuses-a-character-a-font-may-draw-as-nothing-but-the-emoji-selector.md)).
   Every name it declares is held to the same bound as the application's own, so whatever a manifest
   may declare, EHOS can store and bind
   ([D-48](../../adr/0048-manifest-names-are-at-most-63-characters.md)).

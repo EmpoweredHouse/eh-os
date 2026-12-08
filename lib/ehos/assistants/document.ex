@@ -21,7 +21,8 @@ defmodule Ehos.Assistants.Document do
      named twice; more than `max_featured/0` featured; a label, a field's title or an enum's
      member that is not a label as `Ehos.Text.label_refusal/1` reads one: longer than
      `max_label/0` characters or 2048 bytes, or with a control, format, line or paragraph separator
-     or private-use character; and guidance or a description with any of those characters but a
+     or private-use character, or one a font may draw as nothing but one U+FE0F after a character
+     that is not a space (D-220); and guidance or a description with any of those characters but a
      line feed or a tab, or with a character Unicode lets a font draw as nothing or has not
      assigned, which a person reviewing it does not see and an assistant reads;
   7. names what it keeps by the digest of its canonical form (JCS), as a graph document is.
@@ -63,8 +64,10 @@ defmodule Ehos.Assistants.Document do
   # What a label refuses (`Ehos.Text.label_refusal/1`) but a line feed and a tab, and a character
   # Unicode says a font may draw as nothing, such as a variation selector, or assigns no meaning
   # yet: text an assistant reads may run over lines, and holds nothing a person who reviews it does
-  # not see. U+FE0F, which draws the character before it as an emoji, is seen, and carries no text.
-  @hidden ~r/(?!\x{FE0F})[\p{Cf}\p{Zl}\p{Zp}\p{Co}\p{Cn}\p{DI}]|(?![\t\n])\p{Cc}/u
+  # not see. U+FE0F is accepted once right after a character that is not a space, so that an
+  # emoji draws as one; at the start, after a space or after another U+FE0F it draws nothing for
+  # any font. After a letter it may draw nothing too: D-220 says what that leaves.
+  @hidden ~r/(?!\x{FE0F})[\p{Cf}\p{Zl}\p{Zp}\p{Co}\p{Cn}\p{DI}]|(?![\t\n])\p{Cc}|(?:\A|[\s\x{FE0F}])\x{FE0F}/u
 
   @typedoc "What is kept of a document: the document as decoded, and its digest."
   @type kept :: %{document: map(), digest: String.t()}
