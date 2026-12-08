@@ -454,6 +454,7 @@ defmodule Ehos.PromotionsTest do
       assert {:ok, unseen} = Promotions.review(Scope.for_person(tester), promotion.id)
       assert unseen.changes == nil
       assert unseen.compare == nil
+      assert unseen.assistants_opened_earlier == []
     end
 
     @tag evidence: "D-146"

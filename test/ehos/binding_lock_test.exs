@@ -201,10 +201,11 @@ defmodule Ehos.BindingLockTest do
   # rollout's failure takes, which can put an older assistant document back in force, so the
   # production it reads does not move before it commits.
   @tag evidence: "#2258"
-  test "a request waits for the lock on production's object that a deployment's decision holds",
+  test "a request waits for the lock on production's object that a stalled rollout's failure takes",
        c do
     object = Cluster.name(c.name, c.production.name)
-    holder = Ehos.Unboxed.hold(fn -> {:ok, _environment} = Locks.held(c.production, object) end)
+    # The object's lock alone, as a stalled rollout's failure takes it.
+    holder = Ehos.Unboxed.hold(fn -> Locks.locked(object) end)
 
     {call, backend} =
       Ehos.Unboxed.async(fn ->
