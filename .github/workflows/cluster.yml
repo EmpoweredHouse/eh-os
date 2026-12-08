@@ -32,7 +32,7 @@ permissions: {}
 
 jobs:
   # D-183: the core is `mix test --only cluster` split by file into partitions; the full run adds a
-  # shard for each other tier.
+  # shard for each other tier, and two for the failover tier.
   shards:
     name: Shards
     runs-on: ubuntu-24.04
@@ -73,7 +73,7 @@ jobs:
           echo "shards=$shards" >> "$GITHUB_OUTPUT"
 
   # #2016: the three applications of Stage 17's closing test, made with the pinned `ehosctl init`
-  # and built into images, for the Cluster job's failover shard, and the full shard's test of the
+  # and built into images, for the Cluster job's failover shards, and the full shard's test of the
   # MCP server (#2095), which reads events-a's query. `ehosctl init` resolves the newest
   # Phoenix project and its dependencies from Hex, with no lock, and runs their code: every step
   # that runs it is a Docker build (Ehos.Dev.EventsApps), which reaches neither this runner, its
