@@ -380,8 +380,10 @@ defmodule Ehos.Promotions do
          :ok <- allowed(scope, @deploy, at),
          :ok <- production(environment),
          # As a deployment does: the environment's row shared first, so a removal waits for the
-         # request or is seen by it (D-58), then the application's.
-         {:ok, environment} <- current(environment),
+         # request or is seen by it (D-58), then the application's. #2258: with the decision's locks
+         # before it, so the production it reads below, which decides the waiting promotion still
+         # as asked, does not move before it commits.
+         {:ok, environment} <- Deployments.lock_as_deciding(environment, application.name),
          _application = Applications.lock_application(application.id),
          {:ok, candidate} <- candidate(application, candidate.id, :locked),
          readers = ReaderCheck.check(environment.id, application, candidate),
@@ -1106,13 +1108,6 @@ defmodule Ehos.Promotions do
     case Repo.one(query) do
       %Deployment{} = candidate -> {:ok, candidate}
       nil -> {:error, :not_a_candidate}
-    end
-  end
-
-  defp current(environment) do
-    case Environments.lock_current(environment.id, :share) do
-      %Environment{} = current -> {:ok, current}
-      nil -> {:error, :not_found}
     end
   end
 
