@@ -19,7 +19,7 @@ defmodule Ehos.Mcp.Tools do
   # (MCP 2026-07-28's multi round-trip requests): the assistant asks the person, and calls again with
   # the answer and the `requestState` this sent, which carries the call itself, encrypted, bound to
   # the person, the client and the address. Only an accepted answer sends it, and only once on each
-  # replica.
+  # pod.
   #
   # The key a command reaches the engine with is made from the model's idempotency key, the person,
   # the application and the input: the engine compares a key with the contract and the command type
@@ -147,7 +147,7 @@ defmodule Ehos.Mcp.Tools do
   @description """
   Issue a command or enter a recording of an application, with its arguments as describe gives its
   input schema. A command that creates something takes an idempotency_key: send the same key again
-  when you send the same command again. To send the same input again on purpose, send a new key.
+  when you retry the command. To send the same input again on purpose, send a new key.
   Some ask the person to confirm them first.
   """
   tool(:command,
@@ -439,8 +439,8 @@ defmodule Ehos.Mcp.Tools do
   end
 
   # The engine remembers only a key it accepted, so an answer it refused, sent again, could be
-  # taken once the application's state allows it (#2146). The role has no store the replicas
-  # share: each replica marks the answers it sent, in its rate limiter's memory, for as long as
+  # taken once the application's state allows it (#2146). The role has no store the pods
+  # share: each pod marks the answers it sent, in its rate limiter's memory, for as long as
   # the answer could be taken.
   defp first_answer(nil, _call), do: :ok
 

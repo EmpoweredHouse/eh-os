@@ -1,6 +1,6 @@
 project: ehos
 kind: Security
-body: The MCP server sends one answer to a confirmation once on each replica. A confirmed command without a key of the model's gets the same key each time the person is asked
+body: The MCP server sends one answer to a confirmation once on each pod, until the pod restarts. A confirmed command without a key of the model's gets the same key each time the person is asked, so the engine takes it once. To send it again on purpose, the model sends a new key
 time: 2026-12-08T12:27:47.309806+01:00
 custom:
     Breaking: "No"
