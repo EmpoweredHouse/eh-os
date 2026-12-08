@@ -59,6 +59,7 @@ defmodule Ehos.SignIn do
       Ehos.DeploymentIdentities,
       Ehos.Deployments,
       Ehos.Domains,
+      Ehos.EgressProxy,
       Ehos.Environments,
       Ehos.Grants,
       Ehos.Installation,
@@ -116,6 +117,9 @@ defmodule Ehos.SignIn do
   @code_ttl_seconds 60
   # D-89: how long a log-in made for the terminal's request counts for it.
   @terminal_fresh_seconds 5 * 60
+  # Longer than a rollout of the governance plane takes: a turned-off client's sign-in begun after
+  # a node started is ended once it is this old (`end_turned_off_clients/1`).
+  @rollout_seconds 60 * 60
   # What a refusal's row keeps of the resources a request named (D-46): a request can name many.
   @recorded_resources 8
   # D-80: the scopes EHOS grants. Any other a request names is ignored (OpenID Connect Core §3.1.2.1).
@@ -462,12 +466,21 @@ defmodule Ehos.SignIn do
   while the chart does not turn it on, so a refresh token issued while it was on is revoked within
   a pass of `Ehos.SignIn.Pruner`. Its token requests are refused before then: a client turned off
   is unknown.
+
+  A sign-in begun after `started_at`, when the node calling started, is ended only once it is an
+  hour old: during the rollout that turns the client on, a node still running with it off would
+  otherwise end the sign-ins a newer node makes. A sign-in begun on a node with it on while the
+  rollout that turns it off ran is refused by every node with it off, and ended an hour after it
+  began, so that turning the client on again does not bring it back.
   """
-  @spec end_turned_off_clients() :: :ok
-  def end_turned_off_clients do
+  @spec end_turned_off_clients(DateTime.t()) :: :ok
+  def end_turned_off_clients(%DateTime{} = started_at) do
+    a_rollout_ago = DateTime.add(Clock.current().utc_now(), -@rollout_seconds)
+    cutoff = Enum.max([started_at, a_rollout_ago], DateTime)
+
     if Settings.current().mcp_inspector?(),
       do: :ok,
-      else: SignInSessions.end_client(Client.inspector_id())
+      else: SignInSessions.end_client(Client.inspector_id(), begun_before: cutoff)
   end
 
   @doc """
@@ -854,7 +867,7 @@ defmodule Ehos.SignIn do
           signed_in(scope),
           client,
           request,
-          {granted, sid, nil},
+          {granted, sid, nil, signed_in_us(signed_in_for)},
           requested,
           false
         )
@@ -884,7 +897,7 @@ defmodule Ehos.SignIn do
           scope,
           client,
           request,
-          {granted, requested, sid, environment},
+          {granted, requested, sid, environment, signed_in_us(signed_in_for)},
           {asked, consented_in(asked, signed_in_for, environment)}
         )
     end
@@ -906,7 +919,7 @@ defmodule Ehos.SignIn do
         if none?, do: refuse(request, "login_required", "sign in again"), else: {:sign_in, :again}
 
       true ->
-        issue_code(scope, person, client, request, {granted, sid, nil}, requested, none?)
+        issue_code(scope, person, client, request, {granted, sid, nil, nil}, requested, none?)
     end
   end
 
@@ -914,7 +927,7 @@ defmodule Ehos.SignIn do
          _scope,
          client,
          _request,
-         {_granted, _requested, _sid, environment},
+         {_granted, _requested, _sid, environment, _signed_in_us},
          {asked, nil}
        ),
        do:
@@ -930,13 +943,19 @@ defmodule Ehos.SignIn do
   defp answered(_scope, _client, request, _grant, {_asked, []}),
     do: refuse(request, "access_denied", "the person did not consent")
 
-  defp answered(scope, client, request, {granted, requested, sid, environment}, {_asked, scopes}) do
+  defp answered(
+         scope,
+         client,
+         request,
+         {granted, requested, sid, environment, signed_in_us},
+         {_asked, scopes}
+       ) do
     issue_code(
       scope,
       signed_in(scope),
       client,
       %{request | scope: scopes},
-      {granted, sid, environment.id},
+      {granted, sid, environment.id, signed_in_us},
       requested,
       false
     )
@@ -950,6 +969,12 @@ defmodule Ehos.SignIn do
        do: Clock.unix_now() - at <= @terminal_fresh_seconds
 
   defp signed_in_for?(_client, _signed_in_for), do: false
+
+  # A mark written before it carried microseconds counts as made at the start of its second: one
+  # made in the second of a signing-out counts as before it, and the person types the password again.
+  defp signed_in_us(%{"at_us" => at_us}) when is_integer(at_us), do: at_us
+  defp signed_in_us(%{"at" => at}) when is_integer(at), do: at * 1_000_000
+  defp signed_in_us(_signed_in_for), do: nil
 
   # D-215: an answer counts only for the environment its page named; for one created again under
   # its name meanwhile, the person is asked again.
@@ -992,7 +1017,7 @@ defmodule Ehos.SignIn do
          person,
          client,
          request,
-         {granted, _sid, _environment} = grant,
+         {granted, _sid, _environment, _signed_in_us} = grant,
          requested,
          none?
        ) do
@@ -1048,8 +1073,15 @@ defmodule Ehos.SignIn do
 
   defp about(_client, _request), do: %{}
 
-  defp code_for(person, client, request, {_granted, sid, _environment} = grant, requested, own) do
-    with :ok <- session_holds(client, person, sid),
+  defp code_for(
+         person,
+         client,
+         request,
+         {_granted, sid, _environment, signed_in_us} = grant,
+         requested,
+         own
+       ) do
+    with :ok <- session_holds(client, person, sid, signed_in_us),
          :ok <- allowed_to_sign_in(person, client, requested, own),
          {:ok, code} <-
            AuthorizationCode.issue(
@@ -1066,13 +1098,30 @@ defmodule Ehos.SignIn do
   # exclusively, and only while the browser session asking still exists. A password change ends
   # that session under the same lock, so a request already under way either commits its code first,
   # which the change then spends, or finds the session gone and signs the person in again.
-  # D-214: an assistant's, as the terminal's.
-  defp session_holds(%Client{kind: kind}, person, sid) when kind in [:terminal, :assistant] do
+  # D-214: an assistant's, as the terminal's. Under the same lock, a password typed for the request
+  # no later than the person's terminals were last signed out counts no more: a people manager's
+  # signing-out leaves the browser session, and so its mark, in place. A password set signs the
+  # terminals out before the log-in writes its mark, so that mark is later.
+  defp session_holds(%Client{kind: kind}, person, sid, signed_in_us)
+       when kind in [:terminal, :assistant] do
     :ok = lock_terminals(person.id, :shared)
-    if Accounts.session_exists?(sid), do: :ok, else: {:error, :session_ended}
+
+    if Accounts.session_exists?(sid) and not signed_out_since?(person.id, signed_in_us),
+      do: :ok,
+      else: {:error, :session_ended}
   end
 
-  defp session_holds(_client, _person, _sid), do: :ok
+  defp session_holds(_client, _person, _sid, _signed_in_us), do: :ok
+
+  defp signed_out_since?(_person_id, signed_in_us) when not is_integer(signed_in_us), do: true
+
+  defp signed_out_since?(person_id, signed_in_us) do
+    case Accounts.get_person(person_id) do
+      %Person{terminals_signed_out_at: nil} -> false
+      %Person{terminals_signed_out_at: at} -> signed_in_us <= DateTime.to_unix(at, :microsecond)
+      nil -> true
+    end
+  end
 
   # D-89: any person not disabled signs in to the terminal; its credentials are decided at each
   # renewal. A workload's pages need a role in its own application or one the request names
@@ -1099,7 +1148,13 @@ defmodule Ehos.SignIn do
   # own (D-89, D-214).
   # D-215: an assistant's names the environment it was consented for, by id, which every token it
   # yields must still find under its address.
-  defp code_context(person, client, request, {granted, sid, environment}, requested) do
+  defp code_context(
+         person,
+         client,
+         request,
+         {granted, sid, environment, _signed_in_us},
+         requested
+       ) do
     %{
       client_id: client.client_id,
       redirect_uri: request.redirect_uri,

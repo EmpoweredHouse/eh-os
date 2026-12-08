@@ -367,7 +367,19 @@ defmodule Ehos.Deployments.Realisation do
     Enum.find(List.wrap(status["conditions"]), %{}, &(is_map(&1) and &1["type"] == type))
   end
 
-  defp failed(deployment, failure), do: moved(deployment, :activating, :failed, failure)
+  # Under the object's lock, which a decision holds while it compares what is in force (D-214): a
+  # failure puts an older deployment's assistant document back in force, so it waits for the
+  # decision rather than moving it between the comparison and the commit. It takes no row, as
+  # Locks says a taker of the object's lock alone may.
+  defp failed(deployment, failure) do
+    {:ok, failed} =
+      Repo.transact(fn ->
+        _locked = Locks.locked(deployment.object)
+        {:ok, moved(deployment, :activating, :failed, failure)}
+      end)
+
+    failed
+  end
 
   defp activated(deployment) do
     {:ok, moved} =

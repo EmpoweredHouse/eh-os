@@ -117,7 +117,8 @@ defmodule Ehos.Mcp.Router do
         else: %{
           "idempotency_key" => %{
             "type" => "string",
-            "description" => "A key of your own for this command, the same in each retry.",
+            "description" =>
+              "A key of your own for this command, the same in each retry. A new key sends the same input again.",
             "minLength" => 1,
             "maxLength" => 255
           }
@@ -162,8 +163,8 @@ defmodule Ehos.Mcp.Router do
     tool = runs_as(featured.entry)
     taken = if tool == "query", do: ["arguments"], else: ["arguments", "idempotency_key"]
 
-    case Map.keys(given) -- taken do
-      [] ->
+    case Tools.only_taken(featured.name, given, taken) do
+      :ok ->
         arguments =
           %{"application" => featured.application, "capability" => featured.capability}
           |> Map.merge(Map.take(given, taken))
@@ -171,11 +172,8 @@ defmodule Ehos.Mcp.Router do
         params = %{params | "name" => tool} |> Map.put("arguments", arguments)
         Tools.dispatch_method(["tools/call", params, %{request | params: params}, session])
 
-      unknown ->
-        {:reply,
-         Tool.error(
-           "#{featured.name} takes only #{Enum.join(taken, " and ")}, not #{Enum.join(unknown, ", ")}."
-         ), session}
+      {:error, message} ->
+        {:reply, Tool.error(message), session}
     end
   end
 end

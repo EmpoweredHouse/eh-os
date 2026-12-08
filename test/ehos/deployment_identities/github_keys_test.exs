@@ -8,6 +8,7 @@ defmodule Ehos.DeploymentIdentities.GitHubKeysTest do
   import Hammox
 
   alias Ehos.DeploymentIdentities.GitHubKeys
+  alias Ehos.EgressProxy
 
   @moduletag evidence: "D-110"
   @moduletag :capture_log
@@ -17,8 +18,6 @@ defmodule Ehos.DeploymentIdentities.GitHubKeysTest do
     {:ok, fetches} = Agent.start_link(fn -> 0 end)
     %{clock: clock, fetches: fetches}
   end
-
-  doctest GitHubKeys, only: [from_env!: 1]
 
   defp start(c, opts \\ []) do
     keys =
@@ -104,9 +103,9 @@ defmodule Ehos.DeploymentIdentities.GitHubKeysTest do
   end
 
   test "fetches through the proxy it was started with (D-125)", c do
-    options = GitHubKeys.proxy_options("proxy.example:3128")
+    options = EgressProxy.request_options({"proxy.example", 3128})
     mock_fetch_reported()
-    keys = start(c, proxy: "proxy.example:3128")
+    keys = start(c, proxy: {"proxy.example", 3128})
     assert {:ok, _} = GitHubKeys.key(kid(), keys)
     assert_received {:fetched_with, ^options}
   end
@@ -115,27 +114,6 @@ defmodule Ehos.DeploymentIdentities.GitHubKeysTest do
     {:ok, keys} = GitHubKeys.start_link(name: nil)
     GenServer.stop(keys)
     assert GitHubKeys.key(kid(), keys) == {:error, :keys_unavailable}
-  end
-
-  test "a proxy is host:port, or EHOS does not start" do
-    assert GitHubKeys.proxy_options("t-egress-proxy.ehos-system.svc.cluster.local:3128") == [
-             connect_options: [
-               proxy:
-                 {:http, "t-egress-proxy.ehos-system.svc.cluster.local", 3128,
-                  transport_opts: [timeout: 5000], tunnel_timeout: 5000}
-             ]
-           ]
-
-    # The refusal never repeats the value, which the environment gave.
-    for address <- ["", "proxy", ":3128", "proxy:http", "proxy:0", "proxy:3128:1", "proxy:70000"] do
-      assert_raise ArgumentError, "EHOS_EGRESS_PROXY must be host:port", fn ->
-        GitHubKeys.from_env!(%{"EHOS_EGRESS_PROXY" => address})
-      end
-    end
-
-    # A proxy a start names, not the environment, is refused as such.
-    assert {:error, {%ArgumentError{message: "the egress proxy must be host:port"}, _stack}} =
-             GenServer.start(GitHubKeys, name: nil, proxy: "proxy")
   end
 
   # Each fetch answers what `answer` gives, and is counted.

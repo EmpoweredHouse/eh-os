@@ -18,7 +18,13 @@ defmodule Ehos.Mcp.Tools do
   # A command or a recording the application marks for confirmation first answers `input_required`
   # (MCP 2026-07-28's multi round-trip requests): the assistant asks the person, and calls again with
   # the answer and the `requestState` this sent, which carries the call itself, encrypted, bound to
-  # the person, the client and the address. Only an accepted answer sends it.
+  # the person, the client and the address. Only an accepted answer sends it, and only once on each
+  # pod.
+  #
+  # The key a command reaches the engine with is made from the model's idempotency key, the person,
+  # the application's address, the capability and the input: the engine compares a key with the
+  # contract and the command type only, so the model's own key sent again with another input would
+  # answer the first command's receipt for a command never applied (#2147).
 
   use Phantom.Router,
     name: "EHOS",
@@ -141,7 +147,8 @@ defmodule Ehos.Mcp.Tools do
   @description """
   Issue a command or enter a recording of an application, with its arguments as describe gives its
   input schema. A command that creates something takes an idempotency_key: send the same key again
-  when you send the same command again. Some ask the person to confirm them first.
+  when you retry the command. To send the same input again on purpose, send a new key.
+  Some ask the person to confirm them first.
   """
   tool(:command,
     input_schema: %{
@@ -153,7 +160,8 @@ defmodule Ehos.Mcp.Tools do
         arguments: %{type: "object", description: "The command's or the recording's input."},
         idempotency_key: %{
           type: "string",
-          description: "A key of your own for this command, the same in each retry.",
+          description:
+            "A key of your own for this command, the same in each retry. A new key sends the same input again.",
           minLength: 1,
           maxLength: 255
         }
@@ -170,19 +178,21 @@ defmodule Ehos.Mcp.Tools do
   @doc false
   @spec find(map(), Session.t()) :: reply()
   def find(arguments, session) do
-    answer(session, fn view -> {:ok, Catalogue.find(view, arguments["text"])} end)
+    answer("find", arguments, session, fn view ->
+      {:ok, Catalogue.find(view, arguments["text"])}
+    end)
   end
 
   @doc false
   @spec describe(map(), Session.t()) :: reply()
-  def describe(%{"application" => application, "capability" => capability}, session) do
-    answer(session, &Catalogue.describe(&1, application, capability))
+  def describe(%{"application" => application, "capability" => capability} = arguments, session) do
+    answer("describe", arguments, session, &Catalogue.describe(&1, application, capability))
   end
 
   @doc false
   @spec explain(map(), Session.t()) :: reply()
-  def explain(%{"application" => application, "id" => id}, session) do
-    answer(session, &Catalogue.explain(&1, application, id))
+  def explain(%{"application" => application, "id" => id} = arguments, session) do
+    answer("explain", arguments, session, &Catalogue.explain(&1, application, id))
   end
 
   @doc false
@@ -192,7 +202,8 @@ defmodule Ehos.Mcp.Tools do
     given = Map.get(arguments, "arguments") || %{}
 
     reply =
-      with {:ok, view} <- read(token, opts, fresh: true),
+      with :ok <- known("query", arguments),
+           {:ok, view} <- read(token, opts, fresh: true),
            {:ok, call} <- Catalogue.query(view, application, capability, given),
            {:ok, credential} <- credential(token, call.address, opts) do
         sent(
@@ -212,7 +223,8 @@ defmodule Ehos.Mcp.Tools do
 
   @doc false
   @spec command(map(), Session.t()) :: reply() | {:noreply, Session.t()}
-  def command(_arguments, %Session{state: %{call: call, asked_at: asked_at}} = session) do
+  # phantom_mcp merges the person's answer into the arguments, so an answer's are not checked.
+  def command(_arguments, %Session{state: %{call: call, asked_at: asked_at, id: id}} = session) do
     %{token: token, opts: opts} = session.assigns
 
     reply =
@@ -221,23 +233,85 @@ defmodule Ehos.Mcp.Tools do
            {:ok, checked} <-
              Catalogue.command(view, call.application, call.capability, call.input, call.key),
            :ok <- same_kind(checked, call),
-           do: issued(checked, session)
+           do: issued(checked, session, id)
 
     {:reply, tool_reply(reply), session}
   end
 
-  def command(%{"application" => application, "capability" => capability} = arguments, session) do
+  def command(
+        %{"application" => application, "capability" => capability} = arguments,
+        session
+      ) do
     %{token: token, opts: opts} = session.assigns
     given = Map.get(arguments, "arguments") || %{}
 
     checked =
-      with {:ok, view} <- read(token, opts, fresh: true),
+      with :ok <- known("command", arguments),
+           {:ok, view} <- read(token, opts, fresh: true),
            {:ok, call} <-
              Catalogue.command(view, application, capability, given, arguments["idempotency_key"]),
-           do: {:ok, view, call}
+           do: {:ok, view, %{call | key: bound_key(call, call.key, session)}}
 
     proceed(checked, session)
   end
+
+  defp known(tool, arguments), do: only_taken(tool, arguments, taken(tool))
+
+  @doc """
+  `:ok` when every name in `arguments` is in `taken`, else the message the model reads, which names
+  `tool`, the names it takes and the others, in order. A tool's input schema says
+  `additionalProperties: false`, which phantom_mcp does not check: each tool of the role, built-in
+  or featured (`Ehos.Mcp.Router`), checks it here.
+  """
+  @spec only_taken(String.t(), map(), [String.t()]) :: :ok | {:error, String.t()}
+  def only_taken(tool, arguments, taken) do
+    case Map.keys(arguments) -- taken do
+      [] ->
+        :ok
+
+      unknown ->
+        {:error,
+         "#{tool} takes only #{listed(Enum.sort(taken))}, not #{Enum.join(Enum.sort(unknown), ", ")}."}
+    end
+  end
+
+  defp taken(tool) do
+    %{input_schema: schema} = Enum.find(__phantom__(:info).tools, &(&1.name == tool))
+    schema.properties |> Map.keys() |> Enum.map(&to_string/1)
+  end
+
+  defp listed([one]), do: one
+  defp listed(names), do: Enum.join(Enum.drop(names, -1), ", ") <> " and " <> List.last(names)
+
+  # The key the engine gets: the model's, or none, bound to the person, the application, the
+  # capability and the input, so that a key is never the same for two inputs or two people. A call
+  # with neither a key of the model's nor a confirmation sends none.
+  defp bound_key(%{confirm: false}, nil, _session), do: nil
+
+  defp bound_key(call, key, session) do
+    %{claims: %{"sub" => person}} = session.assigns
+
+    bound =
+      [
+        "ehos mcp idempotency key v1",
+        person,
+        call.address,
+        call.capability,
+        key,
+        canonical(call.input)
+      ]
+      |> Jason.encode!()
+
+    "mcp-" <> Base.url_encode64(:crypto.hash(:sha256, bound), padding: false)
+  end
+
+  # The input with each object's members in order of name, so that one input is always encoded the
+  # same way. An object stays apart from any array: it is the only object left.
+  defp canonical(map) when is_map(map),
+    do: %{"o" => map |> Enum.sort() |> Enum.map(fn {name, value} -> [name, canonical(value)] end)}
+
+  defp canonical(list) when is_list(list), do: Enum.map(list, &canonical/1)
+  defp canonical(value), do: value
 
   # The person confirmed a command or a recording: an application that changed the capability's
   # kind since then gets neither.
@@ -252,7 +326,7 @@ defmodule Ehos.Mcp.Tools do
   defp proceed({:error, message}, session), do: {:reply, Tool.error(message), session}
 
   defp proceed({:ok, _view, %{confirm: false} = call}, session),
-    do: {:reply, tool_reply(issued(call, session)), session}
+    do: {:reply, tool_reply(issued(call, session, nil)), session}
 
   defp proceed({:ok, view, %{confirm: true} = call}, session) do
     shown = call.input |> Jason.encode!(pretty: true) |> visible()
@@ -278,16 +352,14 @@ defmodule Ehos.Mcp.Tools do
     end
   end
 
-  # The call the person confirms, as the state the client sends back with their answer. A call
-  # without an idempotency key gets one of its own, so that the engine takes it once however
-  # often the client sends the same answer again.
+  # The call the person confirms, as the state the client sends back with their answer, with an
+  # id that marks the answer sent. Its key is already bound: one without the model's key is made
+  # from the call alone, so that the engine takes it once however often the person is asked (#2146).
   defp asked(call) do
-    key = call.key || Base.url_encode64(:crypto.strong_rand_bytes(18), padding: false)
-
     %{
-      call:
-        call |> Map.take([:application, :capability, :kind, :input, :label]) |> Map.put(:key, key),
-      asked_at: now()
+      call: Map.take(call, [:application, :capability, :kind, :input, :label, :key]),
+      asked_at: now(),
+      id: Base.url_encode64(:crypto.strong_rand_bytes(18), padding: false)
     }
   end
 
@@ -342,11 +414,12 @@ defmodule Ehos.Mcp.Tools do
 
   # D-214: a command or a recording counts against the rate's second limit only when it is sent,
   # not when it only asks the person, and before the exchange.
-  defp issued(call, session) do
+  defp issued(call, session, answer) do
     %{token: token, opts: opts, claims: claims, rate: rate} = session.assigns
 
     with :ok <- Rate.command(rate, claims),
-         {:ok, credential} <- credential(token, call.address, opts) do
+         {:ok, credential} <- credential(token, call.address, opts),
+         :ok <- first_answer(answer, call) do
       sent(
         noun(call.kind),
         Applications.current().command(
@@ -362,12 +435,36 @@ defmodule Ehos.Mcp.Tools do
     end
   end
 
+  # The engine remembers only a key it accepted, so an answer it refused, sent again, could be
+  # taken once the application's state allows it (#2146). The role has no store the pods
+  # share: each pod marks the answers it sent, in its rate limiter's memory, for as long as
+  # the answer could be taken.
+  defp first_answer(nil, _call), do: :ok
+
+  defp first_answer(id, call) do
+    case Ehos.RateLimit.current().hit("mcp answer #{id}", @confirm_within, 1, 1) do
+      {:allow, _count} ->
+        :ok
+
+      {:deny, _retry_after} ->
+        {:error,
+         ~s(EHOS sent an answer to this question about "#{call.label}" already. ) <>
+           "To send the #{noun(call.kind)} again, call it again, and the person confirms it again."}
+    end
+  end
+
   defp noun(:command), do: "command"
   defp noun(:record), do: "recording"
 
-  defp answer(session, fun) do
+  defp answer(tool, arguments, session, fun) do
     %{token: token, opts: opts} = session.assigns
-    {:reply, tool_reply(with({:ok, view} <- read(token, opts, []), do: fun.(view))), session}
+
+    reply =
+      with :ok <- known(tool, arguments),
+           {:ok, view} <- read(token, opts, []),
+           do: fun.(view)
+
+    {:reply, tool_reply(reply), session}
   end
 
   defp read(token, opts, read) do

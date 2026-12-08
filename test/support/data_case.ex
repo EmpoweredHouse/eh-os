@@ -93,7 +93,7 @@ defmodule Ehos.DataCase do
   end
 
   # D-160: the real time, unless a test says what time it is; it stubs the clock again then.
-  defp clock_stub, do: Hammox.stub(Ehos.ClockMock, :utc_now, &Ehos.ClockImpl.utc_now/0)
+  defp clock_stub, do: Hammox.stub_with(Ehos.ClockMock, Ehos.ClockImpl)
 
   # D-160: calls are counted by the real counter, in ETS; a test of a refusal expects the limiter
   # to refuse, and the expectation is answered before this.

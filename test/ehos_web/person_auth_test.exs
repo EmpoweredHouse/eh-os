@@ -479,6 +479,33 @@ defmodule EhosWeb.PersonAuthTest do
       refute get_session(halted_conn, :person_return_to)
     end
 
+    test "a console page opened while a consent page waits drops the consent, and keeps no path too long for the session cookie",
+         %{conn: conn} do
+      consent = %{
+        "query" => String.duplicate("a", 1_536),
+        "mark" => %{"client_id" => "mcp-inspector", "request" => String.duplicate("b", 43)}
+      }
+
+      opened =
+        conn
+        |> recycle()
+        |> init_test_session(consent_for: consent)
+        |> get("/people/settings?" <> String.duplicate("c", 3_000))
+
+      assert redirected_to(opened) == ~p"/people/log-in"
+      assert get_session(opened, :consent_for) == nil
+      assert get_session(opened, :person_return_to) == nil
+
+      short =
+        conn
+        |> recycle()
+        |> init_test_session(consent_for: consent)
+        |> get("/people/settings?tab=email")
+
+      assert get_session(short, :consent_for) == nil
+      assert get_session(short, :person_return_to) == "/people/settings?tab=email"
+    end
+
     test "does not redirect if person is authenticated", %{conn: conn, person: person} do
       conn =
         conn

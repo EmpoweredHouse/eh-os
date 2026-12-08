@@ -143,7 +143,9 @@ defmodule EhosWeb.PromotionController do
       service_callers: review.service_callers,
       # D-214: each capability whose exposure to an AI assistant, confirmation or guidance the
       # candidate changes there, while it waits; null once it is decided.
-      assistants: review.assistants
+      assistants: review.assistants,
+      # and whether the document in force there is no longer the one at the request (#2053).
+      assistants_changed: review.assistants_changed
     }
   end
 
