@@ -8,9 +8,11 @@ defmodule EhosWeb.AssistantSignInsAPITest do
   import Ehos.AuthorityFixtures
 
   alias Attesto.Secret
+  alias Ehos.Accounts.Scope
   alias Ehos.Audit.Event
   alias Ehos.Repo
   alias Ehos.SignIn.RefreshStore
+  alias EhosWeb.MeController
 
   @moduletag evidence: "D-214"
 
@@ -98,9 +100,9 @@ defmodule EhosWeb.AssistantSignInsAPITest do
     issued = assistant_sign_in_fixture(grace, staging)
     # As the plug left the scope, and the person disabled before the ending decides.
     disabled = %{grace | disabled_at: DateTime.utc_now(:second)}
-    conn = assign(conn, :current_scope, Ehos.Accounts.Scope.api(disabled))
+    conn = assign(conn, :current_scope, Scope.api(disabled))
 
-    conn = EhosWeb.MeController.end_assistant_sign_in(conn, %{"id" => issued.family_id})
+    conn = MeController.end_assistant_sign_in(conn, %{"id" => issued.family_id})
 
     assert %{"error" => "disabled"} = json_response(conn, 401)
     assert live?(issued)

@@ -12,6 +12,7 @@ defmodule EhosWeb.TerminalsAPITest do
   alias Ehos.Audit.Event
   alias Ehos.Repo
   alias Ehos.SignIn.{RefreshStore, Terminals}
+  alias EhosWeb.MeController
 
   @moduletag evidence: "P-4"
 
@@ -119,7 +120,7 @@ defmodule EhosWeb.TerminalsAPITest do
       disabled = %{grace | disabled_at: DateTime.utc_now(:second)}
       conn = assign(conn, :current_scope, Scope.api(disabled))
 
-      conn = EhosWeb.MeController.sign_out_terminal(conn, %{"id" => issued.family_id})
+      conn = MeController.sign_out_terminal(conn, %{"id" => issued.family_id})
 
       assert %{"error" => "disabled"} = json_response(conn, 401)
       assert live?(issued)
