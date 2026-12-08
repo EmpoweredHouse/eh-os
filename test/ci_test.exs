@@ -250,6 +250,28 @@ defmodule Ehos.CITest do
              [{"1", "2"}, {"2", "2"}]
   end
 
+  # #2164: on one node, the applications the failover tier's modules leave running filled its
+  # memory while EventsClosingTest deployed its own. Mix deals the sorted test files out to the
+  # partitions in turn, so a new file can put the two longest modules on one node again.
+  test "the failover tier's two longest modules run in different shards" do
+    [json] =
+      Regex.run(~r/^\s*tiers='(\[.*?\])'/ms, steps_run(cluster_jobs()["shards"]),
+        capture: :all_but_first
+      )
+
+    assert for(%{"only" => "cluster_failover"} = s <- JSON.decode!(json), do: s["partitions"]) ==
+             ["2", "2"]
+
+    files = "test/**/*_test.exs" |> Path.wildcard() |> Enum.reject(&(&1 =~ ~r{^test/apps/}))
+    index = files |> Enum.sort() |> Enum.with_index() |> Map.new()
+
+    shards =
+      for file <- ~w(browser_sign_in_expiry_test.exs events_closing_test.exs),
+          do: rem(index["test/cluster/" <> file], 2)
+
+    assert Enum.uniq(shards) == shards, "move one of them to a tag of its own"
+  end
+
   # D-200: EHOS's own applications compile from nothing in every job, so a cache hides none of
   # their warnings.
   test "a cache of _build holds the dependencies' build, never EHOS's own applications" do

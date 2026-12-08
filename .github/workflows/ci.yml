@@ -789,8 +789,9 @@ jobs:
           # of cluster.yml, named `<calling job> / Cluster (<shard>)`.
           EVERY_SHARD_PASSED: >-
             [.jobs[] | .name |= sub("^.+ / "; "") | select(.name | startswith("Cluster ("))] as $shards
-            | ($shards | map(.name) | contains(["Cluster (load)", "Cluster (failover)", "Cluster (full)", "Cluster (public certificates)"]))
+            | ($shards | map(.name) | contains(["Cluster (load)", "Cluster (full)", "Cluster (public certificates)"]))
             and ($shards | any(.name | startswith("Cluster (core")))
+            and ($shards | any(.name | startswith("Cluster (failover")))
             and ($shards | all(.conclusion == "success"))
           # A run of release-pull-request.yml on main that tested main's head: release.yml's filter.
           RELEASE_RUN: >-
