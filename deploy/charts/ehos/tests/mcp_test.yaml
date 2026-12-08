@@ -99,6 +99,28 @@ tests:
           path: kind
           value: Deployment
 
+  - it: lets the MCP Inspector's page call the role from the browser while mcp-inspector signs in (#2116)
+    set:
+      governance.assistants.mcpInspector: true
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - matchRegex:
+          path: spec.template.spec.containers[0].env[1].value
+          pattern: '"origins":\["http://127.0.0.1:6274"\]'
+
+  - it: lets no page call the role from the browser while mcp-inspector is off
+    set:
+      governance.assistants.mcpInspector: false
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - notMatchRegex:
+          path: spec.template.spec.containers[0].env[1].value
+          pattern: origins
+
   - it: generates a request-state key of 64 characters
     documentSelector:
       path: kind

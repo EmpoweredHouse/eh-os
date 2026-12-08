@@ -49,6 +49,17 @@ defmodule Ehos.Mcp.EndpointTest do
         assert get(c, path).status == 404, path
       end
     end
+
+    test "answers an OPTIONS only as a browser's preflight", c do
+      conn =
+        Req.request!(
+          method: :options,
+          url: c.url <> "/.well-known/oauth-protected-resource/staging",
+          retry: false
+        )
+
+      assert conn.status == 404
+    end
   end
 
   describe "the token" do
@@ -96,6 +107,92 @@ defmodule Ehos.Mcp.EndpointTest do
       expect(GovernanceMock, :view, fn _settings, ^token -> {:ok, view()} end)
 
       assert mcp(c, "/staging", token, list_tools()).status == 403
+    end
+  end
+
+  describe "a page in a browser" do
+    @allowed "http://127.0.0.1:6274"
+    @refused "https://elsewhere.test"
+
+    setup do
+      start_endpoint(origins: [@allowed])
+    end
+
+    test "passes the preflight of an address and of its metadata from an origin the setting lists, before the token check",
+         c do
+      for path <- ["/staging", "/", "/.well-known/oauth-protected-resource/staging"] do
+        conn = preflight(c, path, @allowed)
+
+        assert conn.status == 204, path
+        assert conn.headers["access-control-allow-origin"] == [@allowed], path
+        assert conn.headers["access-control-allow-methods"] == ["GET,POST,DELETE,OPTIONS"], path
+
+        assert conn.headers["access-control-allow-headers"] == [
+                 "authorization, content-type, mcp-protocol-version"
+               ],
+               path
+
+        refute Map.has_key?(conn.headers, "access-control-allow-credentials"), path
+      end
+    end
+
+    test "reads the 401 challenge and the metadata from an origin the setting lists", c do
+      conn = mcp_from(c, "/staging", @allowed, nil)
+
+      assert conn.status == 401
+      assert conn.headers["access-control-allow-origin"] == [@allowed]
+      assert "www-authenticate" in exposed(conn)
+      assert [_challenge] = conn.headers["www-authenticate"]
+
+      conn = get_from(c, "/.well-known/oauth-protected-resource/staging", @allowed)
+
+      assert conn.status == 200
+      assert conn.headers["access-control-allow-origin"] == [@allowed]
+      assert conn.body["resource"] == @staging
+    end
+
+    test "reads the tools with a token from an origin the setting lists", c do
+      token = token()
+      expect(GovernanceMock, :view, fn _settings, ^token -> {:ok, view()} end)
+
+      conn = mcp_from(c, "/staging", @allowed, token)
+
+      assert conn.status == 200
+      assert conn.headers["access-control-allow-origin"] == [@allowed]
+      assert length(result(conn)["tools"]) == 4
+    end
+
+    test "gives no other origin the preflight, the challenge or the metadata, and refuses its calls",
+         c do
+      for path <- ["/staging", "/.well-known/oauth-protected-resource/staging"] do
+        conn = preflight(c, path, @refused)
+        refute Map.has_key?(conn.headers, "access-control-allow-origin"), path
+      end
+
+      conn = mcp_from(c, "/staging", @refused, nil)
+      assert conn.status == 401
+      refute Map.has_key?(conn.headers, "access-control-allow-origin")
+
+      conn = get_from(c, "/.well-known/oauth-protected-resource/staging", @refused)
+      refute Map.has_key?(conn.headers, "access-control-allow-origin")
+
+      token = token()
+      expect(GovernanceMock, :view, fn _settings, ^token -> {:ok, view()} end)
+
+      conn = mcp_from(c, "/staging", @refused, token)
+      assert conn.status == 403
+      refute Map.has_key?(conn.headers, "access-control-allow-origin")
+    end
+
+    test "gives no origin at all where the setting lists none", c do
+      c = Map.merge(c, start_endpoint())
+
+      conn = preflight(c, "/staging", @allowed)
+      refute Map.has_key?(conn.headers, "access-control-allow-origin")
+
+      conn = mcp_from(c, "/staging", @allowed, nil)
+      assert conn.status == 401
+      refute Map.has_key?(conn.headers, "access-control-allow-origin")
     end
   end
 

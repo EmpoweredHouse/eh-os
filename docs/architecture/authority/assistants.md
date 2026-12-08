@@ -196,6 +196,13 @@ server answers reads and sends commands.
   engine take it once, and a command that creates something needs a key from the model.
 - Each capability that an application features is a tool of its own, up to a bound for each
   person.
+- A page in a browser calls the MCP server only from an origin that the role's `origins` setting
+  lists. The chart lists the MCP Inspector's page, `http://127.0.0.1:6274`, only while it turns
+  `mcp-inspector` on. The MCP server answers the preflight of such a page before it checks a token,
+  and lets the page read the 401 challenge and the metadata. It allows no credentials, and it
+  reads no cookie
+  ([`lib/ehos/mcp/endpoint.ex`](../../../lib/ehos/mcp/endpoint.ex),
+  [`endpoint_test.exs`](../../../test/ehos/mcp/endpoint_test.exs)).
 - The MCP server limits a person's calls through one client, and their commands and recordings
   apart, in each replica. It counts a call once it has checked the token, before it reads the
   person's view again or exchanges a credential. The bounds are in
