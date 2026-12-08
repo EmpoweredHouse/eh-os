@@ -81,14 +81,12 @@ A contract is not complete before the work starts. The team writes a small contr
 application, tries it, and then adds to the contract. The contract and the application grow
 together.
 
-### Example: an assignment of crews
+### Example: a visit and its invoice
 
-This example describes a need of a company. The applications do not exist yet.
-
-A company sends crews to offshore wind turbines for 6 weeks. Each person in a crew must have
-valid certificates and the correct skills. One application holds the skills and certificates of
-the people. A second application plans the crews. The second application uses the events of the
-first through their contracts, not through a custom connector.
+A clinic books visits in one application and sends invoices from a second application. When a
+person books a visit, the first application records an event. The second application receives
+the event and prepares the invoice. The contracts of the two applications name the event, so the
+company does not build a connector between them.
 
 ## What does EHOS not do?
 
