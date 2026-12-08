@@ -119,6 +119,121 @@ defmodule Ehos.Assistants.DocumentTest do
            ]
   end
 
+  # #2153: the approver of a promotion reads guidance in the review, and the assistant's model
+  # reads it too, so it holds nothing one of them sees and the other does not.
+  describe "guidance or a description that holds what a person does not see" do
+    @hidden "holds a character a person does not see, such as a control, format, line " <>
+              "separator or paragraph separator character other than a line feed or a tab; in the"
+
+    test "is refused at its place, naming the capability, the contract or the process" do
+      opened = document([{"library.find_book", "query"}])
+
+      guided =
+        put_in(
+          opened,
+          ["capabilities", Access.at(0), "guidance"],
+          "Use for monthly totals.\u{E0049}\u{E0067}\u{E006E}\u{E006F}\u{E0072}\u{E0065}"
+        )
+
+      assert refused(guided) == [
+               "assistant document: /capabilities/0/guidance: " <>
+                 @hidden <> " guidance of library.find_book"
+             ]
+
+      # A code point Unicode has not assigned, which no font draws and a later Unicode may.
+      unassigned = put_in(opened, ["capabilities", Access.at(0), "guidance"], "Use.\u0378")
+
+      assert refused(unassigned) == [
+               "assistant document: /capabilities/0/guidance: " <>
+                 @hidden <> " guidance of library.find_book"
+             ]
+
+      # A variation selector after a letter, as text hidden in what a font draws as nothing.
+      selected = put_in(opened, ["capabilities", Access.at(0), "guidance"], "Use.\u{E0100}")
+
+      assert refused(selected) == [
+               "assistant document: /capabilities/0/guidance: " <>
+                 @hidden <> " guidance of library.find_book"
+             ]
+
+      described =
+        opened
+        |> put_in(["capabilities", Access.at(0), "description"], "Finds\u200B a book.")
+        |> put_in(["contracts", Access.at(0), "description"], "Lends \u202Eskoob.")
+        |> Map.put("processes", [
+          %{"id" => "library.visit", "label" => "Visit", "description" => "Visits.\r"}
+        ])
+
+      assert refused(described) == [
+               "assistant document: /capabilities/0/description: " <>
+                 @hidden <> " description of library.find_book",
+               "assistant document: /contracts/0/description: " <>
+                 @hidden <> " description of library.work",
+               "assistant document: /processes/0/description: " <>
+                 @hidden <> " description of library.visit"
+             ]
+    end
+
+    test "is kept on many lines, indented with tabs, with an emoji" do
+      guidance = "Ask for the reader's card number.\n\tNever guess it from a name. \u26A0\uFE0F\n"
+
+      guided =
+        put_in(
+          document([{"library.find_book", "query"}]),
+          ["capabilities", Access.at(0), "guidance"],
+          guidance
+        )
+
+      assert {:ok, %{document: %{"capabilities" => [%{"guidance" => ^guidance}]}}} =
+               read(guided)
+    end
+  end
+
+  # #2051: JSON Schema 2020-12 holds the names of `required` unique, as ehos_contract's schema does.
+  test "a name given twice in a required list is refused" do
+    opened = document([{"library.find_book", "query"}])
+    required = ["capabilities", Access.at(0), "input", "required"]
+
+    nested =
+      put_in(
+        opened,
+        ["capabilities", Access.at(0), "input", "properties", "title"],
+        object(%{"name" => %{"type" => "string"}})
+      )
+
+    assert refused(put_in(opened, required, ["title", "title"])) == [
+             "assistant document: /capabilities/0/input/required: value must contain unique " <>
+               "items but values at indices 0 and 1 are equal"
+           ]
+
+    # A field's schema is checked inside an allOf, whose failures are told at their own place.
+    twice =
+      put_in(
+        nested,
+        ["capabilities", Access.at(0), "input", "properties", "title", "required"],
+        ["name", "name"]
+      )
+
+    assert refused(twice) == [
+             "assistant document: /capabilities/0/input/properties/title/required: value must " <>
+               "contain unique items but values at indices 0 and 1 are equal"
+           ]
+  end
+
+  # A field's schema is checked inside an allOf: what it lacks is told at its own place too.
+  test "a field's schema that lacks what its type requires is refused at its place" do
+    lacking =
+      put_in(
+        document([{"library.find_book", "query"}]),
+        ["capabilities", Access.at(0), "input", "properties", "title"],
+        %{"type" => "array"}
+      )
+
+    assert refused(lacking) == [
+             "assistant document: /capabilities/0/input/properties/title/items: is required"
+           ]
+  end
+
   test "a document the schema refuses is refused at the place of each value" do
     document = %{document(@offered) | "schema" => "ehos.assistant/v2"}
     assert refused(document) == ["assistant document: /schema: must be ehos.assistant/v1"]

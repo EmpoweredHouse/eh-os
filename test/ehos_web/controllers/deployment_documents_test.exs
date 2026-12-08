@@ -37,7 +37,7 @@ defmodule EhosWeb.DeploymentDocumentsTest do
     mock_apply_deployment_ok()
 
     {:ok, %{token: token}} = ehos_credential(administrator)
-    %{token: token, target: target}
+    %{token: token, target: target, administrator: administrator}
   end
 
   # A multipart body of `parts`, each a name and its bytes, as a pipeline's ehosctl would send.
@@ -292,20 +292,100 @@ defmodule EhosWeb.DeploymentDocumentsTest do
     refute Repo.exists?(Deployment)
   end
 
-  # #785's review: the preview read every document, before the caller was known, to drop them.
-  test "a preview takes the same body, and reads no document", c do
+  # #785's review: the preview read every document, before the caller was known, to drop them. It
+  # reads them once the caller is known, under the deployment's limits, and keeps none (#2048).
+  test "a preview takes the same body, and keeps no document", c do
+    conn =
+      deploy(
+        c,
+        [{"manifest", File.read!(@v2)}, {"graph", ledger_graph()}, {"graph", ledger_graph()}],
+        "/api/v1/deployments/preview"
+      )
+
+    assert %{"application" => "ledger", "refusals" => []} = json_response(conn, 200)
+    refute Repo.exists?(GraphDocument)
+
     large = String.duplicate(" ", 3 * Landscape.max_document_bytes())
 
     conn =
       deploy(
         c,
-        [{"manifest", File.read!(@v2)}, {"graph", ledger_graph()}, {"graph", large}],
+        [{"manifest", File.read!(@v2)}, {"graph", large}],
         "/api/v1/deployments/preview"
       )
 
-    assert %{"application" => "ledger", "refusals" => []} = json_response(conn, 200)
+    assert %{"error" => "too_large"} = json_response(conn, 413)
     assert get_resp_header(conn, "connection") == ["close"]
-    refute Repo.exists?(GraphDocument)
+
+    many = List.duplicate({"graph", "{}"}, Landscape.max_documents() + 1)
+    conn = deploy(c, [{"manifest", File.read!(@v2)} | many], "/api/v1/deployments/preview")
+
+    assert json_response(conn, 413) == %{
+             "error" => "too_large",
+             "message" => "The graph documents are more than #{Landscape.max_documents()}."
+           }
+  end
+
+  # #2048: a preview reads the assistant document that follows its manifest, and says what deploying
+  # it would open to an assistant, as the deployment's own check does.
+  test "a preview reads the assistant document where a deployment does", c do
+    flag = {"ledger.flag_entry", "command"}
+    record = {"ledger.record_entry", "command"}
+    opened = deploy(c, [{"manifest", File.read!(@v2)}, {"assistant", assistant([flag])}])
+    assert %{"deployment" => _} = json_response(opened, 201)
+
+    conn =
+      deploy(
+        c,
+        [{"manifest", File.read!(@v2)}, {"assistant", assistant([flag, record])}],
+        "/api/v1/deployments/preview"
+      )
+
+    assert %{
+             "register" => %{"needed" => true, "held" => true},
+             "diff" => %{"capabilities_opened" => ["ledger.record_entry"]},
+             "refusals" => []
+           } = json_response(conn, 200)
+
+    # After the graph documents, which a preview reads past, as a deployment's body has it.
+    conn =
+      deploy(
+        c,
+        [
+          {"manifest", File.read!(@v2)},
+          {"graph", ledger_graph()},
+          {"assistant", assistant([flag, record])}
+        ],
+        "/api/v1/deployments/preview"
+      )
+
+    assert %{"register" => %{"needed" => true}} = json_response(conn, 200)
+
+    # A part after it is refused, as a deployment's is.
+    conn =
+      deploy(
+        c,
+        [
+          {"manifest", File.read!(@v2)},
+          {"assistant", assistant([flag])},
+          {"graph", ledger_graph()}
+        ],
+        "/api/v1/deployments/preview"
+      )
+
+    assert %{"error" => "invalid"} = json_response(conn, 422)
+  end
+
+  defp assistant(capabilities), do: Ehos.AssistantFixtures.bytes(capabilities)
+
+  # #2048's review: a preview reads an assistant document, so it holds a place as a deployment does.
+  test "a preview waits while its caller reads another deployment's parts", c do
+    {:ok, _owner} = Registry.register(EhosWeb.PartsReaders, "person:#{c.administrator.id}", nil)
+
+    conn = deploy(c, [{"manifest", File.read!(@v2)}], "/api/v1/deployments/preview")
+
+    assert %{"error" => "too_many_calls"} = json_response(conn, 429)
+    assert [_seconds] = get_resp_header(conn, "retry-after")
   end
 
   # #785's review: the parts were read before the caller was authenticated.

@@ -117,7 +117,8 @@ defmodule Ehos.Mcp.Router do
         else: %{
           "idempotency_key" => %{
             "type" => "string",
-            "description" => "A key of your own for this command, the same in each retry.",
+            "description" =>
+              "A key of your own for this command, the same in each retry. A new key sends the same input again.",
             "minLength" => 1,
             "maxLength" => 255
           }
