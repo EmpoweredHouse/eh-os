@@ -244,6 +244,7 @@ tests:
       governance.ingress.enabled: true
       governance.ingress.tls.secretName: ehos-governance-tls
       governance.ingress.tls.clusterIssuer: ehos-local-ca
+      environments.ingress.tls: true
       mcp.enabled: false
     documentSelector:
       path: kind
@@ -260,7 +261,23 @@ tests:
       governance.ingress.enabled: true
       governance.ingress.tls.secretName: ehos-governance-tls
       governance.ingress.tls.clusterIssuer: ehos-local-ca
+      environments.ingress.tls: true
       gateway.enabled: false
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: EHOS_MCP_SERVER
+            value: "false"
+
+  - it: tells the server no MCP server runs where the applications' Ingresses do not end TLS
+    set:
+      governance.ingress.enabled: true
+      governance.ingress.tls.secretName: ehos-governance-tls
+      governance.ingress.tls.clusterIssuer: ehos-local-ca
     documentSelector:
       path: kind
       value: Deployment

@@ -1,7 +1,7 @@
 project: ehos
 kind: Changed
-body: 'The MCP server runs only where the Ingresses of the applications end TLS (`environments.ingress.tls` `true`). Where a proxy in front ends their TLS, the MCP server could not reach the applications, and served `mcp.<host>` over plain HTTP. The chart now makes no MCP server there, and an assistant has no address to call.'
+body: 'The MCP server runs only where the Ingresses of the applications end TLS and serve HTTPS alone (`environments.ingress.tls` `true`, `environments.ingress.httpsOnly` not `false`). Elsewhere, the MCP server could not reach the applications behind a proxy that ends their TLS, or Traefik also served `mcp.<host>` over plain HTTP. The chart now makes no MCP server there, and an assistant has no address to call. To keep it, end TLS at the Ingresses of the applications.'
 time: 2026-12-08T12:57:23.000000+01:00
 custom:
-    Breaking: "No"
+    Breaking: "Yes"
     Issue: EmpoweredHouse/eh-os#2125

@@ -1,6 +1,6 @@
 project: ehos
 kind: Added
-body: 'The MCP server has a PodDisruptionBudget. A drain of the nodes stops one of its pods at a time, and the other pod answers.'
+body: 'The MCP server has a PodDisruptionBudget. On a cluster of more than one node, a drain stops one of its pods at a time, and the other pod answers. On a server of one node, `kubectl drain` waits for the second pod until you stop it, for example with `--disable-eviction`.'
 time: 2026-12-08T12:57:23.000000+01:00
 custom:
     Breaking: "No"

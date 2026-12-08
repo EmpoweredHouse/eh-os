@@ -67,7 +67,11 @@ reaches the role over plain HTTP inside the cluster.
 {{- if not (kindIs "string" $keySecret) -}}
 {{- fail "mcp.requestState.existingSecret must be a Secret's name" -}}
 {{- end -}}
-{{- $keyName := $keySecret | default (printf "%s-request-state" $name) -}}
+{{- $ownKey := printf "%s-request-state" $name -}}
+{{- if eq $keySecret $ownKey -}}
+{{- fail (printf "mcp.requestState.existingSecret must not be %s, which the chart makes and would delete: copy its key into a Secret of another name" $ownKey) -}}
+{{- end -}}
+{{- $keyName := $keySecret | default $ownKey -}}
 {{- $key := "" -}}
 {{- if not $keySecret -}}
 {{- $existing := lookup "v1" "Secret" $namespace $keyName -}}
@@ -248,7 +252,8 @@ spec:
             name: {{ $name }}-applications-ca
         {{- end }}
 ---
-# #2119: a drain stops one pod at a time, so the other answers while it moves.
+# #2119: a drain stops one pod at a time, so the other answers while it moves. On a cluster of one
+# node, the replacement cannot start while the node is cordoned, so a drain waits for it.
 apiVersion: policy/v1
 kind: PodDisruptionBudget
 metadata:
@@ -345,11 +350,9 @@ spec:
                 name: {{ $name }}
                 port:
                   name: http
-  {{- if $ingress.tls }}
   tls:
     - hosts: [{{ $host | quote }}]
       secretName: {{ $name }}-tls
-  {{- end }}
 ---
 # D-214: the ingress controller alone reaches the MCP server, on its port; the server reaches the
 # cluster's DNS, the governance plane's internal listener, and the ingress controller, and nothing

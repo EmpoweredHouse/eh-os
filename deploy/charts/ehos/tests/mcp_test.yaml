@@ -129,6 +129,41 @@ tests:
           path: kind
           value: Deployment
 
+  - it: refuses the chart's own request-state Secret, which an upgrade would delete
+    set:
+      mcp.requestState.existingSecret: ehos-mcp-request-state
+    asserts:
+      - failedTemplate:
+          errorPattern: "must not be ehos-mcp-request-state, which the chart makes and would delete"
+
+  - it: keeps the request-state key it made across an upgrade
+    release:
+      name: ehos
+      namespace: ehos-system
+      upgrade: true
+    kubernetesProvider:
+      scheme:
+        "v1/Secret":
+          gvr:
+            version: v1
+            resource: secrets
+          namespaced: true
+      objects:
+        - apiVersion: v1
+          kind: Secret
+          metadata:
+            name: ehos-mcp-request-state
+            namespace: ehos-system
+          data:
+            key: a2VwdC1rZXk=
+    documentSelector:
+      path: kind
+      value: Secret
+    asserts:
+      - equal:
+          path: data.key
+          value: a2VwdC1rZXk=
+
   - it: refuses a request-state Secret that is not a name
     set:
       mcp.requestState.existingSecret: 7
@@ -243,6 +278,13 @@ tests:
   - it: makes nothing where a proxy in front ends the applications' TLS
     set:
       environments.ingress.tls: false
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: makes nothing where the applications' Ingresses also serve plain HTTP
+    set:
+      environments.ingress.httpsOnly: false
     asserts:
       - hasDocuments:
           count: 0

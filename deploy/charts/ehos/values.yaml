@@ -355,8 +355,8 @@ gateway:
 # environment (D-215), as the person who signed the assistant in. It runs where the data gateway
 # runs, since it reaches EHOS through the same internal listener.
 mcp:
-  # -- Run the MCP server where the data gateway runs and the applications' Ingresses end TLS
-  # (`environments.ingress.tls`). It needs EHOS's issuer with no port (`governance.url.port` 443):
+  # -- Run the MCP server where the data gateway runs and the applications' Ingresses end TLS and
+  # serve HTTPS alone (`environments.ingress.tls` and `httpsOnly`). It needs EHOS's issuer with no port (`governance.url.port` 443):
   # `false` installs without it, and an assistant then has no address to call. Where a proxy in
   # front ends the applications' TLS, the server does not run: it calls an application at its
   # public address, which its network rule cannot reach outside the cluster.

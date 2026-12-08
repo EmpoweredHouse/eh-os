@@ -177,7 +177,7 @@ server answers reads and sends commands.
   [`assistant_exchange_test.exs`](../../../test/ehos/sign_in/assistant_exchange_test.exs)).
 - The chart runs the MCP server at `https://mcp.<host>/` for production and
   `https://mcp.<host>/<environment>` for another environment, where the data gateway runs and the
-  applications' Ingresses end TLS: in more than one replica, of which a drain stops one at a time,
+  applications' Ingresses end TLS and serve HTTPS alone: in more than one replica, of which a drain stops one at a time,
   with an account of its own, no key, no database and a memory limit, as
   [`mcp.yaml`](../../../deploy/charts/ehos/templates/mcp.yaml) sets them. Its network rule admits only the
   internal listener, the cluster's DNS and the ingress controller, which serves the applications'

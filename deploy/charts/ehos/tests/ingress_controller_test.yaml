@@ -204,6 +204,7 @@ tests:
     set:
       governance.ingress.enabled: true
       governance.ingress.tls.secretName: ehos-governance-tls
+      environments.ingress.tls: true
       gateway.enabled: false
     documentSelector:
       path: metadata.name
@@ -229,7 +230,34 @@ tests:
     set:
       governance.ingress.enabled: true
       governance.ingress.tls.secretName: ehos-governance-tls
+      environments.ingress.tls: true
       mcp.enabled: false
+    documentSelector:
+      path: metadata.name
+      value: ehos-ingress-controller-egress
+    asserts:
+      - notContains:
+          path: spec.egress
+          content:
+            to:
+              - namespaceSelector:
+                  matchLabels:
+                    kubernetes.io/metadata.name: ehos-system
+                podSelector:
+                  matchLabels:
+                    app.kubernetes.io/name: ehos
+                    app.kubernetes.io/instance: ehos
+                    app.kubernetes.io/component: mcp
+            ports:
+              - port: 8080
+                protocol: TCP
+
+  - it: reaches no MCP server where the applications' Ingresses also serve plain HTTP
+    set:
+      governance.ingress.enabled: true
+      governance.ingress.tls.secretName: ehos-governance-tls
+      environments.ingress.tls: true
+      environments.ingress.httpsOnly: false
     documentSelector:
       path: metadata.name
       value: ehos-ingress-controller-egress
