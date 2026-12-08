@@ -62,6 +62,8 @@ reaches the role over plain HTTP inside the cluster.
   "maxViews" $maxViews
 -}}
 {{- if $ca }}{{ $_ := set $settings "applicationsCa" "/etc/ehos/applications-ca/ca.crt" }}{{ end -}}
+{{- /* The MCP Inspector's page, which may call the role from the browser (#2116). */ -}}
+{{- if eq (include "ehos.mcpInspector" .) "true" }}{{ $_ := set $settings "origins" (list "http://127.0.0.1:6274") }}{{ end -}}
 {{- /* #2117: a Secret the installation makes, for a render without the cluster. */ -}}
 {{- $keySecret := dig "requestState" "existingSecret" "" $given -}}
 {{- if not (kindIs "string" $keySecret) -}}

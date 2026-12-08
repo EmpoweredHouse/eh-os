@@ -113,6 +113,14 @@ defmodule EhosWeb.PromotionsLiveTest do
     promotion
   end
 
+  defp changes_shown(view),
+    do:
+      view
+      |> render()
+      |> LazyHTML.from_fragment()
+      |> LazyHTML.query("#promotion-assistants .assistant-change")
+      |> Enum.count()
+
   # A promotion's review, as the owner reads it unless `as:` names someone else; `refuse: true`
   # opens it at its refusal's address.
   defp reviewed(c, promotion, opts \\ []) do
@@ -163,6 +171,58 @@ defmodule EhosWeb.PromotionsLiveTest do
       assert has_element?(view, change <> ~s( [data-confirm="true"]))
       assert has_element?(view, change <> ~s( [data-guidance="from"]), "none")
       assert has_element?(view, change <> ~s( [data-guidance="to"]), "Ask for the amount.")
+    end
+
+    # #2154: a document may change a thousand capabilities, each with its guidance; the review sends
+    # the first ones on each event, and the rest only to whoever asks for them.
+    test "shows the first twenty changes, and the rest on demand", c do
+      names = for n <- 1..22, do: "ledger.task_#{n}"
+
+      manifest =
+        File.read!(@v2)
+        |> Jason.decode!()
+        |> update_in(["offers", "capabilities"], fn offered ->
+          offered ++
+            for name <- names do
+              "ledger." <> command = name
+
+              %{
+                "name" => name,
+                "command" => command,
+                "label" => "Task #{command}",
+                "process" => "entries",
+                "principals" => ["human"]
+              }
+            end
+        end)
+        |> Jason.encode!()
+
+      document = Ehos.AssistantFixtures.document(for name <- names, do: {name, "command"})
+
+      {:ok, candidate} =
+        Deployments.deploy(Scope.for_person(c.developer), c.ephemeral, @later, manifest,
+          assistant: Jason.encode!(document)
+        )
+
+      Repo.update_all(from(d in Deployment, where: d.id == ^candidate.id), set: [state: :active])
+
+      {:ok, promotion} =
+        Promotions.request(
+          Scope.for_person(c.developer),
+          "ledger",
+          candidate.id,
+          c.production.name
+        )
+
+      view = reviewed(c, promotion)
+
+      assert changes_shown(view) == 20
+      assert has_element?(view, "#promotion-assistants-more", "2 more")
+
+      view |> element("#promotion-assistants-all") |> render_click()
+
+      assert changes_shown(view) == 22
+      refute has_element?(view, "#promotion-assistants-more")
     end
 
     test "says none when the candidate changes nothing for an assistant", c do
