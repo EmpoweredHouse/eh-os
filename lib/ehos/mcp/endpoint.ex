@@ -15,6 +15,12 @@ defmodule Ehos.Mcp.Endpoint do
       HTTP, with the tools of Ehos.Mcp.Router:
       `command` too under the write scope, and the person's featured tools.
 
+  A page in a browser at an origin the `origins` setting lists reads all of it: `CORSPlug`
+  answers its preflight before the token check, and the metadata and the 401 challenge carry the
+  CORS headers, with `www-authenticate` exposed. No other origin gets them, and phantom_mcp
+  refuses its calls. The role reads no cookie, so an origin it allows can send only a token its
+  page holds.
+
   The role does not know which environments exist: it answers the metadata of any address in the
   one form, and an assistant token is for an environment only while EHOS says so
   (`Ehos.Mcp.Access`). Every other path is 404.
@@ -48,6 +54,15 @@ defmodule Ehos.Mcp.Endpoint do
       settings: settings,
       access: access,
       rate: Keyword.fetch!(opts, :rate),
+      cors:
+        CORSPlug.init(
+          origin: settings.origins,
+          credentials: false,
+          methods: ["GET", "POST", "DELETE", "OPTIONS"],
+          headers: ["*"],
+          expose: ["www-authenticate", "mcp-session-id", "mcp-protocol-version"],
+          max_age: 600
+        ),
       protection:
         ProtectResource.init(
           config: Attesto.Config.new(config(settings)),
@@ -80,15 +95,24 @@ defmodule Ehos.Mcp.Endpoint do
   @impl true
   def call(conn, state) do
     case route(conn.method, conn.path_info) do
-      {:metadata, target} -> metadata(conn, state.settings, target)
-      {:mcp, target} -> mcp(conn, state, target)
       :none -> conn |> send_resp(404, "not found") |> halt()
+      route -> conn |> CORSPlug.call(state.cors) |> answer(route, state)
     end
   end
 
-  defp route("GET", [@well_known, @metadata]), do: {:metadata, :root}
+  # CORSPlug has answered a preflight.
+  defp answer(%Plug.Conn{halted: true} = conn, _route, _state), do: conn
+  # The metadata answers only a GET, and an OPTIONS only as a preflight.
+  defp answer(%Plug.Conn{method: "OPTIONS"} = conn, {:metadata, _target}, _state),
+    do: conn |> send_resp(404, "not found") |> halt()
 
-  defp route("GET", [@well_known, @metadata, name]),
+  defp answer(conn, {:metadata, target}, state), do: metadata(conn, state.settings, target)
+  defp answer(conn, {:mcp, target}, state), do: mcp(conn, state, target)
+
+  defp route(method, [@well_known, @metadata]) when method in ["GET", "OPTIONS"],
+    do: {:metadata, :root}
+
+  defp route(method, [@well_known, @metadata, name]) when method in ["GET", "OPTIONS"],
     do: if(environment?(name), do: {:metadata, {:name, name}}, else: :none)
 
   defp route(_method, []), do: {:mcp, :root}
@@ -110,6 +134,8 @@ defmodule Ehos.Mcp.Endpoint do
     conn
     |> put_resp_content_type("application/json")
     |> put_resp_header("cache-control", "public, max-age=3600")
+    # An allowed origin's copy carries CORS headers, and any other copy does not.
+    |> put_resp_header("vary", "origin")
     |> send_resp(200, Jason.encode!(document))
     |> halt()
   end
@@ -139,6 +165,9 @@ defmodule Ehos.Mcp.Endpoint do
         rate: state.rate,
         address: address
       })
+      # phantom_mcp allows credentials to the origins it allows; the role reads none, so it
+      # allows them nowhere, as its preflight says.
+      |> register_before_send(&delete_resp_header(&1, "access-control-allow-credentials"))
       |> Phantom.Plug.call(state.mcp)
     end
   end
