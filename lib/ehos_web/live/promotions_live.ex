@@ -283,6 +283,7 @@ defmodule EhosWeb.PromotionsLive do
         review={@review}
         reason_form={@reason_form}
         refusing?={@refusing?}
+        assistants_all?={@assistants_all?}
         path={review_path(@application, @review.promotion.id)}
         refuse_path={review_path(@application, @review.promotion.id, refuse: true)}
       />
@@ -362,6 +363,7 @@ defmodule EhosWeb.PromotionsLive do
   attr :review, :map, required: true
   attr :reason_form, :any, required: true
   attr :refusing?, :boolean, required: true
+  attr :assistants_all?, :boolean, required: true
   attr :path, :string, required: true
   attr :refuse_path, :string, required: true
 
@@ -455,6 +457,11 @@ defmodule EhosWeb.PromotionsLive do
 
       <.notice :if={@review.changed} id="in-force-changed">
         The version in force in {@review.promotion.environment.name} changed after the request.
+        Nobody can approve this promotion now. Ask for the promotion again.
+      </.notice>
+
+      <.notice :if={@review.assistants_changed} id="assistants-in-force-changed">
+        What {@review.promotion.application.name} opens to AI assistants in {@review.promotion.environment.name} changed after the request.
         Nobody can approve this promotion now. Ask for the promotion again.
       </.notice>
 
@@ -747,7 +754,12 @@ defmodule EhosWeb.PromotionsLive do
           :if={not service?(@review) and @review.assistants}
           title="Changes for AI assistants"
         >
-          <.assistant_changes id="promotion-assistants" changes={@review.assistants} />
+          <.assistant_changes
+            id="promotion-assistants"
+            changes={@review.assistants}
+            shown={assistants_shown(@assistants_all?)}
+            show_all="assistants_all"
+          />
         </:item>
       </.list>
 
@@ -894,8 +906,14 @@ defmodule EhosWeb.PromotionsLive do
      |> assign(:reason_form, reason_form())
      |> assign(:refusing?, false)
      |> assign(:review_read, nil)
+     |> assign(:assistants_all?, false)
      |> assign(overview: nil, promotable: [], four_eyes: true)}
   end
+
+  # #2154: how many changes for AI assistants the review shows: the first twenty, or, once asked,
+  # all of them.
+  defp assistants_shown(true = _all?), do: nil
+  defp assistants_shown(false = _all?), do: 20
 
   defp reason_form(reason \\ "", errors \\ []),
     do: Forms.form(%{reason: :string}, %{"reason" => reason}, as: :refusal, errors: errors)
@@ -1004,9 +1022,15 @@ defmodule EhosWeb.PromotionsLive do
         # address, for anyone else, is the review's (#688).
         refusing? = params["refuse"] == "true" and refusable?(review)
 
+        # #2154: all the changes for AI assistants, once asked for, stay shown on this review.
+        all? =
+          socket.assigns.assistants_all? and
+            match?(%{promotion: %{id: ^id}}, socket.assigns.review)
+
         socket =
           assign(socket,
             review: review,
+            assistants_all?: all?,
             reason_form: reason_form(),
             replacing: replacing,
             refusing?: refusing?,
@@ -1168,6 +1192,11 @@ defmodule EhosWeb.PromotionsLive do
         {:noreply, reviewed(socket, id, {:error, reason})}
     end
   end
+
+  # #2154: the review sends the first changes for AI assistants on each event, and all of them once
+  # the person asks.
+  def handle_event("assistants_all", _params, socket),
+    do: {:noreply, assign(socket, :assistants_all?, true)}
 
   # Anything else a client sends names nothing.
   def handle_event(_event, _params, socket), do: {:noreply, socket}

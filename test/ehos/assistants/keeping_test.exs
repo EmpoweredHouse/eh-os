@@ -217,6 +217,37 @@ defmodule Ehos.Assistants.KeepingTest do
       assert {:ok, _closed} = deploy(c, c.admin, [])
       assert deploy(c, c.operator, assistant: bytes([@flag])) == {:error, :forbidden}
     end
+
+    # #2052: a wider deployment still activating may fail, and the one before it, which hides what
+    # it opens, is then in force again.
+    test "is each one an earlier deployment that may still be in force hides", c do
+      assert {:ok, wider} = deploy(c, c.admin, assistant: bytes([@flag, @record]))
+      assert wider.state in [:pending, :activating]
+
+      assert deploy(c, c.operator, assistant: bytes([@flag, @record])) == {:error, :forbidden}
+
+      assert [%Event{details: %{"opens_to_assistants" => ["ledger.record_entry"]}}] = refused()
+    end
+
+    # #2247's review: the preview compared with the newest deployment alone, and said no register was
+    # needed for a deployment then refused for it.
+    test "is told by its preview when an earlier deployment that may still be in force hides it",
+         c do
+      assert {:ok, _wider} = deploy(c, c.admin, assistant: bytes([@flag, @record]))
+
+      assert {:ok, preview} = preview(c, c.operator, bytes([@flag, @record]))
+      assert preview.register == %{needed: true, held: false}
+      assert preview.diff.capabilities_opened == ["ledger.record_entry"]
+    end
+
+    test "is none once the wider deployment is active and the earlier one superseded", c do
+      assert {:ok, wider} = deploy(c, c.admin, assistant: bytes([@flag, @record]))
+
+      Repo.update_all(from(d in Deployment, where: d.id != ^wider.id), set: [state: :superseded])
+      Repo.update_all(from(d in Deployment, where: d.id == ^wider.id), set: [state: :active])
+
+      assert {:ok, _same} = deploy(c, c.operator, assistant: bytes([@flag, @record]))
+    end
   end
 
   defp mock_apply_ok do
