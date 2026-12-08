@@ -122,6 +122,9 @@ defmodule Ehos.Mcp.Access do
          {:ok, packed} <- packed(%{view | "applications" => shared}) do
       _documents = Cachex.put_many(cache, documents, expire: @view_lifetime)
       Cachex.put(cache, key, packed, expire: lifetime)
+    else
+      # A fresh read too large to keep drops the view kept before it, which is no longer current.
+      {:error, :too_large} -> Cachex.del(cache, key)
     end
   end
 

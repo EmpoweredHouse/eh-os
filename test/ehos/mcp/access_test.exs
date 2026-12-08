@@ -56,6 +56,18 @@ defmodule Ehos.Mcp.AccessTest do
     assert Cachex.size(c.views) == {:ok, 0}
   end
 
+  test "drops a kept view when a fresh read of it is larger than the cache keeps", c do
+    token = token()
+    guidance = Base.encode64(:crypto.strong_rand_bytes(100_000))
+    large = view([Map.put(open_invoices(), "guidance", guidance)])
+    expect(GovernanceMock, :view, fn _settings, _token -> {:ok, view()} end)
+    expect(GovernanceMock, :view, 2, fn _settings, _token -> {:ok, large} end)
+
+    assert Access.view(token, c.opts) == {:ok, view()}
+    assert Access.view(token, c.opts, fresh: true) == {:ok, large}
+    assert Access.view(token, c.opts) == {:ok, large}
+  end
+
   test "reads a view from EHOS again when the cache dropped its document first", c do
     token = token()
     mock_view(view(), 2)
