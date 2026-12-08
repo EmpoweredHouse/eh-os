@@ -1,0 +1,7 @@
+project: ehos
+kind: Added
+body: 'The MCP server has a PodDisruptionBudget. A drain of the nodes stops one of its pods at a time, and the other pod answers.'
+time: 2026-12-08T12:57:23.000000+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/eh-os#2119

@@ -1709,15 +1709,19 @@ true
 
 {{/*
 "true" when the MCP server runs (D-214): where the data gateway runs, whose internal listener it
-reaches EHOS through, unless `mcp.enabled` is `false`; empty otherwise. A missing value, under
-`--reuse-values` from before it existed, means `true`.
+reaches EHOS through, and the applications' Ingresses end TLS, unless `mcp.enabled` is `false`;
+empty otherwise. A missing value, under `--reuse-values` from before it existed, means `true`.
+#2125: where a proxy in front ends the applications' TLS (`environments.ingress.tls` `false`), the
+server's network rule cannot reach the proxy, so each call to an application would fail, and
+`mcp.<host>` would be served over plain HTTP: the server does not run there.
 */}}
 {{- define "ehos.mcpEnabled" -}}
 {{- $given := .Values.mcp | default dict -}}
 {{- if and (hasKey $given "enabled") (not (kindIs "bool" $given.enabled)) -}}
 {{- fail "mcp.enabled must be true or false" -}}
 {{- end -}}
-{{- if and (include "ehos.gatewayEnabled" .) (ne (toString $given.enabled) "false") -}}
+{{- $tls := ((.Values.environments | default dict).ingress | default dict).tls -}}
+{{- if and (include "ehos.gatewayEnabled" .) (eq (toString $tls) "true") (ne (toString $given.enabled) "false") -}}
 true
 {{- end -}}
 {{- end -}}

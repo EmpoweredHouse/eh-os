@@ -228,6 +228,7 @@ tests:
       governance.ingress.enabled: true
       governance.ingress.tls.secretName: ehos-governance-tls
       governance.ingress.tls.clusterIssuer: ehos-local-ca
+      environments.ingress.tls: true
     documentSelector:
       path: kind
       value: Deployment

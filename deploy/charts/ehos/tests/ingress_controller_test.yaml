@@ -179,6 +179,7 @@ tests:
     set:
       governance.ingress.enabled: true
       governance.ingress.tls.secretName: ehos-governance-tls
+      environments.ingress.tls: true
     documentSelector:
       path: metadata.name
       value: ehos-ingress-controller-egress

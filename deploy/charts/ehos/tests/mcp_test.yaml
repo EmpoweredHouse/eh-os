@@ -108,6 +108,50 @@ tests:
           path: data.key
           pattern: "^[A-Za-z0-9+/=]{88}$"
 
+  # #2117: an installation that renders the chart without the cluster keeps its own key.
+  - it: reads the request-state key from the Secret the installation names, and makes none
+    set:
+      mcp.requestState.existingSecret: my-mcp-key
+    asserts:
+      - containsDocument:
+          kind: Secret
+          apiVersion: v1
+        not: true
+      - equal:
+          path: spec.template.spec.volumes[3].secret.secretName
+          value: my-mcp-key
+        documentSelector:
+          path: kind
+          value: Deployment
+      - notExists:
+          path: spec.template.metadata.annotations
+        documentSelector:
+          path: kind
+          value: Deployment
+
+  - it: refuses a request-state Secret that is not a name
+    set:
+      mcp.requestState.existingSecret: 7
+    asserts:
+      - failedTemplate:
+          errorPattern: "mcp.requestState.existingSecret must be a Secret's name"
+
+  # #2119: a drain of the nodes never stops both pods at once.
+  - it: lets a disruption stop one pod at a time
+    documentSelector:
+      path: kind
+      value: PodDisruptionBudget
+    asserts:
+      - equal:
+          path: spec
+          value:
+            maxUnavailable: 1
+            selector:
+              matchLabels:
+                app.kubernetes.io/name: ehos
+                app.kubernetes.io/instance: ehos
+                app.kubernetes.io/component: mcp
+
   - it: serves mcp.<host> from ehos-addresses, with TLS at the ingress controller
     documentSelector:
       path: kind
@@ -191,6 +235,14 @@ tests:
   - it: makes nothing where the gateway does not run
     set:
       gateway.enabled: false
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  # #2125: the server could reach no application behind a proxy that ends their TLS.
+  - it: makes nothing where a proxy in front ends the applications' TLS
+    set:
+      environments.ingress.tls: false
     asserts:
       - hasDocuments:
           count: 0

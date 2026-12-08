@@ -1491,9 +1491,16 @@ right to end connections.
   do for the console's host. The MCP server needs the console's address with no port. If the
   console's address has a port, set the chart's `mcp.enabled` to `false`. Then the chart makes
   no MCP server, and an assistant has no address to call. The **AI assistants** page of each
-  person then says that the installation does not run the MCP server. The ingress controller limits the
+  person then says that the installation does not run the MCP server. The MCP server also does
+  not run where a proxy in front ends the applications' TLS (`environments.ingress.tls`
+  `false`): it calls each application at its public address, which it cannot reach outside the
+  cluster. The ingress controller limits the
   requests from each client address with `mcp.rateLimit`. Behind a proxy that hides the
-  clients' addresses, all clients share one limit.
+  clients' addresses, all clients share one limit. The chart makes the key that the MCP
+  server's pods share, and keeps it across upgrades. If you render the chart without the
+  cluster, as `helm template` and Argo CD do, make a Secret in EHOS's namespace with a key of at
+  least 64 bytes under `key`, and name it in `mcp.requestState.existingSecret`. Otherwise each
+  render makes a new key, which ends each confirmation that a person has not given yet.
 - **Events between applications** are on unless the chart's `events.enabled` is `false`. With them
   on, an application whose manifest lists events publishes them, and receives those it is granted,
   through a bus proxy EHOS runs for it. If you set `events.enabled` to `false` after events ran,
