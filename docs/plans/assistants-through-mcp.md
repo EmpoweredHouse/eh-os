@@ -152,8 +152,8 @@ The step that builds each records it again on its issue.
 In ehos_contract, step 1 is released in v0.20.0
 ([ehos_contract#713](https://github.com/EmpoweredHouse/ehos_contract/issues/713)) and the bundle's
 assistant document in v0.21.0; in eh-os, step 3 moved attesto, step 4 added `mcp-inspector`, and
-step 2 stores each deployment's assistant document in `assistant_documents`. Nothing serves an
-assistant document yet.
+step 2 stores each deployment's assistant document in `assistant_documents`. From EHOS 0.37.0 on,
+the MCP server serves what each assistant document opens; "Status / handoff" says what is left.
 The code the other steps change:
 
 - **Roles.** `lib/ehos/role.ex` names six roles; `lib/ehos/application.ex` starts each role's

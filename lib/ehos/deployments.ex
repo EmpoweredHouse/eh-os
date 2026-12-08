@@ -97,9 +97,12 @@ defmodule Ehos.Deployments do
           binding: {:bound, String.t()} | {:refused, String.t()}
         }
 
+  @typedoc "The assistant document a preview reads, as bytes or as a build kept it (D-214)."
+  @type preview_opts :: [assistant: binary() | nil, assistant_document_id: Ecto.UUID.t() | nil]
+
   @typedoc """
   What deploying a manifest to an environment would do, as far as the deployments themselves can
-  tell; `Ehos.Review.preview/3` adds what mail and sign-in say of it (`t:Ehos.Review.preview/0`):
+  tell; `Ehos.Review.preview/4` adds what mail and sign-in say of it (`t:Ehos.Review.preview/0`):
 
   - `application`, the name the manifest gives, and `known`, whether EHOS has it already; a
     deployment of an unknown one creates it;
@@ -108,10 +111,13 @@ defmodule Ehos.Deployments do
     itself, its document and who submitted it, are for holders of `ehos.application.register`,
     which a deployer need not be. `authority` is `"unchanged"` when the version in force has the
     manifest's authority digest, `"changed"` otherwise, and when none is in force;
-  - `diff`, what the authority adds and takes away there, as `Ehos.Applications.diff/2` says it;
+  - `diff`, what the authority adds and takes away there, as `Ehos.Applications.diff/2` says it,
+    with `capabilities_opened`, what the assistant document opens that the deployment in force
+    hides;
   - `described`, what a person reads of that diff, as `Ehos.Applications.described_diff/2` says it;
   - `register`, whether the deployment also needs `ehos.application.register` there, because it
-    changes the authority in force, and whether the person holds it (D-52);
+    changes the authority in force or opens to an assistant what the deployment in force hides,
+    and whether the person holds it (D-52, D-214);
   - `needs`, each need with its binding (D-54);
   - `egress`, the hosts outside the installation the manifest names, each with its port (D-135):
     part of the authority, so `diff` says which it adds and removes; and `mail_relay`, whether the
@@ -119,7 +125,7 @@ defmodule Ehos.Deployments do
     application send as anyone in the company's domain where the relay admits the server by its
     address (D-141);
   - `sign_in_names`, the other applications the manifest's `sign_in` names, sorted, or nil when
-    it declares none (D-70): `Ehos.Review.preview/3` says what each is to the deployments in force
+    it declares none (D-70): `Ehos.Review.preview/4` says what each is to the deployments in force
     and to their agreements;
   - `people`, what the deployment changes of reading the people against the deployments in force
     there: `%{adds: true}` when it asks and none of them does, `%{adds: false}` when it asks as
@@ -127,7 +133,7 @@ defmodule Ehos.Deployments do
     The authority digest does not show it, so it is said here; the reading itself waits for a
     people manager (D-81);
   - `mail`, the mail the manifest asks to send, nil when it asks none: its level and the domains
-    where it receives the answers, sorted (D-140); `Ehos.Review.preview/3` adds what the
+    where it receives the answers, sorted (D-140); `Ehos.Review.preview/4` adds what the
     deployments in force there ask;
   - `compute`, the CPU and memory the manifest asks for, the keys it names, nil when it names
     none and its containers take the environment's defaults (D-143);
@@ -171,13 +177,17 @@ defmodule Ehos.Deployments do
   Someone who holds it nowhere that could reach the environment is refused before the document is
   read, as a submission is (D-50). A document EHOS refuses gives its reasons, as a submission
   would. Only an `ehos.manifest/v2` or later can be deployed: a v1 says nothing about the workload.
-  The console and EHOS's API ask `Ehos.Review.preview/3`, which adds what mail and sign-in say.
+  With `assistant:`, the bytes of the application's assistant document, read as a deployment reads
+  it, or `assistant_document_id:`, the one a build carries as it was kept (D-214): what it opens that the one in
+  force hides needs `ehos.application.register`, as `diff.capabilities_opened` and `register` say,
+  and a document refused gives its reasons in `refusals`. The console and EHOS's API ask
+  `Ehos.Review.preview/4`, which adds what mail and sign-in say.
   """
-  @spec preview(Scope.t() | nil, Environment.t(), binary()) ::
+  @spec preview(Scope.t() | nil, Environment.t(), binary(), preview_opts()) ::
           {:ok, preview()}
           | {:error, :forbidden | :promotion_required}
           | {:error, [String.t()]}
-  defdelegate preview(scope, environment, document), to: Preview
+  defdelegate preview(scope, environment, document, opts \\ []), to: Preview
 
   @doc """
   Whether `scope` holds `ehos.application.deploy` anywhere that could reach `environment`: at the
@@ -644,7 +654,7 @@ defmodule Ehos.Deployments do
   defp assistant(_scope, _parsed, nil, _about), do: {:ok, nil}
 
   defp assistant(scope, parsed, bytes, about) do
-    case read_assistant(parsed, bytes) do
+    case Checks.read_assistant(parsed, bytes) do
       {:ok, kept} ->
         {:ok, kept}
 
@@ -661,13 +671,6 @@ defmodule Ehos.Deployments do
     end
   end
 
-  defp read_assistant(parsed, bytes) do
-    case Manifest.kind(parsed.manifest) do
-      :application -> Assistants.read(bytes, parsed.authority)
-      :service -> {:error, ["assistant document: a utility service carries none"]}
-    end
-  end
-
   @doc """
   The assistant document in force for the application `application_id` in the environment
   `environment_id` (D-214): the one the deployment in force there carried, as decoded; nil when
@@ -678,6 +681,28 @@ defmodule Ehos.Deployments do
     application_id
     |> Reads.assistant_document_id_in_force(environment_id)
     |> Assistants.document()
+  end
+
+  @doc """
+  For each application of `application_ids` with a version in force in the environment, its
+  assistant document in force there, or nil, and the authority form of that version, by the
+  application's id: as `assistant_document_in_force/2` and
+  `Ehos.Applications.in_force_authority/2` read them, in two queries whatever the number. The
+  first reads both from one snapshot, as the decisions that change them left them, each of which
+  writes both in one transaction; an application with no version in force grants nothing, and is
+  left out.
+  """
+  @spec assistants_in_force([Ecto.UUID.t()], Ecto.UUID.t()) ::
+          %{Ecto.UUID.t() => {map() | nil, map()}}
+  def assistants_in_force(application_ids, environment_id) do
+    in_force = Reads.assistants_in_force(application_ids, environment_id)
+
+    documents =
+      in_force |> Enum.map(&elem(&1, 2)) |> Enum.reject(&is_nil/1) |> Assistants.documents()
+
+    Map.new(in_force, fn {application_id, version, document_id} ->
+      {application_id, {documents[document_id], ManifestVersion.authority(version)}}
+    end)
   end
 
   @doc """
@@ -1289,19 +1314,10 @@ defmodule Ehos.Deployments do
   defp authority_allowed(scope, application, environment, {parsed, assistant}, at) do
     in_force = application && Applications.version_in_force(application, environment)
 
-    opened =
-      if assistant,
-        do:
-          Applications.opened(
-            application && assistant_document_in_force(application.id, environment.id),
-            assistant
-          ),
-        else: []
+    opened = Checks.assistant_opened(application, environment, assistant)
+    change = Applications.authority_change(in_force, parsed.authority_digest)
 
-    case {Applications.authority_change(in_force, parsed.authority_digest), opened} do
-      {"unchanged", []} -> {:ok, []}
-      {_change, opened} -> registers(scope, opened, at)
-    end
+    if Checks.registers?(change, opened), do: registers(scope, opened, at), else: {:ok, []}
   end
 
   # What it opens is recorded with the refusal, as it is with the deployment.

@@ -1,0 +1,7 @@
+project: ehos
+kind: Fixed
+body: EHOS refuses an assistant document that names one field two times in a required list, or gives an enum two equal values or none, as the schema of ehos_contract 0.22.0 does.
+time: 2026-12-08T12:40:50.385717+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/eh-os#2051

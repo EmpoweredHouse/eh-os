@@ -25,6 +25,7 @@ defmodule EhosWeb.MeController do
   alias EhosWeb.MyAssistantsLive
   alias EhosWeb.MyRolesLive
   alias EhosWeb.PersonLive.Settings
+  alias EhosWeb.Plugs.APIAuth
 
   @doc "The roles bound to the caller and to their agents: what My roles lists."
   @spec roles(Plug.Conn.t(), map()) :: Plug.Conn.t()
@@ -86,8 +87,8 @@ defmodule EhosWeb.MeController do
   @doc """
   Signs one of the caller's terminals out, as their settings do, recorded as `sign_in.revoke`.
   A sign-in that is not one of theirs, or has ended, is 404 and not recorded, as by the console.
-  The scope is the caller's own, of someone not disabled (`EhosWeb.Plugs.APIAuth`), so it is never
-  refused.
+  A refusal of the caller's own scope is answered as `EhosWeb.Plugs.APIAuth` answers someone
+  disabled.
   """
   @spec sign_out_terminal(Plug.Conn.t(), map()) :: Plug.Conn.t()
   def sign_out_terminal(conn, %{"id" => id}) do
@@ -99,6 +100,9 @@ defmodule EhosWeb.MeController do
 
       {:error, :not_found} ->
         refuse(conn, :not_found, :not_found, Settings.terminal_refusal(:not_found))
+
+      {:error, :forbidden} ->
+        own_scope_refused(conn)
     end
   end
 
@@ -131,8 +135,8 @@ defmodule EhosWeb.MeController do
   Ends one of the caller's assistant sign-ins, as their AI assistants page does, recorded as
   `sign_in.revoke`.
   A sign-in that is not one of theirs, or has ended, is 404 and not recorded, as by the console.
-  The scope is the caller's own, of someone not disabled (`EhosWeb.Plugs.APIAuth`), so it is never
-  refused.
+  A refusal of the caller's own scope is answered as `EhosWeb.Plugs.APIAuth` answers someone
+  disabled.
   """
   @spec end_assistant_sign_in(Plug.Conn.t(), map()) :: Plug.Conn.t()
   def end_assistant_sign_in(conn, %{"id" => id}) do
@@ -144,6 +148,9 @@ defmodule EhosWeb.MeController do
 
       {:error, :not_found} ->
         refuse(conn, :not_found, :not_found, MyAssistantsLive.assistant_refusal(:not_found))
+
+      {:error, :forbidden} ->
+        own_scope_refused(conn)
     end
   end
 
@@ -167,6 +174,11 @@ defmodule EhosWeb.MeController do
 
   def create_agent(conn, _params),
     do: refuse(conn, :unprocessable_entity, :invalid, "name is required, as text.")
+
+  # The scope is the caller's own, of someone EhosWeb.Plugs.APIAuth found not disabled, so the
+  # contexts refuse it nothing today; were it refused, it would be as disabled, answered as that
+  # plug answers it, rather than with a CaseClauseError (#2139).
+  defp own_scope_refused(conn), do: APIAuth.unauthorized(conn, :disabled)
 
   defp next_link(conn, _params, nil), do: conn
 

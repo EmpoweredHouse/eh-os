@@ -916,6 +916,35 @@ defmodule Ehos.RoleBindings do
   end
 
   @doc """
+  The applications where a role is bound to `person` in the environment, by name, each with its
+  roles bound there, sorted, in one query: `application_roles/3` for each at once. A disabled
+  person has none. What the roles grant is `granted_by_authority/2`'s.
+  """
+  @spec person_roles_by_application(Person.t(), Ecto.UUID.t()) ::
+          [{Application.t(), [String.t()]}]
+  def person_roles_by_application(%Person{id: person_id}, environment_id) do
+    Repo.all(
+      from b in held_application_roles([person_id]),
+        join: a in assoc(b, :application),
+        where: b.environment_id == ^environment_id,
+        order_by: [a.name, b.role],
+        select: {a, b.role}
+    )
+    |> Enum.chunk_by(fn {application, _role} -> application.id end)
+    |> Enum.map(fn [{application, _role} | _rest] = rows ->
+      {application, rows |> Enum.map(&elem(&1, 1)) |> Enum.uniq()}
+    end)
+  end
+
+  @doc """
+  What `roles` grant by `authority`, the authority form of the version in force as
+  `Ehos.Applications.in_force_authority/2` reads it, or nil when none is in force (D-32).
+  """
+  @spec granted_by_authority([String.t()], map() | nil) :: MapSet.t(String.t())
+  def granted_by_authority(_roles, nil), do: MapSet.new()
+  def granted_by_authority(roles, authority), do: granted_by(roles, Applications.roles(authority))
+
+  @doc """
   The application's roles bound to `person` in the environment that may be a rule to grant by
   (D-112): those bound by hand, leaving out each role binding made from an environment template's
   role entry (D-161, rule 5), sorted. A disabled person has none.

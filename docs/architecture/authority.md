@@ -65,7 +65,7 @@ refusal happens and what none of them covers.
 | [Signing in to an application](authority/application-sign-in.md) | Built |
 | [The people directory](authority/people-directory.md) | Built |
 | [Mail an application sends](authority/application-mail.md) | Built |
-| [Reaching applications from an AI assistant](authority/assistants.md) | Building |
+| [Reaching applications from an AI assistant](authority/assistants.md) | Built |
 | [Where a permission stops something](authority/enforcement-points.md) | Built |
 
 <!-- /generated -->
