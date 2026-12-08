@@ -174,6 +174,9 @@ defmodule Ehos.GatewayTest do
       assert_receive {:tunnel, {:open, _tunnel}}, 5_000
     end
 
+    # The replica counts a tunnel once its process registers, after the client hears it open: a
+    # third upgrade before that finds room and asks the governance plane a third time (#2035).
+    registered(c, 2)
     _socket = connect(c)
     assert_receive {:tunnel, {:refused, _tunnel, %{status: 429, reason: :too_many}}}, 5_000
   end
@@ -426,17 +429,17 @@ defmodule Ehos.GatewayTest do
   end
 
   # The client hears of the upgrade a moment before the tunnel's process registers itself.
-  defp registered(c, tries \\ 50) do
+  defp registered(c, count \\ 1, tries \\ 50) do
     cond do
-      Tunnels.open(c.tunnels) != [] ->
+      Tunnels.count(c.tunnels) >= count ->
         :ok
 
       tries == 0 ->
-        flunk("the tunnel never registered")
+        flunk("#{Tunnels.count(c.tunnels)} of #{count} tunnels registered")
 
       true ->
         Process.sleep(10)
-        registered(c, tries - 1)
+        registered(c, count, tries - 1)
     end
   end
 
