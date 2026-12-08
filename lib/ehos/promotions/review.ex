@@ -469,11 +469,15 @@ defmodule Ehos.Promotions.Review do
       not (review.self and review.four_eyes),
       review.breaks == [] or review.breaks_held,
       is_nil(review.callers) or (review.callers.held and not review.callers.changed),
-      not review.changed and not review.assistants_changed and review.refusals == [],
+      as_asked?(review) and review.refusals == [],
       review.requester_can_deploy == true and review.candidate_active,
       not review.register.needed or review.register.held
     ]
 
     Map.put(review, :approvable?, Enum.all?(checks))
   end
+
+  # Production's version and assistant document are those it was asked for against, which its
+  # approval is bound to.
+  defp as_asked?(review), do: not review.changed and not review.assistants_changed
 end
