@@ -700,6 +700,24 @@ defmodule Ehos.Applications do
     do: Repo.exists?(from a in Application, where: a.id == ^id, lock: "FOR SHARE")
 
   @doc """
+  Locks each application of `ids` as `share_application/1` does, in one statement, in the order of
+  their ids, so that two readers of many applications cannot deadlock against a deployment.
+  """
+  @spec share_applications([Ecto.UUID.t()]) :: :ok
+  def share_applications(ids) do
+    _shared =
+      Repo.all(
+        from a in Application,
+          where: a.id in ^ids,
+          order_by: a.id,
+          lock: "FOR SHARE",
+          select: a.id
+      )
+
+    :ok
+  end
+
+  @doc """
   What a person named for an application, as a record of a decision keeps it: the application's
   name when `given` is an application's id, which a console or API looked up from the name the
   person sent, and `given` as it came otherwise. A refusal then reads the same whether the name
@@ -822,6 +840,22 @@ defmodule Ehos.Applications do
       nil -> nil
       version -> ManifestVersion.authority(version)
     end
+  end
+
+  @doc """
+  As `in_force_authority/2`, for each application of `application_ids` in the environment, in one
+  query: the authority form by the application's id, and no key for an application where no
+  version is in force.
+  """
+  @spec in_force_authorities([Ecto.UUID.t()], Ecto.UUID.t()) :: %{Ecto.UUID.t() => map()}
+  def in_force_authorities(application_ids, environment_id) do
+    Repo.all(
+      from f in VersionInForce,
+        join: v in assoc(f, :manifest_version),
+        where: f.application_id in ^application_ids and f.environment_id == ^environment_id,
+        select: {f.application_id, v}
+    )
+    |> Map.new(fn {id, version} -> {id, ManifestVersion.authority(version)} end)
   end
 
   @doc """

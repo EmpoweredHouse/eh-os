@@ -389,6 +389,21 @@ defmodule Ehos.SignIn.AssistantExchangeTest do
       assert view["document"]["processes"] == []
     end
 
+    test "reads as many times for three applications as for one", c do
+      {token, _sign_in} = assistant_token(c.grace, @read, c.staging)
+
+      {{:ok, %{"applications" => [_one]}}, one} =
+        Ehos.Queries.made(fn -> view(token, c.staging.name) end)
+
+      bound_application!(c)
+      bound_application!(c)
+
+      {{:ok, %{"applications" => [_, _, _]}}, three} =
+        Ehos.Queries.made(fn -> view(token, c.staging.name) end)
+
+      assert length(three) == length(one)
+    end
+
     test "lists nothing for a person who holds nothing there", c do
       person = person_fixture()
       bind_role(person, "ehos.member")
@@ -478,6 +493,24 @@ defmodule Ehos.SignIn.AssistantExchangeTest do
       from e in Event,
         where: e.action == "credential.assistant_exchange" and e.subject_id == ^person.id
     )
+  end
+
+  # Another application in force in staging, with a document that opens its query, where Grace
+  # holds the role that grants it.
+  defp bound_application!(c) do
+    name = "aide#{System.unique_integer([:positive])}"
+
+    caps =
+      for kind <- ~w(entries flag audited secret unbound)a,
+          into: %{},
+          do: {kind, "#{name}.#{kind}"}
+
+    version = submit_manifest!(c.admin, manifest(name, caps))
+    application = Repo.get!(Application, version.application_id)
+    {:ok, _} = put_in_force(Scope.for_person(c.admin), version, c.staging)
+    document = keep!(application, [{caps.entries, "query"}])
+    deployment!(application, c.staging, version, c.admin, document)
+    bind_role(c.grace, "#{name}.clerk", {:application, application.id, c.staging.id})
   end
 
   defp manifest(name, caps) do

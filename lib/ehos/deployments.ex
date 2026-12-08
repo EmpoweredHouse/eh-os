@@ -681,6 +681,22 @@ defmodule Ehos.Deployments do
   end
 
   @doc """
+  As `assistant_document_in_force/2`, for each application of `application_ids` in the
+  environment, in two queries: the document by the application's id, and no key for an application
+  that opens nothing to an assistant there.
+  """
+  @spec assistant_documents_in_force([Ecto.UUID.t()], Ecto.UUID.t()) :: %{Ecto.UUID.t() => map()}
+  def assistant_documents_in_force(application_ids, environment_id) do
+    ids = Reads.assistant_document_ids_in_force(application_ids, environment_id)
+    documents = ids |> Map.values() |> Assistants.documents()
+
+    for {application_id, id} <- ids,
+        Map.has_key?(documents, id),
+        into: %{},
+        do: {application_id, Map.fetch!(documents, id)}
+  end
+
+  @doc """
   The capabilities `deployment`'s assistant document opens that the one in force for its
   application in the environment `environment_id` hides, sorted (`Ehos.Applications.opened/2`):
   what promoting it there would open to an assistant (D-214).

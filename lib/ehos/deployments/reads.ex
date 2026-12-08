@@ -577,6 +577,25 @@ defmodule Ehos.Deployments.Reads do
     )
   end
 
+  # As assistant_document_id_in_force/2, for many applications at once: the deployment in force is
+  # the newest of each application's that may be (D-65), which DISTINCT ON keeps; one that carried
+  # no document has no key.
+  @spec assistant_document_ids_in_force([Ecto.UUID.t()], Ecto.UUID.t()) ::
+          %{Ecto.UUID.t() => Ecto.UUID.t()}
+  def assistant_document_ids_in_force(application_ids, environment_id) do
+    Repo.all(
+      from d in Deployment,
+        where:
+          d.application_id in ^application_ids and d.environment_id == ^environment_id and
+            d.state in @in_force,
+        distinct: d.application_id,
+        order_by: [d.application_id, desc: d.inserted_at, desc: d.id],
+        select: {d.application_id, d.assistant_document_id}
+    )
+    |> Enum.reject(fn {_application_id, id} -> is_nil(id) end)
+    |> Map.new()
+  end
+
   # An application's deployments that may be in force, newest first: the first of them in an
   # environment is the one in force there (D-65).
   @spec in_force_query(Ecto.UUID.t()) :: Ecto.Query.t()

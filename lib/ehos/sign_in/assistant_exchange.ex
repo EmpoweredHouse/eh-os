@@ -305,6 +305,10 @@ defmodule Ehos.SignIn.AssistantExchange do
     held =
       RoleBindings.application_capabilities(person, application.id, environment.id, authority)
 
+    entries(document, scopes, held)
+  end
+
+  defp entries(document, scopes, held) do
     kinds = kinds(scopes)
 
     for entry <- opened(document),
@@ -365,21 +369,33 @@ defmodule Ehos.SignIn.AssistantExchange do
     end
   end
 
+  # The same number of queries however many applications the person is bound to: the role
+  # bindings in one, then what is in force for all of them under their shared locks.
   defp applications(person, environment, scopes) do
-    suffix = "/" <> environment.name
-    environment_id = environment.id
+    bound = RoleBindings.person_roles_by_application(person, environment.id)
+    ids = Enum.map(bound, fn {application, _roles} -> application.id end)
+    {documents, authorities} = all_in_force(ids, environment.id)
 
-    for audience <- Credentials.bound_audiences(person),
-        String.ends_with?(audience, suffix),
-        # D-215: the environment checked, not one created again under its name meanwhile.
-        {:ok, {_application, %Environment{id: ^environment_id}} = target} <- [
-          Credentials.audience_target(audience)
-        ],
-        # Read once: what the view carries and the document it shows are of the same deployment.
-        {document, _authority} = in_force = in_force(target),
-        carried = carried(person, target, scopes, in_force),
+    for {application, roles} <- bound,
+        document = documents[application.id],
+        held = RoleBindings.granted_by_authority(roles, authorities[application.id]),
+        carried = entries(document, scopes, held),
         carried != [],
-        do: application_view(target, carried, document)
+        do: application_view({application, environment}, carried, document)
+  end
+
+  # As in_force/1, for many applications at once.
+  defp all_in_force(application_ids, environment_id) do
+    {:ok, pair} =
+      Repo.transact(fn ->
+        :ok = Applications.share_applications(application_ids)
+
+        {:ok,
+         {Deployments.assistant_documents_in_force(application_ids, environment_id),
+          Applications.in_force_authorities(application_ids, environment_id)}}
+      end)
+
+    pair
   end
 
   defp application_view({application, environment}, carried, document) do
