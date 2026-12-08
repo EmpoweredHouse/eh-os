@@ -454,7 +454,6 @@ defmodule Ehos.PromotionsTest do
       assert {:ok, unseen} = Promotions.review(Scope.for_person(tester), promotion.id)
       assert unseen.changes == nil
       assert unseen.compare == nil
-      assert unseen.assistants_opened_earlier == []
     end
 
     @tag evidence: "D-146"
@@ -1745,6 +1744,18 @@ defmodule Ehos.PromotionsTest do
 
       assert {review.assistants, review.assistants_opened_earlier, review.register} ==
                {[], ["ledger.flag_entry"], %{needed: true, held: false}}
+
+      # Production's side, which only a person who acts there reads.
+      tester = person_fixture()
+
+      bind_role(
+        tester,
+        "ehos.application_administrator",
+        {:application, c.application.id, c.ephemeral.id}
+      )
+
+      assert {:ok, unseen} = Promotions.review(Scope.for_person(tester), promotion.id)
+      assert {unseen.assistants, unseen.assistants_opened_earlier} == {nil, []}
     end
 
     test "needs no more than the approval when it opens nothing production hides", c do
