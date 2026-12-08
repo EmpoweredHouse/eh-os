@@ -9,6 +9,16 @@ consulted: [D-12, D-26, D-31, D-33, D-38, D-39, D-43, D-47, D-64, D-73, D-89, D-
 
 *Accepted by Emil on 30 November 2026, under [#2011](https://github.com/EmpoweredHouse/eh-os/pull/2011).*
 
+*Amended on 8 December 2026 ([#2147](https://github.com/EmpoweredHouse/eh-os/issues/2147),
+[#2231](https://github.com/EmpoweredHouse/eh-os/issues/2231)):* the role does not pass the model's
+`idempotency_key` to the application unchanged. The engine compares a key with the contract and the
+command type only, so the model's key used again with another input got the first command's
+receipt, and the command was never applied. The role sends a key made from the model's key, the
+person, the application's address, the capability and the input. A command the person confirms
+without a key of the model's gets a key made from the same parts, so the engine takes it once
+however often the person is asked; to send it again on purpose, the model sends a new key. The
+sentence under "What the model sees" that says the role passes the model's key is read so.
+
 Amends [D-12](../ADR.md#d-12), [D-26](0026-one-image-two-roles.md),
 [D-31](0031-roles-and-the-union-credential.md), [D-33](0033-credential-format-and-keys.md),
 [D-64](0064-people-sign-in-to-applications-through-ehos-with-oidc.md) and

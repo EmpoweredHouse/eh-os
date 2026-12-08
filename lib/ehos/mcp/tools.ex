@@ -255,22 +255,29 @@ defmodule Ehos.Mcp.Tools do
     proceed(checked, session)
   end
 
-  defp known(tool, arguments) do
-    taken = taken(tool)
+  defp known(tool, arguments), do: only_taken(tool, arguments, taken(tool))
 
+  @doc """
+  `:ok` when every name in `arguments` is in `taken`, else the message the model reads, which names
+  `tool`, the names it takes and the others, in order. A tool's input schema says
+  `additionalProperties: false`, which phantom_mcp does not check: each tool of the role, built-in
+  or featured (`Ehos.Mcp.Router`), checks it here.
+  """
+  @spec only_taken(String.t(), map(), [String.t()]) :: :ok | {:error, String.t()}
+  def only_taken(tool, arguments, taken) do
     case Map.keys(arguments) -- taken do
       [] ->
         :ok
 
       unknown ->
         {:error,
-         "#{tool} takes only #{listed(taken)}, not #{Enum.join(Enum.sort(unknown), ", ")}."}
+         "#{tool} takes only #{listed(Enum.sort(taken))}, not #{Enum.join(Enum.sort(unknown), ", ")}."}
     end
   end
 
   defp taken(tool) do
     %{input_schema: schema} = Enum.find(__phantom__(:info).tools, &(&1.name == tool))
-    schema.properties |> Map.keys() |> Enum.map(&to_string/1) |> Enum.sort()
+    schema.properties |> Map.keys() |> Enum.map(&to_string/1)
   end
 
   defp listed([one]), do: one

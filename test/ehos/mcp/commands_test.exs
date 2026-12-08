@@ -467,6 +467,14 @@ defmodule Ehos.Mcp.CommandsTest do
 
       assert c |> mcp("/staging", token, wrong) |> tool_error() ==
                "billing__billing.issue_invoice takes only arguments and idempotency_key, not customer_id."
+
+      # Past 32 keys, a map's keys come in no order: the message names them in order all the same.
+      names = Enum.map(1..33, &"k#{String.pad_leading(Integer.to_string(&1), 2, "0")}")
+      many = call("billing__billing.issue_invoice", Map.new(names, &{&1, 1}))
+
+      assert c |> mcp("/staging", token, many) |> tool_error() ==
+               "billing__billing.issue_invoice takes only arguments and idempotency_key, not " <>
+                 Enum.join(names, ", ") <> "."
     end
 
     test "answers a call it cannot run with a message the model reads", c do
