@@ -192,7 +192,8 @@ reads another deployment's, preview's or build registration's parts gets 429 `to
 as for a deployment.
 
 The preview takes the body of the deployment. It reads the graph documents under their limits,
-but does not check them. It reads the `assistant` part as the deployment does.
+but does not check them. A body with more graph documents than a deployment may bring gets 413
+`too_large`. It reads the `assistant` part as the deployment does.
 
 - `diff.capabilities_opened` names each capability that the document opens to an assistant and
   that the deployment in force hides;

@@ -316,6 +316,14 @@ defmodule EhosWeb.DeploymentDocumentsTest do
 
     assert %{"error" => "too_large"} = json_response(conn, 413)
     assert get_resp_header(conn, "connection") == ["close"]
+
+    many = List.duplicate({"graph", "{}"}, Landscape.max_documents() + 1)
+    conn = deploy(c, [{"manifest", File.read!(@v2)} | many], "/api/v1/deployments/preview")
+
+    assert json_response(conn, 413) == %{
+             "error" => "too_large",
+             "message" => "The graph documents are more than #{Landscape.max_documents()}."
+           }
   end
 
   # #2048: a preview reads the assistant document that follows its manifest, and says what deploying

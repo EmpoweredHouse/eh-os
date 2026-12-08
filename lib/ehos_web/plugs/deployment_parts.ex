@@ -136,7 +136,14 @@ defmodule EhosWeb.Plugs.DeploymentParts do
 
   defp documents(conn, opts, []), do: documents(conn, opts, [], 0, 0)
 
-  # The documents read so far are counted, and their bytes summed, as they are read.
+  # The documents read so far are counted, and their bytes summed, as they are read. A
+  # deployment keeps the one past `most` for its refusal; a preview, which keeps none, refuses
+  # here, as it does a document past its bytes.
+  defp documents(conn, %{documents: false, most: most}, _graph, count, _bytes) when count > most,
+    do:
+      {:error, conn, :request_entity_too_large, :too_large,
+       "The graph documents are more than #{most}."}
+
   defp documents(conn, %{most: most}, graph, count, _bytes) when count > most,
     do: {:ok, Enum.reverse(graph), %{}, conn}
 
