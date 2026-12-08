@@ -362,6 +362,14 @@ defmodule Ehos.SignIn.AssistantExchange do
 
   defp viewed(nil, _client_id), do: {:error, :invalid_grant}
 
+  defp viewed(environment, client_id) do
+    cond do
+      not in_use?(client_id) -> {:error, :invalid_grant}
+      Client.refused_in?(client_id, environment) -> {:error, :invalid_target}
+      true -> {:ok, environment}
+    end
+  end
+
   # D-214: a listed client the installation removed, or `mcp-inspector` while the chart turns it
   # off, whose sign-ins the removal or the pruner ends: one the pruner spares, begun after its node
   # started, gets nothing either.
@@ -369,14 +377,6 @@ defmodule Ehos.SignIn.AssistantExchange do
     if client_id == Client.inspector_id(),
       do: Settings.current().mcp_inspector?(),
       else: AssistantClients.listed?(client_id)
-  end
-
-  defp viewed(environment, client_id) do
-    cond do
-      not in_use?(client_id) -> {:error, :invalid_grant}
-      Client.refused_in?(client_id, environment) -> {:error, :invalid_target}
-      true -> {:ok, environment}
-    end
   end
 
   # The same number of queries however many applications the person is bound to: the role
