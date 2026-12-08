@@ -275,23 +275,17 @@ defmodule Ehos.Cluster.NatsStreamsTest do
   # What the status recorded of office's consumer: the messages waiting, those not acknowledged,
   # and the condition that says whether any consumer has a problem.
   defp waiting(environment) do
-    {get(environment, "{.status.eventsDelivery[0].waiting}"),
-     get(environment, "{.status.eventsDelivery[0].unacknowledged}"),
-     condition(environment, "EventsDelivery")}
+    {status(environment, "{.status.eventsDelivery[0].waiting}"),
+     status(environment, "{.status.eventsDelivery[0].unacknowledged}"),
+     status(environment, ~s|{.status.conditions[?(@.type=="EventsDelivery")].status}|)}
   end
 
-  # Read inside a wait: a read that fails is a value the wait goes past, and says.
-  defp recorded(environment, field),
-    do:
-      read([
-        "-n",
-        namespace(),
-        "get",
-        "ehosenvironment",
-        environment,
-        "-o",
-        "jsonpath={.status.#{field}}"
-      ])
+  defp recorded(environment, field), do: status(environment, "{.status.#{field}}")
+
+  # Read inside a wait: a read that fails, on a slow API server or another error, is a value the
+  # wait goes past, and the failure says it.
+  defp status(environment, path),
+    do: read(["-n", namespace(), "get", "ehosenvironment", environment, "-o", "jsonpath=#{path}"])
 
   defp condition(environment, type),
     do: get(environment, ~s|{.status.conditions[?(@.type=="#{type}")].status}|)
