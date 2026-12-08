@@ -22,6 +22,7 @@ defmodule Ehos.PromotionsTest do
   alias Ehos.Environments.Templates
   alias Ehos.Landscape
   alias Ehos.Promotions
+  alias Ehos.Promotions.Lookup
   alias Ehos.Resources.Binding
 
   @moduletag evidence: "D-105"
@@ -1675,14 +1676,14 @@ defmodule Ehos.PromotionsTest do
         in_force_digest: "sha256:" <> String.duplicate("c", 64)
       }
 
-      assert Ehos.Promotions.Lookup.assistant_moved?(asked, Ecto.UUID.generate())
-      refute Ehos.Promotions.Lookup.assistant_moved?(asked, nil)
+      assert Lookup.assistant_moved?(asked, Ecto.UUID.generate())
+      refute Lookup.assistant_moved?(asked, nil)
     end
 
     test "is not read without the deployment in force when it was asked for" do
       unread = %Promotion{in_force_deployment_id: Ecto.UUID.generate()}
 
-      assert_raise ArgumentError, fn -> Ehos.Promotions.Lookup.assistant_shown(unread) end
+      assert_raise ArgumentError, fn -> Lookup.assistant_shown(unread) end
     end
 
     # #2049: the document ids say it opens nothing, so neither document is read.
