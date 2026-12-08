@@ -525,16 +525,18 @@ defmodule EhosWeb.SignIn.AssistantTest do
       assert refusals("sign_in.authorize", "production") == []
     end
 
-    test "refusals for an address no client may reach leave the bound for production's refusals be" do
+    test "a refusal for an address no client may reach is counted apart from one for production" do
       _production = environment_fixture(%{name: "production", type: "production"})
+      Ehos.RateLimits.stub_hits()
 
-      Ehos.RateLimits.stub_hits(%{
-        "sign_in.authorize_refused_in_decision:client:mcp-inspector:target" => {:deny, 1_000}
-      })
+      for resource <- ["https://mcp.ehos.test/", "https://elsewhere.ehos.test"] do
+        build_conn() |> authorize(%{"resource" => resource}) |> redirected_to(302)
+      end
 
-      build_conn() |> authorize(%{"resource" => "https://mcp.ehos.test/"}) |> redirected_to(302)
-
-      assert [_recorded] = refusals("sign_in.authorize", "production")
+      assert_received {:hit, production, _window, _limit, _increment}
+      assert_received {:hit, target, _window, _limit, _increment}
+      assert production == "sign_in.authorize_refused_in_decision:client:mcp-inspector"
+      assert target == production <> ":target"
     end
 
     test "a request that names its address many times, in any case, looks the environment up once" do
