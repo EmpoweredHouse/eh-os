@@ -34,6 +34,8 @@ defmodule Ehos.SignIn.AssistantExchangeTest do
   @access_token "urn:ietf:params:oauth:token-type:access_token"
 
   setup do
+    # The client these tests sign in through, which the chart turns on.
+    Hammox.stub(Ehos.SignIn.SettingsMock, :mcp_inspector?, fn -> true end)
     admin = person_fixture()
     bind_role(admin, "ehos.administrator")
     scope = Scope.for_person(admin)
@@ -219,6 +221,16 @@ defmodule Ehos.SignIn.AssistantExchangeTest do
 
       assert [%Event{outcome: :refused, reason: "other_environment"} = row] = rows(c.grace)
       assert row.environment_id == c.production.id
+    end
+
+    test "refuses mcp-inspector while the installation turns it off, its sign-in still live, as its view",
+         c do
+      {token, _sign_in} = assistant_token(c.grace, @both, c.staging)
+      Hammox.stub(Ehos.SignIn.SettingsMock, :mcp_inspector?, fn -> false end)
+
+      assert exchange(token, c.address) == {:error, :invalid_grant}
+      assert [%Event{outcome: :refused, reason: "client_removed"}] = rows(c.grace)
+      assert AssistantExchange.view(%{"subject_token" => token}) == {:error, :invalid_grant}
     end
 
     @tag evidence: "D-215"

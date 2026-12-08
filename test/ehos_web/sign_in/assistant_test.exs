@@ -171,7 +171,7 @@ defmodule EhosWeb.SignIn.AssistantTest do
       assert redirected_to(answered, 303) =~ "/oauth/authorize/continue?"
     end
 
-    test "a password typed on the log-in page leads to the consent page, and a wrong one does not" do
+    test "a password typed on the log-in page leads to the consent page and on to a code, and a wrong one does not" do
       person = person_fixture() |> set_password()
       sent = build_conn() |> log_in_person(person) |> authorize()
       assert redirected_to(sent) == ~p"/people/log-in"
@@ -197,6 +197,9 @@ defmodule EhosWeb.SignIn.AssistantTest do
 
       shown = logged_in |> recycle() |> get("/oauth/authorize?" <> query)
       assert html_response(shown, 200) =~ "sign-in-consent"
+
+      # The password set signed the person's terminals out before this log-in: the code follows.
+      assert %{"code" => _code} = shown |> answer("read") |> redirected_to(302) |> query()
     end
 
     test "an answer counts for the request that asked, not for another", %{grace: grace} do
@@ -613,7 +616,7 @@ defmodule EhosWeb.SignIn.AssistantTest do
       assert row(refresh_token)
 
       mock_inspector(false)
-      :ok = SignIn.end_turned_off_clients()
+      :ok = SignIn.end_turned_off_clients(DateTime.add(DateTime.utc_now(), 1))
 
       refute row(refresh_token)
       mock_inspector(true)
@@ -626,7 +629,7 @@ defmodule EhosWeb.SignIn.AssistantTest do
       code = code(grace, "read")
 
       mock_inspector(false)
-      :ok = SignIn.end_turned_off_clients()
+      :ok = SignIn.end_turned_off_clients(DateTime.add(DateTime.utc_now(), 1))
 
       assert Repo.get(Ehos.SignInSessions.Code, Secret.hash(code))
       assert %{"error" => "invalid_client"} = code |> exchange() |> json_response(401)
@@ -634,9 +637,36 @@ defmodule EhosWeb.SignIn.AssistantTest do
 
     test "turned on, its sign-ins are kept", %{grace: grace} do
       %{"refresh_token" => refresh_token} = signed_in(grace, "read")
-      :ok = SignIn.end_turned_off_clients()
+      :ok = SignIn.end_turned_off_clients(DateTime.add(DateTime.utc_now(), 1))
 
       assert row(refresh_token)
+    end
+
+    test "a node started with it off keeps a sign-in begun after it started, as a newer node with it on makes during the rollout that turns it on",
+         %{grace: grace} do
+      started_at = DateTime.add(DateTime.utc_now(), -60)
+      %{"refresh_token" => refresh_token} = signed_in(grace, "read")
+
+      mock_inspector(false)
+      :ok = SignIn.end_turned_off_clients(started_at)
+
+      assert row(refresh_token)
+    end
+
+    test "a node started with it off ends a sign-in begun after it started once it is an hour old, so turning it on again does not bring it back",
+         %{grace: grace} do
+      started_at = DateTime.add(DateTime.utc_now(), -3 * 3_600)
+      %{"refresh_token" => refresh_token} = signed_in(grace, "read")
+      %RefreshToken{family_id: family} = row(refresh_token)
+
+      Repo.update_all(from(t in RefreshToken, where: t.family_id == ^family),
+        set: [issued_at: DateTime.add(DateTime.utc_now(:second), -2 * 3_600)]
+      )
+
+      mock_inspector(false)
+      :ok = SignIn.end_turned_off_clients(started_at)
+
+      refute row(refresh_token)
     end
 
     test "a client_id that is neither built in nor listed is refused" do
@@ -704,6 +734,25 @@ defmodule EhosWeb.SignIn.AssistantTest do
 
       assert %{"error" => "invalid_grant"} = refresh(refresh_token) |> json_response(400)
       assert %{"error" => "invalid_grant"} = code |> exchange() |> json_response(400)
+    end
+
+    test "a password typed before a people manager signed the person's terminals out gives no code at the consent",
+         %{grace: grace} do
+      consent =
+        grace
+        |> signed_in_for_inspector()
+        |> put_session(:signed_in_for, %{
+          "client_id" => "mcp-inspector",
+          "request" => digest(request()),
+          "at" => System.os_time(:second) - 60
+        })
+        |> authorize()
+
+      assert get_session(consent, :consent_for)
+      :ok = SignIn.sign_out_terminals(grace.id)
+
+      assert consent |> answer("read") |> redirected_to() == ~p"/people/log-in"
+      assert Repo.aggregate(Ehos.SignInSessions.Code, :count) == 0
     end
 
     test "a code from before the person's terminals were signed out is not exchanged",
@@ -850,7 +899,8 @@ defmodule EhosWeb.SignIn.AssistantTest do
     |> put_session(:signed_in_for, %{
       "client_id" => "mcp-inspector",
       "request" => EhosWeb.PersonAuth.request_digest(request(extra)),
-      "at" => System.os_time(:second)
+      "at" => System.os_time(:second),
+      "at_us" => System.os_time(:microsecond)
     })
   end
 

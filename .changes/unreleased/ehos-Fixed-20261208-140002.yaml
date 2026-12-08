@@ -1,0 +1,7 @@
+project: ehos
+kind: Fixed
+body: "A console page that needs a sign-in now opens the log-in page when an AI assistant's consent page waits or the address is very long. Before, the two together could answer with an error."
+time: 2026-12-08T14:00:02.000000+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/eh-os#2038

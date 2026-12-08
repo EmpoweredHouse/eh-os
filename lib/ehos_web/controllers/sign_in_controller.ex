@@ -22,6 +22,13 @@ defmodule EhosWeb.SignInController do
   @max_request_bytes 1_536
 
   @doc """
+  The most bytes of a request EHOS keeps in the session cookie while the person signs in: a
+  client's authorization request, or the console's path to return to.
+  """
+  @spec max_request_bytes() :: pos_integer()
+  def max_request_bytes, do: @max_request_bytes
+
+  @doc """
   `GET /oauth/authorize`: the authorization endpoint, which signs the console's person in to an
   application.
   """

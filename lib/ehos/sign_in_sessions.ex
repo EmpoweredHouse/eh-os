@@ -110,18 +110,25 @@ defmodule Ehos.SignInSessions do
   Ends every sign-in of `client_id`, whoever made it, as a client turned off ends them (D-214):
   each refresh family is revoked, each in a transaction of its own, found by the index on the
   token's client. Its codes are left to expire: a client turned off exchanges none, and no index
-  finds a code by its client.
+  finds a code by its client. With `begun_before`, only the families whose first token was issued
+  before that moment, or in its second, are revoked: a token's time is kept to the second.
   """
-  @spec end_client(String.t()) :: :ok
-  def end_client(client_id) do
+  @spec end_client(String.t(), [{:begun_before, DateTime.t()}]) :: :ok
+  def end_client(client_id, opts \\ []) do
     Repo.all(
       from t in RefreshToken,
         where: fragment("?->>'client_id'", t.data) == ^client_id,
-        distinct: true,
+        group_by: t.family_id,
+        having: ^begun_before(opts[:begun_before]),
         select: t.family_id
     )
     |> Enum.each(&(:ok = revoke_family(&1)))
   end
+
+  defp begun_before(nil), do: dynamic(true)
+
+  defp begun_before(%DateTime{} = at),
+    do: dynamic([t], min(t.issued_at) <= ^DateTime.truncate(at, :second))
 
   @doc """
   Cuts off the codes `criteria` select, in one transaction: a live code is deleted, and a claimed
