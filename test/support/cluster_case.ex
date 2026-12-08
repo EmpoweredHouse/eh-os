@@ -1088,8 +1088,28 @@ defmodule Ehos.ClusterCase do
 
       {:waiting, what} ->
         ExUnit.Assertions.flunk(
-          "#{instance}'s roles did not settle within #{seconds} s: #{inspect(what)}"
+          "#{instance}'s roles did not settle within #{seconds} s: #{inspect(what)}\n" <>
+            settling_logs()
         )
+    end
+  end
+
+  # The last lines of the two operators that settle a session's role, read on a best effort: a
+  # role's verifier, should a line hold one, is cut out.
+  defp settling_logs do
+    [
+      {"EHOS's operator", ["-n", namespace(), "logs", "deploy/ehos-operator", "-c", "operator"]},
+      {"CloudNativePG", ["-n", "cnpg-system", "logs", "deploy/cnpg-cloudnative-pg"]}
+    ]
+    |> Enum.map_join("\n", fn {who, args} ->
+      "#{who}'s last 40 lines:\n" <> settling_log(args ++ ["--tail=40", "--request-timeout=10s"])
+    end)
+  end
+
+  defp settling_log(args) do
+    case kubectl_stdout(args) do
+      {stdout, _stderr, 0} -> String.replace(stdout, ~r/SCRAM-SHA-256\$[^\s"]+/, "[verifier]")
+      {_stdout, stderr, status} -> "unread (#{status}): #{String.trim(stderr)}"
     end
   end
 
@@ -1109,16 +1129,16 @@ defmodule Ehos.ClusterCase do
     end
   end
 
-  # What still holds the wait, by name: a role being deleted, a session's role not applied, a
-  # session being ended, or a list that could not be read. No spec is read whole: a session's
-  # holds its role's verifier. Sessions first: a session's finalizer marks its role for deletion
-  # before the session goes, so a session gone from that list has a role the next list still sees
-  # being deleted, or none.
+  # What still holds the wait, by name: a role being deleted, a session's role not written or not
+  # applied, with the role's status, a session being ended, or a list that could not be read. No
+  # spec is read whole: a session's holds its role's verifier. Sessions first: a session's
+  # finalizer marks its role for deletion before the session goes, so a session gone from that
+  # list has a role the next list still sees being deleted, or none.
   defp unsettled(instance) do
     with {:ok, sessions} <- listed(namespace(), "ehossession", @session_columns),
          {:ok, roles} <- listed(@data, "databaserole", @role_columns) do
       unsettled_roles(roles, instance) ++
-        Enum.flat_map(sessions, &session_row/1)
+        Enum.flat_map(sessions, &session_row(&1, roles))
     else
       {:error, reason} -> [{:unread, reason}]
     end
@@ -1138,7 +1158,7 @@ defmodule Ehos.ClusterCase do
        ) do
     case role_unsettled(deleting, session, applied == "true" and observed == generation) do
       nil -> nil
-      reason -> {reason, name, message}
+      reason -> {reason, name, deleting, applied, observed, generation, message}
     end
   end
 
@@ -1150,9 +1170,13 @@ defmodule Ehos.ClusterCase do
 
   defp role_row(other, _instance), do: {:unparsed, Enum.join(other, " ")}
 
-  defp session_row([_name, "<none>"]), do: []
-  defp session_row([name, _ending]), do: [{:session_ending, name}]
-  defp session_row(other), do: [{:unparsed, Enum.join(other, " ")}]
+  # A session's role has the session's name; one the operator has not written yet holds the wait.
+  defp session_row([name, "<none>"], roles) do
+    if Enum.any?(roles, &match?([^name | _], &1)), do: [], else: [{:role_missing, name}]
+  end
+
+  defp session_row([name, _ending], _roles), do: [{:session_ending, name}]
+  defp session_row(other, _roles), do: [{:unparsed, Enum.join(other, " ")}]
 
   defp role_unsettled(deleting, _session, _applied) when deleting != "<none>", do: :deleting
   defp role_unsettled(_deleting, "<none>", _applied), do: nil

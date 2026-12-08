@@ -14,7 +14,8 @@ defmodule Ehos.Cluster.NatsStreamsTest do
 
   @moduletag :tmp_dir
   @moduletag evidence: "D-206"
-  @moduletag timeout: :timer.minutes(10)
+  # Four waits of up to 180 s each, and what a failed one prints, fit in it.
+  @moduletag timeout: :timer.minutes(15)
 
   @invoices "billing.invoice_issued.v1"
   @ledger "office.ledger:inbox:invoices"
@@ -157,9 +158,13 @@ defmodule Ehos.Cluster.NatsStreamsTest do
        c do
     consumer = Streams.consumer_name("office", @invoices, @ledger)
 
-    await("billing's stream and office's consumer were not made", 180, fn ->
-      held(c.uid) == "NATS_STREAMS billing=#{consumer}" and
-        recorded(c.environment, "eventsStreams") == ~s(["billing"])
+    await_seen("billing's stream and office's consumer were not made", c, fn ->
+      held = held(c.uid)
+
+      streams =
+        held == "NATS_STREAMS billing=#{consumer}" && recorded(c.environment, "eventsStreams")
+
+      {streams == ~s(["billing"]), {held, streams}}
     end)
 
     # #2107: no one fetches office's messages, and the status says they wait.
@@ -180,17 +185,73 @@ defmodule Ehos.Cluster.NatsStreamsTest do
       write!(deployment("office", c.environment, c.image, %{}), c.dir)
     ])
 
-    await("office's consumer was not removed with its grant", 180, fn ->
-      held(c.uid) == "NATS_STREAMS billing="
+    await_seen("office's consumer was not removed with its grant", c, fn ->
+      seen = held(c.uid)
+      {seen == "NATS_STREAMS billing=", seen}
     end)
 
     # The operator's next pass may make it again before this answers.
     _held = emptied(c.uid)
 
-    await("billing's lost stream was not made again", 180, fn ->
-      held(c.uid) == "NATS_STREAMS billing=" and
-        recorded(c.environment, "eventsStreamsLost") =~ ~s("stream":"billing")
+    await_seen("billing's lost stream was not made again", c, fn ->
+      held = held(c.uid)
+      lost = held == "NATS_STREAMS billing=" && recorded(c.environment, "eventsStreamsLost")
+      {is_binary(lost) and lost =~ ~s("stream":"billing"), {held, lost}}
     end)
+  end
+
+  # Waits 180 s for `look` to answer `{true, seen}`, and fails with what it saw last: the account's
+  # streams, `:slow` for a read the API server was too slow for, and what the status recorded, or
+  # `false` where the streams did not match yet and the status was not read. Then the environment's
+  # conditions and the operator's last log lines, with any seed or JWT cut out. A deadline, not a
+  # count of looks: a slow read takes many seconds. A look that starts before the deadline ends
+  # after it, by its own bounded retries.
+  defp await_seen(what, c, look),
+    do: seen_by(what, c, look, System.monotonic_time(:second) + 180)
+
+  defp seen_by(what, c, look, deadline) do
+    case look.() do
+      {true, _seen} ->
+        true
+
+      {false, seen} ->
+        if System.monotonic_time(:second) >= deadline,
+          do: flunk("#{what} within 180 s; last seen: #{inspect(seen)}\n" <> diagnosis(c))
+
+        Process.sleep(1_000)
+        seen_by(what, c, look, deadline)
+    end
+  end
+
+  defp diagnosis(c) do
+    conditions =
+      read(
+        ["-n", namespace(), "get", "ehosenvironment", c.environment] ++
+          ["-o", "jsonpath={.status.conditions}"]
+      )
+
+    logs =
+      read(
+        ["-n", namespace(), "logs", "deploy/ehos-operator", "--container", "operator"] ++
+          ["--tail=40"]
+      )
+
+    "conditions: #{conditions}\noperator's last 40 lines:\n#{redacted(logs)}"
+  end
+
+  # A crash report prints a process's state, which can hold a NATS seed or a JWT: each is cut out.
+  defp redacted(text) do
+    text
+    |> String.replace(~r/\bS[AOU][A-Z2-7]{40,}\b/, "[seed]")
+    |> String.replace(~r/eyJ[\w-]+\.[\w-]+\.[\w-]*/, "[jwt]")
+  end
+
+  # Best effort: a failed read says its exit status and kubectl's error, not the test's end.
+  defp read(args) do
+    case kubectl_stdout(["--request-timeout=10s" | args]) do
+      {stdout, _stderr, 0} -> stdout
+      {_stdout, stderr, status} -> "unread (#{status}): #{String.trim(stderr)}"
+    end
   end
 
   # What the account holds, read inside a wait: a read that the API server was too slow for says
@@ -218,7 +279,18 @@ defmodule Ehos.Cluster.NatsStreamsTest do
      condition(environment, "EventsDelivery")}
   end
 
-  defp recorded(environment, field), do: get(environment, "{.status.#{field}}")
+  # Read inside a wait: a read that fails is a value the wait goes past, and says.
+  defp recorded(environment, field),
+    do:
+      read([
+        "-n",
+        namespace(),
+        "get",
+        "ehosenvironment",
+        environment,
+        "-o",
+        "jsonpath={.status.#{field}}"
+      ])
 
   defp condition(environment, type),
     do: get(environment, ~s|{.status.conditions[?(@.type=="#{type}")].status}|)
