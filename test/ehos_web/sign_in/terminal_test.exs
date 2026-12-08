@@ -412,6 +412,24 @@ defmodule EhosWeb.SignIn.TerminalTest do
       assert Repo.aggregate(Ehos.SignInSessions.Code, :count) == 0
     end
 
+    test "a password typed in the same second as, but before, a people manager signed the terminals out gives no code; one typed after it does",
+         %{grace: grace} do
+      :ok = SignIn.sign_out_terminals(grace.id)
+      signed_out = Repo.reload!(grace).terminals_signed_out_at
+      signed_out_us = DateTime.to_unix(signed_out, :microsecond)
+
+      typed_at = fn at_us ->
+        build_conn()
+        |> log_in_person(grace)
+        |> mark(request(), %{"at" => DateTime.to_unix(signed_out), "at_us" => at_us})
+        |> authorize()
+        |> redirected_to()
+      end
+
+      assert typed_at.(signed_out_us - 1) == ~p"/people/log-in"
+      assert typed_at.(signed_out_us + 1) =~ "code="
+    end
+
     test "no code is issued once the browser session asking is gone", %{grace: grace} do
       # As when a password change ends the session while the request is decided (#324's review):
       # the decision takes the terminals lock and finds the session it names no longer there.

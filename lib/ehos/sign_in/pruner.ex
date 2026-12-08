@@ -49,7 +49,15 @@ defmodule Ehos.SignIn.Pruner do
 
   @impl true
   def init(opts) do
-    started_at = Ehos.Clock.current().utc_now()
+    # The node's start, not this process's: a pruner its supervisor restarts keeps it.
+    up_us =
+      System.convert_time_unit(
+        System.monotonic_time() - :erlang.system_info(:start_time),
+        :native,
+        :microsecond
+      )
+
+    started_at = DateTime.add(Ehos.Clock.current().utc_now(), -up_us, :microsecond)
 
     opts =
       @defaults

@@ -30,8 +30,6 @@ defmodule EhosWeb.PersonAuth do
   # token. This can be set to a value greater than `@max_cookie_age_in_days` to disable
   # the reissuing of tokens completely.
   @session_reissue_age_in_days 7
-  # As long as a client's authorization request may be, which the console's own paths never reach.
-  @max_return_to_bytes 1_536
 
   @doc """
   Logs the person in.
@@ -98,13 +96,17 @@ defmodule EhosWeb.PersonAuth do
   # D-89: a log-in by password, made for a sign-in in progress, says so, once, for the one request
   # it returns to: the terminal is given a code only for a password typed for that request. A
   # mailed link names no client, so it never counts.
-  defp signed_in_for(conn, %{client_id: client_id}, "/oauth/authorize/continue?" <> query),
-    do:
-      put_session(conn, :signed_in_for, %{
-        "client_id" => client_id,
-        "request" => request_digest(query),
-        "at" => Ehos.Clock.unix_now()
-      })
+  # The moment in microseconds too, to compare with a later signing-out of the person's terminals.
+  defp signed_in_for(conn, %{client_id: client_id}, "/oauth/authorize/continue?" <> query) do
+    now = Ehos.Clock.current().utc_now()
+
+    put_session(conn, :signed_in_for, %{
+      "client_id" => client_id,
+      "request" => request_digest(query),
+      "at" => DateTime.to_unix(now),
+      "at_us" => DateTime.to_unix(now, :microsecond)
+    })
+  end
 
   defp signed_in_for(conn, _pending, _return_to), do: delete_session(conn, :signed_in_for)
 
@@ -509,7 +511,7 @@ defmodule EhosWeb.PersonAuth do
     path = current_path(conn)
     conn = delete_session(conn, :consent_for)
 
-    if byte_size(path) <= @max_return_to_bytes,
+    if byte_size(path) <= EhosWeb.SignInController.max_request_bytes(),
       do: put_session(conn, :person_return_to, path),
       else: delete_session(conn, :person_return_to)
   end

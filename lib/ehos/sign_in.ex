@@ -850,7 +850,7 @@ defmodule Ehos.SignIn do
           signed_in(scope),
           client,
           request,
-          {granted, sid, nil, signed_in_for["at"]},
+          {granted, sid, nil, signed_in_us(signed_in_for)},
           requested,
           false
         )
@@ -880,7 +880,7 @@ defmodule Ehos.SignIn do
           scope,
           client,
           request,
-          {granted, requested, sid, environment, signed_in_for["at"]},
+          {granted, requested, sid, environment, signed_in_us(signed_in_for)},
           {asked, consented_in(asked, signed_in_for, environment)}
         )
     end
@@ -910,7 +910,7 @@ defmodule Ehos.SignIn do
          _scope,
          client,
          _request,
-         {_granted, _requested, _sid, environment, _signed_in_at},
+         {_granted, _requested, _sid, environment, _signed_in_us},
          {asked, nil}
        ),
        do:
@@ -930,7 +930,7 @@ defmodule Ehos.SignIn do
          scope,
          client,
          request,
-         {granted, requested, sid, environment, signed_in_at},
+         {granted, requested, sid, environment, signed_in_us},
          {_asked, scopes}
        ) do
     issue_code(
@@ -938,7 +938,7 @@ defmodule Ehos.SignIn do
       signed_in(scope),
       client,
       %{request | scope: scopes},
-      {granted, sid, environment.id, signed_in_at},
+      {granted, sid, environment.id, signed_in_us},
       requested,
       false
     )
@@ -952,6 +952,11 @@ defmodule Ehos.SignIn do
        do: Clock.unix_now() - at <= @terminal_fresh_seconds
 
   defp signed_in_for?(_client, _signed_in_for), do: false
+
+  # A mark written before it carried microseconds counts as made at the end of its second.
+  defp signed_in_us(%{"at_us" => at_us}) when is_integer(at_us), do: at_us
+  defp signed_in_us(%{"at" => at}) when is_integer(at), do: (at + 1) * 1_000_000 - 1
+  defp signed_in_us(_signed_in_for), do: nil
 
   # D-215: an answer counts only for the environment its page named; for one created again under
   # its name meanwhile, the person is asked again.
@@ -994,7 +999,7 @@ defmodule Ehos.SignIn do
          person,
          client,
          request,
-         {granted, _sid, _environment, _signed_in_at} = grant,
+         {granted, _sid, _environment, _signed_in_us} = grant,
          requested,
          none?
        ) do
@@ -1054,11 +1059,11 @@ defmodule Ehos.SignIn do
          person,
          client,
          request,
-         {_granted, sid, _environment, signed_in_at} = grant,
+         {_granted, sid, _environment, signed_in_us} = grant,
          requested,
          own
        ) do
-    with :ok <- session_holds(client, person, sid, signed_in_at),
+    with :ok <- session_holds(client, person, sid, signed_in_us),
          :ok <- allowed_to_sign_in(person, client, requested, own),
          {:ok, code} <-
            AuthorizationCode.issue(
@@ -1077,25 +1082,25 @@ defmodule Ehos.SignIn do
   # which the change then spends, or finds the session gone and signs the person in again.
   # D-214: an assistant's, as the terminal's. Under the same lock, a password typed for the request
   # no later than the person's terminals were last signed out counts no more: a people manager's
-  # signing-out leaves the browser session, and so its mark, in place.
-  defp session_holds(%Client{kind: kind}, person, sid, signed_in_at)
+  # signing-out leaves the browser session, and so its mark, in place. A password set signs the
+  # terminals out before the log-in writes its mark, so that mark is later.
+  defp session_holds(%Client{kind: kind}, person, sid, signed_in_us)
        when kind in [:terminal, :assistant] do
     :ok = lock_terminals(person.id, :shared)
 
-    if Accounts.session_exists?(sid) and not signed_out_since?(person.id, signed_in_at),
+    if Accounts.session_exists?(sid) and not signed_out_since?(person.id, signed_in_us),
       do: :ok,
       else: {:error, :session_ended}
   end
 
-  defp session_holds(_client, _person, _sid, _signed_in_at), do: :ok
+  defp session_holds(_client, _person, _sid, _signed_in_us), do: :ok
 
-  # The mark is in whole seconds, and a password set signs the terminals out too: a mark made in
-  # the second of the signing-out counts as after it, or a person could not sign in the second
-  # their password was set.
-  defp signed_out_since?(person_id, signed_in_at) do
+  defp signed_out_since?(_person_id, signed_in_us) when not is_integer(signed_in_us), do: true
+
+  defp signed_out_since?(person_id, signed_in_us) do
     case Accounts.get_person(person_id) do
       %Person{terminals_signed_out_at: nil} -> false
-      %Person{terminals_signed_out_at: at} -> signed_in_at < DateTime.to_unix(at)
+      %Person{terminals_signed_out_at: at} -> signed_in_us <= DateTime.to_unix(at, :microsecond)
       nil -> true
     end
   end
@@ -1129,7 +1134,7 @@ defmodule Ehos.SignIn do
          person,
          client,
          request,
-         {granted, sid, environment, _signed_in_at},
+         {granted, sid, environment, _signed_in_us},
          requested
        ) do
     %{
