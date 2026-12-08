@@ -36,7 +36,10 @@ defmodule Ehos.Mcp do
   # The MCP listener holds at most 8 connections, on one acceptor, since ThousandIsland counts its
   # bound per acceptor and would refuse on a full one while another has room. Connections past it
   # wait in line, accepted one at a time as a slot frees, checked every 100 milliseconds; the first
-  # in line is closed after 5 seconds without one. Each request is at most 1 MiB
+  # in line is closed after 5 seconds without one. A connection idle for 5 seconds is closed, so
+  # the slots count requests in flight rather than the pooled connections of each proxy; a request
+  # a proxy sends on a connection as it closes fails, which #2237's shorter `idleConnTimeout` in
+  # Traefik ends. Each request is at most 1 MiB
   # (`Ehos.Mcp.Endpoint`), which JSON decodes to as much as 19 MiB on the heap: 8 take about
   # 150 MiB, beside the 210 MiB the role takes once started (#2213) and the views cache's
   # `maxViews` times 64 KiB (`Ehos.Mcp.Access`), 64 MiB at the default. A call also holds the
@@ -44,6 +47,7 @@ defmodule Ehos.Mcp do
   @connections 8
   @retry_wait 100
   @retries 50
+  @idle 5_000
 
   @doc "Starts the role's supervision tree."
   @spec start_link(keyword()) :: Supervisor.on_start()
@@ -106,7 +110,8 @@ defmodule Ehos.Mcp do
           num_acceptors: 1,
           num_connections: @connections,
           max_connections_retry_wait: @retry_wait,
-          max_connections_retry_count: @retries
+          max_connections_retry_count: @retries,
+          read_timeout: @idle
         ]
       }
     ]
