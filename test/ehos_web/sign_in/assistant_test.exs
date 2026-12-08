@@ -171,7 +171,7 @@ defmodule EhosWeb.SignIn.AssistantTest do
       assert redirected_to(answered, 303) =~ "/oauth/authorize/continue?"
     end
 
-    test "a password typed on the log-in page leads to the consent page, and a wrong one does not" do
+    test "a password typed on the log-in page leads to the consent page and on to a code, and a wrong one does not" do
       person = person_fixture() |> set_password()
       sent = build_conn() |> log_in_person(person) |> authorize()
       assert redirected_to(sent) == ~p"/people/log-in"
@@ -197,6 +197,9 @@ defmodule EhosWeb.SignIn.AssistantTest do
 
       shown = logged_in |> recycle() |> get("/oauth/authorize?" <> query)
       assert html_response(shown, 200) =~ "sign-in-consent"
+
+      # The password set signed the person's terminals out before this log-in: the code follows.
+      assert %{"code" => _code} = shown |> answer("read") |> redirected_to(302) |> query()
     end
 
     test "an answer counts for the request that asked, not for another", %{grace: grace} do
