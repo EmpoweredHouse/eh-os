@@ -226,8 +226,9 @@ governance:
       idle: 1d
     # -- (bool) Whether the built-in client `mcp-inspector` signs people in (D-214), so that a
     # developer can test what an application opens to AI assistants with the MCP Inspector, from
-    # their own computer. A sign-in lasts at most 1 day. `false` turns it off and ends its
-    # sign-ins within 15 minutes. `mix ehos.cluster deploy` turns it on for the local cluster.
+    # their own computer. A sign-in lasts at most 1 day. `false` turns it off: EHOS refuses its
+    # sign-ins at once, and ends within 15 minutes each one begun before the rollout. `mix
+    # ehos.cluster deploy` turns it on for the local cluster.
     mcpInspector: false
     # -- How many connections to EHOS's database the governance plane keeps for the `mcp` role's
     # calls (D-214), apart from the data gateway's and the console's, from 1 to 20. An assistant's

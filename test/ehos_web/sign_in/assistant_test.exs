@@ -598,7 +598,7 @@ defmodule EhosWeb.SignIn.AssistantTest do
       assert row(refresh_token)
 
       mock_inspector(false)
-      :ok = SignIn.end_turned_off_clients()
+      :ok = SignIn.end_turned_off_clients(DateTime.add(DateTime.utc_now(), 1))
 
       refute row(refresh_token)
       mock_inspector(true)
@@ -611,7 +611,7 @@ defmodule EhosWeb.SignIn.AssistantTest do
       code = code(grace, "read")
 
       mock_inspector(false)
-      :ok = SignIn.end_turned_off_clients()
+      :ok = SignIn.end_turned_off_clients(DateTime.add(DateTime.utc_now(), 1))
 
       assert Repo.get(Ehos.SignInSessions.Code, Secret.hash(code))
       assert %{"error" => "invalid_client"} = code |> exchange() |> json_response(401)
@@ -619,7 +619,18 @@ defmodule EhosWeb.SignIn.AssistantTest do
 
     test "turned on, its sign-ins are kept", %{grace: grace} do
       %{"refresh_token" => refresh_token} = signed_in(grace, "read")
-      :ok = SignIn.end_turned_off_clients()
+      :ok = SignIn.end_turned_off_clients(DateTime.add(DateTime.utc_now(), 1))
+
+      assert row(refresh_token)
+    end
+
+    test "a node started with it off keeps a sign-in begun after it started, as a newer node with it on makes during the rollout that turns it on",
+         %{grace: grace} do
+      started_at = DateTime.add(DateTime.utc_now(), -60)
+      %{"refresh_token" => refresh_token} = signed_in(grace, "read")
+
+      mock_inspector(false)
+      :ok = SignIn.end_turned_off_clients(started_at)
 
       assert row(refresh_token)
     end

@@ -462,12 +462,17 @@ defmodule Ehos.SignIn do
   while the chart does not turn it on, so a refresh token issued while it was on is revoked within
   a pass of `Ehos.SignIn.Pruner`. Its token requests are refused before then: a client turned off
   is unknown.
+
+  Only a sign-in begun before `started_at`, when the node calling started, is ended: during the
+  rollout that turns the client on, a node still running with it off would otherwise end the
+  sign-ins a newer node makes. A sign-in begun on a node with it on while the rollout that turns it
+  off ran stays, refused by every node with it off, until it expires or the client is on again.
   """
-  @spec end_turned_off_clients() :: :ok
-  def end_turned_off_clients do
+  @spec end_turned_off_clients(DateTime.t()) :: :ok
+  def end_turned_off_clients(%DateTime{} = started_at) do
     if Settings.current().mcp_inspector?(),
       do: :ok,
-      else: SignInSessions.end_client(Client.inspector_id())
+      else: SignInSessions.end_client(Client.inspector_id(), begun_before: started_at)
   end
 
   @doc """
