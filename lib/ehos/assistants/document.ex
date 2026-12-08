@@ -18,10 +18,11 @@ defmodule Ehos.Assistants.Document do
   5. validates it against the schema, `priv/schemas/ehos.assistant/v1.json`, copied unchanged
      from ehos_contract;
   6. refuses a capability the manifest does not offer, or offers as another kind; a capability
-     named twice; more than `max_featured/0` featured; and a label, a field's title or an enum's
+     named twice; more than `max_featured/0` featured; a label, a field's title or an enum's
      member that is not a label as `Ehos.Text.label_refusal/1` reads one: longer than
      `max_label/0` characters or 2048 bytes, or with a control, format, line or paragraph separator
-     or private-use character;
+     or private-use character; and guidance or a description with any of those characters but a
+     line feed or a tab, which a person reviewing it does not see and an assistant reads;
   7. names what it keeps by the digest of its canonical form (JCS), as a graph document is.
 
   A refusal gives at least one reason and at most `max_reasons/0`, each at most
@@ -57,6 +58,10 @@ defmodule Ehos.Assistants.Document do
   @max_reason_length 256
 
   @kinds %{"command" => :command, "query" => :query, "record" => :record}
+
+  # What a label refuses (`Ehos.Text.label_refusal/1`) but a line feed and a tab: text an assistant
+  # reads may run over lines, and holds nothing a person who reviews it does not see.
+  @hidden ~r/[\p{Cf}\p{Zl}\p{Zp}\p{Co}]|(?![\t\n])\p{Cc}/u
 
   @typedoc "What is kept of a document: the document as decoded, and its digest."
   @type kept :: %{document: map(), digest: String.t()}
@@ -118,7 +123,8 @@ defmodule Ehos.Assistants.Document do
          :ok <- validate(decoded),
          :ok <- offered(decoded["capabilities"], Applications.capabilities(manifest)),
          :ok <- featured(decoded["capabilities"]),
-         :ok <- labels(decoded) do
+         :ok <- labels(decoded),
+         :ok <- texts(decoded) do
       {:ok, %{document: decoded, digest: decoded |> Jcs.encode() |> Manifest.digest()}}
     else
       {:error, reasons} -> refuse(reasons)
@@ -262,9 +268,13 @@ defmodule Ehos.Assistants.Document do
   defp guided(_decoded), do: :ok
 
   defp validate(decoded) do
-    case Schema.validate(decoded, @root, @schema, %{}) do
+    case Schema.validate(decoded, @root, @schema, %{}, most: @max_reasons) do
       {:ok, _valid} ->
         :ok
+
+      # A refusal gives at least one reason, whatever JSV says or leaves out.
+      {:error, []} ->
+        {:error, ["the document is not an ehos.assistant/v1 document"]}
 
       {:error, reasons} ->
         {:error, for(reason <- reasons, do: "#{pointer(reason.path)}: #{reason.message}")}
@@ -359,6 +369,42 @@ defmodule Ehos.Assistants.Document do
       [] -> :ok
       reasons -> {:error, reasons}
     end
+  end
+
+  # What a person reads as text in the review and an assistant reads as it is: each capability's
+  # description and guidance, and each contract's and process's description.
+  defp texts(decoded) do
+    texts =
+      Enum.concat([
+        text_places(
+          decoded["capabilities"],
+          "capabilities",
+          "capability",
+          ~w[description guidance]
+        ),
+        text_places(decoded["contracts"], "contracts", "id", ["description"]),
+        text_places(decoded["processes"], "processes", "id", ["description"])
+      ])
+
+    reasons =
+      for {text, path, key, name} <- texts,
+          is_binary(text),
+          Regex.match?(@hidden, text),
+          do:
+            "#{pointer(path)}: the #{key} of #{name} holds a control, format or separator " <>
+              "character other than a line feed or a tab, or a private-use one, which a " <>
+              "person does not see"
+
+    case Enum.take(reasons, @max_reasons) do
+      [] -> :ok
+      reasons -> {:error, reasons}
+    end
+  end
+
+  defp text_places(entries, section, named_by, keys) do
+    for {entry, index} <- Enum.with_index(entries),
+        key <- keys,
+        do: {entry[key], [section, index, key], key, entry[named_by]}
   end
 
   # The schema has validated the shape, so each place holds what it should.

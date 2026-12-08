@@ -1,0 +1,7 @@
+project: ehos
+kind: Fixed
+body: EHOS refuses an assistant document that is wrong in every field in less than 1 second. Before, such a refusal took more than 2 seconds.
+time: 2026-12-08T12:40:51.51381+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/eh-os#2050

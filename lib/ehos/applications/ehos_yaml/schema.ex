@@ -21,16 +21,26 @@ defmodule Ehos.Applications.EhosYaml.Schema do
   @spec build!(map()) :: JSV.Root.t()
   def build!(schema), do: schema |> Ehos.JsonSchema.ecma() |> JSV.build!()
 
-  @spec validate(term(), JSV.Root.t(), map(), %{String.t() => String.t()}) ::
+  # A failure JSV reports only because one inside it failed; it gives no reason of its own. An
+  # `allOf` is not one: it carries what failed inside it.
+  @wrapping @enclosing -- [:allOf]
+
+  # `most:` bounds the failures that are said, for a caller that keeps only so many reasons: JSV's
+  # account of each costs, and a document wrong in every value has tens of thousands (#2050).
+  @spec validate(term(), JSV.Root.t(), map(), %{String.t() => String.t()}, [
+          {:most, pos_integer()}
+        ]) ::
           {:ok, term()} | {:error, [error()]}
-  def validate(data, root, schema, words) do
+  def validate(data, root, schema, words, opts \\ []) do
     case JSV.validate(data, root) do
       {:ok, valid} ->
         {:ok, valid}
 
       {:error, error} ->
         reasons =
-          error
+          error.errors
+          |> Enum.reject(&(&1.kind in @wrapping))
+          |> Enum.take(Keyword.get(opts, :most, length(error.errors)))
           |> JSV.normalize_error()
           |> Map.fetch!(:details)
           |> Enum.flat_map(&reasons(&1, data, schema, words))
@@ -46,9 +56,9 @@ defmodule Ehos.Applications.EhosYaml.Schema do
     own = Map.get(words, unit.schemaLocation)
 
     Enum.flat_map(unit.errors, fn
-      # What a schema's `then` refuses is said by what failed inside it; the `if` that held is
-      # listed with it, and failed nothing.
-      %{kind: :"if/then", details: details} ->
+      # What a schema's `then` or `allOf` refuses is said by what failed inside it; the `if` that
+      # held is listed with it, and failed nothing.
+      %{kind: kind, details: details} when kind in [:"if/then", :allOf] ->
         details
         |> Enum.reject(& &1.valid)
         |> Enum.flat_map(&reasons(&1, data, schema, words))

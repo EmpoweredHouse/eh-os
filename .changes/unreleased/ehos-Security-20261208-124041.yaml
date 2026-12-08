@@ -1,0 +1,7 @@
+project: ehos
+kind: Security
+body: EHOS refuses an assistant document whose guidance or descriptions hold a character that a person does not see, such as a direction mark or a zero-width space. A line feed and a tab stay allowed.
+time: 2026-12-08T12:40:41.039321+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/eh-os#2153
