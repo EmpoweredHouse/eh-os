@@ -373,7 +373,8 @@ defmodule Ehos.SignIn.AssistantClients do
     receive do: ({:DOWN, ^ref, :process, ^fetcher, reason} -> after_fetch(server, key, reason))
   end
 
-  # `:noproc`: the fetch ended before the wait began.
+  # `:noproc`: the fetch ended before the wait began. A crash seen so, between the register and
+  # the monitor, costs this caller one fetch of its own.
   defp after_fetch(server, key, reason) when reason in [:normal, :noproc],
     do: document(server, key)
 

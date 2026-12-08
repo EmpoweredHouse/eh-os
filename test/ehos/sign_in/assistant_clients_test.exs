@@ -259,9 +259,12 @@ defmodule Ehos.SignIn.AssistantClientsTest do
       client = listed_client_fixture()
       test = self()
 
-      expect(ClientDocumentMock, :fetch, fn _url, _opts ->
+      # Every fetch is reported, so a second one shows; only the first waits to be answered.
+      calls = :atomics.new(1, [])
+
+      stub(ClientDocumentMock, :fetch, fn _url, _opts ->
         send(test, {:fetching, self()})
-        receive do: (:answer -> raise "a defect in the fetch")
+        crashed(:atomics.add_get(calls, 1, 1))
       end)
 
       first = Task.async(fn -> AssistantClients.client(client.url) end)
@@ -363,6 +366,9 @@ defmodule Ehos.SignIn.AssistantClientsTest do
     do: match?({:ok, %{consumed: false}}, RefreshStore.get(Secret.hash(issued.token)))
 
   defp rows(action), do: Repo.all(from e in Event, where: e.action == ^action)
+
+  defp crashed(1), do: receive(do: (:answer -> raise "a defect in the fetch"))
+  defp crashed(_again), do: raise("fetched again")
 
   defp document(url), do: %{"client_id" => url, "redirect_uris" => [@redirect]}
 
