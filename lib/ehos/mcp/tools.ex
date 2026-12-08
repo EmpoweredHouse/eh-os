@@ -178,38 +178,32 @@ defmodule Ehos.Mcp.Tools do
   @doc false
   @spec find(map(), Session.t()) :: reply()
   def find(arguments, session) do
-    known("find", arguments, session, fn ->
-      answer(session, fn view -> {:ok, Catalogue.find(view, arguments["text"])} end)
+    answer("find", arguments, session, fn view ->
+      {:ok, Catalogue.find(view, arguments["text"])}
     end)
   end
 
   @doc false
   @spec describe(map(), Session.t()) :: reply()
   def describe(%{"application" => application, "capability" => capability} = arguments, session) do
-    known("describe", arguments, session, fn ->
-      answer(session, &Catalogue.describe(&1, application, capability))
-    end)
+    answer("describe", arguments, session, &Catalogue.describe(&1, application, capability))
   end
 
   @doc false
   @spec explain(map(), Session.t()) :: reply()
   def explain(%{"application" => application, "id" => id} = arguments, session) do
-    known("explain", arguments, session, fn ->
-      answer(session, &Catalogue.explain(&1, application, id))
-    end)
+    answer("explain", arguments, session, &Catalogue.explain(&1, application, id))
   end
 
   @doc false
   @spec query(map(), Session.t()) :: reply()
-  def query(arguments, session),
-    do: known("query", arguments, session, fn -> run_query(arguments, session) end)
-
-  defp run_query(%{"application" => application, "capability" => capability} = arguments, session) do
+  def query(%{"application" => application, "capability" => capability} = arguments, session) do
     %{token: token, opts: opts} = session.assigns
     given = Map.get(arguments, "arguments") || %{}
 
     reply =
-      with {:ok, view} <- read(token, opts, fresh: true),
+      with :ok <- known("query", arguments),
+           {:ok, view} <- read(token, opts, fresh: true),
            {:ok, call} <- Catalogue.query(view, application, capability, given),
            {:ok, credential} <- credential(token, call.address, opts) do
         sent(
@@ -244,18 +238,16 @@ defmodule Ehos.Mcp.Tools do
     {:reply, tool_reply(reply), session}
   end
 
-  def command(arguments, session),
-    do: known("command", arguments, session, fn -> ask_or_send(arguments, session) end)
-
-  defp ask_or_send(
-         %{"application" => application, "capability" => capability} = arguments,
-         session
-       ) do
+  def command(
+        %{"application" => application, "capability" => capability} = arguments,
+        session
+      ) do
     %{token: token, opts: opts} = session.assigns
     given = Map.get(arguments, "arguments") || %{}
 
     checked =
-      with {:ok, view} <- read(token, opts, fresh: true),
+      with :ok <- known("command", arguments),
+           {:ok, view} <- read(token, opts, fresh: true),
            {:ok, call} <-
              Catalogue.command(view, application, capability, given, arguments["idempotency_key"]),
            do: {:ok, view, %{call | key: bound_key(call, call.key, session)}}
@@ -263,18 +255,16 @@ defmodule Ehos.Mcp.Tools do
     proceed(checked, session)
   end
 
-  defp known(tool, arguments, session, run) do
+  defp known(tool, arguments) do
     taken = taken(tool)
 
     case Map.keys(arguments) -- taken do
       [] ->
-        run.()
+        :ok
 
       unknown ->
-        {:reply,
-         Tool.error(
-           "#{tool} takes only #{listed(taken)}, not #{Enum.join(Enum.sort(unknown), ", ")}."
-         ), session}
+        {:error,
+         "#{tool} takes only #{listed(taken)}, not #{Enum.join(Enum.sort(unknown), ", ")}."}
     end
   end
 
@@ -459,9 +449,15 @@ defmodule Ehos.Mcp.Tools do
   defp noun(:command), do: "command"
   defp noun(:record), do: "recording"
 
-  defp answer(session, fun) do
+  defp answer(tool, arguments, session, fun) do
     %{token: token, opts: opts} = session.assigns
-    {:reply, tool_reply(with({:ok, view} <- read(token, opts, []), do: fun.(view))), session}
+
+    reply =
+      with :ok <- known(tool, arguments),
+           {:ok, view} <- read(token, opts, []),
+           do: fun.(view)
+
+    {:reply, tool_reply(reply), session}
   end
 
   defp read(token, opts, read) do
