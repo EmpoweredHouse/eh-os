@@ -122,8 +122,8 @@ defmodule Ehos.Assistants.DocumentTest do
   # #2153: the approver of a promotion reads guidance in the review, and the assistant's model
   # reads it too, so it holds nothing one of them sees and the other does not.
   describe "guidance or a description that holds what a person does not see" do
-    @hidden "holds a control, format or separator character other than a line feed or a tab, " <>
-              "or a private-use one, which a person does not see"
+    @hidden "holds a character a person does not see, such as a control, format or " <>
+              "separator character other than a line feed or a tab; in the"
 
     test "is refused at its place, naming the capability, the contract or the process" do
       opened = document([{"library.find_book", "query"}])
@@ -136,8 +136,16 @@ defmodule Ehos.Assistants.DocumentTest do
         )
 
       assert refused(guided) == [
-               "assistant document: /capabilities/0/guidance: the guidance of " <>
-                 "library.find_book " <> @hidden
+               "assistant document: /capabilities/0/guidance: " <>
+                 @hidden <> " guidance of library.find_book"
+             ]
+
+      # A variation selector after a letter, as text hidden in what a font draws as nothing.
+      selected = put_in(opened, ["capabilities", Access.at(0), "guidance"], "Use.\u{E0100}")
+
+      assert refused(selected) == [
+               "assistant document: /capabilities/0/guidance: " <>
+                 @hidden <> " guidance of library.find_book"
              ]
 
       described =
@@ -149,12 +157,12 @@ defmodule Ehos.Assistants.DocumentTest do
         ])
 
       assert refused(described) == [
-               "assistant document: /capabilities/0/description: the description of " <>
-                 "library.find_book " <> @hidden,
-               "assistant document: /contracts/0/description: the description of " <>
-                 "library.work " <> @hidden,
-               "assistant document: /processes/0/description: the description of " <>
-                 "library.visit " <> @hidden
+               "assistant document: /capabilities/0/description: " <>
+                 @hidden <> " description of library.find_book",
+               "assistant document: /contracts/0/description: " <>
+                 @hidden <> " description of library.work",
+               "assistant document: /processes/0/description: " <>
+                 @hidden <> " description of library.visit"
              ]
     end
 
@@ -201,6 +209,20 @@ defmodule Ehos.Assistants.DocumentTest do
     assert refused(twice) == [
              "assistant document: /capabilities/0/input/properties/title/required: value must " <>
                "contain unique items but values at indices 0 and 1 are equal"
+           ]
+  end
+
+  # A field's schema is checked inside an allOf: what it lacks is told at its own place too.
+  test "a field's schema that lacks what its type requires is refused at its place" do
+    lacking =
+      put_in(
+        document([{"library.find_book", "query"}]),
+        ["capabilities", Access.at(0), "input", "properties", "title"],
+        %{"type" => "array"}
+      )
+
+    assert refused(lacking) == [
+             "assistant document: /capabilities/0/input/properties/title/items: is required"
            ]
   end
 

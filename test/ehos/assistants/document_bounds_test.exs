@@ -59,6 +59,16 @@ defmodule Ehos.Assistants.DocumentBoundsTest do
       assert_within(reductions)
     end
 
+    test "fields wrong in each of their keys, one level down, are refused" do
+      wrong = %{"type" => "text", "title" => 1, "minLength" => -1, "format" => "x"}
+      inner = Map.new(1..(Document.max_fields() - 1), &{"g#{&1}", wrong})
+      {reductions, result} = counted(filled(fn _n -> object(inner) end, Document.max_fields()))
+
+      assert {:error, reasons} = result
+      assert length(reasons) == Document.max_reasons()
+      assert_within(reductions)
+    end
+
     test "fields of two branches each, both wrong, are refused" do
       branches = %{"anyOf" => [%{"type" => "text"}, %{"type" => "number"}]}
       {reductions, result} = counted(filled(fn _n -> branches end, 3))

@@ -22,7 +22,8 @@ defmodule Ehos.Assistants.Document do
      member that is not a label as `Ehos.Text.label_refusal/1` reads one: longer than
      `max_label/0` characters or 2048 bytes, or with a control, format, line or paragraph separator
      or private-use character; and guidance or a description with any of those characters but a
-     line feed or a tab, which a person reviewing it does not see and an assistant reads;
+     line feed or a tab, or with a character Unicode lets a font draw as nothing or has not
+     assigned, which a person reviewing it does not see and an assistant reads;
   7. names what it keeps by the digest of its canonical form (JCS), as a graph document is.
 
   A refusal gives at least one reason and at most `max_reasons/0`, each at most
@@ -59,9 +60,11 @@ defmodule Ehos.Assistants.Document do
 
   @kinds %{"command" => :command, "query" => :query, "record" => :record}
 
-  # What a label refuses (`Ehos.Text.label_refusal/1`) but a line feed and a tab: text an assistant
-  # reads may run over lines, and holds nothing a person who reviews it does not see.
-  @hidden ~r/[\p{Cf}\p{Zl}\p{Zp}\p{Co}]|(?![\t\n])\p{Cc}/u
+  # What a label refuses (`Ehos.Text.label_refusal/1`) but a line feed and a tab, and a character
+  # Unicode says a font may draw as nothing, such as a variation selector, or assigns no meaning
+  # yet: text an assistant reads may run over lines, and holds nothing a person who reviews it does
+  # not see.
+  @hidden ~r/[\p{Cf}\p{Zl}\p{Zp}\p{Co}\p{Cn}\p{DI}]|(?![\t\n])\p{Cc}/u
 
   @typedoc "What is kept of a document: the document as decoded, and its digest."
   @type kept :: %{document: map(), digest: String.t()}
@@ -391,9 +394,9 @@ defmodule Ehos.Assistants.Document do
           is_binary(text),
           Regex.match?(@hidden, text),
           do:
-            "#{pointer(path)}: the #{key} of #{name} holds a control, format or separator " <>
-              "character other than a line feed or a tab, or a private-use one, which a " <>
-              "person does not see"
+            "#{pointer(path)}: holds a character a person does not see, such as a control, " <>
+              "format or separator character other than a line feed or a tab; in the #{key} " <>
+              "of #{name}"
 
     case Enum.take(reasons, @max_reasons) do
       [] -> :ok
