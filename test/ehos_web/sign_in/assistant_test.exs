@@ -691,6 +691,25 @@ defmodule EhosWeb.SignIn.AssistantTest do
       assert %{"error" => "invalid_grant"} = code |> exchange() |> json_response(400)
     end
 
+    test "a password typed before a people manager signed the person's terminals out gives no code at the consent",
+         %{grace: grace} do
+      consent =
+        grace
+        |> signed_in_for_inspector()
+        |> put_session(:signed_in_for, %{
+          "client_id" => "mcp-inspector",
+          "request" => digest(request()),
+          "at" => System.os_time(:second) - 60
+        })
+        |> authorize()
+
+      assert get_session(consent, :consent_for)
+      :ok = SignIn.sign_out_terminals(grace.id)
+
+      assert consent |> answer("read") |> redirected_to() == ~p"/people/log-in"
+      assert Repo.aggregate(Ehos.SignInSessions.Code, :count) == 0
+    end
+
     test "a code from before the person's terminals were signed out is not exchanged",
          %{grace: grace} do
       code = code(grace, "read")
