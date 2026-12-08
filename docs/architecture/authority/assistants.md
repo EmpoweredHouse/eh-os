@@ -119,10 +119,14 @@ server answers reads and sends commands.
   ([ehos_contract#716](https://github.com/EmpoweredHouse/ehos_contract/pull/716)).
 - The engine writes the assistant document from what the contracts and their domains say.
 - EHOS takes the assistant document with a deployment and with a build, reads it against the
-  manifest, refuses one that opens what the manifest does not offer or refers outside itself, and
-  keeps it with the deployment
+  manifest, refuses one that opens what the manifest does not offer, refers outside itself, or
+  holds in its guidance or a description
+  [a character that a person does not see](../../bundle.md#what-ehos-refuses-in-an-assistant-document), and keeps it
+  with the deployment
   ([`lib/ehos/assistants.ex`](../../../lib/ehos/assistants.ex),
   [`document_test.exs`](../../../test/ehos/assistants/document_test.exs)).
+  A test bounds the work of a read of the worst document within its bounds
+  ([`document_bounds_test.exs`](../../../test/ehos/assistants/document_bounds_test.exs)).
 - A deployment or a promotion that opens a capability that the deployment in force hides needs
   `ehos.application.register`, as a change of authority does. EHOS also counts what an earlier
   deployment hides when that deployment is in force again if the newer ones fail

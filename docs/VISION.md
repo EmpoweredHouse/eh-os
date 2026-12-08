@@ -10,6 +10,8 @@ EHOS uses domain-driven design to describe the business explicitly: its language
 
 The initial customer is a company building an internal operating system across several teams and systems. EHOS provides a shared foundation for that system. The company defines the standards its software must comply with. EHOS provides mechanisms to express and enforce those requirements through the contracts that govern its business components.
 
+[Why build company software on EHOS](why-ehos.md) says why a company builds its own software on EHOS instead of buying a SaaS product.
+
 ## Users and jobs
 
 | User | Job | Evidence of value |
