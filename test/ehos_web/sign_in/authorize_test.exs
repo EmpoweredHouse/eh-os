@@ -283,6 +283,23 @@ defmodule EhosWeb.SignIn.AuthorizeTest do
                {context.own_application, context.production.id}
     end
 
+    @tag evidence: "D-145"
+    test "a resource refused before anyone signs in is recorded within the bound for the client",
+         context do
+      Ehos.RateLimits.stub_hits(%{
+        "sign_in.authorize_refused_in_decision:client:#{context.client.client_id}:target" =>
+          {:deny, 1_000}
+      })
+
+      {_address, query} =
+        build_conn()
+        |> authorize(context, %{"resource" => "https://elsewhere.ehos.test"})
+        |> returned()
+
+      assert query["error"] == "invalid_target"
+      assert events("sign_in.authorize", :refused) == []
+    end
+
     @tag evidence: "D-46"
     test "a refusal keeps a bounded part of the resources a request names", context do
       resources =

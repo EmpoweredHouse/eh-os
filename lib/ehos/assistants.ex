@@ -76,6 +76,13 @@ defmodule Ehos.Assistants do
   def document(id),
     do: Repo.one(from a in AssistantDocument, where: a.id == ^id, select: a.document)
 
+  @doc "The documents kept under `ids`, as decoded, by id, in one query."
+  @spec documents([Ecto.UUID.t()]) :: %{Ecto.UUID.t() => map()}
+  def documents(ids) do
+    Repo.all(from a in AssistantDocument, where: a.id in ^ids, select: {a.id, a.document})
+    |> Map.new()
+  end
+
   @doc """
   Takes the application's assistant documents' lock for a removal, before the row that names a
   document is deleted: a registration takes it shared before it writes its build, so it waits here

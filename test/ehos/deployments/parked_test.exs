@@ -81,6 +81,7 @@ defmodule Ehos.Deployments.ParkedTest do
       Repo.all(
         from e in Event,
           where: e.action == ^action,
+          order_by: e.occurred_at,
           select: %{outcome: e.outcome, reason: e.reason, details: e.details}
       )
 
