@@ -8,7 +8,9 @@ defmodule Ehos.Promotions.Overview do
   """
 
   import Ecto.Query, only: [from: 2, dynamic: 2]
-  import Ehos.Promotions.Lookup, only: [application: 1, at: 1, reads?: 2, running: 2]
+
+  import Ehos.Promotions.Lookup,
+    only: [application: 1, assistant_moved?: 2, at: 1, reads?: 2, running: 2]
 
   alias Ehos.Accounts.{Person, Scope}
   alias Ehos.Applications
@@ -93,8 +95,15 @@ defmodule Ehos.Promotions.Overview do
             preload: [:application, :environment, candidate: :environment]
 
         promotions = query |> without_own(person, four_eyes?) |> Repo.all()
-        in_force = in_force_of(promotions)
         registers = Authority.scopes(person, @register)
+
+        in_force = %{
+          versions: in_force_of(promotions),
+          assistants:
+            promotions
+            |> Enum.map(&{&1.application_id, &1.environment_id})
+            |> Deployments.assistant_documents_may_be_in_force()
+        }
 
         Enum.filter(
           promotions,
@@ -107,15 +116,20 @@ defmodule Ehos.Promotions.Overview do
 
   # D-52, D-119: approving a promotion that changes the authority in force there, or opens to an
   # assistant what production's deployment in force hides (D-214), is also registering it, as
-  # `approvable/1` decides for the review. The versions in force, and where the person registers,
-  # are each read once for the whole list; what a promotion opens to an assistant is read for each
-  # promotion the person may not register.
+  # `approvable/1` decides for the review. The versions in force, the ids of the assistant
+  # documents there, and where the person registers, are each read once for the whole list; an
+  # assistant document is read only for a promotion the person may not register whose candidate's
+  # document is another than one there (#2049).
   defp may_put_in_force?(promotion, in_force, registers) do
-    current = in_force[{promotion.application_id, promotion.environment_id}]
+    current = in_force.versions[{promotion.application_id, promotion.environment_id}]
 
     Enum.any?(registers, &Authority.contains?(&1, at(promotion))) or
       (Applications.authority_change(current, promotion.authority_digest) == "unchanged" and
-         Deployments.assistant_opened(promotion.candidate, promotion.environment_id) == [])
+         Deployments.assistant_opened(
+           promotion.candidate,
+           promotion.environment_id,
+           in_force.assistants
+         ) == [])
   end
 
   # D-132: a break on purpose waits only for someone who may approve the promotions of every
@@ -199,7 +213,7 @@ defmodule Ehos.Promotions.Overview do
       Repo.all(
         from p in Promotion,
           where: p.application_id == ^application.id and p.state == :requested,
-          preload: [:environment]
+          preload: [:environment, :in_force_deployment]
       )
 
     production =
@@ -368,14 +382,20 @@ defmodule Ehos.Promotions.Overview do
            deployment.manifest_digest != since.manifest_digest)
 
   # #649: a waiting request, and whether the version in force has moved past it since, with
-  # another promotion's deployment (D-154).
+  # another promotion's deployment (D-154), or the assistant document its approval is bound to
+  # (D-214).
   defp waiting_one(application, promotion, labels) do
     in_force = Applications.version_in_force(application, promotion.environment)
+
+    assistant =
+      Deployments.assistant_document_id_in_force(application.id, promotion.environment_id)
 
     %{
       promotion: promotion,
       requested_by: label(labels, promotion.requested_by_id),
-      stale: (in_force && in_force.digest) != promotion.in_force_digest
+      stale:
+        (in_force && in_force.digest) != promotion.in_force_digest or
+          assistant_moved?(promotion, assistant)
     }
   end
 

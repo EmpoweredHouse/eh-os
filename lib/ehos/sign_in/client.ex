@@ -301,7 +301,6 @@ defmodule Ehos.SignIn.Client do
     `mcp-inspector` client on; `false` when it is not set;
   - `assistant_client_hosts:` the host names `EHOS_ASSISTANT_CLIENT_HOSTS` gives, separated by
     commas, on which an assistant's client may be listed; none when it is not set;
-  - `egress_proxy:` the proxy `EHOS_EGRESS_PROXY` names, `host:port`, or `nil`;
   - `mcp_server:` whether the MCP server runs (D-214), which `EHOS_MCP_SERVER` says from the
     chart's `mcp.enabled`; `true` when it is not set, as the chart's default.
 
@@ -309,9 +308,9 @@ defmodule Ehos.SignIn.Client do
   server stops rather than leave a default in force unnoticed.
 
       iex> Ehos.SignIn.Client.from_env!(%{})
-      [workload_limits: %{absolute: 43_200, idle: 3_600}, assistant_limits: %{absolute: 604_800, idle: 86_400}, mcp_inspector: false, assistant_client_hosts: [], egress_proxy: nil, mcp_server: true]
-      iex> Ehos.SignIn.Client.from_env!(%{"EHOS_SIGN_IN_ABSOLUTE" => "2592000", "EHOS_SIGN_IN_IDLE" => "86400", "EHOS_MCP_INSPECTOR" => "true", "EHOS_ASSISTANT_CLIENT_HOSTS" => "claude.ai,example.com", "EHOS_EGRESS_PROXY" => "proxy:3128", "EHOS_MCP_SERVER" => "false"})
-      [workload_limits: %{absolute: 2_592_000, idle: 86_400}, assistant_limits: %{absolute: 604_800, idle: 86_400}, mcp_inspector: true, assistant_client_hosts: ["claude.ai", "example.com"], egress_proxy: "proxy:3128", mcp_server: false]
+      [workload_limits: %{absolute: 43_200, idle: 3_600}, assistant_limits: %{absolute: 604_800, idle: 86_400}, mcp_inspector: false, assistant_client_hosts: [], mcp_server: true]
+      iex> Ehos.SignIn.Client.from_env!(%{"EHOS_SIGN_IN_ABSOLUTE" => "2592000", "EHOS_SIGN_IN_IDLE" => "86400", "EHOS_MCP_INSPECTOR" => "true", "EHOS_ASSISTANT_CLIENT_HOSTS" => "claude.ai,example.com", "EHOS_MCP_SERVER" => "false"})
+      [workload_limits: %{absolute: 2_592_000, idle: 86_400}, assistant_limits: %{absolute: 604_800, idle: 86_400}, mcp_inspector: true, assistant_client_hosts: ["claude.ai", "example.com"], mcp_server: false]
   """
   @spec from_env!(%{optional(String.t()) => String.t()}) :: keyword()
   def from_env!(env) do
@@ -322,7 +321,6 @@ defmodule Ehos.SignIn.Client do
         limits_from_env!(env, "EHOS_ASSISTANT_SIGN_IN", @assistant_limits, &assistant_limits/2),
       mcp_inspector: inspector_from_env!(env["EHOS_MCP_INSPECTOR"]),
       assistant_client_hosts: hosts_from_env!(env["EHOS_ASSISTANT_CLIENT_HOSTS"]),
-      egress_proxy: proxy_from_env!(env["EHOS_EGRESS_PROXY"]),
       mcp_server: mcp_server_from_env!(env["EHOS_MCP_SERVER"])
     ]
   end
@@ -347,14 +345,6 @@ defmodule Ehos.SignIn.Client do
 
   defp host_name?(host),
     do: Regex.match?(~r/\A([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}\z/, host)
-
-  defp proxy_from_env!(nil), do: nil
-
-  defp proxy_from_env!(address) do
-    if Regex.match?(~r/\A[a-z0-9.-]+:[0-9]{1,5}\z/i, address),
-      do: address,
-      else: raise(ArgumentError, "EHOS_EGRESS_PROXY must be host:port")
-  end
 
   defp inspector_from_env!(value) when value in [nil, "false"], do: false
   defp inspector_from_env!("true"), do: true

@@ -25,7 +25,7 @@ defmodule Ehos.SignIn.Clients do
   @doc """
   The client with `client_id`: the terminal's (D-89) or `mcp-inspector` while it is on (D-214),
   which are built in; a listed assistant's client, whose `client_id` is the URL of its document,
-  while its document is not refused (`Ehos.SignIn.AssistantClients.client/1`); or one from the
+  while its document is not refused (`Ehos.SignIn.AssistantClients.client/2`); or one from the
   implementation this build was compiled with. A workload's `client_id` has a slash and no
   scheme, so it is never one of the others. A URL that is not listed is unknown, and nothing is
   fetched for it.

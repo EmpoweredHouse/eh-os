@@ -1,7 +1,7 @@
 project: ehos
 kind: Fixed
-body: "A password typed for the terminal or an AI assistant before a people manager signed the person's terminals out no longer gives a code. Before, a sign-in that waited on its page, or on the person's consent, could still finish for up to 5 minutes."
+body: "A page in a browser at an origin that the MCP server allows can now connect to it: the MCP server answers the page's preflight before it checks a token, and the page can read the 401 challenge and the metadata. Where the chart turns on `mcp-inspector`, it allows the page of the MCP Inspector, `http://127.0.0.1:6274`."
 time: 2026-12-08T14:00:01.000000+01:00
 custom:
     Breaking: "No"
-    Issue: EmpoweredHouse/eh-os#2039
+    Issue: EmpoweredHouse/eh-os#2099

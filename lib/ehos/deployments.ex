@@ -97,9 +97,12 @@ defmodule Ehos.Deployments do
           binding: {:bound, String.t()} | {:refused, String.t()}
         }
 
+  @typedoc "The assistant document a preview reads, as bytes or as a build kept it (D-214)."
+  @type preview_opts :: [assistant: binary() | nil, assistant_document_id: Ecto.UUID.t() | nil]
+
   @typedoc """
   What deploying a manifest to an environment would do, as far as the deployments themselves can
-  tell; `Ehos.Review.preview/3` adds what mail and sign-in say of it (`t:Ehos.Review.preview/0`):
+  tell; `Ehos.Review.preview/4` adds what mail and sign-in say of it (`t:Ehos.Review.preview/0`):
 
   - `application`, the name the manifest gives, and `known`, whether EHOS has it already; a
     deployment of an unknown one creates it;
@@ -108,10 +111,13 @@ defmodule Ehos.Deployments do
     itself, its document and who submitted it, are for holders of `ehos.application.register`,
     which a deployer need not be. `authority` is `"unchanged"` when the version in force has the
     manifest's authority digest, `"changed"` otherwise, and when none is in force;
-  - `diff`, what the authority adds and takes away there, as `Ehos.Applications.diff/2` says it;
+  - `diff`, what the authority adds and takes away there, as `Ehos.Applications.diff/2` says it,
+    with `capabilities_opened`, what the assistant document opens that the deployment in force
+    hides;
   - `described`, what a person reads of that diff, as `Ehos.Applications.described_diff/2` says it;
   - `register`, whether the deployment also needs `ehos.application.register` there, because it
-    changes the authority in force, and whether the person holds it (D-52);
+    changes the authority in force or opens to an assistant what the deployment in force hides,
+    and whether the person holds it (D-52, D-214);
   - `needs`, each need with its binding (D-54);
   - `egress`, the hosts outside the installation the manifest names, each with its port (D-135):
     part of the authority, so `diff` says which it adds and removes; and `mail_relay`, whether the
@@ -119,7 +125,7 @@ defmodule Ehos.Deployments do
     application send as anyone in the company's domain where the relay admits the server by its
     address (D-141);
   - `sign_in_names`, the other applications the manifest's `sign_in` names, sorted, or nil when
-    it declares none (D-70): `Ehos.Review.preview/3` says what each is to the deployments in force
+    it declares none (D-70): `Ehos.Review.preview/4` says what each is to the deployments in force
     and to their agreements;
   - `people`, what the deployment changes of reading the people against the deployments in force
     there: `%{adds: true}` when it asks and none of them does, `%{adds: false}` when it asks as
@@ -127,7 +133,7 @@ defmodule Ehos.Deployments do
     The authority digest does not show it, so it is said here; the reading itself waits for a
     people manager (D-81);
   - `mail`, the mail the manifest asks to send, nil when it asks none: its level and the domains
-    where it receives the answers, sorted (D-140); `Ehos.Review.preview/3` adds what the
+    where it receives the answers, sorted (D-140); `Ehos.Review.preview/4` adds what the
     deployments in force there ask;
   - `compute`, the CPU and memory the manifest asks for, the keys it names, nil when it names
     none and its containers take the environment's defaults (D-143);
@@ -171,13 +177,17 @@ defmodule Ehos.Deployments do
   Someone who holds it nowhere that could reach the environment is refused before the document is
   read, as a submission is (D-50). A document EHOS refuses gives its reasons, as a submission
   would. Only an `ehos.manifest/v2` or later can be deployed: a v1 says nothing about the workload.
-  The console and EHOS's API ask `Ehos.Review.preview/3`, which adds what mail and sign-in say.
+  With `assistant:`, the bytes of the application's assistant document, read as a deployment reads
+  it, or `assistant_document_id:`, the one a build carries as it was kept (D-214): what it opens that the one in
+  force hides needs `ehos.application.register`, as `diff.capabilities_opened` and `register` say,
+  and a document refused gives its reasons in `refusals`. The console and EHOS's API ask
+  `Ehos.Review.preview/4`, which adds what mail and sign-in say.
   """
-  @spec preview(Scope.t() | nil, Environment.t(), binary()) ::
+  @spec preview(Scope.t() | nil, Environment.t(), binary(), preview_opts()) ::
           {:ok, preview()}
           | {:error, :forbidden | :promotion_required}
           | {:error, [String.t()]}
-  defdelegate preview(scope, environment, document), to: Preview
+  defdelegate preview(scope, environment, document, opts \\ []), to: Preview
 
   @doc """
   Whether `scope` holds `ehos.application.deploy` anywhere that could reach `environment`: at the
@@ -644,7 +654,7 @@ defmodule Ehos.Deployments do
   defp assistant(_scope, _parsed, nil, _about), do: {:ok, nil}
 
   defp assistant(scope, parsed, bytes, about) do
-    case read_assistant(parsed, bytes) do
+    case Checks.read_assistant(parsed, bytes) do
       {:ok, kept} ->
         {:ok, kept}
 
@@ -658,13 +668,6 @@ defmodule Ehos.Deployments do
           )
 
         {:error, reasons}
-    end
-  end
-
-  defp read_assistant(parsed, bytes) do
-    case Manifest.kind(parsed.manifest) do
-      :application -> Assistants.read(bytes, parsed.authority)
-      :service -> {:error, ["assistant document: a utility service carries none"]}
     end
   end
 
@@ -703,42 +706,140 @@ defmodule Ehos.Deployments do
   end
 
   @doc """
-  The capabilities `deployment`'s assistant document opens that the one in force for its
-  application in the environment `environment_id` hides, sorted (`Ehos.Applications.opened/2`):
-  what promoting it there would open to an assistant (D-214).
+  The id of the assistant document in force for the application `application_id` in the
+  environment `environment_id` (D-214): the one the deployment in force there carried, or nil.
   """
-  @spec assistant_opened(Deployment.t(), Ecto.UUID.t()) :: [String.t()]
-  def assistant_opened(%Deployment{assistant_document_id: nil}, _environment_id), do: []
+  @spec assistant_document_id_in_force(Ecto.UUID.t(), Ecto.UUID.t()) :: Ecto.UUID.t() | nil
+  defdelegate assistant_document_id_in_force(application_id, environment_id), to: Reads
 
-  def assistant_opened(%Deployment{} = deployment, environment_id),
+  @doc """
+  For each application and environment of `pairs`, `{application_id, environment_id}`, the ids of
+  the assistant documents of its deployments there that may be in force, nil for one that carried
+  none, as `assistant_opened/3` takes them (D-214). One query for them all.
+  """
+  @spec assistant_documents_may_be_in_force([{Ecto.UUID.t(), Ecto.UUID.t()}]) ::
+          %{{Ecto.UUID.t(), Ecto.UUID.t()} => [Ecto.UUID.t() | nil]}
+  defdelegate assistant_documents_may_be_in_force(pairs),
+    to: Reads,
+    as: :assistant_document_ids_may_be_in_force
+
+  @doc """
+  The capabilities `deployment`'s assistant document opens that the document of a deployment that
+  may be in force for its application in the environment `environment_id` hides, sorted
+  (`Ehos.Applications.opened/2`): what promoting it there would open to an assistant (D-214). The
+  newest of those deployments is in force, and each before it is in force again when the ones after
+  it fail, so what any of them hides counts. A document with the id of one of them opens nothing
+  against it, and is not read for it.
+
+  `in_force` is what `assistant_documents_may_be_in_force/1` gives for a list; without it, it is
+  read for the deployment alone.
+  """
+  @spec assistant_opened(
+          Deployment.t(),
+          Ecto.UUID.t(),
+          %{{Ecto.UUID.t(), Ecto.UUID.t()} => [Ecto.UUID.t() | nil]} | nil
+        ) :: [String.t()]
+  def assistant_opened(deployment, environment_id, in_force \\ nil)
+
+  def assistant_opened(%Deployment{assistant_document_id: nil}, _environment_id, _in_force),
+    do: []
+
+  def assistant_opened(
+        %Deployment{application_id: application_id} = deployment,
+        environment_id,
+        nil
+      ),
+      do:
+        assistant_opened(
+          deployment,
+          environment_id,
+          Reads.assistant_document_ids_may_be_in_force([{application_id, environment_id}])
+        )
+
+  def assistant_opened(%Deployment{} = deployment, environment_id, in_force),
     do:
-      Applications.opened(
-        assistant_document_in_force(deployment.application_id, environment_id),
-        Assistants.document(deployment.assistant_document_id)
+      opened_against(
+        Map.get(in_force, {deployment.application_id, environment_id}, []),
+        {deployment.assistant_document_id, nil}
       )
 
   @doc """
-  The capabilities whose exposure, confirmation or guidance differ between `deployment`'s
-  assistant document and the one in force for its application in the environment
-  `environment_id` (`Ehos.Applications.assistant_changes/2`): what promoting it there changes for
-  an assistant (D-214). A deployment without a document opens nothing, so it closes whatever is
-  open there.
+  What promoting `deployment` to the environment `environment_id` changes for an AI assistant
+  (D-214), each document read once, for a review read again on each event: `changes` against the
+  document in force, as `Ehos.Applications.assistant_changes/2` gives them; `opened`, as `assistant_opened/3` gives
+  it; and `in_force`, the id of the document in force, or nil. A document whose id is the one in
+  force is not read.
   """
-  @spec assistant_changes(Deployment.t(), Ecto.UUID.t()) :: [Applications.assistant_change()]
-  def assistant_changes(%Deployment{} = deployment, environment_id),
-    do:
-      Applications.assistant_changes(
-        assistant_document_in_force(deployment.application_id, environment_id),
-        Assistants.document(deployment.assistant_document_id)
-      )
+  @spec assistant_review(Deployment.t(), Ecto.UUID.t()) :: %{
+          changes: [Applications.assistant_change()],
+          opened: [String.t()],
+          in_force: Ecto.UUID.t() | nil
+        }
+  def assistant_review(%Deployment{assistant_document_id: id} = deployment, environment_id) do
+    pair = {deployment.application_id, environment_id}
+    newest = Reads.assistant_document_id_in_force(deployment.application_id, environment_id)
+
+    # The ones before it that are in force again if the newer fail, read only when there are any.
+    earlier =
+      [pair]
+      |> Reads.assistant_document_ids_may_be_in_force()
+      |> Map.get(pair, [])
+      |> Enum.uniq()
+      |> Kernel.--([newest, id])
+
+    document = candidate_document(id, newest, earlier)
+    changes = changes_against(newest, id, document)
+
+    opened =
+      (Applications.opened_in(changes) ++ opened_before(earlier, document))
+      |> Enum.uniq()
+      |> Enum.sort()
+
+    %{changes: changes, opened: opened, in_force: newest}
+  end
+
+  # The candidate's document, read once, and only when something is compared with it.
+  defp candidate_document(nil = _id, _newest, _earlier), do: nil
+  defp candidate_document(id, id, []), do: nil
+  defp candidate_document(id, _newest, _earlier), do: Assistants.document(id)
+
+  defp changes_against(same, same, _document), do: []
+
+  defp changes_against(in_force, _id, document),
+    do: Applications.assistant_changes(Assistants.document(in_force), document)
+
+  defp opened_before([], _document), do: []
+  defp opened_before(earlier, document), do: opened_against(earlier, {nil, document})
+
+  # D-214: what a document, `{id, nil}` once kept or `{nil, read}` before, opens that the document
+  # of any of `in_force_ids` hides. With none in force, nothing hides it; the documents with its
+  # own id are not read.
+  defp opened_against(_in_force_ids, {nil, nil}), do: []
+  defp opened_against([], carried), do: opened_against([nil], carried)
+
+  defp opened_against(in_force_ids, {id, read}) do
+    case Enum.uniq(in_force_ids) -- List.wrap(id) do
+      [] ->
+        []
+
+      others ->
+        document = assistant_document(read) || Assistants.document(id)
+
+        others
+        |> Enum.flat_map(&Applications.opened(Assistants.document(&1), document))
+        |> Enum.uniq()
+        |> Enum.sort()
+    end
+  end
 
   # D-214: the document a deployment carries: its candidate's for a promotion, its build's, or the
-  # one read with its files, as `{id, document}` or `{nil, kept}` until it is kept.
+  # one read with its files, as `{id, nil}`, read only when it is compared, or `{nil, kept}` until
+  # it is kept.
   defp carried_assistant(opts) do
     case {Keyword.get(opts, :carried_from), Keyword.get(opts, :build),
           Keyword.get(opts, :assistant)} do
-      {%Deployment{assistant_document_id: id}, _build, _read} -> {id, Assistants.document(id)}
-      {nil, %Build{assistant_document_id: id}, _read} -> {id, Assistants.document(id)}
+      {%Deployment{assistant_document_id: id}, _build, _read} -> {id, nil}
+      {nil, %Build{assistant_document_id: id}, _read} -> {id, nil}
       {nil, nil, nil} -> {nil, nil}
       {nil, nil, kept} -> {nil, kept}
     end
@@ -774,13 +875,14 @@ defmodule Ehos.Deployments do
          # #1614: nor does a utility service stop serving the applications that call it.
          :ok <- Checks.serves_its_callers(environment, known, runtime),
          :ok <- as_previewed(known, environment, opts),
+         :ok <- assistant_as_shown(known, environment, opts),
          assistant = carried_assistant(opts),
          {:ok, opened} <-
            authority_allowed(
              Keyword.get(opts, :approver, scope),
              known,
              environment,
-             {parsed, assistant_document(elem(assistant, 1))},
+             {parsed, assistant},
              at
            ),
          {:ok, bound} <- bound(environment, name, runtime),
@@ -1093,9 +1195,9 @@ defmodule Ehos.Deployments do
   transaction: the decision `deploy/5` makes, under the same locks, of `image` with `parsed`, the
   candidate's manifest, for `requester`, who must still hold `ehos.application.deploy` there and is
   its deployer. `approver` is the one who must also hold `ehos.application.register` there when
-  the manifest's authority is not the one in force (D-52). `in_force` is the digest of the version
-  in force when the promotion was requested, or nil: another in force by now refuses it as
-  `:changed`. `candidate` is the deployment promoted: the one decided keeps no graph document of
+  the manifest's authority is not the one in force (D-52). `shown` is what production was when the
+  promotion was requested: `in_force:`, the digest of the version in force then, or nil, and
+  `assistant_in_force:`, the id of the assistant document in force then, or nil (D-214). Another in force by now refuses it as `:changed`. `candidate` is the deployment promoted: the one decided keeps no graph document of
   its own, and names the candidate's and the versions it skipped (D-123). `check`, when given, is
   run once the environment's lock is held, after every other check: `:ok`, or `{:ok, details}`
   merged into the decision's, lets the deployment be decided, and anything else is returned as its
@@ -1110,7 +1212,7 @@ defmodule Ehos.Deployments do
           Environment.t(),
           String.t(),
           Manifest.parsed(),
-          String.t() | nil,
+          [in_force: String.t() | nil, assistant_in_force: Ecto.UUID.t() | nil],
           Deployment.t(),
           (Environment.t() -> :ok | {:ok, map()} | {:error, term()} | {:error, term(), keyword()})
           | nil
@@ -1121,16 +1223,21 @@ defmodule Ehos.Deployments do
         %Environment{} = environment,
         image,
         parsed,
-        in_force,
+        shown,
         %Deployment{} = candidate,
         check \\ nil
       ),
       do:
-        decided(requester, environment, image, parsed,
-          in_force: in_force,
-          approver: approver,
-          carried_from: candidate,
-          check: check
+        decided(
+          requester,
+          environment,
+          image,
+          parsed,
+          [
+            in_force: Keyword.fetch!(shown, :in_force),
+            assistant_in_force: Keyword.fetch!(shown, :assistant_in_force)
+          ] ++
+            [approver: approver, carried_from: candidate, check: check]
         )
 
   @doc """
@@ -1308,22 +1415,27 @@ defmodule Ehos.Deployments do
 
   # D-52: a deployment that puts another authority in force needs what registering it needs; and
   # D-214, so does one that opens to an assistant a capability the deployment in force hides.
+  # #2052: what it opens is counted against each deployment there that may be in force, not only
+  # the newest, which may fail.
   defp authority_allowed(scope, application, environment, {parsed, assistant}, at) do
     in_force = application && Applications.version_in_force(application, environment)
 
-    opened =
-      if assistant,
-        do:
-          Applications.opened(
-            application && assistant_document_in_force(application.id, environment.id),
-            assistant
-          ),
-        else: []
+    opened = opened_there(application, environment, assistant)
+    change = Applications.authority_change(in_force, parsed.authority_digest)
 
-    case {Applications.authority_change(in_force, parsed.authority_digest), opened} do
-      {"unchanged", []} -> {:ok, []}
-      {_change, opened} -> registers(scope, opened, at)
-    end
+    if Checks.registers?(change, opened), do: registers(scope, opened, at), else: {:ok, []}
+  end
+
+  defp opened_there(_application, _environment, {nil, nil}), do: []
+  defp opened_there(nil, _environment, assistant), do: opened_against([], assistant)
+
+  defp opened_there(application, environment, assistant) do
+    pair = {application.id, environment.id}
+
+    [pair]
+    |> Reads.assistant_document_ids_may_be_in_force()
+    |> Map.get(pair, [])
+    |> opened_against(assistant)
   end
 
   # What it opens is recorded with the refusal, as it is with the deployment.
@@ -1366,6 +1478,18 @@ defmodule Ehos.Deployments do
          in_force = application && Applications.version_in_force(application, environment),
          now when now != shown <- in_force && in_force.digest do
       {:error, :changed, details: %{"previewed" => shown, "in_force" => now}}
+    else
+      _same_or_unasked -> :ok
+    end
+  end
+
+  # D-214 (#2053): a promotion's approval is bound to the assistant document its review compared
+  # the candidate with, as it is to the version in force.
+  defp assistant_as_shown(application, environment, opts) do
+    with {:ok, shown} <- Keyword.fetch(opts, :assistant_in_force),
+         now when now != shown <-
+           application && Reads.assistant_document_id_in_force(application.id, environment.id) do
+      {:error, :changed, details: %{"assistant_document_changed" => true}}
     else
       _same_or_unasked -> :ok
     end

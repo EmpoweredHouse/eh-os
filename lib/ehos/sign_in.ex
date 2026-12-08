@@ -59,6 +59,7 @@ defmodule Ehos.SignIn do
       Ehos.DeploymentIdentities,
       Ehos.Deployments,
       Ehos.Domains,
+      Ehos.EgressProxy,
       Ehos.Environments,
       Ehos.Grants,
       Ehos.Installation,
