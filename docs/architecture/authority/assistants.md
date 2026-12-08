@@ -124,8 +124,14 @@ server answers reads and sends commands.
   ([`lib/ehos/assistants.ex`](../../../lib/ehos/assistants.ex),
   [`document_test.exs`](../../../test/ehos/assistants/document_test.exs)).
 - A deployment or a promotion that opens a capability that the deployment in force hides needs
-  `ehos.application.register`, as a change of authority does
-  ([`keeping_test.exs`](../../../test/ehos/assistants/keeping_test.exs)).
+  `ehos.application.register`, as a change of authority does. EHOS also counts what an earlier
+  deployment hides when that deployment is in force again if the newer ones fail
+  ([`keeping_test.exs`](../../../test/ehos/assistants/keeping_test.exs),
+  [#2052](https://github.com/EmpoweredHouse/eh-os/issues/2052)).
+- The approval of a promotion is bound to the assistant document that its review compared with.
+  When the document in force in production changes after the request, EHOS refuses the approval
+  ([`promotions_test.exs`](../../../test/ehos/promotions_test.exs),
+  [#2053](https://github.com/EmpoweredHouse/eh-os/issues/2053)).
 - The review of a promotion lists each capability whose exposure, confirmation or guidance differs
   from production, with both versions of the guidance and if the contract or the domain opens it.
   The approver reads the list in the console and through EHOS's API

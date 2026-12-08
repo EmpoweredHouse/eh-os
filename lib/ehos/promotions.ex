@@ -76,7 +76,15 @@ defmodule Ehos.Promotions do
   import Ecto.Query, only: [from: 2]
 
   import Ehos.Promotions.Lookup,
-    only: [application: 1, at: 1, parsed: 1, promotion: 1, requester: 2]
+    only: [
+      application: 1,
+      assistant_moved?: 2,
+      assistant_shown: 1,
+      at: 1,
+      parsed: 1,
+      promotion: 1,
+      requester: 2
+    ]
 
   alias Ehos.Accounts.{Person, Scope}
   alias Ehos.Applications
@@ -391,9 +399,13 @@ defmodule Ehos.Promotions do
     in_force = Applications.version_in_force(application, environment)
     waiting = waiting_there(application, environment)
 
+    production =
+      {in_force && in_force.digest,
+       Deployments.assistant_document_id_in_force(application.id, environment.id)}
+
     case Enum.find(
            waiting,
-           &(again?(&1, scope, candidate, in_force && in_force.digest) and
+           &(again?(&1, scope, candidate, production) and
                same_break?(&1, asked) and same_callers?(&1, asked))
          ) do
       %Promotion{} = same ->
@@ -404,15 +416,15 @@ defmodule Ehos.Promotions do
           scope,
           {application, environment, candidate},
           waiting,
-          in_force,
+          {in_force, production},
           asked
         )
     end
   end
 
   # #649: someone else's request that could still be approved is withdrawn only when asked to.
-  defp replacing(scope, it, waiting, in_force, asked) do
-    others = Enum.filter(waiting, &others?(&1, scope, in_force && in_force.digest))
+  defp replacing(scope, it, waiting, {in_force, production}, asked) do
+    others = Enum.filter(waiting, &others?(&1, scope, production))
 
     # One waits at most (`promotions_one_requested_index`): the one the caller was shown.
     if Enum.all?(others, &(&1.id == asked.replace)),
@@ -427,20 +439,28 @@ defmodule Ehos.Promotions do
       from p in Promotion,
         where:
           p.application_id == ^application.id and p.environment_id == ^environment.id and
-            p.state == :requested
+            p.state == :requested,
+        preload: :in_force_deployment
     )
   end
 
   # The same person asking again for the same candidate, with production as it was.
-  defp again?(promotion, scope, candidate, in_force_digest) do
+  defp again?(promotion, scope, candidate, production) do
     promotion.requested_by_id == scope.person.id and promotion.candidate_id == candidate.id and
-      promotion.in_force_digest == in_force_digest
+      as_asked?(promotion, production)
   end
 
   # Someone else's request that could still be approved, as far as production goes.
-  defp others?(promotion, scope, in_force_digest) do
-    promotion.requested_by_id != scope.person.id and promotion.in_force_digest == in_force_digest
+  defp others?(promotion, scope, production) do
+    promotion.requested_by_id != scope.person.id and as_asked?(promotion, production)
   end
+
+  # Production as the promotion was asked for against: its version in force, and its assistant
+  # document (D-214), which its approval is bound to.
+  defp as_asked?(promotion, {in_force_digest, assistant_in_force}),
+    do:
+      promotion.in_force_digest == in_force_digest and
+        not assistant_moved?(promotion, assistant_in_force)
 
   defp new_request(scope, {application, environment, candidate}, waiting, in_force, asked) do
     now = DateTime.utc_now()
@@ -626,7 +646,7 @@ defmodule Ehos.Promotions do
              promotion.environment,
              promotion.image,
              parsed,
-             promotion.in_force_digest,
+             shown(promotion),
              candidate,
              &others_hold(scope, promotion, candidate, &1)
            ),
@@ -645,6 +665,15 @@ defmodule Ehos.Promotions do
         })
 
       {:ok, {approved, deployment}, scope: at, details: details}
+    end
+  end
+
+  # What the promotion's review showed of production, which its approval is bound to: the version
+  # in force when it was asked for, and its assistant document when that is known (D-214).
+  defp shown(promotion) do
+    case assistant_shown(promotion) do
+      {:ok, id} -> [in_force: promotion.in_force_digest, assistant_in_force: id]
+      :unknown -> [in_force: promotion.in_force_digest]
     end
   end
 
@@ -1007,7 +1036,10 @@ defmodule Ehos.Promotions do
   - `assistants`, while it waits, each capability whose exposure to an AI assistant, confirmation
     or guidance differs from the assistant document in force there, with both sides, each saying
     whether the contract or its domain opened it (`Ehos.Applications.assistant_changes/2`, D-214);
-    nil once it is decided, and to someone who does not act there.
+    nil once it is decided, and to someone who does not act there; and `assistants_changed`,
+    whether that document is no longer the one at the request, which refuses the approval.
+    What it opens that production hides, in `diff`'s `capabilities_opened`, counts too what an
+    earlier deployment there hides that is in force again if the newer ones fail.
   """
   @type review :: map()
 

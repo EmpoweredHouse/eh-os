@@ -7,7 +7,15 @@ defmodule Ehos.Promotions.Review do
   """
 
   import Ehos.Promotions.Lookup,
-    only: [at: 1, parsed: 1, promotion: 1, reads?: 2, requester: 2, running: 2]
+    only: [
+      assistant_moved?: 2,
+      at: 1,
+      parsed: 1,
+      promotion: 1,
+      reads?: 2,
+      requester: 2,
+      running: 2
+    ]
 
   alias Ehos.Accounts.Scope
   alias Ehos.Applications
@@ -126,7 +134,8 @@ defmodule Ehos.Promotions.Review do
       callers: nil,
       services_hosts: [],
       service_callers: nil,
-      assistants: nil
+      assistants: nil,
+      assistants_changed: false
     }
   end
 
@@ -152,10 +161,22 @@ defmodule Ehos.Promotions.Review do
 
   defp assistants_changed(_promotion, _environment, false = _requested?), do: nil
 
-  # D-214: of those, what it opens that production hides, which needs the right to register as a
-  # change of authority does; once decided, nothing.
-  defp opened_to_assistants(nil = _assistants), do: []
-  defp opened_to_assistants(assistants), do: Applications.opened_in(assistants)
+  # D-214: what it opens that production hides, which needs the right to register as a change of
+  # authority does, as its approval counts it (#2052); once decided, nothing.
+  defp opened_to_assistants(promotion, environment, true = _requested?),
+    do: Deployments.assistant_opened(promotion.candidate, environment.id)
+
+  defp opened_to_assistants(_promotion, _environment, false = _requested?), do: []
+
+  # #2053: the document its approval is bound to is no longer production's.
+  defp assistants_moved?(promotion, environment, true = _requested?),
+    do:
+      assistant_moved?(
+        promotion,
+        Deployments.assistant_document_id_in_force(promotion.application_id, environment.id)
+      )
+
+  defp assistants_moved?(_promotion, _environment, false = _requested?), do: false
 
   defp production_side(scope, promotion, at) do
     person = person_of(scope)
@@ -174,7 +195,7 @@ defmodule Ehos.Promotions.Review do
     {refusals, services_hosts} = waiting(promotion, readers, requested?)
 
     assistants = assistants_changed(promotion, environment, requested?)
-    opened = opened_to_assistants(assistants)
+    opened = opened_to_assistants(promotion, environment, requested?)
 
     diff = %{Applications.diff(from, to) | capabilities_opened: opened}
     # Only a deployment moves the version in force in production, another promotion's (D-154): a
@@ -207,7 +228,8 @@ defmodule Ehos.Promotions.Review do
       callers: callers_side(scope, promotion, requested?),
       services_hosts: services_hosts,
       service_callers: service_callers(scope, promotion, requested?),
-      assistants: assistants
+      assistants: assistants,
+      assistants_changed: assistants_moved?(promotion, environment, requested?)
     }
   end
 
@@ -447,7 +469,7 @@ defmodule Ehos.Promotions.Review do
       not (review.self and review.four_eyes),
       review.breaks == [] or review.breaks_held,
       is_nil(review.callers) or (review.callers.held and not review.callers.changed),
-      not review.changed and review.refusals == [],
+      not review.changed and not review.assistants_changed and review.refusals == [],
       review.requester_can_deploy == true and review.candidate_active,
       not review.register.needed or review.register.held
     ]

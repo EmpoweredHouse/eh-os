@@ -667,7 +667,7 @@ defmodule Ehos.DeploymentDecisionsTest do
                     target,
                     @image,
                     parsed,
-                    nil,
+                    [in_force: nil],
                     candidate
                   )}
                end)

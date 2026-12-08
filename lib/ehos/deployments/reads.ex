@@ -577,6 +577,32 @@ defmodule Ehos.Deployments.Reads do
     )
   end
 
+  # D-214 (#2052): for each application and environment of `pairs`, the assistant documents, by id,
+  # of its deployments there that may be in force: the newest, and each before it that is in force
+  # again when the ones after it fail. Nil is a deployment that carried none; a pair with no
+  # deployment that may be in force is left out. One query for them all.
+  @spec assistant_document_ids_may_be_in_force([{Ecto.UUID.t(), Ecto.UUID.t()}]) ::
+          %{{Ecto.UUID.t(), Ecto.UUID.t()} => [Ecto.UUID.t() | nil]}
+  def assistant_document_ids_may_be_in_force([]), do: %{}
+
+  def assistant_document_ids_may_be_in_force(pairs) do
+    pairs = Enum.uniq(pairs)
+    application_ids = pairs |> Enum.map(&elem(&1, 0)) |> Enum.uniq()
+    environment_ids = pairs |> Enum.map(&elem(&1, 1)) |> Enum.uniq()
+    wanted = MapSet.new(pairs)
+
+    Repo.all(
+      from d in Deployment,
+        where:
+          d.application_id in ^application_ids and d.environment_id in ^environment_ids and
+            d.state in @in_force,
+        distinct: true,
+        select: {{d.application_id, d.environment_id}, d.assistant_document_id}
+    )
+    |> Enum.filter(&MapSet.member?(wanted, elem(&1, 0)))
+    |> Enum.group_by(&elem(&1, 0), &elem(&1, 1))
+  end
+
   # An application's deployments that may be in force, newest first: the first of them in an
   # environment is the one in force there (D-65).
   @spec in_force_query(Ecto.UUID.t()) :: Ecto.Query.t()

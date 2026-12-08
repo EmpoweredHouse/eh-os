@@ -1456,7 +1456,9 @@ defmodule Ehos.PromotionsTest do
         {:application, c.application.id, c.production.id}
       )
 
-      {:ok, _approved} = Promotions.approve(c.owner, requested!(c).id)
+      {:ok, %Promotion{deployment: first}} = Promotions.approve(c.owner, requested!(c).id)
+      assert_received {:written, _spec}
+      activated(first)
 
       approver = person_fixture()
       bind_role(approver, "ehos.process_owner", {:application, c.application.id})
@@ -1476,6 +1478,17 @@ defmodule Ehos.PromotionsTest do
     end
 
     defp opening(c, capabilities), do: opening(c, Ehos.AssistantFixtures.document(capabilities))
+
+    # Promoted by the process owner, who registers there, and seen running.
+    defp in_production(c, candidate) do
+      {:ok, promoted} = request(c, nil, candidate)
+
+      assert {:ok, %Promotion{state: :approved} = approved} =
+               Promotions.approve(c.owner, promoted.id)
+
+      assert_received {:written, _spec}
+      activated(approved.deployment)
+    end
 
     test "waits for an approver who also holds ehos.application.register", c do
       candidate = opening(c, [{"ledger.flag_entry", "command"}])
@@ -1517,9 +1530,7 @@ defmodule Ehos.PromotionsTest do
       record = {"ledger.record_entry", "command"}
       flag = {"ledger.flag_entry", "command"}
       production = %{"guidance" => "Ask for the amount."}
-      in_force = opening(c, Ehos.AssistantFixtures.document_with([{record, production}]))
-      {:ok, promoted} = request(c, nil, in_force)
-      assert {:ok, %Promotion{state: :approved}} = Promotions.approve(c.owner, promoted.id)
+      in_production(c, opening(c, Ehos.AssistantFixtures.document_with([{record, production}])))
 
       candidate =
         opening(
@@ -1578,11 +1589,10 @@ defmodule Ehos.PromotionsTest do
       record = {"ledger.record_entry", "command"}
       flag = {"ledger.flag_entry", "command"}
 
-      in_force =
+      in_production(
+        c,
         opening(c, Ehos.AssistantFixtures.document_with([{flag, %{}}, {record, %{}}]))
-
-      {:ok, promoted} = request(c, nil, in_force)
-      assert {:ok, %Promotion{state: :approved}} = Promotions.approve(c.owner, promoted.id)
+      )
 
       candidate =
         opening(c, Ehos.AssistantFixtures.document_with([{record, %{"opened_by" => "domain"}}]))
@@ -1603,9 +1613,7 @@ defmodule Ehos.PromotionsTest do
 
     test "lists every capability production opens as closed by a candidate without a document",
          c do
-      in_force = opening(c, [{"ledger.record_entry", "command"}])
-      {:ok, promoted} = request(c, nil, in_force)
-      assert {:ok, %Promotion{state: :approved}} = Promotions.approve(c.owner, promoted.id)
+      in_production(c, opening(c, [{"ledger.record_entry", "command"}]))
 
       without = candidate(c, ephemeral(c, "none-#{System.unique_integer([:positive])}"), @later)
       {:ok, promotion} = request(c, nil, without)
@@ -1624,6 +1632,53 @@ defmodule Ehos.PromotionsTest do
       assert review.diff.capabilities_opened == []
     end
 
+    # #2053: production's deployment in force when it was asked for named the document its review
+    # compared with; it failed, and the one before it, with the same version and another document,
+    # is in force again.
+    test "is refused as changed once production's document is another than its review's", c do
+      flag = [{"ledger.flag_entry", "command"}]
+      {:ok, earlier} = request(c, nil, opening(c, flag))
+      {:ok, %Promotion{deployment: failing}} = Promotions.approve(c.owner, earlier.id)
+      assert_received {:written, _spec}
+
+      {:ok, promotion} = request(c, nil, opening(c, flag))
+
+      assert {:ok, %{assistants: [], assistants_changed: false}} =
+               Promotions.review(c.owner, promotion.id)
+
+      Repo.update_all(from(d in Deployment, where: d.id == ^failing.id), set: [state: :failed])
+
+      assert {:ok, %{assistants: [opened], assistants_changed: true} = review} =
+               Promotions.review(c.owner, promotion.id)
+
+      assert opened.capability == "ledger.flag_entry"
+      refute review.approvable?
+
+      assert {:error, :changed} = Promotions.approve(c.owner, promotion.id)
+      assert state(promotion) == :requested
+
+      assert [%Event{details: %{"assistant_document_changed" => true}}] =
+               events("promotion.approve", :refused)
+
+      # Asked for again, it is a request of its own, against the document in force now.
+      assert {:ok, again} = request(c, nil, Repo.get!(Deployment, promotion.candidate_id))
+      refute again.id == promotion.id
+      assert {:ok, %{assistants_changed: false}} = Promotions.review(c.owner, again.id)
+      assert {:ok, %Promotion{state: :approved}} = Promotions.approve(c.owner, again.id)
+    end
+
+    # #2049: the document ids say it opens nothing, so neither document is read.
+    test "reads no document for what waits when the candidate's is production's", c do
+      flag = [{"ledger.flag_entry", "command"}]
+      in_production(c, opening(c, flag))
+      {:ok, promotion} = request(c, nil, opening(c, flag))
+
+      {waiting, sources} = queries(fn -> Promotions.waiting(c.approver) end)
+
+      assert Enum.map(waiting, & &1.id) == [promotion.id]
+      refute "assistant_documents" in sources
+    end
+
     test "needs no more than the approval when it opens nothing production hides", c do
       candidate = opening(c, [])
       {:ok, promotion} = request(c, nil, candidate)
@@ -1631,6 +1686,31 @@ defmodule Ehos.PromotionsTest do
       assert {:ok, %{register: %{needed: false}}} = Promotions.review(c.approver, promotion.id)
       assert [%Promotion{}] = Promotions.waiting(c.approver)
       assert {:ok, %Promotion{state: :approved}} = Promotions.approve(c.approver, promotion.id)
+    end
+  end
+
+  # The tables read by the queries the test's own process makes while `fun` runs.
+  defp queries(fun) do
+    id = {__MODULE__, make_ref()}
+    :ok = :telemetry.attach(id, [:ehos, :repo, :query], &__MODULE__.query/4, {self(), id})
+
+    try do
+      {fun.(), sources(id, [])}
+    after
+      :telemetry.detach(id)
+    end
+  end
+
+  @doc false
+  def query(_event, _measurements, metadata, {test, id}) do
+    if self() == test, do: send(test, {id, metadata.source})
+  end
+
+  defp sources(id, read) do
+    receive do
+      {^id, source} -> sources(id, [source | read])
+    after
+      0 -> read
     end
   end
 
