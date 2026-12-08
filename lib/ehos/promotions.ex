@@ -1037,7 +1037,9 @@ defmodule Ehos.Promotions do
     nil once it is decided, and to someone who does not act there; and `assistants_changed`,
     whether that document is no longer the one at the request, which refuses the approval.
     What it opens that production hides, in `diff`'s `capabilities_opened`, counts too what an
-    earlier deployment there hides that is in force again if the newer ones fail.
+    earlier deployment there hides that is in force again if the newer ones fail; and
+    `assistants_opened_earlier`, of those, the ones `assistants` does not show opened, which only
+    such an earlier deployment hides (#2246), `[]` once it is decided.
   """
   @type review :: map()
 

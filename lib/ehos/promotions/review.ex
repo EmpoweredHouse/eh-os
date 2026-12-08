@@ -135,6 +135,7 @@ defmodule Ehos.Promotions.Review do
       services_hosts: [],
       service_callers: nil,
       assistants: nil,
+      assistants_opened_earlier: [],
       assistants_changed: false
     }
   end
@@ -158,12 +159,15 @@ defmodule Ehos.Promotions.Review do
   # right to register as a change of authority does, as its approval counts it (#2052), and whether
   # that document is no longer the one its approval is bound to (#2053), each document read once
   # (#2154). Once decided, nil, nothing and no: production's document is then its own.
+  # #2246: of what it opens, what only an earlier deployment that may be in force again hides is
+  # named apart, since the list of changes compares with the newest alone.
   defp assistants_side(promotion, environment, true = _requested?) do
     side = Deployments.assistant_review(promotion.candidate, environment.id)
-    {side.changes, side.opened, assistant_moved?(promotion, side.in_force)}
+    earlier = side.opened -- Applications.opened_in(side.changes)
+    {side.changes, side.opened, earlier, assistant_moved?(promotion, side.in_force)}
   end
 
-  defp assistants_side(_promotion, _environment, false = _requested?), do: {nil, [], false}
+  defp assistants_side(_promotion, _environment, false = _requested?), do: {nil, [], [], false}
 
   defp production_side(scope, promotion, at) do
     person = person_of(scope)
@@ -181,7 +185,8 @@ defmodule Ehos.Promotions.Review do
     readers = readers_side(scope, promotion, requested?)
     {refusals, services_hosts} = waiting(promotion, readers, requested?)
 
-    {assistants, opened, assistants_moved?} = assistants_side(promotion, environment, requested?)
+    {assistants, opened, opened_earlier, assistants_moved?} =
+      assistants_side(promotion, environment, requested?)
 
     diff = %{Applications.diff(from, to) | capabilities_opened: opened}
     # Only a deployment moves the version in force in production, another promotion's (D-154): a
@@ -215,6 +220,7 @@ defmodule Ehos.Promotions.Review do
       services_hosts: services_hosts,
       service_callers: service_callers(scope, promotion, requested?),
       assistants: assistants,
+      assistants_opened_earlier: opened_earlier,
       assistants_changed: assistants_moved?
     }
   end
