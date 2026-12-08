@@ -34,14 +34,16 @@ defmodule Ehos.Mcp do
   # Well under the listener's connections (`EhosWeb.Internal`), which the data gateway shares.
   @governance_connections 8
   # The MCP listener holds at most 8 connections, on one acceptor, since ThousandIsland counts its
-  # bound per acceptor and would refuse on a full one while another has room. A connection past it
-  # waits up to 5 seconds for a slot, then is closed. Each reads a request of at most 1 MiB
-  # (`Ehos.Mcp.Endpoint`), which JSON decodes to as much as 14 MiB: 8 take at most about 120 MiB,
-  # which fits under the chart's 512Mi limit beside the 210 MiB the role takes once started
-  # (#2213), the views cache's 64 MiB (`Ehos.Mcp.Access`) and the credentials'. An idle connection
-  # is closed after 15 seconds.
+  # bound per acceptor and would refuse on a full one while another has room. Connections past it
+  # wait in line, accepted one at a time as a slot frees, checked every 100 milliseconds; the first
+  # in line is closed after 5 seconds without one. Each request is at most 1 MiB
+  # (`Ehos.Mcp.Endpoint`), which JSON decodes to as much as 19 MiB on the heap: 8 take about
+  # 150 MiB, beside the 210 MiB the role takes once started (#2213) and the views cache's
+  # `maxViews` times 64 KiB (`Ehos.Mcp.Access`), 64 MiB at the default. A call also holds the
+  # person's view and the application's answer decoded; the bound for those is #2237's to measure.
   @connections 8
-  @idle_timeout 15_000
+  @retry_wait 100
+  @retries 50
 
   @doc "Starts the role's supervision tree."
   @spec start_link(keyword()) :: Supervisor.on_start()

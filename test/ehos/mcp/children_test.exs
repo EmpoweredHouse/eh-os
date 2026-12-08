@@ -30,12 +30,17 @@ defmodule Ehos.Mcp.ChildrenTest do
     assert endpoint(listener)[:rate] == [calls: 5, commands: 2]
   end
 
-  test "the listener holds at most 8 connections at once, each over HTTP/1.1, and closes an idle one" do
+  test "the listener holds at most 8 connections at once, each over HTTP/1.1, and keeps the next in line for 5 seconds" do
     [_views, _credentials, _pool, _counter, _probes, {Bandit, listener}] =
       Ehos.Mcp.children(settings: @settings)
 
     assert listener[:thousand_island_options] ==
-             [num_acceptors: 1, num_connections: 8, read_timeout: 15_000]
+             [
+               num_acceptors: 1,
+               num_connections: 8,
+               max_connections_retry_wait: 100,
+               max_connections_retry_count: 50
+             ]
 
     assert listener[:http_2_options] == [enabled: false]
   end
