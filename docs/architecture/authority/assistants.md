@@ -124,7 +124,7 @@ server answers reads and sends commands.
   with the deployment
   ([`lib/ehos/assistants.ex`](../../../lib/ehos/assistants.ex),
   [`document_test.exs`](../../../test/ehos/assistants/document_test.exs)).
-  It reads the worst document within its bounds in less than 1 second
+  A test bounds the work of a read of the worst document within its bounds
   ([`document_bounds_test.exs`](../../../test/ehos/assistants/document_bounds_test.exs)).
 - A deployment or a promotion that opens a capability that the deployment in force hides needs
   `ehos.application.register`, as a change of authority does

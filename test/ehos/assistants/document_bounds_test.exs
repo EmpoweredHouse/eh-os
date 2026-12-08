@@ -1,9 +1,9 @@
 defmodule Ehos.Assistants.DocumentBoundsTest do
-  # D-214's Confirmation, for how long the worst assistant document its bounds let through takes to
-  # read (#2050), as D-123's graph documents are timed. Not async, so a run times
-  # `Document.read/2`, not the modules beside it on a busy runner; and the fastest of three runs is
-  # taken, so a pause of the collector or the scheduler is not counted either.
-  use ExUnit.Case, async: false
+  # D-214's Confirmation, for how much work the worst assistant document its bounds let through
+  # takes to read (#2050). The work is counted in the reductions of the process that reads it, not
+  # timed as D-123's graph documents are: a reduction counts the same on a busy machine, where the
+  # time of one read here varied tenfold.
+  use ExUnit.Case, async: true
 
   import Ehos.AssistantFixtures
 
@@ -12,12 +12,13 @@ defmodule Ehos.Assistants.DocumentBoundsTest do
 
   @moduletag evidence: "D-214"
 
-  # The longest a read of the worst document may take, alone. On a laptop the worst, refused in
-  # every field, takes about 400 ms; it took 2.2 s while every failure JSV found was formatted.
-  @bound_ms 1_000
+  # The most work a read of the worst document may take. The worst, valid in every field, takes
+  # about 48 million, 150 ms alone on a laptop. One wrong in every field took 140 million, 2.2 s,
+  # while every failure JSV found was formatted; it takes 29 million.
+  @most_reductions 60_000_000
 
   setup do
-    # The first read builds the schema's validators.
+    # The first read loads the modules a read calls, which is not the read's work.
     Document.read(
       bytes([{"library.find_book", "query"}]),
       offering([{"library.find_book", "query"}])
@@ -26,14 +27,15 @@ defmodule Ehos.Assistants.DocumentBoundsTest do
     :ok
   end
 
-  # Each fills the document to its size with capabilities of as many fields as one may hold: what
-  # JSV checks costs in proportion to the fields, and its account of what is wrong to the errors.
+  # Each fills the document to D-123's bounds with capabilities of as many fields as one may hold:
+  # what JSV checks costs in proportion to the fields, and its account of what is wrong to the
+  # failures it finds.
   describe "the worst documents the bounds let through" do
     test "flat fields, every one valid, are kept" do
-      {microseconds, result} = fastest(filled(fn _n -> %{"type" => "string"} end, 1))
+      {reductions, result} = counted(filled(fn _n -> %{"type" => "string"} end, 1))
 
       assert {:ok, _kept} = result
-      assert_within(microseconds)
+      assert_within(reductions)
     end
 
     test "fields nested as deep as they may be, every one valid, are kept" do
@@ -42,27 +44,27 @@ defmodule Ehos.Assistants.DocumentBoundsTest do
           %{"type" => "array", "items" => inner}
         end)
 
-      {microseconds, result} = fastest(filled(fn _n -> deep end, Document.max_nesting()))
+      {reductions, result} = counted(filled(fn _n -> deep end, Document.max_nesting()))
 
       assert {:ok, _kept} = result
-      assert_within(microseconds)
+      assert_within(reductions)
     end
 
     test "flat fields, every one wrong in each of its keys, are refused" do
       wrong = %{"type" => "text", "title" => 1, "minLength" => -1, "format" => "x"}
-      {microseconds, result} = fastest(filled(fn _n -> wrong end, 1))
+      {reductions, result} = counted(filled(fn _n -> wrong end, 1))
 
       assert {:error, reasons} = result
       assert length(reasons) == Document.max_reasons()
-      assert_within(microseconds)
+      assert_within(reductions)
     end
 
     test "fields of two branches each, both wrong, are refused" do
       branches = %{"anyOf" => [%{"type" => "text"}, %{"type" => "number"}]}
-      {microseconds, result} = fastest(filled(fn _n -> branches end, 3))
+      {reductions, result} = counted(filled(fn _n -> branches end, 3))
 
       assert {:error, [_ | _]} = result
-      assert_within(microseconds)
+      assert_within(reductions)
     end
   end
 
@@ -103,13 +105,18 @@ defmodule Ehos.Assistants.DocumentBoundsTest do
   defp containers([list | rest]) when is_list(list), do: 1 + containers(list ++ rest)
   defp containers([_scalar | rest]), do: containers(rest)
 
-  defp assert_within(microseconds),
-    do: assert(microseconds < @bound_ms * 1000, "took #{microseconds} µs, over #{@bound_ms} ms")
+  defp assert_within(reductions),
+    do:
+      assert(
+        reductions < @most_reductions,
+        "took #{reductions} reductions, over #{@most_reductions}"
+      )
 
-  # The fastest of three reads, with what it returned.
-  defp fastest({bytes, manifest}) do
-    1..3
-    |> Enum.map(fn _ -> :timer.tc(fn -> Document.read(bytes, manifest) end) end)
-    |> Enum.min_by(&elem(&1, 0))
+  # The reductions one read takes in this process, with what it returned.
+  defp counted({bytes, manifest}) do
+    {:reductions, before} = Process.info(self(), :reductions)
+    result = Document.read(bytes, manifest)
+    {:reductions, later} = Process.info(self(), :reductions)
+    {later - before, result}
   end
 end
