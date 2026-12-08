@@ -958,6 +958,49 @@ defmodule Ehos.ClusterCase do
     end)
   end
 
+  @doc """
+  Waits until CloudNativePG has nothing left to do for the roles of the chart's instance
+  `instance`: every `DatabaseRole` of it in ehos-data applied as its object is now, none being
+  deleted, and no `EhosSession` being ended. Returns how many seconds it waited, and fails the
+  test after `seconds`.
+
+  A test that times roles made at once waits for it first (#1624): CloudNativePG reconciles an
+  instance's roles in turn, so the roles a module before it ended, still being dropped, would be
+  counted in its times.
+  """
+  @spec await_roles_settled(String.t(), pos_integer()) :: non_neg_integer()
+  def await_roles_settled(instance, seconds) do
+    started = System.monotonic_time(:second)
+
+    await("#{instance}'s roles did not settle", seconds, fn ->
+      roles_settled?(instance) and not sessions_ending?()
+    end)
+
+    System.monotonic_time(:second) - started
+  end
+
+  defp roles_settled?(instance) do
+    @data
+    |> items("databaserole")
+    |> Enum.filter(&(get_in(&1, ["spec", "cluster", "name"]) == instance))
+    |> Enum.all?(fn %{"metadata" => metadata} = role ->
+      is_nil(metadata["deletionTimestamp"]) and get_in(role, ["status", "applied"]) == true and
+        get_in(role, ["status", "observedGeneration"]) == metadata["generation"]
+    end)
+  end
+
+  defp sessions_ending? do
+    namespace()
+    |> items("ehossession")
+    |> Enum.any?(&get_in(&1, ["metadata", "deletionTimestamp"]))
+  end
+
+  defp items(ns, resource),
+    do:
+      kubectl_stdout!(["-n", ns, "get", resource, "-o", "json"])
+      |> Jason.decode!()
+      |> Map.fetch!("items")
+
   defp admits?(instance_pod, ip) do
     case kubectl([
            "-n",
