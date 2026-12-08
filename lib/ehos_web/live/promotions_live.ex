@@ -1193,12 +1193,12 @@ defmodule EhosWeb.PromotionsLive do
     end
   end
 
-  # Anything else a client sends names nothing.
   # #2154: the review sends the first changes for AI assistants on each event, and all of them once
   # the person asks.
   def handle_event("assistants_all", _params, socket),
     do: {:noreply, assign(socket, :assistants_all?, true)}
 
+  # Anything else a client sends names nothing.
   def handle_event(_event, _params, socket), do: {:noreply, socket}
 
   @impl true
