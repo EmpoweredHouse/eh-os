@@ -70,7 +70,8 @@ defmodule Ehos.Review do
 
   @doc """
   What deploying `document` to `environment` would do, for `scope`, refused as
-  `Ehos.Deployments.preview/4` refuses it, with its `assistant:` document: what the deployment
+  `Ehos.Deployments.preview/4` refuses it, with its `assistant:` document or a build's
+  `assistant_document_id:`: what the deployment
   itself would do, with what sign-in and mail say of it (`t:preview/0`). Nothing is written.
   """
   @spec preview(Scope.t() | nil, Environment.t(), binary(), Deployments.preview_opts()) ::

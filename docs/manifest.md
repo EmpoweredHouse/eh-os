@@ -117,7 +117,7 @@ pinned is the digest.
 | 413 | `too_large` | The body is larger than 1 MiB |
 | 422 | `invalid`, with `reasons` for a manifest; `invalid_image` | A parameter is missing, a stated `commit` or `ref` is outside its form, or the manifest is refused, or is an `ehos.manifest/v1`; the image is not named by digest |
 | 409 | `superseded`, with the deployment, `state: "superseded"` | A later deployment of the application there was decided before this one's objects were written, so they are not |
-| 429 | `too_many_calls`, with `Retry-After` | The caller's credential, or person, was already reading another deployment's or build registration's parts on the node, or four of its deployment identity's were |
+| 429 | `too_many_calls`, with `Retry-After` | The caller's credential, or person, was already reading another deployment's, preview's or build registration's parts on the node, or four of its deployment identity's were |
 | 502 | `cluster_refused`, with the deployment, `state: "failed"` and `failure` | The deployment was decided, and the cluster did not take its objects |
 
 Every refusal is `{"error": "<code>", "message": "<sentence>"}`, the sentence the deploy page says
@@ -187,7 +187,9 @@ same body and the environment's name alone as parameter (P-4, #373). It writes n
 `refusals`, empty when the deployment would be taken. A caller who may not
 deploy the application there is refused, 403 `forbidden`, and recorded as `deployment.preview`, as
 the deploy page does. A name no environment has is 404 `not_found`, and a manifest EHOS refuses 422
-`invalid` with `reasons`; neither is a decision, and neither is recorded.
+`invalid` with `reasons`; neither is a decision, and neither is recorded. A caller who already
+reads another deployment's, preview's or build registration's parts gets 429 `too_many_calls`,
+as for a deployment.
 
 The preview reads no graph document: send its body without them. It reads an `assistant` part
 that comes right after the manifest, and reads it as the deployment does. After a graph part, it

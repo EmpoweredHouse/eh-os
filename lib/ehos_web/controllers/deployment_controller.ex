@@ -34,7 +34,7 @@ defmodule EhosWeb.DeploymentController do
   | 409 | `promotion_required`: the environment is a production one, which only a promotion reaches (`POST /api/v1/applications/:name/promotions`); or the environment cannot take it: a need it cannot bind, a database the application used there and the manifest drops, a name another application's is there, a name or a host too long, a schema another binding holds, a binding that moved meanwhile, or `no_room`, the environment's quota or limits having no room for what it asks for; or a later deployment of the application there was decided first, and this one is `superseded` |
   | 413 | The body is larger than a manifest may be (`EhosWeb.Plugs.RawBody`), or a part of a multipart body larger than a manifest, a graph document or an assistant document may be, its graph documents larger than they may be in all, or a part's headers larger than theirs (`EhosWeb.Plugs.DeploymentParts`) |
   | 422 | The environment or the image is missing, the image is not pinned by digest, the manifest, a graph document or the assistant document is refused, with `reasons` as a submission's, or a multipart body does not start with its one `manifest` part, holds a part of another name or out of its place, or ends before its last part does |
-  | 429 | `too_many_calls`: another of the caller's deployments or build registrations reading its parts on this node (`EhosWeb.PartsReaders`), with `retry-after`, not recorded |
+  | 429 | `too_many_calls`: another of the caller's deployments, previews or build registrations reading its parts on this node (`EhosWeb.PartsReaders`), with `retry-after`, not recorded |
   | 502 | The deployment was decided, and the cluster did not take its objects: it is `failed`, with `failure` saying why |
 
   `POST /api/v1/deployments/preview?environment=<name>`, with the same body and no image, nothing
@@ -46,7 +46,7 @@ defmodule EhosWeb.DeploymentController do
   environment, or not for that application there; 422 for a manifest EHOS refuses, with `reasons`,
   and 404 for a name no environment has, neither of them a decision recorded; 409
   `promotion_required`, recorded as `deployment.preview`, for a production environment, which only
-  a promotion reaches.
+  a promotion reaches; and 429 `too_many_calls`, not recorded, as for a deployment.
 
   `GET /api/v1/applications/:name/environments/:environment/deployments` answers 200 with what the
   application's page shows of the environment (`Ehos.Deployments.history_named/4`): the

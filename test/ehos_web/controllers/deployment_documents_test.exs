@@ -37,7 +37,7 @@ defmodule EhosWeb.DeploymentDocumentsTest do
     mock_apply_deployment_ok()
 
     {:ok, %{token: token}} = ehos_credential(administrator)
-    %{token: token, target: target}
+    %{token: token, target: target, administrator: administrator}
   end
 
   # A multipart body of `parts`, each a name and its bytes, as a pipeline's ehosctl would send.
@@ -345,6 +345,16 @@ defmodule EhosWeb.DeploymentDocumentsTest do
   end
 
   defp assistant(capabilities), do: Ehos.AssistantFixtures.bytes(capabilities)
+
+  # #2048's review: a preview reads an assistant document, so it holds a place as a deployment does.
+  test "a preview waits while its caller reads another deployment's parts", c do
+    {:ok, _owner} = Registry.register(EhosWeb.PartsReaders, "person:#{c.administrator.id}", nil)
+
+    conn = deploy(c, [{"manifest", File.read!(@v2)}], "/api/v1/deployments/preview")
+
+    assert %{"error" => "too_many_calls"} = json_response(conn, 429)
+    assert [_seconds] = get_resp_header(conn, "retry-after")
+  end
 
   # #785's review: the parts were read before the caller was authenticated.
   test "reads no part for a caller without a credential", c do

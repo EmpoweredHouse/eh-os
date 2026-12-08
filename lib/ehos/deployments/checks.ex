@@ -14,7 +14,7 @@ defmodule Ehos.Deployments.Checks do
   alias Ehos.Audit
   alias Ehos.Authority
   alias Ehos.Credentials
-  alias Ehos.Deployments.{Addresses, Cluster, Deployment}
+  alias Ehos.Deployments.{Addresses, Cluster, Deployment, Reads}
   alias Ehos.Environments.Environment
   alias Ehos.Repo
   alias Ehos.Resources
@@ -365,7 +365,6 @@ defmodule Ehos.Deployments.Checks do
     end
   end
 
-  # D-135: the hosts are a set, shown in one order wherever they are, as the spec writes them.
   # D-214: an application's assistant document, read as the deployment and its preview read it.
   @spec read_assistant(Manifest.parsed(), binary()) ::
           {:ok, Assistants.Document.kept()} | {:error, [String.t(), ...]}
@@ -384,7 +383,9 @@ defmodule Ehos.Deployments.Checks do
     do:
       Applications.opened(
         application &&
-          Ehos.Deployments.assistant_document_in_force(application.id, environment.id),
+          application.id
+          |> Reads.assistant_document_id_in_force(environment.id)
+          |> Assistants.document(),
         document
       )
 
@@ -394,6 +395,7 @@ defmodule Ehos.Deployments.Checks do
   def registers?("unchanged", []), do: false
   def registers?(_authority_change, _opened), do: true
 
+  # D-135: the hosts are a set, shown in one order wherever they are, as the spec writes them.
   @spec sorted_egress([EhosYaml.Egress.t()]) :: [EhosYaml.Egress.t()]
   def sorted_egress(egress), do: Enum.sort_by(egress, &{&1.host, &1.port})
 end

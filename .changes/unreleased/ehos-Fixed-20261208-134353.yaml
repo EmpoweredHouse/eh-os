@@ -1,6 +1,6 @@
 project: ehos
 kind: Fixed
-body: The preview of a deployment reads an assistant document that comes right after the manifest, and says when the deployment needs ehos.application.register for what the document opens to an assistant.
+body: The preview of a deployment, on the deploy page and through the API, says when the deployment needs ehos.application.register because its assistant document opens a capability to an assistant. Through the API, the preview reads an assistant document that comes right after the manifest, and can answer 429 too_many_calls as a deployment does.
 time: 2026-12-08T13:43:53.256625+01:00
 custom:
     Breaking: "No"
