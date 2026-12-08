@@ -836,20 +836,25 @@ defmodule Ehos.ClusterCase do
   """
   @spec await_deployment(map(), String.t(), pos_integer()) :: true
   def await_deployment(deployment, state, bound) do
-    last =
-      Enum.reduce_while(1..div(bound, 5), nil, fn attempt, _last ->
-        if attempt > 1, do: Process.sleep(5_000)
+    deployment_by(deployment["id"], state, bound, System.monotonic_time(:second) + bound)
+  end
 
-        case deployment_state(deployment["id"]) do
-          {:ok, ^state, _failure} -> {:halt, :reached}
-          other -> {:cont, other}
-        end
-      end)
+  # A deadline in seconds, not a count of looks: a look at a stalled node can take 20 s of its own.
+  defp deployment_by(id, state, bound, deadline) do
+    case deployment_state(id) do
+      {:ok, ^state, _failure} ->
+        true
 
-    last == :reached ||
-      ExUnit.Assertions.flunk(
-        "#{deployment["id"]} was not #{state} within #{bound} s; last look: #{inspect(last)}"
-      )
+      last ->
+        if System.monotonic_time(:second) + 5 > deadline,
+          do:
+            ExUnit.Assertions.flunk(
+              "#{id} was not #{state} within #{bound} s; last look: #{inspect(last)}"
+            )
+
+        Process.sleep(5_000)
+        deployment_by(id, state, bound, deadline)
+    end
   end
 
   # Each call is bounded, so a look at a node that stalls fails rather than hangs.
