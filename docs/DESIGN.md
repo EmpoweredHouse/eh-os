@@ -1,9 +1,10 @@
 # How the console looks
 
-The console follows Shugyo's conventions ([REQ-14](REQUIREMENTS.md#req-14)) and is styled from the
-EmpoweredHouse design system, which Shugyo is built on. The design system is made in Claude Design,
+The console follows the conventions of Empowered Intelligence, formerly Shugyo
+([REQ-14](REQUIREMENTS.md#req-14)), and is styled from the EmpoweredHouse design system, which
+Empowered Intelligence is built on. The design system is made in Claude Design,
 which most contributors cannot open. This page is what they need instead: where the pieces are, the
-rules the tokens alone do not carry, and the patterns the console takes from Shugyo. The design
+rules the tokens alone do not carry, and the patterns the console takes from Empowered Intelligence. The design
 system reaches the console as the package `ehos_design`, from
 [ehos-tools](https://github.com/EmpoweredHouse/ehos-tools/tree/main/packages/ehos_design); why it
 works this way is [D-72](adr/0072-the-design-system-is-a-library-ehos-design-kept-in-ehos-tools.md).
@@ -103,7 +104,7 @@ Use the component before writing markup: it already follows the rules.
 - `<.icon>` for icons: heroicons, outline (D-42). The design system suggests Lucide; the console
   keeps heroicons.
 
-## Patterns from Shugyo
+## Patterns from Empowered Intelligence
 
 - **The shell.** A sidebar on the left, 228px, with the console's name at the top and the signed-in
   person at the foot. Under the console's name, a line in mono gives the name of the installation,
