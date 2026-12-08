@@ -281,6 +281,30 @@ defmodule Ehos.SignIn.AssistantClientsTest do
       refute_received {:fetching, _another}
     end
 
+    @tag :capture_log
+    test "a fetch that crashed is kept unreachable for a minute, as a failed one is" do
+      client = listed_client_fixture()
+      test = self()
+
+      stub(ClientDocumentMock, :fetch, fn _url, _opts ->
+        send(test, :fetched)
+        raise "a defect in the fetch"
+      end)
+
+      started = Ehos.ClockImpl.monotonic_ms()
+      stub(Ehos.ClockMock, :monotonic_ms, fn -> started end)
+
+      assert AssistantClients.client(client.url) == {:error, :unreachable}
+      assert AssistantClients.client(client.url) == {:error, :unreachable}
+      assert_received :fetched
+      refute_received :fetched
+
+      stub(Ehos.ClockMock, :monotonic_ms, fn -> started + :timer.minutes(1) end)
+
+      assert AssistantClients.client(client.url) == {:error, :unreachable}
+      assert_received :fetched
+    end
+
     test "a refused document is kept: two refused sign-ins fetch it once (D-217)" do
       client = listed_client_fixture()
       test = self()

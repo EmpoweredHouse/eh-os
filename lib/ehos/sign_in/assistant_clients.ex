@@ -329,7 +329,7 @@ defmodule Ehos.SignIn.AssistantClients do
   # The deadline is the node's monotonic time, so a step of the wall clock keeps nothing longer;
   # Cachex's own expiry, on the wall clock, only frees the memory.
   defp kept(server, key) do
-    now = Clock.current().monotonic_ms()
+    now = now()
 
     case Cachex.get(documents(server), key) do
       {:ok, {decision, until}} when until > now -> {:ok, decision}
@@ -341,15 +341,15 @@ defmodule Ehos.SignIn.AssistantClients do
   # fetches; a caller whose task finds the key taken waits for that fetch to end, then reads what
   # it kept. The task runs for the caller, as its `$callers`, so it reaches what the caller may.
   # The fetches are bounded (`Ehos.SignIn.ClientDocument`), so the waits are. A fetch that crashed
-  # kept nothing: the caller and those who waited for it are told the client is unreachable,
-  # rather than each fetching again in turn.
+  # kept nothing: its caller keeps the client unreachable, as long as a failed fetch, and those who
+  # waited for it are told so, rather than each fetching again in turn.
   defp coalesced(server, key) do
     task = Task.Supervisor.async_nolink(tasks(server), fn -> registered_fetch(server, key) end)
 
     case Task.yield(task, :infinity) do
       {:ok, {:fetched, decision}} -> decision
       {:ok, {:taken, fetcher}} -> waited(server, key, fetcher)
-      {:exit, _crashed} -> {:error, :unreachable}
+      {:exit, _crashed} -> keep(server, key, {:error, :unreachable}, {now(), @failure_ms})
     end
   end
 
@@ -382,16 +382,21 @@ defmodule Ehos.SignIn.AssistantClients do
 
   defp fetched(server, {url, on_computer} = key) do
     {:ok, request_options} = Registry.meta(fetches(server), :request_options)
-    now = Clock.current().monotonic_ms()
+    started = now()
 
     {decision, kept_ms} =
       url |> fetch(request_options) |> decided(url, on_computer, request_options)
 
-    {:ok, true} =
-      Cachex.put(documents(server), key, {decision, now + kept_ms}, expire: kept_ms)
+    keep(server, key, decision, {started, kept_ms})
+  end
 
+  # Kept from when the fetch began, so no answer is kept longer than it allows.
+  defp keep(server, key, decision, {from, kept_ms}) do
+    {:ok, true} = Cachex.put(documents(server), key, {decision, from + kept_ms}, expire: kept_ms)
     decision
   end
+
+  defp now, do: Clock.current().monotonic_ms()
 
   # D-125: through the egress proxy, which reaches only the hosts the chart names.
   defp fetch(url, request_options), do: ClientDocument.current().fetch(url, request_options)
