@@ -237,9 +237,11 @@ defmodule EhosWeb.PromotionsLiveTest do
 
       Repo.update_all(from(d in Deployment, where: d.id == ^candidate.id), set: [state: :active])
 
+      %Deployment{} = built = Ecto.put_meta(candidate, state: :built)
+
       in_production = fn state, document_id, at ->
         Repo.insert!(%Deployment{
-          Ecto.put_meta(candidate, state: :built)
+          built
           | id: nil,
             environment_id: c.production.id,
             object: "ledger-#{c.production.name}",
