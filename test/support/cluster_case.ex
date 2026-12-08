@@ -1023,19 +1023,41 @@ defmodule Ehos.ClusterCase do
     with {:ok, roles} <- listed(@data, "databaserole", @role_columns),
          {:ok, sessions} <- listed(namespace(), "ehossession", @session_columns) do
       unsettled_roles(roles, instance) ++
-        for([name, ending] <- sessions, ending != "<none>", do: {:session_ending, name})
+        Enum.flat_map(sessions, &session_row/1)
     else
       {:error, reason} -> [{:unread, reason}]
     end
   end
 
+  # A row that does not split into its columns, as a message with a line break leaves, holds the
+  # wait and is said, rather than counted settled.
   defp unsettled_roles(roles, instance) do
-    for [name, cluster, deleting, session, applied, observed, generation, message] <- roles,
-        cluster == instance,
-        reason = role_unsettled(deleting, session, applied == "true" and observed == generation),
-        reason != nil,
-        do: {reason, name, message}
+    roles
+    |> Enum.map(&role_row(&1, instance))
+    |> Enum.reject(&is_nil/1)
   end
+
+  defp role_row(
+         [name, instance, deleting, session, applied, observed, generation, message],
+         instance
+       ) do
+    case role_unsettled(deleting, session, applied == "true" and observed == generation) do
+      nil -> nil
+      reason -> {reason, name, message}
+    end
+  end
+
+  defp role_row(
+         [_name, _cluster, _deleting, _session, _applied, _observed, _generation, _message],
+         _instance
+       ),
+       do: nil
+
+  defp role_row(other, _instance), do: {:unparsed, Enum.join(other, " ")}
+
+  defp session_row([_name, "<none>"]), do: []
+  defp session_row([name, _ending]), do: [{:session_ending, name}]
+  defp session_row(other), do: [{:unparsed, Enum.join(other, " ")}]
 
   defp role_unsettled(deleting, _session, _applied) when deleting != "<none>", do: :deleting
   defp role_unsettled(_deleting, "<none>", _applied), do: nil
