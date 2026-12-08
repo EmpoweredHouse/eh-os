@@ -8,9 +8,11 @@ defmodule EhosWeb.AssistantSignInsAPITest do
   import Ehos.AuthorityFixtures
 
   alias Attesto.Secret
+  alias Ehos.Accounts.Scope
   alias Ehos.Audit.Event
   alias Ehos.Repo
   alias Ehos.SignIn.RefreshStore
+  alias EhosWeb.MeController
 
   @moduletag evidence: "D-214"
 
@@ -91,5 +93,19 @@ defmodule EhosWeb.AssistantSignInsAPITest do
 
     assert live?(theirs)
     assert revocations() == []
+  end
+
+  test "a scope its context refuses is answered as a disabled caller, and nothing is ended",
+       %{conn: conn, grace: grace, staging: staging} do
+    issued = assistant_sign_in_fixture(grace, staging)
+    # A scope the context refuses as not the person's own, which APIAuth itself never builds.
+    disabled = %{grace | disabled_at: DateTime.utc_now(:second)}
+    conn = assign(conn, :current_scope, Scope.api(disabled))
+
+    conn = MeController.end_assistant_sign_in(conn, %{"id" => issued.family_id})
+
+    assert %{"error" => "disabled"} = json_response(conn, 401)
+    assert get_resp_header(conn, "www-authenticate") != []
+    assert live?(issued)
   end
 end

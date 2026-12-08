@@ -6,7 +6,7 @@ defmodule Ehos.Deployments.Reads do
 
   alias Ehos.Accounts.Scope
   alias Ehos.Applications
-  alias Ehos.Applications.Application
+  alias Ehos.Applications.{Application, ManifestVersion, VersionInForce}
   alias Ehos.Audit
   alias Ehos.Audit.Event
   alias Ehos.Authority
@@ -601,6 +601,31 @@ defmodule Ehos.Deployments.Reads do
     )
     |> Enum.filter(&MapSet.member?(wanted, elem(&1, 0)))
     |> Enum.group_by(&elem(&1, 0), &elem(&1, 1))
+  end
+
+  # Deployments.assistants_in_force/2's one statement: each application's version in force there,
+  # and the document of its deployment in force, the newest of those that may be (D-65), which
+  # DISTINCT ON keeps. One statement reads one snapshot, so no lock is taken to pair them.
+  @spec assistants_in_force([Ecto.UUID.t()], Ecto.UUID.t()) ::
+          [{Ecto.UUID.t(), ManifestVersion.t(), Ecto.UUID.t() | nil}]
+  def assistants_in_force(application_ids, environment_id) do
+    deployed =
+      from d in Deployment,
+        where:
+          d.application_id in ^application_ids and d.environment_id == ^environment_id and
+            d.state in @in_force,
+        distinct: d.application_id,
+        order_by: [d.application_id, desc: d.inserted_at, desc: d.id],
+        select: %{application_id: d.application_id, document_id: d.assistant_document_id}
+
+    Repo.all(
+      from f in VersionInForce,
+        join: v in assoc(f, :manifest_version),
+        left_join: d in subquery(deployed),
+        on: d.application_id == f.application_id,
+        where: f.application_id in ^application_ids and f.environment_id == ^environment_id,
+        select: {f.application_id, v, d.document_id}
+    )
   end
 
   # An application's deployments that may be in force, newest first: the first of them in an

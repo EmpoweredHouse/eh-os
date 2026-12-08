@@ -681,6 +681,28 @@ defmodule Ehos.Deployments do
   end
 
   @doc """
+  For each application of `application_ids` with a version in force in the environment, its
+  assistant document in force there, or nil, and the authority form of that version, by the
+  application's id: as `assistant_document_in_force/2` and
+  `Ehos.Applications.in_force_authority/2` read them, in two queries whatever the number. The
+  first reads both from one snapshot, as the decisions that change them left them, each of which
+  writes both in one transaction; an application with no version in force grants nothing, and is
+  left out.
+  """
+  @spec assistants_in_force([Ecto.UUID.t()], Ecto.UUID.t()) ::
+          %{Ecto.UUID.t() => {map() | nil, map()}}
+  def assistants_in_force(application_ids, environment_id) do
+    in_force = Reads.assistants_in_force(application_ids, environment_id)
+
+    documents =
+      in_force |> Enum.map(&elem(&1, 2)) |> Enum.reject(&is_nil/1) |> Assistants.documents()
+
+    Map.new(in_force, fn {application_id, version, document_id} ->
+      {application_id, {documents[document_id], ManifestVersion.authority(version)}}
+    end)
+  end
+
+  @doc """
   The id of the assistant document in force for the application `application_id` in the
   environment `environment_id` (D-214): the one the deployment in force there carried, or nil.
   """

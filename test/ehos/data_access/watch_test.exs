@@ -94,8 +94,12 @@ defmodule Ehos.DataAccess.WatchTest do
     :erlang.suspend_process(worker)
     for _n <- 1..3, do: assert_receive(:listed, 1_000)
 
+    # The worker is held inside its comparison, so the replies to its own calls to the database,
+    # to its socket and to the code server can land beside the next comparison (#1702): what the
+    # watch holds to is that no more than one comparison waits.
     assert {:messages, queued} = Process.info(worker, :messages)
-    assert length(queued) <= 1
+    comparisons = Enum.filter(queued, &match?({:work, _fun}, &1))
+    assert length(comparisons) <= 1, inspect(queued, limit: 5, printable_limit: 200)
     :erlang.resume_process(worker)
   end
 

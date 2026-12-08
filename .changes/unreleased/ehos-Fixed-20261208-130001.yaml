@@ -1,0 +1,7 @@
+project: ehos
+kind: Fixed
+body: "An AI assistant's sign-in that is past the limit the installation sets now no longer gets credentials to applications, or the person's view, through the MCP server. Before, it kept both until its assistant token expired, though the person's list showed it as ended."
+time: 2026-12-08T13:00:01.000000+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/eh-os#2142
