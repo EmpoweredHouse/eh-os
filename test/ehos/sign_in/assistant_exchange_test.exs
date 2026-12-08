@@ -15,6 +15,7 @@ defmodule Ehos.SignIn.AssistantExchangeTest do
   alias Ehos.Audit.Event
   alias Ehos.Clock
   alias Ehos.Credentials
+  alias Ehos.DataAccess.{ClusterMock, ServiceAccountTokens}
   alias Ehos.Deployments
   alias Ehos.Deployments.Deployment
   alias Ehos.Environments.Environment
@@ -25,6 +26,7 @@ defmodule Ehos.SignIn.AssistantExchangeTest do
   alias EhosContract.Actor
   alias EhosContract.Authorizer
   alias EhosContract.Authorizer.Request
+  alias EhosWeb.Internal.Router
 
   @moduletag evidence: "D-214"
 
@@ -393,11 +395,11 @@ defmodule Ehos.SignIn.AssistantExchangeTest do
     test "the internal listener answers an exchange past the bound 429 too_many_calls", c do
       {token, _sign_in} = assistant_token(c.grace, @both, c.staging)
       tokens = :"tokens_#{System.unique_integer([:positive])}"
-      start_supervised!({Ehos.DataAccess.ServiceAccountTokens, name: tokens})
+      start_supervised!({ServiceAccountTokens, name: tokens})
       audience = "ehos-governance-internal"
       mcp = "system:serviceaccount:ehos-system:ehos-mcp"
 
-      Hammox.expect(Ehos.DataAccess.ClusterMock, :review_token, fn _token, ^audience ->
+      Hammox.expect(ClusterMock, :review_token, fn _token, ^audience ->
         {:ok, mcp}
       end)
 
@@ -405,7 +407,7 @@ defmodule Ehos.SignIn.AssistantExchangeTest do
         "assistant_exchange.granted:person:#{c.grace.id}:client:#{@inspector}" => {:deny, 1_000}
       })
 
-      opts = EhosWeb.Internal.Router.init(audience: audience, mcp_account: mcp, tokens: tokens)
+      opts = Router.init(audience: audience, mcp_account: mcp, tokens: tokens)
       expiring = %{exp: System.os_time(:second) + 3_600}
 
       conn =
@@ -419,7 +421,7 @@ defmodule Ehos.SignIn.AssistantExchangeTest do
           "authorization",
           "Bearer e30." <> Base.url_encode64(JSON.encode!(expiring), padding: false) <> ".c2ln"
         )
-        |> EhosWeb.Internal.Router.call(opts)
+        |> Router.call(opts)
 
       assert {conn.status, JSON.decode!(conn.resp_body)} == {429, %{"error" => "too_many_calls"}}
     end
