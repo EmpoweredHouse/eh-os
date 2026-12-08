@@ -212,6 +212,13 @@ tests:
       - matchRegex:
           path: metadata.annotations["traefik.ingress.kubernetes.io/router.middlewares"]
           pattern: "^ehos-ingress-ehos-mcp-rate-limit@kubernetescrd,ehos-ingress-ehos-application-hsts@kubernetescrd"
+      # Served on Traefik's HTTPS entrypoint alone: plain HTTP meets the redirect, never the server.
+      - equal:
+          path: metadata.annotations["traefik.ingress.kubernetes.io/router.entrypoints"]
+          value: websecure
+      - equal:
+          path: metadata.annotations["traefik.ingress.kubernetes.io/router.tls"]
+          value: "true"
 
   - it: limits each client address before the MCP server checks a token (#2111)
     documentSelector:

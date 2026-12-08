@@ -391,7 +391,7 @@ mcp:
     # Tools that render the chart without reading the cluster (`helm template`, Argo CD) cannot
     # keep it and would generate a new key on every render, which ends each confirmation a person
     # has not given yet: name a Secret here when deploying with them, and restart the MCP server's
-    # pods when its key changes.
+    # pods when its key changes. The chart refuses its own Secret, `<release>-mcp-request-state`.
     existingSecret: ""
   # -- Requests and limits of the MCP server's container. On a node with 2 CPUs, the server uses
   # up to 200Mi as it starts, and 234Mi with 1000 views and 5000 credentials cached; on a node with
