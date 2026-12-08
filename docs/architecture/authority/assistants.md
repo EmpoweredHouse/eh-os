@@ -185,15 +185,18 @@ server answers reads and sends commands.
   [`mcp_test.yaml`](../../../deploy/charts/ehos/tests/mcp_test.yaml)).
 - The MCP server takes an assistant token for the address it was sent to, under the read scope,
   and offers `find`, `describe`, `query` and `explain`, and `command` under the write scope too.
-  It checks each call against the assistant document in force and the capability's input schema.
+  It checks each call against the assistant document in force, the names of the tool's
+  arguments and the capability's input schema.
   It sends a query, a command or a recording to the application with the person's credential,
   which the application's engine decides
   ([`lib/ehos/mcp/`](../../../lib/ehos/mcp/), [`endpoint_test.exs`](../../../test/ehos/mcp/endpoint_test.exs),
   [`commands_test.exs`](../../../test/ehos/mcp/commands_test.exs),
   [`mcp_test.exs`](../../../test/cluster/mcp_test.exs)).
 - Where the application asks for confirmation, `command` first asks the person through the
-  assistant, and sends the call only on their yes. A confirmed call carries a key that lets the
-  engine take it once, and a command that creates something needs a key from the model.
+  assistant, and sends the call only on their yes. Each replica sends one answer to a question
+  once. A command that creates something needs a key from the model. The MCP server makes the key
+  that the engine gets from the model's key, the person and the input. So the engine takes a
+  confirmed call once, and the model's key used again with another input sends a new command.
 - Each capability that an application features is a tool of its own, up to a bound for each
   person.
 - The MCP server limits a person's calls through one client, and their commands and recordings

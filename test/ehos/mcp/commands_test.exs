@@ -40,11 +40,12 @@ defmodule Ehos.Mcp.CommandsTest do
       assert %{"error" => %{"code" => -32_602}} = response(refused)
     end
 
-    test "sends a recording, and a command with the model's idempotency key, with the person's credential",
+    test "sends a recording, and a command with a key made from the model's idempotency key, with the person's credential",
          c do
       token = token(%{"scope" => @both})
       stub(GovernanceMock, :view, fn _settings, ^token -> {:ok, view(billing())} end)
       expect_exchange(token)
+      test = self()
 
       expect(ApplicationsMock, :command, fn _settings,
                                             @address,
@@ -61,8 +62,9 @@ defmodule Ehos.Mcp.CommandsTest do
                                             :command,
                                             "billing.issue_invoice",
                                             %{"customer_id" => "c-7"},
-                                            "invoice-c-7-1",
+                                            key,
                                             "the-credential" ->
+        send(test, {:key, key})
         {:ok, 200, %{"identity" => "i-1"}}
       end)
 
@@ -70,6 +72,50 @@ defmodule Ehos.Mcp.CommandsTest do
 
       assert c |> mcp("/staging", token, invoice("invoice-c-7-1")) |> text() ==
                %{"identity" => "i-1"}
+
+      assert_received {:key, key}
+      assert key =~ ~r/\Amcp-[A-Za-z0-9_-]{43}\z/
+    end
+
+    # #2147: the engine compares a key with the contract and the command type, not the input.
+    test "binds the model's idempotency key to the person and the input, so a key used again with another input is a new command",
+         c do
+      token = token(%{"scope" => @both})
+      other = token(%{"scope" => @both})
+      stub(GovernanceMock, :view, fn _settings, _token -> {:ok, view(billing())} end)
+
+      stub(GovernanceMock, :exchange, fn _settings, _token, @address ->
+        {:ok, %{token: "the-credential", expires_in: 600}}
+      end)
+
+      test = self()
+
+      expect(ApplicationsMock, :command, 4, fn _settings,
+                                               @address,
+                                               :command,
+                                               "billing.issue_invoice",
+                                               %{"customer_id" => customer},
+                                               key,
+                                               "the-credential" ->
+        send(test, {:key, customer, key})
+        {:ok, 200, %{"identity" => "i-1"}}
+      end)
+
+      for {person, customer} <- [{token, "c-7"}, {token, "c-7"}, {token, "c-8"}, {other, "c-7"}] do
+        call = invoice("invoice-1", customer)
+        assert c |> mcp("/staging", person, call) |> text() == %{"identity" => "i-1"}
+      end
+
+      assert_received {:key, "c-7", first}
+      assert_received {:key, "c-7", ^first}
+      assert_received {:key, "c-8", another_input}
+      assert_received {:key, "c-7", another_person}
+
+      assert Enum.uniq([first, another_input, another_person]) == [
+               first,
+               another_input,
+               another_person
+             ]
     end
 
     test "refuses a command that creates something without an idempotency key, and the application's refusal returns to the model",
@@ -137,11 +183,47 @@ defmodule Ehos.Mcp.CommandsTest do
       answered = mcp(c, "/staging", token, send_invoice_call(accepted(state), @asks))
       assert text(answered) == %{"positions" => [8]}
       assert_received {:key, key}
-      assert key =~ ~r/\A[A-Za-z0-9_-]{24}\z/
+      assert key =~ ~r/\Amcp-[A-Za-z0-9_-]{43}\z/
 
-      again = mcp(c, "/staging", token, send_invoice_call(accepted(state), @asks))
-      assert text(again) == %{"positions" => [8]}
+      # #2146: a new question for the same call gets the same key, so the engine takes it once.
+      assert %{"requestState" => again} =
+               c |> mcp("/staging", token, send_invoice_call(%{}, @asks)) |> result()
+
+      assert c |> mcp("/staging", token, send_invoice_call(accepted(again), @asks)) |> text() ==
+               %{"positions" => [8]}
+
       assert_received {:key, ^key}
+    end
+
+    # #2146: the engine remembers only an accepted key, so a refused call could be taken later.
+    test "sends one answer to a question once, though the application refused it", c do
+      token = token(%{"scope" => @both})
+      stub(GovernanceMock, :view, fn _settings, ^token -> {:ok, view(billing())} end)
+      expect_exchange(token)
+
+      expect(ApplicationsMock, :command, fn _settings,
+                                            @address,
+                                            :command,
+                                            "billing.send_invoice",
+                                            _input,
+                                            _key,
+                                            "the-credential" ->
+        {:ok, 422, %{"error" => "rejected"}}
+      end)
+
+      assert %{"requestState" => state} =
+               c |> mcp("/staging", token, send_invoice_call(%{}, @asks)) |> result()
+
+      assert c
+             |> mcp("/staging", token, send_invoice_call(accepted(state), @asks))
+             |> tool_error() ==
+               ~s(The application refused the command \(422\): {"error":"rejected"})
+
+      assert c
+             |> mcp("/staging", token, send_invoice_call(accepted(state), @asks))
+             |> tool_error() ==
+               ~s(EHOS sent an answer to this question about "Send an invoice" already. ) <>
+                 "To send the command again, call it again, and the person confirms it again."
     end
 
     test "an answer that is not an acceptance with confirmed true sends nothing, whatever the arguments say",
@@ -302,6 +384,35 @@ defmodule Ehos.Mcp.CommandsTest do
     end
   end
 
+  # #2149: the input schemas say additionalProperties false, which phantom_mcp does not check.
+  describe "a built-in tool" do
+    test "refuses an argument its input schema does not name, and sends nothing", c do
+      token = token(%{"scope" => @both})
+      stub(GovernanceMock, :view, fn _settings, ^token -> {:ok, view(billing())} end)
+
+      calls = %{
+        "find" => {%{"text" => "invoice"}, "text"},
+        "describe" =>
+          {%{"application" => "billing", "capability" => "billing.open_invoices"},
+           "application and capability"},
+        "explain" => {%{"application" => "billing", "id" => "billing"}, "application and id"},
+        "query" =>
+          {%{"application" => "billing", "capability" => "billing.open_invoices"},
+           "application, arguments and capability"},
+        "command" =>
+          {%{"application" => "billing", "capability" => "billing.payment_noted"},
+           "application, arguments, capability and idempotency_key"}
+      }
+
+      for {name, {arguments, taken}} <- calls do
+        given = Map.merge(arguments, %{"environment" => "production", "as" => "someone"})
+
+        assert c |> mcp("/staging", token, call(name, given)) |> tool_error() ==
+                 "#{name} takes only #{taken}, not as, environment."
+      end
+    end
+  end
+
   describe "a featured capability" do
     test "is a tool of its own, run as command runs it", c do
       token = token(%{"scope" => @both})
@@ -313,7 +424,7 @@ defmodule Ehos.Mcp.CommandsTest do
                                             :command,
                                             "billing.issue_invoice",
                                             %{"customer_id" => "c-7"},
-                                            "invoice-c-7-2",
+                                            "mcp-" <> _key,
                                             "the-credential" ->
         {:ok, 200, %{"identity" => "i-2"}}
       end)
@@ -511,11 +622,11 @@ defmodule Ehos.Mcp.CommandsTest do
     })
   end
 
-  defp invoice(key) do
+  defp invoice(key, customer \\ "c-7") do
     arguments = %{
       "application" => "billing",
       "capability" => "billing.issue_invoice",
-      "arguments" => %{"customer_id" => "c-7"}
+      "arguments" => %{"customer_id" => customer}
     }
 
     call("command", if(key, do: Map.put(arguments, "idempotency_key", key), else: arguments))

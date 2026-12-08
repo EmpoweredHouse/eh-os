@@ -1,0 +1,7 @@
+project: ehos
+kind: Security
+body: The MCP server sends one answer to a confirmation once on each replica. A confirmed command without a key of the model's gets the same key each time the person is asked
+time: 2026-12-08T12:27:47.309806+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/eh-os#2146
