@@ -16,20 +16,20 @@ The initial customer is a company building an internal operating system across s
 
 | User | Job | Evidence of value |
 | --- | --- | --- |
-| Business operator | Complete a cross-team workflow and resolve exceptions | Completion rate, time to completion, manual interventions |
-| Domain owner | Define business language, rules, responsibilities and expected outcomes | Applications reflect the agreed business model; outcomes can be checked against expectations |
+| Business user | Complete a cross-team workflow and resolve exceptions | Completion rate, time to completion, manual interventions |
+| Process owner | Define business language, rules, responsibilities and expected outcomes | Applications reflect the agreed business model; outcomes can be checked against expectations |
 | App developer | Turn domain definitions into applications that cooperate through explicit contracts | Time from agreed definitions to a working application; reuse of platform capabilities |
-| Platform operator | Understand health, failures and dependencies | Context graph, correlated execution history, recovery evidence |
-| Enterprise administrator | Define required standards and access policies, and configure their enforcement | Requirements are reflected in contracts and controls; violations and exceptions are visible |
+| Person with the platform operator role | Understand the health, failures and dependencies of the platform | Context graph, correlated execution history of the platform, recovery evidence |
+| Person with the administrator role | Define required standards and access policies, and configure their enforcement | Requirements are reflected in contracts and controls; violations and exceptions are visible |
 | Agent builder | Let agents act within defined authority | Authorized tool execution, evaluated task quality, attributed cost |
 
 ## Product promise
 
 Companies can build business components around their own processes and combine them into an internal operating system. Each component declares what it does, the rules it enforces and how it cooperates with other components. Shared contracts keep these capabilities governable and observable as the system evolves.
 
-Installing an app introduces declared capabilities, ownership and policies. Enterprise administrators approve installation and configure access and policies. Platform operators manage deployment, configuration, health and dependencies through the console. Business operators use the app’s capabilities through frontend or CLI clients, inspect outcomes and resolve exceptions.
+Installing an app introduces declared capabilities, ownership and policies. People with the administrator role register applications and configure access and policies. A process owner approves the promotion of an application to production. People with the platform operator role manage deployment, configuration, health and dependencies through the console. Business users use the app’s capabilities through frontend or CLI clients, inspect outcomes and resolve exceptions.
 
-Apps share cooperation rules; they do not surrender their domain models to a universal business schema. A shared knowledge index carries provenance and permissions and never silently becomes the authority for a domain fact.
+Apps share cooperation rules; they do not surrender their domain models to a universal business schema. The context of the company comes from Empowered Intelligence, a sibling product of EHOS. EHOS keeps the owning domain as the authority for each fact it makes available from that context.
 
 ## Platform principles
 
@@ -37,7 +37,7 @@ Apps share cooperation rules; they do not surrender their domain models to a uni
 2. Domain-driven design provides the semantic model for encoding business language, processes, rules and responsibilities. This model guides the implementation of components, events and contracts.
 3. Each bounded context owns its meaning, rules and authoritative data. The platform maintains an overview of the operating model and the relationships between its components.
 4. Components cooperate through explicit contracts. Changes must account for the business processes and components that depend on them.
-5. Shared platform services provide common capabilities, including identity management, context management and a model gateway.
+5. Shared platform services provide common capabilities, including identity management and a model gateway. Empowered Intelligence, a sibling product, builds the context of the company, and EHOS will make it available under the company's access policies.
 6. Applications built from semantic domain models can be reused across deployments while preserving their explicit contracts and domain meaning.
 7. The company defines its policies and compliance requirements. The platform provides mechanisms to express and enforce them through contracts.
 8. People, applications and AI agents use the same governed operations, within their assigned authority.
@@ -57,20 +57,20 @@ EHOS combines a semantic model of the business, reusable applications and shared
 | Application interfaces | Provide a frontend scaffold and CLI access to application capabilities. Both interfaces consume the same declared contracts and enforce the same identity, permissions and business rules, supporting interactive work and scripted automation. |
 | Governed execution and events | Execute operations through explicit contracts and coordinate components through reliable business events, with recovery and visible exceptions. |
 | Identity, policy and compliance | Manage identities, permissions and approvals. Provide mechanisms to enforce company-defined policies and compliance requirements. |
-| Context management | Make relevant business context available to authorized users, applications and agents, preserving its source, freshness and domain ownership. |
+| Context from Empowered Intelligence | Empowered Intelligence, a sibling product, builds the context of the company and analyzes its structured and unstructured data. EHOS will make that context available to authorized users, applications and agents, preserving its source, freshness and domain ownership. |
 | Model and integration gateways | Provide controlled access to AI models and external systems through shared interfaces, with usage visibility and access policies. |
 | Application deployment and lifecycle | Install, configure, update and retire applications while accounting for their dependencies and existing business data. |
 | Operations and traceability | Show installed capabilities, process outcomes, execution history and exceptions so responsible people can understand and manage the system. |
 
 Business applications implement domain-specific capabilities on this foundation. People, applications and AI agents interact with them through the same governed contracts.
 
-The console provides application management for enterprise administrators and platform operators. Application frontend and CLI clients provide a coherent capability-based experience for business operators.
+The console provides application management for each person according to their roles, such as the administrator role or the platform operator role. Application frontend and CLI clients provide a coherent capability-based experience for business users.
 
 See the [requirements](REQUIREMENTS.md) for the product priorities and initial validation examples.
 
 ## v1 experience
 
-A company starts with one back-office process. A domain owner and developer describe its business language, rules, responsibilities and interactions with other parts of the company. These definitions become explicit contracts for building or adapting an application.
+A company starts with one back-office process. A process owner and developer describe its business language, rules, responsibilities and interactions with other parts of the company. These definitions become explicit contracts for building or adapting an application.
 
 The application is validated against those contracts and the company’s configured requirements before deployment. People, applications and authorized agents use its governed operations. Business events coordinate work between components, while a traceable history makes outcomes and exceptions visible.
 
@@ -78,7 +78,7 @@ The company can add further components and connect more processes on the same fo
 
 ## Scope and non-goals
 
-EHOS supports modeling business domains and processes, building and deploying applications from those models, and coordinating business components through explicit contracts and events. The platform maintains an overview of the operating model and provides shared services for identity, context, model access, governance and traceability.
+EHOS supports modeling business domains and processes, building and deploying applications from those models, and coordinating business components through explicit contracts and events. The platform maintains an overview of the operating model and provides shared services for identity, model access, governance and traceability. It will make the business context that Empowered Intelligence builds available to authorized users, applications and agents.
 
 Companies can begin with one back-office process and expand their internal operating system incrementally. Applications can be reused across deployments, with configuration and validation against each company’s requirements.
 
