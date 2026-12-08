@@ -14,7 +14,8 @@ defmodule Ehos.Cluster.NatsStreamsTest do
 
   @moduletag :tmp_dir
   @moduletag evidence: "D-206"
-  @moduletag timeout: :timer.minutes(10)
+  # Four waits of up to 180 s each, and what a failed one prints, fit in it.
+  @moduletag timeout: :timer.minutes(15)
 
   @invoices "billing.invoice_issued.v1"
   @ledger "office.ledger:inbox:invoices"
@@ -203,8 +204,8 @@ defmodule Ehos.Cluster.NatsStreamsTest do
   # streams, `:slow` for a read the API server was too slow for, and what the status recorded, or
   # `false` where the streams did not match yet and the status was not read. Then the environment's
   # conditions and the operator's last log lines, with any seed or JWT cut out. A deadline, not a
-  # count of looks: a slow read takes many seconds, and the module's timeout would come first. A
-  # look that starts before the deadline ends after it, by its own bounded retries.
+  # count of looks: a slow read takes many seconds. A look that starts before the deadline ends
+  # after it, by its own bounded retries.
   defp await_seen(what, c, look),
     do: seen_by(what, c, look, System.monotonic_time(:second) + 180)
 
