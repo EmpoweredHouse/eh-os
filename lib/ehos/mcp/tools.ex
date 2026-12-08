@@ -22,9 +22,9 @@ defmodule Ehos.Mcp.Tools do
   # pod.
   #
   # The key a command reaches the engine with is made from the model's idempotency key, the person,
-  # the application's address, the capability and the input: the engine compares a key with the contract and the command type
-  # only, so the model's own key sent again with another input would answer the first command's
-  # receipt for a command never applied (#2147).
+  # the application's address, the capability and the input: the engine compares a key with the
+  # contract and the command type only, so the model's own key sent again with another input would
+  # answer the first command's receipt for a command never applied (#2147).
 
   use Phantom.Router,
     name: "EHOS",
