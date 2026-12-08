@@ -96,7 +96,8 @@ defmodule EhosWeb.SignIn.TerminalTest do
         %{
           "client_id" => "ehosctl",
           "request" => EhosWeb.PersonAuth.request_digest(query),
-          "at" => System.os_time(:second)
+          "at" => System.os_time(:second),
+          "at_us" => System.os_time(:microsecond)
         },
         overrides
       )
@@ -138,7 +139,8 @@ defmodule EhosWeb.SignIn.TerminalTest do
     |> put_session(:sign_in, %{
       "client_id" => client_id,
       "why" => "required",
-      "at" => System.os_time(:second)
+      "at" => System.os_time(:second),
+      "at_us" => System.os_time(:microsecond)
     })
   end
 
@@ -399,11 +401,64 @@ defmodule EhosWeb.SignIn.TerminalTest do
       assert returned |> recycle() |> authorize() |> redirected_to() == ~p"/people/log-in"
     end
 
+    test "a password typed for the terminal before a people manager signed its terminals out gives no code",
+         %{grace: grace} do
+      conn =
+        build_conn()
+        |> log_in_person(grace)
+        |> mark(request(), %{"at" => System.os_time(:second) - 60, "at_us" => nil})
+
+      :ok = SignIn.sign_out_terminals(grace.id)
+
+      assert conn |> authorize() |> redirected_to() == ~p"/people/log-in"
+      assert Repo.aggregate(Ehos.SignInSessions.Code, :count) == 0
+    end
+
+    test "a password typed in the same second as, but before, a people manager signed the terminals out gives no code; one typed after it does",
+         %{grace: grace} do
+      :ok = SignIn.sign_out_terminals(grace.id)
+      signed_out = Repo.reload!(grace).terminals_signed_out_at
+      signed_out_us = DateTime.to_unix(signed_out, :microsecond)
+
+      typed_at = fn at_us ->
+        build_conn()
+        |> log_in_person(grace)
+        |> mark(request(), %{"at" => DateTime.to_unix(signed_out), "at_us" => at_us})
+        |> authorize()
+        |> redirected_to()
+      end
+
+      assert typed_at.(signed_out_us - 1) == ~p"/people/log-in"
+      assert typed_at.(signed_out_us + 1) =~ "code="
+    end
+
+    test "a mark with no microseconds, from a node before them, counts as made at the start of its second",
+         %{grace: grace} do
+      :ok = SignIn.sign_out_terminals(grace.id)
+      second = DateTime.to_unix(Repo.reload!(grace).terminals_signed_out_at)
+
+      typed_at = fn at ->
+        build_conn()
+        |> log_in_person(grace)
+        |> mark(request(), %{"at" => at, "at_us" => nil})
+        |> authorize()
+        |> redirected_to()
+      end
+
+      assert typed_at.(second) == ~p"/people/log-in"
+      assert typed_at.(second + 1) =~ "code="
+    end
+
     test "no code is issued once the browser session asking is gone", %{grace: grace} do
       # As when a password change ends the session while the request is decided (#324's review):
       # the decision takes the terminals lock and finds the session it names no longer there.
       params = URI.decode_query(request())
-      mark = %{"client_id" => "ehosctl", "at" => System.os_time(:second)}
+
+      mark = %{
+        "client_id" => "ehosctl",
+        "at" => System.os_time(:second),
+        "at_us" => System.os_time(:microsecond)
+      }
 
       assert SignIn.authorize(params, Scope.for_person(grace), "a-session-gone", mark) ==
                {:sign_in, :required}

@@ -362,7 +362,8 @@ defmodule EhosWeb.SignIn.ListedAssistantTest do
     |> put_session(:signed_in_for, %{
       "client_id" => client_id,
       "request" => EhosWeb.PersonAuth.request_digest(request(client_id, redirect)),
-      "at" => System.os_time(:second)
+      "at" => System.os_time(:second),
+      "at_us" => System.os_time(:microsecond)
     })
   end
 
