@@ -134,6 +134,8 @@ defmodule Ehos.Mcp.Endpoint do
     conn
     |> put_resp_content_type("application/json")
     |> put_resp_header("cache-control", "public, max-age=3600")
+    # An allowed origin's copy carries CORS headers, and any other copy does not.
+    |> put_resp_header("vary", "origin")
     |> send_resp(200, Jason.encode!(document))
     |> halt()
   end
