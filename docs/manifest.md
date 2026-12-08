@@ -189,8 +189,9 @@ deploy the application there is refused, 403 `forbidden`, and recorded as `deplo
 the deploy page does. A name no environment has is 404 `not_found`, and a manifest EHOS refuses 422
 `invalid` with `reasons`; neither is a decision, and neither is recorded.
 
-The preview reads no graph document. It reads an `assistant` part only when the part comes right
-after the manifest, as the deployment reads it:
+The preview reads no graph document: send its body without them. It reads an `assistant` part
+that comes right after the manifest, and reads it as the deployment does. After a graph part, it
+reads nothing more.
 
 - `diff.capabilities_opened` names each capability that the document opens to an assistant and
   that the deployment in force hides;

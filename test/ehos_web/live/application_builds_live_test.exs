@@ -15,7 +15,10 @@ defmodule EhosWeb.ApplicationBuildsLiveTest do
 
   alias Ehos.Accounts.Scope
   alias Ehos.Applications
+  alias Ehos.AssistantFixtures
+  alias Ehos.Assistants
   alias Ehos.Builds.Build
+  alias Ehos.Deployments
   alias Ehos.Deployments.Deployment
   alias Ehos.Environments.{Environment, Templates}
   alias Ehos.Landscape
@@ -70,25 +73,24 @@ defmodule EhosWeb.ApplicationBuildsLiveTest do
     Repo.get!(Environment, environment.id)
   end
 
-  defp build!(c, token, stated \\ %{}) do
+  defp build!(c, token, stated \\ %{}, fields \\ []) do
     build =
       Repo.insert!(
         struct(
           Build,
-          Map.merge(
-            %{
-              application_id: c.application.id,
-              image: @image,
-              image_digest: "sha256:" <> String.duplicate("b", 64),
-              manifest: File.read!(@v2),
-              manifest_digest: "sha256:" <> String.duplicate("d", 64),
-              bundle_digest: String.duplicate("e", 64),
-              stated: stated,
-              registered_by_id: c.administrator.id,
-              registered_at: DateTime.utc_now()
-            },
-            token
-          )
+          %{
+            application_id: c.application.id,
+            image: @image,
+            image_digest: "sha256:" <> String.duplicate("b", 64),
+            manifest: File.read!(@v2),
+            manifest_digest: "sha256:" <> String.duplicate("d", 64),
+            bundle_digest: String.duplicate("e", 64),
+            stated: stated,
+            registered_by_id: c.administrator.id,
+            registered_at: DateTime.utc_now()
+          }
+          |> Map.merge(token)
+          |> Map.merge(Map.new(fields))
         )
       )
 
@@ -226,6 +228,34 @@ defmodule EhosWeb.ApplicationBuildsLiveTest do
              Repo.one!(from d in Deployment, where: d.environment_id == ^c.try.id)
 
     assert build_id == build.id
+  end
+
+  # #2048: a build's assistant document that opens what the deployment in force hides needs
+  # ehos.application.register, and its preview says so before it is confirmed.
+  test "says that a build's assistant document needs ehos.application.register", c do
+    {:ok, _in_force} =
+      Deployments.deploy(Scope.for_person(c.administrator), c.try, @image, File.read!(@v2), [])
+
+    document =
+      AssistantFixtures.document([
+        {"ledger.flag_entry", "command"},
+        {"ledger.record_entry", "command"}
+      ])
+
+    kept = Assistants.keep(c.application.id, %{document: document, digest: "sha256:opens"})
+    build = build!(c, run(44), %{}, assistant_document_id: kept)
+
+    {:ok, deploy, _html} = live(c.conn, ~p"/deploy?#{[application: "ledger", build: build.id]}")
+
+    deploy
+    |> form("#deploy-form", %{"deployment" => %{"environment" => c.try.name}})
+    |> render_submit()
+
+    assert has_element?(
+             deploy,
+             "#deploy-register-needed",
+             "ledger.flag_entry, ledger.record_entry"
+           )
   end
 
   # #1255: a name is free again once its environment is removed; the tab removes the one it showed.

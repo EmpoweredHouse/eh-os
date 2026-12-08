@@ -38,8 +38,9 @@ defmodule EhosWeb.DeploymentController do
   | 502 | The deployment was decided, and the cluster did not take its objects: it is `failed`, with `failure` saying why |
 
   `POST /api/v1/deployments/preview?environment=<name>`, with the same body and no image, nothing
-  after its manifest read or checked but an assistant document right after it, answers 200 with what deploying that manifest there would do, as the deploy page shows it before it is
-  confirmed (`Ehos.Review.preview/3`), and writes nothing; `refusals` says why the deployment
+  after its manifest read or checked but an assistant document right after it, and no graph
+  document, answers 200 with what deploying that manifest there would do, as the deploy page shows it before it is
+  confirmed (`Ehos.Review.preview/4`), and writes nothing; `refusals` says why the deployment
   would be refused, empty when it would not. 403, refused and recorded as `deployment.preview` as
   the deploy page does, for a caller who holds `ehos.application.deploy` nowhere that reaches the
   environment, or not for that application there; 422 for a manifest EHOS refuses, with `reasons`,
@@ -84,7 +85,7 @@ defmodule EhosWeb.DeploymentController do
   import EhosWeb.APIRefusal, only: [refuse: 4, refuse: 5]
 
   # D-123, #785: a multipart body's parts, read once the caller is authenticated; a preview reads
-  # the manifest alone.
+  # the manifest, and an assistant document right after it, and no graph document.
   @parts [
     manifest: Ehos.Applications.max_manifest_bytes(),
     document: Ehos.Landscape.max_document_bytes(),
@@ -100,10 +101,12 @@ defmodule EhosWeb.DeploymentController do
   plug EhosWeb.Plugs.DeploymentParts, @parts when action == :create
   plug EhosWeb.Plugs.DeploymentParts, [{:documents, false} | @parts] when action == :preview
 
-  # #1033: a deployment reads its parts in one of its caller's few places, from before the caller is
-  # admitted to its answer.
+  # #1033: a deployment, and its preview, read their parts in one of the caller's few places, from
+  # before the caller is admitted to its answer.
   @impl Plug
-  def call(conn, :create), do: EhosWeb.PartsReaders.read(conn, fn -> super(conn, :create) end)
+  def call(conn, action) when action in [:create, :preview],
+    do: EhosWeb.PartsReaders.read(conn, fn -> super(conn, action) end)
+
   def call(conn, action), do: super(conn, action)
 
   @doc """

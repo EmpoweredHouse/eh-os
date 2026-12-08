@@ -165,8 +165,33 @@ defmodule Ehos.Assistants.KeepingTest do
       assert preview.diff.capabilities_opened == ["ledger.record_entry"]
 
       assert preview.refusals == [
-               "it opens to an assistant ledger.record_entry, which the deployment in force " <>
-                 "in #{c.target.name} hides, and that also needs ehos.application.register there"
+               "it opens to an assistant what the deployment in force in #{c.target.name} " <>
+                 "hides (ledger.record_entry), which also needs ehos.application.register there"
+             ]
+    end
+
+    test "is told by its preview that it changes the authority and opens a capability", c do
+      grown =
+        @v2
+        |> File.read!()
+        |> Jason.decode!()
+        |> put_in(["offers", "roles", Access.at(1), "capabilities"], [
+          "ledger.flag_entry",
+          "ledger.record_entry"
+        ])
+        |> Jason.encode!()
+
+      assert {:ok, preview} =
+               Deployments.preview(c.operator, c.target, grown,
+                 assistant: bytes([@flag, @record])
+               )
+
+      assert preview.register == %{needed: true, held: false}
+
+      assert preview.refusals == [
+               "it puts another authority in force in #{c.target.name}, and opens to an " <>
+                 "assistant what the deployment in force there hides (ledger.record_entry), " <>
+                 "which also needs ehos.application.register there"
              ]
     end
 

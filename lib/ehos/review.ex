@@ -1,7 +1,7 @@
 defmodule Ehos.Review do
   @moduledoc """
   What a person reads before they deploy: what the deployment itself would do, as
-  `Ehos.Deployments.preview/3` tells it, and what mail and sign-in say of it, which their own
+  `Ehos.Deployments.preview/4` tells it, and what mail and sign-in say of it, which their own
   contexts decide (D-70, D-140). It sits above them all, so the console's deploy page and EHOS's
   API ask this context for a deployment's preview, and `Ehos.Deployments` for the deployment.
   """
@@ -73,7 +73,7 @@ defmodule Ehos.Review do
   `Ehos.Deployments.preview/4` refuses it, with its `assistant:` document: what the deployment
   itself would do, with what sign-in and mail say of it (`t:preview/0`). Nothing is written.
   """
-  @spec preview(Scope.t() | nil, Environment.t(), binary(), [{:assistant, binary() | nil}]) ::
+  @spec preview(Scope.t() | nil, Environment.t(), binary(), Deployments.preview_opts()) ::
           {:ok, preview()}
           | {:error, :forbidden | :promotion_required}
           | {:error, [String.t()]}

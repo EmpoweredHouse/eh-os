@@ -6,7 +6,7 @@ defmodule EhosWeb.DeployLive do
 
   The person chooses one of the environments their `ehos.application.deploy` reaches, but
   production, names the
-  image and pastes or uploads the manifest. `Ehos.Review.preview/3` then shows what the
+  image and pastes or uploads the manifest. `Ehos.Review.preview/4` then shows what the
   deployment would do: the application, both digests, what its authority adds and takes away
   against the version in force, whether that also needs `ehos.application.register`, each need's
   binding, and every reason it would be refused. Only a preview with no refusals can be confirmed,
@@ -263,7 +263,16 @@ defmodule EhosWeb.DeployLive do
         :if={@pending.preview.register.needed and @pending.preview.register.held}
         id="deploy-register-needed"
       >
-        This deployment puts another authority of {@pending.preview.application} in force in {@pending.preview.environment.name}. For this, you also need ehos.application.register there. You hold it.
+        <span :if={@pending.preview.authority != "unchanged"}>
+          This deployment puts another authority of {@pending.preview.application} in force in {@pending.preview.environment.name}.
+        </span>
+        <span :if={@pending.preview.diff.capabilities_opened != []}>
+          This deployment opens to an assistant what the deployment in force in {@pending.preview.environment.name} hides: {Enum.join(
+            @pending.preview.diff.capabilities_opened,
+            ", "
+          )}.
+        </span>
+        For this, you also need ehos.application.register there. You hold it.
       </.notice>
 
       <.notice :if={@pending.preview.described.grants_changed != []} id="deploy-grants-changed">
@@ -750,7 +759,7 @@ defmodule EhosWeb.DeployLive do
 
       # D-146: a build's own image and manifest.
       {_name, build} ->
-        {:noreply, preview(socket, fields["environment"], build.image, build.manifest)}
+        {:noreply, preview(socket, fields["environment"], build)}
 
       nil ->
         if String.trim(fields["manifest"]) == "",
@@ -911,7 +920,7 @@ defmodule EhosWeb.DeployLive do
           "You created the ephemeral environment #{environment.name}. It stays if you do not " <>
             "deploy to it, until it expires."
         )
-        |> preview(environment.name, build.image, build.manifest)
+        |> preview(environment.name, build)
 
       {:error, {code, at_count} = reason}
       when code in [:too_many_for_application, :too_many_ephemeral] ->
@@ -1067,13 +1076,20 @@ defmodule EhosWeb.DeployLive do
     preview(socket, form.params["environment"], String.trim(form.params["image"]), document)
   end
 
-  defp preview(socket, name, image, document) do
+  # D-146, D-214: a build's own image and manifest, with the assistant document it carries.
+  defp preview(socket, name, build),
+    do:
+      preview(socket, name, build.image, build.manifest,
+        assistant_document_id: build.assistant_document_id
+      )
+
+  defp preview(socket, name, image, document, opts \\ []) do
     %{environments: environments, current_scope: scope} = socket.assigns
 
     with {:environment, %{} = environment} <-
            {:environment, Enum.find(environments, &(&1.name == name))},
          {:image, true} <- {:image, Ehos.Cluster.pinned?(image)},
-         {:ok, preview} <- Review.preview(scope, environment, document) do
+         {:ok, preview} <- Review.preview(scope, environment, document, opts) do
       socket
       |> assign(:refused, [])
       |> assign(:pending, %{
