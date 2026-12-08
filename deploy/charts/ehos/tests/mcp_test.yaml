@@ -35,9 +35,6 @@ tests:
           path: spec.template.spec.containers[0].env[1].value
           value: '{"governance":"https://ehos-governance.ehos-system.svc:4444","governanceCa":"/etc/ehos/gateway-ca/ca.crt","healthPort":4001,"issuer":"https://ehos.example.com","maxCredentials":5000,"maxViews":1000,"port":8080,"requestStateKeyFile":"/etc/ehos/mcp-request-state/key","tokenFile":"/var/run/ehos/governance/token"}'
       - equal:
-          path: spec.template.spec.containers[0].resources.limits.memory
-          value: 256Mi
-      - equal:
           path: spec.template.spec.volumes[1].projected.sources
           value:
             - serviceAccountToken:
@@ -56,6 +53,35 @@ tests:
               - key: key
                 path: key
 
+  # #2212: `mix ehos.mcp.memory` measured the role at up to 200Mi as it starts and 234Mi with
+  # 1000 views and 5000 credentials cached on a node with 2 CPUs, 256Mi on one with 32. Measure
+  # again before the limit goes lower.
+  - it: gives the role a memory limit above what it was measured to use at maxViews
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].resources.requests.memory
+          value: 256Mi
+      - equal:
+          path: spec.template.spec.containers[0].resources.limits.memory
+          value: 512Mi
+
+  - it: keeps the same memory when mcp.resources is not given
+    set:
+      mcp.resources: null
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].resources.requests.memory
+          value: 256Mi
+      - equal:
+          path: spec.template.spec.containers[0].resources.limits.memory
+          value: 512Mi
+
   - it: gives the role the CA of the applications' addresses, when the installation has one
     set:
       environments.caCertificate: "-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----\n"
@@ -72,6 +98,35 @@ tests:
         documentSelector:
           path: kind
           value: Deployment
+
+  - it: lets the MCP Inspector's page call the role from the browser while mcp-inspector signs in (#2116)
+    set:
+      governance.assistants.mcpInspector: true
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - matchRegex:
+          path: spec.template.spec.containers[0].env[1].value
+          pattern: '"origins":\["http://127.0.0.1:6274"\]'
+
+  - it: refuses an mcpInspector that is not true or false, as the governance plane does
+    set:
+      governance.assistants.mcpInspector: "true"
+    asserts:
+      - failedTemplate:
+          errorPattern: "governance.assistants.mcpInspector must be true or false"
+
+  - it: lets no page call the role from the browser while mcp-inspector is off
+    set:
+      governance.assistants.mcpInspector: false
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - notMatchRegex:
+          path: spec.template.spec.containers[0].env[1].value
+          pattern: origins
 
   - it: generates a request-state key of 64 characters
     documentSelector:

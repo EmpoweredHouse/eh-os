@@ -190,9 +190,21 @@ The rules a page follows:
 - **A stage is named only inside a link**, and status stays in the plans and ROADMAP.
 - **A claim about who can read, write, sign or reach something** cites the code, chart, policy or
   test that shows it, or the issue that says it does not hold, and is checked at every place that
-  can grant or refuse it, what a compromised part can have another do for it included
-  ([where a permission stops something](docs/architecture/authority/enforcement-points.md),
-  [the governance plane's trust boundary](docs/architecture/cross-cutting/governance-plane-trust.md)).
+  can grant or refuse it, what a compromised part can have another do for it included. These pages
+  list those places:
+  - [Where a permission stops something](docs/architecture/authority/enforcement-points.md): the
+    places that refuse.
+  - [The governance plane's trust boundary](docs/architecture/cross-cutting/governance-plane-trust.md):
+    what the governance plane holds, its database and the log store's password among them. It also
+    names others with the same reach, such as the operator, the controllers the installation brings,
+    the installation administrator and whoever holds a backup.
+  - [The network and its boundaries](docs/architecture/cross-cutting/network.md): the network rules,
+    and what no rule holds.
+  - [Secrets](docs/architecture/operation/secrets.md#who-can-reach-a-value): who can reach the
+    value of a secret. That includes a person who may deploy where it is set, and a person who may
+    read the logs.
+  - [The threat model](docs/architecture/cross-cutting/threat-model.md): each trust boundary, with
+    its guard.
 - **A badge moves only when what makes it true is there**, as `maturity.yml`'s header says: Built
   needs merged work, Decided accepted records, and a proposed record can make a concept Planned and
   nothing more. A record's change of status moves the badges that cite it in the same commit. The
@@ -411,7 +423,7 @@ checks the workflows (`actionlint`, `zizmor`).
   has none ([From a step to `main`](#from-a-step-to-main)); the description follows the template
   every EHOS repository shares, from the problem in plain words to the review, with this
   repository's Changelog and Traceability sections. The `ehos-dev:pull-request` skill writes it;
-  [its rules](https://github.com/EmpoweredHouse/ehos-tools/blob/ehos-dev-v0.19.0/plugins/ehos-dev/skills/pull-request/references/description.md)
+  [its rules](https://github.com/EmpoweredHouse/ehos-tools/blob/ehos-dev-v0.20.0/plugins/ehos-dev/skills/pull-request/references/description.md)
   say how each section is written.
 - The author reviews the change before opening the pull request: two reviews of
   `origin/main...HEAD` run in parallel, one for correctness and one for security and performance,
@@ -503,6 +515,15 @@ considers the others in the same session:
   the [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/) format. A pull request without
   a fragment says why on a line of its description, `No changelog: <why>`, and CI's Changelog check
   fails it otherwise.
+- A pull request that moves a pin reads the notes of that component between the two commits. Such
+  pins are `ehos_design`, `ehos_tunnel` and `ehos_contract_graph` in `mix.lock`, and the workflows
+  of `ehos_release`. It adds an `ehos` fragment for each new line that a user of EHOS can see. A
+  `Security` line of code that EHOS runs always counts. The fragment names the component, and
+  keeps the kind, Breaking, any other marker and the component's issue. An administrator reads
+  EHOS's notes, which `ehosctl upgrade` prints, not the component's. A pin that only the tests use,
+  such as `ehos_bus`, has no line for a user of EHOS. If no line reaches a user of EHOS,
+  `No changelog: <why>` says so. [docs/releases.md](docs/releases.md), "The changelog", says how to
+  read the notes and which lines are new.
 - A maintainer starts a release with `gh workflow run release-pull-request.yml -f action=open -f
   component=ehos`; an administrator merges the pull request it opens; every tier of the cluster
   tests runs on the merge commit, and the release App tags it `vX.Y.Z`. The tag publishes a GitHub
@@ -510,7 +531,8 @@ considers the others in the same session:
   accepts and requires. [docs/releases.md](docs/releases.md) says how to
   make one, and holds the rules eh-os, ehos-tools and ehos_contract share
   ([D-91](docs/adr/0091-every-component-releases-the-same-way-and-says-which-interfaces-it-produces-and-accepts.md)).
-- The `ehos-dev:release` skill applies those rules. It comes from the `ehos-dev` plugin, which
+- The `ehos-dev:changelog` skill applies the rules of a fragment, and the `ehos-dev:release` skill
+  those of a release. They come from the `ehos-dev` plugin, which
   ehos-tools publishes as a Claude Code marketplace and `.claude/settings.json` enables, pinned to
   its tag `ehos-dev-vX.Y.Z`; a new version of the plugin is taken by moving that `ref`, and a session
   picks it up after `/reload-plugins` or a restart. On a machine

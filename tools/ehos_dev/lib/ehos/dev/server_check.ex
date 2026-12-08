@@ -82,11 +82,11 @@ defmodule Ehos.Dev.ServerCheck do
   # (eh-os#778), which refused every probe from the first attempt and measured nothing.
   @probe_selector "app.kubernetes.io/name=traefik"
   @probe_port 8000
-  # What the provider's firewall admits from the machine that runs the check, which `--ssh-from`
-  # names: SSH, HTTP and HTTPS. What listens on the node's addresses behind it and must not answer
-  # from outside: the API server, reached only through the SSH tunnel, and the kubelet, besides
-  # every Service's node port (eh-os#1485). UDP is not tried: a probe cannot tell a closed UDP port
-  # from one that does not answer.
+  # What the provider's firewall admits from the machine that runs the check, whose addresses the
+  # first `up` admits SSH from: SSH, HTTP and HTTPS. What listens on the node's addresses behind it
+  # and must not answer from outside: the API server, reached only through the SSH tunnel, and the
+  # kubelet, besides every Service's node port (eh-os#1485). UDP is not tried: a probe cannot tell
+  # a closed UDP port from one that does not answer.
   @open_ports [22, 80, 443]
   @closed_ports [6443, 10_250]
 
@@ -140,7 +140,8 @@ defmodule Ehos.Dev.ServerCheck do
     * `:provider` — `oci`, `aws` or `gcp` (required, D-126): the `ehosctl` this repository pins
       may predate ehos-tools#343 and make a server on Oracle for a run that names none.
     * `ehosctl server up`'s other options, passed on to it: `:region`, `:aws_profile`,
-      `:gcp_project`, `:ssh_key`, `:ssh_from` and `:availability_domain`, never `--replace`.
+      `:gcp_project`, `:ssh_key` and `:availability_domain`, never `--replace`. SSH admits the
+      machine that runs the check, which the first `up` finds (eh-os#2218).
     * `:ehosctl` — runs `ehosctl` with a list of arguments, `{:ok, output}` or `{:error,
       message}`. Defaults to running `:binary`; for tests.
     * `:env` — reads an environment variable for the `ehosctl` that `:binary` runs. Defaults to
@@ -255,7 +256,9 @@ defmodule Ehos.Dev.ServerCheck do
   Removes the installation's server when a run made one: `ehosctl server down --installation
   <name> --yes`, without a question, which `ehosctl` takes only with the name on the command
   line. When nothing was made, no variables were written, it says so and succeeds, so a CI
-  job can run it whatever happened before. Takes `run/1`'s options.
+  job can run it whatever happened before. Once the server is removed, it removes the
+  installation's folder too, so the next run makes its server from nothing, as a CI job does.
+  Takes `run/1`'s options.
   """
   @spec down(keyword()) :: {:ok, String.t()} | {:error, String.t()}
   def down(opts) do
@@ -266,12 +269,36 @@ defmodule Ehos.Dev.ServerCheck do
         {:error, Server.name_rule()}
 
       Server.made?(ctx.server_opts) ->
-        ctx.ehosctl.(["server", "down", "--installation", ctx.name, "--yes"] ++ down_version(ctx))
+        ["server", "down", "--installation", ctx.name, "--yes"]
+        |> Kernel.++(down_version(ctx))
+        |> ctx.ehosctl.()
+        |> forget_installation(ctx.dir)
 
       true ->
         {:ok, "No server ehos-#{ctx.name} was made, so nothing is removed"}
     end
   end
+
+  # From ehosctl 0.68.0 on, `up` admits SSH from the entries an earlier `up` kept in the folder
+  # (ehos-tools T-48), which `down` keeps, so a run on another network would admit the last one's
+  # addresses and not reach its server. The server is gone, so nothing in the folder is needed;
+  # the name was held to the installation's rule before the folder was read.
+  # sobelow_skip ["Traversal.FileModule"]
+  # ehosctl's own advice about the folder is done once it is gone, which the result says.
+  defp forget_installation({:ok, output}, dir) do
+    case File.rm_rf(dir) do
+      {:ok, _paths} ->
+        {:ok,
+         output <> "\nThe check removed the folder #{dir}, so ehosctl's advice about it is done."}
+
+      {:error, reason, path} ->
+        {:error,
+         "The server is removed, but the check could not remove #{path} " <>
+           "(#{:file.format_error(reason)}). Remove the folder #{dir} before the next run."}
+    end
+  end
+
+  defp forget_installation(failed, _dir), do: failed
 
   # The release whose modules made the server, for a `down` after an `up` cut off before it kept
   # them. With modules kept, ehosctl takes those and refuses another version, so none is given:
@@ -379,7 +406,6 @@ defmodule Ehos.Dev.ServerCheck do
       :aws_profile,
       :gcp_project,
       :ssh_key,
-      :ssh_from,
       :availability_domain,
       :oci_config,
       :oci_profile,
@@ -423,8 +449,7 @@ defmodule Ehos.Dev.ServerCheck do
           value not in [nil, ""],
           do: [flag, to_string(value)]
 
-    List.flatten(flags) ++
-      Enum.flat_map(List.wrap(opts[:ssh_from]), &["--ssh-from", &1])
+    List.flatten(flags)
   end
 
   # ehosctl does not keep the key `up` was given: every command that reaches the server over SSH

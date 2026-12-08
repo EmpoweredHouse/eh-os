@@ -45,6 +45,67 @@ defmodule EhosWeb.AssistantClientsLiveTest do
     refute has_element?(view, "#assistant-client-list", url)
   end
 
+  @tag evidence: "D-219"
+  test "allows a known AI assistant with one action, and says which host the chart lacks", c do
+    {:ok, view, _html} = live(c.conn, ~p"/assistant-clients")
+
+    assert has_element?(view, "#known-assistant-state-claude", "Not allowed")
+    assert has_element?(view, "#allow-known-assistant-chatgpt[disabled]")
+
+    assert has_element?(
+             view,
+             "#known-assistant-state-chatgpt",
+             "Add chatgpt.com to the chart value"
+           )
+
+    view |> element("#allow-known-assistant-claude") |> render_click()
+
+    assert has_element?(view, "#known-assistant-state-claude", "Allowed")
+    refute has_element?(view, "#allow-known-assistant-claude")
+
+    assert has_element?(
+             view,
+             "#assistant-client-list",
+             "https://claude.ai/oauth/mcp-oauth-client-metadata"
+           )
+
+    assert render(view) =~ "You allowed claude.ai. People can now sign in from it."
+
+    {:ok, [listed]} = AssistantClients.list(Scope.for_person(c.administrator))
+    view |> element("#remove-assistant-client-#{listed.id}") |> render_click()
+
+    assert has_element?(view, "#allow-known-assistant-claude")
+  end
+
+  @tag evidence: "D-219"
+  test "offers no Allow for a known assistant whose URL is listed as the other kind, and says why",
+       c do
+    {:ok, _reading} =
+      AssistantClients.add(Scope.for_person(c.administrator), %{
+        "url" => "https://claude.ai/oauth/claude-code-client-metadata"
+      })
+
+    {:ok, view, _html} = live(c.conn, ~p"/assistant-clients")
+
+    refute has_element?(view, "#allow-known-assistant-claude-code")
+
+    assert has_element?(
+             view,
+             "#known-assistant-state-claude-code",
+             "Its URL is listed as a web client. To allow Claude Code, remove that client"
+           )
+
+    assert view
+           |> form("#assistant-client-form",
+             assistant_client: %{
+               url: "https://claude.ai/oauth/claude-code-client-metadata",
+               on_computer: "true"
+             }
+           )
+           |> render_submit() =~
+             "This URL is listed already as a web client. To list it as a program on the computer"
+  end
+
   test "says a refused URL under its field", c do
     {:ok, view, _html} = live(c.conn, ~p"/assistant-clients")
 

@@ -31,8 +31,11 @@ same rules, on Oracle Cloud, AWS, Google Cloud and OVHcloud
 administrator, HTTP and HTTPS from anyone, and, with public certificates, DNS from anyone. It also
 admits ICMP for the path's packet size. It admits no other connection in:
 
-1. **SSH, from the installation administrator alone.** Port 22 is open only to the addresses that
-   `ehosctl server up` is given or finds. SSH is the only way to administer the server
+1. **SSH, from the installation's SSH entries alone.** Port 22 is open only to the addresses of
+   the installation's SSH entries. The first `ehosctl server up` writes the entry of the first
+   installation administrator, and `ehosctl server allow` adds, changes or removes one. A later
+   `up` keeps every entry, except that its deprecated `--ssh-from` replaces the entries without a
+   name. SSH is the only way to administer the server
    ([installation and upgrade](../platform/installation-and-upgrade.md)). The modules and
    `ehosctl` refuse a block wider than `/16`, 65,536 addresses.
 2. **The Kubernetes API, through SSH alone.** No firewall rule admits the API server's port. The
@@ -239,7 +242,7 @@ can also send data out through it ([G-1](../../ADR.md#g-1)).
   server yet. The one for Google Cloud has made a server and removed it
   ([INSTALLING.md](../../INSTALLING.md)).
 - **The rule of the firewall for SSH follows the administrator's address.** When that address
-  changes, SSH stops until the administrator runs `ehosctl server up` again with the new one.
+  changes, SSH stops until the administrator runs `ehosctl server allow` from the new one.
 - **A server of several nodes** gives no single address that a host outside can admit
   ([reaching a host outside the installation](../operation/hosts-outside.md)).
 

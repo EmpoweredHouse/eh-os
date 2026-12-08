@@ -14,11 +14,14 @@ defmodule Ehos.Mcp.EndpointClient do
 
   @doc """
   Starts the listener with `opts` added to its own (`rate:`, `Ehos.Mcp.Rate.defaults/0` when none), and answers its `url`, and the
-  `views:` and `credentials:` caches it uses.
+  `views:` and `credentials:` caches it uses. `origins:` is the setting's, `[]` when none.
   """
   @spec start_endpoint(keyword()) :: %{url: String.t(), views: atom(), credentials: atom()}
   def start_endpoint(opts \\ []) do
+    {origins, opts} = Keyword.pop(opts, :origins, [])
+
     settings = %Settings{
+      origins: origins,
       governance: "https://ehos-governance.ehos-system.svc:4444",
       governance_ca: "unused",
       token_file: "unused",
@@ -51,18 +54,57 @@ defmodule Ehos.Mcp.EndpointClient do
   Posts the JSON-RPC request `body` to `path` with `token`: a token, `{scheme, token}`, or `nil`
   for none.
   """
-  @spec mcp(%{url: String.t()}, String.t(), term(), map()) :: Req.Response.t()
-  def mcp(c, path, token, body) do
+  @spec mcp(%{url: String.t()}, String.t(), term(), map(), [{String.t(), String.t()}]) ::
+          Req.Response.t()
+  def mcp(c, path, token, body, more_headers \\ []) do
     headers =
-      [
-        {"accept", "application/json, text/event-stream"},
-        {"mcp-protocol-version", @protocol},
-        {"mcp-method", body["method"]}
-      ] ++
+      more_headers ++
+        [
+          {"accept", "application/json, text/event-stream"},
+          {"mcp-protocol-version", @protocol},
+          {"mcp-method", body["method"]}
+        ] ++
         for({name, value} <- [{"mcp-name", body["params"]["name"]}], value, do: {name, value}) ++
         authorization(token)
 
     Req.post!(c.url <> path, json: body, headers: headers, retry: false)
+  end
+
+  @doc "A `tools/list` with `token` (or `nil`), as a page at `origin` sends it."
+  @spec mcp_from(%{url: String.t()}, String.t(), String.t(), String.t() | nil) :: Req.Response.t()
+  def mcp_from(c, path, origin, token),
+    do: mcp(c, path, token, list_tools(), [{"origin", origin}])
+
+  @doc "A `GET` of `path`, as a page at `origin` sends it."
+  @spec get_from(%{url: String.t()}, String.t(), String.t()) :: Req.Response.t()
+  def get_from(c, path, origin),
+    do: Req.get!(c.url <> path, headers: [{"origin", origin}], retry: false)
+
+  @doc """
+  The browser's preflight of a `POST` to `path` from a page at `origin`, with the headers an MCP
+  client sends.
+  """
+  @spec preflight(%{url: String.t()}, String.t(), String.t()) :: Req.Response.t()
+  def preflight(c, path, origin) do
+    Req.request!(
+      method: :options,
+      url: c.url <> path,
+      headers: [
+        {"origin", origin},
+        {"access-control-request-method", "POST"},
+        {"access-control-request-headers", "authorization, content-type, mcp-protocol-version"}
+      ],
+      retry: false
+    )
+  end
+
+  @doc "The headers of `conn` a page may read, as `access-control-expose-headers` names them."
+  @spec exposed(Req.Response.t()) :: [String.t()]
+  def exposed(conn) do
+    conn.headers
+    |> Map.get("access-control-expose-headers", [])
+    |> Enum.flat_map(&String.split(&1, ","))
+    |> Enum.map(&String.trim/1)
   end
 
   defp authorization(nil), do: []

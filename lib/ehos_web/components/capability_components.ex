@@ -242,19 +242,31 @@ defmodule EhosWeb.CapabilityComponents do
   `Ehos.Applications.assistant_changes/2` gives them (D-214): for each, its label and name, the
   exposure before and after, whether the person confirms a call, who opens it, and the guidance
   before and after. Without any, "none".
+
+  With `shown`, the first `shown` changes only, the number of the others, and a button that sends
+  `show_all` for them: a document can change many capabilities, each with long guidance.
   """
   attr :changes, :list, required: true
   attr :id, :string, required: true
+  attr :shown, :integer, default: nil, doc: "how many changes to show; nil for all"
+  attr :show_all, :string, default: nil, doc: "the event that asks for all the changes"
 
   @spec assistant_changes(map()) :: Phoenix.LiveView.Rendered.t()
   def assistant_changes(assigns) do
+    assigns =
+      assign(assigns,
+        listed:
+          if(assigns.shown, do: Enum.take(assigns.changes, assigns.shown), else: assigns.changes),
+        hidden: if(assigns.shown, do: max(length(assigns.changes) - assigns.shown, 0), else: 0)
+      )
+
     ~H"""
     <span id={@id}>
       <%= if @changes == [] do %>
         none
       <% else %>
         <span
-          :for={change <- @changes}
+          :for={change <- @listed}
           class="assistant-change mt-2 block first:mt-0"
           data-capability={change.capability}
           data-from={change.from.exposure}
@@ -291,6 +303,18 @@ defmodule EhosWeb.CapabilityComponents do
               Guidance after: <.guidance text={change.to.guidance} />
             </span>
           </span>
+        </span>
+        <span :if={@hidden > 0} id={"#{@id}-more"} class="mt-2 block">
+          This list shows {length(@listed)} of {length(@changes)} changes. {@hidden} more are not shown.
+          <button
+            :if={@show_all}
+            type="button"
+            id={"#{@id}-all"}
+            phx-click={@show_all}
+            class="underline focus-ring"
+          >
+            Show all changes
+          </button>
         </span>
       <% end %>
     </span>

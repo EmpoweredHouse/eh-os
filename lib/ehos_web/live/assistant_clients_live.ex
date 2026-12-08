@@ -1,8 +1,9 @@
 defmodule EhosWeb.AssistantClientsLive do
   @moduledoc """
-  The AI assistants' clients the installation lists (D-214), at `/assistant-clients`: each URL,
-  whether it is a program on the person's computer, who listed it and when, a form that lists a
-  URL, and a button that removes one and ends its sign-ins.
+  The AI assistants' clients the installation lists (D-214), at `/assistant-clients`: the AI
+  assistants EHOS knows, each listed with one action while the chart names its host (D-219); each
+  listed URL, whether it is a program on the person's computer, who listed it and when; a form that
+  lists any other URL, and a button that removes one and ends its sign-ins.
 
   It needs `ehos.assistant_client.manage` at the platform. `GET`, `POST` and `DELETE
   /api/v1/assistant-clients` do the same, from the same functions (`Ehos.SignIn.AssistantClients`),
@@ -12,7 +13,7 @@ defmodule EhosWeb.AssistantClientsLive do
   use EhosWeb, :live_view
   use EhosWeb.Authorize, "ehos.assistant_client.manage"
 
-  alias Ehos.SignIn.AssistantClients
+  alias Ehos.SignIn.{AssistantClients, KnownAssistants}
   alias EhosWeb.Forms
 
   @types %{url: :string, on_computer: :boolean}
@@ -30,10 +31,37 @@ defmodule EhosWeb.AssistantClientsLive do
         </:subtitle>
       </.header>
 
-      <.section id="add-assistant-client" title="List an AI assistant client">
+      <.section id="known-assistants" title="Allow a known AI assistant">
         <:description>
-          The URL is the address of the client's metadata document, which the AI assistant
-          publishes. Its host must be one that the installation names: <span
+          EHOS knows the clients of these AI assistants. If you allow one, people can sign in to
+          EHOS from it.
+        </:description>
+        <.table id="known-assistant-list" rows={@known} row_id={&"known-assistant-#{&1.name}"}>
+          <:col :let={assistant} label="AI assistant">{assistant.title}</:col>
+          <:col :let={assistant} label="Kind">{kind(assistant.on_computer)}</:col>
+          <:col :let={assistant} label="State">
+            <span id={"known-assistant-state-#{assistant.name}"}>{state(assistant)}</span>
+          </:col>
+          <:action :let={assistant}>
+            <.button
+              :if={not assistant.listed and not assistant.listed_as_other_kind}
+              id={"allow-known-assistant-#{assistant.name}"}
+              variant="primary"
+              phx-click="allow"
+              phx-value-name={assistant.name}
+              disabled={not assistant.host_named}
+            >
+              Allow {assistant.title}
+            </.button>
+          </:action>
+        </.table>
+      </.section>
+
+      <.section id="add-assistant-client" title="List another AI assistant client">
+        <:description>
+          For an AI assistant that is not in the list above, give the URL of its client. The URL is
+          the address of the client's metadata document, which the AI assistant publishes. Its
+          host must be one that the installation names: <span
             id="assistant-client-hosts"
             class="font-mono"
           >{hosts(@hosts)}</span>.
@@ -81,7 +109,7 @@ defmodule EhosWeb.AssistantClientsLive do
             <span class="font-mono">{client.url}</span>
           </:col>
           <:col :let={{_id, client}} label="Kind">
-            {if(client.on_computer, do: "Program on the computer", else: "Web")}
+            {kind(client.on_computer)}
           </:col>
           <:col :let={{_id, client}} label="Listed by">{client.listed_by || "Unknown"}</:col>
           <:col :let={{_id, client}} label="Listed, UTC">
@@ -114,7 +142,11 @@ defmodule EhosWeb.AssistantClientsLive do
       {:ok, clients} ->
         {:ok,
          socket
-         |> assign(form: client_form(%{}), hosts: AssistantClients.hosts())
+         |> assign(
+           form: client_form(%{}),
+           hosts: AssistantClients.hosts(),
+           known: AssistantClients.known(clients)
+         )
          |> stream(:clients, clients, dom_id: &dom_id/1)}
 
       {:error, :forbidden} ->
@@ -126,6 +158,20 @@ defmodule EhosWeb.AssistantClientsLive do
   def handle_event("draft", params, socket),
     do: {:noreply, assign(socket, :form, client_form(given(params)))}
 
+  def handle_event("allow", %{"name" => name}, socket) when is_binary(name) do
+    case AssistantClients.add(socket.assigns.current_scope, %{"known" => name}) do
+      {:ok, client} ->
+        {:noreply,
+         socket
+         |> stream_insert(:clients, client, dom_id: &dom_id/1)
+         |> refresh_known()
+         |> put_flash(:info, "You allowed #{title(client.url)}. People can now sign in from it.")}
+
+      {:error, reason} ->
+        {:noreply, put_flash(socket, :error, refusal(reason))}
+    end
+  end
+
   def handle_event("add", params, socket) do
     given = given(params)
 
@@ -135,9 +181,18 @@ defmodule EhosWeb.AssistantClientsLive do
          socket
          |> assign(:form, client_form(%{}))
          |> stream_insert(:clients, client, dom_id: &dom_id/1)
+         |> refresh_known()
          |> put_flash(:info, "You listed #{client.url}. People can now sign in from it.")}
 
-      {:error, reason} when reason in [:invalid_url, :port, :host_not_named, :taken] ->
+      {:error, reason}
+      when reason in [
+             :invalid_url,
+             :port,
+             :host_not_named,
+             :taken,
+             :listed_as_web_client,
+             :listed_on_computer
+           ] ->
         {:noreply, assign(socket, :form, client_form(given, url: refusal(reason)))}
 
       {:error, reason} ->
@@ -152,6 +207,7 @@ defmodule EhosWeb.AssistantClientsLive do
         {:noreply,
          socket
          |> stream_delete_by_dom_id(:clients, dom_id(client))
+         |> refresh_known()
          |> put_flash(:info, "You removed #{client.url}. EHOS ends each sign-in from it.")}
 
       {:error, reason} ->
@@ -176,6 +232,42 @@ defmodule EhosWeb.AssistantClientsLive do
     do: Forms.form(@types, params, as: :assistant_client, errors: errors)
 
   defp dom_id(client), do: "assistant-client-#{client.id}"
+
+  # The known assistants' state after a listing or a removal; a reading refused now, because the
+  # person lost the capability, leaves the page as it was.
+  defp refresh_known(socket) do
+    case AssistantClients.list(socket.assigns.current_scope) do
+      {:ok, clients} -> assign(socket, :known, AssistantClients.known(clients))
+      {:error, :forbidden} -> socket
+    end
+  end
+
+  defp kind(true), do: "Program on the computer"
+  defp kind(false), do: "Web"
+
+  defp other_kind(true), do: "web client"
+  defp other_kind(false), do: "program on the computer"
+
+  defp state(%{listed: true}), do: "Allowed"
+
+  defp state(%{host_named: false, host: host}),
+    do:
+      "The installation does not name #{host}. Add #{host} to the chart value " <>
+        "governance.assistants.clientHosts, then upgrade the installation."
+
+  defp state(%{listed_as_other_kind: true, on_computer: on_computer, title: title}),
+    do:
+      "Its URL is listed as a #{other_kind(on_computer)}. To allow #{title}, remove that client " <>
+        "from the list below. EHOS then ends each sign-in from it."
+
+  defp state(_assistant), do: "Not allowed"
+
+  defp title(url) do
+    case KnownAssistants.by_url(url) do
+      nil -> url
+      assistant -> assistant.title
+    end
+  end
 
   defp hosts([]), do: "none"
   defp hosts(hosts), do: Enum.join(hosts, ", ")
@@ -208,6 +300,22 @@ defmodule EhosWeb.AssistantClientsLive do
         "chart value governance.assistants.clientHosts, then list the URL."
 
   def refusal(:taken), do: "This URL is listed already."
+
+  def refusal(:listed_as_web_client),
+    do:
+      "This URL is listed already as a web client. To list it as a program on the computer, " <>
+        "remove the listed client first. EHOS then ends each sign-in from it."
+
+  def refusal(:listed_on_computer),
+    do:
+      "This URL is listed already as a program on the computer. To list it as a web client, " <>
+        "remove the listed client first. EHOS then ends each sign-in from it."
+
+  def refusal(:unknown_assistant),
+    do:
+      "EHOS does not know an AI assistant of this name. Use one of " <>
+        Enum.map_join(KnownAssistants.all(), ", ", & &1.name) <>
+        ", or list the URL of its client."
 
   def refusal(:not_found),
     do: "EHOS has no listed client of this id. Run ehosctl assistant-clients to see the clients."

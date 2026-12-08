@@ -61,7 +61,6 @@ defmodule Ehos.Dev.ServerCheckTest do
       home: home,
       provider: "oci",
       ssh_key: Path.join(tmp_dir, "id_ed25519"),
-      ssh_from: ["198.51.100.4", "198.51.100.5"],
       runner: CommandRunnerMock,
       # Time passes only when the run sleeps, and a second as each step starts: what a test reads
       # of it does not depend on how often the run looks at the clock.
@@ -135,11 +134,7 @@ defmodule Ehos.Dev.ServerCheckTest do
                          "--provider",
                          "oci",
                          "--ssh-key",
-                         _key,
-                         "--ssh-from",
-                         "198.51.100.4",
-                         "--ssh-from",
-                         "198.51.100.5"
+                         _key
                        ]}
 
       # The key `up` was given, to every command that reaches the server over SSH.
@@ -714,13 +709,15 @@ defmodule Ehos.Dev.ServerCheckTest do
   end
 
   describe "down/1" do
-    test "removes the server a run made with ehosctl, without asking", %{opts: opts, dir: dir} do
-      File.mkdir_p!(dir)
-      File.write!(Path.join(dir, "server.tfvars.json"), "{}")
-      # As `up` records it before any apply; an ehos_platform from ehos-tools#345 on needs it.
-      File.write!(Path.join(dir, "installation.json"), ~s({"provider": "oci"}))
+    test "removes the server a run made with ehosctl, without asking, then its folder", %{
+      opts: opts,
+      dir: dir
+    } do
+      made(dir)
+      File.write!(Path.join(dir, "ssh_from.json"), ~s({"entries": []}))
 
-      assert ServerCheck.down(opts) == {:ok, "removed"}
+      assert ServerCheck.down(opts) == {:ok, removed(dir)}
+      refute File.exists?(dir)
 
       # With the release that made the server, whose modules remove it when `up` was cut off
       # before it kept them.
@@ -735,21 +732,52 @@ defmodule Ehos.Dev.ServerCheckTest do
                          "0.5.0"
                        ]}
 
-      assert ServerCheck.down(Keyword.put(opts, :version, "newest")) == {:ok, "removed"}
+      made(dir)
+      assert ServerCheck.down(Keyword.put(opts, :version, "newest")) == {:ok, removed(dir)}
       assert_received {:ehosctl, ["server", "down", "--installation", "check", "--yes"]}
 
       # Modules kept: ehosctl removes the server with them, and would refuse another version, as
       # for a server an earlier check made from another release.
+      made(dir)
       File.mkdir_p!(Path.join(dir, "release"))
       File.write!(Path.join([dir, "release", "release.json"]), ~s({"version":"0.4.0"}))
-      assert ServerCheck.down(opts) == {:ok, "removed"}
+      assert ServerCheck.down(opts) == {:ok, removed(dir)}
       assert_received {:ehosctl, ["server", "down", "--installation", "check", "--yes"]}
     end
 
-    test "succeeds without removing anything when no server was made", %{opts: opts} do
+    test "keeps the folder when ehosctl does not remove the server", %{opts: opts, dir: dir} do
+      made(dir)
+
+      opts =
+        answering(opts, ["server", "down"], fn _args -> {:error, "The provider refused"} end)
+
+      assert ServerCheck.down(opts) == {:error, "The provider refused"}
+      assert File.exists?(Path.join(dir, "server.tfvars.json"))
+    end
+
+    test "says the server is removed when its folder cannot be", %{opts: opts, dir: dir} do
+      made(dir)
+      locked = Path.join(dir, "locked")
+      File.mkdir_p!(locked)
+      File.write!(Path.join(locked, "file"), "")
+      File.chmod!(locked, 0o500)
+      on_exit(fn -> File.chmod(locked, 0o700) end)
+
+      # Which path File.rm_rf/1 names, and why, differs between Linux and macOS.
+      assert {:error, "The server is removed, but the check could not remove " <> rest} =
+               ServerCheck.down(opts)
+
+      assert String.ends_with?(rest, "). Remove the folder #{dir} before the next run.")
+      assert File.exists?(Path.join(locked, "file"))
+    end
+
+    test "succeeds without removing anything when no server was made", %{opts: opts, dir: dir} do
+      File.mkdir_p!(dir)
+
       assert ServerCheck.down(opts) ==
                {:ok, "No server ehos-check was made, so nothing is removed"}
 
+      assert File.exists?(dir)
       refute_received {:ehosctl, _args}
     end
 
@@ -988,6 +1016,17 @@ defmodule Ehos.Dev.ServerCheckTest do
     Keyword.put(opts, :ehosctl, fn args ->
       if List.starts_with?(args, prefix), do: answer.(args), else: fake.(args)
     end)
+  end
+
+  defp removed(dir),
+    do: "removed\nThe check removed the folder #{dir}, so ehosctl's advice about it is done."
+
+  # What `up` records before any apply; an ehos_platform from ehos-tools#345 on needs
+  # installation.json.
+  defp made(dir) do
+    File.mkdir_p!(dir)
+    File.write!(Path.join(dir, "server.tfvars.json"), "{}")
+    File.write!(Path.join(dir, "installation.json"), ~s({"provider": "oci"}))
   end
 
   # ehosctl, as it answers on a server, writing what it leaves beside the installation.

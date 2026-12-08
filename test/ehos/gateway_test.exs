@@ -174,6 +174,9 @@ defmodule Ehos.GatewayTest do
       assert_receive {:tunnel, {:open, _tunnel}}, 5_000
     end
 
+    # The replica counts a tunnel once its process registers, after the client hears it open: a
+    # third upgrade before that finds room and asks the governance plane a third time (#2035).
+    registered(c, 2)
     _socket = connect(c)
     assert_receive {:tunnel, {:refused, _tunnel, %{status: 429, reason: :too_many}}}, 5_000
   end
@@ -252,8 +255,12 @@ defmodule Ehos.GatewayTest do
     {conn, websocket} = send_frame(conn, ref, websocket, {:binary, at_bound})
     assert answer(conn, ref, websocket, byte_size(at_bound)) == {:binary, at_bound}
 
+    # Only the header of the frame past the bound: the gateway refuses on the header alone. Were
+    # the payload sent too, the gateway would close with it unread, and the TCP reset that follows
+    # can drop its close frame before the client reads it.
     {conn, ref, websocket} = upgraded(c)
-    {conn, websocket} = send_frame(conn, ref, websocket, {:binary, at_bound <> "a"})
+    header = <<1::1, 0::3, 2::4, 1::1, 127::7, byte_size(at_bound) + 1::64, 0::32>>
+    {:ok, conn} = Mint.WebSocket.stream_request_body(conn, ref, header)
 
     assert answer(conn, ref, websocket, 1) == {:close, 1009}
   end
@@ -422,17 +429,17 @@ defmodule Ehos.GatewayTest do
   end
 
   # The client hears of the upgrade a moment before the tunnel's process registers itself.
-  defp registered(c, tries \\ 50) do
+  defp registered(c, count \\ 1, tries \\ 50) do
     cond do
-      Tunnels.open(c.tunnels) != [] ->
+      Tunnels.count(c.tunnels) >= count ->
         :ok
 
       tries == 0 ->
-        flunk("the tunnel never registered")
+        flunk("#{Tunnels.count(c.tunnels)} of #{count} tunnels registered")
 
       true ->
         Process.sleep(10)
-        registered(c, tries - 1)
+        registered(c, count, tries - 1)
     end
   end
 

@@ -63,8 +63,8 @@ defmodule Ehos.Dev.TofuTest do
            ]
   end
 
-  # #1487: the modules refuse what `ehosctl server up --ssh-from` refuses, so a block wider than /16
-  # cannot reach a provider's firewall by running a module directly.
+  # #1487: the modules refuse what `ehosctl server allow --address` refuses, so a block wider than
+  # /16 cannot reach a provider's firewall by running a module directly.
   test "every module tests that it refuses an SSH block wider than /16" do
     for module <- Tofu.root_modules(@tofu) do
       test_file = Path.join(module, "tests/ssh_from.tftest.hcl")

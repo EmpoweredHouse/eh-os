@@ -188,6 +188,7 @@ tests:
   - it: admits CONNECT to each named host on port 443 alone, by name
     set:
       governance.egress.proxy.allowedHosts: [token.actions.githubusercontent.com, example.com]
+      governance.assistants.clientHosts: []
     documentSelector:
       path: kind
       value: ConfigMap
@@ -204,6 +205,8 @@ tests:
 
   # #692: a tunnel opened to a named host carries TLS for that host alone.
   - it: peeks at each tunnel's client hello and splices it only for the host it was opened to, by the client's name
+    set:
+      governance.assistants.clientHosts: []
     documentSelector:
       path: kind
       value: ConfigMap
@@ -231,6 +234,19 @@ tests:
       - matchRegex:
           path: data["sni-given.sh"]
           pattern: "(?s)while read -r channel name _rest; do\n  if \\[ \"\\$name\" = \"-\" \\]; then echo \"\\$channel ERR\"; else echo \"\\$channel OK\"; fi\ndone"
+
+  # D-219: by default, the proxy admits the hosts of the AI assistants EHOS knows, after GitHub's.
+  - it: admits claude.ai and chatgpt.com by default, after the chart's own
+    documentSelector:
+      path: kind
+      value: ConfigMap
+    asserts:
+      - matchRegex:
+          path: data["squid.conf"]
+          pattern: "(?m)^acl host_2 dstdomain -n claude\\.ai\nacl port_2 port 443\n"
+      - matchRegex:
+          path: data["squid.conf"]
+          pattern: "(?m)^acl host_3 dstdomain -n chatgpt\\.com\nacl port_3 port 443\n"
 
   # D-214: the proxy admits the hosts of the AI assistant clients too, each one time.
   - it: admits the hosts of the AI assistant clients after the chart's own, each one time

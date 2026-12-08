@@ -423,6 +423,15 @@ Look for these on purpose; each one has already happened here.
   operator runs. #336 changed the API's refusals and #352 added the Installation page, and neither
   had one. A change that breaks what the last release offered answers "Yes" to Breaking, and its
   issue is `owner/repo#n`. A pull request with no fragment says why: `No changelog: <why>`.
+- A pull request that moves a pin in `mix.lock` or a workflow brings the pinned component's
+  visible changes into EHOS's notes, which `ehosctl upgrade` prints: it reads the component's
+  notes between the two commits (`docs/releases.md`, "The changelog") and adds an `ehos` fragment
+  for each new line a user of EHOS can see, naming the component, with its kind, Breaking, any other
+  marker (`**Moves a verdict:**`) and the component's issue kept. A `Security` line of code EHOS
+  runs always counts. A line the component already held at the old commit, in a fragment or in its
+  `CHANGELOG.md`, is not new, though the diff shows it again once a release moved it into
+  `.changes/<component>/X.Y.Z.md`. `No changelog` on such a pull request says why no line reaches
+  a user of EHOS, as for `ehos_bus`, which only the tests use (eh-os#2187).
 - `CHANGELOG.md`, `.changes/ehos/` and the version in `mix.exs` and the chart change only in the
   pull request that the release workflow opens, never in a feature's.
 - The release App's key belongs in the environment `release-app`, which admits `main` alone (the

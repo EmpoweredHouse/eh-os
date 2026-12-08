@@ -116,9 +116,10 @@ password manager that the installation administrators share:
 
 - the state passphrase;
 - a copy of `~/.ehos/<installation>/`, made again after each `ehosctl server up` that changed the
-  server. It is a file that the owner of the state writes with
+  server, and after each `ehosctl server allow` or `ehosctl server admin remove` that changed the
+  SSH entries. It is a file that the owner of the state writes with
   `ehosctl server export --installation <installation> --passphrase`, right after each such
-  `up`. Keep the passphrase of the file beside it;
+  command. Keep the passphrase of the file beside it;
 - the backup of the key of OpenBao
   ([Backing up and restoring OpenBao](#backing-up-and-restoring-openbao));
 - the sign-in of the machine account that the cluster pulls images with, and its current token
@@ -251,10 +252,15 @@ a server elsewhere.
   GCP](#a-project-on-gcp) checks it before `up`.
 - **SSH times out.** Your public address changed, or your network has two connections to the
   internet and sent SSH from one the services did not see; `up` names the addresses it admitted
-  (ehosctl 0.10.0 on, ehos-tools#157). Run `curl -4 https://checkip.amazonaws.com` a few times
-  and `curl -4 https://ifconfig.me`, then `ehosctl server up --ssh-from <address>` once for each
-  address you saw (an address alone is that address, `/32`; a block is `/16` or narrower), on
-  every later `up` too: each run replaces the admitted addresses.
+  (ehosctl 0.10.0 on, ehos-tools#157). A later `up` keeps the admitted addresses and does not add
+  your new one. Run `ehosctl server allow --installation <name>` (ehosctl 0.68.0 or later): it
+  gives your entry the public addresses of this computer, and changes nothing else on the server.
+  `allow` takes your user name on this computer as the name of the entry. If your entry has
+  another name, give it as `--name`: `allow --list` shows the names. If `allow` added a new entry,
+  remove your old entry with `allow --remove <name>`, or with its block if it has no name. If your
+  network has more addresses, run `curl -4 https://checkip.amazonaws.com` a few times and
+  `curl -4 https://ifconfig.me`. Then give each address that you saw as `--address <address>` on
+  one `allow`. An address alone is that address, `/32`; a block is `/16` or narrower.
 - **`status: error` after the first boot.** cloud-init failed, usually a download; the reason is in
   `/var/log/cloud-init-output.log` on the server. `ehosctl server down` and `up` make it again.
 
@@ -938,37 +944,75 @@ still Phoenix's welcome page, open to anyone, and none of its pages needs a pers
 
 ## Allow an AI assistant
 
-People can reach the applications from an AI assistant, such as claude.ai or Claude Code, through
-the MCP server of the installation. A person signs in to EHOS from the AI assistant only when the
-installation lists the client of that AI assistant. An AI assistant sends what it reads in an
-application to its provider. List a client only when your company accepts that.
+People can reach the applications from an AI assistant, such as claude.ai, ChatGPT or Claude Code,
+through the MCP server of the installation. A person signs in to EHOS from the AI assistant only
+when the installation lists the client of that AI assistant. An AI assistant sends what it reads in
+an application to its provider. List a client only when your company accepts that.
 
-A client is named by a URL, at which its provider publishes a short document about the client. EHOS
-reads this document through the egress proxy, so the chart must name the host of the URL.
+To list or remove a client, you need `ehos.assistant_client.manage` at the whole platform. Only
+`ehos.administrator` grants it.
 
-1. Add the host of the URL to `governance.assistants.clientHosts` in the values of the chart, and
-   upgrade the installation:
+### Allow claude.ai, ChatGPT or Claude Code
+
+EHOS knows the clients of these AI assistants. The chart names their hosts, `claude.ai` and
+`chatgpt.com`, in `governance.assistants.clientHosts` by default.
+
+1. In the console, open **Installation**, then **AI assistant clients**.
+2. Under **Allow a known AI assistant**, choose **Allow** for the AI assistant.
+
+   With ehosctl 0.69.0 or later, you can also run one of these commands:
+
+   ```sh
+   ehosctl assistant-clients add claude
+   ehosctl assistant-clients add chatgpt
+   ehosctl assistant-clients add claude-code
+   ```
+
+The AI assistant shows as **Allowed**, and its client shows under **Listed AI assistant clients**.
+People can now sign in from it. They find the address of the MCP server and the steps on the
+**AI assistants** page of the console.
+
+Claude Code is a program on the person's computer. It receives the sign-in on a port of the
+computer. Any program on that computer can use the same client, so EHOS tells the person at each
+sign-in.
+
+If the button is not available, the chart does not name the host of that AI assistant. The page
+tells which host to add. Add it to `governance.assistants.clientHosts`, as the next section says.
+
+The egress proxy admits `claude.ai` and `chatgpt.com` also when no client is listed. EHOS fetches
+from them only for a listed client. If your company allows none of these AI assistants, set
+`clientHosts: []`.
+
+If your values do not set `governance.assistants.clientHosts`, the installation admits the 2
+hosts after the upgrade. A client listed before can then work again. To keep the hosts out, set the
+value, for example to `[]`, before you upgrade.
+
+### Allow another AI assistant
+
+A client is named by a URL, at which its provider publishes a short document about the client. Get
+this URL from the provider of the AI assistant. EHOS reads this document through the egress proxy,
+so the chart must name the host of the URL.
+
+1. Add the host of the URL to `governance.assistants.clientHosts` in the values of the chart. Keep
+   the hosts of the known AI assistants that you allow. Upgrade the installation.
 
    ```yaml
    governance:
      assistants:
-       clientHosts: [claude.ai]
+       clientHosts: [claude.ai, chatgpt.com, assistant.example]
    ```
 
-2. List the URL. In the console, open **Installation**, then **AI assistant clients**, and choose
-   **List client**. Or run:
+2. List the URL. In the console, open **Installation**, then **AI assistant clients**, and give the
+   URL under **List another AI assistant client**. Or run:
 
    ```sh
-   ehosctl assistant-clients add https://claude.ai/oauth/mcp-oauth-client-metadata
+   ehosctl assistant-clients add https://assistant.example/oauth/client.json
    ```
 
-   For a program on the person's computer, such as Claude Code, select **A program on the person's
-   computer**, or give `--on-computer`. Such a program receives the sign-in on a port of the
-   computer. Any program on that computer can use the same URL, so EHOS tells the person at each
-   sign-in.
+   For a program on the person's computer, select **A program on the person's computer**, or give
+   `--on-computer`.
 
-To list or remove a client, you need `ehos.assistant_client.manage` at the whole platform. Only
-`ehos.administrator` grants it.
+### What EHOS checks
 
 When a person signs in, EHOS asks for their password and their consent. EHOS refuses the sign-in
 when the document of the client is not correct, or when its host does not answer. The
@@ -1446,7 +1490,8 @@ right to end connections.
   environment. Point `mcp.<host>` at the ingress controller, as you
   do for the console's host. The MCP server needs the console's address with no port. If the
   console's address has a port, set the chart's `mcp.enabled` to `false`. Then the chart makes
-  no MCP server, and an assistant has no address to call. The ingress controller limits the
+  no MCP server, and an assistant has no address to call. The **AI assistants** page of each
+  person then says that the installation does not run the MCP server. The ingress controller limits the
   requests from each client address with `mcp.rateLimit`. Behind a proxy that hides the
   clients' addresses, all clients share one limit.
 - **Events between applications** are on unless the chart's `events.enabled` is `false`. With them
@@ -1676,9 +1721,21 @@ installation administrator who owns the state does not see it. Until the state i
 this rule: it refuses `up` and `down` in a copy. The others keep the copy to open the tunnel, and
 to restore the installation if that workstation is lost.
 
-SSH admits only the addresses that the last `up` was given. If the others must open the tunnel,
-the installation administrator who owns the state gives `up` the address of each of them as
-`--ssh-from`, on every `up`.
+SSH admits only the addresses of the entries of the installation. An entry has one or more blocks,
+and usually a name. An entry that an `ehosctl` before 0.68.0 wrote has no name. `allow` needs
+`ehosctl` 0.68.0 or later. The first `up` writes the entry of the first installation
+administrator, and each later `up` keeps every entry. If the others must open the tunnel, the
+installation administrator who owns the state adds an entry for each of them:
+
+```bash
+ehosctl server allow --installation <installation> --name <their name> --address <their address>
+```
+
+Give each block of the entry as `--address`: the entry gets these blocks alone. `allow` changes the
+firewall rule of SSH, and nothing else on the server. A copy refuses `allow`. To see the entries,
+run `ehosctl server allow --installation <installation> --list`. To remove one, run
+`ehosctl server allow --installation <installation> --remove <name>`, or give the block of an
+entry without a name. `ehosctl` refuses to remove the last entry.
 
 To give a copy, and keep the state, run this with the `.pub` file of the person:
 
@@ -1692,7 +1749,8 @@ workstation, and the person owns the state.
 The command writes `ehos-<installation>-<date>.age` in the current directory, readable by you
 alone. Only the key of the person opens it, so you can send it by any channel. It holds the state
 passphrase: remove the file when the person has imported it. A copy is current until the next
-`up`. Export it again after each `up`, for each person who keeps a copy.
+`up`, `allow` or `admin remove`. Export it again after each of these, for each person who keeps a
+copy. An `up --force` from an older copy applies the SSH entries of that copy.
 
 `export` does not write over a file. A second export of the day has the same default name, so give
 each export its own file with `--output`, for example `--output ehos-<installation>-<person>.age`.
@@ -1717,10 +1775,12 @@ To import the file on the workstation of the person:
    `~/.ehos/<installation>/`. It keeps the state passphrase in macOS's keychain, or in the Secret
    Service on Linux. `ehosctl server` reads it there when `EHOS_STATE_PASSPHRASE` is not set.
 2. Run the commands that `import` prints:
-   - After a hand-over, an `ehosctl server up` with your address and each address that SSH admits
-     now, then `ehosctl server tunnel`. This `up` changes nothing else on the server.
+   - After a hand-over, `ehosctl server allow --installation <installation>`, then
+     `ehosctl server tunnel`. `allow` gives the entry with your user name on this computer the
+     public addresses of your computer, and changes nothing else on the server. If your entry has
+     another name, add `--name <your entry>`.
    - For a copy, `ehosctl server tunnel` alone. Send your public IPv4 address to the owner of the
-     state, whose next `up` admits it.
+     state, who adds it with `ehosctl server allow --name <your name> --address <your address>`.
 3. Run `ehosctl install --installation <installation> --version <the version that runs>` with the
    token of the machine account as `GHCR_TOKEN`. It adds the installation to the configuration of
    `ehosctl`. On the server it changes only the token that the cluster pulls images with.
@@ -1755,12 +1815,22 @@ If an installation administrator leaves:
    ```
 
    On GCP, `admin remove` refuses while their key is the provisioning key. First run
-   `ehosctl server up --installation <installation> --provisioning-key <your key>.pub --ssh-from <address>`,
-   with the key of an installation administrator who stays, and the address of each one who stays.
+   `ehosctl server up --installation <installation> --provisioning-key <your key>.pub`,
+   with the key of an installation administrator who stays.
    If the list shows `shared`, the key that every installation administrator shared before each had
    their own, run `ehosctl server admin remove shared --installation <installation>` too.
-5. Run `ehosctl server up --ssh-from <address>` with your address and those of the others who
-   stay. SSH then refuses the addresses of the person who left.
+5. Keep only the SSH entries of the people who stay. `admin remove` removes the entry with the
+   name of the person, but not an entry with another name, an entry without a name, or the last
+   entry. From a copy, it prints the command that the owner of the state runs.
+   1. Give each person who stays an entry with their addresses:
+      `ehosctl server allow --installation <installation> --name <name> --address <address>`.
+   2. List the entries: `ehosctl server allow --installation <installation> --list`.
+   3. Remove each entry that is not of a person who stays, an entry without a name too:
+      `ehosctl server allow --installation <installation> --remove <name or block>`.
+
+   SSH then refuses the addresses of the person who left. If a person who stays has an address or
+   a block of the person who left, such as a shared office network, SSH still admits it. Make
+   such a block narrower if you can.
 6. Keep the snapshots of OpenBao and the backup of its key where the person who left cannot reach
    them. With the key, they can read every snapshot. `ehosctl` cannot rotate the key yet
    ([Rotate the key of OpenBao](#rotate-the-key-of-openbao)).
@@ -1876,8 +1946,18 @@ Prerequisites:
    on the server adds your key within 2 minutes, and `up` waits for it. On GCP, the old
    provisioning key leaves the metadata of the instance; on Oracle Cloud, it stays in the metadata
    that Oracle set when it made the instance, which changes nothing on the server. It logs in from
-   the line of an installation administrator, or from `shared`, until step 7 removes it. SSH admits your address only. If `up`
-   stops after the apply, run it again with the same options.
+   the line of an installation administrator, or from `shared`, until step 7 removes it.
+
+   From the copy of the kit, `up` keeps the SSH entries of the copy, and does not add your address.
+   If `up` stops because SSH does not answer, admit your address, then run `up` again with the
+   same options:
+
+   ```bash
+   ehosctl server allow --installation <installation> --name <your name>
+   ```
+
+   `allow` works here because `up --force` took the state over before the apply. If `up` stops
+   after the apply for another reason, run it again with the same options.
 7. Add the new installation administrator, and remove each person who left:
 
    ```bash
@@ -1893,8 +1973,9 @@ Prerequisites:
 8. Give the new installation administrator what
    [Share an installation with another installation administrator](#share-an-installation-with-another-installation-administrator)
    names. They run `ehosctl server tunnel` with their key.
-9. Do steps 2, 3 and 6 of "If an installation administrator leaves" in that section: the token
-   that the cluster pulls with, and OpenBao.
+9. Do steps 2, 3, 5 and 6 of "If an installation administrator leaves" in that section, and end
+   the open SSH sessions as the paragraph after those steps says: the token that the cluster
+   pulls with, the SSH entries, the open sessions, and OpenBao.
 
 You stay an installation administrator with the provisioning key. On GCP, `admin remove` refuses
 to remove you while your key is the provisioning key. Keep the private key where only the company
@@ -1964,9 +2045,13 @@ change the server while you adopt it.
    On Oracle Cloud, add `--oci-profile <profile>` if the profile of step 3 is not `DEFAULT`.
    If `adopt` refuses, read the paragraphs after step 6.
 5. Go on with step 6 of [Get in when no installation administrator is left](#get-in-when-no-installation-administrator-is-left): `up` with your provisioning key and your name. Skip
-   step 4 there, because the folder is new. Do not give `--ssh-from`, so that SSH admits only your
-   address. A person who left can have added an address to the firewall: give `up` an address that
-   `adopt` printed only after the audit log shows who added it. On Oracle Cloud, give `up`
+   step 4 there, because the folder is new. `adopt` keeps no address, so this `up` admits SSH from
+   the addresses of your computer alone. A person who left can have added an address to the
+   firewall. After this `up`, admit an address that `adopt` printed only when the audit log shows
+   who added it:
+   `ehosctl server allow --installation <installation> --name <entry> --address <address>`.
+   An `allow` before this `up` writes an entry, and `up` then does not admit your computer.
+   On Oracle Cloud, give `up`
    `--oci-profile` with a profile that can change the server, unless that profile is `DEFAULT`.
    `up` records the profile.
 6. Put the new folder and the new passphrase in the recovery kit, in place of the old copy. Remove
@@ -2173,7 +2258,8 @@ runs the `ehosctl` release eh-os pins, downloaded and checked by its SHA-256. It
 installation `check` from nothing, installs release V, deploys `ehos-ledger` through the functions the console
 calls, runs Stage 10's checks, and with `--upgrade-to`, upgrades to W, finds ledger still serving
 and is refused the way back; it prints each step's time beside Stage 10's 23.4 minutes. `mix
-ehos.server.check down` removes it, and succeeds when nothing was made. It asks nothing and reads
+ehos.server.check down` removes it, then the installation's folder, `~/.ehos/check` or the one `--name` names, so the next run starts from
+nothing, and succeeds when nothing was made. It asks nothing and reads
 no keychain. CI's **Server check** workflow runs both, started by hand only
 ([D-85](adr/0085-a-ci-job-started-by-hand-makes-a-server-from-nothing-with-the-cloud-s-credentials-in-a-protected-environment-and-always-removes-it.md),
 issue #259), on Oracle for now. It checks releases, not commits
@@ -2214,7 +2300,7 @@ it was making, which the console then shows. If even that is lost, every resourc
 | You see | Why | What to do |
 | --- | --- | --- |
 | `Out of host capacity` from `up` | Oracle has no free ARM machine there now | Again later, or `--availability-domain` |
-| `ssh: connect … Operation timed out` | The firewall does not admit your current address | `up` again, with every address as `--ssh-from <address>` (step 1) |
+| `ssh: connect … Operation timed out` | The firewall does not admit your current address | `ehosctl server allow --installation <name>`, which gives your entry the addresses of this computer (step 1) |
 | `The cluster does not answer through the tunnel` | The tunnel closed | `ehosctl server tunnel`, with `EHOS_STATE_PASSPHRASE` as in step 2 |
 | `Permission denied (publickey)` from `ehosctl server tunnel` | The tunnel tried `~/.ssh/ehos_oci`, and `up` put another key on the server | `ehosctl server tunnel --ssh-key <the key up was given>` |
 | `403` or `rate limit` from `mise use -g github:EmpoweredHouse/ehos-tools` | GitHub limits requests without a token from one address | `MISE_GITHUB_TOKEN` set to any GitHub token, on the same command |

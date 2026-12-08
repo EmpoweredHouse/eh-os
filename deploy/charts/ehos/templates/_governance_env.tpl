@@ -140,16 +140,13 @@ only the server decides promotions. */}}
   value: {{ $assistants.absolute | int64 | quote }}
 - name: EHOS_ASSISTANT_SIGN_IN_IDLE
   value: {{ $assistants.idle | int64 | quote }}
-{{- $assistantValues := .Values.governance.assistants | default dict }}
-{{- $inspector := false }}
-{{- if hasKey $assistantValues "mcpInspector" }}{{ $inspector = $assistantValues.mcpInspector }}{{ end }}
-{{- if not (kindIs "bool" $inspector) }}
-{{- fail (printf "governance.assistants.mcpInspector must be true or false, not %q (D-214)" (toString $inspector)) }}
-{{- end }}
 - name: EHOS_MCP_INSPECTOR
-  value: {{ $inspector | toString | quote }}
+  value: {{ include "ehos.mcpInspector" . | quote }}
 - name: EHOS_ASSISTANT_CLIENT_HOSTS
   value: {{ include "ehos.assistantClientHosts" . | fromJsonArray | join "," | quote }}
+{{- /* D-214: whether the MCP server runs, so a person's page says whether an assistant has an address. */}}
+- name: EHOS_MCP_SERVER
+  value: {{ include "ehos.mcpEnabled" . | eq "true" | toString | quote }}
 {{- /* D-117: the server ends the console's TLS itself, with the certificate mounted here. */}}
 {{- if (.Values.governance.ingress.tls | default dict).secretName }}
 - name: EHOS_TLS_DIR

@@ -59,6 +59,7 @@ defmodule Ehos.SignIn do
       Ehos.DeploymentIdentities,
       Ehos.Deployments,
       Ehos.Domains,
+      Ehos.EgressProxy,
       Ehos.Environments,
       Ehos.Grants,
       Ehos.Installation,
@@ -75,10 +76,12 @@ defmodule Ehos.SignIn do
       Agreements,
       AssistantClient,
       AssistantClients,
+      AssistantConnections,
       AssistantExchange,
       AssistantSignIns,
       Client,
       Clients,
+      KnownAssistants,
       Pruner,
       Terminals
     ]
@@ -801,21 +804,30 @@ defmodule Ehos.SignIn do
     refuse(request, "invalid_target", "#{client.client_id} reaches no production environment")
   end
 
+  # Asked before anyone signs in too, so recorded within D-145's bound for the client, as
+  # refuse_production/3 is: by client, not by address, which the request chooses, and under a key
+  # of its own, so a flood of addresses no client may reach leaves its refusals for production
+  # recorded.
   defp refuse_target(scope, client, request) do
-    _ =
-      Audit.refused(
-        scope,
+    _recorded =
+      Audit.recordable_refusal_against?(
+        ["client:#{client.client_id}:target"],
         "sign_in.authorize",
-        :invalid_target,
-        [
-          details: %{
-            "client_id" => client.client_id,
-            "resource" =>
-              request.resource |> Enum.take(@recorded_resources) |> Enum.map(&Audit.given/1),
-            "resource_count" => length(request.resource)
-          }
-        ] ++ client_scope(client)
-      )
+        :decision
+      ) and
+        Audit.refused(
+          scope,
+          "sign_in.authorize",
+          :invalid_target,
+          [
+            details: %{
+              "client_id" => client.client_id,
+              "resource" =>
+                request.resource |> Enum.take(@recorded_resources) |> Enum.map(&Audit.given/1),
+              "resource_count" => length(request.resource)
+            }
+          ] ++ client_scope(client)
+        )
 
     refuse(request, "invalid_target", "a resource this client may not get credentials for")
   end

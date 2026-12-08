@@ -303,7 +303,7 @@ functions. Each call needs `ehos.assistant_client.manage` at the whole platform,
 
 | Call | Answer |
 | --- | --- |
-| `GET /api/v1/assistant-clients` | 200, `{"assistant_clients": [client]}`, in the order of the URL |
+| `GET /api/v1/assistant-clients` | 200, `{"assistant_clients": [client], "known_assistants": [known]}`, the clients in the order of the URL |
 | `POST /api/v1/assistant-clients` | 201, the new client |
 | `DELETE /api/v1/assistant-clients/:id` | 200, the client as it was before EHOS removed it |
 
@@ -319,6 +319,35 @@ The body of `POST` names the URL, and whether the client is a program on the per
   hosts.
 - `on_computer` is false if the body does not give it. A program on the computer receives the
   sign-in at `http://127.0.0.1` or `http://[::1]`, on any port.
+
+For an AI assistant that EHOS knows, the body can give its name in place of the URL. EHOS then uses
+the URL of that assistant, and marks it as a program on the computer when the assistant is one:
+
+```json
+{"known": "claude"}
+```
+
+EHOS knows these AI assistants:
+
+| `known` | AI assistant | URL | Program on the computer |
+| --- | --- | --- | --- |
+| `claude` | claude.ai | `https://claude.ai/oauth/mcp-oauth-client-metadata` | no |
+| `claude-code` | Claude Code | `https://claude.ai/oauth/claude-code-client-metadata` | yes |
+| `chatgpt` | ChatGPT | `https://chatgpt.com/oauth/client.json` | no |
+
+`GET` gives each of them as a `known` object. `host_named` tells if the chart names its host, and
+`listed` tells if the installation lists its URL as the same kind of client:
+
+```json
+{
+  "name": "claude",
+  "title": "claude.ai",
+  "url": "https://claude.ai/oauth/mcp-oauth-client-metadata",
+  "on_computer": false,
+  "host_named": true,
+  "listed": false
+}
+```
 
 A client:
 
@@ -341,9 +370,22 @@ the computer. EHOS refuses the sign-in, and each renewal of a sign-in from the c
 document:
 
 - has another `client_id` than the URL;
-- has a `token_endpoint_auth_method` other than `none`;
+- has a `token_endpoint_auth_method` other than `none` or `private_key_jwt`;
+- has `private_key_jwt` with no `jwks_uri` over `https` on the host of the URL and port 443;
 - has a redirect URI with a user or a fragment;
 - has no redirect URI that EHOS allows.
+
+A client whose document has `private_key_jwt`, such as ChatGPT, proves itself with a key. A
+document with no `token_endpoint_auth_method` has `private_key_jwt` only when its
+`token_endpoint_auth_methods_supported` lists `private_key_jwt` and not `none`. EHOS fetches the
+keys at its `jwks_uri` as it fetches the document, and keeps them no longer than the document. The
+client must send an assertion signed with one of these keys at each token request. EHOS accepts
+`RS256` with an RSA key of 2048 bits or more, and Ed25519. The type of the key decides the
+algorithm. EHOS accepts each assertion one time. EHOS refuses the sign-in and each renewal when it
+cannot fetch the keys, when the set holds a private or symmetric key, or when the set holds no key
+for signing with Ed25519, or with `RS256` and 2048 bits or more. EHOS ignores a key that is not
+well formed, such as an RSA key with no exponent, and uses the other keys of the set. A sign-in
+made with a key is renewed only with a key, also after the document changes to `none`.
 
 EHOS compares the redirect URI of a sign-in with those of the document as strings. For a program on
 the computer, EHOS compares a redirect URI over `http` on `127.0.0.1` or `[::1]` without its port.
@@ -361,6 +403,9 @@ allowed or refused. A refused read is recorded as `assistant_client.read`.
 | 403 | `forbidden` | `ehos.assistant_client.manage` is not held at the whole platform |
 | 404 | `not_found` | No listed client has the id |
 | 409 | `taken` | The URL is listed already |
+| 409 | `listed_as_web_client` | The URL is listed already as a web client, and the request lists it as a program on the computer |
+| 409 | `listed_on_computer` | The URL is listed already as a program on the computer, and the request lists it as a web client |
 | 422 | `invalid_url` | The URL is not the URL of a Client ID Metadata Document |
 | 422 | `port` | The URL names a port other than 443 |
+| 422 | `unknown_assistant` | `known` names no AI assistant that EHOS knows |
 | 422 | `host_not_named` | The chart does not name the host of the URL |

@@ -16,8 +16,9 @@ defmodule Mix.Tasks.Ehos.Server.Check do
       $ mix ehos.server.check --version 0.17.0 --provider oci --upgrade-to 0.18.0  # make and check
       $ mix ehos.server.check down --version 0.17.0                                # remove it
 
-  The server stays after the checks, whatever they found, until `down`, which asks nothing and
-  succeeds when nothing was made: run it after every check.
+  The server stays after the checks, whatever they found, until `down`, which asks nothing,
+  removes the installation's folder, `~/.ehos/<name>`, once the server is removed, and succeeds when nothing was
+  made: run it after every check.
 
   Nothing is asked and nothing read from a keychain. It needs, in its environment:
 
@@ -45,8 +46,8 @@ defmodule Mix.Tasks.Ehos.Server.Check do
       `GITHUB_STEP_SUMMARY` when set, as in a GitHub Actions job.
     * `--provider` — the cloud the server is made in, `oci`, `aws` or `gcp`: required for a run,
       since `ehosctl server up` chooses none.
-    * `--region`, `--aws-profile`, `--gcp-project`, `--ssh-from`, `--availability-domain` — as
-      for `ehosctl server up`.
+    * `--region`, `--aws-profile`, `--gcp-project`, `--availability-domain` — as for
+      `ehosctl server up`. SSH admits the machine that runs the check, which the first `up` finds.
   """
 
   use Mix.Task
@@ -67,7 +68,6 @@ defmodule Mix.Tasks.Ehos.Server.Check do
     aws_profile: :string,
     gcp_project: :string,
     ssh_key: :string,
-    ssh_from: :keep,
     availability_domain: :integer,
     summary: :string
   ]
@@ -106,7 +106,6 @@ defmodule Mix.Tasks.Ehos.Server.Check do
         :availability_domain
       ])
       |> Keyword.merge(name: name, progress: progress, env: &environment.get/1)
-      |> Keyword.put(:ssh_from, Keyword.get_values(options, :ssh_from))
 
     result =
       with :ok <- check_command(commands, opts),

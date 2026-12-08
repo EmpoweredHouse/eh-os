@@ -10,7 +10,8 @@ defmodule Ehos.DeploymentIdentities.GitHubJWKSTest do
 
   import Ehos.GitHubTokenFixtures
 
-  alias Ehos.DeploymentIdentities.{GitHubJWKS, GitHubKeys}
+  alias Ehos.DeploymentIdentities.GitHubJWKS
+  alias Ehos.EgressProxy
 
   @moduletag evidence: "D-110"
 
@@ -91,7 +92,7 @@ defmodule Ehos.DeploymentIdentities.GitHubJWKSTest do
     end
 
     test "asks the proxy for a tunnel to GitHub's token host, and no key comes of a refusal", c do
-      options = GitHubKeys.proxy_options("127.0.0.1:#{c.port}")
+      options = EgressProxy.request_options({"127.0.0.1", c.port})
 
       assert {:error, error} = fetch(options)
       # #787: refused by the proxy, not given up on, which would prove nothing of the tunnel.

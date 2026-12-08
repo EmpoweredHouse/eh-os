@@ -30,9 +30,10 @@ reaches the role over plain HTTP inside the cluster.
 {{- if or (lt $average 1) (lt $burst 1) -}}
 {{- fail "mcp.rateLimit.average and mcp.rateLimit.burst must each be at least 1 (#2111)" -}}
 {{- end -}}
+{{- /* values.yaml's, measured with `mix ehos.mcp.memory` (#2212). */ -}}
 {{- $resources := $given.resources | default (dict
-  "requests" (dict "cpu" "50m" "memory" "128Mi" "ephemeral-storage" "32Mi")
-  "limits" (dict "cpu" "500m" "memory" "256Mi" "ephemeral-storage" "64Mi")) -}}
+  "requests" (dict "cpu" "50m" "memory" "256Mi" "ephemeral-storage" "32Mi")
+  "limits" (dict "cpu" "500m" "memory" "512Mi" "ephemeral-storage" "64Mi")) -}}
 {{- $issuer := include "ehos.issuer" . -}}
 {{- if not (regexMatch `^https://[^:/]+$` $issuer) -}}
 {{- fail (printf "the MCP server needs EHOS's issuer as https://<host> with no port, not %s (D-214): set mcp.enabled to false to install without it" $issuer) -}}
@@ -61,6 +62,8 @@ reaches the role over plain HTTP inside the cluster.
   "maxViews" $maxViews
 -}}
 {{- if $ca }}{{ $_ := set $settings "applicationsCa" "/etc/ehos/applications-ca/ca.crt" }}{{ end -}}
+{{- /* The MCP Inspector's page, which may call the role from the browser (#2116). */ -}}
+{{- if eq (include "ehos.mcpInspector" .) "true" }}{{ $_ := set $settings "origins" (list "http://127.0.0.1:6274") }}{{ end -}}
 {{- $keyName := printf "%s-request-state" $name -}}
 {{- $existing := lookup "v1" "Secret" $namespace $keyName -}}
 {{- $key := randAlphaNum 64 | b64enc -}}

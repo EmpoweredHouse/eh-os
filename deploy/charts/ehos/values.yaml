@@ -234,11 +234,14 @@ governance:
     # traffic waits for these alone. Each replica of the governance plane keeps them open wherever
     # the data gateway runs, also before the `mcp` role runs.
     poolSize: 3
-    # -- The hosts of the AI assistant clients that an administrator may list (D-214), such as
-    # `claude.ai`. EHOS fetches a listed client's document from its host, through the egress proxy,
-    # which admits these hosts as it admits `governance.egress.proxy.allowedHosts`. Host names
-    # only. Empty, no AI assistant client can be listed.
-    clientHosts: []
+    # -- The hosts of the AI assistant clients that an administrator may list (D-214). EHOS fetches
+    # a listed client's document from its host, through the egress proxy, which admits these hosts
+    # as it admits `governance.egress.proxy.allowedHosts`. Host names only. The default names the
+    # hosts of the AI assistants EHOS knows, claude.ai, Claude Code and ChatGPT (D-219), so an
+    # administrator allows each in the console with one action; the proxy admits them even while no
+    # client is listed. Add the host of any other client. Empty, no AI assistant client can be
+    # listed.
+    clientHosts: [claude.ai, chatgpt.com]
   # -- Where the governance plane may connect (D-125, #582): the cluster's DNS and API, its
   # database, OpenBao, the log store, the SMTP relay's port, and the internet only through a proxy
   # that admits the hosts named here. Nothing else, its other namespaces and the cloud's metadata
@@ -364,7 +367,8 @@ mcp:
   maxCredentials: 5000
   # -- The most views of a person one pod keeps at once, from 1 to 10000: one for each assistant
   # sign-in in use, each for at most a minute. A view holds every application's assistant document
-  # in its environment, so raise `resources` with it.
+  # in its environment, so raise `resources` with it. 1000 views of two applications with 10
+  # capabilities in all, and 5000 credentials, take about 47Mi.
   maxViews: 1000
   # Requests to `mcp.<host>` from one client address, which the ingress controller limits before
   # the MCP server checks a token (#2111): the server asks EHOS about each token it has not seen,
@@ -377,16 +381,17 @@ mcp:
     average: 10
     # -- The most requests one client address may send at once, above the average.
     burst: 30
-  # -- Requests and limits of the MCP server's container. Its `ephemeral-storage` limit is also the
-  # most it may write to its `/tmp` (#586).
+  # -- Requests and limits of the MCP server's container. On a node with 2 CPUs, the server uses
+  # up to 200Mi as it starts, and 234Mi with 1000 views and 5000 credentials cached; on a node with
+  # 32 CPUs, 256Mi. Measure an image with `mix ehos.mcp.memory` (#2212). Its `ephemeral-storage` limit is also the most it may write to its `/tmp` (#586).
   resources:
     requests:
       cpu: 50m
-      memory: 128Mi
+      memory: 256Mi
       ephemeral-storage: 32Mi
     limits:
       cpu: 500m
-      memory: 256Mi
+      memory: 512Mi
       ephemeral-storage: 64Mi
 
 # -- Where CloudNativePG's operator runs, a prerequisite release (D-30): the governance database

@@ -2,7 +2,7 @@
 
 <!-- generated: concept assistants -->
 
-**Maturity:** [Building](../../plans/assistants-through-mcp.md) ([what it means](../glossary.md#how-real-a-part-is))
+**Maturity:** [Built](https://github.com/EmpoweredHouse/eh-os/releases/tag/v0.39.0) ([what it means](../glossary.md#how-real-a-part-is))
 
 **Records:** [D-214](../../adr/0214-a-person-reaches-applications-from-an-ai-assistant-through-one-mcp-server-ehos-runs-signed-in-as-themselves-with-a-fixed-set-of-tools-over-what-each-application-opens-to-assistants.md), [D-215](../../adr/0215-an-assistant-connects-to-one-environment-at-an-address-of-its-own-production-at-the-root-of-the-mcp-server-s-host.md), [D-217](../../adr/0217-ehos-keeps-the-redirect-uris-of-an-ai-assistant-s-client-document-that-it-allows-and-refuses-a-document-with-none-left.md), [D-219](../../adr/0219-ehos-knows-claude-ai-claude-code-and-chatgpt-whose-hosts-the-chart-names-by-default-and-an-assistant-s-client-may-prove-itself-with-a-key-its-document-names.md)
 
@@ -19,16 +19,24 @@ defines the words of this page.
   no access to OpenBao, no signing key and no access to the cluster's API. It reaches only the
   governance plane's internal listener and the applications' addresses.
 - **The assistant** is an OAuth client of EHOS. The installation lists each one it allows by the
-  URL of the client's metadata document, which is its client id, on a host the chart names. Apart
+  URL of the client's metadata document, which is its client id, on a host the chart names. EHOS
+  knows the clients of claude.ai, Claude Code and ChatGPT, whose hosts the chart names by default,
+  and an administrator lists each by its name ([D-219](../../adr/0219-ehos-knows-claude-ai-claude-code-and-chatgpt-whose-hosts-the-chart-names-by-default-and-an-assistant-s-client-may-prove-itself-with-a-key-its-document-names.md)). Apart
   from these, a built-in client for testing, `mcp-inspector`, that the chart turns on, reaches no
-  production environment. The person signs in with their own account and consents to read, or to
+  production environment. A listed client is public, or proves itself with a key when its
+  document says so: the key is at an address on the document's own host, which EHOS fetches as
+  it fetches the document
+  ([D-219](../../adr/0219-ehos-knows-claude-ai-claude-code-and-chatgpt-whose-hosts-the-chart-names-by-default-and-an-assistant-s-client-may-prove-itself-with-a-key-its-document-names.md)).
+  The person signs in with their own account and consents to read, or to
   read and write. The person adds the MCP server's address of one
   environment, and the consent and the assistant token name that environment alone: production
   at `https://mcp.<host>/`, another at `https://mcp.<host>/<environment>`
   ([D-215](../../adr/0215-an-assistant-connects-to-one-environment-at-an-address-of-its-own-production-at-the-root-of-the-mcp-server-s-host.md)).
   When that environment is removed, its sign-ins end, and an environment created again under its
   name gets none of them.
-  The person sees each of their sign-ins, with its client, scopes and environment, and ends any of
+  The person finds the address of production and of each environment their role bindings reach,
+  and the steps for each listed assistant, on a page of their own, which needs no capability. The
+  person sees each of their sign-ins, with its client, scopes and environment, and ends any of
   them.
 - **The assistant document** comes with each deployment, from the same commit as the image. It
   names the capabilities the application opens to assistants. EHOS keeps it with the deployment,
@@ -76,6 +84,10 @@ change that.
 - **Ten minutes after a change.** A capability that a deployment hides, a removed role binding, an
   ended sign-in and a removed client stay usable for up to ten minutes, the life of a credential
   already issued.
+- **A sign-in blocked by the loss of the console.** EHOS does not end it. It works again if the
+  person may open the console again before it passes its idle limit, which counts from its last
+  renewal. While they may not, they cannot open the page of their assistants. A change of their
+  password, an administrator who removes the client, or the idle limit ends it.
 - **A refresh token outside the installation.** The provider of the assistant holds it for up to
   7 days, and the assistant can use it with no person present. Only the sign-in's lifetime and
   scopes bound that ([G-3](../../ADR.md#g-3)).
@@ -86,7 +98,9 @@ change that.
   result. It cannot widen a credential.
 - **A client's own host.** EHOS trusts the document that a listed client's host publishes, as
   long as it passes the checks. Whoever controls that host can name other `https` redirect
-  addresses, and so receive the codes of new sign-ins from that client. The chart's list of hosts
+  addresses, and so receive the codes of new sign-ins from that client. For a client that proves
+  itself with a key, whoever controls the host also publishes the key, so the key proves no more
+  than the host does. The chart's list of hosts
   and an administrator's listing bound it to hosts the company chose.
 - **A program that claims another's name.** Any program on the person's computer can sign in as a
   client marked as such a program, or as `mcp-inspector`. The consent page says so.
@@ -95,7 +109,7 @@ change that.
 
 ## What runs today
 
-Seven parts are built: an application says what it opens, an administrator lists the assistants' clients, EHOS keeps what it opens with each
+Each part runs: an application says what it opens, an administrator lists the assistants' clients, a person finds the addresses, EHOS keeps what it opens with each
 deployment and lists its changes in the review of a promotion, a person signs in to an assistant
 and ends that sign-in, EHOS exchanges the assistant token for the person's credential, and the MCP
 server answers reads and sends commands.
@@ -105,13 +119,25 @@ server answers reads and sends commands.
   ([ehos_contract#716](https://github.com/EmpoweredHouse/ehos_contract/pull/716)).
 - The engine writes the assistant document from what the contracts and their domains say.
 - EHOS takes the assistant document with a deployment and with a build, reads it against the
-  manifest, refuses one that opens what the manifest does not offer or refers outside itself, and
-  keeps it with the deployment
+  manifest, refuses one that opens what the manifest does not offer, refers outside itself, or
+  holds in its guidance or a description
+  [a character that a person does not see](../../bundle.md#what-ehos-refuses-in-an-assistant-document), and keeps it
+  with the deployment
   ([`lib/ehos/assistants.ex`](../../../lib/ehos/assistants.ex),
   [`document_test.exs`](../../../test/ehos/assistants/document_test.exs)).
+  A test bounds the work of a read of the worst document within its bounds
+  ([`document_bounds_test.exs`](../../../test/ehos/assistants/document_bounds_test.exs)).
 - A deployment or a promotion that opens a capability that the deployment in force hides needs
-  `ehos.application.register`, as a change of authority does
-  ([`keeping_test.exs`](../../../test/ehos/assistants/keeping_test.exs)).
+  `ehos.application.register`, as a change of authority does. EHOS also counts what an earlier
+  deployment hides when that deployment is in force again if the newer ones fail
+  ([`keeping_test.exs`](../../../test/ehos/assistants/keeping_test.exs),
+  [#2052](https://github.com/EmpoweredHouse/eh-os/issues/2052)). The preview of a deployment says
+  so, for a build with the assistant document it carries, and through EHOS's API when the body
+  carries the document right after the manifest.
+- The approval of a promotion is bound to the assistant document that its review compared with.
+  When the document in force in production changes after the request, EHOS refuses the approval
+  ([`promotions_test.exs`](../../../test/ehos/promotions_test.exs),
+  [#2053](https://github.com/EmpoweredHouse/eh-os/issues/2053)).
 - The review of a promotion lists each capability whose exposure, confirmation or guidance differs
   from production, with both versions of the guidance and if the contract or the domain opens it.
   The approver reads the list in the console and through EHOS's API
@@ -124,11 +150,28 @@ server answers reads and sends commands.
   environment is gone, and `mcp-inspector` reaches no production environment
   ([`lib/ehos/sign_in/token.ex`](../../../lib/ehos/sign_in/token.ex),
   [`assistant_test.exs`](../../../test/ehos_web/sign_in/assistant_test.exs)).
+- The person finds the MCP server's addresses, with production's always first and the
+  environments their own role bindings reach, and the steps to add one in each listed assistant,
+  on their **AI assistants** page and through EHOS's API. A person who holds no platform
+  capability learns no environment that no role binding of theirs names. The page says so when
+  the chart runs no MCP server
+  ([`lib/ehos/sign_in/assistant_connections.ex`](../../../lib/ehos/sign_in/assistant_connections.ex),
+  [`assistant_connections_test.exs`](../../../test/ehos/sign_in/assistant_connections_test.exs),
+  [`my_assistants_live_test.exs`](../../../test/ehos_web/live/my_assistants_live_test.exs)).
 - The person lists their sign-ins from assistants, with the client, the scopes and the
-  environment, and ends one, in their settings, through EHOS's API and with `ehosctl assistants`.
+  environment, and ends one, on that page, through EHOS's API and with `ehosctl assistants`.
   Ending one revokes its refresh token, so EHOS refuses its next refresh, exchange and view
   ([`lib/ehos/sign_in/assistant_sign_ins.ex`](../../../lib/ehos/sign_in/assistant_sign_ins.ex),
   [`assistant_sign_ins_test.exs`](../../../test/ehos/sign_in/assistant_sign_ins_test.exs),
+  [`assistant_test.exs`](../../../test/ehos_web/sign_in/assistant_test.exs)).
+- If the person may no longer open the console, EHOS refuses the next refresh, exchange and view
+  of each of their sign-ins from assistants. EHOS does not end the sign-ins. A sign-in works again
+  if the person may open the console again before it passes its idle limit, which counts from its
+  last renewal and which the chart sets as `assistants.signIn.idle`
+  ([`values.yaml`](../../../deploy/charts/ehos/values.yaml),
+  [`lib/ehos/sign_in/token.ex`](../../../lib/ehos/sign_in/token.ex),
+  [`lib/ehos/sign_in/assistant_exchange.ex`](../../../lib/ehos/sign_in/assistant_exchange.ex),
+  [`assistant_exchange_test.exs`](../../../test/ehos/sign_in/assistant_exchange_test.exs),
   [`assistant_test.exs`](../../../test/ehos_web/sign_in/assistant_test.exs)).
 - The internal listener admits the MCP server's service account beside the data gateway's, each
   to its own calls only, on a database pool of its own. It keeps a refused token refused for a
@@ -154,32 +197,52 @@ server answers reads and sends commands.
   [`mcp_test.yaml`](../../../deploy/charts/ehos/tests/mcp_test.yaml)).
 - The MCP server takes an assistant token for the address it was sent to, under the read scope,
   and offers `find`, `describe`, `query` and `explain`, and `command` under the write scope too.
-  It checks each call against the assistant document in force and the capability's input schema.
+  It checks each call against the assistant document in force, the names of the tool's
+  arguments and the capability's input schema.
   It sends a query, a command or a recording to the application with the person's credential,
   which the application's engine decides
   ([`lib/ehos/mcp/`](../../../lib/ehos/mcp/), [`endpoint_test.exs`](../../../test/ehos/mcp/endpoint_test.exs),
   [`commands_test.exs`](../../../test/ehos/mcp/commands_test.exs),
   [`mcp_test.exs`](../../../test/cluster/mcp_test.exs)).
 - Where the application asks for confirmation, `command` first asks the person through the
-  assistant, and sends the call only on their yes. A confirmed call carries a key that lets the
-  engine take it once, and a command that creates something needs a key from the model.
+  assistant, and sends the call only on their yes. Each pod of the MCP server sends one answer to
+  a question once. A pod that restarts forgets the answers it sent. A command that creates
+  something needs a key from the model. The MCP server makes the key that the engine gets from the
+  model's key, the person, the capability and the input. The model's key used again with another
+  input sends a new command. The engine takes a confirmed call without a key of the model's once
+  for each person, capability and input. To send it again on purpose, the model sends a new key.
 - Each capability that an application features is a tool of its own, up to a bound for each
   person.
+- A page in a browser calls the MCP server only from an origin that the role's `origins` setting
+  lists. The chart lists the origin of the MCP Inspector's page only while it turns
+  `mcp-inspector` on ([`mcp.yaml`](../../../deploy/charts/ehos/templates/mcp.yaml)). The MCP
+  server answers the preflight of such a page before it checks a token,
+  and lets the page read the 401 challenge and the metadata. No answer allows credentials, and
+  the MCP server reads no cookie
+  ([`lib/ehos/mcp/endpoint.ex`](../../../lib/ehos/mcp/endpoint.ex),
+  [`endpoint_test.exs`](../../../test/ehos/mcp/endpoint_test.exs)).
 - The MCP server limits a person's calls through one client, and their commands and recordings
   apart, in each replica. It counts a call once it has checked the token, before it reads the
   person's view again or exchanges a credential. The bounds are in
   [connecting the MCP Inspector](../../mcp-inspector.md).
 - An administrator lists and removes the clients of AI assistants by the URL of each client's
   metadata document, in the console, through EHOS's API and with `ehosctl assistant-clients`, on a
-  host the chart names. EHOS fetches the document through the egress proxy, with no redirect and
+  host the chart names; or one of the AI assistants EHOS knows by its name, with one action in the
+  console ([`known_assistants.ex`](../../../lib/ehos/sign_in/known_assistants.ex),
+  [`known_assistants_test.exs`](../../../test/ehos/sign_in/known_assistants_test.exs)). EHOS
+  fetches the document through the egress proxy, with no redirect and
   bounds of size and time. It checks the document at each fetch, and a node keeps that decision
   for at most a day, for the sign-ins and refreshes of the client. It keeps the redirect addresses
   it allows and refuses a document with none left
   ([D-217](../../adr/0217-ehos-keeps-the-redirect-uris-of-an-ai-assistant-s-client-document-that-it-allows-and-refuses-a-document-with-none-left.md)).
   It refuses a URL that is not listed. Removing a client cuts off its codes and revokes its refresh
-  tokens, and EHOS refuses its exchanges and views
+  tokens, and EHOS refuses its exchanges and views. A client whose document names a key, such as
+  ChatGPT's, signs each token request with it; EHOS fetches the keys from the document's host with
+  the document, takes `RS256` or Ed25519 as the key says, and takes each signed request once
   ([`lib/ehos/sign_in/assistant_clients.ex`](../../../lib/ehos/sign_in/assistant_clients.ex),
+  [`token.ex`](../../../lib/ehos/sign_in/token.ex),
   [`listed_assistant_test.exs`](../../../test/ehos_web/sign_in/listed_assistant_test.exs),
+  [`assistant_key_test.exs`](../../../test/ehos_web/sign_in/assistant_key_test.exs),
   [`assistant_clients_test.exs`](../../../test/ehos/sign_in/assistant_clients_test.exs),
   [`egress_test.yaml`](../../../deploy/charts/ehos/tests/egress_test.yaml)).
 - A test in the cluster signs a person in to an assistant as `mcp-inspector`, in an ephemeral
@@ -197,10 +260,10 @@ server answers reads and sends commands.
   - from the MCP server to the governance plane: the exchange and the person's view;
   - a listed client's document, fetched from its host;
   - an application's data that leaves to the provider of the model.
-- The application template's pipeline writes no assistant document.
+- An application made from the application template opens each capability of its domains to
+  assistants by default, and its pipeline sends the assistant document with each build.
 
-Whether a release of ehos_contract carries this part is in the plan's
-[current state](../../plans/assistants-through-mcp.md#current-state).
+What runs falls short of the target only where "What it does not protect against" says.
 
 ## Where the detail is
 
