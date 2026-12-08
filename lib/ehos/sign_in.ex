@@ -116,6 +116,9 @@ defmodule Ehos.SignIn do
   @code_ttl_seconds 60
   # D-89: how long a log-in made for the terminal's request counts for it.
   @terminal_fresh_seconds 5 * 60
+  # Longer than a rollout of the governance plane takes: a turned-off client's sign-in begun after
+  # a node started is ended once it is this old (`end_turned_off_clients/1`).
+  @rollout_seconds 60 * 60
   # What a refusal's row keeps of the resources a request named (D-46): a request can name many.
   @recorded_resources 8
   # D-80: the scopes EHOS grants. Any other a request names is ignored (OpenID Connect Core §3.1.2.1).
@@ -463,16 +466,20 @@ defmodule Ehos.SignIn do
   a pass of `Ehos.SignIn.Pruner`. Its token requests are refused before then: a client turned off
   is unknown.
 
-  Only a sign-in begun before `started_at`, when the node calling started, is ended: during the
-  rollout that turns the client on, a node still running with it off would otherwise end the
-  sign-ins a newer node makes. A sign-in begun on a node with it on while the rollout that turns it
-  off ran stays, refused by every node with it off, until it expires or the client is on again.
+  A sign-in begun after `started_at`, when the node calling started, is ended only once it is an
+  hour old: during the rollout that turns the client on, a node still running with it off would
+  otherwise end the sign-ins a newer node makes. A sign-in begun on a node with it on while the
+  rollout that turns it off ran is refused by every node with it off, and ended an hour after it
+  began, so that turning the client on again does not bring it back.
   """
   @spec end_turned_off_clients(DateTime.t()) :: :ok
   def end_turned_off_clients(%DateTime{} = started_at) do
+    a_rollout_ago = DateTime.add(Clock.current().utc_now(), -@rollout_seconds)
+    cutoff = Enum.max([started_at, a_rollout_ago], DateTime)
+
     if Settings.current().mcp_inspector?(),
       do: :ok,
-      else: SignInSessions.end_client(Client.inspector_id(), begun_before: started_at)
+      else: SignInSessions.end_client(Client.inspector_id(), begun_before: cutoff)
   end
 
   @doc """

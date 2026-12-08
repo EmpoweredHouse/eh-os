@@ -653,6 +653,22 @@ defmodule EhosWeb.SignIn.AssistantTest do
       assert row(refresh_token)
     end
 
+    test "a node started with it off ends a sign-in begun after it started once it is an hour old, so turning it on again does not bring it back",
+         %{grace: grace} do
+      started_at = DateTime.add(DateTime.utc_now(), -3 * 3_600)
+      %{"refresh_token" => refresh_token} = signed_in(grace, "read")
+      %RefreshToken{family_id: family} = row(refresh_token)
+
+      Repo.update_all(from(t in RefreshToken, where: t.family_id == ^family),
+        set: [issued_at: DateTime.add(DateTime.utc_now(:second), -2 * 3_600)]
+      )
+
+      mock_inspector(false)
+      :ok = SignIn.end_turned_off_clients(started_at)
+
+      refute row(refresh_token)
+    end
+
     test "a client_id that is neither built in nor listed is refused" do
       for client_id <- ["https://claude.ai/oauth/mcp-oauth-client-metadata", "mcp-inspector2"] do
         conn = build_conn() |> get("/oauth/authorize?" <> request(%{"client_id" => client_id}))
