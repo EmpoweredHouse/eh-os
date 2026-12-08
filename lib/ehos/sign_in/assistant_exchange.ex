@@ -48,6 +48,7 @@ defmodule Ehos.SignIn.AssistantExchange do
   alias Ehos.Credentials
   alias Ehos.Deployments
   alias Ehos.Environments.Environment
+  alias Ehos.RateLimit
   alias Ehos.Repo
   alias Ehos.RoleBindings
   alias Ehos.SignIn.{AssistantClients, AssistantSignIns, Client}
@@ -201,28 +202,10 @@ defmodule Ehos.SignIn.AssistantExchange do
     ]
 
     Scope.api(person)
-    |> Audit.decide(@action, entry, fn -> issue_counted(person, subject, resource) end,
+    |> Audit.decide(@action, entry, fn -> issue_decided(person, subject, resource) end,
       bounded: [bound_key(person.id, subject.client_id)]
     )
     |> exchange_answer()
-  end
-
-  # #2086: counted before it is decided, so that exchanges made at once cannot pass the bound
-  # together, and given back unless it is granted: only granted exchanges count.
-  defp issue_counted(person, subject, resource) do
-    key = granted_key(person.id, subject.client_id)
-
-    case Ehos.RateLimit.current().hit(key, @granted_window_ms, @granted_per_window, 1) do
-      {:allow, _count} -> person |> issue_decided(subject, resource) |> counted(key)
-      {:deny, _retry_after_ms} -> {:error, :too_many_calls}
-    end
-  end
-
-  defp counted({:ok, _issued, _about} = granted, _key), do: granted
-
-  defp counted(refused, key) do
-    :ok = Ehos.RateLimit.current().give_back(key)
-    refused
   end
 
   defp issue_decided(person, subject, resource) do
@@ -266,6 +249,25 @@ defmodule Ehos.SignIn.AssistantExchange do
   defp issue_carried(_person, _subject, _target, [], about), do: {:error, :no_capability, about}
 
   defp issue_carried(person, subject, target, carried, about) do
+    case within_granted(person.id, subject.client_id) do
+      :ok -> issue_granted(person, subject, target, carried, about)
+      {:error, :too_many_calls} -> {:error, :too_many_calls, about}
+    end
+  end
+
+  # Counted once every other check has passed, as the exchange it would grant, and before it is
+  # issued, so that exchanges made at once cannot pass the bound together. A grant that the
+  # decision's transaction then rolls back keeps its count, until the window ends.
+  defp within_granted(person_id, client_id) do
+    key = "assistant_exchange.granted:" <> bound_key(person_id, client_id)
+
+    case RateLimit.current().hit(key, @granted_window_ms, @granted_per_window, 1) do
+      {:allow, _count} -> :ok
+      {:deny, _retry_after_ms} -> {:error, :too_many_calls}
+    end
+  end
+
+  defp issue_granted(person, subject, target, carried, about) do
     names = Enum.map(carried, & &1["capability"])
 
     issued =
@@ -307,9 +309,6 @@ defmodule Ehos.SignIn.AssistantExchange do
 
   # D-145, D-214: a refused exchange is counted against its person and client together.
   defp bound_key(person_id, client_id), do: "person:#{person_id}:client:#{client_id}"
-
-  defp granted_key(person_id, client_id),
-    do: "assistant_exchange.granted:" <> bound_key(person_id, client_id)
 
   ## What a credential carries
 
