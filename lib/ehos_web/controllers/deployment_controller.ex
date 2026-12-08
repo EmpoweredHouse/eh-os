@@ -38,7 +38,7 @@ defmodule EhosWeb.DeploymentController do
   | 502 | The deployment was decided, and the cluster did not take its objects: it is `failed`, with `failure` saying why |
 
   `POST /api/v1/deployments/preview?environment=<name>`, with the same body and no image, nothing
-  after its manifest read or checked, answers 200 with what deploying that manifest there would do, as the deploy page shows it before it is
+  after its manifest read or checked but an assistant document right after it, answers 200 with what deploying that manifest there would do, as the deploy page shows it before it is
   confirmed (`Ehos.Review.preview/3`), and writes nothing; `refusals` says why the deployment
   would be refused, empty when it would not. 403, refused and recorded as `deployment.preview` as
   the deploy page does, for a caller who holds `ehos.application.deploy` nowhere that reaches the
@@ -158,7 +158,9 @@ defmodule EhosWeb.DeploymentController do
   def preview(conn, _params) do
     %{environment: environment, current_scope: scope} = conn.assigns
 
-    case Review.preview(scope, environment, conn.private.ehos_raw_body) do
+    assistant = Map.get(conn.private, :ehos_trailing_parts, %{})["assistant"]
+
+    case Review.preview(scope, environment, conn.private.ehos_raw_body, assistant: assistant) do
       {:ok, preview} -> json(conn, previewed(preview))
       {:error, reasons} when is_list(reasons) -> refuse_manifest(conn, reasons)
       {:error, :forbidden} -> respond({:error, :forbidden}, conn, environment)

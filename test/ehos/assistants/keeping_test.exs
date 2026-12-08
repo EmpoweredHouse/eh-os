@@ -46,6 +46,9 @@ defmodule Ehos.Assistants.KeepingTest do
   defp deploy(c, scope, opts),
     do: Deployments.deploy(scope, c.target, @image, File.read!(@v2), opts)
 
+  defp preview(c, scope, assistant),
+    do: Deployments.preview(scope, c.target, File.read!(@v2), assistant: assistant)
+
   defp in_force(deployment),
     do:
       Deployments.assistant_document_in_force(
@@ -153,6 +156,36 @@ defmodule Ehos.Assistants.KeepingTest do
     test "is not a widening when a listed capability becomes featured", c do
       featured = {"ledger.flag_entry", "command", "featured"}
       assert {:ok, _featured} = deploy(c, c.operator, assistant: bytes([featured]))
+    end
+
+    # #2048: the preview said no register was needed, and the deployment was then refused for it.
+    test "is told by its preview, which names what it opens", c do
+      assert {:ok, preview} = preview(c, c.operator, bytes([@flag, @record]))
+      assert preview.register == %{needed: true, held: false}
+      assert preview.diff.capabilities_opened == ["ledger.record_entry"]
+
+      assert preview.refusals == [
+               "it opens to an assistant ledger.record_entry, which the deployment in force " <>
+                 "in #{c.target.name} hides, and that also needs ehos.application.register there"
+             ]
+    end
+
+    test "is not told by a preview that opens what is open, or less", c do
+      for assistant <- [bytes([@flag]), bytes([]), nil] do
+        assert {:ok, preview} = preview(c, c.operator, assistant)
+        assert preview.register == %{needed: false, held: false}
+        assert preview.diff.capabilities_opened == []
+        assert preview.refusals == []
+      end
+    end
+
+    test "has a preview that gives the reasons its assistant document is refused for", c do
+      assert {:ok, preview} = preview(c, c.operator, bytes([{"ledger.burn", "command"}]))
+
+      assert preview.refusals == [
+               "assistant document: /capabilities/0: ledger.burn is not a capability the " <>
+                 "manifest offers"
+             ]
     end
 
     test "is each one the deployment in force hides, though an earlier one opened it", c do

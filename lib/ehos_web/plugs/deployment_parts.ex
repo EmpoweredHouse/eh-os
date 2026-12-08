@@ -16,7 +16,8 @@ defmodule EhosWeb.Plugs.DeploymentParts do
   chunks past either are held. Parts stop being read
   once there is one
   document more than `:most`, which `Ehos.Deployments.deploy/5` then refuses, recorded; with
-  `documents: false`, as for a preview, which reads none, they stop after the manifest.
+  `documents: false`, as for a preview, which reads none, they stop after the manifest, or after
+  a trailing `assistant` that comes right after it.
 
   With `trailing:`, a list of `{name, limit}`, parts of those names may follow the documents, each
   at most once, in that order, any of them left out, and nothing after the last: a deployment's
@@ -133,7 +134,24 @@ defmodule EhosWeb.Plugs.DeploymentParts do
     end
   end
 
-  defp documents(conn, %{documents: false}, _graph), do: {:ok, [], %{}, conn}
+  # A preview reads no graph document, only an assistant document that comes right after the
+  # manifest; at any other part it stops reading.
+  defp documents(conn, %{documents: false} = opts, _graph) do
+    case headers(conn) do
+      {:ok, "assistant", conn} ->
+        trailing(conn, opts, "assistant", opts.trailing, %{}, [])
+
+      {:done, conn} ->
+        {:ok, [], %{}, Conn.put_private(conn, :ehos_multipart_read, true)}
+
+      {:ok, _name, conn} ->
+        {:ok, [], %{}, conn}
+
+      error ->
+        error
+    end
+  end
+
   defp documents(conn, opts, []), do: documents(conn, opts, [], 0, 0)
 
   # The documents read so far are counted, and their bytes summed, as they are read.

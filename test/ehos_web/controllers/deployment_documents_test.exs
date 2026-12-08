@@ -308,6 +308,44 @@ defmodule EhosWeb.DeploymentDocumentsTest do
     refute Repo.exists?(GraphDocument)
   end
 
+  # #2048: a preview reads the assistant document that follows its manifest, and says what deploying
+  # it would open to an assistant, as the deployment's own check does.
+  test "a preview reads the assistant document right after its manifest", c do
+    flag = {"ledger.flag_entry", "command"}
+    record = {"ledger.record_entry", "command"}
+    opened = deploy(c, [{"manifest", File.read!(@v2)}, {"assistant", assistant([flag])}])
+    assert %{"deployment" => _} = json_response(opened, 201)
+
+    conn =
+      deploy(
+        c,
+        [{"manifest", File.read!(@v2)}, {"assistant", assistant([flag, record])}],
+        "/api/v1/deployments/preview"
+      )
+
+    assert %{
+             "register" => %{"needed" => true, "held" => true},
+             "diff" => %{"capabilities_opened" => ["ledger.record_entry"]},
+             "refusals" => []
+           } = json_response(conn, 200)
+
+    # After the graph documents, which a preview does not read, it is not read either.
+    conn =
+      deploy(
+        c,
+        [
+          {"manifest", File.read!(@v2)},
+          {"graph", ledger_graph()},
+          {"assistant", assistant([flag, record])}
+        ],
+        "/api/v1/deployments/preview"
+      )
+
+    assert %{"register" => %{"needed" => false}} = json_response(conn, 200)
+  end
+
+  defp assistant(capabilities), do: Ehos.AssistantFixtures.bytes(capabilities)
+
   # #785's review: the parts were read before the caller was authenticated.
   test "reads no part for a caller without a credential", c do
     large = String.duplicate(" ", 3 * Landscape.max_document_bytes())

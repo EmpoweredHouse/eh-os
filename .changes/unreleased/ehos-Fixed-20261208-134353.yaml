@@ -1,0 +1,7 @@
+project: ehos
+kind: Fixed
+body: The preview of a deployment reads an assistant document that comes right after the manifest, and says when the deployment needs ehos.application.register for what the document opens to an assistant.
+time: 2026-12-08T13:43:53.256625+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/eh-os#2048

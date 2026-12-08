@@ -124,7 +124,8 @@ server answers reads and sends commands.
   ([`lib/ehos/assistants.ex`](../../../lib/ehos/assistants.ex),
   [`document_test.exs`](../../../test/ehos/assistants/document_test.exs)).
 - A deployment or a promotion that opens a capability that the deployment in force hides needs
-  `ehos.application.register`, as a change of authority does
+  `ehos.application.register`, as a change of authority does. The preview of a deployment says so
+  when its body carries the assistant document right after the manifest
   ([`keeping_test.exs`](../../../test/ehos/assistants/keeping_test.exs)).
 - The review of a promotion lists each capability whose exposure, confirmation or guidance differs
   from production, with both versions of the guidance and if the contract or the domain opens it.

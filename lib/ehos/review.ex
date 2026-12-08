@@ -70,15 +70,15 @@ defmodule Ehos.Review do
 
   @doc """
   What deploying `document` to `environment` would do, for `scope`, refused as
-  `Ehos.Deployments.preview/3` refuses it: what the deployment itself would do, with what sign-in
-  and mail say of it (`t:preview/0`). Nothing is written.
+  `Ehos.Deployments.preview/4` refuses it, with its `assistant:` document: what the deployment
+  itself would do, with what sign-in and mail say of it (`t:preview/0`). Nothing is written.
   """
-  @spec preview(Scope.t() | nil, Environment.t(), binary()) ::
+  @spec preview(Scope.t() | nil, Environment.t(), binary(), [{:assistant, binary() | nil}]) ::
           {:ok, preview()}
           | {:error, :forbidden | :promotion_required}
           | {:error, [String.t()]}
-  def preview(scope, %Environment{} = environment, document) do
-    with {:ok, preview} <- Deployments.preview(scope, environment, document) do
+  def preview(scope, %Environment{} = environment, document, opts \\ []) do
+    with {:ok, preview} <- Deployments.preview(scope, environment, document, opts) do
       application =
         if preview.known, do: Applications.get_application_by_name(preview.application)
 

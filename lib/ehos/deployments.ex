@@ -171,13 +171,17 @@ defmodule Ehos.Deployments do
   Someone who holds it nowhere that could reach the environment is refused before the document is
   read, as a submission is (D-50). A document EHOS refuses gives its reasons, as a submission
   would. Only an `ehos.manifest/v2` or later can be deployed: a v1 says nothing about the workload.
-  The console and EHOS's API ask `Ehos.Review.preview/3`, which adds what mail and sign-in say.
+  With `assistant:`, the bytes of the application's assistant document, read as a deployment reads
+  it (D-214): what it opens that the one in force hides needs `ehos.application.register`, as
+  `diff.capabilities_opened` and `register` say, and a document refused gives its reasons in
+  `refusals`. The console and EHOS's API ask `Ehos.Review.preview/4`, which adds what mail and
+  sign-in say.
   """
-  @spec preview(Scope.t() | nil, Environment.t(), binary()) ::
+  @spec preview(Scope.t() | nil, Environment.t(), binary(), [{:assistant, binary() | nil}]) ::
           {:ok, preview()}
           | {:error, :forbidden | :promotion_required}
           | {:error, [String.t()]}
-  defdelegate preview(scope, environment, document), to: Preview
+  defdelegate preview(scope, environment, document, opts \\ []), to: Preview
 
   @doc """
   Whether `scope` holds `ehos.application.deploy` anywhere that could reach `environment`: at the

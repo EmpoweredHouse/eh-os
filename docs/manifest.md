@@ -189,6 +189,15 @@ deploy the application there is refused, 403 `forbidden`, and recorded as `deplo
 the deploy page does. A name no environment has is 404 `not_found`, and a manifest EHOS refuses 422
 `invalid` with `reasons`; neither is a decision, and neither is recorded.
 
+The preview reads no graph document. It reads an `assistant` part only when the part comes right
+after the manifest, as the deployment reads it:
+
+- `diff.capabilities_opened` names each capability that the document opens to an assistant and
+  that the deployment in force hides;
+- `register.needed` is `true` when it names one, because the deployment then needs
+  `ehos.application.register`;
+- a document that EHOS refuses gives its reasons in `refusals`.
+
 The decision is recorded, allowed or refused, but for a body too large, a missing parameter or a
 name no environment has. A deployment is `pending` once decided, and `activating` once the
 cluster has its objects; the decision holds no lock while the cluster is asked. The version stays

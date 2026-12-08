@@ -7,6 +7,7 @@ defmodule Ehos.Deployments.Preview do
   alias Ehos.Accounts.Scope
   alias Ehos.Applications
   alias Ehos.Applications.{Application, EhosYaml, Manifest, ManifestVersion}
+  alias Ehos.Assistants
   alias Ehos.Audit
   alias Ehos.Authority
   alias Ehos.Deployments.{Checks, Deployment, Fit, Refusal}
@@ -23,11 +24,12 @@ defmodule Ehos.Deployments.Preview do
   # Literal in the queries, so that the partial indexes on these states serve every plan of them.
   @in_force Deployment.in_force()
 
-  @spec preview(Scope.t() | nil, Environment.t(), binary()) ::
+  @spec preview(Scope.t() | nil, Environment.t(), binary(), [{:assistant, binary() | nil}]) ::
           {:ok, Ehos.Deployments.preview()}
           | {:error, :forbidden | :promotion_required}
           | {:error, [String.t()]}
-  def preview(scope, %Environment{} = environment, document) when is_binary(document) do
+  def preview(scope, %Environment{} = environment, document, opts \\ [])
+      when is_binary(document) do
     about = %{"environment" => environment.name}
 
     with :ok <- Checks.deploys_there(scope, environment, "deployment.preview"),
@@ -37,7 +39,7 @@ defmodule Ehos.Deployments.Preview do
       at = Checks.authority_scope(application, environment)
 
       if Authority.allowed?(Scope.principal(scope), @deploy, at) do
-        {:ok, build(scope, environment, application, parsed, at)}
+        {:ok, build(scope, environment, application, parsed, at, opts[:assistant])}
       else
         refuse(scope, environment, parsed, at)
       end
@@ -61,12 +63,13 @@ defmodule Ehos.Deployments.Preview do
     {:error, :forbidden}
   end
 
-  defp build(scope, environment, application, parsed, at) do
+  defp build(scope, environment, application, parsed, at, assistant) do
     in_force = application && Applications.version_in_force(application, environment)
     authority = Applications.authority_change(in_force, parsed.authority_digest)
     from = in_force && ManifestVersion.authority(in_force)
-    diff = Applications.diff(from, parsed.authority)
-    register_needed = authority == "changed"
+    {opened, assistant_refusals} = assistant(environment, application, parsed, assistant)
+    diff = %{Applications.diff(from, parsed.authority) | capabilities_opened: opened}
+    register_needed = authority == "changed" or opened != []
     register_held = Authority.allowed?(Scope.principal(scope), @register, at)
     runtime = parsed.manifest.runtime
     needs = Checks.needs(environment, parsed.manifest.application, runtime)
@@ -105,14 +108,51 @@ defmodule Ehos.Deployments.Preview do
       room: %{fits: room == [], whose: whose},
       refusals:
         refusals(environment, application, parsed, needs, room) ++
-          if(register_needed and not register_held,
-            do: [
-              "it puts another authority in force in #{environment.name}, which also needs " <>
-                "#{@register} there"
-            ],
-            else: []
-          )
+          assistant_refusals ++ registers(environment, authority, opened, register_held)
     }
+  end
+
+  # D-52, D-214: why the deployment would also need ehos.application.register, as its decision
+  # asks: for another authority, or for what its assistant document opens.
+  defp registers(_environment, _authority, _opened, true), do: []
+
+  defp registers(environment, "changed", _opened, false),
+    do: [
+      "it puts another authority in force in #{environment.name}, which also needs " <>
+        "#{@register} there"
+    ]
+
+  defp registers(_environment, _authority, [], false), do: []
+
+  defp registers(environment, _authority, opened, false),
+    do: [
+      "it opens to an assistant #{Enum.join(opened, ", ")}, which the deployment in force in " <>
+        "#{environment.name} hides, and that also needs #{@register} there"
+    ]
+
+  # D-214: what the assistant document opens that the one in force hides, read as the deployment
+  # reads it; one refused opens nothing, and its reasons say why the deployment would be refused.
+  defp assistant(_environment, _application, _parsed, nil), do: {[], []}
+
+  defp assistant(environment, application, parsed, bytes) do
+    case read_assistant(parsed, bytes) do
+      {:ok, kept} ->
+        in_force =
+          application &&
+            Ehos.Deployments.assistant_document_in_force(application.id, environment.id)
+
+        {Applications.opened(in_force, kept.document), []}
+
+      {:error, reasons} ->
+        {[], reasons}
+    end
+  end
+
+  defp read_assistant(parsed, bytes) do
+    case Manifest.kind(parsed.manifest) do
+      :application -> Assistants.read(bytes, parsed.authority)
+      :service -> {:error, ["assistant document: a utility service carries none"]}
+    end
   end
 
   # Why the deployment would be refused, but for the authority it needs: its needs, its names, what
