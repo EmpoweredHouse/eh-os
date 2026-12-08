@@ -176,9 +176,6 @@ defmodule Ehos.Mcp.EndpointTest do
 
       conn = get_from(c, "/.well-known/oauth-protected-resource/staging", @refused)
       refute Map.has_key?(conn.headers, "access-control-allow-origin")
-      # A cache keeps the metadata an hour: the copy without CORS is not the allowed page's.
-      assert "origin" in conn.headers["vary"]
-      assert "origin" in get(c, "/.well-known/oauth-protected-resource/staging").headers["vary"]
 
       token = token()
       expect(GovernanceMock, :view, fn _settings, ^token -> {:ok, view()} end)
@@ -186,6 +183,14 @@ defmodule Ehos.Mcp.EndpointTest do
       conn = mcp_from(c, "/staging", @refused, token)
       assert conn.status == 403
       refute Map.has_key?(conn.headers, "access-control-allow-origin")
+    end
+
+    test "varies the metadata by origin, so a cache keeps the allowed page's copy apart", c do
+      path = "/.well-known/oauth-protected-resource/staging"
+
+      assert "origin" in get_from(c, path, @allowed).headers["vary"]
+      assert "origin" in get_from(c, path, @refused).headers["vary"]
+      assert "origin" in get(c, path).headers["vary"]
     end
 
     test "gives no origin at all where the setting lists none", c do
