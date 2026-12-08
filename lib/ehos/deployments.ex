@@ -738,6 +738,47 @@ defmodule Ehos.Deployments do
         {deployment.assistant_document_id, nil}
       )
 
+  @doc """
+  What promoting `deployment` to the environment `environment_id` changes for an AI assistant
+  (D-214), each document read once, for a review read again on each event: `changes` against the
+  document in force, as `assistant_changes/2` gives them; `opened`, as `assistant_opened/3` gives
+  it; and `in_force`, the id of the document in force, or nil. A document whose id is the one in
+  force is not read.
+  """
+  @spec assistant_review(Deployment.t(), Ecto.UUID.t()) :: %{
+          changes: [Applications.assistant_change()],
+          opened: [String.t()],
+          in_force: Ecto.UUID.t() | nil
+        }
+  def assistant_review(%Deployment{assistant_document_id: id} = deployment, environment_id) do
+    pair = {deployment.application_id, environment_id}
+    newest = Reads.assistant_document_id_in_force(deployment.application_id, environment_id)
+    changes = changes_against(newest, id)
+
+    # The ones before it that are in force again if the newer fail, read only when there are any.
+    earlier =
+      [pair]
+      |> Reads.assistant_document_ids_may_be_in_force()
+      |> Map.get(pair, [])
+      |> Enum.uniq()
+      |> Kernel.--([newest, id])
+
+    opened =
+      (Applications.opened_in(changes) ++ opened_before(earlier, id))
+      |> Enum.uniq()
+      |> Enum.sort()
+
+    %{changes: changes, opened: opened, in_force: newest}
+  end
+
+  defp changes_against(same, same), do: []
+
+  defp changes_against(in_force, id),
+    do: Applications.assistant_changes(Assistants.document(in_force), Assistants.document(id))
+
+  defp opened_before([], _id), do: []
+  defp opened_before(earlier, id), do: opened_against(earlier, {id, nil})
+
   # D-214: what a document, `{id, nil}` once kept or `{nil, read}` before, opens that the document
   # of any of `in_force_ids` hides. With none in force, nothing hides it; the documents with its
   # own id are not read.

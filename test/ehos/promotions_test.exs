@@ -1697,6 +1697,23 @@ defmodule Ehos.PromotionsTest do
       refute "assistant_documents" in sources
     end
 
+    # #2154: a review is read again on each event of the application, so it reads each document
+    # once, and none whose id is production's.
+    test "reads production's document and the candidate's once each, and none when they are one",
+         c do
+      flag = [{"ledger.flag_entry", "command"}]
+      in_force = opening(c, flag)
+      in_production(c, in_force)
+
+      {:ok, wider} = request(c, nil, opening(c, flag ++ [{"ledger.record_entry", "command"}]))
+      {{:ok, _review}, sources} = queries(fn -> Promotions.review(c.approver, wider.id) end)
+      assert Enum.count(sources, &(&1 == "assistant_documents")) == 2
+
+      {:ok, same} = request(c, nil, in_force)
+      {{:ok, _review}, sources} = queries(fn -> Promotions.review(c.approver, same.id) end)
+      refute "assistant_documents" in sources
+    end
+
     test "needs no more than the approval when it opens nothing production hides", c do
       candidate = opening(c, [])
       {:ok, promotion} = request(c, nil, candidate)
