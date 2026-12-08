@@ -30,6 +30,8 @@ defmodule EhosWeb.PersonAuth do
   # token. This can be set to a value greater than `@max_cookie_age_in_days` to disable
   # the reissuing of tokens completely.
   @session_reissue_age_in_days 7
+  # As long as a client's authorization request may be, which the console's own paths never reach.
+  @max_return_to_bytes 1_536
 
   @doc """
   Logs the person in.
@@ -500,8 +502,16 @@ defmodule EhosWeb.PersonAuth do
     end
   end
 
+  # D-214: a console page asked for supersedes an assistant's consent still asked, as a sign-in begun
+  # at the authorization endpoint does, and a path longer than a client's request is not kept: the
+  # two together could pass the session cookie's 4 KB. The person signs in to the console's start.
   defp maybe_store_return_to(%{method: "GET"} = conn) do
-    put_session(conn, :person_return_to, current_path(conn))
+    path = current_path(conn)
+    conn = delete_session(conn, :consent_for)
+
+    if byte_size(path) <= @max_return_to_bytes,
+      do: put_session(conn, :person_return_to, path),
+      else: delete_session(conn, :person_return_to)
   end
 
   defp maybe_store_return_to(conn), do: conn
