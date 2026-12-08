@@ -170,8 +170,9 @@ defmodule Ehos.Cluster.NatsStreamsTest do
     # #2107: no one fetches office's messages, and the status says they wait.
     assert c.uid |> publish() |> last_line() == "NATS_PUBLISHED 3"
 
-    await("office's consumer was not recorded with three messages waiting", 180, fn ->
-      waiting(c.environment) == {"3", "0", "True"}
+    await_seen("office's consumer was not recorded with three messages waiting", c, fn ->
+      seen = waiting(c.environment)
+      {seen == {"3", "0", "True"}, seen}
     end)
 
     # The version in force no longer subscribes.
@@ -274,23 +275,17 @@ defmodule Ehos.Cluster.NatsStreamsTest do
   # What the status recorded of office's consumer: the messages waiting, those not acknowledged,
   # and the condition that says whether any consumer has a problem.
   defp waiting(environment) do
-    {get(environment, "{.status.eventsDelivery[0].waiting}"),
-     get(environment, "{.status.eventsDelivery[0].unacknowledged}"),
-     condition(environment, "EventsDelivery")}
+    {status(environment, "{.status.eventsDelivery[0].waiting}"),
+     status(environment, "{.status.eventsDelivery[0].unacknowledged}"),
+     status(environment, ~s|{.status.conditions[?(@.type=="EventsDelivery")].status}|)}
   end
 
-  # Read inside a wait: a read that fails is a value the wait goes past, and says.
-  defp recorded(environment, field),
-    do:
-      read([
-        "-n",
-        namespace(),
-        "get",
-        "ehosenvironment",
-        environment,
-        "-o",
-        "jsonpath={.status.#{field}}"
-      ])
+  defp recorded(environment, field), do: status(environment, "{.status.#{field}}")
+
+  # Read inside a wait: a read that fails, on a slow API server or another error, is a value the
+  # wait goes past, and the failure says it.
+  defp status(environment, path),
+    do: read(["-n", namespace(), "get", "ehosenvironment", environment, "-o", "jsonpath=#{path}"])
 
   defp condition(environment, type),
     do: get(environment, ~s|{.status.conditions[?(@.type=="#{type}")].status}|)
