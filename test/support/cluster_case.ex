@@ -958,48 +958,111 @@ defmodule Ehos.ClusterCase do
     end)
   end
 
+  @role_columns Enum.join(
+                  [
+                    "NAME:.metadata.name",
+                    "CLUSTER:.spec.cluster.name",
+                    "DELETING:.metadata.deletionTimestamp",
+                    ~s|SESSION:.metadata.labels.ehos\\.empowered\\.house/session|,
+                    "APPLIED:.status.applied",
+                    "OBSERVED:.status.observedGeneration",
+                    "GENERATION:.metadata.generation",
+                    "MESSAGE:.status.message"
+                  ],
+                  ","
+                )
+  @session_columns "NAME:.metadata.name,ENDING:.metadata.deletionTimestamp"
+
   @doc """
-  Waits until CloudNativePG has nothing left to do for the roles of the chart's instance
-  `instance`: every `DatabaseRole` of it in ehos-data applied as its object is now, none being
-  deleted, and no `EhosSession` being ended. Returns how many seconds it waited, and fails the
-  test after `seconds`.
+  Waits until CloudNativePG has nothing left to do for the sessions' roles of the chart's instance
+  `instance`: no `DatabaseRole` of it in ehos-data being deleted, every session's role applied
+  as its object is now, and no `EhosSession` being ended. Returns how many seconds it waited;
+  past `seconds`, fails the test with what it still waited for.
 
   A test that times roles made at once waits for it first (#1624): CloudNativePG reconciles an
   instance's roles in turn, so the roles a module before it ended, still being dropped, would be
-  counted in its times.
+  counted in its times. A role of a role binding or of the keeper that waits for its Secret is
+  not a session's, and holds no wait. A list that fails, on a busy API server, counts as not yet.
   """
   @spec await_roles_settled(String.t(), pos_integer()) :: non_neg_integer()
   def await_roles_settled(instance, seconds) do
     started = System.monotonic_time(:second)
+    deadline = started + seconds
 
-    await("#{instance}'s roles did not settle", seconds, fn ->
-      roles_settled?(instance) and not sessions_ending?()
-    end)
+    case settled_by(instance, deadline) do
+      :settled ->
+        System.monotonic_time(:second) - started
 
-    System.monotonic_time(:second) - started
+      {:waiting, what} ->
+        ExUnit.Assertions.flunk(
+          "#{instance}'s roles did not settle within #{seconds} s: #{inspect(what)}"
+        )
+    end
   end
 
-  defp roles_settled?(instance) do
-    @data
-    |> items("databaserole")
-    |> Enum.filter(&(get_in(&1, ["spec", "cluster", "name"]) == instance))
-    |> Enum.all?(fn %{"metadata" => metadata} = role ->
-      is_nil(metadata["deletionTimestamp"]) and get_in(role, ["status", "applied"]) == true and
-        get_in(role, ["status", "observedGeneration"]) == metadata["generation"]
-    end)
+  defp settled_by(instance, deadline) do
+    waiting = unsettled(instance)
+
+    cond do
+      waiting == [] ->
+        :settled
+
+      System.monotonic_time(:second) >= deadline ->
+        {:waiting, waiting}
+
+      true ->
+        Process.sleep(1_000)
+        settled_by(instance, deadline)
+    end
   end
 
-  defp sessions_ending? do
-    namespace()
-    |> items("ehossession")
-    |> Enum.any?(&get_in(&1, ["metadata", "deletionTimestamp"]))
+  # What still holds the wait, by name: a role being deleted, a session's role not applied, a
+  # session being ended, or a list that could not be read. No spec is read whole: a session's
+  # holds its role's verifier.
+  defp unsettled(instance) do
+    with {:ok, roles} <- listed(@data, "databaserole", @role_columns),
+         {:ok, sessions} <- listed(namespace(), "ehossession", @session_columns) do
+      unsettled_roles(roles, instance) ++
+        for([name, ending] <- sessions, ending != "<none>", do: {:session_ending, name})
+    else
+      {:error, reason} -> [{:unread, reason}]
+    end
   end
 
-  defp items(ns, resource),
-    do:
-      kubectl_stdout!(["-n", ns, "get", resource, "-o", "json"])
-      |> Jason.decode!()
-      |> Map.fetch!("items")
+  defp unsettled_roles(roles, instance) do
+    for [name, cluster, deleting, session, applied, observed, generation, message] <- roles,
+        cluster == instance,
+        reason = role_unsettled(deleting, session, applied == "true" and observed == generation),
+        reason != nil,
+        do: {reason, name, message}
+  end
+
+  defp role_unsettled(deleting, _session, _applied) when deleting != "<none>", do: :deleting
+  defp role_unsettled(_deleting, "<none>", _applied), do: nil
+  defp role_unsettled(_deleting, _session, false), do: :not_applied
+  defp role_unsettled(_deleting, _session, true), do: nil
+
+  # Each row's columns, split on runs of spaces: every column but the last is a name, a time, a
+  # number or `<none>`, so the last, CloudNativePG's message, keeps its own spaces.
+  defp listed(ns, resource, columns) do
+    args =
+      ["-n", ns, "get", resource, "--request-timeout=10s", "-o", "custom-columns=" <> columns] ++
+        ["--no-headers"]
+
+    case kubectl_stdout(args) do
+      {stdout, _stderr, 0} ->
+        count = columns |> String.split(",") |> length()
+
+        {:ok,
+         for(
+           line <- String.split(stdout, "\n", trim: true),
+           do: String.split(line, ~r/\s+/, parts: count)
+         )}
+
+      {_stdout, stderr, status} ->
+        {:error, "kubectl get #{resource} exited #{status}: #{last_line(stderr)}"}
+    end
+  end
 
   defp admits?(instance_pod, ip) do
     case kubectl([
