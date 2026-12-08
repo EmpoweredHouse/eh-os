@@ -54,11 +54,12 @@ These functions are built and released:
 - **An installation on a server.** EHOS installs with one command on a server at Oracle Cloud, AWS
   or GCP, with its own Kubernetes cluster.
 - **A command line.** `ehosctl` does what the console does.
+- **AI assistants (MCP).** A person uses an application from an AI assistant, such as Claude,
+  through the Model Context Protocol. The person signs in as themselves. The assistant can use only
+  the capabilities that the contract opens to assistants and that the person has.
 
-These functions are in development or planned:
+These functions are planned:
 
-- **AI assistants.** A person uses an application from an AI assistant, signed in as themselves.
-  This function is in development.
 - **Declared against observed.** EHOS will compare what a contract declares with what the
   application does at run time.
 - **Shared services.** EHOS will give shared access to business context, AI models and company

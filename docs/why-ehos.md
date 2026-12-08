@@ -75,7 +75,7 @@ functions:
 | A map of the applications | The landscape shows the applications of an environment, their contracts and the events between them. It shows what the applications declare, not what occurs at run time. |
 | Ephemeral environments | A person tries a version with sample data before it goes to production. The environment fills itself with the sample data of the application. |
 | Promotions | The process owner approves each version before it goes to production. |
-| AI assistants | A person uses an application from an AI assistant, signed in as themselves. The assistant can use only the capabilities that the contract opens to assistants and that the person has. |
+| AI assistants (MCP) | A person uses an application from an AI assistant, signed in as themselves. The assistant can use only the capabilities that the contract opens to assistants and that the person has. |
 
 A contract is not complete before the work starts. The team writes a small contract, builds the
 application, tries it, and then adds to the contract. The contract and the application grow
@@ -101,7 +101,6 @@ These limits apply now:
 - EHOS does not compare what an application declares with what it does at run time.
 - EHOS does not yet give shared services for business context, AI models or company policies.
   The [vision](VISION.md) describes them.
-- The access from AI assistants is in development. Some parts are not complete.
 - EHOS does not change an application from a chat message. A person changes the code, and the
   pipeline builds a new version for a review.
 - EHOS has no catalogue of ready applications yet. Each application starts as a project of its
