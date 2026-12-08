@@ -11,9 +11,9 @@ defmodule Ehos.Mcp.Access do
 
   A view is cached with each application's assistant document kept once, under a digest of the
   document, however many views carry it: the people of one role, and each token of one person,
-  share it. An entry, a view or a document, larger than 64 KiB as Erlang's external
-  format counts it is not cached, and is read from EHOS at each call instead, so the views cache
-  holds at most its `maxViews` entries of that size each.
+  share it. Each entry, a view or a document, is kept compressed, as a binary whose size is the
+  memory it takes; a view with an entry larger than 64 KiB is not cached, and is read from EHOS at
+  each call instead. So the views cache takes at most its `maxViews` entries of 64 KiB each.
 
   `opts` names, for every call: `settings:`, the role's `Ehos.Mcp.Settings`; `views:` and
   `credentials:`, the two caches the role started (`Ehos.Mcp`).
@@ -27,6 +27,7 @@ defmodule Ehos.Mcp.Access do
   @credential_margin 5
   # The largest entry the views cache keeps, so its `maxViews` entries bound its memory (#2100).
   @max_entry 65_536
+  @packing [:deterministic, compressed: 6]
 
   @typedoc "What `opts` names: the settings and the caches."
   @type opts :: keyword()
@@ -78,7 +79,8 @@ defmodule Ehos.Mcp.Access do
   defp cached(_cache, _key, true = _fresh), do: :none
 
   defp cached(cache, key, false = _fresh) do
-    with {:ok, %{"applications" => applications} = view} <- Cachex.get(cache, key),
+    with {:ok, packed} when is_binary(packed) <- Cachex.get(cache, key),
+         %{"applications" => applications} = view <- :erlang.binary_to_term(packed),
          {:ok, applications} <- documents(cache, applications) do
       {:ok, %{view | "applications" => applications}}
     end
@@ -91,7 +93,8 @@ defmodule Ehos.Mcp.Access do
 
   defp documents(cache, [application | rest], found) do
     case Cachex.get(cache, application["document"]) do
-      {:ok, %{} = document} ->
+      {:ok, packed} when is_binary(packed) ->
+        document = :erlang.binary_to_term(packed)
         documents(cache, rest, [Map.put(application, "document", document) | found])
 
       _dropped ->
@@ -108,27 +111,35 @@ defmodule Ehos.Mcp.Access do
     end
   end
 
-  # The view, each application's document replaced by its key, and each document under its key.
-  # Copied out of the governance plane's answer, whose strings refer to the whole answer.
+  # The view, each application's document replaced by its digest, and each document under its
+  # digest. A document lives the view's whole minute whichever token wrote it last: it is found
+  # only through a live view that names it.
   defp keep_view(_cache, _key, _view, lifetime) when lifetime <= 0, do: :not_kept
 
   defp keep_view(cache, key, %{"applications" => applications} = view, lifetime) do
-    {shared, documents} =
-      Enum.map_reduce(applications, [], fn application, documents ->
-        encoded = :erlang.term_to_binary(application["document"], [:deterministic])
-        document = :erlang.binary_to_term(encoded)
-        digest = {:document, :crypto.hash(:sha256, encoded)}
-        {Map.put(application, "document", digest), [{digest, document} | documents]}
-      end)
-
-    entries = [{key, copied(%{view | "applications" => shared})} | documents]
-
-    if Enum.all?(entries, fn {_key, entry} -> :erlang.external_size(entry) <= @max_entry end),
-      do: Cachex.put_many(cache, entries, expire: lifetime),
-      else: :not_kept
+    with {:ok, shared, documents} <- shared(applications, [], []),
+         {:ok, packed} <- packed(%{view | "applications" => shared}) do
+      _documents = Cachex.put_many(cache, documents, expire: @view_lifetime)
+      Cachex.put(cache, key, packed, expire: lifetime)
+    end
   end
 
-  defp copied(term), do: term |> :erlang.term_to_binary() |> :erlang.binary_to_term()
+  defp shared([], shared, documents), do: {:ok, Enum.reverse(shared), documents}
+
+  defp shared([application | rest], shared, documents) do
+    with {:ok, packed} <- packed(application["document"]) do
+      digest = {:document, :crypto.hash(:sha256, packed)}
+      application = Map.put(application, "document", digest)
+      shared(rest, [application | shared], [{digest, packed} | documents])
+    end
+  end
+
+  # A binary of its own, not a part of the governance plane's answer, which a decoded string
+  # refers to; refused past the bound before anything is hashed or kept.
+  defp packed(term) do
+    packed = :erlang.term_to_binary(term, @packing)
+    if byte_size(packed) <= @max_entry, do: {:ok, packed}, else: {:error, :too_large}
+  end
 
   @doc """
   A credential to the application at `address` for the person `token` names: from the cache while

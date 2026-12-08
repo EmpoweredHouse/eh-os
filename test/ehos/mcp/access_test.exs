@@ -46,7 +46,9 @@ defmodule Ehos.Mcp.AccessTest do
   test "reads a view from EHOS at each call when its document is larger than the cache keeps",
        c do
     token = token()
-    large = view([Map.put(open_invoices(), "guidance", String.duplicate("a", 70_000))])
+    # Random, so it stays larger than 64 KiB once compressed.
+    guidance = Base.encode64(:crypto.strong_rand_bytes(100_000))
+    large = view([Map.put(open_invoices(), "guidance", guidance)])
     mock_view(large, 2)
 
     assert Access.view(token, c.opts) == {:ok, large}
@@ -64,6 +66,19 @@ defmodule Ehos.Mcp.AccessTest do
     for {:document, _digest} = key <- keys, do: Cachex.del(c.views, key)
 
     assert Access.view(token, c.opts) == {:ok, view()}
+  end
+
+  test "keeps a shared document for the view's minute, though a token about to end wrote it last",
+       c do
+    mock_view(view(), 2)
+
+    assert Access.view(token(), c.opts) == {:ok, view()}
+    assert Access.view(token(%{"exp" => System.os_time(:second) + 3}), c.opts) == {:ok, view()}
+
+    {:ok, keys} = Cachex.keys(c.views)
+    [document] = for {:document, _digest} = key <- keys, do: key
+    assert {:ok, ttl} = Cachex.ttl(c.views, document)
+    assert ttl > :timer.seconds(50)
   end
 
   defp mock_view(view, times) do

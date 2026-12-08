@@ -33,11 +33,15 @@ defmodule Ehos.Mcp do
   @credentials Ehos.Mcp.Credentials
   # Well under the listener's connections (`EhosWeb.Internal`), which the data gateway shares.
   @governance_connections 8
-  # The MCP listener holds at most 8 × 8 connections, each reading a request of at most 1 MiB
-  # (`Ehos.Mcp.Endpoint`), so a flood from many addresses waits or is closed rather than taking
-  # the pod's memory: ThousandIsland counts its bound per acceptor.
-  @acceptors 8
-  @connections_per_acceptor 8
+  # The MCP listener holds at most 8 connections, on one acceptor, since ThousandIsland counts its
+  # bound per acceptor and would refuse on a full one while another has room. A connection past it
+  # waits up to 5 seconds for a slot, then is closed. Each reads a request of at most 1 MiB
+  # (`Ehos.Mcp.Endpoint`), which JSON decodes to as much as 14 MiB: 8 take at most about 120 MiB,
+  # which fits under the chart's 512Mi limit beside the 210 MiB the role takes once started
+  # (#2213), the views cache's 64 MiB (`Ehos.Mcp.Access`) and the credentials'. An idle connection
+  # is closed after 15 seconds.
+  @connections 8
+  @idle_timeout 15_000
 
   @doc "Starts the role's supervision tree."
   @spec start_link(keyword()) :: Supervisor.on_start()
@@ -84,19 +88,24 @@ defmodule Ehos.Mcp do
       {Ehos.RateLimit.Counter, clean_period: :timer.minutes(1)},
       {Bandit,
        plug: Ehos.Mcp.Health, port: settings.health_port, http_2_options: [enabled: false]},
-      {Bandit,
-       plug:
-         {Ehos.Mcp.Endpoint,
-          settings: settings,
-          views: views,
-          credentials: credentials,
-          rate: Keyword.get(config, :rate, Rate.defaults())},
-       ip: {0, 0, 0, 0, 0, 0, 0, 0},
-       port: settings.port,
-       thousand_island_options: [
-         num_acceptors: @acceptors,
-         num_connections: @connections_per_acceptor
-       ]}
+      {
+        Bandit,
+        # HTTP/1.1 alone, so each request takes a connection the bound counts.
+        plug:
+          {Ehos.Mcp.Endpoint,
+           settings: settings,
+           views: views,
+           credentials: credentials,
+           rate: Keyword.get(config, :rate, Rate.defaults())},
+        ip: {0, 0, 0, 0, 0, 0, 0, 0},
+        port: settings.port,
+        http_2_options: [enabled: false],
+        thousand_island_options: [
+          num_acceptors: 1,
+          num_connections: @connections,
+          read_timeout: @idle_timeout
+        ]
+      }
     ]
   end
 
