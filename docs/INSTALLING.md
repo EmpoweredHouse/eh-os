@@ -1495,13 +1495,18 @@ right to end connections.
   person then says that the installation does not run the MCP server. The MCP server also does
   not run where a proxy in front ends the applications' TLS (`environments.ingress.tls`
   `false`): it calls each application at its public address, which it cannot reach outside the
-  cluster. It does not run where `environments.ingress.httpsOnly` is `false` either: the chart serves the
-  MCP server over HTTPS alone. The MCP server has a PodDisruptionBudget that stops one of its
-  pods at a time. On a server of one node, `kubectl drain` waits for the second pod until you
+  cluster. It does not run where `environments.ingress.httpsOnly` is `false` either: the ingress
+  controller redirects plain HTTP to the MCP server to HTTPS. Give each assistant the `https://`
+  address. An assistant that calls the `http://` address sends its token unencrypted before the
+  redirect. The MCP server has a PodDisruptionBudget: an eviction, such as one by `kubectl drain`,
+  stops one of its pods at a time. The budget does not limit a pod that is deleted or a rolling
+  update. On a server of one node, `kubectl drain` waits for the second pod until you
   stop it, for example with `--disable-eviction`. The ingress controller limits the
   requests from each client address with `mcp.rateLimit`. Behind a proxy that hides the
   clients' addresses, all clients share one limit. The chart makes the key that the MCP
-  server's pods share, and keeps it across upgrades. If you render the chart without the
+  server's pods share, and keeps it across upgrades while the MCP server stays on. If the chart
+  turns the MCP server off, it deletes the key, and makes a new one when the server comes back.
+  Each confirmation that a person had not given by then ends. If you render the chart without the
   cluster, as `helm template` and Argo CD do, make a Secret in EHOS's namespace with a key of at
   least 64 bytes under `key`, and name it in `mcp.requestState.existingSecret`. If you name none,
   each render makes a new key, which ends each confirmation that a person has not given yet. Do
