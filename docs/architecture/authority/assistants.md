@@ -197,8 +197,9 @@ server answers reads and sends commands.
 - Each capability that an application features is a tool of its own, up to a bound for each
   person.
 - A page in a browser calls the MCP server only from an origin that the role's `origins` setting
-  lists. The chart lists the MCP Inspector's page, `http://127.0.0.1:6274`, only while it turns
-  `mcp-inspector` on. The MCP server answers the preflight of such a page before it checks a token,
+  lists. The chart lists the origin of the MCP Inspector's page only while it turns
+  `mcp-inspector` on ([`mcp.yaml`](../../../deploy/charts/ehos/templates/mcp.yaml)). The MCP
+  server answers the preflight of such a page before it checks a token,
   and lets the page read the 401 challenge and the metadata. No answer allows credentials, and
   the MCP server reads no cookie
   ([`lib/ehos/mcp/endpoint.ex`](../../../lib/ehos/mcp/endpoint.ex),
