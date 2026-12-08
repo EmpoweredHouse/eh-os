@@ -48,6 +48,16 @@ defmodule Ehos.SignIn.TerminalsTest do
     assert DateTime.compare(terminal.signed_in_at, terminal.last_used_at) == :lt
   end
 
+  test "a terminal past its limit has ended, though its token has not expired: not listed, and not signed out again",
+       %{grace: grace, scope: scope} do
+    # A terminal's sign-in lasts seven days from when it was made.
+    past = sign_in(grace, ago: 8 * 86_400, ttl: 86_400)
+
+    assert Terminals.list(scope, grace.id) == []
+    assert Terminals.revoke(scope, grace.id, past.family_id) == {:error, :not_found}
+    assert revocations() == []
+  end
+
   test "a workload's sign-ins are not terminals", %{grace: grace, scope: scope} do
     sign_in(grace, client_id: "ledger/production")
     assert Terminals.list(scope, grace.id) == []

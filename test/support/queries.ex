@@ -29,6 +29,24 @@ defmodule Ehos.Queries do
     end
   end
 
+  @doc """
+  Runs `fun` in this process, and returns its result with the sources of the queries it made: for
+  a test that holds how often a context's function reads something.
+  """
+  @spec made((-> result)) :: {result, [String.t() | nil]} when result: var
+  def made(fun) do
+    test = self()
+    id = {__MODULE__, make_ref()}
+    :ok = :telemetry.attach(id, [:ehos, :repo, :query], &__MODULE__.handle/4, {test, test, id})
+
+    try do
+      result = fun.()
+      {result, collect(id, [])}
+    after
+      :telemetry.detach(id)
+    end
+  end
+
   @doc false
   def handle(_event, _measurements, metadata, {pid, test, id}) do
     if self() == pid, do: send(test, {id, metadata.source})
