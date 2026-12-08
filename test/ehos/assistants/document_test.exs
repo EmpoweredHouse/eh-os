@@ -166,8 +166,8 @@ defmodule Ehos.Assistants.DocumentTest do
              ]
     end
 
-    test "is kept on many lines, indented with tabs" do
-      guidance = "Ask for the reader's card number.\n\tNever guess it from a name.\n"
+    test "is kept on many lines, indented with tabs, with an emoji" do
+      guidance = "Ask for the reader's card number.\n\tNever guess it from a name. \u26A0\uFE0F\n"
 
       guided =
         put_in(

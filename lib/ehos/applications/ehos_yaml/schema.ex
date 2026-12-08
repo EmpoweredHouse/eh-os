@@ -58,6 +58,12 @@ defmodule Ehos.Applications.EhosYaml.Schema do
         branch |> JSV.Validator.flat_errors() |> Stream.flat_map(&failures/1)
       end)
 
+  # What failed in each branch of an `anyOf` or a `oneOf` is no reason of its own, which is said
+  # of the value as a whole; JSV would format each, as many as the value holds wrong.
+  defp failures(%JSV.Validator.Error{kind: kind, args: args} = error)
+       when kind in [:anyOf, :oneOf],
+       do: [%{error | args: Keyword.replace(args, :invalidated, [])}]
+
   defp failures(error), do: [error]
 
   defp take(failures, nil), do: Enum.to_list(failures)
@@ -70,8 +76,9 @@ defmodule Ehos.Applications.EhosYaml.Schema do
 
     Enum.flat_map(unit.errors, fn
       # What a schema's `then` refuses is said by what failed inside it; the `if` that held is
-      # listed with it, and failed nothing.
-      %{kind: :"if/then", details: details} ->
+      # listed with it, and failed nothing. An `allOf` that `failures/1` did not reach, as inside
+      # a `then`, is said the same way.
+      %{kind: kind, details: details} when kind in [:"if/then", :allOf] ->
         details
         |> Enum.reject(& &1.valid)
         |> Enum.flat_map(&reasons(&1, data, schema, words))

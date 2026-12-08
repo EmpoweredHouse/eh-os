@@ -63,8 +63,8 @@ defmodule Ehos.Assistants.Document do
   # What a label refuses (`Ehos.Text.label_refusal/1`) but a line feed and a tab, and a character
   # Unicode says a font may draw as nothing, such as a variation selector, or assigns no meaning
   # yet: text an assistant reads may run over lines, and holds nothing a person who reviews it does
-  # not see.
-  @hidden ~r/[\p{Cf}\p{Zl}\p{Zp}\p{Co}\p{Cn}\p{DI}]|(?![\t\n])\p{Cc}/u
+  # not see. U+FE0F, which draws the character before it as an emoji, is seen, and carries no text.
+  @hidden ~r/(?!\x{FE0F})[\p{Cf}\p{Zl}\p{Zp}\p{Co}\p{Cn}\p{DI}]|(?![\t\n])\p{Cc}/u
 
   @typedoc "What is kept of a document: the document as decoded, and its digest."
   @type kept :: %{document: map(), digest: String.t()}

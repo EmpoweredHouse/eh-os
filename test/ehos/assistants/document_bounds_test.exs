@@ -69,6 +69,30 @@ defmodule Ehos.Assistants.DocumentBoundsTest do
       assert_within(reductions)
     end
 
+    # Each field's contract type is an anyOf, whose branches JSV would each say wrong at every
+    # member.
+    test "contract types of enums as long as a list may be, every member wrong, are refused" do
+      members = List.duplicate(1, div(GraphDocument.max_items(), 2))
+      field = %{"type" => "string", "x-ehos-contract-type" => %{"enum" => members}}
+      fields = div(Document.max_bytes(), byte_size(Jason.encode!(field)) + 8)
+      input = object(Map.new(1..fields, &{"f#{&1}", field}))
+
+      document =
+        put_in(
+          document([{"library.q1", "record"}]),
+          ["capabilities", Access.at(0), "input"],
+          input
+        )
+
+      bytes = Jason.encode!(document)
+      assert byte_size(bytes) <= Document.max_bytes()
+
+      {reductions, result} = counted({bytes, offering([{"library.q1", "record"}])})
+
+      assert {:error, [_ | _]} = result
+      assert_within(reductions)
+    end
+
     test "fields of two branches each, both wrong, are refused" do
       branches = %{"anyOf" => [%{"type" => "text"}, %{"type" => "number"}]}
       {reductions, result} = counted(filled(fn _n -> branches end, 3))
