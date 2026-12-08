@@ -38,18 +38,11 @@ SaaS model has these costs:
 When a company builds only the part that it uses, these costs go away. EHOS makes the remaining
 cost, to run the application, small.
 
-### Example: a packaged system that did not fit
+### Example: a process that a product does not support
 
-A manufacturer installed a packaged warehouse system. The project cost 3 times its budget.
-Production fell by about 20% while the company changed its work to fit the system. The company
-then asked for software that follows its own process, with the controls and records of a SaaS
-product.
-
-### Example: a large product for a small need
-
-A broadcaster used the same media archive as a large news channel. It did not need the news
-functions or the large search engine. A small application replaced the archive and did the work
-faster.
+A manufacturer plans its production in a way that no packaged system supports. If it buys a
+packaged system, it must change its work, or pay the vendor for a change. On EHOS, the company
+builds an application that follows its plan, and EHOS gives the controls and records.
 
 ## What if a company does not know how to describe its process?
 
