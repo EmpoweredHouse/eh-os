@@ -1108,10 +1108,12 @@ defmodule Ehos.ClusterCase do
 
   # What still holds the wait, by name: a role being deleted, a session's role not applied, a
   # session being ended, or a list that could not be read. No spec is read whole: a session's
-  # holds its role's verifier.
+  # holds its role's verifier. Sessions first: a session's finalizer marks its role for deletion
+  # before the session goes, so a session gone from that list has a role the next list still sees
+  # being deleted, or none.
   defp unsettled(instance) do
-    with {:ok, roles} <- listed(@data, "databaserole", @role_columns),
-         {:ok, sessions} <- listed(namespace(), "ehossession", @session_columns) do
+    with {:ok, sessions} <- listed(namespace(), "ehossession", @session_columns),
+         {:ok, roles} <- listed(@data, "databaserole", @role_columns) do
       unsettled_roles(roles, instance) ++
         Enum.flat_map(sessions, &session_row/1)
     else
