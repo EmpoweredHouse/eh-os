@@ -68,6 +68,21 @@ defmodule Ehos.Mcp.AccessTest do
     assert Access.view(token, c.opts) == {:ok, large}
   end
 
+  test "drops a kept view when EHOS refuses a fresh read of it, and keeps it when EHOS is away",
+       c do
+    token = token()
+    expect(GovernanceMock, :view, fn _settings, _token -> {:ok, view()} end)
+    expect(GovernanceMock, :view, fn _settings, _token -> {:error, :unavailable} end)
+    expect(GovernanceMock, :view, fn _settings, _token -> {:error, :invalid_grant} end)
+    expect(GovernanceMock, :view, fn _settings, _token -> {:error, :invalid_grant} end)
+
+    assert Access.view(token, c.opts) == {:ok, view()}
+    assert Access.view(token, c.opts, fresh: true) == {:error, :unavailable}
+    assert Access.view(token, c.opts) == {:ok, view()}
+    assert Access.view(token, c.opts, fresh: true) == {:error, :invalid_grant}
+    assert Access.view(token, c.opts) == {:error, :invalid_grant}
+  end
+
   test "reads a view from EHOS again when the cache dropped its document first", c do
     token = token()
     mock_view(view(), 2)

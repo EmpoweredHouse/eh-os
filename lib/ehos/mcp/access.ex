@@ -104,11 +104,21 @@ defmodule Ehos.Mcp.Access do
   end
 
   defp read_view(token, key, opts) do
-    with {:ok, view} <- Governance.current().view(settings(opts), token) do
-      # EHOS has just answered for the token, so the view is good for this call even when the
-      # token ended since; it is kept only while time is left.
-      _cached = keep_view(views(opts), key, view, lifetime(token, @view_lifetime))
-      {:ok, view}
+    case Governance.current().view(settings(opts), token) do
+      {:ok, view} ->
+        # EHOS has just answered for the token, so the view is good for this call even when the
+        # token ended since; it is kept only while time is left.
+        _cached = keep_view(views(opts), key, view, lifetime(token, @view_lifetime))
+        {:ok, view}
+
+      # EHOS said nothing about the token: a view kept before stays.
+      {:error, :unavailable} = unavailable ->
+        unavailable
+
+      # EHOS refused the token: a view kept before no longer answers for it.
+      {:error, _refusal} = refused ->
+        _dropped = Cachex.del(views(opts), key)
+        refused
     end
   end
 
