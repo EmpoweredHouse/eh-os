@@ -17,7 +17,7 @@ for functions that it does not use. It changes its own process to fit the produc
 
 EHOS does the common work one time, for each application that the company deploys on it. The
 company builds only the part of the software that is specific to its business.
-[Why build company software on EHOS](docs/why-ehos.md) gives the full reason, with examples.
+[Why build company software on EHOS](docs/why-ehos.md) gives the full reason, with an example.
 
 ## How does it work?
 
