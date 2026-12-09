@@ -383,10 +383,11 @@ defmodule Ehos.Mcp.Tools do
     })
   end
 
-  # A format character (Unicode's Cf: a direction override, a zero-width space) shown as its code,
-  # so that the person confirms the value the application gets, not one that only looks like it.
+  # A character the person may not see (D-220: a direction override, a variation selector, a
+  # Hangul filler) shown as its code, so that the person confirms the value the application gets,
+  # not one that only looks like it.
   defp visible(text) do
-    Regex.replace(~r/\p{Cf}/u, text, fn <<code::utf8>> ->
+    Ehos.Text.show_hidden(text, fn code ->
       "\\u" <> String.pad_leading(Integer.to_string(code, 16), 4, "0")
     end)
   end

@@ -168,6 +168,9 @@ defmodule Ehos.DeploymentIdentitiesTest do
         {%{"environments" => ["pre\u200Fview"]}, :environments},
         {%{"environments" => ["prod\u2028staging"]}, :environments},
         {%{"refs" => ["refs/heads/a\u2029b"]}, :refs},
+        # D-220: a character a font may draw as nothing would let one name read as another.
+        {%{"refs" => ["refs/heads/main\uFE00"]}, :refs},
+        {%{"environments" => ["prod\u3164"]}, :environments},
         {%{"repository_id" => 9_223_372_036_854_775_808}, :repository_id},
         {%{"repository_owner_id" => 99_999_999_999_999_999_999}, :repository_owner_id}
       ]

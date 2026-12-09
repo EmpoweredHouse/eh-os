@@ -23,7 +23,7 @@ defmodule Ehos.DeploymentIdentities.GitHubToken do
   # PostgreSQL's bigint, which GitHub's ids fit.
   @max_id 9_223_372_036_854_775_807
   @max_token_bytes 16_384
-  @invisible ~r/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Co}]/u
+  @invisible ~r/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Co}\p{DI}]/u
 
   # What EHOS reads of a token, each a string GitHub always sends; `environment` only when the job
   # names one.

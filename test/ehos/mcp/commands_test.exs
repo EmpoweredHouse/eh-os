@@ -267,7 +267,7 @@ defmodule Ehos.Mcp.CommandsTest do
                  "check that the application did not take it before you call the command again."
     end
 
-    test "shows the person a format character in the input as its code", c do
+    test "shows the person a character they may not see in the input as its code", c do
       token = token(%{"scope" => @both})
       stub(GovernanceMock, :view, fn _settings, ^token -> {:ok, view(billing())} end)
 
@@ -277,7 +277,11 @@ defmodule Ehos.Mcp.CommandsTest do
           %{
             "application" => "billing",
             "capability" => "billing.send_invoice",
-            "arguments" => %{"iban" => "PL61\u202E0001\u200B"}
+            "arguments" => %{
+              "iban" => "PL61\u202E0001\u200B",
+              "payee" => "Ada\uFE00 \u3164Lovelace\u115F",
+              "note" => "Paid ❤\uFE0F"
+            }
           },
           %{},
           @asks
@@ -287,6 +291,9 @@ defmodule Ehos.Mcp.CommandsTest do
                c |> mcp("/staging", token, call) |> result()
 
       assert message =~ ~s("iban": "PL61\\u202E0001\\u200B")
+      # D-220: a variation selector and a Hangul filler too; U+FE0F after a character draws it.
+      assert message =~ ~s("payee": "Ada\\uFE00 \\u3164Lovelace\\u115F")
+      assert message =~ ~s("note": "Paid ❤\uFE0F")
     end
 
     test "one whose input is too large to show the person is not asked, and sends nothing", c do

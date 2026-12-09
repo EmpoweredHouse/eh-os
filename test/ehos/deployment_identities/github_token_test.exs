@@ -89,6 +89,7 @@ defmodule Ehos.DeploymentIdentities.GitHubTokenTest do
           %{"ref" => "refs/heads/a\u202Eb"},
           %{"actor" => "grace\nadmin"},
           %{"environment" => "pre\u2028view"},
+          %{"ref" => "refs/heads/main\uFE00"},
           %{"ref_protected" => "maybe"}
         ] do
       assert verify(token(claims(changes)), keys) == {:error, :malformed, kid()},

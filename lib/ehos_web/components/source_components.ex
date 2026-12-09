@@ -320,14 +320,12 @@ defmodule EhosWeb.SourceComponents do
 
   @doc """
   A token's text as it is shown: GitHub allows format characters in a branch's name, so a
-  right-to-left override or a zero-width space is shown as its code point, never applied.
+  right-to-left override, a zero-width space or a variation selector is shown as its code point,
+  never applied (`Ehos.Text.hidden?/1`).
   """
   @spec visible(term()) :: term()
   def visible(text) when is_binary(text),
-    do:
-      Regex.replace(~r/\p{Cf}/u, text, fn char ->
-        "<U+" <> (char |> String.to_charlist() |> hd() |> Integer.to_string(16)) <> ">"
-      end)
+    do: Ehos.Text.show_hidden(text, &("<U+" <> Integer.to_string(&1, 16) <> ">"))
 
   def visible(other), do: other
 
