@@ -1,0 +1,7 @@
+project: ehos
+kind: Security
+body: 'The confirmation that the MCP server asks a person for, and a GitHub ref in the console, show a variation selector, a Hangul filler and the other characters a font can draw as nothing as their code points. A deployment identity refuses such a character in a ref or an environment, and EHOS refuses a GitHub token that holds one in a claim it reads.'
+time: 2026-12-09T09:00:00.000000+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/eh-os#2262
