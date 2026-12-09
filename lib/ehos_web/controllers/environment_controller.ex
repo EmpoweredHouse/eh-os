@@ -126,8 +126,9 @@ defmodule EhosWeb.EnvironmentController do
   @doc """
   `POST /api/v1/environments/:name/parked`: asks the operator to deliver again (`action`
   `deliver`) or drop (`drop`) the parked message `sequence` of the durable consumer `consumer`, or
-  every one of that consumer without `sequence` (D-216). Answers `202` with the request, which the
-  operator does on its next pass.
+  every one of that consumer without `sequence` (D-216). Answers `202` with the request that EHOS
+  recorded. The operator does it on a later pass; EHOS drops a request the cluster did not take
+  within an hour.
   """
   @spec parked(Plug.Conn.t(), map()) :: Plug.Conn.t()
   def parked(conn, %{"name" => name} = params) do

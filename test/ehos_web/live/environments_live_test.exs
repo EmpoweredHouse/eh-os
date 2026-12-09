@@ -951,7 +951,7 @@ defmodule EhosWeb.EnvironmentsLiveTest do
         view |> element("#environment-parked-3-drop") |> render_click()
       end)
 
-      assert render(view) =~ "EHOS asked the operator to drop the message."
+      assert render(view) =~ "EHOS recorded your request to drop the message."
       assert_received {:requested, %{action: :drop, sequence: 3, parked_id: ""}}
     end
 
