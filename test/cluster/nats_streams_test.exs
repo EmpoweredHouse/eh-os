@@ -49,8 +49,11 @@ defmodule Ehos.Cluster.NatsStreamsTest do
 
     IO.puts("NATS_STREAMS " <> held)
   end)
-  # A refused connection answers an error and prints nothing: the eval fails with it instead.
+  # A refused connection answers an error and prints nothing. Read inside a wait, it is said as
+  # what was seen, so the wait goes on and its end shows it with the diagnosis; otherwise the
+  # eval fails with it.
   |> case do
+    {:error, reason} when "ACTION" == "list" -> IO.puts("NATS_REFUSED \#{reason}")
     {:error, reason} -> raise "NATS: \#{reason}"
     _done -> :ok
   end
