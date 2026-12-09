@@ -8,6 +8,8 @@ defmodule Ehos.Mcp.ImplTest do
   @moduletag :tmp_dir
 
   defmodule Listener do
+    alias Ehos.SignIn.AssistantExchange
+
     @moduledoc false
     use Plug.Router
 
@@ -77,9 +79,8 @@ defmodule Ehos.Mcp.ImplTest do
         {"view", "production"} => {400, ~s({"error":"invalid_target"})},
         {"view", "broken"} => {500, "oops"},
         {"view", "slow"} => {400, ~s({"error":"invalid_grant"})},
-        {"view", "large"} =>
-          {200, view_of(Ehos.SignIn.AssistantExchange.max_view_bytes() + 70_000)},
-        {"view", "within"} => {200, view_of(Ehos.SignIn.AssistantExchange.max_view_bytes())},
+        {"view", "large"} => {200, view_of(AssistantExchange.max_view_bytes() + 70_000)},
+        {"view", "within"} => {200, view_of(AssistantExchange.max_view_bytes())},
         {"view", "too large"} => {400, ~s({"error":"view_too_large"})},
         {"exchange", "ok"} =>
           {200,
