@@ -49,6 +49,11 @@ defmodule Ehos.Cluster.NatsStreamsTest do
 
     IO.puts("NATS_STREAMS " <> held)
   end)
+  # A refused connection answers an error and prints nothing: the eval fails with it instead.
+  |> case do
+    {:error, reason} -> raise "NATS: \#{reason}"
+    _done -> :ok
+  end
   """
 
   # Run in the operator's container as `@account` is: as a user of the account that may publish on

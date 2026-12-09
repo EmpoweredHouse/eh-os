@@ -17,6 +17,16 @@ defmodule Ehos.EnvironmentsTest do
     assert Enum.map(Environments.list_environments(), & &1.name) == ["production", "review-42"]
   end
 
+  test "an environment's time is the database's clock, in whole seconds, as an audit event's is" do
+    {:ok, environment} = Environments.create_environment(%{name: "review-7", type: "ephemeral"})
+    %{rows: [[now]]} = Repo.query!("SELECT timezone('UTC', clock_timestamp())")
+    now = DateTime.from_naive!(now, "Etc/UTC")
+
+    assert environment.inserted_at == Repo.reload!(environment).inserted_at
+    assert environment.inserted_at.microsecond == {0, 0}
+    assert DateTime.diff(now, environment.inserted_at, :millisecond) in 0..1_999
+  end
+
   test "lists the environments with the application that owns each ephemeral one" do
     unique = System.unique_integer([:positive])
     application = Repo.insert!(%Ehos.Applications.Application{name: "list-#{unique}"})

@@ -4,7 +4,7 @@ defmodule Ehos.Deployments.Realisation do
   # The cluster's side of Ehos.Deployments: writing a decided deployment's objects, and moving it
   # as the operator's status says (D-55, D-65). Its callers name Ehos.Deployments.
 
-  alias Ehos.Deployments.{Calling, Cluster, Deployment, Locks, Serving}
+  alias Ehos.Deployments.{Calling, Cluster, Deployment, Locks, Reads, Serving}
   alias Ehos.{Repo, Resources}
 
   import Ecto.Query, only: [from: 2]
@@ -194,7 +194,8 @@ defmodule Ehos.Deployments.Realisation do
 
   @spec reconcile(%{String.t() => map()}, keyword()) :: [Deployment.t()]
   def reconcile(objects, opts \\ []) when is_map(objects) do
-    now = Keyword.get_lazy(opts, :now, &DateTime.utc_now/0)
+    # The database's clock wrote a deployment's `inserted_at`, so it also says how long ago.
+    now = Keyword.get_lazy(opts, :now, &Reads.database_now/0)
     pending_after = Keyword.fetch!(opts, :pending_after)
     # D-155: the mapped domains of every pair, read once for the pass; D-175: the service
     # agreements that hold, likewise.
