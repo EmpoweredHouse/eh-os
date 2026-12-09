@@ -1752,3 +1752,23 @@ tests:
     asserts:
       - failedTemplate:
           errorMessage: 'dataAccess.productionBinding.defaultDuration must be a whole number of hours from 1h to maxDuration, not "0" (D-203)'
+
+  - it: lets a drain stop one of its pods at a time
+    template: templates/governance.yaml
+    documentSelector:
+      path: kind
+      value: PodDisruptionBudget
+    asserts:
+      - equal:
+          path: metadata.namespace
+          value: ehos-system
+      - equal:
+          path: spec
+          value:
+            maxUnavailable: 1
+            unhealthyPodEvictionPolicy: AlwaysAllow
+            selector:
+              matchLabels:
+                app.kubernetes.io/name: ehos
+                app.kubernetes.io/instance: ehos
+                app.kubernetes.io/component: governance
