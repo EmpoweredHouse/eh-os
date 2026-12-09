@@ -16,7 +16,7 @@ defmodule Ehos.Deployments.Parked do
   consumer's, and the copy the person saw.
   """
 
-  import Ecto.Query, only: [from: 2]
+  import Ecto.Query, only: [from: 2, dynamic: 2, where: 2]
 
   require Logger
 
@@ -34,6 +34,10 @@ defmodule Ehos.Deployments.Parked do
   # The most requests the environment's object holds that the operator has not done, as its schema
   # does.
   @requests 100
+  # #2172: how long after its decision a request is still written. A pass writes one within
+  # seconds; past this, the cluster may have taken it and the operator have forgotten doing it, so
+  # writing it again could do it twice.
+  @written_within_seconds 60 * 60
 
   @typedoc """
   What is parked in an environment, as a person may see it: how many messages in all, whether
@@ -133,19 +137,57 @@ defmodule Ehos.Deployments.Parked do
   Writes on their environments' objects the requests whose decisions committed and that the
   cluster has not taken, each environment's in one write, in the order they were decided: the
   poller's pass calls it. The requests of a removed environment, or of one whose object is gone,
-  are dropped, since nothing is left for them to act on. Returns how many it no longer holds.
+  are dropped, since nothing is left for them to act on; so are those decided more than an hour
+  before, which the log names. Returns how many it no longer holds.
   """
   @spec write_pending() :: non_neg_integer()
   def write_pending do
+    expired = expired()
+
     from(r in ParkedRequest,
       join: e in assoc(r, :environment),
       where: is_nil(e.removed_at),
       order_by: [r.inserted_at, r.id],
-      select: {e.name, r}
+      select: {e, r}
     )
     |> Repo.all()
     |> Enum.group_by(&elem(&1, 0), &elem(&1, 1))
-    |> Enum.reduce(0, fn {name, rows}, settled -> settled + taken(name, rows) end)
+    |> Enum.reduce(expired, fn {environment, rows}, settled ->
+      settled + taken(environment, rows)
+    end)
+  end
+
+  # #2172: decided more than an hour before, on the database's clock, which wrote `inserted_at`.
+  defp expired?,
+    do:
+      dynamic(
+        [r],
+        r.inserted_at <
+          fragment(
+            "timezone('UTC', statement_timestamp()) - make_interval(secs => ?)",
+            ^@written_within_seconds
+          )
+      )
+
+  defp expired do
+    {count, rows} =
+      Repo.delete_all(
+        from(r in ParkedRequest,
+          join: e in assoc(r, :environment),
+          where: ^expired?(),
+          select: {e.name, r.id}
+        )
+      )
+
+    for {name, ids} <- Enum.group_by(rows, &elem(&1, 0), &elem(&1, 1)) do
+      Logger.warning(
+        "#{length(ids)} requests about parked messages in #{name} are dropped: the cluster " <>
+          "did not take them within an hour of their decision, and writing them now could " <>
+          "do them twice (#{Enum.join(ids, ", ")})"
+      )
+    end
+
+    count
   end
 
   @doc "The action the audit records for a request with `attrs`, and the one its caller reads for."
@@ -323,26 +365,28 @@ defmodule Ehos.Deployments.Parked do
   end
 
   defp written({:ok, request}, environment) do
-    _taken = taken(environment.name, Repo.all(of_environment(environment.id)))
+    # One decided more than an hour before waits for the poller, which drops it.
+    rows = environment.id |> of_environment() |> where(^dynamic([r], not (^expired?())))
+    _taken = taken(environment, Repo.all(rows))
     {:ok, request}
   end
 
   defp written(refused, _environment), do: refused
 
-  defp taken(_name, []), do: 0
+  defp taken(_environment, []), do: 0
 
-  defp taken(name, rows) do
+  defp taken(%Environment{name: name} = environment, rows) do
     requests =
       Enum.map(rows, &Map.take(&1, [:id, :action, :consumer, :sequence, :parked_id, :parked_at]))
 
-    case Cluster.current().request_parked(name, requests) do
+    case Cluster.current().request_parked(environment, requests) do
       {:ok, taken} ->
         rows |> Enum.filter(&(&1.id in taken)) |> forgotten()
 
       {:error, :not_found} ->
         Logger.warning(
           "#{length(rows)} requests about parked messages in #{name} are dropped: " <>
-            "the environment's object is gone"
+            "the environment's object is gone, or is another environment's of that name"
         )
 
         forgotten(rows)

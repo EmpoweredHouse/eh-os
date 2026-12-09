@@ -1,0 +1,7 @@
+project: ehos
+kind: Fixed
+body: A request to deliver again or drop a parked message goes only to the environment it was made for, never to a new environment of the same name, and a request the cluster did not take within an hour is dropped, with a line in the log, so that it is never done twice.
+time: 2026-12-10T00:00:50.086502+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/eh-os#2172

@@ -663,6 +663,71 @@ defmodule EhosWeb.EnvironmentsLiveTest do
       refute has_element?(view, "#environment-delivery")
     end
 
+    # #2114: a person bound to one application there does not see another deployed beside it,
+    # as `.claude/review.md`'s "What a person may see" asks.
+    test "shows a person bound to one application there only that one's events", %{conn: conn} do
+      environment = environment_fixture()
+      default_binding_fixture(environment, resource_fixture(serves: :non_production))
+      mock_apply_application_ok()
+      mock_apply_deployment_ok()
+
+      [ledger, _beside] =
+        for name <- ["ledger8", "ledger9"] do
+          {:ok, deployment} =
+            Deployments.deploy(
+              Scope.for_person(admin()),
+              environment,
+              "ghcr.io/empoweredhouse/ledger@sha256:" <> String.duplicate("a", 64),
+              File.read!("test/support/fixtures/manifests/ledger.v2.json")
+              |> Jason.decode!()
+              |> rename_manifest_v2(name)
+              |> Jason.encode!()
+            )
+
+          deployment
+        end
+
+      bound = person_fixture()
+
+      bind_role(
+        bound,
+        "ehos.application_administrator",
+        {:application, ledger.application_id, environment.id}
+      )
+
+      taking = %{
+        consumer: "ledger8_sinvoices",
+        application: "ledger8",
+        event: "billing.invoice_issued.v1",
+        engine_consumer: "ledger8.books:inbox:invoices",
+        waiting: 0,
+        unacknowledged: 0,
+        redelivered: 0,
+        since: nil,
+        missed_at: nil,
+        problems: []
+      }
+
+      beside = %{
+        taking
+        | application: "ledger9",
+          consumer: "ledger9_sinvoices",
+          engine_consumer: "ledger9.books:inbox:invoices"
+      }
+
+      mock_environment_status({:ok, %{@ready | delivery: [taking, beside]}})
+
+      {:ok, view, _html} =
+        live(log_in_person(conn, bound), ~p"/environments/#{environment.name}")
+
+      assert has_element?(
+               view,
+               "#environment-delivery-list [id^='environment-delivery-ledger8-']"
+             )
+
+      refute has_element?(view, "[id^='environment-delivery-ledger9-']")
+    end
+
     # D-216: the messages parked there, which a person who deploys the application handles.
     @tag evidence: "D-216"
     test "shows the messages parked there, and asks the operator to deliver one again",
