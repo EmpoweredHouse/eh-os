@@ -1303,12 +1303,11 @@ defmodule Ehos.Deployments do
   @spec give_missed_role_bindings(pending_after: non_neg_integer()) ::
           [Ehos.Authority.RoleBinding.t()]
   def give_missed_role_bindings(opts) do
-    since =
-      DateTime.add(DateTime.utc_now(), -Keyword.fetch!(opts, :pending_after), :millisecond)
+    pending_after = Keyword.fetch!(opts, :pending_after)
 
     # Each in turn, so one whose give fails leaves the others theirs, and is given again next pass.
     for {environment_id, application_id} <- TemplateEntries.awaiting_role_bindings(),
-        Reads.in_force_since?(application_id, environment_id, since),
+        Reads.in_force_for?(application_id, environment_id, pending_after),
         {:ok, bound} <- [missed(environment_id)],
         binding <- bound,
         do: binding
