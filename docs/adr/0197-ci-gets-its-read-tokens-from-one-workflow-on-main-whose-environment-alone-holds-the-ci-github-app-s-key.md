@@ -7,6 +7,14 @@ consulted: []
 
 # D-197 · CI gets its read tokens from one workflow on `main`, whose environment alone holds the CI GitHub App's key
 
+*Amended on 9 December 2026 ([#1876](https://github.com/EmpoweredHouse/eh-os/issues/1876),
+[#2285](https://github.com/EmpoweredHouse/eh-os/issues/2285)):* ehos-tools and ehos_contract are
+public, so CI reads ehos-ledger alone with a token. `ci-token.yml` names ehos-ledger itself, and a
+request carries only its name and its public key. The tests that confirm it are in
+`test/ci_test.exs`: "the CI token workflow mints only on a dispatch from main, in ci-app, and checks
+nothing out", "the CI token workflow takes a request's name and key, and no repository" and "the CI
+token workflow checks a request's name and key before the key is used".
+
 ## Context and problem statement
 
 eh-os's CI reads three private repositories: ehos-tools and eh-os-contract for the console's
