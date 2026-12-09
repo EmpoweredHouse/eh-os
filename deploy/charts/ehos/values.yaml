@@ -285,8 +285,8 @@ operator:
   replicas: 1
   # -- Requests and limits of the operator container. On one installation with three environments
   # and two applications, `kubectl top` showed the operator at about 254Mi once started, and at a
-  # limit of 256Mi it stopped with `OOMKilled` as it started (#2280). Its `ephemeral-storage` limit is also the most it may write to
-  # its `/tmp` (#586).
+  # limit of 256Mi it stopped with `OOMKilled` as it started (#2280). Its `ephemeral-storage` limit
+  # is also the most it may write to its `/tmp` (#586).
   resources:
     requests:
       cpu: 50m
