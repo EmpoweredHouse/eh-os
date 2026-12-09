@@ -788,7 +788,7 @@ defmodule EhosWeb.EnvironmentsLiveTest do
       mock_environment_status({:ok, %{@ready | parked: parked, delivery: [taking]}})
       test = self()
 
-      expect(Ehos.Environments.ClusterMock, :request_parked, fn _name, [request] ->
+      expect(Ehos.Environments.ClusterMock, :request_parked, fn _environment, [request] ->
         send(test, {:requested, request})
         {:ok, [request.id]}
       end)
@@ -887,7 +887,7 @@ defmodule EhosWeb.EnvironmentsLiveTest do
       test = self()
 
       # #2129: the decision stands, and the poller writes the request on a later pass.
-      expect(Ehos.Environments.ClusterMock, :request_parked, fn _name, [request] ->
+      expect(Ehos.Environments.ClusterMock, :request_parked, fn _environment, [request] ->
         send(test, {:requested, request})
         {:error, :conflict}
       end)

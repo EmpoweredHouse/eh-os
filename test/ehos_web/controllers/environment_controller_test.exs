@@ -305,7 +305,8 @@ defmodule EhosWeb.EnvironmentControllerTest do
 
       stub(ClusterMock, :environment_status, fn _name -> {:ok, status} end)
 
-      expect(ClusterMock, :request_parked, fn _name, [%{action: :drop, sequence: 3} = request] ->
+      expect(ClusterMock, :request_parked, fn _environment,
+                                              [%{action: :drop, sequence: 3} = request] ->
         {:ok, [request.id]}
       end)
 

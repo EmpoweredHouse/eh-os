@@ -35,8 +35,9 @@ defmodule Ehos.Deployments.Parked do
   # does.
   @requests 100
   # #2172: how long after its decision a request is still written. A pass writes one within
-  # seconds; past this, the cluster may have taken it and the operator have forgotten doing it, so
-  # writing it again could do it twice.
+  # seconds. A request the cluster took, whose row EHOS stopped before deleting, is written again
+  # on the next pass, and the operator skips it while it lists it as done; past this hour, it may
+  # no longer, and could do it twice. The hour narrows that window; it does not close it.
   @written_within_seconds 60 * 60
 
   @typedoc """
@@ -158,7 +159,7 @@ defmodule Ehos.Deployments.Parked do
   end
 
   # #2172: decided more than an hour before, on the database's clock, which wrote `inserted_at`.
-  defp expired?,
+  defp expired_condition,
     do:
       dynamic(
         [r],
@@ -174,7 +175,7 @@ defmodule Ehos.Deployments.Parked do
       Repo.delete_all(
         from(r in ParkedRequest,
           join: e in assoc(r, :environment),
-          where: ^expired?(),
+          where: ^expired_condition(),
           select: {e.name, r.id}
         )
       )
@@ -291,7 +292,12 @@ defmodule Ehos.Deployments.Parked do
   # removal waits for the request or the request sees the removal (D-58).
   defp room(environment, status) do
     _locked = Locks.locked("parked-requests:" <> environment.id)
-    decided = Repo.aggregate(of_environment(environment.id), :count)
+    # One decided more than an hour before is never written: it takes no room.
+    decided =
+      environment.id
+      |> of_environment()
+      |> where(^dynamic([r], not (^expired_condition())))
+      |> Repo.aggregate(:count)
 
     cond do
       Environments.lock_current(environment.id, :share) == nil -> {:error, :not_found}
@@ -366,7 +372,7 @@ defmodule Ehos.Deployments.Parked do
 
   defp written({:ok, request}, environment) do
     # One decided more than an hour before waits for the poller, which drops it.
-    rows = environment.id |> of_environment() |> where(^dynamic([r], not (^expired?())))
+    rows = environment.id |> of_environment() |> where(^dynamic([r], not (^expired_condition())))
     _taken = taken(environment, Repo.all(rows))
     {:ok, request}
   end
