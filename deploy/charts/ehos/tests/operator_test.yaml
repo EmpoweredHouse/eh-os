@@ -28,9 +28,10 @@ tests:
           apiVersion: v1
         not: true
 
-  # #2280: with three environments and two applications, the operator used about 254Mi once
-  # started, and was OOMKilled as it started at a limit of 256Mi. Measure again before the limit
-  # goes lower.
+  # #2280: on one installation with three environments and two applications, `kubectl top` showed
+  # the operator at about 254Mi once started, and it was OOMKilled as it started at a limit of
+  # 256Mi. Before the limit goes lower, restart the operator on such an installation and read
+  # `kubectl top` again.
   - it: gives the operator a memory limit above what it was seen to use
     documentSelector:
       path: kind

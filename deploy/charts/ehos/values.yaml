@@ -283,9 +283,9 @@ governance:
 operator:
   # -- Number of operator replicas. Only the leader acts; the others wait on the lease.
   replicas: 1
-  # -- Requests and limits of the operator container. With three environments and two applications,
-  # the operator used about 254Mi once started, and more as it started: at a limit of 256Mi it
-  # stopped with `OOMKilled` (#2280). Its `ephemeral-storage` limit is also the most it may write to
+  # -- Requests and limits of the operator container. On one installation with three environments
+  # and two applications, `kubectl top` showed the operator at about 254Mi once started, and at a
+  # limit of 256Mi it stopped with `OOMKilled` as it started (#2280). Its `ephemeral-storage` limit is also the most it may write to
   # its `/tmp` (#586).
   resources:
     requests:
