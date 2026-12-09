@@ -113,7 +113,8 @@ defmodule Ehos.Deployments do
     manifest's authority digest, `"changed"` otherwise, and when none is in force;
   - `diff`, what the authority adds and takes away there, as `Ehos.Applications.diff/2` says it,
     with `capabilities_opened`, what the assistant document opens that the deployment in force
-    hides;
+    hides, and `assistant_read`, whether the preview read an assistant document, which an empty
+    `capabilities_opened` does not say;
   - `described`, what a person reads of that diff, as `Ehos.Applications.described_diff/2` says it;
   - `register`, whether the deployment also needs `ehos.application.register` there, because it
     changes the authority in force or opens to an assistant what the deployment in force hides,
@@ -155,6 +156,7 @@ defmodule Ehos.Deployments do
           in_force: String.t() | nil,
           authority: String.t(),
           diff: map(),
+          assistant_read: boolean(),
           described: Applications.described_diff(),
           register: %{needed: boolean(), held: boolean()},
           needs: [need()],

@@ -309,7 +309,9 @@ defmodule EhosWeb.DeploymentController do
 
   # The preview as the deploy page reads it (`t:Ehos.Review.preview/0`), in JSON's terms: the
   # environment by name, the diff's per-role lists as objects, as a version's review gives them,
-  # and each need's binding as `bound` or `refused`.
+  # and each need's binding as `bound` or `refused`. `capabilities_opened` is in the diff whenever
+  # the preview read an assistant document, an empty list included, so that a caller tells it from
+  # a preview that read none (#2264).
   defp previewed(preview) do
     %{
       application: preview.application,
@@ -320,7 +322,7 @@ defmodule EhosWeb.DeploymentController do
       authority_digest: preview.authority_digest,
       in_force: preview.in_force,
       authority: preview.authority,
-      diff: Applications.json_diff(preview.diff),
+      diff: preview_diff(preview),
       described: preview.described,
       register: preview.register,
       needs: Enum.map(preview.needs, &need/1),
@@ -336,6 +338,11 @@ defmodule EhosWeb.DeploymentController do
       refusals: preview.refusals
     }
   end
+
+  defp preview_diff(%{diff: diff, assistant_read: true}),
+    do: Map.put(Applications.json_diff(diff), :capabilities_opened, diff.capabilities_opened)
+
+  defp preview_diff(%{diff: diff}), do: Applications.json_diff(diff)
 
   defp need(%{need: name, asks: asks, binding: binding}) do
     %{need: name, engine: asks.engine, version: asks.version}

@@ -376,6 +376,28 @@ defmodule EhosWeb.DeploymentDocumentsTest do
     assert %{"error" => "invalid"} = json_response(conn, 422)
   end
 
+  # #2264: an empty list says that the preview read a document opening nothing; a preview of a
+  # manifest alone, which reads none, leaves it out.
+  test "a preview names capabilities_opened when it read an assistant document, an empty one too",
+       c do
+    flag = {"ledger.flag_entry", "command"}
+    opened = deploy(c, [{"manifest", File.read!(@v2)}, {"assistant", assistant([flag])}])
+    assert %{"deployment" => _} = json_response(opened, 201)
+
+    conn =
+      deploy(
+        c,
+        [{"manifest", File.read!(@v2)}, {"assistant", assistant([flag])}],
+        "/api/v1/deployments/preview"
+      )
+
+    assert %{"diff" => %{"capabilities_opened" => []}} = json_response(conn, 200)
+
+    conn = deploy(c, [{"manifest", File.read!(@v2)}], "/api/v1/deployments/preview")
+
+    refute Map.has_key?(json_response(conn, 200)["diff"], "capabilities_opened")
+  end
+
   defp assistant(capabilities), do: Ehos.AssistantFixtures.bytes(capabilities)
 
   # #2048's review: a preview reads an assistant document, so it holds a place as a deployment does.

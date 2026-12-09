@@ -88,6 +88,7 @@ defmodule Ehos.Deployments.Preview do
       in_force: in_force && in_force.digest,
       authority: authority,
       diff: diff,
+      assistant_read: opts[:assistant] != nil or opts[:assistant_document_id] != nil,
       described: Applications.described_diff(from, parsed.authority),
       register: %{needed: register_needed, held: register_held},
       needs: Enum.map(needs, &Map.delete(&1, :resolved)),
