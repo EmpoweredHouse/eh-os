@@ -153,21 +153,21 @@ defmodule Ehos.Mcp.Endpoint do
       |> put_private(:ehos_mcp_metadata, metadata_address(state.settings, target))
       |> ProtectResource.call(state.protection)
 
-    if conn.halted do
-      conn
-    else
-      token = bearer(conn)
-      # attesto has verified it through Access.verify/4, which read the same claims.
-      {:ok, claims} = Access.claims(token)
-
-      case InFlight.hold(state.in_flight, claims["sub"], fn ->
-             served(conn, state, token, claims, address)
-           end) do
-        :busy -> busy(conn)
-        conn -> conn
-      end
-    end
+    if conn.halted, do: conn, else: held(conn, state, address)
   end
+
+  defp held(conn, state, address) do
+    token = bearer(conn)
+    # attesto has verified it through Access.verify/4, which read the same claims.
+    {:ok, claims} = Access.claims(token)
+
+    state.in_flight
+    |> InFlight.hold(claims["sub"], fn -> served(conn, state, token, claims, address) end)
+    |> answered(conn)
+  end
+
+  defp answered(:busy, conn), do: busy(conn)
+  defp answered(%Plug.Conn{} = served, _conn), do: served
 
   defp busy(conn) do
     conn
