@@ -382,6 +382,31 @@ defmodule Ehos.DeploymentStatusTest do
       assert spec["deployment"] == abandoned.id
     end
 
+    test "whose writer died waits the bound on the database's clock, the one that wrote its time",
+         c do
+      abandoned = decided_and_abandoned(c)
+      mock_apply_application_ok()
+      mock_apply_deployment_reported()
+
+      assert reconcile(%{}) == []
+      assert state(abandoned) == :pending
+
+      {1, nil} =
+        Repo.update_all(from(d in Deployment, where: d.id == ^abandoned.id),
+          set: [
+            inserted_at:
+              dynamic(
+                fragment(
+                  "timezone('UTC', clock_timestamp()) - make_interval(secs => ?::float8 / 1000)",
+                  ^(@pending_after + 1_000)
+                )
+              )
+          ]
+        )
+
+      assert [%Deployment{state: :activating}] = reconcile(%{})
+    end
+
     test "whose writer died is failed when the cluster refuses its objects", c do
       abandoned = decided_and_abandoned(c)
 

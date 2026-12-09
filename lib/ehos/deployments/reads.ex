@@ -29,6 +29,13 @@ defmodule Ehos.Deployments.Reads do
   # How many deployments, and how many refusals, an application's page shows in an environment.
   @history_limit 50
 
+  @doc "The database's clock: the one that writes a deployment's and an audit event's time."
+  @spec database_now() :: DateTime.t()
+  def database_now do
+    %{rows: [[at]]} = Repo.query!("SELECT timezone('UTC', statement_timestamp())")
+    DateTime.from_naive!(at, "Etc/UTC")
+  end
+
   @spec visible_environments(Scope.t() | nil, Application.t()) :: [Environment.t()]
   def visible_environments(scope, %Application{id: id}) do
     held = held(scope)
