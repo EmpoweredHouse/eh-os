@@ -310,8 +310,8 @@ defmodule EhosWeb.DeploymentController do
   # The preview as the deploy page reads it (`t:Ehos.Review.preview/0`), in JSON's terms: the
   # environment by name, the diff's per-role lists as objects, as a version's review gives them,
   # and each need's binding as `bound` or `refused`. `capabilities_opened` is in the diff whenever
-  # the preview read an assistant document, an empty list included, so that a caller tells it from
-  # a preview that read none (#2264).
+  # the preview was given an assistant document, an empty list included, so that a caller tells it
+  # from a preview that had none; a refused one is in `refusals` (#2264).
   defp previewed(preview) do
     %{
       application: preview.application,
