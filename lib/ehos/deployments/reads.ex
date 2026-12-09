@@ -477,7 +477,8 @@ defmodule Ehos.Deployments.Reads do
 
   # Whether a deployment of the application decided more than `pending_after` milliseconds ago may
   # be in force there. The database's clock wrote `inserted_at`, so it also says how long ago: the
-  # node's clock may run behind it.
+  # node's clock may differ from it. `statement_timestamp()` reads that clock once for the query,
+  # so the index can serve the comparison, as `clock_timestamp()` could not.
   @spec in_force_for?(Ecto.UUID.t(), Ecto.UUID.t(), non_neg_integer()) :: boolean()
   def in_force_for?(application_id, environment_id, pending_after) do
     Repo.exists?(
@@ -487,7 +488,7 @@ defmodule Ehos.Deployments.Reads do
             d.state in @in_force and
             d.inserted_at <
               fragment(
-                "timezone('UTC', clock_timestamp()) - make_interval(secs => ?::float8 / 1000)",
+                "timezone('UTC', statement_timestamp()) - make_interval(secs => ?::float8 / 1000)",
                 ^pending_after
               )
     )

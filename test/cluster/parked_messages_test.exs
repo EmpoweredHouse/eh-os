@@ -41,6 +41,7 @@ defmodule Ehos.Cluster.ParkedMessagesTest do
   {:ok, ca} = Ehos.Operator.Nats.ca(conn, namespace)
   account = Ehos.Operator.Nats.Keys.account(keys, "__ENVIRONMENT_UID__")
 
+  # A refused connection answers an error and prints nothing: the eval fails with it instead (#2261).
   Ehos.Operator.Nats.JetStream.as_account(
     settings,
     ca,
@@ -102,6 +103,10 @@ defmodule Ehos.Cluster.ParkedMessagesTest do
     end,
     ["billing.>", "$JS.ACK.>"]
   )
+  |> case do
+    {:error, reason} -> raise "NATS: \#{reason}"
+    _done -> :ok
+  end
   """
 
   # Run as @consume is: publishes __COUNT__ invoices of @large bytes, named `__NAME__-1` and on
