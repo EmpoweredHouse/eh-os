@@ -16,7 +16,7 @@ defmodule Ehos.Dev.McpMemoryTest do
     :ok
   end
 
-  test "reads the most memory while the role starts, what it holds once started, and with its caches full",
+  test "reads the most memory while the role starts, what it holds once started, with its caches full, and under load",
        %{tmp_dir: dir} do
     reads = :counters.new(1, [])
 
@@ -28,7 +28,8 @@ defmodule Ehos.Dev.McpMemoryTest do
         :counters.add(reads, 1, 1)
         mock_stat(:counters.get(reads, 1))
 
-      "docker", ["exec", _name, "timeout", "300", "/app/bin/ehos", "rpc", _code] ->
+      "docker", ["exec", _name, "timeout", "300", "/app/bin/ehos", "rpc", code] ->
+        send(self(), {:rpc, code})
         {"", 0}
 
       "docker", ["rm", "--force", _name] ->
@@ -40,7 +41,12 @@ defmodule Ehos.Dev.McpMemoryTest do
              clock: ClockMock,
              dir: dir
            ) ==
-             {:ok, %{start_peak: 241, started: 220, full: 269}}
+             {:ok, %{start_peak: 241, started: 220, full: 269, loaded: 301}}
+
+    fill = McpMemory.fill()
+    load = McpMemory.load()
+    assert_received {:rpc, ^fill}
+    assert_received {:rpc, ^load}
 
     assert File.read!(Path.join(dir, "request-state-key")) =~ ~r/\A[A-Za-z0-9+\/]{64}\z/
   end
@@ -308,6 +314,15 @@ defmodule Ehos.Dev.McpMemoryTest do
     assert {:ok, _quoted} = Code.string_to_quoted(code)
   end
 
+  test "holds as many requests as a pod serves at once, each with the most the bounds let in" do
+    code = McpMemory.load()
+
+    assert McpMemory.held() == %{requests: 8, body: 1_048_576, view: 4_194_304, answer: 1_048_576}
+    assert code =~ "for _request <- 1..8"
+    assert code =~ "Process.register("
+    assert {:ok, _quoted} = Code.string_to_quoted(code)
+  end
+
   test "reads the anonymous memory of a cgroup v2 in MiB" do
     assert McpMemory.parse_anon("file 1\nanon 268435456\nkernel 2\n") == {:ok, 256}
     assert {:error, _no_anon} = McpMemory.parse_anon("cache 1\nrss 2\n")
@@ -318,5 +333,6 @@ defmodule Ehos.Dev.McpMemoryTest do
   defp mock_stat(1), do: {"Error: cgroup not ready\n", 1}
   defp mock_stat(3), do: {"anon #{241 * 1_048_576}\n", 0}
   defp mock_stat(151), do: {"anon #{269 * 1_048_576}\n", 0}
+  defp mock_stat(152), do: {"anon #{301 * 1_048_576}\n", 0}
   defp mock_stat(_read), do: {"anon #{220 * 1_048_576}\n", 0}
 end

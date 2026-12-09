@@ -16,7 +16,7 @@ defmodule Mix.Tasks.Ehos.Mcp.MemoryTest do
     on_exit(fn -> Mix.shell(Mix.Shell.IO) end)
   end
 
-  test "says what the role used while it started, once started, and with its caches full" do
+  test "says what the role used while it started, once started, with its caches full, and under load" do
     stub(ClockMock, :sleep, fn _milliseconds -> :ok end)
 
     stub(CommandRunnerMock, :run, fn
@@ -38,6 +38,9 @@ defmodule Mix.Tasks.Ehos.Mcp.MemoryTest do
     assert report =~ "on a node with 8 CPUs"
     assert report =~ "while it starts: 200 MiB at most"
     assert report =~ "with 1000 views and 5000 credentials cached: 200 MiB"
+
+    assert report =~
+             "and 8 requests held, each with a 1 MiB body, a 4 MiB view and a 1 MiB answer: 200 MiB"
   end
 
   test "says why the measurement failed" do

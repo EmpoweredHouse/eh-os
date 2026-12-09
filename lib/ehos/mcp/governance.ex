@@ -13,7 +13,7 @@ defmodule Ehos.Mcp.Governance do
   implementation is `Ehos.Mcp.GovernanceImpl`, chosen at compile time with
   `config :ehos, Ehos.Mcp.Governance, impl: …` (D-160). A call is `{:error, :unavailable}` when it
   waits more than 1 second for a connection (`Ehos.Mcp.governance_pool/1`), or more than 10
-  seconds for the next part of an answer.
+  seconds for the next part of an answer; an answer past 4 MiB is not read, and is `:unavailable`.
   """
 
   alias Ehos.Mcp.Settings
@@ -52,6 +52,8 @@ defmodule Ehos.Mcp.GovernanceImpl do
   @timeout 10_000
   # A call that finds every connection of the pool busy waits this long, then is :unavailable.
   @pool_timeout 1_000
+  # A view holds each application's assistant document; past this, the answer is not read.
+  @max_body 4_194_304
 
   @impl true
   def view(settings, token) do
@@ -94,12 +96,27 @@ defmodule Ehos.Mcp.GovernanceImpl do
              auth: {:bearer, String.trim(token)},
              finch: [name: Ehos.Mcp.GovernancePool, pool_timeout: @pool_timeout],
              receive_timeout: @timeout,
-             retry: false
-           ) do
+             retry: false,
+             decode_body: false,
+             into: &bounded/2
+           ),
+         {:ok, answer} <- decoded(answer) do
       {:ok, status, answer}
     end
   rescue
     # Finch raises, rather than answers, when no connection of the pool frees up in time.
     _no_connection in RuntimeError -> {:error, :unavailable}
   end
+
+  # Stops reading past the bound, so a view cannot fill the role's memory.
+  defp bounded({:data, data}, {request, response}) do
+    body = response.body <> data
+
+    if byte_size(body) > @max_body,
+      do: {:halt, {request, %{response | body: :unread}}},
+      else: {:cont, {request, %{response | body: body}}}
+  end
+
+  defp decoded(:unread), do: {:error, :unavailable}
+  defp decoded(body), do: Jason.decode(body)
 end

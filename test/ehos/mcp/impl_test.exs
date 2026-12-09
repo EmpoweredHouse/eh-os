@@ -60,6 +60,13 @@ defmodule Ehos.Mcp.ImplTest do
       conn |> put_resp_content_type("application/json") |> send_resp(200, answer)
     end
 
+    defp view_of(bytes),
+      do:
+        JSON.encode!(%{
+          "environment" => "staging",
+          "applications" => [%{"assistant" => String.duplicate("a", bytes)}]
+        })
+
     defp answers do
       %{
         {"view", "ok"} => {200, ~s({"environment":"staging","applications":[]})},
@@ -67,6 +74,8 @@ defmodule Ehos.Mcp.ImplTest do
         {"view", "production"} => {400, ~s({"error":"invalid_target"})},
         {"view", "broken"} => {500, "oops"},
         {"view", "slow"} => {400, ~s({"error":"invalid_grant"})},
+        {"view", "large"} => {200, view_of(4_200_000)},
+        {"view", "within"} => {200, view_of(4_000_000)},
         {"exchange", "ok"} =>
           {200,
            ~s({"access_token":"c","issued_token_type":"x","token_type":"Bearer","expires_in":600})},
@@ -136,6 +145,11 @@ defmodule Ehos.Mcp.ImplTest do
     assert GovernanceImpl.view(c.settings, "ended") == {:error, :invalid_grant}
     assert GovernanceImpl.view(c.settings, "production") == {:error, :invalid_target}
     assert GovernanceImpl.view(c.settings, "broken") == {:error, :unavailable}
+  end
+
+  test "does not read a view past 4 MiB", c do
+    assert {:ok, %{"applications" => [_within]}} = GovernanceImpl.view(c.settings, "within")
+    assert GovernanceImpl.view(c.settings, "large") == {:error, :unavailable}
   end
 
   test "exchanges a token for a credential, and reads each refusal", c do
