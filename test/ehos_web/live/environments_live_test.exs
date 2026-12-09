@@ -715,7 +715,35 @@ defmodule EhosWeb.EnvironmentsLiveTest do
           engine_consumer: "ledger9.books:inbox:invoices"
       }
 
-      mock_environment_status({:ok, %{@ready | delivery: [taking, beside]}})
+      parked = %{
+        sequence: 3,
+        consumer: "ledger8_sinvoices",
+        application: "ledger8",
+        event: "billing.invoice_issued.v1",
+        engine_consumer: "ledger8.books:inbox:invoices",
+        id: "event-5",
+        published_at: nil,
+        parked_at: ~U[2026-12-04 10:00:00Z],
+        deliveries: 10,
+        reason: nil
+      }
+
+      parked_beside = %{
+        parked
+        | sequence: 4,
+          consumer: "ledger9_sinvoices",
+          application: "ledger9",
+          engine_consumer: "ledger9.books:inbox:invoices"
+      }
+
+      mock_environment_status(
+        {:ok,
+         %{
+           @ready
+           | delivery: [taking, beside],
+             parked: %{@ready.parked | count: 2, messages: [parked, parked_beside]}
+         }}
+      )
 
       {:ok, view, _html} =
         live(log_in_person(conn, bound), ~p"/environments/#{environment.name}")
@@ -726,6 +754,8 @@ defmodule EhosWeb.EnvironmentsLiveTest do
              )
 
       refute has_element?(view, "[id^='environment-delivery-ledger9-']")
+      assert has_element?(view, "#environment-parked-3")
+      refute has_element?(view, "#environment-parked-4")
     end
 
     # D-216: the messages parked there, which a person who deploys the application handles.

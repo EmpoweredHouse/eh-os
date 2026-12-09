@@ -238,19 +238,43 @@ defmodule EhosWeb.EnvironmentControllerTest do
         problems: []
       }
 
-      beside = %{taking | application: "ledger9", consumer: "ledger9_sinvoices"}
+      beside = %{
+        taking
+        | application: "ledger9",
+          consumer: "ledger9_sinvoices",
+          engine_consumer: "ledger9.books:inbox:invoices"
+      }
 
       parked = %{
         sequence: 3,
-        consumer: "ledger9_sinvoices",
-        application: "ledger9",
+        consumer: "ledger8_sinvoices",
+        application: "ledger8",
         event: "billing.invoice_issued.v1",
-        engine_consumer: "ledger9.books:inbox:invoices",
+        engine_consumer: "ledger8.books:inbox:invoices",
         id: "event-5",
         published_at: nil,
         parked_at: ~U[2026-12-04 10:00:00Z],
         deliveries: 10,
         reason: nil
+      }
+
+      parked_beside = %{
+        parked
+        | sequence: 4,
+          consumer: "ledger9_sinvoices",
+          application: "ledger9",
+          engine_consumer: "ledger9.books:inbox:invoices"
+      }
+
+      requested = %{
+        id: "r-1",
+        action: :drop,
+        consumer: nil,
+        sequence: nil,
+        parked_id: nil,
+        parked_at: nil,
+        waiting: nil,
+        waiting_sequence: nil
       }
 
       status = %{
@@ -261,7 +285,17 @@ defmodule EhosWeb.EnvironmentControllerTest do
         clamped: nil,
         deleting: false,
         delivery: [taking, beside],
-        parked: %{count: 1, full: false, unseen: 0, messages: [parked], lost: [], requested: []}
+        parked: %{
+          count: 2,
+          full: false,
+          unseen: 0,
+          messages: [parked, parked_beside],
+          lost: [%{parked_beside | sequence: 5}],
+          requested: [
+            %{requested | consumer: "ledger8_sinvoices"},
+            %{requested | id: "r-2", consumer: "ledger9_sinvoices"}
+          ]
+        }
       }
 
       expect(ClusterMock, :environment_status, 1, fn _name -> {:ok, status} end)
@@ -273,7 +307,9 @@ defmodule EhosWeb.EnvironmentControllerTest do
                |> json_response(200)
 
       assert Enum.map(shown["events_taken"], & &1["application"]) == ["ledger8"]
-      assert shown["events_parked"]["messages"] == []
+      assert Enum.map(shown["events_parked"]["messages"], & &1["sequence"]) == [3]
+      assert shown["events_parked"]["lost"] == []
+      assert Enum.map(shown["events_parked"]["requested"], & &1["id"]) == ["r-1"]
     end
 
     # D-216 (#2108): deliver again, or drop, a message parked there.

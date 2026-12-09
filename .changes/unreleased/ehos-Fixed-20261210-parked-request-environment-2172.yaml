@@ -1,6 +1,6 @@
 project: ehos
 kind: Fixed
-body: A request to deliver again or drop a parked message goes only to the environment it was made for, never to a new environment of the same name, and a request the cluster did not take within an hour is dropped, with a line in the log, so that it is never done twice.
+body: A request to deliver again or drop a parked message is no longer written to a new environment that took the name of the one it was made for. An environment's object names its environment from its next write on. A request the cluster did not take within an hour of its decision is dropped, with a line in the log, so that it is not done twice long after.
 time: 2026-12-10T00:00:50.086502+01:00
 custom:
     Breaking: "No"
