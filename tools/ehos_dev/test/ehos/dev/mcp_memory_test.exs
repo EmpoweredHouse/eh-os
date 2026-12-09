@@ -317,9 +317,11 @@ defmodule Ehos.Dev.McpMemoryTest do
   test "holds as many requests as a pod serves at once, each with the most the bounds let in" do
     code = McpMemory.load()
 
-    assert McpMemory.held() == %{requests: 8, body: 1_048_576, view: 4_194_304, answer: 1_048_576}
+    assert McpMemory.held() == %{requests: 8, body: 1_048_576, view: 1_048_576, answer: 1_048_576}
     assert code =~ "for _request <- 1..8"
     assert code =~ "Process.register("
+    assert code =~ ~S|%{"a" => rem(i, 10)}|
+    assert code =~ "a request was not built within a minute"
     assert {:ok, _quoted} = Code.string_to_quoted(code)
   end
 

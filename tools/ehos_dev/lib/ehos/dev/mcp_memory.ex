@@ -38,11 +38,12 @@ defmodule Ehos.Dev.McpMemory do
   @fill_seconds 300
   @mount "/etc/ehos-mcp-memory"
   # Under load: the requests a pod serves at once, its 8 connections, each holding the most the
-  # bounds let in, as JSON and decoded: its body (`Ehos.Mcp.Endpoint`), the person's view
-  # (`Ehos.Mcp.GovernanceImpl`) and an application's answer (`Ehos.Mcp.ApplicationsImpl`).
+  # bounds let in, as JSON and decoded: its body (`Ehos.Mcp.Endpoint`), the person's view, which
+  # EHOS answers up to `Ehos.SignIn.AssistantExchange.max_view_bytes/0`, and an application's
+  # answer (`Ehos.Mcp.ApplicationsImpl`).
   @requests 8
   @body 1_048_576
-  @view 4_194_304
+  @view 1_048_576
   @answer 1_048_576
 
   @typedoc "Anonymous memory, in MiB."
@@ -237,23 +238,27 @@ defmodule Ehos.Dev.McpMemory do
 
   @doc false
   # The code `rpc` runs in the role once the caches are full: a process, registered so it outlives
-  # `rpc`, holds one process for each request, each holding a request's body, view and answer, as JSON of
-  # entries of about 100 bytes each and decoded, then every process collected. Public for its test.
+  # `rpc`, holds one process for each request, each holding a request's body, view and answer as
+  # JSON and decoded. The JSON is a list of `{"a":0}`, the shape that decodes largest, about 11
+  # times its bytes. `rpc` waits until every request is built, then collects every process; it
+  # raises, so `rpc` fails, when one is not built within a minute. Public for its test.
   @spec load() :: String.t()
   def load do
     """
-    json = fn bytes -> Jason.encode!(for i <- 1..div(bytes, 100), do: %{"name" => "entry-\#{i}", "text" => String.duplicate("t", 72)}) end
+    json = fn bytes -> Jason.encode!(for i <- 1..div(bytes, 8), do: %{"a" => rem(i, 10)}) end
+    caller = self()
     holder = spawn(fn ->
       for _request <- 1..#{@requests} do
         spawn_link(fn ->
           parts = for bytes <- [#{@body}, #{@view}, #{@answer}], do: (encoded = json.(bytes); {encoded, Jason.decode!(encoded)})
+          send(caller, :built)
           receive do: (:stop -> parts)
         end)
       end
       receive do: (:stop -> :ok)
     end)
     Process.register(holder, :ehos_mcp_memory_load)
-    Process.sleep(5_000)
+    for _request <- 1..#{@requests}, do: (receive do: (:built -> :ok), after: (60_000 -> raise "a request was not built within a minute"))
     Enum.each(Process.list(), &:erlang.garbage_collect/1)
     """
   end
