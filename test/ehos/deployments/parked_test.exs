@@ -344,6 +344,32 @@ defmodule Ehos.Deployments.ParkedTest do
     assert [%ParkedRequest{action: :deliver}] = Repo.all(ParkedRequest)
   end
 
+  # #2172's review: the hour is counted in UTC, as the row's time is written, whatever the
+  # database's session time zone.
+  test "keeps a request just decided where the database's sessions are behind UTC", c do
+    Repo.query!("SET LOCAL TIME ZONE 'America/New_York'")
+    stub(ClusterMock, :environment_status, fn _name -> {:ok, reported(c.application)} end)
+    test = self()
+
+    expect(ClusterMock, :request_parked, fn _environment, requests ->
+      send(test, {:requested, length(requests)})
+      {:error, :timeout}
+    end)
+
+    capture_log(fn ->
+      assert {:ok, _drop} =
+               Deployments.request_parked(c.deployer, c.staging, %{
+                 "action" => "drop",
+                 "consumer" => "ours"
+               })
+    end)
+
+    assert_received {:requested, 1}
+    expect(ClusterMock, :request_parked, fn _environment, [_drop] -> {:error, :timeout} end)
+    capture_log(fn -> assert Deployments.write_parked_requests() == 0 end)
+    assert [%ParkedRequest{}] = Repo.all(ParkedRequest)
+  end
+
   test "refuses a request past the 100 that an environment holds for the operator", c do
     pending =
       for n <- 1..60,
