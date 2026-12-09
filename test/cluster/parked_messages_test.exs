@@ -117,6 +117,7 @@ defmodule Ehos.Cluster.ParkedMessagesTest do
   account = Ehos.Operator.Nats.Keys.account(keys, "__ENVIRONMENT_UID__")
   alias Ehos.Operator.Nats.JetStream
 
+  # A refused connection answers an error and prints nothing: the eval fails with it instead (#2261).
   JetStream.as_account(settings, ca, account, DateTime.utc_now(), "cluster-test", fn connection ->
     case "__ACTION__" do
       "fill" ->
@@ -168,6 +169,10 @@ defmodule Ehos.Cluster.ParkedMessagesTest do
         IO.puts("NATS_STATE " <> Jason.encode!(Map.take(info["state"], ["first_seq", "bytes"])))
     end
   end, ["billing.>", "$JS.ACK.>"])
+  |> case do
+    {:error, reason} -> raise "NATS: \#{reason}"
+    _done -> :ok
+  end
   """
 
   setup_all do
