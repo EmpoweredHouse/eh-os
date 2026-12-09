@@ -48,6 +48,7 @@ defmodule Ehos.Review do
           in_force: String.t() | nil,
           authority: String.t(),
           diff: map(),
+          assistant_read: boolean(),
           described: Applications.described_diff(),
           register: %{needed: boolean(), held: boolean()},
           needs: [Deployments.need()],

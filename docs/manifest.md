@@ -196,7 +196,9 @@ but does not check them. A body with more graph documents than a deployment may 
 `too_large`. It reads the `assistant` part as the deployment does.
 
 - `diff.capabilities_opened` names each capability that the document opens to an assistant and
-  that the deployment in force hides;
+  that the deployment in force hides. It is given whenever the body has an `assistant` part: `[]`
+  when the document opens none, or when EHOS refuses it, and then `refusals` says why. It is
+  missing when the body has no `assistant` part;
 - `register.needed` is `true` when it names one, because the deployment then needs
   `ehos.application.register`;
 - a document that EHOS refuses gives its reasons in `refusals`.

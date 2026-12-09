@@ -33,9 +33,6 @@ defmodule Ehos.DeploymentIdentities.DeploymentIdentity do
   @ref Regex.compile!("\\Arefs/#{@name}(?:/(?:\\*|#{@name}))+\\z")
   # A workflow is a file in .github/workflows.
   @workflow ~r/\A\.github\/workflows\/[A-Za-z0-9._-]+\.ya?ml\z/
-  # Control and formatting characters, bidirectional overrides among them, line and paragraph
-  # separators and private use, any of which would let one name read as another.
-  @invisible ~r/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Co}]/u
 
   # D-37: the id is its principal's, set by Ehos.DeploymentIdentities when both are inserted.
   @primary_key {:id, :binary_id, autogenerate: false}
@@ -188,18 +185,34 @@ defmodule Ehos.DeploymentIdentities.DeploymentIdentity do
 
   defp ref_error(ref) do
     cond do
-      byte_size(ref) > @max_bytes -> "each must be at most #{@max_bytes} bytes"
-      Regex.match?(@invisible, ref) -> "must not hold control or formatting characters"
-      String.contains?(ref, "..") or not Regex.match?(@ref, ref) -> "#{ref} is not a ref"
-      true -> nil
+      byte_size(ref) > @max_bytes ->
+        "each must be at most #{@max_bytes} bytes"
+
+      invisible?(ref) ->
+        "must not hold a control or format character, or one a font may draw as nothing"
+
+      String.contains?(ref, "..") or not Regex.match?(@ref, ref) ->
+        "#{ref} is not a ref"
+
+      true ->
+        nil
     end
   end
 
   defp environment_error(name) do
     cond do
-      byte_size(name) > @max_bytes -> "each must be at most #{@max_bytes} bytes"
-      Regex.match?(@invisible, name) -> "must not hold control or formatting characters"
-      true -> nil
+      byte_size(name) > @max_bytes ->
+        "each must be at most #{@max_bytes} bytes"
+
+      invisible?(name) ->
+        "must not hold a control or format character, or one a font may draw as nothing"
+
+      true ->
+        nil
     end
   end
+
+  # A tab or a line feed, or a character a person may not see (`Ehos.Text.hidden?/1`), would let
+  # one name read as another.
+  defp invisible?(text), do: String.contains?(text, ["\t", "\n"]) or Ehos.Text.hidden?(text)
 end

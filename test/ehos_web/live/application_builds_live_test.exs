@@ -529,6 +529,15 @@ defmodule EhosWeb.ApplicationBuildsLiveTest do
     assert has_element?(view, "#build-source-#{build.id}-stated bdi", "Fix 👩\u200D💻 tools")
   end
 
+  test "shows a variation selector after a ref as its code point (D-220)", c do
+    build = build!(c, run(41, "refs/heads/main\uFE00"), %{})
+
+    {:ok, view, _html} = live(c.conn, ~p"/applications/ledger?#{[tab: "builds"]}")
+
+    assert has_element?(view, "#build-source-#{build.id}", "main<U+FE00>")
+    refute view |> element("#builds-list") |> render() =~ "\uFE00"
+  end
+
   test "says there is no build yet, and none of a ref, with its format characters shown", c do
     {:ok, view, _html} = live(c.conn, ~p"/applications/ledger?#{[tab: "builds"]}")
     assert has_element?(view, "#no-builds", "A build shows here when the pipeline of ledger, or")

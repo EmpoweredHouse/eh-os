@@ -1,0 +1,7 @@
+project: ehos
+kind: Changed
+body: 'The preview of a deployment gives `diff.capabilities_opened` when the body has an `assistant` part, as an empty list when the document opens nothing or EHOS refuses it. Without an `assistant` part, the key is not given.'
+time: 2026-12-09T09:00:02.000000+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/eh-os#2264

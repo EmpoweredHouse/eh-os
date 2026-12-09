@@ -23,7 +23,6 @@ defmodule Ehos.DeploymentIdentities.GitHubToken do
   # PostgreSQL's bigint, which GitHub's ids fit.
   @max_id 9_223_372_036_854_775_807
   @max_token_bytes 16_384
-  @invisible ~r/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Co}]/u
 
   # What EHOS reads of a token, each a string GitHub always sends; `environment` only when the job
   # names one.
@@ -106,7 +105,7 @@ defmodule Ehos.DeploymentIdentities.GitHubToken do
   end
 
   defp kid(%{"kid" => kid}) when is_binary(kid) and byte_size(kid) <= @max_bytes do
-    if Regex.match?(@invisible, kid), do: nil, else: kid
+    if invisible?(kid), do: nil, else: kid
   end
 
   defp kid(_header), do: nil
@@ -193,7 +192,7 @@ defmodule Ehos.DeploymentIdentities.GitHubToken do
 
   defp text(value, max_bytes)
        when is_binary(value) and byte_size(value) > 0 and byte_size(value) <= max_bytes do
-    if String.valid?(value) and not Regex.match?(@invisible, value),
+    if String.valid?(value) and not invisible?(value),
       do: {:ok, value},
       else: :error
   end
@@ -213,4 +212,8 @@ defmodule Ehos.DeploymentIdentities.GitHubToken do
   defp protected(value) when value in ["true", true], do: {:ok, true}
   defp protected(value) when value in ["false", false, nil], do: {:ok, false}
   defp protected(_value), do: {:error, :malformed}
+
+  # A tab or a line feed, or a character a person may not see (`Ehos.Text.hidden?/1`), would let
+  # one name read as another.
+  defp invisible?(text), do: String.contains?(text, ["\t", "\n"]) or Ehos.Text.hidden?(text)
 end

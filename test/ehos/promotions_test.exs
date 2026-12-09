@@ -191,6 +191,14 @@ defmodule Ehos.PromotionsTest do
 
   defp state(promotion), do: Repo.reload!(promotion).state
 
+  # D-220 refuses a label with a variation selector, which a version kept before it may hold.
+  defp unreadable!(candidate) do
+    version = Repo.get!(Ehos.Applications.ManifestVersion, candidate.manifest_version_id)
+    [before, rest] = String.split(version.canonical, "Flag an entry", parts: 2)
+    canonical = before <> "Flag an entry\uFE00" <> rest
+    Repo.update!(Ecto.Changeset.change(version, canonical: canonical))
+  end
+
   describe "a request" do
     test "keeps the candidate's image and digests, and what is in force in production", c do
       assert {:ok, %Promotion{state: :requested} = promotion} = request(c)
@@ -808,6 +816,54 @@ defmodule Ehos.PromotionsTest do
       assert [%Promotion{id: id}] = Promotions.waiting(c.owner)
       assert id == c.promotion.id
       assert {:ok, %Promotion{state: :approved}} = Promotions.approve(c.owner, c.promotion.id)
+    end
+  end
+
+  describe "a candidate whose manifest EHOS no longer reads (#2263)" do
+    test "refuses the request for the manifest's reasons, and asks for nothing", c do
+      unreadable!(c.candidate)
+
+      assert {:error, {:would_be_refused, [first | reasons]}} = request(c)
+      assert first =~ "EHOS no longer reads the candidate's manifest"
+      assert reasons != []
+      assert Repo.all(Promotion) == []
+
+      assert [%Event{details: %{"refusals" => [^first | _]}}] =
+               events("promotion.request", :refused)
+    end
+
+    test "tells a caller who may not ask that, and nothing of the manifest", c do
+      unreadable!(c.candidate)
+      outsider = Scope.for_person(person_fixture())
+
+      assert request(c, outsider) == {:error, :forbidden}
+    end
+
+    test "refuses the approval of a promotion asked for before, and keeps it waiting", c do
+      promotion = requested!(c)
+      unreadable!(c.candidate)
+
+      assert {:error, {:would_be_refused, [first | _reasons]}} =
+               Promotions.approve(c.owner, promotion.id)
+
+      assert first =~ "EHOS no longer reads the candidate's manifest"
+      assert state(promotion) == :requested
+
+      assert [%Event{details: %{"refusals" => [^first | _]}}] =
+               events("promotion.approve", :refused)
+    end
+
+    test "reviews it with the reasons, not approvable, and it can still be refused", c do
+      promotion = requested!(c)
+      unreadable!(c.candidate)
+
+      assert {:ok, review} = Promotions.review(c.owner, promotion.id)
+      assert [first | _reasons] = review.refusals
+      assert first =~ "EHOS no longer reads the candidate's manifest"
+      refute review.approvable?
+
+      assert {:ok, %Promotion{state: :refused}} =
+               Promotions.refuse(c.owner, promotion.id, "the manifest no longer reads")
     end
   end
 
