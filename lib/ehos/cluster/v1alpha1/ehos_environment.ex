@@ -220,7 +220,9 @@ defmodule Ehos.Cluster.V1Alpha1.EhosEnvironment do
               },
               eventsDelivery: %{
                 type: :array,
-                maxItems: 1024,
+                # As `Ehos.Operator.Nats.Delivery.recorded/0`, which the chart's limit of
+                # consumers is held to (#2113).
+                maxItems: 512,
                 "x-kubernetes-list-type": :map,
                 "x-kubernetes-list-map-keys": ["consumer"],
                 description:

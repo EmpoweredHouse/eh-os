@@ -200,6 +200,40 @@ defmodule Ehos.Environments.ClusterTest do
     assert environment_statuses() == {:ok, %{}}
   end
 
+  # #2113: the list of environments shows neither, and the records may be many.
+  test "reads neither delivery nor what is parked of every environment, only of one", context do
+    delivery = %{
+      "consumer" => "office_sledger",
+      "application" => "office",
+      "event" => "billing.invoice_issued.v1",
+      "engineConsumer" => "office.ledger:inbox:invoices",
+      "problems" => []
+    }
+
+    parked = %{"count" => 2}
+
+    serve(context, fn conn ->
+      object =
+        "production"
+        |> object([])
+        |> put_in(["status", "eventsDelivery"], [delivery])
+        |> put_in(["status", "eventsParked"], parked)
+
+      case conn.path_info do
+        [_, _, _, _, _, "ehosenvironments"] -> respond(conn, 200, %{"items" => [object]})
+        _one -> respond(conn, 200, object)
+      end
+    end)
+
+    assert {:ok, %{"production" => listed}} = environment_statuses()
+    assert listed.delivery == []
+    assert listed.parked.count == 0
+
+    assert {:ok, one} = environment_status("production")
+    assert [%{consumer: "office_sledger"}] = one.delivery
+    assert one.parked.count == 2
+  end
+
   # A proxy in front of the API server may answer 200 with something that is no list: every
   # environment would read as not in the cluster.
   test "refuses an answer to the list that has no items", context do

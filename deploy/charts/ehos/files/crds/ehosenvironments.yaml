@@ -259,7 +259,7 @@ spec:
                       - floor
                       - problems
                     type: object
-                  maxItems: 1024
+                  maxItems: 512
                   type: array
                   x-kubernetes-list-map-keys:
                     - consumer

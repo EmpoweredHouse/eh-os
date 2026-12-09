@@ -35,7 +35,9 @@ defmodule Ehos.Operator.Nats.Parking do
   NATS takes no more, waits, and the status says why (`waiting`).
 
   The status lists the oldest parked messages of each durable consumer in turn, 100 in all, so
-  that a consumer with many does not hide the others'.
+  that a consumer with many does not hide the others'. With more than 100 consumers that have
+  parked messages, the turn starts one consumer later every 30 seconds, so that each has its row
+  in the status for 100 of each such number of passes.
   """
 
   alias Ehos.Operator.Nats.JetStream
@@ -51,6 +53,8 @@ defmodule Ehos.Operator.Nats.Parking do
   # How many advisories, and how many messages of all requests together, a pass takes: the rest
   # wait for the next one, 30 seconds later.
   @per_pass 100
+  # #2167: how often the list's turn starts one consumer later, as often as a pass comes.
+  @turn_seconds 30
   # What the status holds of the reason JetStream gives, as its schema does.
   @reason_bytes 1024
   # D-218: what a copy takes in its stream beyond its subject, headers and body, as JetStream's
@@ -188,7 +192,7 @@ defmodule Ehos.Operator.Nats.Parking do
     |> begun(facts)
     |> step(&requests_done(&1, connection, requests, by_name))
     |> step(&advisories_read(&1, connection, granted, DateTime.truncate(now, :second)))
-    |> step(&listed(&1, connection))
+    |> step(&listed(&1, connection, now))
     |> result()
   end
 
@@ -804,7 +808,7 @@ defmodule Ehos.Operator.Nats.Parking do
   # The oldest parked messages of each durable consumer, in turn, up to what the status lists in
   # all (#2122): one consumer with many does not hide another's. Those listed stay listed, and only
   # what a consumer's share lacks is read from `EHOS_PARKED`, after the last one listed of it.
-  defp listed(pass, connection) do
+  defp listed(pass, connection, now) do
     case JetStream.stream_info(connection, @parked, @parked_subjects) do
       {:ok, nil} ->
         %{pass | messages: [], count: 0}
@@ -816,7 +820,7 @@ defmodule Ehos.Operator.Nats.Parking do
         state
         |> Map.get("subjects", %{})
         |> per_consumer()
-        |> shares(@listed)
+        |> shares(@listed, div(DateTime.to_unix(now), @turn_seconds))
         |> Enum.reduce_while(%{pass | messages: []}, &share_listed(&1, &2, connection, held))
         |> then(&%{&1 | messages: Enum.sort_by(&1.messages, fn entry -> entry["sequence"] end)})
 
@@ -840,10 +844,16 @@ defmodule Ehos.Operator.Nats.Parking do
     end)
   end
 
-  # Up to `room` in all, one to each consumer in turn while it has more: the share of each.
-  defp shares(counts, room) do
-    counts
-    |> Enum.sort()
+  # Up to `room` in all, one to each consumer in turn while it has more: the share of each. #2167:
+  # with more consumers than `room`, the turn starts at the consumer `turn` names, one later each
+  # time, so that the consumers past the first `room` get their rows too; each time, one consumer
+  # leaves the list and one comes in, which one read lists.
+  defp shares(counts, room, turn) do
+    sorted = Enum.sort(counts)
+    start = if length(sorted) > room, do: rem(turn, length(sorted)), else: 0
+    {before, from} = Enum.split(sorted, start)
+
+    (from ++ before)
     |> Enum.map(fn {consumer, count} -> {consumer, 0, count} end)
     |> dealt(room)
     |> Enum.map(fn {consumer, share, _count} -> {consumer, share} end)

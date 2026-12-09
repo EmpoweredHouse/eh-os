@@ -750,6 +750,59 @@ defmodule Ehos.Operator.Nats.StreamsTest do
     assert refused == "NATS did not say what billing holds: insufficient resources"
   end
 
+  # #2127: a NATS that answers slowly does not hold the pass: the reads have one time for all of
+  # them, and the consumers not read by then keep their records until a later pass reads them.
+  test "stops reading the consumers once the time the pass gives them is out", c do
+    FakeJetStream.stub(
+      %{"billing" => {stream("billing"), []}},
+      slow: {"$JS.API.CONSUMER.INFO.", 200}
+    )
+
+    mock_keys_and_ca(c.keys)
+
+    deployments = [
+      deployment("billing", publishes: [@invoices]),
+      deployment("office", subscribes: %{@invoices => [@ledger, @audit]}),
+      deployment("payroll", subscribes: %{@invoices => [@books]})
+    ]
+
+    started = System.monotonic_time(:millisecond)
+
+    assert {:ok, %{consumers: 3, delivery: delivery, unread: [late]}} =
+             Streams.ensure(@conn, environment([]), deployments, c.settings, @now,
+               delivery_within: 300
+             )
+
+    # Two reads began within the time; the third was not sent.
+    assert length(delivery) == 2
+    assert System.monotonic_time(:millisecond) - started < 600
+    assert late == "the time a pass gives the reads ran out after 2 of 3 durable consumers"
+  end
+
+  test "reads the consumers in another order on each pass, so a slow NATS starves none", c do
+    FakeJetStream.stub(%{"billing" => {stream("billing"), []}})
+
+    deployments = [
+      deployment("billing", publishes: [@invoices]),
+      deployment("office", subscribes: %{@invoices => [@ledger, @audit]}),
+      deployment("payroll", subscribes: %{@invoices => [@books]})
+    ]
+
+    # The pass reads them in this order, which `delivery` keeps.
+    orders =
+      for pass <- 0..9, uniq: true do
+        mock_keys_and_ca(c.keys)
+        now = DateTime.add(@now, 30 * pass)
+
+        assert {:ok, %{delivery: delivery}} =
+                 Streams.ensure(@conn, environment([]), deployments, c.settings, now)
+
+        Enum.map(delivery, & &1.name)
+      end
+
+    assert length(orders) > 1
+  end
+
   describe "parking what a subscriber does not take (D-216)" do
     setup c do
       mock_keys_and_ca(c.keys)
@@ -968,6 +1021,33 @@ defmodule Ehos.Operator.Nats.StreamsTest do
 
       assert Enum.map(status["messages"], &{&1["consumer"], &1["sequence"]}) ==
                Enum.map(1..97, &{c.ledger, &1}) ++ Enum.map(151..153, &{"office_sother", &1})
+    end
+
+    # #2167: past 100 consumers with parked messages, the turn moves on with each pass, so the
+    # consumers past the 100th get their rows too.
+    test "starts the turn one consumer later each pass when more than 100 have parked messages",
+         c do
+      names = for n <- 1..102, do: "office_sc" <> String.pad_leading("#{n}", 3, "0")
+      stub_parking(c, parked: names |> Enum.with_index(1) |> Enum.map(fn {name, seq} -> copy(seq, name) end))
+
+      listed =
+        for pass <- 0..2 do
+          # The describe's setup stubbed the first pass's reads.
+          if pass > 0, do: mock_keys_and_ca(c.keys)
+          now = DateTime.add(@now, 30 * pass)
+
+          assert {:ok, %{parking: %{status: status}}} =
+                   Streams.ensure(@conn, environment(["billing"]), c.deployments, c.settings, now)
+
+          assert length(status["messages"]) == 100
+          MapSet.new(status["messages"], & &1["consumer"])
+        end
+
+      # One consumer leaves the list and one comes in on each pass; over three, each had a row.
+      assert [first, second, third] = listed
+      assert MapSet.size(MapSet.difference(second, first)) == 1
+      assert MapSet.size(MapSet.difference(third, second)) == 1
+      assert Enum.reduce(listed, &MapSet.union/2) == MapSet.new(names)
     end
 
     test "keeps the list of the last pass when NATS does not answer while it lists", c do
