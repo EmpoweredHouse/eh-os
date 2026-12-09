@@ -290,7 +290,7 @@ defmodule EhosWeb.EnvironmentControllerTest do
           full: false,
           unseen: 0,
           messages: [parked, parked_beside],
-          lost: [%{parked_beside | sequence: 5}],
+          lost: [%{parked | sequence: 6}, %{parked_beside | sequence: 5}],
           requested: [
             %{requested | consumer: "ledger8_sinvoices"},
             %{requested | id: "r-2", consumer: "ledger9_sinvoices"}
@@ -308,7 +308,7 @@ defmodule EhosWeb.EnvironmentControllerTest do
 
       assert Enum.map(shown["events_taken"], & &1["application"]) == ["ledger8"]
       assert Enum.map(shown["events_parked"]["messages"], & &1["sequence"]) == [3]
-      assert shown["events_parked"]["lost"] == []
+      assert Enum.map(shown["events_parked"]["lost"], & &1["sequence"]) == [6]
       assert Enum.map(shown["events_parked"]["requested"], & &1["id"]) == ["r-1"]
     end
 
