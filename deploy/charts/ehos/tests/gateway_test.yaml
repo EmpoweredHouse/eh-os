@@ -422,6 +422,7 @@ tests:
           path: spec
           value:
             maxUnavailable: 1
+            unhealthyPodEvictionPolicy: AlwaysAllow
             selector:
               matchLabels:
                 app.kubernetes.io/name: ehos

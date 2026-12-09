@@ -1838,7 +1838,9 @@ D-206: the bytes JetStream may fill on each NATS server's volume: `storePercent`
 A component's PodDisruptionBudget: a drain, or another eviction, stops one of its pods at a time,
 so a role with several answers while each moves. With one pod it still lets the drain evict it; on
 a server of one node, a role whose replacement cannot start while the node is cordoned waits for
-it. `name`, `namespace` and `component` are the workload's.
+it. A pod that is not ready may always be evicted, so a role that is down does not hold a drain.
+NATS's pods count as healthy once they take connections, not once JetStream has caught them up.
+`name`, `namespace` and `component` are the workload's.
 */}}
 {{- define "ehos.disruptionBudget" -}}
 apiVersion: policy/v1
@@ -1851,6 +1853,7 @@ metadata:
     app.kubernetes.io/component: {{ .component }}
 spec:
   maxUnavailable: 1
+  unhealthyPodEvictionPolicy: AlwaysAllow
   selector:
     matchLabels:
       {{- include "ehos.selectorLabels" (dict "context" .context "component" .component) | nindent 6 }}
