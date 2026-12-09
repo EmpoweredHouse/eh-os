@@ -110,6 +110,30 @@ defmodule Ehos.Mcp.EndpointTest do
     end
   end
 
+  describe "the requests one person holds open" do
+    test "past 4 on a replica, the next is answered 429 at once, and another person's is served",
+         c do
+      busy = token(%{"sub" => "person_busy"})
+      other = token()
+      stub(GovernanceMock, :view, fn _settings, _token -> {:ok, view()} end)
+      hold_open(c, "person_busy", 4)
+
+      conn = mcp(c, "/staging", busy, list_tools())
+      assert {conn.status, conn.headers["retry-after"]} == {429, ["1"]}
+
+      assert mcp(c, "/staging", other, list_tools()).status == 200
+    end
+
+    test "a request that ends gives its place back", c do
+      busy = token(%{"sub" => "person_busy"})
+      stub(GovernanceMock, :view, fn _settings, _token -> {:ok, view()} end)
+      hold_open(c, "person_busy", 3)
+
+      assert mcp(c, "/staging", busy, list_tools()).status == 200
+      assert mcp(c, "/staging", busy, list_tools()).status == 200
+    end
+  end
+
   describe "a page in a browser" do
     @allowed "http://127.0.0.1:6274"
     @refused "https://elsewhere.test"
@@ -391,6 +415,21 @@ defmodule Ehos.Mcp.EndpointTest do
 
       assert c |> mcp("/staging", token, right) |> tool_error() ==
                ~s(The application refused the query \(403\): {"error":"forbidden"})
+    end
+  end
+
+  # `count` requests of `person` open on the replica, each held by a process of its own.
+  defp hold_open(c, person, count) do
+    for _request <- 1..count do
+      test = self()
+
+      spawn_link(fn ->
+        {:ok, _owner} = Registry.register(c.in_flight, person, nil)
+        send(test, :holding)
+        Process.sleep(:infinity)
+      end)
+
+      assert_receive :holding
     end
   end
 end

@@ -257,7 +257,7 @@ tests:
           value: traefik
       - matchRegex:
           path: metadata.annotations["traefik.ingress.kubernetes.io/router.middlewares"]
-          pattern: "^ehos-ingress-ehos-mcp-rate-limit@kubernetescrd,ehos-ingress-ehos-application-hsts@kubernetescrd"
+          pattern: "^ehos-ingress-ehos-mcp-rate-limit@kubernetescrd,ehos-ingress-ehos-mcp-buffering@kubernetescrd,ehos-ingress-ehos-application-hsts@kubernetescrd"
       # Served on Traefik's HTTPS entrypoint alone: plain HTTP meets the redirect, never the server.
       - equal:
           path: metadata.annotations["traefik.ingress.kubernetes.io/router.entrypoints"]
@@ -268,8 +268,8 @@ tests:
 
   - it: limits each client address before the MCP server checks a token (#2111)
     documentSelector:
-      path: kind
-      value: Middleware
+      path: metadata.name
+      value: ehos-mcp-rate-limit
     asserts:
       - equal:
           path: metadata.namespace
@@ -280,6 +280,44 @@ tests:
             average: 10
             burst: 30
             period: 1s
+
+  - it: reads a request's whole body at the ingress controller, at most 1 MiB, before the MCP server holds a connection for it (#2237)
+    documentSelector:
+      path: metadata.name
+      value: ehos-mcp-buffering
+    asserts:
+      - equal:
+          path: metadata.namespace
+          value: ehos-ingress
+      - equal:
+          path: spec.buffering
+          value:
+            maxRequestBodyBytes: 1048576
+            memRequestBodyBytes: 1048576
+
+  - it: drops a connection to the MCP server after 1 second unused, before the server closes it after 2 (#2237)
+    documentSelector:
+      path: kind
+      value: ServersTransport
+    asserts:
+      - equal:
+          path: metadata.namespace
+          value: ehos-ingress
+      - equal:
+          path: metadata.name
+          value: ehos-mcp
+      - equal:
+          path: spec.forwardingTimeouts.idleConnTimeout
+          value: 1s
+
+  - it: names that transport on the Service the Ingress reaches
+    asserts:
+      - equal:
+          path: metadata.annotations["traefik.ingress.kubernetes.io/service.serverstransport"]
+          value: ehos-ingress-ehos-mcp@kubernetescrd
+        documentSelector:
+          path: spec.type
+          value: ExternalName
 
   - it: refuses a rate limit of 0
     set:

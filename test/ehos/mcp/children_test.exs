@@ -13,25 +13,27 @@ defmodule Ehos.Mcp.ChildrenTest do
     max_credentials: 3
   }
 
-  test "starts its two caches, its rate limit's counter, its probes and its listener" do
-    assert [views, credentials, _pool, counter, _probes, listener] =
+  test "starts its two caches, the registry of open requests, its rate limit's counter, its probes and its listener" do
+    assert [views, credentials, _pool, in_flight, counter, _probes, listener] =
              Ehos.Mcp.children(settings: @settings)
 
     assert views.id == Ehos.Mcp.Views
     assert credentials.id == Ehos.Mcp.Credentials
+    assert in_flight.id == Ehos.Mcp.InFlight
     assert counter == {Ehos.RateLimit.Counter, clean_period: :timer.minutes(1)}
     assert endpoint(listener)[:rate] == [calls: 120, commands: 30]
+    assert endpoint(listener)[:in_flight] == Ehos.Mcp.InFlight
   end
 
   test "the listener takes the rate limit's start options" do
-    [_views, _credentials, _pool, _counter, _probes, listener] =
+    [_views, _credentials, _pool, _in_flight, _counter, _probes, listener] =
       Ehos.Mcp.children(settings: @settings, rate: [calls: 5, commands: 2])
 
     assert endpoint(listener)[:rate] == [calls: 5, commands: 2]
   end
 
   test "the listener holds at most 8 connections at once, each over HTTP/1.1, closes one after 2 seconds without a request, and keeps the next in line for 5 seconds" do
-    [_views, _credentials, _pool, _counter, _probes, {Bandit, listener}] =
+    [_views, _credentials, _pool, _in_flight, _counter, _probes, {Bandit, listener}] =
       Ehos.Mcp.children(settings: @settings)
 
     assert listener[:thousand_island_options] ==

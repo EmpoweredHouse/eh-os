@@ -25,8 +25,11 @@ defmodule Ehos.Mcp.Endpoint do
   one form, and an assistant token is for an environment only while EHOS says so
   (`Ehos.Mcp.Access`). Every other path is 404.
 
-  Takes `settings:`, `views:` and `credentials:`, as `Ehos.Mcp.Access` names them, and `rate:`,
-  the limits of `Ehos.Mcp.Rate`.
+  A person who holds #{Ehos.Mcp.InFlight.limit()} requests open on the replica is answered 429 at
+  once, after the token check and before the body is read (`Ehos.Mcp.InFlight`).
+
+  Takes `settings:`, `views:` and `credentials:`, as `Ehos.Mcp.Access` names them, `rate:`, the
+  limits of `Ehos.Mcp.Rate`, and `in_flight:`, the registry of `Ehos.Mcp.InFlight`.
   """
 
   @behaviour Plug
@@ -34,7 +37,7 @@ defmodule Ehos.Mcp.Endpoint do
   import Plug.Conn
 
   alias Attesto.Plug.{Authenticate, ProtectResource}
-  alias Ehos.Mcp.{Access, Router, Settings}
+  alias Ehos.Mcp.{Access, InFlight, Router, Settings}
 
   @well_known ".well-known"
   @metadata "oauth-protected-resource"
@@ -54,6 +57,7 @@ defmodule Ehos.Mcp.Endpoint do
       settings: settings,
       access: access,
       rate: Keyword.fetch!(opts, :rate),
+      in_flight: Keyword.fetch!(opts, :in_flight),
       cors:
         CORSPlug.init(
           origin: settings.origins,
@@ -156,20 +160,39 @@ defmodule Ehos.Mcp.Endpoint do
       # attesto has verified it through Access.verify/4, which read the same claims.
       {:ok, claims} = Access.claims(token)
 
-      conn
-      |> Plug.Parsers.call(state.parsers)
-      |> put_private(:ehos_mcp, %{
-        token: token,
-        claims: claims,
-        opts: state.access,
-        rate: state.rate,
-        address: address
-      })
-      # phantom_mcp allows credentials to the origins it allows; the role reads none, so it
-      # allows them nowhere, as its preflight says.
-      |> register_before_send(&delete_resp_header(&1, "access-control-allow-credentials"))
-      |> Phantom.Plug.call(state.mcp)
+      case InFlight.hold(state.in_flight, claims["sub"], fn ->
+             served(conn, state, token, claims, address)
+           end) do
+        :busy -> busy(conn)
+        conn -> conn
+      end
     end
+  end
+
+  defp busy(conn) do
+    conn
+    |> put_resp_header("retry-after", "1")
+    |> send_resp(
+      429,
+      "You have #{InFlight.limit()} requests open on this server. Wait for one to end."
+    )
+    |> halt()
+  end
+
+  defp served(conn, state, token, claims, address) do
+    conn
+    |> Plug.Parsers.call(state.parsers)
+    |> put_private(:ehos_mcp, %{
+      token: token,
+      claims: claims,
+      opts: state.access,
+      rate: state.rate,
+      address: address
+    })
+    # phantom_mcp allows credentials to the origins it allows; the role reads none, so it
+    # allows them nowhere, as its preflight says.
+    |> register_before_send(&delete_resp_header(&1, "access-control-allow-credentials"))
+    |> Phantom.Plug.call(state.mcp)
   end
 
   @doc "The address `conn` was sent to, the audience an assistant token must name there."

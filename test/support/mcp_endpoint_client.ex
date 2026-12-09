@@ -8,7 +8,7 @@ defmodule Ehos.Mcp.EndpointClient do
   import ExUnit.Assertions
   import ExUnit.Callbacks, only: [start_supervised!: 1]
 
-  alias Ehos.Mcp.{Endpoint, Rate, Settings}
+  alias Ehos.Mcp.{Endpoint, InFlight, Rate, Settings}
 
   @protocol "2026-07-28"
 
@@ -34,16 +34,30 @@ defmodule Ehos.Mcp.EndpointClient do
     credentials = :"mcp_credentials_#{id}"
     start_supervised!(Supervisor.child_spec({Cachex, [views, []]}, id: views))
     start_supervised!(Supervisor.child_spec({Cachex, [credentials, []]}, id: credentials))
+    in_flight = :"mcp_in_flight_#{id}"
+    start_supervised!(InFlight.child_spec(in_flight))
 
     endpoint =
-      [settings: settings, views: views, credentials: credentials, rate: Rate.defaults()]
+      [
+        settings: settings,
+        views: views,
+        credentials: credentials,
+        rate: Rate.defaults(),
+        in_flight: in_flight
+      ]
       |> Keyword.merge(opts)
 
     bandit =
       start_supervised!({Bandit, plug: {Endpoint, endpoint}, ip: :loopback, port: 0})
 
     {:ok, {_address, port}} = ThousandIsland.listener_info(bandit)
-    %{url: "http://127.0.0.1:#{port}", views: views, credentials: credentials}
+
+    %{
+      url: "http://127.0.0.1:#{port}",
+      views: views,
+      credentials: credentials,
+      in_flight: in_flight
+    }
   end
 
   @doc "A `GET` of `path`."
