@@ -28,6 +28,22 @@ tests:
           apiVersion: v1
         not: true
 
+  # #2280: on one installation with three environments and two applications, `kubectl top` showed
+  # the operator at about 254Mi once started, and it was OOMKilled as it started at a limit of
+  # 256Mi. Before the limit goes lower, restart the operator on such an installation and read
+  # `kubectl top` again.
+  - it: gives the operator a memory limit above what it was seen to use
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].resources.requests.memory
+          value: 256Mi
+      - equal:
+          path: spec.template.spec.containers[0].resources.limits.memory
+          value: 512Mi
+
   - it: runs the image by digest
     documentSelector:
       path: kind
