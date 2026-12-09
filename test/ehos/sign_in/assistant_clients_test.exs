@@ -281,6 +281,88 @@ defmodule Ehos.SignIn.AssistantClientsTest do
       refute_received {:fetching, _another}
     end
 
+    @tag :capture_log
+    test "a fetch that crashed is kept unreachable for a minute, as a failed one is" do
+      client = listed_client_fixture()
+      test = self()
+
+      stub(ClientDocumentMock, :fetch, fn _url, _opts ->
+        send(test, :fetched)
+        raise "a defect in the fetch"
+      end)
+
+      started = Ehos.ClockImpl.monotonic_ms()
+      stub(Ehos.ClockMock, :monotonic_ms, fn -> started end)
+      assert AssistantClients.client(client.url) == {:error, :unreachable}
+
+      stub(Ehos.ClockMock, :monotonic_ms, fn -> started + :timer.minutes(1) - 1 end)
+      assert AssistantClients.client(client.url) == {:error, :unreachable}
+      assert_received :fetched
+      refute_received :fetched
+
+      stub(Ehos.ClockMock, :monotonic_ms, fn -> started + :timer.minutes(1) end)
+      assert AssistantClients.client(client.url) == {:error, :unreachable}
+      assert_received :fetched
+    end
+
+    @tag :capture_log
+    test "a crash does not replace a decision another sign-in kept after it" do
+      client = listed_client_fixture()
+      test = self()
+      calls = :atomics.new(1, [])
+
+      stub(ClientDocumentMock, :fetch, fn url, _opts ->
+        send(test, {:fetching, self()})
+
+        case :atomics.add_get(calls, 1, 1) do
+          1 -> crashed(1)
+          _later -> {:ok, document(url), :timer.hours(1)}
+        end
+      end)
+
+      # The first sign-in's fetch crashes while that sign-in is paused, so a second one fetches
+      # and keeps its decision before the first answers.
+      first = Task.async(fn -> AssistantClients.client(client.url) end)
+      assert_receive {:fetching, fetcher}
+      gone = Process.monitor(fetcher)
+      true = :erlang.suspend_process(first.pid)
+      send(fetcher, :answer)
+      assert_receive {:DOWN, ^gone, :process, ^fetcher, _crashed}
+
+      answer = {:ok, Client.listed(client.url, [@redirect], false)}
+      assert AssistantClients.client(client.url) == answer
+      assert_received {:fetching, _second}
+
+      true = :erlang.resume_process(first.pid)
+      assert Task.await(first) == {:error, :unreachable}
+
+      assert AssistantClients.client(client.url) == answer
+      refute_received {:fetching, _third}
+    end
+
+    test "a failed fetch is kept a minute" do
+      client = listed_client_fixture()
+      test = self()
+
+      stub(ClientDocumentMock, :fetch, fn _url, _opts ->
+        send(test, :fetched)
+        {:error, :unreachable}
+      end)
+
+      started = Ehos.ClockImpl.monotonic_ms()
+      stub(Ehos.ClockMock, :monotonic_ms, fn -> started end)
+      assert AssistantClients.client(client.url) == {:error, :unreachable}
+
+      stub(Ehos.ClockMock, :monotonic_ms, fn -> started + :timer.minutes(1) - 1 end)
+      assert AssistantClients.client(client.url) == {:error, :unreachable}
+      assert_received :fetched
+      refute_received :fetched
+
+      stub(Ehos.ClockMock, :monotonic_ms, fn -> started + :timer.minutes(1) end)
+      assert AssistantClients.client(client.url) == {:error, :unreachable}
+      assert_received :fetched
+    end
+
     test "a refused document is kept: two refused sign-ins fetch it once (D-217)" do
       client = listed_client_fixture()
       test = self()

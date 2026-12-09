@@ -15,6 +15,7 @@ defmodule Ehos.SignIn.AssistantExchangeTest do
   alias Ehos.Audit.Event
   alias Ehos.Clock
   alias Ehos.Credentials
+  alias Ehos.DataAccess.{ClusterMock, ServiceAccountTokens}
   alias Ehos.Deployments
   alias Ehos.Deployments.Deployment
   alias Ehos.Environments.Environment
@@ -25,6 +26,7 @@ defmodule Ehos.SignIn.AssistantExchangeTest do
   alias EhosContract.Actor
   alias EhosContract.Authorizer
   alias EhosContract.Authorizer.Request
+  alias EhosWeb.Internal.Router
 
   @moduletag evidence: "D-214"
 
@@ -373,6 +375,77 @@ defmodule Ehos.SignIn.AssistantExchangeTest do
 
       assert exchange(token, c.address) == {:error, :invalid_grant}
       assert rows(c.grace) == []
+    end
+
+    test "counts each exchange it grants against its person and client, 120 a minute on each node, as the MCP server's own limit",
+         c do
+      {token, _sign_in} = assistant_token(c.grace, @both, c.staging)
+      Ehos.RateLimits.stub_hits()
+
+      assert {:ok, _body} = exchange(token, c.address)
+
+      assert_received {:hit, "assistant_exchange.granted:person:" <> _ = key, 60_000, 120, 1}
+      assert key == "assistant_exchange.granted:person:#{c.grace.id}:client:#{@inspector}"
+    end
+
+    test "refuses an exchange past 120 granted a minute as too many calls, recorded within D-145's bound",
+         c do
+      {token, _sign_in} = assistant_token(c.grace, @both, c.staging)
+
+      Ehos.RateLimits.stub_hits(%{
+        "assistant_exchange.granted:person:#{c.grace.id}:client:#{@inspector}" => {:deny, 1_000}
+      })
+
+      assert exchange(token, c.address) == {:error, :too_many_calls}
+      assert [%Event{outcome: :refused, reason: "too_many_calls"}] = rows(c.grace)
+
+      assert_received {:hit,
+                       "credential.assistant_exchange_refused_in_decision:person:" <> _person, _,
+                       _, 1}
+    end
+
+    test "the internal listener answers an exchange past the bound 429 too_many_calls", c do
+      {token, _sign_in} = assistant_token(c.grace, @both, c.staging)
+      tokens = :"tokens_#{System.unique_integer([:positive])}"
+      start_supervised!({ServiceAccountTokens, name: tokens})
+      audience = "ehos-governance-internal"
+      mcp = "system:serviceaccount:ehos-system:ehos-mcp"
+
+      Hammox.expect(ClusterMock, :review_token, fn _token, ^audience ->
+        {:ok, mcp}
+      end)
+
+      Ehos.RateLimits.stub_hits(%{
+        "assistant_exchange.granted:person:#{c.grace.id}:client:#{@inspector}" => {:deny, 1_000}
+      })
+
+      opts = Router.init(audience: audience, mcp_account: mcp, tokens: tokens)
+      expiring = %{exp: System.os_time(:second) + 3_600}
+
+      conn =
+        :post
+        |> Plug.Test.conn(
+          "/internal/v1/assistants/exchange",
+          JSON.encode!(%{subject_token: token, resource: c.address})
+        )
+        |> Plug.Conn.put_req_header("content-type", "application/json")
+        |> Plug.Conn.put_req_header(
+          "authorization",
+          "Bearer e30." <> Base.url_encode64(JSON.encode!(expiring), padding: false) <> ".c2ln"
+        )
+        |> Router.call(opts)
+
+      assert {conn.status, JSON.decode!(conn.resp_body)} == {429, %{"error" => "too_many_calls"}}
+    end
+
+    test "does not count an exchange it refuses for another reason, which keeps its own", c do
+      {token, sign_in} = assistant_token(c.grace, @both, c.staging)
+      :ok = SignInSessions.revoke_family(sign_in)
+      Ehos.RateLimits.stub_hits()
+
+      assert exchange(token, c.address) == {:error, :invalid_grant}
+      assert [%Event{outcome: :refused, reason: "sign_in_ended"}] = rows(c.grace)
+      refute_received {:hit, "assistant_exchange.granted:" <> _key, _, _, _}
     end
   end
 
