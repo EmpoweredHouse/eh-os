@@ -313,7 +313,8 @@ spec:
 {{- end }}
 {{- $middlewares := "traefik.ingress.kubernetes.io/router.middlewares" }}
 {{- $buffering := include "ehos.name" (dict "context" . "component" "mcp-buffering") }}
-{{- $_ := set $annotations $middlewares (compact (list (printf "%s-%s@kubernetescrd" $controller $limit) (printf "%s-%s@kubernetescrd" $controller $buffering) (get $annotations $middlewares)) | join ",") }}
+{{- $inFlight := include "ehos.name" (dict "context" . "component" "mcp-in-flight") }}
+{{- $_ := set $annotations $middlewares (compact (list (printf "%s-%s@kubernetescrd" $controller $limit) (printf "%s-%s@kubernetescrd" $controller $inFlight) (printf "%s-%s@kubernetescrd" $controller $buffering) (get $annotations $middlewares)) | join ",") }}
 # #2111: the requests one client address sends, limited before the MCP server checks a token. In
 # ehos-ingress beside the HSTS middleware (application-https.yaml), which Traefik reads, and which
 # an Ingress in ehos-addresses names by its annotation.
@@ -330,6 +331,21 @@ spec:
     average: {{ $average }}
     burst: {{ $burst }}
     period: 1s
+---
+# #2237: the requests one client address holds open, before the ingress controller reads their
+# bodies, which it holds in its memory before the MCP server checks a token: at most 8 MiB for
+# one address, where the rate limit alone would let it keep hundreds for the read timeout.
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: {{ $inFlight }}
+  namespace: {{ $controller }}
+  labels:
+    {{- include "ehos.labels" . | nindent 4 }}
+    app.kubernetes.io/component: mcp
+spec:
+  inFlightReq:
+    amount: 8
 ---
 # #2237: the ingress controller reads a request's whole body before it sends it on, so a body sent
 # a little at a time holds the controller, not one of the 8 connections of a pod. A body over the

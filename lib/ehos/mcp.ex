@@ -47,7 +47,7 @@ defmodule Ehos.Mcp do
   # (`Ehos.Mcp.Endpoint`), which JSON decodes to as much as 19 MiB on the heap: 8 take about
   # 150 MiB, beside the 210 MiB the role takes once started (#2213) and the views cache's
   # `maxViews` times 64 KiB (`Ehos.Mcp.Access`), 64 MiB at the default. A call also holds the
-  # person's view and the application's answer, at most 1 MiB, decoded.
+  # application's answer, at most 1 MiB, and the person's view, which nothing bounds yet, decoded.
   @connections 8
   @retry_wait 100
   @retries 50
