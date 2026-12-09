@@ -645,3 +645,22 @@ tests:
       - matchRegex:
           path: spec.template.spec.containers[0].env[?(@.name == "EHOS_ENVIRONMENT_SETTINGS")].value
           pattern: '"events":\{"namespace":"ehos-system","podLabels":\{"app.kubernetes.io/component":"nats","app.kubernetes.io/instance":"ehos","app.kubernetes.io/name":"ehos"\},"ports":\[\{"port":4222,"protocol":"TCP"\}\]\}'
+
+  - it: lets a drain stop one of its pods at a time
+    template: templates/operator.yaml
+    documentSelector:
+      path: kind
+      value: PodDisruptionBudget
+    asserts:
+      - equal:
+          path: metadata.namespace
+          value: ehos-system
+      - equal:
+          path: spec
+          value:
+            maxUnavailable: 1
+            selector:
+              matchLabels:
+                app.kubernetes.io/name: ehos
+                app.kubernetes.io/instance: ehos
+                app.kubernetes.io/component: operator

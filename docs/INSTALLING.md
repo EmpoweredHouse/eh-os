@@ -1498,10 +1498,11 @@ right to end connections.
   cluster. It does not run where `environments.ingress.httpsOnly` is `false` either: the ingress
   controller redirects plain HTTP to the MCP server to HTTPS. Give each assistant the `https://`
   address. An assistant that calls the `http://` address sends its token unencrypted before the
-  redirect. The MCP server has a PodDisruptionBudget: an eviction, such as one by `kubectl drain`,
-  stops one of its pods at a time. The budget does not limit a pod that is deleted or a rolling
-  update. On a server of one node, `kubectl drain` waits for the second pod until you
-  stop it, for example with `--disable-eviction`. The ingress controller limits the
+  redirect. The MCP server has a PodDisruptionBudget, as each component of EHOS that can run more
+  than one pod has: an eviction, such as one by `kubectl drain`, stops one of its pods at a time. The budget does not
+  limit a pod that is deleted or a rolling update. On a server of one node, `kubectl drain` waits
+  for the second pod of the MCP server, the data gateway and its relay until you stop it, for
+  example with `--disable-eviction`. The ingress controller limits the
   requests from each client address with `mcp.rateLimit`. Behind a proxy that hides the
   clients' addresses, all clients share one limit. The chart makes the key that the MCP
   server's pods share, and keeps it across upgrades while the MCP server stays on. If the chart

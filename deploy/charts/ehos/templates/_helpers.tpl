@@ -1833,3 +1833,25 @@ D-206: the bytes JetStream may fill on each NATS server's volume: `storePercent`
 {{- $unit := ternary 1048576 1073741824 (hasSuffix "Mi" $size) -}}
 {{- div (mul (int64 (trimSuffix "Mi" (trimSuffix "Gi" $size))) $unit $percent) 100 -}}
 {{- end -}}
+
+{{/*
+A component's PodDisruptionBudget: a drain, or another eviction, stops one of its pods at a time,
+so a role with several answers while each moves. With one pod it still lets the drain evict it; on
+a server of one node, a role whose replacement cannot start while the node is cordoned waits for
+it. `name`, `namespace` and `component` are the workload's.
+*/}}
+{{- define "ehos.disruptionBudget" -}}
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ .name }}
+  namespace: {{ .namespace }}
+  labels:
+    {{- include "ehos.labels" .context | nindent 4 }}
+    app.kubernetes.io/component: {{ .component }}
+spec:
+  maxUnavailable: 1
+  selector:
+    matchLabels:
+      {{- include "ehos.selectorLabels" (dict "context" .context "component" .component) | nindent 6 }}
+{{- end -}}

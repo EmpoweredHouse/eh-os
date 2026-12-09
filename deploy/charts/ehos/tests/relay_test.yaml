@@ -80,7 +80,7 @@ tests:
           errorPattern: "must be at most 100000"
 
   - it: admits the gateway's pods alone, and reaches only DNS and the instances' PostgreSQL
-    documentIndex: 2
+    documentIndex: 3
     asserts:
       - isKind:
           of: NetworkPolicy
@@ -139,3 +139,22 @@ tests:
     asserts:
       - hasDocuments:
           count: 0
+
+  - it: lets a drain stop one of its pods at a time
+    template: templates/relay.yaml
+    documentSelector:
+      path: kind
+      value: PodDisruptionBudget
+    asserts:
+      - equal:
+          path: metadata.namespace
+          value: ehos-data
+      - equal:
+          path: spec
+          value:
+            maxUnavailable: 1
+            selector:
+              matchLabels:
+                app.kubernetes.io/name: ehos
+                app.kubernetes.io/instance: ehos
+                app.kubernetes.io/component: relay
