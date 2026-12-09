@@ -53,12 +53,28 @@ defmodule Ehos.Promotions.Lookup do
   end
 
   # FM-26: what is decided is the candidate's manifest as it was kept, whose digest is the one the
-  # promotion names.
-  @doc "The kept manifest `version`, parsed; its digest is the one it was kept with."
-  @spec parsed(ManifestVersion.t()) :: {:ok, map()}
+  # promotion names. A rule added since it was kept, as D-220's for a label, can refuse what it
+  # holds: production would refuse the deployment then, for the manifest's reasons.
+  @doc """
+  The kept manifest `version`, parsed; its digest is the one it was kept with. A version that EHOS
+  no longer reads is `{:would_be_refused, reasons}`, the first reason saying so.
+  """
+  @spec parsed(ManifestVersion.t()) ::
+          {:ok, map()} | {:error, {:would_be_refused, [String.t(), ...]}}
   def parsed(%ManifestVersion{canonical: canonical, digest: digest}) do
-    {:ok, %{digest: ^digest} = parsed} = Manifest.parse(canonical)
-    {:ok, parsed}
+    case Manifest.parse(canonical) do
+      {:ok, %{digest: ^digest} = parsed} ->
+        {:ok, parsed}
+
+      {:error, reasons} ->
+        {:error,
+         {:would_be_refused,
+          [
+            "EHOS no longer reads the candidate's manifest: a rule added since it was kept " <>
+              "refuses it. Deploy a candidate whose manifest EHOS reads now."
+            | reasons
+          ]}}
+    end
   end
 
   @doc "Where the promotion acts: `Ehos.Deployments.Promotion.scope/1`."

@@ -198,8 +198,7 @@ defmodule Ehos.Promotions do
     with :ok <- break_reason(break),
          {:ok, application} <- application(name),
          {:ok, environment} <- environment(environment_name),
-         {:ok, candidate} <- deployment_of(application, candidate_id),
-         {:ok, parsed} <- parsed(candidate.manifest_version) do
+         {:ok, candidate} <- deployment_of(application, candidate_id) do
       at = {:application, application.id, environment.id}
 
       details = %{
@@ -220,15 +219,26 @@ defmodule Ehos.Promotions do
         scope,
         entry,
         checked,
-        {application, environment, candidate, parsed, at},
+        {application, environment, candidate, at},
         %{replace: replace, break: break}
       )
     end
   end
 
+  # The manifest is parsed once the caller may ask: its reasons, when EHOS no longer reads it, are
+  # production's refusals.
   defp requested_once_checked(scope, entry, checked, it, asked) do
+    {application, environment, candidate, at} = it
+
     with :ok <- checked(scope, "promotion.request", entry, checked),
-         do: refused_or_decided(scope, entry, it, asked)
+         {:ok, parsed} <- parsed(candidate.manifest_version),
+         do:
+           refused_or_decided(
+             scope,
+             entry,
+             {application, environment, candidate, parsed, at},
+             asked
+           )
   end
 
   defp break_reason(nil), do: :ok

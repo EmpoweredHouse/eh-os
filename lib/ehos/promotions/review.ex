@@ -258,20 +258,23 @@ defmodule Ehos.Promotions.Review do
 
   # While it waits: why production would refuse it, and the hosts the candidate reaches through each
   # utility service it starts to ask for there (D-175). A decided promotion's manifest is not
-  # parsed again.
+  # parsed again. One that EHOS no longer reads is refused for its reasons, and the page still
+  # offers to refuse or withdraw it.
   defp waiting(_promotion, _readers, false = _requested?), do: {[], []}
 
-  defp waiting(
-         %Promotion{application: application, environment: environment} = promotion,
-         readers,
-         true
-       ) do
-    {:ok, parsed} = parsed(promotion.manifest_version)
+  defp waiting(%Promotion{} = promotion, readers, true),
+    do: waiting_for(promotion, parsed(promotion.manifest_version), readers)
+
+  defp waiting_for(%Promotion{} = promotion, {:ok, parsed}, readers) do
+    %Promotion{application: application, environment: environment} = promotion
     asked = Enum.map(parsed.manifest.runtime.services, & &1.name)
 
     {Deployments.refusals(environment, application, parsed) ++ readers.refused,
      Agreements.hosts_started(environment, application, asked)}
   end
+
+  defp waiting_for(_promotion, {:error, {:would_be_refused, reasons}}, readers),
+    do: {reasons ++ readers.refused, []}
 
   # D-175: the callers a promotion of a utility service that adds a host decides for. While it
   # waits, as its approval would read them now; once decided, as its request kept them.
