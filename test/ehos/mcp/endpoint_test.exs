@@ -102,6 +102,13 @@ defmodule Ehos.Mcp.EndpointTest do
       assert mcp(c, "/staging", token(), list_tools()).status == 503
     end
 
+    test "a body past 256 KiB is refused 413", c do
+      expect(GovernanceMock, :view, fn _settings, _token -> {:ok, view()} end)
+      text = String.duplicate("a", 262_144)
+
+      assert mcp(c, "/staging", token(), call("find", %{"text" => text})).status == 413
+    end
+
     test "a view EHOS finds too large is no refusal of the token: each call says why it fails",
          c do
       token = token()

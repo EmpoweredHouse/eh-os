@@ -62,9 +62,9 @@ defmodule Mix.Tasks.Ehos.Mcp.Memory do
       while it starts: #{peak} MiB at most
       once started: #{started} MiB
       with #{views} views and #{credentials} credentials cached: #{full} MiB
-      and #{requests} requests held, each with a #{mib(body)} MiB body, a #{mib(view)} MiB view and a #{mib(answer)} MiB answer: #{loaded} MiB\
+      and #{requests} requests held, each with a #{kib(body)} KiB body, a #{kib(view)} KiB view and a #{kib(answer)} KiB answer: #{loaded} MiB\
     """
   end
 
-  defp mib(bytes), do: div(bytes, 1_048_576)
+  defp kib(bytes), do: div(bytes, 1_024)
 end

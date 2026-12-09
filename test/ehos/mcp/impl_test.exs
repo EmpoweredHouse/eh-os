@@ -37,7 +37,10 @@ defmodule Ehos.Mcp.ImplTest do
           send_resp(conn, 403, ~s({"error":"forbidden"}))
 
         "billing.large" ->
-          send_resp(conn, 200, JSON.encode!(%{"a" => String.duplicate("a", 1_100_000)}))
+          send_resp(conn, 200, JSON.encode!(%{"a" => String.duplicate("a", 262_144)}))
+
+        "billing.within" ->
+          send_resp(conn, 200, JSON.encode!(%{"a" => String.duplicate("a", 262_000)}))
 
         "billing.text" ->
           send_resp(conn, 200, "not json")
@@ -202,7 +205,10 @@ defmodule Ehos.Mcp.ImplTest do
              {:ok, 403, %{"error" => "forbidden"}}
   end
 
-  test "does not read an answer past 1 MiB, nor one that is not JSON", c do
+  test "does not read an answer past 256 KiB, nor one that is not JSON", c do
+    assert {:ok, 200, %{"a" => _within}} =
+             ApplicationsImpl.query(c.settings, c.address, "billing.within", [], "the-credential")
+
     assert ApplicationsImpl.query(c.settings, c.address, "billing.large", [], "the-credential") ==
              {:error, :unavailable}
 

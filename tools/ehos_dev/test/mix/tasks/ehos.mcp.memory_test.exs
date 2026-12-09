@@ -40,7 +40,7 @@ defmodule Mix.Tasks.Ehos.Mcp.MemoryTest do
     assert report =~ "with 1000 views and 5000 credentials cached: 200 MiB"
 
     assert report =~
-             "and 8 requests held, each with a 1 MiB body, a 1 MiB view and a 1 MiB answer: 200 MiB"
+             "and 8 requests held, each with a 256 KiB body, a 256 KiB view and a 256 KiB answer: 200 MiB"
   end
 
   test "says why the measurement failed" do

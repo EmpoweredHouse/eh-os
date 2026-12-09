@@ -70,7 +70,7 @@ defmodule Ehos.SignIn.AssistantExchange do
   @granted_window_ms :timer.minutes(1)
 
   @typedoc "Why the exchange or the view is refused, as the internal listener answers it."
-  @max_view_bytes 1_048_576
+  @max_view_bytes 262_144
 
   @type refusal :: :invalid_request | :invalid_grant | :invalid_target | :too_many_calls
 

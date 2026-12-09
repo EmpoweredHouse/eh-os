@@ -494,8 +494,9 @@ defmodule Ehos.SignIn.AssistantExchangeTest do
       assert length(three) == length(one)
     end
 
-    test "is refused when it is larger than the MCP server reads" do
+    test "is refused when it is larger than the MCP server reads, 256 KiB" do
       max = AssistantExchange.max_view_bytes()
+      assert max == 262_144
 
       within = %{
         "environment" => "staging",

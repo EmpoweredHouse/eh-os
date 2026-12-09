@@ -14,7 +14,7 @@ defmodule Ehos.Mcp.Catalogue do
   # What `find` shows of a description: its first line, up to so many characters.
   @max_line 200
   @check_timeout 1_000
-  # The values one query sends, lists counted by member: an argument object of 1 MiB holds far more.
+  # The values one query sends, lists counted by member: an argument object of 256 KiB holds far more.
   @max_pairs 1_000
   # D-214: the featured tools one person sees, so `tools/list` never returns more than 25.
   @max_featured 20

@@ -42,9 +42,9 @@ defmodule Ehos.Dev.McpMemory do
   # EHOS answers up to `Ehos.SignIn.AssistantExchange.max_view_bytes/0`, and an application's
   # answer (`Ehos.Mcp.ApplicationsImpl`).
   @requests 8
-  @body 1_048_576
-  @view 1_048_576
-  @answer 1_048_576
+  @body 262_144
+  @view 262_144
+  @answer 262_144
 
   @typedoc "Anonymous memory, in MiB."
   @type mib :: non_neg_integer()

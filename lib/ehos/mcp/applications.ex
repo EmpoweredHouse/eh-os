@@ -57,7 +57,7 @@ defmodule Ehos.Mcp.ApplicationsImpl do
   # An answer sent a little at a time is still read for no longer than this.
   @deadline 30_000
   # What the role reads of one answer; the model reads less (`Ehos.Mcp.Tools`).
-  @max_body 1_048_576
+  @max_body 262_144
 
   @impl true
   def query(settings, address, capability, pairs, credential) do
