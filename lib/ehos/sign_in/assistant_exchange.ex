@@ -40,6 +40,8 @@ defmodule Ehos.SignIn.AssistantExchange do
   takes the data gateway's connections (`EhosWeb.Internal`).
   """
 
+  require Logger
+
   alias Ehos.Accounts
   alias Ehos.Accounts.{Person, Scope}
   alias Ehos.Applications
@@ -108,10 +110,12 @@ defmodule Ehos.SignIn.AssistantExchange do
            {:ok, subject} <- verified_subject(params["subject_token"]),
            {:ok, person} <- live_person(subject),
            {:ok, environment} <- viewed_environment(subject) do
-        sized(%{
+        view = %{
           "environment" => environment.name,
           "applications" => applications(person, environment, subject.scopes)
-        })
+        }
+
+        view |> sized() |> logged(person, view)
       end
     end)
   end
@@ -122,6 +126,20 @@ defmodule Ehos.SignIn.AssistantExchange do
   """
   @spec max_view_bytes() :: pos_integer()
   def max_view_bytes, do: @max_view_bytes
+
+  # The installation's owner finds whose view was refused, and which applications it holds.
+  defp logged({:error, :view_too_large} = refused, person, view) do
+    applications = Enum.map_join(view["applications"], ", ", & &1["application"])
+
+    Logger.warning(
+      "refused the view of person #{person.id} in #{view["environment"]}: larger than " <>
+        "#{@max_view_bytes} bytes with the assistant documents of #{applications}"
+    )
+
+    refused
+  end
+
+  defp logged(viewed, _person, _view), do: viewed
 
   @doc "`view`, or `:view_too_large` when its JSON takes more than `max_view_bytes/0`."
   @spec sized(map()) :: {:ok, map()} | {:error, :view_too_large}

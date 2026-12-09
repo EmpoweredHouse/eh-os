@@ -41,6 +41,9 @@ defmodule Ehos.Mcp.ImplTest do
         "billing.large" ->
           send_resp(conn, 200, JSON.encode!(%{"a" => String.duplicate("a", 262_144)}))
 
+        "billing.large_refusal" ->
+          send_resp(conn, 422, JSON.encode!(%{"a" => String.duplicate("a", 262_144)}))
+
         "billing.within" ->
           send_resp(conn, 200, JSON.encode!(%{"a" => String.duplicate("a", 262_000)}))
 
@@ -211,7 +214,16 @@ defmodule Ehos.Mcp.ImplTest do
              ApplicationsImpl.query(c.settings, c.address, "billing.within", [], "the-credential")
 
     assert ApplicationsImpl.query(c.settings, c.address, "billing.large", [], "the-credential") ==
-             {:error, :unavailable}
+             {:error, :too_large}
+
+    assert ApplicationsImpl.query(
+             c.settings,
+             c.address,
+             "billing.large_refusal",
+             [],
+             "the-credential"
+           ) ==
+             {:ok, 422, %{"error" => "an answer larger than 256 KiB"}}
 
     assert ApplicationsImpl.query(c.settings, c.address, "billing.text", [], "the-credential") ==
              {:error, :unavailable}

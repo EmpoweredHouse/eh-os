@@ -514,7 +514,19 @@ defmodule Ehos.Mcp.Tools do
     do: {:error, "The application refused the #{noun} (#{status}): " <> encoded(answer)}
 
   defp sent(_noun, {:error, :unavailable}),
-    do: {:error, "The application does not answer, or its answer is too large."}
+    do: {:error, "The application does not answer."}
+
+  defp sent("query", {:error, :too_large}),
+    do:
+      {:error,
+       "The application answered with more than 256 KiB, which the MCP server does not read. " <>
+         "Ask for less, with narrower arguments."}
+
+  defp sent(noun, {:error, :too_large}),
+    do:
+      {:error,
+       "The application took the #{noun}, and answered with more than 256 KiB, " <>
+         "which the MCP server does not read. Do not send it again."}
 
   defp tool_reply({:ok, answer}), do: Tool.text(encoded(answer))
   defp tool_reply({:error, message}), do: Tool.error(message)
