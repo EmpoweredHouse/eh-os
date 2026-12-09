@@ -64,18 +64,32 @@ reaches the role over plain HTTP inside the cluster.
 {{- if $ca }}{{ $_ := set $settings "applicationsCa" "/etc/ehos/applications-ca/ca.crt" }}{{ end -}}
 {{- /* The MCP Inspector's page, which may call the role from the browser (#2116). */ -}}
 {{- if eq (include "ehos.mcpInspector" .) "true" }}{{ $_ := set $settings "origins" (list "http://127.0.0.1:6274") }}{{ end -}}
-{{- $keyName := printf "%s-request-state" $name -}}
+{{- /* #2117: a Secret the installation makes, for a render without the cluster. */ -}}
+{{- $keySecret := dig "requestState" "existingSecret" "" $given -}}
+{{- if not (kindIs "string" $keySecret) -}}
+{{- fail "mcp.requestState.existingSecret must be a Secret's name" -}}
+{{- end -}}
+{{- $ownKey := printf "%s-request-state" $name -}}
+{{- if eq $keySecret $ownKey -}}
+{{- fail (printf "mcp.requestState.existingSecret must not be %s, which the chart makes and would delete: copy its key into a Secret of another name" $ownKey) -}}
+{{- end -}}
+{{- $keyName := $keySecret | default $ownKey -}}
+{{- $key := "" -}}
+{{- if not $keySecret -}}
 {{- $existing := lookup "v1" "Secret" $namespace $keyName -}}
-{{- $key := randAlphaNum 64 | b64enc -}}
+{{- $key = randAlphaNum 64 | b64enc -}}
 {{- with $existing }}{{ $key = dig "data" "key" $key . }}{{ end -}}
+{{- end -}}
+{{- if $key }}
 # The key every pod shares to encrypt what a call carries over to the next (phantom_mcp's
 # requestState), generated once and read back on an upgrade. A render without the cluster makes a
 # new one, which ends calls in progress: a confirmation the person has not given yet is refused,
-# EHOS sends nothing, and the person is asked again.
+# EHOS sends nothing, and the person is asked again. `mcp.requestState.existingSecret` names one
+# the installation makes instead.
 apiVersion: v1
 kind: Secret
 metadata:
-  name: {{ $keyName }}
+  name: {{ $keyName | quote }}
   namespace: {{ $namespace }}
   labels:
     {{- include "ehos.labels" . | nindent 4 }}
@@ -83,6 +97,7 @@ metadata:
 type: Opaque
 data:
   key: {{ $key }}
+{{- end }}
 {{- if $ca }}
 ---
 # The CA that certifies the applications' addresses (D-45), or the ACME server's roots with public
@@ -129,9 +144,12 @@ spec:
       labels:
         {{- include "ehos.labels" . | nindent 8 }}
         app.kubernetes.io/component: mcp
+      {{- if $key }}
       annotations:
-        # A new key restarts the pods, so all of them encrypt with the same one.
+        # A new key restarts the pods, so all of them encrypt with the same one. A key in the
+        # installation's own Secret is read as each pod starts: restart them when it changes.
         checksum/request-state: {{ $key | sha256sum | trunc 16 | quote }}
+      {{- end }}
     spec:
       serviceAccountName: {{ $name }}
       automountServiceAccountToken: false
@@ -225,7 +243,7 @@ spec:
                 path: ca.crt
         - name: request-state
           secret:
-            secretName: {{ $keyName }}
+            secretName: {{ $keyName | quote }}
             defaultMode: 288
             items:
               - key: key
@@ -235,6 +253,22 @@ spec:
           configMap:
             name: {{ $name }}-applications-ca
         {{- end }}
+---
+# #2119: a drain stops one pod at a time, so the other answers while it moves. On a cluster of one
+# node, the replacement cannot start while the node is cordoned, so a drain waits for it.
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ $name }}
+  namespace: {{ $namespace }}
+  labels:
+    {{- include "ehos.labels" . | nindent 4 }}
+    app.kubernetes.io/component: mcp
+spec:
+  maxUnavailable: 1
+  selector:
+    matchLabels:
+      {{- $mcp | nindent 6 }}
 ---
 apiVersion: v1
 kind: Service
@@ -318,11 +352,9 @@ spec:
                 name: {{ $name }}
                 port:
                   name: http
-  {{- if $ingress.tls }}
   tls:
     - hosts: [{{ $host | quote }}]
       secretName: {{ $name }}-tls
-  {{- end }}
 ---
 # D-214: the ingress controller alone reaches the MCP server, on its port; the server reaches the
 # cluster's DNS, the governance plane's internal listener, and the ingress controller, and nothing

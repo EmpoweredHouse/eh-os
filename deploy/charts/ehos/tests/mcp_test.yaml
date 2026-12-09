@@ -54,7 +54,8 @@ tests:
                 path: key
 
   # #2212: `mix ehos.mcp.memory` measured the role at up to 200Mi as it starts and 234Mi with
-  # 1000 views and 5000 credentials cached on a node with 2 CPUs, 256Mi on one with 32. Measure
+  # 1000 views of two applications and 5000 credentials cached on a node with 2 CPUs, 256Mi on one
+  # with 32; the views cache's bound is 64Mi more at 1000, and 8 requests about 150Mi. Measure
   # again before the limit goes lower.
   - it: gives the role a memory limit above what it was measured to use at maxViews
     documentSelector:
@@ -137,6 +138,101 @@ tests:
           path: data.key
           pattern: "^[A-Za-z0-9+/=]{88}$"
 
+  # #2117: an installation that renders the chart without the cluster keeps its own key.
+  - it: reads the request-state key from the Secret the installation names, and makes none
+    set:
+      mcp.requestState.existingSecret: my-mcp-key
+    asserts:
+      - containsDocument:
+          kind: Secret
+          apiVersion: v1
+        not: true
+      - equal:
+          path: spec.template.spec.volumes[3].secret.secretName
+          value: my-mcp-key
+        documentSelector:
+          path: kind
+          value: Deployment
+      - notExists:
+          path: spec.template.metadata.annotations
+        documentSelector:
+          path: kind
+          value: Deployment
+
+  - it: names a Secret whose name reads as a number as a string
+    set:
+      mcp.requestState.existingSecret: "123"
+    asserts:
+      - isKind:
+          of: Deployment
+        documentSelector:
+          path: kind
+          value: Deployment
+      - equal:
+          path: spec.template.spec.volumes[3].secret.secretName
+          value: "123"
+        documentSelector:
+          path: kind
+          value: Deployment
+
+  - it: refuses the chart's own request-state Secret, which an upgrade would delete
+    set:
+      mcp.requestState.existingSecret: ehos-mcp-request-state
+    asserts:
+      - failedTemplate:
+          errorPattern: "must not be ehos-mcp-request-state, which the chart makes and would delete"
+
+  - it: keeps the request-state key it made across an upgrade
+    release:
+      name: ehos
+      namespace: ehos-system
+      upgrade: true
+    kubernetesProvider:
+      scheme:
+        "v1/Secret":
+          gvr:
+            version: v1
+            resource: secrets
+          namespaced: true
+      objects:
+        - apiVersion: v1
+          kind: Secret
+          metadata:
+            name: ehos-mcp-request-state
+            namespace: ehos-system
+          data:
+            key: a2VwdC1rZXk=
+    documentSelector:
+      path: kind
+      value: Secret
+    asserts:
+      - equal:
+          path: data.key
+          value: a2VwdC1rZXk=
+
+  - it: refuses a request-state Secret that is not a name
+    set:
+      mcp.requestState.existingSecret: 7
+    asserts:
+      - failedTemplate:
+          errorPattern: "mcp.requestState.existingSecret must be a Secret's name"
+
+  # #2119: a drain of the nodes never stops both pods at once.
+  - it: lets a disruption stop one pod at a time
+    documentSelector:
+      path: kind
+      value: PodDisruptionBudget
+    asserts:
+      - equal:
+          path: spec
+          value:
+            maxUnavailable: 1
+            selector:
+              matchLabels:
+                app.kubernetes.io/name: ehos
+                app.kubernetes.io/instance: ehos
+                app.kubernetes.io/component: mcp
+
   - it: serves mcp.<host> from ehos-addresses, with TLS at the ingress controller
     documentSelector:
       path: kind
@@ -162,6 +258,13 @@ tests:
       - matchRegex:
           path: metadata.annotations["traefik.ingress.kubernetes.io/router.middlewares"]
           pattern: "^ehos-ingress-ehos-mcp-rate-limit@kubernetescrd,ehos-ingress-ehos-application-hsts@kubernetescrd"
+      # Served on Traefik's HTTPS entrypoint alone: plain HTTP meets the redirect, never the server.
+      - equal:
+          path: metadata.annotations["traefik.ingress.kubernetes.io/router.entrypoints"]
+          value: websecure
+      - equal:
+          path: metadata.annotations["traefik.ingress.kubernetes.io/router.tls"]
+          value: "true"
 
   - it: limits each client address before the MCP server checks a token (#2111)
     documentSelector:
@@ -220,6 +323,21 @@ tests:
   - it: makes nothing where the gateway does not run
     set:
       gateway.enabled: false
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  # #2125: the server could reach no application behind a proxy that ends their TLS.
+  - it: makes nothing where a proxy in front ends the applications' TLS
+    set:
+      environments.ingress.tls: false
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: makes nothing where the applications' Ingresses also serve plain HTTP
+    set:
+      environments.ingress.httpsOnly: false
     asserts:
       - hasDocuments:
           count: 0

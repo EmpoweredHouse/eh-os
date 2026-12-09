@@ -93,9 +93,11 @@ change that.
   scopes bound that ([G-3](../../ADR.md#g-3)).
 - **An assistant that answers for the person.** The engine does not enforce confirmation. An
   assistant that answers its own question skips it.
-- **A compromised MCP server.** For ten minutes, it holds the assistant token of each person who
-  calls it. With those tokens, it can run their capabilities without confirmation and read every
-  result. It cannot widen a credential.
+- **A compromised MCP server.** It holds the assistant token of each person who calls it, for
+  ten minutes at most, and exchanges it any number of times while the token lasts, until the
+  person ends the sign-in, as the list below says; each call a person's assistant makes brings it
+  the next token. With those tokens, it can run their
+  capabilities without confirmation and read every result. It cannot widen a credential.
 - **A client's own host.** EHOS trusts the document that a listed client's host publishes, as
   long as it passes the checks. Whoever controls that host can name other `https` redirect
   addresses, and so receive the codes of new sign-ins from that client. For a client that proves
@@ -196,8 +198,9 @@ server answers reads and sends commands.
   ([`lib/ehos/sign_in/assistant_exchange.ex`](../../../lib/ehos/sign_in/assistant_exchange.ex),
   [`assistant_exchange_test.exs`](../../../test/ehos/sign_in/assistant_exchange_test.exs)).
 - The chart runs the MCP server at `https://mcp.<host>/` for production and
-  `https://mcp.<host>/<environment>` for another environment: in more than one replica, with an
-  account of its own, no key, no database and a memory limit, as
+  `https://mcp.<host>/<environment>` for another environment, where the data gateway runs and the
+  applications' Ingresses end TLS and serve HTTPS alone: in more than one replica, of which a drain stops one at a time,
+  with an account of its own, no key, no database and a memory limit, as
   [`mcp.yaml`](../../../deploy/charts/ehos/templates/mcp.yaml) sets them. Its network rule admits only the
   internal listener, the cluster's DNS and the ingress controller, which serves the applications'
   addresses and also the console, EHOS's API and the data gateway's, and the ingress controller limits each client

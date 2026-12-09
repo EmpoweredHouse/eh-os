@@ -1492,9 +1492,25 @@ right to end connections.
   do for the console's host. The MCP server needs the console's address with no port. If the
   console's address has a port, set the chart's `mcp.enabled` to `false`. Then the chart makes
   no MCP server, and an assistant has no address to call. The **AI assistants** page of each
-  person then says that the installation does not run the MCP server. The ingress controller limits the
+  person then says that the installation does not run the MCP server. The MCP server also does
+  not run where a proxy in front ends the applications' TLS (`environments.ingress.tls`
+  `false`): it calls each application at its public address, which it cannot reach outside the
+  cluster. It does not run where `environments.ingress.httpsOnly` is `false` either: the ingress
+  controller redirects plain HTTP to the MCP server to HTTPS. Give each assistant the `https://`
+  address. An assistant that calls the `http://` address sends its token unencrypted before the
+  redirect. The MCP server has a PodDisruptionBudget: an eviction, such as one by `kubectl drain`,
+  stops one of its pods at a time. The budget does not limit a pod that is deleted or a rolling
+  update. On a server of one node, `kubectl drain` waits for the second pod until you
+  stop it, for example with `--disable-eviction`. The ingress controller limits the
   requests from each client address with `mcp.rateLimit`. Behind a proxy that hides the
-  clients' addresses, all clients share one limit.
+  clients' addresses, all clients share one limit. The chart makes the key that the MCP
+  server's pods share, and keeps it across upgrades while the MCP server stays on. If the chart
+  turns the MCP server off, it deletes the key, and makes a new one when the server comes back.
+  Each confirmation that a person had not given by then ends. If you render the chart without the
+  cluster, as `helm template` and Argo CD do, make a Secret in EHOS's namespace with a key of at
+  least 64 bytes under `key`, and name it in `mcp.requestState.existingSecret`. If you name none,
+  each render makes a new key, which ends each confirmation that a person has not given yet. Do
+  not name the chart's own Secret, `<release>-mcp-request-state`: the chart refuses it.
 - **Events between applications** are on unless the chart's `events.enabled` is `false`. With them
   on, an application whose manifest lists events publishes them, and receives those it is granted,
   through a bus proxy EHOS runs for it. If you set `events.enabled` to `false` after events ran,
