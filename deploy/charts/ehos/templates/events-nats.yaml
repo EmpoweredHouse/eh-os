@@ -140,6 +140,8 @@ spec:
       port: 6222
       targetPort: cluster
 ---
+{{ include "ehos.disruptionBudget" (dict "context" . "name" "ehos-nats" "namespace" $namespace "component" "nats") }}
+---
 apiVersion: apps/v1
 kind: StatefulSet
 metadata:

@@ -166,6 +166,8 @@ subjects:
     namespace: {{ $namespace }}
 {{- end }}
 ---
+{{ include "ehos.disruptionBudget" (dict "context" . "name" $name "namespace" $namespace "component" "governance") }}
+---
 apiVersion: apps/v1
 kind: Deployment
 metadata:

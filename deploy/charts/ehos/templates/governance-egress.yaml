@@ -121,6 +121,8 @@ data:
   sni-given.sh: |
     {{- include "ehos.egressProxySniGiven" . | nindent 4 }}
 ---
+{{ include "ehos.disruptionBudget" (dict "context" . "name" $proxy "namespace" $namespace "component" "egress-proxy") }}
+---
 apiVersion: apps/v1
 kind: Deployment
 metadata:
