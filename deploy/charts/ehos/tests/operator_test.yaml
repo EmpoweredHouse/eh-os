@@ -28,6 +28,21 @@ tests:
           apiVersion: v1
         not: true
 
+  # #2280: with three environments and two applications, the operator used about 254Mi once
+  # started, and was OOMKilled as it started at a limit of 256Mi. Measure again before the limit
+  # goes lower.
+  - it: gives the operator a memory limit above what it was seen to use
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].resources.requests.memory
+          value: 256Mi
+      - equal:
+          path: spec.template.spec.containers[0].resources.limits.memory
+          value: 512Mi
+
   - it: runs the image by digest
     documentSelector:
       path: kind
