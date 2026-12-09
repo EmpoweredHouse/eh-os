@@ -69,6 +69,8 @@ A request is refused, 409, when:
 - the environment is not a production one (`not_production`);
 - production's deployment would be refused today, for anything but the authority it needs
   (`would_be_refused`, with `refusals` saying why, as a deployment's preview does);
+- EHOS no longer reads the candidate's manifest, because a rule added after EHOS kept it refuses
+  it (`would_be_refused`: the first of `refusals` says so, and the others give the reasons);
 - it would stop publishing a name another application there subscribes to
   (`would_be_refused`, one of `refusals` for each name, beginning `publishes:`), unless `"break"`
   gives a reason, 1 to 1024 characters, for breaking those readers on purpose
@@ -121,6 +123,8 @@ An approval is refused, 409:
   at the request; ask for the promotion again, which withdraws this one;
 - `would_be_refused`, with `refusals`: it would stop publishing a name another application there
   subscribes to, checked again under the lock every deployment there takes;
+- `would_be_refused`, with `refusals`: EHOS no longer reads the candidate's manifest, as for a
+  request. The promotion waits, and can still be refused or withdrawn;
 - `readers_not_held`: it breaks its readers on purpose, and the approver does not hold
   `ehos.release.approve` there for each application it breaks;
 - any refusal of production's deployment that `POST /api/v1/deployments` names (`unbound`,
