@@ -379,7 +379,9 @@ defmodule Ehos.Operator.Nats.Streams do
   defp late(false, _read, _consumers), do: []
 
   defp late(true, read, consumers),
-    do: ["the time a pass gives the reads ran out after #{read} of #{consumers} durable consumers"]
+    do: [
+      "the time a pass gives the reads ran out after #{read} of #{consumers} durable consumers"
+    ]
 
   defp unanswered_in?(unread), do: Enum.any?(unread, &JetStream.unanswered?/1)
 

@@ -1028,7 +1028,10 @@ defmodule Ehos.Operator.Nats.StreamsTest do
     test "starts the turn one consumer later each pass when more than 100 have parked messages",
          c do
       names = for n <- 1..102, do: "office_sc" <> String.pad_leading("#{n}", 3, "0")
-      stub_parking(c, parked: names |> Enum.with_index(1) |> Enum.map(fn {name, seq} -> copy(seq, name) end))
+
+      stub_parking(c,
+        parked: names |> Enum.with_index(1) |> Enum.map(fn {name, seq} -> copy(seq, name) end)
+      )
 
       listed =
         for pass <- 0..2 do
