@@ -329,7 +329,9 @@ defmodule Ehos.Mcp.Tools do
     do: {:reply, tool_reply(issued(call, session, nil)), session}
 
   defp proceed({:ok, view, %{confirm: true} = call}, session) do
-    shown = call.input |> Jason.encode!(pretty: true) |> visible()
+    # Escaping only lengthens the text, so input already too large to show is not escaped.
+    encoded = Jason.encode!(call.input, pretty: true)
+    shown = if byte_size(encoded) > @max_shown, do: encoded, else: visible(encoded)
     question = question(view["environment"], call, shown)
 
     cond do
@@ -385,12 +387,23 @@ defmodule Ehos.Mcp.Tools do
 
   # A character the person may not see (D-220: a direction override, a variation selector, a
   # Hangul filler) shown as its code, so that the person confirms the value the application gets,
-  # not one that only looks like it.
+  # not one that only looks like it. One past U+FFFF is a surrogate pair, as JSON writes it: five
+  # digits after \u would read as four and a character.
+  # It reads the JSON, not the values, so U+FE0F after a quote or an escape, which starts a value
+  # or follows a line feed there, is shown too: an emoji drawn with it follows a character past
+  # ASCII, as JSON's own characters never are.
   defp visible(text) do
-    Ehos.Text.show_hidden(text, fn code ->
-      "\\u" <> String.pad_leading(Integer.to_string(code, 16), 4, "0")
-    end)
+    text
+    |> Ehos.Text.show_hidden(&json_escape/1)
+    |> then(&Regex.replace(~r/(?<=[\x00-\x7F])\x{FE0F}/u, &1, fn _ -> json_escape(0xFE0F) end))
   end
+
+  defp json_escape(code) when code > 0xFFFF do
+    above = code - 0x10000
+    json_escape(0xD800 + div(above, 0x400)) <> json_escape(0xDC00 + rem(above, 0x400))
+  end
+
+  defp json_escape(code), do: "\\u" <> String.pad_leading(Integer.to_string(code, 16), 4, "0")
 
   # The person's answer as the request carries it. phantom_mcp also merges it into the call's
   # arguments, which the model writes and where a declined answer's content looks accepted. Only

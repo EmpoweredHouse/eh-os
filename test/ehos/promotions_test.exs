@@ -827,6 +827,9 @@ defmodule Ehos.PromotionsTest do
       assert first =~ "EHOS no longer reads the candidate's manifest"
       assert reasons != []
       assert Repo.all(Promotion) == []
+
+      assert [%Event{details: %{"refusals" => [^first | _]}}] =
+               events("promotion.request", :refused)
     end
 
     test "tells a caller who may not ask that, and nothing of the manifest", c do
@@ -845,6 +848,9 @@ defmodule Ehos.PromotionsTest do
 
       assert first =~ "EHOS no longer reads the candidate's manifest"
       assert state(promotion) == :requested
+
+      assert [%Event{details: %{"refusals" => [^first | _]}}] =
+               events("promotion.approve", :refused)
     end
 
     test "reviews it with the reasons, not approvable, and it can still be refused", c do

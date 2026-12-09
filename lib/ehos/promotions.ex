@@ -231,7 +231,7 @@ defmodule Ehos.Promotions do
     {application, environment, candidate, at} = it
 
     with :ok <- checked(scope, "promotion.request", entry, checked),
-         {:ok, parsed} <- parsed(candidate.manifest_version),
+         {:ok, parsed} <- read_manifest(scope, "promotion.request", entry, candidate),
          do:
            refused_or_decided(
              scope,
@@ -365,6 +365,18 @@ defmodule Ehos.Promotions do
 
   defp mailed({:ok, {:waiting, promotion}}), do: {:ok, promotion}
   defp mailed(refused), do: refused
+
+  # The kept manifest, parsed; one EHOS no longer reads is refused for its reasons, and recorded.
+  defp read_manifest(scope, action, entry, %{manifest_version: version}) do
+    with {:error, {:would_be_refused, reasons}} = refused <- parsed(version) do
+      details = &Map.put(&1, "refusals", reasons)
+
+      _ =
+        Audit.refused(scope, action, :would_be_refused, Keyword.update!(entry, :details, details))
+
+      refused
+    end
+  end
 
   defp would_be_refused(scope, entry, refusals, environment, readers) do
     details =
@@ -579,7 +591,8 @@ defmodule Ehos.Promotions do
          at = at(promotion),
          :ok <-
            checked(scope, "promotion.approve", entry(promotion, @approve), may_approve(scope, at)),
-         {:ok, parsed} <- parsed(promotion.manifest_version),
+         {:ok, parsed} <-
+           read_manifest(scope, "promotion.approve", entry(promotion, @approve), promotion),
          :ok <- secrets_available(scope, promotion, parsed) do
       decided =
         Audit.decide(scope, "promotion.approve", entry(promotion, @approve, parsed), fn ->

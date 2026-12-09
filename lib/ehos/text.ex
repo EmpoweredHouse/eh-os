@@ -122,17 +122,19 @@ defmodule Ehos.Text do
     end
   end
 
-  # D-220: what a person reading text may not see. A control character but a tab and a line feed,
-  # a format, separator, private-use or unassigned character, and one Unicode says a font may draw
+  # What a person reading text may not see: a control character but a tab and a line feed, a
+  # format, separator or private-use character, and, as D-220 says, one Unicode says a font may draw
   # as nothing, such as a variation selector or a Hangul filler. U+FE0F is seen right after a
   # character that is not a space, which it draws as an emoji; at the start, after a space or after
-  # another U+FE0F it draws nothing. Each branch matches one character, so a match is linear.
+  # another U+FE0F it draws nothing. An unassigned code point is counted too, as the assistant
+  # document refuses it: a label accepts one, since PCRE's Unicode can be older than a font's
+  # (D-220). Each branch matches one character, so a match is linear.
   @hidden ~r/(?!\x{FE0F})[\p{Cf}\p{Zl}\p{Zp}\p{Co}\p{Cn}\p{DI}]|(?![\t\n])\p{Cc}|(?<![^\s\x{FE0F}])\x{FE0F}/u
 
   @doc """
-  Whether `text` holds a character a person may not see (D-220): a control character but a tab
-  and a line feed, a format, separator, private-use or unassigned character, or one a font may
-  draw as nothing, but one U+FE0F right after a character that is not a space.
+  Whether `text` holds a character a person may not see: a control character but a tab and a line
+  feed, a format, separator, private-use or unassigned character, or one a font may draw as nothing
+  (D-220), but one U+FE0F right after a character that is not a space.
   """
   @spec hidden?(String.t()) :: boolean()
   def hidden?(text) when is_binary(text), do: Regex.match?(@hidden, text)
@@ -141,7 +143,7 @@ defmodule Ehos.Text do
   `text` with each character `hidden?/1` finds replaced by what `shown` makes of its code point,
   so that a person sees the value as it is, not one that only looks like it.
 
-      iex> Ehos.Text.show_hidden("main\u{FE00}", &"<U+\#{Integer.to_string(&1, 16)}>")
+      iex> Ehos.Text.show_hidden("main\\u{FE00}", &"<U+\#{Integer.to_string(&1, 16)}>")
       "main<U+FE00>"
   """
   @spec show_hidden(String.t(), (non_neg_integer() -> String.t())) :: String.t()

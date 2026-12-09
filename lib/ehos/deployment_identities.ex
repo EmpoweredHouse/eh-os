@@ -26,7 +26,8 @@ defmodule Ehos.DeploymentIdentities do
       Ehos.EgressProxy,
       Ehos.Environments,
       Ehos.RateLimit,
-      Ehos.Repo
+      Ehos.Repo,
+      Ehos.Text
     ],
     exports: [DeploymentIdentity, Exchange, GitHubAccount, GitHubAccounts]
 

@@ -280,7 +280,9 @@ defmodule Ehos.Mcp.CommandsTest do
             "arguments" => %{
               "iban" => "PL61\u202E0001\u200B",
               "payee" => "Ada\uFE00 \u3164Lovelace\u115F",
-              "note" => "Paid ❤\uFE0F"
+              "note" => "Paid ❤\uFE0F",
+              "\uFE0Fkey" => "\uFE0Fadmin\n\uFE0Fb",
+              "plane" => "\u{E010}0 \u{E0100}"
             }
           },
           %{},
@@ -294,6 +296,10 @@ defmodule Ehos.Mcp.CommandsTest do
       # D-220: a variation selector and a Hangul filler too; U+FE0F after a character draws it.
       assert message =~ ~s("payee": "Ada\\uFE00 \\u3164Lovelace\\u115F")
       assert message =~ ~s("note": "Paid ❤\uFE0F")
+      # After a quote or an escape it starts a value or follows a line feed, and draws nothing.
+      assert message =~ ~s("\\uFE0Fkey": "\\uFE0Fadmin\\n\\uFE0Fb")
+      # Past U+FFFF as a surrogate pair, so that five digits do not read as four and a character.
+      assert message =~ ~s("plane": "\\uE0100 \\uDB40\\uDD00")
     end
 
     test "one whose input is too large to show the person is not asked, and sends nothing", c do
