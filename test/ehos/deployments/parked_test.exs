@@ -350,6 +350,30 @@ defmodule Ehos.Deployments.ParkedTest do
     assert [%ParkedRequest{action: :deliver}] = Repo.all(ParkedRequest)
   end
 
+  test "leaves out of an environment's write a request that passed its hour during an earlier write",
+       c do
+    for environment <- [c.staging, c.production] do
+      Repo.insert!(%ParkedRequest{
+        id: Ecto.UUID.generate(),
+        environment_id: environment.id,
+        action: :drop,
+        consumer: "ours"
+      })
+    end
+
+    # Whichever environment is written first takes the hour of the other's request with it.
+    expect(ClusterMock, :request_parked, fn environment, [%{id: id}] ->
+      Repo.update_all(from(r in ParkedRequest, where: r.environment_id != ^environment.id),
+        set: [inserted_at: DateTime.add(DateTime.utc_now(), -61, :minute)]
+      )
+
+      {:ok, [id]}
+    end)
+
+    assert Deployments.write_parked_requests() == 1
+    assert [%ParkedRequest{}] = Repo.all(ParkedRequest)
+  end
+
   # #2172's review: the hour is counted in UTC, as the row's time is written, whatever the
   # database's session time zone.
   test "keeps a request just decided where the database's sessions are behind UTC", c do

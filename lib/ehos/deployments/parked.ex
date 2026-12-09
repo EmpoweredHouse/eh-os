@@ -145,8 +145,9 @@ defmodule Ehos.Deployments.Parked do
   def write_pending do
     expired = expired()
 
-    # A row that passed its hour since `expired/0` waits for the next pass, which drops it. A
-    # write already sent may still take a few seconds past the hour: the hour is not exact.
+    # A row that passed its hour since `expired/0`, or during an earlier environment's write,
+    # waits for the next pass, which drops it. A write already sent may still take a few seconds
+    # past the hour: the hour is not exact.
     from(r in ParkedRequest,
       join: e in assoc(r, :environment),
       where: is_nil(e.removed_at),
@@ -157,8 +158,19 @@ defmodule Ehos.Deployments.Parked do
     |> Repo.all()
     |> Enum.group_by(&elem(&1, 0), &elem(&1, 1))
     |> Enum.reduce(expired, fn {environment, rows}, settled ->
-      settled + taken(environment, rows)
+      settled + taken(environment, within_hour(rows))
     end)
+  end
+
+  defp within_hour(rows) do
+    ids = Enum.map(rows, & &1.id)
+
+    within =
+      from(r in ParkedRequest, where: r.id in ^ids, select: r.id)
+      |> where(^dynamic([r], not (^expired_condition())))
+      |> Repo.all()
+
+    Enum.filter(rows, &(&1.id in within))
   end
 
   # #2172: decided more than an hour before, on the database's clock, which wrote `inserted_at`.
