@@ -343,7 +343,10 @@ defmodule Ehos.Deployments.ParkedTest do
     end)
 
     log = capture_log(fn -> assert Deployments.write_parked_requests() == 1 end)
-    assert log =~ "1 requests about parked messages in #{c.staging.name} are dropped: the cluster"
+
+    assert log =~
+             "1 requests about parked messages in #{c.staging.name} are dropped: EHOS did not"
+
     assert [%ParkedRequest{action: :deliver}] = Repo.all(ParkedRequest)
   end
 

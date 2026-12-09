@@ -145,12 +145,15 @@ defmodule Ehos.Deployments.Parked do
   def write_pending do
     expired = expired()
 
+    # A row that passed its hour since `expired/0` waits for the next pass, which drops it. A
+    # write already sent may still take a few seconds past the hour: the hour is not exact.
     from(r in ParkedRequest,
       join: e in assoc(r, :environment),
       where: is_nil(e.removed_at),
       order_by: [r.inserted_at, r.id],
       select: {e, r}
     )
+    |> where(^dynamic([r], not (^expired_condition())))
     |> Repo.all()
     |> Enum.group_by(&elem(&1, 0), &elem(&1, 1))
     |> Enum.reduce(expired, fn {environment, rows}, settled ->
@@ -182,9 +185,9 @@ defmodule Ehos.Deployments.Parked do
 
     for {name, ids} <- Enum.group_by(rows, &elem(&1, 0), &elem(&1, 1)) do
       Logger.warning(
-        "#{length(ids)} requests about parked messages in #{name} are dropped: the cluster " <>
-          "did not take them within an hour of their decision, and writing them now could " <>
-          "do them twice (#{Enum.join(ids, ", ")})"
+        "#{length(ids)} requests about parked messages in #{name} are dropped: EHOS did not " <>
+          "see the cluster take them within an hour of their decision, and writing them now " <>
+          "could do them twice (#{Enum.join(ids, ", ")})"
       )
     end
 
