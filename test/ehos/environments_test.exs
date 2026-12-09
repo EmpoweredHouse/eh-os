@@ -19,12 +19,17 @@ defmodule Ehos.EnvironmentsTest do
 
   test "an environment's time is the database's clock, in whole seconds, as an audit event's is" do
     {:ok, environment} = Environments.create_environment(%{name: "review-7", type: "ephemeral"})
-    %{rows: [[now]]} = Repo.query!("SELECT timezone('UTC', clock_timestamp())")
-    now = DateTime.from_naive!(now, "Etc/UTC")
-
     assert environment.inserted_at == Repo.reload!(environment).inserted_at
-    assert environment.inserted_at.microsecond == {0, 0}
-    assert DateTime.diff(now, environment.inserted_at, :millisecond) in 0..1_999
+
+    # The database writes it when it is not given, truncated, never rounded up past its second.
+    %{rows: [[inserted, now]]} =
+      Repo.query!(
+        "INSERT INTO environments (id, name, type, updated_at) VALUES ($1, 'review-8', 'ephemeral', now()) " <>
+          "RETURNING inserted_at, timezone('UTC', clock_timestamp())",
+        [Ecto.UUID.bingenerate()]
+      )
+
+    assert NaiveDateTime.truncate(now, :second) == inserted
   end
 
   test "lists the environments with the application that owns each ephemeral one" do
