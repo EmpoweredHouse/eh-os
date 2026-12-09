@@ -47,6 +47,7 @@ defmodule Ehos.Mcp.Endpoint do
   @environment ~r/\A[a-z0-9]([-a-z0-9]*[a-z0-9])?\z/
   @max_environment 63
   @max_request 1_048_576
+  @busy "You have #{Ehos.Mcp.InFlight.limit()} requests open on this server. Wait for one to end."
 
   @impl true
   def init(opts) do
@@ -172,10 +173,8 @@ defmodule Ehos.Mcp.Endpoint do
   defp busy(conn) do
     conn
     |> put_resp_header("retry-after", "1")
-    |> send_resp(
-      429,
-      "You have #{InFlight.limit()} requests open on this server. Wait for one to end."
-    )
+    |> put_resp_content_type("text/plain")
+    |> send_resp(429, @busy)
     |> halt()
   end
 
