@@ -56,34 +56,50 @@ defmodule Ehos.Unboxed do
   slow: PostgreSQL lists its connection's ungranted request. Fails if `call` finishes first, or
   never waits.
 
-  `locktype` is `"advisory"` for an advisory lock, or `"transactionid"` for a row another
+  `lock` is `"advisory"` for any advisory lock, `{:advisory, {class, text}}` for the one
+  `pg_advisory_xact_lock(class, hashtext(text))` takes, or `"transactionid"` for a row another
   transaction has locked, which PostgreSQL lists as a wait for that transaction. Only `backend`'s
   own wait counts, not another test's on a server other worktrees share. A connection waits on one
-  lock at a time: the one shown is the first the call could not take.
+  lock at a time: the one shown is the first the call could not take, so a test that holds one
+  lock and names it here sees the call reach that lock, not wait on another test's before it.
   """
-  def await_waiting_on_lock(call, backend, locktype \\ "advisory", attempts \\ 50)
+  def await_waiting_on_lock(call, backend, lock \\ "advisory", attempts \\ 50)
 
-  def await_waiting_on_lock(_call, _backend, _locktype, 0),
+  def await_waiting_on_lock(_call, _backend, _lock, 0),
     do: flunk("the second call never waited for the lock")
 
-  def await_waiting_on_lock(call, backend, locktype, attempts) do
+  def await_waiting_on_lock(call, backend, lock, attempts) do
     # How it ended, not what it answered: a failure's message can reach CI's log, and an answer
     # can hold a credential.
     if result = Task.yield(call, 0),
       do: flunk("the second call did not wait: it finished first (#{elem(result, 0)})")
 
-    %{rows: [[waiting]]} =
-      run(fn ->
-        Repo.query!(
-          "SELECT count(*) FROM pg_locks WHERE pid = $1 AND locktype = $2 AND NOT granted",
-          [backend, locktype]
-        )
-      end)
+    %{rows: [[waiting]]} = run(fn -> waits(backend, lock) end)
 
     if waiting == 0 do
       Process.sleep(100)
-      await_waiting_on_lock(call, backend, locktype, attempts - 1)
+      await_waiting_on_lock(call, backend, lock, attempts - 1)
     end
+  end
+
+  # PostgreSQL lists a lock of two int4 keys with objsubid 2, the first as classid and the second
+  # as objid, each an oid: unsigned, so a negative hashtext shows as itself plus 2^32.
+  defp waits(backend, {:advisory, {class, text}}) do
+    Repo.query!(
+      """
+      SELECT count(*) FROM pg_locks
+      WHERE pid = $1 AND locktype = 'advisory' AND NOT granted AND objsubid = 2
+        AND classid::bigint = $2 AND objid::bigint = hashtext($3)::bigint & 4294967295
+      """,
+      [backend, class, text]
+    )
+  end
+
+  defp waits(backend, locktype) do
+    Repo.query!(
+      "SELECT count(*) FROM pg_locks WHERE pid = $1 AND locktype = $2 AND NOT granted",
+      [backend, locktype]
+    )
   end
 
   @doc """

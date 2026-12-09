@@ -15,6 +15,7 @@ defmodule Ehos.BindingLockTest do
   import Ehos.Unboxed,
     only: [
       await_waiting_on_lock: 2,
+      await_waiting_on_lock: 3,
       committed_person: 2,
       remove_application: 1,
       remove_environment: 1,
@@ -212,7 +213,8 @@ defmodule Ehos.BindingLockTest do
         Promotions.request(c.scope, c.name, c.candidate.id, c.production.name)
       end)
 
-    await_waiting_on_lock(call, backend)
+    # That lock, not the bindings' one another test on the same server may hold.
+    await_waiting_on_lock(call, backend, {:advisory, Locks.key(object)})
     Ehos.Unboxed.commit(holder)
 
     assert Task.await(call) == {:error, {:already_requested, c.promotion.id}}
