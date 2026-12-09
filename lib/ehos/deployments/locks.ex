@@ -12,8 +12,15 @@ defmodule Ehos.Deployments.Locks do
   @deploy_lock 0x45484450
 
   @spec locked(String.t()) :: Postgrex.Result.t()
-  def locked(key),
-    do: Repo.query!("SELECT pg_advisory_xact_lock($1, hashtext($2))", [@deploy_lock, key])
+  def locked(key) do
+    {class, text} = key(key)
+    Repo.query!("SELECT pg_advisory_xact_lock($1, hashtext($2))", [class, text])
+  end
+
+  # The advisory lock `locked/1` takes for `key`: its first key, and the text whose hashtext is its
+  # second. What waits on it shows in pg_locks by both.
+  @spec key(String.t()) :: {integer(), String.t()}
+  def key(key), do: {@deploy_lock, key}
 
   # Deployments to an environment follow one another, and so do those making one object, whose
   # name another pair's may be: what makes a name or a binding free cannot change between the check

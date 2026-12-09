@@ -222,7 +222,7 @@ defmodule Ehos.DeploymentLockTest do
     {deploy, backend} =
       Ehos.Unboxed.async(fn -> Deployments.deploy(c.admin, c.environment, @image, second) end)
 
-    await_waiting_on_lock(deploy, backend, "advisory")
+    await_waiting_on_lock(deploy, backend, {:advisory, Locks.key(c.environment.id)})
     Ehos.Unboxed.commit(holder)
 
     assert Task.await(deploy) == {:error, :no_room}
@@ -264,7 +264,7 @@ defmodule Ehos.DeploymentLockTest do
         Deployments.reconcile(stalled(deployment), pending_after: 30_000)
       end)
 
-    await_waiting_on_lock(reconcile, backend, "advisory")
+    await_waiting_on_lock(reconcile, backend, {:advisory, Locks.key(deployment.object)})
     Ehos.Unboxed.commit(holder)
 
     assert [%Deployment{state: :failed}] = Task.await(reconcile)
