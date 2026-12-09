@@ -74,8 +74,10 @@ defmodule Ehos.Mcp.ImplTest do
         {"view", "production"} => {400, ~s({"error":"invalid_target"})},
         {"view", "broken"} => {500, "oops"},
         {"view", "slow"} => {400, ~s({"error":"invalid_grant"})},
-        {"view", "large"} => {200, view_of(4_200_000)},
-        {"view", "within"} => {200, view_of(4_000_000)},
+        {"view", "large"} =>
+          {200, view_of(Ehos.SignIn.AssistantExchange.max_view_bytes() + 70_000)},
+        {"view", "within"} => {200, view_of(Ehos.SignIn.AssistantExchange.max_view_bytes())},
+        {"view", "too large"} => {400, ~s({"error":"view_too_large"})},
         {"exchange", "ok"} =>
           {200,
            ~s({"access_token":"c","issued_token_type":"x","token_type":"Bearer","expires_in":600})},
@@ -147,9 +149,10 @@ defmodule Ehos.Mcp.ImplTest do
     assert GovernanceImpl.view(c.settings, "broken") == {:error, :unavailable}
   end
 
-  test "does not read a view past 4 MiB", c do
+  test "reads a view as large as EHOS answers, and no more", c do
     assert {:ok, %{"applications" => [_within]}} = GovernanceImpl.view(c.settings, "within")
     assert GovernanceImpl.view(c.settings, "large") == {:error, :unavailable}
+    assert GovernanceImpl.view(c.settings, "too large") == {:error, :view_too_large}
   end
 
   test "exchanges a token for a credential, and reads each refusal", c do

@@ -70,6 +70,8 @@ defmodule Ehos.SignIn.AssistantExchange do
   @granted_window_ms :timer.minutes(1)
 
   @typedoc "Why the exchange or the view is refused, as the internal listener answers it."
+  @max_view_bytes 1_048_576
+
   @type refusal :: :invalid_request | :invalid_grant | :invalid_target | :too_many_calls
 
   @typedoc "The exchange's answer, RFC 8693 §2.2.1's names."
@@ -98,20 +100,35 @@ defmodule Ehos.SignIn.AssistantExchange do
   `repo:`, the pool to run on.
   """
   @spec view(map(), keyword()) ::
-          {:ok, %{String.t() => String.t() | [application_view()]}} | {:error, refusal()}
+          {:ok, %{String.t() => String.t() | [application_view()]}}
+          | {:error, refusal() | :view_too_large}
   def view(params, opts \\ []) when is_map(params) do
     on_pool(opts, fn ->
       with :ok <- view_request(params),
            {:ok, subject} <- verified_subject(params["subject_token"]),
            {:ok, person} <- live_person(subject),
            {:ok, environment} <- viewed_environment(subject) do
-        {:ok,
-         %{
-           "environment" => environment.name,
-           "applications" => applications(person, environment, subject.scopes)
-         }}
+        sized(%{
+          "environment" => environment.name,
+          "applications" => applications(person, environment, subject.scopes)
+        })
       end
     end)
+  end
+
+  @doc """
+  The most bytes of JSON a view may take: the MCP server holds one decoded for each request it
+  serves, so its memory limit is measured with views of this size (`mix ehos.mcp.memory`).
+  """
+  @spec max_view_bytes() :: pos_integer()
+  def max_view_bytes, do: @max_view_bytes
+
+  @doc "`view`, or `:view_too_large` when its JSON takes more than `max_view_bytes/0`."
+  @spec sized(map()) :: {:ok, map()} | {:error, :view_too_large}
+  def sized(view) do
+    if IO.iodata_length(Jason.encode_to_iodata!(view)) > @max_view_bytes,
+      do: {:error, :view_too_large},
+      else: {:ok, view}
   end
 
   ## The requests

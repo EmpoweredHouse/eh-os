@@ -494,6 +494,23 @@ defmodule Ehos.SignIn.AssistantExchangeTest do
       assert length(three) == length(one)
     end
 
+    test "is refused when it is larger than the MCP server reads" do
+      max = AssistantExchange.max_view_bytes()
+
+      within = %{
+        "environment" => "staging",
+        "applications" => [%{"a" => String.duplicate("a", max - 100)}]
+      }
+
+      over = %{
+        "environment" => "staging",
+        "applications" => [%{"a" => String.duplicate("a", max)}]
+      }
+
+      assert AssistantExchange.sized(within) == {:ok, within}
+      assert AssistantExchange.sized(over) == {:error, :view_too_large}
+    end
+
     test "lists nothing for a person who holds nothing there", c do
       person = person_fixture()
       bind_role(person, "ehos.member")

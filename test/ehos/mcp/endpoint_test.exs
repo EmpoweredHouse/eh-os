@@ -102,6 +102,17 @@ defmodule Ehos.Mcp.EndpointTest do
       assert mcp(c, "/staging", token(), list_tools()).status == 503
     end
 
+    test "a view EHOS finds too large is no refusal of the token: each call says why it fails",
+         c do
+      token = token()
+      expect(GovernanceMock, :view, 2, fn _settings, ^token -> {:error, :view_too_large} end)
+
+      assert c |> mcp("/staging", token, call("find", %{})) |> tool_error() ==
+               "Your view of this environment is larger than the MCP server reads: " <>
+                 "the applications you hold roles in open too much to an assistant together. " <>
+                 "Ask the owner of the installation to reduce the roles you hold here."
+    end
+
     test "a token without the read scope is refused", c do
       token = token(%{"scope" => "ehos.mcp.write"})
       expect(GovernanceMock, :view, fn _settings, ^token -> {:ok, view()} end)

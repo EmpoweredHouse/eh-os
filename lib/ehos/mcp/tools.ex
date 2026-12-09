@@ -489,6 +489,12 @@ defmodule Ehos.Mcp.Tools do
       {:error, :unavailable} ->
         {:error, "EHOS does not answer. Try again in a minute."}
 
+      {:error, :view_too_large} ->
+        {:error,
+         "Your view of this environment is larger than the MCP server reads: " <>
+           "the applications you hold roles in open too much to an assistant together. " <>
+           "Ask the owner of the installation to reduce the roles you hold here."}
+
       {:error, _refused} ->
         {:error, "Your sign-in no longer reaches this environment. Sign in again."}
     end
