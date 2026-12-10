@@ -14,6 +14,11 @@ defmodule Ehos.Operator.Nats.Streams do
   rest wait for the next pass. When NATS does not answer, the pass stops there. A consumer that is
   there is kept as it is.
 
+  A pass begins nothing once it has run for 25 seconds: what it did not begin waits for the next
+  pass, 30 seconds after the last, and the result says so. A NATS that answers each request slowly
+  then holds the pass for 25 seconds and what it had begun at that time: at most three requests
+  in turn, as to read a parked message, deliver it again and delete it, each 5 seconds at most.
+
   A consumer takes every message of a stream that the operator had not recorded, or made in the
   pass, since nothing there is older than the grants that wait for it. On a stream already there, it
   takes the messages of the 5 minutes before it is made and every later one: a grant comes in force
@@ -61,13 +66,19 @@ defmodule Ehos.Operator.Nats.Streams do
   # `ensure/6`'s `:delivery_within` sets it: no read begins after it. A read takes at most 5
   # seconds, so a pass of 30 seconds still has room for the rest of its work.
   @delivery_within 15_000
+  # #2287: for how long a pass may begin its work, as `ensure/6`'s `:within` sets it: less than the
+  # 30 seconds between two passes, and far less than the 5 minutes its NATS user lives.
+  @within 25_000
+  @late "the time a pass has run out, and the rest waits for the next pass"
+  @late_reads "the time a pass has run out"
 
   @typedoc """
   What a pass found and did: the streams in force, those the account holds, how many consumers are
   in place, how many wait for a publisher with no stream there, the recorded streams the server
   lost, what NATS refused, what it said of each consumer in place, why it said nothing of others,
   and the NATS names of the consumers in place, which the environment's applications want, less
-  those NATS said it does not hold.
+  those NATS said it does not hold and those the pass made, whose records from before are of
+  another consumer.
   """
   @type result :: %{
           published: [String.t()],
@@ -88,8 +99,9 @@ defmodule Ehos.Operator.Nats.Streams do
   it, what `deployments`, its `EhosDeployment` objects, carry: `{:ok, result}` once the account was
   read, also when NATS refused some of the pass's requests, which `result.refused` says;
   `{:error, message}` when it could not be read, to try again. `now` is when the pass runs.
-  `:delivery_within` in `opts` is for how many milliseconds the reads of the consumers may start,
-  15 seconds unless it says.
+  `:within` in `opts` is for how many milliseconds the pass may begin its work, 25 seconds unless
+  it says; `:delivery_within`, for how many the reads of the consumers may start, 15 seconds
+  unless it says.
 
   An environment that has no stream recorded and nothing in force is not asked about.
   """
@@ -115,7 +127,10 @@ defmodule Ehos.Operator.Nats.Streams do
          parking: nil
        }}
     else
-      within = Keyword.get(opts, :delivery_within, @delivery_within)
+      within =
+        {Keyword.get(opts, :within, @within),
+         Keyword.get(opts, :delivery_within, @delivery_within)}
+
       made(conn, environment, {wanted, recorded}, settings, {now, within})
     end
   end
@@ -232,10 +247,15 @@ defmodule Ehos.Operator.Nats.Streams do
   end
 
   defp reconciled(connection, environment, {wanted, recorded}, {settings, {now, within}}) do
+    {pass_within, delivery_within} = within
+    deadline = System.monotonic_time(:millisecond) + pass_within
+
     with {:ok, held} <- JetStream.stream_names(connection) do
       %{held: held, kept: held, made: [], remade: [], consumers: %{}, unknown: [], created: []}
       |> Map.put(:refused, [])
       |> Map.merge(%{
+        deadline: deadline,
+        late?: false,
         halted: false,
         delivery: [],
         unread: [],
@@ -249,7 +269,7 @@ defmodule Ehos.Operator.Nats.Streams do
       |> step(&streams_put(&1, connection, wanted, settings))
       |> step(&parking_put(&1, connection, wanted, settings))
       |> step(&consumers_made(&1, connection, {wanted, recorded}, now))
-      |> delivery_read(connection, wanted, {now, within})
+      |> delivery_read(connection, wanted, {now, delivery_within})
       |> after_refusal(&consumers_updated(&1, connection))
       |> after_refusal(&parked(&1, connection, environment, wanted, now))
       |> result(wanted, recorded)
@@ -257,14 +277,20 @@ defmodule Ehos.Operator.Nats.Streams do
   end
 
   defp step(%{halted: true} = pass, _fun), do: pass
-  defp step(pass, fun), do: fun.(pass)
+
+  defp step(pass, fun),
+    do: if(past?(pass.deadline), do: late(pass), else: fun.(pass))
+
+  # #2287: the pass stops where its time ran out, and says so once.
+  defp late(%{late?: true} = pass), do: pass
+  defp late(pass), do: refused(%{pass | late?: true, halted: true}, @late)
 
   # A pass stopped at a refusal, as at the account's limit of consumers, still limits the
   # deliveries of the consumers in place and parks what they did not take; one NATS stopped
-  # answering, also while it read the consumers, does nothing more.
+  # answering, also while it read the consumers, or whose time ran out, does nothing more.
   defp after_refusal(pass, fun) do
     cond do
-      unanswered?(pass) -> pass
+      pass.late? or unanswered?(pass) -> pass
       pass.halted -> %{fun.(%{pass | halted: false}) | halted: true}
       true -> fun.(pass)
     end
@@ -295,7 +321,7 @@ defmodule Ehos.Operator.Nats.Streams do
        refused: Enum.reverse(pass.refused),
        delivery: pass.delivery,
        unread: pass.unread,
-       in_place: in_place,
+       in_place: in_place -- Enum.map(pass.created, & &1.name),
        wanted: Enum.map(wanted.consumers, & &1.name),
        parking: Map.get(pass, :parking)
      }}
@@ -315,18 +341,24 @@ defmodule Ehos.Operator.Nats.Streams do
   # pass that stopped so, or because nothing answered a stream's API, reads nothing, while one that
   # stopped at a refusal reads what is in place.
   defp delivery_read(%{halted: true, refused: refused} = pass, connection, wanted, timing) do
-    if unanswered_in?(refused) or JetStream.unanswered(:no_responders) in refused,
-      do: %{pass | unread: ["NATS did not answer before the operator read the durable consumers"]},
-      else:
+    cond do
+      pass.late? ->
+        %{pass | unread: ["#{@late_reads} before the operator read the durable consumers"]}
+
+      unanswered_in?(refused) or JetStream.unanswered(:no_responders) in refused ->
+        %{pass | unread: ["NATS did not answer before the operator read the durable consumers"]}
+
+      true ->
         delivery_read(%{pass | halted: false}, connection, wanted, timing)
         |> Map.put(:halted, true)
+    end
   end
 
-  # #2127: no read begins once the time the reads have is out. Each stream is read, then its
-  # consumers, in an order that changes with the pass, so that a NATS that answers slowly leaves
-  # out other consumers each time, never the same ones.
+  # #2127: no read begins once the time the reads have is out, nor the pass's (#2287). Each stream
+  # is read, then its consumers, in an order that changes with the pass, so that a NATS that
+  # answers slowly leaves out other consumers each time, never the same ones.
   defp delivery_read(pass, connection, wanted, {now, within}) do
-    deadline = System.monotonic_time(:millisecond) + within
+    deadline = min(System.monotonic_time(:millisecond) + within, pass.deadline)
     consumers = in_place(pass, wanted)
 
     read =
@@ -339,8 +371,9 @@ defmodule Ehos.Operator.Nats.Streams do
       )
 
     {absent, delivery} = Enum.split_with(Enum.reverse(read.delivery), &match?({:absent, _}, &1))
-    unread = Enum.reverse(read.unread) ++ late(read.late?, read.reached, length(consumers))
-    %{pass | delivery: delivery, unread: unread, absent: Enum.map(absent, &elem(&1, 1))}
+    unread = Enum.reverse(read.unread) ++ reads_late(read.late?, read.reached, length(consumers))
+    pass = %{pass | delivery: delivery, unread: unread, absent: Enum.map(absent, &elem(&1, 1))}
+    if read.late? and past?(pass.deadline), do: late(pass), else: pass
   end
 
   # A stream, then its consumers, each read only before `deadline`. A consumer of a stream NATS
@@ -395,9 +428,9 @@ defmodule Ehos.Operator.Nats.Streams do
   defp past?(deadline), do: System.monotonic_time(:millisecond) >= deadline
 
   # Why the consumers the reads did not reach were not read: the time they have ran out.
-  defp late(false, _reached, _consumers), do: []
+  defp reads_late(false, _reached, _consumers), do: []
 
-  defp late(true, reached, consumers),
+  defp reads_late(true, reached, consumers),
     do: [
       "the time a pass gives the reads ran out after they reached #{reached} of #{consumers} " <>
         "durable consumers"
@@ -611,11 +644,32 @@ defmodule Ehos.Operator.Nats.Streams do
         for(consumer <- wanted.consumers, consumer.stream in pass.unknown, do: consumer.name),
       made: pass.parked_made?,
       # D-218: the room a copy delivered again may take in its publisher's stream.
-      delivery: pass.delivery
+      delivery: pass.delivery,
+      floors: floors(environment, in_place, pass),
+      deadline: pass.deadline
     }
 
     parking = Parking.pass(connection, environment, facts, now)
-    Map.put(%{pass | refused: Enum.reverse(parking.refused) ++ pass.refused}, :parking, parking)
+
+    pass =
+      Map.put(%{pass | refused: Enum.reverse(parking.refused) ++ pass.refused}, :parking, parking)
+
+    if parking.late?, do: late(pass), else: pass
+  end
+
+  # #2297: how far each consumer in place had acknowledged its stream when a pass before read it,
+  # as the status records it. A consumer's floor only rises, so this is never more than it
+  # acknowledged now; one the pass made, or that NATS no longer holds, is another consumer.
+  defp floors(environment, in_place, pass) do
+    others = Enum.map(pass.created, & &1.name) ++ pass.absent
+    names = MapSet.new(Enum.map(in_place, & &1.name) -- others)
+
+    for %{"consumer" => name, "floor" => floor} <-
+          get_in(environment, ["status", Delivery.field()]) || [],
+        is_integer(floor),
+        MapSet.member?(names, name),
+        into: %{},
+        do: {name, floor}
   end
 
   # Once NATS refuses a consumer, as at the account's limit, the rest wait for the next pass.
@@ -637,9 +691,9 @@ defmodule Ehos.Operator.Nats.Streams do
         :any
       )
 
-    not_tried = length(missing) - length(created) - 1
-
+    # The one NATS refused was tried; none was when the pass's time ran out.
     pass = %{pass | created: created}
+    not_tried = length(missing) - length(created) - if(pass.late?, do: 0, else: 1)
 
     if pass.halted and not_tried > 0,
       do: refused(pass, "#{not_tried} more consumers are not tried in this pass"),
@@ -652,7 +706,9 @@ defmodule Ehos.Operator.Nats.Streams do
   defp attempt(items, pass, fun, halt_on \\ :unanswered) do
     {done, pass} =
       Enum.reduce_while(items, {[], pass}, fn item, {done, pass} ->
-        attempted(fun.(item), item, {done, pass}, halt_on)
+        if past?(pass.deadline),
+          do: {:halt, {done, late(pass)}},
+          else: attempted(fun.(item), item, {done, pass}, halt_on)
       end)
 
     {Enum.reverse(done), pass}
