@@ -308,6 +308,10 @@ defmodule Ehos.Operator.Nats.Parking do
   # request waits for a pass that changes it.
   defp request_done(pass, connection, request, by_name) do
     cond do
+      request["action"] == "drop" and not is_integer(request["sequence"]) and
+          is_binary(request["consumer"]) ->
+        copies_dropped(pass, connection, request, 1)
+
       request["action"] != "deliver" ->
         targets_requested(pass, connection, request, by_name)
 
@@ -390,6 +394,31 @@ defmodule Ehos.Operator.Nats.Parking do
   end
 
   defp copy_delivered({:error, message}, pass, _connection, _asked), do: failed(pass, message)
+
+  # A request to drop all of a consumer's copies reads one and drops it before the next, as one to
+  # deliver them again does: a pass whose time runs out has dropped what it read (#2287).
+  defp copies_dropped(%{budget: budget} = pass, _connection, request, _from) when budget <= 0,
+    do: request_left({pass, :done}, request["id"], false)
+
+  defp copies_dropped(pass, connection, request, from) do
+    if late?(pass),
+      do: late(pass),
+      else: copy_dropped(pass, connection, request, from)
+  end
+
+  defp copy_dropped(pass, connection, request, from) do
+    subject = "$EHOS.PARKED.*.#{request["consumer"]}"
+
+    with {:ok, %{"seq" => seq}} <-
+           JetStream.message(connection, @parked, %{"seq" => from, "next_by_subj" => subject}),
+         :ok <- JetStream.delete_message(connection, @parked, seq) do
+      pass = %{unlisted(pass, seq) | budget: pass.budget - 1}
+      copies_dropped(pass, connection, request, seq + 1)
+    else
+      {:ok, nil} -> request_left({pass, :done}, request["id"], true)
+      {:error, message} -> failed(pass, message)
+    end
+  end
 
   defp targets_requested(pass, connection, request, by_name) do
     case targets(connection, request, {pass.budget, pass.deadline}) do

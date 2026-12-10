@@ -1356,7 +1356,7 @@ defmodule Ehos.Operator.Nats.StreamsTest do
         account =
           stub_parking(c,
             parked: for(seq <- 1..6, do: copy(seq, c.ledger)),
-            slow: {"$JS.API.STREAM.MSG.GET.", 100}
+            slow: {"$JS.API.STREAM.MSG.GET.", 150}
           )
 
         environment =
@@ -1365,11 +1365,12 @@ defmodule Ehos.Operator.Nats.StreamsTest do
           ])
 
         assert {:ok, %{parking: %{status: status}, refused: [late]}} =
-                 Streams.ensure(@conn, environment, c.deployments, c.settings, @now, within: 350)
+                 Streams.ensure(@conn, environment, c.deployments, c.settings, @now, within: 600)
 
         assert late == "the time a pass has run out, and the rest waits for the next pass"
         assert status["handled"] == []
-        assert length(FakeJetStream.messages(account, "EHOS_PARKED")) in 1..6
+        # What the pass read before its time ran out, it did: the next pass goes on from there.
+        assert length(FakeJetStream.messages(account, "EHOS_PARKED")) in 1..5
       end
     end
 
