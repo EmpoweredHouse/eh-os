@@ -43,11 +43,11 @@ defmodule Ehos.Mcp do
   # closing (the chart's `mcp.yaml`). So a slot whose request ends within 3 seconds of a
   # connection's arrival in line still takes it, and the pooled connections of one proxy cannot
   # hold the slots from another. One person holds at most 4 of the 8 (`Ehos.Mcp.InFlight`).
-  # Each request is at most 1 MiB
-  # (`Ehos.Mcp.Endpoint`), which JSON decodes to as much as 19 MiB on the heap: 8 take about
-  # 150 MiB, beside the 210 MiB the role takes once started (#2213) and the views cache's
-  # `maxViews` times 64 KiB (`Ehos.Mcp.Access`), 64 MiB at the default. A call also holds the
-  # application's answer, at most 1 MiB, and the person's view, which nothing bounds yet, decoded.
+  # A request holds three pieces of JSON, each at most 256 KiB and decoded: its body
+  # (`Ehos.Mcp.Endpoint`), the person's view (`Ehos.SignIn.AssistantExchange.max_view_bytes/0`)
+  # and the application's answer (`Ehos.Mcp.ApplicationsImpl`). JSON of tiny objects decodes to
+  # about 11 times its size, so 8 such requests take about 125 MiB beside the role's caches,
+  # measured with `mix ehos.mcp.memory`: 390 MiB in all on a node with 32 CPUs.
   @connections 8
   @retry_wait 100
   @retries 50

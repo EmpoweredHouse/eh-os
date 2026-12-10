@@ -1,0 +1,7 @@
+project: ehos
+kind: Added
+body: The data gateway, its relay, the governance plane, the operator, the egress proxy and NATS each have a PodDisruptionBudget, as the MCP server has, so a drain stops one of their pods at a time. A pod that is not ready may always be evicted. On a server of one node, a drain waits for the second pod of each component that runs more than one, by default the MCP server, the data gateway and its relay, until you stop it.
+time: 2026-12-09T21:36:47+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/eh-os#2276

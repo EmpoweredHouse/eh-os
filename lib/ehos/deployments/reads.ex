@@ -29,6 +29,13 @@ defmodule Ehos.Deployments.Reads do
   # How many deployments, and how many refusals, an application's page shows in an environment.
   @history_limit 50
 
+  @doc "The database's clock: the one that writes a deployment's and an audit event's time."
+  @spec database_now() :: DateTime.t()
+  def database_now do
+    %{rows: [[at]]} = Repo.query!("SELECT timezone('UTC', statement_timestamp())")
+    DateTime.from_naive!(at, "Etc/UTC")
+  end
+
   @spec visible_environments(Scope.t() | nil, Application.t()) :: [Environment.t()]
   def visible_environments(scope, %Application{id: id}) do
     held = held(scope)
@@ -475,14 +482,22 @@ defmodule Ehos.Deployments.Reads do
     |> Map.new(&{&1.environment_id, &1})
   end
 
-  # Whether a deployment of the application decided before `since` may be in force there.
-  @spec in_force_since?(Ecto.UUID.t(), Ecto.UUID.t(), DateTime.t()) :: boolean()
-  def in_force_since?(application_id, environment_id, since) do
+  # Whether a deployment of the application decided more than `pending_after` milliseconds ago may
+  # be in force there. The database's clock wrote `inserted_at`, so it also says how long ago: the
+  # node's clock may differ from it. `statement_timestamp()` reads that clock once for the query,
+  # so the index can serve the comparison, as `clock_timestamp()` could not.
+  @spec in_force_for?(Ecto.UUID.t(), Ecto.UUID.t(), non_neg_integer()) :: boolean()
+  def in_force_for?(application_id, environment_id, pending_after) do
     Repo.exists?(
       from d in Deployment,
         where:
           d.application_id == ^application_id and d.environment_id == ^environment_id and
-            d.state in @in_force and d.inserted_at < ^since
+            d.state in @in_force and
+            d.inserted_at <
+              fragment(
+                "timezone('UTC', statement_timestamp()) - make_interval(secs => ?::float8 / 1000)",
+                ^pending_after
+              )
     )
   end
 

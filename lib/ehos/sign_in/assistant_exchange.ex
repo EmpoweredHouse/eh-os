@@ -40,6 +40,8 @@ defmodule Ehos.SignIn.AssistantExchange do
   takes the data gateway's connections (`EhosWeb.Internal`).
   """
 
+  require Logger
+
   alias Ehos.Accounts
   alias Ehos.Accounts.{Person, Scope}
   alias Ehos.Applications
@@ -69,6 +71,10 @@ defmodule Ehos.SignIn.AssistantExchange do
   @granted_per_window 120
   @granted_window_ms :timer.minutes(1)
 
+  # What the MCP server reads of a view: 8 requests, each with its body, view and answer decoded,
+  # fit its memory limit (`mix ehos.mcp.memory`).
+  @max_view_bytes 262_144
+
   @typedoc "Why the exchange or the view is refused, as the internal listener answers it."
   @type refusal :: :invalid_request | :invalid_grant | :invalid_target | :too_many_calls
 
@@ -94,24 +100,56 @@ defmodule Ehos.SignIn.AssistantExchange do
 
   @doc """
   The person's view of the environment of `params["subject_token"]`, an assistant token (D-215):
-  each application where the exchange would carry a capability there, sorted by name. `opts` takes
-  `repo:`, the pool to run on.
+  each application where the exchange would carry a capability there, sorted by name, or
+  `:view_too_large` when its JSON takes more than `max_view_bytes/0`. `opts` takes `repo:`, the
+  pool to run on.
   """
   @spec view(map(), keyword()) ::
-          {:ok, %{String.t() => String.t() | [application_view()]}} | {:error, refusal()}
+          {:ok, %{String.t() => String.t() | [application_view()]}}
+          | {:error, refusal() | :view_too_large}
   def view(params, opts \\ []) when is_map(params) do
     on_pool(opts, fn ->
       with :ok <- view_request(params),
            {:ok, subject} <- verified_subject(params["subject_token"]),
            {:ok, person} <- live_person(subject),
            {:ok, environment} <- viewed_environment(subject) do
-        {:ok,
-         %{
-           "environment" => environment.name,
-           "applications" => applications(person, environment, subject.scopes)
-         }}
+        view = %{
+          "environment" => environment.name,
+          "applications" => applications(person, environment, subject.scopes)
+        }
+
+        view |> sized() |> logged(person, view)
       end
     end)
+  end
+
+  @doc """
+  The most bytes of JSON a view may take: the MCP server holds one decoded for each request it
+  serves, so its memory limit is measured with views of this size (`mix ehos.mcp.memory`).
+  """
+  @spec max_view_bytes() :: pos_integer()
+  def max_view_bytes, do: @max_view_bytes
+
+  # The installation's owner finds whose view was refused, and which applications it holds.
+  defp logged({:error, :view_too_large} = refused, person, view) do
+    applications = Enum.map_join(view["applications"], ", ", & &1["application"])
+
+    Logger.warning(
+      "refused the view of person #{person.id} in #{view["environment"]}: larger than " <>
+        "#{@max_view_bytes} bytes with the assistant documents of #{applications}"
+    )
+
+    refused
+  end
+
+  defp logged(viewed, _person, _view), do: viewed
+
+  @doc "`view`, or `:view_too_large` when its JSON takes more than `max_view_bytes/0`."
+  @spec sized(map()) :: {:ok, map()} | {:error, :view_too_large}
+  def sized(view) do
+    if IO.iodata_length(Jason.encode_to_iodata!(view)) > @max_view_bytes,
+      do: {:error, :view_too_large},
+      else: {:ok, view}
   end
 
   ## The requests

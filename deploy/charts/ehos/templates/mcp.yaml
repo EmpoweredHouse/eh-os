@@ -254,21 +254,8 @@ spec:
             name: {{ $name }}-applications-ca
         {{- end }}
 ---
-# #2119: a drain stops one pod at a time, so the other answers while it moves. On a cluster of one
-# node, the replacement cannot start while the node is cordoned, so a drain waits for it.
-apiVersion: policy/v1
-kind: PodDisruptionBudget
-metadata:
-  name: {{ $name }}
-  namespace: {{ $namespace }}
-  labels:
-    {{- include "ehos.labels" . | nindent 4 }}
-    app.kubernetes.io/component: mcp
-spec:
-  maxUnavailable: 1
-  selector:
-    matchLabels:
-      {{- $mcp | nindent 6 }}
+# #2119: a drain stops one pod at a time, so the other answers while it moves.
+{{ include "ehos.disruptionBudget" (dict "context" . "name" $name "namespace" $namespace "component" "mcp") }}
 ---
 apiVersion: v1
 kind: Service
@@ -333,7 +320,7 @@ spec:
     period: 1s
 ---
 # #2237: the requests one client address holds open, before the ingress controller reads their
-# bodies, which it holds in its memory before the MCP server checks a token: at most 8 MiB for
+# bodies, which it holds in its memory before the MCP server checks a token: at most 2 MiB for
 # one address, where the rate limit alone would let it keep hundreds for the read timeout.
 apiVersion: traefik.io/v1alpha1
 kind: Middleware
@@ -349,7 +336,7 @@ spec:
 ---
 # #2237: the ingress controller reads a request's whole body before it sends it on, so a body sent
 # a little at a time holds the controller, not one of the 8 connections of a pod. A body over the
-# MCP server's 1 MiB is refused here. It holds each answer too until it ends: the server answers a
+# MCP server's 256 KiB is refused here. It holds each answer too until it ends: the server answers a
 # request with one finite stream and opens no stream of its own.
 apiVersion: traefik.io/v1alpha1
 kind: Middleware
@@ -361,8 +348,8 @@ metadata:
     app.kubernetes.io/component: mcp
 spec:
   buffering:
-    maxRequestBodyBytes: 1048576
-    memRequestBodyBytes: 1048576
+    maxRequestBodyBytes: 262144
+    memRequestBodyBytes: 262144
 ---
 # #2237: the ingress controller drops a connection to a pod after 1 second unused, before the pod
 # closes it after 2 (`Ehos.Mcp`), so it never sends a request on a connection the pod is closing.

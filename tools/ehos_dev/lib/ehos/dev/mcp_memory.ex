@@ -12,8 +12,9 @@ defmodule Ehos.Dev.McpMemory do
   It reads the container's anonymous memory from its cgroup. That is most of what a pod's memory
   limit counts; the limit also counts the page cache and the kernel's memory. It reads it 150 times
   while the role starts, 200 milliseconds apart plus the time each `docker exec` takes, then once
-  the role has filled its two caches to the chart's `maxViews` and `maxCredentials`. Each entry of
-  the views cache is 64 KiB, the most `Ehos.Mcp.Access` keeps of one, so the figure is the cache's
+  the role has filled its two caches to the chart's `maxViews` and `maxCredentials`, and once more
+  while it holds 8 requests, as many as a pod serves at once, each with the largest body, view and
+  application's answer the role reads. Each entry of the views cache is 64 KiB, the most `Ehos.Mcp.Access` keeps of one, so the figure is the cache's
   bound. Each credential is 900 bytes, an estimate of a signed access token.
 
   The role starts with no governance plane to reach: it asks for none until a request comes. The
@@ -36,19 +37,36 @@ defmodule Ehos.Dev.McpMemory do
   # The most the fill may take; a role that does not answer ends the measurement.
   @fill_seconds 300
   @mount "/etc/ehos-mcp-memory"
+  # Under load: the requests a pod serves at once, its 8 connections, each holding the most the
+  # bounds let in, as JSON and decoded: its body (`Ehos.Mcp.Endpoint`), the person's view, which
+  # EHOS answers up to `Ehos.SignIn.AssistantExchange.max_view_bytes/0`, and an application's
+  # answer (`Ehos.Mcp.ApplicationsImpl`).
+  @requests 8
+  @body 262_144
+  @view 262_144
+  @answer 262_144
 
   @typedoc "Anonymous memory, in MiB."
   @type mib :: non_neg_integer()
 
   @typedoc """
   What `measure/2` read: the most anonymous memory while the role started, what it held once
-  started, and what it held with its caches full.
+  started, what it held with its caches full, and with as many requests as it serves at once.
   """
-  @type result :: %{start_peak: mib(), started: mib(), full: mib()}
+  @type result :: %{start_peak: mib(), started: mib(), full: mib(), loaded: mib()}
 
   @doc "The views and the credentials `measure/2` fills the caches with: the chart's defaults."
   @spec filled() :: %{views: pos_integer(), credentials: pos_integer()}
   def filled, do: %{views: @max_views, credentials: @max_credentials}
+
+  @doc "The requests `measure/2` holds in the role at once, and the bytes of each part of one."
+  @spec held() :: %{
+          requests: pos_integer(),
+          body: pos_integer(),
+          view: pos_integer(),
+          answer: pos_integer()
+        }
+  def held, do: %{requests: @requests, body: @body, view: @view, answer: @answer}
 
   @doc "The prefix of the container's name, which `docker ps` shows while a measurement runs."
   @spec container_prefix() :: String.t()
@@ -94,8 +112,12 @@ defmodule Ehos.Dev.McpMemory do
          :ok <-
            filled(docker(runner, ["exec", name, "timeout", "#{@fill_seconds}"] ++ rpc(fill()))),
          :ok <- clock.sleep(@settle),
-         {:ok, full} <- anon(runner, name) do
-      {:ok, %{start_peak: Enum.max(start), started: hd(start), full: full}}
+         {:ok, full} <- anon(runner, name),
+         :ok <-
+           filled(docker(runner, ["exec", name, "timeout", "#{@fill_seconds}"] ++ rpc(load()))),
+         :ok <- clock.sleep(@settle),
+         {:ok, loaded} <- anon(runner, name) do
+      {:ok, %{start_peak: Enum.max(start), started: hd(start), full: full, loaded: loaded}}
     else
       {:error, reason} -> {:error, reason <> logs(runner, name)}
     end
@@ -210,6 +232,33 @@ defmodule Ehos.Dev.McpMemory do
     for i <- 1..#{@max_credentials}, do: {:ok, true} = Cachex.put(Ehos.Mcp.Credentials, {:crypto.hash(:sha256, "credential-\#{i}"), "https://application-\#{i}.example.com"}, token <> "\#{i}", expire: :timer.minutes(10))
     {:ok, #{@max_views}} = Cachex.size(Ehos.Mcp.Views)
     {:ok, #{@max_credentials}} = Cachex.size(Ehos.Mcp.Credentials)
+    Enum.each(Process.list(), &:erlang.garbage_collect/1)
+    """
+  end
+
+  @doc false
+  # The code `rpc` runs in the role once the caches are full: a process, registered so it outlives
+  # `rpc`, holds one process for each request, each holding a request's body, view and answer as
+  # JSON and decoded. The JSON is a list of `{"a":0}`, the shape that decodes largest, about 11
+  # times its bytes. `rpc` waits until every request is built, then collects every process; it
+  # raises, so `rpc` fails, when one is not built within a minute. Public for its test.
+  @spec load() :: String.t()
+  def load do
+    """
+    json = fn bytes -> Jason.encode!(for i <- 1..div(bytes, 8), do: %{"a" => rem(i, 10)}) end
+    caller = self()
+    holder = spawn(fn ->
+      for _request <- 1..#{@requests} do
+        spawn_link(fn ->
+          parts = for bytes <- [#{@body}, #{@view}, #{@answer}], do: (encoded = json.(bytes); {encoded, Jason.decode!(encoded)})
+          send(caller, :built)
+          receive do: (:stop -> parts)
+        end)
+      end
+      receive do: (:stop -> :ok)
+    end)
+    Process.register(holder, :ehos_mcp_memory_load)
+    for _request <- 1..#{@requests}, do: (receive do: (:built -> :ok), after: (60_000 -> raise "a request was not built within a minute"))
     Enum.each(Process.list(), &:erlang.garbage_collect/1)
     """
   end

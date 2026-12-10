@@ -283,16 +283,18 @@ governance:
 operator:
   # -- Number of operator replicas. Only the leader acts; the others wait on the lease.
   replicas: 1
-  # -- Requests and limits of the operator container. Its `ephemeral-storage` limit is also the most
-  # it may write to its `/tmp` (#586).
+  # -- Requests and limits of the operator container. On one installation with three environments
+  # and two applications, `kubectl top` showed the operator at about 254Mi once started, and at a
+  # limit of 256Mi it stopped with `OOMKilled` as it started (#2280). Its `ephemeral-storage` limit
+  # is also the most it may write to its `/tmp` (#586).
   resources:
     requests:
       cpu: 50m
-      memory: 128Mi
+      memory: 256Mi
       ephemeral-storage: 64Mi
     limits:
       cpu: 500m
-      memory: 256Mi
+      memory: 512Mi
       ephemeral-storage: 256Mi
 
 keeper:
@@ -395,9 +397,9 @@ mcp:
     # pods when its key changes. The chart refuses its own Secret, `<release>-mcp-request-state`.
     existingSecret: ""
   # -- Requests and limits of the MCP server's container. On a node with 2 CPUs, the server uses
-  # up to 198Mi as it starts, and 248Mi with 1000 views of two applications and 5000 credentials
-  # cached; on a node with 32 CPUs, 218Mi and 269Mi. Its views cache can take up to `maxViews` times 64KiB,
-  # 64Mi at 1000, and each of its 8 connections up to about 19Mi for a request. Measure an image with `mix ehos.mcp.memory` (#2212). Its `ephemeral-storage` limit is also the most it may write to its `/tmp` (#586).
+  # up to 197Mi as it starts, 247Mi with 1000 views and 5000 credentials cached, and 373Mi when it
+  # also serves 8 requests, each with the largest body, view and answer it reads, 256KiB each; on
+  # a node with 32 CPUs, 269Mi and 390Mi. Its views cache can take up to `maxViews` times 64KiB. Measure an image with `mix ehos.mcp.memory` (#2212). Its `ephemeral-storage` limit is also the most it may write to its `/tmp` (#586).
   resources:
     requests:
       cpu: 50m

@@ -227,6 +227,7 @@ tests:
           path: spec
           value:
             maxUnavailable: 1
+            unhealthyPodEvictionPolicy: AlwaysAllow
             selector:
               matchLabels:
                 app.kubernetes.io/name: ehos
@@ -294,7 +295,7 @@ tests:
           value:
             amount: 8
 
-  - it: reads a request's whole body at the ingress controller, at most 1 MiB, before the MCP server holds a connection for it (#2237)
+  - it: reads a request's whole body at the ingress controller, at most 256 KiB, before the MCP server holds a connection for it (#2237)
     documentSelector:
       path: metadata.name
       value: ehos-mcp-buffering
@@ -305,8 +306,8 @@ tests:
       - equal:
           path: spec.buffering
           value:
-            maxRequestBodyBytes: 1048576
-            memRequestBodyBytes: 1048576
+            maxRequestBodyBytes: 262144
+            memRequestBodyBytes: 262144
 
   - it: drops a connection to the MCP server after 1 second unused, before the server closes it after 2 (#2237)
     documentSelector:

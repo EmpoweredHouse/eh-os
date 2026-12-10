@@ -8,6 +8,8 @@ defmodule Ehos.Mcp.ImplTest do
   @moduletag :tmp_dir
 
   defmodule Listener do
+    alias Ehos.SignIn.AssistantExchange
+
     @moduledoc false
     use Plug.Router
 
@@ -37,7 +39,13 @@ defmodule Ehos.Mcp.ImplTest do
           send_resp(conn, 403, ~s({"error":"forbidden"}))
 
         "billing.large" ->
-          send_resp(conn, 200, JSON.encode!(%{"a" => String.duplicate("a", 1_100_000)}))
+          send_resp(conn, 200, JSON.encode!(%{"a" => String.duplicate("a", 262_144)}))
+
+        "billing.large_refusal" ->
+          send_resp(conn, 422, JSON.encode!(%{"a" => String.duplicate("a", 262_144)}))
+
+        "billing.within" ->
+          send_resp(conn, 200, JSON.encode!(%{"a" => String.duplicate("a", 262_000)}))
 
         "billing.text" ->
           send_resp(conn, 200, "not json")
@@ -60,6 +68,13 @@ defmodule Ehos.Mcp.ImplTest do
       conn |> put_resp_content_type("application/json") |> send_resp(200, answer)
     end
 
+    defp view_of(bytes),
+      do:
+        JSON.encode!(%{
+          "environment" => "staging",
+          "applications" => [%{"assistant" => String.duplicate("a", bytes)}]
+        })
+
     defp answers do
       %{
         {"view", "ok"} => {200, ~s({"environment":"staging","applications":[]})},
@@ -67,6 +82,9 @@ defmodule Ehos.Mcp.ImplTest do
         {"view", "production"} => {400, ~s({"error":"invalid_target"})},
         {"view", "broken"} => {500, "oops"},
         {"view", "slow"} => {400, ~s({"error":"invalid_grant"})},
+        {"view", "large"} => {200, view_of(AssistantExchange.max_view_bytes() + 70_000)},
+        {"view", "within"} => {200, view_of(AssistantExchange.max_view_bytes())},
+        {"view", "too large"} => {400, ~s({"error":"view_too_large"})},
         {"exchange", "ok"} =>
           {200,
            ~s({"access_token":"c","issued_token_type":"x","token_type":"Bearer","expires_in":600})},
@@ -138,6 +156,12 @@ defmodule Ehos.Mcp.ImplTest do
     assert GovernanceImpl.view(c.settings, "broken") == {:error, :unavailable}
   end
 
+  test "reads a view as large as EHOS answers, and no more", c do
+    assert {:ok, %{"applications" => [_within]}} = GovernanceImpl.view(c.settings, "within")
+    assert GovernanceImpl.view(c.settings, "large") == {:error, :unavailable}
+    assert GovernanceImpl.view(c.settings, "too large") == {:error, :view_too_large}
+  end
+
   test "exchanges a token for a credential, and reads each refusal", c do
     assert GovernanceImpl.exchange(c.settings, "ok", "https://billing.staging.ehos.test") ==
              {:ok, %{token: "c", expires_in: 600}}
@@ -185,9 +209,21 @@ defmodule Ehos.Mcp.ImplTest do
              {:ok, 403, %{"error" => "forbidden"}}
   end
 
-  test "does not read an answer past 1 MiB, nor one that is not JSON", c do
+  test "does not read an answer past 256 KiB, nor one that is not JSON", c do
+    assert {:ok, 200, %{"a" => _within}} =
+             ApplicationsImpl.query(c.settings, c.address, "billing.within", [], "the-credential")
+
     assert ApplicationsImpl.query(c.settings, c.address, "billing.large", [], "the-credential") ==
-             {:error, :unavailable}
+             {:error, :too_large}
+
+    assert ApplicationsImpl.query(
+             c.settings,
+             c.address,
+             "billing.large_refusal",
+             [],
+             "the-credential"
+           ) ==
+             {:ok, 422, %{"error" => "an answer larger than 256 KiB"}}
 
     assert ApplicationsImpl.query(c.settings, c.address, "billing.text", [], "the-credential") ==
              {:error, :unavailable}

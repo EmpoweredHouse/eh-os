@@ -55,7 +55,9 @@ defmodule Ehos.Environments.Environment do
     # version was in force; nil until then, and always for production.
     field :template_role_bindings_at, :utc_datetime
 
-    timestamps(type: :utc_datetime)
+    # The database's clock writes it, as it writes an audit event's time, which is compared with it.
+    field :inserted_at, :utc_datetime, read_after_writes: true
+    timestamps(type: :utc_datetime, inserted_at: false)
   end
 
   @doc "The longest name an environment may have: 63 characters of a namespace less `ehos-env-`."

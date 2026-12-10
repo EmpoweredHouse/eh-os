@@ -11,7 +11,7 @@ defmodule Ehos.Mcp.Endpoint do
       `Attesto.Plug.ProtectResource`, which takes only an assistant token for that address, with
       the read scope. It answers 401 with the metadata's address and both scopes to a request
       without such a token, so a client can ask for change access, and 403 naming the read scope
-      to a token without it. Then the JSON body, at most 1 MiB, and phantom_mcp's Streamable
+      to a token without it. Then the JSON body, at most 256 KiB, and phantom_mcp's Streamable
       HTTP, with the tools of Ehos.Mcp.Router:
       `command` too under the write scope, and the person's featured tools.
 
@@ -46,7 +46,7 @@ defmodule Ehos.Mcp.Endpoint do
   # The same form as EHOS reads an environment's name from an address (`Ehos.Credentials`).
   @environment ~r/\A[a-z0-9]([-a-z0-9]*[a-z0-9])?\z/
   @max_environment 63
-  @max_request 1_048_576
+  @max_request 262_144
   @busy "You have #{Ehos.Mcp.InFlight.limit()} requests open on this server. Wait for one to end."
 
   @impl true
