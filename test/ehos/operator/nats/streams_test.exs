@@ -850,10 +850,15 @@ defmodule Ehos.Operator.Nats.StreamsTest do
     # The pass ends with the request under way at the time: never the 600 ms of all three.
     assert System.monotonic_time(:millisecond) - started < 550
     assert made in 1..2
-    assert length(Enum.filter(FakeJetStream.writes(account), &match?({:create_consumer, _, _}, &1))) == made
+
+    assert length(
+             Enum.filter(FakeJetStream.writes(account), &match?({:create_consumer, _, _}, &1))
+           ) == made
 
     assert late == "the time a pass has ran out, and the rest waits for the next pass"
-    assert not_read == "the time a pass has ran out before the operator read the durable consumers"
+
+    assert not_read ==
+             "the time a pass has ran out before the operator read the durable consumers"
   end
 
   # #2297: a stream that a request to deliver again waits on is read first, so that a slow NATS
