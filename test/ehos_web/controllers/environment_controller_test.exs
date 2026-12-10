@@ -192,6 +192,126 @@ defmodule EhosWeb.EnvironmentControllerTest do
              ]
     end
 
+    # #2114: a person bound to one application there does not see another deployed beside it,
+    # as `.claude/review.md`'s "What a person may see" asks.
+    @tag evidence: "D-206"
+    test "shows a person bound to one application there only that one's events", c do
+      env = environment_fixture()
+      default_binding_fixture(env, resource_fixture(serves: :non_production))
+      mock_apply_application_ok()
+      mock_apply_deployment_ok()
+
+      [ledger, _beside] =
+        for name <- ["ledger8", "ledger9"] do
+          {:ok, deployment} =
+            Ehos.Deployments.deploy(
+              Scope.for_person(c.operator),
+              env,
+              "ghcr.io/empoweredhouse/ledger@sha256:" <> String.duplicate("a", 64),
+              File.read!("test/support/fixtures/manifests/ledger.v2.json")
+              |> Jason.decode!()
+              |> rename_manifest_v2(name)
+              |> Jason.encode!()
+            )
+
+          deployment
+        end
+
+      bound = person_fixture()
+
+      bind_role(
+        bound,
+        "ehos.application_administrator",
+        {:application, ledger.application_id, env.id}
+      )
+
+      taking = %{
+        consumer: "ledger8_sinvoices",
+        application: "ledger8",
+        event: "billing.invoice_issued.v1",
+        engine_consumer: "ledger8.books:inbox:invoices",
+        waiting: 0,
+        unacknowledged: 0,
+        redelivered: 0,
+        since: nil,
+        missed_at: nil,
+        problems: []
+      }
+
+      beside = %{
+        taking
+        | application: "ledger9",
+          consumer: "ledger9_sinvoices",
+          engine_consumer: "ledger9.books:inbox:invoices"
+      }
+
+      parked = %{
+        sequence: 3,
+        consumer: "ledger8_sinvoices",
+        application: "ledger8",
+        event: "billing.invoice_issued.v1",
+        engine_consumer: "ledger8.books:inbox:invoices",
+        id: "event-5",
+        published_at: nil,
+        parked_at: ~U[2026-12-04 10:00:00Z],
+        deliveries: 10,
+        reason: nil
+      }
+
+      parked_beside = %{
+        parked
+        | sequence: 4,
+          consumer: "ledger9_sinvoices",
+          application: "ledger9",
+          engine_consumer: "ledger9.books:inbox:invoices"
+      }
+
+      requested = %{
+        id: "r-1",
+        action: :drop,
+        consumer: nil,
+        sequence: nil,
+        parked_id: nil,
+        parked_at: nil,
+        waiting: nil,
+        waiting_sequence: nil
+      }
+
+      status = %{
+        type: "ephemeral",
+        ready: true,
+        reason: "Realised",
+        message: "In place.",
+        clamped: nil,
+        deleting: false,
+        delivery: [taking, beside],
+        parked: %{
+          count: 2,
+          full: false,
+          unseen: 0,
+          messages: [parked, parked_beside],
+          lost: [%{parked | sequence: 6}, %{parked_beside | sequence: 5}],
+          requested: [
+            %{requested | consumer: "ledger8_sinvoices"},
+            %{requested | id: "r-2", consumer: "ledger9_sinvoices"}
+          ]
+        }
+      }
+
+      expect(ClusterMock, :environment_status, 1, fn _name -> {:ok, status} end)
+
+      assert %{"environment" => shown} =
+               c.conn
+               |> as(bound)
+               |> get(~p"/api/v1/environments/#{env.name}")
+               |> json_response(200)
+
+      assert Enum.map(shown["events_taken"], & &1["application"]) == ["ledger8"]
+      assert Enum.map(shown["events_parked"]["messages"], & &1["sequence"]) == [3]
+      assert Enum.map(shown["events_parked"]["lost"], & &1["sequence"]) == [6]
+      assert Enum.map(shown["events_parked"]["requested"], & &1["id"]) == ["r-1"]
+    end
+
     # D-216 (#2108): deliver again, or drop, a message parked there.
     @tag evidence: "D-216"
     test "asks the operator to deliver a parked message again, as the console does", c do
@@ -221,7 +341,8 @@ defmodule EhosWeb.EnvironmentControllerTest do
 
       stub(ClusterMock, :environment_status, fn _name -> {:ok, status} end)
 
-      expect(ClusterMock, :request_parked, fn _name, [%{action: :drop, sequence: 3} = request] ->
+      expect(ClusterMock, :request_parked, fn _environment,
+                                              [%{action: :drop, sequence: 3} = request] ->
         {:ok, [request.id]}
       end)
 
