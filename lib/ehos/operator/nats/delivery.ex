@@ -65,10 +65,10 @@ defmodule Ehos.Operator.Nats.Delivery do
   """
   @spec recorded() :: pos_integer()
   # #2113: a record whose names have their longest lengths is about 1.1 KB, and the object's
-  # managed fields name each record by its consumer again: 512 of them take about 0.75 MB of the
-  # 1.5 MiB etcd keeps of an object, and leave room for the rest of its status, the parked
-  # messages' lists among it.
-  def recorded, do: 512
+  # managed fields name each record by its consumer again. With the rest of the status at its
+  # most, the parked messages' lists among it, 256 of them keep the object at about 1.3 MB of the
+  # 1.5 MiB etcd keeps of an object; 512 would not fit.
+  def recorded, do: 256
 
   @doc "The status field that records each durable consumer's delivery."
   @spec field() :: String.t()

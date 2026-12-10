@@ -67,11 +67,11 @@ defmodule Ehos.Operator.Nats.SettingsTest do
 
   test "refuses more consumers than an environment's status records" do
     for variable <- ~w(EHOS_NATS_PRODUCTION_CONSUMERS EHOS_NATS_EPHEMERAL_CONSUMERS) do
-      assert Settings.from_env(%{@env | variable => "512"}) |> elem(0) == :ok
+      assert Settings.from_env(%{@env | variable => "256"}) |> elem(0) == :ok
 
-      assert Settings.from_env(%{@env | variable => "513"}) ==
+      assert Settings.from_env(%{@env | variable => "257"}) ==
                {:error,
-                "#{variable} must be at most 512, the consumers an environment's status records"}
+                "#{variable} must be at most 256, the consumers an environment's status records"}
     end
   end
 

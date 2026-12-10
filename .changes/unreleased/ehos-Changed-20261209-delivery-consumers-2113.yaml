@@ -1,6 +1,6 @@
 project: ehos
 kind: Changed
-body: An environment's account takes at most 512 durable consumers for events, down from 1024, so that its status stays inside what the cluster keeps of one object. Set `events.accounts.*.consumers` to 512 or less before you upgrade.
+body: An environment's account takes at most 256 durable consumers for events, down from 1024, so that its status stays inside what the cluster keeps of one object. Set `events.accounts.*.consumers` to 256 or less before you upgrade.
 time: 2026-12-09T23:51:35.657651+01:00
 custom:
     Breaking: "Yes"
