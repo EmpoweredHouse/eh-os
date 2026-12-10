@@ -737,10 +737,27 @@ defmodule Ehos.CITest do
              "app-id" => "${{ secrets.EHOS_CI_APP_ID }}",
              "private-key" => "${{ secrets.EHOS_CI_APP_PRIVATE_KEY }}",
              "owner" => "${{ github.repository_owner }}",
-             "repositories" => "${{ steps.request.outputs.repositories }}",
+             "repositories" => "ehos-ledger",
              "permission-contents" => "read",
              "skip-token-revoke" => "true"
            }
+  end
+
+  # #2285: the token reads ehos-ledger alone, a name the workflow fixes; no request carries one, and
+  # the action that asks sends the request's name and key alone.
+  test "the CI token workflow takes a request's name and key, and no repository" do
+    %{"on" => %{"workflow_dispatch" => %{"inputs" => inputs}}} =
+      YamlElixir.read_from_file!(".github/workflows/ci-token.yml")
+
+    assert inputs |> Map.keys() |> Enum.sort() == ["public_key", "request"]
+
+    %{"inputs" => action_inputs, "runs" => %{"steps" => [step]}} =
+      YamlElixir.read_from_file!(".github/actions/ci-token/action.yml")
+
+    assert Map.keys(action_inputs) == ["github-token"]
+
+    assert step["run"] =~
+             ~s(-f request="$request" -f public_key="$public"\n)
   end
 
   # D-197 (#1394): a branch runs its own copy of every workflow, with the repository's secrets, and
@@ -769,30 +786,29 @@ defmodule Ehos.CITest do
   end
 
   @tag :tmp_dir
-  test "the CI token workflow mints for ehos-ledger alone", %{tmp_dir: tmp_dir} do
+  test "the CI token workflow checks a request's name and key before the key is used", %{
+    tmp_dir: tmp_dir
+  } do
     public_key = rsa_public_key(3072)
+    request = String.duplicate("a1", 16)
 
-    assert check_request(tmp_dir, "ehos-ledger", public_key) == {0, "repositories=ehos-ledger"}
+    assert check_request(tmp_dir, request, public_key) == {0, "request=#{request}"}
 
     for refused <- [
-          "ehos-ledger\nrepositories=eh-os",
-          "ehos-ledger,eh-os",
-          "ehos-ledger,",
-          "ehos-ledger,ehos-tools",
-          "ehos-tools",
-          "ehos_contract",
-          "eh-os",
+          request <> "\nrequest=" <> String.duplicate("b2", 16),
+          String.duplicate("A1", 16),
+          String.duplicate("a1", 15),
           ""
         ] do
       assert check_request(tmp_dir, refused, public_key) == {1, nil}, inspect(refused)
     end
 
-    assert check_request(tmp_dir, "ehos-ledger", rsa_public_key(2048)) == {1, nil}
+    assert check_request(tmp_dir, request, rsa_public_key(2048)) == {1, nil}
   end
 
-  # Runs the workflow's own check of a request and answers its exit status and the repositories it
-  # passed on to the token's step.
-  defp check_request(tmp_dir, repositories, public_key) do
+  # Runs the workflow's own check of a request and answers its exit status and the request name it
+  # passed on to the later steps.
+  defp check_request(tmp_dir, request, public_key) do
     %{"jobs" => %{"mint" => %{"steps" => steps}}} =
       YamlElixir.read_from_file!(".github/workflows/ci-token.yml")
 
@@ -805,8 +821,7 @@ defmodule Ehos.CITest do
     {_log, status} =
       System.cmd("bash", ["-c", script],
         env: [
-          {"REQUEST", String.duplicate("a1", 16)},
-          {"REPOSITORIES", repositories},
+          {"REQUEST", request},
           {"GITHUB_EVENT_PATH", event},
           {"RUNNER_TEMP", tmp_dir},
           {"GITHUB_OUTPUT", output}
@@ -815,7 +830,7 @@ defmodule Ehos.CITest do
       )
 
     passed =
-      output |> File.read!() |> String.split("\n") |> Enum.find(&(&1 =~ ~r/^repositories=/))
+      output |> File.read!() |> String.split("\n") |> Enum.find(&(&1 =~ ~r/^request=/))
 
     {status, passed}
   end
