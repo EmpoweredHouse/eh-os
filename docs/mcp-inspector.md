@@ -119,6 +119,8 @@ NODE_EXTRA_CA_CERTS="$PWD/_build/k3d/ca.crt" npx @modelcontextprotocol/inspector
 | A capability says that it is not open to you. | The deployment in force does not open it, or your role bindings do not grant it. | Read what `find` gives. |
 | The server answers `429`. | The installation limits the requests from one address. | Wait a few seconds. |
 | A tool says that you sent more than 120 calls, or more than 30 commands and recordings, in 1 minute. | The MCP server limits the calls of each person through each client. Each replica of the MCP server counts apart. | Wait for the time that the message gives. |
+| A tool says that your view of this environment is larger than the MCP server reads. | The applications that you hold roles in open more than 256 KiB to an assistant together. | Ask the owner of the installation to remove the roles that you do not need here. |
+| A tool says that the application answered with more than 256 KiB. | The MCP server reads at most 256 KiB of an answer. | For a query, send narrower arguments. For a command, do not send it again: the application took it. |
 | `command` says that the client cannot ask for a confirmation. | The command asks for confirmation, and the client did not say that it can ask you. | Use a client that supports elicitation, such as the Inspector. |
 
 ## Next steps

@@ -387,3 +387,23 @@ tests:
       - equal:
           path: spec.template.spec.terminationGracePeriodSeconds
           value: 60
+
+  - it: lets a drain stop one of its pods at a time
+    template: templates/events-nats.yaml
+    documentSelector:
+      path: kind
+      value: PodDisruptionBudget
+    asserts:
+      - equal:
+          path: metadata.namespace
+          value: ehos-system
+      - equal:
+          path: spec
+          value:
+            maxUnavailable: 1
+            unhealthyPodEvictionPolicy: AlwaysAllow
+            selector:
+              matchLabels:
+                app.kubernetes.io/name: ehos
+                app.kubernetes.io/instance: ehos
+                app.kubernetes.io/component: nats

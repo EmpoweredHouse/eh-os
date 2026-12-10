@@ -8,16 +8,13 @@ description: >-
 # goes to the workflow, which sends back the token encrypted to it, in an artifact named by a random
 # request. The token is masked in the log before it leaves this step.
 inputs:
-  repositories:
-    description: "The repositories the token may read, separated by commas"
-    required: true
   github-token:
     description: "The job's GITHUB_TOKEN, with actions: write"
     required: true
 
 outputs:
   token:
-    description: "The token, read-only on those repositories, for an hour"
+    description: "The token, read-only on ehos-ledger, for an hour"
     value: ${{ steps.token.outputs.token }}
 
 runs:
@@ -27,7 +24,6 @@ runs:
       shell: bash
       env:
         GH_TOKEN: ${{ inputs.github-token }}
-        REPOSITORIES: ${{ inputs.repositories }}
       run: |
         set -euo pipefail
         dir=$(mktemp -d "$RUNNER_TEMP/ci-token.XXXXXX")
@@ -39,7 +35,7 @@ runs:
 
         since=$(date -u -d '-1 minute' +%Y-%m-%dT%H:%M:%SZ)
         gh workflow run ci-token.yml --repo "$GITHUB_REPOSITORY" --ref refs/heads/main \
-          -f request="$request" -f repositories="$REPOSITORIES" -f public_key="$public"
+          -f request="$request" -f public_key="$public"
 
         # Only a run of ci-token.yml dispatched on main is read: any workflow here may upload an
         # artifact of that name, a branch's included, and the request is public once dispatched.

@@ -17,6 +17,25 @@ defmodule Ehos.EnvironmentsTest do
     assert Enum.map(Environments.list_environments(), & &1.name) == ["production", "review-42"]
   end
 
+  test "an environment's time is the database's clock, in whole seconds, as an audit event's is" do
+    {:ok, environment} = Environments.create_environment(%{name: "review-7", type: "ephemeral"})
+    assert environment.inserted_at == Repo.reload!(environment).inserted_at
+
+    # The database writes it when it is not given, truncated, never rounded up past its second.
+    before = database_second()
+
+    %{rows: [[inserted]]} =
+      Repo.query!(
+        "INSERT INTO environments (id, name, type, updated_at) VALUES ($1, 'review-8', 'ephemeral', now()) " <>
+          "RETURNING inserted_at",
+        [Ecto.UUID.bingenerate()]
+      )
+
+    assert inserted.microsecond == {0, 0}
+    assert NaiveDateTime.compare(inserted, before) != :lt
+    assert NaiveDateTime.compare(inserted, database_second()) != :gt
+  end
+
   test "lists the environments with the application that owns each ephemeral one" do
     unique = System.unique_integer([:positive])
     application = Repo.insert!(%Ehos.Applications.Application{name: "list-#{unique}"})
@@ -132,5 +151,10 @@ defmodule Ehos.EnvironmentsTest do
              Environments.create_environment(%{name: "review-1", type: "ephemeral"})
 
     assert again.id != removed.id
+  end
+
+  defp database_second do
+    %{rows: [[now]]} = Repo.query!("SELECT timezone('UTC', clock_timestamp())")
+    NaiveDateTime.truncate(now, :second)
   end
 end

@@ -1,0 +1,7 @@
+project: ehos
+kind: Fixed
+body: 'When the clock of the server that runs EHOS is ahead of the clock of its database, the history of an environment no longer leaves out a refusal recorded just after the environment was made. A deployment whose writer stopped is no longer written again before its wait has passed.'
+time: 2026-12-09T23:00:00.000000+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/eh-os#2274

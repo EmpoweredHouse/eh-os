@@ -13,7 +13,8 @@ defmodule Ehos.Mcp.Governance do
   implementation is `Ehos.Mcp.GovernanceImpl`, chosen at compile time with
   `config :ehos, Ehos.Mcp.Governance, impl: …` (D-160). A call is `{:error, :unavailable}` when it
   waits more than 1 second for a connection (`Ehos.Mcp.governance_pool/1`), or more than 10
-  seconds for the next part of an answer.
+  seconds for the next part of an answer; an answer larger than the largest view EHOS answers is
+  not read, and is `:unavailable`. A view EHOS finds too large is `:view_too_large`.
   """
 
   alias Ehos.Mcp.Settings
@@ -26,9 +27,10 @@ defmodule Ehos.Mcp.Governance do
 
   @typedoc """
   Why a call is refused: the token is not a live assistant token (`:invalid_grant`), it may not
-  reach this environment (`:invalid_target`), or the exchange carries nothing (`:refused`).
+  reach this environment (`:invalid_target`), the exchange carries nothing (`:refused`), or the
+  token is live but its view is larger than EHOS answers (`:view_too_large`).
   """
-  @type refusal :: :invalid_grant | :invalid_target | :refused | :unavailable
+  @type refusal :: :invalid_grant | :invalid_target | :refused | :unavailable | :view_too_large
 
   @doc "The person's view of the environment `token`, an assistant token, names."
   @callback view(Settings.t(), token :: String.t()) :: {:ok, view()} | {:error, refusal()}
@@ -52,6 +54,8 @@ defmodule Ehos.Mcp.GovernanceImpl do
   @timeout 10_000
   # A call that finds every connection of the pool busy waits this long, then is :unavailable.
   @pool_timeout 1_000
+  # The largest view EHOS answers, and room for the rest of an answer: past this, it is not read.
+  @max_body Ehos.SignIn.AssistantExchange.max_view_bytes() + 65_536
 
   @impl true
   def view(settings, token) do
@@ -81,6 +85,7 @@ defmodule Ehos.Mcp.GovernanceImpl do
 
   defp refused({:ok, 400, %{"error" => "invalid_grant"}}), do: {:error, :invalid_grant}
   defp refused({:ok, 400, %{"error" => "invalid_target"}}), do: {:error, :invalid_target}
+  defp refused({:ok, 400, %{"error" => "view_too_large"}}), do: {:error, :view_too_large}
   defp refused({:ok, 400, %{"error" => _refused}}), do: {:error, :refused}
   defp refused(_other), do: {:error, :unavailable}
 
@@ -94,12 +99,27 @@ defmodule Ehos.Mcp.GovernanceImpl do
              auth: {:bearer, String.trim(token)},
              finch: [name: Ehos.Mcp.GovernancePool, pool_timeout: @pool_timeout],
              receive_timeout: @timeout,
-             retry: false
-           ) do
+             retry: false,
+             decode_body: false,
+             into: &bounded/2
+           ),
+         {:ok, answer} <- decoded(answer) do
       {:ok, status, answer}
     end
   rescue
     # Finch raises, rather than answers, when no connection of the pool frees up in time.
     _no_connection in RuntimeError -> {:error, :unavailable}
   end
+
+  # Stops reading past the bound, so a view cannot fill the role's memory.
+  defp bounded({:data, data}, {request, response}) do
+    body = response.body <> data
+
+    if byte_size(body) > @max_body,
+      do: {:halt, {request, %{response | body: :unread}}},
+      else: {:cont, {request, %{response | body: body}}}
+  end
+
+  defp decoded(:unread), do: {:error, :unavailable}
+  defp decoded(body), do: Jason.decode(body)
 end

@@ -45,6 +45,11 @@ defmodule Ehos.Cluster.EventsClosingTest do
 
     IO.puts("JET_STREAM_INFO " <> Jason.encode!(info))
   end)
+  # A refused connection answers an error and prints nothing: the eval fails with it instead.
+  |> case do
+    {:error, reason} -> raise "NATS: \#{reason}"
+    _done -> :ok
+  end
   """
 
   setup_all do

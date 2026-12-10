@@ -254,21 +254,8 @@ spec:
             name: {{ $name }}-applications-ca
         {{- end }}
 ---
-# #2119: a drain stops one pod at a time, so the other answers while it moves. On a cluster of one
-# node, the replacement cannot start while the node is cordoned, so a drain waits for it.
-apiVersion: policy/v1
-kind: PodDisruptionBudget
-metadata:
-  name: {{ $name }}
-  namespace: {{ $namespace }}
-  labels:
-    {{- include "ehos.labels" . | nindent 4 }}
-    app.kubernetes.io/component: mcp
-spec:
-  maxUnavailable: 1
-  selector:
-    matchLabels:
-      {{- $mcp | nindent 6 }}
+# #2119: a drain stops one pod at a time, so the other answers while it moves.
+{{ include "ehos.disruptionBudget" (dict "context" . "name" $name "namespace" $namespace "component" "mcp") }}
 ---
 apiVersion: v1
 kind: Service

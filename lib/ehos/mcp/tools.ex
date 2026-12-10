@@ -481,6 +481,14 @@ defmodule Ehos.Mcp.Tools do
     {:reply, tool_reply(reply), session}
   end
 
+  @doc "What a call answers when EHOS refuses the person's view as too large."
+  @spec view_too_large() :: String.t()
+  def view_too_large,
+    do:
+      "Your view of this environment is larger than the MCP server reads: " <>
+        "the applications you hold roles in open too much to an assistant together. " <>
+        "Ask the owner of the installation to reduce the roles you hold here."
+
   defp read(token, opts, read) do
     case Access.view(token, opts, read) do
       {:ok, view} ->
@@ -488,6 +496,9 @@ defmodule Ehos.Mcp.Tools do
 
       {:error, :unavailable} ->
         {:error, "EHOS does not answer. Try again in a minute."}
+
+      {:error, :view_too_large} ->
+        {:error, view_too_large()}
 
       {:error, _refused} ->
         {:error, "Your sign-in no longer reaches this environment. Sign in again."}
@@ -508,7 +519,19 @@ defmodule Ehos.Mcp.Tools do
     do: {:error, "The application refused the #{noun} (#{status}): " <> encoded(answer)}
 
   defp sent(_noun, {:error, :unavailable}),
-    do: {:error, "The application does not answer, or its answer is too large."}
+    do: {:error, "The application does not answer."}
+
+  defp sent("query", {:error, :too_large}),
+    do:
+      {:error,
+       "The application answered with more than 256 KiB, which the MCP server does not read. " <>
+         "Ask for less, with narrower arguments."}
+
+  defp sent(noun, {:error, :too_large}),
+    do:
+      {:error,
+       "The application took the #{noun}, and answered with more than 256 KiB, " <>
+         "which the MCP server does not read. Do not send it again."}
 
   defp tool_reply({:ok, answer}), do: Tool.text(encoded(answer))
   defp tool_reply({:error, message}), do: Tool.error(message)
