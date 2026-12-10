@@ -23,8 +23,9 @@ defmodule Ehos.Operator.Nats.Streams do
 
   Once the consumers are in place, the pass reads how each takes its messages, and what its
   stream holds (`delivery` in the result, `Ehos.Operator.Nats.Delivery`). A consumer NATS did not
-  say this of is left out, and the message says why (`unread`). These reads have 15 seconds in
-  all, so that a NATS that answers slowly does not hold the pass with them; each pass reads the
+  say this of is left out, and the message says why (`unread`). These reads start only in
+  their first 15 seconds, and a read already under way ends within its own 5, so that a NATS that
+  answers slowly holds the pass with them for 20 seconds at most; each pass reads the
   streams and their consumers in another order, so that those it did not read in time are read by
   a later one.
 
@@ -87,8 +88,8 @@ defmodule Ehos.Operator.Nats.Streams do
   it, what `deployments`, its `EhosDeployment` objects, carry: `{:ok, result}` once the account was
   read, also when NATS refused some of the pass's requests, which `result.refused` says;
   `{:error, message}` when it could not be read, to try again. `now` is when the pass runs.
-  `:delivery_within` in `opts` is how many milliseconds the reads of the consumers may take in
-  all, 15 seconds unless it says.
+  `:delivery_within` in `opts` is for how many milliseconds the reads of the consumers may start,
+  15 seconds unless it says.
 
   An environment that has no stream recorded and nothing in force is not asked about.
   """

@@ -492,10 +492,20 @@ defmodule Ehos.Environments.ClusterImpl do
     end
   end
 
-  defp without_events(%{"status" => %{} = status} = object),
-    do: %{object | "status" => Map.drop(status, ["eventsDelivery", "eventsParked"])}
+  # The requests about parked messages too: with no `handled` beside them, each would read as
+  # waiting.
+  defp without_events(object) do
+    object
+    |> drop_in("status", ["eventsDelivery", "eventsParked"])
+    |> drop_in("spec", ["eventsParkedRequests"])
+  end
 
-  defp without_events(object), do: object
+  defp drop_in(object, key, keys) do
+    case object do
+      %{^key => %{} = part} -> %{object | key => Map.drop(part, keys)}
+      _other -> object
+    end
+  end
 
   defp path(name), do: [namespace: Ehos.Cluster.namespace(), name: name]
 

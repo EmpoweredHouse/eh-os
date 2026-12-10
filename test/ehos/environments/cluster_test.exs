@@ -230,6 +230,11 @@ defmodule Ehos.Environments.ClusterTest do
         |> object([])
         |> put_in(["status", "eventsDelivery"], [delivery])
         |> put_in(["status", "eventsParked"], parked)
+        |> Map.put("spec", %{
+          "eventsParkedRequests" => [
+            %{"id" => "r-1", "action" => "drop", "consumer" => "office_sledger", "sequence" => 3}
+          ]
+        })
 
       case conn.path_info do
         [_, _, _, _, _, "ehosenvironments"] -> respond(conn, 200, %{"items" => [object]})
@@ -240,10 +245,12 @@ defmodule Ehos.Environments.ClusterTest do
     assert {:ok, %{"production" => listed}} = environment_statuses()
     assert listed.delivery == []
     assert listed.parked.count == 0
+    assert listed.parked.requested == []
 
     assert {:ok, one} = environment_status("production")
     assert [%{consumer: "office_sledger"}] = one.delivery
     assert one.parked.count == 2
+    assert [%{id: "r-1"}] = one.parked.requested
   end
 
   # A proxy in front of the API server may answer 200 with something that is no list: every
