@@ -77,6 +77,27 @@ defmodule Ehos.Mcp.CommandsTest do
       assert key =~ ~r/\Amcp-[A-Za-z0-9_-]{43}\z/
     end
 
+    test "a command whose answer is larger than the MCP server reads is said to have been sent",
+         c do
+      token = token(%{"scope" => @both})
+      stub(GovernanceMock, :view, fn _settings, ^token -> {:ok, view(billing())} end)
+      expect_exchange(token)
+
+      expect(ApplicationsMock, :command, fn _settings,
+                                            @address,
+                                            :record,
+                                            _capability,
+                                            _input,
+                                            _key,
+                                            _credential ->
+        {:error, :too_large}
+      end)
+
+      assert c |> mcp("/staging", token, recording()) |> tool_error() ==
+               "The application took the recording, and answered with more than 256 KiB, " <>
+                 "which the MCP server does not read. Do not send it again."
+    end
+
     # #2147: the engine compares a key with the contract and the command type, not the input.
     test "binds the model's idempotency key to the person and the input, so a key used again with another input is a new command",
          c do

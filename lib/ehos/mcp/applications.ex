@@ -7,7 +7,7 @@ defmodule Ehos.Mcp.Applications do
   implementation is `Ehos.Mcp.ApplicationsImpl`, chosen at compile time with
   `config :ehos, Ehos.Mcp.Applications, impl: …` (D-160). A call is `{:error, :unavailable}` when
   it waits more than 15 seconds for the next part of an answer, or is still reading the answer
-  after 30 seconds.
+  after 30 seconds, and `{:error, :too_large}` when the application answers a success of more than 256 KiB.
   """
 
   alias Ehos.Mcp.Settings
@@ -25,7 +25,7 @@ defmodule Ehos.Mcp.Applications do
               capability :: String.t(),
               pairs(),
               credential :: String.t()
-            ) :: {:ok, pos_integer(), term()} | {:error, :unavailable}
+            ) :: {:ok, pos_integer(), term()} | {:error, :unavailable | :too_large}
 
   @doc """
   Sends the command or recording `capability` of the application at `address` with `input`, and
@@ -39,7 +39,7 @@ defmodule Ehos.Mcp.Applications do
               input :: map(),
               key :: String.t() | nil,
               credential :: String.t()
-            ) :: {:ok, pos_integer(), term()} | {:error, :unavailable}
+            ) :: {:ok, pos_integer(), term()} | {:error, :unavailable | :too_large}
 
   @impl_module Application.compile_env!(:ehos, [__MODULE__, :impl])
 
@@ -57,7 +57,7 @@ defmodule Ehos.Mcp.ApplicationsImpl do
   # An answer sent a little at a time is still read for no longer than this.
   @deadline 30_000
   # What the role reads of one answer; the model reads less (`Ehos.Mcp.Tools`).
-  @max_body 1_048_576
+  @max_body 262_144
 
   @impl true
   def query(settings, address, capability, pairs, credential) do
@@ -118,7 +118,9 @@ defmodule Ehos.Mcp.ApplicationsImpl do
       else: {:cont, {request, %{response | body: body}}}
   end
 
-  defp decoded(_status, :unread), do: {:error, :unavailable}
+  # Too large to read: a success is said as one, a refusal by its status alone.
+  defp decoded(status, :unread) when status in 200..299, do: {:error, :too_large}
+  defp decoded(status, :unread), do: {:ok, status, %{"error" => "an answer larger than 256 KiB"}}
 
   defp decoded(status, body) do
     case Jason.decode(body) do

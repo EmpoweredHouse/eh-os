@@ -73,6 +73,22 @@ defmodule Ehos.Mcp.Router do
     end
   end
 
+  # The featured tool `name`, or why the view that would carry it cannot be read.
+  defp featured(session, name) do
+    %{token: token, opts: opts} = session.assigns
+
+    case Access.view(token, opts) do
+      {:ok, view} ->
+        view |> Catalogue.featured() |> featured_allowed(session) |> Enum.find(&(&1.name == name))
+
+      {:error, :view_too_large} ->
+        {:error, Tools.view_too_large()}
+
+      {:error, _reason} ->
+        nil
+    end
+  end
+
   # A featured command under the read scope alone is not in the view; one the session may not
   # call, should it be, is not listed.
   defp featured_allowed(featured, session) do
@@ -136,8 +152,7 @@ defmodule Ehos.Mcp.Router do
   # A featured tool's name holds "__"; the read and write tools' names do not.
   defp called(%{"name" => name} = params, request, session) when is_binary(name) do
     if String.contains?(name, "__"),
-      do:
-        featured_call(Enum.find(featured(session), &(&1.name == name)), params, request, session),
+      do: featured_call(featured(session, name), params, request, session),
       else: Tools.dispatch_method(["tools/call", params, request, session])
   end
 
@@ -147,6 +162,9 @@ defmodule Ehos.Mcp.Router do
   # The call as `query` or `command` takes it. phantom_mcp binds a confirmation's state to the tool
   # that runs, `command`, and the state carries the call itself, so the call that answers a
   # confirmation maps the same way and sends what the person confirmed.
+  defp featured_call({:error, message}, _params, _request, session),
+    do: {:reply, Tool.error(message), session}
+
   defp featured_call(nil, %{"name" => name}, _request, session) do
     {:reply,
      Tool.error("#{name} is not a tool open to you here. Use find to see what is open to you."),

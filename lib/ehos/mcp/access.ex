@@ -44,13 +44,18 @@ defmodule Ehos.Mcp.Access do
     with {:ok, claims} <- claims(token),
          :ok <- unexpired(claims),
          :ok <- audience(claims, audiences),
-         {:ok, _view} <- view(token, opts) do
+         :ok <- checked(view(token, opts)) do
       {:ok, claims}
     else
       {:error, :unavailable} -> {:error, {:temporarily_unavailable, :governance}}
       {:error, _refused} -> {:error, :invalid_token}
     end
   end
+
+  # EHOS checked the token, then found its view too large to answer: each call says so.
+  defp checked({:ok, _view}), do: :ok
+  defp checked({:error, :view_too_large}), do: :ok
+  defp checked({:error, _refused} = refused), do: refused
 
   # Refused here, so a token already ended costs EHOS nothing.
   defp unexpired(%{"exp" => exp}) do

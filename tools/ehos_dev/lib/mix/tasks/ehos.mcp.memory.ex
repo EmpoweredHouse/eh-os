@@ -3,8 +3,8 @@ defmodule Mix.Tasks.Ehos.Mcp.Memory do
 
   @moduledoc """
   Runs a built EHOS image as the MCP server (the `mcp` role) in Docker, and says how much memory
-  it holds while it starts, once started, and with its caches full at the chart's `maxViews` and
-  `maxCredentials` (`Ehos.Dev.McpMemory`). The chart's `mcp.resources` are set from it (#2212).
+  it holds while it starts, once started, with its caches full at the chart's `maxViews` and
+  `maxCredentials`, and while it holds 8 requests at once (`Ehos.Dev.McpMemory`). The chart's `mcp.resources` are set from it (#2212).
 
       $ docker build -t ehos:measure .
       $ mix ehos.mcp.memory ehos:measure
@@ -53,14 +53,18 @@ defmodule Mix.Tasks.Ehos.Mcp.Memory do
   @spec usage() :: no_return()
   defp usage, do: Mix.raise("Usage: mix ehos.mcp.memory <image> [--cpus <count>]")
 
-  defp report(%{start_peak: peak, started: started, full: full}, cpus) do
+  defp report(%{start_peak: peak, started: started, full: full, loaded: loaded}, cpus) do
     %{views: views, credentials: credentials} = McpMemory.filled()
+    %{requests: requests, body: body, view: view, answer: answer} = McpMemory.held()
 
     """
     The MCP server's anonymous memory, on a node with #{cpus} CPUs:
       while it starts: #{peak} MiB at most
       once started: #{started} MiB
-      with #{views} views and #{credentials} credentials cached: #{full} MiB\
+      with #{views} views and #{credentials} credentials cached: #{full} MiB
+      and #{requests} requests held, each with a #{kib(body)} KiB body, a #{kib(view)} KiB view and a #{kib(answer)} KiB answer: #{loaded} MiB\
     """
   end
+
+  defp kib(bytes), do: div(bytes, 1_024)
 end

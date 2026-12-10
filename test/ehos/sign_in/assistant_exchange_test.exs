@@ -10,6 +10,8 @@ defmodule Ehos.SignIn.AssistantExchangeTest do
 
   alias Ehos.Accounts.Scope
   alias Ehos.Applications.Application
+  import ExUnit.CaptureLog
+
   alias Ehos.AssistantFixtures
   alias Ehos.Assistants
   alias Ehos.Audit.Event
@@ -492,6 +494,54 @@ defmodule Ehos.SignIn.AssistantExchangeTest do
 
       assert length(listed) == 3
       assert length(three) == length(one)
+    end
+
+    test "is refused when it is larger than the MCP server reads, 256 KiB" do
+      max = AssistantExchange.max_view_bytes()
+      assert max == 262_144
+
+      within = %{
+        "environment" => "staging",
+        "applications" => [%{"a" => String.duplicate("a", max - 100)}]
+      }
+
+      over = %{
+        "environment" => "staging",
+        "applications" => [%{"a" => String.duplicate("a", max)}]
+      }
+
+      assert AssistantExchange.sized(within) == {:ok, within}
+      assert AssistantExchange.sized(over) == {:error, :view_too_large}
+    end
+
+    test "is refused, and logged, when the applications a person holds open more than 256 KiB",
+         c do
+      opened = [{c.caps.entries, "query"}]
+
+      {:ok, kept} =
+        Assistants.read(AssistantFixtures.bytes(opened), AssistantFixtures.offering(opened))
+
+      # Past what a document's schema takes, so the view's own bound is what refuses it.
+      description = String.duplicate("A line an assistant reads. ", 10_000)
+
+      large =
+        update_in(kept.document["capabilities"], fn [capability] ->
+          [Map.put(capability, "description", description)]
+        end)
+
+      {:ok, document} = Repo.transact(fn -> {:ok, Assistants.keep(c.application.id, large)} end)
+
+      Repo.update_all(from(d in Deployment, where: d.application_id == ^c.application.id),
+        set: [assistant_document_id: document]
+      )
+
+      {token, _sign_in} = assistant_token(c.grace, @read, c.staging)
+
+      log =
+        capture_log(fn -> assert view(token, c.staging.name) == {:error, :view_too_large} end)
+
+      assert log =~ "refused the view of person #{c.grace.id} in #{c.staging.name}"
+      assert log =~ "assistant documents of #{c.application.name}"
     end
 
     test "lists nothing for a person who holds nothing there", c do

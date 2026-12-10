@@ -212,6 +212,11 @@ document that:
 
 Each reason starts with `assistant document:` and gives the place of the value in the document.
 
+EHOS accepts a document of up to 1 MiB, but the MCP server reads at most 256 KiB for one person.
+These 256 KiB hold what each application in the environment opens to that person. If the
+applications of a person open more than that together, the assistant of that person cannot use
+the environment. Keep each assistant document well below 256 KiB.
+
 ## Background
 
 - [D-214](adr/0214-a-person-reaches-applications-from-an-ai-assistant-through-one-mcp-server-ehos-runs-signed-in-as-themselves-with-a-fixed-set-of-tools-over-what-each-application-opens-to-assistants.md):
