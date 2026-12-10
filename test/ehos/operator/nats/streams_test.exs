@@ -766,18 +766,23 @@ defmodule Ehos.Operator.Nats.StreamsTest do
       deployment("payroll", subscribes: %{@invoices => [@books]})
     ]
 
+    started = System.monotonic_time(:millisecond)
+
     assert {:ok, %{consumers: 3, delivery: delivery, unread: [late]}} =
              Streams.ensure(@conn, environment([]), deployments, c.settings, @now,
                delivery_within: 300
              )
+
+    # The reads end with the read under way at the time: never the 600 ms of all three.
+    assert System.monotonic_time(:millisecond) - started < 550
 
     # The first read begins at once, and the third could only begin past the time; a slow machine
     # may begin the second past it too.
     assert length(delivery) in 1..2
 
     assert late ==
-             "the time a pass gives the reads ran out after #{length(delivery)} of 3 durable " <>
-               "consumers"
+             "the time a pass gives the reads ran out after they reached #{length(delivery)} of 3 " <>
+               "durable consumers"
   end
 
   # #2127's review: the time is not spent on every stream before any consumer is read.
@@ -797,7 +802,8 @@ defmodule Ehos.Operator.Nats.StreamsTest do
                delivery_within: 600
              )
 
-    assert late == "the time a pass gives the reads ran out after 1 of 2 durable consumers"
+    assert late ==
+             "the time a pass gives the reads ran out after they reached 1 of 2 durable consumers"
   end
 
   test "reads the consumers in another order on each pass, so a slow NATS starves none", c do
