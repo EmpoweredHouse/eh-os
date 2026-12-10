@@ -76,8 +76,8 @@ machine and in tests, the application's configuration may allow it
   application can make up any caller and pass the gate. The decision rows are the application's to
   change
   ([EmpoweredHouse/ehos_contract#334](https://github.com/EmpoweredHouse/ehos_contract/issues/334)).
-- **The seed's permit, once built.** In the seed run, it covers every command a person may issue
-  that the list leaves out, one added later included. Only the application's own seed test keeps the
+- **The seed's permit.** It covers every command a person may issue that the list leaves out, one
+  added later included. Only the application's own seed test keeps the
   list complete. What reactions to a seeded fact issue is not held to the list. A host that treats
   the seed as a system actor reads every tenant's rows for it
   ([D-204](../../adr/0204-a-domain-declares-its-seed-actor-once-which-may-issue-what-any-of-its-people-may-except-what-the-domain-names-and-no-command-names-it-in-by.md)).
@@ -96,10 +96,10 @@ machine and in tests, the application's configuration may allow it
   ([#94](https://github.com/EmpoweredHouse/eh-os/issues/94), [G-9](../../ADR.md#g-9)).
 - **No application calls another as itself**, and acting for a person in another application is
   not designed beyond pages using that person's own credential ([G-2](../../ADR.md#g-2), [G-3](../../ADR.md#g-3)).
-- **The seed's actor is not built yet.** The seed still acts as a system actor that each command
-  it issues names, and what it may not issue is kept in the seed module, which the engine never
-  reads
-  ([EmpoweredHouse/ehos_contract#683](https://github.com/EmpoweredHouse/ehos_contract/issues/683)).
+- **The seed acts in every process.** The engine that EHOS pins has the seed actor, but EHOS gives
+  no mark of the seed run and the engine does not require one. Today any of the application's code
+  can act as the seed, in production too, and the seed cannot record a listed inbound fact
+  ([D-221](../../adr/0221-the-seed-actor-acts-only-in-the-seed-run-ehos-starts-and-may-also-record-the-inbound-facts-its-declaration-lists.md)).
 - **What is published reaches nowhere** outside the application yet
   ([how an event crosses a boundary](../system/event-delivery.md)).
 

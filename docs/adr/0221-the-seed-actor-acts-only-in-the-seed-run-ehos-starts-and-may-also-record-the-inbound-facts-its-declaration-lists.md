@@ -101,20 +101,29 @@ production environments that the application keeps.
    - names no `depends_on:` external system, or one whose `direction` is not `:inbound`;
    - is also in `not_seeded`.
 
-   A `:bidirectional` or `:outbound` system is where an effect's outcome comes from (a mail sent, a
-   document read), so the third rule keeps those out (driver 3). The direction is the external's
-   own declaration, which the domain already must give.
+   The third rule keeps out the systems the domain declares as sending or both ways, where the
+   outcome of an effect comes from (a mail sent, a document read) (driver 3). It trusts that
+   declaration, which the domain already must give, and it does not tell an inbound fact from the
+   outcome of an effect that calls an inbound system: the list, one name at a time, does.
 3. **The mark.** The operator gives the `seed` container of a workload, and no other container, a
-   variable that says it is the seed run, whether or not its template names a profile. Its name is
-   eh-os's to settle with the change; `EHOS_SEED_PROFILE` stays as it is. The operator already
-   refuses a seed outside an ephemeral environment, so the mark exists only there.
+   variable that says it is the seed run, whether or not its template names a profile. It covers
+   the whole process of that container, and anything its command starts. Its name starts with
+   `EHOS_`, so that no secret an application declares can carry it into a serving container:
+   `Ehos.Cluster.SecretStore.name?/1` refuses a secret's name under that prefix. The rest of the
+   name is eh-os's to settle with the change; `EHOS_SEED_PROFILE` stays as it is. The operator
+   already refuses a seed outside an ephemeral environment, so the mark exists only there.
 4. **What the engine refuses.** `dispatch/3` and `record/3` refuse the seed actor, before the
    transaction and with no row, in a process that has no mark, with a refusal of its own that says
    the seed acts only in the seed run. The application's configuration may allow the seed outside
    EHOS, for `mix ecto.setup` on a developer's machine and for its tests; ehos_app's template allows
    it in `config/dev.exs` and `config/test.exs` only, and its production configuration never.
-   Where EHOS runs the application, which every container of a workload shows by
-   `EHOS_ENVIRONMENT` (`Ehos.Operator.Workload`), the mark decides, whatever the configuration says.
+   Where EHOS runs the application, the mark decides, whatever the configuration says. The engine
+   knows that EHOS runs it by `EHOS_ISSUER`, which the operator gives every container of a workload
+   (`Ehos.Operator.Workload`) and a developer does not set. It is not `EHOS_ENVIRONMENT`, which a
+   developer sets to run the seed on their own machine (the sample-data skill of ehos-tools). The
+   engine reads both variables from the operating system's environment of the process, never
+   through the application's configuration, so a configuration cannot hide them; the library tests
+   this through a seam of its own, without changing the process environment of its tests.
 5. **What the list permits.** In the seed run, `record/3` permits the seed an event its list names,
    in every scope and with no `Authorizer`, as D-204 point 2 does for a person's. A command still
    needs a capability, and a query is still refused.
@@ -175,8 +184,9 @@ None exists yet; each repository writes its part under the issue that builds thi
 - eh-os: an operator test that the `seed` container of a seeded workload carries the mark with
   and without a profile, and that the migration and serving containers do not;
 - ehos_contract, dispatch tests: the seed is refused, with no row, in a process with no mark and no
-  configuration that allows it, and in a process that EHOS runs (`EHOS_ENVIRONMENT` set) with no
-  mark, even where the configuration allows it; in the seed run it records an event its list names
+  configuration that allows it, and in a process that EHOS runs (`EHOS_ISSUER` set) with no mark,
+  even where the configuration allows it; it is allowed where only `EHOS_ENVIRONMENT` is set and the
+  configuration allows it, as on a developer's machine; in the seed run it records an event its list names
   that only a `:system` actor records, and is refused `:not_declared` for such an event the list
   does not name; its label is `system:<name>`, and an event recorded as a `:system` actor of the
   same name is not recorded again once the kind is `:seed`;
@@ -184,8 +194,9 @@ None exists yet; each repository writes its part under the issue that builds thi
   event that rests on a `:bidirectional` external;
 - ehos_contract, a graph test: no edge leaves the seed, and the event's panel and the seed's panel
   show the listed fact with its reason;
-- ehos-tools: the template's seed test reads the list, and the template's production
-  configuration does not allow the seed.
+- ehos-tools: the template's seed test reads the list, the template's production
+  configuration does not allow the seed, and the sample-data skill and the template's `run/0` run
+  the seed on a developer's machine with the development configuration, and do not set the mark.
 
 ## Pros and cons of the options
 

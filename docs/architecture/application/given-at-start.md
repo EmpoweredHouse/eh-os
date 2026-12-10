@@ -75,8 +75,8 @@ description.
 - **No mark of the seed run.** The target is that the operator gives the seed's container, and no
   other container, a mark that it is the seed run. The engine requires the mark before the seed acts
   ([D-221](../../adr/0221-the-seed-actor-acts-only-in-the-seed-run-ehos-starts-and-may-also-record-the-inbound-facts-its-declaration-lists.md)).
-  Today the seed profile alone tells the seed apart, and only when its environment template names
-  one.
+  Today no variable marks the seed run: the seed profile selects the sample data, and EHOS gives it
+  only when the environment template names one.
 - **No key for sealing personal fields.** ehos_contract seals a person's fields with a key the
   application must be given, and EHOS gives none
   ([#574](https://github.com/EmpoweredHouse/eh-os/issues/574)).
