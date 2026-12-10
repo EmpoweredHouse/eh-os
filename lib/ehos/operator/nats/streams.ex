@@ -24,7 +24,7 @@ defmodule Ehos.Operator.Nats.Streams do
   Once the consumers are in place, the pass reads how each takes its messages, and what its
   stream holds (`delivery` in the result, `Ehos.Operator.Nats.Delivery`). A consumer NATS did not
   say this of is left out, and the message says why (`unread`). These reads start only in
-  their first 15 seconds, and a read already under way ends within its own 5, so that a NATS that
+  the first 15 seconds of the reads, and a read already under way ends within its own 5, so that a NATS that
   answers slowly holds the pass with them for 20 seconds at most; each pass reads the
   streams and their consumers in another order, so that those it did not read in time are read by
   a later one.
@@ -57,7 +57,7 @@ defmodule Ehos.Operator.Nats.Streams do
   # How far back a new consumer on a stream already there starts: more than a pass of the
   # environment, every 30 seconds, and the pass itself take.
   @lookback_seconds 5 * 60
-  # #2127: how long the reads of how the consumers take their messages may take in all, as
+  # #2127: for how long the reads of how the consumers take their messages may start, as
   # `ensure/6`'s `:delivery_within` sets it: no read begins after it. A read takes at most 5
   # seconds, so a pass of 30 seconds still has room for the rest of its work.
   @delivery_within 15_000
