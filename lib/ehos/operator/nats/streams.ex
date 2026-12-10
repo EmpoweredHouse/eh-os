@@ -348,47 +348,47 @@ defmodule Ehos.Operator.Nats.Streams do
     if past?(deadline) do
       {:halt, %{read | late?: true}}
     else
-      events = Enum.map(consumers, & &1.event)
-
-      case JetStream.stream_info(connection, stream, subjects(events)) do
-        {:ok, nil} ->
-          {:cont, %{read | reached: read.reached + length(consumers)}}
-
-        {:ok, info} ->
-          consumers
-          |> Enum.sort_by(&:erlang.phash2({&1.name, now}))
-          |> Enum.reduce_while({:cont, read}, &consumer_step(&1, &2, connection, info, deadline))
-
-        {:error, message} ->
-          read = %{
-            read
-            | unread: [message | read.unread],
-              reached: read.reached + length(consumers)
-          }
-
-          if JetStream.unanswered?(message), do: {:halt, read}, else: {:cont, read}
-      end
+      connection
+      |> JetStream.stream_info(stream, subjects(Enum.map(consumers, & &1.event)))
+      |> stream_answered(consumers, read, connection, {deadline, now})
     end
   end
+
+  defp stream_answered({:ok, nil}, consumers, read, _connection, _time),
+    do: {:cont, reached(read, length(consumers))}
+
+  defp stream_answered({:ok, info}, consumers, read, connection, {deadline, now}) do
+    consumers
+    |> Enum.sort_by(&:erlang.phash2({&1.name, now}))
+    |> Enum.reduce_while({:cont, read}, &consumer_step(&1, &2, connection, info, deadline))
+  end
+
+  defp stream_answered({:error, message}, consumers, read, _connection, _time),
+    do: read |> reached(length(consumers)) |> not_read(message)
 
   defp consumer_step(consumer, {_step, read}, connection, info, deadline) do
     if past?(deadline) do
       {:halt, {:halt, %{read | late?: true}}}
     else
-      read = %{read | reached: read.reached + 1}
+      read = reached(read, 1)
 
       case consumer_read(consumer, connection, info) do
         {:ok, found} ->
           {:cont, {:cont, %{read | delivery: [found | read.delivery]}}}
 
         {:error, message} ->
-          read = %{read | unread: [message | read.unread]}
-
-          if JetStream.unanswered?(message),
-            do: {:halt, {:halt, read}},
-            else: {:cont, {:cont, read}}
+          {step, read} = not_read(read, message)
+          {step, {step, read}}
       end
     end
+  end
+
+  defp reached(read, count), do: %{read | reached: read.reached + count}
+
+  # A NATS that does not answer ends the reads of this pass; another refusal ends only its own.
+  defp not_read(read, message) do
+    read = %{read | unread: [message | read.unread]}
+    if JetStream.unanswered?(message), do: {:halt, read}, else: {:cont, read}
   end
 
   defp past?(deadline), do: System.monotonic_time(:millisecond) >= deadline
