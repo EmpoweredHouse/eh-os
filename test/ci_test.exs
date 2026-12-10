@@ -743,6 +743,35 @@ defmodule Ehos.CITest do
            }
   end
 
+  # #1879: the Cluster job runs the pull request's code and the dependencies it locks in every shard,
+  # so it holds no `actions: write` and no App token. One job of its own asks for the token, checks
+  # out ehos-ledger and hands it on, and runs no `mix`.
+  test "only the ehos-ledger job of the cluster tests holds actions: write, and it runs no mix" do
+    writes =
+      for {name, job} <- cluster_jobs(),
+          (job["permissions"] || %{})["actions"] == "write",
+          do: name
+
+    assert writes == ["ehos-ledger"]
+
+    assert cluster_jobs()["cluster"]["permissions"] == %{
+             "contents" => "read",
+             "packages" => "read"
+           }
+
+    ledger = cluster_jobs()["ehos-ledger"]
+    assert ledger["permissions"] == %{"contents" => "read", "actions" => "write"}
+
+    assert ledger["steps"] |> Enum.map(&action/1) |> Enum.reject(&is_nil/1) ==
+             ~w(actions/checkout ./.ci-token/.github/actions/ci-token actions/checkout
+                actions/upload-artifact)
+
+    assert ledger["steps"] |> Enum.map(& &1["run"]) |> Enum.reject(&is_nil/1) ==
+             [~s(tar -czf "$RUNNER_TEMP/ehos-ledger.tar.gz" -C ehos-ledger .)]
+
+    refute Enum.any?(cluster_jobs()["cluster"]["steps"], &((&1["uses"] || "") =~ "ci-token"))
+  end
+
   # #2285: the token reads ehos-ledger alone, a name the workflow fixes; no request carries one, and
   # the action that asks sends the request's name and key alone.
   test "the CI token workflow takes a request's name and key, and no repository" do
