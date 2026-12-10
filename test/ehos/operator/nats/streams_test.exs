@@ -830,6 +830,61 @@ defmodule Ehos.Operator.Nats.StreamsTest do
     assert length(orders) > 1
   end
 
+  # #2287: a NATS that answers each request slowly does not hold the whole pass either: no step
+  # begins work once the time the pass has is out, and what it did not begin waits for the next.
+  test "begins nothing once the time the pass has is out, and leaves the rest for the next", c do
+    account = FakeJetStream.stub(%{}, slow: {"$JS.API.CONSUMER.CREATE.", 200})
+    mock_keys_and_ca(c.keys)
+
+    deployments = [
+      deployment("billing", publishes: [@invoices]),
+      deployment("office", subscribes: %{@invoices => [@ledger, @audit]}),
+      deployment("payroll", subscribes: %{@invoices => [@books]})
+    ]
+
+    started = System.monotonic_time(:millisecond)
+
+    assert {:ok, %{consumers: made, refused: [late], unread: [not_read], parking: nil}} =
+             Streams.ensure(@conn, environment([]), deployments, c.settings, @now, within: 300)
+
+    # The pass ends with the request under way at the time: never the 600 ms of all three.
+    assert System.monotonic_time(:millisecond) - started < 550
+    assert made in 1..2
+    assert length(Enum.filter(FakeJetStream.writes(account), &match?({:create_consumer, _, _}, &1))) == made
+
+    assert late == "the time a pass has ran out, and the rest waits for the next pass"
+    assert not_read == "the time a pass has ran out before the operator read the durable consumers"
+  end
+
+  # #2297: a stream that a request to deliver again waits on is read first, so that a slow NATS
+  # still reads what sets the room of the copy.
+  test "reads first the stream a request to deliver again waits on", c do
+    FakeJetStream.stub(%{}, slow: {"$JS.API.STREAM.INFO.", 400})
+    paid = "payroll.salary_paid.v1"
+    audit = Streams.consumer_name("office", paid, @audit)
+
+    deployments = [
+      deployment("billing", publishes: [@invoices]),
+      deployment("payroll", publishes: [paid]),
+      deployment("office", subscribes: %{@invoices => [@ledger], paid => [@audit]})
+    ]
+
+    environment =
+      put_in(environment([]), ["spec", "eventsParkedRequests"], [
+        %{"id" => "r-1", "action" => "deliver", "consumer" => audit, "sequence" => 3}
+      ])
+
+    for pass <- 0..5 do
+      mock_keys_and_ca(c.keys)
+      now = DateTime.add(@now, 30 * pass)
+
+      assert {:ok, %{delivery: [%{name: ^audit}]}} =
+               Streams.ensure(@conn, environment, deployments, c.settings, now,
+                 delivery_within: 600
+               )
+    end
+  end
+
   describe "parking what a subscriber does not take (D-216)" do
     setup c do
       mock_keys_and_ca(c.keys)
@@ -1216,6 +1271,73 @@ defmodule Ehos.Operator.Nats.StreamsTest do
                parked(c, requested(c, "deliver", 3), with_payroll(c))
 
       assert %{"handled" => [], "waiting" => [%{"id" => "r-1", "reason" => @no_room}]} = status
+    end
+
+    # #2297: a subscriber the pass did not read keeps what it acknowledged by the pass before, as
+    # its record in the status says, which is never more than it has acknowledged now.
+    test "takes the room of a subscriber the pass did not read from what it acknowledged before",
+         c do
+      payroll = Streams.consumer_name("payroll", @invoices, @books)
+
+      account =
+        stub_parking(c,
+          parked: [copy(3, c.ledger)],
+          consumers: [{payroll, consumer("payroll", @books, :recent)}],
+          state: %{"billing" => at_limit()},
+          consumer_info: %{{"billing", c.ledger} => %{"ack_floor" => %{"stream_seq" => 1_000}}},
+          refuse: "$JS.API.CONSUMER.INFO.billing.#{payroll}"
+        )
+
+      environment =
+        requested(c, "deliver", 3)
+        |> put_in(["status", "eventsDelivery"], [%{"consumer" => payroll, "floor" => 1_000}])
+
+      assert {:ok, %{parking: %{status: status}}} =
+               parked(c, environment, with_payroll(c))
+
+      assert %{"handled" => ["r-1"], "waiting" => []} = status
+      assert FakeJetStream.messages(account, "EHOS_PARKED") == []
+    end
+
+    # What the status recorded of a subscriber the pass made again is another consumer's.
+    test "takes nothing from the record of a subscriber the pass made", c do
+      payroll = Streams.consumer_name("payroll", @invoices, @books)
+
+      stub_parking(c,
+        parked: [copy(3, c.ledger)],
+        state: %{"billing" => at_limit()},
+        consumer_info: %{{"billing", c.ledger} => %{"ack_floor" => %{"stream_seq" => 1_000}}},
+        refuse: "$JS.API.CONSUMER.INFO.billing.#{payroll}"
+      )
+
+      environment =
+        requested(c, "deliver", 3)
+        |> put_in(["status", "eventsDelivery"], [%{"consumer" => payroll, "floor" => 1_000}])
+
+      assert {:ok, %{parking: %{status: status}}} =
+               parked(c, environment, with_payroll(c))
+
+      assert %{"handled" => [], "waiting" => [%{"id" => "r-1", "reason" => @no_room}]} = status
+    end
+
+    # #2287: the parking step stops where the time of the pass ran out, and the next pass reads on
+    # from the advisory it recorded.
+    test "reads the advisories only while the pass has time, and records how far it read", c do
+      stub_parking(c,
+        parking: for(seq <- 1..6, do: advisory(seq, c.ledger, 99)),
+        slow: {"$JS.API.STREAM.MSG.GET.", 100}
+      )
+
+      started = System.monotonic_time(:millisecond)
+
+      assert {:ok, %{parking: %{status: %{"readTo" => read_to}}, refused: [late]}} =
+               Streams.ensure(@conn, environment(["billing"]), c.deployments, c.settings, @now,
+                 within: 500
+               )
+
+      assert System.monotonic_time(:millisecond) - started < 900
+      assert read_to in 1..4
+      assert late == "the time a pass has ran out, and the rest waits for the next pass"
     end
 
     test "counts the first message of the stream once its consumers took it", c do
@@ -2090,7 +2212,8 @@ defmodule Ehos.Operator.Nats.StreamsTest do
       consumer_info: opts[:consumer_info],
       max_payload: opts[:max_payload] || 1_048_576,
       refuse: opts[:refuse],
-      unanswered: opts[:unanswered]
+      unanswered: opts[:unanswered],
+      slow: opts[:slow]
     )
   end
 

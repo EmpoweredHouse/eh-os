@@ -39,7 +39,8 @@ payload, and whoever may deploy the subscriber there has it delivered again to t
 consumer alone, or dropped, through a request the operator does on its next pass. A copy goes
 back into its publisher's stream only while it fits half of the stream's free bytes and of the
 bytes of the oldest messages every durable consumer of the stream acknowledged, an estimate from
-the stream's average message size. A request that does not fit waits, and the status says why
+the stream's average message size. For a durable consumer the pass did not read, the operator uses
+what the status recorded of it at an earlier pass. A request that does not fit waits, and the status says why
 ([`Ehos.Operator.Nats.Parking`](../../../lib/ehos/operator/nats/parking.ex),
 [`Ehos.Deployments.Parked`](../../../lib/ehos/deployments/parked.ex),
 `test/cluster/parked_messages_test.exs`). EHOS's image starts as a bus proxy, which publishes only

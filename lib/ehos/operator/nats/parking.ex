@@ -89,8 +89,11 @@ defmodule Ehos.Operator.Nats.Parking do
   What the operator's pass knows of the environment's durable consumers: those in place, those a
   grant gives on a stream in the environment, the names a grant gives, those of a stream NATS did
   not list this pass, those NATS refused to change to take what is delivered again, whether it
-  made `EHOS_PARKED` this pass, and what NATS said of each consumer in place and of its stream
-  (`delivery`), which sets the room a copy delivered again may take (D-218).
+  made `EHOS_PARKED` this pass, what NATS said of each consumer in place and of its stream
+  (`delivery`), which sets the room a copy delivered again may take (D-218), with how far each
+  consumer in place that the pass did not make had acknowledged its stream by an earlier pass
+  (`floors`), and the monotonic time, in milliseconds, after which the pass begins nothing more
+  (`deadline`), none if `nil`.
   """
   @type facts :: %{
           in_place: [consumer()],
@@ -99,14 +102,16 @@ defmodule Ehos.Operator.Nats.Parking do
           unlisted: [String.t()],
           unsettled: [String.t()],
           made: boolean(),
-          delivery: [Ehos.Operator.Nats.Delivery.facts()]
+          delivery: [Ehos.Operator.Nats.Delivery.facts()],
+          floors: %{String.t() => non_neg_integer()},
+          deadline: integer() | nil
         }
 
   @typedoc """
-  What a pass leaves: the status to write, the messages it parked in this pass, and what NATS
-  refused or did not answer.
+  What a pass leaves: the status to write, the messages it parked in this pass, what NATS refused or
+  did not answer, and whether it stopped at its deadline.
   """
-  @type result :: %{status: map(), parked: [map()], refused: [String.t()]}
+  @type result :: %{status: map(), parked: [map()], refused: [String.t()], late?: boolean()}
 
   @doc "The status field that records what is parked in the environment."
   @spec field() :: String.t()
@@ -178,7 +183,7 @@ defmodule Ehos.Operator.Nats.Parking do
   Runs one pass over `connection`, an account's, for `environment`, the `EhosEnvironment` as the
   API server returned it, with what the pass knows of its durable consumers, `facts`, at `now`:
   first the requests, then the advisories, then the list. It stops at the first request NATS does not
-  answer, and the status keeps what the pass did until then.
+  answer, or once its deadline passed (#2287), and the status keeps what the pass did until then.
   """
   @spec pass(pid(), map(), facts(), DateTime.t()) :: result()
   def pass(connection, environment, %{in_place: consumers} = facts, now) do
@@ -218,6 +223,9 @@ defmodule Ehos.Operator.Nats.Parking do
       parked: [],
       refused: [],
       halted: false,
+      late?: false,
+      deadline: Map.get(facts, :deadline),
+      floors: Map.get(facts, :floors, %{}),
       budget: @per_pass,
       wanted: wanted,
       unlisted: unlisted,
@@ -226,7 +234,13 @@ defmodule Ehos.Operator.Nats.Parking do
   end
 
   defp step(%{halted: true} = pass, _fun), do: pass
-  defp step(pass, fun), do: fun.(pass)
+  defp step(pass, fun), do: if(late?(pass), do: late(pass), else: fun.(pass))
+
+  # #2287: a pass begins nothing once its deadline passed, and the next one goes on from there.
+  defp late?(%{deadline: nil}), do: false
+  defp late?(%{deadline: deadline}), do: System.monotonic_time(:millisecond) >= deadline
+
+  defp late(pass), do: %{pass | late?: true, halted: true}
 
   defp result(pass) do
     status =
@@ -242,7 +256,12 @@ defmodule Ehos.Operator.Nats.Parking do
       }
       |> maybe_put("advisoriesSince", pass.since)
 
-    %{status: status, parked: Enum.reverse(pass.parked), refused: Enum.reverse(pass.refused)}
+    %{
+      status: status,
+      parked: Enum.reverse(pass.parked),
+      refused: Enum.reverse(pass.refused),
+      late?: pass.late?
+    }
   end
 
   # A NATS that does not answer stops the pass; a refusal is said, and the pass goes on.
@@ -259,9 +278,11 @@ defmodule Ehos.Operator.Nats.Parking do
     requests
     |> Enum.filter(&(is_map(&1) and is_binary(&1["id"]) and &1["id"] not in pass.handled))
     |> Enum.reduce_while(pass, fn request, pass ->
-      if pass.halted or pass.budget <= 0,
-        do: {:halt, pass},
-        else: {:cont, request_done(pass, connection, request, by_name)}
+      cond do
+        pass.halted or pass.budget <= 0 -> {:halt, pass}
+        late?(pass) -> {:halt, late(pass)}
+        true -> {:cont, request_done(pass, connection, request, by_name)}
+      end
     end)
   end
 
@@ -523,7 +544,7 @@ defmodule Ehos.Operator.Nats.Parking do
     do: {rooms[stream], pass}
 
   defp room(pass, stream) do
-    room = stream_room(stream, pass.delivery, pass.granted)
+    room = stream_room(stream, pass.delivery, {pass.granted, pass.floors})
     {room, %{pass | rooms: Map.put(pass.rooms, stream, room)}}
   end
 
@@ -531,26 +552,27 @@ defmodule Ehos.Operator.Nats.Parking do
   # consumer of it acknowledged, from its average message size: the half kept back covers the
   # estimate, and what the publisher writes after the pass read the stream. A consumer a grant
   # names whose state NATS did not give this pass may have acknowledged none, so its stream's room
-  # is half its free bytes alone. A stream the pass read nothing of has none.
-  defp stream_room(stream, delivery, granted) do
+  # is half its free bytes alone, unless an earlier pass recorded how far it had acknowledged
+  # (#2297). A stream the pass read nothing of has none.
+  defp stream_room(stream, delivery, {granted, recorded}) do
     read = Enum.filter(delivery, &(&1.stream == stream))
     info = Enum.find_value(read, & &1.stream_info)
+    now = Map.new(read, &{&1.name, get_in(&1.consumer, ["ack_floor", "stream_seq"]) || 0})
 
-    all_read? =
-      Enum.all?(granted, fn consumer ->
-        consumer.stream != stream or Enum.any?(read, &(&1.name == consumer.name))
-      end)
+    floors =
+      for %{stream: ^stream, name: name} <- granted,
+          do: Map.get(now, name, Map.get(recorded, name))
 
-    room_of(info, read, all_read?)
+    room_of(info, floors)
   end
 
-  defp room_of(%{"config" => config, "state" => state}, read, true),
-    do: half(more(free(config, state), acknowledged(state, read)))
+  defp room_of(%{"config" => config, "state" => state}, [_ | _] = floors) do
+    if nil in floors,
+      do: half(free(config, state)),
+      else: half(more(free(config, state), acknowledged(state, Enum.min(floors))))
+  end
 
-  defp room_of(%{"config" => config, "state" => state}, _read, false),
-    do: half(free(config, state))
-
-  defp room_of(_nothing_read, _read, _all_read?), do: 0
+  defp room_of(_nothing_read, _floors), do: 0
 
   defp free(%{"max_bytes" => max}, state) when is_integer(max) and max > 0,
     do: max(max - (state["bytes"] || 0), 0)
@@ -565,16 +587,13 @@ defmodule Ehos.Operator.Nats.Parking do
   defp half(bytes), do: div(bytes, 2)
 
   # The messages from the stream's first to the lowest acknowledgement floor of its consumers.
-  defp acknowledged(%{"bytes" => bytes, "messages" => messages, "first_seq" => first}, read)
+  defp acknowledged(%{"bytes" => bytes, "messages" => messages, "first_seq" => first}, floor)
        when is_integer(bytes) and is_integer(messages) and messages > 0 and is_integer(first) do
-    floor =
-      read |> Enum.map(&(get_in(&1.consumer, ["ack_floor", "stream_seq"]) || 0)) |> Enum.min()
-
     taken = min(max(floor - first + 1, 0), messages)
     taken * div(bytes, messages)
   end
 
-  defp acknowledged(_state, _read), do: 0
+  defp acknowledged(_state, _floor), do: 0
 
   # The headers the bus proxy reads, the message's own id in `Ehos-Parked-Id`, and a JetStream id
   # of this copy: a stream takes a second message with an id it saw in its last 2 minutes as a
@@ -637,8 +656,11 @@ defmodule Ehos.Operator.Nats.Parking do
     upto = min(last, pass.read_to + @per_pass)
 
     Enum.reduce_while((pass.read_to + 1)..upto//1, pass, fn sequence, pass ->
-      case advisory_taken(pass, connection, sequence, context) do
-        {:ok, pass} -> {:cont, %{pass | read_to: sequence}}
+      with false <- late?(pass),
+           {:ok, pass} <- advisory_taken(pass, connection, sequence, context) do
+        {:cont, %{pass | read_to: sequence}}
+      else
+        true -> {:halt, late(pass)}
         {:stop, pass} -> {:halt, pass}
       end
     end)
@@ -829,9 +851,16 @@ defmodule Ehos.Operator.Nats.Parking do
     end
   end
 
-  # A NATS that does not answer leaves the list the last pass made, of messages still held.
+  # A NATS that does not answer, or a pass out of time, leaves the list the last pass made, of
+  # messages still held.
   defp share_listed({consumer, share}, pass, connection, held) do
-    case consumer_listed(connection, consumer, share, held) do
+    if late?(pass),
+      do: {:halt, %{late(pass) | messages: held}},
+      else: consumer_shared(consumer_listed(connection, consumer, share, held), pass, held)
+  end
+
+  defp consumer_shared(listed, pass, held) do
+    case listed do
       {:ok, entries} -> {:cont, %{pass | messages: pass.messages ++ entries}}
       {:error, message} -> {:halt, %{failed(pass, message) | messages: held}}
     end
