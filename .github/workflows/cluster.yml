@@ -8,8 +8,8 @@ name: Cluster
 #
 # GitHub checks the permissions of every job here against the calling job's, a skipped job's too,
 # so a caller grants `contents: read`, `packages: read` (the Cluster job's) and `actions: write`
-# (the ehos-ledger job's, below). A job of a called workflow is named after the calling job: `<caller> / Cluster (core 1 of
-# 2)`, which release.yml and ci.yml's Cluster plan read.
+# (the ehos-ledger job's, below). A job of a called workflow is named after the calling job:
+# `<caller> / Cluster (core 1 of 2)`, which release.yml and ci.yml's Cluster plan read.
 on:
   workflow_call:
     inputs:
@@ -164,6 +164,8 @@ jobs:
     permissions:
       contents: read
       actions: write
+    outputs:
+      artifact-id: ${{ steps.upload.outputs.artifact-id }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -190,8 +192,11 @@ jobs:
       - name: Pack ehos-ledger
         run: tar -czf "$RUNNER_TEMP/ehos-ledger.tar.gz" -C ehos-ledger .
 
-      # A re-run of this job replaces the artifact its first attempt left.
-      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+      # A re-run of this job replaces the artifact its first attempt left. The full shard downloads
+      # it by the id this job outputs, which no other job of the run can change: any job may replace
+      # an artifact of a given name, and the replacement has a new id.
+      - id: upload
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: ehos-ledger
           path: ${{ runner.temp }}/ehos-ledger.tar.gz
@@ -356,18 +361,24 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         if: matrix.only == 'cluster_full'
         with:
-          name: ehos-ledger
-          path: ${{ runner.temp }}
+          artifact-ids: ${{ needs.ehos-ledger.outputs.artifact-id }}
+          path: ${{ runner.temp }}/ehos-ledger-artifact
 
       # Out of eh-os's checkout: mise reads every .tool-versions above the directory it runs in,
       # and eh-os's names the cluster tools, which `mise exec` would then install.
       - name: Unpack ehos-ledger out of eh-os's checkout
         if: matrix.only == 'cluster_full'
+        # Downloaded by id, the tarball may sit in a directory named after the artifact.
         run: |
           set -euo pipefail
+          mapfile -t tarballs < <(find "$RUNNER_TEMP/ehos-ledger-artifact" -type f -name ehos-ledger.tar.gz)
+          if [ "${#tarballs[@]}" -ne 1 ]; then
+            echo "::error::The artifact of the job ehos-ledger holds ${#tarballs[@]} tarballs, not one"
+            exit 1
+          fi
           mkdir "$RUNNER_TEMP/ehos-ledger"
-          tar -xzf "$RUNNER_TEMP/ehos-ledger.tar.gz" -C "$RUNNER_TEMP/ehos-ledger"
-          rm "$RUNNER_TEMP/ehos-ledger.tar.gz"
+          tar -xzf "${tarballs[0]}" -C "$RUNNER_TEMP/ehos-ledger"
+          rm -rf "$RUNNER_TEMP/ehos-ledger-artifact"
 
       # `verify` runs each gate through `mise exec`, under the application's own .tool-versions
       # (Ehosctl.Mise). The action installs mise alone, its binary checked against the SHA-256 of

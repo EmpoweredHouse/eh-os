@@ -761,6 +761,22 @@ defmodule Ehos.CITest do
 
     ledger = cluster_jobs()["ehos-ledger"]
     assert ledger["permissions"] == %{"contents" => "read", "actions" => "write"}
+    assert ledger["if"] == "contains(needs.shards.outputs.shards, 'cluster_full')"
+    assert ledger["outputs"] == %{"artifact-id" => "${{ steps.upload.outputs.artifact-id }}"}
+    assert "ehos-ledger" in cluster_jobs()["cluster"]["needs"]
+
+    # The full shard stops at once without the checkout, and takes it by the id no other job of
+    # the run can change.
+    steps = cluster_jobs()["cluster"]["steps"]
+
+    assert Enum.find(steps, &(&1["name"] == "ehos-ledger was checked out"))["if"] ==
+             "matrix.only == 'cluster_full' && needs.ehos-ledger.result != 'success'"
+
+    assert [download] =
+             Enum.filter(steps, &(get_in(&1, ["with", "artifact-ids"]) != nil))
+
+    assert download["with"]["artifact-ids"] == "${{ needs.ehos-ledger.outputs.artifact-id }}"
+    refute Enum.any?(steps, &(get_in(&1, ["with", "name"]) == "ehos-ledger"))
 
     assert ledger["steps"] |> Enum.map(&action/1) |> Enum.reject(&is_nil/1) ==
              ~w(actions/checkout ./.ci-token/.github/actions/ci-token actions/checkout

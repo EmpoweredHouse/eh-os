@@ -348,7 +348,8 @@ GHCR_USERNAME=<your GitHub user> GHCR_TOKEN=<a token with read:packages> mix eho
 EHOS_CLUSTER_FROM_RELEASE=1 mix test --only cluster --timeout 600000
 ```
 
-For Stage 7's closing test, the job checks out `ehos-ledger` with that token, at a pinned commit and moves out of eh-os's checkout. It installs mise without any
+For Stage 7's closing test, the full shard unpacks the checkout of `ehos-ledger` that the job
+`ehos-ledger` handed on into `$RUNNER_TEMP/ehos-ledger`, outside eh-os's checkout. It installs mise without any
 tool and links into it the Erlang and Elixir `setup-beam` installed, after checking that
 ehos-ledger's `.tool-versions` names the same versions as eh-os's; fetches ehos-ledger's
 dependencies, its dependencies and build cached
