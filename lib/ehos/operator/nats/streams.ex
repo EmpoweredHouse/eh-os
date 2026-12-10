@@ -16,8 +16,8 @@ defmodule Ehos.Operator.Nats.Streams do
 
   A pass begins nothing once it has run for 25 seconds: what it did not begin waits for the next
   pass, 30 seconds after the last, and the result says so. A NATS that answers each request slowly
-  then holds the pass for 25 seconds and the requests under way at that time, each 5 seconds at
-  most.
+  then holds the pass for 25 seconds and what it had begun at that time: at most three requests
+  in turn, as to read a parked message, deliver it again and delete it, each 5 seconds at most.
 
   A consumer takes every message of a stream that the operator had not recorded, or made in the
   pass, since nothing there is older than the grants that wait for it. On a stream already there, it
