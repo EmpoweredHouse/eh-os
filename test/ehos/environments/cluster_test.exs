@@ -222,7 +222,8 @@ defmodule Ehos.Environments.ClusterTest do
       "problems" => []
     }
 
-    parked = %{"count" => 2}
+    # r-1 is handled, r-2 waits: neither shows in the list, r-2 alone in the one environment.
+    parked = %{"count" => 2, "handled" => ["r-1"]}
 
     serve(context, fn conn ->
       object =
@@ -232,7 +233,8 @@ defmodule Ehos.Environments.ClusterTest do
         |> put_in(["status", "eventsParked"], parked)
         |> Map.put("spec", %{
           "eventsParkedRequests" => [
-            %{"id" => "r-1", "action" => "drop", "consumer" => "office_sledger", "sequence" => 3}
+            %{"id" => "r-1", "action" => "drop", "consumer" => "office_sledger", "sequence" => 3},
+            %{"id" => "r-2", "action" => "deliver", "consumer" => "office_sledger"}
           ]
         })
 
@@ -250,7 +252,7 @@ defmodule Ehos.Environments.ClusterTest do
     assert {:ok, one} = environment_status("production")
     assert [%{consumer: "office_sledger"}] = one.delivery
     assert one.parked.count == 2
-    assert [%{id: "r-1"}] = one.parked.requested
+    assert [%{id: "r-2"}] = one.parked.requested
   end
 
   # A proxy in front of the API server may answer 200 with something that is no list: every
