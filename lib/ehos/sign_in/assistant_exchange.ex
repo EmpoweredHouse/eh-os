@@ -71,9 +71,11 @@ defmodule Ehos.SignIn.AssistantExchange do
   @granted_per_window 120
   @granted_window_ms :timer.minutes(1)
 
-  @typedoc "Why the exchange or the view is refused, as the internal listener answers it."
+  # What the MCP server reads of a view: 8 requests, each with its body, view and answer decoded,
+  # fit its memory limit (`mix ehos.mcp.memory`).
   @max_view_bytes 262_144
 
+  @typedoc "Why the exchange or the view is refused, as the internal listener answers it."
   @type refusal :: :invalid_request | :invalid_grant | :invalid_target | :too_many_calls
 
   @typedoc "The exchange's answer, RFC 8693 §2.2.1's names."
@@ -98,8 +100,9 @@ defmodule Ehos.SignIn.AssistantExchange do
 
   @doc """
   The person's view of the environment of `params["subject_token"]`, an assistant token (D-215):
-  each application where the exchange would carry a capability there, sorted by name. `opts` takes
-  `repo:`, the pool to run on.
+  each application where the exchange would carry a capability there, sorted by name, or
+  `:view_too_large` when its JSON takes more than `max_view_bytes/0`. `opts` takes `repo:`, the
+  pool to run on.
   """
   @spec view(map(), keyword()) ::
           {:ok, %{String.t() => String.t() | [application_view()]}}
