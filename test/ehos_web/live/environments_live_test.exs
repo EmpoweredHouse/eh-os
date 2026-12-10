@@ -840,7 +840,9 @@ defmodule EhosWeb.EnvironmentsLiveTest do
                        }}
 
       assert render(view) =~ "EHOS recorded your request to deliver the message again."
-      assert render(view) =~ "If the message is still here after 1 hour, ask again."
+
+      assert render(view) =~
+               "If the message is still here after 1 hour, without the mark requested, ask again."
 
       {:ok, view, _html} =
         live(

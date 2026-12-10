@@ -258,7 +258,7 @@ not in `requested`. EHOS drops the request and writes a line in its log in these
 - The object of the environment in the cluster is gone, or is the object of another environment
   with that name.
 
-If the message is still in `parked` after that, ask again. If 100
+If the message is still in `parked` after that, and no request in `requested` covers it, ask again. If 100
 requests wait for the operator in an environment, EHOS refuses the next request (409
 `too_many_waiting`). If a request to deliver again for the same durable consumer waits, and says
 why in `waiting`, EHOS refuses a new request to deliver again for it (409 `delivery_waiting`). A
