@@ -839,7 +839,8 @@ defmodule EhosWeb.EnvironmentsLiveTest do
                          parked_id: "event-5"
                        }}
 
-      assert render(view) =~ "deliver the message again"
+      assert render(view) =~ "EHOS recorded your request to deliver the message again."
+      assert render(view) =~ "If the message is still here after 1 hour, ask again."
 
       {:ok, view, _html} =
         live(

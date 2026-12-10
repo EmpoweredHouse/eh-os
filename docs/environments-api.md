@@ -47,7 +47,7 @@ names exist, and the record keeps what they gave.
 | `POST /api/v1/environments` `{"name", "type": "production"}` | 201 `{"environment": ...}` |
 | `POST /api/v1/environments` `{"name", "type": "ephemeral", "application", "template"?, "expires_in"?}` | 201 `{"environment": ...}`: one that belongs to `application`, made from `template` (the installation's default without one), its default bindings the template's, expiring `expires_in` seconds from now (the installation's default without one, at most its maximum) |
 | `POST /api/v1/environments/:name/extend` `{"expires_in"?}` | 200 `{"environment": ...}`: an ephemeral environment now expires `expires_in` seconds from now, or the default from now; as often as needed |
-| `POST /api/v1/environments/:name/parked` `{"action", "consumer", "sequence"?, "parked_id"?}` | 202 `{"request": {"id", "action", "consumer", "sequence", "parked_id", "parked_at"}}`: the operator delivers again (`deliver`) or drops (`drop`) the parked message `sequence` of the durable consumer `consumer` on its next pass, or each one of that consumer without `sequence` ([below](#messages-an-application-did-not-take)) |
+| `POST /api/v1/environments/:name/parked` `{"action", "consumer", "sequence"?, "parked_id"?}` | 202 `{"request": {"id", "action", "consumer", "sequence", "parked_id", "parked_at"}}`: the operator delivers again (`deliver`) or drops (`drop`) the parked message `sequence` of the durable consumer `consumer` on a later pass, or each one of that consumer without `sequence` ([below](#messages-an-application-did-not-take)) |
 | `DELETE /api/v1/environments/:name` `{"confirm"}` | 200 `{"environment": ...}`, removed; `confirm` must be its name |
 | `PATCH /api/v1/environments/:name` `{"quota"?, "limits"?}` | 200 `{"environment": ..., "no_longer_fit": [...]}`: an environment that is not ephemeral given its own quota and limits, either left out kept, null giving it back to the installation's; `no_longer_fit` names the applications deployed there whose next deployment no longer fits (below) |
 | `POST /api/v1/environments/:name/bindings` `{"resource", "application"?}` | 201 `{"binding": ...}`: the default for the resource's kind, or with `application` that application's own |
@@ -250,8 +250,15 @@ EHOS refuses a request (422 `invalid`) if one of these fields is not valid:
 - `parked_id` is empty, is longer than 512 bytes, or comes without `sequence`.
 
 EHOS records a request before it writes the request to the cluster. If the cluster does not take
-the request, EHOS writes it again a few seconds later, until the cluster takes it. Until then, the
-request is not in `requested`. If the environment is removed first, EHOS drops the request. If 100
+the request, EHOS writes it again a few seconds later. Until the cluster takes it, the request is
+not in `requested`. EHOS drops the request and writes a line in its log in these cases:
+
+- The cluster did not take the request within 1 hour of the decision.
+- The environment was removed.
+- The object of the environment in the cluster is gone, or is the object of another environment
+  with that name.
+
+If the message is still in `parked` after that, ask again. If 100
 requests wait for the operator in an environment, EHOS refuses the next request (409
 `too_many_waiting`). If a request to deliver again for the same durable consumer waits, and says
 why in `waiting`, EHOS refuses a new request to deliver again for it (409 `delivery_waiting`). A

@@ -628,15 +628,14 @@ defmodule EhosWeb.EnvironmentLive do
 
   defp parked_done(%{action: :deliver}),
     do:
-      "EHOS recorded your request to deliver the message again. The operator delivers it " <>
-        "on a later pass, and the message then leaves this list. If the cluster does not " <>
-        "take the request within 1 hour, EHOS drops the request."
+      "EHOS recorded your request to deliver the message again. When the operator delivers " <>
+        "it, the message leaves this list. If the message is still here after 1 hour, ask again."
 
   defp parked_done(%{action: :drop}),
     do:
-      "EHOS recorded your request to drop the message. The operator drops it on a later " <>
-        "pass. You cannot undo this. If the cluster does not take the request within 1 hour, " <>
-        "EHOS drops the request."
+      "EHOS recorded your request to drop the message. You cannot undo a drop. When the " <>
+        "operator drops it, the message leaves this list. If the message is still here after " <>
+        "1 hour, ask again."
 
   @doc """
   What the page and EHOS's API say when a request about a parked message is refused (D-216).
