@@ -629,8 +629,8 @@ defmodule EhosWeb.EnvironmentLive do
   defp parked_done(%{action: :deliver}),
     do:
       "EHOS recorded your request to deliver the message again. When the operator delivers " <>
-        "it, the message leaves this list. If the message is still here after 1 hour and does " <>
-        "not show \"requested\", ask again."
+        "it, the message leaves this list. If the message is still here after 1 hour, and no " <>
+        "message of this durable consumer shows \"requested\", ask again."
 
   defp parked_done(%{action: :drop}),
     do:
