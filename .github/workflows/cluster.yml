@@ -269,7 +269,6 @@ jobs:
         if: matrix.only == 'cluster_full'
         uses: ./.ci-token/.github/actions/ci-token # zizmor: ignore[self-repository]
         with:
-          repositories: ehos-ledger
           github-token: ${{ github.token }}
 
       # Loaded by the step above, so no longer needed: left in the checkout, it is a change that

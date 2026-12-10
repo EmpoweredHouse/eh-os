@@ -11,6 +11,12 @@ defmodule Ehos.Environments.ClusterTest do
   alias Ehos.Environments.Environment
   alias Ehos.FakeKubernetes
 
+  @production_eu %Environment{
+    id: "6a1c3a2e-0000-4000-8000-000000000001",
+    name: "production-eu",
+    type: :production
+  }
+
   @moduletag :tmp_dir
   @moduletag evidence: "D-55"
 
@@ -49,8 +55,7 @@ defmodule Ehos.Environments.ClusterTest do
       respond(conn, 200, conn.assigns.body)
     end)
 
-    assert apply_environment(%Environment{name: "production-eu", type: :production}) ==
-             :ok
+    assert apply_environment(@production_eu) == :ok
 
     assert_received {"PATCH", path, query, body, ["application/apply-patch+yaml"]}
     assert path == @path <> "/production-eu"
@@ -59,7 +64,14 @@ defmodule Ehos.Environments.ClusterTest do
     assert body == %{
              "apiVersion" => "ehos.empowered.house/v1alpha1",
              "kind" => "EhosEnvironment",
-             "metadata" => %{"name" => "production-eu", "namespace" => "ehos-system"},
+             "metadata" => %{
+               "name" => "production-eu",
+               "namespace" => "ehos-system",
+               # #2172: the environment it was written for.
+               "annotations" => %{
+                 "ehos.empowered.house/environment-id" => "6a1c3a2e-0000-4000-8000-000000000001"
+               }
+             },
              "spec" => %{"type" => "production"}
            }
   end
@@ -198,6 +210,49 @@ defmodule Ehos.Environments.ClusterTest do
     end)
 
     assert environment_statuses() == {:ok, %{}}
+  end
+
+  # #2113: the list of environments shows neither, and the records may be many.
+  test "reads neither delivery nor what is parked of every environment, only of one", context do
+    delivery = %{
+      "consumer" => "office_sledger",
+      "application" => "office",
+      "event" => "billing.invoice_issued.v1",
+      "engineConsumer" => "office.ledger:inbox:invoices",
+      "problems" => []
+    }
+
+    # r-1 is handled, r-2 waits: neither shows in the list, r-2 alone in the one environment.
+    parked = %{"count" => 2, "handled" => ["r-1"]}
+
+    serve(context, fn conn ->
+      object =
+        "production"
+        |> object([])
+        |> put_in(["status", "eventsDelivery"], [delivery])
+        |> put_in(["status", "eventsParked"], parked)
+        |> Map.put("spec", %{
+          "eventsParkedRequests" => [
+            %{"id" => "r-1", "action" => "drop", "consumer" => "office_sledger", "sequence" => 3},
+            %{"id" => "r-2", "action" => "deliver", "consumer" => "office_sledger"}
+          ]
+        })
+
+      case conn.path_info do
+        [_, _, _, _, _, "ehosenvironments"] -> respond(conn, 200, %{"items" => [object]})
+        _one -> respond(conn, 200, object)
+      end
+    end)
+
+    assert {:ok, %{"production" => listed}} = environment_statuses()
+    assert listed.delivery == []
+    assert listed.parked.count == 0
+    assert listed.parked.requested == []
+
+    assert {:ok, one} = environment_status("production")
+    assert [%{consumer: "office_sledger"}] = one.delivery
+    assert one.parked.count == 2
+    assert [%{id: "r-2"}] = one.parked.requested
   end
 
   # A proxy in front of the API server may answer 200 with something that is no list: every
@@ -364,7 +419,7 @@ defmodule Ehos.Environments.ClusterTest do
       parked_at: ~U[2026-12-04 10:00:00Z]
     }
 
-    assert request_parked("production-eu", [request]) == {:ok, [request.id]}
+    assert request_parked(@production_eu, [request]) == {:ok, [request.id]}
 
     assert_received {:patch, query, body}
 
@@ -388,6 +443,61 @@ defmodule Ehos.Environments.ClusterTest do
                }
              ]
            }
+  end
+
+  # #2172: a new environment that took a removed one's name has an object of its own; a request
+  # decided for the removed one does nothing to it.
+  @tag evidence: "D-216"
+  test "writes no request on the object of another environment of the same name", context do
+    test = self()
+    another = "6a1c3a2e-0000-4000-8000-000000000002"
+
+    serve(context, fn
+      %{method: "GET"} = conn ->
+        respond(conn, 200, %{
+          "metadata" => %{
+            "name" => "production-eu",
+            "resourceVersion" => "41",
+            "annotations" => %{"ehos.empowered.house/environment-id" => another}
+          }
+        })
+
+      %{method: "PATCH"} = conn ->
+        send(test, :patched)
+        respond(conn, 200, conn.assigns.body)
+    end)
+
+    request = %{
+      id: "r-1",
+      action: :drop,
+      consumer: "c",
+      sequence: nil,
+      parked_id: nil,
+      parked_at: nil
+    }
+
+    assert request_parked(@production_eu, [request]) == {:error, :not_found}
+    refute_received :patched
+
+    # Its own object, and one written before objects named their environment, take it.
+    for annotations <- [%{"ehos.empowered.house/environment-id" => @production_eu.id}, nil] do
+      serve(context, fn
+        %{method: "GET"} = conn ->
+          metadata = %{"name" => "production-eu", "resourceVersion" => "41"}
+
+          respond(conn, 200, %{
+            "metadata" =>
+              if(annotations, do: Map.put(metadata, "annotations", annotations), else: metadata)
+          })
+
+        %{method: "PATCH"} = conn ->
+          send(test, :patched)
+          respond(conn, 200, conn.assigns.body)
+      end)
+
+      assert request_parked(@production_eu, [request]) == {:ok, ["r-1"]}
+      assert_received :patched
+    end
   end
 
   @tag evidence: "D-216"
@@ -419,7 +529,7 @@ defmodule Ehos.Environments.ClusterTest do
             parked_at: nil
           }
 
-    assert request_parked("production-eu", requests) == {:ok, ["r-1", "r-2"]}
+    assert request_parked(@production_eu, requests) == {:ok, ["r-1", "r-2"]}
     assert_received {:patch, body}
 
     assert body["spec"]["eventsParkedRequests"] == [
@@ -457,7 +567,7 @@ defmodule Ehos.Environments.ClusterTest do
             parked_at: nil
           }
 
-    assert request_parked("production-eu", requests) == {:ok, ["r-100"]}
+    assert request_parked(@production_eu, requests) == {:ok, ["r-100"]}
     assert_received {:patch, body}
     assert length(body["spec"]["eventsParkedRequests"]) == 100
   end
@@ -488,7 +598,7 @@ defmodule Ehos.Environments.ClusterTest do
       parked_at: nil
     }
 
-    assert request_parked("production-eu", [request]) == {:ok, [request.id]}
+    assert request_parked(@production_eu, [request]) == {:ok, [request.id]}
     refute_received :patched
   end
 
@@ -526,7 +636,7 @@ defmodule Ehos.Environments.ClusterTest do
       parked_at: nil
     }
 
-    assert request_parked("production-eu", [request]) == {:ok, [request.id]}
+    assert request_parked(@production_eu, [request]) == {:ok, [request.id]}
 
     assert_received {:patch, %{"metadata" => %{"resourceVersion" => "40"}}}
     assert_received {:patch, %{"metadata" => %{"resourceVersion" => "41"}} = body}
