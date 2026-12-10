@@ -481,6 +481,14 @@ defmodule Ehos.Mcp.Tools do
     {:reply, tool_reply(reply), session}
   end
 
+  @doc "What a call answers when EHOS refuses the person's view as too large."
+  @spec view_too_large() :: String.t()
+  def view_too_large,
+    do:
+      "Your view of this environment is larger than the MCP server reads: " <>
+        "the applications you hold roles in open too much to an assistant together. " <>
+        "Ask the owner of the installation to reduce the roles you hold here."
+
   defp read(token, opts, read) do
     case Access.view(token, opts, read) do
       {:ok, view} ->
@@ -490,10 +498,7 @@ defmodule Ehos.Mcp.Tools do
         {:error, "EHOS does not answer. Try again in a minute."}
 
       {:error, :view_too_large} ->
-        {:error,
-         "Your view of this environment is larger than the MCP server reads: " <>
-           "the applications you hold roles in open too much to an assistant together. " <>
-           "Ask the owner of the installation to reduce the roles you hold here."}
+        {:error, view_too_large()}
 
       {:error, _refused} ->
         {:error, "Your sign-in no longer reaches this environment. Sign in again."}
