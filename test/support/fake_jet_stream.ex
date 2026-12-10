@@ -34,7 +34,9 @@ defmodule Ehos.FakeJetStream do
       `$JS.API.STREAM.MSG.GET` gives and a publish adds to, also of a stream a pass makes (D-216);
     * `:full` — a stream that refuses what is published to it, as one full that discards new;
     * `:max_payload` — the bytes past which a body is not sent, as gnat refuses one larger than
-      the server's `max_payload`.
+      the server's `max_payload`;
+    * `:slow` — `{subject, milliseconds}`: a subject the account answers only after that long, as
+      a server that answers slowly.
   """
   @spec stub(%{String.t() => {map(), [String.t()]}}, keyword()) :: pid()
   def stub(streams, opts \\ []) do
@@ -73,6 +75,7 @@ defmodule Ehos.FakeJetStream do
 
     Hammox.stub(ConnectorMock, :request, fn
       ^connection, subject, body, 5_000 ->
+        slowly(opts[:slow], subject)
         Agent.get_and_update(account, &answer(&1, subject, IO.iodata_to_binary(body)))
 
       Ehos.Operator.Nats.Connection, "$SYS.REQ.ACCOUNT." <> _lookup, "", 5_000 ->
@@ -101,6 +104,12 @@ defmodule Ehos.FakeJetStream do
   @doc "Answers again the subject the account was started with as `:unanswered`, as after a stall."
   @spec answer(pid()) :: :ok
   def answer(account), do: Agent.update(account, &put_in(&1.opts[:unanswered], nil))
+
+  defp slowly({prefix, milliseconds}, subject) do
+    if prefixed?(subject, prefix), do: Process.sleep(milliseconds)
+  end
+
+  defp slowly(nil, _subject), do: :ok
 
   defp answer(state, subject, body) do
     case failure(state, subject) do
