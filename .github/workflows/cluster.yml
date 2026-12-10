@@ -368,7 +368,8 @@ jobs:
       # and eh-os's names the cluster tools, which `mise exec` would then install.
       - name: Unpack ehos-ledger out of eh-os's checkout
         if: matrix.only == 'cluster_full'
-        # Downloaded by id, the tarball may sit in a directory named after the artifact.
+        # One id lands in the path itself, several in a directory each, named after its artifact:
+        # `find` takes the one tarball wherever it is.
         run: |
           set -euo pipefail
           mapfile -t tarballs < <(find "$RUNNER_TEMP/ehos-ledger-artifact" -type f -name ehos-ledger.tar.gz)
