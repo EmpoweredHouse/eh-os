@@ -183,8 +183,8 @@ the application are all in place. Stop after: yes
 - `lib/ehos_web/live/promotions_live.ex`, `deploy_live.ex`, `deployment_graph_live.ex`,
   `landscape_live.ex`, `logs_live.ex`, `deployment_trusts_live.ex` (modified): in the frame, with
   each state the section audit lists.
-- `lib/ehos_web/navigation.ex` (modified): remove step 3's transitional Role bindings link, now
-  that Access has its place.
+- `lib/ehos_web/navigation.ex` (modified): remove step 3's transitional Deploy, Landscape and
+  Role bindings links, now that the application's tabs and the environment's page hold them.
 - Tests first: the LiveView test of each tab and page (modified or new), by the ids
   `docs/console-map.md` names.
 - [ ] `mix test test/ehos_web/live/application_live_test.exs` and the tests of the pages above
@@ -216,6 +216,8 @@ Done when: the LiveView tests of each tab pass. Stop after: yes
   `credentials_live.ex`, `my_data_sessions_live.ex`, `my_activity_live.ex`,
   `system_settings_live.ex`, `github_accounts_live.ex` (modified): the account's frame; the GitHub
   row as D-222's plan leaves it.
+- `lib/ehos_web/components/layouts.ex` (modified): remove step 3's transitional GitHub accounts
+  and Theme entries from the account box, now that the account's tabs hold them.
 - Tests first: the LiveView test of each tab.
 - [ ] the tests of the pages above
 - [ ] `mix precommit`
