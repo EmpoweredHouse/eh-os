@@ -81,13 +81,6 @@ defmodule Ehos.DeploymentIdentities.GitHubAccounts do
   @spec waiting(Scope.t() | nil) :: {:ok, [waiting()]} | {:error, :forbidden}
   def waiting(scope), do: if(manager?(scope), do: {:ok, []}, else: {:error, :forbidden})
 
-  @doc """
-  How many claims wait that `scope`, a people manager, may confirm: none, since D-222 withdrew
-  them. Refused for anyone else.
-  """
-  @spec confirmable(Scope.t() | nil) :: {:ok, non_neg_integer()} | {:error, :forbidden}
-  def confirmable(scope), do: if(manager?(scope), do: {:ok, 0}, else: {:error, :forbidden})
-
   @doc "Refused: under D-222 no one confirms a link."
   @spec confirm(Scope.t() | nil, term(), term()) :: {:error, :forbidden}
   def confirm(_scope, _id, _github_id), do: {:error, :forbidden}

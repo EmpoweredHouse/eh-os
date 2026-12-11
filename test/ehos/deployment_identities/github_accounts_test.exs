@@ -89,9 +89,7 @@ defmodule Ehos.DeploymentIdentities.GitHubAccountsTest do
              {:error, :forbidden}
 
     assert GitHubAccounts.waiting(c.admin) == {:ok, []}
-    assert GitHubAccounts.confirmable(c.admin) == {:ok, 0}
     assert GitHubAccounts.waiting(other) == {:error, :forbidden}
-    assert GitHubAccounts.confirmable(other) == {:error, :forbidden}
 
     assert Repo.all(GitHubAccount) == []
     assert rows("github_account.claim") == []

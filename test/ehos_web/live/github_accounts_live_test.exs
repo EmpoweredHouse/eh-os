@@ -42,20 +42,19 @@ defmodule EhosWeb.GitHubAccountsLiveTest do
   @tag evidence: "D-222"
   test "a claim or a confirmation from a page loaded before is refused, saying how a link is made",
        c do
-    {:ok, view, _html} = live(log_in_person(c.conn, c.administrator), ~p"/github-accounts")
-
     for {event, params} <- [
           {"claim", %{"exchange" => Ecto.UUID.generate()}},
           {"confirm", %{"id" => Ecto.UUID.generate(), "github_id" => "1"}}
         ] do
+      # A view of its own for each, so one's flash does not stand for the other's.
+      {:ok, view, _html} =
+        live(log_in_person(build_conn(), c.administrator), ~p"/github-accounts")
+
       render_hook(view, event, params)
       assert has_element?(view, "#flash-error", "A person links their own account by signing in")
     end
 
     assert Repo.all(GitHubAccount) == []
-
-    {:ok, people, _html} = live(log_in_person(build_conn(), c.administrator), ~p"/people")
-    refute has_element?(people, "#github-claims")
   end
 
   test "another person's link is not theirs to remove", c do
