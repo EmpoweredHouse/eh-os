@@ -21,6 +21,8 @@ the components it calls admit it on their own side.
 {{- include "ehos.hostNames" (dict "hosts" $hosts "value" "governance.egress.proxy.allowedHosts") }}
 {{- /* D-214: the hosts of the AI assistant clients EHOS may list, after the chart's own. */ -}}
 {{- $hosts = concat $hosts (include "ehos.assistantClientHosts" . | fromJsonArray) | uniq -}}
+{{- /* D-222: GitHub's token endpoint and API, only with a GitHub App, after the rest. */ -}}
+{{- $hosts = concat $hosts (include "ehos.githubAppHosts" . | fromJsonArray) | uniq -}}
 {{- $smtp := dig "mail" "smtp" dict $governance -}}
 {{- $smtpCidrs := dig "smtp" "cidrs" list $egress -}}
 {{- $config := include "ehos.egressProxyConfig" (dict "hosts" $hosts) -}}

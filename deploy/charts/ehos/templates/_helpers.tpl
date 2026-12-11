@@ -294,6 +294,29 @@ the proxy admits them, and the governance plane lists a client's URL only on one
 {{- end -}}
 
 {{/*
+D-222: the installation's GitHub App, as JSON: its client id, empty when it has none, and the
+Secret and key of its client secret, which `ehosctl` writes. Read under `dig`, so `helm upgrade
+--reuse-values` from a release before it leaves the app unset.
+*/ -}}
+{{- define "ehos.githubApp" -}}
+{{- $app := dig "github" "app" dict .Values.governance -}}
+{{- $secret := $app.clientSecret | default dict -}}
+{{- dict "clientId" ($app.clientId | default "" | toString) "secretName" ($secret.secretName | default "ehos-github-app") "secretKey" ($secret.secretKey | default "clientSecret") | toJson -}}
+{{- end -}}
+
+{{/*
+D-222: the hosts the governance plane reaches GitHub on for a person's sign-in, as JSON: the token
+endpoint and the API. None without a GitHub App.
+*/ -}}
+{{- define "ehos.githubAppHosts" -}}
+{{- if (include "ehos.githubApp" . | fromJson).clientId -}}
+["github.com","api.github.com"]
+{{- else -}}
+[]
+{{- end -}}
+{{- end -}}
+
+{{/*
 D-214: how long a person's sign-in to an AI assistant lasts, in seconds, from
 `governance.assistants.signIn`'s hours or days: `absolute` at most 7 days and `idle` at most 1 day
 and at most `absolute`. Refused here as the governance plane refuses them at start

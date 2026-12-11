@@ -77,6 +77,21 @@ governance:
         secretName: ""
         # -- The key of the password within that secret.
         secretKey: password
+  # The GitHub App that a person signs in with to link their GitHub account to EHOS (D-222).
+  # `ehosctl install --github-app` registers it, sets its client id here and writes its client
+  # secret into a Secret in `ehos-system`.
+  github:
+    app:
+      # -- The client id of the GitHub App. Empty: the installation has no GitHub App, a person
+      # cannot link a GitHub account, and the egress proxy admits no host of GitHub's. Set: the
+      # egress proxy also admits `github.com` and `api.github.com`.
+      clientId: ""
+      clientSecret:
+        # -- The Secret in `ehos-system` that holds the client secret of the GitHub App. The
+        # governance plane does not start while `clientId` is set and this Secret is missing.
+        secretName: ehos-github-app
+        # -- The key of the client secret in that Secret.
+        secretKey: clientSecret
   secretKeyBase:
     # -- An existing secret holding the key that signs sessions, under `secret-key-base`. When
     # empty, the chart creates one and keeps its value across upgrades and reinstalls. Tools that

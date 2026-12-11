@@ -1606,6 +1606,114 @@ tests:
       - failedTemplate:
           errorPattern: governance.mail.from is required
 
+  # D-222: the GitHub App a person links their account through, only when the installation has one.
+  - it: gives the server the GitHub App's client id, and its secret from the Secret ehosctl writes
+    set:
+      governance.github.app.clientId: Iv23liExampleClientId
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: GITHUB_APP_CLIENT_ID
+            value: Iv23liExampleClientId
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: GITHUB_APP_CLIENT_SECRET
+            valueFrom:
+              secretKeyRef:
+                name: ehos-github-app
+                key: clientSecret
+
+  # The migrations never reach GitHub, so they never see its secret.
+  - it: keeps the GitHub App from the migrations
+    set:
+      governance.github.app.clientId: Iv23liExampleClientId
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - notContains:
+          path: spec.template.spec.initContainers[0].env
+          content:
+            name: GITHUB_APP_CLIENT_ID
+          any: true
+      - notContains:
+          path: spec.template.spec.initContainers[0].env
+          content:
+            name: GITHUB_APP_CLIENT_SECRET
+          any: true
+
+  - it: takes the GitHub App's secret from another Secret and key when they are named
+    set:
+      governance.github.app.clientId: Iv23liExampleClientId
+      governance.github.app.clientSecret.secretName: github-app
+      governance.github.app.clientSecret.secretKey: secret
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: GITHUB_APP_CLIENT_SECRET
+            valueFrom:
+              secretKeyRef:
+                name: github-app
+                key: secret
+
+  - it: gives no GitHub App without a client id
+    set:
+      governance.github.app.clientSecret.secretName: github-app
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: GITHUB_APP_CLIENT_ID
+          any: true
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: GITHUB_APP_CLIENT_SECRET
+          any: true
+
+  # `helm upgrade --reuse-values` from a release before D-222 has no `github` value.
+  - it: gives no GitHub App when the github value is missing
+    set:
+      governance.github: null
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: GITHUB_APP_CLIENT_ID
+          any: true
+
+  - it: takes the default Secret when only the client id is in the values
+    set:
+      governance.github.app.clientId: Iv23liExampleClientId
+      governance.github.app.clientSecret: null
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: GITHUB_APP_CLIENT_SECRET
+            valueFrom:
+              secretKeyRef:
+                name: ehos-github-app
+                key: clientSecret
+
   - it: keeps TLS on for an external database when the tls value is missing
     set:
       governance.database.cloudnativepg.enabled: false
