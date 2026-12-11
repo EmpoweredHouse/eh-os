@@ -62,7 +62,7 @@ page of its own, with a switcher in its header. Nothing a person can see or do t
 
 ## Expected
 
-- `mix test` passes, `console_map_test.exs` with it: each of the 44 `live` routes, each section and
+- `mix test` passes, `console_map_test.exs` with it: each `live` route (43 in the test build; `/dev/graph` exists only in development), each section and
   each action has its row and its place, and no row says "gap".
 - The menu has 4 links. A person sees the Installation link only when they may open at least one
   of its tabs, and each tab, and each part of a merged tab or card, keeps the capability of the page
@@ -90,7 +90,7 @@ plan's judge is the three checks above.
 
 - The menu is in `lib/ehos_web/components/layouts.ex` and `lib/ehos_web/navigation.ex`: 19 links in
   3 groups, filtered by capability.
-- The router has 44 `live` routes (`lib/ehos_web/router.ex`), most of them flat: `/environments`,
+- The router has 44 `live` routes, 1 of them only in development (`lib/ehos_web/router.ex`), most of them flat: `/environments`,
   `/templates`, `/resources`, `/audit`, `/logs`, `/me`, `/credentials`.
 - `lib/ehos_web/live/application_live.ex` (1276 lines) switches its tabs with `?tab=`; some tabs are
   modules in `lib/ehos_web/live/application_live/`, and its logs and promotions are LiveViews of
