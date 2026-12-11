@@ -19,7 +19,8 @@ defmodule Ehos.Operator.Nats.Streams do
   then holds the pass for 25 seconds and what it had begun at that time: at most three requests
   in turn, as to read a parked message, deliver it again and delete it, each 5 seconds at most.
   The listings of the consumers and the checks of the streams' limits begin only in the first half
-  of the pass, in an order that changes with it, so that the rest of the pass makes the consumers
+  of the time the pass has left once it has listed the streams and deleted those no deployment
+  publishes on, in an order that changes with it, so that the rest of the pass makes the consumers
   missing on the streams it listed. A stream it did not list waits for a later pass: the result
   keeps its consumers in place, and says why it did not list them (`unread`). Parking reads no
   advisory past one of such a consumer in that pass, as it reads them in order.
@@ -277,7 +278,7 @@ defmodule Ehos.Operator.Nats.Streams do
       |> Map.put(:refused, [])
       |> Map.merge(%{
         deadline: deadline,
-        first: started + div(pass_within, @first_share),
+        first: deadline,
         awaited: awaited(environment, now),
         late?: false,
         halted: false,
@@ -300,8 +301,12 @@ defmodule Ehos.Operator.Nats.Streams do
   end
 
   # #2299: the listings of the consumers and the checks of the streams' limits share the first
-  # half of the pass, and either may go first, by the pass, so that slow listings starve no check.
+  # half of the time the pass has left once its streams are listed and the old ones deleted, so
+  # that a slow listing of the streams starves neither; either may go first, by the pass, so that
+  # slow listings starve no check.
   defp first_steps(pass, connection, wanted, {settings, now}) do
+    begun = System.monotonic_time(:millisecond)
+    pass = %{pass | first: begun + div(max(pass.deadline - begun, 0), @first_share)}
     prune = &step(&1, fn pass -> consumers_pruned(pass, connection, wanted, now) end)
     put = &step(&1, fn pass -> streams_put(pass, connection, wanted, {settings, now}) end)
 

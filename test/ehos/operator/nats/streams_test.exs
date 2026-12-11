@@ -1031,6 +1031,31 @@ defmodule Ehos.Operator.Nats.StreamsTest do
     assert writes(account) == []
   end
 
+  # #2299: the first half is of the time left once the streams are listed, so that a slow listing
+  # of the streams leaves time to list the consumers of each.
+  test "lists the consumers of every stream after a slow listing of the streams", c do
+    name = Streams.consumer_name("office", @invoices, @ledger)
+
+    FakeJetStream.stub(%{"billing" => {stream("billing"), [name]}},
+      slow: {"$JS.API.STREAM.NAMES", 1_700}
+    )
+
+    mock_keys_and_ca(c.keys)
+
+    assert {:ok, %{in_place: [^name], unread: [], awaited: []}} =
+             Streams.ensure(
+               @conn,
+               environment(["billing"]),
+               [
+                 deployment("billing", publishes: [@invoices]),
+                 deployment("office", subscribes: %{@invoices => [@ledger]})
+               ],
+               c.settings,
+               @now,
+               within: 3_000
+             )
+  end
+
   # #2299: a consumer the operator could not make at once starts minutes before the pass that
   # first wanted it, whenever it is made.
   test "makes a consumer late from minutes before the operator first wanted it", c do
