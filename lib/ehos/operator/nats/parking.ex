@@ -220,7 +220,8 @@ defmodule Ehos.Operator.Nats.Parking do
       handled: recorded["handled"],
       waiting: [],
       # #2302: why the last pass said each request waits, kept for those this pass does not reach.
-      waited: Enum.filter(previous["waiting"] || [], &is_map/1),
+      # A stream of parked messages made again holds none of the copies a reason names.
+      waited: if(made?, do: [], else: Enum.filter(previous["waiting"] || [], &is_map/1)),
       reached: MapSet.new(),
       rooms: %{},
       delivery: Map.fetch!(facts, :delivery),
@@ -298,12 +299,17 @@ defmodule Ehos.Operator.Nats.Parking do
       cond do
         pass.halted or pass.budget <= 0 -> {:halt, pass}
         late?(pass) -> {:halt, late(pass)}
-        true -> {:cont, request_done(reached(pass, request), connection, request, by_name)}
+        true -> {:cont, request_ended(pass, connection, request, by_name)}
       end
     end)
   end
 
-  defp reached(pass, %{"id" => id}), do: %{pass | reached: MapSet.put(pass.reached, id)}
+  # #2302: a request the pass stopped in, as when NATS did not answer it or the pass's time ran out,
+  # keeps why it waited before.
+  defp request_ended(pass, connection, request, by_name) do
+    done = request_done(pass, connection, request, by_name)
+    if done.halted, do: done, else: %{done | reached: MapSet.put(done.reached, request["id"])}
+  end
 
   # Delivering again to a consumer no grant names any more would take nothing: the request is
   # done, and its copies stay for a person to drop. One a grant names that is not in place this

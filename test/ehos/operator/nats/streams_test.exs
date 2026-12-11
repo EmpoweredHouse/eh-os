@@ -1290,6 +1290,23 @@ defmodule Ehos.Operator.Nats.StreamsTest do
       assert status["waiting"] == [%{"id" => "r-1", "reason" => @no_room}]
     end
 
+    test "keeps why a request waits when NATS does not answer the request itself", c do
+      stub_parking(c,
+        parked: [copy(3, c.ledger)],
+        state: %{"billing" => at_limit()},
+        consumer_info: %{{"billing", c.ledger} => %{"ack_floor" => %{"stream_seq" => 0}}},
+        unanswered: "$JS.API.STREAM.MSG.GET.EHOS_PARKED"
+      )
+
+      environment =
+        put_in(requested(c, "deliver", 3), ["status", "eventsParked", "waiting"], [
+          %{"id" => "r-1", "reason" => @no_room}
+        ])
+
+      assert {:ok, %{parking: %{status: status}}} = parked(c, environment, c.deployments)
+      assert status["waiting"] == [%{"id" => "r-1", "reason" => @no_room}]
+    end
+
     # D-218: another subscriber of the publisher that took nothing keeps every message it has not
     # taken, though the requesting consumer took them.
     test "keeps a request to deliver again while another subscriber of the stream is behind", c do
@@ -1797,6 +1814,32 @@ defmodule Ehos.Operator.Nats.StreamsTest do
       assert {:ok, %{parking: %{status: status}}} = parked(c, environment, c.deployments)
       assert %{"count" => 1, "messages" => [%{"sequence" => 1, "id" => "event-5"}]} = status
       assert [%{seq: 1}] = FakeJetStream.messages(account, "EHOS_PARKED")
+    end
+
+    test "keeps no reason of the last pass when it makes the stream of parked messages again",
+         c do
+      [parking, _parked] = Parking.configs(1_073_741_824)
+
+      FakeJetStream.stub(
+        %{
+          "billing" => {stream("billing"), [{c.ledger, consumer("office", @ledger, :recent)}]},
+          "EHOS_PARKING" => {parking, []}
+        },
+        unanswered: "$JS.API.STREAM.MSG.GET.EHOS_PARKED"
+      )
+
+      environment =
+        environment(["billing"])
+        |> put_in(["spec", "eventsParkedRequests"], [
+          %{"id" => "r-0", "action" => "drop", "consumer" => c.ledger, "sequence" => 4},
+          %{"id" => "r-1", "action" => "drop", "consumer" => c.ledger, "sequence" => 7}
+        ])
+        |> put_in(["status", "eventsParked"], %{
+          "waiting" => [%{"id" => "r-1", "reason" => "too large", "sequence" => 7}]
+        })
+
+      assert {:ok, %{parking: %{status: status}}} = parked(c, environment, c.deployments)
+      assert status["waiting"] == []
     end
 
     test "records as lost a message its stream no longer holds", c do
