@@ -184,23 +184,8 @@ defmodule Ehos.DeploymentIdentities.GitHubTest do
     end
   end
 
+  # Ehos.EgressProxy.request/3's own tests hold the redirect, the retry and the deadline.
   describe "the bounds of every call" do
-    test "a redirect is not followed" do
-      test = self()
-
-      Req.Test.stub(GitHub, fn conn ->
-        send(test, :asked)
-
-        conn
-        |> Plug.Conn.put_resp_header("location", "https://elsewhere.example/user")
-        |> Plug.Conn.send_resp(302, "")
-      end)
-
-      assert user(@token, opts()) == {:error, :github_unavailable}
-      assert_received :asked
-      refute_received :asked
-    end
-
     test "a body over 64 KiB is not read" do
       padding = String.duplicate("a", 64 * 1_024)
 
@@ -209,37 +194,6 @@ defmodule Ehos.DeploymentIdentities.GitHubTest do
       end)
 
       assert user(@token, opts()) == {:error, :github_unavailable}
-    end
-
-    # `receive_timeout` bounds each wait alone; an answer a byte at a time stays inside it.
-    test "an answer after the deadline is not waited for" do
-      Req.Test.stub(GitHub, fn conn ->
-        conn = Plug.Conn.send_chunked(conn, 200)
-
-        Enum.reduce_while(1..100, conn, fn _byte, conn ->
-          Process.sleep(20)
-
-          case Plug.Conn.chunk(conn, " ") do
-            {:ok, conn} -> {:cont, conn}
-            {:error, _closed} -> {:halt, conn}
-          end
-        end)
-      end)
-
-      assert user(@token, opts(deadline_ms: 100)) == {:error, :github_unavailable}
-    end
-
-    test "a call is not retried" do
-      test = self()
-
-      Req.Test.stub(GitHub, fn conn ->
-        send(test, :asked)
-        Plug.Conn.send_resp(conn, 503, "")
-      end)
-
-      assert user(@token, opts()) == {:error, :github_unavailable}
-      assert_received :asked
-      refute_received :asked
     end
 
     test "GitHub not answering is GitHub unavailable" do

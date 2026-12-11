@@ -31,17 +31,18 @@ defmodule Ehos.DeploymentIdentities.GitHubJWKSTest do
   end
 
   test "a redirect, a body past 64 KiB or what is no key set gives no keys" do
-    for respond <- [
-          fn conn ->
-            conn
-            |> Plug.Conn.put_resp_header("location", "https://elsewhere.example")
-            |> Plug.Conn.send_resp(302, "")
-          end,
-          fn conn -> Plug.Conn.send_resp(conn, 200, String.duplicate(" ", 70_000)) end,
-          fn conn -> Req.Test.json(conn, %{"not" => "keys"}) end
+    for {respond, reason} <- [
+          {fn conn ->
+             conn
+             |> Plug.Conn.put_resp_header("location", "https://elsewhere.example")
+             |> Plug.Conn.send_resp(302, "")
+           end, {:status, 302}},
+          {fn conn -> Plug.Conn.send_resp(conn, 200, String.duplicate(" ", 70_000)) end,
+           :too_large},
+          {fn conn -> Req.Test.json(conn, %{"not" => "keys"}) end, :not_a_key_set}
         ] do
       Req.Test.stub(GitHubJWKS, respond)
-      assert {:error, _reason} = fetched()
+      assert fetched() == {:error, reason}
     end
   end
 

@@ -23,9 +23,10 @@ end
 
 defmodule Ehos.DeploymentIdentities.GitHubJWKSImpl do
   @moduledoc """
-  Fetches the keys from one fixed address, never discovered: TLS verified, no redirect, five
-  seconds to connect and five to answer, and a body of at most 64 KiB. Only RSA keys for signing
-  are kept, and one that does not read as a key is left out. The set may be kept for what its
+  Fetches the keys from one fixed address, never discovered, through
+  `Ehos.EgressProxy.request/3`: TLS verified, no redirect, five seconds to connect and for each
+  wait, ten seconds in all, and a body of at most 64 KiB. Only RSA keys for signing are kept, and
+  one that does not read as a key is left out. The set may be kept for as long as its
   `Cache-Control: max-age` says, between a minute and an hour; an hour without one.
 
   `fetch/1` takes, beside the proxy, Req.Test's `plug:` for its own test, and nothing that lifts a
@@ -34,40 +35,21 @@ defmodule Ehos.DeploymentIdentities.GitHubJWKSImpl do
 
   @behaviour Ehos.DeploymentIdentities.GitHubJWKS
 
+  alias Ehos.EgressProxy
+
   @url "https://token.actions.githubusercontent.com/.well-known/jwks"
   @max_body_bytes 65_536
-  @timeout_ms 5_000
   @refresh_ms :timer.hours(1)
   @min_refresh_ms :timer.minutes(1)
 
   @impl true
   def fetch(opts) do
     opts = Keyword.validate!(opts, [:plug, :connect_options])
-    proxy = opts |> Keyword.get(:connect_options, []) |> Keyword.take([:proxy])
-    plug = if opts[:plug], do: [plug: opts[:plug]], else: []
 
-    # The caller's options first, the bounds after them, so none is lifted.
-    options =
-      plug ++
-        [
-          url: @url,
-          redirect: false,
-          retry: false,
-          receive_timeout: @timeout_ms,
-          connect_options: proxy ++ [timeout: @timeout_ms],
-          decode_body: false,
-          into: &bounded/2
-        ]
-
-    case Req.get(options) do
-      {:ok, %Req.Response{status: 200, body: body} = response} when is_binary(body) ->
-        key_set(body, response)
-
-      {:ok, %Req.Response{status: status}} ->
-        {:error, {:status, status}}
-
-      {:error, exception} ->
-        {:error, exception}
+    case EgressProxy.request([url: @url], @max_body_bytes, opts) do
+      {:ok, %Req.Response{status: 200, body: body} = response} -> key_set(body, response)
+      {:ok, %Req.Response{status: status}} -> {:error, {:status, status}}
+      {:error, reason} -> {:error, reason}
     end
   end
 
@@ -79,15 +61,6 @@ defmodule Ehos.DeploymentIdentities.GitHubJWKSImpl do
       _not_a_set ->
         {:error, :not_a_key_set}
     end
-  end
-
-  # The body, kept only while it fits; a larger one ends the request.
-  defp bounded({:data, data}, {request, response}) do
-    body = if is_binary(response.body), do: response.body, else: ""
-
-    if byte_size(body) + byte_size(data) > @max_body_bytes,
-      do: {:halt, {request, %{response | status: 413, body: ""}}},
-      else: {:cont, {request, %{response | body: body <> data}}}
   end
 
   defp signing_keys(keys) do

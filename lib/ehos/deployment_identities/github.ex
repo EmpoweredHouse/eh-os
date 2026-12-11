@@ -53,8 +53,9 @@ end
 
 defmodule Ehos.DeploymentIdentities.GitHubImpl do
   @moduledoc """
-  Asks GitHub over HTTPS with TLS verified: no redirect, no retry, five seconds to connect and for
-  each wait, ten seconds in all, and a body of at most 64 KiB (D-222). The token endpoint is on
+  Asks GitHub through `Ehos.EgressProxy.request/3`, over HTTPS with TLS verified: no redirect, no
+  retry, five seconds to connect and for each wait, ten seconds in all, and a body of at most
+  64 KiB (D-222). The token endpoint is on
   `github.com`, the user and the grant on `api.github.com`, as step 1 of D-222's plan found them.
 
   Each call takes, beside the proxy, Req.Test's `plug:` and a shorter `deadline_ms:` for its own
@@ -66,13 +67,12 @@ defmodule Ehos.DeploymentIdentities.GitHubImpl do
   require Logger
 
   alias Ehos.DeploymentIdentities.{GitHubAccessToken, GitHubApp}
+  alias Ehos.EgressProxy
 
   @token_url "https://github.com/login/oauth/access_token"
   @user_url "https://api.github.com/user"
   @api_version "2022-11-28"
   @max_body_bytes 65_536
-  @timeout_ms 5_000
-  @deadline_ms 10_000
   # PostgreSQL's bigint, where a link keeps the id.
   @max_id 9_223_372_036_854_775_807
   # GitHub's sign-up refuses a hyphen at the end or two together, but older logins hold them, and
@@ -94,7 +94,9 @@ defmodule Ehos.DeploymentIdentities.GitHubImpl do
       redirect_uri: redirect_uri
     ]
 
-    case call([method: :post, url: @token_url, form: form], opts) do
+    request = [method: :post, url: @token_url, headers: [accept: "application/json"], form: form]
+
+    case call(request, opts) do
       {:ok, 200, %{"access_token" => token}} when is_binary(token) -> access_token(token)
       {:ok, 200, %{"error" => error}} when error in @code_errors -> {:error, :code_refused}
       {:ok, 200, %{"error" => error}} -> app_refused(error)
@@ -158,44 +160,10 @@ defmodule Ehos.DeploymentIdentities.GitHubImpl do
   defp api_headers,
     do: [accept: "application/vnd.github+json", x_github_api_version: @api_version]
 
-  # `receive_timeout` bounds each wait for data, not the read: an answer that sends a byte every
-  # few seconds would hold the call for hours. So the whole call has a deadline of its own.
   defp call(request, opts) do
-    opts = Keyword.validate!(opts, [:plug, :connect_options, :deadline_ms])
-    deadline_ms = min(Keyword.get(opts, :deadline_ms, @deadline_ms), @deadline_ms)
-    task = Task.async(fn -> call_once(request, opts) end)
-
-    case Task.yield(task, deadline_ms) || Task.shutdown(task, :brutal_kill) do
-      {:ok, result} -> result
-      _late -> :unavailable
-    end
-  end
-
-  defp call_once(request, opts) do
-    proxy = opts |> Keyword.get(:connect_options, []) |> Keyword.take([:proxy])
-    plug = if opts[:plug], do: [plug: opts[:plug]], else: []
-    headers = Keyword.get(request, :headers, accept: "application/json")
-
-    # The caller's options first, the bounds after them, so none is lifted.
-    options =
-      plug ++
-        Keyword.delete(request, :headers) ++
-        [
-          headers: headers,
-          redirect: false,
-          retry: false,
-          receive_timeout: @timeout_ms,
-          connect_options: proxy ++ [timeout: @timeout_ms],
-          decode_body: false,
-          into: &bounded/2
-        ]
-
-    case Req.request(options) do
-      {:ok, %Req.Response{status: status, body: body}} when is_binary(body) ->
-        {:ok, status, decoded(body)}
-
-      _too_large_or_unreachable ->
-        :unavailable
+    case EgressProxy.request(request, @max_body_bytes, opts) do
+      {:ok, %Req.Response{status: status, body: body}} -> {:ok, status, decoded(body)}
+      {:error, _too_large_timeout_or_transport} -> :unavailable
     end
   end
 
@@ -206,14 +174,5 @@ defmodule Ehos.DeploymentIdentities.GitHubImpl do
       {:ok, decoded} -> decoded
       {:error, _not_json} -> nil
     end
-  end
-
-  # The body, kept only while it fits; a larger one ends the call.
-  defp bounded({:data, data}, {request, response}) do
-    body = if is_binary(response.body), do: response.body, else: ""
-
-    if byte_size(body) + byte_size(data) > @max_body_bytes,
-      do: {:halt, {request, %{response | body: :too_large}}},
-      else: {:cont, {request, %{response | body: body <> data}}}
   end
 end
