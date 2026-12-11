@@ -1,7 +1,6 @@
 defmodule EhosWeb.GitHubAccountsLiveTest do
   # D-110 (#530): GitHub accounts in the console, through Ehos.DeploymentIdentities.GitHubAccounts
-  # as the API goes (P-4): a person sees and removes their own links. D-222 ended claims, so a
-  # page loaded before that sends one is refused.
+  # as the API goes (P-4): a person sees and removes their own links.
   use EhosWeb.ConnCase, async: true
 
   import Phoenix.LiveViewTest
@@ -37,24 +36,6 @@ defmodule EhosWeb.GitHubAccountsLiveTest do
 
     assert Repo.get!(GitHubAccount, link.id).removed_at
     assert has_element?(view, "#no-accounts")
-  end
-
-  @tag evidence: "D-222"
-  test "a claim or a confirmation from a page loaded before is refused, saying how a link is made",
-       c do
-    for {event, params} <- [
-          {"claim", %{"exchange" => Ecto.UUID.generate()}},
-          {"confirm", %{"id" => Ecto.UUID.generate(), "github_id" => "1"}}
-        ] do
-      # A view of its own for each, so one's flash does not stand for the other's.
-      {:ok, view, _html} =
-        live(log_in_person(build_conn(), c.administrator), ~p"/github-accounts")
-
-      render_hook(view, event, params)
-      assert has_element?(view, "#flash-error", "A person links their own account by signing in")
-    end
-
-    assert Repo.all(GitHubAccount) == []
   end
 
   test "another person's link is not theirs to remove", c do

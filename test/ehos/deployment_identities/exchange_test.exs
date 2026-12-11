@@ -18,8 +18,13 @@ defmodule Ehos.DeploymentIdentities.ExchangeTest do
 
   @moduletag evidence: "D-110"
 
-  # Every refusal of an exchange says the same, so a token learns nothing of why.
+  # Every refusal of an exchange says the same, so a token learns nothing of why; but a token that
+  # passed every check save its actor is told how to link it (D-222).
   @refused {:error, 400, "invalid_grant", "the token was not accepted"}
+  @unlinked {:error, 400, "invalid_grant",
+             "the GitHub account that started this run is linked to no person in EHOS, and this " <>
+               "installation has no GitHub App to link it. Ask the installation administrator " <>
+               "to run ehosctl upgrade --github-app"}
 
   setup do
     administrator = person_fixture()
@@ -101,7 +106,8 @@ defmodule Ehos.DeploymentIdentities.ExchangeTest do
   end
 
   defp refused_as(c, reason) do
-    assert exchange(token(claims_for(c, reason.claims))) == @refused
+    answer = if reason.reason == "actor_unknown", do: @unlinked, else: @refused
+    assert exchange(token(claims_for(c, reason.claims))) == answer
     assert [row] = rows(c)
     assert row.outcome == :refused
     assert row.reason == reason.reason
@@ -237,7 +243,6 @@ defmodule Ehos.DeploymentIdentities.ExchangeTest do
           reason: "actor_unknown"
         })
 
-      # What a person later claims their account from.
       assert row.details["actor"] == "mallory"
       assert row.details["actor_id"] == 999_999_999
     end
@@ -247,7 +252,7 @@ defmodule Ehos.DeploymentIdentities.ExchangeTest do
       claims = %{"actor_id" => "999999999", "actor" => "mallory"}
 
       for _ <- 1..10 do
-        assert exchange(token(claims_for(c, claims))) == @refused
+        assert exchange(token(claims_for(c, claims))) == @unlinked
       end
 
       assert [%Event{reason: "actor_unknown"}] = rows(c)

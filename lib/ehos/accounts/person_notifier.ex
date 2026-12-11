@@ -2,7 +2,7 @@ defmodule Ehos.Accounts.PersonNotifier do
   @moduledoc """
   Sends a person the emails EHOS writes them: an invitation, a sign-in link, a link that resets a
   password or confirms a new address, and the one that tells an approver a promotion waits for
-  them. Each is rendered in `ehos_design`'s mail layout, `EhosDesign.Mail`, as HTML and as plain
+  them, and the one that tells a person a GitHub account is linked to them. Each is rendered in `ehos_design`'s mail layout, `EhosDesign.Mail`, as HTML and as plain
   text (D-122).
 
   Each link must be absolute, as the console's are: the layout raises `ArgumentError` on any
@@ -99,6 +99,16 @@ defmodule Ehos.Accounts.PersonNotifier do
         ) :: {:ok, Swoosh.Email.t()} | {:error, term()}
   def deliver_promotion_waiting(%Person{} = person, promotion, url) do
     deliver(person.email, promotion_waiting(promotion, url))
+  end
+
+  @doc """
+  Mails `person` that the GitHub account `login` is now linked to them (D-222), with `url`, their
+  GitHub accounts in the console, where they remove a link they did not make.
+  """
+  @spec deliver_github_account_linked(Person.t(), String.t(), String.t()) ::
+          {:ok, Swoosh.Email.t()} | {:error, term()}
+  def deliver_github_account_linked(%Person{} = person, login, url) do
+    deliver(person.email, github_account_linked(login, url))
   end
 
   # D-163: an invitation link, which lives days and sets a password. Brought in through an
@@ -283,6 +293,30 @@ defmodule Ehos.Accounts.PersonNotifier do
          [
            "Nothing reaches production until someone who may approve it does.",
            "You are told because you may approve promotions of #{application.name} there."
+         ]}
+      ]
+    })
+  end
+
+  @spec github_account_linked(String.t(), String.t()) :: Message.t()
+  defp github_account_linked(login, url) do
+    {%{context: installation} = base, _console} = base()
+
+    Map.merge(base, %{
+      subject: "The GitHub account #{login} is linked to you in #{installation}",
+      preview: "Its runs of GitHub Actions now deploy on your behalf.",
+      label: "GitHub account",
+      heading: "A GitHub account is linked to you",
+      body: [
+        {:paragraph,
+         "Someone signed in with GitHub as #{login} and linked this account to you in #{installation}."},
+        {:paragraph,
+         "A run of GitHub Actions that #{login} starts in a trusted repository now deploys on your behalf."},
+        action("Show your GitHub accounts", url),
+        {:notice,
+         [
+           "If you did not link this account, remove it on that page.",
+           "Then tell the administrator of #{installation}: someone used your session to link it."
          ]}
       ]
     })

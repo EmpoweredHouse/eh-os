@@ -4,13 +4,10 @@ defmodule EhosWeb.GitHubAccountController do
   console's (`Ehos.DeploymentIdentities.GitHubAccounts`):
 
   - `GET /api/v1/me/github-accounts` lists one's own links, each with when it was made and how it
-    was proved (D-222), and no run to claim from;
+    was proved (D-222);
   - `DELETE /api/v1/me/github-accounts/:id` removes one's own;
-  - `GET /api/v1/github-accounts` lists the claims waiting, none since D-222, for a people manager;
-  - `DELETE /api/v1/github-accounts/:id` removes one, as a people manager;
-  - `POST /api/v1/me/github-accounts` and `POST /api/v1/github-accounts/:id/confirm`, D-110's
-    claim and confirmation, refuse: under D-222 a person links their account by signing in with
-    GitHub.
+  - `GET /api/v1/github-accounts` lists every link, for a people manager;
+  - `DELETE /api/v1/github-accounts/:id` removes one, as a people manager.
   """
 
   use EhosWeb, :controller
@@ -20,57 +17,28 @@ defmodule EhosWeb.GitHubAccountController do
   alias Ehos.DeploymentIdentities.{GitHubAccount, GitHubAccounts}
   alias EhosWeb.GitHubAccountsLive
 
-  @doc """
-  `GET /api/v1/me/github-accounts`: the caller's own GitHub accounts, and no run to claim one
-  from.
-  """
+  @doc "`GET /api/v1/me/github-accounts`: the caller's own GitHub accounts."
   @spec mine(Plug.Conn.t(), map()) :: Plug.Conn.t()
   def mine(conn, _params) do
-    scope = conn.assigns.current_scope
-
-    json(conn, %{
-      accounts: Enum.map(GitHubAccounts.mine(scope), &shown/1),
-      claimable: GitHubAccounts.claimable(scope)
-    })
+    json(conn, %{accounts: Enum.map(GitHubAccounts.mine(conn.assigns.current_scope), &shown/1)})
   end
 
-  @doc "`POST /api/v1/me/github-accounts`: refuses, since D-222 ended claims."
-  @spec claim(Plug.Conn.t(), map()) :: Plug.Conn.t()
-  def claim(conn, _params) do
-    {:error, :forbidden} =
-      GitHubAccounts.claim(conn.assigns.current_scope, conn.body_params["exchange"])
-
-    refuse(conn, :forbidden, :forbidden, GitHubAccountsLive.refusal(:no_claims))
-  end
-
-  @doc """
-  `GET /api/v1/github-accounts`: the claims of GitHub accounts that wait for a people manager,
-  none since D-222.
-  """
-  @spec waiting(Plug.Conn.t(), map()) :: Plug.Conn.t()
-  def waiting(conn, _params) do
-    case GitHubAccounts.waiting(conn.assigns.current_scope) do
-      {:ok, []} ->
-        json(conn, %{accounts: []})
+  @doc "`GET /api/v1/github-accounts`: every GitHub account linked to a person, for a people manager."
+  @spec list(Plug.Conn.t(), map()) :: Plug.Conn.t()
+  def list(conn, _params) do
+    case GitHubAccounts.list(conn.assigns.current_scope) do
+      {:ok, accounts} ->
+        json(conn, %{accounts: Enum.map(accounts, &shown/1)})
 
       {:error, :forbidden} ->
         refuse(
           conn,
           :forbidden,
           :forbidden,
-          "You cannot see the claims that wait. Ask a person who manages role bindings for a " <>
-            "role that grants ehos.people.manage."
+          "You cannot see the GitHub accounts of other people. Ask a person who manages role " <>
+            "bindings for a role that grants ehos.people.manage."
         )
     end
-  end
-
-  @doc "`POST /api/v1/github-accounts/:id/confirm`: refuses, since D-222 ended confirmations."
-  @spec confirm(Plug.Conn.t(), map()) :: Plug.Conn.t()
-  def confirm(conn, %{"id" => id}) do
-    {:error, :forbidden} =
-      GitHubAccounts.confirm(conn.assigns.current_scope, id, conn.body_params["github_id"])
-
-    refuse(conn, :forbidden, :forbidden, GitHubAccountsLive.refusal(:no_claims))
   end
 
   @doc """

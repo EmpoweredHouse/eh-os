@@ -1,6 +1,6 @@
 defmodule Ehos.BindingLockTest do
-  # D-47, #553: deciding a promotion, deploying, setting and deleting a secret and issuing a
-  # credential in the console each decide under Ehos.Authority.lock_bindings(:shared), taken before
+  # D-47, #553: deciding a promotion, deploying, setting and deleting a secret, issuing a
+  # credential in the console and linking a GitHub account (D-222) each decide under Ehos.Authority.lock_bindings(:shared), taken before
   # any role binding is read, which a binding's removal and a person's disabling take exclusively:
   # each waits for one in flight and then sees it, as sign-in does
   # (EhosWeb.SignIn.BindingRaceTest).
@@ -29,6 +29,8 @@ defmodule Ehos.BindingLockTest do
   alias Ehos.Credentials
   alias Ehos.Deployments
   alias Ehos.Deployments.{Cluster, ClusterMock, Deployment, Locks, Promotion}
+  alias Ehos.DeploymentIdentities.{GitHubAccessToken, GitHubAccount, GitHubAccounts, GitHubApp}
+  alias Ehos.DeploymentIdentities.{GitHubAppMock, GitHubMock}
   alias Ehos.Environments.Templates
   alias Ehos.Promotions
   alias Ehos.RoleBindings
@@ -269,6 +271,50 @@ defmodule Ehos.BindingLockTest do
     await_waiting_on_lock(call, backend)
     Ehos.Unboxed.commit(holder)
     assert Task.await(call) == {:error, :forbidden}
+  end
+
+  @tag evidence: "D-222"
+  test "a GitHub account's link waits for its person being disabled, and is not made", c do
+    app = %GitHubApp{client_id: "Iv23liRace0001", client_secret: "the-app-secret"}
+    stub(GitHubAppMock, :app, fn -> app end)
+    token = %GitHubAccessToken{value: "ghu_race"}
+    github_id = System.unique_integer([:positive])
+
+    GitHubMock
+    |> stub(:exchange_code, fn "code", _verifier, _redirect_uri, ^app, _opts -> {:ok, token} end)
+    |> stub(:user, fn ^token, _opts -> {:ok, %{id: github_id, login: "racer"}} end)
+    |> stub(:revoke_grant, fn ^token, ^app, _opts -> :ok end)
+
+    {session, started} =
+      Ehos.Unboxed.run(fn ->
+        session = Ehos.Accounts.generate_person_session_token(c.scope.person)
+        {console, _inserted_at} = Ehos.Accounts.get_person_by_session_token(session)
+        {:ok, started} = GitHubAccounts.start(Scope.for_person(console), session: session)
+        {session, started}
+      end)
+
+    holder =
+      Ehos.Unboxed.hold(fn ->
+        {:ok, _disabled} = Ehos.Accounts.disable_person(c.admin, c.scope.person)
+      end)
+
+    {call, backend} =
+      Ehos.Unboxed.async(fn ->
+        GitHubAccounts.finish(
+          started.redirect.state,
+          {:code, "code"},
+          started.redirect.verifier,
+          session
+        )
+      end)
+
+    await_waiting_on_lock(call, backend)
+    Ehos.Unboxed.commit(holder)
+    assert Task.await(call) == {:error, :not_permitted, false}
+
+    refute Ehos.Unboxed.run(fn ->
+             Repo.exists?(from g in GitHubAccount, where: g.github_id == ^github_id)
+           end)
   end
 
   test "a credential waits for the holder's binding being removed, and is not issued", c do

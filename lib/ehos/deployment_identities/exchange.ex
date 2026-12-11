@@ -15,7 +15,8 @@ defmodule Ehos.DeploymentIdentities.Exchange do
   4. the trust accepts its ref, environment, protection and workflow;
   5. its event is `pull_request`, `push` or `workflow_dispatch`;
   6. it is used once, its issuer and `jti` kept until two minutes past its expiry;
-  7. its actor is a GitHub account linked, confirmed, to a person (`actor_unknown` otherwise), who
+  7. its actor is a GitHub account linked to a person (`actor_unknown` otherwise, which says how to
+     link one), who
      is not disabled (`actor_not_permitted` otherwise);
   8. that person holds `ehos.application.deploy` on the application.
 
@@ -34,7 +35,7 @@ defmodule Ehos.DeploymentIdentities.Exchange do
   alias Ehos.Audit
   alias Ehos.Authority
   alias Ehos.Credentials
-  alias Ehos.DeploymentIdentities.{DeploymentIdentity, GitHubAccount, GitHubToken}
+  alias Ehos.DeploymentIdentities.{DeploymentIdentity, GitHubAccount, GitHubApp, GitHubToken}
   alias Ehos.DeploymentIdentities.{Refusals, Trusted}
   alias Ehos.Repo
   alias Ehos.SignIn
@@ -136,6 +137,26 @@ defmodule Ehos.DeploymentIdentities.Exchange do
 
   defp refused, do: {:error, 400, "invalid_grant", "the token was not accepted"}
 
+  # D-222: a token that passed every other check is refused for its actor alone, so the answer
+  # says what to do, which tells its holder only what the run already knows. RFC 6749 allows no
+  # quotation mark or backslash in it.
+  defp refused(:actor_unknown) do
+    case GitHubApp.current().app() do
+      %GitHubApp{} ->
+        {:error, 400, "invalid_grant",
+         "the GitHub account that started this run is linked to no person in EHOS. " <>
+           "Link it in the console, on the GitHub accounts page, or run ehosctl github link"}
+
+      :none ->
+        {:error, 400, "invalid_grant",
+         "the GitHub account that started this run is linked to no person in EHOS, and this " <>
+           "installation has no GitHub App to link it. Ask the installation administrator " <>
+           "to run ehosctl upgrade --github-app"}
+    end
+  end
+
+  defp refused(_reason), do: refused()
+
   ## From the trust on: a row each, within the repository's limit
 
   # The repository's trusts in force, by both its ids, so a repository transferred to another
@@ -226,9 +247,8 @@ defmodule Ehos.DeploymentIdentities.Exchange do
     end
   end
 
-  # A run of an account linked to nobody is what a person claims the account from. At most one a
-  # repository and account each ten minutes is a row, the rest counted, so a loop of one account's
-  # runs fills neither the record nor the runs offered for claiming.
+  # A run of an account linked to nobody: at most one a repository and account each ten minutes is
+  # a row, the rest counted, so a loop of one account's runs does not fill the record.
   defp unlinked(identity, application, claims) do
     key = "exchange_unlinked:#{claims.repository_id}:#{claims.actor_id}"
 
@@ -238,7 +258,7 @@ defmodule Ehos.DeploymentIdentities.Exchange do
 
       {:deny, _retry_after_ms} ->
         :ok = Refusals.count(:actor_unknown, nil, claims.repository_id)
-        refused()
+        refused(:actor_unknown)
     end
   end
 
@@ -440,7 +460,7 @@ defmodule Ehos.DeploymentIdentities.Exchange do
         details: details
       )
 
-    refused()
+    refused(reason)
   end
 
   # What a row keeps of a token: each claim GitHubToken checked, and cut to 255 bytes.

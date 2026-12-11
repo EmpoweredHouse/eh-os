@@ -4,13 +4,16 @@ defmodule Ehos.DeploymentIdentities.GitHubAccounts do
   account starts are attributed to its person, and four eyes keeps them from approving what those
   runs put on trial.
 
-  A person links their account by signing in with GitHub through the installation's GitHub App,
-  and no one confirms it (D-222). Until that is built, no account can be linked: D-110's claim and
-  confirmation are refused, and no claim waits, since the migration to D-222 withdrew them. The
-  links D-110 made hold, as proved by a claim (`run_claim`).
+  A person links their own account by signing in with GitHub through the installation's GitHub
+  App, and no one confirms it (D-222). An attempt starts in the console or from `ehosctl`
+  (`start/2`), a console session of its person takes one `ehosctl` started (`take/3`), GitHub's
+  redirect finishes it (`finish/4`), and its person reads how it ended (`attempt/2`,
+  `notices/1`). Each link is recorded as `github_account.link`, and a person's refused links up to
+  60 a minute, as D-169 bounds a person's refusals elsewhere.
 
-  The person, or a people manager, removes a link (`remove/2`); the account's next run is refused.
-  It is recorded as `github_account.remove`, with both principals.
+  The first answer GitHub gives through the app removes the links D-110 made, proved by a claim
+  (`run_claim`): their people link again. The person, or a people manager, removes a link
+  (`remove/2`); the account's next run is refused.
 
   It keeps the attempts to link (`Ehos.DeploymentIdentities.GitHubLinkAttempt`) and prunes those
   past their time (`prune_link_attempts/0`).
@@ -21,7 +24,7 @@ defmodule Ehos.DeploymentIdentities.GitHubAccounts do
   alias Ehos.Accounts.{Person, Scope}
   alias Ehos.Audit
   alias Ehos.Authority
-  alias Ehos.DeploymentIdentities.{GitHubAccount, GitHubLinkAttempt}
+  alias Ehos.DeploymentIdentities.{GitHubAccount, GitHubLink, GitHubLinkAttempt}
   alias Ehos.Repo
   alias Ehos.Repo.Prune
 
@@ -30,33 +33,86 @@ defmodule Ehos.DeploymentIdentities.GitHubAccounts do
   # find its outcome.
   @attempt_kept_seconds 3_600
 
-  @typedoc "A refused run, as D-110 offered it to claim an account from; none is offered now."
-  @type run :: %{
-          exchange: Ecto.UUID.t(),
-          github_id: pos_integer(),
-          login: String.t(),
-          repository: String.t() | nil,
-          ref: String.t() | nil,
-          event_name: String.t() | nil,
-          sha: String.t() | nil,
-          run_url: String.t() | nil,
-          at: DateTime.t()
-        }
-
-  @typedoc "A claim waiting for a people manager, as D-110 had them; none waits now."
-  @type waiting :: %{
-          account: GitHubAccount.t(),
-          run: run() | nil,
-          contested: boolean(),
-          confirmable: boolean()
-        }
-
   @typedoc "Why a call was refused."
   @type refusal :: :forbidden | :not_found
 
-  @doc "The runs a person may claim a GitHub account from: none, since D-222 ended claims."
-  @spec claimable(Scope.t() | nil) :: [run()]
-  def claimable(_scope), do: []
+  @typedoc """
+  An attempt started: its id, when its state expires, and, for a console session, where its
+  browser goes: GitHub's authorization page, the state it carries and the PKCE verifier, which
+  the caller keeps in the browser's session and gives `finish/4`. `nil` for an attempt `ehosctl`
+  started, until a console session of its person takes it.
+  """
+  @type started :: GitHubLink.started()
+
+  @typedoc """
+  How an attempt stands, for its own person: `:waiting`, `:linked` or why it was refused, and
+  whether the advice to revoke the GitHub App on GitHub is due (`revoke_failed`).
+  """
+  @type outcome :: GitHubLink.outcome()
+
+  @typedoc """
+  What GitHub's redirect to the callback carried: `{:code, code}`, or `{:error, error}` with
+  GitHub's `error` parameter (`access_denied` when the person declined).
+  """
+  @type callback :: GitHubLink.callback()
+
+  @doc """
+  Starts an attempt to link a GitHub account to `scope`'s person, who must hold `ehos.console.use`, which opens the console,
+  and not be disabled. `session:` is the console session's token, which the attempt is bound to,
+  or `nil` for an attempt `ehosctl` starts, which a console session takes later (`take/3`). It
+  ends the person's live attempt, an expired one included.
+
+  A console start needs a sign-in within the last ten minutes, or is `:sign_in_again`, unrecorded.
+  Refused, and recorded up to D-169's bound: `:forbidden`, `:not_permitted` (disabled), and
+  `:no_github_app` when the installation has no GitHub App.
+  """
+  @spec start(Scope.t() | nil, session: String.t() | nil) ::
+          {:ok, started()}
+          | {:error, :forbidden | :not_permitted | :no_github_app | :sign_in_again}
+  defdelegate start(scope, opts), to: GitHubLink
+
+  @doc """
+  The console session `session` of `scope`'s person takes the attempt `id` that `ehosctl` started,
+  as its state, and gets where to send its browser. An attempt of another person, or not live, is
+  refused as `:not_yours`, recorded, and ended. Needs a sign-in within the last ten minutes, as
+  `start/2` does.
+  """
+  @spec take(Scope.t() | nil, term(), String.t()) ::
+          {:ok, started()}
+          | {:error, :forbidden | :not_permitted | :no_github_app | :not_yours | :sign_in_again}
+  defdelegate take(scope, id, session), to: GitHubLink
+
+  @doc """
+  Finishes the attempt that `state` names, from GitHub's redirect (`callback`), with the PKCE
+  `verifier` and the console session token `session` of the browser that came back.
+
+  The state, the session, the verifier, its time and its single use are checked before GitHub is
+  sent the code; any refusal ends the attempt, and is recorded up to D-169's bound. Without a
+  console session it ends the state, records nothing and is `:not_signed_in`. Then GitHub is asked
+  who signed in, and the grant is revoked; the first valid answer removes every link proved by a
+  claim. The link is made under D-47's lock, and its person mailed where mail is set up.
+
+  `grant_left` says whether the person's grant may still be on GitHub, so the page tells them to
+  revoke the GitHub App there.
+  """
+  @spec finish(term(), callback(), term(), term()) ::
+          {:ok, %{account: GitHubAccount.t(), grant_left: boolean()}}
+          | {:error, GitHubLinkAttempt.refusal() | :not_signed_in, grant_left :: boolean()}
+  defdelegate finish(state, callback, verifier, session), to: GitHubLink
+
+  @doc """
+  How the attempt `id` stands, to its own person only, `:not_found` to anyone else. A notice of a
+  grant left on GitHub is marked seen once this shows it.
+  """
+  @spec attempt(Scope.t() | nil, term()) :: {:ok, outcome()} | {:error, :not_found}
+  defdelegate attempt(scope, id), to: GitHubLink
+
+  @doc """
+  The ended attempts of `scope`'s person whose grant may still be on GitHub and whose advice they
+  have not seen, the newest first, at most 5; each is marked seen.
+  """
+  @spec notices(Scope.t() | nil) :: [outcome()]
+  defdelegate notices(scope), to: GitHubLink
 
   @doc "The GitHub accounts `scope`'s person has linked, not removed, the newest first."
   @spec mine(Scope.t() | nil) :: [GitHubAccount.t()]
@@ -70,20 +126,20 @@ defmodule Ehos.DeploymentIdentities.GitHubAccounts do
 
   def mine(_scope), do: []
 
-  @doc "Refused: D-222 ended D-110's claims, and a person links an account by signing in with GitHub."
-  @spec claim(Scope.t() | nil, term()) :: {:error, :forbidden}
-  def claim(_scope, _exchange), do: {:error, :forbidden}
-
   @doc """
-  The claims waiting for a people manager: none, since D-222 withdrew them; refused for anyone
-  who does not hold `ehos.people.manage`.
+  Every GitHub account linked to a person, not removed, the newest first, for a holder of
+  `ehos.people.manage`; refused for anyone else.
   """
-  @spec waiting(Scope.t() | nil) :: {:ok, [waiting()]} | {:error, :forbidden}
-  def waiting(scope), do: if(manager?(scope), do: {:ok, []}, else: {:error, :forbidden})
-
-  @doc "Refused: under D-222 no one confirms a link."
-  @spec confirm(Scope.t() | nil, term(), term()) :: {:error, :forbidden}
-  def confirm(_scope, _id, _github_id), do: {:error, :forbidden}
+  @spec list(Scope.t() | nil) :: {:ok, [GitHubAccount.t()]} | {:error, :forbidden}
+  def list(scope) do
+    if manager?(scope),
+      do:
+        {:ok,
+         Repo.all(
+           from g in GitHubAccount, where: is_nil(g.removed_at), order_by: [desc: g.linked_at]
+         )},
+      else: {:error, :forbidden}
+  end
 
   @doc """
   Removes the GitHub account `id`: by its person, or by a people manager. Its runs are no longer
