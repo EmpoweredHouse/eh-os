@@ -54,6 +54,9 @@ person who manages people, not they, confirms the claim; where they are the only
 people, they confirm it themselves, recorded as a self-confirmation
 ([D-152](../../adr/0152-a-people-manager-confirms-their-own-github-account-only-when-nobody-else-may-and-it-is-recorded-as-a-self-confirmation.md)). Either may remove the link.
 
+Planned: a person links their account alone, by signing in with GitHub through a GitHub App the
+installation registers, with no confirmation ([D-222](../../adr/0222-a-person-links-their-github-account-by-signing-in-with-github-through-a-github-app-the-installation-registers-and-no-one-confirms-it.md), proposed).
+
 ## What the credential may do
 
 - **Only some routes.** EHOS's API admits it only to make, read, extend and remove environments,
