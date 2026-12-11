@@ -8,7 +8,9 @@ defmodule Ehos.DeploymentIdentities.GitHubTest do
     module: Ehos.DeploymentIdentities.GitHubImpl,
     behaviour: Ehos.DeploymentIdentities.GitHub
 
-  alias Ehos.DeploymentIdentities.{GitHub, GitHubAccessToken, GitHubApp}
+  import ExUnit.CaptureLog
+
+  alias Ehos.DeploymentIdentities.{GitHub, GitHubAccessToken, GitHubApp, GitHubMock}
   alias Ehos.EgressProxy
 
   @moduletag evidence: "D-222"
@@ -62,6 +64,25 @@ defmodule Ehos.DeploymentIdentities.GitHubTest do
                {:error, :code_refused}
     end
 
+    test "GitHub refusing the app's credentials is GitHub unavailable, and the operator is told" do
+      for {error, logged} <- [
+            {"incorrect_client_credentials", "incorrect_client_credentials"},
+            {"redirect_uri_mismatch", "redirect_uri_mismatch"},
+            {"Not A Word\n", "unknown"}
+          ] do
+        Req.Test.stub(GitHub, &Req.Test.json(&1, %{"error" => error}))
+
+        log =
+          capture_log(fn ->
+            assert exchange_code("fixture-code", "fixture-verifier", @redirect_uri, @app, opts()) ==
+                     {:error, :github_unavailable}
+          end)
+
+        assert log =~ "GitHub refused the GitHub App's request for a token: #{logged}"
+        refute log =~ "fixture-client-secret"
+      end
+    end
+
     test "an answer that holds no usable token is GitHub unavailable" do
       for answer <- [
             %{"access_token" => ""},
@@ -104,8 +125,6 @@ defmodule Ehos.DeploymentIdentities.GitHubTest do
       for login <- [
             "",
             "-grace",
-            "grace-",
-            "gr--ace",
             "grace gh",
             "dependabot[bot]",
             String.duplicate("a", 40),
@@ -114,6 +133,13 @@ defmodule Ehos.DeploymentIdentities.GitHubTest do
           ] do
         Req.Test.stub(GitHub, &Req.Test.json(&1, %{"id" => 583_231, "login" => login}))
         assert user(@token, opts()) == {:error, :github_unavailable}
+      end
+    end
+
+    test "an older login with a hyphen at the end or two together is one" do
+      for login <- ["grace-", "gr--ace"] do
+        Req.Test.stub(GitHub, &Req.Test.json(&1, %{"id" => 583_231, "login" => login}))
+        assert user(@token, opts()) == {:ok, %{id: 583_231, login: login}}
       end
     end
 
@@ -267,6 +293,10 @@ defmodule Ehos.DeploymentIdentities.GitHubTest do
   test "the access token does not show when it is inspected" do
     refute inspect(@token) =~ "ghu_"
     refute inspect({:ok, @token}) =~ "fixtureAccessToken"
+  end
+
+  test "the tests' implementation is the mock" do
+    assert GitHub.current() == GitHubMock
   end
 
   # Req.Test's stand-in for GitHub.

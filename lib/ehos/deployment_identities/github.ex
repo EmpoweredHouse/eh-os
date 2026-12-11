@@ -21,7 +21,8 @@ defmodule Ehos.DeploymentIdentities.GitHub do
 
   @doc """
   Exchanges `code`, with the PKCE `verifier` and the `redirect_uri` it was issued for, for a user
-  access token of `app`. `:code_refused` when GitHub refuses the code, the verifier or the app.
+  access token of `app`. `:code_refused` when GitHub refuses the code or the verifier; a refusal
+  of the app's credentials or callback is `:github_unavailable`, and is logged.
   """
   @callback exchange_code(
               code :: String.t(),
@@ -61,6 +62,8 @@ defmodule Ehos.DeploymentIdentities.GitHubImpl do
 
   @behaviour Ehos.DeploymentIdentities.GitHub
 
+  require Logger
+
   alias Ehos.DeploymentIdentities.{GitHubAccessToken, GitHubApp}
 
   @token_url "https://github.com/login/oauth/access_token"
@@ -71,7 +74,11 @@ defmodule Ehos.DeploymentIdentities.GitHubImpl do
   @deadline_ms 10_000
   # PostgreSQL's bigint, where a link keeps the id.
   @max_id 9_223_372_036_854_775_807
-  @login ~r/\A[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}\z/
+  # GitHub's sign-up refuses a hyphen at the end or two together, but older logins hold them, and
+  # the id, not the login, is the account.
+  @login ~r/\A[A-Za-z0-9][A-Za-z0-9-]{0,38}\z/
+  # What GitHub answers when the code, or its verifier, is not good; any other error is the app's.
+  @code_errors ["bad_verification_code"]
   @token ~r/\A[\x21-\x7e]{1,1024}\z/
 
   @impl true
@@ -86,7 +93,8 @@ defmodule Ehos.DeploymentIdentities.GitHubImpl do
 
     case call([method: :post, url: @token_url, form: form], opts) do
       {:ok, 200, %{"access_token" => token}} when is_binary(token) -> access_token(token)
-      {:ok, 200, %{"error" => error}} when is_binary(error) -> {:error, :code_refused}
+      {:ok, 200, %{"error" => error}} when error in @code_errors -> {:error, :code_refused}
+      {:ok, 200, %{"error" => error}} -> app_refused(error)
       _otherwise -> {:error, :github_unavailable}
     end
   end
@@ -115,6 +123,14 @@ defmodule Ehos.DeploymentIdentities.GitHubImpl do
       {:ok, 204, _body} -> :ok
       _otherwise -> {:error, :github_unavailable}
     end
+  end
+
+  # A wrong client secret or callback refuses every person's code alike, so it is said to the
+  # operator; GitHub's error is a word, and anything else is not repeated.
+  defp app_refused(error) do
+    shown = if is_binary(error) and Regex.match?(~r/\A[a-z_]{1,64}\z/, error), do: error, else: "unknown"
+    Logger.warning("GitHub refused the GitHub App's request for a token: #{shown}")
+    {:error, :github_unavailable}
   end
 
   defp access_token(token) do
