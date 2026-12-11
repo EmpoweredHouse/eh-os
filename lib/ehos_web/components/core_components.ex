@@ -415,7 +415,9 @@ defmodule EhosWeb.CoreComponents do
   (`docs/DESIGN.md`, "The console's layout"). `<.object_tabs>` goes under it.
 
   `path` is a list of `{label, to}`, from the outermost. `switcher` makes the title a menu to the
-  title's siblings, for a level under a tab such as one environment:
+  title's siblings, on the page of a level under a tab such as one environment, whose siblings are
+  the other environments of its application. The header of the application, the installation or
+  the account has no switcher:
 
     - `sections`: a list of `{label, items}`, production first; each item is a map with `:id`,
       `:label`, `:to`, and optionally `:state` and `:variant` (`:live`, `:neutral` or `:error`,
@@ -432,6 +434,21 @@ defmodule EhosWeb.CoreComponents do
         <:actions><.button id="deploy">Deploy</.button></:actions>
       </.object_header>
       <.object_tabs tabs={@object.tabs} active="overview" />
+
+  The page of one environment, under the tab Environments of its application:
+
+      <.object_header
+        title={@environment.name}
+        path={[{"Applications", ~p"/applications"}, {@application.name, ~p"/applications/billing"}]}
+        switcher={%{
+          sections: [
+            {"Production", [%{id: "production", label: "production", to: ~p"/environments/production", state: "Running", variant: :live}]},
+            {"Previews", [%{id: "pr-12", label: "pr-12", to: ~p"/environments/pr-12", state: "Failed", variant: :error}]}
+          ],
+          current: @environment.name,
+          all: {"All environments", ~p"/environments"}
+        }}
+      />
   """
   attr :title, :string, required: true
   attr :path, :list, default: [], doc: "the pages above this one, as `{label, to}`"
@@ -578,14 +595,14 @@ defmodule EhosWeb.CoreComponents do
   end
 
   @doc """
-  A list as a card (`docs/DESIGN.md`, "Lists"). Its head holds the title, one sentence and the
-  actions, which stay on the title's line (`ehos_design`'s `.eh-card-head`). Under the head come
+  A list as a card (`docs/DESIGN.md`, "Lists"). Its head holds the title, one sentence, the search
+  and the actions, which stay on the title's line (`ehos_design`'s `.eh-card-head`). Under the head come
   `:notice`, for what holds for the whole card, and `:form`, the form that adds a row. Then the
   body, the table, or `:empty` when `count` is 0, and `:foot`, a link such as "Show all (N)".
 
   `count` is the number of rows. Past 8, and when `search` names an event, the head has a search
-  field, `<id>-search`, under the sentence, so that on a phone the buttons keep their place beside
-  the title. It sends that event with the text as `query`; `query` holds what it shows.
+  field, `<id>-search`, beside the actions. On a phone the field takes the last line of the head,
+  so that the buttons keep their place beside the title. It sends that event with the text as `query`; `query` holds what it shows.
 
   The ids are `id`, `<id>-explained` for the sentence, `<id>-empty` and `<id>-foot`.
 
@@ -621,32 +638,34 @@ defmodule EhosWeb.CoreComponents do
       aria-labelledby={"#{@id}-title"}
       class="rounded-lg border border-line-faint bg-surface-1"
     >
-      <div class="eh-card-head">
-        <div class="eh-card-head-text">
+      <%!-- The search sits in the head beside the actions. On a phone it takes a line of its own
+           under the sentence, and the actions keep their place beside the title. --%>
+      <div class="eh-card-head max-sm:flex-wrap">
+        <div class="eh-card-head-text max-sm:basis-0">
           <h2 id={"#{@id}-title"} class="text-base font-medium tracking-[-0.012em] text-fg">
             {@title}
           </h2>
           <p id={"#{@id}-explained"} class="mt-0.5 text-sm text-fg-secondary">
             {render_slot(@description)}
           </p>
-          <form
-            :if={searchable?(assigns)}
-            id={"#{@id}-search"}
-            phx-change={@search}
-            phx-submit={@search}
-            role="search"
-            class="mt-2.5"
-          >
-            <input
-              type="search"
-              name="query"
-              value={@query}
-              aria-label={"Search #{String.downcase(@title)}"}
-              phx-debounce="300"
-              class="input input-sm w-full max-w-xs"
-            />
-          </form>
         </div>
+        <form
+          :if={searchable?(assigns)}
+          id={"#{@id}-search"}
+          phx-change={@search}
+          phx-submit={@search}
+          role="search"
+          class="max-sm:order-last max-sm:basis-full sm:ml-auto"
+        >
+          <input
+            type="search"
+            name="query"
+            value={@query}
+            aria-label={"Search #{String.downcase(@title)}"}
+            phx-debounce="300"
+            class="input input-sm w-full sm:w-56"
+          />
+        </form>
         <div :if={@actions != []} class="eh-card-head-actions">
           {render_slot(@actions)}
         </div>

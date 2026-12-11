@@ -258,6 +258,15 @@ defmodule EhosWeb.CoreComponentsTest do
                1
     end
 
+    test "puts its search in the head, beside the actions and not in the sentence" do
+      document = card(%{count: 9, search: "search_secrets"})
+
+      assert count(document, "#secrets .eh-card-head > #secrets-search + .eh-card-head-actions") ==
+               1
+
+      assert count(document, "#secrets .eh-card-head-text #secrets-search") == 0
+    end
+
     test "keeps its search while a query narrows the list to 8 rows or fewer" do
       document = card(%{count: 2, search: "search_secrets", query: "smtp"})
 
