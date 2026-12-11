@@ -49,10 +49,11 @@ pushes to that repository.
    `ehos.application.deploy` on the whole application.
 5. EHOS issues a credential for its own API, ten minutes long, acting for that person.
 
-A person links their GitHub account alone, by signing in with GitHub through a GitHub App that
-the installation registers, and no one confirms it; the person or a people manager removes the
-link ([D-222](../../adr/0222-a-person-links-their-github-account-by-signing-in-with-github-through-a-github-app-the-installation-registers-and-no-one-confirms-it.md)). Without the app, no one links an account, and a pipeline's run is refused until the
-installation administrator turns it on.
+The target: a person links their GitHub account alone, by signing in with GitHub through a GitHub
+App that the installation registers, and no one confirms it; the person or a people manager removes
+the link ([D-222](../../adr/0222-a-person-links-their-github-account-by-signing-in-with-github-through-a-github-app-the-installation-registers-and-no-one-confirms-it.md)). Without the app, no one can link an account. Links already confirmed under D-110 stay
+in force until the first answer through the app removes them, and a run by an account that is not
+linked is refused until the installation administrator turns the app on.
 
 What runs today: a person claims the account from the refused runs their page lists, and a person
 who manages people, not they, confirms the claim, or they themselves where they are the only one

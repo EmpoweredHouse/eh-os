@@ -129,8 +129,8 @@ to anyone else.
    settings ask: *Link a GitHub account* on their page, a form sent with the console's CSRF token,
    or `ehosctl github link`, which starts an attempt and opens its page in the browser. Either way,
    before it sends the browser to GitHub, the page checks the recent sign-in and names the person
-   who is signed in. A session someone else took over cannot start a link
-   without signing in again.
+   who is signed in. A session someone else took over cannot start a link without signing in
+   again, unless its last sign-in was within those ten minutes (see *Consequences*).
 2. **EHOS sends the browser to GitHub's authorization page** with a `state` and a PKCE challenge.
    The state is single-use, expires after ten minutes, and is bound to the person and to the
    browser's console session. A person holds at most one live state: a new start replaces it, and
@@ -153,7 +153,9 @@ to anyone else.
    silently. If revoking fails, the link is still made and the failure is logged. EHOS holds
    neither token, but the grant stays on GitHub, and its refresh token lasts six months. So the
    console tells the person to revoke the app under *Authorized GitHub Apps* in their GitHub
-   settings, and until they do, GitHub may not ask again.
+   settings, and until they do, GitHub may not ask again. The attempt is marked before the code
+   is exchanged. An attempt so marked whose revocation never completed, because EHOS stopped in
+   between, shows on the person's page with the same advice once its ten minutes pass.
    Each call goes through the proxy, follows no redirect, is not retried, connects within 5 seconds
    and ends within 10, and reads at most 64 KiB. The answer is input: `id` must be a positive
    integer and `login` a GitHub login, or the link is refused as `github_unavailable`.

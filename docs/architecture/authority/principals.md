@@ -102,20 +102,20 @@ of a person signed in to it, exchanged so that the person may grant or revoke a 
 A **deployment identity** lets an application's pipeline deploy without a stored secret
 ([D-110](../../adr/0110-a-pipeline-deploys-as-its-application-s-deployment-identity-trusted-per-github-repository-exchanging-github-actions-token-for-a-credential-that-reaches-only-ephemeral-environments.md)). A person who may both deploy the application and manage its role bindings trusts
 one GitHub repository; a run in it exchanges GitHub Actions' token for a credential. That credential
-acts for the person who started the run, whose GitHub account is linked to them: they claim it from
-the refused runs their page lists, and a person who manages people, not they, confirms it, unless
-they are the only one who does
-([D-152](../../adr/0152-a-people-manager-confirms-their-own-github-account-only-when-nobody-else-may-and-it-is-recorded-as-a-self-confirmation.md)). Nothing
-but another person's confirmation checks that the run was theirs; a self-confirmation checks
-nothing and records only their word. The credential reaches only the application's ephemeral
+acts for the person who started the run, whose GitHub account is linked to them. They prove the
+account by signing in with GitHub, alone, and no one confirms it ([D-222](../../adr/0222-a-person-links-their-github-account-by-signing-in-with-github-through-a-github-app-the-installation-registers-and-no-one-confirms-it.md)).
+The credential reaches only the application's ephemeral
 environments, and only while that person, not disabled, may deploy the whole application, so it
 never holds what they do not
 ([D-114](../../adr/0114-a-disabled-person-is-not-permitted-a-pipeline-is-refused-at-the-plug-as-deployment-identity-and-names-its-environments-after-its-application.md)). How it deploys is
-[a deployment's own identity](../operation/deployment-identity.md). The target is that a person proves their GitHub account by
-signing in with GitHub, alone, and no one confirms it ([D-222](../../adr/0222-a-person-links-their-github-account-by-signing-in-with-github-through-a-github-app-the-installation-registers-and-no-one-confirms-it.md)); that is not built yet.
+[a deployment's own identity](../operation/deployment-identity.md).
 
 What runs today: the application template's pipeline acts as one where its repository's trust
-accepts the run, as [a deployment's own identity](../operation/deployment-identity.md) says.
+accepts the run, as [a deployment's own identity](../operation/deployment-identity.md) says. D-222 is not built yet: a person claims
+the account from the refused runs their page lists, and a person who manages people, not they,
+confirms it, unless they are the only one who does ([D-152](../../adr/0152-a-people-manager-confirms-their-own-github-account-only-when-nobody-else-may-and-it-is-recorded-as-a-self-confirmation.md), superseded). Nothing but another
+person's confirmation checks that the run was theirs; a self-confirmation checks nothing and records
+only their word.
 
 ## What holds
 
