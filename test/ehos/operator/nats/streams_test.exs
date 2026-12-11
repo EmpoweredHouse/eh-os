@@ -971,6 +971,7 @@ defmodule Ehos.Operator.Nats.StreamsTest do
                "unseen" => 0,
                "full" => false,
                "count" => 0,
+               "counts" => [],
                "messages" => [],
                "lost" => [],
                "handled" => [],
@@ -1128,6 +1129,12 @@ defmodule Ehos.Operator.Nats.StreamsTest do
       assert {:ok, %{parking: %{status: status}}} = parked(c, environment, c.deployments)
 
       assert status["count"] == 153
+
+      # #2289: and how many each consumer has, so that a person sees the count of theirs.
+      assert status["counts"] == [
+               %{"consumer" => c.ledger, "count" => 150},
+               %{"consumer" => "office_sother", "count" => 3}
+             ]
 
       assert Enum.map(status["messages"], &{&1["consumer"], &1["sequence"]}) ==
                Enum.map(1..97, &{c.ledger, &1}) ++ Enum.map(151..153, &{"office_sother", &1})

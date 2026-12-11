@@ -26,12 +26,14 @@ defmodule Ehos.Environments.Cluster do
         }
 
   @typedoc """
-  What is parked in the environment (D-216): how many messages, whether their stream is full, how
-  many parked messages the operator never saw, the oldest messages of each durable consumer (100
-  in all), those it could not park, and the requests of people the operator has not done yet.
+  What is parked in the environment (D-216): how many messages, and of each durable consumer (nil
+  when the operator did not say), whether their stream is full, how many parked messages the
+  operator never saw, the oldest messages of each durable consumer (100 in all), those it could
+  not park, and the requests of people the operator has not done yet.
   """
   @type parked :: %{
           count: non_neg_integer(),
+          counts: %{String.t() => non_neg_integer()} | nil,
           full: boolean(),
           unseen: non_neg_integer(),
           messages: [parked_message()],
@@ -235,6 +237,19 @@ defmodule Ehos.Environments.Cluster do
   def handled?(object, id),
     do: id in List.wrap(get_in(object, ["status", "eventsParked", "handled"]))
 
+  # #2289: how many messages each durable consumer has parked; nil from an operator that does not
+  # say.
+  defp counts(nil), do: nil
+
+  defp counts(counts),
+    do:
+      for(
+        %{"consumer" => consumer, "count" => count} <- List.wrap(counts),
+        is_binary(consumer) and is_integer(count),
+        into: %{},
+        do: {consumer, count}
+      )
+
   defp parked(object) do
     parked = get_in(object, ["status", "eventsParked"]) || %{}
 
@@ -245,6 +260,7 @@ defmodule Ehos.Environments.Cluster do
 
     %{
       count: parked["count"] || 0,
+      counts: counts(parked["counts"]),
       full: parked["full"] == true,
       unseen: parked["unseen"] || 0,
       messages: parked |> Map.get("messages") |> List.wrap() |> Enum.map(&parked_message/1),

@@ -66,11 +66,15 @@ defmodule Ehos.Operator.Nats.Parking do
   @too_large "The message is larger than NATS takes now, so the operator cannot deliver it " <>
                "again. Drop the message."
   # What a pass takes for a value the last one did not record.
+  # As the status's limit of consumers (`Ehos.Operator.Nats.Delivery.recorded/0`).
+  @consumers 256
+
   @begun %{
     "readTo" => 0,
     "unseen" => 0,
     "full" => false,
     "count" => 0,
+    "counts" => [],
     "messages" => [],
     "lost" => [],
     "handled" => []
@@ -204,7 +208,9 @@ defmodule Ehos.Operator.Nats.Parking do
   # What the last pass recorded, each value that is not there as none. A stream of parked messages
   # made this pass holds none of what was listed.
   defp begun(previous, %{wanted: wanted, unlisted: unlisted, made: made?} = facts) do
-    previous = if made?, do: Map.drop(previous || %{}, ["messages", "count"]), else: previous
+    previous =
+      if made?, do: Map.drop(previous || %{}, ["messages", "count", "counts"]), else: previous
+
     recorded = Map.merge(@begun, previous || %{}, fn _key, none, value -> value || none end)
 
     %{
@@ -213,6 +219,7 @@ defmodule Ehos.Operator.Nats.Parking do
       unseen: recorded["unseen"],
       full: recorded["full"],
       count: recorded["count"],
+      counts: recorded["counts"],
       messages: recorded["messages"],
       lost: recorded["lost"],
       handled: recorded["handled"],
@@ -252,6 +259,7 @@ defmodule Ehos.Operator.Nats.Parking do
         "unseen" => pass.unseen,
         "full" => pass.full,
         "count" => pass.count,
+        "counts" => pass.counts,
         "messages" => Enum.take(pass.messages, @listed),
         "lost" => Enum.take(pass.lost, -@listed),
         "handled" => Enum.take(pass.handled, -@listed),
@@ -901,15 +909,14 @@ defmodule Ehos.Operator.Nats.Parking do
   defp listed(pass, connection, now) do
     case JetStream.stream_info(connection, @parked, @parked_subjects) do
       {:ok, nil} ->
-        %{pass | messages: [], count: 0}
+        %{pass | messages: [], count: 0, counts: []}
 
       {:ok, %{"state" => state}} ->
         held = held(pass.messages, state)
-        pass = %{pass | count: state["messages"] || 0, messages: held}
+        counts = state |> Map.get("subjects", %{}) |> per_consumer()
+        pass = %{pass | count: state["messages"] || 0, counts: counted(counts), messages: held}
 
-        state
-        |> Map.get("subjects", %{})
-        |> per_consumer()
+        counts
         |> shares(@listed, div(DateTime.to_unix(now), @turn_seconds))
         |> Enum.reduce_while(%{pass | messages: []}, &share_listed(&1, &2, connection, held))
         |> then(&%{&1 | messages: Enum.sort_by(&1.messages, fn entry -> entry["sequence"] end)})
@@ -938,6 +945,14 @@ defmodule Ehos.Operator.Nats.Parking do
       {:ok, entries} -> {:cont, %{pass | messages: pass.messages ++ entries}}
       {:error, message} -> {:halt, %{failed(pass, message) | messages: held}}
     end
+  end
+
+  # #2289: what the status says of each consumer's copies, by name; no account has more consumers.
+  defp counted(counts) do
+    counts
+    |> Enum.sort()
+    |> Enum.take(@consumers)
+    |> Enum.map(fn {consumer, count} -> %{"consumer" => consumer, "count" => count} end)
   end
 
   # How many copies each durable consumer has, from the count of each subject of `EHOS_PARKED`.

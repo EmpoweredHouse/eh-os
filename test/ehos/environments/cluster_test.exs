@@ -174,7 +174,15 @@ defmodule Ehos.Environments.ClusterTest do
                 clamped: nil,
                 deleting: false,
                 delivery: [],
-                parked: %{count: 0, full: false, unseen: 0, messages: [], lost: [], requested: []}
+                parked: %{
+                  count: 0,
+                  counts: nil,
+                  full: false,
+                  unseen: 0,
+                  messages: [],
+                  lost: [],
+                  requested: []
+                }
               }}
 
     assert environment_status("missing") == {:error, :not_found}
@@ -189,7 +197,15 @@ defmodule Ehos.Environments.ClusterTest do
              clamped: nil,
              deleting: true,
              delivery: [],
-             parked: %{count: 0, full: false, unseen: 0, messages: [], lost: [], requested: []}
+             parked: %{
+               count: 0,
+               counts: nil,
+               full: false,
+               unseen: 0,
+               messages: [],
+               lost: [],
+               requested: []
+             }
            }
 
     assert statuses["review-2"] == %{
@@ -200,7 +216,15 @@ defmodule Ehos.Environments.ClusterTest do
              clamped: nil,
              deleting: false,
              delivery: [],
-             parked: %{count: 0, full: false, unseen: 0, messages: [], lost: [], requested: []}
+             parked: %{
+               count: 0,
+               counts: nil,
+               full: false,
+               unseen: 0,
+               messages: [],
+               lost: [],
+               requested: []
+             }
            }
   end
 
@@ -223,7 +247,11 @@ defmodule Ehos.Environments.ClusterTest do
     }
 
     # r-1 is handled, r-2 waits: neither shows in the list, r-2 alone in the one environment.
-    parked = %{"count" => 2, "handled" => ["r-1"]}
+    parked = %{
+      "count" => 2,
+      "counts" => [%{"consumer" => "office_sledger", "count" => 2}],
+      "handled" => ["r-1"]
+    }
 
     serve(context, fn conn ->
       object =
@@ -252,6 +280,7 @@ defmodule Ehos.Environments.ClusterTest do
     assert {:ok, one} = environment_status("production")
     assert [%{consumer: "office_sledger"}] = one.delivery
     assert one.parked.count == 2
+    assert one.parked.counts == %{"office_sledger" => 2}
     assert [%{id: "r-2"}] = one.parked.requested
   end
 
@@ -368,6 +397,7 @@ defmodule Ehos.Environments.ClusterTest do
 
     assert Cluster.status(object).parked == %{
              count: 4,
+             counts: nil,
              full: true,
              unseen: 1,
              messages: [message],
