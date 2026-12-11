@@ -2069,11 +2069,13 @@ defmodule Ehos.Operator.DeploymentControllerTest do
 
       assert %{"name" => "EHOS_SEED_RUN", "value" => "true"} in seed["env"]
 
+      assert %{"name" => "EHOS_SEED_RUN", "value" => "false"} in migrate["env"]
+
       assert seed["env"] --
                [
                  %{"name" => "EHOS_SEED_RUN", "value" => "true"},
                  %{"name" => "EHOS_SEED_PROFILE", "value" => "demo"}
-               ] == migrate["env"]
+               ] == migrate["env"] -- [%{"name" => "EHOS_SEED_RUN", "value" => "false"}]
     end
   end
 

@@ -294,6 +294,7 @@ defmodule Ehos.Operator.WorkloadTest do
                "EHOS_ISSUER" => "https://ehos.localhost",
                "EHOS_AUDIENCE" => "ledger/production",
                "EHOS_CA_FILE" => "/etc/ehos/ca/ca.crt",
+               "EHOS_SEED_RUN" => "false",
                "EHOS_SIGN_IN_ABSOLUTE" => "43200",
                "EHOS_SIGN_IN_IDLE" => "3600",
                "PHX_HOST" => "ledger.production.ehos.localhost",
@@ -761,13 +762,15 @@ defmodule Ehos.Operator.WorkloadTest do
     end
 
     @tag evidence: "D-221"
-    test "marks the seed run in the seed's container alone" do
+    test "marks the seed run in the seed's container alone, and unmarks every other" do
       seeded = deployment(%{"seed" => %{"command" => ["/app/bin/seed"], "profile" => "demo"}})
       assert [migrate, seed] = pod(seeded)["initContainers"]
 
       assert variables(seed)["EHOS_SEED_RUN"] == "true"
-      refute Map.has_key?(variables(migrate), "EHOS_SEED_RUN")
-      refute Map.has_key?(variables(container(seeded)), "EHOS_SEED_RUN")
+      # An `ENV EHOS_SEED_RUN=true` in the image must not reach the others: Kubernetes' env wins.
+      assert variables(migrate)["EHOS_SEED_RUN"] == "false"
+      assert variables(container(seeded))["EHOS_SEED_RUN"] == "false"
+      assert variables(container(deployment()))["EHOS_SEED_RUN"] == "false"
     end
 
     test "is probed on its health port, which it names on no container port" do
