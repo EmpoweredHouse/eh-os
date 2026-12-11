@@ -295,13 +295,17 @@ defmodule Ehos.Operator.Nats.Streams do
     started = System.monotonic_time(:millisecond)
     deadline = started + pass_within
 
+    {term, remembered} = Floors.begin(floors, environment["metadata"]["uid"])
+
     with {:ok, held} <- JetStream.stream_names(connection) do
       %{held: held, kept: held, made: [], remade: [], consumers: %{}, created: []}
       |> Map.put(:refused, [])
       |> Map.merge(%{
         environment: environment["metadata"]["uid"],
         floors: floors,
-        remembered: Floors.read(floors, environment["metadata"]["uid"]),
+        # #2300: what the pass writes of the floors is of this term alone.
+        term: term,
+        remembered: remembered,
         deadline: deadline,
         first: deadline,
         awaited: awaited(environment, now),
@@ -819,7 +823,10 @@ defmodule Ehos.Operator.Nats.Streams do
   # was lost, or the pass stops before its end: its floor is forgotten before the request.
   defp forgotten(pass, names) do
     remembered = Map.drop(pass.remembered, names)
-    if remembered != pass.remembered, do: Floors.put(pass.floors, pass.environment, remembered)
+
+    if remembered != pass.remembered,
+      do: Floors.put(pass.floors, pass.environment, remembered, pass.term)
+
     %{pass | remembered: remembered}
   end
 
@@ -842,7 +849,7 @@ defmodule Ehos.Operator.Nats.Streams do
     pass.remembered
     |> Map.take(kept -- pass.absent)
     |> Map.merge(read)
-    |> then(&Floors.put(floors, pass.environment, &1))
+    |> then(&Floors.put(floors, pass.environment, &1, pass.term))
 
     pass
   end

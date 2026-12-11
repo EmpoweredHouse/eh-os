@@ -8,7 +8,8 @@ defmodule Ehos.Operator.Nats.Floors do
   this replica read since it took the lease. A pass forgets a consumer's floor before it asks NATS
   to make the consumer, so neither a lost answer nor a pass stopped after it leaves the old floor;
   another replica, which may have made consumers again, leaves none either. A restart, or a new
-  term, forgets every floor: the room is then half the stream's free bytes until a pass reads the
+  term, forgets every floor, and a pass that read in a term that has ended writes nothing into the
+  next one: the room is then half the stream's free bytes until a pass reads the
   consumers. A NATS restored from a backup while this replica leads can still have consumers that
   acknowledged less than it read. Without the process, as in a test that does not start it,
   nothing is remembered.
@@ -21,6 +22,9 @@ defmodule Ehos.Operator.Nats.Floors do
 
   @typedoc "How far each durable consumer had acknowledged its stream, by its name."
   @type floors :: %{String.t() => non_neg_integer()}
+
+  @typedoc "The term of this replica as the leader that a pass read in, `nil` if none."
+  @type term_of :: pid() | nil
 
   @doc """
   Starts the memory, named as `:name` in `opts` says (this module unless it says; none with `nil`). `:term` is the
@@ -44,8 +48,40 @@ defmodule Ehos.Operator.Nats.Floors do
   end
 
   @doc """
+  The term a pass reads in, and the floors remembered in it of the environment whose object has
+  the uid `environment`. The pass writes with `put/4`, in the same term.
+  """
+  @spec begin(server() | nil, String.t()) :: {term_of(), floors()}
+  def begin(server, environment) do
+    if running?(server),
+      do:
+        Agent.get_and_update(server, fn memory ->
+          memory = in_term(memory)
+          {{memory.of, Map.get(memory.floors, environment, %{})}, memory}
+        end),
+      else: {nil, %{}}
+  end
+
+  @doc """
   Remembers `floors` as the floors of the environment whose object has the uid `environment`, or
-  forgets them when there are none.
+  forgets them when there are none, if the term `begin/2` gave the pass is still the term.
+  """
+  @spec put(server() | nil, String.t(), floors(), term_of()) :: :ok
+  def put(server, environment, floors, term) do
+    if running?(server),
+      do: Agent.update(server, &written(in_term(&1), environment, floors, term)),
+      else: :ok
+  end
+
+  defp written(%{of: term} = memory, environment, floors, term),
+    do: %{memory | floors: kept(memory, environment, floors)}
+
+  # Of a pass that read in a term that has ended.
+  defp written(memory, _environment, _floors, _term), do: memory
+
+  @doc """
+  Remembers `floors` as the floors of the environment whose object has the uid `environment`, or
+  forgets them when there are none, whatever the term.
   """
   @spec put(server() | nil, String.t(), floors()) :: :ok
   def put(server, environment, floors) do
