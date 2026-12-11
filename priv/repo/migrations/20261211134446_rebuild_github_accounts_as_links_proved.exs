@@ -10,6 +10,9 @@ defmodule Ehos.Repo.Migrations.RebuildGithubAccountsAsLinksProved do
     # No claim or confirmation commits between the withdrawal and the columns going. The mode the
     # ALTER takes anyway, from the start: a weaker one let a pod's `FOR UPDATE` row lock in, and
     # each side then waited for the other.
+    # Every read of the table waits behind the lock while it waits, a pipeline's exchange included,
+    # so it waits a few seconds at most: the migration then fails, and runs again on the next start.
+    execute("SET LOCAL lock_timeout = '5s'")
     execute("LOCK TABLE github_accounts IN ACCESS EXCLUSIVE MODE")
 
     execute("""
