@@ -953,6 +953,39 @@ defmodule Ehos.Operator.Nats.StreamsTest do
     assert passes in 2..9
   end
 
+  # A slow listing of consumers takes the first half of a pass; the checks of the streams' limits
+  # go first on other passes.
+  test "changes the limits of every stream over a few passes, though the listings are slow", c do
+    publishers = for n <- 1..4, do: "p#{n}"
+    old = &%{stream(&1) | "max_age" => 3_600 * 1_000_000_000, "max_bytes" => 8_388_608}
+
+    account =
+      FakeJetStream.stub(Map.new(publishers, &{&1, {old.(&1), []}}),
+        slow: {"$JS.API.CONSUMER.NAMES.", 150}
+      )
+
+    deployments = for p <- publishers, do: deployment(p, publishes: ["#{p}.thing_done.v1"])
+
+    updated = fn ->
+      for {:update_stream, %{"name" => name}} <- writes(account), uniq: true, do: name
+    end
+
+    passes =
+      Enum.reduce_while(0..5, nil, fn pass, nil ->
+        mock_keys_and_ca(c.keys)
+        now = DateTime.add(@now, 30 * pass)
+
+        {:ok, _result} =
+          Streams.ensure(@conn, environment(publishers), deployments, c.settings, now,
+            within: 600
+          )
+
+        if length(updated.()) == 4, do: {:halt, pass + 1}, else: {:cont, nil}
+      end)
+
+    assert passes in 1..5
+  end
+
   test "lists no stream's consumers after half the pass, and keeps those it did not list in place",
        c do
     publishers = ["p1", "p2", "p3"]

@@ -289,8 +289,7 @@ defmodule Ehos.Operator.Nats.Streams do
         unsettled: []
       })
       |> step(&streams_deleted(&1, connection, wanted, environment))
-      |> step(&consumers_pruned(&1, connection, wanted, now))
-      |> step(&streams_put(&1, connection, wanted, {settings, now}))
+      |> first_steps(connection, wanted, {settings, now})
       |> step(&parking_put(&1, connection, wanted, settings))
       |> step(&consumers_made(&1, connection, {wanted, recorded}, now))
       |> delivery_read(connection, wanted, {now, delivery_within})
@@ -298,6 +297,17 @@ defmodule Ehos.Operator.Nats.Streams do
       |> after_refusal(&parked(&1, connection, environment, wanted, now))
       |> result(wanted, recorded, now)
     end
+  end
+
+  # #2299: the listings of the consumers and the checks of the streams' limits share the first
+  # half of the pass, and either may go first, by the pass, so that slow listings starve no check.
+  defp first_steps(pass, connection, wanted, {settings, now}) do
+    prune = &step(&1, fn pass -> consumers_pruned(pass, connection, wanted, now) end)
+    put = &step(&1, fn pass -> streams_put(pass, connection, wanted, {settings, now}) end)
+
+    if :erlang.phash2(now, 2) == 0,
+      do: pass |> prune.() |> put.(),
+      else: pass |> put.() |> prune.()
   end
 
   defp step(%{halted: true} = pass, _fun), do: pass
