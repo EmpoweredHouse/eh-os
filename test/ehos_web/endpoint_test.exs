@@ -200,6 +200,39 @@ defmodule EhosWeb.EndpointTest do
       assert is_integer(fragmented) and chunk <= fragmented and fragmented <= 262_144
     end
 
+    # #2306: the decode of a message has a heap of its own, set here rather than taken from
+    # Phoenix's default, and room for the costliest message of 256 KiB the WebSocket takes.
+    @tag evidence: "D-46"
+    test "decodes the costliest message the WebSocket takes within the socket's bound" do
+      [{"/live", Phoenix.LiveView.Socket, opts}] =
+        for {"/live", _, _} = socket <- Endpoint.__sockets__(), do: socket
+
+      bound = opts[:max_parse_heap_size]
+      assert is_integer(bound)
+
+      # A list of empty objects costs the most heap for its size.
+      maps = String.duplicate("{},", div(262_144 - 64, 3) - 1) <> "{}"
+      message = ~s(["1","2","lv:1","event",[#{maps}]])
+      assert byte_size(message) <= 262_144
+
+      decoded? = fn words ->
+        {pid, ref} =
+          :erlang.spawn_opt(
+            fn ->
+              exit({:ok, Phoenix.Socket.V2.JSONSerializer.decode!(message, opcode: :text)})
+            end,
+            [:monitor, max_heap_size: %{size: words, kill: true, error_logger: false}]
+          )
+
+        assert_receive {:DOWN, ^ref, :process, ^pid, reason}, 5_000
+        match?({:ok, _}, reason)
+      end
+
+      assert decoded?.(bound)
+      # It is a bound: an eighth of it does not decode the same message.
+      refute decoded?.(div(bound, 8))
+    end
+
     test "gives the LiveView socket the same options, read when a connection arrives" do
       for {"/live", Phoenix.LiveView.Socket, opts} <- Endpoint.__sockets__(),
           transport <- [:websocket, :longpoll] do
