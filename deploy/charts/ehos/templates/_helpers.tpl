@@ -299,9 +299,20 @@ Secret and key of its client secret, which `ehosctl` writes. Read under `dig`, s
 --reuse-values` from a release before it leaves the app unset.
 */ -}}
 {{- define "ehos.githubApp" -}}
-{{- $app := dig "github" "app" dict .Values.governance -}}
+{{- $github := .Values.governance.github | default dict -}}
+{{- if not (kindIs "map" $github) -}}
+{{- fail "governance.github must be a map, with the GitHub App under app (D-222)" -}}
+{{- end -}}
+{{- $app := $github.app | default dict -}}
+{{- if not (kindIs "map" $app) -}}
+{{- fail "governance.github.app must be a map: clientId and clientSecret (D-222)" -}}
+{{- end -}}
+{{- $clientId := $app.clientId | default "" -}}
+{{- if not (kindIs "string" $clientId) -}}
+{{- fail (printf "governance.github.app.clientId must be the GitHub App's client id, such as Iv23li…, not %v: its App ID is a number, and EHOS does not use it (D-222)" $clientId) -}}
+{{- end -}}
 {{- $secret := $app.clientSecret | default dict -}}
-{{- dict "clientId" ($app.clientId | default "" | toString) "secretName" ($secret.secretName | default "ehos-github-app") "secretKey" ($secret.secretKey | default "clientSecret") | toJson -}}
+{{- dict "clientId" $clientId "secretName" ($secret.secretName | default "ehos-github-app" | toString) "secretKey" ($secret.secretKey | default "clientSecret" | toString) | toJson -}}
 {{- end -}}
 
 {{/*
