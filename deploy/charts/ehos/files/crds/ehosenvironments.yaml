@@ -194,6 +194,25 @@ spec:
                   format: int64
                   minimum: 1
                   type: integer
+                eventsAwaited:
+                  description: 'Each durable consumer a grant names that the operator has not made yet, and since when it wants it: once made, the consumer starts 5 minutes before that (D-206).'
+                  items:
+                    properties:
+                      consumer:
+                        maxLength: 255
+                        type: string
+                      since:
+                        format: date-time
+                        type: string
+                    required:
+                      - consumer
+                      - since
+                    type: object
+                  maxItems: 256
+                  type: array
+                  x-kubernetes-list-map-keys:
+                    - consumer
+                  x-kubernetes-list-type: map
                 eventsDelivery:
                   description: How each durable consumer for events takes its messages, read on the operator's last pass (D-206).
                   items:

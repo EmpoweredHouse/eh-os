@@ -264,6 +264,23 @@ defmodule Ehos.Cluster.V1Alpha1.EhosEnvironment do
                   }
                 }
               },
+              eventsAwaited: %{
+                type: :array,
+                # As `eventsDelivery`: no account has more consumers (#2299).
+                maxItems: 256,
+                "x-kubernetes-list-type": :map,
+                "x-kubernetes-list-map-keys": ["consumer"],
+                description:
+                  "Each durable consumer a grant names that the operator has not made yet, and since when it wants it: once made, the consumer starts 5 minutes before that (D-206).",
+                items: %{
+                  type: :object,
+                  required: ["consumer", "since"],
+                  properties: %{
+                    consumer: %{type: :string, maxLength: 255},
+                    since: %{type: :string, format: :"date-time"}
+                  }
+                }
+              },
               eventsStreamsLost: %{
                 type: :array,
                 maxItems: 1024,
