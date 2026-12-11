@@ -52,16 +52,13 @@ defmodule Ehos.DeploymentIdentities.GitHubTest do
       assert_received {:accept, ["application/json"]}
     end
 
-    test "a code GitHub refuses gives no token" do
-      Req.Test.stub(GitHub, fn conn ->
-        Req.Test.json(conn, %{
-          "error" => "bad_verification_code",
-          "error_description" => "The code passed is incorrect or expired."
-        })
-      end)
+    test "a code, or a person's account, GitHub refuses gives no token" do
+      for error <- ["bad_verification_code", "unverified_user_email"] do
+        Req.Test.stub(GitHub, &Req.Test.json(&1, %{"error" => error}))
 
-      assert exchange_code("used-code", "fixture-verifier", @redirect_uri, @app, opts()) ==
-               {:error, :code_refused}
+        assert exchange_code("used-code", "fixture-verifier", @redirect_uri, @app, opts()) ==
+                 {:error, :code_refused}
+      end
     end
 
     test "GitHub refusing the app's credentials is GitHub unavailable, and the operator is told" do

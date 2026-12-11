@@ -21,8 +21,9 @@ defmodule Ehos.DeploymentIdentities.GitHub do
 
   @doc """
   Exchanges `code`, with the PKCE `verifier` and the `redirect_uri` it was issued for, for a user
-  access token of `app`. `:code_refused` when GitHub refuses the code or the verifier; a refusal
-  of the app's credentials or callback is `:github_unavailable`, and is logged.
+  access token of `app`. `:code_refused` when GitHub refuses the code (a code used, expired or
+  given with another verifier) or the person's account; any other refusal, of the app's
+  credentials or callback, is `:github_unavailable`, and is logged.
   """
   @callback exchange_code(
               code :: String.t(),
@@ -77,8 +78,10 @@ defmodule Ehos.DeploymentIdentities.GitHubImpl do
   # GitHub's sign-up refuses a hyphen at the end or two together, but older logins hold them, and
   # the id, not the login, is the account.
   @login ~r/\A[A-Za-z0-9][A-Za-z0-9-]{0,38}\z/
-  # What GitHub answers when the code, or its verifier, is not good; any other error is the app's.
-  @code_errors ["bad_verification_code"]
+  # What GitHub answers about the person's code or account, as its documentation lists them; any
+  # other error it gives the token request is taken for the app's (a client secret, a callback).
+  @code_errors ["bad_verification_code", "unverified_user_email"]
+  @error_word ~r/\A[a-z_]{1,64}\z/
   @token ~r/\A[\x21-\x7e]{1,1024}\z/
 
   @impl true
@@ -128,10 +131,14 @@ defmodule Ehos.DeploymentIdentities.GitHubImpl do
   # A wrong client secret or callback refuses every person's code alike, so it is said to the
   # operator; GitHub's error is a word, and anything else is not repeated.
   defp app_refused(error) do
-    shown = if is_binary(error) and Regex.match?(~r/\A[a-z_]{1,64}\z/, error), do: error, else: "unknown"
-    Logger.warning("GitHub refused the GitHub App's request for a token: #{shown}")
+    Logger.warning("GitHub refused the GitHub App's request for a token: #{error_word(error)}")
     {:error, :github_unavailable}
   end
+
+  defp error_word(error) when is_binary(error),
+    do: if(Regex.match?(@error_word, error), do: error, else: "unknown")
+
+  defp error_word(_error), do: "unknown"
 
   defp access_token(token) do
     if Regex.match?(@token, token),
