@@ -68,7 +68,7 @@ only. Today's addresses stay: a tab links to the route that shows its content no
 | `/me/activity` | `EhosWeb.MyActivityLive` | Account › Activity, the card of the audit record narrowed to you (Account-Activity). |
 | `/me/assistants` | `EhosWeb.MyAssistantsLive` | Account › AI assistants (Account-Assistants). The AI assistants signed in as you go to Account › Sign-ins. |
 | `/me/sessions` | `EhosWeb.MyDataSessionsLive` | Account › Data sessions (Account-Data). |
-| `/github-accounts` | `EhosWeb.GitHubAccountsLive` | Account › Profile, the row "GitHub", and the row "GitHub" on the page of a person (Account-GitHub). The plan of the GitHub sign-in removes the claims and their queue. |
+| `/github-accounts` | `EhosWeb.GitHubAccountsLive` | Account › Profile, the row "GitHub", and the row "GitHub" on the page of a person (Account-GitHub). |
 | `/credentials` | `EhosWeb.CredentialsLive` | Account › Credentials (Account-Credentials). |
 | `/ehos-yaml` | `EhosWeb.EhosYamlLive` | The page "Check an ehos.yaml", from "Register an application" on Applications (EhosYaml). |
 | `/audit` | `EhosWeb.AuditLive` | Installation › Audit, with the place and the decision as filters (Audit). Application › Overview opens it narrowed to the application (Audit-app). |
@@ -215,8 +215,8 @@ states, notices and empty sentences that the section shows today. The rebuild ke
 
 | Section | Page | Place | States |
 | --- | --- | --- | --- |
-| `navigation` | `/` | The menu on every page: Home, Applications, People and Installation (Main, Phone). | links that the capabilities of the reader allow, collapsed on a phone |
-| `account` | `/` | The account box at the bottom of the menu, with its menu and "Sign out" (Notices). | signed in as, account settings, system settings, sign out |
+| `navigation` | `/` | The menu on every page: Home, Applications, People and Installation (Main, Phone). Under "More", the pages whose object does not hold them yet. | links that the capabilities of the reader allow, Installation to its first tab that the reader may open, the link of the page open, closed on a phone under "Menu" |
+| `account` | `/` | The account box at the bottom of the menu, with its menu and "Sign out" (Notices). | signed in as, the tabs of the account, GitHub accounts, theme, sign out |
 | `client-error` | `/` | The notices on every page (Notices). | the console cannot reach the server, reconnecting |
 | `server-error` | `/` | The notices on every page (Notices). | something went wrong, reconnecting |
 | `no-console` | `/` | The page of a person without the console (No-console). | your applications, no applications, account settings, sign out |
@@ -314,8 +314,6 @@ states, notices and empty sentences that the section shows today. The rebuild ke
 | `assistant-sign-ins` | `/me/assistants` | Account › Sign-ins, the rows of AI assistants (Account-Sign-ins). | signed in at, removed, no AI assistants |
 | `my-data-sessions` | `/me/sessions` | Account › Data sessions (Account-Data). | opening, open, ended, read, write, ends with its role binding, no data sessions |
 | `my-github-accounts` | `/github-accounts` | Account › Profile, the row "GitHub" (Account-GitHub). | linked, no GitHub accounts |
-| `claimable` | `/github-accounts` | Goes with the GitHub sign-in: the row "GitHub" offers "Link a GitHub account" (Account-GitHub). | no refused runs |
-| `waiting` | `/github-accounts` | Goes with the GitHub sign-in, which needs no confirmation (Account-GitHub). | no claims to confirm |
 | `issued-credential` | `/credentials` | Account › Credentials, the credential after "Issue" (Account-Credentials). | for, until, the capabilities, the token once, refused when no role grants a capability |
 | `check-refused` | `/ehos-yaml` | Check an ehos.yaml, the errors (EhosYaml). | the errors, empty |
 | `check-valid` | `/ehos-yaml` | Check an ehos.yaml, the file is correct (EhosYaml). | correct |

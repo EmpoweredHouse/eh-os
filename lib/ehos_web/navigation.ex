@@ -1,33 +1,44 @@
 defmodule EhosWeb.Navigation do
   @moduledoc """
-  Builds the console's navigation: the pages the signed-in person may open, assigned once per
-  mount as `@navigation` and rendered by `EhosWeb.Layouts.app/1`.
+  Builds the console's menu: the links the signed-in person may follow, assigned once per mount as
+  `@navigation` and rendered by `EhosWeb.Layouts.app/1` (D-223).
 
-  A link is shown when its page would let the person in: the capability a page names through
-  `EhosWeb.Authorize` is checked here at the same scope, with `EhosWeb.Authorize.permits?/2`, so
-  the navigation and the page cannot disagree. A page about one application is reached from its list, not from here.
+  The menu has at most 4 links: Home, Applications, People and Installation. A link shows when its
+  page would let the person in: the capability a page names through `EhosWeb.Authorize` is checked
+  here at the same scope, so the menu and the page cannot disagree. Installation shows when the
+  person may open one of its tabs (`EhosWeb.Objects`), and leads to the first of them.
 
-  The link to the page being viewed is marked `active?`, on every navigation within the session,
-  so the sidebar shows where the person is (D-42).
+  Under them, in a group of their own, are the pages whose place in an object the console does not
+  have yet, each with the capability of its page. They leave the menu as their object takes them.
+
+  The link of the page being viewed is marked `active?`, on every navigation within the session:
+  each link names the addresses that belong to it (D-42).
   """
 
   use EhosWeb, :verified_routes
 
+  alias EhosWeb.Objects
+
   @typedoc """
-  One link: its DOM id, its label, where it goes, its icon, the sidebar section it is listed under
-  (`nil` for the unlabelled group at the top), whether the pages under its path are its own
-  (`/applications/NAME` is, `/people/settings` is not), and whether it leads to the page being
-  viewed.
+  One link: its DOM id, its label, where it goes, its icon, its group (`:main` for the 4 links,
+  `:more` for the pages that wait for their place), the addresses it owns, each `:exact` or
+  `:nested` (its pages under it too), and whether it leads to the page being viewed.
   """
   @type link :: %{
           id: String.t(),
           label: String.t(),
           to: String.t(),
           icon: String.t(),
-          section: String.t() | nil,
-          nested?: boolean(),
+          group: :main | :more,
+          owns: [{String.t(), :exact | :nested}],
           active?: boolean()
         }
+
+  @typedoc "A link of the account box's menu: its DOM id, its label and where it goes."
+  @type account_link :: %{id: String.t(), label: String.t(), to: String.t()}
+
+  # The addresses of the installation's pages, whose link is Installation's.
+  @installation ~w(/installation /environments /templates /resources /domains /assistant-clients /logs /audit)
 
   @doc false
   @spec on_mount(:default, map() | :not_mounted_at_router, map(), Phoenix.LiveView.Socket.t()) ::
@@ -57,154 +68,143 @@ defmodule EhosWeb.Navigation do
     if Ehos.Authority.console?(person), do: console_links(person), else: []
   end
 
-  defp console_links(person) do
-    # Each check asked once, as several pages can name the same one (D-82's platform pages do).
-    permitted =
-      pages()
-      |> Enum.reject(fn {page, _link} -> page == :signed_in end)
-      |> Enum.map(fn {page, _link} -> page.__authorize__() end)
-      |> Enum.uniq()
-      |> Map.new(&{&1, EhosWeb.Authorize.permits?(person, &1)})
-
-    for {page, link} <- pages(),
-        page == :signed_in or Map.fetch!(permitted, page.__authorize__()),
-        do: Map.merge(%{section: nil, nested?: false, active?: false}, link)
+  @doc """
+  The links of the account box's menu: the tabs of the account, then the pages of the account
+  whose place in a tab the console does not have yet. Sign out follows them.
+  """
+  @spec account_links(Ehos.Accounts.Person.t()) :: %{
+          tabs: [account_link()],
+          more: [account_link()]
+        }
+  def account_links(person) do
+    %{
+      tabs:
+        for(
+          tab <- Objects.tabs(:account, person),
+          do: %{id: "account-#{tab.id}", label: tab.label, to: tab.to}
+        ),
+      more: [
+        %{id: "account-github-accounts", label: "GitHub accounts", to: ~p"/github-accounts"},
+        %{id: "account-system-settings", label: "Theme", to: ~p"/system/settings"}
+      ]
+    }
   end
 
   @doc """
-  Marks the link to `path` as active, and no other. A path under a link's own is that link's page
-  only when the link says its pages are nested: `/applications/x` is Applications' page, and a
-  person's own `/people/settings` is not People's.
+  Marks the link that owns `path` as active, and no other: the link of an address it owns
+  `:exact`, or of one under an address it owns `:nested`. `/applications/x` is Applications',
+  and a person's own `/people/settings` is not People's.
   """
   @spec mark_active([link()], String.t()) :: [link()]
   def mark_active(links, path) do
-    for link <- links do
-      under? = link.nested? and String.starts_with?(path, link.to <> "/")
-      %{link | active?: path == link.to or under?}
+    for link <- links, do: %{link | active?: Enum.any?(link.owns, &owns?(&1, path))}
+  end
+
+  defp owns?({path, _how}, path), do: true
+  defp owns?({owned, :nested}, path), do: String.starts_with?(path, owned <> "/")
+  defp owns?({_owned, :exact}, _path), do: false
+
+  defp console_links(person) do
+    # Each check asked once, as several pages can name the same one (D-82's platform pages do).
+    permitted =
+      for {page, _link} <- pages(),
+          page != :signed_in,
+          uniq: true,
+          into: %{},
+          do: {page.__authorize__(), EhosWeb.Authorize.permits?(person, page.__authorize__())}
+
+    {main, more} =
+      pages()
+      |> Enum.filter(fn {page, _link} ->
+        page == :signed_in or Map.fetch!(permitted, page.__authorize__())
+      end)
+      |> Enum.map(fn {_page, link} -> Map.merge(%{group: :main, active?: false}, link) end)
+      |> Enum.split_with(&(&1.group == :main))
+
+    main ++ installation(person) ++ more
+  end
+
+  # Installation leads to the first of its tabs the person may open, such as Audit for someone who
+  # reads only the audit record.
+  defp installation(person) do
+    case Objects.tabs(:installation, person) do
+      [] ->
+        []
+
+      [first | _] ->
+        [
+          %{
+            id: "nav-installation",
+            label: "Installation",
+            to: String.replace(first.to, ~r/#.*/, ""),
+            icon: "hero-cpu-chip",
+            group: :main,
+            owns: for(path <- @installation, do: {path, :nested}),
+            active?: false
+          }
+        ]
     end
   end
 
   defp pages do
     [
-      # D-82, D-90: first, for those who run the platform: which EHOS runs where, and what it uses.
-      {EhosWeb.InstallationLive,
-       %{
-         id: "nav-installation",
-         label: "Installation",
-         to: ~p"/installation",
-         icon: "hero-cpu-chip"
-       }},
-      {EhosWeb.PeopleLive,
-       %{id: "nav-people", label: "People", to: ~p"/people", icon: "hero-users"}},
+      {:signed_in,
+       %{id: "nav-home", label: "Home", to: ~p"/", icon: "hero-home", owns: [{"/", :exact}]}},
       {EhosWeb.ApplicationsLive,
        %{
          id: "nav-applications",
          label: "Applications",
          to: ~p"/applications",
          icon: "hero-squares-2x2",
-         nested?: true
+         owns: [{"/applications", :nested}]
        }},
+      {EhosWeb.PeopleLive,
+       %{
+         id: "nav-people",
+         label: "People",
+         to: ~p"/people",
+         icon: "hero-users",
+         owns: [{"/people", :exact}]
+       }},
+      # The pages whose place in an object comes later (D-223): Deploy and Role bindings go to an
+      # application's tabs, Approvals to Home, the check of an ehos.yaml to Applications, and the
+      # map of production to the page of an environment.
       {EhosWeb.DeployLive,
-       %{id: "nav-deploy", label: "Deploy", to: ~p"/deploy", icon: "hero-rocket-launch"}},
-      # D-105: what waits for a process owner's approval, who may hold nothing else. Named for
-      # what it holds: the promotions themselves are on each application's page (#1095).
+       %{
+         id: "nav-deploy",
+         label: "Deploy",
+         to: ~p"/deploy",
+         icon: "hero-rocket-launch",
+         group: :more,
+         owns: [{"/deploy", :exact}]
+       }},
+      # D-105: what waits for a process owner's approval, who may hold nothing else.
       {EhosWeb.WaitingPromotionsLive,
        %{
          id: "nav-approvals",
          label: "Approvals",
          to: ~p"/promotions",
-         icon: "hero-arrow-up-circle"
+         icon: "hero-arrow-up-circle",
+         group: :more,
+         owns: [{"/promotions", :exact}]
        }},
-      # D-82: they see its environments too; creating one needs more.
-      {EhosWeb.EnvironmentsLive,
-       %{
-         id: "nav-environments",
-         label: "Environments",
-         to: ~p"/environments",
-         icon: "hero-server-stack",
-         nested?: true
-       }},
-      # D-123 (#1079): an environment's applications as one system, for whoever may see one there.
       {EhosWeb.LandscapeLive,
-       %{id: "nav-landscape", label: "Landscape", to: ~p"/landscape", icon: "hero-share"}},
-      # D-98: and the templates ephemeral environments are made from; changing them needs more.
-      {EhosWeb.TemplatesLive,
        %{
-         id: "nav-templates",
-         label: "Environment templates",
-         to: ~p"/templates",
-         icon: "hero-document-duplicate",
-         nested?: true
-       }},
-      # D-82: and its resources; classifying and binding need ehos.resource.manage.
-      {EhosWeb.ResourcesLive,
-       %{
-         id: "nav-resources",
-         label: "Resources",
-         to: ~p"/resources",
-         icon: "hero-circle-stack"
+         id: "nav-landscape",
+         label: "Landscape",
+         to: ~p"/landscape",
+         icon: "hero-share",
+         group: :more,
+         owns: [{"/landscape", :exact}]
        }},
       {EhosWeb.BindingsLive,
-       %{id: "nav-bindings", label: "Role bindings", to: ~p"/bindings", icon: "hero-link"}},
-      {EhosWeb.AuditLive,
-       %{id: "nav-audit", label: "Audit record", to: ~p"/audit", icon: "hero-document-text"}},
-      # D-93: EHOS's own logs, for whoever reads them at the whole platform. An application's
-      # are reached from its page.
-      {EhosWeb.PlatformLogsLive,
-       %{id: "nav-logs", label: "Logs", to: ~p"/logs", icon: "hero-queue-list"}},
-      # A person's own roles, and their own credentials, need no capability.
-      {:signed_in,
        %{
-         id: "nav-my-roles",
-         label: "My roles",
-         to: ~p"/me",
-         icon: "hero-identification",
-         section: "Your access"
-       }},
-      {:signed_in,
-       %{
-         id: "nav-credentials",
-         label: "Credentials",
-         to: ~p"/credentials",
-         icon: "hero-key",
-         section: "Your access"
-       }},
-      # D-110: the GitHub accounts one's pipelines deploy as, and for a people manager the claims
-      # waiting; anyone signed in sees their own (#1094).
-      {:signed_in,
-       %{
-         id: "nav-github-accounts",
-         label: "GitHub accounts",
-         to: ~p"/github-accounts",
-         icon: "hero-code-bracket",
-         section: "Your access"
-       }},
-      # D-82: what was done in one's own name needs no capability.
-      {:signed_in,
-       %{
-         id: "nav-my-activity",
-         label: "My activity",
-         to: ~p"/me/activity",
-         icon: "hero-clock",
-         section: "Your access"
-       }},
-      # D-214: how to connect an AI assistant, and one's own sign-ins from them.
-      {:signed_in,
-       %{
-         id: "nav-my-assistants",
-         label: "AI assistants",
-         to: ~p"/me/assistants",
-         icon: "hero-sparkles",
-         section: "Your access"
-       }},
-      # D-116: one's own data sessions, which anyone signed in may see and end.
-      {:signed_in,
-       %{
-         id: "nav-my-data-sessions",
-         label: "My data sessions",
-         to: ~p"/me/sessions",
-         icon: "hero-circle-stack",
-         section: "Your access"
+         id: "nav-bindings",
+         label: "Role bindings",
+         to: ~p"/bindings",
+         icon: "hero-link",
+         group: :more,
+         owns: [{"/bindings", :nested}]
        }},
       # Checking a file decides nothing, so anyone signed in may (D-51).
       {:signed_in,
@@ -213,7 +213,8 @@ defmodule EhosWeb.Navigation do
          label: "Check ehos.yaml",
          to: ~p"/ehos-yaml",
          icon: "hero-clipboard-document-check",
-         section: "Tools"
+         group: :more,
+         owns: [{"/ehos-yaml", :exact}]
        }}
     ]
   end

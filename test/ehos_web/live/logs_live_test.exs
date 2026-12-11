@@ -242,11 +242,11 @@ defmodule EhosWeb.LogsLiveTest do
       assert_eventually(fn -> render(view) =~ "the log store stopped answering" end)
     end
 
-    test "are read at the whole platform, and listed in the navigation", c do
+    test "are read at the whole platform, under Installation in the menu", c do
       stub_log_store([line("2026-10-13T10:00:00Z", "operator up", "ehos-operator-1")])
       {:ok, view, _html} = c.conn |> log_in_person(c.administrator) |> live(~p"/logs")
 
-      assert has_element?(view, "#nav-logs")
+      assert has_element?(view, "#nav-installation[aria-current=page]")
       assert has_element?(view, "#log-lines tr", "operator up")
       refute has_element?(view, "#log-filters select")
       assert_received {:log_store, :query, :platform, %{"ehos.application" => "ehos"}, _logsql}
