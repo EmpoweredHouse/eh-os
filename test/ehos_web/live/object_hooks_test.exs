@@ -37,7 +37,6 @@ defmodule EhosWeb.ObjectHooksTest do
                {"templates", "/templates"},
                {"resources", "/resources"},
                {"domains", "/installation/domain"},
-               {"mail", "/installation#mail-requests"},
                {"logs", "/logs"},
                {"audit", "/audit"}
              ]
@@ -52,18 +51,17 @@ defmodule EhosWeb.ObjectHooksTest do
                {"environments", "/environments"},
                {"templates", "/templates"},
                {"resources", "/resources"},
-               {"domains", "/installation/domain"},
-               {"mail", "/installation#mail-requests"}
+               {"domains", "/installation/domain"}
              ]
     end
 
-    test "an administrator also sees the AI assistant clients" do
+    test "an administrator also sees the AI assistant clients, and Mail for ehos.mail.manage" do
       administrator = person_fixture()
       bind_role(administrator, "ehos.administrator")
+      tabs = tabs(mount(:installation, administrator))
 
-      assert {"assistant-clients", "/assistant-clients"} in tabs(
-               mount(:installation, administrator)
-             )
+      assert {"assistant-clients", "/assistant-clients"} in tabs
+      assert {"mail", "/installation#mail-requests"} in tabs
     end
 
     test "someone who may open none of its tabs is sent home, and the refusal is recorded" do
@@ -102,6 +100,16 @@ defmodule EhosWeb.ObjectHooksTest do
                [{"logs", "/applications/office/logs"}]
     end
 
+    test "someone who deploys it sees its secrets, but not its roles" do
+      operator = person_fixture()
+      bind_role(operator, "ehos.platform_operator")
+
+      ids = Enum.map(tabs(mount(:application, operator, %{"name" => "office"})), &elem(&1, 0))
+
+      assert "secrets" in ids
+      refute "access" in ids
+    end
+
     test "someone with no role in it is sent home" do
       assert {:halt, socket} = mount(:application, person_fixture(), %{"name" => "office"})
       assert socket.redirected == {:redirect, %{to: "/", status: 302}}
@@ -109,8 +117,9 @@ defmodule EhosWeb.ObjectHooksTest do
   end
 
   describe "the account" do
-    test "anyone signed in sees each of its tabs" do
+    test "someone who may open the console sees each of its tabs" do
       person = person_fixture()
+      Ehos.Authority.bind_member(person)
 
       assert {:cont, socket} = result = mount(:account, person)
       assert socket.assigns.object.title == person.email
@@ -123,6 +132,14 @@ defmodule EhosWeb.ObjectHooksTest do
                {"credentials", "/credentials"},
                {"data-sessions", "/me/sessions"},
                {"activity", "/me/activity"}
+             ]
+    end
+
+    @tag evidence: "D-131"
+    test "someone who may not open the console sees only its settings" do
+      assert tabs(mount(:account, person_fixture())) == [
+               {"profile", "/people/settings"},
+               {"sign-ins", "/people/settings#terminals"}
              ]
     end
 

@@ -9,7 +9,8 @@ defmodule EhosWeb.Navigation do
   person may open one of its tabs (`EhosWeb.Objects`), and leads to the first of them.
 
   Under them, in a group of their own, are the pages whose place in an object the console does not
-  have yet, each with the capability of its page. They leave the menu as their object takes them.
+  have yet, each with the capability of its page, and the installation's other tabs. They leave
+  the menu as their object takes them. The links of the account box's menu follow.
 
   The link of the page being viewed is marked `active?`, on every navigation within the session:
   each link names the addresses that belong to it (D-42).
@@ -19,26 +20,32 @@ defmodule EhosWeb.Navigation do
 
   alias EhosWeb.Objects
 
+  @installation_icons %{
+    "overview" => "hero-cpu-chip",
+    "environments" => "hero-server-stack",
+    "templates" => "hero-document-duplicate",
+    "resources" => "hero-circle-stack",
+    "domains" => "hero-globe-alt",
+    "assistant-clients" => "hero-sparkles",
+    "logs" => "hero-queue-list",
+    "audit" => "hero-document-text"
+  }
+
   @typedoc """
-  One link: its DOM id, its label, where it goes, its icon, its group (`:main` for the 4 links,
-  `:more` for the pages that wait for their place), the addresses it owns, each `:exact` or
-  `:nested` (its pages under it too), and whether it leads to the page being viewed.
+  One link: its DOM id, its label, where it goes, its icon, its group, the addresses it owns, each
+  `:exact` or `:nested` (its pages under it too), and whether it leads to the page being viewed.
+  The groups are `:main` for the 4 links, `:more` for the pages that wait for their place, and
+  `:account` and `:account_more` for the menu of the account box.
   """
   @type link :: %{
           id: String.t(),
           label: String.t(),
           to: String.t(),
-          icon: String.t(),
-          group: :main | :more,
+          icon: String.t() | nil,
+          group: :main | :more | :account | :account_more,
           owns: [{String.t(), :exact | :nested}],
           active?: boolean()
         }
-
-  @typedoc "A link of the account box's menu: its DOM id, its label and where it goes."
-  @type account_link :: %{id: String.t(), label: String.t(), to: String.t()}
-
-  # The addresses of the installation's pages, whose link is Installation's.
-  @installation ~w(/installation /environments /templates /resources /domains /assistant-clients /logs /audit)
 
   @doc false
   @spec on_mount(:default, map() | :not_mounted_at_router, map(), Phoenix.LiveView.Socket.t()) ::
@@ -59,36 +66,36 @@ defmodule EhosWeb.Navigation do
      end)}
   end
 
-  @doc "The links `person` may follow, in the order they are shown."
+  @doc """
+  The links `person` may follow, in the order they are shown: the menu's, then the account box's.
+  Someone who may not open the console is shown only the settings of their account (D-131).
+  """
   @spec links(Ehos.Accounts.Person.t() | nil) :: [link()]
   def links(nil), do: []
 
   def links(person) do
-    # D-131: someone who may not open the console is shown none of it.
-    if Ehos.Authority.console?(person), do: console_links(person), else: []
+    if Ehos.Authority.console?(person),
+      do: console_links(person) ++ account_links(person, true),
+      else: account_links(person, false)
   end
 
-  @doc """
-  The links of the account box's menu: the tabs of the account, then the pages of the account
-  whose place in a tab the console does not have yet. Sign out follows them.
-  """
-  @spec account_links(Ehos.Accounts.Person.t()) :: %{
-          tabs: [account_link()],
-          more: [account_link()]
-        }
-  def account_links(person) do
-    %{
-      tabs:
-        for(
-          tab <- Objects.tabs(:account, person),
-          do: %{id: "account-#{tab.id}", label: tab.label, to: tab.to}
-        ),
-      more: [
-        %{id: "account-github-accounts", label: "GitHub accounts", to: ~p"/github-accounts"},
-        %{id: "account-system-settings", label: "Theme", to: ~p"/system/settings"}
-      ]
-    }
+  # The tabs of the account, then its pages whose place in a tab the console does not have yet:
+  # GitHub accounts and the theme go to Account › Profile.
+  defp account_links(person, console?) do
+    tabs =
+      for tab <- Objects.tabs(:account, person),
+          do: link("account-#{tab.id}", tab.label, tab.to, :account)
+
+    github =
+      link("account-github-accounts", "GitHub accounts", ~p"/github-accounts", :account_more)
+
+    theme = link("account-system-settings", "Theme", ~p"/system/settings", :account_more)
+
+    if console?, do: tabs ++ [github, theme], else: tabs ++ [theme]
   end
+
+  defp link(id, label, to, group),
+    do: %{id: id, label: label, to: to, icon: nil, group: group, owns: [], active?: false}
 
   @doc """
   Marks the link that owns `path` as active, and no other: the link of an address it owns
@@ -121,29 +128,45 @@ defmodule EhosWeb.Navigation do
       |> Enum.map(fn {_page, link} -> Map.merge(%{group: :main, active?: false}, link) end)
       |> Enum.split_with(&(&1.group == :main))
 
-    main ++ installation(person) ++ more
+    {installation, installation_tabs} = installation(person)
+    main ++ installation ++ more ++ installation_tabs
   end
 
-  # Installation leads to the first of its tabs the person may open, such as Audit for someone who
-  # reads only the audit record.
+  # Installation leads to the first of its tabs the person may open. Its other tabs wait under
+  # "More" until the installation's pages draw its row of tabs (D-223).
   defp installation(person) do
     case Objects.tabs(:installation, person) do
       [] ->
-        []
+        {[], []}
 
-      [first | _] ->
-        [
-          %{
-            id: "nav-installation",
-            label: "Installation",
-            to: String.replace(first.to, ~r/#.*/, ""),
-            icon: "hero-cpu-chip",
-            group: :main,
-            owns: for(path <- @installation, do: {path, :nested}),
-            active?: false
-          }
-        ]
+      [first | others] ->
+        {[installation_link(first)],
+         for(tab <- others, tab.id != "mail", do: installation_tab(tab))}
     end
+  end
+
+  defp installation_link(tab) do
+    %{
+      id: "nav-installation",
+      label: "Installation",
+      to: hd(tab.paths),
+      icon: "hero-cpu-chip",
+      group: :main,
+      owns: for(path <- tab.paths, do: {path, :exact}),
+      active?: false
+    }
+  end
+
+  defp installation_tab(tab) do
+    %{
+      id: "nav-installation-#{tab.id}",
+      label: tab.label,
+      to: tab.to,
+      icon: Map.fetch!(@installation_icons, tab.id),
+      group: :more,
+      owns: for(path <- tab.paths, do: {path, :nested}),
+      active?: false
+    }
   end
 
   defp pages do

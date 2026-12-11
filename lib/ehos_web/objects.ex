@@ -3,9 +3,8 @@ defmodule EhosWeb.Objects do
   The console's three objects, the application, the installation and the account, and the tabs
   each shows to a person (D-223).
 
-  A tab is made of parts: the pages of today that show its content. Each part is a page whose
-  `EhosWeb.Authorize` check is asked as the page asks it, a capability with its scope, or
-  `:signed_in`. A tab shows when one of its parts lets the person in, and links to the first such
+  A tab is made of parts: the pages of today that show its content, each with its check (`t:check/0`),
+  asked as the page asks it. A tab shows when one of its parts lets the person in, and links to the first such
   part, so each part keeps the capability of the page it came from (D-82). The page that draws a
   tab shows each part only to a person whom that part lets in.
   """
@@ -13,17 +12,37 @@ defmodule EhosWeb.Objects do
   use EhosWeb, :verified_routes
 
   alias Ehos.Accounts.Person
+  alias Ehos.Accounts.Scope
   alias Ehos.Applications.Application
+  alias Ehos.Authority
+  alias Ehos.Secrets
+  alias Ehos.TemplateEntries
   alias EhosWeb.Authorize
 
-  @typedoc "One tab: its id, its label, and where it leads for this person."
-  @type tab :: %{id: String.t(), label: String.t(), to: String.t()}
+  @typedoc """
+  One tab: its id, its label, where it leads for this person, and the addresses of its parts,
+  without a fragment.
+  """
+  @type tab :: %{id: String.t(), label: String.t(), to: String.t(), paths: [String.t()]}
 
   @typedoc """
-  What lets a person into a part: a page, by its `EhosWeb.Authorize` check; a capability with its
-  scope, for a part a page shows to fewer people than it lets in; or `:signed_in`.
+  What lets a person into a part:
+
+    - a page, by its `EhosWeb.Authorize` check;
+    - a capability with its scope, as `EhosWeb.Authorize` names one;
+    - `:signed_in`, or `:console` for a page of the console (D-131);
+    - `{:applies, fun}`, a question of a context about the person's scope and the application,
+      the one the page asks before it shows the part;
+    - `{:all, checks}`, for a part a page shows to fewer people than it lets in: the page and what
+      the part asks.
   """
-  @type check :: module() | Authorize.check() | :signed_in
+  @type check ::
+          module()
+          | Authorize.check()
+          | :signed_in
+          | :console
+          | {:applies, (Scope.t(), Application.t() | nil -> boolean())}
+          | {:all, [check()]}
 
   @doc """
   The tabs of the installation or of the account that `person` may open, in their order.
@@ -38,25 +57,22 @@ defmodule EhosWeb.Objects do
     do: visible(definitions(:application, application), person, application)
 
   @doc """
-  The capabilities that let a person into one tab of an application at least, checked in the
-  application: the check of the page of the application as a whole.
+  The capabilities that the parts of an application's tabs name, at any scope: what
+  `EhosWeb.ObjectHooks` asks before it reads which tabs a person may open.
   """
   @spec application_capabilities() :: [String.t()]
-  def application_capabilities do
-    for {_id, _label, parts} <- definitions(:application, %Application{name: "_"}),
-        {check, _to} <- parts,
-        {capability, :within_application} <- [authorize(check)],
-        capability <- List.wrap(capability),
-        uniq: true,
-        do: capability
-  end
+  def application_capabilities,
+    do: capabilities(definitions(:application, %Application{name: "_"}))
 
-  @doc "The capabilities of the pages behind the tabs of the installation: for a refusal's record."
+  @doc "The capabilities of the parts of the installation's tabs: for the record of a refusal."
   @spec installation_capabilities() :: [String.t()]
-  def installation_capabilities do
-    for {_id, _label, parts} <- definitions(:installation),
+  def installation_capabilities, do: capabilities(definitions(:installation))
+
+  defp capabilities(definitions) do
+    for {_id, _label, parts} <- definitions,
         {check, _to} <- parts,
-        {capability, _scope} <- [authorize(check)],
+        {capability, scope} <- atoms(check),
+        scope in [:platform, :anywhere, :within_application],
         capability <- List.wrap(capability),
         uniq: true,
         do: capability
@@ -68,8 +84,8 @@ defmodule EhosWeb.Objects do
       {"environments", "Environments", [{EhosWeb.EnvironmentsLive, ~p"/environments"}]},
       {"templates", "Templates", [{EhosWeb.TemplatesLive, ~p"/templates"}]},
       {"resources", "Resources", [{EhosWeb.ResourcesLive, ~p"/resources"}]},
-      # The records of the installation, and the domains of every application, for a domain
-      # manager only: an application's administrator sees their own on the application.
+      # The records of the installation, and the domains of every application for a domain
+      # manager.
       {"domains", "Domains",
        [
          {EhosWeb.InstallationDomainLive, ~p"/installation/domain"},
@@ -77,21 +93,28 @@ defmodule EhosWeb.Objects do
        ]},
       {"assistant-clients", "AI assistant clients",
        [{EhosWeb.AssistantClientsLive, ~p"/assistant-clients"}]},
-      {"mail", "Mail", [{EhosWeb.InstallationLive, ~p"/installation" <> "#mail-requests"}]},
+      # The page shows the requests to send mail only to whoever manages mail.
+      {"mail", "Mail",
+       [
+         {{:all, [EhosWeb.InstallationLive, {"ehos.mail.manage", :platform}]},
+          ~p"/installation" <> "#mail-requests"}
+       ]},
       {"logs", "Logs", [{EhosWeb.PlatformLogsLive, ~p"/logs"}]},
       {"audit", "Audit", [{EhosWeb.AuditLive, ~p"/audit"}]}
     ]
   end
 
+  # Profile and Sign-ins are the settings of anyone signed in; the other tabs are pages of the
+  # console (D-131).
   defp definitions(:account) do
     [
-      {"roles", "Roles", [{:signed_in, ~p"/me"}]},
+      {"roles", "Roles", [{:console, ~p"/me"}]},
       {"profile", "Profile", [{:signed_in, ~p"/people/settings"}]},
       {"sign-ins", "Sign-ins", [{:signed_in, ~p"/people/settings" <> "#terminals"}]},
-      {"assistants", "AI assistants", [{:signed_in, ~p"/me/assistants"}]},
-      {"credentials", "Credentials", [{:signed_in, ~p"/credentials"}]},
-      {"data-sessions", "Data sessions", [{:signed_in, ~p"/me/sessions"}]},
-      {"activity", "Activity", [{:signed_in, ~p"/me/activity"}]}
+      {"assistants", "AI assistants", [{:console, ~p"/me/assistants"}]},
+      {"credentials", "Credentials", [{:console, ~p"/credentials"}]},
+      {"data-sessions", "Data sessions", [{:console, ~p"/me/sessions"}]},
+      {"activity", "Activity", [{:console, ~p"/me/activity"}]}
     ]
   end
 
@@ -106,38 +129,67 @@ defmodule EhosWeb.Objects do
       {"releases", "Releases", [{EhosWeb.PromotionsLive, ~p"/applications/#{name}/promotions"}]},
       {"environments", "Environments", [{EhosWeb.ApplicationLive, page}]},
       {"previews", "Previews",
-       [{EhosWeb.ApplicationLive, ~p"/applications/#{name}?tab=template-defaults"}]},
+       [
+         {{:all, [EhosWeb.ApplicationLive, {:applies, &previews?/2}]},
+          ~p"/applications/#{name}?tab=template-defaults"}
+       ]},
       {"access", "Access",
        [{{"ehos.application.register", :within_application}, ~p"/applications/#{name}?tab=roles"}]},
       {"domains", "Domains", [{EhosWeb.DomainsLive, ~p"/domains"}]},
-      {"secrets", "Secrets", [{EhosWeb.ApplicationLive, page}]},
+      # D-103: the secrets of an environment, for whoever manages or deploys there.
+      {"secrets", "Secrets",
+       [
+         {{:all,
+           [
+             EhosWeb.ApplicationLive,
+             {["ehos.secret.manage", "ehos.application.deploy"], :within_application}
+           ]}, page}
+       ]},
       {"logs", "Logs", [{EhosWeb.LogsLive, ~p"/applications/#{name}/logs"}]},
       {"settings", "Settings",
        [{EhosWeb.DeploymentTrustsLive, ~p"/applications/#{name}/deployment-trusts"}]}
     ]
   end
 
-  # Each check asked once, as several parts name the same page.
+  # What `EhosWeb.ApplicationLive` asks before it shows the tab of the environment templates.
+  defp previews?(scope, application) do
+    Secrets.manageable?(scope, application, :application) or
+      TemplateEntries.settable?(scope, application) or
+      TemplateEntries.service_entries_readable?(scope, application)
+  end
+
+  # Each check asked once, as several parts name the same page or the same capability.
   defp visible(definitions, person, application) do
     permitted =
       for {_id, _label, parts} <- definitions,
           {check, _to} <- parts,
+          atom <- atoms(check),
           uniq: true,
           into: %{},
-          do: {check, permits?(person, check, application)}
+          do: {atom, permits?(person, atom, application)}
 
     for {id, label, parts} <- definitions,
-        {_check, to} <- [Enum.find(parts, fn {check, _to} -> Map.fetch!(permitted, check) end)],
-        do: %{id: id, label: label, to: to}
+        {_check, to} <- [Enum.find(parts, &all?(&1, permitted))],
+        do: %{id: id, label: label, to: to, paths: Enum.map(parts, &path/1)}
   end
+
+  defp all?({check, _to}, permitted), do: Enum.all?(atoms(check), &Map.fetch!(permitted, &1))
+
+  defp path({_check, to}), do: to |> String.split("#") |> hd()
+
+  # The checks a part's check is made of, each a page's as `EhosWeb.Authorize` names it.
+  defp atoms({:all, checks}), do: Enum.flat_map(checks, &atoms/1)
+  defp atoms({:applies, _fun} = check), do: [check]
+  defp atoms(check) when check in [:signed_in, :console], do: [check]
+  defp atoms({_capability, _scope} = check), do: [check]
+  defp atoms(page) when is_atom(page), do: [page.__authorize__()]
 
   defp permits?(nil, _check, _application), do: false
   defp permits?(_person, :signed_in, _application), do: true
+  defp permits?(person, :console, _application), do: Authority.console?(person)
 
-  defp permits?(person, check, application),
-    do: Authorize.permits?(person, authorize(check), application)
+  defp permits?(person, {:applies, fun}, application),
+    do: fun.(Scope.for_person(person), application)
 
-  defp authorize({_capability, _scope} = check), do: check
-  defp authorize(:signed_in), do: :signed_in
-  defp authorize(page) when is_atom(page), do: page.__authorize__()
+  defp permits?(person, check, application), do: Authorize.permits?(person, check, application)
 end

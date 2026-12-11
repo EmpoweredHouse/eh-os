@@ -81,7 +81,7 @@ defmodule EhosWeb.Layouts do
         </div>
         <div id="menu" class="flex min-h-0 flex-1 flex-col gap-5 max-md:hidden">
           <nav
-            :if={@navigation != []}
+            :if={Enum.any?(@navigation, &(&1.group == :main))}
             id="navigation"
             aria-label="Menu"
             class="flex min-h-0 flex-col gap-4 md:mt-1 md:overflow-y-auto"
@@ -101,7 +101,7 @@ defmodule EhosWeb.Layouts do
             </div>
           </nav>
           <div class="md:mt-auto">
-            <.account person={@person} />
+            <.account person={@person} navigation={@navigation} />
           </div>
         </div>
       </aside>
@@ -208,12 +208,11 @@ defmodule EhosWeb.Layouts do
   def title_prefix, do: "#{Ehos.Installation.display_name()} · "
 
   attr :person, :map, required: true
+  attr :navigation, :list, required: true
 
   # Who is signed in, the tabs of their account and Sign out, in a menu that opens from the foot
   # of the menu (D-223).
   defp account(assigns) do
-    assigns = assign(assigns, :links, EhosWeb.Navigation.account_links(assigns.person))
-
     ~H"""
     <details
       id="account"
@@ -234,10 +233,10 @@ defmodule EhosWeb.Layouts do
       </summary>
       <div class="absolute top-[calc(100%+8px)] right-0 left-0 z-40 rounded-md border border-line-soft bg-surface-2 p-1.25 md:top-auto md:bottom-[calc(100%+8px)]">
         <div id="account-tabs" class="flex flex-col">
-          <.account_link :for={link <- @links.tabs} link={link} />
+          <.account_link :for={link <- @navigation} :if={link.group == :account} link={link} />
         </div>
         <div class="mt-1 flex flex-col border-t border-line-faint pt-1">
-          <.account_link :for={link <- @links.more} link={link} />
+          <.account_link :for={link <- @navigation} :if={link.group == :account_more} link={link} />
         </div>
         <.link
           id="log-out"

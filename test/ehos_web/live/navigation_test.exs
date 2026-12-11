@@ -70,6 +70,35 @@ defmodule EhosWeb.NavigationTest do
       assert has_element?(view, ~s(#nav-installation[href="/installation"]))
     end
 
+    @tag evidence: "D-82"
+    test "the installation's other tabs, and the pages that wait for their object, are under More",
+         %{conn: conn} do
+      view = settings(conn, administrator())
+
+      assert more(view) ==
+               ~w(nav-deploy nav-approvals nav-landscape nav-bindings nav-ehos-yaml nav-installation-environments nav-installation-templates nav-installation-resources nav-installation-domains nav-installation-assistant-clients nav-installation-logs nav-installation-audit)
+
+      assert has_element?(view, ~s(#nav-installation-domains[href="/installation/domain"]))
+    end
+
+    @tag evidence: "D-82"
+    test "someone who manages role bindings in one environment finds them under More",
+         %{conn: conn} do
+      application_id = submit_manifest!(administrator()).application_id
+      staging_admin = person_fixture()
+
+      bind_role(
+        staging_admin,
+        "ehos.application_administrator",
+        {:application, application_id, environment_fixture().id}
+      )
+
+      view = settings(conn, staging_admin)
+
+      assert "nav-bindings" in more(view)
+      refute "nav-applications" in menu(view)
+    end
+
     test "on a phone the menu opens under one button", %{conn: conn} do
       view = settings(conn, administrator())
 
@@ -85,7 +114,11 @@ defmodule EhosWeb.NavigationTest do
       Ehos.InstallationCluster.mock_list(%{})
       Ehos.LogStore.stub_log_store([])
 
-      {[home], pages} = Enum.split_with(EhosWeb.Navigation.links(administrator), &(&1.to == "/"))
+      {[home], pages} =
+        administrator
+        |> EhosWeb.Navigation.links()
+        |> Enum.filter(&(&1.group in [:main, :more]))
+        |> Enum.split_with(&(&1.to == "/"))
 
       assert conn |> get(home.to) |> html_response(200)
 
@@ -112,9 +145,11 @@ defmodule EhosWeb.NavigationTest do
       assert active.("/applicationsx") == []
       assert active.("/people") == ["nav-people"]
       assert active.("/people/settings") == []
-      assert active.("/audit") == ["nav-installation"]
-      assert active.("/environments/staging") == ["nav-installation"]
-      assert active.("/logs") == ["nav-installation"]
+      assert active.("/installation") == ["nav-installation"]
+      assert active.("/installation/domain") == ["nav-installation-domains"]
+      assert active.("/audit") == ["nav-installation-audit"]
+      assert active.("/environments/staging") == ["nav-installation-environments"]
+      assert active.("/logs") == ["nav-installation-logs"]
     end
 
     @tag evidence: "D-42"
@@ -140,6 +175,21 @@ defmodule EhosWeb.NavigationTest do
 
       assert has_element?(view, ~s(#account-credentials[href="/credentials"]))
       assert has_element?(view, ~s(#account #log-out[data-method="delete"]))
+    end
+
+    @tag evidence: "D-131"
+    test "someone who may not open the console finds only the settings of their account",
+         %{conn: conn} do
+      {:ok, view, _html} =
+        conn
+        |> log_in_person(person_fixture(), member: false)
+        |> live(~p"/people/reauthenticate")
+
+      refute has_element?(view, "#navigation")
+      assert account_menu(view) == ~w(account-profile account-sign-ins)
+      assert has_element?(view, "#account #account-system-settings")
+      refute has_element?(view, "#account #account-github-accounts")
+      assert has_element?(view, "#account #log-out")
     end
 
     @tag evidence: "D-42"
@@ -168,6 +218,8 @@ defmodule EhosWeb.NavigationTest do
   end
 
   defp menu(view), do: ids(view, "#navigation [data-group=main] a")
+
+  defp more(view), do: ids(view, "#navigation [data-group=more] a")
 
   defp account_menu(view), do: ids(view, "#account-tabs a")
 

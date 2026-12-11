@@ -11,9 +11,9 @@ defmodule EhosWeb.ObjectHooks do
         on_mount {EhosWeb.ObjectHooks, :installation}
       end
 
-  - `:application` reads the application of the route's `:name` into `@application`, as
-    `EhosWeb.Authorize` does, and lets in whoever may open one of its tabs there. On a page that
-    already read it through `EhosWeb.Authorize`, it reads it again only when the names differ.
+  - `:application` reads the application of the route's `:name` into `@application` through
+    `EhosWeb.Authorize`, with every capability its tabs name, and lets in whoever may open one of
+    its tabs. On a page that already read it, it reads it again only when the names differ.
   - `:installation` lets in whoever may open one of its tabs.
   - `:account` lets in whoever is signed in.
 
@@ -79,9 +79,16 @@ defmodule EhosWeb.ObjectHooks do
 
   defp application(socket) do
     application = socket.assigns.application
-    tabs = Objects.tabs(:application, person(socket), application)
 
-    {:cont, assign_object(socket, :application, application.name, tabs)}
+    case Objects.tabs(:application, person(socket), application) do
+      [] ->
+        Authorize.refuse(socket, Objects.application_capabilities(),
+          scope: {:application, application.id}
+        )
+
+      tabs ->
+        {:cont, assign_object(socket, :application, application.name, tabs)}
+    end
   end
 
   defp assign_object(socket, kind, title, tabs),
