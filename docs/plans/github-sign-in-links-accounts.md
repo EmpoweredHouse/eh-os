@@ -19,16 +19,23 @@ Each step runs in a session of its own, which the session that keeps this plan s
 | --- | --- | --- |
 | 0 · The decision | ☑ | D-222, accepted on 11 December 2026, in [#2311](https://github.com/EmpoweredHouse/eh-os/pull/2311) |
 | 1 · GitHub accepts the app D-222 registers | ☑ | [#2314](https://github.com/EmpoweredHouse/eh-os/issues/2314), no pull request: a trial against GitHub |
-| 2 · The data model and the way out to GitHub | ◐ | [#2317](https://github.com/EmpoweredHouse/eh-os/issues/2317) |
-| 3 · Linking an account | ☐ | |
+| 2 · The data model and the way out to GitHub | ☑ | [#2317](https://github.com/EmpoweredHouse/eh-os/issues/2317), [#2325](https://github.com/EmpoweredHouse/eh-os/pull/2325) |
+| 3 · Linking an account | ◐ | [#2333](https://github.com/EmpoweredHouse/eh-os/issues/2333) |
 | 4 · The console, the API and the architecture | ☐ | |
-| 5 · The chart | ◐ | [#2318](https://github.com/EmpoweredHouse/eh-os/issues/2318) |
+| 5 · The chart | ☑ | [#2318](https://github.com/EmpoweredHouse/eh-os/issues/2318), [#2320](https://github.com/EmpoweredHouse/eh-os/pull/2320) |
 | 6 · `ehosctl`, the releases and the run on Kestrow | ☐ | |
 
-**Current:** step 2, the data model and the way out to GitHub. Step 1 showed on GitHub that all
-four of D-222's assumptions hold (#2314).
+**Current:** steps 2 and 5 are merged. `main` keeps links and link attempts as D-222 has them, can
+ask GitHub who signed in, and the chart takes a GitHub App; claim and confirm refuse and record
+nothing. No release of EHOS is made until step 4 is merged: until then an upgraded installation
+cannot link an account at all.
 
-**Next:** step 3 once step 2 is merged. Step 5 runs beside steps 2 to 4 (#2318).
+**Next:** step 3, linking (#2333), started on the user's go. It takes what #2317's closing comment left:
+removing claim, confirm and the `waiting` route; ending a person's expired live attempt when they
+start another; refusing as `no_github_app` before any call to GitHub; the error GitHub gives for a
+wrong PKCE verifier; and a bound on the notices a person keeps. Step 4 also takes
+`docs/INSTALLING.md` and `docs/deployment-identity-api.md`, which still describe claims, and the
+threat model's way out, which #2320 changed.
 
 Steps 2, 3 and 4 each depend on the one before. Step 5 touches only `deploy/` and depends on
 nothing but step 1. No release of EHOS is made between steps 2 and 5: the eh-os side is released
