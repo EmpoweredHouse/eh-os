@@ -1,5 +1,5 @@
 ---
-status: proposed
+status: accepted
 date: 2026-12-11
 decision-makers: [Emil]
 consulted: [D-39, D-47, D-89, D-99, D-104, D-109, D-110, D-114, D-125, D-152]
@@ -16,9 +16,11 @@ Amends [D-125](0125-the-governance-plane-connects-only-to-what-it-names-and-reac
 the proxy admits `github.com` and `api.github.com` as well, in an installation that has a GitHub
 App.
 
-Once accepted, it supersedes
+Supersedes
 [D-152](0152-a-people-manager-confirms-their-own-github-account-only-when-nobody-else-may-and-it-is-recorded-as-a-self-confirmation.md),
 whose question, who confirms a claim when only its own person could, no longer arises.
+
+Accepted by the user on 11 December 2026; not built yet.
 
 ## Context and problem statement
 
