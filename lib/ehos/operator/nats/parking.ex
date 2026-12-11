@@ -32,7 +32,8 @@ defmodule Ehos.Operator.Nats.Parking do
   first (D-218): the operator publishes it only into half of the stream's free room and of the room
   of the oldest messages that every durable consumer of the stream has acknowledged, estimated from
   the stream's average message size. A request that does not fit, or whose copy
-  NATS takes no more, waits, and the status says why (`waiting`).
+  NATS takes no more, waits, and the status says why (`waiting`). A pass that stops before a
+  request keeps why the last pass said it waits.
 
   The status lists the oldest parked messages of each durable consumer in turn, 100 in all, so
   that a consumer with many does not hide the others'. With more than 100 consumers that have
@@ -195,6 +196,7 @@ defmodule Ehos.Operator.Nats.Parking do
     environment
     |> get_in(["status", field()])
     |> begun(facts)
+    |> Map.put(:asked, for(%{"id" => id} when is_binary(id) <- requests, do: id))
     |> step(&requests_done(&1, connection, requests, by_name))
     |> step(&advisories_read(&1, connection, granted, DateTime.truncate(now, :second)))
     |> step(&listed(&1, connection, now))
@@ -217,6 +219,9 @@ defmodule Ehos.Operator.Nats.Parking do
       lost: recorded["lost"],
       handled: recorded["handled"],
       waiting: [],
+      # #2302: why the last pass said each request waits, kept for those this pass does not reach.
+      waited: Enum.filter(previous["waiting"] || [], &is_map/1),
+      reached: MapSet.new(),
       rooms: %{},
       delivery: Map.fetch!(facts, :delivery),
       granted: Map.fetch!(facts, :granted),
@@ -255,7 +260,7 @@ defmodule Ehos.Operator.Nats.Parking do
         "messages" => Enum.take(pass.messages, @listed),
         "lost" => Enum.take(pass.lost, -@listed),
         "handled" => Enum.take(pass.handled, -@listed),
-        "waiting" => Enum.take(Enum.reverse(pass.waiting), @listed)
+        "waiting" => Enum.take(Enum.reverse(pass.waiting) ++ waited(pass), @listed)
       }
       |> maybe_put("advisoriesSince", pass.since)
 
@@ -266,6 +271,15 @@ defmodule Ehos.Operator.Nats.Parking do
       late?: pass.late?
     }
   end
+
+  # #2302: why a request the pass did not reach waits, as the last pass said, while it is asked for.
+  # One the pass reached says why it waits now, if it does.
+  defp waited(pass),
+    do:
+      Enum.filter(
+        pass.waited,
+        &(&1["id"] in pass.asked and not MapSet.member?(pass.reached, &1["id"]))
+      )
 
   # A NATS that does not answer stops the pass; a refusal is said, and the pass goes on.
   defp failed(pass, message),
@@ -284,10 +298,12 @@ defmodule Ehos.Operator.Nats.Parking do
       cond do
         pass.halted or pass.budget <= 0 -> {:halt, pass}
         late?(pass) -> {:halt, late(pass)}
-        true -> {:cont, request_done(pass, connection, request, by_name)}
+        true -> {:cont, request_done(reached(pass, request), connection, request, by_name)}
       end
     end)
   end
+
+  defp reached(pass, %{"id" => id}), do: %{pass | reached: MapSet.put(pass.reached, id)}
 
   # Delivering again to a consumer no grant names any more would take nothing: the request is
   # done, and its copies stay for a person to drop. One a grant names that is not in place this
