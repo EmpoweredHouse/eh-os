@@ -42,8 +42,8 @@ bytes of the oldest messages every durable consumer of the stream acknowledged, 
 the stream's average message size. For a durable consumer the pass did not read, the operator uses
 what it read of that consumer at an earlier pass, if that can be of the stream as it is now. It
 keeps this in its memory, and forgets it before it asks NATS to make the consumer again. It
-forgets every floor when it restarts or leads again after another replica. Without a floor, only
-half of the free bytes count. A request that does not fit waits, and the status says why
+forgets every floor when it restarts or leads again after another replica. Without a floor, the
+room counts the free bytes alone. A request that does not fit waits, and the status says why
 ([`Ehos.Operator.Nats.Parking`](../../../lib/ehos/operator/nats/parking.ex),
 [`Ehos.Deployments.Parked`](../../../lib/ehos/deployments/parked.ex),
 `test/cluster/parked_messages_test.exs`). EHOS's image starts as a bus proxy, which publishes only
