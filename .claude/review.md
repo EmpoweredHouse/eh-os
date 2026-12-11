@@ -34,7 +34,7 @@ session before its review.
 Markdown, and images beside it, that no code reads and that sets no rule a review or an agent
 follows: `README.md`; `docs/` except `docs/adr/README.md`, `docs/lessons.md` (a retro acts on its
 rows, and a row may be quoted into a public issue), the pages the test suite reads
-(`docs/ehos-yaml.md`, `docs/manifest.md`, `docs/ehosctl.md`, kept whole by `test/ci_test.exs`) and the
+(`docs/ehos-yaml.md`, `docs/manifest.md`, `docs/ehosctl.md`, `docs/console-map.md`, kept whole by `test/ci_test.exs`) and the
 whole of `docs/architecture/`, which holds what the architecture's checks hold others to: its
 glossary, its badges in `maturity.yml`, its pages' Maturity lines and its diagram sources (D-106,
 D-107, checked by ehos-tools' `ehos_diagrams` as D-153 says); the Markdown templates in `.github/`;
@@ -459,3 +459,9 @@ Look for these on purpose; each one has already happened here.
   done only when each of its targets was (eh-os#2108).
 - A cluster test that fills a template with `String.replace` uses placeholders nothing else in it
   can hold (`__CONSUMER__`, not `CONSUMER`, which NATS's own `$JS.API.CONSUMER` subjects hold).
+- A test that reads the code as text, such as `console_map_test.exs` or
+  `console_actions_test.exs`, passes rows that are wrong when its pattern is wider than what it
+  names. A pattern that runs past the end of a tag takes the next tag's id, a name matched without
+  its module accepts any module's row, and a page that follows every module it names takes another
+  page's ids (#2323). Each check of such a test has a mutant that fails it: a row moved to the
+  wrong page or module, and a tag written as the code writes it (`:for={x <- @xs}` before `id=`).
