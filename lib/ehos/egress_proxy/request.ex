@@ -1,8 +1,8 @@
 defmodule Ehos.EgressProxy.Request do
   @moduledoc """
   The bounded request to a host on the internet, through the egress proxy (D-125), as a way out
-  (D-160): `Ehos.EgressProxy.request/3` calls it, and the implementations that reach GitHub and an
-  AI assistant's host call that. The implementation is `Ehos.EgressProxy.RequestImpl`, chosen at
+  (D-160). `Ehos.EgressProxy.request/3` calls it, for `Ehos.DeploymentIdentities.GitHubImpl`,
+  `Ehos.DeploymentIdentities.GitHubJWKSImpl` and `Ehos.SignIn.ClientDocumentImpl`. The implementation is `Ehos.EgressProxy.RequestImpl`, chosen at
   compile time with `config :ehos, Ehos.EgressProxy.Request, impl: …`. The tests of those
   implementations stand in for the host with Req.Test's `plug:`, so no test replaces this one.
   """
@@ -44,6 +44,7 @@ defmodule Ehos.EgressProxy.RequestImpl do
   def request(request, max_body_bytes, opts)
       when is_integer(max_body_bytes) and max_body_bytes > 0 do
     request = Keyword.validate!(request, [:url, :auth, :form, :json, method: :get, headers: []])
+    url!(request[:url])
     opts = Keyword.validate!(opts, [:plug, :deadline_ms, connect_options: []])
     connect_options = proxy(opts[:connect_options]) ++ [timeout: @timeout_ms]
     # `receive_timeout` bounds each wait for data, not the read: a host that sends a byte every
@@ -58,6 +59,9 @@ defmodule Ehos.EgressProxy.RequestImpl do
       _late -> {:error, :timeout}
     end
   end
+
+  defp url!(url) when is_binary(url), do: :ok
+  defp url!(_url), do: raise(ArgumentError, "request must name its url: as a string")
 
   defp deadline_ms(ms) when is_integer(ms) and ms >= 0, do: min(ms, @deadline_ms)
 
@@ -85,6 +89,8 @@ defmodule Ehos.EgressProxy.RequestImpl do
     case Keyword.validate!(connect_options, [:proxy])[:proxy] do
       nil -> []
       {:http, host, port, _options} -> EgressProxy.request_options({host, port})[:connect_options]
+      # Not repeated: its options can hold a proxy's credentials.
+      _other -> raise ArgumentError, "connect_options' proxy must be {:http, host, port, options}"
     end
   end
 

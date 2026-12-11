@@ -122,6 +122,22 @@ defmodule Ehos.EgressProxyTest do
       assert_raise ArgumentError, fn ->
         EgressProxy.request([url: @url], 1_024, opts(deadline_ms: -1))
       end
+
+      assert_raise ArgumentError, fn ->
+        EgressProxy.request([method: :get], 1_024, opts())
+      end
+
+      secret =
+        {:http, "proxy.example", 3128, [proxy_headers: [{"proxy-authorization", "fixture"}]]}
+
+      error =
+        assert_raise ArgumentError, fn ->
+          EgressProxy.request([url: @url], 1_024,
+            connect_options: [proxy: put_elem(secret, 0, :https)]
+          )
+        end
+
+      refute Exception.message(error) =~ "fixture"
     end
 
     # The deadline a caller gives can only shorten the ten seconds.
@@ -140,14 +156,15 @@ defmodule Ehos.EgressProxyTest do
     # own timeout ends the request, not the deadline.
     @tag timeout: 30_000
     test "the proxy's address is taken, and its tunnel keeps a timeout of five seconds" do
-      {:ok, listener} = :gen_tcp.listen(0, [:binary, active: false, reuseaddr: true])
+      {:ok, listener} =
+        :gen_tcp.listen(0, [:binary, active: false, reuseaddr: true, ip: {127, 0, 0, 1}])
+
       {:ok, port} = :inet.port(listener)
       on_exit(fn -> :gen_tcp.close(listener) end)
 
       spawn_link(fn ->
-        {:ok, socket} = :gen_tcp.accept(listener)
+        {:ok, _socket} = :gen_tcp.accept(listener)
         Process.sleep(:infinity)
-        :gen_tcp.close(socket)
       end)
 
       lifted =

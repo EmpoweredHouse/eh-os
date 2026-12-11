@@ -26,7 +26,7 @@ defmodule Ehos.DeploymentIdentities.GitHubJWKSImpl do
   Fetches the keys from one fixed address, never discovered, through
   `Ehos.EgressProxy.request/3`: TLS verified, no redirect, five seconds to connect and for each
   wait, ten seconds in all, and a body of at most 64 KiB. Only RSA keys for signing are kept, and
-  one that does not read as a key is left out. The set may be kept for what its
+  one that does not read as a key is left out. The set may be kept for as long as its
   `Cache-Control: max-age` says, between a minute and an hour; an hour without one.
 
   `fetch/1` takes, beside the proxy, Req.Test's `plug:` for its own test, and nothing that lifts a
