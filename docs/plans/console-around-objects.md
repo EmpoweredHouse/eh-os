@@ -64,7 +64,9 @@ page of its own, with a switcher in its header. Nothing a person can see or do t
 
 - `mix test` passes, `console_map_test.exs` with it: each of the 44 `live` routes, each section and
   each action has its row and its place, and no row says "gap".
-- The menu has 4 links. A person without the platform's roles sees no Installation link (D-82).
+- The menu has 4 links. A person sees the Installation link only when they may open at least one
+  of its tabs, and each tab, and each part of a merged tab or card, keeps the capability of the page
+  it came from (D-82).
 - Each board of the canvas whose title starts with "PO" has its page, approved by the user on step
   8's issue.
 - The test of `docs/ehosctl.md` still passes: the rebuild adds no action to the console, so
@@ -160,8 +162,9 @@ Done when: the LiveView tests of the menu and of the 3 components pass. Stop aft
   Applications, People, Installation; the account box with its menu and Sign out; the notices every
   page shows.
 - Tests first: `test/ehos_web/components/core_components_test.exs` (new) and
-  `test/ehos_web/live/navigation_test.exs` (new): the 4 links; no Installation link without the
-  platform's roles; the account box's menu.
+  `test/ehos_web/live/navigation_test.exs` (new): the 4 links; no Installation link for a person
+  who may open none of its tabs; a person with one tab's capability sees that tab only; the account
+  box's menu.
 - [ ] `mix test test/ehos_web/components test/ehos_web/live/navigation_test.exs`
 - [ ] `mix precommit`
 
