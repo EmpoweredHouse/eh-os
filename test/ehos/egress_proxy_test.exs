@@ -7,6 +7,8 @@ defmodule Ehos.EgressProxyTest do
 
   @moduletag evidence: "D-125"
 
+  @url "https://host.example/document"
+
   doctest EgressProxy
 
   test "the options tunnel a request through the proxy, with TLS still verified inside" do
@@ -22,6 +24,108 @@ defmodule Ehos.EgressProxyTest do
                   [transport_opts: [timeout: 5000], tunnel_timeout: 5000]}
              ]
            ]
+  end
+
+  describe "request/3" do
+    test "sends the request as asked, and gives the answer with its body read" do
+      test = self()
+
+      Req.Test.stub(EgressProxy, fn conn ->
+        send(test, {:asked, conn.method, Plug.Conn.get_req_header(conn, "accept")})
+
+        conn
+        |> Plug.Conn.put_resp_header("cache-control", "max-age=60")
+        |> Req.Test.json(%{"answer" => 42})
+      end)
+
+      request = [method: :post, url: @url, headers: [accept: "application/json"], form: [a: 1]]
+
+      assert {:ok, %Req.Response{status: 200, body: body} = response} =
+               EgressProxy.request(request, 1_024, opts())
+
+      assert body == ~s({"answer":42})
+      assert Req.Response.get_header(response, "cache-control") == ["max-age=60"]
+      assert_received {:asked, "POST", ["application/json"]}
+    end
+
+    test "a redirect is not followed" do
+      test = self()
+
+      Req.Test.stub(EgressProxy, fn conn ->
+        send(test, :asked)
+
+        conn
+        |> Plug.Conn.put_resp_header("location", "https://elsewhere.example/")
+        |> Plug.Conn.send_resp(302, "")
+      end)
+
+      assert {:ok, %Req.Response{status: 302, body: ""}} =
+               EgressProxy.request([url: @url], 1_024, opts())
+
+      assert_received :asked
+      refute_received :asked
+    end
+
+    test "a body up to the bound is read, and one past it is not" do
+      Req.Test.stub(EgressProxy, &Plug.Conn.send_resp(&1, 200, String.duplicate(" ", 1_024)))
+
+      assert {:ok, %Req.Response{body: body}} = EgressProxy.request([url: @url], 1_024, opts())
+      assert byte_size(body) == 1_024
+      assert EgressProxy.request([url: @url], 1_023, opts()) == {:error, :too_large}
+    end
+
+    # `receive_timeout` bounds each wait alone; an answer a byte at a time stays inside it.
+    test "an answer after the deadline is not waited for" do
+      Req.Test.stub(EgressProxy, fn conn ->
+        conn = Plug.Conn.send_chunked(conn, 200)
+
+        Enum.reduce_while(1..100, conn, fn _byte, conn ->
+          Process.sleep(20)
+
+          case Plug.Conn.chunk(conn, " ") do
+            {:ok, conn} -> {:cont, conn}
+            {:error, _closed} -> {:halt, conn}
+          end
+        end)
+      end)
+
+      assert EgressProxy.request([url: @url], 1_024, opts(deadline_ms: 100)) ==
+               {:error, :timeout}
+    end
+
+    test "a request is not retried" do
+      test = self()
+
+      Req.Test.stub(EgressProxy, fn conn ->
+        send(test, :asked)
+        Plug.Conn.send_resp(conn, 503, "")
+      end)
+
+      assert {:ok, %Req.Response{status: 503}} = EgressProxy.request([url: @url], 1_024, opts())
+      assert_received :asked
+      refute_received :asked
+    end
+
+    test "a host that does not answer gives the transport's error" do
+      Req.Test.stub(EgressProxy, &Req.Test.transport_error(&1, :econnrefused))
+
+      assert EgressProxy.request([url: @url], 1_024, opts()) ==
+               {:error, %Req.TransportError{reason: :econnrefused}}
+    end
+
+    test "takes no option that lifts a bound" do
+      assert_raise ArgumentError, fn ->
+        EgressProxy.request([url: @url], 1_024, opts(receive_timeout: 60_000))
+      end
+
+      assert_raise ArgumentError, fn ->
+        EgressProxy.request([url: @url, redirect: true], 1_024, opts())
+      end
+
+      assert_raise ArgumentError, fn ->
+        EgressProxy.request([url: @url, into: :self], 1_024, opts())
+      end
+    end
   end
 
   test "an address that is not host:port stops the node, and the refusal does not repeat it" do
@@ -43,4 +147,7 @@ defmodule Ehos.EgressProxyTest do
       end
     end
   end
+
+  # Req.Test's stand-in for the host behind the proxy.
+  defp opts(more \\ []), do: Keyword.put(more, :plug, {Req.Test, EgressProxy})
 end
