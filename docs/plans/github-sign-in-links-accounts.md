@@ -22,13 +22,13 @@ Each step runs in a session of its own, which the session that keeps this plan s
 | 2 · The data model and the way out to GitHub | ◐ | [#2317](https://github.com/EmpoweredHouse/eh-os/issues/2317) |
 | 3 · Linking an account | ☐ | |
 | 4 · The console, the API and the architecture | ☐ | |
-| 5 · The chart | ☐ | |
+| 5 · The chart | ◐ | [#2318](https://github.com/EmpoweredHouse/eh-os/issues/2318) |
 | 6 · `ehosctl`, the releases and the run on Kestrow | ☐ | |
 
 **Current:** step 2, the data model and the way out to GitHub. Step 1 showed on GitHub that all
 four of D-222's assumptions hold (#2314).
 
-**Next:** step 3 once step 2 is merged. Step 5 may run beside steps 2 to 4.
+**Next:** step 3 once step 2 is merged. Step 5 runs beside steps 2 to 4 (#2318).
 
 Steps 2, 3 and 4 each depend on the one before. Step 5 touches only `deploy/` and depends on
 nothing but step 1. No release of EHOS is made between steps 2 and 5: the eh-os side is released
