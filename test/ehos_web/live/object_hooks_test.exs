@@ -61,7 +61,9 @@ defmodule EhosWeb.ObjectHooksTest do
       administrator = person_fixture()
       bind_role(administrator, "ehos.administrator")
 
-      assert {"assistant-clients", "/assistant-clients"} in tabs(mount(:installation, administrator))
+      assert {"assistant-clients", "/assistant-clients"} in tabs(
+               mount(:installation, administrator)
+             )
     end
 
     test "someone who may open none of its tabs is sent home, and the refusal is recorded" do

@@ -54,8 +54,7 @@ defmodule EhosWeb.ObjectHooks do
         Authorize.refuse(socket, Objects.installation_capabilities())
 
       tabs ->
-        {:cont,
-         assign_object(socket, :installation, Ehos.Installation.display_name(), tabs)}
+        {:cont, assign_object(socket, :installation, Ehos.Installation.display_name(), tabs)}
     end
   end
 

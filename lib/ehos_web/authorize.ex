@@ -167,7 +167,7 @@ defmodule EhosWeb.Authorize do
       application ->
         if permits?(person, {capabilities, :within_application}, application),
           do: {:cont, Phoenix.Component.assign(socket, :application, application)},
-           else: refuse(socket, capability, scope: {:application, application.id})
+          else: refuse(socket, capability, scope: {:application, application.id})
     end
   end
 

@@ -89,7 +89,11 @@ defmodule EhosWeb.Layouts do
             <div data-group="main" class="flex flex-col gap-0.5">
               <.menu_link :for={link <- @navigation} :if={link.group == :main} link={link} />
             </div>
-            <div :if={Enum.any?(@navigation, &(&1.group == :more))} data-group="more" class="flex flex-col gap-0.5">
+            <div
+              :if={Enum.any?(@navigation, &(&1.group == :more))}
+              data-group="more"
+              class="flex flex-col gap-0.5"
+            >
               <div class="px-2.5 pb-1.5 font-mono text-[10px] uppercase tracking-[0.08em] text-fg-tertiary">
                 More
               </div>
