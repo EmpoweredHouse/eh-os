@@ -7,8 +7,10 @@ defmodule Ehos.Repo.Migrations.RebuildGithubAccountsAsLinksProved do
   # what the governance plane does on its own (D-39), under no principal. The table then holds
   # links only, so a claim never confirmed goes from it; the audit record keeps its history.
   def up do
-    # No claim or confirmation commits between the withdrawal and the columns going.
-    execute("LOCK TABLE github_accounts IN SHARE ROW EXCLUSIVE MODE")
+    # No claim or confirmation commits between the withdrawal and the columns going. The mode the
+    # ALTER takes anyway, from the start: a weaker one let a pod's `FOR UPDATE` row lock in, and
+    # each side then waited for the other.
+    execute("LOCK TABLE github_accounts IN ACCESS EXCLUSIVE MODE")
 
     execute("""
     INSERT INTO audit_events (id, via, action, outcome, subject_id, details)
