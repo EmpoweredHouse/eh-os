@@ -125,7 +125,7 @@ to anyone else.
 
 1. **The person starts it**, signed in to the console within the last ten minutes, as the console's
    settings ask: *Link a GitHub account* on their page, a form sent with the console's CSRF token,
-   or `ehosctl github link`, which opens that page in the browser. The page names the person who is
+   or `ehosctl github link`, which starts an attempt and opens its page in the browser. The page names the person who is
    signed in before it sends them to GitHub. A session someone else took over cannot start a link
    without signing in again.
 2. **EHOS sends the browser to GitHub's authorization page** with a `state` and a PKCE challenge.
@@ -147,8 +147,10 @@ to anyone else.
    (`DELETE /applications/{client_id}/grant`), which ends the access token and the refresh token
    GitHub returns with it. Neither token is written to a column, a log line or an audit detail.
    Since the grant is revoked, GitHub asks again the next time, and does not link an account
-   silently. If revoking fails, the link is still made, the failure is logged, and the grant left
-   ends with its token's eight hours, while the app's token expiry stays on.
+   silently. If revoking fails, the link is still made and the failure is logged. EHOS holds
+   neither token, but the grant stays on GitHub, and its refresh token lasts six months. So the
+   console tells the person to revoke the app under *Authorized GitHub Apps* in their GitHub
+   settings, and until they do, GitHub may not ask again.
    Each call goes through the proxy, follows no redirect, is not retried, connects within 5 seconds
    and ends within 10, and reads at most 64 KiB. The answer is input: `id` must be a positive
    integer and `login` a GitHub login, or the link is refused as `github_unavailable`.
@@ -225,7 +227,7 @@ longer written. Rows already written keep their actions. The audit table of
 
 | Command | Route |
 | --- | --- |
-| `ehosctl github link` (new) | Opens the console's page in the browser, then reads `GET /api/v1/me/github-accounts` every few seconds until the link appears, and gives up after the state's ten minutes |
+| `ehosctl github link` (new) | Starts an attempt through EHOS's API, which gives its id and its page. Opens that page in the browser, where the console session takes the attempt as its state. Reads that attempt's outcome every few seconds: waiting, linked, or refused with its reason. Gives up after the state's ten minutes. A link the person already had never counts as this attempt's outcome |
 | `ehosctl github list`, `ehosctl github remove` | As now |
 | `ehosctl people github list`, `ehosctl people github remove` | `GET /api/v1/github-accounts` lists the links, not the claims waiting, to a holder of `ehos.people.manage`, as now; remove as now |
 | `ehosctl install --github-app`, `ehosctl upgrade --github-app [--github-app-owner <organization>]` (new) | The platform plane, outside EHOS's API ([D-87](0087-ehosctl-is-one-tool-for-the-developer-and-the-operator-with-a-governed-plane-through-the-api-and-a-platform-plane-outside-it.md)) |
@@ -309,8 +311,9 @@ Tests the step that builds it must write; none exists yet:
 
 - Good, because registering is one confirmation on GitHub; the client id and secret reach the
   installation without being copied by hand.
-- Good, because a GitHub App's user token expires after eight hours even if revoking it failed,
-  while the app's token expiry stays on, as the manifest leaves it.
+- Good, because a GitHub App's access token expires after eight hours even if revoking it failed,
+  while the app's token expiry stays on, as the manifest leaves it. The grant itself stays until
+  revoked.
 - Bad, because it must be public for people outside the owning organization, and its conversion
   returns a private key and webhook secret that `ehosctl` must take care to throw away.
 
