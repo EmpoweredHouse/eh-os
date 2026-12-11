@@ -295,8 +295,8 @@ the proxy admits them, and the governance plane lists a client's URL only on one
 
 {{/*
 D-222: the installation's GitHub App, as JSON: its client id, empty when it has none, and the
-Secret and key of its client secret, which `ehosctl` writes. Read under `dig`, so `helm upgrade
---reuse-values` from a release before it leaves the app unset.
+Secret and key of its client secret, which `ehosctl` writes. A missing value is read as empty, so
+`helm upgrade --reuse-values` from a release before it leaves the app unset.
 */ -}}
 {{- define "ehos.githubApp" -}}
 {{- $github := .Values.governance.github | default dict -}}
@@ -309,10 +309,18 @@ Secret and key of its client secret, which `ehosctl` writes. Read under `dig`, s
 {{- end -}}
 {{- $clientId := $app.clientId | default "" -}}
 {{- if not (kindIs "string" $clientId) -}}
-{{- fail (printf "governance.github.app.clientId must be the GitHub App's client id, such as Iv23li…, not %v: its App ID is a number, and EHOS does not use it (D-222)" $clientId) -}}
+{{- fail "governance.github.app.clientId must be the GitHub App's client id, a string such as Iv23li…: its App ID is a number, and EHOS does not use it (D-222)" -}}
 {{- end -}}
 {{- $secret := $app.clientSecret | default dict -}}
-{{- dict "clientId" $clientId "secretName" ($secret.secretName | default "ehos-github-app" | toString) "secretKey" ($secret.secretKey | default "clientSecret" | toString) | toJson -}}
+{{- if not (kindIs "map" $secret) -}}
+{{- fail "governance.github.app.clientSecret must be a map: secretName and secretKey, never the secret itself (D-222)" -}}
+{{- end -}}
+{{- $secretName := $secret.secretName | default "ehos-github-app" -}}
+{{- $secretKey := $secret.secretKey | default "clientSecret" -}}
+{{- if not (and (kindIs "string" $secretName) (kindIs "string" $secretKey)) -}}
+{{- fail "governance.github.app.clientSecret.secretName and secretKey must be strings: quote a name or key that YAML reads as a number (D-222)" -}}
+{{- end -}}
+{{- dict "clientId" $clientId "secretName" $secretName "secretKey" $secretKey | toJson -}}
 {{- end -}}
 
 {{/*

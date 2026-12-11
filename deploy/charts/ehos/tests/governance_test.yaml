@@ -1738,6 +1738,23 @@ tests:
       - failedTemplate:
           errorPattern: "governance.github.app must be a map"
 
+  - it: refuses a clientSecret value that is not a map
+    set:
+      governance.github.app.clientId: Iv23liExampleClientId
+      governance.github.app.clientSecret: x
+    asserts:
+      - failedTemplate:
+          errorPattern: "governance.github.app.clientSecret must be a map"
+
+  # A number in a values file is a float, which would name another Secret.
+  - it: refuses a Secret name or key that is a number
+    set:
+      governance.github.app.clientId: Iv23liExampleClientId
+      governance.github.app.clientSecret.secretName: 12345678
+    asserts:
+      - failedTemplate:
+          errorPattern: "governance.github.app.clientSecret.secretName and secretKey must be strings"
+
   - it: takes the default Secret when only the client id is in the values
     set:
       governance.github.app.clientId: Iv23liExampleClientId
