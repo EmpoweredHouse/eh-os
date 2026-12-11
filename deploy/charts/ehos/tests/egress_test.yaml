@@ -283,6 +283,15 @@ tests:
           pattern: "(?m)^acl host_5 dstdomain -n api\\.github\\.com\nacl port_5 port 443\n"
       - matchRegex:
           path: data["squid.conf"]
+          pattern: "(?m)^acl name_4 ssl::server_name --client-requested github\\.com$"
+      - matchRegex:
+          path: data["squid.conf"]
+          pattern: "(?m)^acl name_5 ssl::server_name --client-requested api\\.github\\.com$"
+      - matchRegex:
+          path: data["squid.conf"]
+          pattern: "(?s)http_access allow CONNECT host_3 port_3\nhttp_access allow CONNECT host_4 port_4\nhttp_access allow CONNECT host_5 port_5\nhttp_access deny all"
+      - matchRegex:
+          path: data["squid.conf"]
           pattern: "(?s)ssl_bump splice host_4 port_4 name_4\nssl_bump splice host_5 port_5 name_5\nssl_bump terminate all"
       - notMatchRegex:
           path: data["squid.conf"]
