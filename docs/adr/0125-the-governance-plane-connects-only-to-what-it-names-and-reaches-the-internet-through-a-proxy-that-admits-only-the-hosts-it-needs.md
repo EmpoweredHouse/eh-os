@@ -9,6 +9,10 @@ consulted: ["#582", D-36, D-55, D-90, D-110, D-115, "kube-router's netpol (k3s-i
 
 *Amended by [D-135](0135-an-application-reaches-a-host-outside-the-installation-only-by-naming-it-in-ehos-yaml-through-a-proxy-of-its-own-that-checks-the-name-in-the-tls-handshake.md) (accepted, 22 October 2026, not built yet):* the proxy becomes Squid built with OpenSSL, in an image EHOS builds, which checks the TLS server name inside each tunnel as well as the `CONNECT` name, closing [#692](https://github.com/EmpoweredHouse/eh-os/issues/692); applications reach hosts outside the installation through proxies of the same image.
 
+*Amended by [D-222](0222-a-person-links-their-github-account-by-signing-in-with-github-through-a-github-app-the-installation-registers-and-no-one-confirms-it.md) (accepted, 11 December 2026, not built yet):* in an installation with a
+GitHub App, the proxy also admits `github.com` and `api.github.com`, which lets GitHub's API
+back in for the governance plane.
+
 Extends [D-90](0090-the-governance-plane-lists-the-cluster-s-nodes-quotas-and-metrics-and-still-writes-nothing-but-ehos-objects.md),
 which bounds what the governance plane may do in the cluster, to where it may connect.
 

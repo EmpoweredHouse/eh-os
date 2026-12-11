@@ -1179,6 +1179,31 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
                }
     end
 
+    # #2297: what the status recorded of a consumer the pass made again is another consumer's, and
+    # sets the room a copy delivered again takes: it goes, though the pass did not read the new one.
+    test "keeps no record of a consumer the pass made, though it did not read it", c do
+      mock_with_account(c.keys, %{"billing" => {@billing, []}}, refuse: "$JS.API.CONSUMER.INFO.")
+      mock_ledger()
+
+      recorded = %{
+        "consumer" => @ledger_name,
+        "application" => "office",
+        "event" => @invoices,
+        "engineConsumer" => @ledger,
+        "waiting" => 0,
+        "unacknowledged" => 0,
+        "redelivered" => 0,
+        "ackFloor" => 900,
+        "floor" => 1_000,
+        "problems" => []
+      }
+
+      status = Map.put(@account, "eventsDelivery", [recorded])
+      result = run(:reconcile, environment(3, finalizers: [@finalizer], status: status))
+
+      assert status(result)["eventsDelivery"] == []
+    end
+
     # A pass that reaches no NATS cannot tell which consumers are in place: it keeps every record,
     # names the gravest problem first and says that it read none.
     test "keeps every record through a pass that could not reach NATS", c do

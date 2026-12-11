@@ -212,6 +212,49 @@ defmodule Ehos.Environments.ClusterTest do
     assert environment_statuses() == {:ok, %{}}
   end
 
+  # #2113: the list of environments shows neither, and the records may be many.
+  test "reads neither delivery nor what is parked of every environment, only of one", context do
+    delivery = %{
+      "consumer" => "office_sledger",
+      "application" => "office",
+      "event" => "billing.invoice_issued.v1",
+      "engineConsumer" => "office.ledger:inbox:invoices",
+      "problems" => []
+    }
+
+    # r-1 is handled, r-2 waits: neither shows in the list, r-2 alone in the one environment.
+    parked = %{"count" => 2, "handled" => ["r-1"]}
+
+    serve(context, fn conn ->
+      object =
+        "production"
+        |> object([])
+        |> put_in(["status", "eventsDelivery"], [delivery])
+        |> put_in(["status", "eventsParked"], parked)
+        |> Map.put("spec", %{
+          "eventsParkedRequests" => [
+            %{"id" => "r-1", "action" => "drop", "consumer" => "office_sledger", "sequence" => 3},
+            %{"id" => "r-2", "action" => "deliver", "consumer" => "office_sledger"}
+          ]
+        })
+
+      case conn.path_info do
+        [_, _, _, _, _, "ehosenvironments"] -> respond(conn, 200, %{"items" => [object]})
+        _one -> respond(conn, 200, object)
+      end
+    end)
+
+    assert {:ok, %{"production" => listed}} = environment_statuses()
+    assert listed.delivery == []
+    assert listed.parked.count == 0
+    assert listed.parked.requested == []
+
+    assert {:ok, one} = environment_status("production")
+    assert [%{consumer: "office_sledger"}] = one.delivery
+    assert one.parked.count == 2
+    assert [%{id: "r-2"}] = one.parked.requested
+  end
+
   # A proxy in front of the API server may answer 200 with something that is no list: every
   # environment would read as not in the cluster.
   test "refuses an answer to the list that has no items", context do

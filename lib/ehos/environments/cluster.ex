@@ -136,7 +136,11 @@ defmodule Ehos.Environments.Cluster do
   @callback environment_status(name :: String.t()) ::
               {:ok, status()} | {:error, Ehos.Cluster.error()}
 
-  @doc "The status of every environment's object, by name."
+  @doc """
+  The status of every environment's object, by name, without how its durable consumers take their
+  messages and what is parked there (`delivery` empty, `parked` with nothing): those are many,
+  and only `c:environment_status/1` reads them (#2113).
+  """
   @callback environment_statuses() ::
               {:ok, %{optional(String.t()) => status()}} | {:error, Ehos.Cluster.error()}
 
@@ -484,7 +488,22 @@ defmodule Ehos.Environments.ClusterImpl do
     operation = K8s.Client.list(@api_version, @kind, namespace: Ehos.Cluster.namespace())
 
     with {:ok, items} <- operation |> read() |> Ehos.Cluster.items() do
-      {:ok, Map.new(items, &{&1["metadata"]["name"], Cluster.status(&1)})}
+      {:ok, Map.new(items, &{&1["metadata"]["name"], &1 |> without_events() |> Cluster.status()})}
+    end
+  end
+
+  # The requests about parked messages too: with no `handled` beside them, each would read as
+  # waiting.
+  defp without_events(object) do
+    object
+    |> drop_in("status", ["eventsDelivery", "eventsParked"])
+    |> drop_in("spec", ["eventsParkedRequests"])
+  end
+
+  defp drop_in(object, key, keys) do
+    case object do
+      %{^key => %{} = part} -> %{object | key => Map.drop(part, keys)}
+      _other -> object
     end
   end
 

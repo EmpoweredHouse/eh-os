@@ -898,7 +898,7 @@ events:
   # -- How many streams, one for each application that publishes, and consumers, one for each
   # engine consumer that takes a granted event, an environment's account may have. An account that
   # does not fit beside the others is made once another environment is removed; an ephemeral
-  # environment waits for it, a production one does not. Consumers are at most 1024, the most an
+  # environment waits for it, a production one does not. Consumers are at most 256, the most an
   # environment's status records.
   accounts:
     production:

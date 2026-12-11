@@ -64,7 +64,12 @@ defmodule Ehos.Operator.Nats.Delivery do
   know since when its messages wait, so no account may have more.
   """
   @spec recorded() :: pos_integer()
-  def recorded, do: 1024
+  # #2113: a record whose names have their longest lengths is about 1.1 KB, and the object's
+  # managed fields name each record by its consumer again. With the rest of the status at its
+  # most, the parked messages' lists among it, and the 8 streams of the chart's default, 256 of
+  # them keep the object at about 1.3 MB of the 1.5 MiB etcd keeps of an object; 512 would not
+  # fit. An account of several hundred streams does not fit either: #2294.
+  def recorded, do: 256
 
   @doc "The status field that records each durable consumer's delivery."
   @spec field() :: String.t()
