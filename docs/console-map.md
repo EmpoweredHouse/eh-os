@@ -3,14 +3,15 @@
 This page is for a person who changes the console. It lists each page, each action and each
 section of the console, and gives the place of each in the console organised around its objects.
 The words are those of the [glossary of eh-os](architecture/glossary.md). `docs/DESIGN.md`, "The
-console's layout", says how a place looks. A test holds this page to the router and to the code. The test fails on a page, an event or a
-section with no row. It also fails on a row whose route, event or section is gone. The router compiles some routes only in development, such as the graph for developers at
-`/dev/graph`. An installation does not have them, so this page leaves them out.
+console's layout", says how a place looks. A test holds this page to the router and to the code.
+The test fails on a page, an event or a section with no row. It also fails on a row whose route,
+event or section is gone. The router compiles some routes only in development, such as the graph
+for developers at `/dev/graph`. An installation does not have them, so this page leaves them out.
 
 ## The places
 
-The menu has 4 links: Home, Applications, People and Installation. The account box at the bottom of
-the menu opens the account. Three objects have one row of tabs each:
+The menu has at most 4 links: Home, Applications, People and Installation. The account box at the
+bottom of the menu opens the account. Three objects have one row of tabs each:
 
 | Object | Tabs |
 | --- | --- |
@@ -18,7 +19,8 @@ the menu opens the account. Three objects have one row of tabs each:
 | The installation | Overview, Environments, Templates, Resources, Domains, AI assistant clients, Mail, Logs, Audit |
 | The account | Roles, Profile, Sign-ins, AI assistants, Credentials, Data sessions, Activity |
 
-A place is written as a path: `Application › Secrets` is the Secrets tab of an application. A sub-object has a page of its own, with a switcher in its header. These are the sub-objects: an
+A place is written as a path: `Application › Secrets` is the Secrets tab of an application. A
+sub-object has a page of its own, with a switcher in its header. These are the sub-objects: an
 environment of an application, a shared environment, an environment template, a resource, a
 promotion, a person and an agent.
 `(Environment)` after a place names the board of the canvas that draws it.
@@ -75,6 +77,10 @@ only. Today's addresses stay: a tab links to the route that shows its content no
 | `/people/reauthenticate` | `EhosWeb.PersonLive.Login` | Stays as it is, as the sign-in page. |
 | `/people/log-in/:token` | `EhosWeb.PersonLive.Confirmation` | Stays as it is, as the sign-in page. |
 | `/people/reset-password` | `EhosWeb.PersonLive.ForgotPassword` | Stays as it is, as the sign-in page. |
+| `/oauth/authorize` | `EhosWeb.SignInController` | Stays as it is: the consent of a person when an application or an AI assistant signs them in. |
+| `/oauth/authorize/continue` | `EhosWeb.SignInController` | Stays as it is: the link back to the application after sign-in. |
+| `/oauth/end_session` | `EhosWeb.SignInController` | Stays as it is: the question before an application signs a person out. |
+| `/oauth/end_session/done` | `EhosWeb.SignInController` | Stays as it is: the page after an application signs a person out. |
 
 ## Actions
 
@@ -179,14 +185,15 @@ or `JS.push`. The module is the one whose code sends the event.
 | `sign_out_terminal` | `EhosWeb.PersonLive.Settings` | Signs out one terminal. | Account › Sign-ins, "Sign out" on the row of the terminal (Account-Sign-ins). |
 | `request` | `EhosWeb.PromotionsLive` | Asks to promote a candidate to production. | "Promote" on the row of a preview, on Application › Overview and Application › Environments (Application, Environments). |
 | `approve` | `EhosWeb.PromotionsLive` | Approves a promotion. | The page of a promotion, "Your decision" (Promotion). |
-| `withdraw` | `EhosWeb.PromotionsLive` | Withdraws a promotion, for the person who asked. | Application › Releases, the row that waits (Releases). |
+| `withdraw` | `EhosWeb.PromotionsLive` | Withdraws a promotion, for the person who asked. | The page of a promotion, "Withdraw request" (Promotion), and Application › Releases, the row that waits (Releases). |
 | `refuse` | `EhosWeb.PromotionsLive` | Refuses a promotion, with the reason. | The page of a promotion, "Refuse" (Promotion). |
+| `assistants_all` | `EhosWeb.PromotionsLive` | Shows each change for AI assistants, not the first ones only. | The page of a promotion, "Changes for AI assistants" (Promotion-open). |
 | `classify` | `EhosWeb.ResourcesLive` | Says which kind of database a resource serves. | Installation › Resources, the row of the resource (Resources). |
 | `validate` | `EhosWeb.TemplatesLive` | Checks the form of a new environment template. | Installation › Templates, "New environment template" (Templates). |
 | `create` | `EhosWeb.TemplatesLive` | Creates an environment template. | Installation › Templates, "New environment template" (Templates). |
-| `remove` | `EhosWeb.TemplatesLive` | Removes an environment template. | The page of an environment template, its header (Template). |
+| `remove` | `EhosWeb.TemplatesLive` | Removes an environment template. | Installation › Templates, the row of the environment template (Templates), and the page of an environment template, its header (Template). |
 | `general` | `EhosWeb.TemplatesLive` | Changes the general settings of an environment template. | The page of an environment template, the card "Data", "Change" (Template). |
-| `make_default` | `EhosWeb.TemplatesLive` | Makes an environment template the default. | Installation › Templates, the row of the environment template (Templates). |
+| `make_default` | `EhosWeb.TemplatesLive` | Makes an environment template the default. | Installation › Templates, the row of the environment template (Templates), and the page of an environment template (Template). |
 | `bind` | `EhosWeb.TemplatesLive` | Binds a resource to an environment template. | The page of an environment template, the card "Databases" (Template). |
 | `unbind` | `EhosWeb.TemplatesLive` | Unbinds that resource. | The page of an environment template, the card "Databases" (Template). |
 | `resources_change` | `EhosWeb.TemplatesLive` | Checks the quota and the limits while a person types. | The page of an environment template, "Size of each preview" (Template). |
@@ -199,9 +206,10 @@ or `JS.push`. The module is the one whose code sends the event.
 
 ## Sections
 
-A section is a part of a page with its own id. The test reads each `<.section>` and `<.table_card>`
-of the code. A component that takes the id from its caller counts with each id that a caller
-gives. The other rows name the main part of a page that has no `<.section>`. The states are the
+A section is a part of a page with its own id. The test reads each `<.section>`, `<.table_card>`
+and `<section>` of the code, on the page that draws it. A component that takes the id from its
+caller counts with each id that a caller gives. The other rows name the main part of a page that
+has no section. The states are the
 states, notices and empty sentences that the section shows today. The rebuild keeps each of them
 (`docs/DESIGN.md`, "The console's layout").
 
@@ -312,6 +320,11 @@ states, notices and empty sentences that the section shows today. The rebuild ke
 | `check-refused` | `/ehos-yaml` | Check an ehos.yaml, the errors (EhosYaml). | the errors, empty |
 | `check-valid` | `/ehos-yaml` | Check an ehos.yaml, the file is correct (EhosYaml). | correct |
 | `check-manifest` | `/ehos-yaml` | Check an ehos.yaml, what the manifest adds (EhosYaml). | the roles, what it serves |
+| `sign-in-consent` | `/oauth/authorize` | Stays as it is: the consent of a person. | read, read and write, deny, on this computer, the environment |
+| `sign-in-refused` | `/oauth/authorize` | Stays as it is: the sign-in is refused. | the refusal, who can grant access, sign in as someone else |
+| `sign-in-continue` | `/oauth/authorize/continue` | Stays as it is: the link back to the application. | the link |
+| `sign-out-confirm` | `/oauth/end_session` | Stays as it is: the question before sign-out. | sign out, back to the application |
+| `signed-out` | `/oauth/end_session/done` | Stays as it is: the person is signed out. | signed out, back to the application |
 | `audit-events` | `/audit` | Installation › Audit, a table card with the place and the decision as filters (Audit, Audit-app). | the details under a row, a release command, EHOS itself, nobody signed in, the whole platform, no decisions |
 
 ## Next steps

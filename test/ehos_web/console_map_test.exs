@@ -2,11 +2,12 @@ defmodule EhosWeb.ConsoleMapTest do
   # docs/console-map.md says where each page, action and section of the console goes in the
   # console organised around its objects (D-223). This holds it to the router and to the code: a
   # `live` route, an event or a section with no row fails here, and so does a row for a route, an
-  # event or a section that is gone.
+  # event or a section that is gone, or a section row whose id is not on its page.
   use ExUnit.Case, async: true
 
   @page "docs/console-map.md"
   @code "lib/ehos_web/**/*.{ex,heex}"
+  @shared ~w(lib/ehos_web/components/core_components.ex lib/ehos_web/components/layouts.ex)
 
   # A page: its route, its LiveView or controller, its place.
   @page_row ~r/\A\|\s*`(\/[^`\s]*)`\s*\|\s*`([A-Z][\w.]*)`\s*\|\s*(.+?)\s*\|\s*\z/
@@ -16,10 +17,23 @@ defmodule EhosWeb.ConsoleMapTest do
   @section_row ~r/\A\|\s*`([\w-]+)`\s*\|\s*`(\/[^`\s]*)`\s*\|\s*(.+?)\s*\|\s*(.+?)\s*\|\s*\z/
 
   @doc_block ~r/@(?:module)?doc\s+(?:~[sS])?"""\n.*?\n\s*"""/s
-  @section_tag ~r/<\.(?:section|table_card)\b.*?(?<![\w-])id=(?:"([^"]*)"|(\{[^}]*\}))/s
-  @event ~r/phx-(?:click|submit|change)="([^"]+)"|JS\.push\("([^"]+)"/
+  # A section's tag, up to its id. `[^<]` keeps the match inside the tag, so a tag with no id
+  # cannot take the id of the next one.
+  @section_start ~r/<(?:\.section|\.table_card|section)\b/
+  @section_tag ~r/\G<(?:\.section|\.table_card|section)\b[^<]*?(?<![\w-])id=(?:"([^"]*)"|(\{[^}]*\}))/
+  @sent ~r/phx-(?:click|submit|change)="([^"]+)"|JS\.push\("([^"]+)"/
+  @handler ~r/def handle_event\((.*?)\b(?:do\b|do:)/s
   @literal_id ~r/(?<![\w-])id="([^"]+)"/
   @gap ~r/\bgaps?\b/i
+
+  setup_all do
+    sources =
+      for path <- Path.wildcard(@code),
+          into: %{},
+          do: {path, path |> File.read!() |> String.replace(@doc_block, "")}
+
+    %{sources: Map.drop(sources, unrouted_live_views(sources))}
+  end
 
   describe "the pages" do
     test "every line of the table's body reads as a row" do
@@ -42,14 +56,15 @@ defmodule EhosWeb.ConsoleMapTest do
                inspect(missing)
     end
 
-    test "every row names a route of the router" do
-      routes =
-        for route <- Phoenix.Router.routes(EhosWeb.Router), route.verb == :get, do: route.path
-
-      stale = for [_, path, _, _] <- rows("## Pages", @page_row), path not in routes, do: path
+    test "every row names a page the router serves, with its module" do
+      stale =
+        for [_, path, module, _] <- rows("## Pages", @page_row),
+            page_module(path) != module,
+            do: {path, module}
 
       assert stale == [],
-             "rows in #{@page} for routes the router does not have: #{inspect(stale)}"
+             "rows in #{@page} whose route the router does not serve with that module: " <>
+               inspect(stale)
     end
   end
 
@@ -58,17 +73,41 @@ defmodule EhosWeb.ConsoleMapTest do
       assert unread("## Actions", @action_row) == []
     end
 
-    test "every event the console's code sends has one row, and every row is such an event" do
+    test "every event the code sends has a row, under the module that sends it", %{
+      sources: sources
+    } do
       named = for [_, event, module, _, _] <- rows("## Actions", @action_row), do: {module, event}
-      events = code_events()
 
       assert named -- Enum.uniq(named) == [], "events with more than one row in #{@page}"
 
-      missing = events |> MapSet.difference(MapSet.new(named)) |> Enum.sort()
-      stale = named |> MapSet.new() |> MapSet.difference(events) |> Enum.sort()
+      missing = sources |> sent_events() |> MapSet.difference(MapSet.new(named)) |> Enum.sort()
 
-      assert missing == [], "events of the code with no row in #{@page}: #{inspect(missing)}"
-      assert stale == [], "rows in #{@page} for events the code does not send: #{inspect(stale)}"
+      assert missing == [], "events the code sends with no row in #{@page}: #{inspect(missing)}"
+    end
+
+    test "every event a LiveView handles has a row, as an event passed to a component does", %{
+      sources: sources
+    } do
+      named =
+        for [_, event, _, _, _] <- rows("## Actions", @action_row), into: MapSet.new(), do: event
+
+      missing =
+        for {module, event} <- handled_events(sources),
+            not MapSet.member?(named, event),
+            do: {module, event}
+
+      assert missing == [], "events handled with no row in #{@page}: #{inspect(missing)}"
+    end
+
+    test "every row is an event the code sends or handles", %{sources: sources} do
+      known = MapSet.union(sent_events(sources), handled_events(sources))
+
+      stale =
+        for [_, event, module, _, _] <- rows("## Actions", @action_row),
+            not MapSet.member?(known, {module, event}),
+            do: {module, event}
+
+      assert stale == [], "rows in #{@page} for events the code does not have: #{inspect(stale)}"
     end
   end
 
@@ -77,34 +116,50 @@ defmodule EhosWeb.ConsoleMapTest do
       assert unread("## Sections", @section_row) == []
     end
 
-    test "every section the code draws has a row" do
+    test "every section the code draws has a row", %{sources: sources} do
       named =
         for [_, id, _, _, _] <- rows("## Sections", @section_row), into: MapSet.new(), do: id
 
-      missing = code_sections() |> MapSet.difference(named) |> Enum.sort()
+      missing = sources |> code_sections() |> MapSet.difference(named) |> Enum.sort()
 
       assert missing == [], "sections of the code with no row in #{@page}: #{inspect(missing)}"
     end
 
-    test "every row names an id of the code and a route of the router" do
-      ids = MapSet.union(code_sections(), literal_ids())
+    test "every row names an id that the code of its page draws", %{sources: sources} do
+      pairs = for [_, id, path, _, _] <- rows("## Sections", @section_row), do: {id, path}
 
-      routes =
-        for route <- Phoenix.Router.routes(EhosWeb.Router), route.verb == :get, do: route.path
+      assert pairs -- Enum.uniq(pairs) == [], "sections with more than one row on one page"
 
-      rows = rows("## Sections", @section_row)
-
-      unknown_ids = for [_, id, _, _, _] <- rows, not MapSet.member?(ids, id), do: id
-      unknown_routes = for [_, id, path, _, _] <- rows, path not in routes, do: {id, path}
-      pairs = for [_, id, path, _, _] <- rows, do: {id, path}
-
-      assert unknown_ids == [],
-             "rows in #{@page} for ids the code does not have: #{inspect(unknown_ids)}"
+      unknown_routes = for {id, path} <- pairs, is_nil(page_module(path)), do: {id, path}
 
       assert unknown_routes == [],
              "rows in #{@page} on routes the router does not have: #{inspect(unknown_routes)}"
 
-      assert pairs -- Enum.uniq(pairs) == [], "sections with more than one row on one page"
+      elsewhere =
+        for {id, path} <- pairs,
+            module = page_module(path),
+            not is_nil(module),
+            not MapSet.member?(page_ids(module, sources), id),
+            do: {id, path}
+
+      assert elsewhere == [],
+             "rows in #{@page} whose id the code of their page does not draw: " <>
+               inspect(elsewhere)
+    end
+
+    test "the code's sections each name their id, or take it from callers that do", %{
+      sources: sources
+    } do
+      unread =
+        for {path, source} <- sources,
+            section <- scan_sections(source),
+            reason = unreadable(section, source, sources),
+            reason != nil,
+            do: {path, reason}
+
+      assert unread == [],
+             "sections whose id the map cannot read (name it as a string, or take it as @id " <>
+               "from callers that name it): " <> inspect(unread)
     end
   end
 
@@ -115,18 +170,6 @@ defmodule EhosWeb.ConsoleMapTest do
         Enum.map(rows("## Sections", @section_row), &Enum.at(&1, 3))
 
     assert Enum.filter(places, &Regex.match?(@gap, &1)) == [], "rows of #{@page} that say gap"
-  end
-
-  test "the code's sections each name their id plainly, or take it from their callers" do
-    unread =
-      for {path, source} <- sources(),
-          {_at, literal, expression} <- scan_sections(source),
-          literal == "" and expression != "{@id}",
-          do: {path, expression}
-
-    assert unread == [],
-           "sections whose id the map cannot read (name it as a string, or take it as @id): " <>
-             inspect(unread)
   end
 
   defp table_lines(heading) do
@@ -150,64 +193,163 @@ defmodule EhosWeb.ConsoleMapTest do
         do: {route.path, inspect(module)}
   end
 
-  defp sources do
-    for path <- Path.wildcard(@code),
-        do: {path, path |> File.read!() |> String.replace(@doc_block, "")}
+  # The module that serves a GET route: its LiveView, or its controller.
+  defp page_module(path) do
+    Enum.find_value(Phoenix.Router.routes(EhosWeb.Router), &serving_module(&1, path))
+  end
+
+  defp serving_module(%{verb: :get, path: path, metadata: metadata, plug: plug}, path) do
+    case metadata do
+      %{phoenix_live_view: {module, _action, _opts, _extra}} -> inspect(module)
+      _controller -> inspect(plug)
+    end
+  end
+
+  defp serving_module(_route, _path), do: nil
+
+  # A LiveView of the code that this build's router does not route, such as the graph for
+  # developers, which only development has.
+  defp unrouted_live_views(sources) do
+    routed = for {_path, module} <- live_routes(), into: MapSet.new(), do: module
+
+    for {path, source} <- sources,
+        String.contains?(source, "use EhosWeb, :live_view"),
+        not MapSet.member?(routed, module_of(source)),
+        do: path
+  end
+
+  # The ids of the files that draw a page: its module's, those of the modules it names, a
+  # controller's templates, and the shell around every page.
+  defp page_ids(module, sources) do
+    own = Enum.uniq([module, String.replace_suffix(module, "Controller", "HTML")])
+    named = Enum.flat_map(own, &named_modules(&1, sources))
+    files = Enum.flat_map(own ++ named, &module_files(&1, sources)) ++ @shared
+
+    for file <- Enum.uniq(files),
+        [_, id] <- Regex.scan(@literal_id, Map.get(sources, file, "")),
+        into: MapSet.new(),
+        do: id
+  end
+
+  defp named_modules(module, sources) do
+    for file <- module_files(module, sources),
+        [name] <- Regex.scan(~r/EhosWeb(?:\.[A-Z]\w*)+/, Map.get(sources, file, "")),
+        uniq: true,
+        do: name
+  end
+
+  # A module's file, and the files of the directory beside it (`application_live/`,
+  # `page_html/`).
+  defp module_files(module, sources) do
+    case Enum.find(sources, fn {_path, source} -> module_of(source) == module end) do
+      {path, _source} ->
+        directory = Path.rootname(path) <> "/"
+        [path | for(other <- Map.keys(sources), String.starts_with?(other, directory), do: other)]
+
+      nil ->
+        []
+    end
   end
 
   defp scan_sections(source) do
-    for match <- Regex.scan(@section_tag, source, return: :index) do
-      [{at, _length}, literal, expression] = match ++ List.duplicate({-1, 0}, 3 - length(match))
-      {at, capture(source, literal), capture(source, expression)}
+    for {at, _length} <- @section_start |> Regex.scan(source, return: :index) |> List.flatten() do
+      case Regex.run(@section_tag, source, offset: at, return: :index) do
+        nil -> {at, :none}
+        [_ | captures] -> {at, captures |> Enum.map(&capture(source, &1)) |> id_of()}
+      end
     end
   end
+
+  defp id_of([literal]) when literal != "", do: {:literal, literal}
+  defp id_of([_literal, "{@id}"]), do: :from_callers
+  defp id_of([_literal, expression]), do: {:expression, expression}
 
   defp capture(_source, {-1, 0}), do: ""
   defp capture(source, {at, length}), do: binary_part(source, at, length)
 
-  # A section whose id is `{@id}` is a component's: its ids are the ids its callers pass.
-  defp code_sections do
-    sources = sources()
+  # A plain `<section>` with no id is a page's frame, not one of its sections. `<.section>` and
+  # `<.table_card>` cannot leave it out: their component requires it.
+  defp unreadable({_at, {:literal, _id}}, _source, _sources), do: nil
+  defp unreadable({_at, :none}, _source, _sources), do: nil
+  defp unreadable({_at, {:expression, expression}}, _source, _sources), do: expression
 
-    for {_path, source} <- sources,
-        {at, literal, _expression} <- scan_sections(source),
-        id <- section_ids(literal, at, source, sources),
-        into: MapSet.new(),
-        do: id
-  end
-
-  defp section_ids("", at, source, sources) do
-    component = enclosing_function(binary_part(source, 0, at))
-    caller = ~r/<\.#{component}\b.*?(?<![\w-])id="([^"]+)"/s
-    for {_path, other} <- sources, [_, id] <- Regex.scan(caller, other), do: id
-  end
-
-  defp section_ids(literal, _at, _source, _sources), do: [literal]
-
-  defp enclosing_function(before) do
-    ~r/def\s+(\w+)\(assigns\)/ |> Regex.scan(before) |> List.last() |> List.last()
-  end
-
-  defp code_events do
-    for {path, source} <- sources(),
-        [_ | events] <- Regex.scan(@event, source),
-        event <- events,
-        event != "",
-        into: MapSet.new(),
-        do: {module_of(path, source), event}
-  end
-
-  defp module_of(path, source) do
-    case Regex.run(~r/defmodule\s+([\w.]+)/, source) do
-      [_, module] -> module
-      nil -> path
+  defp unreadable({at, :from_callers}, source, sources) do
+    case component_ids(at, source, sources) do
+      {:ok, []} -> "a component whose callers name no id"
+      {:ok, _ids} -> nil
+      {:error, reason} -> reason
     end
   end
 
-  defp literal_ids do
-    for {_path, source} <- sources(),
-        [_, id] <- Regex.scan(@literal_id, source),
+  defp code_sections(sources) do
+    for {_path, source} <- sources,
+        {at, id} <- scan_sections(source),
+        section_id <- section_ids(id, at, source, sources),
         into: MapSet.new(),
-        do: id
+        do: section_id
+  end
+
+  defp section_ids({:literal, id}, _at, _source, _sources), do: [id]
+
+  defp section_ids(:from_callers, at, source, sources) do
+    case component_ids(at, source, sources) do
+      {:ok, ids} -> ids
+      {:error, _reason} -> []
+    end
+  end
+
+  defp section_ids(_unread, _at, _source, _sources), do: []
+
+  # A section whose id is `{@id}` is a component's: its ids are the ids its callers give, called
+  # as `<.name` or `<Module.name`.
+  defp component_ids(at, source, sources) do
+    case Regex.scan(~r/defp?\s+(\w+)\(/, binary_part(source, 0, at)) do
+      [] ->
+        {:error, "a section that takes @id outside a function component"}
+
+      heads ->
+        [_, component] = List.last(heads)
+        caller = ~r/<(?:[A-Z][\w.]*)?\.#{component}\b[^<]*?(?<![\w-])id="([^"]+)"/
+
+        {:ok, for({_path, other} <- sources, [_, id] <- Regex.scan(caller, other), do: id)}
+    end
+  end
+
+  defp sent_events(sources) do
+    for {_path, source} <- sources,
+        [_ | events] <- Regex.scan(@sent, source),
+        event <- events,
+        event != "",
+        into: MapSet.new(),
+        do: {module_of(source), event}
+  end
+
+  # The events of each `handle_event/3` clause: a string as its first argument, or the strings
+  # its guard lists (`when action in ["agree", "withdraw"]`).
+  defp handled_events(sources) do
+    for {_path, source} <- sources,
+        [_, head] <- Regex.scan(@handler, source),
+        event <- head_events(head),
+        into: MapSet.new(),
+        do: {module_of(source), event}
+  end
+
+  defp head_events(head) do
+    case Regex.run(~r/\A\s*"([^"]+)"/, head) do
+      [_, event] ->
+        [event]
+
+      nil ->
+        for [_, list] <- Regex.scan(~r/when\s+\w+\s+in\s+\[([^\]]*)\]/, head),
+            [_, event] <- Regex.scan(~r/"([^"]+)"/, list),
+            do: event
+    end
+  end
+
+  defp module_of(source) do
+    case Regex.run(~r/defmodule\s+([\w.]+)/, source) do
+      [_, module] -> module
+      nil -> nil
+    end
   end
 end
