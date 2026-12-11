@@ -18,13 +18,19 @@ defmodule Ehos.Operator.Nats.Streams do
   pass, 30 seconds after the last, and the result says so. A NATS that answers each request slowly
   then holds the pass for 25 seconds and what it had begun at that time: at most three requests
   in turn, as to read a parked message, deliver it again and delete it, each 5 seconds at most.
+  The listings of the consumers and the checks of the streams' limits begin only in the first half
+  of the pass, in an order that changes with it, so that the rest of the pass makes the consumers
+  missing on the streams it listed. A stream it did not list waits for a later pass: the result
+  keeps its consumers in place, and says why it did not list them (`unread`).
 
   A consumer takes every message of a stream that the operator had not recorded, or made in the
   pass, since nothing there is older than the grants that wait for it. On a stream already there, it
-  takes the messages of the 5 minutes before it is made and every later one: a grant comes in force
-  when its deployment is written, and its consumer is made at the environment's next pass, so what
-  was published in between reaches it when that pass comes within 5 minutes, and the inbox drops
-  what it took before.
+  takes the messages of the 5 minutes before the operator first wanted it, and every later one: a
+  grant comes in force when its deployment is written, and the next pass of the environment finds
+  its consumer missing, so what was published in between reaches it when that pass comes within 5
+  minutes, and the inbox drops what it took before. Until the consumer is made, as when NATS
+  refuses it or a pass does not reach its stream, the status records when the operator first
+  wanted it (`awaited` in the result, `awaited_field/0`).
 
   Once the consumers are in place, the pass reads how each takes its messages, and what its
   stream holds (`delivery` in the result, `Ehos.Operator.Nats.Delivery`). A consumer NATS did not
@@ -59,8 +65,8 @@ defmodule Ehos.Operator.Nats.Streams do
   # NATS keeps a consumer in a directory of its name: the longest a file's name may be.
   @max_name 255
   @hashed "_h"
-  # How far back a new consumer on a stream already there starts: more than a pass of the
-  # environment, every 30 seconds, and the pass itself take.
+  # How far back from when the operator first wanted it a new consumer on a stream already there
+  # starts: more than a pass of the environment, every 30 seconds, and the pass itself take.
   @lookback_seconds 5 * 60
   # #2127: for how long the reads of how the consumers take their messages may start, as
   # `ensure/6`'s `:delivery_within` sets it: no read begins after it. A read takes at most 5

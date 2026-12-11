@@ -137,10 +137,11 @@ Whatever carries the events has to meet what ehos_contract already asks of a bus
     can report the consumer at risk before, not the loss after.
   - A pass of an environment's events starts no new work after 25 seconds, and the next pass
     continues. If NATS answers slowly, the operator can make a consumer, read the advisories of
-    messages not taken, and do what people asked several passes late. A consumer made more than
-    5 minutes after its grant does not get the events published in between
-    ([#2299](https://github.com/EmpoweredHouse/eh-os/issues/2299)). An advisory that its store
-    dropped before the operator read it counts as unseen
+    messages not taken, and do what people asked several passes late. A consumer starts 5 minutes
+    before the first pass that found it missing, which the status records, so a late consumer
+    still gets what was published while it waited. If no pass runs for more than 5 minutes after
+    a grant, as while the operator is down, the consumer does not get the events published in
+    between. An advisory that its store dropped before the operator read it counts as unseen
     ([#2307](https://github.com/EmpoweredHouse/eh-os/issues/2307)).
   - An acknowledgement that the status recorded of a durable consumer can be of an earlier
     consumer of the same name, if the operator made the consumer again and its status write was
