@@ -76,18 +76,7 @@ defmodule Ehos.EgressProxyTest do
 
     # `receive_timeout` bounds each wait alone; an answer a byte at a time stays inside it.
     test "an answer after the deadline is not waited for" do
-      Req.Test.stub(EgressProxy, fn conn ->
-        conn = Plug.Conn.send_chunked(conn, 200)
-
-        Enum.reduce_while(1..100, conn, fn _byte, conn ->
-          Process.sleep(20)
-
-          case Plug.Conn.chunk(conn, " ") do
-            {:ok, conn} -> {:cont, conn}
-            {:error, _closed} -> {:halt, conn}
-          end
-        end)
-      end)
+      Req.Test.stub(EgressProxy, &dribble(&1, 100))
 
       assert EgressProxy.request([url: @url], 1_024, opts(deadline_ms: 100)) ==
                {:error, :timeout}
@@ -125,6 +114,47 @@ defmodule Ehos.EgressProxyTest do
       assert_raise ArgumentError, fn ->
         EgressProxy.request([url: @url, into: :self], 1_024, opts())
       end
+
+      assert_raise ArgumentError, fn ->
+        EgressProxy.request([url: @url], 1_024, opts(connect_options: [timeout: 60_000]))
+      end
+
+      assert_raise ArgumentError, fn ->
+        EgressProxy.request([url: @url], 1_024, opts(deadline_ms: -1))
+      end
+    end
+
+    # The deadline a caller gives can only shorten the ten seconds.
+    @tag timeout: 30_000
+    test "a deadline past ten seconds is held to ten" do
+      Req.Test.stub(EgressProxy, &dribble(&1, 600))
+      started = System.monotonic_time(:millisecond)
+
+      assert EgressProxy.request([url: @url], 1_024, opts(deadline_ms: 60_000)) ==
+               {:error, :timeout}
+
+      assert (System.monotonic_time(:millisecond) - started) in 10_000..11_000
+    end
+
+    # A proxy of the test's own that takes the connection and never answers, so the tunnel's
+    # own timeout ends the request, not the deadline.
+    @tag timeout: 30_000
+    test "the proxy's address is taken, and its tunnel keeps a timeout of five seconds" do
+      {:ok, listener} = :gen_tcp.listen(0, [:binary, active: false, reuseaddr: true])
+      {:ok, port} = :inet.port(listener)
+      on_exit(fn -> :gen_tcp.close(listener) end)
+
+      spawn_link(fn ->
+        {:ok, socket} = :gen_tcp.accept(listener)
+        Process.sleep(:infinity)
+        :gen_tcp.close(socket)
+      end)
+
+      lifted =
+        {:http, "127.0.0.1", port, [transport_opts: [timeout: 60_000], tunnel_timeout: 60_000]}
+
+      assert EgressProxy.request([url: @url], 1_024, connect_options: [proxy: lifted]) ==
+               {:error, %Req.HTTPError{protocol: :http1, reason: {:proxy, :tunnel_timeout}}}
     end
   end
 
@@ -146,6 +176,20 @@ defmodule Ehos.EgressProxyTest do
         EgressProxy.from_env!(%{"EHOS_EGRESS_PROXY" => address})
       end
     end
+  end
+
+  # An answer of a byte every 20 ms, `bytes` of them.
+  defp dribble(conn, bytes) do
+    conn = Plug.Conn.send_chunked(conn, 200)
+
+    Enum.reduce_while(1..bytes, conn, fn _byte, conn ->
+      Process.sleep(20)
+
+      case Plug.Conn.chunk(conn, " ") do
+        {:ok, conn} -> {:cont, conn}
+        {:error, _closed} -> {:halt, conn}
+      end
+    end)
   end
 
   # Req.Test's stand-in for the host behind the proxy.

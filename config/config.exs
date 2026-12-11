@@ -65,6 +65,7 @@ config :ehos, Ehos.Resources, entries: []
 config :ehos, Ehos.Cluster.SecretStore, impl: Ehos.Cluster.SecretStoreImpl, openbao: nil
 config :ehos, Ehos.Cluster.SecretStoreSettings, impl: Ehos.Cluster.SecretStoreSettingsImpl
 config :ehos, Ehos.DeploymentIdentities.GitHubJWKS, impl: Ehos.DeploymentIdentities.GitHubJWKSImpl
+config :ehos, Ehos.EgressProxy.Request, impl: Ehos.EgressProxy.RequestImpl
 config :ehos, Ehos.DeploymentIdentities.GitHub, impl: Ehos.DeploymentIdentities.GitHubImpl
 config :ehos, Ehos.DeploymentIdentities.GitHubApp, impl: Ehos.DeploymentIdentities.GitHubAppImpl
 config :ehos, Ehos.DNS, impl: Ehos.DNSImpl

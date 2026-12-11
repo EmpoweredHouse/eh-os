@@ -24,9 +24,9 @@ end
 defmodule Ehos.DeploymentIdentities.GitHubJWKSImpl do
   @moduledoc """
   Fetches the keys from one fixed address, never discovered, through
-  `Ehos.EgressProxy.request/3`: TLS verified, no redirect, five seconds to connect and five for
-  each wait, and a body of at most 64 KiB. Only RSA keys for signing
-  are kept, and one that does not read as a key is left out. The set may be kept for what its
+  `Ehos.EgressProxy.request/3`: TLS verified, no redirect, five seconds to connect and for each
+  wait, ten seconds in all, and a body of at most 64 KiB. Only RSA keys for signing are kept, and
+  one that does not read as a key is left out. The set may be kept for what its
   `Cache-Control: max-age` says, between a minute and an hour; an hour without one.
 
   `fetch/1` takes, beside the proxy, Req.Test's `plug:` for its own test, and nothing that lifts a
@@ -35,9 +35,9 @@ defmodule Ehos.DeploymentIdentities.GitHubJWKSImpl do
 
   @behaviour Ehos.DeploymentIdentities.GitHubJWKS
 
-  @url "https://token.actions.githubusercontent.com/.well-known/jwks"
   alias Ehos.EgressProxy
 
+  @url "https://token.actions.githubusercontent.com/.well-known/jwks"
   @max_body_bytes 65_536
   @refresh_ms :timer.hours(1)
   @min_refresh_ms :timer.minutes(1)

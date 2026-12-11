@@ -30,8 +30,8 @@ defmodule Ehos.SignIn.ClientDocumentImpl do
   @moduledoc """
   Fetches a client's document or its keys through `Ehos.EgressProxy.request/3`: HTTPS with TLS
   verified, no redirect, no retry, five seconds to connect, ten seconds in all, and a body of at
-  most 5 KiB, as the Client ID Metadata
-  Document draft suggests; a JWK Set of a few RSA keys fits. It may be kept for what its
+  most 5 KiB, as the Client ID Metadata Document draft suggests; a JWK Set of a few RSA keys
+  fits. It may be kept for what its
   `Cache-Control: max-age` says, between a minute and a day; an hour without one.
 
   `fetch/2` takes, beside the proxy, Req.Test's `plug:` and a shorter `deadline_ms:` for its own
