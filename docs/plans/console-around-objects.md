@@ -17,7 +17,7 @@ organisation only).
 
 | Step | State | Issue and pull requests |
 | --- | --- | --- |
-| 1 · The record, the patterns and the map of the console | ☐ | |
+| 1 · The record, the patterns and the map of the console | ◐ | [#2323](https://github.com/EmpoweredHouse/eh-os/issues/2323) |
 | 2 · The badge and the card head in `ehos_design` | ☐ | |
 | 3 · The frame of an object, and the menu | ☐ | |
 | 4 · An application | ☐ | |
@@ -26,9 +26,9 @@ organisation only).
 | 7 · Home, People, Applications and the rest | ☐ | |
 | 8 · Every page checked against its board, and the release | ☐ | |
 
-**Current:** the plan is written; no step has started.
+**Current:** step 1, in a session of its own, which the session that keeps this plan starts and checks.
 
-**Next:** step 1, and step 2 beside it.
+**Next:** step 2 may start beside step 1; step 3 once both are merged.
 
 Step 2 touches only ehos-tools and may run beside step 1. Step 3 needs steps 1 and 2. Steps 4 to 7
 each need step 3, touch their own LiveViews, and may run beside one another in sessions of their
