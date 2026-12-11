@@ -28,9 +28,10 @@ defmodule EhosWeb.Endpoint do
   # would take 10 MB. A message sent across frames is bounded in config.exs. The long-poll fallback
   # reads a request of up to 8 MB, which Phoenix offers no option to lower (D-46). #2306: a message
   # larger than 250,000 bytes (the bound / 16) is decoded in a process of its own whose heap stops
-  # at 4,000,000 words, 32 MB, and the socket closes past it. The costliest 256 KiB WebSocket
-  # message, a list of empty objects, needs about 1,750,000 words: the bound is twice that, and a
-  # long-poll request of 8 MB that needs more closes its socket.
+  # at 4,000,000 words, 32 MB, and the socket closes past it. The costliest shapes of a 256 KiB
+  # WebSocket message measured, a list of empty objects and deep nesting, need about 1,750,000
+  # words: the bound is twice that, and a long-poll request of 8 MB that needs more closes its
+  # socket.
   socket "/live", Phoenix.LiveView.Socket,
     websocket: [
       connect_info: [session: {__MODULE__, :session_options, []}],
