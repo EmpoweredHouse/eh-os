@@ -1,6 +1,7 @@
 defmodule EhosWeb.CoreComponentsTest do
   # `<.table>`'s placeholder rows stand in place of its rows while it loads, never beside them; a
-  # `<.button>`'s variant and class make its class together.
+  # `<.button>`'s variant and class make its class together; the frame of an object and the table
+  # card draw what docs/DESIGN.md, "The console's layout", says.
   use ExUnit.Case, async: true
 
   import Phoenix.Component, only: [sigil_H: 2]
@@ -204,10 +205,16 @@ defmodule EhosWeb.CoreComponentsTest do
 
   describe "table_card" do
     defp card(attrs) do
-      assigns = Map.merge(%{count: 1, search: nil, foot?: false}, attrs)
+      assigns = Map.merge(%{count: 1, search: nil, query: "", foot?: false}, attrs)
 
       ~H"""
-      <CoreComponents.table_card id="secrets" title="Secrets" count={@count} search={@search}>
+      <CoreComponents.table_card
+        id="secrets"
+        title="Secrets"
+        count={@count}
+        search={@search}
+        query={@query}
+      >
         <:description>The secrets that billing reads in staging.</:description>
         <:actions><button id="set-secret">Set a secret</button></:actions>
         <:empty>No secrets. A secret shows here when a person sets one.</:empty>
@@ -249,6 +256,14 @@ defmodule EhosWeb.CoreComponentsTest do
 
       assert count(document, "#secrets-search[phx-change=search_secrets] input[name=query]") ==
                1
+    end
+
+    test "keeps its search while a query narrows the list to 8 rows or fewer" do
+      document = card(%{count: 2, search: "search_secrets", query: "smtp"})
+
+      assert document
+             |> LazyHTML.query("#secrets-search input[name=query]")
+             |> LazyHTML.attribute("value") == ["smtp"]
     end
 
     test "puts its foot under the table" do

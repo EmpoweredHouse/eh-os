@@ -524,8 +524,9 @@ defmodule EhosWeb.CoreComponents do
   @doc """
   The one row of tabs of an object, under `<.object_header>`; on a phone the row scrolls. `tabs`
   are those of `@object.tabs`, which `EhosWeb.ObjectHooks` assigns: a list of maps with `:id`,
-  `:label` and `:to`, and `:patch` set to `true` for a tab that the same LiveView shows. `active` is
-  the id of the tab this page shows. Each tab's id is `object-tab-<id>`.
+  `:label` and `:to`. A page may set `:patch` to `true` on a tab that the same LiveView shows, so
+  that it patches rather than mounts again; `EhosWeb.Objects` sets it on none. `active` is the id
+  of the tab this page shows. Each tab's id is `object-tab-<id>`.
 
   ## Examples
 
@@ -677,7 +678,9 @@ defmodule EhosWeb.CoreComponents do
     """
   end
 
-  defp searchable?(%{search: search, count: count}), do: is_binary(search) and count > 8
+  # Past 8 rows, or while a query narrows them, so the field is not gone under the text typed.
+  defp searchable?(%{search: search, count: count, query: query}),
+    do: is_binary(search) and (count > 8 or query != "")
 
   @doc """
   Renders a table with generic styling.
