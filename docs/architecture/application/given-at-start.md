@@ -30,7 +30,7 @@ image holds none of them.
 | **Each secret it declares**, as an environment variable ([D-99](../../adr/0099-the-values-of-secrets-people-supply-are-kept-in-openbao-in-the-installation-written-by-the-governance-plane-and-read-by-the-operator.md)) | The serving container only ([#576](https://github.com/EmpoweredHouse/eh-os/issues/576)), so a secret `pool_size` sets the serving container's pool alone ([D-120](../../adr/0120-ehos-gives-a-workload-pool-size-so-that-two-copies-of-it-fit-the-connections-its-runtime-role-may-hold.md)) |
 | **Where to send its logs and traces**, when the installation collects them, traces only when it sends them on ([D-93](../../adr/0093-every-workload-s-logs-and-traces-go-to-a-collector-ehos-runs-are-kept-per-application-and-environment-and-are-read-through-ehos.md)) | Every container |
 | **The seed profile**, in an ephemeral environment ([D-98](../../adr/0098-an-ephemeral-environment-belongs-to-one-application-is-made-from-a-template-by-whoever-may-deploy-it-seeds-itself-and-is-removed-when-it-expires.md)) | The seed only |
-| **The mark of the seed run**, `EHOS_SEED_RUN`, whether or not a profile is named. The engine requires it before the seed actor acts ([D-221](../../adr/0221-the-seed-actor-acts-only-in-the-seed-run-ehos-starts-and-may-also-record-the-inbound-facts-its-declaration-lists.md)) | The seed only |
+| **The mark of the seed run**, `EHOS_SEED_RUN`, whether or not a profile is named. The engine is to require it before the seed actor acts ([D-221](../../adr/0221-the-seed-actor-acts-only-in-the-seed-run-ehos-starts-and-may-also-record-the-inbound-facts-its-declaration-lists.md)) | The seed only |
 
 It is not given a port, a credential for the cluster, or anything about other environments.
 
@@ -73,6 +73,9 @@ description.
 - **Applications from the application template cannot ask for secrets or a seed yet.** EHOS gives
   them, but ehos_contract's generator does not yet write the version of the application manifest that asks
   ([EmpoweredHouse/ehos_contract#306](https://github.com/EmpoweredHouse/ehos_contract/issues/306)).
+- **The engine does not require the mark of the seed run yet.** EHOS gives it, but the engine
+  that EHOS pins does not read it, so any of the application's code can still act as the seed
+  ([how a command runs](how-a-command-runs.md#where-what-runs-falls-short)).
 - **No key for sealing personal fields.** ehos_contract seals a person's fields with a key the
   application must be given, and EHOS gives none
   ([#574](https://github.com/EmpoweredHouse/eh-os/issues/574)).
