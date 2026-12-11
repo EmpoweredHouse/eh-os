@@ -1,8 +1,8 @@
 defmodule Ehos.DeploymentIdentities.GitHubLinkAttempt do
   @moduledoc """
   An attempt to link a GitHub account by signing in with GitHub (D-222), started from the console
-  or from `ehosctl`, which lasts ten minutes. A person holds one live attempt, whose `outcome` is
-  still `nil`.
+  or from `ehosctl`, which lasts ten minutes. A person holds at most one attempt whose code was not yet sent to
+  GitHub and whose `outcome` is still `nil`; one whose code was sent waits for its exchange.
 
   It holds hashes only: of the `state` sent to GitHub, and of the console session that took it,
   which is `nil` for an attempt `ehosctl` started until a console session of its person takes it.

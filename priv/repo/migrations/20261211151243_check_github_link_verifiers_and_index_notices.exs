@@ -12,6 +12,7 @@ defmodule Ehos.Repo.Migrations.CheckGithubLinkVerifiersAndIndexNotices do
     # A person holds one attempt whose code was not sent to GitHub: a new start ends it, and
     # leaves one whose code was sent to its exchange.
     drop index(:github_link_attempts, [:person_id],
+           unique: true,
            where: "outcome IS NULL",
            name: :github_link_attempts_live_index
          )

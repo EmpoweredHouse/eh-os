@@ -94,7 +94,8 @@ defmodule Ehos.DeploymentIdentities.GitHubLink do
 
   # A person's starts one at a time, so a second waits for the first and then ends it, and never
   # meets the unique index on live attempts. Under the lock again, a person disabled since
-  # `may_link/1` read them is refused. The state of an attempt `ehosctl` starts is known to
+  # `may_link/1` read them is refused; a lost capability is not asked again here, as no link
+  # comes of it (`still_may_link/1`). The state of an attempt `ehosctl` starts is known to
   # nobody: the console session that takes it gives it a new one (`take/3`).
   defp new_attempt(%Person{disabled_at: nil} = person, session) do
     now = DateTime.utc_now(:second)
@@ -552,7 +553,8 @@ defmodule Ehos.DeploymentIdentities.GitHubLink do
   end
 
   # An attempt past its time without an outcome ended there: its person never came back, or the
-  # node that sent its code stopped before GitHub answered.
+  # node that sent its code stopped before GitHub answered. Accepted: an exchange sent in the last
+  # seconds that GitHub answers late can still replace `github_unavailable` with its own outcome.
   defp shown_outcome(%GitHubLinkAttempt{outcome: nil} = attempt, now) do
     cond do
       live?(attempt, now) -> :waiting
