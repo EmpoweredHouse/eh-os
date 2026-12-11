@@ -1244,8 +1244,14 @@ defmodule Ehos.Operator.Nats.StreamsTest do
           consumer_info: %{{"billing", c.ledger} => %{"ack_floor" => %{"stream_seq" => 0}}}
         )
 
+      # Why the last pass said it waits is replaced by why it waits now.
+      environment =
+        put_in(requested(c, "deliver", 3), ["status", "eventsParked", "waiting"], [
+          %{"id" => "r-1", "reason" => "an earlier reason"}
+        ])
+
       assert {:ok, %{parking: %{status: status}, refused: []}} =
-               parked(c, requested(c, "deliver", 3), c.deployments)
+               parked(c, environment, c.deployments)
 
       assert status["handled"] == []
 
@@ -1258,6 +1264,47 @@ defmodule Ehos.Operator.Nats.StreamsTest do
 
       assert [%{seq: 3}] = FakeJetStream.messages(account, "EHOS_PARKED")
       assert [%{seq: 5}] = FakeJetStream.messages(account, "billing")
+    end
+
+    # #2302: a pass that stops before a request keeps why the last pass said it waits; one no
+    # longer asked for is not kept.
+    test "keeps why a request waits when the pass stops before it", c do
+      stub_parking(c,
+        parked: [copy(3, c.ledger), copy(4, c.ledger)],
+        unanswered: "$JS.API.STREAM.MSG.GET.EHOS_PARKED"
+      )
+
+      environment =
+        requested(c, "deliver", 3)
+        |> update_in(["spec", "eventsParkedRequests"], fn [deliver] ->
+          [%{"id" => "r-0", "action" => "drop", "consumer" => c.ledger, "sequence" => 4}, deliver]
+        end)
+        |> put_in(["status", "eventsParked", "waiting"], [
+          %{"id" => "r-1", "reason" => @no_room},
+          %{"id" => "r-gone", "reason" => @no_room}
+        ])
+
+      assert {:ok, %{parking: %{status: status}}} = parked(c, environment, c.deployments)
+
+      assert status["handled"] == []
+      assert status["waiting"] == [%{"id" => "r-1", "reason" => @no_room}]
+    end
+
+    test "keeps why a request waits when NATS does not answer the request itself", c do
+      stub_parking(c,
+        parked: [copy(3, c.ledger)],
+        state: %{"billing" => at_limit()},
+        consumer_info: %{{"billing", c.ledger} => %{"ack_floor" => %{"stream_seq" => 0}}},
+        unanswered: "$JS.API.STREAM.MSG.GET.EHOS_PARKED"
+      )
+
+      environment =
+        put_in(requested(c, "deliver", 3), ["status", "eventsParked", "waiting"], [
+          %{"id" => "r-1", "reason" => @no_room}
+        ])
+
+      assert {:ok, %{parking: %{status: status}}} = parked(c, environment, c.deployments)
+      assert status["waiting"] == [%{"id" => "r-1", "reason" => @no_room}]
     end
 
     # D-218: another subscriber of the publisher that took nothing keeps every message it has not
@@ -1767,6 +1814,32 @@ defmodule Ehos.Operator.Nats.StreamsTest do
       assert {:ok, %{parking: %{status: status}}} = parked(c, environment, c.deployments)
       assert %{"count" => 1, "messages" => [%{"sequence" => 1, "id" => "event-5"}]} = status
       assert [%{seq: 1}] = FakeJetStream.messages(account, "EHOS_PARKED")
+    end
+
+    test "keeps no reason of the last pass when it makes the stream of parked messages again",
+         c do
+      [parking, _parked] = Parking.configs(1_073_741_824)
+
+      FakeJetStream.stub(
+        %{
+          "billing" => {stream("billing"), [{c.ledger, consumer("office", @ledger, :recent)}]},
+          "EHOS_PARKING" => {parking, []}
+        },
+        unanswered: "$JS.API.STREAM.MSG.GET.EHOS_PARKED"
+      )
+
+      environment =
+        environment(["billing"])
+        |> put_in(["spec", "eventsParkedRequests"], [
+          %{"id" => "r-0", "action" => "drop", "consumer" => c.ledger, "sequence" => 4},
+          %{"id" => "r-1", "action" => "drop", "consumer" => c.ledger, "sequence" => 7}
+        ])
+        |> put_in(["status", "eventsParked"], %{
+          "waiting" => [%{"id" => "r-1", "reason" => "too large", "sequence" => 7}]
+        })
+
+      assert {:ok, %{parking: %{status: status}}} = parked(c, environment, c.deployments)
+      assert status["waiting"] == []
     end
 
     test "records as lost a message its stream no longer holds", c do

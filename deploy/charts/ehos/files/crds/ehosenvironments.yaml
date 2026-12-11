@@ -394,7 +394,7 @@ spec:
                       minimum: 0
                       type: integer
                     waiting:
-                      description: "The requests that the operator could not do on its last pass, each with why: a copy that does not fit the room of its publisher's stream, or one NATS takes no more, whose sequence it names (D-218)."
+                      description: "The requests that the operator could not do, each with why, as the last pass that reached it said: a copy that does not fit the room of its publisher's stream, or one NATS takes no more, whose sequence it names (D-218)."
                       items:
                         properties:
                           id:

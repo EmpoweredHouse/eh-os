@@ -182,7 +182,7 @@ defmodule Ehos.Cluster.V1Alpha1.EhosEnvironment do
                     maxItems: 100,
                     "x-kubernetes-list-type": :atomic,
                     description:
-                      "The requests that the operator could not do on its last pass, each with why: a copy that does not fit the room of its publisher's stream, or one NATS takes no more, whose sequence it names (D-218).",
+                      "The requests that the operator could not do, each with why, as the last pass that reached it said: a copy that does not fit the room of its publisher's stream, or one NATS takes no more, whose sequence it names (D-218).",
                     items: %{
                       type: :object,
                       required: ["id", "reason"],
