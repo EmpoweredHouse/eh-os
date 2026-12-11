@@ -45,11 +45,8 @@ defmodule EhosWeb.GitHubAccountsLive do
             <span class="font-mono">{account.login}</span>
             <span class="text-fg-tertiary">({account.github_id})</span>
           </:col>
-          <:col :let={{_id, account}} label="State">
-            <.badge :if={account.confirmed_at} kind={:accent}>linked</.badge>
-            <.badge :if={is_nil(account.confirmed_at)} kind={:neutral}>
-              waiting for a people manager
-            </.badge>
+          <:col :let={{_id, _account}} label="State">
+            <.badge kind={:accent}>linked</.badge>
           </:col>
           <:col :let={{_id, account}} label="">
             <.button
@@ -187,29 +184,15 @@ defmodule EhosWeb.GitHubAccountsLive do
 
   @impl true
   def handle_event("claim", params, socket) do
-    case GitHubAccounts.claim(socket.assigns.current_scope, params["exchange"]) do
-      {:ok, account} ->
-        {:noreply,
-         socket
-         |> put_flash(:info, claimed(account, socket.assigns.manager?))
-         |> load()}
-
-      {:error, reason} ->
-        {:noreply, socket |> put_flash(:error, refusal(reason)) |> load()}
-    end
+    {:error, reason} = GitHubAccounts.claim(socket.assigns.current_scope, params["exchange"])
+    {:noreply, socket |> put_flash(:error, refusal(reason)) |> load()}
   end
 
   def handle_event("confirm", params, socket) do
-    case GitHubAccounts.confirm(socket.assigns.current_scope, params["id"], params["github_id"]) do
-      {:ok, account} ->
-        {:noreply,
-         socket
-         |> put_flash(:info, "You confirmed the GitHub account #{account.login}.")
-         |> load()}
+    {:error, reason} =
+      GitHubAccounts.confirm(socket.assigns.current_scope, params["id"], params["github_id"])
 
-      {:error, reason} ->
-        {:noreply, socket |> put_flash(:error, refusal(reason)) |> load()}
-    end
+    {:noreply, socket |> put_flash(:error, refusal(reason)) |> load()}
   end
 
   def handle_event("remove", params, socket) do
@@ -240,14 +223,6 @@ defmodule EhosWeb.GitHubAccountsLive do
     |> stream(:claimable, GitHubAccounts.claimable(scope), reset: true)
     |> stream(:waiting, waiting, reset: true)
   end
-
-  defp claimed(account, false),
-    do: "You claimed the GitHub account #{account.login}. A people manager confirms the claim."
-
-  defp claimed(account, true),
-    do:
-      "You claimed the GitHub account #{account.login}. A people manager confirms the claim. " <>
-        "If you are the only people manager, you confirm it."
 
   @doc """
   The sentence for a claim refused for `reason`: the page's, and EHOS's API's where it names

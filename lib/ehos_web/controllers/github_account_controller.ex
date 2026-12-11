@@ -21,7 +21,10 @@ defmodule EhosWeb.GitHubAccountController do
   import EhosWeb.APIRefusal, only: [refuse: 4]
 
   alias Ehos.DeploymentIdentities.{GitHubAccount, GitHubAccounts}
-  alias EhosWeb.GitHubAccountsLive
+
+  # D-222 ended D-110's claims and their confirmation; step 4 of its plan replaces these routes.
+  @no_claims "EHOS no longer takes or confirms claims of GitHub accounts. A person links their " <>
+               "own account by signing in with GitHub."
 
   @doc """
   `GET /api/v1/me/github-accounts`: the caller's own GitHub accounts and the refused runs they may
@@ -40,16 +43,8 @@ defmodule EhosWeb.GitHubAccountController do
   @doc "`POST /api/v1/me/github-accounts`: claims the GitHub account a refused run names."
   @spec claim(Plug.Conn.t(), map()) :: Plug.Conn.t()
   def claim(conn, _params) do
-    case GitHubAccounts.claim(conn.assigns.current_scope, conn.body_params["exchange"]) do
-      {:ok, account} ->
-        conn |> put_status(:created) |> json(%{account: shown(account)})
-
-      {:error, :forbidden} ->
-        refuse(conn, :forbidden, :forbidden, "Only a person claims a GitHub account.")
-
-      {:error, reason} ->
-        refused(conn, reason)
-    end
+    {:error, :forbidden} = GitHubAccounts.claim(conn.assigns.current_scope, conn.body_params["exchange"])
+    refuse(conn, :forbidden, :forbidden, @no_claims)
   end
 
   @doc """
@@ -93,10 +88,10 @@ defmodule EhosWeb.GitHubAccountController do
   @doc "`POST /api/v1/github-accounts/:id/confirm`: confirms a claimed GitHub account."
   @spec confirm(Plug.Conn.t(), map()) :: Plug.Conn.t()
   def confirm(conn, %{"id" => id}) do
-    case GitHubAccounts.confirm(conn.assigns.current_scope, id, conn.body_params["github_id"]) do
-      {:ok, account} -> json(conn, %{account: shown(account)})
-      {:error, reason} -> refused(conn, reason)
-    end
+    {:error, :forbidden} =
+      GitHubAccounts.confirm(conn.assigns.current_scope, id, conn.body_params["github_id"])
+
+    refuse(conn, :forbidden, :forbidden, @no_claims)
   end
 
   @doc """
@@ -117,9 +112,8 @@ defmodule EhosWeb.GitHubAccountController do
       person_id: account.person_id,
       github_id: account.github_id,
       login: account.login,
-      claimed_at: account.claimed_at,
-      confirmed_at: account.confirmed_at,
-      confirmed_by_id: account.confirmed_by_id,
+      linked_at: account.linked_at,
+      proof: account.proof,
       removed_at: account.removed_at
     }
   end
@@ -144,36 +138,5 @@ defmodule EhosWeb.GitHubAccountController do
         :not_found,
         :not_found,
         "EHOS does not find this GitHub account. Somebody removed it, or no account has this id."
-      )
-
-  defp refused(conn, :not_claimable),
-    do:
-      refuse(
-        conn,
-        :unprocessable_entity,
-        :not_claimable,
-        "You cannot claim from this run now. List the runs that you can claim, and choose one."
-      )
-
-  defp refused(conn, :changed),
-    do:
-      refuse(
-        conn,
-        :conflict,
-        :changed,
-        "The claim changed after you read it. Read the claims again, and then try again."
-      )
-
-  defp refused(conn, :self),
-    do: refuse(conn, :conflict, :self, GitHubAccountsLive.refusal(:self))
-
-  # The page refuses such a claim; the API removes it.
-  defp refused(conn, :already_linked),
-    do:
-      refuse(
-        conn,
-        :conflict,
-        :already_linked,
-        "The GitHub account is already linked to another person. Remove this claim."
       )
 end

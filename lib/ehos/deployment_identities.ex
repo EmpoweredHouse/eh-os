@@ -224,7 +224,7 @@ defmodule Ehos.DeploymentIdentities do
           left_join: g in GitHubAccount,
           on:
             g.person_id == ^person_id and g.github_id == ^github_id and
-              not is_nil(g.confirmed_at) and is_nil(g.removed_at),
+              is_nil(g.removed_at),
           left_join: p in Person,
           on: p.id == g.person_id and is_nil(p.disabled_at),
           select: {d, p}

@@ -48,3 +48,6 @@ Hammox.defmock(Ehos.Cluster.SecretStoreSettingsMock, for: Ehos.Cluster.SecretSto
 Hammox.defmock(Ehos.DeploymentIdentities.GitHubJWKSMock,
   for: Ehos.DeploymentIdentities.GitHubJWKS
 )
+
+Hammox.defmock(Ehos.DeploymentIdentities.GitHubMock, for: Ehos.DeploymentIdentities.GitHub)
+Hammox.defmock(Ehos.DeploymentIdentities.GitHubAppMock, for: Ehos.DeploymentIdentities.GitHubApp)
