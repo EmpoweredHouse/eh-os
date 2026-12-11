@@ -141,8 +141,10 @@ Whatever carries the events has to meet what ehos_contract already asks of a bus
     before the first pass that found it missing, which the status records, so a late consumer
     still gets what was published while it waited. If no pass runs for more than 5 minutes after
     a grant, as while the operator is down, the consumer does not get the events published in
-    between. An advisory that its store dropped before the operator read it counts as unseen
-    ([#2307](https://github.com/EmpoweredHouse/eh-os/issues/2307)).
+    between. The advisories of messages not taken go before the requests of people on about half
+    of the passes, so that neither waits for the other for long. A request for all of a
+    consumer's copies leaves those parked in the same pass. If NATS stays slow until the store of
+    advisories is full, NATS drops the oldest, and they count as unseen.
   - An acknowledgement that the status recorded of a durable consumer can be of an earlier
     consumer of the same name, if the operator made the consumer again and its status write was
     lost. The room for a message delivered again is then too large, and a message a subscriber has
