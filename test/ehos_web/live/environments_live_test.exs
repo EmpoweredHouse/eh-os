@@ -29,7 +29,15 @@ defmodule EhosWeb.EnvironmentsLiveTest do
     clamped: nil,
     deleting: false,
     delivery: [],
-    parked: %{count: 0, full: false, unseen: 0, messages: [], lost: [], requested: []}
+    parked: %{
+      count: 0,
+      counts: nil,
+      full: false,
+      unseen: 0,
+      messages: [],
+      lost: [],
+      requested: []
+    }
   }
 
   setup %{conn: conn} do
@@ -56,7 +64,15 @@ defmodule EhosWeb.EnvironmentsLiveTest do
              clamped: nil,
              deleting: false,
              delivery: [],
-             parked: %{count: 0, full: false, unseen: 0, messages: [], lost: [], requested: []}
+             parked: %{
+               count: 0,
+               counts: nil,
+               full: false,
+               unseen: 0,
+               messages: [],
+               lost: [],
+               requested: []
+             }
            }
          }}
       )
@@ -435,7 +451,15 @@ defmodule EhosWeb.EnvironmentsLiveTest do
            clamped: nil,
            deleting: false,
            delivery: [],
-           parked: %{count: 0, full: false, unseen: 0, messages: [], lost: [], requested: []}
+           parked: %{
+             count: 0,
+             counts: nil,
+             full: false,
+             unseen: 0,
+             messages: [],
+             lost: [],
+             requested: []
+           }
          }}
       )
 
@@ -795,6 +819,7 @@ defmodule EhosWeb.EnvironmentsLiveTest do
 
       parked = %{
         count: 2,
+        counts: nil,
         full: false,
         unseen: 0,
         messages: [message, hidden],
@@ -887,6 +912,7 @@ defmodule EhosWeb.EnvironmentsLiveTest do
 
       parked = %{
         count: 3,
+        counts: nil,
         full: true,
         unseen: 0,
         # A message parked without an id is named by its sequence alone.

@@ -1,0 +1,7 @@
+project: ehos
+kind: Fixed
+body: The console and the API count only the parked messages of the applications that a person can see in an environment, not those of every application there.
+time: 2026-12-11T15:43:45.637809+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/eh-os#2289

@@ -125,6 +125,22 @@ defmodule Ehos.Cluster.V1Alpha1.EhosEnvironment do
                   unseen: %{type: :integer, format: :int64, minimum: 0},
                   full: %{type: :boolean},
                   count: %{type: :integer, format: :int64, minimum: 0},
+                  # #2289: so that a person sees the count of the applications they may see.
+                  counts: %{
+                    type: :array,
+                    maxItems: 256,
+                    "x-kubernetes-list-type": :atomic,
+                    description:
+                      "How many parked messages the durable consumers of each application have, from the operator's last pass that read them.",
+                    items: %{
+                      type: :object,
+                      required: ["application", "count"],
+                      properties: %{
+                        application: %{type: :string, maxLength: 63},
+                        count: %{type: :integer, format: :int64, minimum: 0}
+                      }
+                    }
+                  },
                   messages: %{
                     type: :array,
                     maxItems: 100,

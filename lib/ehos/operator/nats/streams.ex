@@ -192,6 +192,27 @@ defmodule Ehos.Operator.Nats.Streams do
   @spec stream_of(String.t()) :: String.t()
   def stream_of(event), do: event |> String.split(".", parts: 2) |> hd()
 
+  @doc """
+  The application whose durable consumer `name` is, as `consumer_name/3` wrote it; nil for a name
+  it did not write.
+  """
+  @spec consumer_application(String.t()) :: String.t() | nil
+  def consumer_application(@hashed <> <<_hash::binary-size(64), "_", name::binary>>),
+    do: unescaped(name, "")
+
+  def consumer_application(name), do: unescaped(name, "")
+
+  defp unescaped("_s" <> _rest, application), do: application
+  defp unescaped("__" <> rest, application), do: unescaped(rest, application <> "_")
+  defp unescaped("_d" <> rest, application), do: unescaped(rest, application <> ".")
+  defp unescaped("_c" <> rest, application), do: unescaped(rest, application <> ":")
+  defp unescaped("_" <> _rest, _application), do: nil
+
+  defp unescaped(<<char::utf8, rest::binary>>, application),
+    do: unescaped(rest, application <> <<char::utf8>>)
+
+  defp unescaped(_rest, _application), do: nil
+
   defp escaped(part) do
     part
     |> String.replace("_", "__")

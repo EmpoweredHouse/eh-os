@@ -293,6 +293,24 @@ spec:
                       format: int64
                       minimum: 0
                       type: integer
+                    counts:
+                      description: How many parked messages the durable consumers of each application have, from the operator's last pass that read them.
+                      items:
+                        properties:
+                          application:
+                            maxLength: 63
+                            type: string
+                          count:
+                            format: int64
+                            minimum: 0
+                            type: integer
+                        required:
+                          - application
+                          - count
+                        type: object
+                      maxItems: 256
+                      type: array
+                      x-kubernetes-list-type: atomic
                     full:
                       type: boolean
                     handled:

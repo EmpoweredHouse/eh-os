@@ -594,6 +594,28 @@ defmodule Ehos.Operator.Nats.StreamsTest do
     end
   end
 
+  # #2289: the operator counts the parked messages of each application from its consumers' names.
+  describe "the application of a consumer's NATS name" do
+    test "is the application the name was made for, also past 255 characters" do
+      long = String.duplicate("x", 200)
+
+      for {application, event, engine} <- [
+            {"office", @invoices, @ledger},
+            {"office-a_b", "billing.invoice_sissued.v1", "office.ledger:inbox:a"},
+            {"office", "billing.#{long}.v1", "office.#{long}:inbox:a"}
+          ] do
+        name = Streams.consumer_name(application, event, engine)
+        assert Streams.consumer_application(name) == application
+      end
+    end
+
+    test "is none for a name EHOS did not make" do
+      for name <- ["office", "office_x", "office_", ""] do
+        assert Streams.consumer_application(name) == nil
+      end
+    end
+  end
+
   # #2107: how each consumer takes its messages, read in the pass that made it, with what its
   # stream holds of its event.
   test "reads how each consumer in place takes its messages, and what its stream holds", c do
@@ -1198,6 +1220,7 @@ defmodule Ehos.Operator.Nats.StreamsTest do
                "unseen" => 0,
                "full" => false,
                "count" => 0,
+               "counts" => [],
                "messages" => [],
                "lost" => [],
                "handled" => [],
@@ -1343,7 +1366,7 @@ defmodule Ehos.Operator.Nats.StreamsTest do
     # #2122: one consumer with many parked messages does not hide another's from the list.
     test "lists the oldest parked messages of each consumer in turn, 100 in all", c do
       many = for seq <- 1..150, do: copy(seq, c.ledger)
-      few = for seq <- 151..153, do: copy(seq, "office_sother")
+      few = for seq <- 151..153, do: copy(seq, "payroll_sother")
       stub_parking(c, parked: many ++ few)
 
       # The last pass listed the 100 oldest of the environment, all of one consumer.
@@ -1356,8 +1379,14 @@ defmodule Ehos.Operator.Nats.StreamsTest do
 
       assert status["count"] == 153
 
+      # #2289: and how many each application's consumers have, so that a person sees the count of theirs.
+      assert status["counts"] == [
+               %{"application" => "office", "count" => 150},
+               %{"application" => "payroll", "count" => 3}
+             ]
+
       assert Enum.map(status["messages"], &{&1["consumer"], &1["sequence"]}) ==
-               Enum.map(1..97, &{c.ledger, &1}) ++ Enum.map(151..153, &{"office_sother", &1})
+               Enum.map(1..97, &{c.ledger, &1}) ++ Enum.map(151..153, &{"payroll_sother", &1})
     end
 
     # #2167: past 100 consumers with parked messages, the turn moves on with each pass, so the
@@ -1388,6 +1417,26 @@ defmodule Ehos.Operator.Nats.StreamsTest do
       assert MapSet.size(MapSet.difference(second, first)) == 1
       assert MapSet.size(MapSet.difference(third, second)) == 1
       assert Enum.reduce(listed, &MapSet.union/2) == MapSet.new(names)
+    end
+
+    # #2289: an operator that never counted leaves the counts out, so that the console counts the
+    # messages listed, not none.
+    test "counts no application's messages before a pass reaches the list", c do
+      stub_parking(c,
+        parked: [copy(3, c.ledger)],
+        unanswered: "$JS.API.STREAM.MSG.GET.EHOS_PARKED"
+      )
+
+      environment =
+        environment(["billing"])
+        |> put_in(["spec", "eventsParkedRequests"], [
+          %{"id" => "r-0", "action" => "drop", "consumer" => c.ledger, "sequence" => 3}
+        ])
+        |> put_in(["status", "eventsParked"], %{"count" => 1})
+
+      assert {:ok, %{parking: %{status: status}}} = parked(c, environment, c.deployments)
+      assert status["count"] == 1
+      refute Map.has_key?(status, "counts")
     end
 
     test "keeps the list of the last pass when NATS does not answer while it lists", c do
