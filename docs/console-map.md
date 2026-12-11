@@ -314,8 +314,6 @@ states, notices and empty sentences that the section shows today. The rebuild ke
 | `assistant-sign-ins` | `/me/assistants` | Account › Sign-ins, the rows of AI assistants (Account-Sign-ins). | signed in at, removed, no AI assistants |
 | `my-data-sessions` | `/me/sessions` | Account › Data sessions (Account-Data). | opening, open, ended, read, write, ends with its role binding, no data sessions |
 | `my-github-accounts` | `/github-accounts` | Account › Profile, the row "GitHub" (Account-GitHub). | linked, no GitHub accounts |
-| `claimable` | `/github-accounts` | Goes with the GitHub sign-in: the row "GitHub" offers "Link a GitHub account" (Account-GitHub). | no refused runs |
-| `waiting` | `/github-accounts` | Goes with the GitHub sign-in, which needs no confirmation (Account-GitHub). | no claims to confirm |
 | `issued-credential` | `/credentials` | Account › Credentials, the credential after "Issue" (Account-Credentials). | for, until, the capabilities, the token once, refused when no role grants a capability |
 | `check-refused` | `/ehos-yaml` | Check an ehos.yaml, the errors (EhosYaml). | the errors, empty |
 | `check-valid` | `/ehos-yaml` | Check an ehos.yaml, the file is correct (EhosYaml). | correct |
