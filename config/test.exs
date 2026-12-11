@@ -46,6 +46,10 @@ config :ehos, Ehos.Environments.Settings, impl: Ehos.Environments.SettingsMock
 config :ehos, Ehos.SignIn.Settings, impl: Ehos.SignIn.SettingsMock
 config :ehos, Ehos.SignIn.ClientDocument, impl: Ehos.SignIn.ClientDocumentMock
 
+# D-222: GitHub, and the installation's GitHub App, are mocks; a test of linking says what each answers.
+config :ehos, Ehos.DeploymentIdentities.GitHub, impl: Ehos.DeploymentIdentities.GitHubMock
+config :ehos, Ehos.DeploymentIdentities.GitHubApp, impl: Ehos.DeploymentIdentities.GitHubAppMock
+
 # Disable swoosh api client as it is only required for production adapters
 config :swoosh, :api_client, false
 

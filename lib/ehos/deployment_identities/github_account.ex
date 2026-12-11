@@ -3,10 +3,10 @@ defmodule Ehos.DeploymentIdentities.GitHubAccount do
   A GitHub account linked to a person (D-110): the runs it starts are attributed to that person,
   and four eyes keeps them from approving what those runs put on trial.
 
-  A link takes two people. The person claims the account from one of their own refused runs, which
-  GitHub signed with the account's id and login, and a people manager who is not them confirms it,
-  unless the person is the only people manager (D-152): then `confirmed_by_id` is `person_id`.
-  It holds while it is confirmed and not removed; only such a link holds the account's id.
+  A link says when it was made and how it was proved (D-222): `github_sign_in`, when the person
+  signed in with GitHub through the installation's GitHub App, or `run_claim`, for a link made
+  under D-110 from a refused run and confirmed by a people manager. It holds while it is not
+  removed, and only one link not removed holds a GitHub id.
   """
 
   use Ecto.Schema
@@ -21,11 +21,8 @@ defmodule Ehos.DeploymentIdentities.GitHubAccount do
     belongs_to :person, Person
     field :github_id, :integer
     field :login, :string
-    field :claimed_at, :utc_datetime
-    field :confirmed_at, :utc_datetime
-    field :confirmed_by_id, :binary_id
+    field :linked_at, :utc_datetime
+    field :proof, Ecto.Enum, values: [:github_sign_in, :run_claim]
     field :removed_at, :utc_datetime
-    # The refused run it was claimed from, which a people manager is shown before confirming it.
-    field :exchange_id, :binary_id
   end
 end
