@@ -57,6 +57,7 @@ defmodule Ehos.OperatorTest do
       assert [
                {Ehos.Operator.Taken, []},
                {Task.Supervisor, [name: Ehos.Operator.Passes, max_children: 20]},
+               {Ehos.Operator.Nats.Floors, []},
                {Ehos.Operator.Manager, opts}
              ] = Ehos.Operator.children(conn: {:kubeconfig, path, "local"})
 
@@ -67,7 +68,8 @@ defmodule Ehos.OperatorTest do
     test "watches the namespace it is configured with", %{tmp_dir: dir} do
       config = [conn: {:kubeconfig, kubeconfig(dir), "local"}, watch_namespace: "elsewhere"]
 
-      assert [_taken, _passes, {Ehos.Operator.Manager, opts}] = Ehos.Operator.children(config)
+      assert [_taken, _passes, _floors, {Ehos.Operator.Manager, opts}] =
+               Ehos.Operator.children(config)
 
       assert opts[:watch_namespace] == "elsewhere"
     end
@@ -78,7 +80,13 @@ defmodule Ehos.OperatorTest do
 
       config = [conn: {:kubeconfig, kubeconfig(dir), "local"}, nats: nats]
 
-      assert [_taken, _passes, {Ehos.Operator.Manager, manager}, {Ehos.Operator.Nats, opts}] =
+      assert [
+               _taken,
+               _passes,
+               _floors,
+               {Ehos.Operator.Manager, manager},
+               {Ehos.Operator.Nats, opts}
+             ] =
                Ehos.Operator.children(config)
 
       assert opts == [conn: manager[:conn], settings: nats, namespace: Ehos.Cluster.namespace()]

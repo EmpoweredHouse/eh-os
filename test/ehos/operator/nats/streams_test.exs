@@ -9,7 +9,7 @@ defmodule Ehos.Operator.Nats.StreamsTest do
   alias Ehos.FakeJetStream
   alias Ehos.NatsJwt
   alias Ehos.Operator.KubeMock
-  alias Ehos.Operator.Nats.{Keys, Nkey, Parking, Streams}
+  alias Ehos.Operator.Nats.{Floors, Keys, Nkey, Parking, Streams}
 
   @moduletag evidence: "D-206"
 
@@ -864,8 +864,8 @@ defmodule Ehos.Operator.Nats.StreamsTest do
              "the time a pass has run out before the operator read the durable consumers"
   end
 
-  # #2297: a recorded floor past the stream's last message is of a stream since made again.
-  test "takes nothing from a recorded floor past the stream's last message", c do
+  # #2297: a remembered floor past the stream's last message is of a stream since made again.
+  test "takes nothing from a remembered floor past the stream's last message", c do
     payroll = Streams.consumer_name("payroll", @invoices, @books)
     ledger = Streams.consumer_name("office", @invoices, @ledger)
 
@@ -890,8 +890,9 @@ defmodule Ehos.Operator.Nats.StreamsTest do
           refuse: "$JS.API.CONSUMER.INFO.billing.#{payroll}"
         )
 
-        requested(%{ledger: ledger}, "deliver", 3)
-        |> put_in(["status", "eventsDelivery"], [%{"consumer" => payroll, "floor" => floor}])
+        floors = start_supervised!({Floors, name: nil}, id: floor)
+        Floors.put(floors, "uid-1", %{payroll => floor})
+        {requested(%{ledger: ledger}, "deliver", 3), floors}
       end
 
     deployments =
@@ -904,13 +905,16 @@ defmodule Ehos.Operator.Nats.StreamsTest do
 
     mock_keys_and_ca(c.keys)
 
+    {environment, floors} = stub.(1_001)
+
     assert {:ok, %{parking: %{status: %{"handled" => [], "waiting" => [_]}}}} =
-             Streams.ensure(@conn, stub.(1_001), deployments, c.settings, @now)
+             Streams.ensure(@conn, environment, deployments, c.settings, @now, floors: floors)
 
     mock_keys_and_ca(c.keys)
+    {environment, floors} = stub.(1_000)
 
     assert {:ok, %{parking: %{status: %{"handled" => ["r-1"]}}}} =
-             Streams.ensure(@conn, stub.(1_000), deployments, c.settings, @now)
+             Streams.ensure(@conn, environment, deployments, c.settings, @now, floors: floors)
   end
 
   describe "parking what a subscriber does not take (D-216)" do
@@ -1301,38 +1305,48 @@ defmodule Ehos.Operator.Nats.StreamsTest do
       assert %{"handled" => [], "waiting" => [%{"id" => "r-1", "reason" => @no_room}]} = status
     end
 
-    # #2297: a subscriber the pass did not read keeps what it acknowledged by the pass before, as
-    # its record in the status says, which is never more than it has acknowledged now.
+    # #2297: a subscriber the pass did not read keeps what it acknowledged when this operator last
+    # read it, which is never more than it has acknowledged now.
     test "takes the room of a subscriber the pass did not read from what it acknowledged before",
          c do
       payroll = Streams.consumer_name("payroll", @invoices, @books)
+      floors = start_supervised!({Floors, name: nil})
+      read = %{"ack_floor" => %{"stream_seq" => 1_000}}
+
+      # The first pass reads both subscribers, and has nothing to deliver again.
+      stub_parking(c,
+        consumers: [{payroll, consumer("payroll", @books, :recent)}],
+        state: %{"billing" => at_limit()},
+        consumer_info: %{{"billing", c.ledger} => read, {"billing", payroll} => read}
+      )
+
+      assert {:ok, _result} = parked(c, environment(["billing"]), with_payroll(c), floors)
+      mock_keys_and_ca(c.keys)
 
       account =
         stub_parking(c,
           parked: [copy(3, c.ledger)],
           consumers: [{payroll, consumer("payroll", @books, :recent)}],
           state: %{"billing" => at_limit()},
-          consumer_info: %{{"billing", c.ledger} => %{"ack_floor" => %{"stream_seq" => 1_000}}},
+          consumer_info: %{{"billing", c.ledger} => read},
           refuse: "$JS.API.CONSUMER.INFO.billing.#{payroll}"
         )
 
-      environment =
-        requested(c, "deliver", 3)
-        |> put_in(["status", "eventsDelivery"], [%{"consumer" => payroll, "floor" => 1_000}])
-
       assert {:ok, %{parking: %{status: status}}} =
-               parked(c, environment, with_payroll(c))
+               parked(c, requested(c, "deliver", 3), with_payroll(c), floors)
 
       assert %{"handled" => ["r-1"], "waiting" => []} = status
       assert FakeJetStream.messages(account, "EHOS_PARKED") == []
     end
 
-    # What the status recorded of a subscriber the pass made again is another consumer's.
-    test "takes nothing from the record of a subscriber the pass made", c do
+    # #2300: the status's record can be of a consumer made again in a pass whose status was not
+    # written, or of the consumers before a restore of NATS: it counts for nothing.
+    test "takes nothing from a floor the status records that this operator did not read", c do
       payroll = Streams.consumer_name("payroll", @invoices, @books)
 
       stub_parking(c,
         parked: [copy(3, c.ledger)],
+        consumers: [{payroll, consumer("payroll", @books, :recent)}],
         state: %{"billing" => at_limit()},
         consumer_info: %{{"billing", c.ledger} => %{"ack_floor" => %{"stream_seq" => 1_000}}},
         refuse: "$JS.API.CONSUMER.INFO.billing.#{payroll}"
@@ -1343,9 +1357,72 @@ defmodule Ehos.Operator.Nats.StreamsTest do
         |> put_in(["status", "eventsDelivery"], [%{"consumer" => payroll, "floor" => 1_000}])
 
       assert {:ok, %{parking: %{status: status}}} =
-               parked(c, environment, with_payroll(c))
+               parked(c, environment, with_payroll(c), start_supervised!({Floors, name: nil}))
 
       assert %{"handled" => [], "waiting" => [%{"id" => "r-1", "reason" => @no_room}]} = status
+    end
+
+    # #2300: a consumer a pass made is another, also when that pass's status was not written.
+    test "forgets what it read of a subscriber a later pass made again", c do
+      payroll = Streams.consumer_name("payroll", @invoices, @books)
+      floors = start_supervised!({Floors, name: nil})
+      Floors.put(floors, "uid-1", %{payroll => 1_000})
+
+      # NATS lost the subscriber's consumer: the pass makes it again, and does not read it.
+      stub_parking(c,
+        state: %{"billing" => at_limit()},
+        refuse: "$JS.API.CONSUMER.INFO.billing.#{payroll}"
+      )
+
+      assert {:ok, %{consumers: 2}} = parked(c, environment(["billing"]), with_payroll(c), floors)
+
+      refute Map.has_key?(Floors.read(floors, "uid-1"), payroll)
+    end
+
+    # What this operator read of a subscriber the pass made again is another consumer's.
+    test "takes nothing from what it read of a subscriber the pass made", c do
+      payroll = Streams.consumer_name("payroll", @invoices, @books)
+      floors = start_supervised!({Floors, name: nil})
+      Floors.put(floors, "uid-1", %{payroll => 1_000})
+
+      stub_parking(c,
+        parked: [copy(3, c.ledger)],
+        state: %{"billing" => at_limit()},
+        consumer_info: %{{"billing", c.ledger} => %{"ack_floor" => %{"stream_seq" => 1_000}}},
+        refuse: "$JS.API.CONSUMER.INFO.billing.#{payroll}"
+      )
+
+      assert {:ok, %{parking: %{status: status}}} =
+               parked(c, requested(c, "deliver", 3), with_payroll(c), floors)
+
+      assert %{"handled" => [], "waiting" => [%{"id" => "r-1", "reason" => @no_room}]} = status
+    end
+
+    # #2300: NATS may make a consumer and its answer not come; the floor goes before the request.
+    test "forgets what it read of a subscriber whose making NATS did not answer", c do
+      payroll = Streams.consumer_name("payroll", @invoices, @books)
+      floors = start_supervised!({Floors, name: nil})
+      Floors.put(floors, "uid-1", %{payroll => 1_000, c.ledger => 7})
+
+      stub_parking(c, unanswered: "$JS.API.CONSUMER.CREATE.billing.#{payroll}")
+      assert {:ok, _result} = parked(c, environment(["billing"]), with_payroll(c), floors)
+      assert Floors.read(floors, "uid-1") == %{c.ledger => 7}
+    end
+
+    # #2300: a pass that does not list a stream's consumers reads them on a later pass, and its
+    # floors count until then.
+    test "keeps what it read of the subscribers of a stream whose consumers it did not list", c do
+      payroll = Streams.consumer_name("payroll", @invoices, @books)
+      floors = start_supervised!({Floors, name: nil})
+      Floors.put(floors, "uid-1", %{payroll => 1_000, c.ledger => 7})
+
+      stub_parking(c,
+        consumers: [{payroll, consumer("payroll", @books, :recent)}],
+        refuse: "$JS.API.CONSUMER.NAMES.billing"
+      )
+
+      assert {:ok, _result} = parked(c, environment(["billing"]), with_payroll(c), floors)
+      assert Floors.read(floors, "uid-1") == %{payroll => 1_000, c.ledger => 7}
     end
 
     # #2287's review: one request to deliver again or drop all of a consumer's copies does not
@@ -2342,8 +2419,8 @@ defmodule Ehos.Operator.Nats.StreamsTest do
          do: {:ok, Map.drop(result, [:parking, :wanted])}
   end
 
-  defp parked(c, environment, deployments),
-    do: Streams.ensure(@conn, environment, deployments, c.settings, @now)
+  defp parked(c, environment, deployments, floors \\ nil),
+    do: Streams.ensure(@conn, environment, deployments, c.settings, @now, floors: floors)
 
   defp environment(recorded),
     do: %{

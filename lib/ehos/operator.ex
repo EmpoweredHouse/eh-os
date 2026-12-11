@@ -8,8 +8,9 @@ defmodule Ehos.Operator do
   EHOS: the boundary below makes that a compile error.
 
   The tree runs `Ehos.Operator.Taken`, `Ehos.Operator.Passes`, the supervisor of the periodic passes
-  that run in a task of their own, then `Ehos.Operator.Manager` against the cluster configured
-  under `config :ehos, Ehos.Operator`:
+  that run in a task of their own, `Ehos.Operator.Nats.Floors`, the memory of the acknowledgement
+  floors read, then `Ehos.Operator.Manager` against the cluster configured under
+  `config :ehos, Ehos.Operator`:
 
     * `conn: :service_account` — the pod's own service account, in the cluster;
     * `conn: {:kubeconfig, path, context}` — a kubeconfig file, in development;
@@ -66,6 +67,8 @@ defmodule Ehos.Operator do
         {Ehos.Operator.Taken, []},
         # D-173: the periodic passes that outlast bonny's wait for them, at most this many at once.
         {Task.Supervisor, name: Ehos.Operator.Passes, max_children: 20},
+        # #2300: how far each durable consumer had acknowledged its stream when a pass read it.
+        {Ehos.Operator.Nats.Floors, []},
         {Ehos.Operator.Manager, conn: conn, watch_namespace: namespace}
       ] ++ nats(config[:nats], conn, namespace)
     else

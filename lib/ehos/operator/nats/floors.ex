@@ -1,0 +1,72 @@
+defmodule Ehos.Operator.Nats.Floors do
+  @moduledoc """
+  How far each durable consumer had acknowledged its stream when this operator last read it, by
+  environment (#2300). The room that a copy delivered again may take in a full stream counts on it
+  for a consumer a pass did not read (D-218).
+
+  The memory is this replica's, and of its term as the leader: a floor in it is of the consumer
+  this replica read since it took the lease. A pass forgets a consumer's floor before it asks NATS
+  to make the consumer, so neither a lost answer nor a pass stopped after it leaves the old floor;
+  another replica, which may have made consumers again, leaves none either. A restart, or a new
+  term, forgets every floor: the room is then half the stream's free bytes until a pass reads the
+  consumers. A NATS restored from a backup while this replica leads can still have consumers that
+  acknowledged less than it read. Without the process, as in a test that does not start it,
+  nothing is remembered.
+  """
+
+  use Agent
+
+  @typedoc "The process, or its name."
+  @type server :: Agent.agent()
+
+  @typedoc "How far each durable consumer had acknowledged its stream, by its name."
+  @type floors :: %{String.t() => non_neg_integer()}
+
+  @doc """
+  Starts the memory, named as `:name` in `opts` says (this module unless it says; none with `nil`). `:term` is the
+  name of the process whose pid marks the term of this replica as the leader: bonny's operator
+  supervisor, which it starts again on each term (`Ehos.Operator.Manager` unless it says).
+  """
+  @spec start_link(keyword()) :: Agent.on_start()
+  def start_link(opts) do
+    term = Keyword.get(opts, :term, Ehos.Operator.Manager)
+    name = Keyword.get(opts, :name, __MODULE__)
+    memory = fn -> %{term: term, of: nil, floors: %{}} end
+    Agent.start_link(memory, if(name, do: [name: name], else: []))
+  end
+
+  @doc "The floors remembered of the environment whose object has the uid `environment`."
+  @spec read(server() | nil, String.t()) :: floors()
+  def read(server, environment) do
+    if running?(server),
+      do: Agent.get(server, &Map.get(in_term(&1).floors, environment, %{})),
+      else: %{}
+  end
+
+  @doc """
+  Remembers `floors` as the floors of the environment whose object has the uid `environment`, or
+  forgets them when there are none.
+  """
+  @spec put(server() | nil, String.t(), floors()) :: :ok
+  def put(server, environment, floors) do
+    if running?(server),
+      do: Agent.update(server, &put_in(in_term(&1), [:floors], kept(&1, environment, floors))),
+      else: :ok
+  end
+
+  # A new term starts with nothing remembered.
+  defp in_term(%{term: term, of: of} = memory) do
+    case GenServer.whereis(term) do
+      ^of -> memory
+      now -> %{memory | of: now, floors: %{}}
+    end
+  end
+
+  defp kept(memory, environment, floors) when floors == %{},
+    do: Map.delete(in_term(memory).floors, environment)
+
+  defp kept(memory, environment, floors), do: Map.put(in_term(memory).floors, environment, floors)
+
+  defp running?(nil), do: false
+  defp running?(server), do: GenServer.whereis(server) != nil
+end
