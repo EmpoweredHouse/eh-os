@@ -164,6 +164,18 @@ only the server decides promotions. */}}
 {{- /* D-125: the proxy the server reaches the internet through; the migrations never leave. */}}
 - name: EHOS_EGRESS_PROXY
   value: {{ include "ehos.egressProxyAddress" . | quote }}
+{{- /* D-222: the GitHub App a person links their GitHub account through, only when the
+installation has one; the migrations never reach GitHub. */}}
+{{- $githubApp := include "ehos.githubApp" . | fromJson }}
+{{- if $githubApp.clientId }}
+- name: GITHUB_APP_CLIENT_ID
+  value: {{ $githubApp.clientId | quote }}
+- name: GITHUB_APP_CLIENT_SECRET
+  valueFrom:
+    secretKeyRef:
+      name: {{ $githubApp.secretName | quote }}
+      key: {{ $githubApp.secretKey | quote }}
+{{- end }}
 - name: SIGNING_KEYS_DIR
   value: {{ include "ehos.signingKeysDir" . | quote }}
 {{- /* #464: the server reads the logs; the migrations never talk to the store. */}}
