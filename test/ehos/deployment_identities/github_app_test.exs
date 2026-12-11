@@ -3,7 +3,7 @@ defmodule Ehos.DeploymentIdentities.GitHubAppTest do
   # plane. With no client id there is no app; a client id with no secret stops the node at boot.
   use ExUnit.Case, async: true
 
-  alias Ehos.DeploymentIdentities.GitHubApp
+  alias Ehos.DeploymentIdentities.{GitHubApp, GitHubAppImpl, GitHubAppMock}
 
   @moduletag evidence: "D-222"
 
@@ -47,5 +47,10 @@ defmodule Ehos.DeploymentIdentities.GitHubAppTest do
 
     refute shown =~ @secret
     assert shown =~ "Iv23liFixture01"
+  end
+
+  test "the tests run with no app, read from the configuration, and expect it of the mock" do
+    assert GitHubAppImpl.app() == :none
+    assert GitHubApp.current() == GitHubAppMock
   end
 end

@@ -1,19 +1,16 @@
 defmodule EhosWeb.GitHubAccountController do
   @moduledoc """
-  Claims, confirms and removes the GitHub accounts linked to people through EHOS's API (D-110), by
-  the same functions as the console's (`Ehos.DeploymentIdentities.GitHubAccounts`):
+  The GitHub accounts linked to people, through EHOS's API (D-110), by the same functions as the
+  console's (`Ehos.DeploymentIdentities.GitHubAccounts`):
 
-  - `GET /api/v1/me/github-accounts` lists one's own accounts, claimed or linked, and the refused
-    runs one may claim an account from;
-  - `POST /api/v1/me/github-accounts` with `{"exchange": id}` claims the account a refused run
-    names;
+  - `GET /api/v1/me/github-accounts` lists one's own links, each with when it was made and how it
+    was proved (D-222), and no run to claim from;
   - `DELETE /api/v1/me/github-accounts/:id` removes one's own;
-  - `GET /api/v1/github-accounts` lists the claims waiting, each with the run it was claimed
-    from, whether another person claims the same account and whether one may confirm it, for a
-    people manager;
-  - `POST /api/v1/github-accounts/:id/confirm` with `{"github_id": id}` confirms one, as a
-    people manager who is not its person, or who is the only people manager (D-152);
-  - `DELETE /api/v1/github-accounts/:id` removes one, as a people manager.
+  - `GET /api/v1/github-accounts` lists the claims waiting, none since D-222, for a people manager;
+  - `DELETE /api/v1/github-accounts/:id` removes one, as a people manager;
+  - `POST /api/v1/me/github-accounts` and `POST /api/v1/github-accounts/:id/confirm`, D-110's
+    claim and confirmation, refuse: under D-222 a person links their account by signing in with
+    GitHub.
   """
 
   use EhosWeb, :controller
@@ -21,14 +18,11 @@ defmodule EhosWeb.GitHubAccountController do
   import EhosWeb.APIRefusal, only: [refuse: 4]
 
   alias Ehos.DeploymentIdentities.{GitHubAccount, GitHubAccounts}
-
-  # D-222 ended D-110's claims and their confirmation; step 4 of its plan replaces these routes.
-  @no_claims "EHOS no longer takes or confirms claims of GitHub accounts. A person links their " <>
-               "own account by signing in with GitHub."
+  alias EhosWeb.GitHubAccountsLive
 
   @doc """
-  `GET /api/v1/me/github-accounts`: the caller's own GitHub accounts and the refused runs they may
-  claim one from.
+  `GET /api/v1/me/github-accounts`: the caller's own GitHub accounts, and no run to claim one
+  from.
   """
   @spec mine(Plug.Conn.t(), map()) :: Plug.Conn.t()
   def mine(conn, _params) do
@@ -40,42 +34,25 @@ defmodule EhosWeb.GitHubAccountController do
     })
   end
 
-  @doc "`POST /api/v1/me/github-accounts`: claims the GitHub account a refused run names."
+  @doc "`POST /api/v1/me/github-accounts`: refuses, since D-222 ended claims."
   @spec claim(Plug.Conn.t(), map()) :: Plug.Conn.t()
   def claim(conn, _params) do
     {:error, :forbidden} =
       GitHubAccounts.claim(conn.assigns.current_scope, conn.body_params["exchange"])
 
-    refuse(conn, :forbidden, :forbidden, @no_claims)
+    refuse(conn, :forbidden, :forbidden, GitHubAccountsLive.refusal(:no_claims))
   end
 
   @doc """
-  `GET /api/v1/github-accounts`: the claims of GitHub accounts that wait for a people manager.
+  `GET /api/v1/github-accounts`: the claims of GitHub accounts that wait for a people manager,
+  none since D-222.
   """
   @spec waiting(Plug.Conn.t(), map()) :: Plug.Conn.t()
   def waiting(conn, _params) do
     case GitHubAccounts.waiting(conn.assigns.current_scope) do
-      {:ok, waiting} ->
-        json(conn, %{
-          accounts:
-            Enum.map(waiting, fn %{
-                                   account: account,
-                                   run: run,
-                                   contested: contested,
-                                   confirmable: confirmable
-                                 } ->
-              account
-              |> shown()
-              |> Map.merge(%{
-                person: %{id: account.person.id, email: account.person.email},
-                run: run,
-                contested: contested,
-                confirmable: confirmable
-              })
-            end)
-        })
+      {:ok, []} ->
+        json(conn, %{accounts: []})
 
-      # The page shows the claims that wait only to a people manager, and refuses nothing.
       {:error, :forbidden} ->
         refuse(
           conn,
@@ -87,13 +64,13 @@ defmodule EhosWeb.GitHubAccountController do
     end
   end
 
-  @doc "`POST /api/v1/github-accounts/:id/confirm`: confirms a claimed GitHub account."
+  @doc "`POST /api/v1/github-accounts/:id/confirm`: refuses, since D-222 ended confirmations."
   @spec confirm(Plug.Conn.t(), map()) :: Plug.Conn.t()
   def confirm(conn, %{"id" => id}) do
     {:error, :forbidden} =
       GitHubAccounts.confirm(conn.assigns.current_scope, id, conn.body_params["github_id"])
 
-    refuse(conn, :forbidden, :forbidden, @no_claims)
+    refuse(conn, :forbidden, :forbidden, GitHubAccountsLive.refusal(:no_claims))
   end
 
   @doc """
@@ -120,18 +97,9 @@ defmodule EhosWeb.GitHubAccountController do
     }
   end
 
-  # The page's sentence (EhosWeb.GitHubAccountsLive) where it fits a terminal; the page's others
-  # ask for a reload, or name what only the page does.
+  # The page's sentence where it fits a terminal; the page's other asks for a reload.
   defp refused(conn, :forbidden),
-    do:
-      refuse(
-        conn,
-        :forbidden,
-        :forbidden,
-        "You cannot confirm or remove this GitHub account. A person can remove their own " <>
-          "account. For any other, ask a person who manages role bindings for a role that " <>
-          "grants ehos.people.manage."
-      )
+    do: refuse(conn, :forbidden, :forbidden, GitHubAccountsLive.refusal(:forbidden))
 
   defp refused(conn, :not_found),
     do:
