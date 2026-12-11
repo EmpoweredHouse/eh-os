@@ -162,7 +162,7 @@ defmodule EhosWeb.Navigation do
       id: "nav-installation-#{tab.id}",
       label: tab.label,
       to: tab.to,
-      icon: Map.fetch!(@installation_icons, tab.id),
+      icon: Map.get(@installation_icons, tab.id, "hero-cpu-chip"),
       group: :more,
       owns: for(path <- tab.paths, do: {path, :nested}),
       active?: false
