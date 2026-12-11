@@ -4,7 +4,7 @@
 
 **Maturity:** [Built](../../evidence/stage-6.md) ([what it means](../glossary.md#how-real-a-part-is))
 
-**Records:** [D-15](../../ADR.md#d-15), [D-18](../../ADR.md#d-18), [D-21](../../ADR.md#d-21), [D-43](../../adr/0043-verifier-as-built-authorizes-in-the-engine.md), [D-73](../../adr/0073-a-capability-names-a-command-a-query-or-a-recording.md), [D-204](../../adr/0204-a-domain-declares-its-seed-actor-once-which-may-issue-what-any-of-its-people-may-except-what-the-domain-names-and-no-command-names-it-in-by.md)
+**Records:** [D-15](../../ADR.md#d-15), [D-18](../../ADR.md#d-18), [D-21](../../ADR.md#d-21), [D-43](../../adr/0043-verifier-as-built-authorizes-in-the-engine.md), [D-73](../../adr/0073-a-capability-names-a-command-a-query-or-a-recording.md), [D-204](../../adr/0204-a-domain-declares-its-seed-actor-once-which-may-issue-what-any-of-its-people-may-except-what-the-domain-names-and-no-command-names-it-in-by.md), [D-221](../../adr/0221-the-seed-actor-acts-only-in-the-seed-run-ehos-starts-and-may-also-record-the-inbound-facts-its-declaration-lists.md)
 
 **Known gaps:** [G-9](../../ADR.md#g-9), [G-15](../../ADR.md#g-15)
 
@@ -36,10 +36,14 @@ contracts, the promises it keeps and by when, and the role accountable for it
 
 The target is that the domain declares once the actor its seed acts as, and what it may not
 issue, so that no command names that actor among who may issue it. It adds no capability. It lets
-the application's own code, acting as that actor, issue every other command or recording a person
-may, in every scope and in production too, never one kept for the person its unit names; what
-reactions to its facts issue is not held to the list
+the seed issue every other command or recording a person may, in every scope. It never lets the seed
+issue a command kept for the person its unit names. What reactions to its facts issue is not held to
+the list
 ([D-204](../../adr/0204-a-domain-declares-its-seed-actor-once-which-may-issue-what-any-of-its-people-may-except-what-the-domain-names-and-no-command-names-it-in-by.md)).
+The same declaration lists the events only a system records that the seed may record, each with a
+reason. The check accepts only an event that rests on a system the domain declares inbound. It
+trusts that declaration
+([D-221](../../adr/0221-the-seed-actor-acts-only-in-the-seed-run-ehos-starts-and-may-also-record-the-inbound-facts-its-declaration-lists.md)).
 
 ## What EHOS takes from it
 
@@ -71,10 +75,10 @@ engine, from the credential ([where a permission stops something](../authority/e
 - **Narrowing to rows is declared but not granted.** A command or query a contract narrows to some
   rows is refused through EHOS, because EHOS issues no grant that carries the narrowing
   ([#94](https://github.com/EmpoweredHouse/eh-os/issues/94), [G-9](../../ADR.md#g-9)).
-- **The seed acts as a system actor that each command it issues names.** The domain cannot yet
-  declare a seed actor, and what the seed may not issue is kept in the seed module, which the
-  engine never reads
-  ([EmpoweredHouse/ehos_contract#683](https://github.com/EmpoweredHouse/ehos_contract/issues/683)).
+- **The seed's list of inbound facts is not built.** The engine that EHOS pins lets a domain declare
+  its seed actor and what it may not issue. It does not let the domain list the events only a
+  system records that the seed may record
+  ([D-221](../../adr/0221-the-seed-actor-acts-only-in-the-seed-run-ehos-starts-and-may-also-record-the-inbound-facts-its-declaration-lists.md)).
 - **No rule comes from the company.** The target is a layer of rules a company sets once, above
   every contract and owned by whoever is accountable for the standard, that each contract inherits
   rather than restates ([D-21](../../ADR.md#d-21)). Nothing implements it, and its shape is not
