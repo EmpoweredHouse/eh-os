@@ -260,8 +260,9 @@ governance:
     clientHosts: [claude.ai, chatgpt.com]
   # -- Where the governance plane may connect (D-125, #582): the cluster's DNS and API, its
   # database, OpenBao, the log store, the SMTP relay's port, and the internet only through a proxy
-  # that admits the hosts named here. Nothing else, its other namespaces and the cloud's metadata
-  # service included.
+  # that admits the hosts named here, the hosts in `governance.assistants.clientHosts`, and
+  # `github.com` and `api.github.com` while `governance.github.app.clientId` is set. Nothing else,
+  # its other namespaces and the cloud's metadata service included.
   egress:
     proxy:
       # -- The hosts the governance plane may reach on the internet, over HTTPS on port 443 alone,
