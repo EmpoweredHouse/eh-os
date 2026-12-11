@@ -169,22 +169,26 @@ Use the component before writing markup: it already follows the rules.
 The console is organised around its objects
 ([D-223](adr/0223-the-console-is-organised-around-its-objects-a-menu-of-4-links-and-one-row-of-tabs-for-each-object.md),
 proposed). The plan [console-around-objects.md](plans/console-around-objects.md) moves the pages
-to this layout one object at a time. On a page that has moved, these rules replace the patterns above where the two differ. They
-differ on the groups of links in the shell, on the form in the place of a list, and on the form of
-a section in the place of a page. [console-map.md](console-map.md) gives the place of each
-page, action and section.
+to this layout one object at a time. On a page that has moved, these rules replace the patterns
+above where the two differ. They differ on 3 patterns: the groups of links in the shell, the form
+in the place of a list, and the form of a section in the place of a page.
+[console-map.md](console-map.md) gives the place of each page, action and section.
 
 ### The menu and the objects
 
-- **The menu has 4 links**: Home, Applications, People and Installation. A person without the
-  platform's roles sees no Installation link. On a phone, the menu opens under one button.
+- **The menu has at most 4 links**: Home, Applications, People and Installation. A link shows
+  when its page lets the person in. Installation shows when the person may open one of its tabs,
+  and each tab shows by the capability of its page. On a phone, the menu opens under one button.
 - **The account box** at the bottom of the menu opens the account, and its menu holds "Sign out".
+  The account holds each setting of a person. The theme is a row of Account › Profile, not a
+  page of the system.
 - **An object has a frame.** The path is above its title, the actions of the object are at the
   right, and one row of tabs is under it. The application, the installation and the account are
   objects. `<.object_header>` and `<.object_tabs>` in `EhosWeb.CoreComponents` draw the frame.
 - **A level under a tab is a page of its own**, with its own address, such as one environment of
-  an application. A row of a list opens it. Its name in the header is a switcher to its siblings. The switcher lists them in sections,
-  production first, each row with its state badge, and ends with a row to the full list.
+  an application. A row of a list opens it. Its name in the header is a switcher to its siblings.
+  The switcher lists them in sections, production first, each row with its state badge, and ends
+  with a row to the full list.
 - **One row of tabs.** Never a second row of tabs, and never a tab "N more".
 
 ### Lists
@@ -200,6 +204,8 @@ page, action and section.
 - **A search only past 8 rows.** A list gets a search field in the head of its card only when it has
   more than 8 rows. There is no filter bar above a table. A column, such as "Role", takes the place
   of groups of rows.
+- **A form to add a row opens from the head of its table card**, under the head and above the
+  table. The list stays on the page, and the form does not take its place.
 - **Each list says why it is empty**, in one sentence: what would be here, and how an item gets
   here. Where the reader can act, the button that starts it follows the sentence.
 
@@ -220,8 +226,8 @@ page, action and section.
   The column "States" of the sections table in [console-map.md](console-map.md) lists them for each
   section.
 - **One thing reads the same on every page.** One component draws a thing wherever it shows,
-  filtered to what the reader may see. Examples: the queue of events on the environment of an
-  application and on a shared environment, and the row of a role binding on a person and in the
+  filtered to what the reader may see. Examples: the queue of events, on the environment of an
+  application and on a shared environment; the row of a role binding, on a person and in the
   account. A count says only what the reader may see.
 
 ### Code
@@ -231,7 +237,8 @@ page, action and section.
   between tabs. The module of a tab draws the tab and holds its events.
 - **A page with an address of its own stays a LiveView**, such as the page of a promotion. It has the
   same frame as its object, and reads the object through the same `on_mount` hook.
-- **Each section has an id and a row.** A section is a `<.section>` or a `<.table_card>` with an id.
+- **Each section has an id and a row.** A section is a `<.section>`, a `<.table_card>` or a
+  `<section>` with an id.
   `test/ehos_web/console_map_test.exs` fails on a section, an event or a `live` route that has no row
   in [console-map.md](console-map.md).
 

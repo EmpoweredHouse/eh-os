@@ -40,7 +40,7 @@ and the look is `ehos_design`'s
 - Each thing has one place, with its owner: the domains, the secrets, the access and the logs of an
   application are on the application.
 - Nothing a person can see or do today is lost in the move.
-- The menu works on a phone, and a person without the platform's roles sees no link for it.
+- The menu works on a phone, and a person sees only the links to pages that let them in.
 - Each step of the rebuild is small enough to review, and the addresses of today keep working.
 
 ## Considered options
@@ -59,13 +59,18 @@ and the look is `ehos_design`'s
 ## Decision outcome
 
 Chosen option: **"Objects with tabs"**, because it is the only one that gives each thing one
-place with its owner, and it keeps the menu at 4 links for every person.
+place with its owner, and it keeps the menu at 4 links or fewer for every person.
 
 The layout has these rules. `docs/DESIGN.md`, "The console's layout", says how each one looks, and
 [docs/console-map.md](../console-map.md) gives each page, action and section of today its place.
 
-- The menu has 4 links: Home, Applications, People and Installation. A person without the
-  platform's roles sees no Installation link. The account box at the bottom of the menu opens the
+- The menu has at most 4 links: Home, Applications, People and Installation. As today, a link
+  shows when its page lets the person in: People needs `ehos.people.read`, and Installation
+  shows when the person may open one of its tabs at least. Each tab of the installation shows by
+  the capability of its page, so a person who reads only the audit record sees Installation with
+  the tab Audit
+  ([D-82](0082-only-the-people-who-deploy-and-run-the-platform-see-its-environments-and-resources.md)).
+  The account box at the bottom of the menu opens the
   account and holds "Sign out".
 - Home shows what waits for the person and their applications. It takes the place of Approvals.
 - An application has the tabs Overview, Builds, Releases, Environments, Previews, Access, Domains,
@@ -83,7 +88,7 @@ The layout has these rules. `docs/DESIGN.md`, "The console's layout", says how e
 
 ### Consequences
 
-- Good, because the menu is 4 links for every person, and a phone shows it under one button.
+- Good, because the menu is 4 links or fewer for every person, and a phone shows it under one button.
 - Good, because the things of one application are on its tabs, and a person picks the application
   and the environment once.
 - Good, because the same pattern serves three objects, so the console has one frame, one row of tabs
@@ -102,18 +107,20 @@ The layout has these rules. `docs/DESIGN.md`, "The console's layout", says how e
   loses its row.
 - Neutral: what EHOS does does not change. No context, API route, refusal or record changes, and
   `ehosctl` gets no new command.
-- Neutral: the place where an application's side agrees to another's pages moves from the tab of an
-  environment to the page of the environment, its card "Agreements"
-  ([D-70](0070-an-application-s-side-agrees-to-another-s-pages-on-its-environment-tab-and-the-agreement-lasts-until-withdrawn.md)
-  names the tab).
+- Neutral: this record amends where
+  [D-70](0070-an-application-s-side-agrees-to-another-s-pages-on-its-environment-tab-and-the-agreement-lasts-until-withdrawn.md)
+  puts the agreement. An application's side agrees to another's pages on the page of the
+  environment, its card "Agreements", not on the tab of an environment. What the agreement does
+  and how long it lasts do not change.
 
 ### Confirmation
 
 - `test/ehos_web/console_map_test.exs` holds [docs/console-map.md](../console-map.md) to the
   router and to the code: each `live` route, each event the console sends and each section it
   draws has a row with its place, and no row says "gap".
-- The LiveView tests of the menu find its 4 links, and no Installation link for a person without
-  the platform's roles (step 3 of the plan).
+- The LiveView tests of the menu find its 4 links, no Installation link for a person who may
+  open none of its tabs, and only the tab Audit for a person who reads only the audit record
+  (step 3 of the plan).
 - The LiveView tests of each object find each of its tabs, and each section by the id that the map
   names (steps 4 to 7 of the plan).
 - The user approves each page beside its board of the canvas (step 8 of the plan).
