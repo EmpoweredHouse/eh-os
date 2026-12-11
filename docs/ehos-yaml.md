@@ -418,8 +418,8 @@ the command and its arguments that fill the workload's schema with data to try i
 `migrate` is the one that migrates it. EHOS runs it in an ephemeral environment only, never in
 production, whatever the file says: after the migration, from the same image, as the schema's
 owner, with `EHOS_SEED_PROFILE` naming the seed profile of the template the environment was made
-from, when it names one. EHOS also gives it `EHOS_SEED_RUN` set to `true`, and gives that to no
-other container. It runs at every start of the workload, so it must be idempotent: rows it
+from, when it names one. EHOS also gives it `EHOS_SEED_RUN` set to `true`. Every other container
+of the workload gets `EHOS_SEED_RUN` set to `false`. It runs at every start of the workload, so it must be idempotent: rows it
 adds are added once, however often it runs. A file without it, and every v1 to v3 file, seeds
 nothing.
 

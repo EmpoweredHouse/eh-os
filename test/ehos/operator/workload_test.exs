@@ -287,7 +287,7 @@ defmodule Ehos.Operator.WorkloadTest do
   end
 
   describe "the variables (D-56)" do
-    test "are exactly D-56's, the secret ones from Secrets, for a workload with a database" do
+    test "are exactly D-56's and D-221's mark, the secret ones from Secrets, for a workload with a database" do
       assert variables(container(deployment())) == %{
                "EHOS_APPLICATION" => "ledger",
                "EHOS_ENVIRONMENT" => "production",

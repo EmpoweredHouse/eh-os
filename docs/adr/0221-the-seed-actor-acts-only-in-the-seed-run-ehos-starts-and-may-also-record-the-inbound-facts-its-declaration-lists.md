@@ -106,11 +106,14 @@ production environments that the application keeps.
    declaration, which the domain already must give, and it does not tell an inbound fact from the
    outcome of an effect that calls an inbound system: the list, one name at a time, does.
 3. **The mark.** The operator gives the `seed` container of a workload, and no other container, a
-   variable that says it is the seed run, whether or not its template names a profile. It covers
+   variable set to `true` that says it is the seed run, whether or not its template names a
+   profile. The mark is that value alone: the variable unset, `false` or any other value is no
+   mark. Every other container that runs the application's image gets the variable as `false`,
+   so an `ENV` that the image sets cannot mark a serving process or a migration. It covers
    the whole process of that container, and anything its command starts. Its name starts with
    `EHOS_`, so that no secret an application declares can carry it into a serving container:
    `Ehos.Cluster.SecretStore.name?/1` refuses a secret's name under that prefix. The rest of the
-   name is eh-os's to settle with the change; `EHOS_SEED_PROFILE` stays as it is. The operator
+   name is `EHOS_SEED_RUN` (EmpoweredHouse/eh-os#2328); `EHOS_SEED_PROFILE` stays as it is. The operator
    already refuses a seed outside an ephemeral environment, so the mark exists only there.
 4. **What the engine refuses.** `dispatch/3` and `record/3` refuse the seed actor, before the
    transaction and with no row, in a process that has no mark, with a refusal of its own that says
@@ -185,7 +188,7 @@ None exists yet; each repository writes its part under the issue that builds thi
   and without a profile, and that the migration and serving containers do not;
 - ehos_contract, dispatch tests: the seed is refused, with no row, in a process with no mark and no
   configuration that allows it, and in a process that EHOS runs (`EHOS_ISSUER` set) with no mark,
-  even where the configuration allows it; it is allowed where only `EHOS_ENVIRONMENT` is set and the
+  even where the configuration allows it, the mark set to `false` included; it is allowed where only `EHOS_ENVIRONMENT` is set and the
   configuration allows it, as on a developer's machine; in the seed run it records an event its list names
   that only a `:system` actor records, and is refused `:not_declared` for such an event the list
   does not name; its label is `system:<name>`, and an event recorded as a `:system` actor of the
