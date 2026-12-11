@@ -134,7 +134,8 @@ to anyone else.
 2. **EHOS sends the browser to GitHub's authorization page** with a `state` and a PKCE challenge.
    The state is single-use, expires after ten minutes, and is bound to the person and to the
    browser's console session. A person holds at most one live state: a new start replaces it, and
-   expired states are pruned.
+   expired states are pruned. A marked attempt whose revocation did not succeed (step 5) is kept as
+   a notice, no longer a live state, until the person has seen its advice.
 3. **The person authorizes the app on GitHub** as the account they are signed in to there.
 4. **The callback** looks the state up before anything else, a sign-in included. It checks the
    state, the PKCE verifier, and that the console session is still the person's who started it.
@@ -154,8 +155,11 @@ to anyone else.
    neither token, but the grant stays on GitHub, and its refresh token lasts six months. So the
    console tells the person to revoke the app under *Authorized GitHub Apps* in their GitHub
    settings, and until they do, GitHub may not ask again. The attempt is marked before the code
-   is exchanged. An attempt so marked whose revocation never completed, because EHOS stopped in
-   between, shows on the person's page with the same advice once its ten minutes pass.
+   is exchanged. An attempt so marked whose revocation did not succeed, for any reason after the
+   exchange was sent (EHOS stopped, the exchange timed out, or its answer was refused), shows on the
+   person's page, and in the outcome `ehosctl` reads, with the same advice. A refusal reached after
+   GitHub's redirect carried a code gives that advice too, since the person's authorization stays
+   on GitHub when EHOS never exchanges the code.
    Each call goes through the proxy, follows no redirect, is not retried, connects within 5 seconds
    and ends within 10, and reads at most 64 KiB. The answer is input: `id` must be a positive
    integer and `login` a GitHub login, or the link is refused as `github_unavailable`.
