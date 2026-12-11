@@ -173,8 +173,8 @@ installation has one; the migrations never reach GitHub. */}}
 - name: GITHUB_APP_CLIENT_SECRET
   valueFrom:
     secretKeyRef:
-      name: {{ $githubApp.secretName }}
-      key: {{ $githubApp.secretKey }}
+      name: {{ $githubApp.secretName | quote }}
+      key: {{ $githubApp.secretKey | quote }}
 {{- end }}
 - name: SIGNING_KEYS_DIR
   value: {{ include "ehos.signingKeysDir" . | quote }}
