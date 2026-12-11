@@ -87,6 +87,11 @@ Use the component before writing markup: it already follows the rules.
   while what fills it is still being read, and takes `align="middle"` when a row holds a control.
   What is too long for a cell, such as the roles of a version, goes in its `:detail` slot: a row
   under the row, the width of the table, which `<.detail_toggle>` in the row opens and closes.
+- `<.object_header>` and `<.object_tabs>` for the frame of an object: the path, the title with its
+  switcher, the actions, and one row of tabs. `EhosWeb.ObjectHooks` reads the object and gives
+  the tabs that the reader may open as `@object.tabs`.
+- `<.table_card>` for a list: the head with the title, one sentence and the actions, a search past 8
+  rows, the table, the sentence when it is empty, and a link in the foot.
 - `<.disclosure>` for what a reader looks up rather than reads every time, such as what the roles
   grant: a panel that opens on its title, with a chevron, never the browser's own marker.
 - `<.badge>` for a short state; `kind={:accent}` only for the one that matters, `:error` for one that
@@ -109,11 +114,13 @@ Use the component before writing markup: it already follows the rules.
 - **The shell.** A sidebar on the left, 228px, with the console's name at the top and the signed-in
   person at the foot. Under the console's name, a line in mono gives the name of the installation,
   which also starts the title of each browser tab: a person with several installations open tells
-  their consoles apart by it. The links come in an unlabelled group, then groups under mono uppercase
-  labels. The page being viewed is raised onto `surface-2` with a hairline and carries a lime dot.
-  Only the pages the person may open are shown (`EhosWeb.Navigation`).
-- **The account menu** opens upward from the person's card, with the account's settings, the
-  system's and, last and in the error colour, signing out.
+  their consoles apart by it. The links are the menu of "The console's layout" below. Under them, a
+  group with the mono uppercase label "More" holds the pages whose object does not hold them yet.
+  The link of the page being viewed is raised onto `surface-2` with a hairline and carries a lime
+  dot. Only the pages the person may open are shown (`EhosWeb.Navigation`). On a phone, the menu
+  and the account box open under the button "Menu".
+- **The account menu** opens upward from the person's card, with the tabs of the account, then the
+  GitHub accounts and the theme, and last, in the error colour, "Sign out".
 - **The colour theme** is a three-way segmented control: the system's, light, dark. The system's is
   the default. It belongs to the browser, not the account (it is kept in `localStorage`), so it is
   on System settings rather than Account settings; someone signed out finds it in the top bar.
@@ -170,8 +177,8 @@ The console is organised around its objects
 ([D-223](adr/0223-the-console-is-organised-around-its-objects-a-menu-of-4-links-and-one-row-of-tabs-for-each-object.md)).
 The plan [console-around-objects.md](plans/console-around-objects.md) moves the pages
 to this layout one object at a time. On a page that has moved, these rules replace the patterns
-above where the two differ. They differ on 3 patterns: the groups of links in the shell, the form
-in the place of a list, and the form of a section in the place of a page.
+above where the two differ. They differ on 2 patterns: the form in the place of a list, and the
+form of a section in the place of a page.
 [console-map.md](console-map.md) gives the place of each page, action and section.
 
 ### The menu and the objects

@@ -118,11 +118,11 @@ defmodule EhosWeb.DesignSystemTest do
     end
   end
 
-  test "the sidebar marks the page being viewed, and only that page", %{conn: conn} do
-    {:ok, view, _html} = conn |> log_in_person(person_fixture()) |> live(~p"/credentials")
+  test "the menu marks the link of the page being viewed, and only that link", %{conn: conn} do
+    {:ok, view, _html} = conn |> log_in_person(person_fixture()) |> live(~p"/ehos-yaml")
 
-    assert has_element?(view, "#nav-credentials[aria-current=page]")
-    refute has_element?(view, "#nav-my-roles[aria-current]")
+    assert has_element?(view, "#nav-ehos-yaml[aria-current=page]")
+    refute has_element?(view, "#nav-home[aria-current]")
   end
 
   # D-86: the role picker chooses only through the design system's hook; without it in the

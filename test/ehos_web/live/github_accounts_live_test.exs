@@ -74,9 +74,9 @@ defmodule EhosWeb.GitHubAccountsLiveTest do
     refute Repo.get!(GitHubAccount, link.id).removed_at
   end
 
-  # #1094: anyone signed in reaches it from the menu.
-  test "the menu leads to it", c do
+  # #1094: anyone signed in reaches it from the account box.
+  test "the account box leads to it", c do
     {:ok, view, _html} = live(log_in_person(c.conn, c.grace), ~p"/me")
-    assert has_element?(view, "#nav-github-accounts[href='/github-accounts']")
+    assert has_element?(view, "#account #account-github-accounts[href='/github-accounts']")
   end
 end
