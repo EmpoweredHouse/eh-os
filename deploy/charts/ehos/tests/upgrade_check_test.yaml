@@ -79,6 +79,43 @@ tests:
       - exists:
           path: spec.template.spec.containers[0].env[?(@.name == "EHOS_DATA_RESOURCES")]
 
+  # D-222: the check never reaches GitHub, so it never sees the GitHub App's secret.
+  - it: gives the check no GitHub App
+    set:
+      governance.github.app.clientId: Iv23liExampleClientId
+    release:
+      name: ehos
+      namespace: ehos-system
+      upgrade: true
+    kubernetesProvider:
+      scheme:
+        "v1/Secret":
+          gvr:
+            version: v1
+            resource: secrets
+          namespaced: true
+      objects:
+        - apiVersion: v1
+          kind: Secret
+          metadata:
+            name: ehos-governance-db-app
+            namespace: ehos-system
+        - apiVersion: v1
+          kind: Secret
+          metadata:
+            name: ehos-governance-db-ca
+            namespace: ehos-system
+    documentSelector:
+      path: kind
+      value: Job
+    asserts:
+      - exists:
+          path: spec.template.spec.containers[0].env[?(@.name == "EHOS_ROLE")]
+      - notExists:
+          path: spec.template.spec.containers[0].env[?(@.name == "GITHUB_APP_CLIENT_ID")]
+      - notExists:
+          path: spec.template.spec.containers[0].env[?(@.name == "GITHUB_APP_CLIENT_SECRET")]
+
   # The governance database's rule admits the release's instance and the governance component; the
   # governance plane's Service selects by the name too, so no request reaches the Job's pod.
   - it: labels its pod so the governance database admits it and the console's Service does not route to it

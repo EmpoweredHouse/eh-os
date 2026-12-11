@@ -1697,6 +1697,47 @@ tests:
             name: GITHUB_APP_CLIENT_ID
           any: true
 
+  # A key or a name that YAML reads as another type is still a string to the API server.
+  - it: gives the Secret's name and key as strings, whatever they look like
+    set:
+      governance.github.app.clientId: Iv23liExampleClientId
+      governance.github.app.clientSecret.secretName: "1234"
+      governance.github.app.clientSecret.secretKey: "true"
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: GITHUB_APP_CLIENT_SECRET
+            valueFrom:
+              secretKeyRef:
+                name: "1234"
+                key: "true"
+
+  # A number is the App ID given by mistake: the client id has letters.
+  - it: refuses a client id that is a number
+    set:
+      governance.github.app.clientId: 123456
+    asserts:
+      - failedTemplate:
+          errorPattern: "governance.github.app.clientId must be the GitHub App's client id"
+
+  - it: refuses a github value that is not a map
+    set:
+      governance.github: x
+    asserts:
+      - failedTemplate:
+          errorPattern: "governance.github must be a map"
+
+  - it: refuses a github.app value that is not a map
+    set:
+      governance.github.app: x
+    asserts:
+      - failedTemplate:
+          errorPattern: "governance.github.app must be a map"
+
   - it: takes the default Secret when only the client id is in the values
     set:
       governance.github.app.clientId: Iv23liExampleClientId
