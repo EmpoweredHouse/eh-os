@@ -482,14 +482,14 @@ defmodule Ehos.DeploymentIdentities.GitHubLink do
   # D-222, step 8: once the link is committed, where the installation sends mail, so a link the
   # person did not make does not go unseen.
   defp mail(person_id, account) do
-    if Ehos.Mailer.enabled?() do
-      _sent =
+    _sent =
+      if Ehos.Mailer.enabled?() do
         PersonNotifier.deliver_github_account_linked(
           Accounts.get_person!(person_id),
           account.login,
           Ehos.Console.url() <> @accounts_path
         )
-    end
+      end
 
     :ok
   end
