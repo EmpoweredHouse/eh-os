@@ -256,6 +256,7 @@ defmodule Ehos.Operator.EnvironmentController do
     |> Axn.update_status(fn status ->
       status
       |> Map.put(Streams.recorded_field(), result.streams)
+      |> Map.put(Streams.awaited_field(), awaited(result))
       |> put_lost(lost)
     end)
     |> streams_condition(result.refused, streams_message(result, lost))
@@ -269,6 +270,11 @@ defmodule Ehos.Operator.EnvironmentController do
     |> streams_condition([message], "")
     |> delivery_status(%{delivery: [], unread: [message], in_place: :unknown})
   end
+
+  # #2299: with the records of the consumers in place, no more than the status records of
+  # consumers: what `Delivery.recorded/0` counts the status's room for.
+  defp awaited(result),
+    do: Enum.take(result.awaited, max(Delivery.recorded() - result.consumers, 0))
 
   defp streams_condition(axn, [], message),
     do: condition(axn, "EventsStreams", "True", "Made", message)
@@ -312,7 +318,7 @@ defmodule Ehos.Operator.EnvironmentController do
   defp streams_message(result, lost) do
     "#{result.streams |> length() |> count("stream")} and " <>
       "#{count(result.consumers, "durable consumer")} are in place." <>
-      waiting(result.waiting) <> lost_message(lost)
+      waiting(result.waiting) <> awaited_message(result.awaited) <> lost_message(lost)
   end
 
   defp count(1, noun), do: "1 #{noun}"
@@ -322,6 +328,13 @@ defmodule Ehos.Operator.EnvironmentController do
 
   defp waiting(n),
     do: " #{count(n, "consumer")} wait for a publisher that has no stream in the environment."
+
+  defp awaited_message([]), do: ""
+
+  defp awaited_message(awaited),
+    do:
+      " The operator has not made or found #{count(length(awaited), "consumer")} yet, " <>
+        "and tries again at the next pass."
 
   defp lost_message([]), do: ""
 

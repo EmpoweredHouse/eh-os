@@ -55,7 +55,15 @@ defmodule Ehos.ReleaseEnvironmentObjectsTest do
          clamped: nil,
          deleting: true,
          delivery: [],
-         parked: %{count: 0, full: false, unseen: 0, messages: [], lost: [], requested: []}
+         parked: %{
+           count: 0,
+           counts: nil,
+           full: false,
+           unseen: 0,
+           messages: [],
+           lost: [],
+           requested: []
+         }
        }}
     end)
   end
