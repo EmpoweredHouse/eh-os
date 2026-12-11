@@ -65,8 +65,8 @@ defmodule Ehos.DeploymentIdentities.GitHubLink do
     with {:ok, person} <- may_link(scope),
          :ok <- recently_signed_in(scope, session),
          {:ok, app} <- app(scope, person),
-         :ok <- not_too_often(scope, person) do
-      {:ok, attempt} = Repo.transact(fn -> started(person, session) end)
+         :ok <- not_too_often(scope, person),
+         {:ok, attempt} <- started(scope, person, session) do
       {:ok, shown_start(attempt, app)}
     end
   end
@@ -85,13 +85,19 @@ defmodule Ehos.DeploymentIdentities.GitHubLink do
     end
   end
 
-  # The state of an attempt `ehosctl` starts is known to nobody: the console session that takes it
-  # gives it a new one (`take/3`).
-  defp started(person, session) do
+  defp started(scope, person, session) do
+    case Repo.transact(fn -> person.id |> Accounts.locked_person!() |> new_attempt(session) end) do
+      {:ok, attempt} -> {:ok, attempt}
+      {:error, :not_permitted} -> refused(scope, :not_permitted, %{}, person.id)
+    end
+  end
+
+  # A person's starts one at a time, so a second waits for the first and then ends it, and never
+  # meets the unique index on live attempts. Under the lock again, a person disabled since
+  # `may_link/1` read them is refused. The state of an attempt `ehosctl` starts is known to
+  # nobody: the console session that takes it gives it a new one (`take/3`).
+  defp new_attempt(%Person{disabled_at: nil} = person, session) do
     now = DateTime.utc_now(:second)
-    # A person's starts one at a time, so a second waits for the first and then ends it, and never
-    # meets the unique index on live attempts.
-    _locked = Accounts.locked_person!(person.id)
     :ok = end_live(person.id, now)
     :ok = keep_newest_notices(person.id, now)
     {state, verifier} = {random(), random()}
@@ -109,26 +115,19 @@ defmodule Ehos.DeploymentIdentities.GitHubLink do
     {:ok, if(session, do: {attempt, state, verifier}, else: attempt)}
   end
 
+  defp new_attempt(%Person{}, _session), do: {:error, :not_permitted}
+
   # D-222, step 2: a new start replaces the person's live attempt, an expired one included, which
-  # would hold the unique index until the pruner ran. One whose code was sent to GitHub, by a node
-  # that stopped before it answered, keeps its notice; if it still runs, its own outcome wins. One
-  # statement, so an attempt marked meanwhile is not taken for one never sent. Accepted: while
-  # such an exchange still runs, its notice can show before its own outcome replaces it.
+  # would hold the unique index until the pruner ran. One whose code was sent to GitHub is left to
+  # its exchange, which alone knows its outcome, and the index leaves it out; one whose node
+  # stopped before GitHub answered is shown as `github_unavailable` once its time is over.
   defp end_live(person_id, now) do
     {_ended, _} =
       Repo.update_all(
         from(a in GitHubLinkAttempt,
-          where: a.person_id == ^person_id and is_nil(a.outcome),
-          update: [
-            set: [
-              outcome:
-                fragment(
-                  "CASE WHEN ? IS NULL THEN 'not_yours' ELSE 'github_unavailable' END",
-                  a.exchange_started_at
-                ),
-              updated_at: ^now
-            ]
-          ]
+          where:
+            a.person_id == ^person_id and is_nil(a.outcome) and is_nil(a.exchange_started_at),
+          update: [set: [outcome: :not_yours, updated_at: ^now]]
         ),
         []
       )
@@ -234,11 +233,12 @@ defmodule Ehos.DeploymentIdentities.GitHubLink do
 
   # D-222, step 4: a callback with no console session names nobody, so it records nothing (D-46);
   # it still ends the state it names, so the code is never exchanged. Only the browser that started
-  # it knew the state, so a code that came back leaves its person the notice to revoke the grant.
+  # it knew the state, so a code that came back, in its time or past it, leaves its person the
+  # notice to revoke the grant.
   defp unsigned(state, code?) do
     {:ok, _ended} =
       Repo.transact(fn ->
-        {:ok, ended(state |> by_state() |> fresh(DateTime.utc_now(:second)), :not_yours, code?)}
+        {:ok, ended(by_state(state), :not_yours, code?)}
       end)
 
     {:error, :not_signed_in, code?}
@@ -500,7 +500,8 @@ defmodule Ehos.DeploymentIdentities.GitHubLink do
   def attempt(%Scope{person: %Person{id: person_id}}, id) do
     with {:ok, id} <- Ecto.UUID.cast(id),
          %GitHubLinkAttempt{person_id: ^person_id} = attempt <- Repo.get(GitHubLinkAttempt, id) do
-      {:ok, attempt |> seen(DateTime.utc_now(:second)) |> shown()}
+      now = DateTime.utc_now(:second)
+      {:ok, attempt |> seen(now) |> shown(now)}
     else
       _theirs_or_none -> {:error, :not_found}
     end
@@ -517,7 +518,7 @@ defmodule Ehos.DeploymentIdentities.GitHubLink do
     |> order_by([a], desc: a.inserted_at, desc: a.id)
     |> limit(@notices_kept)
     |> Repo.all()
-    |> Enum.map(&(&1 |> seen(now) |> shown()))
+    |> Enum.map(&(&1 |> seen(now) |> shown(now)))
   end
 
   def notices(_scope), do: []
@@ -541,16 +542,26 @@ defmodule Ehos.DeploymentIdentities.GitHubLink do
     do: attempt.revoke_failed and (attempt.outcome != nil or not live?(attempt, now))
 
   # A link the person already had is never the attempt's outcome: only the attempt's row says it.
-  defp shown(%GitHubLinkAttempt{} = attempt) do
-    now = DateTime.utc_now(:second)
-
+  defp shown(%GitHubLinkAttempt{} = attempt, now) do
     %{
       id: attempt.id,
-      outcome: attempt.outcome || :waiting,
+      outcome: shown_outcome(attempt, now),
       revoke_failed: notice?(attempt, now),
       expires_at: attempt.expires_at
     }
   end
+
+  # An attempt past its time without an outcome ended there: its person never came back, or the
+  # node that sent its code stopped before GitHub answered.
+  defp shown_outcome(%GitHubLinkAttempt{outcome: nil} = attempt, now) do
+    cond do
+      live?(attempt, now) -> :waiting
+      attempt.exchange_started_at -> :github_unavailable
+      true -> :not_yours
+    end
+  end
+
+  defp shown_outcome(attempt, _now), do: attempt.outcome
 
   ## Shared
 
@@ -612,11 +623,6 @@ defmodule Ehos.DeploymentIdentities.GitHubLink do
 
   defp by_state(_state), do: nil
 
-  defp fresh(%GitHubLinkAttempt{} = attempt, now),
-    do: if(fresh?(attempt, now), do: attempt, else: nil)
-
-  defp fresh(nil, _now), do: nil
-
   # Waiting, in its time, and its code not yet sent to GitHub.
   defp fresh?(attempt, now), do: live?(attempt, now) and is_nil(attempt.exchange_started_at)
 
@@ -638,8 +644,7 @@ defmodule Ehos.DeploymentIdentities.GitHubLink do
 
   defp ended(attempt, _reason, _grant_left?), do: attempt
 
-  # The exchange's own end of the attempt it marked, which no other writer knows: it wins over a
-  # new start's `github_unavailable`.
+  # The exchange's own end of the attempt it marked, which no other writer changes.
   defp concluded(attempt, outcome, revoked?) do
     attempt
     |> Ecto.Changeset.change(outcome: outcome, revoke_failed: not revoked?)

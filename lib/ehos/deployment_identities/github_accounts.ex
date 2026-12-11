@@ -69,8 +69,8 @@ defmodule Ehos.DeploymentIdentities.GitHubAccounts do
   Starts an attempt to link a GitHub account to `scope`'s person, who must hold
   `ehos.console.use`, which opens the console, and not be disabled. `session:` is the console
   session's token, which the attempt is bound to, or `nil` for an attempt `ehosctl` starts, which
-  a console session takes later (`take/3`). It ends the person's live attempt, an expired one
-  included.
+  a console session takes later (`take/3`). It ends the person's attempt whose code was not sent
+  to GitHub, an expired one included; one whose code was sent is left to its exchange.
 
   A console start needs a sign-in within the last ten minutes, or is `:sign_in_again`, unrecorded.
   Refused, and recorded up to D-169's bound: `:forbidden`, `:not_permitted` (disabled),

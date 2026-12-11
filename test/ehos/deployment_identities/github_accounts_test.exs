@@ -318,6 +318,29 @@ defmodule Ehos.DeploymentIdentities.GitHubAccountsTest do
       assert id == started.id
     end
 
+    test "a code that comes back past its attempt's time with no session leaves the notice", c do
+      mock_app()
+      started = start!(c)
+
+      GitHubLinkAttempt
+      |> Repo.get!(started.id)
+      |> Ecto.Changeset.change(expires_at: DateTime.add(DateTime.utc_now(:second), -1))
+      |> Repo.update!()
+
+      assert GitHubAccounts.finish(
+               started.redirect.state,
+               {:code, @code},
+               started.redirect.verifier,
+               nil
+             ) ==
+               {:error, :not_signed_in, true}
+
+      assert [%{id: id, outcome: :not_yours, revoke_failed: true}] =
+               GitHubAccounts.notices(c.grace)
+
+      assert id == started.id
+    end
+
     test "a person who declines on GitHub is refused as denied, and nothing is sent to GitHub",
          c do
       mock_app()
@@ -613,19 +636,31 @@ defmodule Ehos.DeploymentIdentities.GitHubAccountsTest do
       |> Ecto.Changeset.change(exchange_started_at: now, revoke_failed: true)
       |> Repo.update!()
 
-      _next = start!(c)
+      next = start!(c)
+
+      assert {:ok, %{outcome: :waiting, revoke_failed: false}} =
+               GitHubAccounts.attempt(c.grace, sent.id)
+
+      assert {:ok, %{outcome: :waiting}} = GitHubAccounts.attempt(c.grace, next.id)
+
+      GitHubLinkAttempt
+      |> Repo.get!(sent.id)
+      |> Ecto.Changeset.change(expires_at: DateTime.add(now, -1))
+      |> Repo.update!()
 
       assert {:ok, %{outcome: :github_unavailable, revoke_failed: true}} =
                GitHubAccounts.attempt(c.grace, sent.id)
     end
 
-    test "an exchange's own outcome replaces what a start meanwhile gave its attempt", c do
+    test "a start while an exchange runs leaves its attempt waiting for the exchange's outcome",
+         c do
       mock_app()
       started = start!(c)
       mock_exchange_code(started.redirect.verifier, {:ok, access_token()})
 
       expect(GitHubMock, :user, fn _token, _opts ->
         send(self(), {:next, start!(c)})
+        send(self(), {:meanwhile, GitHubAccounts.attempt(c.grace, started.id)})
         {:ok, %{id: c.actor_id, login: "grace-gh"}}
       end)
 
@@ -633,6 +668,7 @@ defmodule Ehos.DeploymentIdentities.GitHubAccountsTest do
 
       assert {:ok, %{grant_left: false}} = finish(c, started)
       assert_received {:next, next}
+      assert_received {:meanwhile, {:ok, %{outcome: :waiting, revoke_failed: false}}}
 
       assert {:ok, %{outcome: :linked, revoke_failed: false}} =
                GitHubAccounts.attempt(c.grace, started.id)
@@ -793,6 +829,25 @@ defmodule Ehos.DeploymentIdentities.GitHubAccountsTest do
 
       assert Repo.all(GitHubLinkAttempt) == []
       assert [%Event{reason: "too_many_attempts"}] = rows("github_account.link")
+    end
+
+    test "a person disabled after the first check of a start is refused under the lock", c do
+      mock_app()
+
+      stub(Ehos.RateLimitMock, :hit, fn
+        "github_link_start:" <> _ = key, window, limit, cost ->
+          {:ok, _disabled} = Accounts.disable_person(c.admin, c.grace.person)
+          Ehos.RateLimitImpl.hit(key, window, limit, cost)
+
+        key, window, limit, cost ->
+          Ehos.RateLimitImpl.hit(key, window, limit, cost)
+      end)
+
+      assert GitHubAccounts.start(c.grace_console, session: c.grace_session) ==
+               {:error, :not_permitted}
+
+      assert Repo.all(GitHubLinkAttempt) == []
+      assert [%Event{reason: "not_permitted"}] = rows("github_account.link")
     end
 
     test "an attempt's outcome is its own person's only", c do
