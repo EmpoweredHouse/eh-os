@@ -216,6 +216,9 @@ defmodule Ehos.Operator.Workload do
   # #576: what the migration and the seed are given as `SECRET_KEY_BASE`, the same everywhere and
   # no key: the configuration `phx.new` writes raises at boot without one, and they seal nothing.
   @no_key_base "not-a-key-ehos-gives-migrations-and-seeds-no-session-key-see-eh-os-issue-576"
+
+  # D-221: the variable that marks the seed run, given to the seed's container and no other.
+  @seed_run "EHOS_SEED_RUN"
   @init_tmp "init-tmp"
 
   @doc """
@@ -983,12 +986,15 @@ defmodule Ehos.Operator.Workload do
     |> put_resources(workload.compute)
   end
 
-  # D-98: after the migration, as the schema's owner, with the profile its template named.
+  # D-98: after the migration, as the schema's owner, with the profile its template named. D-221:
+  # this container alone is given the mark of the seed run, which the engine requires before the
+  # seed actor acts; the name's `EHOS_` prefix keeps any declared secret from carrying it.
   defp seeding(%__MODULE__{seed: nil}, _settings), do: []
 
   defp seeding(%__MODULE__{seed: seed} = workload, settings) do
     profile = if seed.profile, do: [value("EHOS_SEED_PROFILE", seed.profile)], else: []
-    [as_owner(workload, settings, "seed", seed.command, profile)]
+    mark = [value(@seed_run, "true")]
+    [as_owner(workload, settings, "seed", seed.command, mark ++ profile)]
   end
 
   defp serving(workload, settings) do

@@ -1,0 +1,7 @@
+project: ehos
+kind: Added
+body: The seed of an ephemeral environment now runs with `EHOS_SEED_RUN` set to `true`. EHOS gives this variable to the seed's container and to no other container, so an application can tell the seed run apart.
+time: 2026-12-11T15:30:54.000000+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/eh-os#2328

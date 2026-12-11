@@ -401,6 +401,7 @@ defmodule Ehos.Operator.WorkloadTest do
       end
 
       assert variables(seed)["EHOS_SEED_PROFILE"] == "demo"
+      assert variables(seed)["EHOS_SEED_RUN"] == "true"
       assert variables(migrate)["SECRET_KEY_BASE"] == variables(seed)["SECRET_KEY_BASE"]
 
       assert {:secret, %{"name" => "ehos-secret-key-base-ledger"}} =
@@ -756,6 +757,17 @@ defmodule Ehos.Operator.WorkloadTest do
       assert [_migrate, seed] = pod(seeded)["initContainers"]
       assert seed["command"] == ["/app/bin/seed"]
       refute Map.has_key?(variables(seed), "EHOS_SEED_PROFILE")
+      assert variables(seed)["EHOS_SEED_RUN"] == "true"
+    end
+
+    @tag evidence: "D-221"
+    test "marks the seed run in the seed's container alone" do
+      seeded = deployment(%{"seed" => %{"command" => ["/app/bin/seed"], "profile" => "demo"}})
+      assert [migrate, seed] = pod(seeded)["initContainers"]
+
+      assert variables(seed)["EHOS_SEED_RUN"] == "true"
+      refute Map.has_key?(variables(migrate), "EHOS_SEED_RUN")
+      refute Map.has_key?(variables(container(seeded)), "EHOS_SEED_RUN")
     end
 
     test "is probed on its health port, which it names on no container port" do
