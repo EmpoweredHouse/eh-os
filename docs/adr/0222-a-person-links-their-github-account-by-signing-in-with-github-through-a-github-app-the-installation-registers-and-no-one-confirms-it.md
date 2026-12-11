@@ -90,7 +90,7 @@ registering into one confirmation on GitHub's own page, and returns the client i
   organization with `--github-app-owner <organization>`. The administrator confirms it there.
   GitHub returns a code to `ehosctl` on a loopback address, as D-89's sign-in does, and `ehosctl`
   exchanges it within the hour GitHub allows (`POST /app-manifests/{code}/conversions`). `ehosctl`
-  sends a random `state` with the manifest and refuses a code that comes back without it, so a page
+  sends a random `state` with the manifest and refuses a code whose `state` is not the one it sent, so a page
   that finds the loopback port cannot hand it a code for an app someone else owns.
 - **What the manifest says.**
   - Its name is `EHOS <installation>`, which `ehosctl` makes unique if GitHub refuses it, since the
@@ -127,15 +127,18 @@ to anyone else.
    settings ask: *Link a GitHub account* on their page, a form sent with the console's CSRF token,
    or `ehosctl github link`, which opens that page in the browser. The page names the person who is
    signed in before it sends them to GitHub. A session someone else took over cannot start a link
-   without the password.
+   without signing in again.
 2. **EHOS sends the browser to GitHub's authorization page** with a `state` and a PKCE challenge.
    The state is single-use, expires after ten minutes, and is bound to the person and to the
    browser's console session. A person holds at most one live state: a new start replaces it, and
    expired states are pruned.
 3. **The person authorizes the app on GitHub** as the account they are signed in to there.
-4. **The callback**, a route that only a signed-in person reaches, checks the state, the PKCE
-   verifier, and that the console session is still the person's who started it. Any refusal ends
-   the state at once, and the code is never exchanged. A link begun by one person and finished in
+4. **The callback** looks the state up before anything else, a sign-in included. It checks the
+   state, the PKCE verifier, and that the console session is still the person's who started it.
+   Any refusal ends the state at once, and the code is never exchanged. A callback with no console
+   session ends the state it names too, records nothing, since it names nobody
+   ([D-46](0046-audit-records-own-account-links-and-api-refusals.md)), and only then sends the
+   browser to sign in. A link begun by one person and finished in
    another person's browser is refused, and the code it carried cannot be finished later in the
    first person's browser either. So nobody can send a colleague a link that ties the colleague's
    account to themselves.
@@ -143,16 +146,22 @@ to anyone else.
    reads `GET /user` once for the numeric `id` and the `login`, and revokes the whole authorization
    (`DELETE /applications/{client_id}/grant`), which ends the access token and the refresh token
    GitHub returns with it. Neither token is written to a column, a log line or an audit detail.
-   Since the grant is revoked, GitHub asks again the next time, and never links an account silently.
+   Since the grant is revoked, GitHub asks again the next time, and does not link an account
+   silently. If revoking fails, the link is still made, the failure is logged, and the grant left
+   ends with its token's eight hours, while the app's token expiry stays on.
    Each call goes through the proxy, follows no redirect, is not retried, connects within 5 seconds
    and ends within 10, and reads at most 64 KiB. The answer is input: `id` must be a positive
    integer and `login` a GitHub login, or the link is refused as `github_unavailable`.
-6. **The link is made** in one transaction. It takes the bindings' lock shared
+6. **D-110's links go first**, while the installation has any (*The links and claims made under
+   D-110*), in a transaction of their own, which stands whatever happens to the link.
+7. **The link is made** in one transaction. It takes the bindings' lock shared
    ([D-47](0047-no-one-gains-through-an-invitation-an-agent-or-a-race.md)), checks that the person
    is not disabled and that no other person has the account linked, writes the link, confirmed, and
-   records it. A person disabled while GitHub answered is refused. No one else confirms it.
-7. **The person is told.** Where the installation sends mail, EHOS mails the person that the
-   account was linked, so a link they did not make does not go unseen.
+   records it. A person disabled while GitHub answered is refused. A person who links an account
+   they already have linked keeps that link, and its login is brought up to date. No one else
+   confirms it.
+8. **The person is told.** Where the installation sends mail, EHOS mails the person once the link
+   is committed, so a link they did not make does not go unseen.
 
 **What is kept.** The GitHub account's numeric id, which GitHub keeps when a login changes, and the
 login for display only, as D-110 keeps them. A link also records how it was proved:
@@ -175,9 +184,9 @@ exchange is refused.
 
 **What is recorded.** `github_account.link`, with the GitHub id, the login and how it was proved,
 accepted or refused with its reason; `github_account.remove`, as now. A person's refused links are
-recorded up to 60 a minute for each reason, and the rest counted, as
+recorded up to 60 a minute for each person, as
 [D-169](0169-a-person-s-refusals-at-secrets-and-at-an-environment-template-s-role-entries-and-people-agreement-are-recorded-up-to-60-a-minute-a-missing-capability-counted-apart-from-a-refusal-in-a-decision.md)
-bounds a person's refusals elsewhere. `github_account.claim` and `github_account.confirm` are no
+bounds a person's refusals elsewhere, and past that refused unrecorded. `github_account.claim` and `github_account.confirm` are no
 longer written. Rows already written keep their actions. The audit table of
 [ehosctl.md](../ehosctl.md) gets its rows with the step that builds this.
 
@@ -202,10 +211,12 @@ longer written. Rows already written keep their actions. The audit table of
   own is recorded. No route confirms them any more.
 - **Confirmed links stay in force until the installation's GitHub App is shown to work**, since
   without it no one could link again, and CI would stop for nothing.
-- **The first link made through the GitHub App** shows that it works: a client secret mistyped or a
-  callback URL wrong would have refused it. In the same transaction, EHOS removes every link whose
-  proof is `run_claim`, and records each removal as `github_account.remove`, under no principal,
-  with the reason `not_proven_by_github`. Each removal is a conditional update of a link not yet
+- **The first answer GitHub gives through the GitHub App** shows that it works: a client secret
+  mistyped or a callback URL wrong would have refused it. Once GitHub has named a valid user, and
+  before that link's own checks, EHOS removes every link whose proof is `run_claim`, in a
+  transaction of its own that stands even if the link is then refused. So an unproven link never
+  blocks the account's holder, nor a person linking again the account they held. Each
+  removal is recorded as `github_account.remove`, under no principal, with the reason `not_proven_by_github`. Each removal is a conditional update of a link not yet
   removed, so it is made and recorded once. Each person then links again by signing in with GitHub.
   Until they do, their runs are refused as `actor_unknown` with the message above. One kind of
   proof then holds for every link.
@@ -268,18 +279,20 @@ Tests the step that builds it must write; none exists yet:
   Another person's session, a reused or expired state, or a wrong PKCE verifier is refused and
   recorded (`not_yours`), and makes no link ([FM-21](../TESTING.md#authority)). A callback refused
   in one session, then opened in the session that began the flow, is refused too, and its code is
-  never exchanged.
+  never exchanged. A callback with no console session ends its state the same way.
 - The grant GitHub returns is revoked before the callback answers, and no column, log line or
   audit detail holds its access or refresh token. GitHub is a Hammox mock behind a behaviour
   (D-160), and its answers outside the limits, or naming no valid id or login, are refused.
 - A GitHub id linked to another person is refused as `already_linked`. A person disabled while
   GitHub answered is refused, and `test/ehos/binding_lock_test.exs` races linking against disabling.
-- A person's refused links past 60 a minute for one reason are counted, not recorded.
+- A person's refused links past 60 a minute are refused unrecorded, as D-169 has it.
 - An installation without a GitHub App refuses linking as `no_github_app`, keeps D-110's confirmed
   links in force, and refuses an unlinked actor with the message that names the administrator's
   command.
-- The first link through the GitHub App removes every `run_claim` link once, each recorded, and a
-  second link removes nothing.
+- The first valid answer through the GitHub App removes every `run_claim` link once, each
+  recorded, even when that link is then refused, and a second removes nothing. A person whose
+  account was linked to someone else by a claim links it, and a person relinking their own claimed
+  account keeps one link.
 - The chart adds `github.com` and `api.github.com` to the proxy only with a GitHub App.
 - The step updates what this record changes in the architecture: the threat model's rows for
   GitHub's redirect into the console and for the governance plane's way out to GitHub, the sentence
@@ -357,7 +370,7 @@ Tests the step that builds it must write; none exists yet:
 
 ### What becomes of the links and claims made under D-110
 
-- **Claims withdrawn; links removed by the first link made through the GitHub App (chosen).** One
+- **Claims withdrawn; links removed by the first answer through the GitHub App (chosen).** One
   kind of proof for every link, and no CI stops before people can link again, nor for an app that
   does not work.
 - **Links kept for good.** Lost: two kinds of proof would stay side by side.
