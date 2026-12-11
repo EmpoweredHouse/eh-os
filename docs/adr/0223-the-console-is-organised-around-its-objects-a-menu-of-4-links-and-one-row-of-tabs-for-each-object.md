@@ -67,8 +67,10 @@ The layout has these rules. `docs/DESIGN.md`, "The console's layout", says how e
 - The menu has at most 4 links: Home, Applications, People and Installation. As today, a link
   shows when its page lets the person in: People needs `ehos.people.read`, and Installation
   shows when the person may open one of its tabs at least. Each tab of the installation shows by
-  the capability of its page, so a person who reads only the audit record sees Installation with
-  the tab Audit
+  the capability of its page. A tab or a card that takes parts from several pages of today shows
+  each part only to a person whom that part's page lets in. So an application administrator does
+  not see the domains of every application on Installation › Domains. A person who reads only the
+  audit record sees Installation with the tab Audit
   ([D-82](0082-only-the-people-who-deploy-and-run-the-platform-see-its-environments-and-resources.md)).
   The account box at the bottom of the menu opens the
   account and holds "Sign out".
@@ -111,7 +113,7 @@ The layout has these rules. `docs/DESIGN.md`, "The console's layout", says how e
   [D-70](0070-an-application-s-side-agrees-to-another-s-pages-on-its-environment-tab-and-the-agreement-lasts-until-withdrawn.md)
   puts the agreement. An application's side agrees to another's pages on the page of the
   environment, its card "Agreements", not on the tab of an environment. What the agreement does
-  and how long it lasts do not change.
+  and how long it lasts do not change. D-70 points to this record.
 
 ### Confirmation
 

@@ -178,7 +178,9 @@ in the place of a list, and the form of a section in the place of a page.
 
 - **The menu has at most 4 links**: Home, Applications, People and Installation. A link shows
   when its page lets the person in. Installation shows when the person may open one of its tabs,
-  and each tab shows by the capability of its page. On a phone, the menu opens under one button.
+  and each tab shows by the capability of its page. A tab or a card that takes parts from several
+  pages of today shows each part only to a person whom that part's page lets in. On a phone, the
+  menu opens under one button.
 - **The account box** at the bottom of the menu opens the account, and its menu holds "Sign out".
   The account holds each setting of a person. The theme is a row of Account › Profile, not a
   page of the system.
