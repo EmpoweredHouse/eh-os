@@ -17,10 +17,10 @@ defmodule EhosWeb.ConsoleMapTest do
   @section_row ~r/\A\|\s*`([\w-]+)`\s*\|\s*`(\/[^`\s]*)`\s*\|\s*(.+?)\s*\|\s*(.+?)\s*\|\s*\z/
 
   @doc_block ~r/@(?:module)?doc\s+(?:~[sS])?"""\n.*?\n\s*"""/s
-  # A section's tag, up to its id. `[^<]` keeps the match inside the tag, so a tag with no id
-  # cannot take the id of the next one.
+  # A section's tag, up to its id. The match stays inside the tag, so a tag with no id cannot take
+  # the id of the next one: it crosses no `<` that opens a tag, only `<-` and a comparison.
   @section_start ~r/<(?:\.section|\.table_card|section)\b/
-  @section_tag ~r/\G<(?:\.section|\.table_card|section)\b[^<]*?(?<![\w-])id=(?:"([^"]*)"|(\{[^}]*\}))/
+  @section_tag ~r/\G<(\.section|\.table_card|section)\b((?:[^<]|<[-=]|\s<\s)*?)(?<![\w-])id=(?:"([^"]*)"|(\{[^}]*\}))/
   @sent ~r/phx-(?:click|submit|change)="([^"]+)"|JS\.push\("([^"]+)"/
   @handler ~r/def handle_event\((.*?)\b(?:do\b|do:)/s
   @literal_id ~r/(?<![\w-])id="([^"]+)"/
@@ -40,6 +40,8 @@ defmodule EhosWeb.ConsoleMapTest do
       assert unread("## Pages", @page_row) == []
     end
 
+    # A controller's page, such as the sign-in of an application, has its row by hand: the router
+    # does not say which of a controller's GET routes draw a page.
     test "every live route of the router has one row, naming its LiveView" do
       named = for [_, path, module, _place] <- rows("## Pages", @page_row), do: {path, module}
       paths = Enum.map(named, &elem(&1, 0))
@@ -88,12 +90,14 @@ defmodule EhosWeb.ConsoleMapTest do
     test "every event a LiveView handles has a row, as an event passed to a component does", %{
       sources: sources
     } do
-      named =
-        for [_, event, _, _, _] <- rows("## Actions", @action_row), into: MapSet.new(), do: event
+      named = for [_, event, module, _, _] <- rows("## Actions", @action_row), do: {module, event}
 
       missing =
         for {module, event} <- handled_events(sources),
-            not MapSet.member?(named, event),
+            drawn_by = MapSet.new(drawing_modules(module, sources)),
+            not Enum.any?(named, fn {row_module, row_event} ->
+              row_event == event and MapSet.member?(drawn_by, row_module)
+            end),
             do: {module, event}
 
       assert missing == [], "events handled with no row in #{@page}: #{inspect(missing)}"
@@ -221,19 +225,38 @@ defmodule EhosWeb.ConsoleMapTest do
   # The ids of the files that draw a page: its module's, those of the modules it names, a
   # controller's templates, and the shell around every page.
   defp page_ids(module, sources) do
-    own = Enum.uniq([module, String.replace_suffix(module, "Controller", "HTML")])
-    named = Enum.flat_map(own, &named_modules(&1, sources))
-    files = Enum.flat_map(own ++ named, &module_files(&1, sources)) ++ @shared
-
-    for file <- Enum.uniq(files),
+    for file <- page_files(module, sources),
         [_, id] <- Regex.scan(@literal_id, Map.get(sources, file, "")),
         into: MapSet.new(),
         do: id
   end
 
+  defp page_files(module, sources) do
+    own = Enum.uniq([module, String.replace_suffix(module, "Controller", "HTML")])
+    named = Enum.flat_map(own, &named_modules(&1, sources))
+    Enum.uniq(Enum.flat_map(own ++ named, &module_files(&1, sources)) ++ @shared)
+  end
+
+  # The modules whose code draws a page, so whose events the page handles: those of its files.
+  defp drawing_modules(module, sources) do
+    for file <- page_files(module, sources),
+        [_, name] <- Regex.scan(~r/defmodule\s+([\w.]+)/, Map.get(sources, file, "")),
+        uniq: true,
+        do: name
+  end
+
+  # The modules a page's code names, but not another routed LiveView: a page that links to
+  # another does not draw its sections.
   defp named_modules(module, sources) do
+    routed =
+      for {_path, live_view} <- live_routes(),
+          live_view != module,
+          into: MapSet.new(),
+          do: live_view
+
     for file <- module_files(module, sources),
         [name] <- Regex.scan(~r/EhosWeb(?:\.[A-Z]\w*)+/, Map.get(sources, file, "")),
+        not MapSet.member?(routed, name),
         uniq: true,
         do: name
   end
@@ -254,23 +277,43 @@ defmodule EhosWeb.ConsoleMapTest do
   defp scan_sections(source) do
     for {at, _length} <- @section_start |> Regex.scan(source, return: :index) |> List.flatten() do
       case Regex.run(@section_tag, source, offset: at, return: :index) do
-        nil -> {at, :none}
-        [_ | captures] -> {at, captures |> Enum.map(&capture(source, &1)) |> id_of()}
+        nil ->
+          {at, if(binary_part(source, at, 8) == "<section", do: :none, else: :unread)}
+
+        [_, tag, attributes | id] ->
+          {at,
+           id_of(
+             capture(source, tag),
+             capture(source, attributes),
+             Enum.map(id, &capture(source, &1))
+           )}
       end
     end
   end
 
-  defp id_of([literal]) when literal != "", do: {:literal, literal}
-  defp id_of([_literal, "{@id}"]), do: :from_callers
-  defp id_of([_literal, expression]), do: {:expression, expression}
+  defp id_of(_tag, _attributes, [literal]) when literal != "", do: {:literal, literal}
+  defp id_of(_tag, _attributes, [""]), do: {:expression, ~s(id="")}
+  defp id_of(_tag, _attributes, [_literal, "{@id}"]), do: :from_callers
+
+  # A `<section>` that `:for` repeats is an item of a list, which has the row as a whole.
+  defp id_of("section", attributes, [_literal, expression]) do
+    if String.contains?(attributes, ":for="), do: :item, else: {:expression, expression}
+  end
+
+  defp id_of(_tag, _attributes, [_literal, expression]), do: {:expression, expression}
 
   defp capture(_source, {-1, 0}), do: ""
   defp capture(source, {at, length}), do: binary_part(source, at, length)
 
   # A plain `<section>` with no id is a page's frame, not one of its sections. `<.section>` and
-  # `<.table_card>` cannot leave it out: their component requires it.
+  # `<.table_card>` require an id, so one whose id the scan does not reach is a failure.
   defp unreadable({_at, {:literal, _id}}, _source, _sources), do: nil
   defp unreadable({_at, :none}, _source, _sources), do: nil
+  defp unreadable({_at, :item}, _source, _sources), do: nil
+
+  defp unreadable({at, :unread}, source, _sources),
+    do: "a tag whose id the map cannot reach: " <> binary_part(source, at, 40)
+
   defp unreadable({_at, {:expression, expression}}, _source, _sources), do: expression
 
   defp unreadable({at, :from_callers}, source, sources) do

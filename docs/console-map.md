@@ -4,8 +4,8 @@ This page is for a person who changes the console. It lists each page, each acti
 section of the console, and gives the place of each in the console organised around its objects.
 The words are those of the [glossary of eh-os](architecture/glossary.md). `docs/DESIGN.md`, "The
 console's layout", says how a place looks. A test holds this page to the router and to the code.
-The test fails on a page, an event or a section with no row. It also fails on a row whose route,
-event or section is gone. The router compiles some routes only in development, such as the graph
+The test fails on a `live` route, an event or a section with no row. It also fails on a row whose
+route, event or section is gone. A page that a controller draws gets its row by hand. The router compiles some routes only in development, such as the graph
 for developers at `/dev/graph`. An installation does not have them, so this page leaves them out.
 
 ## The places
@@ -322,6 +322,7 @@ states, notices and empty sentences that the section shows today. The rebuild ke
 | `check-manifest` | `/ehos-yaml` | Check an ehos.yaml, what the manifest adds (EhosYaml). | the roles, what it serves |
 | `sign-in-consent` | `/oauth/authorize` | Stays as it is: the consent of a person. | read, read and write, deny, on this computer, the environment |
 | `sign-in-refused` | `/oauth/authorize` | Stays as it is: the sign-in is refused. | the refusal, who can grant access, sign in as someone else |
+| `sign-in-refused` | `/oauth/end_session` | Stays as it is: the sign-out is refused. | the refusal |
 | `sign-in-continue` | `/oauth/authorize/continue` | Stays as it is: the link back to the application. | the link |
 | `sign-out-confirm` | `/oauth/end_session` | Stays as it is: the question before sign-out. | sign out, back to the application |
 | `signed-out` | `/oauth/end_session/done` | Stays as it is: the person is signed out. | signed out, back to the application |
