@@ -32,7 +32,8 @@ defmodule Ehos.Operator.Nats.Parking do
   first (D-218): the operator publishes it only into half of the stream's free room and of the room
   of the oldest messages that every durable consumer of the stream has acknowledged, estimated from
   the stream's average message size. A request that does not fit, or whose copy
-  NATS takes no more, waits, and the status says why (`waiting`).
+  NATS takes no more, waits, and the status says why (`waiting`). A pass that stops before a
+  request keeps why the last pass said it waits.
 
   The status lists the oldest parked messages of each durable consumer in turn, 100 in all, so
   that a consumer with many does not hide the others'. With more than 100 consumers that have
@@ -41,6 +42,7 @@ defmodule Ehos.Operator.Nats.Parking do
   """
 
   alias Ehos.Operator.Nats.JetStream
+  alias Ehos.Operator.Nats.Streams
 
   @parking "EHOS_PARKING"
   @parked "EHOS_PARKED"
@@ -65,6 +67,11 @@ defmodule Ehos.Operator.Nats.Parking do
              "take more messages."
   @too_large "The message is larger than NATS takes now, so the operator cannot deliver it " <>
                "again. Drop the message."
+  # #2289: the most applications whose parked messages the status counts. Each count is an
+  # application's name, at most 63 bytes, and its number: 256 of them add about 25 KB to the
+  # object, within what `Ehos.Operator.Nats.Delivery.recorded/0` leaves free.
+  @applications 256
+
   # What a pass takes for a value the last one did not record.
   @begun %{
     "readTo" => 0,
@@ -195,6 +202,7 @@ defmodule Ehos.Operator.Nats.Parking do
     environment
     |> get_in(["status", field()])
     |> begun(facts)
+    |> Map.put(:asked, for(%{"id" => id} when is_binary(id) <- requests, do: id))
     |> step(&requests_done(&1, connection, requests, by_name))
     |> step(&advisories_read(&1, connection, granted, DateTime.truncate(now, :second)))
     |> step(&listed(&1, connection, now))
@@ -204,7 +212,9 @@ defmodule Ehos.Operator.Nats.Parking do
   # What the last pass recorded, each value that is not there as none. A stream of parked messages
   # made this pass holds none of what was listed.
   defp begun(previous, %{wanted: wanted, unlisted: unlisted, made: made?} = facts) do
-    previous = if made?, do: Map.drop(previous || %{}, ["messages", "count"]), else: previous
+    previous =
+      if made?, do: Map.drop(previous || %{}, ["messages", "count", "counts"]), else: previous
+
     recorded = Map.merge(@begun, previous || %{}, fn _key, none, value -> value || none end)
 
     %{
@@ -213,10 +223,16 @@ defmodule Ehos.Operator.Nats.Parking do
       unseen: recorded["unseen"],
       full: recorded["full"],
       count: recorded["count"],
+      # #2289: nil until a pass counts them, so that the console counts the messages listed.
+      counts: (previous || %{})["counts"],
       messages: recorded["messages"],
       lost: recorded["lost"],
       handled: recorded["handled"],
       waiting: [],
+      # #2302: why the last pass said each request waits, kept for those this pass does not reach.
+      # A stream of parked messages made again holds none of the copies a reason names.
+      waited: if(made?, do: [], else: Enum.filter(previous["waiting"] || [], &is_map/1)),
+      reached: MapSet.new(),
       rooms: %{},
       delivery: Map.fetch!(facts, :delivery),
       granted: Map.fetch!(facts, :granted),
@@ -255,9 +271,10 @@ defmodule Ehos.Operator.Nats.Parking do
         "messages" => Enum.take(pass.messages, @listed),
         "lost" => Enum.take(pass.lost, -@listed),
         "handled" => Enum.take(pass.handled, -@listed),
-        "waiting" => Enum.take(Enum.reverse(pass.waiting), @listed)
+        "waiting" => Enum.take(Enum.reverse(pass.waiting) ++ waited(pass), @listed)
       }
       |> maybe_put("advisoriesSince", pass.since)
+      |> maybe_put("counts", pass.counts)
 
     %{
       status: status,
@@ -266,6 +283,15 @@ defmodule Ehos.Operator.Nats.Parking do
       late?: pass.late?
     }
   end
+
+  # #2302: why a request the pass did not reach waits, as the last pass said, while it is asked for.
+  # One the pass reached says why it waits now, if it does.
+  defp waited(pass),
+    do:
+      Enum.filter(
+        pass.waited,
+        &(&1["id"] in pass.asked and not MapSet.member?(pass.reached, &1["id"]))
+      )
 
   # A NATS that does not answer stops the pass; a refusal is said, and the pass goes on.
   defp failed(pass, message),
@@ -284,9 +310,16 @@ defmodule Ehos.Operator.Nats.Parking do
       cond do
         pass.halted or pass.budget <= 0 -> {:halt, pass}
         late?(pass) -> {:halt, late(pass)}
-        true -> {:cont, request_done(pass, connection, request, by_name)}
+        true -> {:cont, request_ended(pass, connection, request, by_name)}
       end
     end)
+  end
+
+  # #2302: a request the pass stopped in, as when NATS did not answer it or the pass's time ran out,
+  # keeps why it waited before.
+  defp request_ended(pass, connection, request, by_name) do
+    done = request_done(pass, connection, request, by_name)
+    if done.halted, do: done, else: %{done | reached: MapSet.put(done.reached, request["id"])}
   end
 
   # Delivering again to a consumer no grant names any more would take nothing: the request is
@@ -901,15 +934,14 @@ defmodule Ehos.Operator.Nats.Parking do
   defp listed(pass, connection, now) do
     case JetStream.stream_info(connection, @parked, @parked_subjects) do
       {:ok, nil} ->
-        %{pass | messages: [], count: 0}
+        %{pass | messages: [], count: 0, counts: []}
 
       {:ok, %{"state" => state}} ->
         held = held(pass.messages, state)
-        pass = %{pass | count: state["messages"] || 0, messages: held}
+        counts = state |> Map.get("subjects", %{}) |> per_consumer()
+        pass = %{pass | count: state["messages"] || 0, counts: counted(counts), messages: held}
 
-        state
-        |> Map.get("subjects", %{})
-        |> per_consumer()
+        counts
         |> shares(@listed, div(DateTime.to_unix(now), @turn_seconds))
         |> Enum.reduce_while(%{pass | messages: []}, &share_listed(&1, &2, connection, held))
         |> then(&%{&1 | messages: Enum.sort_by(&1.messages, fn entry -> entry["sequence"] end)})
@@ -938,6 +970,24 @@ defmodule Ehos.Operator.Nats.Parking do
       {:ok, entries} -> {:cont, %{pass | messages: pass.messages ++ entries}}
       {:error, message} -> {:halt, %{failed(pass, message) | messages: held}}
     end
+  end
+
+  # #2289: how many copies each application's consumers have, as its name in theirs says, so that
+  # a person sees the count of the applications they may see, though a consumer is gone.
+  defp counted(counts) do
+    counts
+    |> Enum.group_by(
+      fn {consumer, _count} -> Streams.consumer_application(consumer) end,
+      fn {_consumer, count} -> count end
+    )
+    # A name no application of EHOS has would be refused by the status's schema.
+    |> Enum.filter(fn {application, _counts} ->
+      application not in [nil, ""] and byte_size(application) <= 63
+    end)
+    |> Enum.map(fn {application, counts} -> {application, Enum.sum(counts)} end)
+    |> Enum.sort()
+    |> Enum.take(@applications)
+    |> Enum.map(fn {application, count} -> %{"application" => application, "count" => count} end)
   end
 
   # How many copies each durable consumer has, from the count of each subject of `EHOS_PARKED`.

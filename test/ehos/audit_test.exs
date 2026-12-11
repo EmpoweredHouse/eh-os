@@ -696,6 +696,11 @@ defmodule Ehos.AuditTest do
   end
 
   describe "the catalogue" do
+    # D-222: no code writes these any more, and the rows written before keep their actions: D-110's
+    # claims and confirmations, and the withdrawals of the claims that waited, which the migration
+    # to D-222 wrote.
+    @recorded_before ["github_account.claim", "github_account.confirm", "github_account.withdraw"]
+
     test "names every action recorded, and every action is recorded somewhere in the code" do
       # Audit records one action itself, a refused read of the record; its catalogue and its
       # moduledoc's example are not code that records, so they are left out.
@@ -711,7 +716,7 @@ defmodule Ehos.AuditTest do
             into: before_catalogue <> after_catalogue,
             do: File.read!(path)
 
-      for {action, _description} <- Audit.actions() do
+      for {action, _description} <- Audit.actions(), action not in @recorded_before do
         assert sources =~ ~s("#{action}"), "#{action} is in the catalogue but never recorded"
       end
     end

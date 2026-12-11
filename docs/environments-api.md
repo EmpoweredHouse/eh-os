@@ -193,7 +193,7 @@ Otherwise it has these keys:
 
 | Key | Value |
 | --- | --- |
-| `count` | The number of messages parked in the environment, for all applications. |
+| `count` | The number of messages parked in the environment for the applications that the caller can see. |
 | `full` | True when the store of parked messages is full. The operator parks no more messages until a person delivers again or drops some. |
 | `unseen` | The number of messages that the server did not deliver again, and that the operator did not see in time to park. |
 | `messages` | The oldest parked messages of each durable consumer, 100 in all, of the applications that the caller can see there. A request without `sequence` acts on the other messages of its durable consumer too. |

@@ -594,6 +594,28 @@ defmodule Ehos.Operator.Nats.StreamsTest do
     end
   end
 
+  # #2289: the operator counts the parked messages of each application from its consumers' names.
+  describe "the application of a consumer's NATS name" do
+    test "is the application the name was made for, also past 255 characters" do
+      long = String.duplicate("x", 200)
+
+      for {application, event, engine} <- [
+            {"office", @invoices, @ledger},
+            {"office-a_b", "billing.invoice_sissued.v1", "office.ledger:inbox:a"},
+            {"office", "billing.#{long}.v1", "office.#{long}:inbox:a"}
+          ] do
+        name = Streams.consumer_name(application, event, engine)
+        assert Streams.consumer_application(name) == application
+      end
+    end
+
+    test "is none for a name EHOS did not make" do
+      for name <- ["office", "office_x", "office_", ""] do
+        assert Streams.consumer_application(name) == nil
+      end
+    end
+  end
+
   # #2107: how each consumer takes its messages, read in the pass that made it, with what its
   # stream holds of its event.
   test "reads how each consumer in place takes its messages, and what its stream holds", c do
@@ -683,7 +705,8 @@ defmodule Ehos.Operator.Nats.StreamsTest do
                   "NATS did not say what the consumer #{ledger} of billing holds: " <>
                     "insufficient resources"
                 ],
-                in_place: [ledger]
+                in_place: [ledger],
+                awaited: []
               }}
   end
 
@@ -917,6 +940,232 @@ defmodule Ehos.Operator.Nats.StreamsTest do
              Streams.ensure(@conn, environment, deployments, c.settings, @now, floors: floors)
   end
 
+  # #2299: the first steps go through the streams in another order each pass, and only in the first
+  # half of the pass: a NATS that answers each request slowly, with many streams, still has every
+  # consumer made over a few passes.
+  test "makes every consumer over a few passes, though NATS answers each request slowly", c do
+    publishers = for n <- 1..6, do: "p#{n}"
+
+    account =
+      FakeJetStream.stub(Map.new(publishers, &{&1, {stream(&1), []}}),
+        slow: {"$JS.API.", 40}
+      )
+
+    deployments =
+      for(p <- publishers, do: deployment(p, publishes: ["#{p}.thing_done.v1"])) ++
+        [
+          deployment("office",
+            subscribes:
+              Map.new(publishers, &{"#{&1}.thing_done.v1", ["office.ledger:inbox:#{&1}"]})
+          )
+        ]
+
+    held = fn ->
+      account |> FakeJetStream.streams() |> Enum.flat_map(&Map.keys(elem(&1, 1).consumers))
+    end
+
+    passes =
+      Enum.reduce_while(0..9, environment(publishers), fn pass, environment ->
+        mock_keys_and_ca(c.keys)
+        now = DateTime.add(@now, 30 * pass)
+
+        {:ok, result} =
+          Streams.ensure(@conn, environment, deployments, c.settings, now, within: 400)
+
+        environment = put_in(environment["status"]["eventsAwaited"], result.awaited)
+        if length(held.()) == 6, do: {:halt, pass + 1}, else: {:cont, environment}
+      end)
+
+    assert passes in 2..9
+  end
+
+  # A slow listing of consumers takes the first half of a pass; the checks of the streams' limits
+  # go first on other passes.
+  test "changes the limits of every stream over a few passes, though the listings are slow", c do
+    publishers = for n <- 1..4, do: "p#{n}"
+    old = &%{stream(&1) | "max_age" => 3_600 * 1_000_000_000, "max_bytes" => 8_388_608}
+
+    account =
+      FakeJetStream.stub(Map.new(publishers, &{&1, {old.(&1), []}}),
+        slow: {"$JS.API.CONSUMER.NAMES.", 150}
+      )
+
+    deployments = for p <- publishers, do: deployment(p, publishes: ["#{p}.thing_done.v1"])
+
+    updated = fn ->
+      for {:update_stream, %{"name" => name}} <- writes(account), uniq: true, do: name
+    end
+
+    passes =
+      Enum.reduce_while(0..5, nil, fn pass, nil ->
+        mock_keys_and_ca(c.keys)
+        now = DateTime.add(@now, 30 * pass)
+
+        {:ok, _result} =
+          Streams.ensure(@conn, environment(publishers), deployments, c.settings, now,
+            within: 600
+          )
+
+        if length(updated.()) == 4, do: {:halt, pass + 1}, else: {:cont, nil}
+      end)
+
+    assert passes in 1..5
+  end
+
+  test "lists no stream's consumers after half the pass, and keeps those it did not list in place",
+       c do
+    publishers = ["p1", "p2", "p3"]
+
+    names =
+      for p <- publishers,
+          do: Streams.consumer_name("office", "#{p}.thing_done.v1", "office.ledger:inbox:#{p}")
+
+    account =
+      FakeJetStream.stub(
+        Map.new(Enum.zip(publishers, names), fn {p, name} -> {p, {stream(p), [name]}} end),
+        slow: {"$JS.API.CONSUMER.NAMES.", 900}
+      )
+
+    deployments =
+      for(p <- publishers, do: deployment(p, publishes: ["#{p}.thing_done.v1"])) ++
+        [
+          deployment("office",
+            subscribes:
+              Map.new(publishers, &{"#{&1}.thing_done.v1", ["office.ledger:inbox:#{&1}"]})
+          )
+        ]
+
+    mock_keys_and_ca(c.keys)
+
+    assert {:ok, %{in_place: in_place, delivery: delivery, unread: [unread], awaited: [awaited]}} =
+             Streams.ensure(@conn, environment(publishers), deployments, c.settings, @now,
+               within: 3_000
+             )
+
+    # Two listings of 900 ms begin in the first 1,500 ms; the third waits for the next pass, and
+    # its consumer is waited for from now, until a pass lists it.
+    assert Enum.sort(in_place) == Enum.sort(names)
+    assert length(delivery) == 2
+
+    assert unread ==
+             "the operator did not list the durable consumers of 1 of 3 streams"
+
+    assert awaited["since"] == "2026-11-28T12:00:00Z"
+    assert awaited["consumer"] in names
+    refute Enum.any?(delivery, &(&1.name == awaited["consumer"]))
+
+    assert writes(account) == []
+  end
+
+  # #2299: the first half is of the time left once the streams are listed, so that a slow listing
+  # of the streams leaves time to list the consumers of each.
+  test "lists the consumers of every stream after a slow listing of the streams", c do
+    name = Streams.consumer_name("office", @invoices, @ledger)
+
+    FakeJetStream.stub(%{"billing" => {stream("billing"), [name]}},
+      slow: {"$JS.API.STREAM.NAMES", 1_700}
+    )
+
+    mock_keys_and_ca(c.keys)
+
+    assert {:ok, %{in_place: [^name], unread: [], awaited: []}} =
+             Streams.ensure(
+               @conn,
+               environment(["billing"]),
+               [
+                 deployment("billing", publishes: [@invoices]),
+                 deployment("office", subscribes: %{@invoices => [@ledger]})
+               ],
+               c.settings,
+               @now,
+               within: 3_000
+             )
+  end
+
+  # #2299: a consumer the operator could not make at once starts minutes before the pass that
+  # first wanted it, whenever it is made.
+  test "makes a consumer late from minutes before the operator first wanted it", c do
+    ledger = Streams.consumer_name("office", @invoices, @ledger)
+    account = FakeJetStream.stub(%{"billing" => {stream("billing"), []}})
+    mock_keys_and_ca(c.keys)
+
+    environment =
+      put_in(environment(["billing"])["status"]["eventsAwaited"], [
+        %{"consumer" => ledger, "since" => "2026-11-28T11:40:00Z"}
+      ])
+
+    deployments = [
+      deployment("billing", publishes: [@invoices]),
+      deployment("office", subscribes: %{@invoices => [@ledger]})
+    ]
+
+    assert {:ok, %{awaited: []}} =
+             Streams.ensure(@conn, environment, deployments, c.settings, @now)
+
+    assert writes(account) == [
+             {:create_consumer, "billing",
+              Map.put(
+                consumer("office", @ledger, :recent),
+                "opt_start_time",
+                "2026-11-28T11:35:00Z"
+              )}
+           ]
+  end
+
+  test "makes a consumer from minutes before the pass when the time recorded is after it", c do
+    ledger = Streams.consumer_name("office", @invoices, @ledger)
+    account = FakeJetStream.stub(%{"billing" => {stream("billing"), []}})
+    mock_keys_and_ca(c.keys)
+
+    environment =
+      put_in(environment(["billing"])["status"]["eventsAwaited"], [
+        %{"consumer" => ledger, "since" => "2026-11-28T13:00:00Z"}
+      ])
+
+    deployments = [
+      deployment("billing", publishes: [@invoices]),
+      deployment("office", subscribes: %{@invoices => [@ledger]})
+    ]
+
+    assert {:ok, %{awaited: []}} =
+             Streams.ensure(@conn, environment, deployments, c.settings, @now)
+
+    assert writes(account) == [
+             {:create_consumer, "billing", consumer("office", @ledger, :recent)}
+           ]
+  end
+
+  test "records since when it wants each consumer it did not make, and keeps the earlier time",
+       c do
+    ledger = Streams.consumer_name("office", @invoices, @ledger)
+    audit = Streams.consumer_name("office", @invoices, @audit)
+    FakeJetStream.stub(%{"billing" => {stream("billing"), []}}, max_consumers: 0)
+    mock_keys_and_ca(c.keys)
+
+    environment =
+      put_in(environment(["billing"])["status"]["eventsAwaited"], [
+        %{"consumer" => ledger, "since" => "2026-11-28T11:40:00Z"},
+        %{"consumer" => "no-grant-names-it", "since" => "2026-11-28T11:00:00Z"}
+      ])
+
+    deployments = [
+      deployment("billing", publishes: [@invoices]),
+      deployment("office", subscribes: %{@invoices => [@ledger, @audit]})
+    ]
+
+    assert {:ok, %{awaited: awaited}} =
+             Streams.ensure(@conn, environment, deployments, c.settings, @now)
+
+    assert Enum.sort_by(awaited, & &1["consumer"]) ==
+             Enum.sort_by(
+               [
+                 %{"consumer" => ledger, "since" => "2026-11-28T11:40:00Z"},
+                 %{"consumer" => audit, "since" => "2026-11-28T12:00:00Z"}
+               ],
+               & &1["consumer"]
+             )
+  end
+
   describe "parking what a subscriber does not take (D-216)" do
     setup c do
       mock_keys_and_ca(c.keys)
@@ -975,6 +1224,7 @@ defmodule Ehos.Operator.Nats.StreamsTest do
                "unseen" => 0,
                "full" => false,
                "count" => 0,
+               "counts" => [],
                "messages" => [],
                "lost" => [],
                "handled" => [],
@@ -1120,7 +1370,7 @@ defmodule Ehos.Operator.Nats.StreamsTest do
     # #2122: one consumer with many parked messages does not hide another's from the list.
     test "lists the oldest parked messages of each consumer in turn, 100 in all", c do
       many = for seq <- 1..150, do: copy(seq, c.ledger)
-      few = for seq <- 151..153, do: copy(seq, "office_sother")
+      few = for seq <- 151..153, do: copy(seq, "payroll_sother")
       stub_parking(c, parked: many ++ few)
 
       # The last pass listed the 100 oldest of the environment, all of one consumer.
@@ -1133,8 +1383,14 @@ defmodule Ehos.Operator.Nats.StreamsTest do
 
       assert status["count"] == 153
 
+      # #2289: and how many each application's consumers have, so that a person sees the count of theirs.
+      assert status["counts"] == [
+               %{"application" => "office", "count" => 150},
+               %{"application" => "payroll", "count" => 3}
+             ]
+
       assert Enum.map(status["messages"], &{&1["consumer"], &1["sequence"]}) ==
-               Enum.map(1..97, &{c.ledger, &1}) ++ Enum.map(151..153, &{"office_sother", &1})
+               Enum.map(1..97, &{c.ledger, &1}) ++ Enum.map(151..153, &{"payroll_sother", &1})
     end
 
     # #2167: past 100 consumers with parked messages, the turn moves on with each pass, so the
@@ -1165,6 +1421,26 @@ defmodule Ehos.Operator.Nats.StreamsTest do
       assert MapSet.size(MapSet.difference(second, first)) == 1
       assert MapSet.size(MapSet.difference(third, second)) == 1
       assert Enum.reduce(listed, &MapSet.union/2) == MapSet.new(names)
+    end
+
+    # #2289: an operator that never counted leaves the counts out, so that the console counts the
+    # messages listed, not none.
+    test "counts no application's messages before a pass reaches the list", c do
+      stub_parking(c,
+        parked: [copy(3, c.ledger)],
+        unanswered: "$JS.API.STREAM.MSG.GET.EHOS_PARKED"
+      )
+
+      environment =
+        environment(["billing"])
+        |> put_in(["spec", "eventsParkedRequests"], [
+          %{"id" => "r-0", "action" => "drop", "consumer" => c.ledger, "sequence" => 3}
+        ])
+        |> put_in(["status", "eventsParked"], %{"count" => 1})
+
+      assert {:ok, %{parking: %{status: status}}} = parked(c, environment, c.deployments)
+      assert status["count"] == 1
+      refute Map.has_key?(status, "counts")
     end
 
     test "keeps the list of the last pass when NATS does not answer while it lists", c do
@@ -1248,8 +1524,14 @@ defmodule Ehos.Operator.Nats.StreamsTest do
           consumer_info: %{{"billing", c.ledger} => %{"ack_floor" => %{"stream_seq" => 0}}}
         )
 
+      # Why the last pass said it waits is replaced by why it waits now.
+      environment =
+        put_in(requested(c, "deliver", 3), ["status", "eventsParked", "waiting"], [
+          %{"id" => "r-1", "reason" => "an earlier reason"}
+        ])
+
       assert {:ok, %{parking: %{status: status}, refused: []}} =
-               parked(c, requested(c, "deliver", 3), c.deployments)
+               parked(c, environment, c.deployments)
 
       assert status["handled"] == []
 
@@ -1262,6 +1544,47 @@ defmodule Ehos.Operator.Nats.StreamsTest do
 
       assert [%{seq: 3}] = FakeJetStream.messages(account, "EHOS_PARKED")
       assert [%{seq: 5}] = FakeJetStream.messages(account, "billing")
+    end
+
+    # #2302: a pass that stops before a request keeps why the last pass said it waits; one no
+    # longer asked for is not kept.
+    test "keeps why a request waits when the pass stops before it", c do
+      stub_parking(c,
+        parked: [copy(3, c.ledger), copy(4, c.ledger)],
+        unanswered: "$JS.API.STREAM.MSG.GET.EHOS_PARKED"
+      )
+
+      environment =
+        requested(c, "deliver", 3)
+        |> update_in(["spec", "eventsParkedRequests"], fn [deliver] ->
+          [%{"id" => "r-0", "action" => "drop", "consumer" => c.ledger, "sequence" => 4}, deliver]
+        end)
+        |> put_in(["status", "eventsParked", "waiting"], [
+          %{"id" => "r-1", "reason" => @no_room},
+          %{"id" => "r-gone", "reason" => @no_room}
+        ])
+
+      assert {:ok, %{parking: %{status: status}}} = parked(c, environment, c.deployments)
+
+      assert status["handled"] == []
+      assert status["waiting"] == [%{"id" => "r-1", "reason" => @no_room}]
+    end
+
+    test "keeps why a request waits when NATS does not answer the request itself", c do
+      stub_parking(c,
+        parked: [copy(3, c.ledger)],
+        state: %{"billing" => at_limit()},
+        consumer_info: %{{"billing", c.ledger} => %{"ack_floor" => %{"stream_seq" => 0}}},
+        unanswered: "$JS.API.STREAM.MSG.GET.EHOS_PARKED"
+      )
+
+      environment =
+        put_in(requested(c, "deliver", 3), ["status", "eventsParked", "waiting"], [
+          %{"id" => "r-1", "reason" => @no_room}
+        ])
+
+      assert {:ok, %{parking: %{status: status}}} = parked(c, environment, c.deployments)
+      assert status["waiting"] == [%{"id" => "r-1", "reason" => @no_room}]
     end
 
     # D-218: another subscriber of the publisher that took nothing keeps every message it has not
@@ -1846,6 +2169,32 @@ defmodule Ehos.Operator.Nats.StreamsTest do
       assert [%{seq: 1}] = FakeJetStream.messages(account, "EHOS_PARKED")
     end
 
+    test "keeps no reason of the last pass when it makes the stream of parked messages again",
+         c do
+      [parking, _parked] = Parking.configs(1_073_741_824)
+
+      FakeJetStream.stub(
+        %{
+          "billing" => {stream("billing"), [{c.ledger, consumer("office", @ledger, :recent)}]},
+          "EHOS_PARKING" => {parking, []}
+        },
+        unanswered: "$JS.API.STREAM.MSG.GET.EHOS_PARKED"
+      )
+
+      environment =
+        environment(["billing"])
+        |> put_in(["spec", "eventsParkedRequests"], [
+          %{"id" => "r-0", "action" => "drop", "consumer" => c.ledger, "sequence" => 4},
+          %{"id" => "r-1", "action" => "drop", "consumer" => c.ledger, "sequence" => 7}
+        ])
+        |> put_in(["status", "eventsParked"], %{
+          "waiting" => [%{"id" => "r-1", "reason" => "too large", "sequence" => 7}]
+        })
+
+      assert {:ok, %{parking: %{status: status}}} = parked(c, environment, c.deployments)
+      assert status["waiting"] == []
+    end
+
     test "records as lost a message its stream no longer holds", c do
       stub_parking(c, parking: [advisory(1, c.ledger, 9)])
 
@@ -2399,7 +2748,7 @@ defmodule Ehos.Operator.Nats.StreamsTest do
   # What a pass made; what it read of the consumers is the tests' below that name it.
   defp ensure(c, environment, deployments) do
     with {:ok, result} <- read(c, environment, deployments),
-         do: {:ok, Map.drop(result, [:delivery, :unread, :in_place])}
+         do: {:ok, Map.drop(result, [:delivery, :unread, :in_place, :awaited])}
   end
 
   # What a pass wrote of the publishers' streams and the grants' consumers; the parking streams,

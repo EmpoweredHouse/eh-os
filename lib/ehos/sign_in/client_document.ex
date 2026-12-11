@@ -28,10 +28,11 @@ end
 
 defmodule Ehos.SignIn.ClientDocumentImpl do
   @moduledoc """
-  Fetches a client's document or its keys: HTTPS with TLS verified, no redirect, no retry, five
-  seconds to connect, ten seconds in all, and a body of at most 5 KiB, as the Client ID Metadata
-  Document draft suggests; a JWK Set of a few RSA keys fits. It may be kept for what its
-  `Cache-Control: max-age` says, between a minute and a day; an hour without one.
+  Fetches a client's document or its keys through `Ehos.EgressProxy.request/3`: HTTPS with TLS
+  verified, no redirect, no retry, five seconds to connect, ten seconds in all, and a body of at
+  most 5 KiB, as the Client ID Metadata Document draft suggests; a JWK Set of a few RSA keys
+  fits. It may be kept for as long as its `Cache-Control: max-age` says, between a minute and a
+  day; an hour without one.
 
   `fetch/2` takes, beside the proxy, Req.Test's `plug:` and a shorter `deadline_ms:` for its own
   test, and nothing that lifts a bound.
@@ -39,57 +40,22 @@ defmodule Ehos.SignIn.ClientDocumentImpl do
 
   @behaviour Ehos.SignIn.ClientDocument
 
+  alias Ehos.EgressProxy
+
   @max_body_bytes 5_120
-  @timeout_ms 5_000
-  @deadline_ms 10_000
   @default_ms :timer.hours(1)
   @min_ms :timer.minutes(1)
   @max_ms :timer.hours(24)
 
   @impl true
   def fetch(url, opts) do
-    # `receive_timeout` bounds each wait for data, not the read: a host that sends a byte every few
-    # seconds would hold the request for hours. So the whole fetch has a deadline of its own.
-    opts = Keyword.validate!(opts, [:plug, :connect_options, :deadline_ms])
-    deadline_ms = min(Keyword.get(opts, :deadline_ms, @deadline_ms), @deadline_ms)
-    task = Task.async(fn -> fetch_once(url, opts) end)
+    request = [url: url, headers: [accept: "application/json"]]
 
-    case Task.yield(task, deadline_ms) || Task.shutdown(task, :brutal_kill) do
-      {:ok, result} -> result
-      _late -> {:error, :unreachable}
-    end
-  end
-
-  defp fetch_once(url, opts) do
-    proxy = opts |> Keyword.get(:connect_options, []) |> Keyword.take([:proxy])
-    plug = if opts[:plug], do: [plug: opts[:plug]], else: []
-
-    # The caller's options first, the bounds after them, so none is lifted.
-    options =
-      plug ++
-        [
-          url: url,
-          headers: [accept: "application/json"],
-          redirect: false,
-          retry: false,
-          receive_timeout: @timeout_ms,
-          connect_options: proxy ++ [timeout: @timeout_ms],
-          decode_body: false,
-          into: &bounded/2
-        ]
-
-    case Req.get(options) do
-      {:ok, %Req.Response{status: 200, body: body} = response} when is_binary(body) ->
-        document(body, response)
-
-      {:ok, %Req.Response{status: 413, body: ""}} ->
-        {:error, :too_large}
-
-      {:ok, %Req.Response{status: status}} ->
-        {:error, {:status, status}}
-
-      {:error, _exception} ->
-        {:error, :unreachable}
+    case EgressProxy.request(request, @max_body_bytes, opts) do
+      {:ok, %Req.Response{status: 200, body: body} = response} -> document(body, response)
+      {:ok, %Req.Response{status: status}} -> {:error, {:status, status}}
+      {:error, :too_large} -> {:error, :too_large}
+      {:error, _timeout_or_transport} -> {:error, :unreachable}
     end
   end
 
@@ -98,15 +64,6 @@ defmodule Ehos.SignIn.ClientDocumentImpl do
       {:ok, %{} = document} -> {:ok, document, max_age(response)}
       _not_an_object -> {:error, :not_json}
     end
-  end
-
-  # The body, kept only while it fits; a larger one ends the request.
-  defp bounded({:data, data}, {request, response}) do
-    body = if is_binary(response.body), do: response.body, else: ""
-
-    if byte_size(body) + byte_size(data) > @max_body_bytes,
-      do: {:halt, {request, %{response | status: 413, body: ""}}},
-      else: {:cont, {request, %{response | body: body <> data}}}
   end
 
   # `Cache-Control: max-age`, clamped between a minute and a day (D-214); an hour without one.

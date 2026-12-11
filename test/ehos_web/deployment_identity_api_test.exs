@@ -83,9 +83,8 @@ defmodule EhosWeb.DeploymentIdentityAPITest do
         person_id: grace.id,
         github_id: actor_id,
         login: "grace",
-        claimed_at: now,
-        confirmed_at: now,
-        confirmed_by_id: administrator.id
+        linked_at: now,
+        proof: :run_claim
       })
 
     c = %{

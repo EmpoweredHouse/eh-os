@@ -4,7 +4,8 @@ defmodule Ehos.SignIn.Pruner do
   (`Ehos.SignIn.prune_ended_sessions/0`), expired authorization codes
   (`Ehos.SignIn.CodeStore.prune/0`), expired refresh tokens (`Ehos.SignIn.RefreshStore.prune/0`)
   and used client assertions that expired (`Ehos.SignIn.Token.prune_client_assertions/0`), and
-  the keys of mail calls past their day (`Ehos.Mail.IdempotencyKeys.prune/0`), and ends the
+  the keys of mail calls past their day (`Ehos.Mail.IdempotencyKeys.prune/0`), and the attempts to
+  link a GitHub account past their time (`Ehos.DeploymentIdentities.GitHubAccounts.prune_link_attempts/0`), and ends the
   sign-ins of a built-in client the installation turned off (`Ehos.SignIn.end_turned_off_clients/1`), a minute
   or less after the node starts and then `interval` milliseconds after each pass. Each table then
   holds what it must keep and about one interval more, whether or not anyone signs in.
@@ -23,13 +24,14 @@ defmodule Ehos.SignIn.Pruner do
   It takes `interval` (15 minutes) and `first_within` (a minute) as start options; whether a
   governance node starts it is `Ehos.Application`'s setting. Nothing else prunes these tables, the used client
   assertions included, which no token request deletes any more: while no node's pruner runs, all
-  five grow.
+  six grow.
   """
 
   use GenServer
 
   require Logger
 
+  alias Ehos.DeploymentIdentities.GitHubAccounts
   alias Ehos.Mail.IdempotencyKeys
   alias Ehos.SignIn
   alias Ehos.SignIn.{CodeStore, RefreshStore, Token}
@@ -98,6 +100,7 @@ defmodule Ehos.SignIn.Pruner do
       {"refresh tokens", &RefreshStore.prune/0},
       {"client assertions", &Token.prune_client_assertions/0},
       {"mail idempotency keys", &IdempotencyKeys.prune/0},
+      {"GitHub link attempts", &GitHubAccounts.prune_link_attempts/0},
       {"sign-ins of clients turned off", fn -> SignIn.end_turned_off_clients(started_at) end}
     ]
 

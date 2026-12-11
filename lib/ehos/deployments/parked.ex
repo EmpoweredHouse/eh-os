@@ -41,9 +41,10 @@ defmodule Ehos.Deployments.Parked do
   @written_within_seconds 60 * 60
 
   @typedoc """
-  What is parked in an environment, as a person may see it: how many messages in all, whether
-  their stream is full, how many the operator never saw; the parked messages, those lost before
-  they were parked and the requests not done yet, of the applications they may see there.
+  What is parked in an environment, as a person may see it: how many messages the applications
+  they may see there have parked, whether the stream is full, how many the operator never saw; the
+  parked messages, those lost before they were parked and the requests not done yet, of those
+  applications. `full` and `unseen` name no application, and are of the environment.
   """
   @type shown :: %{
           count: non_neg_integer(),
@@ -72,14 +73,24 @@ defmodule Ehos.Deployments.Parked do
     applications = consumers(status)
     seen? = &MapSet.member?(visible, &1.application)
 
+    messages = Enum.filter(parked.messages, seen?)
+
     %{
-      parked
-      | messages: Enum.filter(parked.messages, seen?),
+      Map.delete(parked, :counts)
+      | count: count(parked, messages, visible),
+        messages: messages,
         lost: Enum.filter(parked.lost, seen?),
         requested:
           Enum.filter(parked.requested, &MapSet.member?(visible, applications[&1.consumer]))
     }
   end
+
+  # #2289: the messages of the applications a person may see; from an operator that did not count
+  # each application's, those it listed.
+  defp count(%{counts: nil}, messages, _visible), do: length(messages)
+
+  defp count(%{counts: counts}, _messages, visible),
+    do: counts |> Map.take(MapSet.to_list(visible)) |> Map.values() |> Enum.sum()
 
   @doc """
   Whether `scope` may ask to deliver again or drop the parked messages of `application` in

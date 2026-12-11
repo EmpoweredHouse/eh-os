@@ -160,6 +160,11 @@ Ehos.ProcessEnvironment.read!(fn ->
   # GitHub's token host and the hosts of the AI assistants' clients; TLS is still verified against
   # each host's name, through the tunnel.
   config :ehos, Ehos.EgressProxy, Ehos.EgressProxy.from_env!(env)
+  # D-222: the GitHub App through which a person links their GitHub account, where the
+  # installation registered one; none otherwise, and no one can link.
+  config :ehos,
+         Ehos.DeploymentIdentities.GitHubApp,
+         Ehos.DeploymentIdentities.GitHubApp.from_env!(env)
 
   # #464: the log store the chart runs, when the installation keeps logs. The password is read at
   # each reading, so a new one needs no restart.

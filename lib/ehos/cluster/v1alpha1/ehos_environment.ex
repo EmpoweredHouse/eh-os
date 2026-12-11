@@ -125,6 +125,22 @@ defmodule Ehos.Cluster.V1Alpha1.EhosEnvironment do
                   unseen: %{type: :integer, format: :int64, minimum: 0},
                   full: %{type: :boolean},
                   count: %{type: :integer, format: :int64, minimum: 0},
+                  # #2289: so that a person sees the count of the applications they may see.
+                  counts: %{
+                    type: :array,
+                    maxItems: 256,
+                    "x-kubernetes-list-type": :atomic,
+                    description:
+                      "How many parked messages the durable consumers of each application have, from the operator's last pass that read them.",
+                    items: %{
+                      type: :object,
+                      required: ["application", "count"],
+                      properties: %{
+                        application: %{type: :string, maxLength: 63},
+                        count: %{type: :integer, format: :int64, minimum: 0}
+                      }
+                    }
+                  },
                   messages: %{
                     type: :array,
                     maxItems: 100,
@@ -182,7 +198,7 @@ defmodule Ehos.Cluster.V1Alpha1.EhosEnvironment do
                     maxItems: 100,
                     "x-kubernetes-list-type": :atomic,
                     description:
-                      "The requests that the operator could not do on its last pass, each with why: a copy that does not fit the room of its publisher's stream, or one NATS takes no more, whose sequence it names (D-218).",
+                      "The requests that the operator could not do, each with why, as the last pass that reached it said: a copy that does not fit the room of its publisher's stream, or one NATS takes no more, whose sequence it names (D-218).",
                     items: %{
                       type: :object,
                       required: ["id", "reason"],
@@ -261,6 +277,23 @@ defmodule Ehos.Cluster.V1Alpha1.EhosEnvironment do
                       "x-kubernetes-list-type": :atomic,
                       items: %{type: :string, enum: ["missed", "blocked", "atRisk", "stuck"]}
                     }
+                  }
+                }
+              },
+              eventsAwaited: %{
+                type: :array,
+                # As `eventsDelivery`: no account has more consumers (#2299).
+                maxItems: 256,
+                "x-kubernetes-list-type": :map,
+                "x-kubernetes-list-map-keys": ["consumer"],
+                description:
+                  "Each durable consumer a grant names that the operator has not made yet, and since when it wants it: once made, the consumer starts 5 minutes before that (D-206).",
+                items: %{
+                  type: :object,
+                  required: ["consumer", "since"],
+                  properties: %{
+                    consumer: %{type: :string, maxLength: 255},
+                    since: %{type: :string, format: :"date-time"}
                   }
                 }
               },

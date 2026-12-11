@@ -1204,6 +1204,34 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
       assert status(result)["eventsDelivery"] == []
     end
 
+    # #2299: a consumer NATS did not make keeps the time the operator first wanted it, from which
+    # it starts once made; a pass that reaches no NATS keeps what was recorded.
+    test "records since when it wants a consumer NATS did not make, and keeps it", c do
+      mock_with_account(c.keys, %{"billing" => {@billing, []}}, max_consumers: 0)
+      mock_ledger()
+
+      # A consumer no grant names any more is not waited for.
+      gone = [%{"consumer" => "office_sgone", "since" => "2026-11-28T11:40:00Z"}]
+      status = Map.put(@account, "eventsAwaited", gone)
+      result = run(:reconcile, environment(3, finalizers: [@finalizer], status: status))
+
+      assert [%{"consumer" => @ledger_name, "since" => since}] = status(result)["eventsAwaited"]
+      assert {:ok, since, 0} = DateTime.from_iso8601(since)
+      assert DateTime.diff(DateTime.utc_now(), since) in 0..60
+    end
+
+    test "keeps the consumers it waits for through a pass that could not reach NATS", c do
+      mock_with_account(c.keys, %{"billing" => {@billing, []}})
+      expect(ConnectorMock, :connect, fn _settings -> {:error, :econnrefused} end)
+      mock_ledger()
+
+      awaited = [%{"consumer" => @ledger_name, "since" => "2026-11-28T11:40:00Z"}]
+      status = Map.put(@account, "eventsAwaited", awaited)
+      result = run(:reconcile, environment(3, finalizers: [@finalizer], status: status))
+
+      assert status(result)["eventsAwaited"] == awaited
+    end
+
     # A pass that reaches no NATS cannot tell which consumers are in place: it keeps every record,
     # names the gravest problem first and says that it read none.
     test "keeps every record through a pass that could not reach NATS", c do

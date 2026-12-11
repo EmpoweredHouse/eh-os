@@ -204,6 +204,8 @@ defmodule Ehos.Audit do
     "github_account.confirm" =>
       "Confirm a person's claim of a GitHub account, as a people manager",
     "github_account.remove" => "Remove a GitHub account from a person",
+    "github_account.withdraw" =>
+      "Withdraw a claim of a GitHub account that waited for a people manager, as D-222 ended claims",
     "deployment_identity.read" =>
       "List an application's trusts of GitHub repositories (recorded only when refused)",
     "secret.set" =>

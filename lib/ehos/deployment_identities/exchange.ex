@@ -334,7 +334,7 @@ defmodule Ehos.DeploymentIdentities.Exchange do
   defp linked_query(actor_id) do
     from g in GitHubAccount,
       join: p in assoc(g, :person),
-      where: g.github_id == ^actor_id and not is_nil(g.confirmed_at) and is_nil(g.removed_at),
+      where: g.github_id == ^actor_id and is_nil(g.removed_at),
       select: p
   end
 

@@ -41,7 +41,7 @@ defmodule Ehos.DeploymentIdentities.ExchangeTest do
 
     grace = person_fixture()
     bind_role(grace, "ehos.platform_operator", {:application, application.id})
-    link(grace, actor_id, administrator)
+    link(grace, actor_id)
 
     %{
       admin: admin,
@@ -54,16 +54,15 @@ defmodule Ehos.DeploymentIdentities.ExchangeTest do
     }
   end
 
-  defp link(person, github_id, confirmed_by) do
+  defp link(person, github_id) do
     now = DateTime.utc_now(:second)
 
     Repo.insert!(%GitHubAccount{
       person_id: person.id,
       github_id: github_id,
       login: "grace",
-      claimed_at: now,
-      confirmed_at: now,
-      confirmed_by_id: confirmed_by.id
+      linked_at: now,
+      proof: :run_claim
     })
   end
 
@@ -252,14 +251,6 @@ defmodule Ehos.DeploymentIdentities.ExchangeTest do
       end
 
       assert [%Event{reason: "actor_unknown"}] = rows(c)
-    end
-
-    test "a link a people manager has not confirmed is none", c do
-      Repo.update_all(from(g in GitHubAccount, where: g.person_id == ^c.grace.id),
-        set: [confirmed_at: nil, confirmed_by_id: nil]
-      )
-
-      refused_as(c, %{claims: %{}, reason: "actor_unknown"})
     end
 
     test "a person who may not deploy the application", c do

@@ -137,6 +137,7 @@ defmodule EhosWeb.EnvironmentControllerTest do
         delivery: [taking, %{taking | application: "payroll", consumer: "payroll_sinvoices"}],
         parked: %{
           count: 0,
+          counts: nil,
           full: false,
           unseen: 0,
           messages: [],
@@ -287,6 +288,7 @@ defmodule EhosWeb.EnvironmentControllerTest do
         delivery: [taking, beside],
         parked: %{
           count: 2,
+          counts: nil,
           full: false,
           unseen: 0,
           messages: [parked, parked_beside],

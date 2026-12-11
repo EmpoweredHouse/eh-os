@@ -12,8 +12,7 @@ defmodule EhosWeb.PeopleLive do
   it. Disabling someone ends their sessions at once, open pages included.
 
   A manager also sees the applications that ask to read the people, per environment, and agrees
-  or withdraws there, and, when people claimed GitHub accounts that wait for a people
-  manager, how many and where they confirm them.
+  or withdraws there.
   """
 
   use EhosWeb, :live_view
@@ -22,7 +21,6 @@ defmodule EhosWeb.PeopleLive do
   alias Ehos.Accounts
   alias Ehos.Accounts.Person
   alias Ehos.Authority
-  alias Ehos.DeploymentIdentities.GitHubAccounts
   alias Ehos.People
   alias Ehos.People.Agreements
   alias Ehos.SignIn.Terminals
@@ -60,15 +58,6 @@ defmodule EhosWeb.PeopleLive do
           </.link>
         </:subtitle>
       </.header>
-
-      <.notice :if={not @inviting? and is_nil(@editing) and @claims > 0} id="github-claims">
-        <p>
-          {claims_waiting(@claims)}
-          <.link id="review-github-claims" navigate={~p"/github-accounts#waiting"} class="underline">
-            Confirm or refuse them
-          </.link>
-        </p>
-      </.notice>
 
       <.form :if={@inviting?} for={@invite_form} id="invite-form" phx-submit="invite">
         <.input field={@invite_form[:email]} type="email" label="Email" required />
@@ -306,7 +295,6 @@ defmodule EhosWeb.PeopleLive do
      |> assign(:confirming, nil)
      |> assign(:resendable?, false)
      |> assign(:inviting?, false)
-     |> assign(:claims, 0)
      # D-163: a password reset is mailed only, so it is offered only with mail.
      |> assign(:mail?, Ehos.Mailer.enabled?())
      # Defined empty, so an event for the list sent while the form is open finds it.
@@ -361,7 +349,6 @@ defmodule EhosWeb.PeopleLive do
          socket
          |> assign(page_title: "People", invitation_link: nil)
          |> assign_reading()
-         |> assign_claims()
          |> stream(:people, people, reset: true)}
     end
   end
@@ -379,25 +366,6 @@ defmodule EhosWeb.PeopleLive do
       {:error, :forbidden} -> assign(socket, :reading, [])
     end
   end
-
-  # D-110, #1094: the claims a people manager may confirm, their own only when no one else may
-  # (D-152); the page that confirms them asks again.
-  defp assign_claims(socket) do
-    case GitHubAccounts.confirmable(socket.assigns.current_scope) do
-      {:ok, count} -> assign(socket, :claims, count)
-      {:error, :forbidden} -> assign(socket, :claims, 0)
-    end
-  end
-
-  defp claims_waiting(1),
-    do:
-      "A GitHub account someone claimed waits for a people manager to confirm it. " <>
-        "Until then, the pipelines it runs deploy nothing."
-
-  defp claims_waiting(count),
-    do:
-      "#{count} GitHub accounts people claimed wait for a people manager to confirm them. " <>
-        "Until then, the pipelines they run deploy nothing."
 
   @impl true
   def handle_event("invite", params, socket) do
