@@ -30,6 +30,9 @@ defmodule Ehos.DeploymentIdentities.GitHubLink do
   # The newest attempts with a notice not yet seen that a person keeps; older ones are marked seen,
   # and the pruner removes them.
   @notices_kept 5
+  # A person's starts a minute: a few tries, and no loop that fills the table.
+  @starts_a_minute 10
+  @starts_window_ms 60_000
 
   @type redirect :: %{url: String.t(), state: String.t(), verifier: String.t()}
   @type started :: %{id: Ecto.UUID.t(), expires_at: DateTime.t(), redirect: redirect() | nil}
@@ -46,15 +49,36 @@ defmodule Ehos.DeploymentIdentities.GitHubLink do
 
   @spec start(Scope.t() | nil, keyword()) ::
           {:ok, started()}
-          | {:error, :forbidden | :not_permitted | :no_github_app | :sign_in_again}
+          | {:error,
+             :forbidden
+             | :not_permitted
+             | :no_github_app
+             | :sign_in_again
+             | :too_many_attempts}
   def start(scope, opts) do
-    session = opts |> Keyword.validate!([:session]) |> Keyword.fetch!(:session)
+    # Read alone: an error that named the options would print the session's token.
+    session = Keyword.get(opts, :session)
 
     with {:ok, person} <- may_link(scope),
          :ok <- recently_signed_in(scope, session),
-         {:ok, _app} <- app(scope, %{}) do
+         {:ok, app} <- app(scope, person),
+         :ok <- not_too_often(scope, person) do
       {:ok, attempt} = Repo.transact(fn -> started(person, session) end)
-      {:ok, shown_start(attempt)}
+      {:ok, shown_start(attempt, app)}
+    end
+  end
+
+  # Each start writes a row that is kept past its expiry, so a person looping on starts is
+  # refused before the row, and recorded up to D-169's bound.
+  defp not_too_often(scope, person) do
+    case Ehos.RateLimit.current().hit(
+           "github_link_start:#{person.id}",
+           @starts_window_ms,
+           @starts_a_minute,
+           1
+         ) do
+      {:allow, _count} -> :ok
+      {:deny, _retry_after_ms} -> refused(scope, :too_many_attempts, %{}, person.id)
     end
   end
 
@@ -62,7 +86,9 @@ defmodule Ehos.DeploymentIdentities.GitHubLink do
   # gives it a new one (`take/3`).
   defp started(person, session) do
     now = DateTime.utc_now(:second)
-    :ok = lock_person(person.id)
+    # A person's starts one at a time, so a second waits for the first and then ends it, and never
+    # meets the unique index on live attempts.
+    _locked = Accounts.locked_person!(person.id)
     :ok = end_live(person.id, now)
     :ok = keep_newest_notices(person.id, now)
     {state, verifier} = {random(), random()}
@@ -80,27 +106,29 @@ defmodule Ehos.DeploymentIdentities.GitHubLink do
     {:ok, if(session, do: {attempt, state, verifier}, else: attempt)}
   end
 
-  # A person's starts one at a time, so a second waits for the first and then ends it, and never
-  # meets the unique index on live attempts. Not the lock a foreign key's check takes.
-  defp lock_person(id) do
-    _locked =
-      Repo.one!(from p in Person, where: p.id == ^id, select: p.id, lock: "FOR NO KEY UPDATE")
-
-    :ok
-  end
-
   # D-222, step 2: a new start replaces the person's live attempt, an expired one included, which
   # would hold the unique index until the pruner ran. One whose code was sent to GitHub, by a node
-  # that stopped before it answered, keeps its notice.
+  # that stopped before it answered, keeps its notice; if it still runs, its own outcome wins. One
+  # statement, so an attempt marked meanwhile is not taken for one never sent.
   defp end_live(person_id, now) do
-    live = from a in GitHubLinkAttempt, where: a.person_id == ^person_id and is_nil(a.outcome)
+    {_ended, _} =
+      Repo.update_all(
+        from(a in GitHubLinkAttempt,
+          where: a.person_id == ^person_id and is_nil(a.outcome),
+          update: [
+            set: [
+              outcome:
+                fragment(
+                  "CASE WHEN ? IS NULL THEN 'not_yours' ELSE 'github_unavailable' END",
+                  a.exchange_started_at
+                ),
+              updated_at: ^now
+            ]
+          ]
+        ),
+        []
+      )
 
-    {_sent, _} =
-      live
-      |> where([a], not is_nil(a.exchange_started_at))
-      |> Repo.update_all(set: [outcome: :github_unavailable, updated_at: now])
-
-    {_replaced, _} = Repo.update_all(live, set: [outcome: :not_yours, updated_at: now])
     :ok
   end
 
@@ -144,7 +172,7 @@ defmodule Ehos.DeploymentIdentities.GitHubLink do
 
     with :ok <- takeable(attempt, person, session, now),
          :ok <- recently_signed_in(scope, session),
-         {:ok, _app} <- github_app() do
+         {:ok, app} <- github_app() do
       {state, verifier} = {random(), random()}
 
       attempt =
@@ -156,14 +184,14 @@ defmodule Ehos.DeploymentIdentities.GitHubLink do
         )
         |> Repo.update!()
 
-      {:ok, {attempt, state, verifier}}
+      {:ok, {attempt, state, verifier}, app}
     else
       {:error, :sign_in_again} -> {:error, :sign_in_again}
-      {:error, reason} -> {:refused, reason, ended(attempt, reason, now)}
+      {:error, reason} -> {:refused, reason, ended(attempt, reason, false)}
     end
   end
 
-  defp refused_or_taken({:ok, taken}, _scope), do: {:ok, shown_start(taken)}
+  defp refused_or_taken({:ok, taken, app}, _scope), do: {:ok, shown_start(taken, app)}
   defp refused_or_taken({:error, :sign_in_again}, _scope), do: {:error, :sign_in_again}
 
   defp refused_or_taken({:refused, reason, attempt}, scope),
@@ -173,7 +201,7 @@ defmodule Ehos.DeploymentIdentities.GitHubLink do
   defp takeable(%GitHubLinkAttempt{} = attempt, %Person{id: person_id}, session, now) do
     cond do
       attempt.person_id != person_id -> {:error, :not_yours}
-      not live?(attempt, now) -> {:error, :not_yours}
+      not fresh?(attempt, now) -> {:error, :not_yours}
       attempt.started_by != :ehosctl -> {:error, :not_yours}
       attempt.session_token_hash not in [nil, hash(session)] -> {:error, :not_yours}
       true -> :ok
@@ -194,11 +222,9 @@ defmodule Ehos.DeploymentIdentities.GitHubLink do
   @spec finish(term(), callback(), term(), term()) ::
           {:ok, linked()} | {:error, GitHubLinkAttempt.refusal() | :not_signed_in, boolean()}
   def finish(state, callback, verifier, session) do
-    code? = match?({:code, code} when is_binary(code), callback)
-
     case session_person(session) do
-      %Person{} = person -> finished(Scope.for_person(person), state, callback, verifier, session)
-      nil -> unsigned(state, code?)
+      %Person{} = person -> finished(person, state, callback, verifier, session)
+      nil -> unsigned(state, code?(callback))
     end
   end
 
@@ -207,14 +233,16 @@ defmodule Ehos.DeploymentIdentities.GitHubLink do
   defp unsigned(state, code?) do
     {:ok, _ended} =
       Repo.transact(fn ->
-        {:ok, ended(state |> by_state() |> live(DateTime.utc_now(:second)), :not_yours, nil)}
+        {:ok, ended(state |> by_state() |> fresh(DateTime.utc_now(:second)), :not_yours, false)}
       end)
 
     {:error, :not_signed_in, code?}
   end
 
-  defp finished(scope, state, callback, verifier, session) do
-    case claimed(state, callback, verifier, session) do
+  defp finished(person, state, callback, verifier, session) do
+    scope = Scope.for_person(person)
+
+    case claimed(person, state, callback, verifier, session) do
       {:ok, attempt, code, app} ->
         exchanged(scope, attempt, code, verifier, app)
 
@@ -222,43 +250,49 @@ defmodule Ehos.DeploymentIdentities.GitHubLink do
         {:error, _told} =
           refused(scope, reason, attempt_details(attempt), attempt && attempt.person_id)
 
-        {:error, reason, grant_left?(callback, reason)}
+        {:error, reason, code?(callback)}
     end
   end
 
   # D-222, step 4: the state looked up first, each check made, and the attempt marked as sent to
   # GitHub, in one transaction, so two callbacks of one state send GitHub its code once. Any
-  # refusal ends the attempt.
-  defp claimed(state, callback, verifier, session) do
+  # refusal ends the attempt, unless its code was sent: then its exchange says how it ends. A code
+  # refused in its own person's browser leaves their grant on GitHub, and the attempt says so.
+  defp claimed(person, state, callback, verifier, session) do
     {:ok, claimed} =
       Repo.transact(fn ->
-        {:ok, checked_callback(by_state(state), callback, verifier, session)}
+        {:ok, checked_callback(person, by_state(state), callback, verifier, session)}
       end)
 
     claimed
   end
 
-  defp checked_callback(attempt, callback, verifier, session) do
+  defp checked_callback(person, attempt, callback, verifier, session) do
     now = DateTime.utc_now(:second)
 
-    with :ok <- callable(attempt, verifier, session, now),
+    with :ok <- callable(attempt, person, verifier, session, now),
          {:ok, code} <- authorized(callback),
          {:ok, app} <- github_app() do
       {:ok, marked(attempt, now), code, app}
     else
-      {:error, reason} -> {:refused, reason, ended(attempt, reason, now)}
+      {:error, reason} ->
+        {:refused, reason, ended(attempt, reason, code?(callback) and own?(attempt, person))}
     end
   end
 
-  defp callable(%GitHubLinkAttempt{} = attempt, verifier, session, now) do
-    if live?(attempt, now) and is_nil(attempt.exchange_started_at) and
+  # D-222, step 4: the console session is still the one the person who began it began it in.
+  defp callable(%GitHubLinkAttempt{} = attempt, %Person{id: person_id}, verifier, session, now) do
+    if fresh?(attempt, now) and attempt.person_id == person_id and
          attempt.session_token_hash == hash(session) and is_binary(verifier) and
          attempt.verifier_hash == hash(verifier),
        do: :ok,
        else: {:error, :not_yours}
   end
 
-  defp callable(nil, _verifier, _session, _now), do: {:error, :not_yours}
+  defp callable(nil, _person, _verifier, _session, _now), do: {:error, :not_yours}
+
+  defp own?(%GitHubLinkAttempt{person_id: id}, %Person{id: id}), do: true
+  defp own?(_attempt, _person), do: false
 
   defp authorized({:code, code}) when is_binary(code) and code != "", do: {:ok, code}
   defp authorized({:error, "access_denied"}), do: {:error, :denied}
@@ -311,7 +345,7 @@ defmodule Ehos.DeploymentIdentities.GitHubLink do
   end
 
   defp answered(scope, attempt, {:error, reason}, revoked?) do
-    attempt = ended(attempt, reason, DateTime.utc_now(:second), revoked?)
+    attempt = concluded(attempt, reason, revoked?)
     {:error, _told} = refused(scope, reason, attempt_details(attempt), attempt.person_id)
     {:error, reason, not revoked?}
   end
@@ -374,7 +408,7 @@ defmodule Ehos.DeploymentIdentities.GitHubLink do
         {:ok, %{account: account, grant_left: not revoked?}}
 
       {:error, reason} ->
-        _ended = ended(attempt, reason, DateTime.utc_now(:second), revoked?)
+        _concluded = concluded(attempt, reason, revoked?)
         {:error, reason, not revoked?}
     end
   end
@@ -382,19 +416,18 @@ defmodule Ehos.DeploymentIdentities.GitHubLink do
   defp link(attempt, user, revoked?) do
     :ok = Authority.lock_bindings(:shared)
 
-    with :ok <- not_disabled(attempt.person_id),
+    with :ok <- still_may_link(attempt.person_id),
          {:ok, account} <- linked_account(attempt.person_id, user) do
-      _attempt =
-        attempt
-        |> Ecto.Changeset.change(outcome: :linked, revoke_failed: not revoked?)
-        |> Repo.update!()
-
+      _concluded = concluded(attempt, :linked, revoked?)
       {:ok, account, []}
     end
   end
 
-  defp not_disabled(person_id) do
-    if Repo.one!(from p in Person, where: p.id == ^person_id, select: is_nil(p.disabled_at)),
+  # Asked again under the lock: a person disabled, or whose last role went, while GitHub answered.
+  defp still_may_link(person_id) do
+    person = Accounts.get_person!(person_id)
+
+    if not Person.disabled?(person) and Authority.console?(person),
       do: :ok,
       else: {:error, :not_permitted}
   end
@@ -444,7 +477,7 @@ defmodule Ehos.DeploymentIdentities.GitHubLink do
     if Ehos.Mailer.enabled?() do
       _sent =
         PersonNotifier.deliver_github_account_linked(
-          Repo.get!(Person, person_id),
+          Accounts.get_person!(person_id),
           account.login,
           Ehos.Console.url() <> @accounts_path
         )
@@ -514,7 +547,7 @@ defmodule Ehos.DeploymentIdentities.GitHubLink do
   ## Shared
 
   defp may_link(%Scope{person: %Person{id: id}} = scope) do
-    person = Repo.get!(Person, id)
+    person = Accounts.get_person!(id)
 
     cond do
       not is_nil(person.disabled_at) ->
@@ -540,10 +573,10 @@ defmodule Ehos.DeploymentIdentities.GitHubLink do
       else: {:error, :sign_in_again}
   end
 
-  defp app(scope, details) do
+  defp app(scope, person) do
     case github_app() do
       {:ok, app} -> {:ok, app}
-      {:error, :no_github_app} -> refused(scope, :no_github_app, details, nil)
+      {:error, :no_github_app} -> refused(scope, :no_github_app, %{}, person.id)
     end
   end
 
@@ -571,26 +604,39 @@ defmodule Ehos.DeploymentIdentities.GitHubLink do
 
   defp by_state(_state), do: nil
 
-  defp live(%GitHubLinkAttempt{} = attempt, now),
-    do: if(live?(attempt, now), do: attempt, else: nil)
+  defp fresh(%GitHubLinkAttempt{} = attempt, now),
+    do: if(fresh?(attempt, now), do: attempt, else: nil)
 
-  defp live(nil, _now), do: nil
+  defp fresh(nil, _now), do: nil
+
+  # Waiting, in its time, and its code not yet sent to GitHub.
+  defp fresh?(attempt, now), do: live?(attempt, now) and is_nil(attempt.exchange_started_at)
 
   defp live?(attempt, now),
     do: is_nil(attempt.outcome) and DateTime.after?(attempt.expires_at, now)
 
-  # Ends a live attempt with why it was refused; one already ended keeps its outcome.
-  defp ended(attempt, reason, now, revoked? \\ nil)
-
-  defp ended(%GitHubLinkAttempt{outcome: nil} = attempt, reason, _now, revoked?) do
-    changes =
-      [outcome: outcome(reason)] ++
-        if(revoked? == nil, do: [], else: [revoke_failed: not revoked?])
-
-    attempt |> Ecto.Changeset.change(changes) |> Repo.update!()
+  # Ends an attempt refused before its code went to GitHub, `grant_left?` when the refused code
+  # leaves its person's grant there. One ended keeps its outcome, and one whose code was sent is
+  # its exchange's to end (`concluded/3`).
+  defp ended(
+         %GitHubLinkAttempt{outcome: nil, exchange_started_at: nil} = attempt,
+         reason,
+         grant_left?
+       ) do
+    attempt
+    |> Ecto.Changeset.change(outcome: outcome(reason), revoke_failed: grant_left?)
+    |> Repo.update!()
   end
 
-  defp ended(attempt, _reason, _now, _revoked?), do: attempt
+  defp ended(attempt, _reason, _grant_left?), do: attempt
+
+  # The exchange's own end of the attempt it marked, which no other writer knows: it wins over a
+  # new start's `github_unavailable`.
+  defp concluded(attempt, outcome, revoked?) do
+    attempt
+    |> Ecto.Changeset.change(outcome: outcome, revoke_failed: not revoked?)
+    |> Repo.update!()
+  end
 
   defp outcome(:missing_capability), do: :not_permitted
   defp outcome(reason), do: reason
@@ -618,25 +664,23 @@ defmodule Ehos.DeploymentIdentities.GitHubLink do
   defp attempt_details(%GitHubLinkAttempt{id: id}), do: %{"attempt" => id}
   defp attempt_details(nil), do: %{}
 
-  # D-222, step 5: a code GitHub's redirect carried that EHOS did not exchange leaves the person's
-  # grant on GitHub.
-  defp grant_left?({:code, code}, _reason) when is_binary(code), do: true
-  defp grant_left?(_callback, _reason), do: false
+  # D-222, step 5: a code GitHub's redirect carried that EHOS did not exchange leaves the grant of
+  # whoever authorized on GitHub.
+  defp code?({:code, code}) when is_binary(code), do: true
+  defp code?(_callback), do: false
 
-  defp shown_start({%GitHubLinkAttempt{} = attempt, state, verifier}) do
+  defp shown_start({%GitHubLinkAttempt{} = attempt, state, verifier}, app) do
     %{
       id: attempt.id,
       expires_at: attempt.expires_at,
-      redirect: %{url: authorize_url(state, verifier), state: state, verifier: verifier}
+      redirect: %{url: authorize_url(app, state, verifier), state: state, verifier: verifier}
     }
   end
 
-  defp shown_start(%GitHubLinkAttempt{} = attempt),
+  defp shown_start(%GitHubLinkAttempt{} = attempt, _app),
     do: %{id: attempt.id, expires_at: attempt.expires_at, redirect: nil}
 
-  defp authorize_url(state, verifier) do
-    {:ok, app} = github_app()
-
+  defp authorize_url(app, state, verifier) do
     query =
       URI.encode_query(
         client_id: app.client_id,

@@ -451,10 +451,7 @@ defmodule Ehos.DeploymentIdentities.GitHubAccountsTest do
     test "a person's refused links past 60 a minute are refused unrecorded", c do
       mock_app()
 
-      stub(Ehos.RateLimitMock, :hit, fn
-        "github_account.link_refused_in_decision:" <> _, _window, 60, 1 -> {:deny, 1_000}
-        key, window, limit, cost -> Ehos.RateLimitImpl.hit(key, window, limit, cost)
-      end)
+      deny_recorded_refusals()
 
       started = start!(c)
 
@@ -616,6 +613,151 @@ defmodule Ehos.DeploymentIdentities.GitHubAccountsTest do
                GitHubAccounts.attempt(c.grace, sent.id)
     end
 
+    test "a callback of an attempt whose code went to GitHub is refused, and leaves it to its exchange",
+         c do
+      mock_app()
+      started = start!(c)
+
+      GitHubLinkAttempt
+      |> Repo.get!(started.id)
+      |> Ecto.Changeset.change(
+        exchange_started_at: DateTime.utc_now(:second),
+        revoke_failed: true
+      )
+      |> Repo.update!()
+
+      assert finish(c, started) == {:error, :not_yours, true}
+      assert {:ok, %{outcome: :waiting}} = GitHubAccounts.attempt(c.grace, started.id)
+    end
+
+    test "a callback in another console session of the same person is refused", c do
+      mock_app()
+      started = start!(c)
+      {_console, other_session} = console(c.grace_console.person)
+
+      assert GitHubAccounts.finish(
+               started.redirect.state,
+               {:code, @code},
+               started.redirect.verifier,
+               other_session
+             ) == {:error, :not_yours, true}
+    end
+
+    test "an attempt bound to another person's session is refused in that session", c do
+      mock_app()
+      bob = person_fixture()
+      {_bob_console, bob_session} = console(bob)
+      {:ok, started} = GitHubAccounts.start(c.grace_console, session: bob_session)
+
+      assert GitHubAccounts.finish(
+               started.redirect.state,
+               {:code, @code},
+               started.redirect.verifier,
+               bob_session
+             ) == {:error, :not_yours, true}
+
+      assert GitHubAccounts.mine(c.grace) == []
+    end
+
+    test "a code refused in its own person's browser leaves them the notice of their grant", c do
+      mock_app()
+      expired = start!(c)
+
+      GitHubLinkAttempt
+      |> Repo.get!(expired.id)
+      |> Ecto.Changeset.change(expires_at: DateTime.add(DateTime.utc_now(:second), -1))
+      |> Repo.update!()
+
+      assert finish(c, expired) == {:error, :not_yours, true}
+
+      assert [%{id: id, outcome: :not_yours, revoke_failed: true}] =
+               GitHubAccounts.notices(c.grace)
+
+      assert id == expired.id
+    end
+
+    test "a person links an account that a claim linked to someone else", c do
+      mock_app()
+      ada = person_fixture()
+      claimed = link!(Scope.for_person(ada), c.actor_id)
+      started = start!(c)
+      mock_exchange_code(started.redirect.verifier, {:ok, access_token()})
+      mock_user({:ok, %{id: c.actor_id, login: "grace-gh"}})
+      mock_revoke_grant(:ok)
+
+      assert {:ok, %{account: %GitHubAccount{person_id: person_id}}} = finish(c, started)
+      assert person_id == c.grace.person.id
+      assert Repo.get!(GitHubAccount, claimed.id).removed_at
+    end
+
+    test "a refused link in the decision past 60 a minute is refused unrecorded", c do
+      mock_app()
+      deny_recorded_refusals()
+
+      Repo.insert!(%GitHubAccount{
+        person_id: person_fixture().id,
+        github_id: c.actor_id,
+        login: "grace-gh",
+        linked_at: DateTime.utc_now(:second),
+        proof: :github_sign_in
+      })
+
+      started = start!(c)
+      mock_exchange_code(started.redirect.verifier, {:ok, access_token()})
+      mock_user({:ok, %{id: c.actor_id, login: "grace-gh"}})
+      mock_revoke_grant(:ok)
+
+      assert finish(c, started) == {:error, :already_linked, false}
+      assert rows("github_account.link") == []
+    end
+
+    test "a person whose last role went while GitHub answered is refused as not_permitted", c do
+      mock_app()
+      started = start!(c)
+      mock_exchange_code(started.redirect.verifier, {:ok, access_token()})
+
+      expect(GitHubMock, :user, fn _token, _opts ->
+        Repo.delete_all(
+          from b in Ehos.Authority.RoleBinding, where: b.principal_id == ^c.grace.person.id
+        )
+
+        {:ok, %{id: c.actor_id, login: "grace-gh"}}
+      end)
+
+      mock_revoke_grant(:ok)
+
+      assert finish(c, started) == {:error, :not_permitted, false}
+      assert Repo.all(GitHubAccount) == []
+    end
+
+    test "a GitHub App removed meanwhile refuses the callback and the take as no_github_app", c do
+      stub(GitHubAppMock, :app, fn -> @app end)
+      started = start!(c)
+      stub(GitHubAppMock, :app, fn -> :none end)
+      assert finish(c, started) == {:error, :no_github_app, true}
+
+      stub(GitHubAppMock, :app, fn -> @app end)
+      {:ok, %{id: id}} = GitHubAccounts.start(c.grace, session: nil)
+      stub(GitHubAppMock, :app, fn -> :none end)
+      assert GitHubAccounts.take(c.grace_console, id, c.grace_session) == {:error, :no_github_app}
+      assert {:ok, %{outcome: :no_github_app}} = GitHubAccounts.attempt(c.grace, id)
+    end
+
+    test "a person's starts past 10 a minute are refused as too_many_attempts", c do
+      mock_app()
+
+      stub(Ehos.RateLimitMock, :hit, fn
+        "github_link_start:" <> _, 60_000, 10, 1 -> {:deny, 1_000}
+        key, window, limit, cost -> Ehos.RateLimitImpl.hit(key, window, limit, cost)
+      end)
+
+      assert GitHubAccounts.start(c.grace_console, session: c.grace_session) ==
+               {:error, :too_many_attempts}
+
+      assert Repo.all(GitHubLinkAttempt) == []
+      assert [%Event{reason: "too_many_attempts"}] = rows("github_account.link")
+    end
+
     test "an attempt's outcome is its own person's only", c do
       mock_app()
       started = start!(c)
@@ -746,4 +888,12 @@ defmodule Ehos.DeploymentIdentities.GitHubAccountsTest do
 
   defp mock_revoke_grant(result),
     do: expect(GitHubMock, :revoke_grant, fn %GitHubAccessToken{}, @app, _opts -> result end)
+
+  # D-169: a person past their bound of recorded refusals of a link.
+  defp deny_recorded_refusals do
+    stub(Ehos.RateLimitMock, :hit, fn
+      "github_account.link_refused_in_decision:" <> _, _window, 60, 1 -> {:deny, 1_000}
+      key, window, limit, cost -> Ehos.RateLimitImpl.hit(key, window, limit, cost)
+    end)
+  end
 end

@@ -1,9 +1,9 @@
 defmodule Ehos.BindingLockTest do
   # D-47, #553: deciding a promotion, deploying, setting and deleting a secret, issuing a
-  # credential in the console and linking a GitHub account (D-222) each decide under Ehos.Authority.lock_bindings(:shared), taken before
-  # any role binding is read, which a binding's removal and a person's disabling take exclusively:
-  # each waits for one in flight and then sees it, as sign-in does
-  # (EhosWeb.SignIn.BindingRaceTest).
+  # credential in the console and linking a GitHub account (D-222) each decide under
+  # Ehos.Authority.lock_bindings(:shared), taken before any role binding is read, which a binding's
+  # removal and a person's disabling take exclusively: each waits for one in flight and then sees
+  # it, as sign-in does (EhosWeb.SignIn.BindingRaceTest).
   # Two transactions have to see each other, so this runs outside the sandbox (Ehos.Unboxed), and
   # removes what it made.
   use Ehos.DataCase, async: false
@@ -27,10 +27,10 @@ defmodule Ehos.BindingLockTest do
   alias Ehos.Accounts.Scope
   alias Ehos.Applications
   alias Ehos.Credentials
-  alias Ehos.Deployments
-  alias Ehos.Deployments.{Cluster, ClusterMock, Deployment, Locks, Promotion}
   alias Ehos.DeploymentIdentities.{GitHubAccessToken, GitHubAccount, GitHubAccounts, GitHubApp}
   alias Ehos.DeploymentIdentities.{GitHubAppMock, GitHubMock}
+  alias Ehos.Deployments
+  alias Ehos.Deployments.{Cluster, ClusterMock, Deployment, Locks, Promotion}
   alias Ehos.Environments.Templates
   alias Ehos.Promotions
   alias Ehos.RoleBindings

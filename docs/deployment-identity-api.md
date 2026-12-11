@@ -120,12 +120,14 @@ application accepts it.
 7. Its actor is a GitHub account linked to a person who is not disabled.
 8. That person holds `ehos.application.deploy` on the application.
 
-Every refusal answers 400 `invalid_grant` with no detail, so a caller learns nothing a reader of
-the audit record does not. Every request of a trusted repository counts toward its limit, 60 a
+Every refusal answers 400 `invalid_grant`. Only `actor_unknown` has a description: it says how to
+link the GitHub account that started the run. EHOS gives it only to a token that passed every
+other check. Every other refusal has no detail, so a caller learns nothing that a reader of the
+audit record does not. Every request of a trusted repository counts toward its limit, 60 a
 minute, refused or not. Past it the answer is 429 `slow_down`, as for the token endpoint's other
 grants, and at most one refusal a minute per repository on each node is a row; the rest are
 counted. So is a run of a GitHub account linked to nobody: one a repository and account each ten
-minutes is a row, which a person claims the account from, and the rest are counted. A request that is not such an exchange answers `invalid_client`, `invalid_request` or
+minutes is a row, and the rest are counted. A request that is not such an exchange answers `invalid_client`, `invalid_request` or
 `invalid_target`.
 
 **What is recorded.**
@@ -143,34 +145,23 @@ minutes is a row, which a person claims the account from, and the rest are count
 
 ## GitHub accounts
 
-A run is attributed to the person its GitHub account is linked to. Linking takes two people, and
-nobody types an id or a login: the person claims the account from one of their own refused runs,
-whose id and login GitHub signed, and a people manager who is not them confirms it. Where nobody
-else holds `ehos.people.manage`, the only people manager confirms their own claim, recorded as a
-self-confirmation ([D-152](adr/0152-a-people-manager-confirms-their-own-github-account-only-when-nobody-else-may-and-it-is-recorded-as-a-self-confirmation.md)). A login is
-whatever its owner chose, so the people manager is shown the run itself, and whether someone else
-claims the same account, and checks with the person outside EHOS. A bot's account, a login ending
-in `[bot]`, is never offered or linked. Only a confirmed link holds the account, so a claim cannot
-block a colleague's. Each step is recorded as `github_account.claim`, `.confirm` or `.remove`,
-and a confirmation with `self_confirmed`.
-
-The runs one may claim from are those of the applications one may deploy anywhere in them: a
-refused run names only its application, since its environment is decided later.
+EHOS attributes a run to the person who has the run's GitHub account linked. A person links their
+own account when they sign in with GitHub through the installation's GitHub App. Nobody confirms
+the link, and nobody types an id or a login: GitHub names the account. Each link is recorded as
+`github_account.link`, and each removal as `github_account.remove`
+([D-222](adr/0222-a-person-links-their-github-account-by-signing-in-with-github-through-a-github-app-the-installation-registers-and-no-one-confirms-it.md)).
 
 | Call | Needs | Answer |
 | --- | --- | --- |
-| `GET /api/v1/me/github-accounts` | a person | 200 `{"accounts": [account], "claimable": [run]}`: one's accounts, and the exchanges of the last week refused as `actor_unknown` in the applications one may deploy, one per account, at most 20 |
-| `POST /api/v1/me/github-accounts` with `{"exchange": id}` | a person, and a claimable exchange | 201 `{"account": account}`; 422 `not_claimable` |
+| `GET /api/v1/me/github-accounts` | a person | 200 `{"accounts": [account]}`: one's own links |
 | `DELETE /api/v1/me/github-accounts/:id` | the account's person, or a people manager | 200 `{"account": account}` with `removed_at` |
-| `GET /api/v1/github-accounts` | `ehos.people.manage` | 200 `{"accounts": [account with "person": {"id", "email"}, "run", "contested" and "confirmable"]}`, the claims waiting, the oldest first: `run` is what GitHub signed of the run it was claimed from (repository, ref, event, commit and the run's page on GitHub), `contested` says another person claims the same account, and `confirmable` whether the caller may confirm it |
-| `POST /api/v1/github-accounts/:id/confirm` with `{"github_id": id}` | `ehos.people.manage`, not the account's person unless no other person, not disabled, holds it | 200 `{"account": account}`; 409 `changed` when the claim is no longer the one shown, `self` for one's own while another people manager may confirm it, `already_linked` when another person has the account |
+| `GET /api/v1/github-accounts` | `ehos.people.manage` | 200 `{"accounts": [account]}`: every person's links, the newest first |
 | `DELETE /api/v1/github-accounts/:id` | the account's person, or `ehos.people.manage` | 200 `{"account": account}` |
 
-A run is `{"exchange", "github_id", "login", "repository", "ref", "event_name", "sha", "run_url",
-"at"}`, what GitHub signed of it, `run_url` its page on GitHub.
-
-An account is `{"id", "person_id", "github_id", "login", "claimed_at", "confirmed_at",
-"confirmed_by_id", "removed_at"}`. Once an account is removed, its next run is refused.
+An account is `{"id", "person_id", "github_id", "login", "linked_at", "proof", "removed_at"}`.
+`proof` is `github_sign_in`, or `run_claim` for a link that a people manager confirmed before
+D-222. When the installation's GitHub App first names a GitHub user, EHOS removes each `run_claim`
+link. After EHOS removes an account, it refuses the next run of that account.
 
 ## What the credential may call
 

@@ -63,12 +63,18 @@ defmodule Ehos.DeploymentIdentities.GitHubAccounts do
   ends the person's live attempt, an expired one included.
 
   A console start needs a sign-in within the last ten minutes, or is `:sign_in_again`, unrecorded.
-  Refused, and recorded up to D-169's bound: `:forbidden`, `:not_permitted` (disabled), and
-  `:no_github_app` when the installation has no GitHub App.
+  Refused, and recorded up to D-169's bound: `:forbidden`, `:not_permitted` (disabled),
+  `:no_github_app` when the installation has no GitHub App, and `:too_many_attempts` past 10
+  starts a minute.
   """
   @spec start(Scope.t() | nil, session: String.t() | nil) ::
           {:ok, started()}
-          | {:error, :forbidden | :not_permitted | :no_github_app | :sign_in_again}
+          | {:error,
+             :forbidden
+             | :not_permitted
+             | :no_github_app
+             | :sign_in_again
+             | :too_many_attempts}
   defdelegate start(scope, opts), to: GitHubLink
 
   @doc """
@@ -87,7 +93,8 @@ defmodule Ehos.DeploymentIdentities.GitHubAccounts do
   `verifier` and the console session token `session` of the browser that came back.
 
   The state, the session, the verifier, its time and its single use are checked before GitHub is
-  sent the code; any refusal ends the attempt, and is recorded up to D-169's bound. Without a
+  sent the code; any refusal ends the attempt, unless its code was sent and its exchange still
+  runs, and is recorded up to D-169's bound. Without a
   console session it ends the state, records nothing and is `:not_signed_in`. Then GitHub is asked
   who signed in, and the grant is revoked; the first valid answer removes every link proved by a
   claim. The link is made under D-47's lock, and its person mailed where mail is set up.
@@ -102,14 +109,16 @@ defmodule Ehos.DeploymentIdentities.GitHubAccounts do
 
   @doc """
   How the attempt `id` stands, to its own person only, `:not_found` to anyone else. A notice of a
-  grant left on GitHub is marked seen once this shows it.
+  grant left on GitHub is marked seen once this shows it, so call it only where the person sees
+  the answer: a LiveView once connected, not in its first, static render.
   """
   @spec attempt(Scope.t() | nil, term()) :: {:ok, outcome()} | {:error, :not_found}
   defdelegate attempt(scope, id), to: GitHubLink
 
   @doc """
   The ended attempts of `scope`'s person whose grant may still be on GitHub and whose advice they
-  have not seen, the newest first, at most 5; each is marked seen.
+  have not seen, the newest first, at most 5; each is marked seen, so call it only where the
+  person sees the answer: a LiveView once connected, not in its first, static render.
   """
   @spec notices(Scope.t() | nil) :: [outcome()]
   defdelegate notices(scope), to: GitHubLink
