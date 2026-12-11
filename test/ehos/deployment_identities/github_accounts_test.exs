@@ -84,7 +84,10 @@ defmodule Ehos.DeploymentIdentities.GitHubAccountsTest do
 
     assert GitHubAccounts.claimable(c.grace) == []
     assert GitHubAccounts.claim(c.grace, Ecto.UUID.generate()) == {:error, :forbidden}
-    assert GitHubAccounts.confirm(c.admin, Ecto.UUID.generate(), c.actor_id) == {:error, :forbidden}
+
+    assert GitHubAccounts.confirm(c.admin, Ecto.UUID.generate(), c.actor_id) ==
+             {:error, :forbidden}
+
     assert GitHubAccounts.waiting(c.admin) == {:ok, []}
     assert GitHubAccounts.confirmable(c.admin) == {:ok, 0}
     assert GitHubAccounts.waiting(other) == {:error, :forbidden}

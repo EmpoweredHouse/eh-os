@@ -12,6 +12,7 @@ defmodule Ehos.DeploymentIdentities.GitHubAccessToken do
   @type t :: %__MODULE__{value: String.t()}
 
   defimpl Inspect do
+    @impl true
     def inspect(_token, _opts), do: "#Ehos.DeploymentIdentities.GitHubAccessToken<redacted>"
   end
 end

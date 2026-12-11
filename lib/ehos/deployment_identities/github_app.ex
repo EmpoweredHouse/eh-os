@@ -36,7 +36,8 @@ defmodule Ehos.DeploymentIdentities.GitHubApp do
       [app: :none]
   """
   @spec from_env!(%{optional(String.t()) => String.t()}) :: [app: t() | :none]
-  def from_env!(env), do: [app: app!(env["GITHUB_APP_CLIENT_ID"], env["GITHUB_APP_CLIENT_SECRET"])]
+  def from_env!(env),
+    do: [app: app!(env["GITHUB_APP_CLIENT_ID"], env["GITHUB_APP_CLIENT_SECRET"])]
 
   defp app!(id, _secret) when id in [nil, ""], do: :none
 

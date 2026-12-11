@@ -132,7 +132,8 @@ defmodule Ehos.DeploymentIdentities.GitHubImpl do
 
   defp signed_in(_id, _login), do: {:error, :github_unavailable}
 
-  defp api_headers, do: [accept: "application/vnd.github+json", x_github_api_version: @api_version]
+  defp api_headers,
+    do: [accept: "application/vnd.github+json", x_github_api_version: @api_version]
 
   # `receive_timeout` bounds each wait for data, not the read: an answer that sends a byte every
   # few seconds would hold the call for hours. So the whole call has a deadline of its own.
@@ -150,7 +151,7 @@ defmodule Ehos.DeploymentIdentities.GitHubImpl do
   defp call_once(request, opts) do
     proxy = opts |> Keyword.get(:connect_options, []) |> Keyword.take([:proxy])
     plug = if opts[:plug], do: [plug: opts[:plug]], else: []
-    headers = Keyword.get(request, :headers, [accept: "application/json"])
+    headers = Keyword.get(request, :headers, accept: "application/json")
 
     # The caller's options first, the bounds after them, so none is lifted.
     options =

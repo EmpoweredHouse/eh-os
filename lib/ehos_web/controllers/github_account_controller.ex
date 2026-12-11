@@ -43,7 +43,9 @@ defmodule EhosWeb.GitHubAccountController do
   @doc "`POST /api/v1/me/github-accounts`: claims the GitHub account a refused run names."
   @spec claim(Plug.Conn.t(), map()) :: Plug.Conn.t()
   def claim(conn, _params) do
-    {:error, :forbidden} = GitHubAccounts.claim(conn.assigns.current_scope, conn.body_params["exchange"])
+    {:error, :forbidden} =
+      GitHubAccounts.claim(conn.assigns.current_scope, conn.body_params["exchange"])
+
     refuse(conn, :forbidden, :forbidden, @no_claims)
   end
 
