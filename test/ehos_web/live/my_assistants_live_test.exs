@@ -80,10 +80,10 @@ defmodule EhosWeb.MyAssistantsLiveTest do
       refute has_element?(lv, "#assistant-steps")
     end
 
-    test "is in the person's part of the navigation", c do
+    test "is a tab of the account, in the account box", c do
       {:ok, lv, _html} = c.conn |> log_in_person(person_fixture()) |> live(~p"/me/activity")
 
-      assert has_element?(lv, ~s(#nav-my-assistants[href="/me/assistants"]))
+      assert has_element?(lv, ~s(#account #account-assistants[href="/me/assistants"]))
     end
   end
 

@@ -80,6 +80,10 @@ defmodule EhosWeb.Authorize do
     end
   end
 
+  @typedoc "A page's check: the capability it names, or the list of them, with its scope."
+  @type check ::
+          {String.t() | [String.t()], :platform | :anywhere | :within_application}
+
   @doc """
   Whether `person` would be let into a page that names `capability` at `scope`, without a route's
   parameters: for the navigation. A page about one application is not reached from there.
@@ -95,6 +99,22 @@ defmodule EhosWeb.Authorize do
     do: Authority.holds_any?(person, capabilities)
 
   def permits?(person, {capability, :anywhere}), do: Authority.scopes(person, capability) != []
+
+  @doc """
+  Whether `person` would be let into a page that names `capability` at `scope`, for the page of
+  `application` when the scope is `:within_application`: for the tabs of an object.
+  """
+  @spec permits?(Ehos.Accounts.Person.t() | nil, check(), Ehos.Applications.Application.t() | nil) ::
+          boolean()
+  def permits?(person, {capability, :within_application}, %{id: application_id}) do
+    capability
+    |> List.wrap()
+    |> Enum.flat_map(&Authority.scopes(person, &1))
+    |> Enum.any?(&Applications.within_application?(&1, application_id))
+  end
+
+  def permits?(_person, {_capability, :within_application}, nil), do: false
+  def permits?(person, check, _application), do: permits?(person, check)
 
   @doc false
   @spec on_mount(
@@ -145,11 +165,9 @@ defmodule EhosWeb.Authorize do
           else: refuse(socket, capability)
 
       application ->
-        if capabilities
-           |> Enum.flat_map(&Authority.scopes(person, &1))
-           |> Enum.any?(&Applications.within_application?(&1, application.id)),
-           do: {:cont, Phoenix.Component.assign(socket, :application, application)},
-           else: refuse(socket, capability, scope: {:application, application.id})
+        if permits?(person, {capabilities, :within_application}, application),
+          do: {:cont, Phoenix.Component.assign(socket, :application, application)},
+          else: refuse(socket, capability, scope: {:application, application.id})
     end
   end
 
@@ -167,9 +185,15 @@ defmodule EhosWeb.Authorize do
     end
   end
 
-  # D-39: a refused page is a refused decision, and is recorded like any other. One that names
-  # several capabilities is recorded with the first, and the others in its details.
-  defp refuse(socket, capability, entry \\ []) do
+  @doc """
+  Refuses the page being mounted to someone without `capability`, or any of a list of them: records
+  the refusal (D-39), and sends them to the home page with a sentence that names what they lack.
+  `entry` adds to the audit entry, such as its `scope:`. One that names several capabilities is
+  recorded with the first, and the others in its details.
+  """
+  @spec refuse(Phoenix.LiveView.Socket.t(), String.t() | [String.t()], keyword()) ::
+          {:halt, Phoenix.LiveView.Socket.t()}
+  def refuse(socket, capability, entry \\ []) do
     [first | others] = capabilities = List.wrap(capability)
     details = %{"page" => inspect(socket.view)}
     details = if others == [], do: details, else: Map.put(details, "or", others)

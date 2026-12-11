@@ -19,16 +19,18 @@ organisation only).
 | --- | --- | --- |
 | 1 · The record, the patterns and the map of the console | ☑ | [#2323](https://github.com/EmpoweredHouse/eh-os/issues/2323), [#2330](https://github.com/EmpoweredHouse/eh-os/pull/2330); D-223 accepted |
 | 2 · The badge and the card head in `ehos_design` | ☑ | [#2324](https://github.com/EmpoweredHouse/eh-os/issues/2324), ehos-tools [#1575](https://github.com/EmpoweredHouse/ehos-tools/pull/1575), [#2331](https://github.com/EmpoweredHouse/eh-os/pull/2331); `ehos_design` 0.7.0 |
-| 3 · The frame of an object, and the menu | ◐ | [#2340](https://github.com/EmpoweredHouse/eh-os/issues/2340) |
+| 3 · The frame of an object, and the menu | ☑ | [#2340](https://github.com/EmpoweredHouse/eh-os/issues/2340), [#2344](https://github.com/EmpoweredHouse/eh-os/pull/2344) |
 | 4 · An application | ☐ | |
 | 5 · The installation | ☐ | |
 | 6 · A person's account | ☐ | |
 | 7 · Home, People, Applications and the rest | ☐ | |
 | 8 · Every page checked against its board, and the release | ☐ | |
 
-**Current:** step 3, in a session of its own, which the session that keeps this plan starts and checks.
+**Current:** steps 1 to 3 are merged; no step is running.
 
-**Next:** steps 4 to 7, in parallel sessions, once step 3 is merged.
+**Next:** steps 4 to 7, in parallel sessions. Before step 5 wires the hook into the installation's
+pages, settle [#2343](https://github.com/EmpoweredHouse/eh-os/issues/2343), which asks the person's
+roles once when a page of an object opens.
 
 Step 2 touches only ehos-tools and may run beside step 1. Step 3 needs steps 1 and 2. Steps 4 to 7
 each need step 3, touch their own LiveViews, and may run beside one another in sessions of their
