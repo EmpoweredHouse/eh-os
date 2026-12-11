@@ -125,7 +125,8 @@ to anyone else.
 
 1. **The person starts it**, signed in to the console within the last ten minutes, as the console's
    settings ask: *Link a GitHub account* on their page, a form sent with the console's CSRF token,
-   or `ehosctl github link`, which starts an attempt and opens its page in the browser. The page names the person who is
+   or `ehosctl github link`, which starts an attempt and opens its page in the browser. Either way,
+   the page checks the recent sign-in before it sends the browser to GitHub. The page names the person who is
    signed in before it sends them to GitHub. A session someone else took over cannot start a link
    without signing in again.
 2. **EHOS sends the browser to GitHub's authorization page** with a `state` and a PKCE challenge.
@@ -227,7 +228,7 @@ longer written. Rows already written keep their actions. The audit table of
 
 | Command | Route |
 | --- | --- |
-| `ehosctl github link` (new) | Starts an attempt through EHOS's API, which gives its id and its page. Opens that page in the browser, where the console session takes the attempt as its state. Reads that attempt's outcome every few seconds: waiting, linked, or refused with its reason. Gives up after the state's ten minutes. A link the person already had never counts as this attempt's outcome |
+| `ehosctl github link` (new) | `POST /api/v1/me/github-accounts/attempts` starts an attempt and gives its id and its page; `GET /api/v1/me/github-accounts/attempts/:id` gives its outcome, to its own person only. Opens that page in the browser, where the console session takes the attempt as its state only if the session's person started it; otherwise the page refuses as `not_yours`, records it, and ends the attempt. The attempt is the person's one live state, and starting one replaces the last; the start is under the API's rate limit as every route is. Reads that attempt's outcome every few seconds: waiting, linked, or refused with its reason. A linked outcome says when revoking the grant failed, so `ehosctl` prints the same advice the console gives. Gives up after the state's ten minutes. A link the person already had never counts as this attempt's outcome |
 | `ehosctl github list`, `ehosctl github remove` | As now |
 | `ehosctl people github list`, `ehosctl people github remove` | `GET /api/v1/github-accounts` lists the links, not the claims waiting, to a holder of `ehos.people.manage`, as now; remove as now |
 | `ehosctl install --github-app`, `ehosctl upgrade --github-app [--github-app-owner <organization>]` (new) | The platform plane, outside EHOS's API ([D-87](0087-ehosctl-is-one-tool-for-the-developer-and-the-operator-with-a-governed-plane-through-the-api-and-a-platform-plane-outside-it.md)) |
@@ -281,10 +282,13 @@ Tests the step that builds it must write; none exists yet:
   Another person's session, a reused or expired state, or a wrong PKCE verifier is refused and
   recorded (`not_yours`), and makes no link ([FM-21](../TESTING.md#authority)). A callback refused
   in one session, then opened in the session that began the flow, is refused too, and its code is
-  never exchanged. A callback with no console session ends its state the same way.
+  never exchanged. A callback with no console session ends its state the same way. An attempt that `ehosctl` started, opened in another person's
+  console session, is refused there and ended.
 - The grant GitHub returns is revoked before the callback answers, and no column, log line or
   audit detail holds its access or refresh token. GitHub is a Hammox mock behind a behaviour
   (D-160), and its answers outside the limits, or naming no valid id or login, are refused.
+- When revoking the grant fails, the link is still made, the log line holds neither token, and the
+  console and the attempt's outcome tell the person to revoke the app on GitHub.
 - A GitHub id linked to another person is refused as `already_linked`. A person disabled while
   GitHub answered is refused, and `test/ehos/binding_lock_test.exs` races linking against disabling.
 - A person's refused links past 60 a minute are refused unrecorded, as D-169 has it.
