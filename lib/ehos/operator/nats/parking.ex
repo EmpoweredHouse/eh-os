@@ -94,19 +94,17 @@ defmodule Ehos.Operator.Nats.Parking do
 
   @typedoc """
   What the operator's pass knows of the environment's durable consumers: those in place, those a
-  grant gives on a stream in the environment, the names a grant gives, those of a stream NATS did
-  not list this pass, those NATS refused to change to take what is delivered again, whether it
-  made `EHOS_PARKED` this pass, what NATS said of each consumer in place and of its stream
-  (`delivery`), which sets the room a copy delivered again may take (D-218), with how far each
-  consumer in place that the pass did not make had acknowledged its stream by an earlier pass
-  (`floors`), and the monotonic time, in milliseconds, after which the pass begins nothing more
-  (`deadline`), none if `nil`.
+  grant gives on a stream in the environment, the names a grant gives, those NATS refused to
+  change to take what is delivered again, whether it made `EHOS_PARKED` this pass, what NATS said
+  of each consumer in place and of its stream (`delivery`), which sets the room a copy delivered
+  again may take (D-218), with how far each consumer in place that the pass did not make had
+  acknowledged its stream by an earlier pass (`floors`), and the monotonic time, in milliseconds,
+  after which the pass begins nothing more (`deadline`), none if `nil`.
   """
   @type facts :: %{
           in_place: [consumer()],
           granted: [consumer()],
           wanted: [String.t()],
-          unlisted: [String.t()],
           unsettled: [String.t()],
           made: boolean(),
           delivery: [Ehos.Operator.Nats.Delivery.facts()],
@@ -189,8 +187,9 @@ defmodule Ehos.Operator.Nats.Parking do
   @doc """
   Runs one pass over `connection`, an account's, for `environment`, the `EhosEnvironment` as the
   API server returned it, with what the pass knows of its durable consumers, `facts`, at `now`:
-  first the requests, then the advisories, then the list. It stops at the first request NATS does not
-  answer, or once its deadline passed (#2287), and the status keeps what the pass did until then.
+  the requests and the advisories, either first as the pass's time says (#2307), then the list. It
+  stops at the first request NATS does not answer, or once its deadline passed (#2287), and the
+  status keeps what the pass did until then.
   """
   @spec pass(pid(), map(), facts(), DateTime.t()) :: result()
   def pass(connection, environment, %{in_place: consumers} = facts, now) do
@@ -203,15 +202,28 @@ defmodule Ehos.Operator.Nats.Parking do
     |> get_in(["status", field()])
     |> begun(facts)
     |> Map.put(:asked, for(%{"id" => id} when is_binary(id) <- requests, do: id))
-    |> step(&requests_done(&1, connection, requests, by_name))
-    |> step(&advisories_read(&1, connection, granted, DateTime.truncate(now, :second)))
+    |> first_steps(
+      &requests_done(&1, connection, requests, by_name),
+      &advisories_read(&1, connection, granted, DateTime.truncate(now, :second)),
+      now
+    )
     |> step(&listed(&1, connection, now))
     |> result()
   end
 
+  # #2307: on a slow NATS, requests that wait would keep the advisories unread until their store
+  # dropped them, and advisories many would keep people's requests waiting: either goes first, by
+  # the pass, so that both move on. While the store of parked messages is full, the requests go
+  # first, as a drop makes room for what the advisories park.
+  defp first_steps(pass, requests, advisories, now) do
+    if pass.full or :erlang.phash2(now, 2) == 0,
+      do: pass |> step(requests) |> step(advisories),
+      else: pass |> step(advisories) |> step(requests)
+  end
+
   # What the last pass recorded, each value that is not there as none. A stream of parked messages
   # made this pass holds none of what was listed.
-  defp begun(previous, %{wanted: wanted, unlisted: unlisted, made: made?} = facts) do
+  defp begun(previous, %{wanted: wanted, made: made?} = facts) do
     previous =
       if made?, do: Map.drop(previous || %{}, ["messages", "count", "counts"]), else: previous
 
@@ -237,6 +249,8 @@ defmodule Ehos.Operator.Nats.Parking do
       delivery: Map.fetch!(facts, :delivery),
       granted: Map.fetch!(facts, :granted),
       parked: [],
+      # #2307: the first sequence this pass parked at, none until it parks one.
+      parked_from: nil,
       refused: [],
       halted: false,
       late?: false,
@@ -244,7 +258,6 @@ defmodule Ehos.Operator.Nats.Parking do
       floors: Map.fetch!(facts, :floors),
       budget: @per_pass,
       wanted: wanted,
-      unlisted: unlisted,
       unsettled: Map.get(facts, :unsettled, [])
     }
   end
@@ -410,7 +423,15 @@ defmodule Ehos.Operator.Nats.Parking do
   defp copy_delivered({:ok, nil}, pass, _connection, {request, _by_name}),
     do: request_left({pass, :done}, request["id"], true)
 
-  defp copy_delivered({:ok, copy}, pass, connection, {request, by_name} = asked) do
+  defp copy_delivered({:ok, copy}, pass, connection, asked) do
+    if seen?(pass, copy["seq"]),
+      do: copy_redelivered(pass, connection, copy, asked),
+      else: copy_delivered({:ok, nil}, pass, connection, asked)
+  end
+
+  defp copy_delivered({:error, message}, pass, _connection, _asked), do: failed(pass, message)
+
+  defp copy_redelivered(pass, connection, copy, {request, by_name} = asked) do
     case delivered(pass, connection, copy, by_name) do
       {:ok, pass} ->
         copies_delivered(unlisted(pass, copy["seq"]), connection, asked, copy["seq"] + 1)
@@ -426,7 +447,10 @@ defmodule Ehos.Operator.Nats.Parking do
     end
   end
 
-  defp copy_delivered({:error, message}, pass, _connection, _asked), do: failed(pass, message)
+  # #2307: a copy this pass parked, after the advisories went first, is not one the person saw; nor
+  # is any after it.
+  defp seen?(%{parked_from: nil}, _seq), do: true
+  defp seen?(%{parked_from: from}, seq), do: seq < from
 
   # A request to drop all of a consumer's copies reads one and drops it before the next, as one to
   # deliver them again does: a pass whose time runs out has dropped what it read (#2287).
@@ -444,11 +468,14 @@ defmodule Ehos.Operator.Nats.Parking do
 
     with {:ok, %{"seq" => seq}} <-
            JetStream.message(connection, @parked, %{"seq" => from, "next_by_subj" => subject}),
+         true <- seen?(pass, seq),
          :ok <- JetStream.delete_message(connection, @parked, seq) do
       pass = %{unlisted(pass, seq) | budget: pass.budget - 1}
       copies_dropped(pass, connection, request, seq + 1)
     else
       {:ok, nil} -> request_left({pass, :done}, request["id"], true)
+      # #2307: only those this pass parked are left, which the person did not see.
+      false -> request_left({pass, :done}, request["id"], true)
       {:error, message} -> failed(pass, message)
     end
   end
@@ -781,17 +808,11 @@ defmodule Ehos.Operator.Nats.Parking do
          {:ok, %{"stream" => stream, "consumer" => name, "stream_seq" => seq} = advisory},
          {by_name, now}
        ) do
-    cond do
-      # A consumer whose stream NATS did not list this pass: its advisory waits for the next one.
-      name in pass.unlisted ->
-        {:stop, pass}
-
-      Map.has_key?(by_name, name) ->
-        copied(pass, connection, {stream, seq, advisory, by_name[name]}, now)
-
-      # A consumer no grant names any more: nothing would take it again.
-      true ->
-        {:ok, pass}
+    # A consumer no grant names any more: nothing would take it again. #2307: one whose stream's
+    # consumers the pass did not list is copied: the stream is there.
+    case by_name do
+      %{^name => consumer} -> copied(pass, connection, {stream, seq, advisory, consumer}, now)
+      %{} -> {:ok, pass}
     end
   end
 
@@ -837,7 +858,7 @@ defmodule Ehos.Operator.Nats.Parking do
       # Listed by `listed/2`, after the older copies the list does not hold yet.
       {:ok, sequence} ->
         entry = entry(sequence, consumer, Map.new(headers))
-        {:ok, %{pass | parked: [entry | pass.parked]}}
+        {:ok, %{pass | parked: [entry | pass.parked], parked_from: pass.parked_from || sequence}}
 
       # #2124: a copy NATS can never keep is recorded as lost, with why, so that the advisories
       # after it are read; one it may keep later stops the pass at this advisory. The lost entry

@@ -22,8 +22,8 @@ defmodule Ehos.Operator.Nats.Streams do
   of the time the pass has left once it has listed the streams and deleted those no deployment
   publishes on, in an order that changes with it, so that the rest of the pass makes the consumers
   missing on the streams it listed. A stream it did not list waits for a later pass: the result
-  keeps its consumers in place, and says why it did not list them (`unread`). Parking reads no
-  advisory past one of such a consumer in that pass, as it reads them in order.
+  keeps its consumers in place, and says why it did not list them (`unread`). Parking still parks
+  what such a consumer did not take: its stream is there.
 
   A consumer takes every message of a stream that the operator had not recorded, or made in the
   pass, since nothing there is older than the grants that wait for it. On a stream already there, it
@@ -785,7 +785,6 @@ defmodule Ehos.Operator.Nats.Streams do
       in_place: in_place,
       granted: Enum.filter(wanted.consumers, &(&1.stream in wanted.streams)),
       wanted: Enum.map(wanted.consumers, & &1.name),
-      unlisted: for(consumer <- unlisted(pass, wanted), do: consumer.name),
       made: pass.parked_made?,
       # D-218: the room a copy delivered again may take in its publisher's stream.
       delivery: pass.delivery,
