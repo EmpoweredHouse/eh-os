@@ -256,6 +256,7 @@ defmodule Ehos.Operator.EnvironmentController do
     |> Axn.update_status(fn status ->
       status
       |> Map.put(Streams.recorded_field(), result.streams)
+      |> Map.put(Streams.awaited_field(), Enum.take(result.awaited, Delivery.recorded()))
       |> put_lost(lost)
     end)
     |> streams_condition(result.refused, streams_message(result, lost))

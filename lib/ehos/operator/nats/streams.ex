@@ -70,6 +70,9 @@ defmodule Ehos.Operator.Nats.Streams do
   # 30 seconds between two passes, and far less than the 5 minutes its NATS user lives.
   @within 25_000
   @late "the time a pass has run out, and the rest waits for the next pass"
+  # #2299: the steps before the consumers are made begin their next stream only in this part of
+  # the pass, so that a NATS that answers slowly leaves the rest of the pass to make them.
+  @first_share 2
   @late_reads "the time a pass has run out"
 
   @typedoc """
@@ -78,7 +81,9 @@ defmodule Ehos.Operator.Nats.Streams do
   lost, what NATS refused, what it said of each consumer in place, why it said nothing of others,
   and the NATS names of the consumers in place, which the environment's applications want, less
   those NATS said it does not hold and those the pass made, whose records from before are of
-  another consumer.
+  another consumer, and with those of the streams whose consumers the pass did not list. `awaited`
+  is each consumer a grant names on a stream there that the pass did not make, with since when
+  the operator wants it, for the status (`awaited_field/0`).
   """
   @type result :: %{
           published: [String.t()],
@@ -91,6 +96,7 @@ defmodule Ehos.Operator.Nats.Streams do
           unread: [String.t()],
           in_place: [String.t()],
           wanted: [String.t()],
+          awaited: [%{String.t() => String.t()}],
           parking: Parking.result() | :none | nil
         }
 
@@ -124,6 +130,7 @@ defmodule Ehos.Operator.Nats.Streams do
          unread: [],
          in_place: [],
          wanted: Enum.map(wanted.consumers, & &1.name),
+         awaited: [],
          parking: nil
        }}
     else
@@ -138,6 +145,13 @@ defmodule Ehos.Operator.Nats.Streams do
   @doc "The status field that records the streams the operator made in an environment."
   @spec recorded_field() :: String.t()
   def recorded_field, do: "eventsStreams"
+
+  @doc """
+  The status field that records each consumer a grant names that the operator has not made yet,
+  and since when it wants it: the consumer starts minutes before that, when it is made.
+  """
+  @spec awaited_field() :: String.t()
+  def awaited_field, do: "eventsAwaited"
 
   @doc """
   The NATS name of the durable consumer through which `engine_consumer` of `application` takes
@@ -248,13 +262,17 @@ defmodule Ehos.Operator.Nats.Streams do
 
   defp reconciled(connection, environment, {wanted, recorded}, {settings, {now, within}}) do
     {pass_within, delivery_within} = within
-    deadline = System.monotonic_time(:millisecond) + pass_within
+    started = System.monotonic_time(:millisecond)
+    deadline = started + pass_within
 
     with {:ok, held} <- JetStream.stream_names(connection) do
-      %{held: held, kept: held, made: [], remade: [], consumers: %{}, unknown: [], created: []}
+      %{held: held, kept: held, made: [], remade: [], consumers: %{}, created: []}
       |> Map.put(:refused, [])
       |> Map.merge(%{
         deadline: deadline,
+        first: started + div(pass_within, @first_share),
+        unreached: 0,
+        awaited: awaited(environment),
         late?: false,
         halted: false,
         delivery: [],
@@ -265,14 +283,14 @@ defmodule Ehos.Operator.Nats.Streams do
         unsettled: []
       })
       |> step(&streams_deleted(&1, connection, wanted, environment))
-      |> step(&consumers_pruned(&1, connection, wanted))
-      |> step(&streams_put(&1, connection, wanted, settings))
+      |> step(&consumers_pruned(&1, connection, wanted, now))
+      |> step(&streams_put(&1, connection, wanted, {settings, now}))
       |> step(&parking_put(&1, connection, wanted, settings))
       |> step(&consumers_made(&1, connection, {wanted, recorded}, now))
       |> delivery_read(connection, wanted, {now, delivery_within})
       |> after_refusal(&consumers_updated(&1, connection))
       |> after_refusal(&parked(&1, connection, environment, wanted, now))
-      |> result(wanted, recorded)
+      |> result(wanted, recorded, now)
     end
   end
 
@@ -301,11 +319,13 @@ defmodule Ehos.Operator.Nats.Streams do
       unanswered_in?(refused) or JetStream.unanswered(:no_responders) in refused or
         unanswered_in?(unread)
 
-  defp result(pass, wanted, recorded) do
+  defp result(pass, wanted, recorded, now) do
     waiting = Enum.reject(wanted.consumers, &(&1.stream in wanted.streams))
 
-    # A consumer NATS answered it does not hold is not in place; one it did not answer of is.
+    # A consumer NATS answered it does not hold is not in place; one it did not answer of is, as is
+    # one of a stream whose consumers the pass did not list.
     in_place = Enum.map(in_place(pass, wanted), & &1.name) -- pass.absent
+    unlisted = for consumer <- unlisted(pass, wanted), do: consumer.name
 
     {:ok,
      %{
@@ -320,18 +340,82 @@ defmodule Ehos.Operator.Nats.Streams do
          ),
        refused: Enum.reverse(pass.refused),
        delivery: pass.delivery,
-       unread: pass.unread,
-       in_place: in_place -- Enum.map(pass.created, & &1.name),
+       unread: pass.unread ++ listings_late(pass),
+       in_place: (in_place -- Enum.map(pass.created, & &1.name)) ++ unlisted,
        wanted: Enum.map(wanted.consumers, & &1.name),
+       awaited: awaited(pass, wanted, now),
        parking: Map.get(pass, :parking)
      }}
+  end
+
+  # #2299: the consumers of the streams there whose consumers the pass did not list, as it did not
+  # reach them or NATS did not answer; they are neither made nor read.
+  defp unlisted(pass, wanted),
+    do:
+      Enum.filter(
+        wanted.consumers,
+        &(&1.stream in present(pass, wanted) and not listed?(pass, &1.stream))
+      )
+
+  defp listed?(pass, stream), do: stream in pass.made or is_map_key(pass.consumers, stream)
+
+  defp listings_late(%{unreached: 0}), do: []
+
+  defp listings_late(%{unreached: unreached, consumers: listed}) do
+    reached = map_size(listed)
+
+    [
+      "the time a pass gives the listings ran out after they reached " <>
+        "#{reached} of #{reached + unreached} streams"
+    ]
+  end
+
+  # #2299: since when the operator wants each consumer it did not make: the time recorded before,
+  # or the pass's for one it found missing now. A consumer of a stream the pass did not list keeps
+  # what was recorded, and gets no time of its own.
+  defp awaited(pass, wanted, now) do
+    since = now |> DateTime.truncate(:second) |> DateTime.to_iso8601()
+    present = present(pass, wanted)
+
+    for consumer <- wanted.consumers,
+        consumer.stream in present,
+        consumer not in pass.created,
+        record = awaited_record(pass, consumer, since),
+        do: record
+  end
+
+  defp awaited_record(pass, %{name: name, stream: stream}, since) do
+    previous = Map.get(pass.awaited, name)
+
+    cond do
+      not listed?(pass, stream) and previous ->
+        %{"consumer" => name, "since" => DateTime.to_iso8601(previous)}
+
+      not listed?(pass, stream) or name in held_consumers(pass, stream) ->
+        nil
+
+      true ->
+        %{
+          "consumer" => name,
+          "since" => if(previous, do: DateTime.to_iso8601(previous), else: since)
+        }
+    end
+  end
+
+  # The times the status recorded, by consumer; one it cannot read is not taken.
+  defp awaited(environment) do
+    for %{"consumer" => name, "since" => since} <-
+          get_in(environment, ["status", awaited_field()]) || [],
+        {:ok, at, _offset} <- [DateTime.from_iso8601(since)],
+        into: %{},
+        do: {name, at}
   end
 
   defp in_place(pass, wanted) do
     present = present(pass, wanted)
 
     Enum.filter(wanted.consumers, fn consumer ->
-      consumer.stream in present and consumer.stream not in pass.unknown and
+      consumer.stream in present and listed?(pass, consumer.stream) and
         (consumer in pass.created or consumer.name in held_consumers(pass, consumer.stream))
     end)
   end
@@ -512,12 +596,22 @@ defmodule Ehos.Operator.Nats.Streams do
   end
 
   # The consumers each stream holds once those no grant names are deleted, before any is made, so
-  # an account at its limit has room for a grant that moved.
-  defp consumers_pruned(pass, connection, wanted) do
+  # an account at its limit has room for a grant that moved. #2299: in an order that changes with
+  # the pass, and only in its first part; a stream not reached is not listed, and waits.
+  defp consumers_pruned(pass, connection, wanted, now) do
     wanted.streams
     |> Enum.filter(&(&1 in pass.kept))
-    |> Enum.reduce(pass, &step(&2, fn pass -> stream_pruned(pass, connection, wanted, &1) end))
+    |> rotated(now)
+    |> Enum.reduce(pass, &step(&2, fn pass -> stream_reached(pass, connection, wanted, &1) end))
   end
+
+  defp stream_reached(pass, connection, wanted, stream) do
+    if past?(pass.first),
+      do: %{pass | unreached: pass.unreached + 1},
+      else: stream_pruned(pass, connection, wanted, stream)
+  end
+
+  defp rotated(streams, now), do: Enum.sort_by(streams, &:erlang.phash2({&1, now}))
 
   defp stream_pruned(pass, connection, wanted, stream) do
     names = for %{stream: ^stream, name: name} <- wanted.consumers, do: name
@@ -532,17 +626,27 @@ defmodule Ehos.Operator.Nats.Streams do
       # Every later request fails the same way: the pass stops.
       {:error, :no_jetstream} ->
         message = JetStream.unanswered(:no_responders)
-        refused(%{pass | unknown: [stream | pass.unknown], halted: true}, message)
+        refused(%{pass | halted: true}, message)
 
       {:error, message} ->
         halted = JetStream.unanswered?(message)
-        refused(%{pass | unknown: [stream | pass.unknown], halted: halted}, message)
+        refused(%{pass | halted: halted}, message)
     end
   end
 
-  defp streams_put(pass, connection, wanted, settings) do
-    wanted.streams
-    |> attempt(pass, &stream_put(connection, &1, &1 in pass.kept, settings))
+  # #2299: a stream not there is made at once; the limits of those there are checked in an order
+  # that changes with the pass, and only in its first part.
+  defp streams_put(pass, connection, wanted, {settings, now}) do
+    {held, missing} = Enum.split_with(wanted.streams, &(&1 in pass.kept))
+
+    (missing ++ rotated(held, now))
+    |> attempt(pass, fn stream ->
+      held? = stream in pass.kept
+
+      if held? and past?(pass.first),
+        do: :kept,
+        else: stream_put(connection, stream, held?, settings)
+    end)
     |> then(fn {made, pass} -> %{pass | made: made} end)
   end
 
@@ -640,8 +744,7 @@ defmodule Ehos.Operator.Nats.Streams do
       in_place: in_place,
       granted: Enum.filter(wanted.consumers, &(&1.stream in wanted.streams)),
       wanted: Enum.map(wanted.consumers, & &1.name),
-      unlisted:
-        for(consumer <- wanted.consumers, consumer.stream in pass.unknown, do: consumer.name),
+      unlisted: for(consumer <- unlisted(pass, wanted), do: consumer.name),
       made: pass.parked_made?,
       # D-218: the room a copy delivered again may take in its publisher's stream.
       delivery: pass.delivery,
@@ -679,7 +782,7 @@ defmodule Ehos.Operator.Nats.Streams do
 
     missing =
       Enum.filter(wanted.consumers, fn consumer ->
-        consumer.stream in present and consumer.stream not in pass.unknown and
+        consumer.stream in present and listed?(pass, consumer.stream) and
           consumer.name not in held_consumers(pass, consumer.stream)
       end)
 
@@ -687,7 +790,12 @@ defmodule Ehos.Operator.Nats.Streams do
       attempt(
         missing,
         pass,
-        &consumer_made(connection, &1, {&1.stream in fresh, pass.parking?}, now),
+        &consumer_made(
+          connection,
+          &1,
+          {&1.stream in fresh, pass.parking?},
+          Map.get(pass.awaited, &1.name, now)
+        ),
         :any
       )
 
@@ -771,8 +879,9 @@ defmodule Ehos.Operator.Nats.Streams do
     }
   end
 
-  defp consumer_made(connection, consumer, {fresh?, parking?}, now) do
-    config = consumer_config(consumer, fresh?, now, parking?)
+  # A consumer on a stream there starts minutes before `since`, when the operator first wanted it.
+  defp consumer_made(connection, consumer, {fresh?, parking?}, since) do
+    config = consumer_config(consumer, fresh?, since, parking?)
     JetStream.create_consumer(connection, consumer.stream, config)
   end
 

@@ -683,7 +683,8 @@ defmodule Ehos.Operator.Nats.StreamsTest do
                   "NATS did not say what the consumer #{ledger} of billing holds: " <>
                     "insufficient resources"
                 ],
-                in_place: [ledger]
+                in_place: [ledger],
+                awaited: []
               }}
   end
 
@@ -911,6 +912,146 @@ defmodule Ehos.Operator.Nats.StreamsTest do
 
     assert {:ok, %{parking: %{status: %{"handled" => ["r-1"]}}}} =
              Streams.ensure(@conn, stub.(1_000), deployments, c.settings, @now)
+  end
+
+  # #2299: the first steps go through the streams in another order each pass, and only in the first
+  # half of the pass: a NATS that answers each request slowly, with many streams, still has every
+  # consumer made over a few passes.
+  test "makes every consumer over a few passes, though NATS answers each request slowly", c do
+    publishers = for n <- 1..6, do: "p#{n}"
+
+    account =
+      FakeJetStream.stub(Map.new(publishers, &{&1, {stream(&1), []}}),
+        slow: {"$JS.API.", 40}
+      )
+
+    deployments =
+      for(p <- publishers, do: deployment(p, publishes: ["#{p}.thing_done.v1"])) ++
+        [
+          deployment("office",
+            subscribes:
+              Map.new(publishers, &{"#{&1}.thing_done.v1", ["office.ledger:inbox:#{&1}"]})
+          )
+        ]
+
+    held = fn ->
+      account |> FakeJetStream.streams() |> Enum.flat_map(&Map.keys(elem(&1, 1).consumers))
+    end
+
+    passes =
+      Enum.reduce_while(0..9, environment(publishers), fn pass, environment ->
+        mock_keys_and_ca(c.keys)
+        now = DateTime.add(@now, 30 * pass)
+
+        {:ok, result} =
+          Streams.ensure(@conn, environment, deployments, c.settings, now, within: 400)
+
+        environment = put_in(environment["status"]["eventsAwaited"], result.awaited)
+        if length(held.()) == 6, do: {:halt, pass + 1}, else: {:cont, environment}
+      end)
+
+    assert passes in 2..9
+  end
+
+  test "lists no stream's consumers after half the pass, and keeps those it did not list in place",
+       c do
+    publishers = ["p1", "p2", "p3"]
+
+    names =
+      for p <- publishers,
+          do: Streams.consumer_name("office", "#{p}.thing_done.v1", "office.ledger:inbox:#{p}")
+
+    account =
+      FakeJetStream.stub(
+        Map.new(Enum.zip(publishers, names), fn {p, name} -> {p, {stream(p), [name]}} end),
+        slow: {"$JS.API.CONSUMER.NAMES.", 300}
+      )
+
+    deployments =
+      for(p <- publishers, do: deployment(p, publishes: ["#{p}.thing_done.v1"])) ++
+        [
+          deployment("office",
+            subscribes:
+              Map.new(publishers, &{"#{&1}.thing_done.v1", ["office.ledger:inbox:#{&1}"]})
+          )
+        ]
+
+    mock_keys_and_ca(c.keys)
+
+    assert {:ok, %{in_place: in_place, delivery: delivery, unread: [unread], awaited: []}} =
+             Streams.ensure(@conn, environment(publishers), deployments, c.settings, @now,
+               within: 1_000
+             )
+
+    # Two listings of 300 ms begin in the first 500 ms; the third waits for the next pass.
+    assert Enum.sort(in_place) == Enum.sort(names)
+    assert length(delivery) == 2
+
+    assert unread ==
+             "the time a pass gives the listings ran out after they reached 2 of 3 streams"
+
+    assert writes(account) == []
+  end
+
+  # #2299: a consumer the operator could not make at once starts minutes before the pass that
+  # first wanted it, whenever it is made.
+  test "makes a consumer late from minutes before the operator first wanted it", c do
+    ledger = Streams.consumer_name("office", @invoices, @ledger)
+    account = FakeJetStream.stub(%{"billing" => {stream("billing"), []}})
+    mock_keys_and_ca(c.keys)
+
+    environment =
+      put_in(environment(["billing"])["status"]["eventsAwaited"], [
+        %{"consumer" => ledger, "since" => "2026-11-28T11:40:00Z"}
+      ])
+
+    deployments = [
+      deployment("billing", publishes: [@invoices]),
+      deployment("office", subscribes: %{@invoices => [@ledger]})
+    ]
+
+    assert {:ok, %{awaited: []}} =
+             Streams.ensure(@conn, environment, deployments, c.settings, @now)
+
+    assert writes(account) == [
+             {:create_consumer, "billing",
+              Map.put(
+                consumer("office", @ledger, :recent),
+                "opt_start_time",
+                "2026-11-28T11:35:00Z"
+              )}
+           ]
+  end
+
+  test "records since when it wants each consumer it did not make, and keeps the earlier time",
+       c do
+    ledger = Streams.consumer_name("office", @invoices, @ledger)
+    audit = Streams.consumer_name("office", @invoices, @audit)
+    FakeJetStream.stub(%{"billing" => {stream("billing"), []}}, max_consumers: 0)
+    mock_keys_and_ca(c.keys)
+
+    environment =
+      put_in(environment(["billing"])["status"]["eventsAwaited"], [
+        %{"consumer" => ledger, "since" => "2026-11-28T11:40:00Z"},
+        %{"consumer" => "no-grant-names-it", "since" => "2026-11-28T11:00:00Z"}
+      ])
+
+    deployments = [
+      deployment("billing", publishes: [@invoices]),
+      deployment("office", subscribes: %{@invoices => [@ledger, @audit]})
+    ]
+
+    assert {:ok, %{awaited: awaited}} =
+             Streams.ensure(@conn, environment, deployments, c.settings, @now)
+
+    assert Enum.sort_by(awaited, & &1["consumer"]) ==
+             Enum.sort_by(
+               [
+                 %{"consumer" => ledger, "since" => "2026-11-28T11:40:00Z"},
+                 %{"consumer" => audit, "since" => "2026-11-28T12:00:00Z"}
+               ],
+               & &1["consumer"]
+             )
   end
 
   describe "parking what a subscriber does not take (D-216)" do
@@ -2322,7 +2463,7 @@ defmodule Ehos.Operator.Nats.StreamsTest do
   # What a pass made; what it read of the consumers is the tests' below that name it.
   defp ensure(c, environment, deployments) do
     with {:ok, result} <- read(c, environment, deployments),
-         do: {:ok, Map.drop(result, [:delivery, :unread, :in_place])}
+         do: {:ok, Map.drop(result, [:delivery, :unread, :in_place, :awaited])}
   end
 
   # What a pass wrote of the publishers' streams and the grants' consumers; the parking streams,
