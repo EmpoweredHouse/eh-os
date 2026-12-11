@@ -130,6 +130,9 @@ the ids it names are looked up**.
   29 September 2026, after a review found that nothing caught a forgotten cut.
 - The console's websocket refuses a frame, or a message across frames, beyond 256 KiB. Its
   long-poll fallback reads up to 8 MB a request, which Phoenix offers no option to bound.
+  *Amended on 11 December 2026 ([#2306](https://github.com/EmpoweredHouse/eh-os/issues/2306)):*
+  the socket decodes a message of more than 250,000 bytes with a heap of at most 32 MB, and closes
+  when the decode needs more.
 - A refused magic link is recorded by `EhosWeb.PersonAuth.refused_link/1`, which both the
   confirmation page's mount and the session controller call. A refused link redirects from the
   page's first mount, so a link opened once is one row.

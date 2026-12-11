@@ -6,6 +6,7 @@ defmodule EhosWeb.EndpointTest do
   import Hammox, only: [set_mox_global: 1]
 
   alias EhosWeb.Endpoint
+  alias Phoenix.Socket.V2.JSONSerializer
 
   setup :set_mox_global
 
@@ -198,6 +199,47 @@ defmodule EhosWeb.EndpointTest do
       # D-46 says 256 KiB.
       assert is_integer(frame) and chunk <= frame and frame <= 262_144
       assert is_integer(fragmented) and chunk <= fragmented and fragmented <= 262_144
+    end
+
+    # #2306: the decode of a message has a heap of its own, set here rather than taken from
+    # Phoenix's default, and room for the costliest message of 256 KiB the WebSocket takes.
+    @tag evidence: "D-46"
+    test "decodes the costliest message the WebSocket takes within the socket's bound" do
+      [{"/live", Phoenix.LiveView.Socket, opts}] =
+        for {"/live", _, _} = socket <- Endpoint.__sockets__(), do: socket
+
+      bound = opts[:max_parse_heap_size]
+      assert is_integer(bound)
+
+      # The costliest shapes measured for their size: a list of empty objects, and deep nesting.
+      maps = String.duplicate("{},", div(262_144 - 64, 3) - 1) <> "{}"
+      depth = div(262_144 - 64, 7)
+      nested = String.duplicate(~s({"":[), depth) <> "0" <> String.duplicate("]}", depth)
+
+      for payload <- ["[#{maps}]", nested] do
+        message = ~s(["1","2","lv:1","event",#{payload}])
+        assert byte_size(message) <= 262_144
+
+        # As `Phoenix.Socket` decodes a large message: in a process with this heap at most.
+        decode = fn words ->
+          {pid, ref} =
+            :erlang.spawn_opt(
+              fn -> exit({:ok, JSONSerializer.decode!(message, opcode: :text)}) end,
+              [
+                :monitor,
+                min_heap_size: min(div(byte_size(message), 4), div(words, 8)),
+                max_heap_size: %{size: words, kill: true, error_logger: false}
+              ]
+            )
+
+          assert_receive {:DOWN, ^ref, :process, ^pid, reason}, 5_000
+          reason
+        end
+
+        assert {:ok, _message} = decode.(bound)
+        # It is a bound: an eighth of it does not decode the same message.
+        assert decode.(div(bound, 8)) == :killed
+      end
     end
 
     test "gives the LiveView socket the same options, read when a connection arrives" do
