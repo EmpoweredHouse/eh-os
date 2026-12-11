@@ -4,10 +4,10 @@ in it must not be able to open a connection to a host of their own, the cloud's 
 another namespace's pods. One rule names what it reaches in the cluster and the SMTP relay's port;
 the internet, over HTTPS, it reaches only through a proxy, Squid, that admits the hosts in
 `governance.egress.proxy.allowedHosts` and `governance.assistants.clientHosts` (D-214), and with a
-GitHub App `github.com` and `api.github.com` (D-222), by name, in the CONNECT line and in the TLS client hello inside the tunnel (D-135, #692), and refuses
-everything else. The proxy is a role of EHOS's own
-image (D-26). What it leaves open, the SMTP port and DNS, D-125 says; with public certificates, port
-53 of public addresses too, for the company's name servers (D-162).
+GitHub App `github.com` and `api.github.com` (D-222), by name, in the CONNECT line and in the TLS
+client hello inside the tunnel (D-135, #692), and refuses everything else. The proxy is a role of
+EHOS's own image (D-26). What it leaves open, the SMTP port and DNS, D-125 says; with public
+certificates, port 53 of public addresses too, for the company's name servers (D-162).
 
 The rule is egress only: who may reach the governance plane is the ingress controller's affair, and
 the components it calls admit it on their own side.
