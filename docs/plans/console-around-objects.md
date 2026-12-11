@@ -17,18 +17,18 @@ organisation only).
 
 | Step | State | Issue and pull requests |
 | --- | --- | --- |
-| 1 · The record, the patterns and the map of the console | ◐ | [#2323](https://github.com/EmpoweredHouse/eh-os/issues/2323) |
-| 2 · The badge and the card head in `ehos_design` | ◐ | [#2324](https://github.com/EmpoweredHouse/eh-os/issues/2324) |
-| 3 · The frame of an object, and the menu | ☐ | |
+| 1 · The record, the patterns and the map of the console | ☑ | [#2323](https://github.com/EmpoweredHouse/eh-os/issues/2323), [#2330](https://github.com/EmpoweredHouse/eh-os/pull/2330); D-223 accepted |
+| 2 · The badge and the card head in `ehos_design` | ☑ | [#2324](https://github.com/EmpoweredHouse/eh-os/issues/2324), ehos-tools [#1575](https://github.com/EmpoweredHouse/ehos-tools/pull/1575), [#2331](https://github.com/EmpoweredHouse/eh-os/pull/2331); `ehos_design` 0.7.0 |
+| 3 · The frame of an object, and the menu | ◐ | [#2340](https://github.com/EmpoweredHouse/eh-os/issues/2340) |
 | 4 · An application | ☐ | |
 | 5 · The installation | ☐ | |
 | 6 · A person's account | ☐ | |
 | 7 · Home, People, Applications and the rest | ☐ | |
 | 8 · Every page checked against its board, and the release | ☐ | |
 
-**Current:** steps 1 and 2, each in a session of its own, which the session that keeps this plan starts and checks.
+**Current:** step 3, in a session of its own, which the session that keeps this plan starts and checks.
 
-**Next:** step 3 once steps 1 and 2 are merged.
+**Next:** steps 4 to 7, in parallel sessions, once step 3 is merged.
 
 Step 2 touches only ehos-tools and may run beside step 1. Step 3 needs steps 1 and 2. Steps 4 to 7
 each need step 3, touch their own LiveViews, and may run beside one another in sessions of their
@@ -183,6 +183,8 @@ the application are all in place. Stop after: yes
 - `lib/ehos_web/live/promotions_live.ex`, `deploy_live.ex`, `deployment_graph_live.ex`,
   `landscape_live.ex`, `logs_live.ex`, `deployment_trusts_live.ex` (modified): in the frame, with
   each state the section audit lists.
+- `lib/ehos_web/navigation.ex` (modified): remove step 3's transitional Role bindings link, now
+  that Access has its place.
 - Tests first: the LiveView test of each tab and page (modified or new), by the ids
   `docs/console-map.md` names.
 - [ ] `mix test test/ehos_web/live/application_live_test.exs` and the tests of the pages above
@@ -228,6 +230,8 @@ without its place. Stop after: yes
   (modified): Home with "For you" and your applications; the list of applications with
   registration and the link to the check of an `ehos.yaml`; a person with each detail of a role's
   row and Extend; an agent's page; the page of a person without the console.
+- `lib/ehos_web/navigation.ex` (modified): remove step 3's transitional Approvals and Check
+  ehos.yaml links, now that Home and Applications hold them.
 - Tests first: the LiveView test of each page.
 - [ ] the tests of the pages above
 - [ ] `mix precommit`
