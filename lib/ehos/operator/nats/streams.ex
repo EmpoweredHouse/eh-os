@@ -21,7 +21,8 @@ defmodule Ehos.Operator.Nats.Streams do
   The listings of the consumers and the checks of the streams' limits begin only in the first half
   of the pass, in an order that changes with it, so that the rest of the pass makes the consumers
   missing on the streams it listed. A stream it did not list waits for a later pass: the result
-  keeps its consumers in place, and says why it did not list them (`unread`).
+  keeps its consumers in place, and says why it did not list them (`unread`). Parking reads no
+  advisory past one of such a consumer in that pass, as it reads them in order.
 
   A consumer takes every message of a stream that the operator had not recorded, or made in the
   pass, since nothing there is older than the grants that wait for it. On a stream already there, it
@@ -277,8 +278,7 @@ defmodule Ehos.Operator.Nats.Streams do
       |> Map.merge(%{
         deadline: deadline,
         first: started + div(pass_within, @first_share),
-        unreached: 0,
-        awaited: awaited(environment),
+        awaited: awaited(environment, now),
         late?: false,
         halted: false,
         delivery: [],
@@ -346,7 +346,7 @@ defmodule Ehos.Operator.Nats.Streams do
          ),
        refused: Enum.reverse(pass.refused),
        delivery: pass.delivery,
-       unread: pass.unread ++ listings_late(pass),
+       unread: pass.unread ++ listings_late(pass, wanted),
        in_place: (in_place -- Enum.map(pass.created, & &1.name)) ++ unlisted,
        wanted: Enum.map(wanted.consumers, & &1.name),
        awaited: awaited(pass, wanted, now),
@@ -356,29 +356,31 @@ defmodule Ehos.Operator.Nats.Streams do
 
   # #2299: the consumers of the streams there whose consumers the pass did not list, as it did not
   # reach them or NATS did not answer; they are neither made nor read.
-  defp unlisted(pass, wanted),
-    do:
-      Enum.filter(
-        wanted.consumers,
-        &(&1.stream in present(pass, wanted) and not listed?(pass, &1.stream))
-      )
+  defp unlisted(pass, wanted) do
+    unlisted = MapSet.new(unlisted_streams(pass, wanted))
+    Enum.filter(wanted.consumers, &MapSet.member?(unlisted, &1.stream))
+  end
+
+  defp unlisted_streams(pass, wanted),
+    do: Enum.reject(present(pass, wanted), &listed?(pass, &1))
 
   defp listed?(pass, stream), do: stream in pass.made or is_map_key(pass.consumers, stream)
 
-  defp listings_late(%{unreached: 0}), do: []
+  # Why the consumers of a stream there were neither read nor made: its listing was not reached,
+  # or NATS did not answer it, which `refused` says.
+  defp listings_late(pass, wanted) do
+    case {length(unlisted_streams(pass, wanted)), length(present(pass, wanted))} do
+      {0, _present} ->
+        []
 
-  defp listings_late(%{unreached: unreached, consumers: listed}) do
-    reached = map_size(listed)
-
-    [
-      "the time a pass gives the listings ran out after they reached " <>
-        "#{reached} of #{reached + unreached} streams"
-    ]
+      {unlisted, present} ->
+        ["the operator did not list the durable consumers of #{unlisted} of #{present} streams"]
+    end
   end
 
   # #2299: since when the operator wants each consumer it did not make: the time recorded before,
-  # or the pass's for one it found missing now. A consumer of a stream the pass did not list keeps
-  # what was recorded, and gets no time of its own.
+  # or the pass's. A consumer of a stream the pass did not list is recorded too, until a pass that
+  # lists the stream finds it held, so that one made passes later still starts from the first.
   defp awaited(pass, wanted, now) do
     since = now |> DateTime.truncate(:second) |> DateTime.to_iso8601()
     present = present(pass, wanted)
@@ -394,17 +396,9 @@ defmodule Ehos.Operator.Nats.Streams do
     previous = Map.get(pass.awaited, name)
 
     cond do
-      not listed?(pass, stream) and previous ->
-        %{"consumer" => name, "since" => DateTime.to_iso8601(previous)}
-
-      not listed?(pass, stream) or name in held_consumers(pass, stream) ->
-        nil
-
-      true ->
-        %{
-          "consumer" => name,
-          "since" => if(previous, do: DateTime.to_iso8601(previous), else: since)
-        }
+      listed?(pass, stream) and name in held_consumers(pass, stream) -> nil
+      previous -> %{"consumer" => name, "since" => DateTime.to_iso8601(previous)}
+      true -> %{"consumer" => name, "since" => since}
     end
   end
 
@@ -415,6 +409,13 @@ defmodule Ehos.Operator.Nats.Streams do
         {:ok, at, _offset} <- [DateTime.from_iso8601(since)],
         into: %{},
         do: {name, at}
+  end
+
+  # A time ahead of the pass, as after a clock went back, would skip what is published until then.
+  defp awaited(environment, now) do
+    Map.new(awaited(environment), fn {name, at} ->
+      {name, if(DateTime.after?(at, now), do: now, else: at)}
+    end)
   end
 
   defp in_place(pass, wanted) do
@@ -612,9 +613,7 @@ defmodule Ehos.Operator.Nats.Streams do
   end
 
   defp stream_reached(pass, connection, wanted, stream) do
-    if past?(pass.first),
-      do: %{pass | unreached: pass.unreached + 1},
-      else: stream_pruned(pass, connection, wanted, stream)
+    if past?(pass.first), do: pass, else: stream_pruned(pass, connection, wanted, stream)
   end
 
   defp rotated(streams, now), do: Enum.sort_by(streams, &:erlang.phash2({&1, now}))

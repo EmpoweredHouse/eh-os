@@ -964,7 +964,7 @@ defmodule Ehos.Operator.Nats.StreamsTest do
     account =
       FakeJetStream.stub(
         Map.new(Enum.zip(publishers, names), fn {p, name} -> {p, {stream(p), [name]}} end),
-        slow: {"$JS.API.CONSUMER.NAMES.", 300}
+        slow: {"$JS.API.CONSUMER.NAMES.", 900}
       )
 
     deployments =
@@ -978,17 +978,22 @@ defmodule Ehos.Operator.Nats.StreamsTest do
 
     mock_keys_and_ca(c.keys)
 
-    assert {:ok, %{in_place: in_place, delivery: delivery, unread: [unread], awaited: []}} =
+    assert {:ok, %{in_place: in_place, delivery: delivery, unread: [unread], awaited: [awaited]}} =
              Streams.ensure(@conn, environment(publishers), deployments, c.settings, @now,
-               within: 1_000
+               within: 3_000
              )
 
-    # Two listings of 300 ms begin in the first 500 ms; the third waits for the next pass.
+    # Two listings of 900 ms begin in the first 1,500 ms; the third waits for the next pass, and
+    # its consumer is waited for from now, until a pass lists it.
     assert Enum.sort(in_place) == Enum.sort(names)
     assert length(delivery) == 2
 
     assert unread ==
-             "the time a pass gives the listings ran out after they reached 2 of 3 streams"
+             "the operator did not list the durable consumers of 1 of 3 streams"
+
+    assert awaited["since"] == "2026-11-28T12:00:00Z"
+    assert awaited["consumer"] in names
+    refute Enum.any?(delivery, &(&1.name == awaited["consumer"]))
 
     assert writes(account) == []
   end
@@ -1020,6 +1025,29 @@ defmodule Ehos.Operator.Nats.StreamsTest do
                 "opt_start_time",
                 "2026-11-28T11:35:00Z"
               )}
+           ]
+  end
+
+  test "makes a consumer from minutes before the pass when the time recorded is after it", c do
+    ledger = Streams.consumer_name("office", @invoices, @ledger)
+    account = FakeJetStream.stub(%{"billing" => {stream("billing"), []}})
+    mock_keys_and_ca(c.keys)
+
+    environment =
+      put_in(environment(["billing"])["status"]["eventsAwaited"], [
+        %{"consumer" => ledger, "since" => "2026-11-28T13:00:00Z"}
+      ])
+
+    deployments = [
+      deployment("billing", publishes: [@invoices]),
+      deployment("office", subscribes: %{@invoices => [@ledger]})
+    ]
+
+    assert {:ok, %{awaited: []}} =
+             Streams.ensure(@conn, environment, deployments, c.settings, @now)
+
+    assert writes(account) == [
+             {:create_consumer, "billing", consumer("office", @ledger, :recent)}
            ]
   end
 
