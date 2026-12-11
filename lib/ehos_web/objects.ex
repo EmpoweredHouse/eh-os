@@ -160,13 +160,14 @@ defmodule EhosWeb.Objects do
 
   # Each check asked once, as several parts name the same page or the same capability.
   defp visible(definitions, person, application) do
-    permitted =
+    checks =
       for {_id, _label, parts} <- definitions,
           {check, _to} <- parts,
           atom <- atoms(check),
           uniq: true,
-          into: %{},
-          do: {atom, permits?(person, atom, application)}
+          do: atom
+
+    permitted = Map.new(checks, &{&1, permits?(person, &1, application)})
 
     for {id, label, parts} <- definitions,
         {_check, to} <- [Enum.find(parts, &all?(&1, permitted))],

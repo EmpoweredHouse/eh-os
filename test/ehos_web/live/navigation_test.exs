@@ -144,12 +144,17 @@ defmodule EhosWeb.NavigationTest do
       assert active.("/applications/office/logs") == ["nav-applications"]
       assert active.("/applicationsx") == []
       assert active.("/people") == ["nav-people"]
-      assert active.("/people/settings") == []
       assert active.("/installation") == ["nav-installation"]
       assert active.("/installation/domain") == ["nav-installation-domains"]
       assert active.("/audit") == ["nav-installation-audit"]
       assert active.("/environments/staging") == ["nav-installation-environments"]
       assert active.("/logs") == ["nav-installation-logs"]
+      assert active.("/credentials") == ["account-credentials"]
+      assert active.("/me") == ["account-roles"]
+      assert active.("/me/activity") == ["account-activity"]
+      assert active.("/people/settings") == ["account-profile"]
+      assert active.("/github-accounts") == ["account-github-accounts"]
+      assert active.("/system/settings") == ["account-system-settings"]
     end
 
     @tag evidence: "D-42"
@@ -158,6 +163,14 @@ defmodule EhosWeb.NavigationTest do
 
       assert has_element?(view, "#nav-people[aria-current=page]")
       refute has_element?(view, "#nav-home[aria-current]")
+    end
+
+    @tag evidence: "D-42"
+    test "is marked in the account box on a page of the account", %{conn: conn} do
+      {:ok, view, _html} = conn |> log_in_person(person_fixture()) |> live(~p"/credentials")
+
+      assert ids(view, "#account [aria-current=page]") == ["account-credentials"]
+      refute has_element?(view, "#navigation [aria-current]")
     end
   end
 

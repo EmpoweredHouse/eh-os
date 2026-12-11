@@ -258,7 +258,12 @@ defmodule EhosWeb.Layouts do
     <.link
       id={@link.id}
       navigate={@link.to}
-      class="flex items-center rounded-sm px-2.25 py-2 text-[13px] text-fg-secondary transition-colors duration-200 hover:bg-surface-3 hover:text-fg"
+      aria-current={@link.active? && "page"}
+      class={[
+        "flex items-center rounded-sm px-2.25 py-2 text-[13px] transition-colors duration-200 hover:bg-surface-3 hover:text-fg",
+        @link.active? && "bg-surface-2 font-medium text-fg",
+        !@link.active? && "text-fg-secondary"
+      ]}
     >
       {@link.label}
     </.link>

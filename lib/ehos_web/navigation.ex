@@ -94,8 +94,14 @@ defmodule EhosWeb.Navigation do
     if console?, do: tabs ++ [github, theme], else: tabs ++ [theme]
   end
 
+  # An account link owns its page's address, unless it points at a part of a page that another
+  # link owns, as Sign-ins does on the page of Profile.
   defp link(id, label, to, group),
-    do: %{id: id, label: label, to: to, icon: nil, group: group, owns: [], active?: false}
+    do: %{id: id, label: label, to: to, icon: nil, group: group, owns: owns(to), active?: false}
+
+  defp owns(to) do
+    if String.contains?(to, "#"), do: [], else: [{to, :exact}]
+  end
 
   @doc """
   Marks the link that owns `path` as active, and no other: the link of an address it owns
