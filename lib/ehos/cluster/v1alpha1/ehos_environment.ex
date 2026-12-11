@@ -131,12 +131,12 @@ defmodule Ehos.Cluster.V1Alpha1.EhosEnvironment do
                     maxItems: 256,
                     "x-kubernetes-list-type": :atomic,
                     description:
-                      "How many parked messages each durable consumer has, from the operator's last pass that read them.",
+                      "How many parked messages the durable consumers of each application have, from the operator's last pass that read them.",
                     items: %{
                       type: :object,
-                      required: ["consumer", "count"],
+                      required: ["application", "count"],
                       properties: %{
-                        consumer: %{type: :string, maxLength: 255},
+                        application: %{type: :string, maxLength: 63},
                         count: %{type: :integer, format: :int64, minimum: 0}
                       }
                     }

@@ -574,10 +574,15 @@ defmodule Ehos.Deployments.ParkedTest do
   # #2289: the count, too, is of the applications the person may see.
   test "shows the parked messages of the applications a person may see, and counts only those",
        c do
-    counts = [%{"consumer" => "ours", "count" => 3}, %{"consumer" => "theirs", "count" => 5}]
+    # Some of the application's messages are of a consumer no record names, as one removed.
+    counts = [
+      %{"application" => c.application.name, "count" => 7},
+      %{"application" => "payroll", "count" => 5}
+    ]
+
     shown = Deployments.parked(reported(c.application, counts), MapSet.new([c.application.name]))
 
-    assert %{count: 3, messages: [%{consumer: "ours"}]} = shown
+    assert %{count: 7, messages: [%{consumer: "ours"}]} = shown
   end
 
   test "counts the messages it lists when the operator gave no count of each consumer", c do

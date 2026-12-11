@@ -26,7 +26,7 @@ defmodule Ehos.Environments.Cluster do
         }
 
   @typedoc """
-  What is parked in the environment (D-216): how many messages, and of each durable consumer (nil
+  What is parked in the environment (D-216): how many messages, and of each application (nil
   when the operator did not say), whether their stream is full, how many parked messages the
   operator never saw, the oldest messages of each durable consumer (100 in all), those it could
   not park, and the requests of people the operator has not done yet.
@@ -237,17 +237,17 @@ defmodule Ehos.Environments.Cluster do
   def handled?(object, id),
     do: id in List.wrap(get_in(object, ["status", "eventsParked", "handled"]))
 
-  # #2289: how many messages each durable consumer has parked; nil from an operator that does not
-  # say.
+  # #2289: how many messages the consumers of each application have parked; nil from an operator
+  # that does not say.
   defp counts(nil), do: nil
 
   defp counts(counts),
     do:
       for(
-        %{"consumer" => consumer, "count" => count} <- List.wrap(counts),
-        is_binary(consumer) and is_integer(count),
+        %{"application" => application, "count" => count} <- List.wrap(counts),
+        is_binary(application) and is_integer(count),
         into: %{},
-        do: {consumer, count}
+        do: {application, count}
       )
 
   defp parked(object) do

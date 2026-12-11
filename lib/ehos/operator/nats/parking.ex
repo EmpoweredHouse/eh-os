@@ -41,6 +41,7 @@ defmodule Ehos.Operator.Nats.Parking do
   """
 
   alias Ehos.Operator.Nats.JetStream
+  alias Ehos.Operator.Nats.Streams
 
   @parking "EHOS_PARKING"
   @parked "EHOS_PARKED"
@@ -65,16 +66,17 @@ defmodule Ehos.Operator.Nats.Parking do
              "take more messages."
   @too_large "The message is larger than NATS takes now, so the operator cannot deliver it " <>
                "again. Drop the message."
-  # What a pass takes for a value the last one did not record.
-  # As the status's limit of consumers (`Ehos.Operator.Nats.Delivery.recorded/0`).
-  @consumers 256
+  # #2289: the most applications whose parked messages the status counts. Each count is an
+  # application's name, at most 63 bytes, and its number: 256 of them add about 25 KB to the
+  # object, within what `Ehos.Operator.Nats.Delivery.recorded/0` leaves free.
+  @applications 256
 
+  # What a pass takes for a value the last one did not record.
   @begun %{
     "readTo" => 0,
     "unseen" => 0,
     "full" => false,
     "count" => 0,
-    "counts" => [],
     "messages" => [],
     "lost" => [],
     "handled" => []
@@ -219,7 +221,8 @@ defmodule Ehos.Operator.Nats.Parking do
       unseen: recorded["unseen"],
       full: recorded["full"],
       count: recorded["count"],
-      counts: recorded["counts"],
+      # #2289: nil until a pass counts them, so that the console counts the messages listed.
+      counts: (previous || %{})["counts"],
       messages: recorded["messages"],
       lost: recorded["lost"],
       handled: recorded["handled"],
@@ -259,13 +262,13 @@ defmodule Ehos.Operator.Nats.Parking do
         "unseen" => pass.unseen,
         "full" => pass.full,
         "count" => pass.count,
-        "counts" => pass.counts,
         "messages" => Enum.take(pass.messages, @listed),
         "lost" => Enum.take(pass.lost, -@listed),
         "handled" => Enum.take(pass.handled, -@listed),
         "waiting" => Enum.take(Enum.reverse(pass.waiting), @listed)
       }
       |> maybe_put("advisoriesSince", pass.since)
+      |> maybe_put("counts", pass.counts)
 
     %{
       status: status,
@@ -947,12 +950,22 @@ defmodule Ehos.Operator.Nats.Parking do
     end
   end
 
-  # #2289: what the status says of each consumer's copies, by name; no account has more consumers.
+  # #2289: how many copies each application's consumers have, as its name in theirs says, so that
+  # a person sees the count of the applications they may see, though a consumer is gone.
   defp counted(counts) do
     counts
+    |> Enum.group_by(
+      fn {consumer, _count} -> Streams.consumer_application(consumer) end,
+      fn {_consumer, count} -> count end
+    )
+    # A name no application of EHOS has would be refused by the status's schema.
+    |> Enum.filter(fn {application, _counts} ->
+      application not in [nil, ""] and byte_size(application) <= 63
+    end)
+    |> Enum.map(fn {application, counts} -> {application, Enum.sum(counts)} end)
     |> Enum.sort()
-    |> Enum.take(@consumers)
-    |> Enum.map(fn {consumer, count} -> %{"consumer" => consumer, "count" => count} end)
+    |> Enum.take(@applications)
+    |> Enum.map(fn {application, count} -> %{"application" => application, "count" => count} end)
   end
 
   # How many copies each durable consumer has, from the count of each subject of `EHOS_PARKED`.

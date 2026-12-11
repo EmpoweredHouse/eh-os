@@ -249,7 +249,7 @@ defmodule Ehos.Environments.ClusterTest do
     # r-1 is handled, r-2 waits: neither shows in the list, r-2 alone in the one environment.
     parked = %{
       "count" => 2,
-      "counts" => [%{"consumer" => "office_sledger", "count" => 2}],
+      "counts" => [%{"application" => "office", "count" => 2}],
       "handled" => ["r-1"]
     }
 
@@ -280,7 +280,7 @@ defmodule Ehos.Environments.ClusterTest do
     assert {:ok, one} = environment_status("production")
     assert [%{consumer: "office_sledger"}] = one.delivery
     assert one.parked.count == 2
-    assert one.parked.counts == %{"office_sledger" => 2}
+    assert one.parked.counts == %{"office" => 2}
     assert [%{id: "r-2"}] = one.parked.requested
   end
 

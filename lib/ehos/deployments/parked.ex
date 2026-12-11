@@ -77,7 +77,7 @@ defmodule Ehos.Deployments.Parked do
 
     %{
       Map.delete(parked, :counts)
-      | count: count(parked, messages, &MapSet.member?(visible, applications[&1])),
+      | count: count(parked, messages, visible),
         messages: messages,
         lost: Enum.filter(parked.lost, seen?),
         requested:
@@ -85,12 +85,12 @@ defmodule Ehos.Deployments.Parked do
     }
   end
 
-  # #2289: the messages of the consumers of the applications a person may see; from an operator
-  # that did not count each consumer's, those it listed.
-  defp count(%{counts: nil}, messages, _seen?), do: length(messages)
+  # #2289: the messages of the applications a person may see; from an operator that did not count
+  # each application's, those it listed.
+  defp count(%{counts: nil}, messages, _visible), do: length(messages)
 
-  defp count(%{counts: counts}, _messages, seen?),
-    do: for({consumer, count} <- counts, seen?.(consumer), reduce: 0, do: (sum -> sum + count))
+  defp count(%{counts: counts}, _messages, visible),
+    do: counts |> Map.take(MapSet.to_list(visible)) |> Map.values() |> Enum.sum()
 
   @doc """
   Whether `scope` may ask to deliver again or drop the parked messages of `application` in
