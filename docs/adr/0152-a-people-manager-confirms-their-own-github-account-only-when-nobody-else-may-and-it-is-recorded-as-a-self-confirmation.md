@@ -1,11 +1,13 @@
 ---
-status: accepted
+status: superseded by D-222
 date: 2026-10-29
 decision-makers: [Emil]
 consulted: [D-110, D-128]
 ---
 
 # D-152 · A people manager confirms their own GitHub account only when nobody else may, and it is recorded as a self-confirmation
+
+*Superseded by [D-222](0222-a-person-links-their-github-account-by-signing-in-with-github-through-a-github-app-the-installation-registers-and-no-one-confirms-it.md) (accepted, 11 December 2026, not built yet):* a person links their GitHub account by signing in with GitHub, and no one confirms it.
 
 Amends [D-110](0110-a-pipeline-deploys-as-its-application-s-deployment-identity-trusted-per-github-repository-exchanging-github-actions-token-for-a-credential-that-reaches-only-ephemeral-environments.md),
 which is accepted and is not rewritten. How an account is claimed, what a confirmation names and
