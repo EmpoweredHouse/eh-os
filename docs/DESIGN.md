@@ -167,8 +167,8 @@ Use the component before writing markup: it already follows the rules.
 ## The console's layout
 
 The console is organised around its objects
-([D-223](adr/0223-the-console-is-organised-around-its-objects-a-menu-of-4-links-and-one-row-of-tabs-for-each-object.md),
-proposed). The plan [console-around-objects.md](plans/console-around-objects.md) moves the pages
+([D-223](adr/0223-the-console-is-organised-around-its-objects-a-menu-of-4-links-and-one-row-of-tabs-for-each-object.md)).
+The plan [console-around-objects.md](plans/console-around-objects.md) moves the pages
 to this layout one object at a time. On a page that has moved, these rules replace the patterns
 above where the two differ. They differ on 3 patterns: the groups of links in the shell, the form
 in the place of a list, and the form of a section in the place of a page.

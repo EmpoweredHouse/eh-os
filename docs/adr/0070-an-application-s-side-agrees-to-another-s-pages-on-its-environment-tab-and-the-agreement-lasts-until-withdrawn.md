@@ -10,7 +10,7 @@ consulted: [D-39, D-52, D-64, D-68, D-69, the review of Stage 9's step 3a (PR #1
 *Amended by [D-88](0088-a-sign-in-s-granted-set-is-the-client-s-own-application-and-every-application-its-side-agreed-to.md) (accepted, 9 October 2026):* the granted set is the client's own
 application and every agreed application, whether or not the authorization request names them.
 
-*Amended by [D-223](0223-the-console-is-organised-around-its-objects-a-menu-of-4-links-and-one-row-of-tabs-for-each-object.md) (proposed, 11 December 2026):*
+*Amended by [D-223](0223-the-console-is-organised-around-its-objects-a-menu-of-4-links-and-one-row-of-tabs-for-each-object.md) (accepted, 11 December 2026):*
 the side agrees on the page of the environment, its card "Agreements", not on the environment tab.
 
 Fixes what [D-64](0064-people-sign-in-to-applications-through-ehos-with-oidc.md) leaves open about
