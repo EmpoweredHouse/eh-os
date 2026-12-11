@@ -42,25 +42,35 @@ defmodule Ehos.DeploymentIdentities.GitHubAccounts do
   the caller keeps in the browser's session and gives `finish/4`. `nil` for an attempt `ehosctl`
   started, until a console session of its person takes it.
   """
-  @type started :: GitHubLink.started()
+  @type started :: %{
+          id: Ecto.UUID.t(),
+          expires_at: DateTime.t(),
+          redirect: %{url: String.t(), state: String.t(), verifier: String.t()} | nil
+        }
 
   @typedoc """
   How an attempt stands, for its own person: `:waiting`, `:linked` or why it was refused, and
   whether the advice to revoke the GitHub App on GitHub is due (`revoke_failed`).
   """
-  @type outcome :: GitHubLink.outcome()
+  @type outcome :: %{
+          id: Ecto.UUID.t(),
+          outcome: :waiting | :linked | GitHubLinkAttempt.refusal(),
+          revoke_failed: boolean(),
+          expires_at: DateTime.t()
+        }
 
   @typedoc """
   What GitHub's redirect to the callback carried: `{:code, code}`, or `{:error, error}` with
   GitHub's `error` parameter (`access_denied` when the person declined).
   """
-  @type callback :: GitHubLink.callback()
+  @type callback :: {:code, String.t()} | {:error, String.t() | nil}
 
   @doc """
-  Starts an attempt to link a GitHub account to `scope`'s person, who must hold `ehos.console.use`, which opens the console,
-  and not be disabled. `session:` is the console session's token, which the attempt is bound to,
-  or `nil` for an attempt `ehosctl` starts, which a console session takes later (`take/3`). It
-  ends the person's live attempt, an expired one included.
+  Starts an attempt to link a GitHub account to `scope`'s person, who must hold
+  `ehos.console.use`, which opens the console, and not be disabled. `session:` is the console
+  session's token, which the attempt is bound to, or `nil` for an attempt `ehosctl` starts, which
+  a console session takes later (`take/3`). It ends the person's live attempt, an expired one
+  included.
 
   A console start needs a sign-in within the last ten minutes, or is `:sign_in_again`, unrecorded.
   Refused, and recorded up to D-169's bound: `:forbidden`, `:not_permitted` (disabled),
@@ -80,8 +90,8 @@ defmodule Ehos.DeploymentIdentities.GitHubAccounts do
   @doc """
   The console session `session` of `scope`'s person takes the attempt `id` that `ehosctl` started,
   as its state, and gets where to send its browser. An attempt of another person, or not live, is
-  refused as `:not_yours`, recorded, and ended. Needs a sign-in within the last ten minutes, as
-  `start/2` does.
+  refused as `:not_yours`, recorded, and, if its code was never sent, ended. Needs a sign-in
+  within the last ten minutes, as `start/2` does.
   """
   @spec take(Scope.t() | nil, term(), String.t()) ::
           {:ok, started()}
@@ -93,9 +103,9 @@ defmodule Ehos.DeploymentIdentities.GitHubAccounts do
   `verifier` and the console session token `session` of the browser that came back.
 
   The state, the session, the verifier, its time and its single use are checked before GitHub is
-  sent the code; any refusal ends the attempt, unless its code was sent and its exchange still
-  runs, and is recorded up to D-169's bound. Without a
-  console session it ends the state, records nothing and is `:not_signed_in`. Then GitHub is asked
+  sent the code. A refusal is recorded up to D-169's bound, and ends the attempt, unless its code
+  was already sent to GitHub: then only its exchange, or its time, ends it. Without a console
+  session it ends the state, records nothing and is `:not_signed_in`. Then GitHub is asked
   who signed in, and the grant is revoked; the first valid answer removes every link proved by a
   claim. The link is made under D-47's lock, and its person mailed where mail is set up.
 

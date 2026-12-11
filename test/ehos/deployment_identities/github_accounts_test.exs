@@ -288,7 +288,8 @@ defmodule Ehos.DeploymentIdentities.GitHubAccountsTest do
       assert length(Enum.filter(rows("github_account.link"), &(&1.reason == "not_yours"))) == 4
     end
 
-    test "a callback with no console session ends its state and records nothing", c do
+    test "a callback with no console session ends its state, records nothing, and leaves the notice",
+         c do
       mock_app()
       started = start!(c)
 
@@ -310,6 +311,11 @@ defmodule Ehos.DeploymentIdentities.GitHubAccountsTest do
 
       assert rows("github_account.link") == []
       assert finish(c, started) == {:error, :not_yours, true}
+
+      assert [%{id: id, outcome: :not_yours, revoke_failed: true}] =
+               GitHubAccounts.notices(c.grace)
+
+      assert id == started.id
     end
 
     test "a person who declines on GitHub is refused as denied, and nothing is sent to GitHub",
@@ -613,6 +619,27 @@ defmodule Ehos.DeploymentIdentities.GitHubAccountsTest do
                GitHubAccounts.attempt(c.grace, sent.id)
     end
 
+    test "an exchange's own outcome replaces what a start meanwhile gave its attempt", c do
+      mock_app()
+      started = start!(c)
+      mock_exchange_code(started.redirect.verifier, {:ok, access_token()})
+
+      expect(GitHubMock, :user, fn _token, _opts ->
+        send(self(), {:next, start!(c)})
+        {:ok, %{id: c.actor_id, login: "grace-gh"}}
+      end)
+
+      mock_revoke_grant(:ok)
+
+      assert {:ok, %{grant_left: false}} = finish(c, started)
+      assert_received {:next, next}
+
+      assert {:ok, %{outcome: :linked, revoke_failed: false}} =
+               GitHubAccounts.attempt(c.grace, started.id)
+
+      assert {:ok, %{outcome: :waiting}} = GitHubAccounts.attempt(c.grace, next.id)
+    end
+
     test "a callback of an attempt whose code went to GitHub is refused, and leaves it to its exchange",
          c do
       mock_app()
@@ -728,6 +755,16 @@ defmodule Ehos.DeploymentIdentities.GitHubAccountsTest do
 
       assert finish(c, started) == {:error, :not_permitted, false}
       assert Repo.all(GitHubAccount) == []
+
+      assert [
+               %Event{
+                 reason: "missing_capability",
+                 capability: "ehos.console.use"
+               }
+             ] =
+               rows("github_account.link")
+
+      assert {:ok, %{outcome: :not_permitted}} = GitHubAccounts.attempt(c.grace, started.id)
     end
 
     test "a GitHub App removed meanwhile refuses the callback and the take as no_github_app", c do

@@ -2,8 +2,9 @@ defmodule Ehos.DeploymentIdentities.GitHubLink do
   @moduledoc false
 
   # D-222, "Linking an account": a person links their GitHub account by signing in with GitHub
-  # through the installation's GitHub App, and no one confirms it. `Ehos.DeploymentIdentities.GitHubAccounts`
-  # gives these functions to the console and EHOS's API; its docs say what each does.
+  # through the installation's GitHub App, and no one confirms it.
+  # `Ehos.DeploymentIdentities.GitHubAccounts` gives these functions to the console and EHOS's
+  # API; its docs say what each does.
 
   import Ecto.Query
 
@@ -13,7 +14,15 @@ defmodule Ehos.DeploymentIdentities.GitHubLink do
   alias Ehos.Accounts.{Person, PersonNotifier, Scope}
   alias Ehos.Audit
   alias Ehos.Authority
-  alias Ehos.DeploymentIdentities.{GitHub, GitHubAccount, GitHubApp, GitHubLinkAttempt}
+
+  alias Ehos.DeploymentIdentities.{
+    GitHub,
+    GitHubAccount,
+    GitHubAccounts,
+    GitHubApp,
+    GitHubLinkAttempt
+  }
+
   alias Ehos.EgressProxy
   alias Ehos.Repo
 
@@ -34,15 +43,9 @@ defmodule Ehos.DeploymentIdentities.GitHubLink do
   @starts_a_minute 10
   @starts_window_ms 60_000
 
-  @type redirect :: %{url: String.t(), state: String.t(), verifier: String.t()}
-  @type started :: %{id: Ecto.UUID.t(), expires_at: DateTime.t(), redirect: redirect() | nil}
-  @type outcome :: %{
-          id: Ecto.UUID.t(),
-          outcome: :waiting | :linked | GitHubLinkAttempt.refusal(),
-          revoke_failed: boolean(),
-          expires_at: DateTime.t()
-        }
-  @type callback :: {:code, String.t()} | {:error, String.t() | nil}
+  @type started :: GitHubAccounts.started()
+  @type outcome :: GitHubAccounts.outcome()
+  @type callback :: GitHubAccounts.callback()
   @type linked :: %{account: GitHubAccount.t(), grant_left: boolean()}
 
   ## Starting
@@ -109,7 +112,8 @@ defmodule Ehos.DeploymentIdentities.GitHubLink do
   # D-222, step 2: a new start replaces the person's live attempt, an expired one included, which
   # would hold the unique index until the pruner ran. One whose code was sent to GitHub, by a node
   # that stopped before it answered, keeps its notice; if it still runs, its own outcome wins. One
-  # statement, so an attempt marked meanwhile is not taken for one never sent.
+  # statement, so an attempt marked meanwhile is not taken for one never sent. Accepted: while
+  # such an exchange still runs, its notice can show before its own outcome replaces it.
   defp end_live(person_id, now) do
     {_ended, _} =
       Repo.update_all(
@@ -229,11 +233,12 @@ defmodule Ehos.DeploymentIdentities.GitHubLink do
   end
 
   # D-222, step 4: a callback with no console session names nobody, so it records nothing (D-46);
-  # it still ends the state it names, so the code is never exchanged.
+  # it still ends the state it names, so the code is never exchanged. Only the browser that started
+  # it knew the state, so a code that came back leaves its person the notice to revoke the grant.
   defp unsigned(state, code?) do
     {:ok, _ended} =
       Repo.transact(fn ->
-        {:ok, ended(state |> by_state() |> fresh(DateTime.utc_now(:second)), :not_yours, false)}
+        {:ok, ended(state |> by_state() |> fresh(DateTime.utc_now(:second)), :not_yours, code?)}
       end)
 
     {:error, :not_signed_in, code?}
@@ -408,8 +413,8 @@ defmodule Ehos.DeploymentIdentities.GitHubLink do
         {:ok, %{account: account, grant_left: not revoked?}}
 
       {:error, reason} ->
-        _concluded = concluded(attempt, reason, revoked?)
-        {:error, reason, not revoked?}
+        _concluded = concluded(attempt, outcome(reason), revoked?)
+        {:error, outcome(reason), not revoked?}
     end
   end
 
@@ -424,12 +429,15 @@ defmodule Ehos.DeploymentIdentities.GitHubLink do
   end
 
   # Asked again under the lock: a person disabled, or whose last role went, while GitHub answered.
+  # A lost capability is recorded as one, and told as `:not_permitted`, as a disabling is.
   defp still_may_link(person_id) do
     person = Accounts.get_person!(person_id)
 
-    if not Person.disabled?(person) and Authority.console?(person),
-      do: :ok,
-      else: {:error, :not_permitted}
+    cond do
+      Person.disabled?(person) -> {:error, :not_permitted}
+      Authority.console?(person) -> :ok
+      true -> {:error, :missing_capability, capability: @open}
+    end
   end
 
   # A person relinking an account linked to them keeps that link, its login brought up to date.

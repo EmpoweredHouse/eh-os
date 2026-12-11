@@ -22,9 +22,10 @@ defmodule Ehos.DeploymentIdentities.Exchange do
   A refusal before step 3 is counted (`Ehos.DeploymentIdentities.Refusals`); from step 3 on, every
   exchange, accepted or refused, is a `deployment_identity.exchange` row in the application's
   scope, the trust its subject, with what the token said. Every refusal answers `invalid_grant`
-  with no detail, but `actor_unknown`, which says how to link the account (D-222). From step 3, at most 60 exchanges a minute per trusted repository are taken, by
-  default; past them the answer is 429 `slow_down`, as for the token endpoint's other grants, and
-  at most one a minute per repository on each node is a row, the rest counted.
+  with no detail, but `actor_unknown`, which says how to link the account (D-222). From step 3,
+  at most 60 exchanges a minute per trusted repository are taken, by default; past them the
+  answer is 429 `slow_down`, as for the token endpoint's other grants, and at most one a minute
+  per repository on each node is a row, the rest counted.
   """
 
   import Ecto.Query, only: [from: 2]
