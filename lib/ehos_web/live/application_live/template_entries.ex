@@ -52,9 +52,9 @@ defmodule EhosWeb.ApplicationLive.TemplateEntries do
     >
       <:description>
         <%= if @entries.entries? do %>
-          EHOS gives these roles when the first version of {@application.name} runs in a new preview.
+          EHOS gives these roles when the first version of {@application.name} runs in a preview.
         <% else %>
-          Whether a new preview of {@application.name} may read the list of people.
+          Whether a preview of {@application.name} may read the list of people.
         <% end %>
       </:description>
       <:actions :if={@entries.entries? and @roles != []}>
@@ -156,7 +156,7 @@ defmodule EhosWeb.ApplicationLive.TemplateEntries do
             phx-click="remove_role_entry"
             phx-value-template={@template}
             phx-value-entry={listed.entry.id}
-            data-confirm={"Remove the role #{listed.entry.role} for #{listed.person || "someone removed"} from the previews made from #{@template}? A new preview no longer gives it. Role bindings that exist already stay."}
+            data-confirm={"Remove the role #{listed.entry.role} for #{listed.person || "someone removed"} from the previews made from #{@template}? A preview where no version has run yet no longer gets it. Role bindings that exist already stay."}
           >
             Remove role
           </.button>
@@ -261,8 +261,8 @@ defmodule EhosWeb.ApplicationLive.TemplateEntries do
 
   defp done_said("set_role_entry", entry, _application, template),
     do:
-      "You gave the role #{entry.role} in the previews made from #{template}. A new preview " <>
-        "gives it when its first version runs there, unless EHOS skips it then."
+      "You gave the role #{entry.role} in the previews made from #{template}. A preview gets " <>
+        "it when its first version runs there, unless EHOS skips it then."
 
   defp done_said("remove_role_entry", entry, _application, template),
     do:

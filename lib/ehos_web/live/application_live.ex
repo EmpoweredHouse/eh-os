@@ -307,7 +307,10 @@ defmodule EhosWeb.ApplicationLive do
       />
 
       <.previews_head
-        :if={@tab == :defaults and is_nil(@setting) and own_previews?(assigns)}
+        :if={
+          @tab == :defaults and is_nil(@setting) and
+            own_previews?(@defaults, @entries, @service_entries, @application.kind)
+        }
         application={@application}
         templates={@templates}
         template={@template}
@@ -344,11 +347,14 @@ defmodule EhosWeb.ApplicationLive do
       />
 
       <.previews_limits
-        :if={(@tab == :defaults and is_nil(@setting) and @template) && own_previews?(assigns)}
+        :if={
+          (@tab == :defaults and is_nil(@setting) and @template) &&
+            own_previews?(@defaults, @entries, @service_entries, @application.kind)
+        }
         secrets?={is_list(@defaults)}
         roles?={match?(%{entries?: true}, @entries)}
         people?={match?(%{people?: true}, @entries)}
-        services?={is_list(@service_entries) and @application.kind != :service}
+        services?={own_services?(@service_entries, @application.kind)}
       />
 
       <.builds
@@ -379,10 +385,10 @@ defmodule EhosWeb.ApplicationLive do
   # #2386: whether the reader sees what the application's own previews get on its Previews tab. On a
   # utility service's page, its service entries copy it into previews of other applications, and
   # list their environment templates themselves.
-  defp own_previews?(%{defaults: defaults, entries: entries} = assigns),
-    do:
-      is_list(defaults) or entries != nil or
-        (is_list(assigns.service_entries) and assigns.application.kind != :service)
+  defp own_previews?(defaults, entries, service_entries, kind),
+    do: is_list(defaults) or entries != nil or own_services?(service_entries, kind)
+
+  defp own_services?(service_entries, kind), do: is_list(service_entries) and kind != :service
 
   # The path above the title: the list of applications, and, on the page of an environment, the
   # application and its tab Environments.

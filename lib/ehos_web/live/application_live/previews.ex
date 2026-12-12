@@ -93,27 +93,59 @@ defmodule EhosWeb.ApplicationLive.Previews do
           A preview uses its own value of a secret first. If you set a new value here, EHOS restarts the deployments in those previews that use the secret without a pinned version. You cannot delete a value while a deployment that is in force, or about to be, uses it.
         </li>
         <li :if={@roles? or @people? or @services?} id="previews-limits-off">
-          The person who made a preview can turn off the roles, the people agreement and the utility services of the environment template for it.
+          When a person makes a preview, they can turn off {off_said(@roles?, @people?, @services?)} of the environment template for it.
         </li>
         <li :if={@roles?} id="previews-limits-roles">
-          EHOS gives a role when the first version runs in the preview. It skips the role if that version does not declare it, if the person holds it there already, has not joined or is disabled, or if the person who gave the role can no longer give it.
+          EHOS gives a role when the first version runs in the preview. A preview that ran a version before you gave or removed a role keeps the roles it had.
         </li>
         <li :if={@roles?}>
-          A preview that ran a version before you gave or removed a role keeps the roles it had. A role from this page gives no right to grant roles through the application.
+          EHOS skips a role if that version does not declare it, or if the person holds it there already.
+        </li>
+        <li :if={@roles?}>
+          EHOS also skips it if the person has not joined or is disabled, or if the person who gave it can no longer give it.
+        </li>
+        <li :if={@roles?}>
+          A role from this page gives no right to grant roles through the application.
         </li>
         <li :if={@people?} id="previews-limits-people">
-          A preview gets the people agreement when a person deploys a version there that asks to read the people, also a preview that exists already. It does not get it if a people agreement was withdrawn there before, or if the person who agreed no longer manages people.
+          A preview gets the people agreement when a person deploys a version there that asks to read the people, also a preview that exists already.
+        </li>
+        <li :if={@people?}>
+          It does not get it if a people agreement was withdrawn there before, or if the person who agreed no longer manages people.
         </li>
         <li :if={@people?}>
           While a deployment by a pipeline is in force in the preview, or one failed after the active deployment, the application cannot read the people there.
         </li>
         <li :if={@services?} id="previews-limits-services">
-          The next deployment in a preview copies a utility service added here, if the version asks for it, and withdraws one removed here. If a service sends data to hosts outside the installation, a person who can approve the releases of the application agrees to those hosts on the page of promotions that wait for them.
+          At its next deployment, a preview gets a copy of each service listed here that its version asks for. A service no longer listed is withdrawn.
+        </li>
+        <li :if={@services?}>
+          EHOS skips a copy if production does not run the service, if the service needs a database, or if the person who added it can no longer deploy it.
+        </li>
+        <li :if={@services?}>
+          EHOS also skips a copy if the service sends data to a host outside the installation that the application's side did not agree to.
+        </li>
+        <li :if={@services?}>
+          A person who can approve the releases of the application agrees to those hosts. They do it on the page For you, under Promotions.
         </li>
       </ul>
     </.disclosure>
     """
   end
+
+  defp off_said(roles?, people?, services?) do
+    [
+      roles? && "the roles",
+      people? && "the people agreement",
+      services? && "the utility services"
+    ]
+    |> Enum.filter(& &1)
+    |> join_said()
+  end
+
+  defp join_said([one]), do: one
+  defp join_said([one, two]), do: "#{one} and #{two}"
+  defp join_said([one, two, three]), do: "#{one}, #{two} and #{three}"
 
   @doc """
   The environment templates the tab offers, in the order of their names, each with its `name`,

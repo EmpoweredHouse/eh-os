@@ -130,7 +130,7 @@ defmodule EhosWeb.ApplicationLive.ServiceEntries do
     ~H"""
     <.table_card id="service-entries" title="Utility services" count={length(@rows)}>
       <:description>
-        Each preview also runs the production version of these services, when {@application.name} asks for them.
+        A preview also runs the production version of these services, when {@application.name} asks for them.
       </:description>
       <:empty>
         No utility services. A service shows here when a person who can deploy it adds it, on the page of the service.

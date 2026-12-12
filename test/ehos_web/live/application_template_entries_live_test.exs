@@ -68,7 +68,7 @@ defmodule EhosWeb.ApplicationTemplateEntriesLiveTest do
     # are under the cards.
     assert has_element?(view, "#give-role[aria-controls=role-entry-form]")
     assert has_element?(view, "#role-entry-form.hidden")
-    assert has_element?(view, "#previews-limits-roles", "does not declare it")
+    assert has_element?(view, "#previews-limits-roles", "when the first version runs")
     # The panel says only what holds for the cards the person sees.
     refute has_element?(view, "#previews-limits-people")
     assert has_element?(view, "#no-role-entries-#{c.template}")

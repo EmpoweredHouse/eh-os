@@ -166,7 +166,7 @@ defmodule EhosWeb.ApplicationLive.Secrets do
             phx-click="delete_default"
             phx-value-template={@template}
             phx-value-name={secret.name}
-            data-confirm={"Delete the secret #{secret.name} for the previews made from #{@template}, with all its versions? A new preview no longer gets this value. You cannot undo this."}
+            data-confirm={"Delete the secret #{secret.name} for the previews made from #{@template}, with all its versions? A preview no longer gets this value at its next deployment. You cannot undo this."}
           >
             Delete secret
           </.button>

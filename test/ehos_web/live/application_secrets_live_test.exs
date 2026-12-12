@@ -456,8 +456,10 @@ defmodule EhosWeb.ApplicationSecretsLiveTest do
 
   # A refusal that leaves the person no defaults to see shows the versions, not a form of nothing.
   test "a default refused to someone no longer managing secrets is said, not a crash", c do
-    {:ok, _template} =
+    {:ok, sandbox} =
       Templates.create(Scope.for_person(c.administrator), %{"name" => "sandbox"})
+
+    made_from(sandbox, c.application)
 
     {:ok, view, _html} =
       live(
@@ -477,7 +479,11 @@ defmodule EhosWeb.ApplicationSecretsLiveTest do
     assert has_element?(view, "#flash-error", "needs ehos.secret.manage")
     # The form's address is left, not kept with no form on it. A platform operator may deploy the
     # application, so the tab stays with its service entries (D-188), and no secret default.
-    assert assert_patch(view) =~ "tab=template-defaults"
+    assert_patch(
+      view,
+      ~p"/applications/office?#{[tab: "template-defaults", template: "sandbox"]}"
+    )
+
     refute has_element?(view, "#default-form")
     refute has_element?(view, "#template-defaults")
     refute render(view) =~ @value
@@ -502,6 +508,27 @@ defmodule EhosWeb.ApplicationSecretsLiveTest do
 
   # #769: whether someone may manage the secrets is read again as the tab opens; one whose right
   # went since the page opened goes to the page's own address.
+  # #2386: the form's address, for someone it is not offered to, is the tab's on the same template.
+  test "the form's address keeps its template for someone it is not offered to", c do
+    {:ok, sandbox} =
+      Templates.create(Scope.for_person(c.administrator), %{"name" => "sandbox"})
+
+    made_from(sandbox, c.application)
+    review = "review-#{System.unique_integer([:positive])}"
+    {:ok, _review} = Templates.create(Scope.for_person(c.administrator), %{"name" => review})
+
+    operator = person_fixture()
+    bind_role(operator, "ehos.platform_operator", {:application, c.application.id})
+
+    tab = ~p"/applications/office?#{[tab: "template-defaults", template: review]}"
+
+    assert {:error, {:live_redirect, %{to: ^tab}}} =
+             live(
+               log_in_person(c.conn, operator),
+               ~p"/applications/office?#{[tab: "template-defaults", template: review, set: "default"]}"
+             )
+  end
+
   test "the template defaults go from the tab of someone whose right to them went meanwhile", c do
     {:ok, _template} =
       Templates.create(Scope.for_person(c.administrator), %{"name" => "sandbox"})
