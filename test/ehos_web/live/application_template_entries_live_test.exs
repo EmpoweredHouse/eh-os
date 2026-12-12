@@ -63,7 +63,7 @@ defmodule EhosWeb.ApplicationTemplateEntriesLiveTest do
        c do
     {:ok, view, _html} = tab(c, c.binder)
 
-    assert has_element?(view, "#tab-template-defaults", "Environment templates")
+    assert has_element?(view, "#object-tab-previews", "Previews")
     assert has_element?(view, "#no-role-entries-#{c.template}")
     # The roles offered are the application's, the people only people.
     assert has_element?(
@@ -171,7 +171,7 @@ defmodule EhosWeb.ApplicationTemplateEntriesLiveTest do
 
     assert has_element?(view, "#flash-error", "It needs ehos.role_binding.manage over")
     assert_patch(view, ~p"/applications/#{c.application}")
-    refute has_element?(view, "#tab-template-defaults")
+    refute has_element?(view, "#object-tab-previews")
     refute has_element?(view, "#template-entries")
   end
 
@@ -181,7 +181,7 @@ defmodule EhosWeb.ApplicationTemplateEntriesLiveTest do
     bind_role(deployer, "ehos.platform_operator")
 
     {:ok, view, _html} = live(log_in_person(c.conn, deployer), ~p"/applications/#{c.application}")
-    assert has_element?(view, "#tab-template-defaults")
+    assert has_element?(view, "#object-tab-previews")
 
     render_patch(view, ~p"/applications/#{c.application}?tab=template-defaults")
     assert has_element?(view, "#service-entries")
@@ -196,7 +196,7 @@ defmodule EhosWeb.ApplicationTemplateEntriesLiveTest do
     {:ok, view, _html} =
       live(log_in_person(c.conn, registrar), ~p"/applications/#{c.application}")
 
-    refute has_element?(view, "#tab-template-defaults")
+    refute has_element?(view, "#object-tab-previews")
 
     render_patch(view, ~p"/applications/#{c.application}?tab=template-defaults")
     assert_patch(view, ~p"/applications/#{c.application}")

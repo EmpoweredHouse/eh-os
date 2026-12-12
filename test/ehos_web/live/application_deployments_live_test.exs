@@ -17,6 +17,9 @@ defmodule EhosWeb.ApplicationDeploymentsLiveTest do
   alias Ehos.Deployments.ClusterMock
   alias Ehos.Repo
 
+  # An environment's page reads its state from the cluster when it opens.
+  setup do: mock_environment_status_not_found()
+
   @moduletag evidence: "D-53"
 
   @v2 "test/support/fixtures/manifests/ledger.v2.json"
@@ -58,18 +61,19 @@ defmodule EhosWeb.ApplicationDeploymentsLiveTest do
     log_in_person(conn, operator)
   end
 
-  test "opens to a deployer who may not register, at the builds", c do
+  test "opens to a deployer who may not register, at the overview", c do
     {:ok, view, _html} = live(operator(c.conn), ~p"/applications/ledger")
 
-    refute has_element?(view, "#tab-versions")
+    refute has_element?(view, "#object-tab-access")
     refute has_element?(view, "#versions-tab")
-    # #1208: Builds first, and the page opens there.
-    assert has_element?(view, "#application-tabs > a:first-child#tab-builds[aria-current='page']")
-    assert has_element?(view, "#builds-list")
-    # The environments are in the order of their names, each saying when it expires.
+    # D-223: the overview first, with where it runs and the latest builds.
+    assert has_element?(view, "#object-tab-overview[aria-current='page']")
+    assert has_element?(view, "#object-tab-builds")
+    assert has_element?(view, "#latest-builds")
+    # The environments are in the order of their names, each saying what kind it is.
     [first, second] = Enum.sort_by([c.target, c.staging], & &1.name)
-    assert has_element?(view, "#environment-tab-#{first.name} + #environment-tab-#{second.name}")
-    assert has_element?(view, "#environment-kind-#{first.name}", "ephemeral")
+    assert has_element?(view, "#where-it-runs-#{first.name} + #where-it-runs-#{second.name}")
+    assert has_element?(view, "#where-it-runs-#{first.name}", "ephemeral")
 
     render_patch(view, ~p"/applications/ledger?environment=#{c.target.name}")
 
@@ -129,7 +133,7 @@ defmodule EhosWeb.ApplicationDeploymentsLiveTest do
 
     assert has_element?(view, "#in-force-explained", "puts the roles of the candidate in force")
     refute has_element?(view, "#production-promotions")
-    assert has_element?(view, "#application-links #application-promotions")
+    assert has_element?(view, "#object-tab-releases[href='/applications/ledger/promotions']")
     refute has_element?(view, "#deployments #application-promotions")
     assert has_element?(view, "#before-explained", "refused before they ran")
   end
@@ -191,19 +195,26 @@ defmodule EhosWeb.ApplicationDeploymentsLiveTest do
       |> LazyHTML.attribute("id")
 
     assert ids -- Enum.uniq(ids) == []
-    assert has_element?(view, "#environment-tab-#{kind.name}")
-    assert has_element?(view, "#environment-tab-#{builds.name}")
-    assert has_element?(view, "#tab-builds")
+    render_patch(view, ~p"/applications/ledger?tab=environments")
+    assert has_element?(view, "#application-environments-#{kind.name}")
+    assert has_element?(view, "#application-environments-#{builds.name}")
+    assert has_element?(view, "#object-tab-builds")
 
-    # Production first, after its own divider; the ephemeral environments after theirs.
-    assert has_element?(view, "#environment-tabs-production + [data-kind='production']")
-    assert has_element?(view, "#environment-tab-#{production.name}[data-kind='production']")
-    assert has_element?(view, "#environment-tab-#{production.name} ~ #environment-tabs-ephemeral")
-    assert has_element?(view, "#environment-tabs-ephemeral ~ #environment-tab-#{staging.name}")
-    refute has_element?(view, "#environment-tabs-ephemeral ~ [data-kind='production']")
+    # Production first; the ephemeral environments after it, each saying when it expires.
+    rows = "#application-environments-list > tr"
+    assert has_element?(view, "#{rows}:first-child#application-environments-#{production.name}")
+    assert has_element?(view, "#application-environments-#{production.name}", "production")
 
-    assert has_element?(view, "#environment-kind-#{production.name}", "production")
-    assert has_element?(view, "#environment-kind-#{staging.name}", "expires 2026-12-01 10:30 UTC")
+    assert has_element?(
+             view,
+             "#application-environments-#{staging.name}",
+             "2026-12-01 10:30"
+           )
+
+    # On an environment's page, the switcher puts production apart from the ephemeral ones.
+    render_patch(view, ~p"/applications/ledger?environment=#{staging.name}")
+    assert has_element?(view, "#object-switcher-#{production.name}")
+    assert has_element?(view, "#object-switcher-#{staging.name}[aria-current='page']")
   end
 
   test "keeps the versions for a holder of ehos.application.register, and the tabs beside them",
@@ -211,11 +222,16 @@ defmodule EhosWeb.ApplicationDeploymentsLiveTest do
     {:ok, view, _html} =
       live(log_in_person(c.conn, c.admin.person), ~p"/applications/ledger?tab=roles")
 
-    assert has_element?(view, "#tab-versions[aria-current='page']")
+    assert has_element?(view, "#object-tab-access[aria-current='page']")
     assert has_element?(view, "#versions-tab")
     refute has_element?(view, "#deployments")
 
-    view |> element("#environment-tab-#{c.target.name}") |> render_click()
+    render_patch(view, ~p"/applications/ledger?tab=environments")
+
+    view
+    |> element("#application-environments-#{c.target.name} a[href*='environment=']")
+    |> render_click()
+
     assert_patch(view, ~p"/applications/ledger?environment=#{c.target.name}")
     assert has_element?(view, "#in-force-image", @image)
     refute has_element?(view, "#versions-tab")
@@ -236,9 +252,9 @@ defmodule EhosWeb.ApplicationDeploymentsLiveTest do
         ~p"/applications/ledger?environment=#{c.target.name}"
       )
 
-    assert has_element?(view, "#tab-versions")
-    assert has_element?(view, "#environment-tab-#{c.target.name}")
-    refute has_element?(view, "#environment-tab-#{c.staging.name}")
+    assert has_element?(view, "#object-tab-access")
+    assert has_element?(view, "#object-switcher-#{c.target.name}")
+    refute has_element?(view, "#object-switcher-#{c.staging.name}")
     assert has_element?(view, "#deploy")
   end
 

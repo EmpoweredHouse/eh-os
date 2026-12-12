@@ -41,9 +41,11 @@ defmodule EhosWeb.DeploymentTrustsLiveTest do
     assert has_element?(view, "#no-trusts")
     assert has_element?(view, "#trusts-explained", "can deploy")
 
-    # The list opens the form in its place, and shows again once it trusts.
+    # D-223: the form opens under the head of the list, which stays on the page.
     view |> element("#new-trust-button") |> render_click()
-    refute has_element?(view, "#trusts")
+    assert has_element?(view, "#trusts #new-trust #trust-form")
+    assert has_element?(view, "#no-trusts")
+    refute has_element?(view, "#new-trust-button")
     refute has_element?(view, "#warning-pull-requests")
 
     view |> form("#trust-form", trust: @trust) |> render_change()
@@ -226,6 +228,6 @@ defmodule EhosWeb.DeploymentTrustsLiveTest do
     {:ok, view, _html} =
       live(log_in_person(c.conn, c.administrator), ~p"/applications/#{c.application.name}")
 
-    assert has_element?(view, "#application-deployment-trusts")
+    assert has_element?(view, "#object-tab-settings[href='#{path(c.application)}']")
   end
 end

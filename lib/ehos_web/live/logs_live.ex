@@ -9,6 +9,8 @@ defmodule EhosWeb.LogsLive do
   use EhosWeb, :live_view
   use EhosWeb.Authorize, capability: "ehos.telemetry.read", scope: :within_application
 
+  on_mount {EhosWeb.ObjectHooks, :application}
+
   import EhosWeb.LogsPage, only: [logs: 1]
 
   alias Ehos.Telemetry
@@ -18,30 +20,27 @@ defmodule EhosWeb.LogsLive do
   def render(assigns) do
     ~H"""
     <Layouts.app flash={@flash} current_scope={@current_scope} navigation={@navigation}>
-      <.header>
-        Logs of {@application.name}
-        <:subtitle>
-          The lines that the workloads of {@application.name} wrote, newest first. EHOS keeps the
-          lines for 7 days.
-          <.docs_link path="architecture/operation/logs-and-telemetry.md">
-            Logs and telemetry
-          </.docs_link>
-          <.link navigate={~p"/applications/#{@application.name}"} class="underline">
-            Back to {@application.name}
-          </.link>
-        </:subtitle>
-      </.header>
+      <.object_header title={@application.name} path={[{"Applications", ~p"/applications"}]} />
+      <p id="logs-explained-page" class="-mt-3 text-sm text-fg-secondary">
+        The lines that the workloads of {@application.name} wrote, newest first. EHOS keeps the
+        lines for 7 days.
+        <.docs_link path="architecture/operation/logs-and-telemetry.md">
+          Logs and telemetry
+        </.docs_link>
+      </p>
+      <.object_tabs tabs={@object.tabs} active="logs" />
 
-      <nav id="log-environments" class="flex flex-wrap gap-1 border-b border-line-faint">
+      <nav id="log-environments" aria-label="Environment" class="flex flex-wrap gap-2">
         <.link
           :for={environment <- @environments}
           id={"logs-#{environment.name}"}
           patch={~p"/applications/#{@application.name}/logs?#{[environment: environment.name]}"}
+          aria-current={@environment && @environment.id == environment.id && "page"}
           class={[
-            "-mb-px border-b-2 px-3 py-2 text-sm",
+            "rounded-sm border px-2.5 py-1 font-mono text-[12.5px]",
             if(@environment && @environment.id == environment.id,
-              do: "border-accent text-fg",
-              else: "border-transparent text-fg-secondary"
+              do: "border-accent-border text-fg",
+              else: "border-line-faint text-fg-secondary hover:text-fg"
             )
           ]}
         >

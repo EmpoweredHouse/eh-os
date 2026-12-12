@@ -24,6 +24,9 @@ defmodule EhosWeb.ApplicationBuildsLiveTest do
   alias Ehos.Landscape
   alias Ehos.Repo
 
+  # An environment's page reads its state from the cluster when it opens.
+  setup do: mock_environment_status_not_found()
+
   @moduletag evidence: "D-146"
 
   @v2 "test/support/fixtures/manifests/ledger.v2.json"
@@ -123,7 +126,7 @@ defmodule EhosWeb.ApplicationBuildsLiveTest do
 
     {:ok, view, _html} = live(c.conn, ~p"/applications/ledger?#{[tab: "builds"]}")
 
-    assert has_element?(view, "#tab-builds")
+    assert has_element?(view, "#object-tab-builds")
     page = view |> render() |> LazyHTML.from_document()
     ids = page |> LazyHTML.query("#builds-list tr[id^='build-']") |> LazyHTML.attribute("id")
     assert ids == ["build-#{newer.id}", "build-#{older.id}"]

@@ -58,6 +58,19 @@ defmodule EhosWeb.Objects do
     do: visible(definitions(:application, application), {person, held}, application)
 
   @doc """
+  The frame of `application` as `EhosWeb.ObjectHooks` assigns it, `%{kind, title, tabs}`, for a
+  page that keeps its own refusal and draws the frame only when `person` may open one of its tabs;
+  or nil.
+  """
+  @spec application_object(Person.t() | nil, Authority.held(), Application.t()) :: map() | nil
+  def application_object(person, held, %Application{} = application) do
+    case tabs(:application, person, held, application) do
+      [] -> nil
+      tabs -> %{kind: :application, title: application.name, tabs: tabs}
+    end
+  end
+
+  @doc """
   The capabilities that the parts of an application's tabs name, at any scope: what
   `EhosWeb.ObjectHooks` asks before it reads which tabs a person may open.
   """
@@ -126,16 +139,27 @@ defmodule EhosWeb.Objects do
 
     [
       {"overview", "Overview", [{EhosWeb.ApplicationLive, page}]},
-      {"builds", "Builds", [{EhosWeb.ApplicationLive, ~p"/applications/#{name}?tab=builds"}]},
+      # D-146: the builds, and the deployment of an image by hand for whoever may deploy.
+      {"builds", "Builds",
+       [
+         {EhosWeb.ApplicationLive, ~p"/applications/#{name}?tab=builds"},
+         {EhosWeb.DeployLive, ~p"/deploy?application=#{name}"}
+       ]},
       {"releases", "Releases", [{EhosWeb.PromotionsLive, ~p"/applications/#{name}/promotions"}]},
-      {"environments", "Environments", [{EhosWeb.ApplicationLive, page}]},
+      {"environments", "Environments",
+       [{EhosWeb.ApplicationLive, ~p"/applications/#{name}?tab=environments"}]},
       {"previews", "Previews",
        [
          {{:all, [EhosWeb.ApplicationLive, {:applies, &previews?/2}]},
           ~p"/applications/#{name}?tab=template-defaults"}
        ]},
+      # The roles and their versions, and the role bindings for whoever manages them.
       {"access", "Access",
-       [{{"ehos.application.register", :within_application}, ~p"/applications/#{name}?tab=roles"}]},
+       [
+         {{"ehos.application.register", :within_application},
+          ~p"/applications/#{name}?tab=roles"},
+         {EhosWeb.BindingsLive, ~p"/bindings"}
+       ]},
       {"domains", "Domains", [{EhosWeb.DomainsLive, ~p"/domains"}]},
       # D-103: the secrets of an environment, for whoever manages or deploys there.
       {"secrets", "Secrets",
@@ -144,7 +168,7 @@ defmodule EhosWeb.Objects do
            [
              EhosWeb.ApplicationLive,
              {["ehos.secret.manage", "ehos.application.deploy"], :within_application}
-           ]}, page}
+           ]}, ~p"/applications/#{name}?tab=secrets"}
        ]},
       {"logs", "Logs", [{EhosWeb.LogsLive, ~p"/applications/#{name}/logs"}]},
       {"settings", "Settings",
