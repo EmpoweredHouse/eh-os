@@ -22,15 +22,15 @@ organisation only).
 | 3 · The frame of an object, and the menu | ☑ | [#2340](https://github.com/EmpoweredHouse/eh-os/issues/2340), [#2344](https://github.com/EmpoweredHouse/eh-os/pull/2344) |
 | 4 · An application | ☑ | [#2359](https://github.com/EmpoweredHouse/eh-os/issues/2359), [#2378](https://github.com/EmpoweredHouse/eh-os/pull/2378) |
 | 5 · The installation | ☑ | [#2360](https://github.com/EmpoweredHouse/eh-os/issues/2360), [#2377](https://github.com/EmpoweredHouse/eh-os/pull/2377) |
-| 6 · A person's account | ◐ | [#2361](https://github.com/EmpoweredHouse/eh-os/issues/2361) |
+| 6 · A person's account | ☑ | [#2361](https://github.com/EmpoweredHouse/eh-os/issues/2361), [#2373](https://github.com/EmpoweredHouse/eh-os/pull/2373) |
 | 7 · Home, People, Applications and the rest | ☑ | [#2362](https://github.com/EmpoweredHouse/eh-os/issues/2362), [#2372](https://github.com/EmpoweredHouse/eh-os/pull/2372) |
 | 8 · Every page checked against its board, and the release | ☐ | |
 
-**Current:** steps 1 to 5 and 7 are merged; step 6 runs in a session of its own.
+**Current:** steps 1 to 7 are merged; no step is running.
 
-**Next:** step 8, once steps 4 to 7 are merged. [#2343](https://github.com/EmpoweredHouse/eh-os/issues/2343)
-is settled ([#2352](https://github.com/EmpoweredHouse/eh-os/pull/2352)): the hook reads the person's
-roles once.
+**Next:** step 8: a screenshot of each page beside its board, approved by the user, then the
+release and the retro. The shared development database `ehos_dev` does not migrate on this
+machine: one migration drops a constraint that is already gone. Fix it before the screenshots.
 
 Step 2 touches only ehos-tools and may run beside step 1. Step 3 needs steps 1 and 2. Steps 4 to 7
 each need step 3, touch their own LiveViews, and may run beside one another in sessions of their
