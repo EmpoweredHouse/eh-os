@@ -87,6 +87,29 @@ defmodule EhosWeb.PageControllerTest do
       assert count(document, "#for-you-all") == 0
     end
 
+    test "leads a person who manages role bindings in one environment only to their application",
+         %{conn: conn} do
+      administrator = person_fixture()
+      bind_role(administrator, "ehos.administrator")
+      version = submit_manifest!(administrator)
+      staging = environment_fixture(%{name: "staging-#{System.unique_integer([:positive])}"})
+      binder = person_fixture()
+
+      bind_role(
+        binder,
+        "ehos.application_administrator",
+        {:application, version.application_id, staging.id}
+      )
+
+      document = conn |> log_in_person(binder) |> get(~p"/") |> html_response(200) |> document()
+
+      # The menu has no Role bindings and no Applications for them: the application's Access tab
+      # is their way to the role bindings, and this link their way to the application.
+      assert count(document, "#nav-applications") == 0
+      assert count(document, ~s(#your-applications-office a[href="/applications/office"])) == 1
+      assert text(document, "#your-applications-office") =~ staging.name
+    end
+
     test "says how a person gets an application when they hold no role in one", %{conn: conn} do
       document =
         conn |> log_in_person(person_fixture()) |> get(~p"/") |> html_response(200) |> document()
