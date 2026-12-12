@@ -271,18 +271,11 @@ defmodule EhosWeb.TemplatesLive do
             id="template-secret-applications"
             rows={@secrets.listed}
             row_id={&"template-secrets-app-#{&1.application.name}"}
+            row_link={&if(&1.manageable?, do: previews_link(&1.application, @template))}
+            row_label={&"Previews of #{&1.application.name}"}
           >
             <:col :let={kept} label="Application">
-              <.link
-                :if={kept.manageable?}
-                navigate={
-                  ~p"/applications/#{kept.application.name}?#{[tab: "template-defaults", template: @template.name]}"
-                }
-                class="font-mono underline"
-              >
-                {kept.application.name}
-              </.link>
-              <span :if={not kept.manageable?} class="font-mono">{kept.application.name}</span>
+              <span class="font-mono text-fg">{kept.application.name}</span>
             </:col>
             <:col :let={kept} label="Secrets with a value">{kept.secrets}</:col>
           </.table>
@@ -320,16 +313,11 @@ defmodule EhosWeb.TemplatesLive do
             id="template-entry-applications"
             rows={@entries.listed}
             row_id={&"template-entries-app-#{&1.application.name}"}
+            row_link={&previews_link(&1.application, @template)}
+            row_label={&"Previews of #{&1.application.name}"}
           >
             <:col :let={held} label="Application">
-              <.link
-                navigate={
-                  ~p"/applications/#{held.application.name}?#{[tab: "template-defaults", template: @template.name]}"
-                }
-                class="font-mono underline"
-              >
-                {held.application.name}
-              </.link>
+              <span class="font-mono text-fg">{held.application.name}</span>
             </:col>
             <:col :let={held} label="Role entries">
               <span id={"template-entries-count-#{held.application.name}"}>
@@ -439,15 +427,15 @@ defmodule EhosWeb.TemplatesLive do
             with New environment template.
           </span>
         </:empty>
-        <.table id="template-list" rows={@streams.templates} align="middle">
+        <.table
+          id="template-list"
+          rows={@streams.templates}
+          align="middle"
+          row_link={fn {_id, template} -> {:navigate, ~p"/templates/#{template.name}"} end}
+          row_label={fn {_id, template} -> template.name end}
+        >
           <:col :let={{id, template}} label="Name">
-            <.link
-              id={"#{id}-link"}
-              navigate={~p"/templates/#{template.name}"}
-              class="whitespace-nowrap font-mono underline"
-            >
-              {template.name}
-            </.link>
+            <span class="whitespace-nowrap font-mono text-fg">{template.name}</span>
             <.badge :if={template.default} id={"#{id}-default"} class="ml-2">default</.badge>
           </:col>
           <:col :let={{id, template}} label="Seed profile">
@@ -985,6 +973,13 @@ defmodule EhosWeb.TemplatesLive do
   end
 
   defp said_of(field, error), do: "Check the #{field_name(field)}: #{Forms.message(error)}."
+
+  # The Previews tab of an application, where its defaults on each environment template are set.
+  # #2386: the application's Previews tab on this environment template.
+  defp previews_link(application, template),
+    do:
+      {:navigate,
+       ~p"/applications/#{application.name}?#{[tab: "template-defaults", template: template.name]}"}
 
   defp field_name(:seed_profile), do: "seed profile"
   defp field_name(field), do: Atom.to_string(field)

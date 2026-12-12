@@ -24,6 +24,9 @@ exclude = [
   # OVHcloud's pages, which D-127 cites, answer GitHub's runners now and then with a temporary
   # redirect to themselves that never ends, while they answer 200 elsewhere (#1049).
   "^https://(docs|www)\\.ovhcloud\\.com/",
+  # www.erlang.org answers with a certificate for *.netlify.app, which lychee cannot verify; once it
+  # answers with its own again, this line leaves (#2396).
+  "^https://www\\.erlang\\.org/",
 ]
 # `.changes/ehos/` holds a version's released notes, whose links are relative to CHANGELOG.md, where
 # a release merges them and where they are checked (D-205).

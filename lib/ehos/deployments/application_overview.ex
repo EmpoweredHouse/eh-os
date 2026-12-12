@@ -258,20 +258,18 @@ defmodule Ehos.Deployments.ApplicationOverview do
         egress: Applications.egress(authority),
         latest: index == 0,
         in_force_in:
-          for(e <- environments, e.in_force && e.in_force.id == version.id, do: name(e)),
+          for(e <- environments, e.in_force && e.in_force.id == version.id, do: e.environment),
         deployed_in:
           for(
             e <- environments,
             e.deployed && e.deployed.manifest_version_id == version.id,
-            do: name(e)
+            do: e.environment
           ),
         arrived: arrived(version, arrived),
         changes: before && Applications.diff(before, authority)
       }
     end
   end
-
-  defp name(%{environment: environment}), do: environment.name
 
   defp arrived(version, %{submitted: submitted, first: first, labels: labels} = arrived) do
     case {Map.fetch(submitted, version.digest), first[version.id]} do

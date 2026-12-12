@@ -78,7 +78,12 @@ defmodule EhosWeb.PeopleLive do
             No person has a name or an email that holds "{@query}".
           <% end %>
         </:empty>
-        <.table id="people-table" rows={@streams.people}>
+        <.table
+          id="people-table"
+          rows={@streams.people}
+          row_link={&person_link(&1, @manager?, @binder?)}
+          row_label={fn {_id, person} -> person.name || person.email end}
+        >
           <:col :let={{_id, person}} label="Person">
             <span class="text-fg">{person.name || person.email}</span>
             <span :if={person.name} class="block text-[12.5px] text-fg-tertiary">
@@ -90,18 +95,6 @@ defmodule EhosWeb.PeopleLive do
               {state(person)}
             </EhosDesign.Components.badge>
           </:col>
-          <:action :let={{_id, person}}>
-            <.link :if={@manager?} id={"edit-#{person.id}"} patch={~p"/people?edit=#{person.id}"}>
-              Open
-            </.link>
-            <.link
-              :if={not @manager? and @binder?}
-              id={"roles-#{person.id}"}
-              navigate={~p"/bindings/#{person.id}"}
-            >
-              Roles
-            </.link>
-          </:action>
         </.table>
       </.table_card>
 
@@ -690,6 +683,15 @@ defmodule EhosWeb.PeopleLive do
   # The decision's own changeset, with the address it refused and why.
   defp refused_invite_form(changeset),
     do: to_form(%{changeset | action: :insert}, as: :invitation)
+
+  # A manager opens a person's sheet; a person who only gives roles opens their role bindings.
+  defp person_link({_id, person}, true = _manager?, _binder?),
+    do: {:patch, ~p"/people?edit=#{person.id}"}
+
+  defp person_link({_id, person}, false, true = _binder?),
+    do: {:navigate, ~p"/bindings/#{person.id}"}
+
+  defp person_link(_row, _manager?, _binder?), do: nil
 
   defp state_variant(person) do
     case state(person) do

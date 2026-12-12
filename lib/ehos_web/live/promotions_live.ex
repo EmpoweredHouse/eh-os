@@ -228,6 +228,8 @@ defmodule EhosWeb.PromotionsLive do
             id="promotions-list"
             rows={@overview.promotions}
             row_id={&"promotion-#{&1.promotion.id}"}
+            row_link={&{:patch, review_path(@application, &1.promotion.id)}}
+            row_label={&promotion_label/1}
           >
             <:col :let={listed} label="To">{listed.promotion.environment.name}</:col>
             <:col :let={listed} label="From">{listed.promotion.candidate.environment.name}</:col>
@@ -257,15 +259,6 @@ defmodule EhosWeb.PromotionsLive do
                 {listed.promotion.reason}
               </span>
             </:col>
-            <:col :let={listed} label="">
-              <.link
-                id={"review-#{listed.promotion.id}"}
-                patch={review_path(@application, listed.promotion.id)}
-                class="underline"
-              >
-                Review
-              </.link>
-            </:col>
           </.table>
         </.table_card>
       </div>
@@ -292,6 +285,16 @@ defmodule EhosWeb.PromotionsLive do
       />
     </Layouts.app>
     """
+  end
+
+  # What tells one promotion of the list from another to a screen reader: the same environments
+  # and state come back often, the person and the time do not.
+  defp promotion_label(listed) do
+    promotion = listed.promotion
+
+    "Promotion to #{promotion.environment.name} from #{promotion.candidate.environment.name}, " <>
+      "asked by #{listed.requested_by || "someone else"} " <>
+      "#{Calendar.strftime(promotion.inserted_at, "%Y-%m-%d %H:%M UTC")}, #{promotion.state}"
   end
 
   # The path above the title: a promotion is under the tab Releases of its application.

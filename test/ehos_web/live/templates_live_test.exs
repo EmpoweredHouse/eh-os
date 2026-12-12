@@ -119,7 +119,7 @@ defmodule EhosWeb.TemplatesLiveTest do
 
     {:ok, page, _html} =
       view
-      |> element("#{row}-link")
+      |> element("#{row}-open")
       |> render_click()
       |> follow_redirect(conn, ~p"/templates/standard")
 

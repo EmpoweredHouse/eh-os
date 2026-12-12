@@ -210,6 +210,12 @@ form of a section in the place of a page.
   left. The actions stay at the right, on the line of the title, and never move under the sentence.
 - **An overview shows 5 rows.** Home and the overview of an application show the first 5 rows, and
   "Show all (N)" in the foot of the card, with no search. A tab shows the full list.
+- **A row opens its object.** When a row of a list stands for something with a page of its own,
+  such as a person, a promotion or an environment, a click or a tap anywhere on the row opens it.
+  A chevron at the right of the row shows that it opens. The row has no "Open" or "Review" link,
+  and its name is not a link of its own. A button in the row, such as "Remove", still does its own
+  action. `<.table row_link={…} row_label={…}>` draws such a row: the label is the name a
+  screen reader gives the row's link, and it tells the row from the others.
 - **A search only past 8 rows.** A list gets a search field in the head of its card only when it has
   more than 8 rows. There is no filter bar above a table. A column, such as "Role", takes the place
   of groups of rows.
