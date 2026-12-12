@@ -13,18 +13,24 @@ defmodule EhosWeb.ApplicationLive do
   next deployment puts that deployment's version in force.
 
   The page opens to anyone who holds `ehos.application.register` or `ehos.application.deploy` within
-  the application, on its Builds tab for whoever may read its builds; the tabs are Builds,
-  Roles and Environment templates, then the environments: production first, apart from the
-  ephemeral ones, each of which says when it expires. The Roles tab, `?tab=roles`, is for holders
-  of the first, where they hold it; a version's roles open in a row of their own under it. The
-  environment templates' tab, `?tab=template-defaults` (the address keeps the API's name for its
-  secrets, secret defaults), is for whoever may manage the application's secrets, set its role
-  entries or set its standing people agreement, each part for its own holders. An
-  environment's tab, `?environment=<name>`, is for holders of either there: the deployment in force,
-  with its image and manifest digests, its state and its address, then the deployments and refusals
-  before it, with why each failed or was refused, and "Deploy" for a holder of
-  `ehos.application.deploy` there. The open tab is read again when one of the application's
-  deployments there moves.
+  the application, in the frame of the application (D-223): its header and the row of tabs that
+  `EhosWeb.Objects` gives the reader. Without a tab it is the Overview: where the application runs,
+  the first 5 environments the reader may see, and its latest builds for whoever may read them. The
+  Environments tab, `?tab=environments`, lists every such environment, production first, each
+  saying what runs there and when an ephemeral one expires. The Access tab, `?tab=roles`, is for
+  holders of the first, where they hold it; a version's roles open in a row of their own under it.
+  The Previews tab, `?tab=template-defaults` (the address keeps the API's name for its secrets,
+  secret defaults), is for whoever may manage the application's secrets, set its role entries or
+  set its standing people agreement, each part for its own holders. The Secrets tab,
+  `?tab=secrets&environment=<name>`, shows the secrets of one environment, the first without a
+  name.
+
+  The page of an environment, `?environment=<name>`, is for holders of either there, with a
+  switcher to the others: the deployment in force, with its image and manifest digests, its state
+  and its address, then the deployments and refusals before it, with why each failed or was
+  refused, and "Deploy" for a holder of `ehos.application.deploy` there; then its agreements, the
+  queue of the application's events there and its parked messages, read from the cluster every 5
+  seconds. The open page is read again when one of the application's deployments there moves.
 
   The Builds tab, `?tab=builds`, is for whoever may read the application's builds: the
   builds its CI registered, newest first, filtered by a ref GitHub's token named (`&ref=`), each
@@ -56,8 +62,11 @@ defmodule EhosWeb.ApplicationLive do
     capability: ["ehos.application.register", "ehos.application.deploy"],
     scope: :within_application
 
+  on_mount {EhosWeb.ObjectHooks, :application}
+
   import EhosWeb.ApplicationLive.Builds
   import EhosWeb.DataSessionComponents
+  import EhosWeb.EnvironmentComponents, only: [event_queue: 1, state: 1]
   import EhosWeb.ApplicationLive.Environment
   import EhosWeb.ApplicationLive.Roles
   import EhosWeb.ApplicationLive.Secrets
@@ -68,7 +77,6 @@ defmodule EhosWeb.ApplicationLive do
   alias Ehos.Authority
   alias Ehos.Builds
   alias Ehos.DataAccess
-  alias Ehos.DeploymentIdentities
   alias Ehos.Deployments
   alias Ehos.Landscape
   alias Ehos.Mail.Agreements, as: MailAgreements
@@ -80,7 +88,11 @@ defmodule EhosWeb.ApplicationLive do
   alias Ehos.Telemetry
   alias EhosWeb.ApplicationLive.Format
   alias EhosWeb.ApplicationLive.ServiceAgreements, as: ServiceAgreementsView
+  alias EhosWeb.Authorize
+  alias EhosWeb.EnvironmentComponents
   alias EhosWeb.EnvironmentRemoval
+
+  @refresh_ms 5_000
 
   @form_failed "The form failed after you sent it, so the page can show an old list. " <>
                  "Check the list before you set the value again."
@@ -89,11 +101,20 @@ defmodule EhosWeb.ApplicationLive do
   def render(assigns) do
     ~H"""
     <Layouts.app flash={@flash} current_scope={@current_scope} navigation={@navigation}>
-      <.header>
-        {@application.name}
-        <:subtitle>
-          <span id="application-kind" class="block">{Format.kind(@application.kind)}</span>
-          {if @application.kind == :service,
+      <.object_header
+        title={if(@view == :environment, do: @environment.name, else: @application.name)}
+        path={header_path(assigns)}
+        switcher={if(@view == :environment, do: switcher(assigns))}
+      >
+        <:actions :if={@view == :environment}>
+          <.environment_links application={@application} environment={@environment} logs?={@logs?} />
+        </:actions>
+      </.object_header>
+      <p id="application-kind" class="-mt-3 text-sm text-fg-secondary">
+        <%= if @view == :environment do %>
+          {environment_kind(@environment, @application)}
+        <% else %>
+          {Format.kind(@application.kind)} · {if @application.kind == :service,
             do:
               "This page shows the versions of the utility service, and what is deployed in each environment.",
             else:
@@ -101,205 +122,179 @@ defmodule EhosWeb.ApplicationLive do
           <.docs_link path="architecture/operation/deployment-lifecycle.md">
             A deployment and its lifecycle
           </.docs_link>
-        </:subtitle>
-      </.header>
-
-      <%!-- The application's own pages, the same on every tab. --%>
-      <div id="application-links" class="flex flex-wrap items-center gap-x-4 gap-y-1">
-        <%!-- D-105: production is reached by promotion, from its own page. --%>
-        <.link
-          id="application-promotions"
-          navigate={~p"/applications/#{@application.name}/promotions"}
-          class="inline-flex items-center gap-1 text-sm underline"
-        >
-          <.icon name="hero-arrow-up-circle" class="size-4" /> Candidates and promotions
-        </.link>
-
-        <%!-- D-110: the repositories whose GitHub Actions deploy its candidates. --%>
-        <.link
-          :if={@trusts?}
-          id="application-deployment-trusts"
-          navigate={~p"/applications/#{@application.name}/deployment-trusts"}
-          class="inline-flex items-center gap-1 text-sm underline"
-        >
-          <.icon name="hero-cog-6-tooth" class="size-4" /> Trusted repositories
-        </.link>
-      </div>
-
-      <%!-- #1208: Builds first, where trying a change starts; then production, apart from the
-           ephemeral environments, each of which says when it expires. --%>
-      <nav id="application-tabs" class="flex flex-wrap items-end gap-1 border-b border-line-faint">
-        <%!-- D-146: what its CI registered, for whoever may read its builds. --%>
-        <.tab
-          :if={@builds?}
-          id="tab-builds"
-          patch={~p"/applications/#{@application.name}?#{[tab: "builds"]}"}
-          active={@tab == :builds}
-        >
-          Builds
-        </.tab>
-        <.tab
-          :if={@register?}
-          id="tab-versions"
-          patch={~p"/applications/#{@application.name}?#{[tab: "roles"]}"}
-          active={@tab == :versions}
-        >
-          {if @application.kind == :service, do: "Versions", else: "Roles"}
-        </.tab>
-        <%!-- #767: the application's secrets for ephemeral environments, for whoever manages them;
-             D-161: what each environment template gives them, for whoever may set it. --%>
-        <.tab
-          :if={templates_tab?(assigns)}
-          id="tab-template-defaults"
-          patch={~p"/applications/#{@application.name}?#{[tab: "template-defaults"]}"}
-          active={@tab == :defaults}
-        >
-          Environment templates
-        </.tab>
-        <%= for {kind, environments} <- environment_groups(@tabs) do %>
-          <span
-            id={"environment-tabs-#{kind}"}
-            aria-hidden="true"
-            class="mx-2 mb-2 h-8 w-px self-end bg-line-soft"
-          />
-          <.tab
-            :for={environment <- environments}
-            id={"environment-tab-#{environment.name}"}
-            patch={~p"/applications/#{@application.name}?#{[environment: environment.name]}"}
-            active={@tab == environment.id}
-            kind={environment.type}
-          >
-            <span class="block">{environment.name}</span>
-            <span
-              id={"environment-kind-#{environment.name}"}
-              class="block font-mono text-[10px] uppercase tracking-[0.07em] text-fg-tertiary"
-            >
-              {tab_kind(environment)}
-            </span>
-          </.tab>
         <% end %>
-      </nav>
-
-      <.environment_links
-        :if={is_binary(@tab)}
-        application={@application}
-        environment={@environment}
-        logs?={@logs?}
-        description={@description}
-      />
-
-      <p
-        :if={not @register? and @tabs == [] and @tab not in [:defaults, :builds]}
-        id="no-tabs"
-        class="text-sm"
-      >
-        You can deploy this application, but there is no environment for it yet.
       </p>
+      <.object_tabs tabs={tabs(@object.tabs, assigns)} active={active_tab(assigns)} />
 
-      <.deployments
-        :if={is_nil(@setting) and is_binary(@tab)}
+      <%!-- The overview: where it runs and its latest builds, 5 rows each. --%>
+      <.places
+        :if={@tab == :overview}
+        id="where-it-runs"
+        title="Where it runs"
         application={@application}
-        environment={@environment}
-        history={@history}
-        streams={@streams}
-        deploy?={@deploy?}
-        graph?={@graph?}
-        waiting={@waiting}
+        places={@places}
+        limit={5}
+      />
+      <.latest_builds
+        :if={@tab == :overview and @builds?}
+        application={@application}
+        builds={@builds}
+        running={@builds_running}
       />
 
-      <.sign_in_requests
-        :if={is_nil(@setting) and is_binary(@tab) and @sign_in != []}
+      <.places
+        :if={@tab == :environments}
+        id="application-environments"
+        title="Environments"
         application={@application}
-        environment={@environment}
-        requests={@sign_in}
-        deploy?={@deploy?}
+        places={@places}
       />
 
-      <.secrets
-        :if={is_nil(@setting) and is_binary(@tab) and @secrets}
-        application={@application}
-        environment={@environment}
-        secrets={@secrets}
-        manage?={@secrets_manage?}
-      />
+      <%!-- The page of one environment (D-223). --%>
+      <%= if @view == :environment do %>
+        <.landscape_note description={@description} />
 
-      <.secret_form
-        :if={@setting == :secret}
-        application={@application}
-        environment={@environment}
-        form={@secret_form}
-      />
+        <.deployments
+          :if={is_nil(@setting)}
+          application={@application}
+          environment={@environment}
+          history={@history}
+          streams={@streams}
+          deploy?={@deploy?}
+          graph?={@graph?}
+          waiting={@waiting}
+        />
 
-      <.people_reading
-        :if={is_nil(@setting) and is_binary(@tab) and @people}
-        application={@application}
-        environment={@environment}
-        request={@people}
-      />
+        <.sign_in_requests
+          :if={is_nil(@setting) and @sign_in != []}
+          application={@application}
+          environment={@environment}
+          requests={@sign_in}
+          deploy?={@deploy?}
+        />
 
-      <.mail_sending
-        :if={is_nil(@setting) and is_binary(@tab) and @mail}
-        application={@application}
-        environment={@environment}
-        request={@mail}
-      />
+        <.people_reading
+          :if={is_nil(@setting) and @people}
+          application={@application}
+          environment={@environment}
+          request={@people}
+        />
 
-      <%!-- D-175: a utility service's callers, or the utility services an application calls. --%>
-      <ServiceAgreementsView.callers
-        :if={is_nil(@setting) and is_binary(@tab) and @application.kind == :service}
-        application={@application}
-        environment={@environment}
-        requests={@service_agreements}
-        deploy?={@deploy?}
-      />
+        <.mail_sending
+          :if={is_nil(@setting) and @mail}
+          application={@application}
+          environment={@environment}
+          request={@mail}
+        />
 
-      <ServiceAgreementsView.services
-        :if={
-          is_nil(@setting) and is_binary(@tab) and @application.kind == :application and
-            @service_agreements != []
-        }
-        application={@application}
-        environment={@environment}
-        requests={@service_agreements}
-        approve?={@approve?}
-      />
+        <%!-- D-175: a utility service's callers, or the utility services an application calls. --%>
+        <ServiceAgreementsView.callers
+          :if={is_nil(@setting) and @application.kind == :service}
+          application={@application}
+          environment={@environment}
+          requests={@service_agreements}
+          deploy?={@deploy?}
+        />
 
-      <.section
-        :if={is_nil(@setting) and is_binary(@tab) and is_list(@data_sessions)}
-        id="data-sessions"
-        title="Data sessions"
-      >
-        <:description>
-          <%= if @data_every? do %>
-            These people have a data session open on the database of {@application.name} in {@environment.name}. A data session gives one person a database role of their own until it ends. If you end a session here, EHOS takes away the access of its database role to the data and closes its connections.
-          <% else %>
-            These are your own data sessions open on the database of {@application.name} in {@environment.name}. A person who manages role bindings here sees the data sessions of every person.
-          <% end %>
-        </:description>
+        <ServiceAgreementsView.services
+          :if={is_nil(@setting) and @application.kind == :application and @service_agreements != []}
+          application={@application}
+          environment={@environment}
+          requests={@service_agreements}
+          approve?={@approve?}
+        />
 
-        <.notice :if={@data_outside} id="data-sessions-outside">
-          The database of {@application.name} in {@environment.name} is outside the installation.
-          EHOS opens no data session there. The administrator of that database gives a person a
-          way in through its provider, as a member of {@data_outside}_read or {@data_outside}_write.
-        </.notice>
+        <%!-- D-206, D-216: the queue of events here, of this application alone. --%>
+        <.event_queue
+          state={@state}
+          applications={MapSet.new([@application.name])}
+          deployable={if(@deploy?, do: MapSet.new([@application.name]), else: MapSet.new())}
+        />
 
-        <.data_sessions
-          :if={is_nil(@data_outside)}
-          id="data-sessions-list"
-          sessions={@data_sessions}
-          people={@data_people}
-          viewer_id={@current_scope.person.id}
+        <.section
+          :if={is_nil(@setting) and is_list(@data_sessions)}
+          id="data-sessions"
+          title="Data sessions"
         >
-          <:empty>
-            <span :if={@data_every?} id="no-data-sessions">
-              No open data sessions. A data session shows here while a person who may read the data of {@application.name} here has one open.
-            </span>
-            <span :if={not @data_every?} id="no-data-sessions">
-              You have no open data session here. Your data session shows here from when you open it until it ends.
-            </span>
-          </:empty>
-        </.data_sessions>
-      </.section>
+          <:description>
+            <%= if @data_every? do %>
+              These people have a data session open on the database of {@application.name} in {@environment.name}. A data session gives one person a database role of their own until it ends. If you end a session here, EHOS takes away the access of its database role to the data and closes its connections.
+            <% else %>
+              These are your own data sessions open on the database of {@application.name} in {@environment.name}. A person who manages role bindings here sees the data sessions of every person.
+            <% end %>
+          </:description>
+
+          <.notice :if={@data_outside} id="data-sessions-outside">
+            The database of {@application.name} in {@environment.name} is outside the installation.
+            EHOS opens no data session there. The administrator of that database gives a person a
+            way in through its provider, as a member of {@data_outside}_read or {@data_outside}_write.
+          </.notice>
+
+          <.data_sessions
+            :if={is_nil(@data_outside)}
+            id="data-sessions-list"
+            sessions={@data_sessions}
+            people={@data_people}
+            viewer_id={@current_scope.person.id}
+          >
+            <:empty>
+              <span :if={@data_every?} id="no-data-sessions">
+                No open data sessions. A data session shows here while a person who may read the data of {@application.name} here has one open.
+              </span>
+              <span :if={not @data_every?} id="no-data-sessions">
+                You have no open data session here. Your data session shows here from when you open it until it ends.
+              </span>
+            </:empty>
+          </.data_sessions>
+        </.section>
+      <% end %>
+
+      <%!-- The tab Secrets: the secrets of one environment, picked in the card. --%>
+      <%= if @view == :secrets do %>
+        <nav id="secrets-environments" aria-label="Environment" class="flex flex-wrap gap-2">
+          <.link
+            :for={environment <- @tabs}
+            id={"secrets-environment-#{environment.name}"}
+            patch={
+              ~p"/applications/#{@application.name}?#{[tab: "secrets", environment: environment.name]}"
+            }
+            aria-current={@environment && environment.id == @environment.id && "page"}
+            class={[
+              "rounded-sm border px-2.5 py-1 font-mono text-[12.5px]",
+              if(@environment && environment.id == @environment.id,
+                do: "border-accent-border text-fg",
+                else: "border-line-faint text-fg-secondary hover:text-fg"
+              )
+            ]}
+          >
+            {environment.name}
+          </.link>
+        </nav>
+
+        <p :if={is_nil(@environment)} id="secrets-no-environment" class="text-sm">
+          No environments that you can see. The secrets of {@application.name} show here for each
+          environment where you manage its secrets or deploy it.
+        </p>
+
+        <p
+          :if={@environment && is_nil(@secrets)}
+          id="secrets-not-yours"
+          class="text-sm"
+        >
+          You cannot see the secrets of {@application.name} in {@environment.name}. This needs
+          ehos.secret.manage or ehos.application.deploy there. Pick another environment, or ask an
+          administrator for a role binding.
+        </p>
+
+        <.secrets
+          :if={@environment && @secrets}
+          application={@application}
+          environment={@environment}
+          secrets={@secrets}
+          manage?={@secrets_manage?}
+          form={if(@setting == :secret, do: @secret_form)}
+        />
+      <% end %>
 
       <.default_form
         :if={@setting == :default and is_list(@defaults)}
@@ -344,45 +339,84 @@ defmodule EhosWeb.ApplicationLive do
         removable={@build_removable}
         removing={@removing}
         removal_refused={@removal_refused}
+        by_hand?={@by_hand?}
       />
 
       <.roles
         :if={@tab == :versions and is_nil(@setting)}
         application={@application}
         streams={@streams}
+        counts={@version_counts}
+        bindings?={@bindings?}
       />
     </Layouts.app>
     """
   end
 
-  attr :id, :string, required: true
-  attr :patch, :string, required: true
-  attr :active, :boolean, required: true
-  attr :kind, :atom, default: nil, doc: "an environment's type, for an environment's tab"
-  slot :inner_block, required: true
-
-  defp tab(assigns) do
-    ~H"""
-    <.link
-      id={@id}
-      patch={@patch}
-      aria-current={@active && "page"}
-      data-kind={@kind}
-      class={[
-        "-mb-px border-b-2 px-3 py-2 text-[13.5px] transition-colors duration-200 ease-eh",
-        if(@active,
-          do: "border-accent-border text-fg",
-          else: "border-transparent text-fg-tertiary hover:text-fg-secondary"
-        )
-      ]}
-    >
-      {render_slot(@inner_block)}
-    </.link>
-    """
+  # The path above the title: the list of applications, and, on the page of an environment, the
+  # application and its tab Environments.
+  defp header_path(%{view: :environment, application: application}) do
+    [
+      {"Applications", ~p"/applications"},
+      {application.name, ~p"/applications/#{application.name}"},
+      {"Environments", ~p"/applications/#{application.name}?#{[tab: "environments"]}"}
+    ]
   end
 
-  # The environments' tabs, production first and the ephemeral environments after it, each group
-  # parted from what comes before it.
+  defp header_path(_assigns), do: [{"Applications", ~p"/applications"}]
+
+  # The switcher of the page of an environment: the others the reader may see, production first.
+  defp switcher(%{application: application, tabs: tabs, environment: environment}) do
+    item = fn environment ->
+      %{
+        id: environment.name,
+        label: environment.name,
+        to: ~p"/applications/#{application.name}?#{[environment: environment.name]}"
+      }
+    end
+
+    %{
+      sections:
+        for(
+          {kind, environments} <- environment_groups(tabs),
+          do: {section_label(kind), Enum.map(environments, item)}
+        ),
+      current: environment.name,
+      all: {"All environments", ~p"/applications/#{application.name}?#{[tab: "environments"]}"}
+    }
+  end
+
+  defp section_label(:production), do: "Production"
+  defp section_label(:ephemeral), do: "Ephemeral environments"
+
+  defp within?(held, page, application) do
+    {capability, :anywhere} = page.__authorize__()
+    Authorize.permits?(held, {capability, :within_application}, application)
+  end
+
+  # The tabs that this LiveView shows move by a patch, and the others open their page. A tab
+  # whose right the page has read again since it opened leaves with that right.
+  defp tabs(tabs, %{application: application} = assigns) do
+    page = ~p"/applications/#{application.name}"
+
+    for tab <- tabs,
+        still_theirs?(tab.id, assigns),
+        do: Map.put(tab, :patch, hd(String.split(tab.to, "?")) == page)
+  end
+
+  defp still_theirs?("previews", assigns), do: templates_tab?(assigns)
+  defp still_theirs?("builds", assigns), do: assigns.builds? or assigns.by_hand?
+  defp still_theirs?(_tab, _assigns), do: true
+
+  defp active_tab(%{view: :environment}), do: "environments"
+  defp active_tab(%{view: :secrets}), do: "secrets"
+  defp active_tab(%{tab: :builds}), do: "builds"
+  defp active_tab(%{tab: :versions}), do: "access"
+  defp active_tab(%{tab: :defaults}), do: "previews"
+  defp active_tab(%{tab: :environments}), do: "environments"
+  defp active_tab(_overview), do: "overview"
+
+  # The environments, production first and the ephemeral environments after it.
   defp environment_groups(tabs) do
     for type <- [:production, :ephemeral],
         environments = Enum.filter(tabs, &(&1.type == type)),
@@ -390,17 +424,22 @@ defmodule EhosWeb.ApplicationLive do
         do: {type, environments}
   end
 
-  # What an environment's tab says under its name: production, or when an ephemeral one expires.
-  defp tab_kind(%{type: :production}), do: "production"
+  # What an environment is, under its name: production, or when an ephemeral one expires.
+  defp environment_kind(%{type: :production}, application),
+    do: "Production environment of #{application.name}"
 
-  defp tab_kind(%{expires_at: %DateTime{} = at}),
-    do: "expires " <> Calendar.strftime(at, "%Y-%m-%d %H:%M UTC")
+  defp environment_kind(%{expires_at: %DateTime{} = at}, application),
+    do:
+      "Ephemeral environment of #{application.name}, expires " <>
+        Calendar.strftime(at, "%Y-%m-%d %H:%M UTC")
 
-  defp tab_kind(_ephemeral), do: "ephemeral"
+  defp environment_kind(_ephemeral, application),
+    do: "Ephemeral environment of #{application.name}"
 
   @impl true
   def mount(_params, _session, socket) do
     %{current_scope: scope, application: application} = socket.assigns
+    {held, socket} = Authorize.held(socket)
 
     # #1208: production first, apart from the ephemeral environments; each group by name.
     tabs = scope |> Deployments.visible_environments(application) |> by_kind()
@@ -416,6 +455,14 @@ defmodule EhosWeb.ApplicationLive do
      socket
      |> assign(:tabs, tabs)
      |> assign(:tab, nil)
+     |> assign(:view, nil)
+     |> assign(:places, [])
+     |> assign(state: :pending, refresh: nil)
+     # The deployment of an image by hand, and the role bindings, are pages of their own, each
+     # linked for whoever it lets in for this application, as the tabs link them.
+     |> assign(:by_hand?, within?(held, EhosWeb.DeployLive, application))
+     |> assign(:bindings?, within?(held, EhosWeb.BindingsLive, application))
+     |> assign(:version_counts, %{versions: 0, environments: 0})
      |> assign(:environment, nil)
      |> assign(:history, nil)
      |> assign(:waiting, nil)
@@ -439,7 +486,6 @@ defmodule EhosWeb.ApplicationLive do
      |> assign_entries_settable()
      |> assign_service_entries_readable()
      |> assign(:logs?, false)
-     |> assign(:trusts?, DeploymentIdentities.listable?(scope, application))
      |> assign(:builds?, Builds.readable?(scope, application))
      |> assign(builds: [], build_refs: [], build_ref: nil, build_targets: :none)
      |> assign(:builds_running, %{})
@@ -468,19 +514,28 @@ defmodule EhosWeb.ApplicationLive do
       {:ok, overview} ->
         socket
         |> assign(:register?, true)
+        |> assign(:version_counts, %{
+          versions: length(overview.versions),
+          environments: length(overview.environments)
+        })
         |> stream(:versions, overview.versions, reset: true)
         |> stream(:environments, overview.environments, reset: true)
 
       {:error, :forbidden} ->
         socket
         |> assign(:register?, false)
+        |> assign(:version_counts, %{versions: 0, environments: 0})
         |> stream(:versions, [], reset: true)
         |> stream(:environments, [], reset: true)
     end
   end
 
   @impl true
+  # D-223: the page of one environment, or the tab Secrets with that environment picked.
   def handle_params(%{"environment" => name} = params, _uri, socket) when is_binary(name) do
+    view =
+      if params["tab"] == "secrets" or params["set"] == "secret", do: :secrets, else: :environment
+
     case Enum.find(socket.assigns.tabs, &(&1.name == name)) do
       nil ->
         {:noreply,
@@ -489,62 +544,128 @@ defmodule EhosWeb.ApplicationLive do
          |> push_patch(to: ~p"/applications/#{socket.assigns.application.name}")}
 
       environment ->
-        {:noreply, socket |> gather_tab(environment) |> setting(params)}
+        {:noreply,
+         socket
+         |> opened(view, environment)
+         |> gather_tab(environment)
+         |> setting(params)
+         |> read_status()}
     end
   end
+
+  # The tab Secrets opens on the first environment the reader may see.
+  def handle_params(%{"tab" => "secrets"} = params, _uri, socket) do
+    case socket.assigns.tabs do
+      [first | _] ->
+        {:noreply, socket |> opened(:secrets, first) |> gather_tab(first) |> setting(params)}
+
+      [] ->
+        {:noreply,
+         assign(socket,
+           tab: :secrets,
+           view: :secrets,
+           environment: nil,
+           secrets: nil,
+           setting: nil,
+           logs?: false,
+           gathered: nil
+         )}
+    end
+  end
+
+  def handle_params(%{"tab" => "environments"}, _uri, socket),
+    do: {:noreply, socket |> unopened(:environments) |> assign(:places, read_places(socket))}
 
   # #767: the environment templates' tab, for whoever may manage the application's secrets, and
   # D-161, for whoever may set what a template gives it; read again each time it is shown, unless
   # an event just read it (#506). Anyone else goes to the page's own address.
   def handle_params(%{"tab" => "template-defaults"} = params, _uri, socket) do
     if templates_tab?(socket.assigns),
-      do: {:noreply, defaults_tab(socket, params)},
+      do: {:noreply, defaults_tab(assign(socket, :view, nil), params)},
       else:
         {:noreply, push_patch(socket, to: ~p"/applications/#{socket.assigns.application.name}")}
   end
 
   def handle_params(%{"tab" => "builds"} = params, _uri, socket),
-    do: {:noreply, builds_tab(socket, params)}
+    do: {:noreply, builds_tab(assign(socket, :view, nil), params)}
 
-  # #1208: the roles have an address of their own, since the page's own shows the builds; for a
-  # holder of ehos.application.register, and anyone else goes to the page's own address.
+  # #1208: the roles have an address of their own; for a holder of ehos.application.register, and
+  # anyone else goes to the page's own address.
   def handle_params(%{"tab" => "roles"} = params, _uri, socket) do
     case socket.assigns do
       %{register?: true} ->
-        {:noreply, roles_tab(socket, params)}
+        {:noreply, roles_tab(assign(socket, :view, nil), params)}
 
       _not_theirs ->
         {:noreply, push_patch(socket, to: ~p"/applications/#{socket.assigns.application.name}")}
     end
   end
 
-  # Without a tab or an environment, whoever may read the builds sees them (#1208); otherwise a
-  # holder of ehos.application.register sees the roles, someone else their first environment, and
-  # someone with neither the template defaults they manage.
-  def handle_params(params, _uri, %{assigns: %{builds?: true}} = socket),
-    do: {:noreply, builds_tab(socket, params)}
-
+  # D-223: without a tab or an environment, the overview: where it runs, and the latest builds
+  # for whoever may read them. A form's address names no tab, and is the overview's (#688).
   def handle_params(params, _uri, socket) do
-    case {socket.assigns, templates_tab?(socket.assigns)} do
-      {%{register?: true}, _templates?} ->
-        {:noreply, roles_tab(socket, params)}
+    socket =
+      socket
+      |> unopened(:overview)
+      |> assign(:places, read_places(socket))
+      |> read_latest_builds()
 
-      {%{tabs: [environment | _]}, _templates?} ->
-        {:noreply, socket |> gather_tab(environment) |> setting(params)}
+    {:noreply, unoffered(socket, is_binary(params["set"]))}
+  end
 
-      {%{tabs: []}, true} ->
-        {:noreply,
-         push_patch(socket,
-           to: ~p"/applications/#{socket.assigns.application.name}?#{[tab: "template-defaults"]}"
-         )}
-
-      {%{tabs: []}, false} ->
-        {:noreply,
-         socket
-         |> assign(tab: nil, environment: nil, logs?: false, gathered: nil)
-         |> setting(params)}
+  # What the page shows of one environment: the page of it, or its secrets.
+  # The queue of events read for one environment's page is shown only on that page: another view
+  # starts from no queue, so a read of another environment never shows here.
+  defp opened(socket, view, %{id: id}) do
+    case socket.assigns do
+      %{environment: %{id: ^id}, view: ^view} -> socket
+      _another -> assign(socket, view: view, state: :pending)
     end
   end
+
+  # A tab of the application as a whole: no environment open, nor a form.
+  defp unopened(socket, tab) do
+    assign(socket,
+      tab: tab,
+      view: nil,
+      environment: nil,
+      logs?: false,
+      setting: nil,
+      gathered: nil
+    )
+  end
+
+  # Each environment the reader may see, with the deployment in force there.
+  defp read_places(%{assigns: %{application: application, tabs: tabs}}) do
+    in_force = Deployments.in_force_by_environment(application.id)
+    for environment <- tabs, do: %{environment: environment, deployment: in_force[environment.id]}
+  end
+
+  defp read_latest_builds(%{assigns: %{builds?: true}} = socket) do
+    %{current_scope: scope, application: application} = socket.assigns
+
+    case Builds.list(scope, application.name, commits: false) do
+      {:ok, builds} ->
+        socket |> assign(:builds, builds) |> assign(:builds_running, builds_running(socket))
+
+      {:error, _not_theirs} ->
+        assign(socket, builds?: false, builds: [])
+    end
+  end
+
+  defp read_latest_builds(socket), do: socket
+
+  # D-206, D-216: the queue of events on the page of an environment, read from the cluster after
+  # the page shows, and again every few seconds while it shows.
+  defp read_status(
+         %{assigns: %{view: :environment, environment: %{name: name}}, redirected: nil} = socket
+       ) do
+    if connected?(socket),
+      do: start_async(socket, :status, fn -> Ehos.Environments.status(name) end),
+      else: socket
+  end
+
+  defp read_status(socket), do: socket
 
   defp defaults_tab(socket, params) do
     socket =
@@ -908,12 +1029,17 @@ defmodule EhosWeb.ApplicationLive do
   defp back_to_tab(%{redirected: nil} = socket, environment) do
     socket
     |> assign(:gathered, environment.id)
-    |> push_patch(
-      to: ~p"/applications/#{socket.assigns.application.name}?#{[environment: environment.name]}"
-    )
+    |> push_patch(to: environment_address(socket, environment))
   end
 
   defp back_to_tab(socket, _environment), do: marked_if_redirected(socket)
+
+  # The address of the environment as the page shows it: its page, or its secrets.
+  defp environment_address(%{assigns: %{view: :secrets, application: application}}, environment),
+    do: ~p"/applications/#{application.name}?#{[tab: "secrets", environment: environment.name]}"
+
+  defp environment_address(%{assigns: %{application: application}}, environment),
+    do: ~p"/applications/#{application.name}?#{[environment: environment.name]}"
 
   # A tab gathered again after a refusal that leads elsewhere: what the patch gathers is guarded.
   defp marked_if_redirected(%{redirected: nil} = socket), do: socket
@@ -937,6 +1063,11 @@ defmodule EhosWeb.ApplicationLive do
       when application_id == deployment.application_id ->
         {:noreply, load(socket)}
 
+      # D-223: what runs where, on the Overview and the Environments tab.
+      %{tab: tab, view: nil, application: %{id: application_id}}
+      when tab in [:overview, :environments] and application_id == deployment.application_id ->
+        {:noreply, assign(socket, :places, read_places(socket))}
+
       # #1221: which build runs where, and so whether a build offers Deploy or Remove.
       %{tab: :builds, application: %{id: application_id}}
       when application_id == deployment.application_id ->
@@ -945,6 +1076,27 @@ defmodule EhosWeb.ApplicationLive do
       _other ->
         {:noreply, socket}
     end
+  end
+
+  # The queue of events read again while the page of the environment shows.
+  def handle_info(:refresh, socket), do: {:noreply, read_status(socket)}
+
+  @impl true
+  def handle_async(:status, result, socket) do
+    # One timer: a read asked between two, as after a request about a parked message, replaces it.
+    _left = if timer = socket.assigns.refresh, do: Process.cancel_timer(timer)
+
+    state =
+      case result do
+        {:ok, answer} -> state(answer)
+        {:exit, reason} -> state({:error, reason})
+      end
+
+    {:noreply,
+     assign(socket,
+       state: state,
+       refresh: Process.send_after(self(), :refresh, @refresh_ms)
+     )}
   end
 
   # A binding removed since the tab opened is handled as open_tab/2 handles it. Another
@@ -998,6 +1150,17 @@ defmodule EhosWeb.ApplicationLive do
         {:noreply, socket |> put_flash(:error, said) |> builds_again()}
     end
   end
+
+  # D-216: a parked message of the application delivered again, or dropped, by the operator on
+  # its next pass; the decision checks that the reader may ask.
+  def handle_event("parked", params, %{assigns: %{environment: %{} = environment}} = socket) do
+    {kind, said} =
+      EnvironmentComponents.request_parked(socket.assigns.current_scope, environment, params)
+
+    {:noreply, socket |> put_flash(kind, said) |> read_status()}
+  end
+
+  def handle_event("parked", _params, socket), do: {:noreply, socket}
 
   def handle_event("filter_builds", params, socket) do
     query =

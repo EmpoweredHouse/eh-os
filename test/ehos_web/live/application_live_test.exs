@@ -4,9 +4,13 @@ defmodule EhosWeb.ApplicationLiveTest do
   import Phoenix.LiveViewTest
   import Ehos.AccountsFixtures
   import Ehos.AuthorityFixtures
+  import Ehos.ClusterMocks
 
   alias Ehos.Accounts.Scope
   alias Ehos.Applications
+
+  # An environment's page reads its state from the cluster when it opens.
+  setup do: mock_environment_status_not_found()
 
   @moduletag evidence: "D-32"
 
@@ -95,7 +99,7 @@ defmodule EhosWeb.ApplicationLiveTest do
 
     refute has_element?(view, "#versions-#{version.id}")
 
-    view |> element("#tab-versions") |> render_click()
+    view |> element("#object-tab-access") |> render_click()
 
     assert has_element?(view, "#versions-#{version.id}")
     assert has_element?(view, "#environments-#{environment.id}")

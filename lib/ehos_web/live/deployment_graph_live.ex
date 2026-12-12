@@ -30,27 +30,35 @@ defmodule EhosWeb.DeploymentGraphLive do
   def render(assigns) do
     ~H"""
     <Layouts.app flash={@flash} current_scope={@current_scope} navigation={@navigation}>
-      <.header>
-        <%= if @domain_name do %>
-          The domain {@domain_name} of {@application.name}
-        <% else %>
-          {@application.name}
-        <% end %>
-        <:subtitle>
-          The contracts and process modules that this deployment to
-          <.link navigate={
-            ~p"/landscape?#{[environment: @environment.name, application: @application.name]}"
-          }>
-            {@environment.name}
-          </.link>
-          declared. A contract shows what it records and what it answers. A process module shows
-          how its process runs. This page does not show what occurred. The dashboard of the
-          application shows that, from the log of the application.
-          <.docs_link path="architecture/system/landscape.md">
-            The landscape of applications
-          </.docs_link>
-        </:subtitle>
-      </.header>
+      <.object_header
+        title={
+          if(@domain_name,
+            do: "The domain #{@domain_name} of #{@application.name}",
+            else: @application.name
+          )
+        }
+        path={[
+          {"Applications", ~p"/applications"},
+          {@application.name, ~p"/applications/#{@application.name}"},
+          {@environment.name,
+           ~p"/applications/#{@application.name}?#{[environment: @environment.name]}"}
+        ]}
+      />
+      <p id="graph-explained" class="-mt-3 text-sm text-fg-secondary">
+        The contracts and process modules that this deployment to
+        <.link navigate={
+          ~p"/landscape?#{[environment: @environment.name, application: @application.name]}"
+        }>
+          {@environment.name}
+        </.link>
+        declared. A contract shows what it records and what it answers. A process module shows
+        how its process runs. This page does not show what occurred. The dashboard of the
+        application shows that, from the log of the application.
+        <.docs_link path="architecture/system/landscape.md">
+          The landscape of applications
+        </.docs_link>
+      </p>
+      <.object_tabs :if={@object} tabs={@object.tabs} active="environments" />
 
       <section id="graph-deployment" class="mb-6 space-y-2 text-sm">
         <p id="graph-deployment-shown">
@@ -121,6 +129,8 @@ defmodule EhosWeb.DeploymentGraphLive do
          |> assign(:page_title, "Contracts of #{deployment.application.name}")
          |> assign(:deployment, deployment)
          |> assign(:application, deployment.application)
+         # D-223: the frame of the application, while the page keeps its own refusal.
+         |> assign(:object, object(socket, deployment.application))
          |> assign(:environment, deployment.environment)
          |> assign(:later, later)
          |> assign(:index, Landscape.index(deployment.id))
@@ -136,6 +146,11 @@ defmodule EhosWeb.DeploymentGraphLive do
          )
          |> redirect(to: ~p"/")}
     end
+  end
+
+  defp object(socket, application) do
+    {held, _socket} = EhosWeb.Authorize.held(socket)
+    EhosWeb.Objects.application_object(socket.assigns.current_scope.person, held, application)
   end
 
   @impl true
