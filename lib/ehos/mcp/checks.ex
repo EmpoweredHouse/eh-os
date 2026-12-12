@@ -32,13 +32,16 @@ defmodule Ehos.Mcp.Checks do
     end
   end
 
+  @doc "What the model reads of a check refused for the person's checks running."
+  @spec refusal() :: String.t()
+  def refusal do
+    "#{@per_person} of your calls are being checked against their capabilities' schemas already. " <>
+      "Try again once one of them has an answer."
+  end
+
   # Counted after its own entry: two checks that arrive at once at the bound may both be refused,
   # never both run past it.
   defp within(running, check) when running <= @per_person, do: check.()
 
-  defp within(_running, _check) do
-    {:error,
-     "#{@per_person} of your calls are being checked against their capabilities' schemas already. " <>
-       "Try again once one of them has an answer."}
-  end
+  defp within(_running, _check), do: {:error, refusal()}
 end

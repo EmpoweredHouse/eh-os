@@ -78,13 +78,15 @@ defmodule Ehos.Mcp.ChecksTest do
     assert_receive {:released, ^pid}
   end
 
-  # The registry drops a dead process's entries when it reads its exit, after the monitor's message.
-  defp wait_until(done?), do: waited(done?.(), done?)
+  # The registry drops a dead process's entries when it reads its exit, not necessarily before
+  # the monitor's message reaches the test.
+  defp wait_until(done?, tries \\ 100), do: waited(done?.(), done?, tries)
 
-  defp waited(true, _done?), do: :ok
+  defp waited(true, _done?, _tries), do: :ok
+  defp waited(false, _done?, 0), do: flunk("the registry kept the killed process's check")
 
-  defp waited(false, done?) do
+  defp waited(false, done?, tries) do
     Process.sleep(1)
-    wait_until(done?)
+    wait_until(done?, tries - 1)
   end
 end

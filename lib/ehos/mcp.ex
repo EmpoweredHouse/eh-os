@@ -8,9 +8,10 @@ defmodule Ehos.Mcp do
   their own addresses.
 
   The tree: the two caches (`Ehos.Mcp.Access`), the rate limit's counter (`Ehos.Mcp.Rate`), the
-  count of each person's checks of arguments (`Ehos.Mcp.Checks`), the probes' listener and the MCP listener (`Ehos.Mcp.Endpoint`). A request depends on no state of
-  one replica, so any replica answers it: a confirmation's state comes back with the client, and
-  the rate limit's counts are each replica's own. `config :ehos, Ehos.Mcp` names:
+  count of each person's checks of arguments (`Ehos.Mcp.Checks`), the probes' listener and the
+  MCP listener (`Ehos.Mcp.Endpoint`). A request depends on no state of one replica, so any replica
+  answers it: a confirmation's state comes back with the client, and the rate limit's counts and
+  the count of checks are each replica's own. `config :ehos, Ehos.Mcp` names:
 
     * `settings:` — what `Ehos.Mcp.Settings.from_env/1` read from the chart's variables;
     * `settings_error:` — why those were refused, which stops the role from starting;
@@ -80,8 +81,7 @@ defmodule Ehos.Mcp do
   @doc """
   The processes the tree starts for `config`, the keyword list described above, with the caches
   named `views:` and `credentials:`, and the registry of checks `checks:`, where `config` names
-  them. A node whose settings were refused
-  does not start, and says why.
+  them. A node whose settings were refused does not start, and says why.
   """
   @spec children(keyword()) :: [Supervisor.child_spec()]
   def children(config) do

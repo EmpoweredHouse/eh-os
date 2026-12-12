@@ -205,7 +205,7 @@ defmodule Ehos.Mcp.Tools do
       with :ok <- known("query", arguments),
            {:ok, view} <- read(token, opts, fresh: true),
            {:ok, call} <-
-             checked(session, fn -> Catalogue.query(view, application, capability, given) end),
+             Catalogue.query(view, application, capability, given, counted(session)),
            {:ok, credential} <- credential(token, call.address, opts) do
         sent(
           "query",
@@ -232,9 +232,15 @@ defmodule Ehos.Mcp.Tools do
       with :ok <- confirmed(session.request, call, asked_at),
            {:ok, view} <- read(token, opts, fresh: true),
            {:ok, checked} <-
-             checked(session, fn ->
-               Catalogue.command(view, call.application, call.capability, call.input, call.key)
-             end),
+             view
+             |> Catalogue.command(
+               call.application,
+               call.capability,
+               call.input,
+               call.key,
+               counted(session)
+             )
+             |> unsent_when_busy(),
            :ok <- same_kind(checked, call),
            do: issued(checked, session, id)
 
@@ -252,15 +258,14 @@ defmodule Ehos.Mcp.Tools do
       with :ok <- known("command", arguments),
            {:ok, view} <- read(token, opts, fresh: true),
            {:ok, call} <-
-             checked(session, fn ->
-               Catalogue.command(
-                 view,
-                 application,
-                 capability,
-                 given,
-                 arguments["idempotency_key"]
-               )
-             end),
+             Catalogue.command(
+               view,
+               application,
+               capability,
+               given,
+               arguments["idempotency_key"],
+               counted(session)
+             ),
            do: {:ok, view, %{call | key: bound_key(call, call.key, session)}}
 
     proceed(checked, session)
@@ -268,11 +273,22 @@ defmodule Ehos.Mcp.Tools do
 
   defp known(tool, arguments), do: only_taken(tool, arguments, taken(tool))
 
-  # A check of the arguments against the application's schema, counted for the person (#2392).
-  defp checked(session, check) do
+  # The checks of the arguments against an application's schema are counted for the person, in
+  # every client (#2392).
+  defp counted(session) do
     %{opts: opts, claims: %{"sub" => person}} = session.assigns
-    Checks.run(Keyword.fetch!(opts, :checks), person, check)
+    [counted: {Keyword.fetch!(opts, :checks), person}]
   end
+
+  # A confirmed command refused for the person's checks running is not sent, and the model can
+  # send the same answer again.
+  defp unsent_when_busy({:error, message}) do
+    if message == Checks.refusal(),
+      do: {:error, message <> " " <> @not_sent},
+      else: {:error, message}
+  end
+
+  defp unsent_when_busy(checked), do: checked
 
   @doc """
   `:ok` when every name in `arguments` is in `taken`, else the message the model reads, which names

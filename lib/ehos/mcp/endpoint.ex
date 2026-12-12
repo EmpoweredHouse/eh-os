@@ -25,8 +25,9 @@ defmodule Ehos.Mcp.Endpoint do
   one form, and an assistant token is for an environment only while EHOS says so
   (`Ehos.Mcp.Access`). Every other path is 404.
 
-  Takes `settings:`, `views:` and `credentials:`, as `Ehos.Mcp.Access` names them, `rate:`, the
-  limits of `Ehos.Mcp.Rate`, and `checks:`, the registry of `Ehos.Mcp.Checks`.
+  Takes `settings:`, `views:` and `credentials:`, as `Ehos.Mcp.Access` names them, `checks:`, the
+  registry of `Ehos.Mcp.Checks`, which the tools read with them, and `rate:`, the limits of
+  `Ehos.Mcp.Rate`.
   """
 
   @behaviour Plug

@@ -420,5 +420,45 @@ defmodule Ehos.Mcp.EndpointTest do
       assert c |> mcp("/staging", token, right) |> tool_error() ==
                ~s(The application refused the query \(403\): {"error":"forbidden"})
     end
+
+    test "query refuses a person's third check while two run, and names another reason first",
+         c do
+      token = token(%{"sub" => "person-busy"})
+      stub(GovernanceMock, :view, fn _settings, ^token -> {:ok, view()} end)
+      holders = for _ <- 1..2, do: holding(c.checks, "person-busy")
+
+      busy =
+        call("query", %{
+          "application" => "billing",
+          "capability" => "billing.open_invoices",
+          "arguments" => %{"customer_id" => "c-7"}
+        })
+
+      assert c |> mcp("/staging", token, busy) |> tool_error() == Ehos.Mcp.Checks.refusal()
+
+      unknown = call("query", %{"application" => "billing", "capability" => "billing.nothing"})
+
+      assert c |> mcp("/staging", token, unknown) |> tool_error() =~ "billing.nothing"
+
+      Enum.each(holders, &send(&1, :release))
+    end
+  end
+
+  # A process that holds one of `person`'s checks in `registry` until it is released.
+  defp holding(registry, person) do
+    test = self()
+
+    pid =
+      spawn(fn ->
+        Registry.register(registry, person, nil)
+        send(test, {:held, self()})
+
+        receive do
+          :release -> :ok
+        end
+      end)
+
+    assert_receive {:held, ^pid}
+    pid
   end
 end
