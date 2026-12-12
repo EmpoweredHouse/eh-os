@@ -1,7 +1,0 @@
-project: ehos
-kind: Fixed
-body: 'The MCP server refuses fewer valid arguments when its node is busy. It stops a check of the arguments against the capability''s input schema after a fixed amount of work, or after 2 seconds, not after 1 second.'
-time: 2026-12-12T10:30:00.000000+01:00
-custom:
-    Breaking: "No"
-    Issue: EmpoweredHouse/eh-os#2384

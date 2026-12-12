@@ -1,7 +1,0 @@
-project: ehos
-kind: Fixed
-body: 'Each pod of the MCP server holds at most 8 connections at once, over HTTP/1.1, and closes a connection after 2 seconds without a request. Connections past the bound wait in line, and the first in line is closed after 5 seconds without a slot. Before, many clients together could fill the memory of a pod and stop it.'
-time: 2026-12-08T12:58:10.000000+01:00
-custom:
-    Breaking: "No"
-    Issue: EmpoweredHouse/eh-os#2118

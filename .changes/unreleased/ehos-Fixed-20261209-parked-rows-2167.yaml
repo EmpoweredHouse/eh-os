@@ -1,7 +1,0 @@
-project: ehos
-kind: Fixed
-body: With more than 100 durable consumers that have parked messages in one environment, each one now gets its row in the environment's status in turn.
-time: 2026-12-09T23:51:35.715805+01:00
-custom:
-    Breaking: "No"
-    Issue: EmpoweredHouse/eh-os#2167

@@ -1,7 +1,0 @@
-project: ehos
-kind: Added
-body: The chart takes the client id of a GitHub App, in `governance.github.app.clientId`, and reads its client secret from the Secret `ehos-github-app` in `ehos-system`. With a client id, the egress proxy also admits `github.com` and `api.github.com`. Without one, it admits neither.
-time: 2026-12-11T14:46:24.845799+01:00
-custom:
-    Breaking: "No"
-    Issue: EmpoweredHouse/eh-os#2318

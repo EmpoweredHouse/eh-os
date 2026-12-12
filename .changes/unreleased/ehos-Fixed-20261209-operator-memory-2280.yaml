@@ -1,7 +1,0 @@
-project: ehos
-kind: Fixed
-body: The operator has a memory limit of 512Mi and a memory request of 256Mi. Before, its limit was 256Mi, and on an installation with three environments and two applications the operator stopped with `OOMKilled` each time it started, so no deployment, promotion or domain moved. Once started, `kubectl top` showed it at about 254Mi there. If you set `operator.resources` yourself, set the memory limit to 512Mi or more.
-time: 2026-12-09T22:11:32.824761+01:00
-custom:
-    Breaking: "No"
-    Issue: EmpoweredHouse/eh-os#2280

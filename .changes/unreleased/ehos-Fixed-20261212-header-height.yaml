@@ -1,7 +1,0 @@
-project: ehos
-kind: Fixed
-body: The title of each page with tabs takes the height of a button, whether or not the page has a button beside its title. So the tabs of the installation stay in place when you move from one tab to another. Before, a tab with a button, such as Domains, moved the tabs and the page down.
-time: 2026-12-12T15:50:00+01:00
-custom:
-    Breaking: "No"
-    Issue: EmpoweredHouse/eh-os#2386

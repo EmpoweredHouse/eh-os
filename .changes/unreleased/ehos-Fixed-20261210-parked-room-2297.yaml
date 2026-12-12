@@ -1,7 +1,0 @@
-project: ehos
-kind: Fixed
-body: A request to deliver a parked message again into a full stream no longer waits for ever when the operator cannot read all the stream's durable consumers in one pass. For a durable consumer that the operator did not read in the pass, it uses the acknowledgements recorded at an earlier pass.
-time: 2026-12-10T19:34:50.356167+01:00
-custom:
-    Breaking: "No"
-    Issue: EmpoweredHouse/eh-os#2297
