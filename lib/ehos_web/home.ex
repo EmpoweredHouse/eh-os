@@ -19,7 +19,7 @@ defmodule EhosWeb.Home do
   alias Ehos.Services.Agreements, as: ServiceAgreements
   alias Ehos.TemplateEntries
   alias EhosWeb.ApplicationLive.Format
-  alias EhosWeb.Objects
+  alias EhosWeb.Authorize
 
   @typedoc "One row of \"For you\": its DOM id, what waits, a second line, and where to decide."
   @type waiting :: %{id: String.t(), what: String.t(), detail: String.t(), to: String.t()}
@@ -86,11 +86,12 @@ defmodule EhosWeb.Home do
   """
   @spec your_applications(Scope.t() | nil, Authority.held()) :: [application()]
   def your_applications(scope, held) do
-    person = scope && scope.person
-
     scope
     |> RoleBindings.list_own_bindings()
-    |> Enum.filter(&(&1.kind == :person and &1.binding.application_id))
+    # A role the application's manifest no longer declares grants nothing (`gone?`).
+    |> Enum.filter(
+      &(&1.kind == :person and not is_nil(&1.binding.application_id) and not &1.gone?)
+    )
     |> Enum.group_by(& &1.binding.application.name)
     |> Enum.sort_by(fn {name, _held} -> name end)
     |> Enum.map(fn {name, [first | _] = listed} ->
@@ -101,7 +102,7 @@ defmodule EhosWeb.Home do
         roles: listed |> Enum.map(& &1.binding.role) |> Enum.uniq() |> Enum.sort(),
         where: where(listed),
         to:
-          if(Objects.tabs(:application, person, held, application) != [],
+          if(Authorize.permits?(held, EhosWeb.ApplicationLive.__authorize__(), application),
             do: ~p"/applications/#{name}"
           )
       }
@@ -116,6 +117,6 @@ defmodule EhosWeb.Home do
       %{binding: %{environment: environment}} -> environment.name
     end)
     |> Enum.uniq()
-    |> Enum.sort_by(&(&1 != "every environment"))
+    |> Enum.sort_by(&{&1 != "every environment", &1})
   end
 end

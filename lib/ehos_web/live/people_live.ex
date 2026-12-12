@@ -366,9 +366,13 @@ defmodule EhosWeb.PeopleLive do
     # opens a person, whose state a reader is not shown.
     person = socket.assigns.current_scope.person
     manager? = Authority.allowed?(person, "ehos.people.manage", :platform)
-    # D-223: a person's roles are their page's card on /bindings/<id>, for whoever may open it.
-    {held, socket} = EhosWeb.Authorize.held(socket)
-    binder? = EhosWeb.Authorize.permits?(held, EhosWeb.BindingsLive.__authorize__())
+    # D-223: a person's roles are their page's card on /bindings/<id>, for whoever may open it,
+    # asked again here too rather than from what the mount cached.
+    binder? =
+      person
+      |> Authority.held()
+      |> EhosWeb.Authorize.permits?(EhosWeb.BindingsLive.__authorize__())
+
     socket = assign(socket, inviting?: false, editing: nil, manager?: manager?, binder?: binder?)
 
     case view(params, manager?) do
@@ -614,7 +618,9 @@ defmodule EhosWeb.PeopleLive do
         {:noreply,
          socket
          |> assign(:invite_form, invite_form())
-         |> assign(:invitation_link, %{email: person.email, url: url})}
+         |> assign(:invitation_link, %{email: person.email, url: url})
+         # The list stays under the form, so it shows the person invited.
+         |> listed(socket.assigns.query)}
 
       # D-207: the form keeps what was typed, and the warning asks beside it.
       {:error, :confirmation_required} ->

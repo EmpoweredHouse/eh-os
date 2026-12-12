@@ -846,7 +846,8 @@ defmodule EhosWeb.BindingsLiveTest do
       assert has_element?(view, "#unbind-#{binding.id}")
     end
 
-    test "a person who manages no people gets no link to the name and sign-in", c do
+    test "a person who reads no people goes back to the role bindings, with no name and sign-in",
+         c do
       developer = person_fixture()
       bind_role(developer, "ehos.application_administrator", {:application, c.app})
       grace = person_fixture()
@@ -855,17 +856,19 @@ defmodule EhosWeb.BindingsLiveTest do
       view = open_principal(c.conn, developer, grace)
 
       assert has_element?(view, "#principal-scopes")
+      assert has_element?(view, ~s(#object-path a[href="/bindings"]), "Role bindings")
+      refute has_element?(view, ~s(#object-path a[href="/people"]))
       refute has_element?(view, "#person-sign-in")
     end
 
-    test "an agent's page has People in its path and names its owner", c do
+    test "an agent's page, which People does not list, has the role bindings in its path", c do
       owner = person_fixture()
       {:ok, agent} = Ehos.Agents.create_agent(Scope.for_person(owner), "month-closer")
       bind_role(agent, "office.accountant", {:application, c.app, c.staging.id})
 
       view = open_principal(c.conn, c.administrator, agent)
 
-      assert has_element?(view, ~s(#object-path a[href="/people"]), "People")
+      assert has_element?(view, ~s(#object-path a[href="/bindings"]), "Role bindings")
       assert has_element?(view, "#principal-name", "An agent")
       assert has_element?(view, "#object-header h1", owner.email)
       refute has_element?(view, "#person-sign-in")

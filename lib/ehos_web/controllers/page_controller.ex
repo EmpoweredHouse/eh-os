@@ -53,7 +53,8 @@ defmodule EhosWeb.PageController do
       navigation: navigation,
       for_you: EhosWeb.Home.for_you(scope),
       your_applications: EhosWeb.Home.your_applications(scope, held),
-      applications?: EhosWeb.Authorize.permits?(held, EhosWeb.ApplicationsLive.__authorize__())
+      applications?: EhosWeb.Authorize.permits?(held, EhosWeb.ApplicationsLive.__authorize__()),
+      approver?: EhosWeb.Authorize.permits?(held, EhosWeb.WaitingPromotionsLive.__authorize__())
     )
   end
 

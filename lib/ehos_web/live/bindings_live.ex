@@ -35,7 +35,7 @@ defmodule EhosWeb.BindingsLive do
     ~H"""
     <Layouts.app flash={@flash} current_scope={@current_scope} navigation={@navigation}>
       <%= if @principal do %>
-        <.object_header title={@principal.label} path={principal_path(@principal)}>
+        <.object_header title={@principal.label} path={principal_path(@principal, @people_reader?)}>
           <:actions>
             <.button
               :if={@people_manager? and @principal.kind == :person}
@@ -399,6 +399,7 @@ defmodule EhosWeb.BindingsLive do
           socket
           |> assign(principal: principal, binding?: binding?)
           |> assign(:people_manager?, people_manager?(socket))
+          |> assign(:people_reader?, people_reader?(socket))
           |> assign(:page_title, title(binding?, principal))
           |> assign(:back, back(principal))
           |> assign(:bind_form, bind_form(%{}))
@@ -621,13 +622,15 @@ defmodule EhosWeb.BindingsLive do
     end
   end
 
-  defp all_principals(socket, scope) do
+  defp all_principals(socket, scope), do: socket |> offer() |> list_principals(scope)
+
+  # The principals alone, as a search reads them again, without the form's offer.
+  defp list_principals(socket, scope) do
     case RoleBindings.list_bindings(scope) do
       {:ok, listed} ->
         shown = searched(principals(listed), socket.assigns.query)
 
         socket
-        |> offer()
         |> assign(:count, length(shown))
         |> stream(:principals, shown, reset: true)
 
@@ -649,16 +652,22 @@ defmodule EhosWeb.BindingsLive do
     end
   end
 
-  # D-223: the path to a person's page, or to an agent's, is People's; anyone else's, the list's.
-  defp principal_path(%{kind: kind}) when kind in [:person, :agent],
-    do: [{"People", ~p"/people"}]
-
-  defp principal_path(_principal), do: [{"Role bindings", ~p"/bindings"}]
+  # D-223: the path to a person's page is People's, for whoever may open People; an agent, whom
+  # People does not list, and anyone else are reached from the list of role bindings.
+  defp principal_path(%{kind: :person}, true = _people_reader?), do: [{"People", ~p"/people"}]
+  defp principal_path(_principal, _people_reader?), do: [{"Role bindings", ~p"/bindings"}]
 
   # The page of a person links to their name and sign-in for whoever may open it (D-223).
   defp people_manager?(socket) do
     person = socket.assigns.current_scope.person
     Authority.allowed?(person, "ehos.people.manage", :platform)
+  end
+
+  # Asked on each patch, as `people_manager?/1` is: an application administrator binds roles but
+  # does not read People.
+  defp people_reader?(socket) do
+    held = Authority.held(socket.assigns.current_scope.person)
+    EhosWeb.Authorize.permits?(held, EhosWeb.PeopleLive.__authorize__())
   end
 
   # The binder removed their own last binding that manages bindings: the page is no longer theirs.
@@ -731,7 +740,14 @@ defmodule EhosWeb.BindingsLive do
   # D-39: only text narrows the list; anything else shows it whole.
   def handle_event("search", params, socket) do
     query = if is_map(params) and is_binary(params["query"]), do: params["query"], else: ""
-    {:noreply, socket |> assign(:query, query) |> load()}
+    socket = assign(socket, :query, query)
+
+    # A principal's page has no search: a search sent there, as only a crafted one is, reads nothing.
+    {:noreply,
+     if(socket.assigns.principal,
+       do: socket,
+       else: list_principals(socket, socket.assigns.current_scope)
+     )}
   end
 
   # What is entered so far is kept, so choosing where does not reset the principal; and the roles

@@ -45,7 +45,7 @@ only. Today's addresses stay: a tab links to the route that shows its content no
 | `/applications/:name/promotions/:id` | `EhosWeb.PromotionsLive` | The page of a promotion, from Application › Releases and from Home › For you (Promotion, Promotion-open, Promotion-blocked, Promotion-decided). |
 | `/applications/:name/deployment-trusts` | `EhosWeb.DeploymentTrustsLive` | Application › Settings, the card "Trusted repositories" (Settings). |
 | `/applications/:name/deployments/:id/graph` | `EhosWeb.DeploymentGraphLive` | The page "Contracts of" a domain. The page of an environment and the panel of the map link to it (Domain). |
-| `/promotions` | `EhosWeb.WaitingPromotionsLive` | Home › For you, the full list, from "Show all" on Home. Each agreement that waits opens a review page (Agreement, Agreement-preview). |
+| `/promotions` | `EhosWeb.WaitingPromotionsLive` | Home › For you, the full list with the agreements already given, from the foot of For you on Home. Each agreement that waits opens a review page (Agreement, Agreement-preview). |
 | `/deploy` | `EhosWeb.DeployLive` | Application › Builds, "Try in a preview", which opens in its place (Builds, Builds-refused). "Deploy an image by hand" is in the foot of the card. |
 | `/environments` | `EhosWeb.EnvironmentsLive` | Installation › Environments (Platform-Environments). The ephemeral environments of one application also show on Application › Environments (Environments). |
 | `/environments/:name` | `EhosWeb.EnvironmentLive` | The page of a shared environment, under Installation › Environments, with a switcher (Platform-Environment). |
@@ -70,7 +70,7 @@ only. Today's addresses stay: a tab links to the route that shows its content no
 | `/me/sessions` | `EhosWeb.MyDataSessionsLive` | Account › Data sessions (Account-Data). |
 | `/github-accounts` | `EhosWeb.GitHubAccountsLive` | Account › Profile, the row "GitHub", and the row "GitHub" on the page of a person (Account-GitHub). |
 | `/credentials` | `EhosWeb.CredentialsLive` | Account › Credentials (Account-Credentials). |
-| `/ehos-yaml` | `EhosWeb.EhosYamlLive` | The page "Check an ehos.yaml", from "Register an application" on Applications (EhosYaml). |
+| `/ehos-yaml` | `EhosWeb.EhosYamlLive` | The page "Check an ehos.yaml", from "Your applications" on Home and from "Register an application" on Applications (EhosYaml). |
 | `/audit` | `EhosWeb.AuditLive` | Installation › Audit, with the place and the decision as filters (Audit). Application › Overview opens it narrowed to the application (Audit-app). |
 | `/logs` | `EhosWeb.PlatformLogsLive` | Installation › Logs, the same card as Application › Logs (Inst-Logs). |
 | `/people/log-in` | `EhosWeb.PersonLive.Login` | Stays as it is. A person who is not signed in sees it, without the menu. |

@@ -1529,8 +1529,9 @@ defmodule EhosWeb.PromotionsLiveTest do
            |> LazyHTML.query("a[href='/applications/ledger/promotions/#{promotion.id}']")
            |> Enum.count() == 1
 
-    # Nothing else waits, so the card has no "Show all".
-    assert document |> LazyHTML.query("#for-you-foot") |> Enum.empty?()
+    # Nothing else waits, so the foot leads to the page in full by what else it holds.
+    [all] = document |> LazyHTML.query(~s(#for-you-all[href="/promotions"])) |> Enum.to_list()
+    assert all |> LazyHTML.text() |> String.trim() == "All decisions, the agreements you gave too"
   end
 
   test "the owner, who may not deploy, is offered no promotion of a candidate", c do

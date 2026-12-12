@@ -13,9 +13,12 @@
         Nothing waits for you. A promotion or an agreement to hosts shows here when it waits for
         your decision.
       </:empty>
-      <:foot :if={length(@for_you) > 5}>
+      <%!-- The page in full also holds the agreements already given, to withdraw them. --%>
+      <:foot :if={@approver?}>
         <.link id="for-you-all" navigate={~p"/promotions"} class="text-fg-secondary hover:text-fg">
-          Show all ({length(@for_you)})
+          {if length(@for_you) > 5,
+            do: "Show all (#{length(@for_you)})",
+            else: "All decisions, the agreements you gave too"}
         </.link>
       </:foot>
       <.table id="for-you-table" rows={Enum.take(@for_you, 5)} row_id={& &1.id} align="middle">
@@ -40,6 +43,9 @@
       count={length(@your_applications)}
     >
       <:description>The applications in which you hold a role, and where.</:description>
+      <:actions>
+        <.button id="check-an-ehos-yaml" navigate={~p"/ehos-yaml"}>Check an ehos.yaml</.button>
+      </:actions>
       <:empty>
         You hold no role in an application yet. A person who manages role bindings gives you one.
       </:empty>
@@ -54,7 +60,7 @@
       </:foot>
       <.table
         id="your-applications-table"
-        rows={Enum.take(@your_applications, 5)}
+        rows={if(@applications?, do: Enum.take(@your_applications, 5), else: @your_applications)}
         row_id={&"your-applications-#{&1.name}"}
       >
         <:col :let={application} label="Application">

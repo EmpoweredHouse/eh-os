@@ -50,8 +50,9 @@ defmodule EhosWeb.ApplicationsLive do
               time, before you trust the repository of the application. The manifest names the
               roles of the application, and what it offers and needs. A utility service has no
               contract and no roles: upload its ehos.yaml, which says kind: service. EHOS writes the
-              manifest from it. If EHOS has the application, a new manifest adds a version, and EHOS
-              deploys nothing. After that, each build of the application brings its manifest. To
+              manifest from it. Then trust the repository on its Trusted repositories page, so that
+              its pipeline can register builds. If EHOS has the application, a new manifest adds a
+              version, and EHOS deploys nothing. After that, each build of the application brings its manifest. To
               deploy a build, use the Builds tab on the page of the application.
             </p>
             <div class="fieldset">

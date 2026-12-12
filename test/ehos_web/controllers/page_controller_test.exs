@@ -35,6 +35,58 @@ defmodule EhosWeb.PageControllerTest do
       assert count(document, "#nav-home[aria-current=page]") == 1
     end
 
+    test "lists each application to a person who cannot open the list of applications", %{
+      conn: conn
+    } do
+      administrator = person_fixture()
+      bind_role(administrator, "ehos.administrator")
+      reader = person_fixture()
+
+      suffix = System.unique_integer([:positive])
+
+      names =
+        for n <- 1..6 do
+          name = "home#{n}x#{suffix}"
+
+          renamed =
+            manifest_fixture()
+            |> Jason.encode!()
+            |> String.replace("office", name)
+            |> Jason.decode!()
+
+          version = submit_manifest!(administrator, renamed)
+          bind_role(reader, "ehos.log_reader", {:application, version.application_id})
+          name
+        end
+
+      document = conn |> log_in_person(reader) |> get(~p"/") |> html_response(200) |> document()
+
+      for name <- names, do: assert(count(document, "#your-applications-#{name}") == 1)
+      assert count(document, "#your-applications-all") == 0
+    end
+
+    test "links an approver to all their decisions, the agreements given too, when nothing waits",
+         %{conn: conn} do
+      administrator = person_fixture()
+      bind_role(administrator, "ehos.administrator")
+      version = submit_manifest!(administrator)
+      owner = person_fixture()
+      bind_role(owner, "ehos.process_owner", {:application, version.application_id})
+
+      document = conn |> log_in_person(owner) |> get(~p"/") |> html_response(200) |> document()
+
+      assert text(document, "#for-you-empty") =~ "Nothing waits for you."
+      assert count(document, ~s(#for-you-all[href="/promotions"])) == 1
+    end
+
+    test "links any person with the console to the check of an ehos.yaml", %{conn: conn} do
+      document =
+        conn |> log_in_person(person_fixture()) |> get(~p"/") |> html_response(200) |> document()
+
+      assert count(document, ~s(#check-an-ehos-yaml[href="/ehos-yaml"])) == 1
+      assert count(document, "#for-you-all") == 0
+    end
+
     test "says how a person gets an application when they hold no role in one", %{conn: conn} do
       document =
         conn |> log_in_person(person_fixture()) |> get(~p"/") |> html_response(200) |> document()
