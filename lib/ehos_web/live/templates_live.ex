@@ -552,17 +552,12 @@ defmodule EhosWeb.TemplatesLive do
          |> assign(:form, to_form(Templates.change_template()))
          |> load()}
 
-      # Read by load/1, which goes back to the list when there is no such template. The others,
-      # for the switcher, are read once for each template opened.
+      # Read by load/1, which goes back to the list when there is no such template.
       :show ->
         name = params["name"]
 
         {:noreply,
-         socket
-         |> assign(:page_title, name)
-         |> assign(:template, %Template{name: name})
-         |> assign(:siblings, Templates.list_templates())
-         |> load()}
+         socket |> assign(:page_title, name) |> assign(:template, %Template{name: name}) |> load()}
     end
   end
 
@@ -894,6 +889,8 @@ defmodule EhosWeb.TemplatesLive do
         |> assign(:secrets, Secrets.on_template(socket.assigns.current_scope, template))
         |> assign(:entries, TemplateEntries.on_template(socket.assigns.current_scope, template))
         |> assign(:holds_entries?, Templates.holds_entries?(template))
+        # Read with the template, so the switcher marks the default that a decision here made.
+        |> assign(:siblings, Templates.list_templates())
         |> assign(
           :general_form,
           form_of(:general_form, %{"seed_profile" => template.seed_profile}, [])

@@ -36,14 +36,12 @@ defmodule EhosWeb.InstallationLive do
     <Layouts.app flash={@flash} current_scope={@current_scope} navigation={@navigation}>
       <.installation_frame object={@object} active={@tab} tabs={@tabs} />
 
-      <%!-- Both tabs stay drawn: the overview's lists are streams, which the server does not keep,
-      so a list taken out of the page would come back empty until the next reading. --%>
+      <%!-- The overview stays drawn under Mail: its lists are streams, which the server does not
+      keep, so a list taken out of the page would come back empty until the next reading. --%>
       <div id="installation-overview" class={["space-y-4", @tab != "overview" && "hidden"]}>
         <.overview {assigns} />
       </div>
-      <div :if={@mail_requests != nil} class={[@tab != "mail" && "hidden"]}>
-        <.mail_requests requests={@mail_requests} />
-      </div>
+      <.mail_requests :if={@tab == "mail" and @mail_requests != nil} requests={@mail_requests} />
     </Layouts.app>
     """
   end
@@ -478,6 +476,8 @@ defmodule EhosWeb.InstallationLive do
      socket
      |> present(:pending)
      |> assign(:reading, :refused)
+     |> assign(:mail_requests, nil)
+     |> assign(:tab, "overview")
      |> put_flash(
        :error,
        "You no longer hold a platform capability. The page no longer shows the installation."

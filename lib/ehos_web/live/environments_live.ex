@@ -329,8 +329,6 @@ defmodule EhosWeb.EnvironmentsLive do
     {:noreply, socket |> assign(:statuses, {:error, reason}) |> load()}
   end
 
-  # The list stays under the form while it is open.
-
   # A new environment shows as being checked until the next refresh reads it: asking at once would
   # start a second refresh loop beside the one already waiting on its timer.
   defp checking(socket, name) do
