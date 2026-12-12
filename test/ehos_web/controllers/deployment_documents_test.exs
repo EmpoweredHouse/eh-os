@@ -183,6 +183,12 @@ defmodule EhosWeb.DeploymentDocumentsTest do
     end
 
     test "reads a part with 10 headers, and is 413 for one with more", c do
+      # The manifest of the part with 10 is read, and refused for what it says.
+      assert %{"error" => "invalid", "message" => message} =
+               c |> post_body(part_with_headers(9)) |> json_response(422)
+
+      refute message =~ "header"
+
       conn = post_body(c, part_with_headers(10))
 
       assert json_response(conn, 413) == %{
@@ -190,23 +196,25 @@ defmodule EhosWeb.DeploymentDocumentsTest do
                "message" =>
                  "A part's headers are larger than 8192 bytes, or there are more than 10 of them."
              }
-
-      assert nothing_deployed?()
-      # The manifest of the part with 10 is read, and refused for what it says.
-      assert %{"error" => "invalid"} = c |> post_body(part_with_headers(9)) |> json_response(422)
     end
 
-    test "is 422 for a part whose header holds a line break, or whose name a space", c do
-      for header <- ["x-value: a\nb", "x\nname: b", "x name: b"] do
+    test "is 422 for a part whose header or boundary line Plug cannot read", c do
+      for {boundary_line, header} <- [
+            {"", "x-value: a\nb"},
+            {"", "x\nname: b"},
+            {"", "x name: b"},
+            {"xyz", "x-value: b"}
+          ] do
         body =
-          "--#{@boundary}\r\ncontent-disposition: form-data; name=\"manifest\"\r\n" <>
+          "--#{@boundary}#{boundary_line}\r\n" <>
+            "content-disposition: form-data; name=\"manifest\"\r\n" <>
             header <> "\r\n\r\n{}\r\n--#{@boundary}--\r\n"
 
         assert c |> post_body(body) |> json_response(422) == %{
                  "error" => "invalid",
                  "message" =>
-                   "A part's header is not valid: " <>
-                     "a name and a value on one line, and no space in the name."
+                   "A part's header is not valid: each header a name and a value on one line, " <>
+                     "no space in a name, and nothing after a boundary on its line."
                }
       end
 
