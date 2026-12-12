@@ -1,0 +1,7 @@
+project: ehos
+kind: Changed
+body: 'A person links their own GitHub account by signing in with GitHub, through the GitHub App of the installation, and no one confirms it. The console''s **GitHub accounts** page has **Link a GitHub account**. `ehosctl github link`, which starts the same link from a terminal, comes with a later `ehosctl` release. EHOS no longer accepts a claim or its confirmation: their routes are gone. The links made by a claim keep deploying until the GitHub App answers for the first time; then EHOS removes them, and each person links their account again. An installation without a GitHub App cannot link an account, and trusting a repository warns about it. `ehosctl upgrade --github-app`, which adds one, comes with the same `ehosctl` release.'
+time: 2026-12-12T10:00:00.000000+01:00
+custom:
+    Breaking: "Yes"
+    Issue: EmpoweredHouse/eh-os#2349

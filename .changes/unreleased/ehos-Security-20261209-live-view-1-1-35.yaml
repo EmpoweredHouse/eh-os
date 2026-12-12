@@ -1,0 +1,7 @@
+project: ehos
+kind: Security
+body: EHOS takes Phoenix LiveView 1.1.35, which corrects EEF-CVE-2026-144442. EHOS's own pages do not use the function that the advisory names.
+time: 2026-12-09T21:20:34+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/eh-os#2272
