@@ -47,11 +47,12 @@ defmodule EhosWeb.ApplicationsLiveTest do
 
     # #1212: the upload registers a new application; a build is deployed from the Builds tab.
     assert has_element?(view, "#new-manifest", "Register an application")
-    assert has_element?(view, "header", "use the Builds tab on the page of the application")
 
-    # The list opens the upload in its place.
+    # D-223: the head of the card opens the upload under it, and the list stays.
     view |> element("#new-manifest") |> render_click()
-    refute has_element?(view, "#applications")
+    assert has_element?(view, "#applications #manifest-upload")
+    assert has_element?(view, "#manifest-help", "use the Builds tab on the page of the application")
+    assert has_element?(view, "#applications a", "office")
     assert page_title(view) =~ "Register an application"
     upload(view, Jason.encode!(manifest_fixture()))
 
@@ -129,7 +130,7 @@ defmodule EhosWeb.ApplicationsLiveTest do
 
     assert render(view) =~ "The file is larger than 1 MiB."
 
-    view |> element("#back-to-applications") |> render_click()
+    view |> element("#cancel-manifest") |> render_click()
     view |> element("#new-manifest") |> render_click()
 
     refute render(view) =~ "The file is larger than 1 MiB."
@@ -177,19 +178,65 @@ defmodule EhosWeb.ApplicationsLiveTest do
            )
   end
 
-  # The list is not rendered while the form is open, so what was streamed to it then is gone.
-  test "lists the applications again when the upload is left", %{
+  test "the upload is left with Cancel, and the list is still there", %{
     conn: conn,
     administrator: administrator
   } do
     submit_manifest!(administrator)
     {:ok, view, _html} = live(conn, ~p"/applications?new")
-    refute has_element?(view, "#applications")
+    assert has_element?(view, "#applications a", "office")
 
-    view |> element("#back-to-applications") |> render_click()
+    view |> element("#cancel-manifest") |> render_click()
 
     assert_patch(view, ~p"/applications")
+    refute has_element?(view, "#manifest-upload")
     assert has_element?(view, "#applications a", "office")
+  end
+
+  describe "the layout (D-223)" do
+    @describetag evidence: "D-223"
+
+    test "is a table card that says why it is empty, with registration in its head", %{
+      conn: conn
+    } do
+      {:ok, view, _html} = live(conn, ~p"/applications")
+
+      assert has_element?(view, "#object-header h1", "Applications")
+      assert has_element?(view, "#applications-empty", "No applications.")
+      assert has_element?(view, "#nav-applications[aria-current=page]")
+      refute has_element?(view, "#applications-search")
+    end
+
+    test "the upload links to the check of an ehos.yaml", %{conn: conn} do
+      {:ok, view, _html} = live(conn, ~p"/applications?new")
+
+      assert has_element?(view, ~s(#check-ehos-yaml[href="/ehos-yaml"]))
+    end
+
+    test "past 8 applications the card has a search, which narrows the list by name", %{
+      conn: conn,
+      administrator: administrator
+    } do
+      suffix = System.unique_integer([:positive])
+
+      for n <- 1..9 do
+        renamed =
+          manifest_fixture()
+          |> Jason.encode!()
+          |> String.replace("office", "app#{n}x#{suffix}")
+          |> Jason.decode!()
+
+        submit_manifest!(administrator, renamed)
+      end
+
+      {:ok, view, _html} = live(conn, ~p"/applications")
+      assert has_element?(view, "#applications-search")
+
+      view |> element("#applications-search") |> render_change(%{query: "app3x"})
+
+      assert has_element?(view, "#applications a", "app3x#{suffix}")
+      refute has_element?(view, "#applications a", "app4x#{suffix}")
+    end
   end
 
   @tag evidence: "D-31"
