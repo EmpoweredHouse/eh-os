@@ -1220,6 +1220,43 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
       assert DateTime.diff(DateTime.utc_now(), since) in 0..60
     end
 
+    # #2316: grants that name more consumers than the status has room for keep the times of those
+    # that waited longest, and the status says how many have none.
+    test "records the times of the consumers that waited longest, and says how many it cannot",
+         c do
+      mock_with_account(c.keys, %{"billing" => {@billing, []}}, max_consumers: 0)
+
+      events = for n <- 1..13, do: "billing.event_#{n}.v1"
+      consumers = for n <- 1..20, do: "office.ledger:inbox:c#{n}"
+
+      mock_deployments(
+        {:ok,
+         [
+           deployment("billing", %{
+             "publishes" => Enum.map(events, &%{"name" => &1, "fields" => ["id"]})
+           }),
+           deployment("office", %{
+             "subscribes" => Enum.map(events, &%{"name" => &1, "consumers" => consumers})
+           })
+         ]}
+      )
+
+      # The last by name, but waited for longest.
+      last = Streams.consumer_name("office", "billing.event_9.v1", "office.ledger:inbox:c9")
+      earliest = %{"consumer" => last, "since" => "2026-11-28T11:40:00Z"}
+      status = Map.put(@account, "eventsAwaited", [earliest])
+      result = run(:reconcile, environment(3, finalizers: [@finalizer], status: status))
+
+      awaited = status(result)["eventsAwaited"]
+      assert length(awaited) == 256
+      assert hd(awaited) == earliest
+
+      assert condition(result, "EventsStreams")["message"] =~
+               "The operator has not made or found 260 consumers yet, and tries again at the " <>
+                 "next pass. The status has no room to record since when it wants 4 of them: " <>
+                 "each starts 5 minutes before the pass that makes it."
+    end
+
     test "keeps the consumers it waits for through a pass that could not reach NATS", c do
       mock_with_account(c.keys, %{"billing" => {@billing, []}})
       expect(ConnectorMock, :connect, fn _settings -> {:error, :econnrefused} end)
