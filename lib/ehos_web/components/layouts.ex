@@ -236,6 +236,7 @@ defmodule EhosWeb.Layouts do
         <.icon name="hero-chevron-up-down" class="size-3.5 shrink-0 text-fg-tertiary" />
       </summary>
       <div class="absolute top-[calc(100%+8px)] right-0 left-0 z-40 rounded-md border border-line-soft bg-surface-2 p-1.25 md:top-auto md:bottom-[calc(100%+8px)]">
+        <%!-- Marked on surface-3, above the menu's own surface-2, so that "you are here" shows. --%>
         <.link
           :if={@first}
           id="account-open"
@@ -243,7 +244,7 @@ defmodule EhosWeb.Layouts do
           aria-current={@here? && "page"}
           class={[
             "flex items-center gap-2.5 rounded-sm px-2.25 py-2 text-[13px] transition-colors duration-200 hover:bg-surface-3 hover:text-fg",
-            @here? && "bg-surface-2 font-medium text-fg",
+            @here? && "bg-surface-3 font-medium text-fg",
             !@here? && "text-fg-secondary"
           ]}
         >

@@ -61,7 +61,8 @@ defmodule EhosWeb.Navigation do
   end
 
   @doc """
-  The links `person` may follow, in the order they are shown: the menu's, then the account box's.
+  The links `person` may follow, in the order they are shown: the menu's, then the tabs of the
+  account, which the account box opens.
   Someone who may not open the console is shown only the settings of their account (D-131).
   """
   @spec links(Ehos.Accounts.Person.t() | nil) :: [link()]

@@ -54,9 +54,7 @@ defmodule EhosWeb.AccountTest do
       {:ok, view, _html} = conn |> log_in_person(c.person) |> live(~p"/me")
 
       assert has_element?(view, ~s(#account #account-open[href="/me"]))
-      refute has_element?(view, "#account #account-roles")
-      refute has_element?(view, "#account #account-system-settings")
-      refute has_element?(view, "#account #account-github-accounts")
+      refute has_element?(view, "#account a:not(#account-open):not(#log-out)")
     end
 
     @tag evidence: "D-131"
