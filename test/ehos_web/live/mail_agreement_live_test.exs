@@ -72,7 +72,8 @@ defmodule EhosWeb.MailAgreementLiveTest do
 
   describe "the Installation page" do
     test "someone who holds ehos.mail.manage agrees as asked, to people only, and withdraws", c do
-      {:ok, view, _html} = live(log_in_person(c.conn, c.administrator), ~p"/installation")
+      {:ok, view, _html} =
+        live(log_in_person(c.conn, c.administrator), ~p"/installation?tab=mail")
 
       assert has_element?(view, "#mail-#{key(c)}", "to any address")
       assert has_element?(view, "#mail-#{key(c)}", "No mail agreement")
@@ -100,7 +101,8 @@ defmodule EhosWeb.MailAgreementLiveTest do
     end
 
     test "agrees as asked when clicked, not as the page was drawn", c do
-      {:ok, view, _html} = live(log_in_person(c.conn, c.administrator), ~p"/installation")
+      {:ok, view, _html} =
+        live(log_in_person(c.conn, c.administrator), ~p"/installation?tab=mail")
 
       # A later deployment, in force too, names another reply domain after the page is drawn.
       document =
@@ -120,6 +122,21 @@ defmodule EhosWeb.MailAgreementLiveTest do
       view |> element("#mail-agree-#{key(c)}") |> render_click()
 
       assert %{reply_domains: ["clients.example.org", "reply.office.example.org"]} = agreement(c)
+    end
+
+    test "shows the overview and the refusal to someone who lost ehos.mail.manage on Mail", c do
+      {:ok, view, _html} =
+        live(log_in_person(c.conn, c.administrator), ~p"/installation?tab=mail")
+
+      Repo.delete_all(
+        from b in Ehos.Authority.RoleBinding, where: b.principal_id == ^c.administrator.id
+      )
+
+      view |> element("#mail-agree-#{key(c)}") |> render_click()
+
+      refute has_element?(view, "#mail-requests")
+      assert has_element?(view, "#object-tab-overview[aria-current=page]")
+      assert render(view) =~ "You cannot agree how far an application can send mail."
     end
 
     test "is not shown to someone without ehos.mail.manage, and a crafted event is refused", c do

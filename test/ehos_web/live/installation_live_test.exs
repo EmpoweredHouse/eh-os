@@ -67,6 +67,22 @@ defmodule EhosWeb.InstallationLiveTest do
     assert has_element?(view, "#environment-use-explained", "against the quota")
   end
 
+  test "keeps the nodes it shows after a visit to the tab Mail", %{conn: conn} do
+    administrator = person_fixture()
+    bind_role(administrator, "ehos.administrator")
+    mock_list(%{nodes: [node_object()], node_metrics: [node_metrics()]})
+
+    {:ok, view, _html} = live(log_in_person(conn, administrator), ~p"/installation")
+    render_async(view)
+    assert has_element?(view, "#node_k3d-ehos-server-0_cpu")
+
+    view |> element("#object-tab-mail") |> render_click()
+    view |> element("#object-tab-overview") |> render_click()
+
+    assert_patch(view, ~p"/installation")
+    assert has_element?(view, "#node_k3d-ehos-server-0_cpu", "299m CPU of 14 CPU")
+  end
+
   test "says which EHOS runs, from which commit, and when it was installed", %{conn: conn} do
     mock_list(%{nodes: [], node_metrics: [], quotas: [], pod_metrics: []})
 
@@ -120,7 +136,7 @@ defmodule EhosWeb.InstallationLiveTest do
     assert has_element?(view, "#node_k3d-ehos-server-0_cpu", "not known")
     assert has_element?(view, "#environment_#{production.name}_cpu", "not known")
     assert has_element?(view, "#environment_#{production.name}_cpu_quota", "0m CPU of 2 CPU")
-    assert has_element?(view, "#installation-applications_empty:only-child #no-applications")
+    assert has_element?(view, "#application-use-empty #no-applications")
   end
 
   test "says which lists could not be read, and shows the description", %{conn: conn} do
@@ -229,12 +245,8 @@ defmodule EhosWeb.InstallationLiveTest do
     send(view.pid, :refresh)
     render_async(view)
 
-    for table <- ~w(nodes installation-environments installation-applications) do
-      assert has_element?(
-               view,
-               "##{table}_empty:only-child",
-               "You need a platform capability to see this."
-             )
+    for card <- ~w(node-use environment-use application-use) do
+      assert has_element?(view, "##{card}-empty", "You need a platform capability to see this.")
     end
   end
 

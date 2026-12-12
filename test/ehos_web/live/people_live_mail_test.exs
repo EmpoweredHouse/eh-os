@@ -53,7 +53,7 @@ defmodule EhosWeb.PeopleLiveMailTest do
       view |> form("#invite-form", invitation: %{email: email}) |> render_submit()
       assert has_element?(view, "#invitation-link", email)
 
-      view |> element("#back-to-people") |> render_click()
+      view |> element("#cancel-invite") |> render_click()
 
       refute has_element?(view, "#invitation-link")
     end

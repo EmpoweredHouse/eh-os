@@ -20,13 +20,13 @@ organisation only).
 | 1 · The record, the patterns and the map of the console | ☑ | [#2323](https://github.com/EmpoweredHouse/eh-os/issues/2323), [#2330](https://github.com/EmpoweredHouse/eh-os/pull/2330); D-223 accepted |
 | 2 · The badge and the card head in `ehos_design` | ☑ | [#2324](https://github.com/EmpoweredHouse/eh-os/issues/2324), ehos-tools [#1575](https://github.com/EmpoweredHouse/ehos-tools/pull/1575), [#2331](https://github.com/EmpoweredHouse/eh-os/pull/2331); `ehos_design` 0.7.0 |
 | 3 · The frame of an object, and the menu | ☑ | [#2340](https://github.com/EmpoweredHouse/eh-os/issues/2340), [#2344](https://github.com/EmpoweredHouse/eh-os/pull/2344) |
-| 4 · An application | ◐ | [#2359](https://github.com/EmpoweredHouse/eh-os/issues/2359) |
+| 4 · An application | ☑ | [#2359](https://github.com/EmpoweredHouse/eh-os/issues/2359), [#2378](https://github.com/EmpoweredHouse/eh-os/pull/2378) |
 | 5 · The installation | ◐ | [#2360](https://github.com/EmpoweredHouse/eh-os/issues/2360) |
 | 6 · A person's account | ◐ | [#2361](https://github.com/EmpoweredHouse/eh-os/issues/2361) |
-| 7 · Home, People, Applications and the rest | ◐ | [#2362](https://github.com/EmpoweredHouse/eh-os/issues/2362) |
+| 7 · Home, People, Applications and the rest | ☑ | [#2362](https://github.com/EmpoweredHouse/eh-os/issues/2362), [#2372](https://github.com/EmpoweredHouse/eh-os/pull/2372) |
 | 8 · Every page checked against its board, and the release | ☐ | |
 
-**Current:** steps 1 to 3 are merged; steps 4 to 7 run, each in a session of its own.
+**Current:** steps 1 to 4 and 7 are merged; steps 5 and 6 run, each in a session of its own.
 
 **Next:** step 8, once steps 4 to 7 are merged. [#2343](https://github.com/EmpoweredHouse/eh-os/issues/2343)
 is settled ([#2352](https://github.com/EmpoweredHouse/eh-os/pull/2352)): the hook reads the person's

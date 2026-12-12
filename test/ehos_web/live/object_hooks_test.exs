@@ -61,7 +61,7 @@ defmodule EhosWeb.ObjectHooksTest do
       tabs = tabs(mount(:installation, administrator))
 
       assert {"assistant-clients", "/assistant-clients"} in tabs
-      assert {"mail", "/installation#mail-requests"} in tabs
+      assert {"mail", "/installation?tab=mail"} in tabs
     end
 
     @tag evidence: "#2343"

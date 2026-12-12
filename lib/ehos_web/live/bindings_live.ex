@@ -34,210 +34,73 @@ defmodule EhosWeb.BindingsLive do
   def render(assigns) do
     ~H"""
     <Layouts.app flash={@flash} current_scope={@current_scope} navigation={@navigation}>
-      <.header :if={not @binding? and is_nil(@principal)}>
-        Role bindings
-        <:subtitle>
-          A role binding gives a role to a person or an agent in one place: the whole platform,
-          an application or an environment. The role decides what they can do there. If you remove
-          the role binding, they lose what the role grants there.
-          <.docs_link path="architecture/authority/roles-and-capabilities.md">
-            Roles, capabilities and role bindings
-          </.docs_link>
-        </:subtitle>
-        <:actions>
-          <.button variant="primary" id="new-binding" patch={~p"/bindings?new"}>
-            Bind roles
-          </.button>
-        </:actions>
-      </.header>
-
-      <.header :if={not @binding? and @principal}>
-        <span id="principal-name">{@principal.label}</span>
-        <:subtitle>
-          {kind_said(@principal.kind)}. The roles that they hold where you manage role bindings,
-          by place.{if not @principal.bindable?, do: " You cannot bind a role to them."}
-          <.link id="back-to-bindings" patch={~p"/bindings"} class="underline">
-            Back to role bindings
-          </.link>
-        </:subtitle>
-        <:actions>
-          <.button
-            :if={@principal.bindable?}
-            variant="primary"
-            id="new-binding"
-            patch={~p"/bindings/#{@principal.id}?new"}
-          >
-            Bind roles
-          </.button>
-        </:actions>
-      </.header>
-
-      <.header :if={@binding?}>
-        Bind roles
-        <:subtitle>
-          Give roles to {if @principal, do: @principal.label, else: "a person or an agent"}.
-          Choose the place first, then the roles. EHOS makes one role binding for each role.
-          <.link id="back-to-bindings" patch={@back} class="underline">Back</.link>
-        </:subtitle>
-      </.header>
-
-      <.form
-        :if={@binding?}
-        for={@bind_form}
-        id="bind-form"
-        phx-change="draft"
-        phx-submit="bind"
-        class="max-w-2xl space-y-2"
-      >
-        <%= if @principal do %>
-          <input type="hidden" name="binding[principal_id]" value={@principal.id} />
-        <% else %>
-          <.input
-            field={@bind_form[:principal_id]}
-            type="select"
-            label="Principal"
-            options={@principal_options}
-            prompt="Choose a person or an agent"
-            required
-          />
-        <% end %>
-        <.input
-          field={@bind_form[:scope]}
-          type="select"
-          label="Where"
-          options={@places}
-          prompt="Choose a place"
-          required
-        />
-        <fieldset :if={@roles_here != []} id="binding-roles" class="space-y-3 pt-1">
-          <legend class="label mb-1">Roles</legend>
-          <section :for={{group, roles} <- @roles_here} class="space-y-1.5">
-            <h3 class="eh-eyebrow">{group}</h3>
-            <label
-              :for={role <- roles}
-              id={"binding-role-#{role.key}"}
-              class={[
-                "flex items-start gap-2.5 text-[13.5px]",
-                if(role.held? or role.covered_by, do: "opacity-60"),
-                if(not role.held?, do: "cursor-pointer")
-              ]}
+      <%= if @principal do %>
+        <.object_header title={@principal.label} path={principal_path(@principal, @people_reader?)}>
+          <:actions>
+            <.button
+              :if={@people_manager? and @principal.kind == :person}
+              id="person-sign-in"
+              navigate={~p"/people?edit=#{@principal.id}"}
             >
-              <input
-                type="checkbox"
-                name="binding[roles][]"
-                value={role.key}
-                checked={role.key in @chosen or role.held?}
-                disabled={role.held?}
-                class="checkbox checkbox-sm mt-0.5"
-              />
-              <span>
-                <span class="text-fg">{role.title}</span>
-                <span :if={role.held?} class="ml-1.5 text-xs text-fg-tertiary">bound already</span>
-                <span
-                  :if={role.extends?}
-                  id={"binding-role-#{role.key}-extends"}
-                  class="block text-xs text-fg-secondary"
-                >
-                  Bound already. Choose it to give the role binding a new end and reason.
-                </span>
-                <span
-                  :if={not role.held? and role.covered_by}
-                  id={"binding-role-#{role.key}-included"}
-                  class="block text-xs text-fg-secondary"
-                >
-                  Included already: they hold {role.covered_by}. You do not need to bind it.
-                </span>
-                <span class="block text-xs text-fg-tertiary">{role.subtitle}</span>
-              </span>
-            </label>
-          </section>
-        </fieldset>
-        <p
-          :if={@bind_form[:scope].value in [nil, ""]}
-          id="binding-roles-later"
-          class="text-sm text-fg-tertiary"
-        >
-          Choose a place. The roles that you can bind there show here.
+              Name and sign-in
+            </.button>
+          </:actions>
+        </.object_header>
+        <p id="principal-name" class="-mt-3 text-sm text-fg-secondary">
+          {kind_said(@principal.kind)}: {@principal.label}.{if not @principal.bindable?,
+            do: " You cannot bind a role to them."}
         </p>
-        <div
-          :if={@production_place? and Enum.any?(@chosen, &RoleBindings.expiring_role?/1)}
-          id="binding-ends"
-          class="space-y-2 pt-1"
-        >
-          <p class="text-sm text-fg-secondary">
-            In a production environment, a role binding of ehos.data_reader or ehos.data_writer
-            ends after the duration that you choose, and needs a reason.
-          </p>
-          <.input
-            field={@bind_form[:duration]}
-            type="select"
-            label="Duration"
-            options={duration_options()}
-          />
-          <.input
-            field={@bind_form[:reason]}
-            type="text"
-            label="Reason"
-            placeholder="Check the invoices of support ticket 4711"
-            maxlength="500"
-            phx-debounce="300"
-          />
-        </div>
-        <ResourceComponents.outside_notice
-          :if={@outside_environments != [] and Enum.any?(@chosen, &(&1 in data_roles()))}
-          id="binding-outside-notice"
-          environments={@outside_environments}
-        />
-        <.field_errors id="binding_roles-errors" errors={Forms.errors(@bind_form, :roles)} />
-        <div class="pt-2">
-          <.button variant="primary" id="bind-button" phx-disable-with="Binding...">
-            {bind_label(@chosen)}
-          </.button>
-        </div>
-      </.form>
 
-      <.table :if={not @binding? and is_nil(@principal)} id="principals" rows={@streams.principals}>
-        <:col :let={{_id, held}} label="Principal">
-          <.link patch={~p"/bindings/#{held.id}"} class="underline">{held.label}</.link>
-        </:col>
-        <:col :let={{_id, held}} label="Kind">{held.kind}</:col>
-        <:col :let={{_id, held}} label="Roles">{held.count}</:col>
-        <:col :let={{_id, held}} label="Where">{held.where}</:col>
-        <:empty>
-          No role bindings in the places where you manage them. Select Bind roles to add one.
-        </:empty>
-      </.table>
-
-      <div
-        :if={not @binding? and @principal}
-        id="principal-scopes"
-        phx-update="stream"
-        class="space-y-5"
-      >
-        <p id="principal-scopes-empty" class="hidden text-sm text-fg-tertiary only:block">
-          They hold no role in the places where you manage role bindings.
-        </p>
-        <section :for={{id, group} <- @streams.groups} id={id} class="space-y-2">
-          <h2 class="text-base font-medium tracking-[-0.012em] text-fg">
-            <.binding_scope binding={group.binding} />
-          </h2>
-          <div class="rounded-lg border border-line-faint bg-surface-1">
-            <div
-              :for={listed <- group.listed}
-              id={"bindings-#{listed.binding.id}"}
-              class="flex items-center justify-between gap-3 border-b border-line-faint px-4 py-2.5 last:border-b-0"
+        <.table_card id="principal-scopes" title="Roles" count={length(@listed)}>
+          <:description>
+            The roles that they hold where you manage role bindings. Each row says who gave it,
+            until when and why.
+            <.docs_link path="architecture/authority/roles-and-capabilities.md">
+              Roles, capabilities and role bindings
+            </.docs_link>
+          </:description>
+          <:actions>
+            <.button
+              :if={@principal.bindable?}
+              variant="primary"
+              id="new-binding"
+              patch={~p"/bindings/#{@principal.id}?new"}
             >
-              <span>
-                <.binding_role listed={listed} reason? extend?={@principal.bindable?} />
-                <span
-                  :if={listed.covered_by}
-                  id={"bindings-#{listed.binding.id}-included"}
-                  class="block text-[12.5px] text-fg-tertiary"
-                >
-                  Adds nothing: {listed.covered_by} includes this role. You can remove it.
-                </span>
+              Give a role
+            </.button>
+          </:actions>
+          <:form :if={@binding?}>
+            <.bind_roles
+              bind_form={@bind_form}
+              principal={@principal}
+              principal_options={@principal_options}
+              places={@places}
+              roles_here={@roles_here}
+              chosen={@chosen}
+              production_place?={@production_place?}
+              outside_environments={@outside_environments}
+              back={@back}
+            />
+          </:form>
+          <:empty>They hold no role in the places where you manage role bindings.</:empty>
+          <.table id="principal-scopes-table" rows={@listed} row_id={&"bindings-#{&1.binding.id}"}>
+            <:col :let={listed} label="Where">
+              <span id={"bindings-#{listed.binding.id}-where"}>
+                <.binding_scope binding={listed.binding} />
               </span>
-              <span class="flex items-center gap-4">
+            </:col>
+            <:col :let={listed} label="Role">
+              <.binding_role listed={listed} reason? extend?={@principal.bindable?} />
+              <span
+                :if={listed.covered_by}
+                id={"bindings-#{listed.binding.id}-included"}
+                class="block text-[12.5px] text-fg-tertiary"
+              >
+                Adds nothing: {listed.covered_by} includes this role. You can remove it.
+              </span>
+            </:col>
+            <:col :let={listed} label="">
+              <span class="flex items-center justify-end gap-4">
                 <.link
                   :if={@principal.bindable? and RoleBindings.ends(listed.binding) != :never}
                   id={"extend-#{listed.binding.id}"}
@@ -256,10 +119,66 @@ defmodule EhosWeb.BindingsLive do
                   Remove role binding
                 </.link>
               </span>
-            </div>
-          </div>
-        </section>
-      </div>
+            </:col>
+          </.table>
+        </.table_card>
+      <% else %>
+        <.object_header title="Role bindings" />
+
+        <.table_card
+          id="principals"
+          title="Role bindings"
+          count={@count}
+          search="search"
+          query={@query}
+        >
+          <:description>
+            A role binding gives a role to a person or an agent in one place: the whole platform, an
+            application or an environment.
+            <.docs_link path="architecture/authority/roles-and-capabilities.md">
+              Roles, capabilities and role bindings
+            </.docs_link>
+          </:description>
+          <:actions>
+            <.button variant="primary" id="new-binding" patch={~p"/bindings?new"}>
+              Give a role
+            </.button>
+          </:actions>
+          <:notice>
+            <p id="principals-notice" class="text-sm text-fg-secondary">
+              The role decides what they can do there. If you remove the role binding, they lose
+              what the role grants there.
+            </p>
+          </:notice>
+          <:form :if={@binding?}>
+            <.bind_roles
+              bind_form={@bind_form}
+              principal_options={@principal_options}
+              places={@places}
+              roles_here={@roles_here}
+              chosen={@chosen}
+              production_place?={@production_place?}
+              outside_environments={@outside_environments}
+              back={@back}
+            />
+          </:form>
+          <:empty>
+            <%= if @query == "" do %>
+              No role bindings in the places where you manage them. Select Give a role to add one.
+            <% else %>
+              No person or agent has a name that holds "{@query}".
+            <% end %>
+          </:empty>
+          <.table id="principals-table" rows={@streams.principals}>
+            <:col :let={{_id, held}} label="Principal">
+              <.link patch={~p"/bindings/#{held.id}"} class="underline">{held.label}</.link>
+            </:col>
+            <:col :let={{_id, held}} label="Kind">{held.kind}</:col>
+            <:col :let={{_id, held}} label="Roles">{held.count}</:col>
+            <:col :let={{_id, held}} label="Where">{held.where}</:col>
+          </.table>
+        </.table_card>
+      <% end %>
 
       <div :if={is_nil(@principal) or @binding?} class="space-y-3">
         <.disclosure
@@ -310,6 +229,136 @@ defmodule EhosWeb.BindingsLive do
     """
   end
 
+  attr :bind_form, Phoenix.HTML.Form, required: true
+  attr :principal, :any, default: nil, doc: "the principal the page shows, or nil on the list"
+  attr :principal_options, :list, required: true
+  attr :places, :list, required: true
+  attr :roles_here, :list, required: true
+  attr :chosen, :list, required: true
+  attr :production_place?, :boolean, required: true
+  attr :outside_environments, :list, required: true
+  attr :back, :string, required: true
+
+  # "Give a role", under the head of the card: where first, then the roles bound there (#703).
+  defp bind_roles(assigns) do
+    ~H"""
+    <.form
+      for={@bind_form}
+      id="bind-form"
+      phx-change="draft"
+      phx-submit="bind"
+      class="max-w-2xl space-y-2"
+    >
+      <%= if @principal do %>
+        <input type="hidden" name="binding[principal_id]" value={@principal.id} />
+      <% else %>
+        <.input
+          field={@bind_form[:principal_id]}
+          type="select"
+          label="Principal"
+          options={@principal_options}
+          prompt="Choose a person or an agent"
+          required
+        />
+      <% end %>
+      <.input
+        field={@bind_form[:scope]}
+        type="select"
+        label="Where"
+        options={@places}
+        prompt="Choose a place"
+        required
+      />
+      <fieldset :if={@roles_here != []} id="binding-roles" class="space-y-3 pt-1">
+        <legend class="label mb-1">Roles</legend>
+        <section :for={{group, roles} <- @roles_here} class="space-y-1.5">
+          <h3 class="eh-eyebrow">{group}</h3>
+          <label
+            :for={role <- roles}
+            id={"binding-role-#{role.key}"}
+            class={[
+              "flex items-start gap-2.5 text-[13.5px]",
+              if(role.held? or role.covered_by, do: "opacity-60"),
+              if(not role.held?, do: "cursor-pointer")
+            ]}
+          >
+            <input
+              type="checkbox"
+              name="binding[roles][]"
+              value={role.key}
+              checked={role.key in @chosen or role.held?}
+              disabled={role.held?}
+              class="checkbox checkbox-sm mt-0.5"
+            />
+            <span>
+              <span class="text-fg">{role.title}</span>
+              <span :if={role.held?} class="ml-1.5 text-xs text-fg-tertiary">bound already</span>
+              <span
+                :if={role.extends?}
+                id={"binding-role-#{role.key}-extends"}
+                class="block text-xs text-fg-secondary"
+              >
+                Bound already. Choose it to give the role binding a new end and reason.
+              </span>
+              <span
+                :if={not role.held? and role.covered_by}
+                id={"binding-role-#{role.key}-included"}
+                class="block text-xs text-fg-secondary"
+              >
+                Included already: they hold {role.covered_by}. You do not need to bind it.
+              </span>
+              <span class="block text-xs text-fg-tertiary">{role.subtitle}</span>
+            </span>
+          </label>
+        </section>
+      </fieldset>
+      <p
+        :if={@bind_form[:scope].value in [nil, ""]}
+        id="binding-roles-later"
+        class="text-sm text-fg-tertiary"
+      >
+        Choose a place. The roles that you can bind there show here.
+      </p>
+      <div
+        :if={@production_place? and Enum.any?(@chosen, &RoleBindings.expiring_role?/1)}
+        id="binding-ends"
+        class="space-y-2 pt-1"
+      >
+        <p class="text-sm text-fg-secondary">
+          In a production environment, a role binding of ehos.data_reader or ehos.data_writer
+          ends after the duration that you choose, and needs a reason.
+        </p>
+        <.input
+          field={@bind_form[:duration]}
+          type="select"
+          label="Duration"
+          options={duration_options()}
+        />
+        <.input
+          field={@bind_form[:reason]}
+          type="text"
+          label="Reason"
+          placeholder="Check the invoices of support ticket 4711"
+          maxlength="500"
+          phx-debounce="300"
+        />
+      </div>
+      <ResourceComponents.outside_notice
+        :if={@outside_environments != [] and Enum.any?(@chosen, &(&1 in data_roles()))}
+        id="binding-outside-notice"
+        environments={@outside_environments}
+      />
+      <.field_errors id="binding_roles-errors" errors={Forms.errors(@bind_form, :roles)} />
+      <div class="flex gap-2 pt-2">
+        <.button variant="primary" id="bind-button" phx-disable-with="Binding...">
+          {bind_label(@chosen)}
+        </.button>
+        <.button id="back-to-bindings" patch={@back}>Cancel</.button>
+      </div>
+    </.form>
+    """
+  end
+
   @impl true
   def mount(_params, _session, socket) do
     {:ok,
@@ -326,15 +375,14 @@ defmodule EhosWeb.BindingsLive do
      |> assign(:outside_environments, [])
      # D-203: whether the place chosen is a production environment, where a data role ends.
      |> assign(:production_place?, false)
+     |> assign(listed: [], query: "", count: 0)
      |> stream_configure(:principals, dom_id: &"principals-#{&1.id}")
-     |> stream_configure(:groups, dom_id: & &1.id)
-     |> stream(:principals, [])
-     |> stream(:groups, [])}
+     |> stream(:principals, [])}
   end
 
-  # `?new` opens the form in place of the list, or of the principal's bindings. What is listed is
-  # read whenever it is shown: what was streamed to it while the form stood in its place is gone.
-  # The form is offered afresh each time it opens.
+  # `?new` opens the form under the head of the card, above the list or the principal's role
+  # bindings, which stay (D-223). What is listed is read again whenever the address changes. The
+  # form is offered afresh each time it opens.
   @impl true
   def handle_params(params, _uri, socket) do
     case principal(socket.assigns.current_scope, params) do
@@ -350,6 +398,8 @@ defmodule EhosWeb.BindingsLive do
         socket =
           socket
           |> assign(principal: principal, binding?: binding?)
+          |> assign(:people_manager?, people_manager?(socket))
+          |> assign(:people_reader?, people_reader?(socket))
           |> assign(:page_title, title(binding?, principal))
           |> assign(:back, back(principal))
           |> assign(:bind_form, bind_form(%{}))
@@ -361,7 +411,8 @@ defmodule EhosWeb.BindingsLive do
             {:noreply, push_patch(socket, to: socket.assigns.back)}
 
           binding? ->
-            {:noreply, socket |> offer_form(principal) |> chosen_in(params) |> roles_here()}
+            {:noreply,
+             socket |> load() |> offer_form(principal) |> chosen_in(params) |> roles_here()}
 
           true ->
             {:noreply, load(socket)}
@@ -564,28 +615,59 @@ defmodule EhosWeb.BindingsLive do
       %{listed: listed} = principal ->
         socket
         |> assign(:principal, Map.delete(principal, :listed))
-        |> stream(:groups, groups(listed), reset: true)
+        |> assign(:listed, binding_rows(listed))
 
       principal ->
         principal_groups(socket, scope, principal)
     end
   end
 
-  defp all_principals(socket, scope) do
+  defp all_principals(socket, scope), do: socket |> offer() |> list_principals(scope)
+
+  # The principals alone, as a search reads them again, without the form's offer.
+  defp list_principals(socket, scope) do
     case RoleBindings.list_bindings(scope) do
       {:ok, listed} ->
-        socket |> offer() |> stream(:principals, principals(listed), reset: true)
+        shown = searched(principals(listed), socket.assigns.query)
+
+        socket
+        |> assign(:count, length(shown))
+        |> stream(:principals, shown, reset: true)
 
       {:error, :forbidden} ->
         left(socket)
     end
   end
 
+  # The principals whose name holds `query`, any case; all of them for an empty one.
+  defp searched(principals, query) do
+    needle = query |> String.trim() |> String.downcase()
+    Enum.filter(principals, &String.contains?(String.downcase(&1.label), needle))
+  end
+
   defp principal_groups(socket, scope, principal) do
     case RoleBindings.list_bindings(scope, principal.id) do
-      {:ok, listed} -> stream(socket, :groups, groups(listed), reset: true)
+      {:ok, listed} -> assign(socket, :listed, binding_rows(listed))
       {:error, :forbidden} -> left(socket)
     end
+  end
+
+  # D-223: the path to a person's page is People's, for whoever may open People; an agent, whom
+  # People does not list, and anyone else are reached from the list of role bindings.
+  defp principal_path(%{kind: :person}, true = _people_reader?), do: [{"People", ~p"/people"}]
+  defp principal_path(_principal, _people_reader?), do: [{"Role bindings", ~p"/bindings"}]
+
+  # The page of a person links to their name and sign-in for whoever may open it (D-223).
+  defp people_manager?(socket) do
+    person = socket.assigns.current_scope.person
+    Authority.allowed?(person, "ehos.people.manage", :platform)
+  end
+
+  # Asked on each patch, as `people_manager?/1` is: an application administrator binds roles but
+  # does not read People.
+  defp people_reader?(socket) do
+    held = Authority.held(socket.assigns.current_scope.person)
+    EhosWeb.Authorize.permits?(held, EhosWeb.PeopleLive.__authorize__())
   end
 
   # The binder removed their own last binding that manages bindings: the page is no longer theirs.
@@ -629,26 +711,14 @@ defmodule EhosWeb.BindingsLive do
     Enum.join((platform || []) ++ applications, ", ")
   end
 
-  # A principal's bindings by where they hold: the whole platform, then each application, at the
-  # application and then in each of its environments.
-  defp groups(listed) do
+  # A principal's role bindings, one row each, by where they hold: the whole platform, then each
+  # application, at the application and then in each of its environments, and by role there. A
+  # column "Where" takes the place of a group of rows for each place (D-223).
+  defp binding_rows(listed) do
     listed
     |> Enum.map(fn one -> Map.put(one, :covered_by, including(one)) end)
-    |> Enum.group_by(&{&1.binding.application_id, &1.binding.environment_id})
-    |> Enum.map(fn {{application_id, environment_id}, [first | _] = held} ->
-      %{
-        id: group_id(application_id, environment_id),
-        binding: first.binding,
-        listed: Enum.sort_by(held, & &1.binding.role),
-        order: order(first.binding)
-      }
-    end)
-    |> Enum.sort_by(& &1.order)
+    |> Enum.sort_by(&{order(&1.binding), &1.binding.role})
   end
-
-  defp group_id(nil, _environment_id), do: "scope-platform"
-  defp group_id(application_id, nil), do: "scope-#{application_id}"
-  defp group_id(application_id, environment_id), do: "scope-#{application_id}-#{environment_id}"
 
   defp order(%{application: nil}), do: {0, "", 0, ""}
   defp order(%{application: application, environment: nil}), do: {1, application.name, 0, ""}
@@ -667,6 +737,19 @@ defmodule EhosWeb.BindingsLive do
   defp bind_label([]), do: "Bind roles"
 
   @impl true
+  # D-39: only text narrows the list; anything else shows it whole.
+  def handle_event("search", params, socket) do
+    query = if is_map(params) and is_binary(params["query"]), do: params["query"], else: ""
+    socket = assign(socket, :query, query)
+
+    # A principal's page has no search: a search sent there, as only a crafted one is, reads nothing.
+    {:noreply,
+     if(socket.assigns.principal,
+       do: socket,
+       else: list_principals(socket, socket.assigns.current_scope)
+     )}
+  end
+
   # What is entered so far is kept, so choosing where does not reset the principal; and the roles
   # chosen come back with it when a form is recovered after a reconnect. The roles listed follow
   # from where.

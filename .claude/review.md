@@ -472,3 +472,7 @@ Look for these on purpose; each one has already happened here.
 - A LiveView's form that posts to a controller works before the page connects. What the form sends
   must already be in the static render, not only in assigns that `connected?` reads (#2349, the
   attempt `ehosctl` started).
+- A menu link that leaves can leave its page reachable only from a link shown in some states: a
+  foot shown past 5 rows, a form only one role opens. Check that each page the menu loses keeps a
+  link for each person who could reach it before, in each state (#2362: For you, Check an
+  ehos.yaml).

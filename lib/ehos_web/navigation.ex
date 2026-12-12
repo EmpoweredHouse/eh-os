@@ -8,9 +8,9 @@ defmodule EhosWeb.Navigation do
   here at the same scope, so the menu and the page cannot disagree. Installation shows when the
   person may open one of its tabs (`EhosWeb.Objects`), and leads to the first of them.
 
-  Under them, in a group of their own, are the pages whose place in an object the console does not
-  have yet, each with the capability of its page, and the installation's other tabs. They leave
-  the menu as their object takes them. The links of the account box's menu follow.
+  A page whose place in an object the console does not have yet goes under them, in the group
+  More, with the capability of its page; no page is there now, and the menu then draws no More.
+  The links of the account box's menu follow.
 
   The link of the page being viewed is marked `active?`, on every navigation within the session:
   each link names the addresses that belong to it (D-42).
@@ -21,17 +21,6 @@ defmodule EhosWeb.Navigation do
   alias Ehos.Authority
   alias EhosWeb.Authorize
   alias EhosWeb.Objects
-
-  @installation_icons %{
-    "overview" => "hero-cpu-chip",
-    "environments" => "hero-server-stack",
-    "templates" => "hero-document-duplicate",
-    "resources" => "hero-circle-stack",
-    "domains" => "hero-globe-alt",
-    "assistant-clients" => "hero-sparkles",
-    "logs" => "hero-queue-list",
-    "audit" => "hero-document-text"
-  }
 
   @typedoc """
   One link: its DOM id, its label, where it goes, its icon, its group, the addresses it owns, each
@@ -141,58 +130,52 @@ defmodule EhosWeb.Navigation do
       |> Enum.map(fn {_page, link} -> Map.merge(%{group: :main, active?: false}, link) end)
       |> Enum.split_with(&(&1.group == :main))
 
-    {installation, installation_tabs} = installation(person, held)
-    main ++ installation ++ more ++ installation_tabs
+    main ++ installation(person, held) ++ more
   end
 
-  # Installation leads to the first of its tabs the person may open. Its other tabs wait under
-  # "More" until the installation's pages draw its row of tabs (D-223).
+  # Installation leads to the first of its tabs the person may open, and owns the pages of each
+  # tab they may open, with the pages under them, such as one environment (D-223).
   defp installation(person, held) do
     case Objects.tabs(:installation, person, held) do
       [] ->
-        {[], []}
+        []
 
-      [first | others] ->
-        {[installation_link(first)],
-         for(tab <- others, tab.id != "mail", do: installation_tab(tab))}
+      [first | _others] = tabs ->
+        [
+          %{
+            id: "nav-installation",
+            label: "Installation",
+            to: first.to,
+            icon: "hero-cpu-chip",
+            group: :main,
+            owns: for(tab <- tabs, path <- tab.paths, uniq: true, do: {path, :nested}),
+            active?: false
+          }
+        ]
     end
-  end
-
-  defp installation_link(tab) do
-    %{
-      id: "nav-installation",
-      label: "Installation",
-      to: hd(tab.paths),
-      icon: "hero-cpu-chip",
-      group: :main,
-      owns: for(path <- tab.paths, do: {path, :exact}),
-      active?: false
-    }
-  end
-
-  defp installation_tab(tab) do
-    %{
-      id: "nav-installation-#{tab.id}",
-      label: tab.label,
-      to: tab.to,
-      icon: Map.get(@installation_icons, tab.id, "hero-cpu-chip"),
-      group: :more,
-      owns: for(path <- tab.paths, do: {path, :nested}),
-      active?: false
-    }
   end
 
   defp pages do
     [
-      {:signed_in,
-       %{id: "nav-home", label: "Home", to: ~p"/", icon: "hero-home", owns: [{"/", :exact}]}},
+      {
+        :signed_in,
+        # Home holds what waits for the person, whose page in full is /promotions (D-223).
+        %{
+          id: "nav-home",
+          label: "Home",
+          to: ~p"/",
+          icon: "hero-home",
+          owns: [{"/", :exact}, {"/promotions", :exact}]
+        }
+      },
       {EhosWeb.ApplicationsLive,
        %{
          id: "nav-applications",
          label: "Applications",
          to: ~p"/applications",
          icon: "hero-squares-2x2",
-         owns: [{"/applications", :nested}]
+         # The check of an ehos.yaml is linked from Home and from "Register an application" (D-223).
+         owns: [{"/applications", :nested}, {"/ehos-yaml", :exact}]
        }},
       {EhosWeb.PeopleLive,
        %{
@@ -201,28 +184,6 @@ defmodule EhosWeb.Navigation do
          to: ~p"/people",
          icon: "hero-users",
          owns: [{"/people", :exact}]
-       }},
-      # The pages whose place in an object comes later (D-223): Approvals goes to Home, and the
-      # check of an ehos.yaml to Applications.
-      # D-105: what waits for a process owner's approval, who may hold nothing else.
-      {EhosWeb.WaitingPromotionsLive,
-       %{
-         id: "nav-approvals",
-         label: "Approvals",
-         to: ~p"/promotions",
-         icon: "hero-arrow-up-circle",
-         group: :more,
-         owns: [{"/promotions", :exact}]
-       }},
-      # Checking a file decides nothing, so anyone signed in may (D-51).
-      {:signed_in,
-       %{
-         id: "nav-ehos-yaml",
-         label: "Check ehos.yaml",
-         to: ~p"/ehos-yaml",
-         icon: "hero-clipboard-document-check",
-         group: :more,
-         owns: [{"/ehos-yaml", :exact}]
        }}
     ]
   end

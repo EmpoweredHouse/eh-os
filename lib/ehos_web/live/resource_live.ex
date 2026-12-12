@@ -1,10 +1,11 @@
 defmodule EhosWeb.ResourceLive do
   @moduledoc """
-  Shows one resource (D-54): where it is, its version and class, and the environments and
-  applications bound to it. For a database outside the installation (D-170), also what EHOS does
-  not take on there, what the last check found, line by line, and each schema's two groups: their
-  members, as the check last read them, only to a person who holds `ehos.resource.manage`
-  (`Ehos.Resources.show/2` leaves them out for anyone else).
+  A page under the installation's tab Resources (D-223), at `/resources/:name`, with a switcher to
+  the other resources. It shows one resource (D-54): where it is, its version and class, and the
+  environments and applications bound to it. For a database outside the installation (D-170), also
+  what EHOS does not take on there, what the last check found, line by line, and each schema's two
+  groups: their members, as the check last read them, only to a person who holds
+  `ehos.resource.manage` (`Ehos.Resources.show/2` leaves them out for anyone else).
 
   Whoever may see the Resources page may see it. The page has no button that asks for a check: the
   governance plane only reads an `EhosResource`, and the operator checks each hour and when the
@@ -14,6 +15,9 @@ defmodule EhosWeb.ResourceLive do
   use EhosWeb, :live_view
   use EhosWeb.Authorize, capability: :platform_capabilities, scope: :anywhere
 
+  on_mount {EhosWeb.ObjectHooks, :installation}
+
+  import EhosWeb.InstallationComponents
   import EhosWeb.ResourceComponents
 
   alias Ehos.Resources
@@ -23,18 +27,20 @@ defmodule EhosWeb.ResourceLive do
   def render(assigns) do
     ~H"""
     <Layouts.app flash={@flash} current_scope={@current_scope} navigation={@navigation}>
-      <.header>
-        <span class="font-mono">{@resource.name}</span>
-        <:subtitle>
-          {provider(@resource)}. PostgreSQL {@resource.version}.
-          <span :if={@resource.serves}>
-            It serves {EhosWeb.ResourcesLive.serves(@resource.serves)}.
-          </span>
-          <.link id="back-to-resources" navigate={~p"/resources"} class="underline">
-            Back to resources
-          </.link>
-        </:subtitle>
-      </.header>
+      <.installation_frame
+        object={@object}
+        active="resources"
+        title={@resource.name}
+        path={[{"Resources", ~p"/resources"}]}
+        switcher={switcher(@siblings, @resource)}
+      />
+
+      <p id="resource-summary" class="text-sm">
+        {provider(@resource)}. PostgreSQL {@resource.version}.
+        <span :if={@resource.serves}>
+          It serves {EhosWeb.ResourcesLive.serves(@resource.serves)}.
+        </span>
+      </p>
 
       <div class="space-y-6">
         <.notice :if={not @resource.listed} id="resource-not-listed">
@@ -66,18 +72,30 @@ defmodule EhosWeb.ResourceLive do
           </.list>
         </.section>
 
-        <.section :if={@check} id="resource-check" title="Check">
+        <.table_card
+          :if={@check}
+          id="resource-check"
+          title="Check"
+          count={length(@check.lines)}
+        >
           <:description>
             What the last check of the database found. The operator checks it every hour, and when
             its entry in the chart changes. EHOS refuses a deployment to it unless the check passes.
           </:description>
-          <p class="mb-3 flex flex-wrap items-center gap-2 text-sm">
-            <.check_badge id="resource-check-state" check={@check} />
-            <span id="resource-check-message">{@check.message}</span>
-            <span :if={@check.checked_at} id="resource-checked-at" class="eh-record">
-              {Format.at(@check.checked_at)}
+          <:notice>
+            <p class="flex flex-wrap items-center gap-2 text-sm">
+              <.check_badge id="resource-check-state" check={@check} />
+              <span id="resource-check-message">{@check.message}</span>
+              <span :if={@check.checked_at} id="resource-checked-at" class="eh-record">
+                {Format.at(@check.checked_at)}
+              </span>
+            </p>
+          </:notice>
+          <:empty>
+            <span id="no-check-lines">
+              No lines yet. The lines show here once the operator has checked the database.
             </span>
-          </p>
+          </:empty>
           <.table id="resource-check-lines" rows={@check.lines} row_id={&"check-line-#{&1.name}"}>
             <:col :let={line} label="Line">{line(line.name)}</:col>
             <:col :let={line} label="Result">
@@ -86,20 +104,29 @@ defmodule EhosWeb.ResourceLive do
               </.badge>
             </:col>
             <:col :let={line} label="What it found">{line.message}</:col>
-            <:empty>
-              <span id="no-check-lines">
-                No lines yet. The lines show here once the operator has checked the database.
-              </span>
-            </:empty>
           </.table>
-        </.section>
+        </.table_card>
 
-        <.section :if={@check} id="resource-groups" title="Groups of the schemas">
+        <.table_card
+          :if={@check}
+          id="resource-groups"
+          title="Groups of the schemas"
+          count={length(@check.groups)}
+        >
           <:description>
             Each schema on this database has a group that reads and a group that writes. The
             administrator of the database makes a person's own role a member of one of them. The
             members are as the last check read them.
           </:description>
+          <:empty>
+            <span id="no-groups">
+              No groups. A schema's groups show here once an application is deployed on this
+              database and the operator has checked it again.
+            </span>
+          </:empty>
+          <:foot :if={@check.groups_omitted > 0}>
+            <span id="groups-omitted">{@check.groups_omitted} more groups are not listed.</span>
+          </:foot>
           <.table id="resource-group-list" rows={@check.groups} row_id={&"group-#{&1.name}"}>
             <:col :let={group} label="Group"><span class="font-mono">{group.name}</span></:col>
             <:col :let={group} label="Members">{group.members}</:col>
@@ -115,23 +142,20 @@ defmodule EhosWeb.ResourceLive do
                 {Enum.map_join(group.listed, ", ", & &1.role)}
               </span>
             </:col>
-            <:empty>
-              <span id="no-groups">
-                No groups. A schema's groups show here once an application is deployed on this
-                database and the operator has checked it again.
-              </span>
-            </:empty>
           </.table>
-          <p :if={@check.groups_omitted > 0} id="groups-omitted" class="mt-2 text-sm">
-            {@check.groups_omitted} more groups are not listed.
-          </p>
-        </.section>
+        </.table_card>
 
-        <.section id="resource-bindings" title="Resource bindings">
+        <.table_card id="resource-bindings" title="Resource bindings" count={@binding_count}>
           <:description>
             The environments that use this resource as their default, and the applications that
             have it as their own there.
           </:description>
+          <:empty>
+            <span id="no-resource-bindings">
+              No resource bindings. A resource binding shows here when a person binds this
+              resource in an environment.
+            </span>
+          </:empty>
           <.table id="resource-binding-list" rows={@streams.bindings}>
             <:col :let={{_id, binding}} label="Environment">
               <.link navigate={~p"/environments/#{binding.environment.name}"} class="font-mono">
@@ -145,14 +169,8 @@ defmodule EhosWeb.ResourceLive do
             <:col :let={{_id, binding}} label="Schema">
               <span class="font-mono">{binding.schema}</span>
             </:col>
-            <:empty>
-              <span id="no-resource-bindings">
-                No resource bindings. A resource binding shows here when a person binds this
-                resource in an environment.
-              </span>
-            </:empty>
           </.table>
-        </.section>
+        </.table_card>
       </div>
     </Layouts.app>
     """
@@ -165,7 +183,12 @@ defmodule EhosWeb.ResourceLive do
         {:ok,
          socket
          |> assign(:page_title, shown.resource.name)
-         |> assign(resource: shown.resource, check: shown.check)
+         |> assign(
+           resource: shown.resource,
+           check: shown.check,
+           binding_count: length(shown.bindings),
+           siblings: Resources.list_resources()
+         )
          |> stream_configure(:bindings, dom_id: &"bound-#{&1.id}")
          |> stream(:bindings, shown.bindings)}
 
@@ -176,4 +199,22 @@ defmodule EhosWeb.ResourceLive do
          |> push_navigate(to: ~p"/resources")}
     end
   end
+
+  # The other resources, production first, each with its class as its state.
+  defp switcher(siblings, resource) do
+    sections =
+      for {label, serves} <- [
+            {"Production", :production},
+            {"Non-production", :non_production},
+            {"Not classified", nil}
+          ],
+          items = for(sibling <- siblings, sibling.serves == serves, do: item(sibling)),
+          items != [],
+          do: {label, items}
+
+    %{sections: sections, current: resource.name, all: {"All resources", ~p"/resources"}}
+  end
+
+  defp item(resource),
+    do: %{id: resource.name, label: resource.name, to: ~p"/resources/#{resource.name}"}
 end

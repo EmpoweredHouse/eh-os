@@ -21,7 +21,7 @@ defmodule EhosWeb.Objects do
 
   @typedoc """
   One tab: its id, its label, where it leads for this person, and the addresses of its parts,
-  without a fragment or a query.
+  without a query or a fragment.
   """
   @type tab :: %{id: String.t(), label: String.t(), to: String.t(), paths: [String.t()]}
 
@@ -124,7 +124,7 @@ defmodule EhosWeb.Objects do
       {"mail", "Mail",
        [
          {{:all, [EhosWeb.InstallationLive, {"ehos.mail.manage", :platform}]},
-          ~p"/installation" <> "#mail-requests"}
+          ~p"/installation?#{[tab: "mail"]}"}
        ]},
       {"logs", "Logs", [{EhosWeb.PlatformLogsLive, ~p"/logs"}]},
       {"audit", "Audit", [{EhosWeb.AuditLive, ~p"/audit"}]}
@@ -227,7 +227,7 @@ defmodule EhosWeb.Objects do
 
   defp all?({check, _to}, permitted), do: Enum.all?(atoms(check), &Map.fetch!(permitted, &1))
 
-  defp path({_check, to}), do: to |> String.split(["#", "?"]) |> hd()
+  defp path({_check, to}), do: URI.parse(to).path
 
   # The checks a part's check is made of, each a page's as `EhosWeb.Authorize` names it.
   defp atoms({:all, checks}), do: Enum.flat_map(checks, &atoms/1)

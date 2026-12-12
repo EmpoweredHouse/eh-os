@@ -70,15 +70,12 @@ defmodule EhosWeb.NavigationTest do
       assert has_element?(view, ~s(#nav-installation[href="/installation"]))
     end
 
-    @tag evidence: "D-82"
-    test "the installation's other tabs, and the pages that wait for their object, are under More",
-         %{conn: conn} do
+    @tag evidence: "D-223"
+    test "the installation's tabs are on its pages, and the menu has no More", %{conn: conn} do
       view = settings(conn, administrator())
 
-      assert more(view) ==
-               ~w(nav-approvals nav-ehos-yaml nav-installation-environments nav-installation-templates nav-installation-resources nav-installation-domains nav-installation-assistant-clients nav-installation-logs nav-installation-audit)
-
-      assert has_element?(view, ~s(#nav-installation-domains[href="/installation/domain"]))
+      assert more(view) == []
+      refute has_element?(view, "#navigation [data-group=more]")
     end
 
     # D-223: the role bindings are under the tab Access of an application, which the menu does
@@ -149,10 +146,11 @@ defmodule EhosWeb.NavigationTest do
       assert active.("/applicationsx") == []
       assert active.("/people") == ["nav-people"]
       assert active.("/installation") == ["nav-installation"]
-      assert active.("/installation/domain") == ["nav-installation-domains"]
-      assert active.("/audit") == ["nav-installation-audit"]
-      assert active.("/environments/staging") == ["nav-installation-environments"]
-      assert active.("/logs") == ["nav-installation-logs"]
+      assert active.("/installation/domain") == ["nav-installation"]
+      assert active.("/audit") == ["nav-installation"]
+      assert active.("/environments/staging") == ["nav-installation"]
+      assert active.("/resources/pg-1") == ["nav-installation"]
+      assert active.("/logs") == ["nav-installation"]
       assert active.("/credentials") == ["account-credentials"]
       assert active.("/me") == ["account-roles"]
       assert active.("/me/activity") == ["account-activity"]

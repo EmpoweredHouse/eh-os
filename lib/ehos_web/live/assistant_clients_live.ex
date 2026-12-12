@@ -1,6 +1,7 @@
 defmodule EhosWeb.AssistantClientsLive do
   @moduledoc """
-  The AI assistants' clients the installation lists (D-214), at `/assistant-clients`: the AI
+  The installation's tab AI assistant clients (D-223), at `/assistant-clients`. It shows the AI
+  assistants' clients the installation lists (D-214): the AI
   assistants EHOS knows, each listed with one action while the chart names its host (D-219); each
   listed URL, whether it is a program on the person's computer, who listed it and when; a form that
   lists any other URL, and a button that removes one and ends its sign-ins.
@@ -13,6 +14,10 @@ defmodule EhosWeb.AssistantClientsLive do
   use EhosWeb, :live_view
   use EhosWeb.Authorize, "ehos.assistant_client.manage"
 
+  import EhosWeb.InstallationComponents
+
+  on_mount {EhosWeb.ObjectHooks, :installation}
+
   alias Ehos.SignIn.{AssistantClients, KnownAssistants}
   alias EhosWeb.Forms
 
@@ -22,83 +27,101 @@ defmodule EhosWeb.AssistantClientsLive do
   def render(assigns) do
     ~H"""
     <Layouts.app flash={@flash} current_scope={@current_scope} navigation={@navigation}>
-      <.header>
-        AI assistant clients
-        <:subtitle>
-          People can sign in to EHOS from the AI assistants listed here, such as claude.ai. An AI
+      <.installation_frame object={@object} active="assistant-clients" />
+
+      <.table_card
+        id="assistant-clients"
+        title="AI assistant clients"
+        count={length(@known) + @client_count}
+      >
+        <:description>
+          People can sign in to EHOS from the AI assistants allowed here, such as claude.ai. An AI
           assistant sends what it reads in an application to its provider.
           <.docs_link path={guide()}>Allow an AI assistant</.docs_link>
-        </:subtitle>
-      </.header>
-
-      <.section id="known-assistants" title="Allow a known AI assistant">
-        <:description>
-          EHOS knows the clients of these AI assistants. If you allow one, people can sign in to
-          EHOS from it.
         </:description>
-        <.table id="known-assistant-list" rows={@known} row_id={&"known-assistant-#{&1.name}"}>
-          <:col :let={assistant} label="AI assistant">{assistant.title}</:col>
-          <:col :let={assistant} label="Kind">{kind(assistant.on_computer)}</:col>
-          <:col :let={assistant} label="State">
-            <span id={"known-assistant-state-#{assistant.name}"}>{state(assistant)}</span>
-          </:col>
-          <:action :let={assistant}>
-            <.button
-              :if={not assistant.listed and not assistant.listed_as_other_kind}
-              id={"allow-known-assistant-#{assistant.name}"}
-              variant="primary"
-              phx-click="allow"
-              phx-value-name={assistant.name}
-              disabled={not assistant.host_named}
+        <:actions>
+          <.button
+            id="list-assistant-client"
+            phx-click={JS.toggle_class("hidden", to: "#add-assistant-client")}
+            aria-controls="add-assistant-client"
+          >
+            List another client
+          </.button>
+        </:actions>
+        <:form>
+          <section id="add-assistant-client" class="hidden space-y-2">
+            <p id="add-assistant-client-explained" class="text-sm">
+              For an AI assistant that is not in the list below, give the URL of its client. The
+              URL is the address of the client's metadata document, which the AI assistant
+              publishes. Its host must be one that the installation names: <span
+                id="assistant-client-hosts"
+                class="font-mono"
+              >{hosts(@hosts)}</span>.
+            </p>
+            <.form
+              for={@form}
+              id="assistant-client-form"
+              phx-change="draft"
+              phx-submit="add"
+              class="max-w-2xl space-y-2"
             >
-              Allow {assistant.title}
-            </.button>
-          </:action>
-        </.table>
-      </.section>
+              <.input
+                field={@form[:url]}
+                type="text"
+                label="Client URL"
+                placeholder="https://claude.ai/oauth/mcp-oauth-client-metadata"
+                autocomplete="off"
+                required
+              />
+              <.input
+                field={@form[:on_computer]}
+                type="checkbox"
+                label="A program on the person's computer, such as Claude Code"
+              />
+              <p class="text-sm text-fg-tertiary">
+                A program on the person's computer receives the sign-in on a local port. Any
+                program on that computer can use the same URL, so EHOS tells the person at each
+                sign-in.
+              </p>
+              <.button id="add-assistant-client-submit" variant="primary">List client</.button>
+            </.form>
+          </section>
+        </:form>
+        <:empty>
+          <span id="no-assistants">
+            No AI assistant clients. A client shows here when an administrator lists its URL.
+          </span>
+        </:empty>
 
-      <.section id="add-assistant-client" title="List another AI assistant client">
-        <:description>
-          For an AI assistant that is not in the list above, give the URL of its client. The URL is
-          the address of the client's metadata document, which the AI assistant publishes. Its
-          host must be one that the installation names: <span
-            id="assistant-client-hosts"
-            class="font-mono"
-          >{hosts(@hosts)}</span>.
-        </:description>
+        <section id="known-assistants">
+          <.table id="known-assistant-list" rows={@known} row_id={&"known-assistant-#{&1.name}"}>
+            <:col :let={assistant} label="AI assistant">
+              {assistant.title}
+              <span class="block text-xs text-fg-tertiary">Known to EHOS</span>
+            </:col>
+            <:col :let={assistant} label="Kind">{kind(assistant.on_computer)}</:col>
+            <:col :let={assistant} label="State">
+              <span id={"known-assistant-state-#{assistant.name}"}>{state(assistant)}</span>
+            </:col>
+            <:action :let={assistant}>
+              <.button
+                :if={not assistant.listed and not assistant.listed_as_other_kind}
+                id={"allow-known-assistant-#{assistant.name}"}
+                variant="primary"
+                phx-click="allow"
+                phx-value-name={assistant.name}
+                disabled={not assistant.host_named}
+              >
+                Allow {assistant.title}
+              </.button>
+            </:action>
+          </.table>
+        </section>
 
-        <.form
-          for={@form}
-          id="assistant-client-form"
-          phx-change="draft"
-          phx-submit="add"
-          class="max-w-2xl space-y-2"
-        >
-          <.input
-            field={@form[:url]}
-            type="text"
-            label="Client URL"
-            placeholder="https://claude.ai/oauth/mcp-oauth-client-metadata"
-            autocomplete="off"
-            required
-          />
-          <.input
-            field={@form[:on_computer]}
-            type="checkbox"
-            label="A program on the person's computer, such as Claude Code"
-          />
-          <p class="text-sm text-fg-tertiary">
-            A program on the person's computer receives the sign-in on a local port. Any program
-            on that computer can use the same URL, so EHOS tells the person at each sign-in.
-          </p>
-          <.button id="add-assistant-client-submit" variant="primary">List client</.button>
-        </.form>
-      </.section>
-
-      <.section id="assistant-clients" title="Listed AI assistant clients">
-        <:description>
-          If you remove a client, EHOS ends each sign-in from it within 10 minutes.
-        </:description>
+        <p id="assistant-clients-removal" class="border-t border-line-faint px-4 py-3 text-sm">
+          The clients listed by URL. If you remove a client, EHOS ends each sign-in from it within
+          10 minutes.
+        </p>
         <.table
           id="assistant-client-list"
           rows={@streams.clients}
@@ -107,6 +130,7 @@ defmodule EhosWeb.AssistantClientsLive do
         >
           <:col :let={{_id, client}} label="Client URL">
             <span class="font-mono">{client.url}</span>
+            <span class="block text-xs text-fg-tertiary">Listed by URL</span>
           </:col>
           <:col :let={{_id, client}} label="Kind">
             {kind(client.on_computer)}
@@ -127,11 +151,11 @@ defmodule EhosWeb.AssistantClientsLive do
           </:action>
           <:empty>
             <span id="no-assistant-clients">
-              No AI assistant clients. A client shows here when an administrator lists its URL.
+              No clients listed by URL. A client shows here when an administrator lists its URL.
             </span>
           </:empty>
         </.table>
-      </.section>
+      </.table_card>
     </Layouts.app>
     """
   end
@@ -145,7 +169,8 @@ defmodule EhosWeb.AssistantClientsLive do
          |> assign(
            form: client_form(%{}),
            hosts: AssistantClients.hosts(),
-           known: AssistantClients.known(clients)
+           known: AssistantClients.known(clients),
+           client_count: length(clients)
          )
          |> stream(:clients, clients, dom_id: &dom_id/1)}
 
@@ -164,6 +189,7 @@ defmodule EhosWeb.AssistantClientsLive do
         {:noreply,
          socket
          |> stream_insert(:clients, client, dom_id: &dom_id/1)
+         |> update(:client_count, &(&1 + 1))
          |> refresh_known()
          |> put_flash(:info, "You allowed #{title(client.url)}. People can now sign in from it.")}
 
@@ -181,6 +207,7 @@ defmodule EhosWeb.AssistantClientsLive do
          socket
          |> assign(:form, client_form(%{}))
          |> stream_insert(:clients, client, dom_id: &dom_id/1)
+         |> update(:client_count, &(&1 + 1))
          |> refresh_known()
          |> put_flash(:info, "You listed #{client.url}. People can now sign in from it.")}
 
@@ -207,6 +234,7 @@ defmodule EhosWeb.AssistantClientsLive do
         {:noreply,
          socket
          |> stream_delete_by_dom_id(:clients, dom_id(client))
+         |> update(:client_count, &(&1 - 1))
          |> refresh_known()
          |> put_flash(:info, "You removed #{client.url}. EHOS ends each sign-in from it.")}
 
