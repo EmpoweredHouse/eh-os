@@ -24,7 +24,7 @@ defmodule Ehos.DeploymentIdentities.GitHubAccounts do
   alias Ehos.Accounts.{Person, Scope}
   alias Ehos.Audit
   alias Ehos.Authority
-  alias Ehos.DeploymentIdentities.{GitHubAccount, GitHubLink, GitHubLinkAttempt}
+  alias Ehos.DeploymentIdentities.{GitHubAccount, GitHubApp, GitHubLink, GitHubLinkAttempt}
   alias Ehos.Repo
   alias Ehos.Repo.Prune
 
@@ -133,17 +133,41 @@ defmodule Ehos.DeploymentIdentities.GitHubAccounts do
   @spec notices(Scope.t() | nil) :: [outcome()]
   defdelegate notices(scope), to: GitHubLink
 
-  @doc "The GitHub accounts `scope`'s person has linked, not removed, the newest first."
-  @spec mine(Scope.t() | nil) :: [GitHubAccount.t()]
-  def mine(%Scope{person: %Person{id: id}}) do
-    Repo.all(
-      from g in GitHubAccount,
-        where: g.person_id == ^id and is_nil(g.removed_at),
-        order_by: [desc: g.linked_at]
+  @doc """
+  The GitHub accounts `scope`'s person has linked, not removed, the newest first. `limit:` gives a
+  page of at most that many, and `before:` the `{linked_at, id}` of the last account of the page
+  before, to read the next page.
+  """
+  @spec mine(Scope.t() | nil, limit: pos_integer(), before: {DateTime.t(), Ecto.UUID.t()} | nil) ::
+          [GitHubAccount.t()]
+  def mine(scope, opts \\ [])
+
+  def mine(%Scope{person: %Person{id: id}}, opts) do
+    from(g in GitHubAccount,
+      where: g.person_id == ^id and is_nil(g.removed_at),
+      order_by: [desc: g.linked_at, desc: g.id]
     )
+    |> before(Keyword.get(opts, :before))
+    |> page(Keyword.get(opts, :limit))
+    |> Repo.all()
   end
 
-  def mine(_scope), do: []
+  def mine(_scope, _opts), do: []
+
+  defp before(query, nil), do: query
+
+  defp before(query, {%DateTime{} = linked_at, id}),
+    do: where(query, [g], g.linked_at < ^linked_at or (g.linked_at == ^linked_at and g.id < ^id))
+
+  defp page(query, nil), do: query
+  defp page(query, limit), do: limit(query, ^limit)
+
+  @doc """
+  Whether the installation has a GitHub App, without which no one can link an account and every
+  run of a trusted repository is refused (D-222, "An installation without a GitHub App").
+  """
+  @spec app?() :: boolean()
+  def app?, do: GitHubApp.current().app() != :none
 
   @doc """
   Every GitHub account linked to a person, not removed, the newest first, for a holder of
