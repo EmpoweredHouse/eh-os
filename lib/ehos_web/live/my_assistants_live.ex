@@ -110,7 +110,7 @@ defmodule EhosWeb.MyAssistantsLive do
           Your roles still apply. EHOS asks again at each sign-in. The tab <.link
             navigate={~p"/people/settings?tab=sign-ins"}
             class="underline"
-          >Sign-ins</.link> lists the AI assistants signed in as you, and ends a sign-in.
+          >Sign-ins</.link> lists the AI assistants that are signed in as you. You can end a sign-in there.
         </p>
       </.section>
     </Layouts.app>

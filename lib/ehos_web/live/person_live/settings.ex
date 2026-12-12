@@ -13,6 +13,7 @@ defmodule EhosWeb.PersonLive.Settings do
 
   alias Ehos.Accounts
   alias Ehos.Mailer
+  alias EhosWeb.Objects
   alias EhosWeb.PersonLive.Settings.Profile
   alias EhosWeb.PersonLive.Settings.SignIns
 
@@ -160,7 +161,7 @@ defmodule EhosWeb.PersonLive.Settings do
       {:ok, person} ->
         {:noreply,
          socket
-         |> update(:object, &%{&1 | title: EhosWeb.Objects.account_title(person)})
+         |> update(:object, &%{&1 | title: Objects.account_title(person)})
          |> assign(:name_form, to_form(Accounts.Person.name_changeset(person, %{})))
          |> put_flash(:info, "You saved your name.")}
 

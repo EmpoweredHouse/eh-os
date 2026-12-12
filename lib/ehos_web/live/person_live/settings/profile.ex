@@ -29,7 +29,7 @@ defmodule EhosWeb.PersonLive.Settings.Profile do
             Profile
           </h2>
           <p class="mt-0.5 text-sm text-fg-secondary">
-            Change your name, your email address, your password and the colours of the console.
+            This card holds your name, your email address, your password and the colours of the console on this device.
           </p>
         </div>
       </div>
