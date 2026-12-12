@@ -1,7 +1,0 @@
-project: ehos
-kind: Changed
-body: Every page of an application shows one row of tabs, from Overview to Settings. The overview shows where the application runs and its latest builds. An environment of an application opens on a page of its own, with a switcher to the other environments. The menu no longer links Deploy, Landscape and Role bindings; the tabs of an application reach them.
-time: 2026-12-12T02:05:00.000000+01:00
-custom:
-    Breaking: "No"
-    Issue: EmpoweredHouse/eh-os#2359

@@ -1,7 +1,0 @@
-project: ehos
-kind: Fixed
-body: 'The MCP server does not start when the key its pods share cannot be read or is shorter than 64 bytes, and its log says why. Before, it started, and a confirmation of a command then failed.'
-time: 2026-12-08T12:58:10.000000+01:00
-custom:
-    Breaking: "No"
-    Issue: EmpoweredHouse/eh-os#2101

@@ -1,7 +1,0 @@
-project: ehos
-kind: Fixed
-body: "A sign-in request refused for a resource its client may not reach is recorded as `sign_in.authorize` at most 60 times a minute for each client on each node, as a refusal for production is. Before, EHOS recorded each request."
-time: 2026-12-08T13:00:04.000000+01:00
-custom:
-    Breaking: "No"
-    Issue: EmpoweredHouse/eh-os#2097

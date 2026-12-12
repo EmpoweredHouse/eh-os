@@ -1,7 +1,0 @@
-project: ehos
-kind: Fixed
-body: The tools find, describe, query, explain and command refuse an argument that their input schema does not name
-time: 2026-12-08T12:27:49.383422+01:00
-custom:
-    Breaking: "No"
-    Issue: EmpoweredHouse/eh-os#2149

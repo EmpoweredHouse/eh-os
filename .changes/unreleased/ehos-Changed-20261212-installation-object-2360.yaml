@@ -1,7 +1,0 @@
-project: ehos
-kind: Changed
-body: 'The console shows the installation as one object with the tabs Overview, Environments, Templates, Resources, Domains, AI assistant clients, Mail, Logs and Audit. The overview shows the nodes, and the use of each environment and each application. A shared environment and a resource each have a page with a switcher to the others. Under "More" the pages of the installation no longer show.'
-time: 2026-12-12T12:00:00.000000+01:00
-custom:
-    Breaking: "No"
-    Issue: EmpoweredHouse/eh-os#2360

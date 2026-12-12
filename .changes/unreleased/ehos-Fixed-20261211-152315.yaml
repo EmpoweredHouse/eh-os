@@ -1,7 +1,0 @@
-project: ehos
-kind: Fixed
-body: The console keeps showing why a request about a parked message waits, also after a pass of the operator that stopped before the request, as on a NATS server that answers slowly.
-time: 2026-12-11T15:23:15.453119+01:00
-custom:
-    Breaking: "No"
-    Issue: EmpoweredHouse/eh-os#2302
