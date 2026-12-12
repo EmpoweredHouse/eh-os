@@ -1665,10 +1665,10 @@ defmodule Ehos.Operator.Nats.StreamsTest do
     end
 
     # #2347: a copy published before a restart, whose delete failed, takes room as one not
-    # published: with no floor remembered, it waits while its stream has none, and once it has,
-    # NATS takes it again as new past its window for repeats. The subscriber's inbox drops the
+    # published: with no floor remembered, it waits while its stream has none. Once it has room,
+    # NATS takes it again as new past its window for repeats, and the subscriber's inbox drops the
     # repeat by its event's id.
-    test "keeps a copy published before a restart that was not deleted until its stream has room",
+    test "keeps a copy published before a restart that was not deleted while its stream has no room",
          c do
       payroll = Streams.consumer_name("payroll", @invoices, @books)
       again = "#{@invoices}.again.#{c.ledger}"

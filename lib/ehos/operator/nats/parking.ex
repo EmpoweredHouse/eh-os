@@ -35,11 +35,11 @@ defmodule Ehos.Operator.Nats.Parking do
   NATS takes no more, waits, and the status says why (`waiting`). A pass that stops before a
   request keeps why the last pass said it waits.
 
-  A copy that a pass published but could not delete is published again by a later pass, and NATS
-  answers that it holds it already. After a restart, or on another replica, no floor is
-  remembered, so the copy waits for room as one not published; if it waits longer than the
-  stream's window for repeats, NATS takes it as new, and the subscriber gets the event twice, with
-  its id, as the bus allows: its inbox drops the repeat.
+  A copy that a pass published but could not delete is published again by a later pass, through
+  the same room check; within the stream's window for repeats, NATS answers that it holds it
+  already. Past the window, NATS takes it as new, and the subscriber gets the event twice, with its
+  id, as the bus allows: its inbox drops the repeat. The copy passes the window when the next pass
+  comes later, or when it waits for room, as after a restart, where no floor is remembered.
 
   The status lists the oldest parked messages of each durable consumer in turn, 100 in all, so
   that a consumer with many does not hide the others'. With more than 100 consumers that have

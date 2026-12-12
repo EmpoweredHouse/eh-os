@@ -64,7 +64,9 @@ defmodule Ehos.Operator.Nats.FloorsTest do
 
     assert Floors.read(c.floors, "uid-1") == %{}
     assert Floors.begin(c.floors, "uid-1") == {term, %{}}
-    assert :sys.get_state(c.floors).floors == %{}
+
+    :ok = Floors.put(c.floors, "uid-1", %{"ledger" => 9})
+    assert Floors.read(c.floors, "uid-1") == %{}
   end
 
   test "remembers nothing without the process" do
