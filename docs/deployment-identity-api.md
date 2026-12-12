@@ -81,6 +81,9 @@ A trust is `{"id", "repository", "repository_owner_id", "repository_id", "refs",
 "ref_protected", "workflow", "warnings", "created_by_id", "created_at", "removed_by_id",
 "removed_at"}`. Its `id` is its deployment identity's principal, which the audit record names when
 it acts.
+`warnings` names what to check before a run deploys: `pull_requests`, `tags` and `branches` for
+the refs that the trust accepts, and `no_github_app` when the installation has no GitHub App, so
+that no person can link the account that starts a run.
 
 ## The exchange
 
@@ -157,11 +160,38 @@ the link, and nobody types an id or a login: GitHub names the account. Each link
 | `DELETE /api/v1/me/github-accounts/:id` | the account's person, or a people manager | 200 `{"account": account}` with `removed_at` |
 | `GET /api/v1/github-accounts` | `ehos.people.manage` | 200 `{"accounts": [account]}`: every person's links, the newest first |
 | `DELETE /api/v1/github-accounts/:id` | the account's person, or `ehos.people.manage` | 200 `{"account": account}` |
+| `POST /api/v1/me/github-accounts/attempts` | a person who may open the console | 201 `{"attempt": attempt, "url"}`: an attempt to link an account, and the console's page to open |
+| `GET /api/v1/me/github-accounts/attempts/:id` | the attempt's person | 200 `{"attempt": attempt}`. 404 `not_found` to anyone else |
 
 An account is `{"id", "person_id", "github_id", "login", "linked_at", "proof", "removed_at"}`.
 `proof` is `github_sign_in`, or `run_claim` for a link that a people manager confirmed before
 D-222. When the installation's GitHub App first names a GitHub user, EHOS removes each `run_claim`
 link. After EHOS removes an account, it refuses the next run of that account.
+
+### Link an account from a terminal
+
+`ehosctl github link` links an account in four steps:
+
+1. `ehosctl` starts an attempt with `POST /api/v1/me/github-accounts/attempts`.
+2. `ehosctl` opens the answer's `url` in the browser. The console's page names the person who is
+   signed in there, and asks for a sign-in within the last 10 minutes.
+3. The person selects **Link a GitHub account** and authorizes the GitHub App on GitHub. GitHub
+   sends the browser back to the console, which links the account.
+4. `ehosctl` reads `GET /api/v1/me/github-accounts/attempts/:id` until its `outcome` is not
+   `waiting`.
+
+An attempt is `{"id", "outcome", "revoke_failed", "expires_at"}`:
+
+- `outcome` is `waiting`, `linked`, or the refusal that ended the attempt, as
+  [refusals.md](refusals.md#linking-a-github-account) names it.
+- `revoke_failed` is `true` when GitHub may still hold the person's authorization of the app.
+  Then the person revokes it on GitHub, under *Settings*, *Applications*, *Authorized GitHub Apps*.
+- `expires_at` is 10 minutes after the start. An attempt still `waiting` then ends.
+
+If the browser is signed in to the console as another person, the page refuses the attempt as
+`not_yours` and ends it. A new start ends the person's earlier attempt that did not reach GitHub.
+The start is refused as `no_github_app` (409) when the installation has no GitHub App, and as
+`too_many_attempts` (429) past 10 starts a minute.
 
 ## What the credential may call
 
