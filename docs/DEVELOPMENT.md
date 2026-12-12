@@ -313,10 +313,13 @@ or runs, or has the label `cluster-full`. It never runs on a push to `main`
 [D-200](adr/0200-ci-runs-a-job-only-where-its-result-is-read-and-a-cluster-shard-repeats-less-of-its-setup.md)).
 It runs `mix ehos.cluster up --from-release newest`, then
 `mix test --only cluster --timeout 600000`, then `mix ehos.cluster down --yes`. Before them it
-fetches EHOS's own dependencies and the ehosctl release. In the full tier it also checks out `ehos-ledger`, which is private, with a token that
-the workflow `.github/workflows/ci-token.yml` makes on `main` with the `ehos-tools-ci` GitHub App.
-The token can read only `ehos-ledger`, for 1 hour. A job gets it through `.github/actions/ci-token`.
-No other workflow names the key of the App.
+fetches EHOS's own dependencies and the ehosctl release. In the full tier it also gets
+`ehos-ledger`, which is private. A job of its own, `ehos-ledger`, checks it out with a token that
+the workflow `.github/workflows/ci-token.yml` makes on `main` with the `ehos-tools-ci` GitHub App,
+and hands the checkout to the full shard as an artifact for 1 day. The token can read only
+`ehos-ledger`, for 1 hour. The job gets it through `.github/actions/ci-token`, and only that job
+holds `actions: write`, which asking for the token needs. No other workflow names the key of the
+App.
 The key is only in the `ci-app` environment, which admits `main` alone; its three older keys are
 not revoked yet
 ([#1394](https://github.com/EmpoweredHouse/eh-os/issues/1394)).
@@ -345,7 +348,8 @@ GHCR_USERNAME=<your GitHub user> GHCR_TOKEN=<a token with read:packages> mix eho
 EHOS_CLUSTER_FROM_RELEASE=1 mix test --only cluster --timeout 600000
 ```
 
-For Stage 7's closing test, the job checks out `ehos-ledger` with that token, at a pinned commit and moves out of eh-os's checkout. It installs mise without any
+For Stage 7's closing test, the full shard unpacks the checkout of `ehos-ledger` that the job
+`ehos-ledger` handed on into `$RUNNER_TEMP/ehos-ledger`, outside eh-os's checkout. It installs mise without any
 tool and links into it the Erlang and Elixir `setup-beam` installed, after checking that
 ehos-ledger's `.tool-versions` names the same versions as eh-os's; fetches ehos-ledger's
 dependencies, its dependencies and build cached
