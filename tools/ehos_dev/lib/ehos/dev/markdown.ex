@@ -10,9 +10,9 @@ defmodule Ehos.Dev.Markdown do
   digest and renamed into place whole; one is taken away only by renaming it aside first, so a
   check never finds one half made or half removed under its name, and two checks at once do not
   break each other. `npm ci` runs with `--ignore-scripts`, so no package's install
-  script runs, and `--no-audit`: an advisory published later would otherwise change what a check
-  of unchanged files prints. GitHub's Dependabot alerts report such advisories for the lock file
-  instead; `npm audit` found none on 12 December 2026 (#2387).
+  script runs, and `--no-audit`: the audit never stops `npm ci`, and the check shows none of its
+  output, so it would only cost a request to the registry. GitHub's Dependabot alerts report
+  advisories for the lock file instead; `npm audit` found none on 12 December 2026 (#2387).
 
   Renovate proposes a newer `markdownlint-cli2` when one comes; what it pulls in changes with it,
   since the lock file is not maintained on its own. One package is pinned apart from it:
