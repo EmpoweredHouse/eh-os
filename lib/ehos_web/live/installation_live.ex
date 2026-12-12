@@ -156,6 +156,7 @@ defmodule EhosWeb.InstallationLive do
         rows={@streams.environments}
         loading={@reading == :pending}
         row_link={fn {_id, environment} -> {:navigate, ~p"/environments/#{environment.name}"} end}
+        row_label={fn {_id, environment} -> environment.name end}
       >
         <:col :let={{_id, environment}} label="Environment">
           <span class="text-fg">{environment.name}</span>

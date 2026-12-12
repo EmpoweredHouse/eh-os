@@ -54,6 +54,11 @@ defmodule EhosWeb.InstallationLiveTest do
 
     assert has_element?(
              view,
+             ~s(#environment_#{production.name}-open[href="/environments/#{production.name}"])
+           )
+
+    assert has_element?(
+             view,
              "#environment_#{production.name}_memory_quota",
              "512 MiB of 4 GiB"
            )

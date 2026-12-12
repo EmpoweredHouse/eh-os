@@ -85,6 +85,7 @@ defmodule EhosWeb.ResourcesLive do
           rows={@streams.resources}
           align="middle"
           row_link={fn {_id, resource} -> {:navigate, ~p"/resources/#{resource.name}"} end}
+          row_label={fn {_id, resource} -> resource.name end}
         >
           <:col :let={{id, resource}} label="Name">
             <span class="font-mono text-fg">{resource.name}</span>

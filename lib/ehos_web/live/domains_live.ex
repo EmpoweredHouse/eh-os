@@ -111,6 +111,7 @@ defmodule EhosWeb.DomainsLive do
           rows={@streams.domains}
           row_id={fn {id, _mapping} -> id end}
           row_link={fn {_id, mapping} -> {:navigate, ~p"/domains/#{mapping.name}"} end}
+          row_label={fn {_id, mapping} -> mapping.name end}
         >
           <:col :let={{_id, mapping}} label="Domain">
             <span class="font-mono text-fg">{mapping.name}</span>

@@ -98,6 +98,7 @@ defmodule EhosWeb.ApplicationsLive do
           id="applications-table"
           rows={@streams.applications}
           row_link={fn {_id, application} -> {:navigate, ~p"/applications/#{application.name}"} end}
+          row_label={fn {_id, application} -> application.name end}
         >
           <:col :let={{_id, application}} label="Name">{application.name}</:col>
           <:col :let={{_id, application}} label="Kind">{Format.kind(application.kind)}</:col>

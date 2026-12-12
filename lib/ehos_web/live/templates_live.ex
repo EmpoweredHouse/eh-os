@@ -440,6 +440,7 @@ defmodule EhosWeb.TemplatesLive do
           rows={@streams.templates}
           align="middle"
           row_link={fn {_id, template} -> {:navigate, ~p"/templates/#{template.name}"} end}
+          row_label={fn {_id, template} -> template.name end}
         >
           <:col :let={{id, template}} label="Name">
             <span class="whitespace-nowrap font-mono text-fg">{template.name}</span>

@@ -229,6 +229,9 @@ defmodule EhosWeb.PromotionsLive do
             rows={@overview.promotions}
             row_id={&"promotion-#{&1.promotion.id}"}
             row_link={&{:patch, review_path(@application, &1.promotion.id)}}
+            row_label={
+              &"Promotion of #{@application.name} to #{&1.promotion.environment.name}, #{&1.promotion.state}"
+            }
           >
             <:col :let={listed} label="To">{listed.promotion.environment.name}</:col>
             <:col :let={listed} label="From">{listed.promotion.candidate.environment.name}</:col>

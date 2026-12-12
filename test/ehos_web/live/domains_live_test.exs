@@ -128,6 +128,7 @@ defmodule EhosWeb.DomainsLiveTest do
 
     {:ok, list, _html} = live(c.conn, ~p"/domains")
     assert has_element?(list, "#domains td", c.domain)
+    assert has_element?(list, ~s(#domains a[data-row-link][href="/domains/#{c.domain}"]))
 
     {:ok, page, _html} = live(c.conn, ~p"/domains/#{c.domain}")
 

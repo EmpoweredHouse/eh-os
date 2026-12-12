@@ -173,6 +173,7 @@ defmodule EhosWeb.BindingsLive do
             id="principals-table"
             rows={@streams.principals}
             row_link={fn {_id, held} -> {:patch, ~p"/bindings/#{held.id}"} end}
+            row_label={fn {_id, held} -> held.label end}
           >
             <:col :let={{_id, held}} label="Principal">
               <span class="text-fg">{held.label}</span>

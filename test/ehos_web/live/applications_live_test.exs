@@ -43,6 +43,7 @@ defmodule EhosWeb.ApplicationsLiveTest do
     submit_manifest!(administrator)
     {:ok, view, _html} = live(conn, ~p"/applications")
 
+    assert has_element?(view, ~s(#applications a[data-row-link][href="/applications/office"]))
     assert has_element?(view, "#applications td", "office")
 
     # #1212: the upload registers a new application; a build is deployed from the Builds tab.

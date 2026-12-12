@@ -160,6 +160,7 @@ defmodule EhosWeb.EnvironmentsLive do
           rows={@streams.environments}
           align="middle"
           row_link={fn {_id, row} -> {:navigate, ~p"/environments/#{row.environment.name}"} end}
+          row_label={fn {_id, row} -> row.environment.name end}
         >
           <:col :let={{id, row}} label="Name">
             <span class="whitespace-nowrap">{row.environment.name}</span>

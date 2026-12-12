@@ -82,6 +82,7 @@ defmodule EhosWeb.PeopleLive do
           id="people-table"
           rows={@streams.people}
           row_link={&person_link(&1, @manager?, @binder?)}
+          row_label={fn {_id, person} -> person.name || person.email end}
         >
           <:col :let={{_id, person}} label="Person">
             <span class="text-fg">{person.name || person.email}</span>

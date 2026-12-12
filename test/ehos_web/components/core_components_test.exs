@@ -99,8 +99,8 @@ defmodule EhosWeb.CoreComponentsTest do
     assert_raise ArgumentError, ~r/row_id/, fn -> detail_table(%{row_id: nil}) end
   end
 
-  defp linked_table(row_id) do
-    assigns = %{row_id: row_id}
+  defp linked_table(row_id, row_label \\ &"Thing #{&1.name}") do
+    assigns = %{row_id: row_id, row_label: row_label}
 
     ~H"""
     <CoreComponents.table
@@ -108,6 +108,7 @@ defmodule EhosWeb.CoreComponentsTest do
       rows={[%{name: "one", to: "/things/one"}, %{name: "two", to: nil}]}
       row_id={@row_id}
       row_link={&(&1.to && {:navigate, &1.to})}
+      row_label={@row_label}
     >
       <:col :let={thing} label="Name">{thing.name}</:col>
     </CoreComponents.table>
@@ -117,16 +118,17 @@ defmodule EhosWeb.CoreComponentsTest do
   end
 
   # docs/DESIGN.md, "Lists": a row of a list opens its object, with no "Open" link of its own.
-  test "a row with a link covers the row with it, named by its first cell" do
+  test "a row with a link covers the row with it, named by its label" do
     document = linked_table(&"things-#{&1.name}")
 
-    assert document
-           |> LazyHTML.query(
-             ~s(tr#things-one.row-opens a#things-one-open[href="/things/one"][data-row-link][aria-labelledby="things-one-name"])
-           )
-           |> Enum.any?()
+    [link] =
+      document
+      |> LazyHTML.query(
+        ~s(tr#things-one.row-opens a#things-one-open[href="/things/one"][data-row-link])
+      )
+      |> Enum.to_list()
 
-    assert document |> LazyHTML.query("td#things-one-name") |> Enum.any?()
+    assert link |> LazyHTML.query(".sr-only") |> LazyHTML.text() == "Thing one"
   end
 
   test "a row that opens nothing has no link and is not drawn as one" do
@@ -136,8 +138,9 @@ defmodule EhosWeb.CoreComponentsTest do
     assert document |> LazyHTML.query("#things-two a") |> Enum.empty?()
   end
 
-  test "a table with row_link refuses rows without ids" do
+  test "a table with row_link refuses rows without ids or labels" do
     assert_raise ArgumentError, ~r/row_id/, fn -> linked_table(nil) end
+    assert_raise ArgumentError, ~r/row_label/, fn -> linked_table(&"things-#{&1.name}", nil) end
   end
 
   defp button_class(attrs) do

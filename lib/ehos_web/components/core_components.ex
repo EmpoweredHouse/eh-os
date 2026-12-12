@@ -721,8 +721,9 @@ defmodule EhosWeb.CoreComponents do
   `{:navigate, path}`, `{:patch, path}`, or `nil` for a row that opens nothing. The row's last cell
   then holds a link with a chevron, `<row id>-open`, which covers the whole row, so a click or a
   tap anywhere on the row follows it. A link or a button in another cell stays above it and does
-  its own action. The link's name is the row's first cell, `<row id>-name`, so such a table needs
-  a row id. A row needs no "Open" link of its own.
+  its own action, and so does text with a `title`, whose tooltip still shows. `row_label` gives the
+  link's name, which a screen reader reads, such as "Promotion of billing to production"; such a
+  table also needs a row id. A row needs no "Open" link of its own.
 
   ## Examples
 
@@ -739,6 +740,8 @@ defmodule EhosWeb.CoreComponents do
   attr :row_link, :any,
     default: nil,
     doc: "given a row, `{:navigate, path}` or `{:patch, path}` that the row opens, or `nil`"
+
+  attr :row_label, :any, default: nil, doc: "given a row, the name of the link that opens it"
 
   attr :loading, :boolean,
     default: false,
@@ -833,11 +836,7 @@ defmodule EhosWeb.CoreComponents do
               @row_link && @row_link.(row) && "row-opens"
             ]}
           >
-            <td
-              :for={{col, index} <- Enum.with_index(@col)}
-              id={index == 0 && @row_link && "#{@row_id.(row)}-name"}
-              class={@td_class}
-            >
+            <td :for={col <- @col} class={@td_class}>
               {render_slot(col, @row_item.(row))}
             </td>
             <td :if={@action != []} class={[@td_class, "w-0 text-right"]}>
@@ -848,7 +847,7 @@ defmodule EhosWeb.CoreComponents do
               </div>
             </td>
             <td :if={@row_link} class={[@td_class, "w-0 text-right"]}>
-              <.row_open id={@row_id.(row)} link={@row_link.(row)} />
+              <.row_open id={@row_id.(row)} link={@row_link.(row)} label={@row_label.(row)} />
             </td>
           </tr>
         </tbody>
@@ -884,7 +883,10 @@ defmodule EhosWeb.CoreComponents do
 
   defp detailed!(_assigns), do: :ok
 
-  # The link of a row is named by its first cell, whose id is the row's.
+  # The link of a row is named by row_label, and its id is the row's.
+  defp linked!(%{row_link: link, row_label: nil}) when not is_nil(link),
+    do: raise(ArgumentError, "a table with row_link needs row_label")
+
   defp linked!(%{row_link: link, row_id: nil}) when not is_nil(link),
     do: raise(ArgumentError, "a table with row_link needs row_id, or a stream")
 
@@ -894,6 +896,7 @@ defmodule EhosWeb.CoreComponents do
   # none, and its cell stays empty.
   attr :id, :string, required: true
   attr :link, :any, required: true
+  attr :label, :string, required: true
 
   defp row_open(%{link: nil} = assigns), do: ~H""
 
@@ -906,9 +909,9 @@ defmodule EhosWeb.CoreComponents do
       navigate={@navigate || nil}
       patch={@patch || nil}
       data-row-link
-      aria-labelledby={"#{@id}-name"}
       class="inline-flex rounded-sm text-fg-tertiary focus-ring"
     >
+      <span class="sr-only">{@label}</span>
       <.icon name="hero-chevron-right" class="size-4" />
     </.link>
     """
