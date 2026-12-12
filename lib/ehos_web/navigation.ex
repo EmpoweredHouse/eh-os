@@ -87,28 +87,40 @@ defmodule EhosWeb.Navigation do
       else: account_links(person, held, false)
   end
 
-  # The tabs of the account, then its pages whose place in a tab the console does not have yet:
-  # GitHub accounts and the theme go to Account › Profile.
+  # The tabs of the account, then GitHub accounts, which a person who may open the console reaches
+  # from the account box until Account › Profile holds its row.
   defp account_links(person, held, console?) do
     tabs =
       for tab <- Objects.tabs(:account, person, held),
-          do: link("account-#{tab.id}", tab.label, tab.to, :account)
+          do: link("account-#{tab.id}", tab.label, tab.to, :account, tab.paths)
 
     github =
-      link("account-github-accounts", "GitHub accounts", ~p"/github-accounts", :account_more)
+      link(
+        "account-github-accounts",
+        "GitHub accounts",
+        ~p"/github-accounts",
+        :account_more,
+        [~p"/github-accounts"]
+      )
 
-    theme = link("account-system-settings", "Theme", ~p"/system/settings", :account_more)
-
-    if console?, do: tabs ++ [github, theme], else: tabs ++ [theme]
+    if console?, do: tabs ++ [github], else: tabs
   end
 
-  # An account link owns its page's address, unless it points at a part of a page that another
-  # link owns, as Sign-ins does on the page of Profile.
-  defp link(id, label, to, group),
-    do: %{id: id, label: label, to: to, icon: nil, group: group, owns: owns(to), active?: false}
+  # An account link owns the addresses of its tab's parts, unless it points at a part of a page
+  # that another link owns, as Sign-ins does on the page of Profile.
+  defp link(id, label, to, group, paths),
+    do: %{
+      id: id,
+      label: label,
+      to: to,
+      icon: nil,
+      group: group,
+      owns: owns(to, paths),
+      active?: false
+    }
 
-  defp owns(to) do
-    if String.contains?(to, "#"), do: [], else: [{to, :exact}]
+  defp owns(to, paths) do
+    if String.contains?(to, ["#", "?"]), do: [], else: for(path <- paths, do: {path, :exact})
   end
 
   @doc """

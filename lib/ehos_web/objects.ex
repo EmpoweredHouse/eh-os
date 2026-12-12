@@ -21,7 +21,7 @@ defmodule EhosWeb.Objects do
 
   @typedoc """
   One tab: its id, its label, where it leads for this person, and the addresses of its parts,
-  without a fragment.
+  without a fragment or a query.
   """
   @type tab :: %{id: String.t(), label: String.t(), to: String.t(), paths: [String.t()]}
 
@@ -105,13 +105,14 @@ defmodule EhosWeb.Objects do
     ]
   end
 
-  # Profile and Sign-ins are the settings of anyone signed in; the other tabs are pages of the
-  # console (D-131).
+  # Profile and Sign-ins are the settings of anyone signed in, two tabs of one page; the theme of
+  # Profile has a page of its own too. The other tabs are pages of the console (D-131).
   defp definitions(:account) do
     [
       {"roles", "Roles", [{:console, ~p"/me"}]},
-      {"profile", "Profile", [{:signed_in, ~p"/people/settings"}]},
-      {"sign-ins", "Sign-ins", [{:signed_in, ~p"/people/settings" <> "#terminals"}]},
+      {"profile", "Profile",
+       [{:signed_in, ~p"/people/settings"}, {:signed_in, ~p"/system/settings"}]},
+      {"sign-ins", "Sign-ins", [{:signed_in, ~p"/people/settings?tab=sign-ins"}]},
       {"assistants", "AI assistants", [{:console, ~p"/me/assistants"}]},
       {"credentials", "Credentials", [{:console, ~p"/credentials"}]},
       {"data-sessions", "Data sessions", [{:console, ~p"/me/sessions"}]},
@@ -177,7 +178,7 @@ defmodule EhosWeb.Objects do
 
   defp all?({check, _to}, permitted), do: Enum.all?(atoms(check), &Map.fetch!(permitted, &1))
 
-  defp path({_check, to}), do: to |> String.split("#") |> hd()
+  defp path({_check, to}), do: to |> String.split(["#", "?"]) |> hd()
 
   # The checks a part's check is made of, each a page's as `EhosWeb.Authorize` names it.
   defp atoms({:all, checks}), do: Enum.flat_map(checks, &atoms/1)

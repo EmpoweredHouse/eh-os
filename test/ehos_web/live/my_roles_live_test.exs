@@ -105,7 +105,7 @@ defmodule EhosWeb.MyRolesLiveTest do
     {:ok, view, _html} = conn |> log_in_person(person_fixture()) |> live(~p"/me")
 
     assert view |> element("#my-bindings") |> render() =~ "ehos.member"
-    assert has_element?(view, "#my-agents_empty:only-child #no-agents")
+    assert has_element?(view, "#agents-empty #no-agents")
     assert has_element?(view, "#agents-explained", "only the roles of its role")
   end
 
@@ -113,15 +113,15 @@ defmodule EhosWeb.MyRolesLiveTest do
     grace = person_fixture()
     {:ok, view, _html} = conn |> log_in_person(grace) |> live(~p"/me")
 
-    # The list opens the form in the page's place, and shows again once it creates.
+    # The form opens under the head of the card of the agents, and the lists stay.
     view |> element("#new-agent") |> render_click()
-    refute has_element?(view, "#my-agents")
-    refute has_element?(view, "#my-bindings")
+    assert has_element?(view, "#agents #agent-form")
+    assert has_element?(view, "#my-bindings")
 
-    # Left without creating, the page reads its lists again.
+    # Left without creating, the form closes.
     view |> element("#back-to-my-roles") |> render_click()
     assert_patch(view, ~p"/me")
-    assert has_element?(view, "#my-bindings")
+    refute has_element?(view, "#agent-form")
 
     view |> element("#new-agent") |> render_click()
     view |> form("#agent-form", agent: %{name: "month-closer"}) |> render_submit()
@@ -130,7 +130,7 @@ defmodule EhosWeb.MyRolesLiveTest do
     [agent] = Agents.list_agents(Scope.for_person(grace))
     assert agent.owner_id == grace.id
     assert has_element?(view, "#my-agents-#{agent.id}", "month-closer")
-    refute has_element?(view, "#my-agents_empty:only-child")
+    refute has_element?(view, "#agents-empty")
 
     view |> element("#new-agent") |> render_click()
     html = view |> form("#agent-form", agent: %{name: "month-closer"}) |> render_submit()

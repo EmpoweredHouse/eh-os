@@ -138,12 +138,12 @@ defmodule EhosWeb.ObjectHooksTest do
       Ehos.Authority.bind_member(person)
 
       assert {:cont, socket} = result = mount(:account, person)
-      assert socket.assigns.object.title == person.email
+      assert socket.assigns.object.title == Ehos.Accounts.Person.display_name(person)
 
       assert tabs(result) == [
                {"roles", "/me"},
                {"profile", "/people/settings"},
-               {"sign-ins", "/people/settings#terminals"},
+               {"sign-ins", "/people/settings?tab=sign-ins"},
                {"assistants", "/me/assistants"},
                {"credentials", "/credentials"},
                {"data-sessions", "/me/sessions"},
@@ -155,7 +155,7 @@ defmodule EhosWeb.ObjectHooksTest do
     test "someone who may not open the console sees only its settings" do
       assert tabs(mount(:account, person_fixture())) == [
                {"profile", "/people/settings"},
-               {"sign-ins", "/people/settings#terminals"}
+               {"sign-ins", "/people/settings?tab=sign-ins"}
              ]
     end
 

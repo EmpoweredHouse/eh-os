@@ -154,7 +154,7 @@ defmodule EhosWeb.NavigationTest do
       assert active.("/me/activity") == ["account-activity"]
       assert active.("/people/settings") == ["account-profile"]
       assert active.("/github-accounts") == ["account-github-accounts"]
-      assert active.("/system/settings") == ["account-system-settings"]
+      assert active.("/system/settings") == ["account-profile"]
     end
 
     @tag evidence: "D-42"
@@ -200,7 +200,7 @@ defmodule EhosWeb.NavigationTest do
 
       refute has_element?(view, "#navigation")
       assert account_menu(view) == ~w(account-profile account-sign-ins)
-      assert has_element?(view, "#account #account-system-settings")
+      refute has_element?(view, "#account #account-system-settings")
       refute has_element?(view, "#account #account-github-accounts")
       assert has_element?(view, "#account #log-out")
     end

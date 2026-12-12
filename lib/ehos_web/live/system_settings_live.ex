@@ -2,11 +2,17 @@ defmodule EhosWeb.SystemSettingsLive do
   @moduledoc """
   Shows and keeps the settings of the console in this browser, apart from the account's
   (`EhosWeb.PersonLive.Settings`): the colour theme, which `priv/static/js/theme.js` keeps in
-  `localStorage`, so it follows the browser rather than the person. It needs no capability; as
-  on the account's settings, someone who may not open the console gets it bare (D-131).
+  `localStorage`, so it follows the browser rather than the person. Account › Profile has the same
+  row; this page, under the same tab, shows it without the recent log-in that Profile asks for. It
+  needs no capability; as on the account's settings, someone who may not open the console gets it
+  bare (D-131).
   """
 
   use EhosWeb, :live_view
+
+  on_mount {EhosWeb.ObjectHooks, :account}
+
+  import EhosWeb.AccountComponents
 
   @impl true
   def render(assigns) do
@@ -25,18 +31,13 @@ defmodule EhosWeb.SystemSettingsLive do
           Sign out
         </.link>
       </p>
-      <.header>
-        System settings
-        <:subtitle>
-          How the console looks in this browser. These settings stay on this device. They do not
-          follow your account.
-        </:subtitle>
-      </.header>
+      <.account_frame object={@object} email={@current_scope.person.email} active="profile" />
 
       <.section id="theme" title="Theme">
         <:description>
-          The colours of the console: those of your system, light or dark. If you choose your
-          system, the console changes when your system changes.
+          The colours of the console on this device only: those of your system, light or dark. If
+          you choose your system, the console changes when your system changes. They do not follow
+          your account.
         </:description>
         <Layouts.theme_toggle />
       </.section>
@@ -49,6 +50,6 @@ defmodule EhosWeb.SystemSettingsLive do
     {held, socket} = EhosWeb.Authorize.held(socket)
 
     {:ok,
-     assign(socket, console?: EhosWeb.Authorize.console?(held), page_title: "System settings")}
+     assign(socket, console?: EhosWeb.Authorize.console?(held), page_title: "Theme")}
   end
 end
