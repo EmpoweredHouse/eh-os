@@ -1,6 +1,6 @@
 project: ehos
 kind: Security
-body: EHOS takes Mint 1.12.0, which corrects EEF-CVE-2026-144982, EEF-CVE-2026-140329, EEF-CVE-2026-134902, EEF-CVE-2026-144881, EEF-CVE-2026-143856 and EEF-CVE-2026-142018. The HTTP client of EHOS uses Mint for each call to another server, such as a sign-in provider, GitHub or an application.
+body: EHOS takes Mint 1.12.0, which corrects EEF-CVE-2026-144982, EEF-CVE-2026-140329, EEF-CVE-2026-134902, EEF-CVE-2026-144881, EEF-CVE-2026-143856 and EEF-CVE-2026-142018. EHOS uses Mint for each HTTPS call to another server, such as GitHub, OpenBao, the Kubernetes API or an application. Each of these advisories needs a server that EHOS calls, or a trust store that EHOS does not configure.
 time: 2026-12-12T21:20:00+01:00
 custom:
     Breaking: "No"
