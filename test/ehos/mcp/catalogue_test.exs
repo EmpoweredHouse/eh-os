@@ -5,11 +5,6 @@ defmodule Ehos.Mcp.CatalogueTest do
 
   alias Ehos.Mcp.Catalogue
 
-  # The time limit of a schema check, for the tests that are not about it. Under a full run's load,
-  # a check can take longer than the default second (#2353). Ten times that, and well under
-  # ExUnit's 60 seconds a test, so a check that hangs still fails with the catalogue's refusal.
-  @unhurried 10_000
-
   describe "find" do
     test "lists what the view opens without words, and what holds every word, in any case" do
       view = view([open_invoices(), send_invoice()])
@@ -118,7 +113,7 @@ defmodule Ehos.Mcp.CatalogueTest do
                 capability: "billing.open_invoices",
                 pairs: pairs
               }} =
-               Catalogue.query(view(), "billing", "billing.open_invoices", arguments, @unhurried)
+               Catalogue.query(view(), "billing", "billing.open_invoices", arguments)
 
       assert Enum.sort(pairs) ==
                [{"customer_id", "c-7"}, {"limit", "5"}, {"status", "late"}, {"status", "sent"}]
@@ -136,15 +131,72 @@ defmodule Ehos.Mcp.CatalogueTest do
                    view(),
                    "billing",
                    "billing.open_invoices",
-                   arguments,
-                   @unhurried
+                   arguments
                  ),
                inspect(arguments)
       end
     end
 
-    test "refuses arguments whose check takes longer than its time limit" do
-      # 200 000 values to check, which takes far longer than 1 millisecond.
+    test "sends a long valid list within the default limits" do
+      # 100 000 values: a check of about 4,500,000 reductions and 50 milliseconds, within both limits.
+      long = %{
+        "type" => "object",
+        "properties" => %{"q" => %{"type" => "array", "items" => %{"pattern" => "^[a-z]+$"}}}
+      }
+
+      arguments = %{"q" => List.duplicate("abc", 100_000)}
+      view = view([%{send_invoice() | "input" => long}])
+
+      assert Catalogue.command(view, "billing", "billing.send_invoice", arguments, nil) ==
+               {:ok,
+                %{
+                  address: "https://billing.staging.ehos.test",
+                  application: "billing",
+                  capability: "billing.send_invoice",
+                  kind: :command,
+                  label: "Send an invoice",
+                  confirm: true,
+                  input: arguments,
+                  key: nil
+                }}
+    end
+
+    test "refuses a pattern that scans a long text again from each place, at the default bound" do
+      # `\w*\d` over 16 000 letters and no digit: tens of millions of reductions if not stopped.
+      # A time limit of a minute, so that only the bound on reductions can stop it.
+      scanning = %{
+        "type" => "object",
+        "properties" => %{"q" => %{"type" => "string", "pattern" => "\\w*\\d"}}
+      }
+
+      assert Catalogue.query(
+               view([%{open_invoices() | "input" => scanning}]),
+               "billing",
+               "billing.open_invoices",
+               %{"q" => String.duplicate("a", 16_000)},
+               milliseconds: 60_000
+             ) ==
+               {:error, "The arguments took too long to check against the capability's schema."}
+    end
+
+    test "refuses arguments whose check lasts longer than its time limit, within its bound" do
+      long = %{
+        "type" => "object",
+        "properties" => %{"q" => %{"type" => "array", "items" => %{"pattern" => "^[a-z]+$"}}}
+      }
+
+      assert Catalogue.query(
+               view([%{open_invoices() | "input" => long}]),
+               "billing",
+               "billing.open_invoices",
+               %{"q" => List.duplicate("abc", 100_000)},
+               milliseconds: 1
+             ) ==
+               {:error, "The arguments took too long to check against the capability's schema."}
+    end
+
+    test "refuses arguments whose check takes more work than its bound" do
+      # 200 000 values to check, which takes far more than 1,000 reductions.
       slow = %{
         "type" => "object",
         "properties" => %{"q" => %{"type" => "array", "items" => %{"pattern" => "^[a-z]+$"}}}
@@ -157,7 +209,7 @@ defmodule Ehos.Mcp.CatalogueTest do
                "billing",
                "billing.open_invoices",
                %{"q" => List.duplicate("abc", 200_000)},
-               1
+               reductions: 1_000
              ) ==
                {:error, "The arguments took too long to check against the capability's schema."}
     end
@@ -167,8 +219,7 @@ defmodule Ehos.Mcp.CatalogueTest do
                view([send_invoice()]),
                "billing",
                "billing.send_invoice",
-               %{},
-               @unhurried
+               %{}
              ) ==
                {:error, "billing.send_invoice is a command, not a query."}
 
@@ -179,8 +230,7 @@ defmodule Ehos.Mcp.CatalogueTest do
                view([loose]),
                "billing",
                "billing.open_invoices",
-               %{"filter" => %{"a" => 1}},
-               @unhurried
+               %{"filter" => %{"a" => 1}}
              ) ==
                {:error,
                 "The argument filter is not a text, a number, a yes or no, or a list of them."}
@@ -194,8 +244,7 @@ defmodule Ehos.Mcp.CatalogueTest do
                view([loose]),
                "billing",
                "billing.open_invoices",
-               arguments,
-               @unhurried
+               arguments
              ) ==
                {:error, "A query takes at most 1000 values in its arguments."}
 
@@ -204,8 +253,7 @@ defmodule Ehos.Mcp.CatalogueTest do
                  view([loose]),
                  "billing",
                  "billing.open_invoices",
-                 %{"a" => Enum.to_list(1..1_000)},
-                 @unhurried
+                 %{"a" => Enum.to_list(1..1_000)}
                )
 
       assert pairs == Enum.map(1..1_000, &{"a", Integer.to_string(&1)})
@@ -216,7 +264,7 @@ defmodule Ehos.Mcp.CatalogueTest do
     test "answers a command or a recording with what the role sends, and whether the person confirms it" do
       view = view([send_invoice(), payment_noted()])
 
-      assert Catalogue.command(view, "billing", "billing.send_invoice", %{}, nil, @unhurried) ==
+      assert Catalogue.command(view, "billing", "billing.send_invoice", %{}, nil) ==
                {:ok,
                 %{
                   address: "https://billing.staging.ehos.test",
@@ -230,18 +278,18 @@ defmodule Ehos.Mcp.CatalogueTest do
                 }}
 
       assert {:ok, %{kind: :record, confirm: false, key: "k-1"}} =
-               Catalogue.command(view, "billing", "billing.payment_noted", %{}, "k-1", @unhurried)
+               Catalogue.command(view, "billing", "billing.payment_noted", %{}, "k-1")
     end
 
     test "refuses a query, and an idempotency key the engine does not take" do
       view = view([open_invoices(), send_invoice()])
 
-      assert Catalogue.command(view, "billing", "billing.open_invoices", %{}, nil, @unhurried) ==
+      assert Catalogue.command(view, "billing", "billing.open_invoices", %{}, nil) ==
                {:error,
                 "billing.open_invoices is a query, not a command or a recording. Use query for it."}
 
       for key <- ["", "with space", String.duplicate("k", 256), "zażółć"] do
-        assert Catalogue.command(view, "billing", "billing.send_invoice", %{}, key, @unhurried) ==
+        assert Catalogue.command(view, "billing", "billing.send_invoice", %{}, key) ==
                  {:error,
                   "The idempotency_key is not correct. Send 1 to 255 printable ASCII characters, with no spaces."}
       end
