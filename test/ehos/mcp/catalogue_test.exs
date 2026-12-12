@@ -185,11 +185,13 @@ defmodule Ehos.Mcp.CatalogueTest do
         "properties" => %{"q" => %{"type" => "array", "items" => %{"pattern" => "^[a-z]+$"}}}
       }
 
-      assert Catalogue.query(
-               view([%{open_invoices() | "input" => long}]),
+      # A command: a query takes at most 1,000 values, and refuses more before it checks them.
+      assert Catalogue.command(
+               view([%{send_invoice() | "input" => long}]),
                "billing",
-               "billing.open_invoices",
+               "billing.send_invoice",
                %{"q" => List.duplicate("abc", 100_000)},
+               nil,
                milliseconds: 1
              ) ==
                {:error, "The arguments took too long to check against the capability's schema."}
@@ -202,13 +204,13 @@ defmodule Ehos.Mcp.CatalogueTest do
         "properties" => %{"q" => %{"type" => "array", "items" => %{"pattern" => "^[a-z]+$"}}}
       }
 
-      slow_query = %{open_invoices() | "input" => slow}
-
-      assert Catalogue.query(
-               view([slow_query]),
+      # A command: a query takes at most 1,000 values, and refuses more before it checks them.
+      assert Catalogue.command(
+               view([%{send_invoice() | "input" => slow}]),
                "billing",
-               "billing.open_invoices",
+               "billing.send_invoice",
                %{"q" => List.duplicate("abc", 200_000)},
+               nil,
                reductions: 1_000
              ) ==
                {:error, "The arguments took too long to check against the capability's schema."}

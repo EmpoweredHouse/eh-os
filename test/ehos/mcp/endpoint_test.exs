@@ -425,7 +425,7 @@ defmodule Ehos.Mcp.EndpointTest do
          c do
       token = token(%{"sub" => "person-busy"})
       stub(GovernanceMock, :view, fn _settings, ^token -> {:ok, view()} end)
-      holders = for _ <- 1..2, do: holding(c.checks, "person-busy")
+      holders = for _ <- 1..2, do: hold_check(c.checks, "person-busy")
 
       busy =
         call("query", %{
@@ -438,27 +438,10 @@ defmodule Ehos.Mcp.EndpointTest do
 
       unknown = call("query", %{"application" => "billing", "capability" => "billing.nothing"})
 
-      assert c |> mcp("/staging", token, unknown) |> tool_error() =~ "billing.nothing"
+      assert c |> mcp("/staging", token, unknown) |> tool_error() ==
+               "billing has no capability billing.nothing open to you. Use find to see what it opens."
 
       Enum.each(holders, &send(&1, :release))
     end
-  end
-
-  # A process that holds one of `person`'s checks in `registry` until it is released.
-  defp holding(registry, person) do
-    test = self()
-
-    pid =
-      spawn(fn ->
-        Registry.register(registry, person, nil)
-        send(test, {:held, self()})
-
-        receive do
-          :release -> :ok
-        end
-      end)
-
-    assert_receive {:held, ^pid}
-    pid
   end
 end

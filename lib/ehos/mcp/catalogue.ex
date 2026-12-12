@@ -24,8 +24,8 @@ defmodule Ehos.Mcp.Catalogue do
   # seconds of CPU.
   @check_reductions 10_000_000
   # The most milliseconds a schema check may last, whatever its reductions: past what a check takes
-  # on a node that is not starved. A call holds one of a pod's 8 connections while it is checked:
-  # at 2 seconds, one person's 120 calls a minute hold at most 4 of them.
+  # on a node that is not starved. A call holds one of a pod's 8 connections while it is checked,
+  # and `Ehos.Mcp.Checks` lets one person run 2 checks at once.
   @check_milliseconds 2_000
   # How many milliseconds pass between two counts of the check's reductions.
   @check_tick 10
@@ -111,8 +111,8 @@ defmodule Ehos.Mcp.Catalogue do
   def query(view, application, capability, arguments, limits \\ []) do
     with {:ok, app, entry} <- capability(view, application, capability),
          :ok <- kind(entry, "query"),
-         :ok <- check(entry["input"], arguments, limits),
-         {:ok, pairs} <- pairs(arguments) do
+         {:ok, pairs} <- pairs(arguments),
+         :ok <- check(entry["input"], arguments, limits) do
       {:ok, %{address: app["address"], capability: capability, pairs: pairs}}
     end
   end

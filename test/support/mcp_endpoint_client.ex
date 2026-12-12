@@ -181,4 +181,29 @@ defmodule Ehos.Mcp.EndpointClient do
     %{"isError" => true, "content" => [%{"text" => text}]} = result(conn)
     text
   end
+
+  @doc """
+  Holds one of `person`'s checks in the `checks:` registry `registry` from a process linked to the
+  test, until the process gets `:release`, and answers that process.
+  """
+  @spec hold_check(atom(), String.t()) :: pid()
+  def hold_check(registry, person) do
+    test = self()
+
+    pid =
+      spawn_link(fn ->
+        Registry.register(registry, person, nil)
+        send(test, {:held, self()})
+
+        receive do
+          :release -> :ok
+        end
+      end)
+
+    receive do
+      {:held, ^pid} -> pid
+    after
+      1_000 -> raise "the check of #{person} was not held"
+    end
+  end
 end
