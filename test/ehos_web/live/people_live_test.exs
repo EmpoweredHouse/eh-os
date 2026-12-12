@@ -23,7 +23,7 @@ defmodule EhosWeb.PeopleLiveTest do
 
   # One person's view, opened from their row.
   defp edit(view, person) do
-    view |> element("#edit-#{person.id}") |> render_click()
+    view |> element("#people-#{person.id}-open") |> render_click()
     view
   end
 
@@ -63,7 +63,7 @@ defmodule EhosWeb.PeopleLiveTest do
       assert has_element?(view, "#people-#{named.id}", "Ada")
       assert has_element?(view, "#people-#{named.id}", named.email)
       refute has_element?(view, "#invite-form")
-      refute has_element?(view, "#edit-#{named.id}")
+      refute has_element?(view, "#people-#{named.id}-open")
 
       # The invitation's address, and a person's, take a reader to the list's (#688).
       assert {:error, {:live_redirect, %{to: "/people"}}} =
@@ -391,8 +391,7 @@ defmodule EhosWeb.PeopleLiveTest do
 
       {:ok, view, _html} = conn |> log_in_person(reader) |> live(~p"/people")
 
-      refute has_element?(view, "#edit-#{person.id}")
-      assert has_element?(view, ~s(#roles-#{person.id}[href="/bindings/#{person.id}"]))
+      assert has_element?(view, ~s(#people-#{person.id}-open[href="/bindings/#{person.id}"]))
     end
   end
 end

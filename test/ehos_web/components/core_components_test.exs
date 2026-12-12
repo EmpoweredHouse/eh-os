@@ -39,14 +39,14 @@ defmodule EhosWeb.CoreComponentsTest do
   end
 
   defp detail_table(attrs) do
-    assigns = Map.merge(%{loading: false, row_id: &"things-#{&1.name}", row_click: nil}, attrs)
+    assigns = Map.merge(%{loading: false, row_id: &"things-#{&1.name}", row_link: nil}, attrs)
 
     ~H"""
     <CoreComponents.table
       id="things"
       rows={[%{name: "one"}]}
       row_id={@row_id}
-      row_click={@row_click}
+      row_link={@row_link}
       loading={@loading}
     >
       <:col :let={thing} label="Name">{thing.name}</:col>
@@ -89,14 +89,58 @@ defmodule EhosWeb.CoreComponentsTest do
 
   # Placeholder rows in a stream's table would stay once it loaded, and a row with no id has no
   # detail to open: refused rather than drawn wrong.
-  test "a table with :detail refuses loading, row_click and rows without ids" do
+  test "a table with :detail refuses loading, row_link and rows without ids" do
     assert_raise ArgumentError, ~r/loading/, fn -> detail_table(%{loading: true}) end
 
-    assert_raise ArgumentError, ~r/row_click/, fn ->
-      detail_table(%{row_click: fn _ -> nil end})
+    assert_raise ArgumentError, ~r/row_link/, fn ->
+      detail_table(%{row_link: fn _ -> nil end})
     end
 
     assert_raise ArgumentError, ~r/row_id/, fn -> detail_table(%{row_id: nil}) end
+  end
+
+  defp linked_table(row_id, row_label \\ &"Thing #{&1.name}") do
+    assigns = %{row_id: row_id, row_label: row_label}
+
+    ~H"""
+    <CoreComponents.table
+      id="things"
+      rows={[%{name: "one", to: "/things/one"}, %{name: "two", to: nil}]}
+      row_id={@row_id}
+      row_link={&(&1.to && {:navigate, &1.to})}
+      row_label={@row_label}
+    >
+      <:col :let={thing} label="Name">{thing.name}</:col>
+    </CoreComponents.table>
+    """
+    |> rendered_to_string()
+    |> LazyHTML.from_fragment()
+  end
+
+  # docs/DESIGN.md, "Lists": a row of a list opens its object, with no "Open" link of its own.
+  test "a row with a link covers the row with it, named by its label" do
+    document = linked_table(&"things-#{&1.name}")
+
+    [link] =
+      document
+      |> LazyHTML.query(
+        ~s(tr#things-one.row-opens a#things-one-open[href="/things/one"][data-row-link])
+      )
+      |> Enum.to_list()
+
+    assert link |> LazyHTML.query(".sr-only") |> LazyHTML.text() == "Thing one"
+  end
+
+  test "a row that opens nothing has no link and is not drawn as one" do
+    document = linked_table(&"things-#{&1.name}")
+
+    assert document |> LazyHTML.query("tr#things-two:not(.row-opens)") |> Enum.any?()
+    assert document |> LazyHTML.query("#things-two a") |> Enum.empty?()
+  end
+
+  test "a table with row_link refuses rows without ids or labels" do
+    assert_raise ArgumentError, ~r/row_id/, fn -> linked_table(nil) end
+    assert_raise ArgumentError, ~r/row_label/, fn -> linked_table(&"things-#{&1.name}", nil) end
   end
 
   defp button_class(attrs) do

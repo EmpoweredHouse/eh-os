@@ -106,11 +106,15 @@ defmodule EhosWeb.DomainsLive do
             No mapped domains. A domain shows here when a person maps it to an application.
           </span>
         </:empty>
-        <.table id="domains" rows={@streams.domains} row_id={fn {id, _mapping} -> id end}>
+        <.table
+          id="domains"
+          rows={@streams.domains}
+          row_id={fn {id, _mapping} -> id end}
+          row_link={fn {_id, mapping} -> {:navigate, ~p"/domains/#{mapping.name}"} end}
+          row_label={fn {_id, mapping} -> mapping.name end}
+        >
           <:col :let={{_id, mapping}} label="Domain">
-            <.link navigate={~p"/domains/#{mapping.name}"} class="font-mono underline">
-              {mapping.name}
-            </.link>
+            <span class="font-mono text-fg">{mapping.name}</span>
           </:col>
           <:col :let={{_id, mapping}} label="Mapped to">
             {mapping.application} in {mapping.environment}

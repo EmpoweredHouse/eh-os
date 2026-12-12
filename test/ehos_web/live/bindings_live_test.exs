@@ -127,6 +127,7 @@ defmodule EhosWeb.BindingsLiveTest do
     assert_patch(view, ~p"/bindings")
     assert has_element?(view, "#principals-#{grace.id}", grace.email)
     assert has_element?(view, "#principals-#{grace.id}", "office (1 environment)")
+    assert has_element?(view, ~s(#principals-#{grace.id}-open[href="/bindings/#{grace.id}"]))
 
     binding = Repo.get_by!(RoleBinding, principal_id: grace.id)
     view = open_principal(c.conn, c.administrator, grace)

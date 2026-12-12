@@ -62,12 +62,11 @@
         id="your-applications-table"
         rows={if(@applications?, do: Enum.take(@your_applications, 5), else: @your_applications)}
         row_id={&"your-applications-#{&1.name}"}
+        row_link={&(&1.to && {:navigate, &1.to})}
+        row_label={& &1.name}
       >
         <:col :let={application} label="Application">
-          <.link :if={application.to} navigate={application.to} class="font-mono text-fg">
-            {application.name}
-          </.link>
-          <span :if={!application.to} class="font-mono text-fg">{application.name}</span>
+          <span class="font-mono text-fg">{application.name}</span>
         </:col>
         <:col :let={application} label="Your roles">
           <span class="font-mono text-[12.5px]">{Enum.join(application.roles, ", ")}</span>

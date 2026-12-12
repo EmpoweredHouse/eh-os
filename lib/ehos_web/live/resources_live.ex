@@ -80,15 +80,15 @@ defmodule EhosWeb.ResourcesLive do
             when the installation administrator installs or upgrades EHOS.
           </span>
         </:empty>
-        <.table id="resource-list" rows={@streams.resources} align="middle">
+        <.table
+          id="resource-list"
+          rows={@streams.resources}
+          align="middle"
+          row_link={fn {_id, resource} -> {:navigate, ~p"/resources/#{resource.name}"} end}
+          row_label={fn {_id, resource} -> resource.name end}
+        >
           <:col :let={{id, resource}} label="Name">
-            <.link
-              id={"#{id}-link"}
-              navigate={~p"/resources/#{resource.name}"}
-              class="font-mono underline"
-            >
-              {resource.name}
-            </.link>
+            <span class="font-mono text-fg">{resource.name}</span>
             <span :if={not resource.listed} id={"#{id}-not-listed"} class="block text-xs">
               The chart no longer lists it.
             </span>
