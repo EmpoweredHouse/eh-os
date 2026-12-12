@@ -148,10 +148,10 @@ defmodule EhosWeb.EnvironmentsLiveTest do
 
       {:ok, view, _html} = live(conn, ~p"/environments")
 
-      # The list opens the form in its place, and shows again once it creates.
+      # The list opens the form in the head of its card, and closes it once it creates.
       for name <- ["production-eu", "production-us"] do
         view |> element("#new-environment") |> render_click()
-        refute has_element?(view, "#environments")
+        assert has_element?(view, "#environments #environment-form")
 
         view
         |> form("#environment-form", environment: %{name: name, type: "production"})
