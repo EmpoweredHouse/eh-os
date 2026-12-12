@@ -137,15 +137,15 @@ defmodule Ehos.Mcp.CatalogueTest do
       end
     end
 
-    test "sends arguments whose check is counted more than once and stays within its bound" do
-      # 200 000 values: a check of about 9,000,000 reductions and 100 milliseconds, so it is
-      # counted several times and is not refused for how long it takes.
+    test "sends a long valid list whose check takes longer than one count of its reductions" do
+      # 100 000 values: a check of about 4,500,000 reductions and 50 milliseconds, past the first
+      # count at 10 milliseconds and within the default bound.
       long = %{
         "type" => "object",
         "properties" => %{"q" => %{"type" => "array", "items" => %{"pattern" => "^[a-z]+$"}}}
       }
 
-      arguments = %{"q" => List.duplicate("abc", 200_000)}
+      arguments = %{"q" => List.duplicate("abc", 100_000)}
       view = view([%{send_invoice() | "input" => long}])
 
       assert Catalogue.command(view, "billing", "billing.send_invoice", arguments, nil) ==
@@ -162,6 +162,40 @@ defmodule Ehos.Mcp.CatalogueTest do
                 }}
     end
 
+    test "refuses a pattern that scans a long text again from each place, at the default bound" do
+      # `\w*\d` over 16 000 letters and no digit: tens of millions of reductions if not stopped.
+      # A time limit of a minute, so that only the bound on reductions can stop it.
+      scanning = %{
+        "type" => "object",
+        "properties" => %{"q" => %{"type" => "string", "pattern" => "\\w*\\d"}}
+      }
+
+      assert Catalogue.query(
+               view([%{open_invoices() | "input" => scanning}]),
+               "billing",
+               "billing.open_invoices",
+               %{"q" => String.duplicate("a", 16_000)},
+               milliseconds: 60_000
+             ) ==
+               {:error, "The arguments took too long to check against the capability's schema."}
+    end
+
+    test "refuses arguments whose check lasts longer than its time limit, within its bound" do
+      long = %{
+        "type" => "object",
+        "properties" => %{"q" => %{"type" => "array", "items" => %{"pattern" => "^[a-z]+$"}}}
+      }
+
+      assert Catalogue.query(
+               view([%{open_invoices() | "input" => long}]),
+               "billing",
+               "billing.open_invoices",
+               %{"q" => List.duplicate("abc", 100_000)},
+               milliseconds: 1
+             ) ==
+               {:error, "The arguments took too long to check against the capability's schema."}
+    end
+
     test "refuses arguments whose check takes more work than its bound" do
       # 200 000 values to check, which takes far more than 1,000 reductions.
       slow = %{
@@ -176,7 +210,7 @@ defmodule Ehos.Mcp.CatalogueTest do
                "billing",
                "billing.open_invoices",
                %{"q" => List.duplicate("abc", 200_000)},
-               1_000
+               reductions: 1_000
              ) ==
                {:error, "The arguments took too long to check against the capability's schema."}
     end
