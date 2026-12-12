@@ -1,7 +1,0 @@
-project: ehos
-kind: Security
-body: EHOS takes Decimal 3.2.1, which corrects EEF-CVE-2026-137152. EHOS parses a decimal only after a pattern that allows at most 9 digits after the point.
-time: 2026-12-11T17:30:00+01:00
-custom:
-    Breaking: "No"
-    Issue: EmpoweredHouse/eh-os#2338

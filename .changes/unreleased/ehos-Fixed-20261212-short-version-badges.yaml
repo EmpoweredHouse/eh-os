@@ -1,7 +1,0 @@
-project: ehos
-kind: Fixed
-body: On the Access tab of an application, the badges of a version count its previews, such as "in force in production · 12 previews", in place of the name of each environment. Before, a version in force in many previews made the badge, and the table of versions, wider than the page. The badge's tooltip names each environment.
-time: 2026-12-12T13:40:00+01:00
-custom:
-    Breaking: "No"
-    Issue: EmpoweredHouse/eh-os#2386

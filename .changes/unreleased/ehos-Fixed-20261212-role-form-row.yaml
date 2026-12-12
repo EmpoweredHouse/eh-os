@@ -1,7 +1,0 @@
-project: ehos
-kind: Fixed
-body: On the Previews tab of an application, the button "Give role" now stands level with the fields Person and Role. Before, it stood lower than the fields.
-time: 2026-12-12T15:10:00+01:00
-custom:
-    Breaking: "No"
-    Issue: EmpoweredHouse/eh-os#2386

@@ -1,7 +1,0 @@
-project: ehos
-kind: Changed
-body: 'The menu of the console has 4 links: Home, Applications, People and Installation. Installation shows when you may open one of its pages, and opens the first of them. Under "More" are Deploy, Approvals, Landscape, Role bindings, the check of an ehos.yaml and the other pages of the installation, until the page of their application, of the installation or Home shows them. Your roles, credentials, AI assistants, data sessions and activity are in the menu of the account box at the bottom, with "Sign out". On a phone, the menu opens under the button "Menu".'
-time: 2026-12-11T17:00:00.000000+01:00
-custom:
-    Breaking: "No"
-    Issue: EmpoweredHouse/eh-os#2340
