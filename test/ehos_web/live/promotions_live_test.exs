@@ -1491,14 +1491,15 @@ defmodule EhosWeb.PromotionsLiveTest do
     assert has_element?(view, "#promote-#{c.candidate.id}-#{c.production.name}")
   end
 
-  # #1095: the entry is named for what it holds, and an empty page says where promotions are.
-  test "a process owner finds Approvals in the navigation, told where promotions are when none waits",
+  # #1095, D-223: what waits is on Home, whose page in full says where promotions are when none
+  # waits.
+  test "a process owner finds what waits on Home, told where promotions are when none waits",
        c do
-    {:ok, view, _html} = c.conn |> log_in_person(c.owner) |> live(~p"/me")
-    assert has_element?(view, "#nav-approvals", "Approvals")
-
-    {:ok, view, _html} = build_conn() |> log_in_person(c.owner) |> live(~p"/promotions")
-    assert has_element?(view, "#nav-approvals[aria-current=page]")
+    {:ok, view, _html} = c.conn |> log_in_person(c.owner) |> live(~p"/promotions")
+    assert has_element?(view, "#nav-home[aria-current=page]")
+    refute has_element?(view, "#nav-approvals")
+    assert has_element?(view, "#object-path a[href='/']", "Home")
+    assert has_element?(view, "#object-header h1", "For you")
     assert has_element?(view, "#nothing-waiting")
     # They may not open the applications, so nothing links there.
     assert has_element?(view, "#where-promotions-are", "shows here")
@@ -1507,6 +1508,29 @@ defmodule EhosWeb.PromotionsLiveTest do
     {:ok, view, _html} = build_conn() |> log_in_person(c.administrator) |> live(~p"/promotions")
     assert has_element?(view, "#where-promotions-are", "Candidates and promotions")
     assert has_element?(view, "#to-applications[href='/applications']")
+  end
+
+  @tag evidence: "D-223"
+  test "a promotion that waits for the owner is on Home's For you, linked to its review", c do
+    promotion = promoted(c, c.conn)
+
+    document =
+      build_conn()
+      |> log_in_person(c.owner)
+      |> get(~p"/")
+      |> html_response(200)
+      |> LazyHTML.from_document()
+
+    row = LazyHTML.query(document, "#for-you-promotion-#{promotion.id}")
+    assert LazyHTML.text(row) =~ "Promote ledger to #{c.production.name}"
+    assert LazyHTML.text(row) =~ "Tried in #{c.ephemeral.name}."
+
+    assert row
+           |> LazyHTML.query("a[href='/applications/ledger/promotions/#{promotion.id}']")
+           |> Enum.count() == 1
+
+    # Nothing else waits, so the card has no "Show all".
+    assert document |> LazyHTML.query("#for-you-foot") |> Enum.empty?()
   end
 
   test "the owner, who may not deploy, is offered no promotion of a candidate", c do
@@ -1519,8 +1543,6 @@ defmodule EhosWeb.PromotionsLiveTest do
 
   test "someone with nothing in the application is sent away, and sees no promotions link", c do
     stranger = person_fixture()
-    {:ok, view, _html} = c.conn |> log_in_person(stranger) |> live(~p"/me")
-    refute has_element?(view, "#nav-approvals")
 
     assert {:error, {:redirect, _}} =
              c.conn |> log_in_person(stranger) |> live(~p"/applications/ledger/promotions")

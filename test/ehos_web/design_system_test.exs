@@ -6,6 +6,7 @@ defmodule EhosWeb.DesignSystemTest do
 
   import Phoenix.LiveViewTest
   import Ehos.AccountsFixtures
+  import Ehos.AuthorityFixtures
 
   @moduletag evidence: "D-72"
 
@@ -119,9 +120,12 @@ defmodule EhosWeb.DesignSystemTest do
   end
 
   test "the menu marks the link of the page being viewed, and only that link", %{conn: conn} do
-    {:ok, view, _html} = conn |> log_in_person(person_fixture()) |> live(~p"/ehos-yaml")
+    registrar = person_fixture()
+    bind_role(registrar, "ehos.application_administrator")
+    {:ok, view, _html} = conn |> log_in_person(registrar) |> live(~p"/ehos-yaml")
 
-    assert has_element?(view, "#nav-ehos-yaml[aria-current=page]")
+    # D-223: the check of an ehos.yaml is a page of Applications.
+    assert has_element?(view, "#nav-applications[aria-current=page]")
     refute has_element?(view, "#nav-home[aria-current]")
   end
 

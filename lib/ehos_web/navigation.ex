@@ -185,15 +185,25 @@ defmodule EhosWeb.Navigation do
 
   defp pages do
     [
-      {:signed_in,
-       %{id: "nav-home", label: "Home", to: ~p"/", icon: "hero-home", owns: [{"/", :exact}]}},
+      {
+        :signed_in,
+        # Home holds what waits for the person, whose page in full is /promotions (D-223).
+        %{
+          id: "nav-home",
+          label: "Home",
+          to: ~p"/",
+          icon: "hero-home",
+          owns: [{"/", :exact}, {"/promotions", :exact}]
+        }
+      },
       {EhosWeb.ApplicationsLive,
        %{
          id: "nav-applications",
          label: "Applications",
          to: ~p"/applications",
          icon: "hero-squares-2x2",
-         owns: [{"/applications", :nested}]
+         # The check of an ehos.yaml is linked from "Register an application" (D-223).
+         owns: [{"/applications", :nested}, {"/ehos-yaml", :exact}]
        }},
       {EhosWeb.PeopleLive,
        %{
@@ -204,8 +214,7 @@ defmodule EhosWeb.Navigation do
          owns: [{"/people", :exact}]
        }},
       # The pages whose place in an object comes later (D-223): Deploy and Role bindings go to an
-      # application's tabs, Approvals to Home, the check of an ehos.yaml to Applications, and the
-      # map of production to the page of an environment.
+      # application's tabs, and the map of production to the page of an environment.
       {EhosWeb.DeployLive,
        %{
          id: "nav-deploy",
@@ -214,16 +223,6 @@ defmodule EhosWeb.Navigation do
          icon: "hero-rocket-launch",
          group: :more,
          owns: [{"/deploy", :exact}]
-       }},
-      # D-105: what waits for a process owner's approval, who may hold nothing else.
-      {EhosWeb.WaitingPromotionsLive,
-       %{
-         id: "nav-approvals",
-         label: "Approvals",
-         to: ~p"/promotions",
-         icon: "hero-arrow-up-circle",
-         group: :more,
-         owns: [{"/promotions", :exact}]
        }},
       {EhosWeb.LandscapeLive,
        %{
@@ -242,16 +241,6 @@ defmodule EhosWeb.Navigation do
          icon: "hero-link",
          group: :more,
          owns: [{"/bindings", :nested}]
-       }},
-      # Checking a file decides nothing, so anyone signed in may (D-51).
-      {:signed_in,
-       %{
-         id: "nav-ehos-yaml",
-         label: "Check ehos.yaml",
-         to: ~p"/ehos-yaml",
-         icon: "hero-clipboard-document-check",
-         group: :more,
-         owns: [{"/ehos-yaml", :exact}]
        }}
     ]
   end

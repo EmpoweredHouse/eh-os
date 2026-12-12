@@ -76,7 +76,7 @@ defmodule EhosWeb.NavigationTest do
       view = settings(conn, administrator())
 
       assert more(view) ==
-               ~w(nav-deploy nav-approvals nav-landscape nav-bindings nav-ehos-yaml nav-installation-environments nav-installation-templates nav-installation-resources nav-installation-domains nav-installation-assistant-clients nav-installation-logs nav-installation-audit)
+               ~w(nav-deploy nav-landscape nav-bindings nav-installation-environments nav-installation-templates nav-installation-resources nav-installation-domains nav-installation-assistant-clients nav-installation-logs nav-installation-audit)
 
       assert has_element?(view, ~s(#nav-installation-domains[href="/installation/domain"]))
     end

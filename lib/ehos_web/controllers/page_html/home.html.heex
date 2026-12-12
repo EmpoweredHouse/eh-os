@@ -1,7 +1,79 @@
 <Layouts.app flash={@flash} current_scope={@current_scope} navigation={@navigation}>
-  <h1 class="text-[21px] font-medium leading-tight tracking-[-0.018em] text-fg">EHOS</h1>
-  <p class="max-w-[56ch] text-[15px] leading-relaxed text-fg-secondary">
-    Software your company owns, can change safely, and can verify against the business intent it
-    approved.
-  </p>
+  <%= if @current_scope && @current_scope.person do %>
+    <%!-- D-223: Home holds what waits for the person and their applications. An overview shows
+    5 rows, and the page in full is a link in the foot. --%>
+    <.object_header title="Home" />
+    <p class="-mt-3 text-sm text-fg-secondary">
+      What waits for your decision, and the applications in which you hold a role.
+    </p>
+
+    <.table_card id="for-you" title="For you" count={length(@for_you)}>
+      <:description>The promotions and agreements that wait for your decision.</:description>
+      <:empty>
+        Nothing waits for you. A promotion or an agreement to hosts shows here when it waits for
+        your decision.
+      </:empty>
+      <:foot :if={length(@for_you) > 5}>
+        <.link id="for-you-all" navigate={~p"/promotions"} class="text-fg-secondary hover:text-fg">
+          Show all ({length(@for_you)})
+        </.link>
+      </:foot>
+      <.table id="for-you-table" rows={Enum.take(@for_you, 5)} row_id={& &1.id} align="middle">
+        <:col :let={waiting} label="What">
+          <span class="text-fg">{waiting.what}</span>
+          <span class="block text-[12.5px] text-fg-tertiary">{waiting.detail}</span>
+        </:col>
+        <:col :let={_waiting} label="Kind">
+          <EhosDesign.Components.badge variant={:neutral} inline>
+            Decision
+          </EhosDesign.Components.badge>
+        </:col>
+        <:col :let={waiting} label="">
+          <.button id={"review-#{waiting.id}"} navigate={waiting.to}>Review</.button>
+        </:col>
+      </.table>
+    </.table_card>
+
+    <.table_card
+      id="your-applications"
+      title="Your applications"
+      count={length(@your_applications)}
+    >
+      <:description>The applications in which you hold a role, and where.</:description>
+      <:empty>
+        You hold no role in an application yet. A person who manages role bindings gives you one.
+      </:empty>
+      <:foot :if={@applications?}>
+        <.link
+          id="your-applications-all"
+          navigate={~p"/applications"}
+          class="text-fg-secondary hover:text-fg"
+        >
+          All applications
+        </.link>
+      </:foot>
+      <.table
+        id="your-applications-table"
+        rows={Enum.take(@your_applications, 5)}
+        row_id={&"your-applications-#{&1.name}"}
+      >
+        <:col :let={application} label="Application">
+          <.link :if={application.to} navigate={application.to} class="font-mono text-fg">
+            {application.name}
+          </.link>
+          <span :if={!application.to} class="font-mono text-fg">{application.name}</span>
+        </:col>
+        <:col :let={application} label="Your roles">
+          <span class="font-mono text-[12.5px]">{Enum.join(application.roles, ", ")}</span>
+        </:col>
+        <:col :let={application} label="Where">{Enum.join(application.where, ", ")}</:col>
+      </.table>
+    </.table_card>
+  <% else %>
+    <h1 class="text-[21px] font-medium leading-tight tracking-[-0.018em] text-fg">EHOS</h1>
+    <p class="max-w-[56ch] text-[15px] leading-relaxed text-fg-secondary">
+      Software your company owns, can change safely, and can verify against the business intent it
+      approved.
+    </p>
+  <% end %>
 </Layouts.app>
