@@ -1,6 +1,6 @@
 project: ehos
 kind: Changed
-body: In the console, a click or a tap anywhere on a row opens the thing the row shows, and a chevron at the right of the row shows that it opens. This applies to the lists of people, applications, environments, domains, resources, environment templates, role bindings and promotions. The "Open" and "Review" links at the end of a row are gone, and a name in such a row is no longer a link of its own.
+body: In the console, a click or a tap anywhere on a row opens the thing the row shows, and a chevron at the right of the row shows that it opens. This applies to the lists of people, applications, environments, domains, resources, environment templates and the applications that use one, role bindings and promotions. The "Open" and "Review" links at the end of a row are gone, and a name in such a row is no longer a link of its own.
 time: 2026-12-12T13:10:00+01:00
 custom:
     Breaking: "No"
