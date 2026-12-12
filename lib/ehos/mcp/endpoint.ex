@@ -25,8 +25,8 @@ defmodule Ehos.Mcp.Endpoint do
   one form, and an assistant token is for an environment only while EHOS says so
   (`Ehos.Mcp.Access`). Every other path is 404.
 
-  Takes `settings:`, `views:` and `credentials:`, as `Ehos.Mcp.Access` names them, and `rate:`,
-  the limits of `Ehos.Mcp.Rate`.
+  Takes `settings:`, `views:` and `credentials:`, as `Ehos.Mcp.Access` names them, `rate:`, the
+  limits of `Ehos.Mcp.Rate`, and `checks:`, the registry of `Ehos.Mcp.Checks`.
   """
 
   @behaviour Plug
@@ -48,7 +48,7 @@ defmodule Ehos.Mcp.Endpoint do
   @impl true
   def init(opts) do
     %Settings{} = settings = Keyword.fetch!(opts, :settings)
-    access = Keyword.take(opts, [:settings, :views, :credentials])
+    access = Keyword.take(opts, [:settings, :views, :credentials, :checks])
 
     %{
       settings: settings,

@@ -1,0 +1,7 @@
+project: ehos
+kind: Fixed
+body: 'The MCP server checks at most 2 calls of one person against their schemas at the same time in each replica. A third call is refused with a message to try again, so one person''s slow checks cannot hold most of a replica''s connections.'
+time: 2026-12-12T15:00:00.000000+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/eh-os#2392

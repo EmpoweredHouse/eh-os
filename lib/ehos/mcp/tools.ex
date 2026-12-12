@@ -41,7 +41,7 @@ defmodule Ehos.Mcp.Tools do
 
   require Phantom.Tool, as: Tool
 
-  alias Ehos.Mcp.{Access, Applications, Catalogue, Rate}
+  alias Ehos.Mcp.{Access, Applications, Catalogue, Checks, Rate}
   alias Phantom.Session
 
   # What the model reads of one answer.
@@ -204,7 +204,8 @@ defmodule Ehos.Mcp.Tools do
     reply =
       with :ok <- known("query", arguments),
            {:ok, view} <- read(token, opts, fresh: true),
-           {:ok, call} <- Catalogue.query(view, application, capability, given),
+           {:ok, call} <-
+             checked(session, fn -> Catalogue.query(view, application, capability, given) end),
            {:ok, credential} <- credential(token, call.address, opts) do
         sent(
           "query",
@@ -231,7 +232,9 @@ defmodule Ehos.Mcp.Tools do
       with :ok <- confirmed(session.request, call, asked_at),
            {:ok, view} <- read(token, opts, fresh: true),
            {:ok, checked} <-
-             Catalogue.command(view, call.application, call.capability, call.input, call.key),
+             checked(session, fn ->
+               Catalogue.command(view, call.application, call.capability, call.input, call.key)
+             end),
            :ok <- same_kind(checked, call),
            do: issued(checked, session, id)
 
@@ -249,13 +252,27 @@ defmodule Ehos.Mcp.Tools do
       with :ok <- known("command", arguments),
            {:ok, view} <- read(token, opts, fresh: true),
            {:ok, call} <-
-             Catalogue.command(view, application, capability, given, arguments["idempotency_key"]),
+             checked(session, fn ->
+               Catalogue.command(
+                 view,
+                 application,
+                 capability,
+                 given,
+                 arguments["idempotency_key"]
+               )
+             end),
            do: {:ok, view, %{call | key: bound_key(call, call.key, session)}}
 
     proceed(checked, session)
   end
 
   defp known(tool, arguments), do: only_taken(tool, arguments, taken(tool))
+
+  # A check of the arguments against the application's schema, counted for the person (#2392).
+  defp checked(session, check) do
+    %{opts: opts, claims: %{"sub" => person}} = session.assigns
+    Checks.run(Keyword.fetch!(opts, :checks), person, check)
+  end
 
   @doc """
   `:ok` when every name in `arguments` is in `taken`, else the message the model reads, which names

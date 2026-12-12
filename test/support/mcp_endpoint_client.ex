@@ -8,7 +8,7 @@ defmodule Ehos.Mcp.EndpointClient do
   import ExUnit.Assertions
   import ExUnit.Callbacks, only: [start_supervised!: 1]
 
-  alias Ehos.Mcp.{Endpoint, Rate, Settings}
+  alias Ehos.Mcp.{Checks, Endpoint, Rate, Settings}
 
   @protocol "2026-07-28"
 
@@ -34,9 +34,17 @@ defmodule Ehos.Mcp.EndpointClient do
     credentials = :"mcp_credentials_#{id}"
     start_supervised!(Supervisor.child_spec({Cachex, [views, []]}, id: views))
     start_supervised!(Supervisor.child_spec({Cachex, [credentials, []]}, id: credentials))
+    checks = :"mcp_checks_#{id}"
+    start_supervised!(Checks.child_spec(checks))
 
     endpoint =
-      [settings: settings, views: views, credentials: credentials, rate: Rate.defaults()]
+      [
+        settings: settings,
+        views: views,
+        credentials: credentials,
+        checks: checks,
+        rate: Rate.defaults()
+      ]
       |> Keyword.merge(opts)
 
     bandit =
