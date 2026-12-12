@@ -193,7 +193,10 @@ config :phoenix, :filter_parameters, [
   "assertion",
   "value",
   # D-171: what verifies a data session's password, never logged either.
-  "verifier"
+  "verifier",
+  # D-222: the state GitHub's redirect carries back to `/github-accounts/callback`, beside its
+  # "code".
+  "state"
 ]
 
 # Import environment specific config. This must remain at the bottom
