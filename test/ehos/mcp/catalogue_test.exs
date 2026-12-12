@@ -6,8 +6,9 @@ defmodule Ehos.Mcp.CatalogueTest do
   alias Ehos.Mcp.Catalogue
 
   # The time limit of a schema check, for the tests that are not about it. Under a full run's load,
-  # a first check can take longer than the default second (#2353).
-  @unhurried 60_000
+  # a check can take longer than the default second (#2353). Ten times that, and well under
+  # ExUnit's 60 seconds a test, so a check that hangs still fails with the catalogue's refusal.
+  @unhurried 10_000
 
   describe "find" do
     test "lists what the view opens without words, and what holds every word, in any case" do
