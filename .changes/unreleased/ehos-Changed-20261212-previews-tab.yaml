@@ -1,7 +1,0 @@
-project: ehos
-kind: Changed
-body: The Previews tab of an application shows one environment template at a time. A segmented control above the cards chooses the template and counts the previews made from it. The cards Secrets, People and roles, and Utility services each say in one sentence what a preview gets. A panel under them says when a preview gets it, and when it does not.
-time: 2026-12-12T14:20:00+01:00
-custom:
-    Breaking: "No"
-    Issue: EmpoweredHouse/eh-os#2386

@@ -1,7 +1,0 @@
-project: ehos
-kind: Fixed
-body: "A page in a browser at an origin that the MCP server allows can now connect to it: the MCP server answers the page's preflight before it checks a token, and the page can read the 401 challenge and the metadata. Where the chart turns on `mcp-inspector`, it allows the page of the MCP Inspector, `http://127.0.0.1:6274`."
-time: 2026-12-08T14:00:01.000000+01:00
-custom:
-    Breaking: "No"
-    Issue: EmpoweredHouse/eh-os#2099
