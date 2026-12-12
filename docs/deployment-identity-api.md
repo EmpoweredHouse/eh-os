@@ -81,9 +81,9 @@ A trust is `{"id", "repository", "repository_owner_id", "repository_id", "refs",
 "ref_protected", "workflow", "warnings", "created_by_id", "created_at", "removed_by_id",
 "removed_at"}`. Its `id` is its deployment identity's principal, which the audit record names when
 it acts.
-`warnings` names what to check before a run deploys: `pull_requests`, `tags` and `branches` for
-the refs that the trust accepts, and `no_github_app` when the installation has no GitHub App, so
-that no person can link the account that starts a run.
+`warnings` names what to check before a run deploys. `pull_requests`, `tags` and `branches` are
+about the refs that the trust accepts. `no_github_app` says that the installation has no GitHub
+App, so no person can link the account that starts a run.
 
 ## The exchange
 
