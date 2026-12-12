@@ -23,10 +23,10 @@ organisation only).
 | 4 · An application | ☑ | [#2359](https://github.com/EmpoweredHouse/eh-os/issues/2359), [#2378](https://github.com/EmpoweredHouse/eh-os/pull/2378) |
 | 5 · The installation | ◐ | [#2360](https://github.com/EmpoweredHouse/eh-os/issues/2360) |
 | 6 · A person's account | ◐ | [#2361](https://github.com/EmpoweredHouse/eh-os/issues/2361) |
-| 7 · Home, People, Applications and the rest | ◐ | [#2362](https://github.com/EmpoweredHouse/eh-os/issues/2362) |
+| 7 · Home, People, Applications and the rest | ☑ | [#2362](https://github.com/EmpoweredHouse/eh-os/issues/2362), [#2372](https://github.com/EmpoweredHouse/eh-os/pull/2372) |
 | 8 · Every page checked against its board, and the release | ☐ | |
 
-**Current:** steps 1 to 4 are merged; steps 5 to 7 run, each in a session of its own.
+**Current:** steps 1 to 4 and 7 are merged; steps 5 and 6 run, each in a session of its own.
 
 **Next:** step 8, once steps 4 to 7 are merged. [#2343](https://github.com/EmpoweredHouse/eh-os/issues/2343)
 is settled ([#2352](https://github.com/EmpoweredHouse/eh-os/pull/2352)): the hook reads the person's
