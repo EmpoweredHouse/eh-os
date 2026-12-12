@@ -32,7 +32,7 @@ defmodule EhosWeb.InstallationDomainLiveTest do
 
     {:ok, view, _html} = live(conn, ~p"/installation/domain")
 
-    assert has_element?(view, "#provider-other[aria-current=page]")
+    assert has_element?(view, "#provider-select option[value=other][selected]")
     assert has_element?(view, "#record-3-name-other-text", "_acme-challenge.ehos.test")
     assert has_element?(view, "#record-3-name-other-copy[data-value='_acme-challenge.ehos.test']")
 
@@ -75,7 +75,7 @@ defmodule EhosWeb.InstallationDomainLiveTest do
     test "give Route 53 the part of each name before the zone", %{conn: conn} do
       {:ok, view, _html} = live(conn, ~p"/installation/domain?provider=route53")
 
-      assert has_element?(view, "#provider-route53[aria-current=page]")
+      assert has_element?(view, "#provider-select option[value=route53][selected]")
       assert has_element?(view, "#provider-note", "Open the hosted zone of test.")
       assert has_element?(view, "#record-2-name-route53-copy[data-value='_acme-dns.ehos']")
       assert has_element?(view, "#record-1-name-route53-copy[data-value='*.ehos']")
@@ -106,7 +106,7 @@ defmodule EhosWeb.InstallationDomainLiveTest do
          %{conn: conn} do
       {:ok, view, _html} = live(conn, ~p"/installation/domain?provider=godaddy")
 
-      assert has_element?(view, "#provider-godaddy[aria-current=page]")
+      assert has_element?(view, "#provider-select option[value=godaddy][selected]")
       assert has_element?(view, "#provider-note", "CAA RDATA")
       assert has_element?(view, "#record-2-name-godaddy-copy[data-value='_acme-dns.ehos']")
       assert has_element?(view, "#record-2-value-godaddy-copy[data-value='ehos.test']")
@@ -119,10 +119,10 @@ defmodule EhosWeb.InstallationDomainLiveTest do
       assert has_element?(view, ~s(#record-4-value-godaddy-copy[data-value='#{@console_caa}']))
     end
 
-    test "change on a click, in the page's address", %{conn: conn} do
+    test "change when one is chosen, in the page's address", %{conn: conn} do
       {:ok, view, _html} = live(conn, ~p"/installation/domain")
 
-      view |> element("#provider-cloudflare") |> render_click()
+      view |> form("#provider-form") |> render_change(%{"provider" => "cloudflare"})
 
       assert_patched(view, ~p"/installation/domain?provider=cloudflare")
       assert has_element?(view, "#record-0-name-cloudflare-copy[data-value='ehos']")
@@ -370,7 +370,7 @@ defmodule EhosWeb.InstallationDomainLiveTest do
 
     # Not followed: the Installation page's reading of the cluster, in a task, can still hold a
     # database connection of this test's sandbox when the page stops.
-    assert has_element?(view, "#domain-records-link[href='/installation/domain']", "DNS records")
+    assert has_element?(view, "#object-tab-domains[href='/installation/domain']", "Domains")
   end
 
   test "is refused without a platform capability", %{conn: conn} do

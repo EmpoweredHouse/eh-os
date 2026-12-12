@@ -9,8 +9,7 @@ defmodule EhosWeb.Navigation do
   person may open one of its tabs (`EhosWeb.Objects`), and leads to the first of them.
 
   Under them, in a group of their own, are the pages whose place in an object the console does not
-  have yet, each with the capability of its page, and the installation's other tabs. They leave
-  the menu as their object takes them. The links of the account box's menu follow.
+  have yet, each with the capability of its page. They leave the menu as their object takes them. The links of the account box's menu follow.
 
   The link of the page being viewed is marked `active?`, on every navigation within the session:
   each link names the addresses that belong to it (D-42).
@@ -21,17 +20,6 @@ defmodule EhosWeb.Navigation do
   alias Ehos.Authority
   alias EhosWeb.Authorize
   alias EhosWeb.Objects
-
-  @installation_icons %{
-    "overview" => "hero-cpu-chip",
-    "environments" => "hero-server-stack",
-    "templates" => "hero-document-duplicate",
-    "resources" => "hero-circle-stack",
-    "domains" => "hero-globe-alt",
-    "assistant-clients" => "hero-sparkles",
-    "logs" => "hero-queue-list",
-    "audit" => "hero-document-text"
-  }
 
   @typedoc """
   One link: its DOM id, its label, where it goes, its icon, its group, the addresses it owns, each
@@ -142,45 +130,29 @@ defmodule EhosWeb.Navigation do
       |> Enum.map(fn {_page, link} -> Map.merge(%{group: :main, active?: false}, link) end)
       |> Enum.split_with(&(&1.group == :main))
 
-    {installation, installation_tabs} = installation(person, held)
-    main ++ installation ++ more ++ installation_tabs
+    main ++ installation(person, held) ++ more
   end
 
-  # Installation leads to the first of its tabs the person may open. Its other tabs wait under
-  # "More" until the installation's pages draw its row of tabs (D-223).
+  # Installation leads to the first of its tabs the person may open, and owns the pages of each
+  # tab they may open, with the pages under them, such as one environment (D-223).
   defp installation(person, held) do
     case Objects.tabs(:installation, person, held) do
       [] ->
-        {[], []}
+        []
 
-      [first | others] ->
-        {[installation_link(first)],
-         for(tab <- others, tab.id != "mail", do: installation_tab(tab))}
+      [first | _others] = tabs ->
+        [
+          %{
+            id: "nav-installation",
+            label: "Installation",
+            to: hd(first.paths),
+            icon: "hero-cpu-chip",
+            group: :main,
+            owns: for(tab <- tabs, path <- tab.paths, uniq: true, do: {path, :nested}),
+            active?: false
+          }
+        ]
     end
-  end
-
-  defp installation_link(tab) do
-    %{
-      id: "nav-installation",
-      label: "Installation",
-      to: hd(tab.paths),
-      icon: "hero-cpu-chip",
-      group: :main,
-      owns: for(path <- tab.paths, do: {path, :exact}),
-      active?: false
-    }
-  end
-
-  defp installation_tab(tab) do
-    %{
-      id: "nav-installation-#{tab.id}",
-      label: tab.label,
-      to: tab.to,
-      icon: Map.get(@installation_icons, tab.id, "hero-cpu-chip"),
-      group: :more,
-      owns: for(path <- tab.paths, do: {path, :nested}),
-      active?: false
-    }
   end
 
   defp pages do

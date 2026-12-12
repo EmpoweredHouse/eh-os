@@ -1,6 +1,6 @@
 defmodule EhosWeb.PlatformLogsLive do
   @moduledoc """
-  Shows EHOS's own logs (D-93, D-102), at `/logs`: its governance plane's, its operator's and the
+  The installation's tab Logs (D-223), at `/logs`. It shows EHOS's own logs (D-93, D-102): its governance plane's, its operator's and the
   rest of `ehos-system`'s, for whoever holds `ehos.platform_telemetry.read` at the whole platform.
   The page is `EhosWeb.LogsPage`'s, which reads as the API does.
   """
@@ -8,6 +8,9 @@ defmodule EhosWeb.PlatformLogsLive do
   use EhosWeb, :live_view
   use EhosWeb.Authorize, capability: "ehos.platform_telemetry.read", scope: :platform
 
+  on_mount {EhosWeb.ObjectHooks, :installation}
+
+  import EhosWeb.InstallationComponents
   import EhosWeb.LogsPage, only: [logs: 1]
 
   alias Ehos.Telemetry
@@ -17,16 +20,15 @@ defmodule EhosWeb.PlatformLogsLive do
   def render(assigns) do
     ~H"""
     <Layouts.app flash={@flash} current_scope={@current_scope} navigation={@navigation}>
-      <.header>
-        Logs
-        <:subtitle>
-          The lines that the governance plane, the operator and the other parts of EHOS wrote,
-          newest first. To read the logs of an application, open the page of the application.
-          <.docs_link path="architecture/operation/logs-and-telemetry.md">
-            Logs and telemetry
-          </.docs_link>
-        </:subtitle>
-      </.header>
+      <.installation_frame object={@object} active="logs" />
+
+      <p id="platform-logs-explained" class="text-sm">
+        The lines that the governance plane, the operator and the other parts of EHOS wrote,
+        newest first. To read the logs of an application, open the tab Logs of the application.
+        <.docs_link path="architecture/operation/logs-and-telemetry.md">
+          Logs and telemetry
+        </.docs_link>
+      </p>
 
       <.logs
         form={@form}

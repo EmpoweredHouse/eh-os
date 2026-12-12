@@ -69,7 +69,8 @@ defmodule EhosWeb.MailAgreementLiveTest do
 
   describe "the Installation page" do
     test "someone who holds ehos.mail.manage agrees as asked, to people only, and withdraws", c do
-      {:ok, view, _html} = live(log_in_person(c.conn, c.administrator), ~p"/installation")
+      {:ok, view, _html} =
+        live(log_in_person(c.conn, c.administrator), ~p"/installation?tab=mail")
 
       assert has_element?(view, "#mail-#{key(c)}", "to any address")
       assert has_element?(view, "#mail-#{key(c)}", "No mail agreement")
@@ -97,7 +98,8 @@ defmodule EhosWeb.MailAgreementLiveTest do
     end
 
     test "agrees as asked when clicked, not as the page was drawn", c do
-      {:ok, view, _html} = live(log_in_person(c.conn, c.administrator), ~p"/installation")
+      {:ok, view, _html} =
+        live(log_in_person(c.conn, c.administrator), ~p"/installation?tab=mail")
 
       # A later deployment, in force too, names another reply domain after the page is drawn.
       document =
