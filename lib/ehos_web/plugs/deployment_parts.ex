@@ -291,8 +291,8 @@ defmodule EhosWeb.Plugs.DeploymentParts do
           ),
         else: reraise(error, __STACKTRACE__)
 
-    # Erlang's errors, the case and function clauses that Plug's parser finds none for among them.
-    error in ErlangError ->
+    # Named apart from ErlangError, which also rescues them, so the compiler sees their clauses.
+    error in [ErlangError, CaseClauseError, FunctionClauseError] ->
       if header_error?(error, __STACKTRACE__),
         do: invalid(conn, "A part's header is not valid: #{@header_rule}"),
         else: reraise(error, __STACKTRACE__)
