@@ -774,10 +774,12 @@ defmodule EhosWeb.PromotionsLiveTest do
 
     view |> element("#back-to-promotions") |> render_click()
     assert_patch(view, ~p"/applications/ledger/promotions")
+
     assert has_element?(
              view,
              ~s(#promotion-#{promotion.id}-open[href="/applications/ledger/promotions/#{promotion.id}"])
            )
+
     refute has_element?(view, "#promotion-review")
   end
 
