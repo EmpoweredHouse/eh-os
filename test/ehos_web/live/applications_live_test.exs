@@ -51,7 +51,13 @@ defmodule EhosWeb.ApplicationsLiveTest do
     # D-223: the head of the card opens the upload under it, and the list stays.
     view |> element("#new-manifest") |> render_click()
     assert has_element?(view, "#applications #manifest-upload")
-    assert has_element?(view, "#manifest-help", "use the Builds tab on the page of the application")
+
+    assert has_element?(
+             view,
+             "#manifest-help",
+             "use the Builds tab on the page of the application"
+           )
+
     assert has_element?(view, "#applications a", "office")
     assert page_title(view) =~ "Register an application"
     upload(view, Jason.encode!(manifest_fixture()))
@@ -210,7 +216,7 @@ defmodule EhosWeb.ApplicationsLiveTest do
     test "the upload links to the check of an ehos.yaml", %{conn: conn} do
       {:ok, view, _html} = live(conn, ~p"/applications?new")
 
-      assert has_element?(view, ~s(#check-ehos-yaml[href="/ehos-yaml"]))
+      assert has_element?(view, ~s(#open-ehos-yaml-check[href="/ehos-yaml"]))
     end
 
     test "past 8 applications the card has a search, which narrows the list by name", %{

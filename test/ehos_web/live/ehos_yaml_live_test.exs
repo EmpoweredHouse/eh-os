@@ -31,12 +31,24 @@ defmodule EhosWeb.EhosYamlLiveTest do
 
   defp rows, do: Repo.aggregate(Event, :count)
 
-  test "someone signed in without any role sees the page and its link", %{conn: conn} do
+  test "someone signed in without any role sees the page, with no way to Applications",
+       %{conn: conn} do
     view = open(conn)
 
     assert has_element?(view, "#check-form")
     assert has_element?(view, "#check-upload")
-    assert has_element?(view, "#nav-ehos-yaml")
+    assert has_element?(view, "#object-header h1", "Check an ehos.yaml")
+    refute has_element?(view, "#object-path")
+  end
+
+  @tag evidence: "D-223"
+  test "a person who registers applications sees the page under Applications", %{conn: conn} do
+    registrar = person_fixture()
+    bind_role(registrar, "ehos.application_administrator")
+    {:ok, view, _html} = conn |> log_in_person(registrar) |> live(~p"/ehos-yaml")
+
+    assert has_element?(view, ~s(#object-path a[href="/applications"]), "Applications")
+    assert has_element?(view, "#nav-applications[aria-current=page]")
   end
 
   test "someone not signed in is sent to sign in", %{conn: conn} do

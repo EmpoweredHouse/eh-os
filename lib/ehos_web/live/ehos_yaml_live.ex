@@ -5,6 +5,7 @@ defmodule EhosWeb.EhosYamlLive do
   EHOS reads from it, defaults applied, and the keys the generator adds when it makes the manifest.
 
   It needs no capability and records nothing: it decides nothing, and anyone signed in may use it.
+  It is a page of Applications, linked from "Register an application" (D-223).
   `POST /api/v1/ehos-yaml/check` does the same for CI and `ehosctl`.
 
   Pasting and uploading are two forms, so that choosing a file does not send the pasted text with
@@ -22,14 +23,15 @@ defmodule EhosWeb.EhosYamlLive do
   def render(assigns) do
     ~H"""
     <Layouts.app flash={@flash} current_scope={@current_scope} navigation={@navigation}>
-      <.header>
-        Check ehos.yaml
-        <:subtitle>
-          Paste or upload an ehos.yaml, or an application manifest made from one. EHOS checks the
-          file and shows what it reads from it. EHOS records nothing. The schema of ehos.yaml is at <span class="font-mono">{@schema_path}</span>.
-          <.docs_link path="ehos-yaml.md">ehos.yaml, what a workload needs</.docs_link>
-        </:subtitle>
-      </.header>
+      <.object_header
+        title="Check an ehos.yaml"
+        path={if @applications?, do: [{"Applications", ~p"/applications"}], else: []}
+      />
+      <p id="check-intro" class="-mt-3 max-w-[72ch] text-sm text-fg-secondary">
+        Paste or upload an ehos.yaml, or an application manifest made from one. EHOS checks the
+        file and shows what it reads from it. EHOS records nothing. The schema of ehos.yaml is at <span class="font-mono">{@schema_path}</span>.
+        <.docs_link path="ehos-yaml.md">ehos.yaml, what a workload needs</.docs_link>
+      </p>
 
       <.form for={@form} id="check-form" phx-change="typed" phx-submit="check">
         <.input
@@ -213,8 +215,16 @@ defmodule EhosWeb.EhosYamlLive do
 
   @impl true
   def mount(_params, _session, socket) do
+    # D-223: the page is under Applications, a link only for whoever may open them.
+    {held, socket} = EhosWeb.Authorize.held(socket)
+
     {:ok,
      socket
+     |> assign(
+       :applications?,
+       EhosWeb.Authorize.permits?(held, EhosWeb.ApplicationsLive.__authorize__())
+     )
+     |> assign(:page_title, "Check an ehos.yaml")
      |> assign(:form, check_form(""))
      |> assign(:upload_form, to_form(%{}))
      |> assign(:schema_path, "/schemas/#{EhosYaml.latest()}.json")

@@ -59,7 +59,11 @@ defmodule EhosWeb.ApplicationsLive do
                 Application manifest (JSON), or ehos.yaml of a utility service
               </label>
               <.live_file_input upload={@uploads.manifest} class="file-input w-full" />
-              <.link id="check-ehos-yaml" navigate={~p"/ehos-yaml"} class="mt-1 text-sm underline">
+              <.link
+                id="open-ehos-yaml-check"
+                navigate={~p"/ehos-yaml"}
+                class="mt-1 text-sm underline"
+              >
                 Check an ehos.yaml first
               </.link>
             </div>
