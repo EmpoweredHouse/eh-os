@@ -45,7 +45,7 @@ only. Today's addresses stay: a tab links to the route that shows its content no
 | `/applications/:name/promotions/:id` | `EhosWeb.PromotionsLive` | The page of a promotion, from Application › Releases and from Home › For you (Promotion, Promotion-open, Promotion-blocked, Promotion-decided). |
 | `/applications/:name/deployment-trusts` | `EhosWeb.DeploymentTrustsLive` | Application › Settings, the card "Trusted repositories" (Settings). |
 | `/applications/:name/deployments/:id/graph` | `EhosWeb.DeploymentGraphLive` | The page "Contracts of" a domain. The page of an environment and the panel of the map link to it (Domain). |
-| `/promotions` | `EhosWeb.WaitingPromotionsLive` | Home › For you. Each agreement that waits opens a review page (Agreement, Agreement-preview). |
+| `/promotions` | `EhosWeb.WaitingPromotionsLive` | Home › For you, the full list, from "Show all" on Home. Each agreement that waits opens a review page (Agreement, Agreement-preview). |
 | `/deploy` | `EhosWeb.DeployLive` | Application › Builds, "Try in a preview", which opens in its place (Builds, Builds-refused). "Deploy an image by hand" is in the foot of the card. |
 | `/environments` | `EhosWeb.EnvironmentsLive` | Installation › Environments (Platform-Environments). The ephemeral environments of one application also show on Application › Environments (Environments). |
 | `/environments/:name` | `EhosWeb.EnvironmentLive` | The page of a shared environment, under Installation › Environments, with a switcher (Platform-Environment). |
@@ -63,7 +63,7 @@ only. Today's addresses stay: a tab links to the route that shows its content no
 | `/domains/:name` | `EhosWeb.DomainLive` | Application › Domains, the row of the domain with its DNS record (Domains). |
 | `/assistant-clients` | `EhosWeb.AssistantClientsLive` | Installation › AI assistant clients (Inst-Assistants). |
 | `/bindings` | `EhosWeb.BindingsLive` | Application › Access for the role bindings in an application (Access, Access-0). The page of a person lists the role bindings of that person (Person). |
-| `/bindings/:principal` | `EhosWeb.BindingsLive` | The page of a person, its card "Roles" (Person). For an agent, the page of the agent (Principal). |
+| `/bindings/:principal` | `EhosWeb.BindingsLive` | The page of a person, its card "Roles", with People in its path (Person). For an agent, the page of the agent (Principal). `/people?edit=` holds the name and the card "Sign-in" of the same person. |
 | `/me` | `EhosWeb.MyRolesLive` | Account › Roles, with your agents (Account-Roles). |
 | `/me/activity` | `EhosWeb.MyActivityLive` | Account › Activity, the card of the audit record narrowed to you (Account-Activity). |
 | `/me/assistants` | `EhosWeb.MyAssistantsLive` | Account › AI assistants (Account-Assistants). The AI assistants signed in as you go to Account › Sign-ins. |
@@ -114,6 +114,7 @@ or `JS.push`. The module is the one whose code sends the event.
 | `withdraw_template_people` | `EhosWeb.ApplicationLive.TemplateEntries` | Withdraws that standing people agreement. | Application › Previews, the card of the environment template (Previews-12). |
 | `validate` | `EhosWeb.ApplicationsLive` | Checks the manifest file that a person chose. | Applications, the form "Register an application" (Applications). |
 | `upload` | `EhosWeb.ApplicationsLive` | Registers an application from its manifest. | Applications, the form "Register an application" (Applications). |
+| `search` | `EhosWeb.ApplicationsLive` | Shows only the applications whose name holds the text typed. | Applications, the search in the head of the card, past 8 rows (Applications). |
 | `allow` | `EhosWeb.AssistantClientsLive` | Allows a known AI assistant client. | Installation › AI assistant clients, the row of the client (Inst-Assistants). |
 | `draft` | `EhosWeb.AssistantClientsLive` | Checks the form of another client while a person types. | Installation › AI assistant clients, "List another client" (Inst-Assistants). |
 | `add` | `EhosWeb.AssistantClientsLive` | Lists another AI assistant client by its address. | Installation › AI assistant clients, "List another client" (Inst-Assistants). |
@@ -121,6 +122,7 @@ or `JS.push`. The module is the one whose code sends the event.
 | `draft` | `EhosWeb.BindingsLive` | Updates the roles offered while a person fills the form. | The form "Give a role" on Application › Access and on the page of a person (Access, Person). |
 | `bind` | `EhosWeb.BindingsLive` | Gives a role, or extends a role binding that ends. | "Give a role", and "Extend" on the row of a role binding (Access, Person). |
 | `unbind` | `EhosWeb.BindingsLive` | Takes a role binding away. | The row of a role binding on Application › Access and on the page of a person (Access, Person). |
+| `search` | `EhosWeb.BindingsLive` | Shows only the people and agents whose name holds the text typed. | The list of role bindings, the search in the head of the card, past 8 rows (Access). |
 | `issue` | `EhosWeb.CredentialsLive` | Issues a credential. | Account › Credentials, "Issue" (Account-Credentials). |
 | `validate` | `EhosWeb.DeployLive` | Checks the form of a deployment while a person fills it. | Application › Builds, "Try in a preview" (Builds). |
 | `preview` | `EhosWeb.DeployLive` | Shows what a deployment changes before it starts. | Application › Builds, "Try in a preview", the comparison (Builds, Builds-refused). |
@@ -138,7 +140,7 @@ or `JS.push`. The module is the one whose code sends the event.
 | `check` | `EhosWeb.EhosYamlLive` | Checks the pasted ehos.yaml. | Check an ehos.yaml (EhosYaml). |
 | `validate-upload` | `EhosWeb.EhosYamlLive` | Checks the chosen file before the upload. | Check an ehos.yaml (EhosYaml). |
 | `check-upload` | `EhosWeb.EhosYamlLive` | Checks the uploaded ehos.yaml. | Check an ehos.yaml (EhosYaml). |
-| `extend` | `EhosWeb.EnvironmentLive` | Extends the life of an ephemeral environment. | The page of an environment, "Keep 7 days" in its header (Environment). Home › For you (Main). |
+| `extend` | `EhosWeb.EnvironmentLive` | Extends the life of an ephemeral environment. | The page of an environment, "Keep 7 days" in its header (Environment). |
 | `quota` | `EhosWeb.EnvironmentLive` | Sets the quota and the limits of a shared environment. | The page of a shared environment, the card "Quota and limits" (Platform-Environment). |
 | `bind_default` | `EhosWeb.EnvironmentLive` | Sets the default resource of a shared environment. | The page of a shared environment, the card "Databases" (Platform-Environment). |
 | `bind_application` | `EhosWeb.EnvironmentLive` | Binds a resource to one application there. | The page of a shared environment, the card "Databases" (Platform-Environment). |
@@ -168,6 +170,7 @@ or `JS.push`. The module is the one whose code sends the event.
 | `reset_password` | `EhosWeb.PeopleLive` | Sends a link to set a new password. | The page of a person, the card "Sign-in" (Person). |
 | `sign_out_terminals` | `EhosWeb.PeopleLive` | Signs a person out on every terminal. | The page of a person, the card "Sign-in" (Person). |
 | `disable` | `EhosWeb.PeopleLive` | Disables a person. | The page of a person, the card "Sign-in" (Person). |
+| `search` | `EhosWeb.PeopleLive` | Shows only the people whose name or email holds the text typed. | People, the search in the head of the card, past 8 rows (People). |
 | `agree` | `EhosWeb.PeopleLive` | Agrees that an application reads the people. | The page of an environment, the card "Agreements" (Environment). |
 | `withdraw` | `EhosWeb.PeopleLive` | Withdraws that agreement. | The page of an environment, the card "Agreements" (Environment). |
 | `validate` | `EhosWeb.PersonLive.Confirmation` | Checks the form of an invited person. | Stays on the sign-in page. |
@@ -218,7 +221,10 @@ states, notices and empty sentences that the section shows today. The rebuild ke
 | `account` | `/` | The account box at the bottom of the menu, with its menu and "Sign out" (Notices). | signed in as, the tabs of the account, GitHub accounts, theme, sign out |
 | `client-error` | `/` | The notices on every page (Notices). | the console cannot reach the server, reconnecting |
 | `server-error` | `/` | The notices on every page (Notices). | something went wrong, reconnecting |
+| `for-you` | `/` | Home, the card "For you": the first 5 rows, and "Show all" to the full list (Main, Main-1, Main-0). | promotions that wait, agreements to hosts that wait, nothing waits |
+| `your-applications` | `/` | Home, the card "Your applications" (Main, Main-1, Main-0). | your roles in each application and where, a link to the page of the application when you may open it, no roles, all applications |
 | `no-console` | `/` | The page of a person without the console (No-console). | your applications, no applications, account settings, sign out |
+| `no-console-applications` | `/` | The page of a person without the console, the card "Applications" (No-console). | the applications, no applications |
 | `application-continue` | `/` | The page that continues to an application after sign-in (No-console). | the application, its link |
 | `theme` | `/system/settings` | Account › Profile, the row "Theme" (Account-Profile). | your system, light, dark |
 | `terminals` | `/people/settings` | Account › Sign-ins, the rows of terminals (Account-Sign-ins). | signed in at, how long a sign-in lasts, no terminals |
