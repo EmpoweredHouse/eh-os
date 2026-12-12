@@ -182,19 +182,33 @@ defmodule EhosWeb.DeploymentDocumentsTest do
       assert nothing_deployed?()
     end
 
-    test "is 413 for a part with more than 10 headers", c do
-      headers = Enum.map_join(1..11, "", &"x-header-#{&1}: x\r\n")
-
-      body =
-        "--#{@boundary}\r\ncontent-disposition: form-data; name=\"manifest\"\r\n" <>
-          headers <> "\r\n{}\r\n--#{@boundary}--\r\n"
-
-      conn = post_body(c, body)
+    test "reads a part with 10 headers, and is 413 for one with more", c do
+      conn = post_body(c, part_with_headers(10))
 
       assert json_response(conn, 413) == %{
                "error" => "too_large",
-               "message" => "A part's headers are larger than 8192 bytes, or more than 10."
+               "message" =>
+                 "A part's headers are larger than 8192 bytes, or there are more than 10 of them."
              }
+
+      assert nothing_deployed?()
+      # The manifest of the part with 10 is read, and refused for what it says.
+      assert %{"error" => "invalid"} = c |> post_body(part_with_headers(9)) |> json_response(422)
+    end
+
+    test "is 422 for a part whose header holds a line break, or whose name a space", c do
+      for header <- ["x-value: a\nb", "x\nname: b", "x name: b"] do
+        body =
+          "--#{@boundary}\r\ncontent-disposition: form-data; name=\"manifest\"\r\n" <>
+            header <> "\r\n\r\n{}\r\n--#{@boundary}--\r\n"
+
+        assert c |> post_body(body) |> json_response(422) == %{
+                 "error" => "invalid",
+                 "message" =>
+                   "A part's header is not valid: " <>
+                     "a name and a value on one line, and no space in the name."
+               }
+      end
 
       assert nothing_deployed?()
     end
@@ -500,5 +514,13 @@ defmodule EhosWeb.DeploymentDocumentsTest do
     # Neither answer is a decision, so neither is recorded, a preview's included.
     assert nothing_deployed?()
     refute Repo.exists?(from e in Event, where: e.action == "deployment.preview")
+  end
+
+  # A manifest part with content-disposition and `extra` headers more.
+  defp part_with_headers(extra) do
+    headers = Enum.map_join(1..extra//1, "", &"x-header-#{&1}: x\r\n")
+
+    "--#{@boundary}\r\ncontent-disposition: form-data; name=\"manifest\"\r\n" <>
+      headers <> "\r\n{}\r\n--#{@boundary}--\r\n"
   end
 end

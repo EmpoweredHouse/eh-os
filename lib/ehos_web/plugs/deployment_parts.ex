@@ -44,6 +44,7 @@ defmodule EhosWeb.Plugs.DeploymentParts do
   # A part's headers are a disposition and perhaps a type: far less than Plug's 64 KB.
   @headers_length 8_192
   @max_headers 10
+  @header_rule "a name and a value on one line, and no space in the name."
   # How much is read at a time: Plug passes its `:length` to the adapter as the most one read
   # returns, and checks it only between reads, so a part is read in chunks this long and counted.
   @read_length 65_536
@@ -240,7 +241,7 @@ defmodule EhosWeb.Plugs.DeploymentParts do
 
       {:error, :too_large, conn} ->
         {:error, conn, :request_entity_too_large, :too_large,
-         "A part's headers are larger than #{@headers_length} bytes, or more than #{@max_headers}."}
+         "A part's headers are larger than #{@headers_length} bytes, or there are more than #{@max_headers} of them."}
 
       error ->
         error
@@ -273,7 +274,8 @@ defmodule EhosWeb.Plugs.DeploymentParts do
 
   defp passed(limits, length), do: Enum.find(limits, fn {limit, _message} -> length > limit end)
 
-  # Plug raises when the body ends before its closing boundary.
+  # Plug raises when the body ends before its closing boundary, and when a part's header holds a
+  # line break or a name a space.
   defp reading(conn, read) do
     read.(conn)
   rescue
@@ -285,7 +287,20 @@ defmodule EhosWeb.Plugs.DeploymentParts do
             "A #{conn.private[:ehos_parts_of]}'s body ends before its last part does."
           ),
         else: reraise(error, __STACKTRACE__)
+
+    error in [ErlangError, CaseClauseError] ->
+      if header_error?(error, __STACKTRACE__),
+        do: invalid(conn, "A part's header is not valid: #{@header_rule}"),
+        else: reraise(error, __STACKTRACE__)
   end
+
+  defp header_error?(%ErlangError{original: original}, _stacktrace),
+    do: original in [:invalid_header_name, :invalid_header_value]
+
+  defp header_error?(%CaseClauseError{}, [{:plug_multipart, _function, _arity, _at} | _rest]),
+    do: true
+
+  defp header_error?(_error, _stacktrace), do: false
 
   # The name a part's `content-disposition: form-data; name="…"` gives it, if any.
   defp name(headers) do
