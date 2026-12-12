@@ -1,0 +1,7 @@
+project: ehos
+kind: Fixed
+body: The operator delivers a parked message again only into room that a subscriber's acknowledgements, as the operator itself read them, leave in its stream, also after a status write was lost while it made the subscriber's consumer again.
+time: 2026-12-11T16:04:26.718143+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/eh-os#2300
