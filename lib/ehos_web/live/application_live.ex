@@ -389,6 +389,11 @@ defmodule EhosWeb.ApplicationLive do
   defp section_label(:production), do: "Production"
   defp section_label(:ephemeral), do: "Ephemeral environments"
 
+  defp within?(held, page, application) do
+    {capability, :anywhere} = page.__authorize__()
+    Authorize.permits?(held, {capability, :within_application}, application)
+  end
+
   # The tabs that this LiveView shows move by a patch, and the others open their page. A tab
   # whose right the page has read again since it opened leaves with that right.
   defp tabs(tabs, %{application: application} = assigns) do
@@ -454,9 +459,9 @@ defmodule EhosWeb.ApplicationLive do
      |> assign(:places, [])
      |> assign(state: :pending, refresh: nil)
      # The deployment of an image by hand, and the role bindings, are pages of their own, each
-     # linked for whoever it lets in.
-     |> assign(:by_hand?, Authorize.permits?(held, EhosWeb.DeployLive.__authorize__()))
-     |> assign(:bindings?, Authorize.permits?(held, EhosWeb.BindingsLive.__authorize__()))
+     # linked for whoever it lets in for this application, as the tabs link them.
+     |> assign(:by_hand?, within?(held, EhosWeb.DeployLive, application))
+     |> assign(:bindings?, within?(held, EhosWeb.BindingsLive, application))
      |> assign(:version_counts, %{versions: 0, environments: 0})
      |> assign(:environment, nil)
      |> assign(:history, nil)

@@ -197,6 +197,35 @@ defmodule EhosWeb.ApplicationFrameLiveTest do
       render_patch(view, ~p"/applications/ledger?tab=environments")
       assert has_element?(view, "#application-environments-#{c.target.name}")
       refute has_element?(view, "#application-environments-#{c.other.name}")
+
+      # What they may do in that environment, they reach from the application's tabs.
+      assert has_element?(view, "#object-tab-builds")
+      assert has_element?(view, "#object-tab-access")
+
+      {:ok, view, _html} = live(conn, ~p"/deploy?application=ledger")
+      assert has_element?(view, "#object-header h1", "ledger")
+    end
+
+    test "rights held in another application give no link on this one's tabs", c do
+      administrator = person_fixture()
+      bind_role(administrator, "ehos.administrator")
+
+      manifest =
+        File.read!(@v2) |> Jason.decode!() |> rename_manifest_v2("payroll") |> Jason.encode!()
+
+      {:ok, _} = Deployments.deploy(Scope.for_person(administrator), c.target, @image, manifest)
+      ledger = Applications.get_application_by_name("ledger")
+      payroll = Applications.get_application_by_name("payroll")
+      reader = person_fixture()
+      bind_role(reader, "ehos.registrar", {:application, ledger.id})
+      bind_role(reader, "ehos.application_administrator", {:application, payroll.id})
+
+      {:ok, view, _html} = live(log_in_person(c.conn, reader), ~p"/applications/ledger?tab=roles")
+      assert has_element?(view, "#object-tab-access")
+      refute has_element?(view, "#access-role-bindings")
+
+      render_patch(view, ~p"/applications/ledger?tab=builds")
+      refute has_element?(view, "#deploy-by-hand")
     end
 
     test "a deployer of another application gets no frame of this one where they deploy",
