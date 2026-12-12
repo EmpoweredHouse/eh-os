@@ -17,6 +17,9 @@ defmodule EhosWeb.PeopleAgreementLiveTest do
   alias Ehos.Deployments
   alias Ehos.People.Agreements
 
+  # An environment's page reads its state from the cluster when it opens.
+  setup do: mock_environment_status_not_found()
+
   @moduletag evidence: "D-81"
 
   @v2 "test/support/fixtures/manifests/ledger.v2.json"

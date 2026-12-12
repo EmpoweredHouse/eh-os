@@ -4,10 +4,14 @@ defmodule EhosWeb.UtilityServiceLiveTest do
   import Phoenix.LiveViewTest
   import Ehos.AccountsFixtures
   import Ehos.AuthorityFixtures
+  import Ehos.ClusterMocks
 
   alias Ehos.Accounts.Scope
   alias Ehos.Applications
   alias Ehos.Applications.EhosYaml
+
+  # An environment's page reads its state from the cluster when it opens.
+  setup do: mock_environment_status_not_found()
 
   @moduletag evidence: "D-175"
 
@@ -117,7 +121,7 @@ defmodule EhosWeb.UtilityServiceLiveTest do
 
     {:ok, view, _html} = live(conn, ~p"/applications/#{name}?tab=roles")
     assert view |> element("#application-kind") |> render() =~ "Utility service"
-    assert view |> element("#tab-versions") |> render() =~ "Versions"
+    assert has_element?(view, "#object-tab-access[aria-current='page']")
     assert has_element?(view, "#roles-explained", "no person gets a role of it")
     assert has_element?(view, "#roles-in-force", "Versions in force in each environment")
     assert has_element?(view, "#versions-#{version.id}", "0 roles")

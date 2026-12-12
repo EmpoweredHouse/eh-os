@@ -202,18 +202,8 @@ defmodule EhosWeb.Navigation do
          icon: "hero-users",
          owns: [{"/people", :exact}]
        }},
-      # The pages whose place in an object comes later (D-223): Deploy and Role bindings go to an
-      # application's tabs, Approvals to Home, the check of an ehos.yaml to Applications, and the
-      # map of production to the page of an environment.
-      {EhosWeb.DeployLive,
-       %{
-         id: "nav-deploy",
-         label: "Deploy",
-         to: ~p"/deploy",
-         icon: "hero-rocket-launch",
-         group: :more,
-         owns: [{"/deploy", :exact}]
-       }},
+      # The pages whose place in an object comes later (D-223): Approvals goes to Home, and the
+      # check of an ehos.yaml to Applications.
       # D-105: what waits for a process owner's approval, who may hold nothing else.
       {EhosWeb.WaitingPromotionsLive,
        %{
@@ -223,24 +213,6 @@ defmodule EhosWeb.Navigation do
          icon: "hero-arrow-up-circle",
          group: :more,
          owns: [{"/promotions", :exact}]
-       }},
-      {EhosWeb.LandscapeLive,
-       %{
-         id: "nav-landscape",
-         label: "Landscape",
-         to: ~p"/landscape",
-         icon: "hero-share",
-         group: :more,
-         owns: [{"/landscape", :exact}]
-       }},
-      {EhosWeb.BindingsLive,
-       %{
-         id: "nav-bindings",
-         label: "Role bindings",
-         to: ~p"/bindings",
-         icon: "hero-link",
-         group: :more,
-         owns: [{"/bindings", :nested}]
        }},
       # Checking a file decides nothing, so anyone signed in may (D-51).
       {:signed_in,

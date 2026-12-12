@@ -52,9 +52,11 @@ defmodule EhosWeb.DeployLive do
   alias Ehos.Promotions
   alias Ehos.Resources
   alias Ehos.Review
+  alias EhosWeb.Authorize
   alias EhosWeb.EnvironmentRemoval
   alias EhosWeb.EnvironmentsLive
   alias EhosWeb.Forms
+  alias EhosWeb.Objects
 
   # The choice of a new ephemeral environment: no environment's name holds a colon.
   @new ":new"
@@ -63,6 +65,12 @@ defmodule EhosWeb.DeployLive do
   def render(assigns) do
     ~H"""
     <Layouts.app flash={@flash} current_scope={@current_scope} navigation={@navigation}>
+      <%!-- D-223: under the tab Builds of the application that the address names, for whoever
+           may open it. --%>
+      <%= if @object do %>
+        <.object_header title={@object.title} path={[{"Applications", ~p"/applications"}]} />
+        <.object_tabs tabs={@object.tabs} active="builds" />
+      <% end %>
       <.header>
         Deploy
         <:subtitle>
@@ -537,6 +545,7 @@ defmodule EhosWeb.DeployLive do
 
         {:ok,
          socket
+         |> assign(:object, object(socket, name))
          |> assign(:environments, environments)
          |> assign(:new, new)
          |> assign(
@@ -579,6 +588,7 @@ defmodule EhosWeb.DeployLive do
     {:ok,
      socket
      |> assign(:environments, environments)
+     |> assign(:object, object(socket, params["application"]))
      |> assign(:form, deploy_form(%{"environment" => chosen, "image" => "", "manifest" => ""}))
      |> assign(:upload_form, to_form(%{}))
      |> assign(:refused, [])
@@ -595,6 +605,21 @@ defmodule EhosWeb.DeployLive do
        max_file_size: Applications.max_manifest_bytes()
      )}
   end
+
+  # The frame of the application that the address names, with the tabs the reader may open, or
+  # nil. The page itself stays open to whoever may deploy anywhere.
+  defp object(socket, name) when is_binary(name) do
+    case Applications.get_application_by_name(name) do
+      %Applications.Application{} = application ->
+        {held, _socket} = Authorize.held(socket)
+        Objects.application_object(socket.assigns.current_scope.person, held, application)
+
+      nil ->
+        nil
+    end
+  end
+
+  defp object(_socket, _none), do: nil
 
   @deploy_fields %{
     environment: :string,
