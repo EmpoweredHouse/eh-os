@@ -75,8 +75,10 @@ defmodule EhosWeb.ApplicationRolesLiveTest do
 
     deployed = "#versions-#{c.deployed.id}"
     refute has_element?(view, deployed <> " .version-latest")
-    assert has_element?(view, deployed <> " .version-in-force", "in force in #{c.target.name}")
-    assert has_element?(view, deployed <> " .version-deployed", "deployed in #{c.target.name}")
+    # #2386: a preview is counted, so that a badge stays short; its title names each environment.
+    in_force = deployed <> ~s( .version-in-force[title="#{c.target.name}"])
+    assert has_element?(view, in_force, "in force in 1 preview")
+    assert has_element?(view, deployed <> ~s( .version-deployed[title="#{c.target.name}"]))
   end
 
   test "says how each version arrived, and what it changed from the one before", c do
@@ -193,8 +195,8 @@ defmodule EhosWeb.ApplicationRolesLiveTest do
 
     assert has_element?(
              view,
-             "#versions-#{c.submitted.id} .version-in-force",
-             "in force in #{c.target.name}"
+             ~s(#versions-#{c.submitted.id} .version-in-force[title="#{c.target.name}"]),
+             "in force in 1 preview"
            )
 
     refute has_element?(view, "#versions-#{c.submitted.id} .version-deployed")
@@ -247,7 +249,11 @@ defmodule EhosWeb.ApplicationRolesLiveTest do
     refute has_element?(view, deployed, c.target.name)
     refute has_element?(view, deployed, c.administrator.email)
 
-    assert has_element?(view, "#versions-#{c.submitted.id} .version-deployed", staging.name)
+    assert has_element?(
+             view,
+             ~s(#versions-#{c.submitted.id} .version-deployed[title*="#{staging.name}"])
+           )
+
     submitted = "#versions-#{c.submitted.id} .version-arrived"
     assert has_element?(view, submitted, "Submitted on its own.")
     refute has_element?(view, submitted, c.administrator.email)

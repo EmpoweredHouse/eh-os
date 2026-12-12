@@ -1979,8 +1979,8 @@ defmodule Ehos.Deployments do
               roles: [Applications.described_role()],
               egress: [String.t()],
               latest: boolean(),
-              in_force_in: [String.t()],
-              deployed_in: [String.t()],
+              in_force_in: [Environment.t()],
+              deployed_in: [Environment.t()],
               arrived: arrived(),
               changes: map() | nil
             }
