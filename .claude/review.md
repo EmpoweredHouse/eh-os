@@ -467,7 +467,7 @@ Look for these on purpose; each one has already happened here.
   wrong page or module, and a tag written as the code writes it (`:for={x <- @xs}` before `id=`).
 - A console form that ends at another origin: the console's Content-Security-Policy has
   `form-action 'self'`, so the browser refuses a redirect to another origin that answers a form,
-  and `ConnTest` applies no CSP, so the test passes. The answer is a page that goes on by itself,
+  and `ConnTest` sets the header but no browser enforces it, so the test passes. The answer is a page that goes on by itself,
   as the sign-in's continue page does (#2349, GitHub's authorization page).
 - A LiveView's form that posts to a controller works before the page connects. What the form sends
   must already be in the static render, not only in assigns that `connected?` reads (#2349, the

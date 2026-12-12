@@ -313,6 +313,7 @@ states, notices and empty sentences that the section shows today. The rebuild ke
 | `assistant-sign-ins` | `/me/assistants` | Account › Sign-ins, the rows of AI assistants (Account-Sign-ins). | signed in at, removed, no AI assistants |
 | `my-data-sessions` | `/me/sessions` | Account › Data sessions (Account-Data). | opening, open, ended, read, write, ends with its role binding, no data sessions |
 | `link-github-account` | `/github-accounts` | Account › Profile, "Link a GitHub account" in the row "GitHub" (Account-GitHub). | who is signed in, no GitHub App, an attempt started with ehosctl, linked, refused, the advice to revoke the app on GitHub |
+| `github-continue` | `/github-accounts/callback` | The page that continues to GitHub after **Link a GitHub account**, which `EhosWeb.GitHubLinkController` draws (Account-GitHub). | GitHub's authorization page, its link |
 | `my-github-accounts` | `/github-accounts` | Account › Profile, the row "GitHub" (Account-GitHub). | linked, signed in with GitHub or claimed, no GitHub accounts, older |
 | `issued-credential` | `/credentials` | Account › Credentials, the credential after "Issue" (Account-Credentials). | for, until, the capabilities, the token once, refused when no role grants a capability |
 | `check-refused` | `/ehos-yaml` | Check an ehos.yaml, the errors (EhosYaml). | the errors, empty |

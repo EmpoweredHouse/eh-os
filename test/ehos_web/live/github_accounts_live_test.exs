@@ -113,7 +113,7 @@ defmodule EhosWeb.GitHubAccountsLiveTest do
       mock_app()
       conn = log_in_person(c.conn, c.grace)
 
-      for attempt <- ["", "not-an-id"] do
+      for attempt <- ["", "not-an-id", "aaaaaaaaaaaaaaaa"] do
         {:ok, view, _html} = live(conn, ~p"/github-accounts?attempt=#{attempt}")
 
         refute has_element?(view, "#attempt-refused")

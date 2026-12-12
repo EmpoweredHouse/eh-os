@@ -31,7 +31,8 @@ defmodule EhosWeb.GitHubLinkController do
   @doc "`POST /github-accounts/link`: sends the browser to GitHub to link a GitHub account."
   @spec link(Plug.Conn.t(), map()) :: Plug.Conn.t()
   def link(conn, params) do
-    attempt = attempt(params)
+    # Anything but an attempt's id is kept nowhere: the session cookie has 4 KB.
+    attempt = GitHubAccountsLive.attempt_id(params)
 
     case started(conn, attempt) do
       {:ok, %{redirect: redirect}} ->
@@ -116,16 +117,6 @@ defmodule EhosWeb.GitHubLinkController do
 
   defp answer(%{"code" => code}) when is_binary(code), do: {:code, code}
   defp answer(params), do: {:error, params["error"]}
-
-  # Anything but an attempt's id is no attempt, and is kept nowhere: the session cookie has 4 KB.
-  defp attempt(%{"attempt" => attempt}) when is_binary(attempt) do
-    case Ecto.UUID.cast(attempt) do
-      {:ok, id} -> id
-      :error -> nil
-    end
-  end
-
-  defp attempt(_params), do: nil
 
   defp page(nil), do: ~p"/github-accounts"
   defp page(attempt), do: ~p"/github-accounts?attempt=#{attempt}"

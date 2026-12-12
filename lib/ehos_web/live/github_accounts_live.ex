@@ -153,7 +153,7 @@ defmodule EhosWeb.GitHubAccountsLive do
     # Read once connected: reading the outcome marks its advice seen, and the static render would
     # mark it before the person sees it. The attempt first, so its notice is not listed twice.
     # The form works before the page connects, so the static render already takes the attempt.
-    requested = requested(params)
+    requested = attempt_id(params)
     attempt = if connected?, do: attempt(scope, requested, session["person_token"])
     notices = if connected?, do: GitHubAccounts.notices(scope), else: []
 
@@ -198,16 +198,6 @@ defmodule EhosWeb.GitHubAccountsLive do
     %{refused: reason}
   end
 
-  # Anything but an attempt's id is no attempt: nothing is taken, refused or recorded for it.
-  defp requested(%{"attempt" => id}) when is_binary(id) do
-    case Ecto.UUID.cast(id) do
-      {:ok, id} -> id
-      :error -> nil
-    end
-  end
-
-  defp requested(_params), do: nil
-
   # The attempt the form takes: the one asked for while it is unread (the static render), or
   # while it waits.
   defp taking(id, nil), do: id
@@ -236,6 +226,22 @@ defmodule EhosWeb.GitHubAccountsLive do
 
   defp notice_sentence(%{outcome: :linked}), do: "EHOS linked your GitHub account."
   defp notice_sentence(_notice), do: "EHOS did not link your GitHub account."
+
+  @doc """
+  The id of the attempt that `params` name as `attempt`, or `nil` for anything but an attempt's id
+  as text: nothing is taken, refused, recorded or kept in the session for it. The page's, and the
+  form's (`EhosWeb.GitHubLinkController`).
+  """
+  @spec attempt_id(map()) :: Ecto.UUID.t() | nil
+  # Only the 36 characters of the text form: `Ecto.UUID.cast/1` also takes 16 raw bytes.
+  def attempt_id(%{"attempt" => id}) when is_binary(id) and byte_size(id) == 36 do
+    case Ecto.UUID.cast(id) do
+      {:ok, id} -> id
+      :error -> nil
+    end
+  end
+
+  def attempt_id(_params), do: nil
 
   @doc """
   The sentence for a refusal of `reason` when a person removes a GitHub account: the page's, and
