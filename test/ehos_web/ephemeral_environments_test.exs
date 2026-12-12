@@ -419,7 +419,7 @@ defmodule EhosWeb.EphemeralEnvironmentsTest do
       {:ok, view, _html} = live(log_in_person(c.conn, c.deployer), ~p"/environments")
       row = "#environments-#{environment.id}"
 
-      assert has_element?(view, "#{row} > td:last-child #{row}-remove.hidden")
+      assert has_element?(view, "#{row} > td:nth-last-child(2) #{row}-remove.hidden")
       assert has_element?(view, "#{row} > td:first-child #{row}-remove-narrow")
       refute has_element?(view, "#remove-ledger-pr-5")
 

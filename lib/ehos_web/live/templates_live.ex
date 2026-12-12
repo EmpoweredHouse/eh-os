@@ -435,15 +435,14 @@ defmodule EhosWeb.TemplatesLive do
             with New environment template.
           </span>
         </:empty>
-        <.table id="template-list" rows={@streams.templates} align="middle">
+        <.table
+          id="template-list"
+          rows={@streams.templates}
+          align="middle"
+          row_link={fn {_id, template} -> {:navigate, ~p"/templates/#{template.name}"} end}
+        >
           <:col :let={{id, template}} label="Name">
-            <.link
-              id={"#{id}-link"}
-              navigate={~p"/templates/#{template.name}"}
-              class="whitespace-nowrap font-mono underline"
-            >
-              {template.name}
-            </.link>
+            <span class="whitespace-nowrap font-mono text-fg">{template.name}</span>
             <.badge :if={template.default} id={"#{id}-default"} class="ml-2">default</.badge>
           </:col>
           <:col :let={{id, template}} label="Seed profile">

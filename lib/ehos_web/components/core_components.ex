@@ -715,7 +715,14 @@ defmodule EhosWeb.CoreComponents do
   row's id, and the detail row, `<row id>-detail`, starts hidden: `<.detail_toggle>` in a cell of
   the row opens and closes it. Such a table needs a row id, for its toggles to name, and takes
   neither `loading`, since in a stream LiveView would keep the placeholder rows once loaded, nor
-  `row_click`, since the row opens with its toggle instead.
+  `row_link`, since the row opens with its toggle instead.
+
+  `row_link` makes a row open its object, as docs/DESIGN.md, "Lists", asks: given a row, it gives
+  `{:navigate, path}`, `{:patch, path}`, or `nil` for a row that opens nothing. The row's last cell
+  then holds a link with a chevron, `<row id>-open`, which covers the whole row, so a click or a
+  tap anywhere on the row follows it. A link or a button in another cell stays above it and does
+  its own action. The link's name is the row's first cell, `<row id>-name`, so such a table needs
+  a row id. A row needs no "Open" link of its own.
 
   ## Examples
 
@@ -728,7 +735,10 @@ defmodule EhosWeb.CoreComponents do
   attr :id, :string, required: true
   attr :rows, :list, required: true
   attr :row_id, :any, default: nil, doc: "the function for generating the row id"
-  attr :row_click, :any, default: nil, doc: "the function for handling phx-click on each row"
+
+  attr :row_link, :any,
+    default: nil,
+    doc: "given a row, `{:navigate, path}` or `{:patch, path}` that the row opens, or `nil`"
 
   attr :loading, :boolean,
     default: false,
@@ -762,10 +772,13 @@ defmodule EhosWeb.CoreComponents do
           table_cell_class(),
           if(assigns.align == "middle", do: "align-middle", else: "align-top")
         ],
-        span: length(assigns.col) + if(assigns.action == [], do: 0, else: 1)
+        span:
+          length(assigns.col) + if(assigns.action == [], do: 0, else: 1) +
+            if(assigns.row_link, do: 1, else: 0)
       )
 
     :ok = detailed!(assigns)
+    :ok = linked!(assigns)
 
     ~H"""
     <.detail_table
@@ -794,6 +807,7 @@ defmodule EhosWeb.CoreComponents do
             <th :if={@action != []} class={@th_class}>
               <span class="sr-only">{gettext("Actions")}</span>
             </th>
+            <th :if={@row_link} class={@th_class}></th>
           </tr>
         </thead>
         <%!-- Hidden while loading, so the placeholders stand in place of rows already there. --%>
@@ -814,12 +828,15 @@ defmodule EhosWeb.CoreComponents do
           <tr
             :for={row <- @rows}
             id={@row_id && @row_id.(row)}
-            class="transition-colors duration-200 hover:bg-surface-2"
+            class={[
+              "transition-colors duration-200 hover:bg-surface-2",
+              @row_link && @row_link.(row) && "row-opens"
+            ]}
           >
             <td
-              :for={col <- @col}
-              phx-click={@row_click && @row_click.(row)}
-              class={[@td_class, @row_click && "hover:cursor-pointer"]}
+              :for={{col, index} <- Enum.with_index(@col)}
+              id={index == 0 && @row_link && "#{@row_id.(row)}-name"}
+              class={@td_class}
             >
               {render_slot(col, @row_item.(row))}
             </td>
@@ -829,6 +846,9 @@ defmodule EhosWeb.CoreComponents do
                   {render_slot(action, @row_item.(row))}
                 <% end %>
               </div>
+            </td>
+            <td :if={@row_link} class={[@td_class, "w-0 text-right"]}>
+              <.row_open id={@row_id.(row)} link={@row_link.(row)} />
             </td>
           </tr>
         </tbody>
@@ -842,6 +862,7 @@ defmodule EhosWeb.CoreComponents do
               ]} />
             </td>
             <td :if={@action != []} class={@td_class} />
+            <td :if={@row_link} class={@td_class} />
           </tr>
         </tbody>
       </table>
@@ -855,13 +876,43 @@ defmodule EhosWeb.CoreComponents do
   defp detailed!(%{loading: true}),
     do: raise(ArgumentError, "a table with :detail does not take loading")
 
-  defp detailed!(%{row_click: click}) when not is_nil(click),
-    do: raise(ArgumentError, "a table with :detail does not take row_click")
+  defp detailed!(%{row_link: link}) when not is_nil(link),
+    do: raise(ArgumentError, "a table with :detail does not take row_link")
 
   defp detailed!(%{row_id: nil}),
     do: raise(ArgumentError, "a table with :detail needs row_id, or a stream")
 
   defp detailed!(_assigns), do: :ok
+
+  # The link of a row is named by its first cell, whose id is the row's.
+  defp linked!(%{row_link: link, row_id: nil}) when not is_nil(link),
+    do: raise(ArgumentError, "a table with row_link needs row_id, or a stream")
+
+  defp linked!(_assigns), do: :ok
+
+  # The link that covers a row which opens its object (`row_link`); a row that opens nothing has
+  # none, and its cell stays empty.
+  attr :id, :string, required: true
+  attr :link, :any, required: true
+
+  defp row_open(%{link: nil} = assigns), do: ~H""
+
+  defp row_open(%{link: {kind, path}} = assigns) when kind in [:navigate, :patch] do
+    assigns = assign(assigns, navigate: kind == :navigate && path, patch: kind == :patch && path)
+
+    ~H"""
+    <.link
+      id={"#{@id}-open"}
+      navigate={@navigate || nil}
+      patch={@patch || nil}
+      data-row-link
+      aria-labelledby={"#{@id}-name"}
+      class="inline-flex rounded-sm text-fg-tertiary focus-ring"
+    >
+      <.icon name="hero-chevron-right" class="size-4" />
+    </.link>
+    """
+  end
 
   # The table with a row of its own under each row (#1209). A stream's container is then the
   # table, since each item is a `<tbody>`; LiveView keeps what is not an item, its head and the

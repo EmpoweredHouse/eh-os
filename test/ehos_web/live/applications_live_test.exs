@@ -43,7 +43,7 @@ defmodule EhosWeb.ApplicationsLiveTest do
     submit_manifest!(administrator)
     {:ok, view, _html} = live(conn, ~p"/applications")
 
-    assert has_element?(view, "#applications a", "office")
+    assert has_element?(view, "#applications td", "office")
 
     # #1212: the upload registers a new application; a build is deployed from the Builds tab.
     assert has_element?(view, "#new-manifest", "Register an application")
@@ -58,7 +58,7 @@ defmodule EhosWeb.ApplicationsLiveTest do
              "use the Builds tab on the page of the application"
            )
 
-    assert has_element?(view, "#applications a", "office")
+    assert has_element?(view, "#applications td", "office")
     assert page_title(view) =~ "Register an application"
     upload(view, Jason.encode!(manifest_fixture()))
 
@@ -190,13 +190,13 @@ defmodule EhosWeb.ApplicationsLiveTest do
   } do
     submit_manifest!(administrator)
     {:ok, view, _html} = live(conn, ~p"/applications?new")
-    assert has_element?(view, "#applications a", "office")
+    assert has_element?(view, "#applications td", "office")
 
     view |> element("#cancel-manifest") |> render_click()
 
     assert_patch(view, ~p"/applications")
     refute has_element?(view, "#manifest-upload")
-    assert has_element?(view, "#applications a", "office")
+    assert has_element?(view, "#applications td", "office")
   end
 
   describe "the layout (D-223)" do
@@ -240,8 +240,8 @@ defmodule EhosWeb.ApplicationsLiveTest do
 
       view |> element("#applications-search") |> render_change(%{query: "app3x"})
 
-      assert has_element?(view, "#applications a", "app3x#{suffix}")
-      refute has_element?(view, "#applications a", "app4x#{suffix}")
+      assert has_element?(view, "#applications td", "app3x#{suffix}")
+      refute has_element?(view, "#applications td", "app4x#{suffix}")
     end
   end
 

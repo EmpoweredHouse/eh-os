@@ -127,7 +127,7 @@ defmodule EhosWeb.DomainsLiveTest do
     1 = Domains.check_due()
 
     {:ok, list, _html} = live(c.conn, ~p"/domains")
-    assert has_element?(list, "#domains a", c.domain)
+    assert has_element?(list, "#domains td", c.domain)
 
     {:ok, page, _html} = live(c.conn, ~p"/domains/#{c.domain}")
 
@@ -160,8 +160,8 @@ defmodule EhosWeb.DomainsLiveTest do
 
     {:ok, list, _html} = live(c.conn, ~p"/domains")
 
-    assert has_element?(list, "#domains a", "a-b.client.example")
-    assert has_element?(list, "#domains a", "a.b.client.example")
+    assert has_element?(list, "#domains td", "a-b.client.example")
+    assert has_element?(list, "#domains td", "a.b.client.example")
   end
 
   test "says why no domain can be mapped on an installation without public certificates", c do

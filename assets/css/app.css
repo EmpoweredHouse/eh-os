@@ -65,3 +65,22 @@
     padding-block: 0;
   }
 }
+
+/* A row of a list that opens its object (docs/DESIGN.md, "Lists"): the link of its last cell
+   covers the whole row, and each other control in the row stays above it, so a button or a link
+   in a cell still does its own action. */
+@utility row-opens {
+  position: relative;
+  cursor: pointer;
+
+  & :is(a, button, input, select, textarea, summary, label):not([data-row-link]) {
+    position: relative;
+    z-index: 1;
+  }
+
+  & [data-row-link]::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+  }
+}

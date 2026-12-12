@@ -155,11 +155,14 @@ defmodule EhosWeb.EnvironmentsLive do
             No environments. An environment shows here when a person or a pipeline creates it.
           </span>
         </:empty>
-        <.table id="environment-list" rows={@streams.environments} align="middle">
+        <.table
+          id="environment-list"
+          rows={@streams.environments}
+          align="middle"
+          row_link={fn {_id, row} -> {:navigate, ~p"/environments/#{row.environment.name}"} end}
+        >
           <:col :let={{id, row}} label="Name">
-            <.link navigate={~p"/environments/#{row.environment.name}"} class="whitespace-nowrap">
-              {row.environment.name}
-            </.link>
+            <span class="whitespace-nowrap">{row.environment.name}</span>
             <.remove_button
               :if={row.removable?}
               id={"#{id}-remove-narrow"}

@@ -155,9 +155,10 @@ defmodule EhosWeb.InstallationLive do
         id="installation-environments"
         rows={@streams.environments}
         loading={@reading == :pending}
+        row_link={fn {_id, environment} -> {:navigate, ~p"/environments/#{environment.name}"} end}
       >
         <:col :let={{_id, environment}} label="Environment">
-          <.link navigate={~p"/environments/#{environment.name}"}>{environment.name}</.link>
+          <span class="text-fg">{environment.name}</span>
         </:col>
         <:col :let={{id, environment}} label="CPU used">
           <span id={"#{id}_cpu"}>{measured(environment.used, :cpu_millicores)}</span>

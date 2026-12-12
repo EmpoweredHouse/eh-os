@@ -169,9 +169,13 @@ defmodule EhosWeb.BindingsLive do
               No person or agent has a name that holds "{@query}".
             <% end %>
           </:empty>
-          <.table id="principals-table" rows={@streams.principals}>
+          <.table
+            id="principals-table"
+            rows={@streams.principals}
+            row_link={fn {_id, held} -> {:patch, ~p"/bindings/#{held.id}"} end}
+          >
             <:col :let={{_id, held}} label="Principal">
-              <.link patch={~p"/bindings/#{held.id}"} class="underline">{held.label}</.link>
+              <span class="text-fg">{held.label}</span>
             </:col>
             <:col :let={{_id, held}} label="Kind">{held.kind}</:col>
             <:col :let={{_id, held}} label="Roles">{held.count}</:col>

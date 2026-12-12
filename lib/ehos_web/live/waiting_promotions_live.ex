@@ -65,21 +65,15 @@ defmodule EhosWeb.WaitingPromotionsLive do
           id="waiting-promotions-table"
           rows={@waiting}
           row_id={&"waiting-#{&1.id}"}
+          row_link={
+            &{:navigate, ~p"/applications/#{&1.application.name}/promotions/#{&1.id}"}
+          }
         >
           <:col :let={promotion} label="Application">{promotion.application.name}</:col>
           <:col :let={promotion} label="To">{promotion.environment.name}</:col>
           <:col :let={promotion} label="From">{promotion.candidate.environment.name}</:col>
           <:col :let={promotion} label="Asked">
             {Calendar.strftime(promotion.inserted_at, "%Y-%m-%d %H:%M UTC")}
-          </:col>
-          <:col :let={promotion} label="">
-            <.link
-              id={"open-#{promotion.id}"}
-              navigate={~p"/applications/#{promotion.application.name}/promotions/#{promotion.id}"}
-              class="underline"
-            >
-              Review
-            </.link>
           </:col>
         </.table>
       </.table_card>
