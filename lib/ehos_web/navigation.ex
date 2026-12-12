@@ -8,8 +8,8 @@ defmodule EhosWeb.Navigation do
   here at the same scope, so the menu and the page cannot disagree. Installation shows when the
   person may open one of its tabs (`EhosWeb.Objects`), and leads to the first of them.
 
-  Under them, in a group of their own, are the pages whose place in an object the console does not
-  have yet, each with the capability of its page. They leave the menu as their object takes them.
+  A page whose place in an object the console does not have yet goes under them, in the group
+  More, with the capability of its page; no page is there now, and the menu then draws no More.
   The links of the account box's menu follow.
 
   The link of the page being viewed is marked `active?`, on every navigation within the session:
