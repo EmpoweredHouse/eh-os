@@ -192,7 +192,7 @@ defmodule Ehos.Mcp.EndpointClient do
 
     pid =
       spawn_link(fn ->
-        Registry.register(registry, person, nil)
+        {:ok, _owner} = Registry.register(registry, person, nil)
         send(test, {:held, self()})
 
         receive do
