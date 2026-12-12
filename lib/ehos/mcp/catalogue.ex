@@ -16,9 +16,10 @@ defmodule Ehos.Mcp.Catalogue do
   # The most reductions a schema check may use: a bound on work, not on time, so that a check that
   # waits for a scheduler on a busy node is not refused (#2384). A check of arguments as they come
   # takes 2,000 to 9,000; one value of an array whose `items` has one `pattern` costs about 45, and
-  # 256 KiB holds at most about 130,000 values, about 6,000,000. A richer `items` costs more. A reduction's cost depends on the work: a `pattern` that scans
-  # again from each place in a long text, such as `\w*\d`, costs up to about 140 nanoseconds, so
-  # the bound stops it after about 1.4 seconds of CPU.
+  # 256 KiB holds at most about 130,000 values, about 6,000,000. A richer `items` costs more. A
+  # reduction's cost depends on the work: a `pattern` that scans again from each place in a long
+  # text, such as `\w*\d`, costs up to about 140 nanoseconds, so the bound stops it after about 1.4
+  # seconds of CPU.
   @check_reductions 10_000_000
   # The most milliseconds a schema check may last, whatever its reductions: past what a check takes
   # on a node that is not starved. A call holds one of a pod's 8 connections while it is checked:
