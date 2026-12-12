@@ -89,6 +89,18 @@ defmodule EhosWeb.AccountTest do
       assert has_element?(view, "#email_form")
     end
 
+    test "Sign-ins opened from Profile by its tab lists the sign-ins", %{conn: conn} = c do
+      terminal = terminal_sign_in_fixture(c.person)
+      staging = environment_fixture(%{type: "ephemeral"})
+      assistant = assistant_sign_in_fixture(c.person, staging)
+
+      {:ok, view, _html} = conn |> log_in_person(c.person) |> live(~p"/people/settings")
+      view |> element("#object-tab-sign-ins") |> render_click()
+
+      assert has_element?(view, "#terminals-#{terminal.family_id}")
+      assert has_element?(view, "#assistant_sign_ins-#{assistant.family_id}")
+    end
+
     test "Profile holds the name, the email, the password and the theme", %{conn: conn} = c do
       {:ok, view, _html} = conn |> log_in_person(c.person) |> live(~p"/people/settings")
 

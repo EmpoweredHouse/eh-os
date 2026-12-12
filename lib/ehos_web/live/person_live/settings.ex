@@ -101,7 +101,9 @@ defmodule EhosWeb.PersonLive.Settings do
       |> assign(:password_form, to_form(password_changeset))
       |> assign(:trigger_submit, false)
       |> assign(:mail_enabled?, Mailer.enabled?())
-      |> SignIns.read()
+      |> assign(terminal_count: 0, assistant_count: 0)
+      |> stream(:terminals, [])
+      |> stream(:assistant_sign_ins, [])
 
     {:ok, socket}
   end
@@ -112,12 +114,14 @@ defmodule EhosWeb.PersonLive.Settings do
     %{object | tabs: tabs}
   end
 
+  # The sign-ins are read each time their tab is shown: LiveView drops a stream's rows after a
+  # render, so the rows read for a tab not shown would be gone once the tab is.
   @impl true
-  def handle_params(params, _uri, socket) do
-    tab = if params["tab"] == "sign-ins", do: "sign-ins", else: "profile"
-    title = if tab == "sign-ins", do: "Sign-ins", else: "Profile"
-    {:noreply, assign(socket, tab: tab, page_title: title)}
-  end
+  def handle_params(%{"tab" => "sign-ins"}, _uri, socket),
+    do: {:noreply, socket |> assign(tab: "sign-ins", page_title: "Sign-ins") |> SignIns.read()}
+
+  def handle_params(_params, _uri, socket),
+    do: {:noreply, assign(socket, tab: "profile", page_title: "Profile")}
 
   @impl true
   def handle_event("sign_out_terminal", %{"id" => id}, socket) when is_binary(id),
