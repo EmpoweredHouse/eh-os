@@ -84,9 +84,12 @@ defmodule EhosWeb.PeopleLive do
           row_link={&person_link(&1, @manager?, @binder?)}
           row_label={fn {_id, person} -> person.name || person.email end}
         >
-          <:col :let={{_id, person}} label="Person">
-            <span class="text-fg">{person.name || person.email}</span>
-            <span :if={person.name} class="block text-[12.5px] text-fg-tertiary">
+          <:col :let={{id, person}} label="Person">
+            <%!-- Two lines for every person, so that each row has the same height. --%>
+            <span class={if(person.name, do: "text-fg", else: "text-fg-tertiary")}>
+              {person.name || "No name yet"}
+            </span>
+            <span id={"#{id}-email"} class="block text-[12.5px] text-fg-tertiary">
               {person.email}
             </span>
           </:col>

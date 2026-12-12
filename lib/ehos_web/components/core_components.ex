@@ -469,7 +469,9 @@ defmodule EhosWeb.CoreComponents do
           <.link navigate={to} class="hover:text-fg">{label}</.link>
         <% end %>
       </nav>
-      <div class="flex items-start justify-between gap-6">
+      <%!-- As tall as a button (ehos_design's field size, 35 px), so that the tabs under it stay in
+           place whether or not a tab has actions. If the button's height changes, change this too. --%>
+      <div class="flex min-h-9 items-start justify-between gap-6">
         <h1 class="min-w-0 text-[21px] font-medium leading-tight tracking-[-0.018em] text-fg">
           <%= if @switcher do %>
             <.object_switcher title={@title} switcher={@switcher} />
@@ -846,7 +848,8 @@ defmodule EhosWeb.CoreComponents do
                 <% end %>
               </div>
             </td>
-            <td :if={@row_link} class={[@td_class, "w-0 text-right"]}>
+            <%!-- The chevron stands in the middle of its row, however tall the row's cells are. --%>
+            <td :if={@row_link} class={[table_cell_class(), "w-0 text-right align-middle"]}>
               <.row_open id={@row_id.(row)} link={@row_link.(row)} label={@row_label.(row)} />
             </td>
           </tr>
@@ -909,7 +912,7 @@ defmodule EhosWeb.CoreComponents do
       navigate={@navigate || nil}
       patch={@patch || nil}
       data-row-link
-      class="inline-flex rounded-sm text-fg-tertiary focus-ring"
+      class="ml-auto flex w-fit rounded-sm text-fg-tertiary focus-ring"
     >
       <span class="sr-only">{@label}</span>
       <.icon name="hero-chevron-right" class="size-4" />

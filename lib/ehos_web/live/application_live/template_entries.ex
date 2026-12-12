@@ -72,7 +72,7 @@ defmodule EhosWeb.ApplicationLive.TemplateEntries do
           for={@form}
           id="role-entry-form"
           phx-submit="set_role_entry"
-          class={["flex flex-wrap items-end gap-2", !given?(@form) && "hidden"]}
+          class={["form-row", !given?(@form) && "hidden"]}
         >
           <input type="hidden" name={@form[:template].name} value={@template} />
           <.input
