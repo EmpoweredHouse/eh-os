@@ -1,0 +1,7 @@
+project: ehos
+kind: Fixed
+body: The tabs of an application, of the installation and of your account stay in place when you move from one tab to another. Before, a tab with a button beside the title moved the tabs and the page down.
+time: 2026-12-12T15:50:00+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/eh-os#2386
