@@ -9,7 +9,7 @@ defmodule Ehos.Mcp.EndpointTest do
   import Ehos.McpFixtures
   import Hammox
 
-  alias Ehos.Mcp.{ApplicationsMock, GovernanceMock}
+  alias Ehos.Mcp.{ApplicationsMock, Checks, GovernanceMock}
 
   setup :set_mox_global
   setup :verify_on_exit!
@@ -419,6 +419,29 @@ defmodule Ehos.Mcp.EndpointTest do
 
       assert c |> mcp("/staging", token, right) |> tool_error() ==
                ~s(The application refused the query \(403\): {"error":"forbidden"})
+    end
+
+    test "query refuses a person's third check while two run, and names another reason first",
+         c do
+      token = token(%{"sub" => "person-busy"})
+      stub(GovernanceMock, :view, fn _settings, ^token -> {:ok, view()} end)
+      holders = for _ <- 1..2, do: hold_check(c.checks, "person-busy")
+
+      busy =
+        call("query", %{
+          "application" => "billing",
+          "capability" => "billing.open_invoices",
+          "arguments" => %{"customer_id" => "c-7"}
+        })
+
+      assert c |> mcp("/staging", token, busy) |> tool_error() == Checks.refusal()
+
+      unknown = call("query", %{"application" => "billing", "capability" => "billing.nothing"})
+
+      assert c |> mcp("/staging", token, unknown) |> tool_error() ==
+               "billing has no capability billing.nothing open to you. Use find to see what it opens."
+
+      Enum.each(holders, &send(&1, :release))
     end
   end
 end

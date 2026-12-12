@@ -8,9 +8,10 @@ defmodule Ehos.Mcp do
   their own addresses.
 
   The tree: the two caches (`Ehos.Mcp.Access`), the rate limit's counter (`Ehos.Mcp.Rate`), the
-  probes' listener and the MCP listener (`Ehos.Mcp.Endpoint`). A request depends on no state of
-  one replica, so any replica answers it: a confirmation's state comes back with the client, and
-  the rate limit's counts are each replica's own. `config :ehos, Ehos.Mcp` names:
+  count of each person's checks of arguments (`Ehos.Mcp.Checks`), the probes' listener and the
+  MCP listener (`Ehos.Mcp.Endpoint`). A request depends on no state of one replica, so any replica
+  answers it: a confirmation's state comes back with the client, and the rate limit's counts and
+  the count of checks are each replica's own. `config :ehos, Ehos.Mcp` names:
 
     * `settings:` — what `Ehos.Mcp.Settings.from_env/1` read from the chart's variables;
     * `settings_error:` — why those were refused, which stops the role from starting;
@@ -27,10 +28,11 @@ defmodule Ehos.Mcp do
 
   import Cachex.Spec, only: [hook: 1]
 
-  alias Ehos.Mcp.{Rate, RequestStateKey, Settings}
+  alias Ehos.Mcp.{Checks, Rate, RequestStateKey, Settings}
 
   @views Ehos.Mcp.Views
   @credentials Ehos.Mcp.Credentials
+  @checks Ehos.Mcp.Checks
   # Well under the listener's connections (`EhosWeb.Internal`), which the data gateway shares.
   @governance_connections 8
   # The MCP listener holds at most 8 connections, on one acceptor, since ThousandIsland counts its
@@ -78,8 +80,8 @@ defmodule Ehos.Mcp do
 
   @doc """
   The processes the tree starts for `config`, the keyword list described above, with the caches
-  named `views:` and `credentials:` where `config` names them. A node whose settings were refused
-  does not start, and says why.
+  named `views:` and `credentials:`, and the registry of checks `checks:`, where `config` names
+  them. A node whose settings were refused does not start, and says why.
   """
   @spec children(keyword()) :: [Supervisor.child_spec()]
   def children(config) do
@@ -88,12 +90,14 @@ defmodule Ehos.Mcp do
     %Settings{} = settings = Keyword.fetch!(config, :settings)
     views = Keyword.get(config, :views, @views)
     credentials = Keyword.get(config, :credentials, @credentials)
+    checks = Keyword.get(config, :checks, @checks)
 
     [
       cache(views, settings.max_views),
       cache(credentials, settings.max_credentials),
       governance_pool(settings),
       {Ehos.RateLimit.Counter, clean_period: :timer.minutes(1)},
+      Checks.child_spec(checks),
       {Bandit,
        plug: Ehos.Mcp.Health, port: settings.health_port, http_2_options: [enabled: false]},
       {
@@ -104,6 +108,7 @@ defmodule Ehos.Mcp do
            settings: settings,
            views: views,
            credentials: credentials,
+           checks: checks,
            rate: Keyword.get(config, :rate, Rate.defaults())},
         ip: {0, 0, 0, 0, 0, 0, 0, 0},
         port: settings.port,

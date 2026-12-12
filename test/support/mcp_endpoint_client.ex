@@ -8,15 +8,20 @@ defmodule Ehos.Mcp.EndpointClient do
   import ExUnit.Assertions
   import ExUnit.Callbacks, only: [start_supervised!: 1]
 
-  alias Ehos.Mcp.{Endpoint, Rate, Settings}
+  alias Ehos.Mcp.{Checks, Endpoint, Rate, Settings}
 
   @protocol "2026-07-28"
 
   @doc """
   Starts the listener with `opts` added to its own (`rate:`, `Ehos.Mcp.Rate.defaults/0` when none), and answers its `url`, and the
-  `views:` and `credentials:` caches it uses. `origins:` is the setting's, `[]` when none.
+  `views:` and `credentials:` caches and the `checks:` registry it uses. `origins:` is the setting's, `[]` when none.
   """
-  @spec start_endpoint(keyword()) :: %{url: String.t(), views: atom(), credentials: atom()}
+  @spec start_endpoint(keyword()) :: %{
+          url: String.t(),
+          views: atom(),
+          credentials: atom(),
+          checks: atom()
+        }
   def start_endpoint(opts \\ []) do
     {origins, opts} = Keyword.pop(opts, :origins, [])
 
@@ -34,16 +39,24 @@ defmodule Ehos.Mcp.EndpointClient do
     credentials = :"mcp_credentials_#{id}"
     start_supervised!(Supervisor.child_spec({Cachex, [views, []]}, id: views))
     start_supervised!(Supervisor.child_spec({Cachex, [credentials, []]}, id: credentials))
+    checks = :"mcp_checks_#{id}"
+    start_supervised!(Checks.child_spec(checks))
 
     endpoint =
-      [settings: settings, views: views, credentials: credentials, rate: Rate.defaults()]
+      [
+        settings: settings,
+        views: views,
+        credentials: credentials,
+        checks: checks,
+        rate: Rate.defaults()
+      ]
       |> Keyword.merge(opts)
 
     bandit =
       start_supervised!({Bandit, plug: {Endpoint, endpoint}, ip: :loopback, port: 0})
 
     {:ok, {_address, port}} = ThousandIsland.listener_info(bandit)
-    %{url: "http://127.0.0.1:#{port}", views: views, credentials: credentials}
+    %{url: "http://127.0.0.1:#{port}", views: views, credentials: credentials, checks: checks}
   end
 
   @doc "A `GET` of `path`."
@@ -167,5 +180,30 @@ defmodule Ehos.Mcp.EndpointClient do
   def tool_error(conn) do
     %{"isError" => true, "content" => [%{"text" => text}]} = result(conn)
     text
+  end
+
+  @doc """
+  Holds one of `person`'s checks in the `checks:` registry `registry` from a process linked to the
+  test, until the process gets `:release`, and answers that process.
+  """
+  @spec hold_check(atom(), String.t()) :: pid()
+  def hold_check(registry, person) do
+    test = self()
+
+    pid =
+      spawn_link(fn ->
+        {:ok, _owner} = Registry.register(registry, person, nil)
+        send(test, {:held, self()})
+
+        receive do
+          :release -> :ok
+        end
+      end)
+
+    receive do
+      {:held, ^pid} -> pid
+    after
+      1_000 -> raise "the check of #{person} was not held"
+    end
   end
 end

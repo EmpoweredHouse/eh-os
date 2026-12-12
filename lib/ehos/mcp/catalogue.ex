@@ -9,6 +9,8 @@ defmodule Ehos.Mcp.Catalogue do
   take far longer than a call should.
   """
 
+  alias Ehos.Mcp.Checks
+
   # The most entries `find` returns: the model asks again with more words for the rest.
   @max_found 50
   # What `find` shows of a description: its first line, up to so many characters.
@@ -22,8 +24,8 @@ defmodule Ehos.Mcp.Catalogue do
   # seconds of CPU.
   @check_reductions 10_000_000
   # The most milliseconds a schema check may last, whatever its reductions: past what a check takes
-  # on a node that is not starved. A call holds one of a pod's 8 connections while it is checked:
-  # at 2 seconds, one person's 120 calls a minute hold at most 4 of them.
+  # on a node that is not starved. A call holds one of a pod's 8 connections while it is checked,
+  # and `Ehos.Mcp.Checks` lets one person run 2 checks at once.
   @check_milliseconds 2_000
   # How many milliseconds pass between two counts of the check's reductions.
   @check_tick 10
@@ -36,8 +38,15 @@ defmodule Ehos.Mcp.Catalogue do
   # What the application's engine takes as an idempotency key (`EhosContract.Plug`).
   @idempotency_key ~r/\A[\x21-\x7E]{1,255}\z/
 
-  @typedoc "The limits of a schema check: the reductions it may use and the milliseconds it may last."
-  @type limits :: [reductions: pos_integer(), milliseconds: pos_integer()]
+  @typedoc """
+  The limits of a schema check: the reductions it may use, the milliseconds it may last, and the
+  registry and person it is counted for in `Ehos.Mcp.Checks`, when it is.
+  """
+  @type limits :: [
+          reductions: pos_integer(),
+          milliseconds: pos_integer(),
+          counted: {atom(), String.t()}
+        ]
 
   @typedoc "A person's view, as `c:Ehos.Mcp.Governance.view/2` answers it."
   @type view :: %{String.t() => term()}
@@ -92,7 +101,9 @@ defmodule Ehos.Mcp.Catalogue do
   @doc """
   The query `capability` of `application` in `view`, with its address, once `arguments` hold to
   its input schema within the check's `limits`; or the reason it cannot be sent, for the model.
-  `limits` takes `reductions` and `milliseconds`, each with a default past what a check takes.
+  `limits` takes `reductions` and `milliseconds`, each with a default past what a check takes, and
+  `counted`, the registry and person whose checks `Ehos.Mcp.Checks` counts: the check alone is
+  counted, so a call refused for another reason is refused for it.
   """
   @spec query(view(), String.t(), String.t(), map(), limits()) ::
           {:ok, %{address: String.t(), capability: String.t(), pairs: [{String.t(), String.t()}]}}
@@ -100,8 +111,8 @@ defmodule Ehos.Mcp.Catalogue do
   def query(view, application, capability, arguments, limits \\ []) do
     with {:ok, app, entry} <- capability(view, application, capability),
          :ok <- kind(entry, "query"),
-         :ok <- check(entry["input"], arguments, limits),
-         {:ok, pairs} <- pairs(arguments) do
+         {:ok, pairs} <- pairs(arguments),
+         :ok <- check(entry["input"], arguments, limits) do
       {:ok, %{address: app["address"], capability: capability, pairs: pairs}}
     end
   end
@@ -275,8 +286,14 @@ defmodule Ehos.Mcp.Catalogue do
   defp kind(%{"capability" => capability, "kind" => kind}, wanted),
     do: {:error, "#{capability} is a #{kind}, not a #{wanted}."}
 
+  defp check(schema, arguments, limits),
+    do: counted(limits[:counted], fn -> bounded(schema, arguments, limits) end)
+
+  defp counted(nil, check), do: check.()
+  defp counted({registry, person}, check), do: Checks.run(registry, person, check)
+
   # The application's schema, checked in a process of its own that is killed past either limit.
-  defp check(schema, arguments, limits) do
+  defp bounded(schema, arguments, limits) do
     task = Task.async(fn -> validated(schema, arguments) end)
 
     bounds = %{
