@@ -42,7 +42,6 @@ defmodule EhosWeb.InstallationFrameTest do
       {~p"/templates", "templates"},
       {~p"/resources", "resources"},
       {~p"/installation/domain", "domains"},
-      {~p"/domains", "domains"},
       {~p"/assistant-clients", "assistant-clients"},
       {~p"/logs", "logs"},
       {~p"/audit", "audit"}
@@ -80,6 +79,17 @@ defmodule EhosWeb.InstallationFrameTest do
     end
   end
 
+  test "the domains of every application are a page under the tab Domains", %{conn: conn} do
+    {:ok, view, _html} = live(conn, ~p"/domains")
+
+    assert has_element?(view, "#object-header h1", "Domains of applications")
+    assert has_element?(view, ~s(#object-path a[href="/installation/domain"]), "Domains")
+    assert has_element?(view, "#object-tab-domains[aria-current=page]")
+
+    {:ok, view, _html} = live(conn, ~p"/installation/domain")
+    assert has_element?(view, ~s(#domains-link[href="/domains"]))
+  end
+
   test "Overview and Mail patch the same page", %{conn: conn} do
     {:ok, view, _html} = live(conn, ~p"/installation")
 
@@ -100,4 +110,7 @@ defmodule EhosWeb.InstallationFrameTest do
     refute has_element?(view, "#mail-requests")
     assert has_element?(view, "#object-tab-overview[aria-current=page]")
   end
+
+  defp mock_environment_statuses(statuses),
+    do: Hammox.stub(Ehos.Environments.ClusterMock, :environment_statuses, fn -> statuses end)
 end

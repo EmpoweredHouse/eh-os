@@ -1,7 +1,8 @@
 defmodule EhosWeb.EnvironmentLive do
   @moduledoc """
-  Shows one environment: its type, its namespace, what the operator reported about it, and its
-  removal (D-55, D-58).
+  A page under the installation's tab Environments (D-223), at `/environments/:name`, with a
+  switcher to the other environments. It shows one environment: its type, its namespace, what the
+  operator reported about it, and its removal (D-55, D-58).
 
   Open to whoever holds a platform capability at any scope, as the list is; the operator's
   message, which can quote the API server, only to those who manage environments. Removing needs
@@ -21,7 +22,10 @@ defmodule EhosWeb.EnvironmentLive do
   use EhosWeb, :live_view
   use EhosWeb.Authorize, capability: :platform_capabilities, scope: :anywhere
 
+  on_mount {EhosWeb.ObjectHooks, :installation}
+
   import EhosWeb.EnvironmentComponents
+  import EhosWeb.InstallationComponents
   import EhosWeb.QuotaComponents
 
   alias Ehos.Deployments
@@ -38,25 +42,29 @@ defmodule EhosWeb.EnvironmentLive do
   def render(assigns) do
     ~H"""
     <Layouts.app flash={@flash} current_scope={@current_scope} navigation={@navigation}>
-      <.header>
-        {@environment.name}
-        <:subtitle>
-          The state of this {@environment.type} environment, the deployments in it, and the
-          resources that hold the data of its applications.
-          <.docs_link path="architecture/operation/environments.md">Environments</.docs_link>
-        </:subtitle>
-        <:actions>
+      <.installation_frame
+        object={@object}
+        active="environments"
+        title={@environment.name}
+        path={[{"Environments", ~p"/environments"}]}
+        switcher={switcher(@siblings, @environment)}
+      >
+        <:actions :if={@landscape?}>
           <%!-- D-123 (#799): offered to whom it opens for. --%>
-          <.link
-            :if={@landscape?}
+          <.button
             id="environment-landscape"
             navigate={~p"/landscape?#{[environment: @environment.name]}"}
-            class="inline-flex items-center gap-1 text-sm underline"
           >
-            <.icon name="hero-share" class="size-4" /> Landscape
-          </.link>
+            <.icon name="hero-share" class="size-4" /> Map
+          </.button>
         </:actions>
-      </.header>
+      </.installation_frame>
+
+      <p id="environment-summary" class="text-sm">
+        The state of this {@environment.type} environment, the deployments in it, and the
+        resources that hold the data of its applications.
+        <.docs_link path="architecture/operation/environments.md">Environments</.docs_link>
+      </p>
 
       <.resource_form
         :if={@setting}
@@ -133,11 +141,17 @@ defmodule EhosWeb.EnvironmentLive do
           </p>
         </.form>
 
-        <.section id="environment-deployments" title="Deployed here">
+        <.table_card id="environment-deployments" title="Deployed here" count={@deployed_count}>
           <:description>
             The deployment in force of each application in {@environment.name}. The list shows
             only the applications whose deployments you can see here.
           </:description>
+          <:empty>
+            <span id="nothing-deployed">
+              No deployments that you can see. A deployment shows here when a person or a
+              pipeline deploys an application to this environment.
+            </span>
+          </:empty>
 
           <.table id="deployed" rows={@streams.deployed}>
             <:col :let={{_id, row}} label="Application">
@@ -158,14 +172,8 @@ defmodule EhosWeb.EnvironmentLive do
                 {Calendar.strftime(row.deployment.inserted_at, "%Y-%m-%d %H:%M UTC")}
               </span>
             </:col>
-            <:empty>
-              <span id="nothing-deployed">
-                No deployments that you can see. A deployment shows here when a person or a
-                pipeline deploys an application to this environment.
-              </span>
-            </:empty>
           </.table>
-        </.section>
+        </.table_card>
 
         <.delivery id="environment-delivery" state={@state} applications={@visible} />
 
@@ -390,6 +398,30 @@ defmodule EhosWeb.EnvironmentLive do
     """
   end
 
+  # The other environments, production first, then the ephemeral ones.
+  defp switcher(siblings, environment) do
+    sections =
+      siblings
+      |> Enum.group_by(& &1.type)
+      |> Enum.sort_by(fn {type, _environments} -> type_order(type) end)
+      |> Enum.map(fn {type, environments} ->
+        {type |> Atom.to_string() |> String.capitalize(),
+         for(
+           sibling <- environments,
+           do: %{id: sibling.name, label: sibling.name, to: ~p"/environments/#{sibling.name}"}
+         )}
+      end)
+
+    %{
+      sections: sections,
+      current: environment.name,
+      all: {"All environments", ~p"/environments"}
+    }
+  end
+
+  defp type_order(:production), do: 0
+  defp type_order(:ephemeral), do: 1
+
   # D-133: an environment of no application may hold applications its remover never deployed.
   # What the application's next deployment that needs a database gets once its own resource goes.
   defp unbind_confirmation(binding, nil) do
@@ -555,6 +587,8 @@ defmodule EhosWeb.EnvironmentLive do
          |> assign(:remove_form, removal_form(%{}))
          |> stream_configure(:deployed, dom_id: &"deployed-#{&1.application.name}")
          |> stream(:deployed, [])
+         |> assign(:deployed_count, 0)
+         |> assign(:siblings, Environments.list_environments())
          |> assign(:visible, MapSet.new())
          |> assign(:deployable, MapSet.new())
          |> assign(:setting, nil)
@@ -1079,6 +1113,7 @@ defmodule EhosWeb.EnvironmentLive do
     deployed = Deployments.deployed(socket.assigns.current_scope, environment)
 
     socket
+    |> assign(:deployed_count, length(deployed))
     |> stream(:deployed, deployed, reset: true)
     # #2107: the events taken here, of the applications the reader may see here.
     |> assign(:visible, MapSet.new(deployed, & &1.application.name))

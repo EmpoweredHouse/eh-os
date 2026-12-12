@@ -609,7 +609,7 @@ defmodule EhosWeb.EnvironmentsLiveTest do
         )
 
       refute has_element?(view, "#deployed-ledger8")
-      assert has_element?(view, "#deployed_empty:only-child #nothing-deployed")
+      assert has_element?(view, "#environment-deployments-empty #nothing-deployed")
       assert has_element?(view, "#environment-deployments-explained", "deployment in force")
     end
 
@@ -771,6 +771,9 @@ defmodule EhosWeb.EnvironmentsLiveTest do
 
       {:ok, view, _html} =
         live(log_in_person(conn, bound), ~p"/environments/#{environment.name}")
+
+      # The operator's report is read in a task once the page is connected.
+      render_async(view)
 
       assert has_element?(
                view,
