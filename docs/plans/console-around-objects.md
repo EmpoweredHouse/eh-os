@@ -24,9 +24,9 @@ organisation only).
 | 5 · The installation | ☑ | [#2360](https://github.com/EmpoweredHouse/eh-os/issues/2360), [#2377](https://github.com/EmpoweredHouse/eh-os/pull/2377) |
 | 6 · A person's account | ☑ | [#2361](https://github.com/EmpoweredHouse/eh-os/issues/2361), [#2373](https://github.com/EmpoweredHouse/eh-os/pull/2373) |
 | 7 · Home, People, Applications and the rest | ☑ | [#2362](https://github.com/EmpoweredHouse/eh-os/issues/2362), [#2372](https://github.com/EmpoweredHouse/eh-os/pull/2372) |
-| 8 · Every page checked against its board, and the release | ☐ | |
+| 8 · Every page checked against its board, and the release | ◐ | [#2386](https://github.com/EmpoweredHouse/eh-os/issues/2386) |
 
-**Current:** steps 1 to 7 are merged; no step is running.
+**Current:** steps 1 to 7 are merged; step 8 is running in a session of its own.
 
 **Next:** step 8: a screenshot of each page beside its board, approved by the user, then the
 release and the retro. The shared development database `ehos_dev` does not migrate on this
