@@ -26,14 +26,14 @@ defmodule EhosWeb.Navigation do
   One link: its DOM id, its label, where it goes, its icon, its group, the addresses it owns, each
   `:exact` or `:nested` (its pages under it too), and whether it leads to the page being viewed.
   The groups are `:main` for the 4 links, `:more` for the pages that wait for their place, and
-  `:account` and `:account_more` for the menu of the account box.
+  `:account` for the menu of the account box.
   """
   @type link :: %{
           id: String.t(),
           label: String.t(),
           to: String.t(),
           icon: String.t() | nil,
-          group: :main | :more | :account | :account_more,
+          group: :main | :more | :account,
           owns: [{String.t(), :exact | :nested}],
           active?: boolean()
         }
@@ -72,32 +72,31 @@ defmodule EhosWeb.Navigation do
 
   def links(person, held) do
     if Authorize.console?(held),
-      do: console_links(person, held) ++ account_links(person, held, true),
-      else: account_links(person, held, false)
+      do: console_links(person, held) ++ account_links(person, held),
+      else: account_links(person, held)
   end
 
-  # The tabs of the account, then its pages whose place in a tab the console does not have yet:
-  # GitHub accounts and the theme go to Account › Profile.
-  defp account_links(person, held, console?) do
-    tabs =
-      for tab <- Objects.tabs(:account, person, held),
-          do: link("account-#{tab.id}", tab.label, tab.to, :account)
-
-    github =
-      link("account-github-accounts", "GitHub accounts", ~p"/github-accounts", :account_more)
-
-    theme = link("account-system-settings", "Theme", ~p"/system/settings", :account_more)
-
-    if console?, do: tabs ++ [github, theme], else: tabs ++ [theme]
+  # The tabs of the account; each of its pages is a part of one of them.
+  defp account_links(person, held) do
+    for tab <- Objects.tabs(:account, person, held),
+        do: link("account-#{tab.id}", tab.label, tab.to, :account, tab.paths)
   end
 
-  # An account link owns its page's address, unless it points at a part of a page that another
-  # link owns, as Sign-ins does on the page of Profile.
-  defp link(id, label, to, group),
-    do: %{id: id, label: label, to: to, icon: nil, group: group, owns: owns(to), active?: false}
+  # An account link owns the addresses of its tab's parts, unless it points at a part of a page
+  # that another link owns, as Sign-ins does on the page of Profile.
+  defp link(id, label, to, group, paths),
+    do: %{
+      id: id,
+      label: label,
+      to: to,
+      icon: nil,
+      group: group,
+      owns: owns(to, paths),
+      active?: false
+    }
 
-  defp owns(to) do
-    if String.contains?(to, "#"), do: [], else: [{to, :exact}]
+  defp owns(to, paths) do
+    if String.contains?(to, ["#", "?"]), do: [], else: for(path <- paths, do: {path, :exact})
   end
 
   @doc """

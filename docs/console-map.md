@@ -34,9 +34,9 @@ only. Today's addresses stay: a tab links to the route that shows its content no
 | Route | LiveView | Place |
 | --- | --- | --- |
 | `/` | `EhosWeb.PageController` | Home, with the cards "For you" and "Your applications" (Main). A person without the console gets the page "Your applications" alone (No-console). |
-| `/people/settings` | `EhosWeb.PersonLive.Settings` | Account › Profile for the name, the email and the password (Account-Profile). Its terminals go to Account › Sign-ins (Account-Sign-ins). |
+| `/people/settings` | `EhosWeb.PersonLive.Settings` | Account › Profile, with the name, the email, the password, the GitHub accounts and the theme (Account-Profile). With `?tab=sign-ins` it is Account › Sign-ins, with the terminals and the AI assistants (Account-Sign-ins). |
 | `/people/settings/confirm-email/:token` | `EhosWeb.PersonLive.Settings` | Account › Profile. The link in the confirmation email opens it. |
-| `/system/settings` | `EhosWeb.SystemSettingsLive` | Account › Profile, the row "Theme" (Account-Profile). |
+| `/system/settings` | `EhosWeb.SystemSettingsLive` | Account › Profile, the row "Theme" alone. This page asks for no recent sign-in (Account-Profile). |
 | `/people` | `EhosWeb.PeopleLive` | People, with search (People). `?edit=` becomes the page of a person (Person), and `?new` the form "Invite" in the head of the card. |
 | `/applications` | `EhosWeb.ApplicationsLive` | Applications, with "Register an application" in the head of the card (Applications). |
 | `/applications/:name` | `EhosWeb.ApplicationLive` | The application, with its tabs (Application). `?tab=environments` is Application › Environments, and `?environment=` the page of an environment, with a switcher in its header (Environment). `?tab=secrets` is Application › Secrets (Secrets). |
@@ -66,7 +66,7 @@ only. Today's addresses stay: a tab links to the route that shows its content no
 | `/bindings/:principal` | `EhosWeb.BindingsLive` | The page of a person, its card "Roles", with People in its path (Person). For an agent, the page of the agent (Principal). `/people?edit=` holds the name and the card "Sign-in" of the same person. |
 | `/me` | `EhosWeb.MyRolesLive` | Account › Roles, with your agents (Account-Roles). |
 | `/me/activity` | `EhosWeb.MyActivityLive` | Account › Activity, the card of the audit record narrowed to you (Account-Activity). |
-| `/me/assistants` | `EhosWeb.MyAssistantsLive` | Account › AI assistants (Account-Assistants). The AI assistants signed in as you go to Account › Sign-ins. |
+| `/me/assistants` | `EhosWeb.MyAssistantsLive` | Account › AI assistants (Account-Assistants). It links to Account › Sign-ins for the AI assistants signed in as you. |
 | `/me/sessions` | `EhosWeb.MyDataSessionsLive` | Account › Data sessions (Account-Data). |
 | `/github-accounts` | `EhosWeb.GitHubAccountsLive` | Account › Profile, the row "GitHub", and the row "GitHub" on the page of a person (Account-GitHub). |
 | `/credentials` | `EhosWeb.CredentialsLive` | Account › Credentials (Account-Credentials). |
@@ -161,8 +161,8 @@ or `JS.push`. The module is the one whose code sends the event.
 | `stop` | `EhosWeb.LogsPage` | Stops following. | The card of logs, "Stop following" (Logs, Inst-Logs). |
 | `older` | `EhosWeb.LogsPage` | Reads older lines. | The foot of the card of logs (Logs, Inst-Logs). |
 | `older` | `EhosWeb.MyActivityLive` | Reads older decisions. | Account › Activity, the foot of the card (Account-Activity). |
-| `end_assistant_sign_in` | `EhosWeb.MyAssistantsLive` | Ends the sign-in of an AI assistant. | Account › Sign-ins, "End" on the row of the assistant (Account-Sign-ins). |
-| `create_agent` | `EhosWeb.MyRolesLive` | Makes an agent. | Account › Roles, "New agent" in the head of the card "Agents" (Account-Roles). |
+| `end_assistant_sign_in` | `EhosWeb.PersonLive.Settings.SignIns` | Ends the sign-in of an AI assistant. | Account › Sign-ins, "End" on the row of the assistant (Account-Sign-ins). |
+| `create_agent` | `EhosWeb.MyRolesLive` | Makes an agent. | Account › Roles, "New agent" in the head of the card "Your agents" (Account-Roles). |
 | `invite` | `EhosWeb.PeopleLive` | Invites a person. | People, "Invite" in the head of the card (People). |
 | `confirm_invite` | `EhosWeb.PeopleLive` | Confirms the invitation, as its second step. | People, "Invite" (People). |
 | `resend_invitation` | `EhosWeb.PeopleLive` | Sends the invitation again. | The page of a person, the card "Sign-in" (Person). |
@@ -180,12 +180,12 @@ or `JS.push`. The module is the one whose code sends the event.
 | `submit` | `EhosWeb.PersonLive.ForgotPassword` | Asks for a link to set a new password. | Stays on the sign-in page. |
 | `submit_magic` | `EhosWeb.PersonLive.Login` | Asks for a sign-in link by email. | Stays on the sign-in page. |
 | `submit_password` | `EhosWeb.PersonLive.Login` | Signs in with a password. | Stays on the sign-in page. |
-| `update_name` | `EhosWeb.PersonLive.Settings` | Changes your name. | Account › Profile, "Change" on the row "Name" (Account-Profile). |
-| `validate_email` | `EhosWeb.PersonLive.Settings` | Checks a new email while you type it. | Account › Profile, the row "Email" (Account-Profile). |
-| `update_email` | `EhosWeb.PersonLive.Settings` | Changes your email. | Account › Profile, the row "Email" (Account-Profile). |
-| `validate_password` | `EhosWeb.PersonLive.Settings` | Checks a new password while you type it. | Account › Profile, the row "Password" (Account-Profile). |
-| `update_password` | `EhosWeb.PersonLive.Settings` | Changes your password. | Account › Profile, the row "Password" (Account-Profile). |
-| `sign_out_terminal` | `EhosWeb.PersonLive.Settings` | Signs out one terminal. | Account › Sign-ins, "Sign out" on the row of the terminal (Account-Sign-ins). |
+| `update_name` | `EhosWeb.PersonLive.Settings.Profile` | Changes your name. | Account › Profile, the row "Name" (Account-Profile). |
+| `validate_email` | `EhosWeb.PersonLive.Settings.Profile` | Checks a new email while you type it. | Account › Profile, the row "Email" (Account-Profile). |
+| `update_email` | `EhosWeb.PersonLive.Settings.Profile` | Changes your email. | Account › Profile, the row "Email" (Account-Profile). |
+| `validate_password` | `EhosWeb.PersonLive.Settings.Profile` | Checks a new password while you type it. | Account › Profile, the row "Password" (Account-Profile). |
+| `update_password` | `EhosWeb.PersonLive.Settings.Profile` | Changes your password. | Account › Profile, the row "Password" (Account-Profile). |
+| `sign_out_terminal` | `EhosWeb.PersonLive.Settings.SignIns` | Signs out one terminal. | Account › Sign-ins, "Sign out" on the row of the terminal (Account-Sign-ins). |
 | `request` | `EhosWeb.PromotionsLive` | Asks to promote a candidate to production. | "Promote" on the row of a preview, on Application › Overview and Application › Environments (Application, Environments). |
 | `approve` | `EhosWeb.PromotionsLive` | Approves a promotion. | The page of a promotion, "Your decision" (Promotion). |
 | `withdraw` | `EhosWeb.PromotionsLive` | Withdraws a promotion, for the person who asked. | The page of a promotion, "Withdraw request" (Promotion), and Application › Releases, the row that waits (Releases). |
@@ -219,7 +219,7 @@ states, notices and empty sentences that the section shows today. The rebuild ke
 | Section | Page | Place | States |
 | --- | --- | --- | --- |
 | `navigation` | `/` | The menu on every page: Home, Applications, People and Installation (Main, Phone). Under "More", the pages whose object does not hold them yet. | links that the capabilities of the reader allow, Installation to its first tab that the reader may open, the link of the page open, closed on a phone under "Menu" |
-| `account` | `/` | The account box at the bottom of the menu, with its menu and "Sign out" (Notices). | signed in as, the tabs of the account, GitHub accounts, theme, sign out |
+| `account` | `/` | The account box at the bottom of the menu, with its menu and "Sign out" (Notices). | signed in as, the tabs of the account, sign out |
 | `client-error` | `/` | The notices on every page (Notices). | the console cannot reach the server, reconnecting |
 | `server-error` | `/` | The notices on every page (Notices). | something went wrong, reconnecting |
 | `for-you` | `/` | Home, the card "For you": the first 5 rows, and "Show all" to the full list (Main, Main-1, Main-0). | promotions that wait, agreements to hosts that wait, nothing waits |
@@ -227,8 +227,9 @@ states, notices and empty sentences that the section shows today. The rebuild ke
 | `no-console` | `/` | The page of a person without the console (No-console). | your applications, no applications, account settings, sign out |
 | `no-console-applications` | `/` | The page of a person without the console, the card "Applications" (No-console). | the applications, no applications |
 | `application-continue` | `/` | The page that continues to an application after sign-in (No-console). | the application, its link |
-| `theme` | `/system/settings` | Account › Profile, the row "Theme" (Account-Profile). | your system, light, dark |
-| `terminals` | `/people/settings` | Account › Sign-ins, the rows of terminals (Account-Sign-ins). | signed in at, how long a sign-in lasts, no terminals |
+| `theme` | `/system/settings` | Account › Profile, the row "Theme" alone (Account-Profile). | your system, light, dark |
+| `profile` | `/people/settings` | Account › Profile, a card with a row for the name, the email, the password, GitHub and the theme (Account-Profile). | the email needs mail, the errors of each form, GitHub for a person who may open the console, your system, light, dark |
+| `terminals` | `/people/settings` | Account › Sign-ins, the card "Terminals" (Account-Sign-ins). | signed in at, how long a sign-in lasts, no terminals |
 | `people` | `/people` | People, a table card with search (People). | invited, joined, disabled for a people manager, the mail is off with the link shown once |
 | `sign-in` | `/people` | The page of a person, the card "Sign-in" (Person). | invited, joined, disabled, invited by an application, no mail, your own page without the card |
 | `reading-requests` | `/people` | The page of an environment, the card "Agreements", the row "Read the people" (Environment). | asks, agreed, agreed and no longer asked |
@@ -314,13 +315,13 @@ states, notices and empty sentences that the section shows today. The rebuild ke
 | `bind-form` | `/bindings/:principal` | "Give a role" in the head of the card "Roles" (Person, Access). | included already, the duration and the reason for data roles in production, a database outside the installation |
 | `application-roles` | `/bindings/:principal` | "Give a role", what each role of the application grants (Person, Access). | the capabilities of each role |
 | `platform-roles` | `/bindings/:principal` | "Give a role", what each role of the platform grants (Person). | the capabilities of each role |
-| `my-bindings` | `/me` | Account › Roles, a table "role, application, where" (Account-Roles). | the role bindings of you and your agents, no roles |
-| `agents` | `/me` | Account › Roles, the card "Agents" (Account-Roles). | no agents, new agent |
+| `my-bindings` | `/me` | Account › Roles, the card "Your roles" (Account-Roles). | the role bindings of you and your agents, no roles |
+| `agents` | `/me` | Account › Roles, the card "Your agents", with the form of a new agent under its head (Account-Roles). | no agents, new agent |
 | `my-activity` | `/me/activity` | Account › Activity, the card of the audit record narrowed to you (Account-Activity). | about, the details under a row, no decisions, older |
 | `mcp-addresses` | `/me/assistants` | Account › AI assistants, the addresses (Account-Assistants). | no MCP server |
 | `assistant-steps` | `/me/assistants` | Account › AI assistants, the steps to add an address (Account-Assistants). | the steps for each AI assistant, no assistant listed yet with "Allow" for a client manager |
 | `assistant-consent` | `/me/assistants` | Account › AI assistants, what the AI assistant may do (Account-Assistants). | the capabilities that it gets |
-| `assistant-sign-ins` | `/me/assistants` | Account › Sign-ins, the rows of AI assistants (Account-Sign-ins). | signed in at, removed, no AI assistants |
+| `assistant-sign-ins` | `/people/settings` | Account › Sign-ins, the card "AI assistants", for a person who may open the console (Account-Sign-ins). | signed in at, removed, no AI assistants, ended by a new password without the console |
 | `my-data-sessions` | `/me/sessions` | Account › Data sessions (Account-Data). | opening, open, ended, read, write, ends with its role binding, no data sessions |
 | `link-github-account` | `/github-accounts` | Account › Profile, "Link a GitHub account" in the row "GitHub" (Account-GitHub). | who is signed in, no GitHub App, an attempt started with ehosctl, linked, refused, the advice to revoke the app on GitHub |
 | `github-continue` | `/github-accounts/callback` | The page that continues to GitHub after **Link a GitHub account**, which `EhosWeb.GitHubLinkController` draws (Account-GitHub). | GitHub's authorization page, its link |

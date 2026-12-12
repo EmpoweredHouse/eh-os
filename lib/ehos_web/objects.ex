@@ -58,6 +58,14 @@ defmodule EhosWeb.Objects do
     do: visible(definitions(:application, application), {person, held}, application)
 
   @doc """
+  The title of `person`'s account: their name, or their email address while they have none. The
+  frame shows the address under it, so the title does not repeat it.
+  """
+  @spec account_title(Person.t()) :: String.t()
+  def account_title(%Person{name: name}) when is_binary(name) and name != "", do: name
+  def account_title(%Person{email: email}), do: email
+
+  @doc """
   The frame of `application` as `EhosWeb.ObjectHooks` assigns it, `%{kind, title, tabs}`, for a
   page that keeps its own refusal and draws the frame only when `person` holds one of the
   capabilities of its tabs within `application` and may open one of its tabs; or nil, so that such
@@ -123,13 +131,19 @@ defmodule EhosWeb.Objects do
     ]
   end
 
-  # Profile and Sign-ins are the settings of anyone signed in; the other tabs are pages of the
-  # console (D-131).
+  # Profile and Sign-ins are the settings of anyone signed in, two tabs of one page; the theme of
+  # Profile has a page of its own too, and so do the GitHub accounts of its row GitHub, which only
+  # the console's people have (D-222). The other tabs are pages of the console (D-131).
   defp definitions(:account) do
     [
       {"roles", "Roles", [{:console, ~p"/me"}]},
-      {"profile", "Profile", [{:signed_in, ~p"/people/settings"}]},
-      {"sign-ins", "Sign-ins", [{:signed_in, ~p"/people/settings" <> "#terminals"}]},
+      {"profile", "Profile",
+       [
+         {:signed_in, ~p"/people/settings"},
+         {:signed_in, ~p"/system/settings"},
+         {:console, ~p"/github-accounts"}
+       ]},
+      {"sign-ins", "Sign-ins", [{:signed_in, ~p"/people/settings?tab=sign-ins"}]},
       {"assistants", "AI assistants", [{:console, ~p"/me/assistants"}]},
       {"credentials", "Credentials", [{:console, ~p"/credentials"}]},
       {"data-sessions", "Data sessions", [{:console, ~p"/me/sessions"}]},

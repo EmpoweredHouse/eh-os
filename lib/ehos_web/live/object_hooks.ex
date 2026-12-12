@@ -15,7 +15,8 @@ defmodule EhosWeb.ObjectHooks do
     `EhosWeb.Authorize`, with every capability its tabs name, and lets in whoever may open one of
     its tabs. On a page that already read it, it reads it again only when the names differ.
   - `:installation` lets in whoever may open one of its tabs.
-  - `:account` lets in whoever is signed in.
+  - `:account` lets in whoever is signed in, and names the account by the person's name, or
+    their email address while they have none.
 
   A page keeps its own `EhosWeb.Authorize` check: the hook decides who sees the object, the page
   who sees the page. Both, and the menu, answer from the person's roles as the mount read them once
@@ -67,7 +68,12 @@ defmodule EhosWeb.ObjectHooks do
         {held, socket} = Authorize.held(socket)
 
         {:cont,
-         assign_object(socket, :account, person.email, Objects.tabs(:account, person, held))}
+         assign_object(
+           socket,
+           :account,
+           Objects.account_title(person),
+           Objects.tabs(:account, person, held)
+         )}
 
       nil ->
         {:halt, Phoenix.LiveView.redirect(socket, to: ~p"/people/log-in")}

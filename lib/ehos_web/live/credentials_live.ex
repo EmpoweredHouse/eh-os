@@ -1,7 +1,8 @@
 defmodule EhosWeb.CredentialsLive do
   @moduledoc """
   Issues the signed-in person a credential (D-33): for one application in one environment, which
-  the application verifies on its own, or for EHOS's API.
+  the application verifies on its own, or for EHOS's API. It is the Credentials tab of their
+  account (D-223).
 
   It needs no capability: a credential is always for the viewer, and carries only what the roles
   bound to them grant. The choices are EHOS's API and every application × environment where a
@@ -11,6 +12,9 @@ defmodule EhosWeb.CredentialsLive do
 
   use EhosWeb, :live_view
 
+  on_mount {EhosWeb.ObjectHooks, :account}
+
+  import EhosWeb.AccountComponents
   import EhosWeb.CapabilityComponents
 
   alias Ehos.Credentials
@@ -20,21 +24,24 @@ defmodule EhosWeb.CredentialsLive do
   def render(assigns) do
     ~H"""
     <Layouts.app flash={@flash} current_scope={@current_scope} navigation={@navigation}>
-      <.header>
-        Credentials
-        <:subtitle>
-          A credential proves who you are to an application or to the API of EHOS. It carries what
-          your roles there grant. A credential expires after 10 minutes. Then issue a new one.
-          <.docs_link path="architecture/authority/credentials-and-keys.md">
-            Credentials and keys
-          </.docs_link>
-        </:subtitle>
-      </.header>
+      <.account_frame object={@object} email={@current_scope.person.email} active="credentials" />
 
-      <.form for={@form} id="credential-form" phx-submit="issue">
-        <.input field={@form[:audience]} type="select" label="For" options={@options} />
-        <.button id="issue-credential" phx-disable-with="Issuing...">Issue credential</.button>
-      </.form>
+      <div class="space-y-3 rounded-lg border border-line-faint bg-surface-1 px-4 py-4">
+        <div>
+          <h2 class="text-base font-medium tracking-[-0.012em] text-fg">Issue a credential</h2>
+          <p id="credentials-explained" class="mt-0.5 text-sm text-fg-secondary">
+            A credential proves who you are to an application or to the API of EHOS. It carries what
+            your roles there grant. A credential expires after 10 minutes. Then issue a new one.
+            <.docs_link path="architecture/authority/credentials-and-keys.md">
+              Credentials and keys
+            </.docs_link>
+          </p>
+        </div>
+        <.form for={@form} id="credential-form" phx-submit="issue" class="max-w-md">
+          <.input field={@form[:audience]} type="select" label="For" options={@options} />
+          <.button id="issue-credential" phx-disable-with="Issuing...">Issue credential</.button>
+        </.form>
+      </div>
 
       <.section :if={@issued} id="issued-credential" title="Your credential">
         <:description>
@@ -62,7 +69,8 @@ defmodule EhosWeb.CredentialsLive do
      socket
      |> assign(:options, for({label, audience} <- audiences, do: {label, encode(audience)}))
      |> assign(:form, credential_form("ehos"))
-     |> assign(:issued, nil)}
+     |> assign(:issued, nil)
+     |> assign(:page_title, "Credentials")}
   end
 
   @impl true

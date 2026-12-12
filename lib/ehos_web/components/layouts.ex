@@ -235,9 +235,6 @@ defmodule EhosWeb.Layouts do
         <div id="account-tabs" class="flex flex-col">
           <.account_link :for={link <- @navigation} :if={link.group == :account} link={link} />
         </div>
-        <div class="mt-1 flex flex-col border-t border-line-faint pt-1">
-          <.account_link :for={link <- @navigation} :if={link.group == :account_more} link={link} />
-        </div>
         <.link
           id="log-out"
           href={~p"/people/log-out"}

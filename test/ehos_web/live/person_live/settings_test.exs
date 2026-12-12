@@ -5,9 +5,11 @@ defmodule EhosWeb.PersonLive.SettingsTest do
 
   alias Attesto.Secret
   alias Ehos.Accounts
-  alias Ehos.SignIn.RefreshStore
+  alias Ehos.Accounts.Scope
+  alias Ehos.SignIn.{AssistantSignIns, RefreshStore}
   import Phoenix.LiveViewTest
   import Ehos.AccountsFixtures
+  import Ehos.AuthorityFixtures
 
   describe "Settings page" do
     test "renders settings page", %{conn: conn} do
@@ -21,12 +23,13 @@ defmodule EhosWeb.PersonLive.SettingsTest do
     end
 
     @tag evidence: "D-89"
-    test "lists the person's signed-in terminals, and signs one out", %{conn: conn} do
+    test "lists the person's signed-in terminals on Sign-ins, and signs one out", %{conn: conn} do
       person = person_fixture()
 
       issued = terminal_sign_in_fixture(person)
 
-      {:ok, lv, _html} = conn |> log_in_person(person) |> live(~p"/people/settings")
+      {:ok, lv, _html} =
+        conn |> log_in_person(person) |> live(~p"/people/settings?tab=sign-ins")
 
       assert has_element?(lv, "#terminals-#{issued.family_id}")
       assert has_element?(lv, "#terminals-explained", "7 days")
@@ -38,11 +41,54 @@ defmodule EhosWeb.PersonLive.SettingsTest do
     end
 
     @tag evidence: "D-214"
-    test "leads to the AI assistants page, where the assistant sign-ins are", %{conn: conn} do
-      {:ok, lv, _html} = conn |> log_in_person(person_fixture()) |> live(~p"/people/settings")
+    test "lists the person's assistant sign-ins on Sign-ins, and ends one", %{conn: conn} do
+      person = person_fixture()
+      staging = environment_fixture(%{type: "ephemeral"})
+      # Signed in a day ago, so that its first column differs from when it was last used.
+      issued = assistant_sign_in_fixture(person, staging, ago: 86_000, ttl: 3600)
 
-      assert has_element?(lv, ~s(#assistant-sign-ins-moved a[href="/me/assistants"]))
-      refute has_element?(lv, "#assistant-sign-ins")
+      {:ok, lv, _html} =
+        conn |> log_in_person(person) |> live(~p"/people/settings?tab=sign-ins")
+
+      assert has_element?(lv, "#assistant-name-#{issued.family_id}", "MCP Inspector")
+      assert has_element?(lv, "#assistant_sign_ins-#{issued.family_id}", staging.name)
+
+      [listed] = AssistantSignIns.list(Scope.for_person(person), person.id)
+      signed_in = Calendar.strftime(listed.signed_in_at, "%Y-%m-%d %H:%M")
+      assert has_element?(lv, "#assistant_sign_ins-#{issued.family_id}", signed_in)
+      lv |> element("#end-assistant-sign-in-#{issued.family_id}") |> render_click()
+
+      refute has_element?(lv, "#assistant_sign_ins-#{issued.family_id}")
+      assert has_element?(lv, "#no-assistant-sign-ins")
+      assert RefreshStore.get(Secret.hash(issued.token)) == :error
+    end
+
+    @tag evidence: "D-214"
+    test "names a listed AI assistant by its host, and says when its environment was removed",
+         %{conn: conn} do
+      person = person_fixture()
+      staging = environment_fixture(%{type: "ephemeral"})
+      client_id = "https://assistant.example/client.json"
+      issued = assistant_sign_in_fixture(person, staging, client_id: client_id)
+
+      Ehos.Repo.update_all(
+        where(Ehos.Environments.Environment, id: ^staging.id),
+        set: [removed_at: DateTime.utc_now(:second)]
+      )
+
+      {:ok, lv, _html} =
+        conn |> log_in_person(person) |> live(~p"/people/settings?tab=sign-ins")
+
+      row = "#assistant_sign_ins-#{issued.family_id}"
+
+      assert has_element?(
+               lv,
+               "#assistant-name-#{issued.family_id}",
+               ~r/^\s*assistant\.example\s*$/
+             )
+
+      assert has_element?(lv, row, client_id)
+      assert has_element?(lv, row, "removed")
     end
 
     @tag evidence: "D-214"
@@ -52,10 +98,10 @@ defmodule EhosWeb.PersonLive.SettingsTest do
 
       conn = log_in_person(conn, person)
       Ehos.Repo.delete_all(where(Ehos.Authority.RoleBinding, principal_id: ^person.id))
-      {:ok, lv, _html} = live(conn, ~p"/people/settings")
+      {:ok, lv, _html} = live(conn, ~p"/people/settings?tab=sign-ins")
 
       assert has_element?(lv, "#assistant-sign-ins-ended-by-password")
-      refute has_element?(lv, "#assistant-sign-ins-moved")
+      refute has_element?(lv, "#assistant-sign-ins")
     end
 
     test "redirects if person is not logged in", %{conn: conn} do
