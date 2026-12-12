@@ -37,14 +37,14 @@ defmodule EhosWeb.Navigation do
   One link: its DOM id, its label, where it goes, its icon, its group, the addresses it owns, each
   `:exact` or `:nested` (its pages under it too), and whether it leads to the page being viewed.
   The groups are `:main` for the 4 links, `:more` for the pages that wait for their place, and
-  `:account` and `:account_more` for the menu of the account box.
+  `:account` for the menu of the account box.
   """
   @type link :: %{
           id: String.t(),
           label: String.t(),
           to: String.t(),
           icon: String.t() | nil,
-          group: :main | :more | :account | :account_more,
+          group: :main | :more | :account,
           owns: [{String.t(), :exact | :nested}],
           active?: boolean()
         }
@@ -83,27 +83,14 @@ defmodule EhosWeb.Navigation do
 
   def links(person, held) do
     if Authorize.console?(held),
-      do: console_links(person, held) ++ account_links(person, held, true),
-      else: account_links(person, held, false)
+      do: console_links(person, held) ++ account_links(person, held),
+      else: account_links(person, held)
   end
 
-  # The tabs of the account, then GitHub accounts, which a person who may open the console reaches
-  # from the account box until Account › Profile holds its row.
-  defp account_links(person, held, console?) do
-    tabs =
-      for tab <- Objects.tabs(:account, person, held),
-          do: link("account-#{tab.id}", tab.label, tab.to, :account, tab.paths)
-
-    github =
-      link(
-        "account-github-accounts",
-        "GitHub accounts",
-        ~p"/github-accounts",
-        :account_more,
-        [~p"/github-accounts"]
-      )
-
-    if console?, do: tabs ++ [github], else: tabs
+  # The tabs of the account; each of its pages is a part of one of them.
+  defp account_links(person, held) do
+    for tab <- Objects.tabs(:account, person, held),
+        do: link("account-#{tab.id}", tab.label, tab.to, :account, tab.paths)
   end
 
   # An account link owns the addresses of its tab's parts, unless it points at a part of a page

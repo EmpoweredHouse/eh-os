@@ -47,6 +47,7 @@ defmodule EhosWeb.PersonLive.Settings do
         current_email={@current_email}
         mail_enabled?={@mail_enabled?}
         trigger_submit={@trigger_submit}
+        console?={@console?}
       />
       <SignIns.sign_ins
         :if={@tab == "sign-ins"}

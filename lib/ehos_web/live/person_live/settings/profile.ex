@@ -1,8 +1,10 @@
 defmodule EhosWeb.PersonLive.Settings.Profile do
   @moduledoc """
   Shows the Profile tab of a person's account (`EhosWeb.PersonLive.Settings`, D-223): one card
-  with a row for the name, the email address, the password and the theme of the console in this
-  browser. `EhosWeb.PersonLive.Settings` handles the forms' events.
+  with a row for the name, the email address, the password, the GitHub accounts linked to the
+  person (for the console's people, D-222) and the theme of the console in this browser.
+  `EhosWeb.PersonLive.Settings` handles the forms' events; `EhosWeb.GitHubAccountsLive` links and
+  removes the GitHub accounts.
   """
 
   use EhosWeb, :html
@@ -13,6 +15,7 @@ defmodule EhosWeb.PersonLive.Settings.Profile do
   attr :current_email, :string, required: true
   attr :mail_enabled?, :boolean, required: true
   attr :trigger_submit, :boolean, required: true
+  attr :console?, :boolean, required: true
 
   @doc "The card of the profile, each of its rows with its form."
   @spec profile(map()) :: Phoenix.LiveView.Rendered.t()
@@ -29,7 +32,7 @@ defmodule EhosWeb.PersonLive.Settings.Profile do
             Profile
           </h2>
           <p class="mt-0.5 text-sm text-fg-secondary">
-            This card holds your name, your email address, your password and the colours of the console on this device.
+            This card holds your name, your email address, your password, your GitHub accounts and the colours of the console on this device.
           </p>
         </div>
       </div>
@@ -109,6 +112,17 @@ defmodule EhosWeb.PersonLive.Settings.Profile do
       </.row>
 
       <.row
+        :if={@console?}
+        id="github-accounts-row"
+        title="GitHub"
+        about="A run of GitHub Actions in a trusted repository deploys for the person whose GitHub account starts it."
+      >
+        <.link id="github-accounts-link" navigate={~p"/github-accounts"} class="text-sm underline">
+          Your GitHub accounts
+        </.link>
+      </.row>
+
+      <.row
         title="Theme"
         about="The colours apply on this device only. If you choose your system, the console follows it."
       >
@@ -118,6 +132,7 @@ defmodule EhosWeb.PersonLive.Settings.Profile do
     """
   end
 
+  attr :id, :string, default: nil
   attr :title, :string, required: true
   attr :about, :string, required: true
   slot :inner_block, required: true
@@ -126,7 +141,7 @@ defmodule EhosWeb.PersonLive.Settings.Profile do
   # the other.
   defp row(assigns) do
     ~H"""
-    <div class="grid gap-3 border-t border-line-faint px-4 py-4 sm:grid-cols-[13rem_1fr] sm:gap-6">
+    <div id={@id} class="grid gap-3 border-t border-line-faint px-4 py-4 sm:grid-cols-[13rem_1fr] sm:gap-6">
       <div>
         <h3 class="text-[13.5px] font-medium text-fg">{@title}</h3>
         <p class="mt-0.5 text-xs text-fg-tertiary">{@about}</p>

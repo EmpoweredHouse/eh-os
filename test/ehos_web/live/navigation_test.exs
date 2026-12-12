@@ -153,7 +153,7 @@ defmodule EhosWeb.NavigationTest do
       assert active.("/me") == ["account-roles"]
       assert active.("/me/activity") == ["account-activity"]
       assert active.("/people/settings") == ["account-profile"]
-      assert active.("/github-accounts") == ["account-github-accounts"]
+      assert active.("/github-accounts") == ["account-profile"]
       assert active.("/system/settings") == ["account-profile"]
     end
 

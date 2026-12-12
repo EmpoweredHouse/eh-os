@@ -114,12 +114,17 @@ defmodule EhosWeb.Objects do
   end
 
   # Profile and Sign-ins are the settings of anyone signed in, two tabs of one page; the theme of
-  # Profile has a page of its own too. The other tabs are pages of the console (D-131).
+  # Profile has a page of its own too, and so do the GitHub accounts of its row GitHub, which only
+  # the console's people have (D-222). The other tabs are pages of the console (D-131).
   defp definitions(:account) do
     [
       {"roles", "Roles", [{:console, ~p"/me"}]},
       {"profile", "Profile",
-       [{:signed_in, ~p"/people/settings"}, {:signed_in, ~p"/system/settings"}]},
+       [
+         {:signed_in, ~p"/people/settings"},
+         {:signed_in, ~p"/system/settings"},
+         {:console, ~p"/github-accounts"}
+       ]},
       {"sign-ins", "Sign-ins", [{:signed_in, ~p"/people/settings?tab=sign-ins"}]},
       {"assistants", "AI assistants", [{:console, ~p"/me/assistants"}]},
       {"credentials", "Credentials", [{:console, ~p"/credentials"}]},

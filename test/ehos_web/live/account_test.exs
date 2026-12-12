@@ -33,7 +33,8 @@ defmodule EhosWeb.AccountTest do
           {"/credentials", "credentials", ~w(credential-form)},
           {"/me/sessions", "data-sessions", ~w(my-data-sessions)},
           {"/me/activity", "activity", ~w(my-activity)},
-          {"/system/settings", "profile", ~w(theme)}
+          {"/system/settings", "profile", ~w(theme)},
+          {"/github-accounts", "profile", ~w(link-github-account my-github-accounts)}
         ] do
       test "#{path} is the tab #{tab} of the account, with its sections", %{conn: conn} = c do
         {:ok, view, _html} = conn |> log_in_person(c.person) |> live(unquote(path))
@@ -54,6 +55,7 @@ defmodule EhosWeb.AccountTest do
 
       assert has_element?(view, ~s(#account-tabs #account-roles[href="/me"]))
       refute has_element?(view, "#account #account-system-settings")
+      refute has_element?(view, "#account #account-github-accounts")
     end
 
     @tag evidence: "D-131"
@@ -65,6 +67,7 @@ defmodule EhosWeb.AccountTest do
       refute has_element?(view, "#sidebar")
       assert tab_ids(view) == ~w(profile sign-ins)
       assert active_tab(view) == ["profile"]
+      refute has_element?(view, "#github-accounts-row")
     end
   end
 
@@ -109,6 +112,21 @@ defmodule EhosWeb.AccountTest do
 
       for theme <- ~w(system light dark),
           do: assert(has_element?(view, "#theme #theme-toggle [data-phx-theme=#{theme}]"))
+    end
+
+    test "Profile's row GitHub leads to the GitHub accounts linked to the person",
+         %{conn: conn} = c do
+      conn = log_in_person(conn, c.person)
+      {:ok, view, _html} = live(conn, ~p"/people/settings")
+
+      {:ok, github, _html} =
+        view
+        |> element(~s(#profile #github-accounts-row a#github-accounts-link[href="/github-accounts"]))
+        |> render_click()
+        |> follow_redirect(conn)
+
+      assert active_tab(github) == ["profile"]
+      assert has_element?(github, "#link-github-account")
     end
 
     test "a new name shows in the account's header", %{conn: conn} = c do

@@ -34,7 +34,7 @@ only. Today's addresses stay: a tab links to the route that shows its content no
 | Route | LiveView | Place |
 | --- | --- | --- |
 | `/` | `EhosWeb.PageController` | Home, with the cards "For you" and "Your applications" (Main). A person without the console gets the page "Your applications" alone (No-console). |
-| `/people/settings` | `EhosWeb.PersonLive.Settings` | Account › Profile, with the name, the email, the password and the theme (Account-Profile). With `?tab=sign-ins` it is Account › Sign-ins, with the terminals and the AI assistants (Account-Sign-ins). |
+| `/people/settings` | `EhosWeb.PersonLive.Settings` | Account › Profile, with the name, the email, the password, the GitHub accounts and the theme (Account-Profile). With `?tab=sign-ins` it is Account › Sign-ins, with the terminals and the AI assistants (Account-Sign-ins). |
 | `/people/settings/confirm-email/:token` | `EhosWeb.PersonLive.Settings` | Account › Profile. The link in the confirmation email opens it. |
 | `/system/settings` | `EhosWeb.SystemSettingsLive` | Account › Profile, the row "Theme" alone. This page asks for no recent sign-in (Account-Profile). |
 | `/people` | `EhosWeb.PeopleLive` | People, with search (People). `?edit=` becomes the page of a person (Person), and `?new` the form "Invite" in the head of the card. |
@@ -215,13 +215,13 @@ states, notices and empty sentences that the section shows today. The rebuild ke
 | Section | Page | Place | States |
 | --- | --- | --- | --- |
 | `navigation` | `/` | The menu on every page: Home, Applications, People and Installation (Main, Phone). Under "More", the pages whose object does not hold them yet, and the other tabs of the installation. | links that the capabilities of the reader allow, Installation to its first tab that the reader may open, the link of the page open, closed on a phone under "Menu" |
-| `account` | `/` | The account box at the bottom of the menu, with its menu and "Sign out" (Notices). | signed in as, the tabs of the account, GitHub accounts, sign out |
+| `account` | `/` | The account box at the bottom of the menu, with its menu and "Sign out" (Notices). | signed in as, the tabs of the account, sign out |
 | `client-error` | `/` | The notices on every page (Notices). | the console cannot reach the server, reconnecting |
 | `server-error` | `/` | The notices on every page (Notices). | something went wrong, reconnecting |
 | `no-console` | `/` | The page of a person without the console (No-console). | your applications, no applications, account settings, sign out |
 | `application-continue` | `/` | The page that continues to an application after sign-in (No-console). | the application, its link |
 | `theme` | `/system/settings` | Account › Profile, the row "Theme" alone (Account-Profile). | your system, light, dark |
-| `profile` | `/people/settings` | Account › Profile, a card with a row for the name, the email, the password and the theme (Account-Profile). | the email needs mail, the errors of each form, your system, light, dark |
+| `profile` | `/people/settings` | Account › Profile, a card with a row for the name, the email, the password, GitHub and the theme (Account-Profile). | the email needs mail, the errors of each form, GitHub for a person who may open the console, your system, light, dark |
 | `terminals` | `/people/settings` | Account › Sign-ins, the card "Terminals" (Account-Sign-ins). | signed in at, how long a sign-in lasts, no terminals |
 | `people` | `/people` | People, a table card with search (People). | invited, joined, disabled for a people manager, the mail is off with the link shown once |
 | `sign-in` | `/people` | The page of a person, the card "Sign-in" (Person). | invited, joined, disabled, invited by an application, no mail, your own page without the card |

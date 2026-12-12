@@ -1,7 +1,8 @@
 defmodule EhosWeb.GitHubAccountsLive do
   @moduledoc """
   Links, lists and removes the GitHub accounts linked to a person (D-110, D-222), at
-  `/github-accounts`, in the frame of their account: the runs an account starts in a trusted
+  `/github-accounts`, in the frame of their account, as the row GitHub of Account › Profile
+  (D-223): the runs an account starts in a trusted
   repository are attributed to its person, and four eyes keeps them from approving what those runs
   put on trial.
 
@@ -17,6 +18,8 @@ defmodule EhosWeb.GitHubAccountsLive do
 
   use EhosWeb, :live_view
 
+  import EhosWeb.AccountComponents
+
   alias Ehos.DeploymentIdentities.GitHubAccounts
 
   on_mount {EhosWeb.ObjectHooks, :account}
@@ -27,8 +30,7 @@ defmodule EhosWeb.GitHubAccountsLive do
   def render(assigns) do
     ~H"""
     <Layouts.app flash={@flash} current_scope={@current_scope} navigation={@navigation}>
-      <.object_header title={@object.title} />
-      <.object_tabs tabs={@object.tabs} active="profile" />
+      <.account_frame object={@object} email={@current_scope.person.email} active="profile" />
 
       <.section id="link-github-account" title="GitHub accounts">
         <:description>
@@ -159,6 +161,7 @@ defmodule EhosWeb.GitHubAccountsLive do
 
     {:ok,
      socket
+     |> assign(page_title: "GitHub accounts")
      |> assign(app?: GitHubAccounts.app?(), attempt: attempt, notices: notices)
      |> assign(taking: taking(requested, attempt))
      |> assign(form: to_form(%{}), before: nil)
