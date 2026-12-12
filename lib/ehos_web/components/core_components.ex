@@ -846,7 +846,8 @@ defmodule EhosWeb.CoreComponents do
                 <% end %>
               </div>
             </td>
-            <td :if={@row_link} class={[@td_class, "w-0 text-right"]}>
+            <%!-- The chevron stands in the middle of its row, however tall the row's cells are. --%>
+            <td :if={@row_link} class={[table_cell_class(), "w-0 text-right align-middle"]}>
               <.row_open id={@row_id.(row)} link={@row_link.(row)} label={@row_label.(row)} />
             </td>
           </tr>
@@ -909,7 +910,7 @@ defmodule EhosWeb.CoreComponents do
       navigate={@navigate || nil}
       patch={@patch || nil}
       data-row-link
-      class="inline-flex rounded-sm text-fg-tertiary focus-ring"
+      class="ml-auto flex w-fit rounded-sm text-fg-tertiary focus-ring"
     >
       <span class="sr-only">{@label}</span>
       <.icon name="hero-chevron-right" class="size-4" />

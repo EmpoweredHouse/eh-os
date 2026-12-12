@@ -189,6 +189,9 @@ defmodule EhosWeb.PeopleLiveTest do
       assert_patch(view, ~p"/people")
       invited = Accounts.get_person_by_email(email)
       assert has_element?(view, "#people-#{invited.id}", "invited")
+      # With no name yet, the row still has two lines, so it is as tall as the others.
+      assert has_element?(view, "#people-#{invited.id}", "No name yet")
+      assert has_element?(view, "#people-#{invited.id} span.block", email)
       refute has_element?(view, "#invitation-link")
       assert_email_sent(to: [{"", email}])
     end
