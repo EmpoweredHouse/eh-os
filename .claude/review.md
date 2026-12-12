@@ -407,6 +407,17 @@ Look for these on purpose; each one has already happened here.
   pilot application's page that setting a secret restarts production (#758). A sentence that
   only cites a record (`D-105`) is not enough.
 - What belongs to the whole page is not repeated inside each tab.
+- A text whose length grows with the data has a bound: a badge that named every environment of a
+  version grew wider than its table with 12 previews (#2394). Count past a few and name them on
+  hover. A test with one row of data passes either way.
+- A link that passes a parameter to another page: read each path of that page that reads the
+  parameter. The deploy page filtered its environments by application only when the address also
+  named a build, so "Deploy" on an application offered another application's preview first (#2399).
+- A layout is looked at in each state it has, not in one: at about 900 px as well as at 1280 px and
+  on a phone, where a card head squeezed its sentence beside a search field (#2398), and on each
+  tab of a frame, where a button beside the title on some tabs moved the tabs by 9 px (#2402). A
+  form in a row uses `form-row`: with `flex items-end`, each field's margin puts the button lower
+  than the fields (#2402).
 
 **`ehosctl`** ([docs/ehosctl.md](../docs/ehosctl.md))
 
