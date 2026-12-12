@@ -137,9 +137,8 @@ defmodule Ehos.Mcp.CatalogueTest do
       end
     end
 
-    test "sends a long valid list whose check takes longer than one count of its reductions" do
-      # 100 000 values: a check of about 4,500,000 reductions and 50 milliseconds, past the first
-      # count at 10 milliseconds and within the default bound.
+    test "sends a long valid list within the default limits" do
+      # 100 000 values: a check of about 4,500,000 reductions and 50 milliseconds, within both limits.
       long = %{
         "type" => "object",
         "properties" => %{"q" => %{"type" => "array", "items" => %{"pattern" => "^[a-z]+$"}}}

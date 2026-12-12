@@ -15,14 +15,15 @@ defmodule Ehos.Mcp.Catalogue do
   @max_line 200
   # The most reductions a schema check may use: a bound on work, not on time, so that a check that
   # waits for a scheduler on a busy node is not refused (#2384). A check of arguments as they come
-  # takes 2,000 to 9,000; one value of an array costs about 45, and 256 KiB holds at most about
-  # 130,000 values, about 6,000,000. A reduction's cost depends on the work: a `pattern` that scans
+  # takes 2,000 to 9,000; one value of an array whose `items` has one `pattern` costs about 45, and
+  # 256 KiB holds at most about 130,000 values, about 6,000,000. A richer `items` costs more. A reduction's cost depends on the work: a `pattern` that scans
   # again from each place in a long text, such as `\w*\d`, costs up to about 140 nanoseconds, so
   # the bound stops it after about 1.4 seconds of CPU.
   @check_reductions 10_000_000
-  # The most milliseconds a schema check may last, whatever its reductions: far past what a check
-  # takes, so that only a node that leaves it waiting this long refuses it.
-  @check_milliseconds 5_000
+  # The most milliseconds a schema check may last, whatever its reductions: past what a check takes
+  # on a node that is not starved. A call holds one of a pod's 8 connections while it is checked:
+  # at 2 seconds, one person's 120 calls a minute hold at most 4 of them.
+  @check_milliseconds 2_000
   # How many milliseconds pass between two counts of the check's reductions.
   @check_tick 10
   # The values one query sends, lists counted by member: an argument object of 256 KiB holds far more.
@@ -90,7 +91,7 @@ defmodule Ehos.Mcp.Catalogue do
   @doc """
   The query `capability` of `application` in `view`, with its address, once `arguments` hold to
   its input schema within the check's `limits`; or the reason it cannot be sent, for the model.
-  `limits` takes `reductions` and `milliseconds`, each with a default far past what a check takes.
+  `limits` takes `reductions` and `milliseconds`, each with a default past what a check takes.
   """
   @spec query(view(), String.t(), String.t(), map(), limits()) ::
           {:ok, %{address: String.t(), capability: String.t(), pairs: [{String.t(), String.t()}]}}
@@ -288,7 +289,8 @@ defmodule Ehos.Mcp.Catalogue do
   end
 
   defp awaited(_task, _bounds, {:ok, result}), do: result
-  # The task is killed from outside: `validated/2` answers every raise, throw and exit.
+  # Only a caller that traps exits sees this, for a task killed from outside: `validated/2`
+  # answers every raise, throw and exit.
   defp awaited(_task, _bounds, {:exit, _reason}), do: too_long()
 
   defp awaited(task, bounds, nil) do
