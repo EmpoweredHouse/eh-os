@@ -52,6 +52,21 @@ defmodule Ehos.Operator.Nats.FloorsTest do
     assert Floors.read(c.floors, "uid-1") == %{"ledger" => 9}
   end
 
+  # #2347: a pass of an environment deleted while it ran writes its floors after the delete.
+  test "keeps out what a pass writes of an environment forgotten in its term", c do
+    leader = start_supervised!({Agent, fn -> nil end}, id: :first)
+    Process.register(leader, c.term)
+    :ok = Floors.put(c.floors, "uid-1", %{"ledger" => 7})
+    {term, %{"ledger" => 7}} = Floors.begin(c.floors, "uid-1")
+
+    :ok = Floors.forget(c.floors, "uid-1")
+    :ok = Floors.put(c.floors, "uid-1", %{"ledger" => 9}, term)
+
+    assert Floors.read(c.floors, "uid-1") == %{}
+    assert Floors.begin(c.floors, "uid-1") == {term, %{}}
+    assert :sys.get_state(c.floors).floors == %{}
+  end
+
   test "remembers nothing without the process" do
     assert Floors.put(nil, "uid-1", %{"ledger" => 7}) == :ok
     assert Floors.read(nil, "uid-1") == %{}
