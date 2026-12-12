@@ -125,18 +125,49 @@ defmodule EhosWeb.MailAgreementLiveTest do
     end
 
     test "shows the overview and the refusal to someone who lost ehos.mail.manage on Mail", c do
+      Ehos.InstallationCluster.mock_list(%{})
+
       {:ok, view, _html} =
         live(log_in_person(c.conn, c.administrator), ~p"/installation?tab=mail")
+
+      render_async(view)
 
       Repo.delete_all(
         from b in Ehos.Authority.RoleBinding, where: b.principal_id == ^c.administrator.id
       )
 
+      # They keep a platform capability, so a reading of the cluster that lands after the click
+      # is shown, and does not refuse the page in place of the refusal to agree.
+      bind_role(c.administrator, "ehos.platform_operator")
+
       view |> element("#mail-agree-#{key(c)}") |> render_click()
+      send(view.pid, :refresh)
+      render_async(view)
 
       refute has_element?(view, "#mail-requests")
       assert has_element?(view, "#object-tab-overview[aria-current=page]")
       assert render(view) =~ "You cannot agree how far an application can send mail."
+      assert Repo.all(Ehos.Mail.Agreement) == []
+    end
+
+    test "shows the overview to someone who lost every capability on Mail", c do
+      Ehos.InstallationCluster.mock_list(%{})
+
+      {:ok, view, _html} =
+        live(log_in_person(c.conn, c.administrator), ~p"/installation?tab=mail")
+
+      render_async(view)
+
+      Repo.delete_all(
+        from b in Ehos.Authority.RoleBinding, where: b.principal_id == ^c.administrator.id
+      )
+
+      send(view.pid, :refresh)
+      render_async(view)
+
+      refute has_element?(view, "#mail-requests")
+      assert has_element?(view, "#object-tab-overview[aria-current=page]")
+      assert render(view) =~ "You no longer hold a platform capability."
     end
 
     test "is not shown to someone without ehos.mail.manage, and a crafted event is refused", c do
