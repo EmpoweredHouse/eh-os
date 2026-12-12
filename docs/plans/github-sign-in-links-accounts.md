@@ -21,18 +21,18 @@ Each step runs in a session of its own, which the session that keeps this plan s
 | 1 · GitHub accepts the app D-222 registers | ☑ | [#2314](https://github.com/EmpoweredHouse/eh-os/issues/2314), no pull request: a trial against GitHub |
 | 2 · The data model and the way out to GitHub | ☑ | [#2317](https://github.com/EmpoweredHouse/eh-os/issues/2317), [#2325](https://github.com/EmpoweredHouse/eh-os/pull/2325) |
 | 3 · Linking an account | ☑ | [#2333](https://github.com/EmpoweredHouse/eh-os/issues/2333), [#2336](https://github.com/EmpoweredHouse/eh-os/pull/2336) |
-| 4 · The console, the API and the architecture | ◐ | [#2349](https://github.com/EmpoweredHouse/eh-os/issues/2349) |
+| 4 · The console, the API and the architecture | ☑ | [#2349](https://github.com/EmpoweredHouse/eh-os/issues/2349), [#2363](https://github.com/EmpoweredHouse/eh-os/pull/2363) |
 | 5 · The chart | ☑ | [#2318](https://github.com/EmpoweredHouse/eh-os/issues/2318), [#2320](https://github.com/EmpoweredHouse/eh-os/pull/2320) |
 | 6 · `ehosctl`, the releases and the run on Kestrow | ☐ | |
 
-**Current:** steps 2, 3 and 5 are merged. `main` links an account in its core: a person starts an
-attempt, GitHub's answer comes back to the console session that started it, and the first valid answer
-removes the person's `run_claim` links. Nothing calls it yet: the console page, the callback route and
-the attempts routes are step 4's. No release of EHOS is made until step 4 is merged: until then an
-upgraded installation cannot link an account at all.
+**Current:** steps 0 to 5 are merged, and the eh-os side of D-222 is complete on `main`. A person
+links an account from the console by signing in with GitHub, and `ehosctl` has its attempts routes.
+No release of EHOS holds it yet. Until `ehosctl` ships `github link` and `--github-app`, the console's
+message for an installation without a GitHub App names a command that no release has.
 
-**Next:** step 4, the console, the API and the architecture (#2349), started on the user's go. Once it
-is merged, the eh-os side is released, then step 6 starts.
+**Next:** step 6 waits for the user's go: the release of EHOS, the `ehosctl` side in
+[EmpoweredHouse/ehos-tools#1581](https://github.com/EmpoweredHouse/ehos-tools/issues/1581) released
+the same day, and the run on Kestrow.
 
 Steps 2, 3 and 4 each depend on the one before. Step 5 touches only `deploy/` and depends on
 nothing but step 1. No release of EHOS is made between steps 2 and 5: the eh-os side is released
