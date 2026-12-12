@@ -147,8 +147,6 @@ or `JS.push`. The module is the one whose code sends the event.
 | `remove` | `EhosWeb.EnvironmentLive` | Removes a shared environment after its name is typed. | The page of a shared environment, the card "Remove" (Platform-Environment). |
 | `validate` | `EhosWeb.EnvironmentsLive` | Checks the form of a new environment. | Installation › Environments, "New environment" in the head of the card (Platform-Environments). |
 | `create` | `EhosWeb.EnvironmentsLive` | Creates an environment. | Installation › Environments, "New environment" (Platform-Environments). |
-| `claim` | `EhosWeb.GitHubAccountsLive` | Claims a GitHub account from a refused run. | Goes with the GitHub sign-in: Account › Profile gets "Link a GitHub account" (Account-GitHub). |
-| `confirm` | `EhosWeb.GitHubAccountsLive` | Confirms a claim, for a people manager. | Goes with the GitHub sign-in, which needs no confirmation (Account-GitHub). |
 | `remove` | `EhosWeb.GitHubAccountsLive` | Removes a linked GitHub account. | Account › Profile, the row "GitHub" (Account-GitHub). |
 | `check` | `EhosWeb.InstallationDomainLive` | Checks the DNS records of the installation now. | Installation › Domains, "Check now" (Inst-Domains). |
 | `mail_agree` | `EhosWeb.InstallationLive` | Agrees that an application sends mail. | Installation › Mail (Inst-Mail). The page of an environment, the card "Agreements" (Environment). |
