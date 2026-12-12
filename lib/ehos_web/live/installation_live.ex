@@ -36,8 +36,14 @@ defmodule EhosWeb.InstallationLive do
     <Layouts.app flash={@flash} current_scope={@current_scope} navigation={@navigation}>
       <.installation_frame object={@object} active={@tab} tabs={@tabs} />
 
-      <.overview :if={@tab == "overview"} {assigns} />
-      <.mail_requests :if={@tab == "mail"} requests={@mail_requests} />
+      <%!-- Both tabs stay drawn: the overview's lists are streams, which the server does not keep,
+      so a list taken out of the page would come back empty until the next reading. --%>
+      <div id="installation-overview" class={["space-y-4", @tab != "overview" && "hidden"]}>
+        <.overview {assigns} />
+      </div>
+      <div :if={@mail_requests != nil} class={[@tab != "mail" && "hidden"]}>
+        <.mail_requests requests={@mail_requests} />
+      </div>
     </Layouts.app>
     """
   end
@@ -419,8 +425,10 @@ defmodule EhosWeb.InstallationLive do
   # D-39: an event without its ids, as a crafted one can be, changes nothing.
   def handle_event(_event, _params, socket), do: {:noreply, socket}
 
+  # Someone who no longer holds ehos.mail.manage is shown the overview.
   defp decided(socket, result, done) do
     socket = assign_mail(socket)
+    socket = if socket.assigns.mail_requests, do: socket, else: assign(socket, :tab, "overview")
 
     case result do
       {:ok, _agreement} -> {:noreply, put_flash(socket, :info, done)}

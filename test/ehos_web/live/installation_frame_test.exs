@@ -97,7 +97,7 @@ defmodule EhosWeb.InstallationFrameTest do
 
     assert_patch(view, ~p"/installation?tab=mail")
     assert has_element?(view, "#mail-requests")
-    refute has_element?(view, "#node-use")
+    assert has_element?(view, "#installation-overview.hidden #node-use")
   end
 
   test "Mail is not a tab for a platform viewer, who sees the overview at its address", %{

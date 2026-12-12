@@ -121,6 +121,21 @@ defmodule EhosWeb.MailAgreementLiveTest do
       assert %{reply_domains: ["clients.example.org", "reply.office.example.org"]} = agreement(c)
     end
 
+    test "shows the overview and the refusal to someone who lost ehos.mail.manage on Mail", c do
+      {:ok, view, _html} =
+        live(log_in_person(c.conn, c.administrator), ~p"/installation?tab=mail")
+
+      Repo.delete_all(
+        from b in Ehos.Authority.RoleBinding, where: b.principal_id == ^c.administrator.id
+      )
+
+      view |> element("#mail-agree-#{key(c)}") |> render_click()
+
+      refute has_element?(view, "#mail-requests")
+      assert has_element?(view, "#object-tab-overview[aria-current=page]")
+      assert render(view) =~ "You cannot agree how far an application can send mail."
+    end
+
     test "is not shown to someone without ehos.mail.manage, and a crafted event is refused", c do
       operator = person_fixture()
       bind_role(operator, "ehos.platform_operator")
