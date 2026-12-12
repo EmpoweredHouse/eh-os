@@ -128,11 +128,19 @@ defmodule EhosWeb.MailAgreementLiveTest do
       {:ok, view, _html} =
         live(log_in_person(c.conn, c.administrator), ~p"/installation?tab=mail")
 
+      render_async(view)
+
+      # They keep a platform capability, so a reading of the cluster that lands after the click
+      # is shown, and does not refuse the page in place of the refusal to agree.
       Repo.delete_all(
         from b in Ehos.Authority.RoleBinding, where: b.principal_id == ^c.administrator.id
       )
 
+      bind_role(c.administrator, "ehos.platform_operator")
+
       view |> element("#mail-agree-#{key(c)}") |> render_click()
+      send(view.pid, :refresh)
+      render_async(view)
 
       refute has_element?(view, "#mail-requests")
       assert has_element?(view, "#object-tab-overview[aria-current=page]")
