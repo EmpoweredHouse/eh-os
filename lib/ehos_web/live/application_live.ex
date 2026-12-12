@@ -72,6 +72,7 @@ defmodule EhosWeb.ApplicationLive do
   import EhosWeb.ApplicationLive.Secrets
   import EhosWeb.ApplicationLive.TemplateEntries
   import EhosWeb.ApplicationLive.ServiceEntries
+  import EhosWeb.ApplicationLive.Previews, only: [previews_head: 1, previews_limits: 1]
 
   alias Ehos.Applications
   alias Ehos.Authority
@@ -87,6 +88,7 @@ defmodule EhosWeb.ApplicationLive do
   alias Ehos.SignIn.Agreements
   alias Ehos.Telemetry
   alias EhosWeb.ApplicationLive.Format
+  alias EhosWeb.ApplicationLive.Previews
   alias EhosWeb.ApplicationLive.ServiceAgreements, as: ServiceAgreementsView
   alias EhosWeb.Authorize
   alias EhosWeb.EnvironmentComponents
@@ -300,32 +302,51 @@ defmodule EhosWeb.ApplicationLive do
         :if={@setting == :default and is_list(@defaults)}
         application={@application}
         defaults={@defaults}
+        back={Previews.template_path(@application, @templates, @template)}
         form={@default_form}
       />
 
+      <.previews_head
+        :if={@tab == :defaults and is_nil(@setting)}
+        application={@application}
+        templates={@templates}
+        template={@template}
+      />
+
       <.template_defaults
-        :if={@tab == :defaults and is_nil(@setting) and is_list(@defaults)}
+        :if={@tab == :defaults and is_nil(@setting) and is_list(@defaults) and @template}
         application={@application}
         defaults={@defaults}
-        environments={@tabs}
+        template={@template}
       />
 
       <.template_entries
-        :if={@tab == :defaults and is_nil(@setting) and @entries}
+        :if={(@tab == :defaults and is_nil(@setting) and @entries) && @template}
         application={@application}
         entries={@entries}
+        template={@template}
         people={@entry_people}
         roles={@entry_roles}
         form={@entry_form}
       />
 
       <.service_entries
-        :if={@tab == :defaults and is_nil(@setting) and @service_entries}
+        :if={
+          (@tab == :defaults and is_nil(@setting) and @service_entries) &&
+            (@application.kind == :service or @template)
+        }
         application={@application}
         entries={@service_entries}
+        template={@template}
         templates={@service_entry_templates}
         sources={@service_entry_sources}
         form={@service_entry_form}
+      />
+
+      <.previews_limits
+        :if={@tab == :defaults and is_nil(@setting) and @template}
+        roles?={match?(%{entries?: true}, @entries)}
+        people?={match?(%{people?: true}, @entries)}
       />
 
       <.builds
@@ -475,6 +496,7 @@ defmodule EhosWeb.ApplicationLive do
      |> assign(:mail, nil)
      |> assign(:service_agreements, [])
      |> assign(:secrets, nil)
+     |> assign(templates: [], template: nil)
      |> assign(:secrets_manage?, false)
      |> assign(data_sessions: nil, data_people: %{}, data_every?: false, data_outside: nil)
      |> assign(:data_binding, nil)
@@ -682,8 +704,11 @@ defmodule EhosWeb.ApplicationLive do
 
     # Read again, they may no longer be the person's to manage.
     if templates_tab?(socket.assigns) do
+      templates = Previews.templates(socket.assigns.tabs)
+
       socket
       |> assign(tab: :defaults, environment: nil, logs?: false)
+      |> assign(templates: templates, template: Previews.chosen(templates, params["template"]))
       |> setting(params)
     else
       back_to(socket, ~p"/applications/#{socket.assigns.application.name}")
@@ -781,7 +806,7 @@ defmodule EhosWeb.ApplicationLive do
     socket
     |> assign(:setting, setting)
     |> assign(:secret_form, empty_secret_form())
-    |> assign(:default_form, empty_default_form())
+    |> assign(:default_form, empty_default_form(socket.assigns[:template]))
     |> unoffered(params["set"] && is_nil(setting))
   end
 
@@ -982,6 +1007,7 @@ defmodule EhosWeb.ApplicationLive do
          socket
          |> assign(:default_form, empty_default_form())
          |> put_flash(:info, set_said(name, "for environment template #{template}", set))
+         |> assign(:template, Previews.chosen(socket.assigns.templates, template))
          |> assign_defaults()
          |> back_to_defaults()}
 
@@ -1008,7 +1034,9 @@ defmodule EhosWeb.ApplicationLive do
     |> assign_defaults()
     |> assign_entries()
     |> assign(:gathered, :defaults)
-    |> back_to(~p"/applications/#{application.name}?#{[tab: "template-defaults"]}")
+    |> back_to(
+      Previews.template_path(application, socket.assigns.templates, socket.assigns.template)
+    )
   end
 
   defp back_to_defaults(socket), do: socket

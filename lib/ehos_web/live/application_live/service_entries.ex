@@ -25,6 +25,7 @@ defmodule EhosWeb.ApplicationLive.ServiceEntries do
   attr :templates, :list, default: []
   attr :sources, :list, default: []
   attr :form, :any, default: nil
+  attr :template, :string, default: nil, doc: "on an application's page, the template shown"
 
   @doc "The service entries the application's page shows its reader (`assign_service_entries/1`)."
   @spec service_entries(map()) :: Phoenix.LiveView.Rendered.t()
@@ -116,35 +117,41 @@ defmodule EhosWeb.ApplicationLive.ServiceEntries do
     """
   end
 
+  # #2386: on an application's page, the utility services copied into the previews made from the
+  # environment template the tab shows.
   def service_entries(assigns) do
-    ~H"""
-    <.section id="service-entries" title="Utility services copied into pull request previews">
-      <:description>
-        An environment template can copy a utility service that {@application.name} calls into each ephemeral environment of {@application.name} made from it. When {@application.name} is deployed there and asks for the service, EHOS also deploys the version of the service that is active in the production environment of the entry. A person who can deploy the service adds and removes an entry on the page of the service. If the service sends data to hosts outside the installation, a person who can approve the releases of {@application.name} agrees to those hosts on the page of promotions that wait for them.
-      </:description>
+    assigns =
+      assign(
+        assigns,
+        :rows,
+        Enum.filter(assigns.entries, &(&1.template.name == assigns.template))
+      )
 
-      <.table
-        id="service-entries-list"
-        rows={@entries}
-        row_id={&"service-entry-#{&1.listed.entry.id}"}
-      >
-        <:empty>
-          No environment template copies a utility service into the previews of {@application.name}. An entry shows here when a person who can deploy the service adds one.
-        </:empty>
-        <:col :let={row} label="Environment template">
-          <span class="font-mono">{row.template.name}</span>
-        </:col>
-        <:col :let={row} label="Utility service">
-          <span class="font-mono">{row.listed.service}</span>
-        </:col>
+    ~H"""
+    <.table_card id="service-entries" title="Utility services" count={length(@rows)}>
+      <:description>
+        Each new preview also runs the production version of these services, when {@application.name} asks for them.
+      </:description>
+      <:empty>
+        No utility services. A service shows here when a person who can deploy it adds it, on the page of the service.
+      </:empty>
+      <:foot :if={@rows != []}>
+        <span class="text-fg-tertiary">
+          A person who can deploy a service adds it here, on the page of the service.
+        </span>
+      </:foot>
+      <.table id="service-entries-list" rows={@rows} row_id={&"service-entry-#{&1.listed.entry.id}"}>
+        <:col :let={row} label="Service"><span class="font-mono">{row.listed.service}</span></:col>
         <:col :let={row} label="Copied from"><span class="font-mono">{row.listed.source}</span></:col>
-        <:col :let={row} label="Hosts outside">
+        <:col :let={row} label="Sends data to">
           <ServiceAgreementsView.hosts hosts={row.listed.hosts} />
         </:col>
-        <:col :let={row} label="Application's side"><.side listed={row.listed} /></:col>
-        <:col :let={row} label="Set">{set_said(row.listed)}</:col>
+        <:col :let={row} label="State">
+          <.side listed={row.listed} />
+          <span class="mt-1 block text-xs text-fg-tertiary">Set {set_said(row.listed)}</span>
+        </:col>
       </.table>
-    </.section>
+    </.table_card>
     """
   end
 

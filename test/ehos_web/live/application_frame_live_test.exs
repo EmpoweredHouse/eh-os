@@ -146,7 +146,7 @@ defmodule EhosWeb.ApplicationFrameLiveTest do
       {:ok, view, _html} = live(conn, ~p"/applications/ledger?tab=template-defaults")
 
       assert active(view, "previews")
-      assert has_element?(view, "#template-defaults")
+      assert has_element?(view, "#previews-head #no-templates")
     end
   end
 
