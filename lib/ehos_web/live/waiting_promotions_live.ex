@@ -3,9 +3,9 @@ defmodule EhosWeb.WaitingPromotionsLive do
   Lists the promotions waiting for the signed-in person's approval (D-105), at `/promotions`, for
   whoever holds `ehos.release.approve` anywhere: a process owner holds nothing else, so the
   applications' list does not lead them there. Each links to its review on the application's
-  promotions page (`EhosWeb.PromotionsLive`). The menu calls it Approvals, for what it holds; when
-  it holds nothing, it says where promotions are asked for and listed, linked for whoever may open
-  the applications.
+  promotions page (`EhosWeb.PromotionsLive`). It is Home's "For you" in full (D-223), and Home
+  shows its first rows (`EhosWeb.Home`); when it holds nothing, it says where promotions are asked
+  for and listed, linked for whoever may open the applications.
 
   Below them, the service agreements whose application's side the person may give or withdraw
   (D-175): an application calls a utility service that sends data to hosts outside the
@@ -31,38 +31,22 @@ defmodule EhosWeb.WaitingPromotionsLive do
   def render(assigns) do
     ~H"""
     <Layouts.app flash={@flash} current_scope={@current_scope} navigation={@navigation}>
-      <.header>
-        Approvals
-        <:subtitle>
-          These promotions wait for your decision. People tried each candidate in an ephemeral
-          environment and asked to move it to production. You approve or refuse a promotion with
-          the process owner role or the administrator role. If a promotion changes the authority of
-          its application, you also need the right to register the application. If four eyes is
-          on, the person who deployed a candidate or asked for its promotion cannot approve it.
-          <.docs_link path="architecture/operation/promotion.md">Promotion to production</.docs_link>
-        </:subtitle>
-      </.header>
+      <.object_header title="For you" path={[{"Home", ~p"/"}]} />
 
-      <.table
-        id="waiting-promotions"
-        rows={@waiting}
-        row_id={&"waiting-#{&1.id}"}
-      >
-        <:col :let={promotion} label="Application">{promotion.application.name}</:col>
-        <:col :let={promotion} label="To">{promotion.environment.name}</:col>
-        <:col :let={promotion} label="From">{promotion.candidate.environment.name}</:col>
-        <:col :let={promotion} label="Asked">
-          {Calendar.strftime(promotion.inserted_at, "%Y-%m-%d %H:%M UTC")}
-        </:col>
-        <:col :let={promotion} label="">
-          <.link
-            id={"open-#{promotion.id}"}
-            navigate={~p"/applications/#{promotion.application.name}/promotions/#{promotion.id}"}
-            class="underline"
-          >
-            Review
-          </.link>
-        </:col>
+      <.table_card id="waiting-promotions" title="Promotions" count={length(@waiting)}>
+        <:description>
+          These promotions wait for your decision. People tried each candidate in an ephemeral
+          environment and asked to move it to production.
+          <.docs_link path="architecture/operation/promotion.md">Promotion to production</.docs_link>
+        </:description>
+        <:notice>
+          <p id="who-approves" class="text-sm text-fg-secondary">
+            You approve or refuse a promotion with the process owner role or the administrator
+            role. If a promotion changes the authority of its application, you also need the right
+            to register the application. If four eyes is on, the person who deployed a candidate or
+            asked for its promotion cannot approve it.
+          </p>
+        </:notice>
         <:empty>
           <span id="nothing-waiting">No promotions wait for your approval.</span>
           <span :if={@applications?} id="where-promotions-are">
@@ -77,16 +61,47 @@ defmodule EhosWeb.WaitingPromotionsLive do
             A promotion shows here when a person asks to promote a candidate that you can approve.
           </span>
         </:empty>
-      </.table>
+        <.table
+          id="waiting-promotions-table"
+          rows={@waiting}
+          row_id={&"waiting-#{&1.id}"}
+        >
+          <:col :let={promotion} label="Application">{promotion.application.name}</:col>
+          <:col :let={promotion} label="To">{promotion.environment.name}</:col>
+          <:col :let={promotion} label="From">{promotion.candidate.environment.name}</:col>
+          <:col :let={promotion} label="Asked">
+            {Calendar.strftime(promotion.inserted_at, "%Y-%m-%d %H:%M UTC")}
+          </:col>
+          <:col :let={promotion} label="">
+            <.link
+              id={"open-#{promotion.id}"}
+              navigate={~p"/applications/#{promotion.application.name}/promotions/#{promotion.id}"}
+              class="underline"
+            >
+              Review
+            </.link>
+          </:col>
+        </.table>
+      </.table_card>
 
-      <.section
+      <.table_card
         :if={@service_sides != []}
         id="service-sides"
         title="Hosts that utility services reach for your applications"
+        count={length(@service_sides)}
       >
         <:description>
-          Each application here calls a utility service that sends data to hosts outside the installation. What the application sends the service can reach these hosts, though the authority of the application does not name them. The application can call the service only after you, or another person who can approve its releases, agree to the hosts. If you withdraw, the application cannot open a new connection to the service.
+          Each application here calls a utility service that sends data to hosts outside the
+          installation.
         </:description>
+        <:notice>
+          <p id="service-sides-notice" class="text-sm text-fg-secondary">
+            What the application sends the service can reach these hosts, though the authority of the application does not name them. The application can call the service only after you, or another person who can approve its releases, agree to the hosts. If you withdraw, the application cannot open a new connection to the service.
+          </p>
+        </:notice>
+        <:empty>
+          No utility service of your applications reaches hosts outside the installation.
+        </:empty>
 
         <.table
           id="service-sides-list"
@@ -129,16 +144,24 @@ defmodule EhosWeb.WaitingPromotionsLive do
             </.button>
           </:col>
         </.table>
-      </.section>
+      </.table_card>
 
-      <.section
+      <.table_card
         :if={@entry_sides != []}
         id="entry-sides"
         title="Utility services copied into the pull request previews of your applications"
+        count={length(@entry_sides)}
       >
         <:description>
-          An environment template copies each of these utility services into the ephemeral environments of an application made from it. You can remove an entry. Then the next deployment of the application there withdraws the copy. Some services send data to hosts outside the installation. Builds that no person reviewed run in those environments, and the data that they send to the copy can reach these hosts. EHOS makes such a copy only after you, or another person who can approve the releases of the application, agree to the hosts.
+          An environment template copies each of these utility services into the ephemeral
+          environments of an application made from it.
         </:description>
+        <:notice>
+          <p id="entry-sides-notice" class="text-sm text-fg-secondary">
+            You can remove an entry. Then the next deployment of the application there withdraws the copy. Some services send data to hosts outside the installation. Builds that no person reviewed run in those environments, and the data that they send to the copy can reach these hosts. EHOS makes such a copy only after you, or another person who can approve the releases of the application, agree to the hosts.
+          </p>
+        </:notice>
+        <:empty>No environment template copies a utility service into your applications.</:empty>
 
         <.table
           id="entry-sides-list"
@@ -191,7 +214,7 @@ defmodule EhosWeb.WaitingPromotionsLive do
             </div>
           </:col>
         </.table>
-      </.section>
+      </.table_card>
     </Layouts.app>
     """
   end
@@ -203,7 +226,7 @@ defmodule EhosWeb.WaitingPromotionsLive do
 
     {:ok,
      socket
-     |> assign(:page_title, "Approvals")
+     |> assign(:page_title, "For you")
      |> assign(:waiting, Promotions.waiting(scope))
      |> assign(:service_sides, ServiceAgreements.for_approver(scope))
      |> assign(:entry_sides, TemplateEntries.service_entries_for_approver(scope))
