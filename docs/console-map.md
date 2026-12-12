@@ -34,43 +34,43 @@ only. Today's addresses stay: a tab links to the route that shows its content no
 | Route | LiveView | Place |
 | --- | --- | --- |
 | `/` | `EhosWeb.PageController` | Home, with the cards "For you" and "Your applications" (Main). A person without the console gets the page "Your applications" alone (No-console). |
-| `/people/settings` | `EhosWeb.PersonLive.Settings` | Account › Profile for the name, the email and the password (Account-Profile). Its terminals go to Account › Sign-ins (Account-Sign-ins). |
+| `/people/settings` | `EhosWeb.PersonLive.Settings` | Account › Profile, with the name, the email, the password, the GitHub accounts and the theme (Account-Profile). With `?tab=sign-ins` it is Account › Sign-ins, with the terminals and the AI assistants (Account-Sign-ins). |
 | `/people/settings/confirm-email/:token` | `EhosWeb.PersonLive.Settings` | Account › Profile. The link in the confirmation email opens it. |
-| `/system/settings` | `EhosWeb.SystemSettingsLive` | Account › Profile, the row "Theme" (Account-Profile). |
+| `/system/settings` | `EhosWeb.SystemSettingsLive` | Account › Profile, the row "Theme" alone. This page asks for no recent sign-in (Account-Profile). |
 | `/people` | `EhosWeb.PeopleLive` | People, with search (People). `?edit=` becomes the page of a person (Person), and `?new` the form "Invite" in the head of the card. |
 | `/applications` | `EhosWeb.ApplicationsLive` | Applications, with "Register an application" in the head of the card (Applications). |
-| `/applications/:name` | `EhosWeb.ApplicationLive` | The application, with its tabs (Application). Its tab of an environment becomes the page of the environment (Environment). |
+| `/applications/:name` | `EhosWeb.ApplicationLive` | The application, with its tabs (Application). `?tab=environments` is Application › Environments, and `?environment=` the page of an environment, with a switcher in its header (Environment). `?tab=secrets` is Application › Secrets (Secrets). |
 | `/applications/:name/logs` | `EhosWeb.LogsLive` | Application › Logs (Logs). |
 | `/applications/:name/promotions` | `EhosWeb.PromotionsLive` | Application › Releases (Releases). |
 | `/applications/:name/promotions/:id` | `EhosWeb.PromotionsLive` | The page of a promotion, from Application › Releases and from Home › For you (Promotion, Promotion-open, Promotion-blocked, Promotion-decided). |
 | `/applications/:name/deployment-trusts` | `EhosWeb.DeploymentTrustsLive` | Application › Settings, the card "Trusted repositories" (Settings). |
 | `/applications/:name/deployments/:id/graph` | `EhosWeb.DeploymentGraphLive` | The page "Contracts of" a domain. The page of an environment and the panel of the map link to it (Domain). |
-| `/promotions` | `EhosWeb.WaitingPromotionsLive` | Home › For you. Each agreement that waits opens a review page (Agreement, Agreement-preview). |
+| `/promotions` | `EhosWeb.WaitingPromotionsLive` | Home › For you, the full list with the agreements already given, from the foot of For you on Home. Each agreement that waits opens a review page (Agreement, Agreement-preview). |
 | `/deploy` | `EhosWeb.DeployLive` | Application › Builds, "Try in a preview", which opens in its place (Builds, Builds-refused). "Deploy an image by hand" is in the foot of the card. |
-| `/environments` | `EhosWeb.EnvironmentsLive` | Installation › Environments (Platform-Environments). The ephemeral environments of one application also show on Application › Environments (Environments). |
+| `/environments` | `EhosWeb.EnvironmentsLive` | Installation › Environments (Platform-Environments). `?new` opens the form "New environment" in the head of the card. The ephemeral environments of one application also show on Application › Environments (Environments). |
 | `/environments/:name` | `EhosWeb.EnvironmentLive` | The page of a shared environment, under Installation › Environments, with a switcher (Platform-Environment). |
 | `/landscape` | `EhosWeb.LandscapeLive` | The map of production, from the page of an environment, with no link in the menu (Landscape). |
 | `/environments/:name/landscape` | `EhosWeb.LandscapeLive` | The map of the environment named. The switcher in its header picks another environment (Landscape). |
 | `/templates` | `EhosWeb.TemplatesLive` | Installation › Templates (Templates). |
 | `/templates/new` | `EhosWeb.TemplatesLive` | Installation › Templates, the form "New environment template" in the head of the card. |
-| `/templates/:name` | `EhosWeb.TemplatesLive` | The page of an environment template, under Installation › Templates (Template). |
+| `/templates/:name` | `EhosWeb.TemplatesLive` | The page of an environment template, under Installation › Templates, with a switcher (Template). |
 | `/templates/:name/edit` | `EhosWeb.TemplatesLive` | The page of an environment template, "Change" on its card "General" (Template). |
-| `/resources` | `EhosWeb.ResourcesLive` | Installation › Resources (Resources). |
-| `/resources/:name` | `EhosWeb.ResourceLive` | The page of a resource, under Installation › Resources (Resource). |
-| `/installation` | `EhosWeb.InstallationLive` | Installation › Overview (Installation). Its card of mail goes to Installation › Mail (Inst-Mail). |
+| `/resources` | `EhosWeb.ResourcesLive` | Installation › Resources (Resources). `?classify=` opens the form that sets the class of a resource in the head of the card. |
+| `/resources/:name` | `EhosWeb.ResourceLive` | The page of a resource, under Installation › Resources, with a switcher (Resource). |
+| `/installation` | `EhosWeb.InstallationLive` | Installation › Overview (Installation). `?tab=mail` is Installation › Mail, on the same page (Inst-Mail). |
 | `/installation/domain` | `EhosWeb.InstallationDomainLive` | Installation › Domains, the card "DNS records of the installation" (Inst-Domains). |
-| `/domains` | `EhosWeb.DomainsLive` | Application › Domains for one application (Domains). Installation › Domains lists the domains of all applications (Inst-Domains). |
+| `/domains` | `EhosWeb.DomainsLive` | The page "Domains of applications" under Installation › Domains, which links to it, with the domains of all applications (Inst-Domains). Application › Domains links to it too (Domains). |
 | `/domains/:name` | `EhosWeb.DomainLive` | Application › Domains, the row of the domain with its DNS record (Domains). |
 | `/assistant-clients` | `EhosWeb.AssistantClientsLive` | Installation › AI assistant clients (Inst-Assistants). |
 | `/bindings` | `EhosWeb.BindingsLive` | Application › Access for the role bindings in an application (Access, Access-0). The page of a person lists the role bindings of that person (Person). |
-| `/bindings/:principal` | `EhosWeb.BindingsLive` | The page of a person, its card "Roles" (Person). For an agent, the page of the agent (Principal). |
+| `/bindings/:principal` | `EhosWeb.BindingsLive` | The page of a person, its card "Roles", with People in its path (Person). For an agent, the page of the agent (Principal). `/people?edit=` holds the name and the card "Sign-in" of the same person. |
 | `/me` | `EhosWeb.MyRolesLive` | Account › Roles, with your agents (Account-Roles). |
 | `/me/activity` | `EhosWeb.MyActivityLive` | Account › Activity, the card of the audit record narrowed to you (Account-Activity). |
-| `/me/assistants` | `EhosWeb.MyAssistantsLive` | Account › AI assistants (Account-Assistants). The AI assistants signed in as you go to Account › Sign-ins. |
+| `/me/assistants` | `EhosWeb.MyAssistantsLive` | Account › AI assistants (Account-Assistants). It links to Account › Sign-ins for the AI assistants signed in as you. |
 | `/me/sessions` | `EhosWeb.MyDataSessionsLive` | Account › Data sessions (Account-Data). |
-| `/github-accounts` | `EhosWeb.GitHubAccountsLive` | Account › Profile, the row "GitHub", and the row "GitHub" on the page of a person (Account-GitHub). The plan of the GitHub sign-in removes the claims and their queue. |
+| `/github-accounts` | `EhosWeb.GitHubAccountsLive` | Account › Profile, the row "GitHub", and the row "GitHub" on the page of a person (Account-GitHub). |
 | `/credentials` | `EhosWeb.CredentialsLive` | Account › Credentials (Account-Credentials). |
-| `/ehos-yaml` | `EhosWeb.EhosYamlLive` | The page "Check an ehos.yaml", from "Register an application" on Applications (EhosYaml). |
+| `/ehos-yaml` | `EhosWeb.EhosYamlLive` | The page "Check an ehos.yaml", from "Your applications" on Home and from "Register an application" on Applications (EhosYaml). |
 | `/audit` | `EhosWeb.AuditLive` | Installation › Audit, with the place and the decision as filters (Audit). Application › Overview opens it narrowed to the application (Audit-app). |
 | `/logs` | `EhosWeb.PlatformLogsLive` | Installation › Logs, the same card as Application › Logs (Inst-Logs). |
 | `/people/log-in` | `EhosWeb.PersonLive.Login` | Stays as it is. A person who is not signed in sees it, without the menu. |
@@ -114,6 +114,7 @@ or `JS.push`. The module is the one whose code sends the event.
 | `withdraw_template_people` | `EhosWeb.ApplicationLive.TemplateEntries` | Withdraws that standing people agreement. | Application › Previews, the card of the environment template (Previews-12). |
 | `validate` | `EhosWeb.ApplicationsLive` | Checks the manifest file that a person chose. | Applications, the form "Register an application" (Applications). |
 | `upload` | `EhosWeb.ApplicationsLive` | Registers an application from its manifest. | Applications, the form "Register an application" (Applications). |
+| `search` | `EhosWeb.ApplicationsLive` | Shows only the applications whose name holds the text typed. | Applications, the search in the head of the card, past 8 rows (Applications). |
 | `allow` | `EhosWeb.AssistantClientsLive` | Allows a known AI assistant client. | Installation › AI assistant clients, the row of the client (Inst-Assistants). |
 | `draft` | `EhosWeb.AssistantClientsLive` | Checks the form of another client while a person types. | Installation › AI assistant clients, "List another client" (Inst-Assistants). |
 | `add` | `EhosWeb.AssistantClientsLive` | Lists another AI assistant client by its address. | Installation › AI assistant clients, "List another client" (Inst-Assistants). |
@@ -121,6 +122,7 @@ or `JS.push`. The module is the one whose code sends the event.
 | `draft` | `EhosWeb.BindingsLive` | Updates the roles offered while a person fills the form. | The form "Give a role" on Application › Access and on the page of a person (Access, Person). |
 | `bind` | `EhosWeb.BindingsLive` | Gives a role, or extends a role binding that ends. | "Give a role", and "Extend" on the row of a role binding (Access, Person). |
 | `unbind` | `EhosWeb.BindingsLive` | Takes a role binding away. | The row of a role binding on Application › Access and on the page of a person (Access, Person). |
+| `search` | `EhosWeb.BindingsLive` | Shows only the people and agents whose name holds the text typed. | The list of role bindings, the search in the head of the card, past 8 rows (Access). |
 | `issue` | `EhosWeb.CredentialsLive` | Issues a credential. | Account › Credentials, "Issue" (Account-Credentials). |
 | `validate` | `EhosWeb.DeployLive` | Checks the form of a deployment while a person fills it. | Application › Builds, "Try in a preview" (Builds). |
 | `preview` | `EhosWeb.DeployLive` | Shows what a deployment changes before it starts. | Application › Builds, "Try in a preview", the comparison (Builds, Builds-refused). |
@@ -138,7 +140,7 @@ or `JS.push`. The module is the one whose code sends the event.
 | `check` | `EhosWeb.EhosYamlLive` | Checks the pasted ehos.yaml. | Check an ehos.yaml (EhosYaml). |
 | `validate-upload` | `EhosWeb.EhosYamlLive` | Checks the chosen file before the upload. | Check an ehos.yaml (EhosYaml). |
 | `check-upload` | `EhosWeb.EhosYamlLive` | Checks the uploaded ehos.yaml. | Check an ehos.yaml (EhosYaml). |
-| `extend` | `EhosWeb.EnvironmentLive` | Extends the life of an ephemeral environment. | The page of an environment, "Keep 7 days" in its header (Environment). Home › For you (Main). |
+| `extend` | `EhosWeb.EnvironmentLive` | Extends the life of an ephemeral environment. | The page of an environment, "Keep 7 days" in its header (Environment). |
 | `quota` | `EhosWeb.EnvironmentLive` | Sets the quota and the limits of a shared environment. | The page of a shared environment, the card "Quota and limits" (Platform-Environment). |
 | `bind_default` | `EhosWeb.EnvironmentLive` | Sets the default resource of a shared environment. | The page of a shared environment, the card "Databases" (Platform-Environment). |
 | `bind_application` | `EhosWeb.EnvironmentLive` | Binds a resource to one application there. | The page of a shared environment, the card "Databases" (Platform-Environment). |
@@ -147,10 +149,10 @@ or `JS.push`. The module is the one whose code sends the event.
 | `remove` | `EhosWeb.EnvironmentLive` | Removes a shared environment after its name is typed. | The page of a shared environment, the card "Remove" (Platform-Environment). |
 | `validate` | `EhosWeb.EnvironmentsLive` | Checks the form of a new environment. | Installation › Environments, "New environment" in the head of the card (Platform-Environments). |
 | `create` | `EhosWeb.EnvironmentsLive` | Creates an environment. | Installation › Environments, "New environment" (Platform-Environments). |
-| `claim` | `EhosWeb.GitHubAccountsLive` | Claims a GitHub account from a refused run. | Goes with the GitHub sign-in: Account › Profile gets "Link a GitHub account" (Account-GitHub). |
-| `confirm` | `EhosWeb.GitHubAccountsLive` | Confirms a claim, for a people manager. | Goes with the GitHub sign-in, which needs no confirmation (Account-GitHub). |
+| `older` | `EhosWeb.GitHubAccountsLive` | Shows the next page of one's linked GitHub accounts. | Account › Profile, the row "GitHub" (Account-GitHub). |
 | `remove` | `EhosWeb.GitHubAccountsLive` | Removes a linked GitHub account. | Account › Profile, the row "GitHub" (Account-GitHub). |
 | `check` | `EhosWeb.InstallationDomainLive` | Checks the DNS records of the installation now. | Installation › Domains, "Check now" (Inst-Domains). |
+| `provider` | `EhosWeb.InstallationDomainLive` | Shows the names and values of the DNS records as a DNS provider takes them. | Installation › Domains, "Names and values as" in the head of the card (Inst-Domains). |
 | `mail_agree` | `EhosWeb.InstallationLive` | Agrees that an application sends mail. | Installation › Mail (Inst-Mail). The page of an environment, the card "Agreements" (Environment). |
 | `mail_withdraw` | `EhosWeb.InstallationLive` | Withdraws the agreement to send mail. | Installation › Mail (Inst-Mail). The page of an environment, the card "Agreements" (Environment). |
 | `environment` | `EhosWeb.LandscapeLive` | Picks the environment that the map shows. | The map, the switcher in its header (Landscape). |
@@ -159,8 +161,8 @@ or `JS.push`. The module is the one whose code sends the event.
 | `stop` | `EhosWeb.LogsPage` | Stops following. | The card of logs, "Stop following" (Logs, Inst-Logs). |
 | `older` | `EhosWeb.LogsPage` | Reads older lines. | The foot of the card of logs (Logs, Inst-Logs). |
 | `older` | `EhosWeb.MyActivityLive` | Reads older decisions. | Account › Activity, the foot of the card (Account-Activity). |
-| `end_assistant_sign_in` | `EhosWeb.MyAssistantsLive` | Ends the sign-in of an AI assistant. | Account › Sign-ins, "End" on the row of the assistant (Account-Sign-ins). |
-| `create_agent` | `EhosWeb.MyRolesLive` | Makes an agent. | Account › Roles, "New agent" in the head of the card "Agents" (Account-Roles). |
+| `end_assistant_sign_in` | `EhosWeb.PersonLive.Settings.SignIns` | Ends the sign-in of an AI assistant. | Account › Sign-ins, "End" on the row of the assistant (Account-Sign-ins). |
+| `create_agent` | `EhosWeb.MyRolesLive` | Makes an agent. | Account › Roles, "New agent" in the head of the card "Your agents" (Account-Roles). |
 | `invite` | `EhosWeb.PeopleLive` | Invites a person. | People, "Invite" in the head of the card (People). |
 | `confirm_invite` | `EhosWeb.PeopleLive` | Confirms the invitation, as its second step. | People, "Invite" (People). |
 | `resend_invitation` | `EhosWeb.PeopleLive` | Sends the invitation again. | The page of a person, the card "Sign-in" (Person). |
@@ -169,6 +171,7 @@ or `JS.push`. The module is the one whose code sends the event.
 | `reset_password` | `EhosWeb.PeopleLive` | Sends a link to set a new password. | The page of a person, the card "Sign-in" (Person). |
 | `sign_out_terminals` | `EhosWeb.PeopleLive` | Signs a person out on every terminal. | The page of a person, the card "Sign-in" (Person). |
 | `disable` | `EhosWeb.PeopleLive` | Disables a person. | The page of a person, the card "Sign-in" (Person). |
+| `search` | `EhosWeb.PeopleLive` | Shows only the people whose name or email holds the text typed. | People, the search in the head of the card, past 8 rows (People). |
 | `agree` | `EhosWeb.PeopleLive` | Agrees that an application reads the people. | The page of an environment, the card "Agreements" (Environment). |
 | `withdraw` | `EhosWeb.PeopleLive` | Withdraws that agreement. | The page of an environment, the card "Agreements" (Environment). |
 | `validate` | `EhosWeb.PersonLive.Confirmation` | Checks the form of an invited person. | Stays on the sign-in page. |
@@ -177,12 +180,12 @@ or `JS.push`. The module is the one whose code sends the event.
 | `submit` | `EhosWeb.PersonLive.ForgotPassword` | Asks for a link to set a new password. | Stays on the sign-in page. |
 | `submit_magic` | `EhosWeb.PersonLive.Login` | Asks for a sign-in link by email. | Stays on the sign-in page. |
 | `submit_password` | `EhosWeb.PersonLive.Login` | Signs in with a password. | Stays on the sign-in page. |
-| `update_name` | `EhosWeb.PersonLive.Settings` | Changes your name. | Account › Profile, "Change" on the row "Name" (Account-Profile). |
-| `validate_email` | `EhosWeb.PersonLive.Settings` | Checks a new email while you type it. | Account › Profile, the row "Email" (Account-Profile). |
-| `update_email` | `EhosWeb.PersonLive.Settings` | Changes your email. | Account › Profile, the row "Email" (Account-Profile). |
-| `validate_password` | `EhosWeb.PersonLive.Settings` | Checks a new password while you type it. | Account › Profile, the row "Password" (Account-Profile). |
-| `update_password` | `EhosWeb.PersonLive.Settings` | Changes your password. | Account › Profile, the row "Password" (Account-Profile). |
-| `sign_out_terminal` | `EhosWeb.PersonLive.Settings` | Signs out one terminal. | Account › Sign-ins, "Sign out" on the row of the terminal (Account-Sign-ins). |
+| `update_name` | `EhosWeb.PersonLive.Settings.Profile` | Changes your name. | Account › Profile, the row "Name" (Account-Profile). |
+| `validate_email` | `EhosWeb.PersonLive.Settings.Profile` | Checks a new email while you type it. | Account › Profile, the row "Email" (Account-Profile). |
+| `update_email` | `EhosWeb.PersonLive.Settings.Profile` | Changes your email. | Account › Profile, the row "Email" (Account-Profile). |
+| `validate_password` | `EhosWeb.PersonLive.Settings.Profile` | Checks a new password while you type it. | Account › Profile, the row "Password" (Account-Profile). |
+| `update_password` | `EhosWeb.PersonLive.Settings.Profile` | Changes your password. | Account › Profile, the row "Password" (Account-Profile). |
+| `sign_out_terminal` | `EhosWeb.PersonLive.Settings.SignIns` | Signs out one terminal. | Account › Sign-ins, "Sign out" on the row of the terminal (Account-Sign-ins). |
 | `request` | `EhosWeb.PromotionsLive` | Asks to promote a candidate to production. | "Promote" on the row of a preview, on Application › Overview and Application › Environments (Application, Environments). |
 | `approve` | `EhosWeb.PromotionsLive` | Approves a promotion. | The page of a promotion, "Your decision" (Promotion). |
 | `withdraw` | `EhosWeb.PromotionsLive` | Withdraws a promotion, for the person who asked. | The page of a promotion, "Withdraw request" (Promotion), and Application › Releases, the row that waits (Releases). |
@@ -215,18 +218,25 @@ states, notices and empty sentences that the section shows today. The rebuild ke
 
 | Section | Page | Place | States |
 | --- | --- | --- | --- |
-| `navigation` | `/` | The menu on every page: Home, Applications, People and Installation (Main, Phone). | links that the capabilities of the reader allow, collapsed on a phone |
-| `account` | `/` | The account box at the bottom of the menu, with its menu and "Sign out" (Notices). | signed in as, account settings, system settings, sign out |
+| `navigation` | `/` | The menu on every page: Home, Applications, People and Installation (Main, Phone). Under "More", the pages whose object does not hold them yet. | links that the capabilities of the reader allow, Installation to its first tab that the reader may open, the link of the page open, closed on a phone under "Menu" |
+| `account` | `/` | The account box at the bottom of the menu, with its menu and "Sign out" (Notices). | signed in as, the tabs of the account, sign out |
 | `client-error` | `/` | The notices on every page (Notices). | the console cannot reach the server, reconnecting |
 | `server-error` | `/` | The notices on every page (Notices). | something went wrong, reconnecting |
+| `for-you` | `/` | Home, the card "For you": the first 5 rows, and "Show all" to the full list (Main, Main-1, Main-0). | promotions that wait, agreements to hosts that wait, nothing waits |
+| `your-applications` | `/` | Home, the card "Your applications" (Main, Main-1, Main-0). | your roles in each application and where, a link to the page of the application when you may open it, no roles, all applications |
 | `no-console` | `/` | The page of a person without the console (No-console). | your applications, no applications, account settings, sign out |
+| `no-console-applications` | `/` | The page of a person without the console, the card "Applications" (No-console). | the applications, no applications |
 | `application-continue` | `/` | The page that continues to an application after sign-in (No-console). | the application, its link |
-| `theme` | `/system/settings` | Account › Profile, the row "Theme" (Account-Profile). | your system, light, dark |
-| `terminals` | `/people/settings` | Account › Sign-ins, the rows of terminals (Account-Sign-ins). | signed in at, how long a sign-in lasts, no terminals |
+| `theme` | `/system/settings` | Account › Profile, the row "Theme" alone (Account-Profile). | your system, light, dark |
+| `profile` | `/people/settings` | Account › Profile, a card with a row for the name, the email, the password, GitHub and the theme (Account-Profile). | the email needs mail, the errors of each form, GitHub for a person who may open the console, your system, light, dark |
+| `terminals` | `/people/settings` | Account › Sign-ins, the card "Terminals" (Account-Sign-ins). | signed in at, how long a sign-in lasts, no terminals |
 | `people` | `/people` | People, a table card with search (People). | invited, joined, disabled for a people manager, the mail is off with the link shown once |
 | `sign-in` | `/people` | The page of a person, the card "Sign-in" (Person). | invited, joined, disabled, invited by an application, no mail, your own page without the card |
 | `reading-requests` | `/people` | The page of an environment, the card "Agreements", the row "Read the people" (Environment). | asks, agreed, agreed and no longer asked |
 | `applications` | `/applications` | Applications, a table card (Applications). | kind (application or utility service), no applications, the upload errors, the reasons the manifest is refused |
+| `where-it-runs` | `/applications/:name` | Application › Overview, the card "Where it runs", the first 5 environments (Application). | the image in force, nothing deployed, the state, when an ephemeral environment expires, all environments, no environments |
+| `latest-builds` | `/applications/:name` | Application › Overview, the card "Latest builds", for a reader of the builds (Application). | the 5 latest builds, show all, no builds |
+| `application-environments` | `/applications/:name` | Application › Environments, a table card: production first, then the ephemeral environments (Application). | the image in force, nothing deployed, the state, when an ephemeral environment expires, no environments |
 | `builds` | `/applications/:name` | Application › Builds (Builds). | the ref filter, no builds, no builds from that ref, removing, the OpenAPI document of a utility service, by email, the short image |
 | `roles-in-force` | `/applications/:name` | Application › Access, the card "Roles and their versions" (Access-Roles). | the version in force in each environment, how it came there, activated by hand, no environments |
 | `all-versions` | `/applications/:name` | Application › Access, the card "Roles and their versions" (Access-Roles). | latest, in force, deployed, how it arrived, what changed, the roles and hosts of a version, no versions |
@@ -293,27 +303,29 @@ states, notices and empty sentences that the section shows today. The rebuild ke
 | `records` | `/installation/domain` | Installation › Domains, the card "DNS records of the installation" (Inst-Domains). | correct, missing, another value, a CNAME, not checked, the provider as a select in the card, no public certificates, values unknown, the zone is not known yet, who asked the last check, the check failed |
 | `problems` | `/installation/domain` | Installation › Domains, "Records to remove", shown only when some exist (Inst-Domains). | the records to remove |
 | `addresses` | `/installation/domain` | Installation › Domains, the addresses without a certificate, shown only when some exist (Inst-Domains). | filled, no addresses |
-| `map-domain` | `/domains` | Application › Domains, "Map a domain" in the head of the card (Domains). | the allowed parent domains, the entry, named by, mapping blocked, none allowed, values unknown |
-| `mappings` | `/domains` | Application › Domains, and the domains of all applications on Installation › Domains (Domains, Inst-Domains). | waiting, issuing, switching, active, failed with the reason, lost, removing, no mapped domains |
+| `map-domain` | `/domains` | "Map a domain" in the head of the card "Domains of applications" (Inst-Domains, Domains). | the allowed parent domains, the entry, named by, mapping blocked, none allowed, values unknown |
+| `mappings` | `/domains` | The card "Domains of applications", under Installation › Domains (Inst-Domains). Application › Domains links to it (Domains). | waiting, issuing, switching, active, failed with the reason, lost, removing, no mapped domains |
 | `state` | `/domains/:name` | Application › Domains, the row of the domain, opened (Domains). | the state with its sentence, the last check, the advice, the next check |
 | `record` | `/domains/:name` | Application › Domains, the DNS record of the domain, opened (Domains). | the record type, the steps for each provider, Cloudflare CAA and DNS only |
-| `known-assistants` | `/assistant-clients` | Installation › AI assistant clients, one table with the known clients (Inst-Assistants). | allowed, not allowed, the host is not named, listed as the other kind |
+| `known-assistants` | `/assistant-clients` | Installation › AI assistant clients, the card of clients, its rows of the known clients (Inst-Assistants). | allowed, not allowed, the host is not named, listed as the other kind |
 | `add-assistant-client` | `/assistant-clients` | Installation › AI assistant clients, "List another client" in the head of the card (Inst-Assistants). | the allowed hosts, the warning about a program on the computer |
-| `assistant-clients` | `/assistant-clients` | Installation › AI assistant clients, the same table, the clients listed by address (Inst-Assistants). | listed, no AI assistant clients |
+| `assistant-clients` | `/assistant-clients` | Installation › AI assistant clients, the card of clients, its rows of the clients listed by address (Inst-Assistants). | listed, no AI assistant clients |
 | `principals` | `/bindings` | Application › Access, a table card with a column "Role" (Access, Access-0). | the role bindings of each person and agent, no one |
 | `principal-scopes` | `/bindings/:principal` | The page of a person or an agent, the card "Roles" (Person, Principal). | ends, granted by, from an environment template, the reason, role gone, beyond its owner, ended, extend, bound already, no role bindings, you cannot bind a role to them |
 | `bind-form` | `/bindings/:principal` | "Give a role" in the head of the card "Roles" (Person, Access). | included already, the duration and the reason for data roles in production, a database outside the installation |
 | `application-roles` | `/bindings/:principal` | "Give a role", what each role of the application grants (Person, Access). | the capabilities of each role |
 | `platform-roles` | `/bindings/:principal` | "Give a role", what each role of the platform grants (Person). | the capabilities of each role |
-| `my-bindings` | `/me` | Account › Roles, a table "role, application, where" (Account-Roles). | the role bindings of you and your agents, no roles |
-| `agents` | `/me` | Account › Roles, the card "Agents" (Account-Roles). | no agents, new agent |
+| `my-bindings` | `/me` | Account › Roles, the card "Your roles" (Account-Roles). | the role bindings of you and your agents, no roles |
+| `agents` | `/me` | Account › Roles, the card "Your agents", with the form of a new agent under its head (Account-Roles). | no agents, new agent |
 | `my-activity` | `/me/activity` | Account › Activity, the card of the audit record narrowed to you (Account-Activity). | about, the details under a row, no decisions, older |
 | `mcp-addresses` | `/me/assistants` | Account › AI assistants, the addresses (Account-Assistants). | no MCP server |
 | `assistant-steps` | `/me/assistants` | Account › AI assistants, the steps to add an address (Account-Assistants). | the steps for each AI assistant, no assistant listed yet with "Allow" for a client manager |
 | `assistant-consent` | `/me/assistants` | Account › AI assistants, what the AI assistant may do (Account-Assistants). | the capabilities that it gets |
-| `assistant-sign-ins` | `/me/assistants` | Account › Sign-ins, the rows of AI assistants (Account-Sign-ins). | signed in at, removed, no AI assistants |
+| `assistant-sign-ins` | `/people/settings` | Account › Sign-ins, the card "AI assistants", for a person who may open the console (Account-Sign-ins). | signed in at, removed, no AI assistants, ended by a new password without the console |
 | `my-data-sessions` | `/me/sessions` | Account › Data sessions (Account-Data). | opening, open, ended, read, write, ends with its role binding, no data sessions |
-| `my-github-accounts` | `/github-accounts` | Account › Profile, the row "GitHub" (Account-GitHub). | linked, no GitHub accounts |
+| `link-github-account` | `/github-accounts` | Account › Profile, "Link a GitHub account" in the row "GitHub" (Account-GitHub). | who is signed in, no GitHub App, an attempt started with ehosctl, linked, refused, the advice to revoke the app on GitHub |
+| `github-continue` | `/github-accounts/callback` | The page that continues to GitHub after **Link a GitHub account**, which `EhosWeb.GitHubLinkController` draws (Account-GitHub). | GitHub's authorization page, its link |
+| `my-github-accounts` | `/github-accounts` | Account › Profile, the row "GitHub" (Account-GitHub). | linked, signed in with GitHub or claimed, no GitHub accounts, older |
 | `issued-credential` | `/credentials` | Account › Credentials, the credential after "Issue" (Account-Credentials). | for, until, the capabilities, the token once, refused when no role grants a capability |
 | `check-refused` | `/ehos-yaml` | Check an ehos.yaml, the errors (EhosYaml). | the errors, empty |
 | `check-valid` | `/ehos-yaml` | Check an ehos.yaml, the file is correct (EhosYaml). | correct |

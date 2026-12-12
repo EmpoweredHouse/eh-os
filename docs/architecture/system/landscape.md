@@ -115,8 +115,8 @@ pipeline writes every document, which `ehosctl graph` reads
   sees what is in it, and the landscape itself still joins only the domains' documents
   ([D-134](../../adr/0134-a-deployment-also-carries-its-contracts-and-process-modules-graph-documents-and-the-console-opens-an-application-s-domain-from-the-landscape-drawn-from-that-deployment.md)).
   Built ([#878](https://github.com/EmpoweredHouse/eh-os/issues/878)).
-- **Where it is drawn.** In the console, on a page of its menu where the reader chooses the
-  environment, and which an application's page opens at that application's box
+- **Where it is drawn.** In the console, on a page of its own where the reader chooses the
+  environment, which the page of an environment opens at that application's box
   ([#1079](https://github.com/EmpoweredHouse/eh-os/issues/1079)), by the same component that
   draws a domain in an application's own dashboard, so the two pictures never differ; and as a
   document through EHOS's API, for `ehosctl`.

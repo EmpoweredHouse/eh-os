@@ -36,6 +36,8 @@ defmodule EhosWeb.PromotionsLive do
     ],
     scope: :within_application
 
+  on_mount {EhosWeb.ObjectHooks, :application}
+
   import EhosWeb.CapabilityComponents
   import EhosWeb.SourceComponents
 
@@ -52,32 +54,30 @@ defmodule EhosWeb.PromotionsLive do
   def render(assigns) do
     ~H"""
     <Layouts.app flash={@flash} current_scope={@current_scope} navigation={@navigation}>
-      <.header>
-        {if @live_action == :show,
-          do: "A promotion of #{@application.name}",
-          else: "Promotions of #{@application.name}"}
-        <:subtitle>
-          A promotion moves a version of {@application.name} to production. People try the version
-          in an ephemeral environment first. A person with the process owner role or the
-          administrator role then approves or refuses the promotion.
-          <.docs_link path="architecture/operation/promotion.md">Promotion to production</.docs_link>
-          <.link
-            :if={@live_action == :show}
-            id="back-to-promotions"
-            patch={~p"/applications/#{@application.name}/promotions"}
-            class="underline"
-          >
-            Back to the promotions of {@application.name}
-          </.link>
-          <.link
-            :if={@live_action == :index}
-            navigate={~p"/applications/#{@application.name}"}
-            class="underline"
-          >
-            Back to {@application.name}
-          </.link>
-        </:subtitle>
-      </.header>
+      <.object_header
+        title={
+          if(@live_action == :show,
+            do: "A promotion of #{@application.name}",
+            else: @application.name
+          )
+        }
+        path={promotions_path(@live_action, @application)}
+      />
+      <p id="promotions-page-explained" class="-mt-3 text-sm text-fg-secondary">
+        A promotion moves a version of {@application.name} to production. People try the version
+        in an ephemeral environment first. A person with the process owner role or the
+        administrator role then approves or refuses the promotion.
+        <.docs_link path="architecture/operation/promotion.md">Promotion to production</.docs_link>
+        <.link
+          :if={@live_action == :show}
+          id="back-to-promotions"
+          patch={~p"/applications/#{@application.name}/promotions"}
+          class="underline"
+        >
+          Back to the promotions of {@application.name}
+        </.link>
+      </p>
+      <.object_tabs tabs={@object.tabs} active="releases" />
 
       <.notice :if={not @four_eyes} id="four-eyes-off">
         Four eyes is off on this installation. The person who deployed a candidate or asked for
@@ -140,17 +140,27 @@ defmodule EhosWeb.PromotionsLive do
           </div>
         </.section>
 
-        <.section id="candidates" title="Candidates">
+        <.table_card id="candidates" title="Candidates" count={length(@overview.candidates)}>
           <:description>
             A candidate is an active deployment of {@application.name} in one of its ephemeral
             environments. Try a candidate at its address. Then ask for its promotion to production.
           </:description>
-          <p :if={@overview.candidates == []} id="no-candidates" class="text-sm text-fg-tertiary">
-            No candidates. A candidate shows here when a deployment of {@application.name} is active
-            in an ephemeral environment.
-          </p>
+          <:form :if={@replacing || @breaking}>
+            <.replace_notice
+              :if={@replacing}
+              application={@application}
+              replacing={@replacing}
+            />
+
+            <.break_notice :if={@breaking} breaking={@breaking} />
+          </:form>
+          <:empty>
+            <span id="no-candidates">
+              No candidates. A candidate shows here when a deployment of {@application.name} is active
+              in an ephemeral environment.
+            </span>
+          </:empty>
           <.table
-            :if={@overview.candidates != []}
             id="candidates-list"
             rows={@overview.candidates}
             align="middle"
@@ -201,30 +211,25 @@ defmodule EhosWeb.PromotionsLive do
               <% end %>
             </:col>
           </.table>
+        </.table_card>
 
-          <.replace_notice
-            :if={@replacing}
-            application={@application}
-            replacing={@replacing}
-          />
-
-          <.break_notice :if={@breaking} breaking={@breaking} />
-        </.section>
-
-        <.section id="promotions" title="Promotions">
+        <.table_card id="promotions" title="Promotions" count={length(@overview.promotions)}>
           <:description>
             This list shows the latest {Promotions.history_limit()} promotions of {@application.name} to production, newest first. Each row shows who asked for the promotion and who decided
             it. The review of a promotion shows what an approval puts in force.
           </:description>
-          <p :if={@overview.promotions == []} id="no-promotions" class="text-sm text-fg-tertiary">
-            No promotions. A promotion shows here when a person asks to move a candidate to
-            production.
-          </p>
+          <:empty>
+            <span id="no-promotions">
+              No promotions. A promotion shows here when a person asks to move a candidate to
+              production.
+            </span>
+          </:empty>
           <.table
-            :if={@overview.promotions != []}
             id="promotions-list"
             rows={@overview.promotions}
             row_id={&"promotion-#{&1.promotion.id}"}
+            row_link={&{:patch, review_path(@application, &1.promotion.id)}}
+            row_label={&promotion_label/1}
           >
             <:col :let={listed} label="To">{listed.promotion.environment.name}</:col>
             <:col :let={listed} label="From">{listed.promotion.candidate.environment.name}</:col>
@@ -254,17 +259,8 @@ defmodule EhosWeb.PromotionsLive do
                 {listed.promotion.reason}
               </span>
             </:col>
-            <:col :let={listed} label="">
-              <.link
-                id={"review-#{listed.promotion.id}"}
-                patch={review_path(@application, listed.promotion.id)}
-                class="underline"
-              >
-                Review
-              </.link>
-            </:col>
           </.table>
-        </.section>
+        </.table_card>
       </div>
 
       <%!-- The request it would replace is reviewed with the notice still offering to replace it. --%>
@@ -290,6 +286,27 @@ defmodule EhosWeb.PromotionsLive do
     </Layouts.app>
     """
   end
+
+  # What tells one promotion of the list from another to a screen reader: the same environments
+  # and state come back often, the person and the time do not.
+  defp promotion_label(listed) do
+    promotion = listed.promotion
+
+    "Promotion to #{promotion.environment.name} from #{promotion.candidate.environment.name}, " <>
+      "asked by #{listed.requested_by || "someone else"} " <>
+      "#{Calendar.strftime(promotion.inserted_at, "%Y-%m-%d %H:%M UTC")}, #{promotion.state}"
+  end
+
+  # The path above the title: a promotion is under the tab Releases of its application.
+  defp promotions_path(:show, application) do
+    [
+      {"Applications", ~p"/applications"},
+      {application.name, ~p"/applications/#{application.name}"},
+      {"Releases", ~p"/applications/#{application.name}/promotions"}
+    ]
+  end
+
+  defp promotions_path(_index, _application), do: [{"Applications", ~p"/applications"}]
 
   attr :application, :map, required: true
   attr :replacing, :map, required: true

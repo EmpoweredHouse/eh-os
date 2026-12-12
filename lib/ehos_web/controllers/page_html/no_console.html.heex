@@ -2,7 +2,7 @@
 applications and their account, in no console's words. D-163: they see it after a sign-in only to
 choose between applications or to learn there is none. --%>
 <Layouts.app flash={@flash} log_in={false}>
-  <section id="no-console" class="mx-auto flex max-w-md flex-col gap-4">
+  <section id="no-console" class="mx-auto flex max-w-xl flex-col gap-4">
     <.header>
       Your applications
       <:subtitle>
@@ -10,14 +10,23 @@ choose between applications or to learn there is none. --%>
       </:subtitle>
     </.header>
 
-    <ul :if={@applications != []} id="applications" class="flex flex-col gap-2">
-      <li :for={application <- @applications}>
-        <a href={application.address} class="underline">{application.name}</a>
-      </li>
-    </ul>
-    <p :if={@applications == []} id="no-applications" class="text-fg-secondary">
-      You cannot open an application yet. Ask the person who gave you access.
-    </p>
+    <.table_card
+      id="no-console-applications"
+      title="Applications"
+      count={length(@applications)}
+    >
+      <:description>The applications of your company that you can open.</:description>
+      <:empty>
+        <span id="no-applications">
+          You cannot open an application yet. Ask the person who gave you access.
+        </span>
+      </:empty>
+      <.table id="applications" rows={@applications}>
+        <:col :let={application} label="Application">
+          <a href={application.address} class="text-fg underline">{application.name}</a>
+        </:col>
+      </.table>
+    </.table_card>
 
     <p class="flex flex-wrap gap-x-5 gap-y-2 text-sm">
       <.link id="account-settings" navigate={~p"/people/settings"} class="underline">

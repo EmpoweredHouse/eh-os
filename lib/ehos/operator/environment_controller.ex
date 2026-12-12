@@ -48,7 +48,7 @@ defmodule Ehos.Operator.EnvironmentController do
 
   alias Bonny.Axn
   alias Ehos.Operator.{Condition, Environment, EnvironmentTeardown, Kube, Settings}
-  alias Ehos.Operator.Nats.{Accounts, Delivery, Parking, Streams}
+  alias Ehos.Operator.Nats.{Accounts, Delivery, Floors, Parking, Streams}
 
   @finalizer "ehos.empowered.house/environment"
   @environment_uid Environment.environment_uid_label()
@@ -149,6 +149,8 @@ defmodule Ehos.Operator.EnvironmentController do
   def handle_event(%Axn{action: :delete, resource: %{"metadata" => metadata}} = axn, _opts) do
     %{"name" => name, "uid" => uid} = metadata
     namespace = Environment.namespace_name(name)
+    # #2300: nothing is left to read the floors of its consumers.
+    Floors.put(Floors, uid, %{})
 
     case Kube.current().get(axn.conn, "v1", "Namespace", nil, namespace) do
       {:ok, %{"metadata" => %{"labels" => %{@environment_uid => ^uid}}} = existing} ->
@@ -224,7 +226,8 @@ defmodule Ehos.Operator.EnvironmentController do
         axn.resource,
         deployments,
         Settings.current().nats(),
-        DateTime.utc_now()
+        DateTime.utc_now(),
+        floors: Floors
       )
     end
   end

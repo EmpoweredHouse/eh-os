@@ -674,6 +674,49 @@ defmodule Ehos.Authority do
     end
   end
 
+  @typedoc "The scopes of each capability a principal holds, as `scopes/2` gives them."
+  @type held :: %{capability() => [scope()]}
+
+  @doc """
+  The scopes of every capability that `principal` holds, as `scopes/2` gives each, and no key for
+  a capability it does not hold: for a page that asks several checks about one principal. For a
+  person it is one query; an agent's and a delegate's are asked capability by capability.
+  """
+  @spec held(principal() | nil) :: held()
+  def held(nil), do: %{}
+  def held(principal), do: held_as(Delegate.impl_for(principal), principal)
+
+  defp held_as(nil, holder) do
+    case Holder.owner(holder) do
+      nil -> held_by_bindings(holder)
+      _owner -> held_one_by_one(holder)
+    end
+  end
+
+  defp held_as(_delegate, delegate), do: held_one_by_one(delegate)
+
+  defp held_by_bindings(holder) do
+    holder
+    |> granting_roles(Map.keys(@roles))
+    |> select([b], {b.role, b.application_id, b.environment_id})
+    |> distinct(true)
+    |> Repo.all()
+    |> Enum.flat_map(fn {role, application_id, environment_id} ->
+      scope = scope_of(application_id, environment_id)
+      for capability <- Map.fetch!(@roles, role), do: {capability, scope}
+    end)
+    |> Enum.group_by(&elem(&1, 0), &elem(&1, 1))
+    |> Map.new(fn {capability, scopes} -> {capability, Enum.uniq(scopes)} end)
+  end
+
+  defp held_one_by_one(principal) do
+    for capability <- @capability_names,
+        scopes <- [scopes(principal, capability)],
+        scopes != [],
+        into: %{},
+        do: {capability, scopes}
+  end
+
   @doc """
   The principals bound a role that grants `capability` at `scope`, or at a scope that contains it,
   each by id with the scopes of those role bindings, the nearest first: a binding on the whole

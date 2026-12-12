@@ -1,7 +1,8 @@
 defmodule EhosWeb.EnvironmentsLive do
   @moduledoc """
-  Lists every environment, with its type and what the operator reported about it, and, at `?new`
-  in its place, creates one (D-55, D-58), with its default resource for a database.
+  The installation's tab Environments (D-223), at `/environments`. It lists every environment, with
+  its type and what the operator reported about it, and, at `?new` in the head of the list,
+  creates one (D-55, D-58), with its default resource for a database.
 
   Whoever holds a platform capability at any scope may see the environments, since their
   bindings, credentials and deployments name them; nobody else does. Creating a production
@@ -17,7 +18,10 @@ defmodule EhosWeb.EnvironmentsLive do
   use EhosWeb, :live_view
   use EhosWeb.Authorize, capability: :platform_capabilities, scope: :anywhere
 
+  on_mount {EhosWeb.ObjectHooks, :installation}
+
   import EhosWeb.EnvironmentComponents
+  import EhosWeb.InstallationComponents
 
   alias Ehos.Applications
   alias Ehos.EnvironmentLifecycle
@@ -34,9 +38,10 @@ defmodule EhosWeb.EnvironmentsLive do
   def render(assigns) do
     ~H"""
     <Layouts.app flash={@flash} current_scope={@current_scope} navigation={@navigation}>
-      <.header :if={not @creating?}>
-        Environments
-        <:subtitle>
+      <.installation_frame object={@object} active="environments" />
+
+      <.table_card id="environments" title="Environments" count={@count}>
+        <:description>
           An environment is a place where applications run. Each environment has its own data,
           credentials and policies. In an ephemeral environment, people try a change before it goes
           to production.
@@ -44,99 +49,174 @@ defmodule EhosWeb.EnvironmentsLive do
           <.docs_link path="architecture/operation/ephemeral-environments.md">
             Ephemeral environments
           </.docs_link>
-        </:subtitle>
-        <:actions>
-          <.button
-            :if={@types != []}
-            variant="primary"
-            id="new-environment"
-            patch={~p"/environments?new"}
-          >
+        </:description>
+        <:actions :if={@types != []}>
+          <.button variant="primary" id="new-environment" patch={~p"/environments?new"}>
             New environment
           </.button>
         </:actions>
-      </.header>
-
-      <.header :if={@creating?}>
-        New environment
-        <:subtitle>
-          Create a production environment, or an ephemeral environment for one application.
-          <.link id="back-to-environments" patch={~p"/environments"} class="underline">
-            Back to the environments
-          </.link>
-        </:subtitle>
-      </.header>
-
-      <p :if={@unknown? and not @creating?} id="cluster-unknown" class="text-sm text-fg-tertiary">
-        EHOS cannot read the state of the environments from the cluster now. EHOS tries again in
-        5 seconds.
-      </p>
-
-      <.table
-        :if={not @creating?}
-        id="environments"
-        rows={@streams.environments}
-        align="middle"
-      >
-        <:col :let={{id, row}} label="Name">
-          <.link navigate={~p"/environments/#{row.environment.name}"} class="whitespace-nowrap">
-            {row.environment.name}
-          </.link>
-          <.remove_button
-            :if={row.removable?}
-            id={"#{id}-remove-narrow"}
-            name={row.environment.name}
-            environment_id={row.environment.id}
-            class="mt-2 flex w-fit sm:hidden"
-          />
-          <.remove_on_own_page
-            :if={row.on_own_page?}
-            id={"#{id}-remove-narrow"}
-            name={row.environment.name}
-            class="mt-2 flex w-fit sm:hidden"
-          />
-        </:col>
-        <:col :let={{_id, row}} label="Type">{row.environment.type}</:col>
-        <:col :let={{id, row}} label="Belongs to">
-          <span id={"#{id}-application"}>
-            {row.environment.application && row.environment.application.name}
+        <:notice :if={@unknown?}>
+          <span id="cluster-unknown" class="text-sm text-fg-tertiary">
+            EHOS cannot read the state of the environments from the cluster now. EHOS tries again
+            in 5 seconds.
           </span>
-        </:col>
-        <:col :let={{id, row}} label="Expires">
-          <span
-            :if={row.environment.expires_at}
-            id={"#{id}-expires"}
-            class="eh-record whitespace-nowrap"
-          >
-            {Calendar.strftime(row.environment.expires_at, "%Y-%m-%d %H:%M UTC")}
-          </span>
-        </:col>
-        <:col :let={{id, row}} label="State">
-          <.status_badge id={"#{id}-state"} state={row.state} />
-        </:col>
-        <%!-- D-156: an ephemeral environment is freed here, by its name, as on its own page; Remove
-             opens the typed confirmation under the list, not in the row (#1210). --%>
-        <:action :let={{id, row}}>
-          <.remove_button
-            :if={row.removable?}
-            id={"#{id}-remove"}
-            name={row.environment.name}
-            environment_id={row.environment.id}
-            class="hidden sm:inline-flex"
-          />
-          <.remove_on_own_page
-            :if={row.on_own_page?}
-            id={"#{id}-remove"}
-            name={row.environment.name}
-            class="hidden sm:inline-flex"
-          />
-        </:action>
+        </:notice>
+        <:form :if={@creating?}>
+          <p id="environment-form-explained" class="mb-3 text-sm">
+            Create a production environment, or an ephemeral environment for one application.
+          </p>
+          <.form for={@form} id="environment-form" phx-change="validate" phx-submit="create">
+            <.input
+              field={@form[:name]}
+              type="text"
+              label="Name"
+              autocomplete="off"
+            />
+            <p id="environment-name-help" class="-mt-1 mb-3 text-[13px] text-fg-tertiary">
+              The operator makes a namespace for the environment in the cluster: ehos-env-&lt;name&gt;.
+              Format: at most {Environment.max_name_length()} characters.
+            </p>
+            <.input field={@form[:type]} type="select" label="Type" options={@types} />
+            <%= if @type == :ephemeral do %>
+              <.input
+                name="environment[application]"
+                id="environment-application"
+                type="select"
+                value={@chosen["application"]}
+                label="Application"
+                options={Enum.map(@ephemeral_applications, &{&1.name, &1.name})}
+              />
+              <.input
+                name="environment[template]"
+                id="environment-template"
+                type="select"
+                value={@chosen["template"]}
+                label="Environment template"
+                options={Enum.map(@templates, &{&1.name, &1.name})}
+                prompt={if(@templates == [], do: "No environment templates yet")}
+              />
+              <.input
+                name="environment[hours]"
+                id="environment-hours"
+                type="number"
+                min="1"
+                max={@settings.max_hours}
+                value={@chosen["hours"] || @settings.default_hours}
+                label="Hours until it expires"
+              />
+              <p id="environment-hours-help" class="-mt-1 mb-3 text-[13px] text-fg-tertiary">
+                EHOS removes the environment when it expires.
+                Format: whole hours, from 1 to {@settings.max_hours}.
+              </p>
+              <.input
+                name="environment[template_entries]"
+                id="environment-template-entries"
+                type="checkbox"
+                value={@chosen["template_entries"] || "true"}
+                label="Give the role bindings and the people agreement of the environment template"
+              />
+              <p
+                id="environment-template-entries-help"
+                class="-mt-1 mb-3 text-[13px] text-fg-tertiary"
+              >
+                If you clear this, the environment never gets the role bindings or the people
+                agreement that the environment template holds for the application. You cannot change
+                this later.
+              </p>
+            <% end %>
+            <.input
+              :if={@manage_resources? and @type == :production}
+              name="environment[resource]"
+              id="environment-resource"
+              type="select"
+              value={@resource}
+              label="Default resource"
+              options={Enum.map(@bindable, &{&1.name, &1.id})}
+              prompt="None"
+            />
+            <p
+              :if={@manage_resources? and @type == :production}
+              id="environment-resource-help"
+              class="-mt-1 mb-3 text-[13px] text-fg-tertiary"
+            >
+              An application that needs a database gets a schema on this resource. The list shows
+              only resources that serve {EhosWeb.ResourcesLive.serves(@serves)}.
+            </p>
+            <div class="flex gap-2">
+              <.button variant="primary" id="create-environment" phx-disable-with="Creating...">
+                Create environment
+              </.button>
+              <.button id="back-to-environments" patch={~p"/environments"}>Cancel</.button>
+            </div>
+          </.form>
+        </:form>
         <:empty>
           <span id="no-environments">
             No environments. An environment shows here when a person or a pipeline creates it.
           </span>
         </:empty>
-      </.table>
+        <.table
+          id="environment-list"
+          rows={@streams.environments}
+          align="middle"
+          row_link={fn {_id, row} -> {:navigate, ~p"/environments/#{row.environment.name}"} end}
+          row_label={fn {_id, row} -> row.environment.name end}
+        >
+          <:col :let={{id, row}} label="Name">
+            <span class="whitespace-nowrap">{row.environment.name}</span>
+            <.remove_button
+              :if={row.removable?}
+              id={"#{id}-remove-narrow"}
+              name={row.environment.name}
+              environment_id={row.environment.id}
+              class="mt-2 flex w-fit sm:hidden"
+            />
+            <.remove_on_own_page
+              :if={row.on_own_page?}
+              id={"#{id}-remove-narrow"}
+              name={row.environment.name}
+              class="mt-2 flex w-fit sm:hidden"
+            />
+          </:col>
+          <:col :let={{_id, row}} label="Type">{row.environment.type}</:col>
+          <:col :let={{id, row}} label="Belongs to">
+            <span id={"#{id}-application"}>
+              {row.environment.application && row.environment.application.name}
+            </span>
+          </:col>
+          <:col :let={{id, row}} label="Expires">
+            <span
+              :if={row.environment.expires_at}
+              id={"#{id}-expires"}
+              class="eh-record whitespace-nowrap"
+            >
+              {Calendar.strftime(row.environment.expires_at, "%Y-%m-%d %H:%M UTC")}
+            </span>
+          </:col>
+          <:col :let={{id, row}} label="State">
+            <.status_badge id={"#{id}-state"} state={row.state} />
+          </:col>
+          <%!-- D-156: an ephemeral environment is freed here, by its name, as on its own page; Remove
+             opens the typed confirmation under the list, not in the row (#1210). --%>
+          <:action :let={{id, row}}>
+            <.remove_button
+              :if={row.removable?}
+              id={"#{id}-remove"}
+              name={row.environment.name}
+              environment_id={row.environment.id}
+              class="hidden sm:inline-flex"
+            />
+            <.remove_on_own_page
+              :if={row.on_own_page?}
+              id={"#{id}-remove"}
+              name={row.environment.name}
+              class="hidden sm:inline-flex"
+            />
+          </:action>
+        </.table>
+      </.table_card>
+
+      <.at_count :if={@creating? and @at_count} id="at-count" at_count={@at_count} />
 
       <.removal
         :if={@removing && not @creating?}
@@ -144,92 +224,6 @@ defmodule EhosWeb.EnvironmentsLive do
         name={@removing}
         refused={refused_name(@removal_refused, @removing)}
       />
-
-      <section :if={@creating?} class="space-y-3">
-        <.form for={@form} id="environment-form" phx-change="validate" phx-submit="create">
-          <.input
-            field={@form[:name]}
-            type="text"
-            label="Name"
-            autocomplete="off"
-          />
-          <p id="environment-name-help" class="-mt-1 mb-3 text-[13px] text-fg-tertiary">
-            The operator makes a namespace for the environment in the cluster: ehos-env-&lt;name&gt;.
-            Format: at most {Environment.max_name_length()} characters.
-          </p>
-          <.input field={@form[:type]} type="select" label="Type" options={@types} />
-          <%= if @type == :ephemeral do %>
-            <.input
-              name="environment[application]"
-              id="environment-application"
-              type="select"
-              value={@chosen["application"]}
-              label="Application"
-              options={Enum.map(@ephemeral_applications, &{&1.name, &1.name})}
-            />
-            <.input
-              name="environment[template]"
-              id="environment-template"
-              type="select"
-              value={@chosen["template"]}
-              label="Environment template"
-              options={Enum.map(@templates, &{&1.name, &1.name})}
-              prompt={if(@templates == [], do: "No environment templates yet")}
-            />
-            <.input
-              name="environment[hours]"
-              id="environment-hours"
-              type="number"
-              min="1"
-              max={@settings.max_hours}
-              value={@chosen["hours"] || @settings.default_hours}
-              label="Hours until it expires"
-            />
-            <p id="environment-hours-help" class="-mt-1 mb-3 text-[13px] text-fg-tertiary">
-              EHOS removes the environment when it expires.
-              Format: whole hours, from 1 to {@settings.max_hours}.
-            </p>
-            <.input
-              name="environment[template_entries]"
-              id="environment-template-entries"
-              type="checkbox"
-              value={@chosen["template_entries"] || "true"}
-              label="Give the role bindings and the people agreement of the environment template"
-            />
-            <p
-              id="environment-template-entries-help"
-              class="-mt-1 mb-3 text-[13px] text-fg-tertiary"
-            >
-              If you clear this, the environment never gets the role bindings or the people
-              agreement that the environment template holds for the application. You cannot change
-              this later.
-            </p>
-          <% end %>
-          <.input
-            :if={@manage_resources? and @type == :production}
-            name="environment[resource]"
-            id="environment-resource"
-            type="select"
-            value={@resource}
-            label="Default resource"
-            options={Enum.map(@bindable, &{&1.name, &1.id})}
-            prompt="None"
-          />
-          <p
-            :if={@manage_resources? and @type == :production}
-            id="environment-resource-help"
-            class="-mt-1 mb-3 text-[13px] text-fg-tertiary"
-          >
-            An application that needs a database gets a schema on this resource. The list shows
-            only resources that serve {EhosWeb.ResourcesLive.serves(@serves)}.
-          </p>
-          <.button variant="primary" id="create-environment" phx-disable-with="Creating...">
-            Create environment
-          </.button>
-        </.form>
-
-        <.at_count :if={@at_count} id="at-count" at_count={@at_count} />
-      </section>
     </Layouts.app>
     """
   end
@@ -247,14 +241,14 @@ defmodule EhosWeb.EnvironmentsLive do
      |> assign(:manage_resources?, Resources.manage?(scope))
      |> assign(:statuses, :pending)
      |> assign(:creating?, false)
+     |> assign(:count, 0)
      |> assign(:unknown?, false)
      |> assign(:at_count, nil)
      |> assign(:removal_refused, nil)
      |> ask()}
   end
 
-  # `?new` opens the form in place of the list, for someone offered a type to create. The list is
-  # read whenever it is shown: what was streamed to it while the form stood in its place is gone.
+  # `?new` opens the form in the head of the list, for someone offered a type to create.
   @impl true
   def handle_params(params, _uri, socket) do
     socket = offered_unless_read(socket)
@@ -264,7 +258,7 @@ defmodule EhosWeb.EnvironmentsLive do
 
     cond do
       creating? ->
-        {:noreply, fresh_form(socket)}
+        {:noreply, socket |> fresh_form() |> load()}
 
       # #688: the form's address, for someone offered no type, is the list's.
       Map.has_key?(params, "new") ->
@@ -330,18 +324,14 @@ defmodule EhosWeb.EnvironmentsLive do
   @impl true
   def handle_async(:statuses, {:ok, statuses}, socket) do
     _timer = Process.send_after(self(), :refresh, @refresh_ms)
-    {:noreply, socket |> assign(:statuses, statuses) |> load_shown()}
+    {:noreply, socket |> assign(:statuses, statuses) |> load()}
   end
 
   # The task itself failed: shown as a cluster that could not be asked, and asked again.
   def handle_async(:statuses, {:exit, reason}, socket) do
     _timer = Process.send_after(self(), :refresh, @refresh_ms)
-    {:noreply, socket |> assign(:statuses, {:error, reason}) |> load_shown()}
+    {:noreply, socket |> assign(:statuses, {:error, reason}) |> load()}
   end
-
-  # The list is read again only while it is shown; handle_params reads it when it is shown again.
-  defp load_shown(%{assigns: %{creating?: true}} = socket), do: socket
-  defp load_shown(socket), do: load(socket)
 
   # A new environment shows as being checked until the next refresh reads it: asking at once would
   # start a second refresh loop beside the one already waiting on its timer.
@@ -645,6 +635,7 @@ defmodule EhosWeb.EnvironmentsLive do
 
     socket
     |> assign(:unknown?, match?({:error, _}, statuses))
+    |> assign(:count, length(rows))
     |> stream(:environments, rows, reset: true)
     # Its typed removal goes with an environment removed, made again under its name (#1255), or no
     # longer the person's to remove.

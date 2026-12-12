@@ -1,15 +1,17 @@
 defmodule EhosWeb.InstallationDomainLive do
   @moduledoc """
-  Shows the company's DNS records for the installation's domain (D-158, D-162): each record with
+  The installation's tab Domains (D-223), at `/installation/domain`, with a link to the domains of
+  every application for whoever maps them. It shows the company's DNS records for the
+  installation's domain (D-158, D-162): each record with
   its value and a button that copies it, what it is for, and
-  a tab for each DNS provider of `docs/INSTALLING.md`'s guide saying how that provider takes the
+  a choice of each DNS provider of `docs/INSTALLING.md`'s guide saying how that provider takes the
   name and the value; each record's state from the last check and, for one that is not right, what
   to change; each application address still without a certificate; and a button that checks now.
   `GET /api/v1/installation/domain` gives the same, from the same function,
   `Ehos.Installation.Domain.read/1`; the page lists the addresses through
   `Ehos.Installation.Domain.addresses/1`, which lists them as `read/1` does.
 
-  Whoever may open the Installation page may open it. The provider's tab is in the address,
+  Whoever may open the Installation page may open it. The provider chosen is in the address,
   `?provider=route53`, `cloud-dns`, `cloudflare`, `godaddy` or `other`, the default. A check runs in a task,
   so the page answers while EHOS asks the name servers. The addresses' certificates are listed
   once a view, in a task once the page is connected: the first render shows the records alone.
@@ -18,7 +20,10 @@ defmodule EhosWeb.InstallationDomainLive do
   use EhosWeb, :live_view
   use EhosWeb.Authorize, capability: :platform_capabilities, scope: :anywhere
 
+  on_mount {EhosWeb.ObjectHooks, :installation}
+
   import EhosWeb.DNSComponents, only: [dns_value: 1]
+  import EhosWeb.InstallationComponents
 
   alias Ehos.Installation.Domain
 
@@ -36,22 +41,45 @@ defmodule EhosWeb.InstallationDomainLive do
   def render(assigns) do
     ~H"""
     <Layouts.app flash={@flash} current_scope={@current_scope} navigation={@navigation}>
-      <.header>
-        DNS records of the installation
-        <:subtitle>
+      <.installation_frame object={@object} active="domains">
+        <:actions :if={@maps_domains?}>
+          <%!-- D-155 (#1371): the domains of the company mapped to applications. --%>
+          <.button id="domains-link" navigate={~p"/domains"}>Domains of applications</.button>
+        </:actions>
+      </.installation_frame>
+
+      <.table_card
+        id="records"
+        title="DNS records of the installation"
+        count={if @reading.known, do: length(@reading.records), else: 0}
+      >
+        <:description>
           <%= if @reading.public_certificates do %>
             The console and each application answer at <span class="font-mono">{@reading.host}</span>
             with certificates from Let's Encrypt. For this, your company makes seven DNS records at
             its DNS provider. EHOS checks them at your name servers each day.
           <% else %>
-            On an installation with public certificates, this page shows the DNS records that the
+            On an installation with public certificates, this card shows the DNS records that the
             company makes, and their state.
           <% end %>
           <.docs_link path={guide()}>Make the DNS records</.docs_link>
-        </:subtitle>
-        <:actions>
+        </:description>
+        <:actions :if={@reading.known}>
+          <.form for={%{}} id="provider-form" phx-change="provider" class="flex items-center gap-2">
+            <label for="provider-select" class="text-[12.5px] whitespace-nowrap text-fg-tertiary">
+              Names and values as
+            </label>
+            <select id="provider-select" name="provider" class="select select-sm">
+              <option
+                :for={{param, provider, label} <- providers()}
+                value={param}
+                selected={@provider == provider}
+              >
+                {label}
+              </option>
+            </select>
+          </.form>
           <.button
-            :if={@reading.known}
             id="check-now"
             variant="primary"
             phx-click="check"
@@ -60,149 +88,138 @@ defmodule EhosWeb.InstallationDomainLive do
             {if @checking, do: "EHOS checks the records", else: "Check records now"}
           </.button>
         </:actions>
-      </.header>
+        <:notice :if={@reading.known}>
+          <div class="space-y-3">
+            <.last_check reading={@reading} />
 
-      <.notice :if={not @reading.public_certificates} id="no-public-certificates">
-        This installation has no public certificates. Its own certificate authority signs the
-        certificates of the console and of each application, so it needs no DNS records of your
-        company.
-      </.notice>
+            <.notice :if={@reading.error} id="check-error" kind={:error}>
+              {@reading.error} EHOS shows the state of the records that it could check.
+            </.notice>
 
-      <.notice
-        :if={@reading.public_certificates and not @reading.known}
-        id="values-unknown"
-        kind={:error}
-      >
-        EHOS does not know the values of the DNS records. Run <code>ehosctl install</code>
-        again with ehosctl 0.37 or later. It gives EHOS the values that it printed.
-      </.notice>
+            <p id="records-how" class="text-sm text-fg-secondary">
+              Two records send people to the server. Two let Let's Encrypt check that the
+              console's host is yours. Three keep other certificate authorities and accounts from
+              issuing certificates for your names. Make each record at your DNS provider with its
+              name, type and value. Choose your provider to see how it takes the name and the
+              value. Use a short TTL, such as 300 seconds, until each record is correct.
+            </p>
 
-      <div :if={@reading.known} class="space-y-6">
-        <.last_check reading={@reading} />
+            <.provider_note provider={@provider} zone={zone(@reading)} host={@reading.host} />
 
-        <.notice :if={@reading.error} id="check-error" kind={:error}>
-          {@reading.error} EHOS shows the state of the records that it could check.
-        </.notice>
-
-        <.section id="records" title="Records">
-          <:description>
-            Two records send people to the server. Two let Let's Encrypt check that the console's
-            host is yours. Three keep other certificate authorities and accounts from issuing
-            certificates for your names. Make each record at your DNS provider with its name, type
-            and value. Choose your provider to see how it takes the name and the value. Use a short
-            TTL, such as 300 seconds, until each record is correct.
-          </:description>
-
-          <nav
-            id="provider-tabs"
-            class="mb-4 flex flex-wrap items-end gap-1 border-b border-line-faint"
-          >
-            <.link
-              :for={{param, provider, label} <- providers()}
-              id={"provider-#{param}"}
-              patch={~p"/installation/domain?#{[provider: param]}"}
-              aria-current={@provider == provider && "page"}
-              class={[
-                "-mb-px border-b-2 px-3 py-2 text-[13.5px] transition-colors duration-200 ease-eh",
-                if(@provider == provider,
-                  do: "border-accent-border text-fg",
-                  else: "border-transparent text-fg-tertiary hover:text-fg-secondary"
-                )
-              ]}
+            <p
+              :if={is_nil(@reading.checked_at) and @provider != :other}
+              id="zone-unknown"
+              class="text-sm text-fg-secondary"
             >
-              {label}
-            </.link>
-          </nav>
-
-          <.provider_note provider={@provider} zone={zone(@reading)} host={@reading.host} />
-
-          <p
-            :if={is_nil(@reading.checked_at) and @provider != :other}
-            id="zone-unknown"
-            class="mb-4 text-sm text-fg-secondary"
-          >
-            EHOS finds the zone that holds <span class="font-mono">{@reading.host}</span>
-            at the first check. Until then, the names below take
-            <span class="font-mono">{zone(@reading)}</span>
-            as the zone. If your zone is another one, use the tab Another DNS provider.
-          </p>
-
-          <.table
-            id="domain-records"
-            rows={Enum.with_index(@reading.records)}
-            row_id={&"record-#{elem(&1, 1)}"}
-          >
-            <:col :let={{record, index}} label="Name">
-              <div class="flex items-center gap-2">
-                <.dns_value
-                  wrap={false}
-                  id={"record-#{index}-name-#{param(@provider)}"}
-                  value={name_for(@provider, record.name, zone(@reading))}
-                  label={"the name of the #{record.type} record at #{record.name}"}
-                />
-              </div>
-              <span class="eh-record mt-1 block text-fg-tertiary">{record.type}</span>
-            </:col>
-            <:col :let={{record, index}} label="Value">
+              EHOS finds the zone that holds <span class="font-mono">{@reading.host}</span>
+              at the first check. Until then, the names below take
+              <span class="font-mono">{zone(@reading)}</span>
+              as the zone. If your zone is another one, choose Another DNS provider.
+            </p>
+          </div>
+        </:notice>
+        <:empty>
+          <%= if @reading.public_certificates do %>
+            <span id="values-unknown">
+              EHOS does not know the values of the DNS records. Run <code>ehosctl install</code>
+              again with ehosctl 0.37 or later. It gives EHOS the values that it printed.
+            </span>
+          <% else %>
+            <span id="no-public-certificates">
+              This installation has no public certificates. Its own certificate authority signs the
+              certificates of the console and of each application, so it needs no DNS records of
+              your company.
+            </span>
+          <% end %>
+        </:empty>
+        <.table
+          id="domain-records"
+          rows={Enum.with_index(@reading.records)}
+          row_id={&"record-#{elem(&1, 1)}"}
+        >
+          <:col :let={{record, index}} label="Name">
+            <div class="flex items-center gap-2">
               <.dns_value
-                :for={{field, shown, value} <- value_for(@provider, record)}
-                id={"record-#{index}-#{field}-#{param(@provider)}"}
-                value={value}
-                field={shown}
-                label={"the #{field} of the #{record.type} record at #{record.name}"}
+                wrap={false}
+                id={"record-#{index}-name-#{param(@provider)}"}
+                value={name_for(@provider, record.name, zone(@reading))}
+                label={"the name of the #{record.type} record at #{record.name}"}
               />
-              <span
-                :if={@provider == :cloudflare and record.type == "A"}
-                class="mt-1 block text-fg-tertiary"
-              >
-                Proxy status: DNS only
-              </span>
-            </:col>
-            <:col :let={{record, index}} label="What it is for">
-              {record.purpose}
-              <span id={"record-#{index}-without"} class="mt-1 block text-fg-tertiary">
-                {record.without}
-              </span>
-            </:col>
-            <:col :let={{record, index}} label="State">
-              <span id={"record-#{index}-state"} data-state={record.state}>
-                <.badge kind={state_kind(record.state)}>{state_label(record.state)}</.badge>
-              </span>
-              <span :if={record.advice} id={"record-#{index}-advice"} class="mt-1 block">
-                {record.advice}
-              </span>
-            </:col>
-          </.table>
-        </.section>
+            </div>
+            <span class="eh-record mt-1 block text-fg-tertiary">{record.type}</span>
+          </:col>
+          <:col :let={{record, index}} label="Value">
+            <.dns_value
+              :for={{field, shown, value} <- value_for(@provider, record)}
+              id={"record-#{index}-#{field}-#{param(@provider)}"}
+              value={value}
+              field={shown}
+              label={"the #{field} of the #{record.type} record at #{record.name}"}
+            />
+            <span
+              :if={@provider == :cloudflare and record.type == "A"}
+              class="mt-1 block text-fg-tertiary"
+            >
+              Proxy status: DNS only
+            </span>
+          </:col>
+          <:col :let={{record, index}} label="What it is for">
+            {record.purpose}
+            <span id={"record-#{index}-without"} class="mt-1 block text-fg-tertiary">
+              {record.without}
+            </span>
+          </:col>
+          <:col :let={{record, index}} label="State">
+            <span id={"record-#{index}-state"} data-state={record.state}>
+              <.badge kind={state_kind(record.state)}>{state_label(record.state)}</.badge>
+            </span>
+            <span :if={record.advice} id={"record-#{index}-advice"} class="mt-1 block">
+              {record.advice}
+            </span>
+          </:col>
+        </.table>
+      </.table_card>
 
-        <.section :if={@reading.problems != []} id="problems" title="Records to remove">
-          <:description>
-            Records that your name servers give beside the seven, and that stop a certificate or
-            send a request to the wrong place. Remove each at your DNS provider.
-          </:description>
-          <.table
-            id="domain-problems"
-            rows={Enum.with_index(@reading.problems)}
-            row_id={&"problem-#{elem(&1, 1)}"}
-          >
-            <:col :let={{problem, _index}} label="Name">
-              <span class="font-mono">{problem.name}</span>
-            </:col>
-            <:col :let={{problem, index}} label="What to do">
-              <span id={"problem-#{index}-advice"} data-kind={problem.kind}>{problem.advice}</span>
-            </:col>
-          </.table>
-        </.section>
-      </div>
+      <.table_card
+        :if={@reading.known and @reading.problems != []}
+        id="problems"
+        title="Records to remove"
+        count={length(@reading.problems)}
+      >
+        <:description>
+          Records that your name servers give beside the seven, and that stop a certificate or
+          send a request to the wrong place. Remove each at your DNS provider.
+        </:description>
+        <:empty>No records to remove.</:empty>
+        <.table
+          id="domain-problems"
+          rows={Enum.with_index(@reading.problems)}
+          row_id={&"problem-#{elem(&1, 1)}"}
+        >
+          <:col :let={{problem, _index}} label="Name">
+            <span class="font-mono">{problem.name}</span>
+          </:col>
+          <:col :let={{problem, index}} label="What to do">
+            <span id={"problem-#{index}-advice"} data-kind={problem.kind}>{problem.advice}</span>
+          </:col>
+        </.table>
+      </.table_card>
 
-      <.section id="addresses" title="Addresses without a certificate">
+      <.table_card
+        id="addresses"
+        title="Addresses without a certificate"
+        count={length(listed(@reading.addresses))}
+      >
         <:description>
           The addresses of applications whose certificate cert-manager has not issued yet, and why.
           An address gets its certificate some minutes after its deployment.
         </:description>
+        <:empty>
+          <span id="no-addresses">{addresses_empty(@reading.addresses)}</span>
+        </:empty>
         <.table
           id="address-certificates"
-          rows={Enum.with_index(if is_list(@reading.addresses), do: @reading.addresses, else: [])}
+          rows={Enum.with_index(listed(@reading.addresses))}
           row_id={&"address-#{elem(&1, 1)}"}
         >
           <:col :let={{address, _index}} label="Address">
@@ -210,13 +227,8 @@ defmodule EhosWeb.InstallationDomainLive do
           </:col>
           <:col :let={{address, _index}} label="Reason">{address.reason || "Not given"}</:col>
           <:col :let={{address, _index}} label="Message">{address.message}</:col>
-          <:empty>
-            <span id="no-addresses">
-              {addresses_empty(@reading.addresses)}
-            </span>
-          </:empty>
         </.table>
-      </.section>
+      </.table_card>
     </Layouts.app>
     """
   end
@@ -343,7 +355,14 @@ defmodule EhosWeb.InstallationDomainLive do
   def mount(_params, _session, socket) do
     case Domain.read(socket.assigns.current_scope, addresses: false) do
       {:ok, reading} ->
-        {:ok, socket |> assign(checking: false, reading: reading) |> list_addresses()}
+        {:ok,
+         socket
+         |> assign(
+           checking: false,
+           reading: reading,
+           maps_domains?: Ehos.Domains.manages?(socket.assigns.current_scope)
+         )
+         |> list_addresses()}
 
       {:error, :forbidden} ->
         {:ok, socket |> put_flash(:error, refusal(:forbidden)) |> redirect(to: ~p"/")}
@@ -361,6 +380,12 @@ defmodule EhosWeb.InstallationDomainLive do
   end
 
   @impl true
+  def handle_event("provider", %{"provider" => param}, socket) when is_binary(param),
+    do: {:noreply, push_patch(socket, to: ~p"/installation/domain?#{[provider: param]}")}
+
+  # D-39: a crafted event without its provider changes nothing.
+  def handle_event("provider", _params, socket), do: {:noreply, socket}
+
   def handle_event("check", _params, %{assigns: %{checking: true}} = socket),
     do: {:noreply, socket}
 
@@ -505,6 +530,9 @@ defmodule EhosWeb.InstallationDomainLive do
     do: [{"value", nil, String.trim_trailing(value, ".")}]
 
   defp value_for(_provider, %{value: value}), do: [{"value", nil, value}]
+
+  defp listed(addresses) when is_list(addresses), do: addresses
+  defp listed(_unlisted), do: []
 
   defp addresses_empty(:unlisted), do: "EHOS lists the certificates of the addresses."
 

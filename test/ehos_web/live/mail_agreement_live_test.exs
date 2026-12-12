@@ -21,6 +21,9 @@ defmodule EhosWeb.MailAgreementLiveTest do
   alias Ehos.Mail.Agreements
   alias Ehos.Repo
 
+  # An environment's page reads its state from the cluster when it opens.
+  setup do: mock_environment_status_not_found()
+
   @moduletag evidence: "D-140"
 
   @v2 "test/support/fixtures/manifests/ledger.v2.json"
@@ -69,7 +72,8 @@ defmodule EhosWeb.MailAgreementLiveTest do
 
   describe "the Installation page" do
     test "someone who holds ehos.mail.manage agrees as asked, to people only, and withdraws", c do
-      {:ok, view, _html} = live(log_in_person(c.conn, c.administrator), ~p"/installation")
+      {:ok, view, _html} =
+        live(log_in_person(c.conn, c.administrator), ~p"/installation?tab=mail")
 
       assert has_element?(view, "#mail-#{key(c)}", "to any address")
       assert has_element?(view, "#mail-#{key(c)}", "No mail agreement")
@@ -97,7 +101,8 @@ defmodule EhosWeb.MailAgreementLiveTest do
     end
 
     test "agrees as asked when clicked, not as the page was drawn", c do
-      {:ok, view, _html} = live(log_in_person(c.conn, c.administrator), ~p"/installation")
+      {:ok, view, _html} =
+        live(log_in_person(c.conn, c.administrator), ~p"/installation?tab=mail")
 
       # A later deployment, in force too, names another reply domain after the page is drawn.
       document =
@@ -117,6 +122,52 @@ defmodule EhosWeb.MailAgreementLiveTest do
       view |> element("#mail-agree-#{key(c)}") |> render_click()
 
       assert %{reply_domains: ["clients.example.org", "reply.office.example.org"]} = agreement(c)
+    end
+
+    test "shows the overview and the refusal to someone who lost ehos.mail.manage on Mail", c do
+      Ehos.InstallationCluster.mock_list(%{})
+
+      {:ok, view, _html} =
+        live(log_in_person(c.conn, c.administrator), ~p"/installation?tab=mail")
+
+      render_async(view)
+
+      Repo.delete_all(
+        from b in Ehos.Authority.RoleBinding, where: b.principal_id == ^c.administrator.id
+      )
+
+      # They keep a platform capability, so a reading of the cluster that lands after the click
+      # is shown, and does not refuse the page in place of the refusal to agree.
+      bind_role(c.administrator, "ehos.platform_operator")
+
+      view |> element("#mail-agree-#{key(c)}") |> render_click()
+      send(view.pid, :refresh)
+      render_async(view)
+
+      refute has_element?(view, "#mail-requests")
+      assert has_element?(view, "#object-tab-overview[aria-current=page]")
+      assert render(view) =~ "You cannot agree how far an application can send mail."
+      assert Repo.all(Ehos.Mail.Agreement) == []
+    end
+
+    test "shows the overview to someone who lost every capability on Mail", c do
+      Ehos.InstallationCluster.mock_list(%{})
+
+      {:ok, view, _html} =
+        live(log_in_person(c.conn, c.administrator), ~p"/installation?tab=mail")
+
+      render_async(view)
+
+      Repo.delete_all(
+        from b in Ehos.Authority.RoleBinding, where: b.principal_id == ^c.administrator.id
+      )
+
+      send(view.pid, :refresh)
+      render_async(view)
+
+      refute has_element?(view, "#mail-requests")
+      assert has_element?(view, "#object-tab-overview[aria-current=page]")
+      assert render(view) =~ "You no longer hold a platform capability."
     end
 
     test "is not shown to someone without ehos.mail.manage, and a crafted event is refused", c do

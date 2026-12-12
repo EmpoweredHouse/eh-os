@@ -2,8 +2,11 @@ defmodule EhosWeb.EnvironmentComponents do
   @moduledoc """
   Shows what the operator reported about an environment (D-55): `Ready` as the
   one state that matters, anything else with its reason; how each application there takes the
-  events it subscribes to (D-206), and the messages parked there (D-216); and the ephemeral environments that hold a count, when one
-  refused a new environment (D-156).
+  events it subscribes to (D-206), and the messages parked there (D-216); and the ephemeral
+  environments that hold a count, when one refused a new environment (D-156).
+
+  It also asks the operator to deliver again or drop a parked message (`request_parked/3`), and
+  says why such a request was refused, for the console and for EHOS's API (`parked_refusal/1`).
   """
 
   use Phoenix.Component
@@ -14,10 +17,13 @@ defmodule EhosWeb.EnvironmentComponents do
     statics: EhosWeb.static_paths()
 
   import EhosWeb.CoreComponents,
-    only: [badge: 1, button: 1, field_errors: 1, input: 1, section: 1, table: 1]
+    only: [badge: 1, button: 1, field_errors: 1, input: 1, section: 1, table: 1, table_card: 1]
 
   import EhosWeb.SourceComponents, only: [build_link: 1]
 
+  alias Ehos.Accounts.Scope
+  alias Ehos.Deployments
+  alias Ehos.Environments.Environment
   alias EhosWeb.Forms
 
   @typedoc """
@@ -68,17 +74,136 @@ defmodule EhosWeb.EnvironmentComponents do
   end
 
   @doc """
-  How each application of `applications` takes the events it subscribes to in the environment,
-  from `state`, as the operator read it on its last pass: a row for each engine consumer, with the
-  messages that wait, those not acknowledged and those delivered again, and its problems. Nothing
-  when the environment has no such consumer, or the operator has not been asked yet.
+  The queue of events of an environment: how each application of `applications` takes the events
+  it subscribes to there, and the messages parked there (D-206, D-216). The page of an environment
+  of an application draws it, and so does the page of a shared environment, so that the queue
+  reads the same on both (`docs/DESIGN.md`, "Reviews and states"). Each row and each count
+  is of the applications in `applications` alone: give it only those whose deployments the reader
+  may see there. A row of an application in `deployable` has **Deliver again** and **Drop message**, which
+  send `parked`; `request_parked/3` handles it.
+
+  The ids are `environment-delivery` and `environment-parked`.
+
+  ## Examples
+
+      <.event_queue state={@state} applications={@visible} deployable={@deployable} />
   """
+  attr :state, :any, required: true, doc: "a `t:state/0`, as `state/1` reads it"
+  attr :applications, :any, required: true, doc: "the names of the applications shown, a `MapSet`"
+
+  attr :deployable, :any,
+    required: true,
+    doc: "the names of those whose parked messages the reader may handle, a `MapSet`"
+
+  @spec event_queue(map()) :: Phoenix.LiveView.Rendered.t()
+  def event_queue(assigns) do
+    ~H"""
+    <.delivery id="environment-delivery" state={@state} applications={@applications} />
+    <.parked
+      id="environment-parked"
+      state={@state}
+      applications={@applications}
+      deployable={@deployable}
+    />
+    """
+  end
+
+  @doc """
+  Asks the operator to deliver again or drop a parked message of `environment`, from the params
+  that **Deliver again** and **Drop message** of `event_queue/1` send with `parked`. Answers the
+  kind of flash and its sentence: what EHOS recorded, or why it refused.
+  """
+  @spec request_parked(Scope.t(), Environment.t(), map()) :: {:info | :error, String.t()}
+  def request_parked(scope, %Environment{} = environment, params) do
+    attrs =
+      %{
+        "action" => params["action"],
+        "consumer" => params["consumer"],
+        "sequence" => sequence(params["sequence"])
+      }
+      |> chosen(params["parked-id"])
+
+    case Deployments.request_parked(scope, environment, attrs) do
+      {:ok, request} -> {:info, parked_done(request)}
+      {:error, reason} -> {:error, parked_refusal(reason)}
+    end
+  end
+
+  # D-216: one message chosen by its id, as the page saw it at that sequence.
+  defp chosen(attrs, id) when is_binary(id) and id != "", do: Map.put(attrs, "parked_id", id)
+  defp chosen(attrs, _none), do: attrs
+
+  # A sequence as the page sends it; anything else is handed on to be refused.
+  defp sequence(text) when is_binary(text) do
+    case Integer.parse(text) do
+      {number, ""} -> number
+      _other -> text
+    end
+  end
+
+  defp sequence(other), do: other
+
+  defp parked_done(%{action: :deliver}),
+    do:
+      "EHOS recorded your request to deliver the message again. When the operator delivers " <>
+        "it, the message leaves this list. If the message is still here after 1 hour, and no " <>
+        "message of this durable consumer shows \"requested\", ask again."
+
+  defp parked_done(%{action: :drop}),
+    do:
+      "EHOS recorded your request to drop the message. You cannot undo a drop. When the " <>
+        "operator drops it, the message leaves this list. If the message is still here after " <>
+        "1 hour and does not show \"requested\", ask again."
+
+  @doc """
+  What the page and EHOS's API say when a request about a parked message is refused (D-216).
+  """
+  @spec parked_refusal(Ehos.Deployments.Parked.refusal()) :: String.t()
+  def parked_refusal(:forbidden),
+    do:
+      "You cannot deliver again or drop this message. This needs ehos.application.deploy on " <>
+        "its application in this environment. Ask an administrator for a role binding."
+
+  def parked_refusal(:not_found),
+    do:
+      "No application here has a durable consumer of that name, or the message that you chose " <>
+        "is no longer at that sequence. Read the parked messages of the environment again."
+
+  def parked_refusal(:invalid),
+    do:
+      "The request is not valid. The action must be deliver or drop, the consumer a name, " <>
+        "and the sequence, if given, a whole number from 1."
+
+  def parked_refusal(:not_in_force),
+    do:
+      "This durable consumer does not take messages in this environment now, so nothing would " <>
+        "take the message. Drop it, or deliver it again once its application takes events here."
+
+  def parked_refusal(:too_many_waiting),
+    do:
+      "100 requests about parked messages wait for the operator in this environment. Ask " <>
+        "again in about 30 seconds, after the operator does some of them."
+
+  def parked_refusal(:delivery_waiting),
+    do:
+      "Another request to deliver again a message of this durable consumer waits, and the " <>
+        "status of the environment says why. Ask again after the operator does that request."
+
+  def parked_refusal(:cluster_refused),
+    do:
+      "EHOS could not read the status of the environment from the cluster. Try again. If it " <>
+        "fails again, read the logs of EHOS."
+
+  # How each application of `applications` takes the events it subscribes to in the environment,
+  # from `state`, as the operator read it on its last pass: a row for each engine consumer, with the
+  # messages that wait, those not acknowledged and those delivered again, and its problems. Nothing
+  # when the environment has no such consumer, or the operator has not been asked yet.
   attr :id, :string, required: true
   attr :state, :any, required: true, doc: "a `t:state/0`"
   attr :applications, :any, required: true, doc: "the names of the applications shown, a `MapSet`"
 
   @spec delivery(map()) :: Phoenix.LiveView.Rendered.t()
-  def delivery(assigns) do
+  defp delivery(assigns) do
     rows =
       case assigns.state do
         %{delivery: delivery} ->
@@ -91,13 +216,17 @@ defmodule EhosWeb.EnvironmentComponents do
     assigns = assign(assigns, :rows, rows)
 
     ~H"""
-    <.section :if={@rows != []} id={@id} title="Events taken here">
+    <.table_card :if={@rows != []} id={@id} title="Events taken here" count={length(@rows)}>
       <:description>
         How each application here takes the events that it subscribes to. EHOS reads this from
         the server for events every 30 seconds. A message waits until the application acknowledges
         it. If the stream of the publisher drops a message that waits, the application does not
         get it.
       </:description>
+      <:empty>
+        No application here subscribes to events. A row shows here when a deployment that takes
+        events is in force.
+      </:empty>
       <.table
         id={"#{@id}-list"}
         rows={@rows}
@@ -132,20 +261,18 @@ defmodule EhosWeb.EnvironmentComponents do
           <% end %>
         </:col>
       </.table>
-    </.section>
+    </.table_card>
     """
   end
 
-  @doc """
-  The messages parked in the environment, from `state`, of the applications in `applications`
-  (D-216): an application did not take each one after 10 deliveries. Each row names the
-  application, the event, the id of the message and when it was parked, never its content. A row
-  of an application in `deployable` has **Deliver again** and **Drop message**, which send
-  `parked` with the action, the durable consumer, the sequence and the id of the message. A row a
-  request not done yet covers says so, and why the request waits when the operator said; a row
-  whose request waits keeps **Drop message**. Under the list, the messages
-  lost before they were parked. Nothing when nothing is parked or lost of those applications.
-  """
+  # The messages parked in the environment, from `state`, of the applications in `applications`
+  # (D-216): an application did not take each one after 10 deliveries. Each row names the
+  # application, the event, the id of the message and when it was parked, never its content. A row
+  # of an application in `deployable` has **Deliver again** and **Drop message**, which send
+  # `parked` with the action, the durable consumer, the sequence and the id of the message. A row a
+  # request not done yet covers says so, and why the request waits when the operator said; a row
+  # whose request waits keeps **Drop message**. Under the list, the messages
+  # lost before they were parked. Nothing when nothing is parked or lost of those applications.
   attr :id, :string, required: true
   attr :state, :any, required: true, doc: "a `t:state/0`"
   attr :applications, :any, required: true, doc: "the names of the applications shown, a `MapSet`"
@@ -155,7 +282,7 @@ defmodule EhosWeb.EnvironmentComponents do
     doc: "the names of those whose parked messages the reader may handle, a `MapSet`"
 
   @spec parked(map()) :: Phoenix.LiveView.Rendered.t()
-  def parked(assigns) do
+  defp parked(assigns) do
     parked =
       case assigns.state do
         %{parked: _parked} = status -> Ehos.Deployments.parked(status, assigns.applications)
@@ -165,10 +292,11 @@ defmodule EhosWeb.EnvironmentComponents do
     assigns = assign(assigns, :parked, parked)
 
     ~H"""
-    <.section
+    <.table_card
       :if={@parked && (@parked.messages != [] or @parked.lost != [] or @parked.full)}
       id={@id}
       title="Parked messages"
+      count={length(@parked.messages)}
     >
       <:description>
         An application did not take each of these messages after 10 deliveries. EHOS keeps the
@@ -177,18 +305,23 @@ defmodule EhosWeb.EnvironmentComponents do
         message.
       </:description>
 
-      <p :if={@parked.full} id={"#{@id}-full"} class="mb-3 text-[13px] text-error-ink">
-        The store of parked messages is full. EHOS does not park more messages until a person
-        delivers again or drops some. A message that waits longer than the maximum age of its
-        stream is lost.
-      </p>
+      <:notice :if={@parked.full or @parked.count > length(@parked.messages)}>
+        <p :if={@parked.full} id={"#{@id}-full"} class="text-[13px] text-error-ink">
+          The store of parked messages is full. EHOS does not park more messages until a person
+          delivers again or drops some. A message that waits longer than the maximum age of its
+          stream is lost.
+        </p>
 
-      <p :if={@parked.count > length(@parked.messages)} id={"#{@id}-more"} class="mb-3 text-[13px]">
-        The applications that you can see have {@parked.count} messages parked here. The list shows the oldest messages of each subscriber.
-      </p>
+        <p :if={@parked.count > length(@parked.messages)} id={"#{@id}-more"} class="text-[13px]">
+          The applications that you can see have {@parked.count} messages parked here. The list shows the oldest messages of each subscriber.
+        </p>
+      </:notice>
+
+      <:empty>
+        No message of the applications that you can see is parked here now.
+      </:empty>
 
       <.table
-        :if={@parked.messages != []}
         id={"#{@id}-list"}
         rows={@parked.messages}
         row_id={&"#{@id}-#{&1.sequence}"}
@@ -246,36 +379,38 @@ defmodule EhosWeb.EnvironmentComponents do
         </:col>
       </.table>
 
-      <div :if={@parked.lost != []} id={"#{@id}-lost"} class="mt-4">
-        <p class="mb-2 text-[13px]">
-          An application did not take these messages, and EHOS could not park them. If a message
-          has no reason, its stream dropped it first. Reset the relay of the publisher, so that it
-          publishes its log again. If the reason says that the message is larger than NATS takes,
-          a reset does not help. NATS refuses the copy of the message again. The message stays in
-          the stream of its publisher until the stream drops it.
-        </p>
-        <.table
-          id={"#{@id}-lost-list"}
-          rows={Enum.with_index(@parked.lost)}
-          row_id={fn {_row, index} -> "#{@id}-lost-#{index}" end}
-        >
-          <:col :let={{row, _index}} label="Application">{row.application}</:col>
-          <:col :let={{row, _index}} label="Event">
-            <span class="font-mono text-xs break-all">{row.event}</span>
-          </:col>
-          <:col :let={{row, _index}} label="Found">
-            <span :if={row.parked_at} class="eh-record whitespace-nowrap">
-              {Calendar.strftime(row.parked_at, "%Y-%m-%d %H:%M UTC")}
-            </span>
-          </:col>
-          <:col :let={{row, index}} label="Reason">
-            <span :if={row.reason} id={"#{@id}-lost-#{index}-reason"} class="text-[13px]">
-              {row.reason}
-            </span>
-          </:col>
-        </.table>
-      </div>
-    </.section>
+      <:foot :if={@parked.lost != []}>
+        <div id={"#{@id}-lost"}>
+          <p class="mb-2 text-[13px]">
+            An application did not take these messages, and EHOS could not park them. If a message
+            has no reason, its stream dropped it first. Reset the relay of the publisher, so that it
+            publishes its log again. If the reason says that the message is larger than NATS takes,
+            a reset does not help. NATS refuses the copy of the message again. The message stays in
+            the stream of its publisher until the stream drops it.
+          </p>
+          <.table
+            id={"#{@id}-lost-list"}
+            rows={Enum.with_index(@parked.lost)}
+            row_id={fn {_row, index} -> "#{@id}-lost-#{index}" end}
+          >
+            <:col :let={{row, _index}} label="Application">{row.application}</:col>
+            <:col :let={{row, _index}} label="Event">
+              <span class="font-mono text-xs break-all">{row.event}</span>
+            </:col>
+            <:col :let={{row, _index}} label="Found">
+              <span :if={row.parked_at} class="eh-record whitespace-nowrap">
+                {Calendar.strftime(row.parked_at, "%Y-%m-%d %H:%M UTC")}
+              </span>
+            </:col>
+            <:col :let={{row, index}} label="Reason">
+              <span :if={row.reason} id={"#{@id}-lost-#{index}-reason"} class="text-[13px]">
+                {row.reason}
+              </span>
+            </:col>
+          </.table>
+        </div>
+      </:foot>
+    </.table_card>
     """
   end
 

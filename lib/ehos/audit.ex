@@ -203,6 +203,8 @@ defmodule Ehos.Audit do
       "Claim a GitHub account from a refused run of it, for one's own CI deployments",
     "github_account.confirm" =>
       "Confirm a person's claim of a GitHub account, as a people manager",
+    "github_account.link" =>
+      "Link one's own GitHub account by signing in with GitHub through the installation's GitHub App",
     "github_account.remove" => "Remove a GitHub account from a person",
     "github_account.withdraw" =>
       "Withdraw a claim of a GitHub account that waited for a people manager, as D-222 ended claims",

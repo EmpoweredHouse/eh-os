@@ -19,7 +19,7 @@ ephemeral environments ([D-110](../../adr/0110-a-pipeline-deploys-as-its-applica
 ([who can act](../authority/principals.md#a-pipeline-that-deploys)).
 
 What runs today: everything on EHOS's side, from the trust to the API admitting the credential.
-`ehosctl` sets trusts, links GitHub accounts and runs the exchange in a job
+`ehosctl` sets trusts and runs the exchange in a job
 ([EmpoweredHouse/ehos-tools#253](https://github.com/EmpoweredHouse/ehos-tools/pull/253)). The
 application template's pipeline registers a build this way where the trust accepts the run's ref
 ([builds](builds.md)). It previews a pull request this way only when its repository turns previews
@@ -49,17 +49,20 @@ pushes to that repository.
    `ehos.application.deploy` on the whole application.
 5. EHOS issues a credential for its own API, ten minutes long, acting for that person.
 
-The target: a person links their GitHub account alone, by signing in with GitHub through a GitHub
-App that the installation registers, and no one confirms it; the person or a people manager removes
-the link ([D-222](../../adr/0222-a-person-links-their-github-account-by-signing-in-with-github-through-a-github-app-the-installation-registers-and-no-one-confirms-it.md)). Without the app, no one can link an account. Links already confirmed under D-110 stay
-in force until the first answer through the app removes them, and a run by an account that is not
-linked is refused until the installation administrator turns the app on.
+A person links their GitHub account alone, by signing in with GitHub through a GitHub App that the
+installation registers. No one confirms the link, and the person or a people manager removes it
+([D-222](../../adr/0222-a-person-links-their-github-account-by-signing-in-with-github-through-a-github-app-the-installation-registers-and-no-one-confirms-it.md)).
+The link starts on the person's console page, or from a terminal, which opens that page. Before the
+browser goes to GitHub, the page names who is signed in and asks for a recent sign-in. GitHub's
+answer comes back to the console. The console links the account only for the person and the
+browser session that started it, and keeps no token of GitHub's. Without the app, no one can link
+an account, and a run by an account that is not linked is refused. Links confirmed under D-110
+stay in force until the first answer through the app removes them.
 
-What runs today: a person claims the account from the refused runs their page lists, and a person
-who manages people, not they, confirms the claim, or they themselves where they are the only one
-([D-110](../../adr/0110-a-pipeline-deploys-as-its-application-s-deployment-identity-trusted-per-github-repository-exchanging-github-actions-token-for-a-credential-that-reaches-only-ephemeral-environments.md),
-[D-152](../../adr/0152-a-people-manager-confirms-their-own-github-account-only-when-nobody-else-may-and-it-is-recorded-as-a-self-confirmation.md),
-superseded). D-222 is not built yet.
+What runs today: EHOS links an account by sign-in, from the console and through the routes a
+terminal calls ([#2349](https://github.com/EmpoweredHouse/eh-os/issues/2349)). `ehosctl` cannot
+start a link or register the app yet
+([EmpoweredHouse/ehos-tools#1581](https://github.com/EmpoweredHouse/ehos-tools/issues/1581)).
 
 ## What the credential may do
 
@@ -100,6 +103,10 @@ Counts are kept by each node, and lost if it stops first.
   the run, not who ran it again. The record keeps which attempt it was ([D-110](../../adr/0110-a-pipeline-deploys-as-its-application-s-deployment-identity-trusted-per-github-repository-exchanging-github-actions-token-for-a-credential-that-reaches-only-ephemeral-environments.md)).
 - **GitHub, or a key it signs with,** can mint a token EHOS accepts. EHOS keeps GitHub's keys for some
   hours when it cannot fetch them.
+- **Someone else in a console session within the minutes of a recent sign-in** can link their
+  GitHub account to the person, and deploy for them. The person is mailed of each link where
+  the installation sends mail, and the record keeps it
+  ([D-222](../../adr/0222-a-person-links-their-github-account-by-signing-in-with-github-through-a-github-app-the-installation-registers-and-no-one-confirms-it.md)).
 - **Whoever holds EHOS's signing key** can issue such a credential
   ([credentials and keys](../authority/credentials-and-keys.md)).
 - **Deploying to an ephemeral environment gives its secrets** to the image deployed, and so to the

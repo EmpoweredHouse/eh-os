@@ -290,7 +290,7 @@ concepts:
     badge: built
     records: [D-110, D-114, D-121, D-156, D-222]
     stages: [8]
-    pulls: [533, 539, 541, 546, 548, 556]
+    pulls: [533, 539, 541, 546, 548, 556, 2320, 2325, 2336]
   builds:
     area: operation
     title: Builds, registered before they are deployed

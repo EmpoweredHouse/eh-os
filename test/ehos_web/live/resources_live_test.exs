@@ -52,9 +52,10 @@ defmodule EhosWeb.ResourcesLiveTest do
 
       {:ok, view, _html} = live(conn, ~p"/resources")
 
-      # Its row opens the form in the list's place, and the list shows again once it is set.
+      # Its row opens the form in the head of the list, which stays, and closes once it is set.
       view |> element("#resources-#{resource.id}-classify") |> render_click()
-      refute has_element?(view, "#resources")
+      assert has_element?(view, "#resources #classify-form")
+      assert has_element?(view, "#resources-#{resource.id}")
 
       view
       |> form("#classify-form", resource: %{serves: "production"})
@@ -64,6 +65,7 @@ defmodule EhosWeb.ResourcesLiveTest do
       assert Repo.get!(Resource, resource.id).serves == :production
       assert has_element?(view, "#resources-#{resource.id}-serves", "production environments")
       refute has_element?(view, "#resources-#{resource.id}-classify")
+      refute has_element?(view, "#classify-form")
     end
 
     test "shows the register, and no form, to someone who may not classify", %{conn: conn} do
@@ -90,7 +92,7 @@ defmodule EhosWeb.ResourcesLiveTest do
 
     test "says when nothing is registered", %{conn: conn} do
       {:ok, view, _html} = live(conn, ~p"/resources")
-      assert has_element?(view, "#resources_empty:only-child #no-resources")
+      assert has_element?(view, "#resources-empty #no-resources")
     end
   end
 

@@ -361,6 +361,8 @@ defmodule Ehos.Unboxed do
       for statement <- [
             "DELETE FROM role_bindings WHERE principal_id = ANY($1)",
             "DELETE FROM people_tokens WHERE person_id = ANY($1)",
+            "DELETE FROM github_accounts WHERE person_id = ANY($1)",
+            "DELETE FROM github_link_attempts WHERE person_id = ANY($1)",
             "DELETE FROM people WHERE id = ANY($1)",
             "DELETE FROM principals WHERE id = ANY($1)"
           ],

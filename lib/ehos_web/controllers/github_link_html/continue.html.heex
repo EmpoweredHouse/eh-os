@@ -1,0 +1,16 @@
+<%!-- D-222: the form of the GitHub accounts page goes on to GitHub. A navigation of its own, as the
+sign-in's continue page is: after a form, a redirect to another origin is refused by the console's
+`form-action 'self'`. --%>
+<Layouts.app flash={@flash} current_scope={@current_scope}>
+  <meta http-equiv="refresh" content={"0;url=" <> @address} />
+  <section id="github-continue" class="flex max-w-[64ch] flex-col gap-3">
+    <.header>Opening GitHub</.header>
+    <p class="text-[15px] leading-relaxed text-fg-secondary">
+      If GitHub does not open, <.link
+        id="github-continue-link"
+        href={@address}
+        class="text-fg underline"
+      >open it here</.link>.
+    </p>
+  </section>
+</Layouts.app>

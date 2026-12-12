@@ -465,3 +465,14 @@ Look for these on purpose; each one has already happened here.
   its module accepts any module's row, and a page that follows every module it names takes another
   page's ids (#2323). Each check of such a test has a mutant that fails it: a row moved to the
   wrong page or module, and a tag written as the code writes it (`:for={x <- @xs}` before `id=`).
+- A console form that ends at another origin: the console's Content-Security-Policy has
+  `form-action 'self'`, so the browser refuses a redirect to another origin that answers a form,
+  and `ConnTest` sets the header but no browser enforces it, so the test passes. The answer is a page that goes on by itself,
+  as the sign-in's continue page does (#2349, GitHub's authorization page).
+- A LiveView's form that posts to a controller works before the page connects. What the form sends
+  must already be in the static render, not only in assigns that `connected?` reads (#2349, the
+  attempt `ehosctl` started).
+- A menu link that leaves can leave its page reachable only from a link shown in some states: a
+  foot shown past 5 rows, a form only one role opens. Check that each page the menu loses keeps a
+  link for each person who could reach it before, in each state (#2362: For you, Check an
+  ehos.yaml).

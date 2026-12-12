@@ -25,6 +25,7 @@ defmodule EhosWeb.ApplicationLive.Builds do
   attr :removable, :any, required: true, doc: "the names of those the reader may remove"
   attr :removing, :string, default: nil, doc: "the one whose typed removal is open"
   attr :removal_refused, :any, default: nil, doc: "why the name typed for it was refused"
+  attr :by_hand?, :boolean, default: false, doc: "whether the reader may deploy an image by hand"
 
   @doc """
   The builds, the ref they are filtered by, and what the reader may do with each: deploy it, or
@@ -34,7 +35,7 @@ defmodule EhosWeb.ApplicationLive.Builds do
   # D-146: the builds its CI registered, the newest first, and the one ref they are filtered by.
   def builds(assigns) do
     ~H"""
-    <.section id="builds" title="Builds">
+    <.table_card id="builds" title="Builds" count={length(@builds)}>
       <:description>
         A build is an image of {@application.name} that its pipeline, or a person, registered with
         EHOS before anyone deploys it. This list shows each build, newest first. If the pipeline
@@ -43,20 +44,45 @@ defmodule EhosWeb.ApplicationLive.Builds do
         check them. To try a build, deploy it to an ephemeral environment. The deployment is then a
         candidate, which a person may promote to production.
       </:description>
-      <.form
-        :if={@refs != []}
-        for={to_form(%{"ref" => @ref || ""})}
-        id="builds-filter"
-        phx-change="filter_builds"
-      >
-        <.input
-          type="select"
-          name="ref"
-          label="Ref"
-          value={@ref || ""}
-          options={[{"All refs", ""} | Enum.map(@refs, &{visible(&1), &1})]}
+      <:actions :if={@refs != []}>
+        <.form for={to_form(%{"ref" => @ref || ""})} id="builds-filter" phx-change="filter_builds">
+          <.input
+            type="select"
+            name="ref"
+            aria-label="Ref"
+            value={@ref || ""}
+            options={[{"All refs", ""} | Enum.map(@refs, &{visible(&1), &1})]}
+          />
+        </.form>
+      </:actions>
+      <:form :if={@removing}>
+        <.removal
+          id="removing"
+          name={@removing}
+          refused={EhosWeb.EnvironmentsLive.refused_name(@removal_refused, @removing)}
         />
-      </.form>
+      </:form>
+      <:empty>
+        <span id="no-builds">
+          <%= cond do %>
+            <% @ref && @refs != [] -> %>
+              No builds from {visible(@ref)}. Select another ref, or All refs.
+            <% @ref -> %>
+              No builds from {visible(@ref)}.
+            <% true -> %>
+              No builds. A build shows here when the pipeline of {@application.name}, or a person, registers an image.
+          <% end %>
+        </span>
+      </:empty>
+      <:foot :if={@by_hand?}>
+        <.link
+          id="deploy-by-hand"
+          navigate={~p"/deploy?#{[application: @application.name]}"}
+          class="underline"
+        >
+          Deploy an image by hand
+        </.link>
+      </:foot>
       <.table id="builds-list" rows={@builds} row_id={&"build-#{&1.id}"} align="middle">
         <:col :let={build} label="Build">
           <.build id={"build-source-#{build.id}"} build={build} />
@@ -77,7 +103,7 @@ defmodule EhosWeb.ApplicationLive.Builds do
           <span id={"build-running-#{build.id}"} class="block">
             <.link
               :for={name <- Map.get(@running, build.id, [])}
-              navigate={~p"/applications/#{@application.name}?#{[environment: name]}"}
+              patch={~p"/applications/#{@application.name}?#{[environment: name]}"}
               class="block font-mono underline"
             >
               {name}
@@ -114,26 +140,57 @@ defmodule EhosWeb.ApplicationLive.Builds do
               </div>
           <% end %>
         </:action>
-        <:empty>
-          <span id="no-builds">
-            <%= cond do %>
-              <% @ref && @refs != [] -> %>
-                No builds from {visible(@ref)}. Select another ref, or All refs.
-              <% @ref -> %>
-                No builds from {visible(@ref)}.
-              <% true -> %>
-                No builds. A build shows here when the pipeline of {@application.name}, or a person, registers an image.
-            <% end %>
-          </span>
-        </:empty>
       </.table>
-      <.removal
-        :if={@removing}
-        id="removing"
-        name={@removing}
-        refused={EhosWeb.EnvironmentsLive.refused_name(@removal_refused, @removing)}
-      />
-    </.section>
+    </.table_card>
+    """
+  end
+
+  attr :application, :map, required: true
+  attr :builds, :list, required: true, doc: "the builds, newest first"
+  attr :running, :map, required: true, doc: "the ephemeral environments each build runs in"
+
+  @doc """
+  The 5 newest builds, on the overview of an application, each with where it runs, and a link to
+  the tab Builds with all of them.
+  """
+  @spec latest_builds(map()) :: Phoenix.LiveView.Rendered.t()
+  def latest_builds(assigns) do
+    ~H"""
+    <.table_card id="latest-builds" title="Latest builds" count={length(@builds)}>
+      <:description>
+        The newest images of {@application.name} that its pipeline, or a person, registered.
+      </:description>
+      <:empty>
+        No builds. A build shows here when the pipeline of {@application.name}, or a person, registers an image.
+      </:empty>
+      <.table id="latest-builds-list" rows={Enum.take(@builds, 5)} row_id={&"latest-build-#{&1.id}"}>
+        <:col :let={build} label="Build">
+          <.build id={"latest-build-source-#{build.id}"} build={build} />
+          <span class="block font-mono text-xs text-fg-tertiary">{short_image(build.image)}</span>
+        </:col>
+        <:col :let={build} label="Runs in">
+          <.link
+            :for={name <- Map.get(@running, build.id, [])}
+            patch={~p"/applications/#{@application.name}?#{[environment: name]}"}
+            class="block font-mono underline"
+          >
+            {name}
+          </.link>
+        </:col>
+        <:col :let={build} label="Registered">
+          <span class="eh-record whitespace-nowrap">{at(build.registered_at)}</span>
+        </:col>
+      </.table>
+      <:foot :if={length(@builds) > 5}>
+        <.link
+          id="latest-builds-all"
+          patch={~p"/applications/#{@application.name}?#{[tab: "builds"]}"}
+          class="underline"
+        >
+          Show all builds
+        </.link>
+      </:foot>
+    </.table_card>
     """
   end
 

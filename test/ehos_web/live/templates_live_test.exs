@@ -48,11 +48,15 @@ defmodule EhosWeb.TemplatesLiveTest do
     {:ok, view, _html} = live(conn, ~p"/templates")
     assert has_element?(view, "#no-templates")
 
-    {:ok, new, _html} =
-      view
-      |> element("#new-template")
-      |> render_click()
-      |> follow_redirect(conn, ~p"/templates/new")
+    view |> element("#new-template") |> render_click()
+    assert_patch(view, ~p"/templates/new")
+    view |> element("#cancel-template") |> render_click()
+    assert_patch(view, ~p"/templates")
+    refute has_element?(view, "#template-form")
+
+    view |> element("#new-template") |> render_click()
+    assert_patch(view, ~p"/templates/new")
+    new = view
 
     # Only resources serving non-production are offered (D-57), one choice for each kind of need.
     assert has_element?(new, "#template-form-resource-postgres option[value=trials]")
@@ -115,7 +119,7 @@ defmodule EhosWeb.TemplatesLiveTest do
 
     {:ok, page, _html} =
       view
-      |> element("#{row}-link")
+      |> element("#{row}-open")
       |> render_click()
       |> follow_redirect(conn, ~p"/templates/standard")
 
@@ -163,6 +167,7 @@ defmodule EhosWeb.TemplatesLiveTest do
     refute has_element?(page, "#template-default")
     page |> element("#template-make-default") |> render_click()
     assert has_element?(page, "#template-default")
+    assert has_element?(page, "#object-switcher-standard", "Default")
     refute has_element?(page, "#template-make-default")
     assert %{default: true} = Templates.get_template_by_name("standard")
   end
@@ -636,7 +641,7 @@ defmodule EhosWeb.TemplatesLiveTest do
 
       assert has_element?(
                page,
-               ~s(#template-secrets-app-alpha986 a[href="/applications/alpha986?tab=template-defaults"])
+               ~s(#template-secrets-app-alpha986 a[href="/applications/alpha986?tab=template-defaults&template=standard"])
              )
 
       refute has_element?(page, "#template-secrets-app-beta986")

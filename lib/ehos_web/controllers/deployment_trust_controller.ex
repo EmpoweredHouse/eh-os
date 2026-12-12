@@ -21,7 +21,7 @@ defmodule EhosWeb.DeploymentTrustController do
   import EhosWeb.APIRefusal, only: [refuse: 4, refuse_changeset: 3]
 
   alias Ehos.DeploymentIdentities
-  alias Ehos.DeploymentIdentities.DeploymentIdentity
+  alias Ehos.DeploymentIdentities.{DeploymentIdentity, GitHubAccounts}
 
   @fields ~w(repository repository_owner_id repository_id refs environments ref_protected workflow)
 
@@ -71,13 +71,17 @@ defmodule EhosWeb.DeploymentTrustController do
       environments: trust.environments,
       ref_protected: trust.ref_protected,
       workflow: trust.workflow,
-      warnings: DeploymentIdentity.warnings(trust),
+      warnings: DeploymentIdentity.warnings(trust) ++ app_warning(),
       created_by_id: trust.created_by_id,
       created_at: trust.inserted_at,
       removed_by_id: trust.removed_by_id,
       removed_at: trust.removed_at
     }
   end
+
+  # D-222: without a GitHub App no one links the account that starts a run, so `ehosctl trust`
+  # warns as the console does.
+  defp app_warning, do: if(GitHubAccounts.app?(), do: [], else: [:no_github_app])
 
   defp refused(conn, %Ecto.Changeset{} = changeset, _application),
     do: refuse_changeset(conn, :unprocessable_entity, changeset)

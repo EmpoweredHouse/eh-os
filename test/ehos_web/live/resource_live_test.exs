@@ -61,7 +61,7 @@ defmodule EhosWeb.ResourceLiveTest do
       assert has_element?(view, "#resources-#{unlisted.id}-check", "Does not pass")
       assert has_element?(view, "#resources-#{unlisted.id}-not-listed")
 
-      assert has_element?(view, ~s|#resources-#{fit.id}-link[href="/resources/#{fit.name}"]|)
+      assert has_element?(view, ~s|#resources-#{fit.id}-open[href="/resources/#{fit.name}"]|)
     end
   end
 

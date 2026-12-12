@@ -1,19 +1,22 @@
 defmodule EhosWeb.GitHubAccountControllerTest do
   # D-110 (#530): GitHub accounts through EHOS's API, by the functions the console calls: a link
-  # with when it was made and how it was proved (D-222), removed by its person, and the claim and
-  # confirmation D-222 ended, refused.
+  # with when it was made and how it was proved (D-222), removed by its person, and every link
+  # listed for a people manager.
   use EhosWeb.ConnCase, async: true
 
   import Ehos.AccountsFixtures
   import Ehos.AuthorityFixtures
+  import Hammox
 
-  alias Ehos.DeploymentIdentities.GitHubAccount
+  alias Ehos.DeploymentIdentities.{GitHubAccount, GitHubApp, GitHubAppMock}
   alias Ehos.Repo
+  alias EhosWeb.GitHubAccountsLive
 
   @moduletag evidence: "D-110"
 
-  @no_claims "EHOS no longer takes or confirms claims of GitHub accounts. A person links their " <>
-               "own account by signing in with GitHub."
+  @app %GitHubApp{client_id: "Iv23liTrial0001", client_secret: "the-app-secret-0001"}
+
+  setup :verify_on_exit!
 
   setup do
     administrator = person_fixture()
@@ -57,8 +60,7 @@ defmodule EhosWeb.GitHubAccountControllerTest do
                  "proof" => "run_claim",
                  "removed_at" => nil
                }
-             ],
-             "claimable" => []
+             ]
            }
 
     conn = build_conn() |> as(c.grace) |> delete("/api/v1/me/github-accounts/#{link.id}")
@@ -67,26 +69,22 @@ defmodule EhosWeb.GitHubAccountControllerTest do
   end
 
   @tag evidence: "D-222"
-  test "a claim and a confirmation are refused, and no claim waits", c do
-    conn =
-      build_conn()
-      |> as(c.grace)
-      |> post("/api/v1/me/github-accounts", Jason.encode!(%{exchange: Ecto.UUID.generate()}))
-
-    assert json_response(conn, 403) == %{"error" => "forbidden", "message" => @no_claims}
-
-    conn =
-      build_conn()
-      |> as(c.administrator)
-      |> post(
-        "/api/v1/github-accounts/#{Ecto.UUID.generate()}/confirm",
-        Jason.encode!(%{github_id: 1})
-      )
-
-    assert json_response(conn, 403) == %{"error" => "forbidden", "message" => @no_claims}
+  test "a people manager lists every person's link", c do
+    link =
+      Repo.insert!(%GitHubAccount{
+        person_id: c.grace.id,
+        github_id: System.unique_integer([:positive]),
+        login: "grace-gh",
+        linked_at: ~U[2026-12-11 10:00:00Z],
+        proof: :github_sign_in
+      })
 
     conn = build_conn() |> as(c.administrator) |> get("/api/v1/github-accounts")
-    assert json_response(conn, 200) == %{"accounts" => []}
+
+    assert %{"accounts" => [%{"id" => id, "proof" => "github_sign_in"}]} =
+             json_response(conn, 200)
+
+    assert id == link.id
   end
 
   test "the refusals of listing and removing are said", c do
@@ -95,8 +93,8 @@ defmodule EhosWeb.GitHubAccountControllerTest do
     assert json_response(conn, 403) == %{
              "error" => "forbidden",
              "message" =>
-               "You cannot see the claims that wait. Ask a person who manages role bindings " <>
-                 "for a role that grants ehos.people.manage."
+               "You cannot see the GitHub accounts of other people. Ask a person who manages " <>
+                 "role bindings for a role that grants ehos.people.manage."
            }
 
     conn =
@@ -110,4 +108,79 @@ defmodule EhosWeb.GitHubAccountControllerTest do
                "EHOS does not find this GitHub account. Somebody removed it, or no account has this id."
            }
   end
+
+  describe "the attempts ehosctl starts (D-222)" do
+    @describetag evidence: "D-222"
+
+    setup c do
+      _bound = Ehos.Authority.bind_member(c.grace)
+      :ok
+    end
+
+    test "starts an attempt and gives the console's address to open, then its outcome", c do
+      mock_app()
+
+      conn = build_conn() |> as(c.grace) |> post("/api/v1/me/github-accounts/attempts")
+
+      assert %{"attempt" => %{"id" => id, "expires_at" => expires_at}, "url" => url} =
+               json_response(conn, 201)
+
+      assert url == url(~p"/github-accounts?attempt=#{id}")
+
+      conn = build_conn() |> as(c.grace) |> get("/api/v1/me/github-accounts/attempts/#{id}")
+
+      assert json_response(conn, 200) == %{
+               "attempt" => %{
+                 "id" => id,
+                 "outcome" => "waiting",
+                 "revoke_failed" => false,
+                 "expires_at" => expires_at
+               }
+             }
+    end
+
+    test "gives an attempt's outcome to its own person only", c do
+      mock_app()
+      conn = build_conn() |> as(c.grace) |> post("/api/v1/me/github-accounts/attempts")
+      %{"attempt" => %{"id" => id}} = json_response(conn, 201)
+
+      conn =
+        build_conn() |> as(c.administrator) |> get("/api/v1/me/github-accounts/attempts/#{id}")
+
+      assert json_response(conn, 404) == %{
+               "error" => "not_found",
+               "message" =>
+                 "EHOS does not find this attempt to link a GitHub account. It is another " <>
+                   "person's, or it ended more than an hour ago. Run ehosctl github link again."
+             }
+
+      conn = build_conn() |> as(c.grace) |> get("/api/v1/me/github-accounts/attempts/not-an-id")
+      assert %{"error" => "not_found"} = json_response(conn, 404)
+    end
+
+    test "without a GitHub App, says who turns it on", c do
+      stub(GitHubAppMock, :app, fn -> :none end)
+
+      conn = build_conn() |> as(c.grace) |> post("/api/v1/me/github-accounts/attempts")
+
+      assert json_response(conn, 409) == %{
+               "error" => "no_github_app",
+               "message" => GitHubAccountsLive.link_refusal(:no_github_app)
+             }
+    end
+
+    test "refuses past 10 starts a minute", c do
+      mock_app()
+      Ehos.RateLimits.stub_hits(%{"github_link_start:#{c.grace.id}" => {:deny, 30_000}})
+
+      conn = build_conn() |> as(c.grace) |> post("/api/v1/me/github-accounts/attempts")
+
+      assert json_response(conn, 429) == %{
+               "error" => "too_many_attempts",
+               "message" => GitHubAccountsLive.link_refusal(:too_many_attempts)
+             }
+    end
+  end
+
+  defp mock_app, do: stub(GitHubAppMock, :app, fn -> @app end)
 end

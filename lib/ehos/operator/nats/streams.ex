@@ -22,8 +22,8 @@ defmodule Ehos.Operator.Nats.Streams do
   of the time the pass has left once it has listed the streams and deleted those no deployment
   publishes on, in an order that changes with it, so that the rest of the pass makes the consumers
   missing on the streams it listed. A stream it did not list waits for a later pass: the result
-  keeps its consumers in place, and says why it did not list them (`unread`). Parking reads no
-  advisory past one of such a consumer in that pass, as it reads them in order.
+  keeps its consumers in place, and says why it did not list them (`unread`). Parking still parks
+  what such a consumer did not take: its stream is there.
 
   A consumer takes every message of a stream that the operator had not recorded, or made in the
   pass, since nothing there is older than the grants that wait for it. On a stream already there, it
@@ -54,7 +54,7 @@ defmodule Ehos.Operator.Nats.Streams do
   """
 
   alias Ehos.Operator.Nats
-  alias Ehos.Operator.Nats.{Delivery, JetStream, Keys, Parking, Settings}
+  alias Ehos.Operator.Nats.{Delivery, Floors, JetStream, Keys, Parking, Settings}
 
   # The most messages a consumer hands out before one is acknowledged: the bus proxy fetches far
   # fewer at a time, and a stuck inbox then holds no more than this.
@@ -115,7 +115,8 @@ defmodule Ehos.Operator.Nats.Streams do
   `{:error, message}` when it could not be read, to try again. `now` is when the pass runs.
   `:within` in `opts` is for how many milliseconds the pass may begin its work, 25 seconds unless
   it says; `:delivery_within`, for how many the reads of the consumers may start, 15 seconds
-  unless it says.
+  unless it says; `:floors`, the `Ehos.Operator.Nats.Floors` that remembers how far each consumer
+  had acknowledged its stream, none unless it says.
 
   An environment that has no stream recorded and nothing in force is not asked about.
   """
@@ -146,7 +147,7 @@ defmodule Ehos.Operator.Nats.Streams do
         {Keyword.get(opts, :within, @within),
          Keyword.get(opts, :delivery_within, @delivery_within)}
 
-      made(conn, environment, {wanted, recorded}, settings, {now, within})
+      made(conn, environment, {wanted, recorded}, settings, {now, within, opts[:floors]})
     end
   end
 
@@ -255,7 +256,7 @@ defmodule Ehos.Operator.Nats.Streams do
   end
 
   defp made(conn, %{"metadata" => metadata} = environment, {wanted, recorded}, settings, timing) do
-    {now, _within} = timing
+    {now, _within, _floors} = timing
 
     with {:ok, keys} <- Keys.read(conn, metadata["namespace"]),
          {:ok, ca} <- Nats.ca(conn, metadata["namespace"]) do
@@ -289,15 +290,22 @@ defmodule Ehos.Operator.Nats.Streams do
     Parking.subjects() ++ again
   end
 
-  defp reconciled(connection, environment, {wanted, recorded}, {settings, {now, within}}) do
+  defp reconciled(connection, environment, {wanted, recorded}, {settings, {now, within, floors}}) do
     {pass_within, delivery_within} = within
     started = System.monotonic_time(:millisecond)
     deadline = started + pass_within
+
+    {term, remembered} = Floors.begin(floors, environment["metadata"]["uid"])
 
     with {:ok, held} <- JetStream.stream_names(connection) do
       %{held: held, kept: held, made: [], remade: [], consumers: %{}, created: []}
       |> Map.put(:refused, [])
       |> Map.merge(%{
+        environment: environment["metadata"]["uid"],
+        floors: floors,
+        # #2300: what the pass writes of the floors is of this term alone.
+        term: term,
+        remembered: remembered,
         deadline: deadline,
         first: deadline,
         awaited: awaited(environment, now),
@@ -317,6 +325,7 @@ defmodule Ehos.Operator.Nats.Streams do
       |> delivery_read(connection, wanted, {now, delivery_within})
       |> after_refusal(&consumers_updated(&1, connection))
       |> after_refusal(&parked(&1, connection, environment, wanted, now))
+      |> remembered(wanted, floors)
       |> result(wanted, recorded, now)
     end
   end
@@ -785,11 +794,10 @@ defmodule Ehos.Operator.Nats.Streams do
       in_place: in_place,
       granted: Enum.filter(wanted.consumers, &(&1.stream in wanted.streams)),
       wanted: Enum.map(wanted.consumers, & &1.name),
-      unlisted: for(consumer <- unlisted(pass, wanted), do: consumer.name),
       made: pass.parked_made?,
       # D-218: the room a copy delivered again may take in its publisher's stream.
       delivery: pass.delivery,
-      floors: floors(environment, in_place, pass),
+      floors: floors(in_place, pass),
       deadline: pass.deadline
     }
 
@@ -801,19 +809,49 @@ defmodule Ehos.Operator.Nats.Streams do
     if parking.late?, do: late(pass), else: pass
   end
 
-  # #2297: how far each consumer in place had acknowledged its stream when a pass before read it,
-  # as the status records it. A consumer's floor only rises, so this is never more than it
-  # acknowledged now; one the pass made, or that NATS no longer holds, is another consumer.
-  defp floors(environment, in_place, pass) do
-    others = Enum.map(pass.created, & &1.name) ++ pass.absent
-    names = MapSet.new(Enum.map(in_place, & &1.name) -- others)
+  # #2297: how far each consumer in place had acknowledged its stream when a pass before read it.
+  # A consumer's floor only rises, so this is never more than it acknowledged now; one the pass
+  # made, or that NATS no longer holds, is another consumer. #2300: the floors are this operator's
+  # own, not the status's, which can be of a consumer made again in a pass whose status was not
+  # written.
+  defp floors(in_place, pass),
+    do: Map.take(pass.remembered, Enum.map(in_place, & &1.name) -- others(pass))
 
-    for %{"consumer" => name, "floor" => floor} <-
-          get_in(environment, ["status", Delivery.field()]) || [],
-        is_integer(floor),
-        MapSet.member?(names, name),
-        into: %{},
-        do: {name, floor}
+  defp others(pass), do: Enum.map(pass.created, & &1.name) ++ pass.absent
+
+  # #2300: a consumer the pass asks NATS to make is another, also if NATS made it and its answer
+  # was lost, or the pass stops before its end: its floor is forgotten before the request.
+  defp forgotten(pass, names) do
+    remembered = Map.drop(pass.remembered, names)
+
+    if remembered != pass.remembered,
+      do: Floors.put(pass.floors, pass.environment, remembered, pass.term)
+
+    %{pass | remembered: remembered}
+  end
+
+  # #2300: what this pass read of each consumer, and what was remembered of the rest still wanted,
+  # less those NATS no longer holds and those of a stream made this pass, also of a stream the pass
+  # did not list, whose consumers it reads on a later pass.
+  defp remembered(pass, wanted, floors) do
+    read =
+      for %{name: name, consumer: consumer} <- pass.delivery,
+          floor = get_in(consumer, ["ack_floor", "stream_seq"]),
+          is_integer(floor),
+          into: %{},
+          do: {name, floor}
+
+    made = pass.made ++ pass.remade
+
+    kept =
+      for consumer <- wanted.consumers, consumer.stream not in made, do: consumer.name
+
+    pass.remembered
+    |> Map.take(kept -- pass.absent)
+    |> Map.merge(read)
+    |> then(&Floors.put(floors, pass.environment, &1, pass.term))
+
+    pass
   end
 
   # Once NATS refuses a consumer, as at the account's limit, the rest wait for the next pass.
@@ -826,6 +864,8 @@ defmodule Ehos.Operator.Nats.Streams do
         consumer.stream in present and listed?(pass, consumer.stream) and
           consumer.name not in held_consumers(pass, consumer.stream)
       end)
+
+    pass = forgotten(pass, Enum.map(missing, & &1.name))
 
     {created, pass} =
       attempt(

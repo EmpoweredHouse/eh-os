@@ -20,22 +20,19 @@ Each step runs in a session of its own, which the session that keeps this plan s
 | 0 · The decision | ☑ | D-222, accepted on 11 December 2026, in [#2311](https://github.com/EmpoweredHouse/eh-os/pull/2311) |
 | 1 · GitHub accepts the app D-222 registers | ☑ | [#2314](https://github.com/EmpoweredHouse/eh-os/issues/2314), no pull request: a trial against GitHub |
 | 2 · The data model and the way out to GitHub | ☑ | [#2317](https://github.com/EmpoweredHouse/eh-os/issues/2317), [#2325](https://github.com/EmpoweredHouse/eh-os/pull/2325) |
-| 3 · Linking an account | ◐ | [#2333](https://github.com/EmpoweredHouse/eh-os/issues/2333) |
-| 4 · The console, the API and the architecture | ☐ | |
+| 3 · Linking an account | ☑ | [#2333](https://github.com/EmpoweredHouse/eh-os/issues/2333), [#2336](https://github.com/EmpoweredHouse/eh-os/pull/2336) |
+| 4 · The console, the API and the architecture | ☑ | [#2349](https://github.com/EmpoweredHouse/eh-os/issues/2349), [#2363](https://github.com/EmpoweredHouse/eh-os/pull/2363) |
 | 5 · The chart | ☑ | [#2318](https://github.com/EmpoweredHouse/eh-os/issues/2318), [#2320](https://github.com/EmpoweredHouse/eh-os/pull/2320) |
-| 6 · `ehosctl`, the releases and the run on Kestrow | ☐ | |
+| 6 · `ehosctl`, the releases and the run on Kestrow | ◐ | ehos-tools [#1581](https://github.com/EmpoweredHouse/ehos-tools/issues/1581) |
 
-**Current:** steps 2 and 5 are merged. `main` keeps links and link attempts as D-222 has them, can
-ask GitHub who signed in, and the chart takes a GitHub App; claim and confirm refuse and record
-nothing. No release of EHOS is made until step 4 is merged: until then an upgraded installation
-cannot link an account at all.
+**Current:** steps 0 to 5 are merged, and the eh-os side of D-222 is complete on `main`. A person
+links an account from the console by signing in with GitHub, and `ehosctl` has its attempts routes.
+No release of EHOS holds it yet. Until `ehosctl` ships `github link` and `--github-app`, the console's
+message for an installation without a GitHub App names a command that no release has.
 
-**Next:** step 3, linking (#2333), started on the user's go. It takes what #2317's closing comment left:
-removing claim, confirm and the `waiting` route; ending a person's expired live attempt when they
-start another; refusing as `no_github_app` before any call to GitHub; the error GitHub gives for a
-wrong PKCE verifier; and a bound on the notices a person keeps. Step 4 also takes
-`docs/INSTALLING.md` and `docs/deployment-identity-api.md`, which still describe claims, and the
-threat model's way out, which #2320 changed.
+**Next:** step 6, started on the user's go. The `ehosctl` side is built in
+[EmpoweredHouse/ehos-tools#1581](https://github.com/EmpoweredHouse/ehos-tools/issues/1581). Once it
+is merged, EHOS is released, then `ehosctl` the same day, then the user's run on Kestrow and the retro.
 
 Steps 2, 3 and 4 each depend on the one before. Step 5 touches only `deploy/` and depends on
 nothing but step 1. No release of EHOS is made between steps 2 and 5: the eh-os side is released
@@ -168,23 +165,28 @@ Done when: each test of D-222's *Confirmation* that the domain can hold passes, 
 ## Step 4: The console, the API and the architecture
 
 The console's GitHub accounts page, the callback route, the attempts routes for `ehosctl`, and the
-pages that say what the step built.
+pages that say what the step built. It also takes what step 3 left: the PKCE verifier in the signed
+session cookie, `state` and `code` in `filter_parameters`, and paging the list of links. The page
+uses the frame of an object that the console's plan built (#2344); that plan's step 6 waits for
+this step on the same page.
 
 Done when: the LiveView and controller tests pass, the router's test against `docs/ehosctl.md`
 passes, and `mix ehos.docs.check` and `mix ehos.gen.diagrams --check` pass. Stop after: yes.
 
 - Tests first: the page asks for a recent sign-in and names the person; a callback with no console
   session ends its state, records nothing and sends the browser to sign in; an attempt `ehosctl`
-  started, opened in another person's session, is refused there and ended; trusting a repository
-  warns without a GitHub App.
+  started, opened in another person's session, is refused there and ended; the API returns an
+  attempt's outcome to its own person only; trusting a repository warns without a GitHub App;
+  neither `state` nor `code` reaches a log.
 - `lib/ehos_web/live/github_accounts_live.ex`, `lib/ehos_web/controllers/github_account_controller.ex`,
   `lib/ehos_web/router.ex` (modified): `/github-accounts/callback`,
-  `POST /api/v1/me/github-accounts/attempts`, `GET /api/v1/me/github-accounts/attempts/:id`; the
-  claim and confirm routes removed.
+  `POST /api/v1/me/github-accounts/attempts`, `GET /api/v1/me/github-accounts/attempts/:id`.
 - `docs/ehosctl.md`: the routes' rows and the audit table's rows.
+- `docs/INSTALLING.md`, `docs/deployment-identity-api.md`, `docs/refusals.md`: linking by sign-in
+  in place of claim and confirm.
 - `docs/architecture/`: the threat model's rows for GitHub's redirect into the console and the way
-  out to GitHub, `cross-cutting/governance-plane-trust.md`, the Secret among what the governance
-  plane's pods are given, `maturity.yml`.
+  out to GitHub, `cross-cutting/governance-plane-trust.md`, `operation/deployment-identity.md`, the
+  Secret among what the governance plane's pods are given, `maturity.yml`.
 - A changelog fragment.
 - [ ] focused tests
 - [ ] `mix precommit`, `mix ehos.docs.check`, `mix ehos.gen.diagrams --check`

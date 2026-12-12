@@ -63,7 +63,14 @@ defmodule EhosWeb.ApplicationTemplateEntriesLiveTest do
        c do
     {:ok, view, _html} = tab(c, c.binder)
 
-    assert has_element?(view, "#tab-template-defaults", "Environment templates")
+    assert has_element?(view, "#object-tab-previews", "Previews")
+    # #2386: the form starts closed; its button opens it, and the reasons a preview skips a role
+    # are under the cards.
+    assert has_element?(view, "#give-role[aria-controls=role-entry-form]")
+    assert has_element?(view, "#role-entry-form.hidden")
+    assert has_element?(view, "#previews-limits-roles", "when the first version runs")
+    # The panel says only what holds for the cards the person sees.
+    refute has_element?(view, "#previews-limits-people")
     assert has_element?(view, "#no-role-entries-#{c.template}")
     # The roles offered are the application's, the people only people.
     assert has_element?(
@@ -72,7 +79,8 @@ defmodule EhosWeb.ApplicationTemplateEntriesLiveTest do
            )
 
     assert has_element?(view, "#role-entry-form option[value='#{c.tester.id}']")
-    assert has_element?(view, "#role-entry-form option[value='#{c.template}']")
+    # #2386: the form gives the role in the environment template the tab shows.
+    assert has_element?(view, "#role-entry-form input[type=hidden][value='#{c.template}']")
     # A standing people agreement is a people manager's, not shown to them.
     refute has_element?(view, "#template-people-#{c.template}")
 
@@ -81,7 +89,7 @@ defmodule EhosWeb.ApplicationTemplateEntriesLiveTest do
     assert has_element?(
              view,
              "#flash-info",
-             "You added the role entry #{c.application}.accountant to the environment template #{c.template}."
+             "You gave the role #{c.application}.accountant in the previews made from #{c.template}."
            )
 
     assert {:ok, [listed]} =
@@ -99,7 +107,7 @@ defmodule EhosWeb.ApplicationTemplateEntriesLiveTest do
 
     view |> element("#remove-role-entry-#{listed.entry.id}") |> render_click()
 
-    assert has_element?(view, "#flash-info", "You removed the role entry")
+    assert has_element?(view, "#flash-info", "You removed the role")
     assert has_element?(view, "#no-role-entries-#{c.template}")
 
     assert TemplateEntries.role_entries(Scope.for_person(c.binder), c.application, c.template) ==
@@ -127,7 +135,7 @@ defmodule EhosWeb.ApplicationTemplateEntriesLiveTest do
     assert has_element?(
              view,
              "#template-people-state-#{c.template}",
-             "No standing people agreement"
+             "may not read the list of people"
            )
 
     view |> element("#give-template-people-#{c.template}") |> render_click()
@@ -135,7 +143,7 @@ defmodule EhosWeb.ApplicationTemplateEntriesLiveTest do
     assert has_element?(
              view,
              "#flash-info",
-             "also one that exists already, can get the people agreement"
+             "also in a preview that exists already"
            )
 
     assert has_element?(
@@ -146,12 +154,12 @@ defmodule EhosWeb.ApplicationTemplateEntriesLiveTest do
 
     view |> element("#withdraw-template-people-#{c.template}") |> render_click()
 
-    assert has_element?(view, "#flash-info", "You withdrew the standing people agreement")
+    assert has_element?(view, "#flash-info", "You withdrew the people agreement")
 
     assert has_element?(
              view,
              "#template-people-state-#{c.template}",
-             "No standing people agreement"
+             "may not read the list of people"
            )
 
     assert TemplateEntries.people_agreement(
@@ -171,7 +179,7 @@ defmodule EhosWeb.ApplicationTemplateEntriesLiveTest do
 
     assert has_element?(view, "#flash-error", "It needs ehos.role_binding.manage over")
     assert_patch(view, ~p"/applications/#{c.application}")
-    refute has_element?(view, "#tab-template-defaults")
+    refute has_element?(view, "#object-tab-previews")
     refute has_element?(view, "#template-entries")
   end
 
@@ -181,7 +189,7 @@ defmodule EhosWeb.ApplicationTemplateEntriesLiveTest do
     bind_role(deployer, "ehos.platform_operator")
 
     {:ok, view, _html} = live(log_in_person(c.conn, deployer), ~p"/applications/#{c.application}")
-    assert has_element?(view, "#tab-template-defaults")
+    assert has_element?(view, "#object-tab-previews")
 
     render_patch(view, ~p"/applications/#{c.application}?tab=template-defaults")
     assert has_element?(view, "#service-entries")
@@ -196,7 +204,7 @@ defmodule EhosWeb.ApplicationTemplateEntriesLiveTest do
     {:ok, view, _html} =
       live(log_in_person(c.conn, registrar), ~p"/applications/#{c.application}")
 
-    refute has_element?(view, "#tab-template-defaults")
+    refute has_element?(view, "#object-tab-previews")
 
     render_patch(view, ~p"/applications/#{c.application}?tab=template-defaults")
     assert_patch(view, ~p"/applications/#{c.application}")
@@ -229,7 +237,8 @@ defmodule EhosWeb.ApplicationTemplateEntriesLiveTest do
 
     assert has_element?(
              view,
-             "#template-entries-app-#{c.application} a[href*='tab=template-defaults']",
+             # #2386: the link opens the Previews tab on this environment template.
+             "#template-entries-app-#{c.application} a[href*='tab=template-defaults'][href*='template=#{c.template}']",
              c.application
            )
 
