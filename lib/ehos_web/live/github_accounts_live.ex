@@ -51,7 +51,7 @@ defmodule EhosWeb.GitHubAccountsLive do
             GitHub App of this installation. The app gets no access to your repositories.
           </p>
 
-          <p :if={waiting?(@attempt)} id="attempt">
+          <p :if={@taking} id="attempt">
             You started this link with ehosctl. Select <strong>Link a GitHub account</strong>
             to sign in with GitHub. ehosctl then shows the result.
           </p>
@@ -62,7 +62,7 @@ defmodule EhosWeb.GitHubAccountsLive do
             action={~p"/github-accounts/link"}
             method="post"
           >
-            <input :if={waiting?(@attempt)} type="hidden" name="attempt" value={@attempt.id} />
+            <input :if={@taking} type="hidden" name="attempt" value={@taking} />
             <.button id="link-button" variant="primary">Link a GitHub account</.button>
           </.form>
         </div>
@@ -152,12 +152,15 @@ defmodule EhosWeb.GitHubAccountsLive do
 
     # Read once connected: reading the outcome marks its advice seen, and the static render would
     # mark it before the person sees it. The attempt first, so its notice is not listed twice.
-    attempt = if connected?, do: attempt(scope, params["attempt"], session["person_token"])
+    # The form works before the page connects, so the static render already takes the attempt.
+    requested = requested(params)
+    attempt = if connected?, do: attempt(scope, requested, session["person_token"])
     notices = if connected?, do: GitHubAccounts.notices(scope), else: []
 
     {:ok,
      socket
      |> assign(app?: GitHubAccounts.app?(), attempt: attempt, notices: notices)
+     |> assign(taking: taking(requested, attempt))
      |> assign(form: to_form(%{}), before: nil)
      |> stream(:mine, [], reset: true)
      |> page(nil)}
@@ -195,8 +198,21 @@ defmodule EhosWeb.GitHubAccountsLive do
     %{refused: reason}
   end
 
-  defp waiting?(%{outcome: :waiting}), do: true
-  defp waiting?(_attempt), do: false
+  # Anything but an attempt's id is no attempt: nothing is taken, refused or recorded for it.
+  defp requested(%{"attempt" => id}) when is_binary(id) do
+    case Ecto.UUID.cast(id) do
+      {:ok, id} -> id
+      :error -> nil
+    end
+  end
+
+  defp requested(_params), do: nil
+
+  # The attempt the form takes: the one asked for while it is unread (the static render), or
+  # while it waits.
+  defp taking(id, nil), do: id
+  defp taking(id, %{outcome: :waiting}), do: id
+  defp taking(_id, _attempt), do: nil
 
   defp reload(socket),
     do: socket |> assign(:before, nil) |> stream(:mine, [], reset: true) |> page(nil)

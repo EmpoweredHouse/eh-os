@@ -5,8 +5,9 @@ defmodule EhosWeb.GitHubLinkController do
 
   - `POST /github-accounts/link`, the form of `EhosWeb.GitHubAccountsLive`, asks for a sign-in
     within the last ten minutes, starts an attempt, or takes the one `ehosctl` started
-    (`attempt`), keeps the PKCE verifier in the signed session cookie, and sends the browser to
-    GitHub;
+    (`attempt`), keeps the PKCE verifier in the signed session cookie, and sends the browser on to
+    GitHub with a page of its own, since the console's `form-action 'self'` refuses a redirect
+    to another origin after a form;
   - `GET /github-accounts/callback`, GitHub's redirect, finishes the attempt with that verifier and
     the browser's console session, and says the outcome on the GitHub accounts page.
 
@@ -34,9 +35,13 @@ defmodule EhosWeb.GitHubLinkController do
 
     case started(conn, attempt) do
       {:ok, %{redirect: redirect}} ->
+        # A page that goes on to GitHub by itself: the console's `form-action 'self'` refuses a
+        # redirect to another origin after a form. Kept by no cache, since its address holds the
+        # state.
         conn
         |> put_session(@verifier, redirect.verifier)
-        |> redirect(external: redirect.url)
+        |> put_resp_header("cache-control", "no-store")
+        |> render(:continue, address: redirect.url)
 
       {:error, :sign_in_again} ->
         conn
@@ -70,7 +75,7 @@ defmodule EhosWeb.GitHubLinkController do
     verifier = get_session(conn, @verifier)
     conn = delete_session(conn, @verifier)
 
-    case GitHubAccounts.finish(params["state"], callback(params), verifier, session(conn)) do
+    case GitHubAccounts.finish(params["state"], answer(params), verifier, session(conn)) do
       {:ok, %{account: account, grant_left: grant_left}} ->
         message = "You linked the GitHub account #{account.login}."
         told(conn, :info, message, grant_left, ~p"/github-accounts")
@@ -109,10 +114,17 @@ defmodule EhosWeb.GitHubLinkController do
   defp told(conn, kind, message, false, to),
     do: conn |> put_flash(kind, message) |> redirect(to: to)
 
-  defp callback(%{"code" => code}) when is_binary(code), do: {:code, code}
-  defp callback(params), do: {:error, params["error"]}
+  defp answer(%{"code" => code}) when is_binary(code), do: {:code, code}
+  defp answer(params), do: {:error, params["error"]}
 
-  defp attempt(%{"attempt" => attempt}) when is_binary(attempt) and attempt != "", do: attempt
+  # Anything but an attempt's id is no attempt, and is kept nowhere: the session cookie has 4 KB.
+  defp attempt(%{"attempt" => attempt}) when is_binary(attempt) do
+    case Ecto.UUID.cast(attempt) do
+      {:ok, id} -> id
+      :error -> nil
+    end
+  end
+
   defp attempt(_params), do: nil
 
   defp page(nil), do: ~p"/github-accounts"

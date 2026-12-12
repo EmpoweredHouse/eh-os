@@ -95,6 +95,34 @@ defmodule EhosWeb.GitHubAccountsLiveTest do
       assert [%GitHubLinkAttempt{outcome: nil}] = attempts(c.grace)
     end
 
+    # The form works before the page connects, so its first render already takes the attempt.
+    test "continues the attempt from the page as first sent, before it connects", c do
+      mock_app()
+      conn = log_in_person(c.conn, c.grace)
+      {:ok, started} = GitHubAccounts.start(Scope.for_person(c.grace), session: nil)
+
+      html = conn |> get(~p"/github-accounts?attempt=#{started.id}") |> html_response(200)
+
+      assert html
+             |> LazyHTML.from_document()
+             |> LazyHTML.query("#link-form input[name='attempt']")
+             |> LazyHTML.attribute("value") == [started.id]
+    end
+
+    test "takes an attempt that is not an id for no attempt, and records nothing", c do
+      mock_app()
+      conn = log_in_person(c.conn, c.grace)
+
+      for attempt <- ["", "not-an-id"] do
+        {:ok, view, _html} = live(conn, ~p"/github-accounts?attempt=#{attempt}")
+
+        refute has_element?(view, "#attempt-refused")
+        refute has_element?(view, "#link-form input[name='attempt']")
+      end
+
+      assert Repo.all(from e in Event, where: e.action == "github_account.link") == []
+    end
+
     test "refuses an attempt ehosctl started for another person, and ends it", c do
       mock_app()
       {:ok, started} = GitHubAccounts.start(Scope.for_person(c.administrator), session: nil)

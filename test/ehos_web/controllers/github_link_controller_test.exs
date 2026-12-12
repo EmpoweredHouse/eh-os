@@ -30,13 +30,18 @@ defmodule EhosWeb.GitHubLinkControllerTest do
   end
 
   describe "POST /github-accounts/link" do
-    test "sends the browser to GitHub with a challenge, and keeps the verifier in the session",
+    # The console's `form-action 'self'` refuses a redirect to another origin after a form, so a
+    # page of its own goes on to GitHub, as the sign-in's continue page does.
+    test "sends the browser on to GitHub with a challenge, and keeps the verifier in the session",
          c do
       mock_app()
 
       conn = post(c.conn, ~p"/github-accounts/link")
 
-      url = redirected_to(conn, 302)
+      assert html_response(conn, 200)
+      assert get_resp_header(conn, "cache-control") == ["no-store"]
+      url = github_url(conn)
+      assert refresh(conn) == "0;url=" <> url
       assert "https://github.com/login/oauth/authorize?" <> query = url
       query = URI.decode_query(query)
       verifier = get_session(conn, :github_link_verifier)
@@ -77,7 +82,7 @@ defmodule EhosWeb.GitHubLinkControllerTest do
 
       conn = post(c.conn, ~p"/github-accounts/link", %{"attempt" => started.id})
 
-      assert "https://github.com/login/oauth/authorize?" <> _query = redirected_to(conn, 302)
+      assert "https://github.com/login/oauth/authorize?" <> _query = github_url(conn)
       assert get_session(conn, :github_link_verifier)
 
       assert [%GitHubLinkAttempt{id: id, started_by: :ehosctl, session_token_hash: hash}] =
@@ -96,6 +101,16 @@ defmodule EhosWeb.GitHubLinkControllerTest do
 
       assert redirected_to(conn) == ~p"/people/reauthenticate"
       assert get_session(conn, :person_return_to) == ~p"/github-accounts?attempt=#{started.id}"
+    end
+
+    test "takes an attempt that is not an id for no attempt, and keeps no such value", c do
+      mock_app()
+      conn = log_in_person(build_conn(), c.ada, token_authenticated_at: minutes_ago(11))
+
+      conn = post(conn, ~p"/github-accounts/link", %{"attempt" => String.duplicate("a", 5000)})
+
+      assert redirected_to(conn) == ~p"/people/reauthenticate"
+      assert get_session(conn, :person_return_to) == ~p"/github-accounts"
     end
 
     test "is not reached without a sign-in" do
@@ -235,8 +250,22 @@ defmodule EhosWeb.GitHubLinkControllerTest do
   end
 
   defp state(conn) do
-    %URI{query: query} = conn |> redirected_to(302) |> URI.parse()
+    %URI{query: query} = conn |> github_url() |> URI.parse()
     query |> URI.decode_query() |> Map.fetch!("state")
+  end
+
+  defp github_url(conn), do: attribute(conn, "#github-continue-link", "href")
+  defp refresh(conn), do: attribute(conn, "meta[http-equiv=refresh]", "content")
+
+  defp attribute(conn, selector, name) do
+    [value] =
+      conn
+      |> html_response(200)
+      |> LazyHTML.from_document()
+      |> LazyHTML.query(selector)
+      |> LazyHTML.attribute(name)
+
+    value
   end
 
   defp challenge(verifier),
