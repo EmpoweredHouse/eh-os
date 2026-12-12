@@ -5,6 +5,10 @@ defmodule Ehos.Mcp.CatalogueTest do
 
   alias Ehos.Mcp.Catalogue
 
+  # The time limit of a schema check, for the tests that are not about it. Under a full run's load,
+  # a first check can take longer than the default second (#2353).
+  @unhurried 60_000
+
   describe "find" do
     test "lists what the view opens without words, and what holds every word, in any case" do
       view = view([open_invoices(), send_invoice()])
@@ -113,7 +117,7 @@ defmodule Ehos.Mcp.CatalogueTest do
                 capability: "billing.open_invoices",
                 pairs: pairs
               }} =
-               Catalogue.query(view(), "billing", "billing.open_invoices", arguments)
+               Catalogue.query(view(), "billing", "billing.open_invoices", arguments, @unhurried)
 
       assert Enum.sort(pairs) ==
                [{"customer_id", "c-7"}, {"limit", "5"}, {"status", "late"}, {"status", "sent"}]
@@ -127,7 +131,13 @@ defmodule Ehos.Mcp.CatalogueTest do
             %{"customer_id" => "c-7", "other" => 1}
           ] do
         assert {:error, "The arguments do not hold to the capability's input schema: " <> _} =
-                 Catalogue.query(view(), "billing", "billing.open_invoices", arguments),
+                 Catalogue.query(
+                   view(),
+                   "billing",
+                   "billing.open_invoices",
+                   arguments,
+                   @unhurried
+                 ),
                inspect(arguments)
       end
     end
@@ -152,15 +162,25 @@ defmodule Ehos.Mcp.CatalogueTest do
     end
 
     test "refuses a capability that is not a query, and an argument the query string cannot carry" do
-      assert Catalogue.query(view([send_invoice()]), "billing", "billing.send_invoice", %{}) ==
+      assert Catalogue.query(
+               view([send_invoice()]),
+               "billing",
+               "billing.send_invoice",
+               %{},
+               @unhurried
+             ) ==
                {:error, "billing.send_invoice is a command, not a query."}
 
       schema = %{"type" => "object"}
       loose = %{open_invoices() | "input" => schema}
 
-      assert Catalogue.query(view([loose]), "billing", "billing.open_invoices", %{
-               "filter" => %{"a" => 1}
-             }) ==
+      assert Catalogue.query(
+               view([loose]),
+               "billing",
+               "billing.open_invoices",
+               %{"filter" => %{"a" => 1}},
+               @unhurried
+             ) ==
                {:error,
                 "The argument filter is not a text, a number, a yes or no, or a list of them."}
     end
@@ -169,13 +189,23 @@ defmodule Ehos.Mcp.CatalogueTest do
       loose = %{open_invoices() | "input" => %{"type" => "object"}}
       arguments = Map.new(1..1_001, &{"a#{&1}", 1})
 
-      assert Catalogue.query(view([loose]), "billing", "billing.open_invoices", arguments) ==
+      assert Catalogue.query(
+               view([loose]),
+               "billing",
+               "billing.open_invoices",
+               arguments,
+               @unhurried
+             ) ==
                {:error, "A query takes at most 1000 values in its arguments."}
 
       assert {:ok, %{pairs: pairs}} =
-               Catalogue.query(view([loose]), "billing", "billing.open_invoices", %{
-                 "a" => Enum.to_list(1..1_000)
-               })
+               Catalogue.query(
+                 view([loose]),
+                 "billing",
+                 "billing.open_invoices",
+                 %{"a" => Enum.to_list(1..1_000)},
+                 @unhurried
+               )
 
       assert pairs == Enum.map(1..1_000, &{"a", Integer.to_string(&1)})
     end
@@ -185,7 +215,7 @@ defmodule Ehos.Mcp.CatalogueTest do
     test "answers a command or a recording with what the role sends, and whether the person confirms it" do
       view = view([send_invoice(), payment_noted()])
 
-      assert Catalogue.command(view, "billing", "billing.send_invoice", %{}, nil) ==
+      assert Catalogue.command(view, "billing", "billing.send_invoice", %{}, nil, @unhurried) ==
                {:ok,
                 %{
                   address: "https://billing.staging.ehos.test",
@@ -199,18 +229,18 @@ defmodule Ehos.Mcp.CatalogueTest do
                 }}
 
       assert {:ok, %{kind: :record, confirm: false, key: "k-1"}} =
-               Catalogue.command(view, "billing", "billing.payment_noted", %{}, "k-1")
+               Catalogue.command(view, "billing", "billing.payment_noted", %{}, "k-1", @unhurried)
     end
 
     test "refuses a query, and an idempotency key the engine does not take" do
       view = view([open_invoices(), send_invoice()])
 
-      assert Catalogue.command(view, "billing", "billing.open_invoices", %{}, nil) ==
+      assert Catalogue.command(view, "billing", "billing.open_invoices", %{}, nil, @unhurried) ==
                {:error,
                 "billing.open_invoices is a query, not a command or a recording. Use query for it."}
 
       for key <- ["", "with space", String.duplicate("k", 256), "zażółć"] do
-        assert Catalogue.command(view, "billing", "billing.send_invoice", %{}, key) ==
+        assert Catalogue.command(view, "billing", "billing.send_invoice", %{}, key, @unhurried) ==
                  {:error,
                   "The idempotency_key is not correct. Send 1 to 255 printable ASCII characters, with no spaces."}
       end
