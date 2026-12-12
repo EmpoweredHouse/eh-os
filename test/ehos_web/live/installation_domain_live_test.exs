@@ -127,6 +127,14 @@ defmodule EhosWeb.InstallationDomainLiveTest do
       assert_patched(view, ~p"/installation/domain?provider=cloudflare")
       assert has_element?(view, "#record-0-name-cloudflare-copy[data-value='ehos']")
     end
+
+    test "stay as they are on a crafted change without a provider", %{conn: conn} do
+      {:ok, view, _html} = live(conn, ~p"/installation/domain?provider=cloudflare")
+
+      render_hook(view, "provider", %{})
+
+      assert has_element?(view, "#provider-select option[value=cloudflare][selected]")
+    end
   end
 
   describe "a check on request" do

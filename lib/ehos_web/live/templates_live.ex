@@ -8,8 +8,8 @@ defmodule EhosWeb.TemplatesLive do
 
   `/templates`, the installation's tab Templates (D-223), lists them; `/templates/new` opens the
   form that creates one, with its resources, in the head of the list; `/templates/:name` is one
-  template, a page under the tab, read and changed in place, section by section. `/templates/:name/edit`, its old
-  address, leads there.
+  template, a page under the tab, read and changed in place, section by section.
+  `/templates/:name/edit`, its old address, leads there.
 
   Whoever may see the environments may see the templates. Changing them needs
   `ehos.environment.manage` on the whole platform: the forms and actions are shown only to its
@@ -426,6 +426,7 @@ defmodule EhosWeb.TemplatesLive do
             <.button variant="primary" id="create-template" phx-disable-with="Creating...">
               Create environment template
             </.button>
+            <.button id="cancel-template" patch={~p"/templates"}>Cancel</.button>
           </.form>
         </:form>
         <:empty>
@@ -551,12 +552,17 @@ defmodule EhosWeb.TemplatesLive do
          |> assign(:form, to_form(Templates.change_template()))
          |> load()}
 
-      # Read by load/1, which goes back to the list when there is no such template.
+      # Read by load/1, which goes back to the list when there is no such template. The others,
+      # for the switcher, are read once for each template opened.
       :show ->
         name = params["name"]
 
         {:noreply,
-         socket |> assign(:page_title, name) |> assign(:template, %Template{name: name}) |> load()}
+         socket
+         |> assign(:page_title, name)
+         |> assign(:template, %Template{name: name})
+         |> assign(:siblings, Templates.list_templates())
+         |> load()}
     end
   end
 
@@ -888,7 +894,6 @@ defmodule EhosWeb.TemplatesLive do
         |> assign(:secrets, Secrets.on_template(socket.assigns.current_scope, template))
         |> assign(:entries, TemplateEntries.on_template(socket.assigns.current_scope, template))
         |> assign(:holds_entries?, Templates.holds_entries?(template))
-        |> assign(:siblings, Templates.list_templates())
         |> assign(
           :general_form,
           form_of(:general_form, %{"seed_profile" => template.seed_profile}, [])

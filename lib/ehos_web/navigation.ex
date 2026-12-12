@@ -9,7 +9,8 @@ defmodule EhosWeb.Navigation do
   person may open one of its tabs (`EhosWeb.Objects`), and leads to the first of them.
 
   Under them, in a group of their own, are the pages whose place in an object the console does not
-  have yet, each with the capability of its page. They leave the menu as their object takes them. The links of the account box's menu follow.
+  have yet, each with the capability of its page. They leave the menu as their object takes them.
+  The links of the account box's menu follow.
 
   The link of the page being viewed is marked `active?`, on every navigation within the session:
   each link names the addresses that belong to it (D-42).
@@ -145,7 +146,7 @@ defmodule EhosWeb.Navigation do
           %{
             id: "nav-installation",
             label: "Installation",
-            to: hd(first.paths),
+            to: first.to,
             icon: "hero-cpu-chip",
             group: :main,
             owns: for(tab <- tabs, path <- tab.paths, uniq: true, do: {path, :nested}),

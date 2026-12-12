@@ -1,8 +1,9 @@
 defmodule EhosWeb.AuditLive do
   @moduledoc """
-  The installation's tab Audit (D-223), at `/audit`. It shows the audit record (D-39): the newest decisions the platform made, allowed and refused,
-  inside the scopes where the viewer holds `ehos.audit.read`. Someone who holds it at the platform
-  sees every row; someone who holds it for one application sees that application's.
+  The installation's tab Audit (D-223), at `/audit`. It shows the audit record (D-39): the newest
+  decisions the platform made, allowed and refused, inside the scopes where the viewer holds
+  `ehos.audit.read`. Someone who holds it at the platform sees every row; someone who holds it for
+  one application sees that application's.
   """
 
   use EhosWeb, :live_view

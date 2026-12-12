@@ -50,6 +50,12 @@ defmodule EhosWeb.TemplatesLiveTest do
 
     view |> element("#new-template") |> render_click()
     assert_patch(view, ~p"/templates/new")
+    view |> element("#cancel-template") |> render_click()
+    assert_patch(view, ~p"/templates")
+    refute has_element?(view, "#template-form")
+
+    view |> element("#new-template") |> render_click()
+    assert_patch(view, ~p"/templates/new")
     new = view
 
     # Only resources serving non-production are offered (D-57), one choice for each kind of need.

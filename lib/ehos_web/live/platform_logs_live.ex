@@ -1,8 +1,9 @@
 defmodule EhosWeb.PlatformLogsLive do
   @moduledoc """
-  The installation's tab Logs (D-223), at `/logs`. It shows EHOS's own logs (D-93, D-102): its governance plane's, its operator's and the
-  rest of `ehos-system`'s, for whoever holds `ehos.platform_telemetry.read` at the whole platform.
-  The page is `EhosWeb.LogsPage`'s, which reads as the API does.
+  The installation's tab Logs (D-223), at `/logs`. It shows EHOS's own logs (D-93, D-102): its
+  governance plane's, its operator's and the rest of `ehos-system`'s, for whoever holds
+  `ehos.platform_telemetry.read` at the whole platform. The page is `EhosWeb.LogsPage`'s, which
+  reads as the API does.
   """
 
   use EhosWeb, :live_view

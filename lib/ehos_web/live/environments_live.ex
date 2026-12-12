@@ -320,17 +320,16 @@ defmodule EhosWeb.EnvironmentsLive do
   @impl true
   def handle_async(:statuses, {:ok, statuses}, socket) do
     _timer = Process.send_after(self(), :refresh, @refresh_ms)
-    {:noreply, socket |> assign(:statuses, statuses) |> load_shown()}
+    {:noreply, socket |> assign(:statuses, statuses) |> load()}
   end
 
   # The task itself failed: shown as a cluster that could not be asked, and asked again.
   def handle_async(:statuses, {:exit, reason}, socket) do
     _timer = Process.send_after(self(), :refresh, @refresh_ms)
-    {:noreply, socket |> assign(:statuses, {:error, reason}) |> load_shown()}
+    {:noreply, socket |> assign(:statuses, {:error, reason}) |> load()}
   end
 
   # The list stays under the form while it is open.
-  defp load_shown(socket), do: load(socket)
 
   # A new environment shows as being checked until the next refresh reads it: asking at once would
   # start a second refresh loop beside the one already waiting on its timer.

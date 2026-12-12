@@ -55,7 +55,7 @@ defmodule EhosWeb.EnvironmentLive do
             id="environment-landscape"
             navigate={~p"/landscape?#{[environment: @environment.name]}"}
           >
-            <.icon name="hero-share" class="size-4" /> Map
+            <.icon name="hero-share" class="size-4" /> Landscape
           </.button>
         </:actions>
       </.installation_frame>

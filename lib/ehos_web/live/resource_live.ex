@@ -1,11 +1,11 @@
 defmodule EhosWeb.ResourceLive do
   @moduledoc """
   A page under the installation's tab Resources (D-223), at `/resources/:name`, with a switcher to
-  the other resources. It shows one resource (D-54): where it is, its version and class, and the environments and
-  applications bound to it. For a database outside the installation (D-170), also what EHOS does
-  not take on there, what the last check found, line by line, and each schema's two groups: their
-  members, as the check last read them, only to a person who holds `ehos.resource.manage`
-  (`Ehos.Resources.show/2` leaves them out for anyone else).
+  the other resources. It shows one resource (D-54): where it is, its version and class, and the
+  environments and applications bound to it. For a database outside the installation (D-170), also
+  what EHOS does not take on there, what the last check found, line by line, and each schema's two
+  groups: their members, as the check last read them, only to a person who holds
+  `ehos.resource.manage` (`Ehos.Resources.show/2` leaves them out for anyone else).
 
   Whoever may see the Resources page may see it. The page has no button that asks for a check: the
   governance plane only reads an `EhosResource`, and the operator checks each hour and when the

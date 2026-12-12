@@ -383,6 +383,9 @@ defmodule EhosWeb.InstallationDomainLive do
   def handle_event("provider", %{"provider" => param}, socket) when is_binary(param),
     do: {:noreply, push_patch(socket, to: ~p"/installation/domain?#{[provider: param]}")}
 
+  # D-39: a crafted event without its provider changes nothing.
+  def handle_event("provider", _params, socket), do: {:noreply, socket}
+
   def handle_event("check", _params, %{assigns: %{checking: true}} = socket),
     do: {:noreply, socket}
 

@@ -42,7 +42,7 @@ defmodule EhosWeb.AssistantClientsLive do
         <:actions>
           <.button
             id="list-assistant-client"
-            phx-click={JS.toggle(to: "#add-assistant-client")}
+            phx-click={JS.toggle_class("hidden", to: "#add-assistant-client")}
             aria-controls="add-assistant-client"
           >
             List another client

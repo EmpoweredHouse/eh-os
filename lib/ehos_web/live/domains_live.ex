@@ -30,7 +30,7 @@ defmodule EhosWeb.DomainsLive do
         object={@object}
         active="domains"
         title="Domains of applications"
-        path={[{"Domains", ~p"/installation/domain"}]}
+        path={[{"Domains", tab_to(@object, "domains")}]}
       />
 
       <.table_card id="mappings" title="Domains of applications" count={@count}>
@@ -43,7 +43,7 @@ defmodule EhosWeb.DomainsLive do
         <:actions :if={is_nil(@blocked)}>
           <.button
             id="map-domain-open"
-            phx-click={JS.toggle(to: "#map-domain")}
+            phx-click={JS.toggle_class("hidden", to: "#map-domain")}
             aria-controls="map-domain"
           >
             Map a domain
@@ -377,4 +377,7 @@ defmodule EhosWeb.DomainsLive do
 
   def refusal(:entry_taken),
     do: "This entry has a mapped domain already. Remove that mapping first."
+
+  # The crumb leads to the page of the tab Domains that this person may open.
+  defp tab_to(object, id), do: Enum.find_value(object.tabs, &(&1.id == id && &1.to))
 end
