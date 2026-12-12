@@ -26,7 +26,7 @@ defmodule EhosWeb.MyActivityLive do
 
       <.table_card id="my-activity" title="Audit record" count={@count}>
         <:description>
-          The decisions that EHOS made for actions by you or by your agents, allowed and refused, newest first.
+          EHOS records each decision about an action by you or by your agents, allowed or refused. The newest is first.
           <.docs_link path="architecture/evidence/what-is-recorded.md">What gets recorded</.docs_link>
         </:description>
         <:empty>

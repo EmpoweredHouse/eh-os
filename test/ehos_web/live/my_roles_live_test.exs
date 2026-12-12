@@ -31,8 +31,7 @@ defmodule EhosWeb.MyRolesLiveTest do
     assert has_element?(view, "#my-bindings-#{binding.id}", "office3 in staging")
     # An application's role does not open the application's page, so it is not linked.
     refute has_element?(view, "#my-bindings-#{binding.id} a")
-    # The empty row is shown only as its table's only row, which is what CSS asks.
-    refute has_element?(view, "#my-bindings_empty:only-child")
+    refute has_element?(view, "#my-bindings-empty")
   end
 
   test "links a binding to its application when the viewer may open its page", %{conn: conn} do

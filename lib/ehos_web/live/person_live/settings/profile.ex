@@ -29,7 +29,7 @@ defmodule EhosWeb.PersonLive.Settings.Profile do
             Profile
           </h2>
           <p class="mt-0.5 text-sm text-fg-secondary">
-            Your name, your email address and your password, and how the console looks here.
+            Change your name, your email address, your password and the colours of the console.
           </p>
         </div>
       </div>
@@ -110,7 +110,7 @@ defmodule EhosWeb.PersonLive.Settings.Profile do
 
       <.row
         title="Theme"
-        about="The colours of the console on this device only. If you choose your system, the console follows it."
+        about="The colours apply on this device only. If you choose your system, the console follows it."
       >
         <div id="theme"><Layouts.theme_toggle /></div>
       </.row>

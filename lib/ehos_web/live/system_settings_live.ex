@@ -35,9 +35,9 @@ defmodule EhosWeb.SystemSettingsLive do
 
       <.section id="theme" title="Theme">
         <:description>
-          The colours of the console on this device only: those of your system, light or dark. If
-          you choose your system, the console changes when your system changes. They do not follow
-          your account.
+          The colours of the console: those of your system, light or dark. The choice applies on this
+          device only, and does not follow your account. If you choose your system, the console
+          changes when your system changes.
         </:description>
         <Layouts.theme_toggle />
       </.section>

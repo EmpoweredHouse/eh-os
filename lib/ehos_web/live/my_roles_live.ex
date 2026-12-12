@@ -31,7 +31,7 @@ defmodule EhosWeb.MyRolesLive do
 
       <.table_card id="my-bindings" title="Your roles" count={@binding_count}>
         <:description>
-          The role bindings of you and your agents, and the applications that you can open. An agent holds roles in your name, never more than you hold.
+          This card lists the role bindings of you and your agents, and links the applications that you can open. An agent holds roles in your name, never more than you hold.
           <.docs_link path="architecture/authority/principals.md">Who can act</.docs_link>
         </:description>
         <:empty>
