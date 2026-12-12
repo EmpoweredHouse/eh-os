@@ -38,7 +38,7 @@ defmodule EhosWeb.AccountTest do
       test "#{path} is the tab #{tab} of the account, with its sections", %{conn: conn} = c do
         {:ok, view, _html} = conn |> log_in_person(c.person) |> live(unquote(path))
 
-        assert has_element?(view, "#object-header h1", "Ola Nowak")
+        assert has_element?(view, "#object-header h1", ~r/^\s*Ola Nowak\s*$/)
         assert has_element?(view, "#account-about", c.person.email)
         assert tab_ids(view) == @tabs
         assert active_tab(view) == [unquote(tab)]
@@ -104,7 +104,7 @@ defmodule EhosWeb.AccountTest do
 
       view |> form("#name_form", %{"person" => %{"name" => "Ola Kowalska"}}) |> render_submit()
 
-      assert has_element?(view, "#object-header h1", "Ola Kowalska")
+      assert has_element?(view, "#object-header h1", ~r/^\s*Ola Kowalska\s*$/)
     end
 
     @tag evidence: "D-214"

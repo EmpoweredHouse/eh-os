@@ -71,7 +71,7 @@ defmodule EhosWeb.ObjectHooks do
          assign_object(
            socket,
            :account,
-           Person.display_name(person),
+           Objects.account_title(person),
            Objects.tabs(:account, person, held)
          )}
 

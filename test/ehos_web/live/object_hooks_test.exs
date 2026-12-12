@@ -6,7 +6,6 @@ defmodule EhosWeb.ObjectHooksTest do
   import Ehos.AccountsFixtures
   import Ehos.AuthorityFixtures
 
-  alias Ehos.Accounts.Person
   alias Ehos.Accounts.Scope
   alias EhosWeb.ObjectHooks
 
@@ -139,7 +138,7 @@ defmodule EhosWeb.ObjectHooksTest do
       Ehos.Authority.bind_member(person)
 
       assert {:cont, socket} = result = mount(:account, person)
-      assert socket.assigns.object.title == Person.display_name(person)
+      assert socket.assigns.object.title == person.email
 
       assert tabs(result) == [
                {"roles", "/me"},

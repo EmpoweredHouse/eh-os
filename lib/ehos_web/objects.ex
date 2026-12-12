@@ -58,6 +58,14 @@ defmodule EhosWeb.Objects do
     do: visible(definitions(:application, application), {person, held}, application)
 
   @doc """
+  The title of `person`'s account: their name, or their email address while they have none. The
+  frame shows the address under it, so the title does not repeat it.
+  """
+  @spec account_title(Person.t()) :: String.t()
+  def account_title(%Person{name: name}) when is_binary(name) and name != "", do: name
+  def account_title(%Person{email: email}), do: email
+
+  @doc """
   The capabilities that the parts of an application's tabs name, at any scope: what
   `EhosWeb.ObjectHooks` asks before it reads which tabs a person may open.
   """
