@@ -13,6 +13,7 @@ defmodule EhosWeb.ApplicationFrameLiveTest do
   import Ehos.LogStore
 
   alias Ehos.Accounts.Scope
+  alias Ehos.Applications
   alias Ehos.Deployments
   alias Ehos.Environments.ClusterMock
 
@@ -179,6 +180,140 @@ defmodule EhosWeb.ApplicationFrameLiveTest do
       assert has_element?(view, "#environment-delivery", "billing.invoice_issued.v1")
       refute has_element?(view, "#environment-delivery", "payroll")
       refute has_element?(view, "#secrets")
+    end
+  end
+
+  describe "what a reader sees who may not see all of it" do
+    test "someone bound in one environment sees only that environment's place", c do
+      ledger = Applications.get_application_by_name("ledger")
+      bound = person_fixture()
+      bind_role(bound, "ehos.application_administrator", {:application, ledger.id, c.target.id})
+      conn = log_in_person(c.conn, bound)
+
+      {:ok, view, _html} = live(conn, ~p"/applications/ledger")
+      assert has_element?(view, "#where-it-runs-#{c.target.name}")
+      refute has_element?(view, "#where-it-runs-#{c.other.name}")
+
+      render_patch(view, ~p"/applications/ledger?tab=environments")
+      assert has_element?(view, "#application-environments-#{c.target.name}")
+      refute has_element?(view, "#application-environments-#{c.other.name}")
+    end
+
+    test "a deployer of another application gets no frame of this one where they deploy",
+         %{conn: conn} = c do
+      administrator = person_fixture()
+      bind_role(administrator, "ehos.administrator")
+
+      manifest =
+        File.read!(@v2) |> Jason.decode!() |> rename_manifest_v2("payroll") |> Jason.encode!()
+
+      {:ok, _} = Deployments.deploy(Scope.for_person(administrator), c.target, @image, manifest)
+      payroll = Applications.get_application_by_name("payroll")
+      deployer = person_fixture()
+      bind_role(deployer, "ehos.application_administrator", {:application, payroll.id})
+      conn = log_in_person(conn, deployer)
+
+      {:ok, view, _html} = live(conn, ~p"/deploy?application=payroll")
+      assert has_element?(view, "#object-header h1", "payroll")
+
+      # The page says nothing of whether an application of the other name exists.
+      for name <- ["ledger", "nothing-of-that-name"] do
+        {:ok, view, _html} = live(conn, ~p"/deploy?application=#{name}")
+        refute has_element?(view, "#object-header")
+      end
+    end
+
+    test "the parked messages of the page are the application's own, and asked for there",
+         %{conn: conn} = c do
+      message = %{
+        sequence: 3,
+        consumer: "ledger_sinvoices",
+        application: "ledger",
+        event: "billing.invoice_issued.v1",
+        engine_consumer: "ledger.books:inbox:invoices",
+        id: "event-5",
+        published_at: nil,
+        parked_at: ~U[2026-12-04 10:00:00Z],
+        deliveries: 10,
+        reason: nil
+      }
+
+      hidden = %{message | sequence: 4, consumer: "payroll_s", application: "payroll"}
+      parked = %{@ready.parked | count: 2, messages: [message, hidden]}
+
+      stub(ClusterMock, :environment_status, fn _ ->
+        {:ok, %{@ready | parked: parked, delivery: [@taking]}}
+      end)
+
+      test = self()
+
+      expect(ClusterMock, :request_parked, fn _environment, [request] ->
+        send(test, {:requested, request})
+        {:ok, [request.id]}
+      end)
+
+      {:ok, view, _html} = live(conn, ~p"/applications/ledger?environment=#{c.target.name}")
+      render_async(view)
+
+      assert has_element?(view, "#environment-parked-3", "event-5")
+      refute has_element?(view, "#environment-parked-4")
+
+      view |> element("#environment-parked-3-deliver") |> render_click()
+
+      assert_received {:requested, %{action: :deliver, consumer: "ledger_sinvoices", sequence: 3}}
+      assert render(view) =~ "EHOS recorded your request to deliver the message again."
+    end
+  end
+
+  describe "what the page reads again" do
+    test "the places show what runs once a deployment of it moves", %{conn: conn} = c do
+      {:ok, view, _html} = live(conn, ~p"/applications/ledger")
+      assert has_element?(view, "#where-it-runs-#{c.target.name}", "activating")
+
+      {:ok, active} = c.in_force |> Ecto.Changeset.change(state: :active) |> Ehos.Repo.update()
+      send(view.pid, {Deployments, :moved, active})
+
+      assert has_element?(view, "#where-it-runs-#{c.target.name}", "active")
+      refute has_element?(view, "#where-it-runs-#{c.target.name}", "activating")
+    end
+
+    test "the Access tab says it has nothing to show once its right is gone", c do
+      ledger = Applications.get_application_by_name("ledger")
+      registrar = person_fixture()
+      binding = bind_role(registrar, "ehos.application_administrator", {:application, ledger.id})
+
+      {:ok, view, _html} =
+        live(log_in_person(c.conn, registrar), ~p"/applications/ledger?tab=roles")
+
+      assert has_element?(view, "#environments #environments-#{c.target.id}")
+      refute has_element?(view, "#no-environments")
+
+      Ehos.Repo.delete!(binding)
+      send(view.pid, {Deployments, :moved, c.in_force})
+
+      assert has_element?(view, "#no-environments")
+    end
+
+    test "an environment's page never shows the queue read for another", %{conn: conn} = c do
+      test = self()
+
+      stub(ClusterMock, :environment_status, fn name ->
+        if name == c.other.name do
+          send(test, {:reading, self()})
+          receive do: (:go -> {:ok, @ready})
+        else
+          {:ok, %{@ready | delivery: [@taking]}}
+        end
+      end)
+
+      {:ok, view, _html} = live(conn, ~p"/applications/ledger?environment=#{c.target.name}")
+      render_patch(view, ~p"/applications/ledger?tab=secrets&environment=#{c.other.name}")
+      render_async(view)
+
+      render_patch(view, ~p"/applications/ledger?environment=#{c.other.name}")
+      assert_receive {:reading, reader}
+      refute has_element?(view, "#environment-delivery")
+      send(reader, :go)
     end
   end
 

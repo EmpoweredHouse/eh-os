@@ -73,8 +73,8 @@ defmodule EhosWeb.EnvironmentComponents do
   @doc """
   The queue of events of an environment: how each application of `applications` takes the events
   it subscribes to there, and the messages parked there (D-206, D-216). The page of an environment
-  of an application and the page of a shared environment both draw it, so that the queue reads the
-  same on both (`docs/DESIGN.md`, "Reviews and states"). Each row and each count is of the
+  of an application draws it, and the page of a shared environment is to draw it too (#2360), so
+  that the queue reads the same on both (`docs/DESIGN.md`, "Reviews and states"). Each row and each count is of the
   applications in `applications` alone: give it only those whose deployments the reader may see
   there. A row of an application in `deployable` has **Deliver again** and **Drop message**, which
   send `parked`; `request_parked/3` handles it.

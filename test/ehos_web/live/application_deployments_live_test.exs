@@ -134,7 +134,6 @@ defmodule EhosWeb.ApplicationDeploymentsLiveTest do
     assert has_element?(view, "#in-force-explained", "puts the roles of the candidate in force")
     refute has_element?(view, "#production-promotions")
     assert has_element?(view, "#object-tab-releases[href='/applications/ledger/promotions']")
-    refute has_element?(view, "#deployments #application-promotions")
     assert has_element?(view, "#before-explained", "refused before they ran")
   end
 

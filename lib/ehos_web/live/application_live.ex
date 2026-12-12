@@ -13,18 +13,24 @@ defmodule EhosWeb.ApplicationLive do
   next deployment puts that deployment's version in force.
 
   The page opens to anyone who holds `ehos.application.register` or `ehos.application.deploy` within
-  the application, on its Builds tab for whoever may read its builds; the tabs are Builds,
-  Roles and Environment templates, then the environments: production first, apart from the
-  ephemeral ones, each of which says when it expires. The Roles tab, `?tab=roles`, is for holders
-  of the first, where they hold it; a version's roles open in a row of their own under it. The
-  environment templates' tab, `?tab=template-defaults` (the address keeps the API's name for its
-  secrets, secret defaults), is for whoever may manage the application's secrets, set its role
-  entries or set its standing people agreement, each part for its own holders. An
-  environment's tab, `?environment=<name>`, is for holders of either there: the deployment in force,
-  with its image and manifest digests, its state and its address, then the deployments and refusals
-  before it, with why each failed or was refused, and "Deploy" for a holder of
-  `ehos.application.deploy` there. The open tab is read again when one of the application's
-  deployments there moves.
+  the application, in the frame of the application (D-223): its header and the row of tabs that
+  `EhosWeb.Objects` gives the reader. Without a tab it is the Overview: where the application runs,
+  the first 5 environments the reader may see, and its latest builds for whoever may read them. The
+  Environments tab, `?tab=environments`, lists every such environment, production first, each
+  saying what runs there and when an ephemeral one expires. The Access tab, `?tab=roles`, is for
+  holders of the first, where they hold it; a version's roles open in a row of their own under it.
+  The Previews tab, `?tab=template-defaults` (the address keeps the API's name for its secrets,
+  secret defaults), is for whoever may manage the application's secrets, set its role entries or
+  set its standing people agreement, each part for its own holders. The Secrets tab,
+  `?tab=secrets&environment=<name>`, shows the secrets of one environment, the first without a
+  name.
+
+  The page of an environment, `?environment=<name>`, is for holders of either there, with a
+  switcher to the others: the deployment in force, with its image and manifest digests, its state
+  and its address, then the deployments and refusals before it, with why each failed or was
+  refused, and "Deploy" for a holder of `ehos.application.deploy` there; then its agreements, the
+  queue of the application's events there and its parked messages, read from the cluster every 5
+  seconds. The open page is read again when one of the application's deployments there moves.
 
   The Builds tab, `?tab=builds`, is for whoever may read the application's builds: the
   builds its CI registered, newest first, filtered by a ref GitHub's token named (`&ref=`), each
@@ -71,7 +77,6 @@ defmodule EhosWeb.ApplicationLive do
   alias Ehos.Authority
   alias Ehos.Builds
   alias Ehos.DataAccess
-  alias Ehos.DeploymentIdentities
   alias Ehos.Deployments
   alias Ehos.Landscape
   alias Ehos.Mail.Agreements, as: MailAgreements
@@ -476,7 +481,6 @@ defmodule EhosWeb.ApplicationLive do
      |> assign_entries_settable()
      |> assign_service_entries_readable()
      |> assign(:logs?, false)
-     |> assign(:trusts?, DeploymentIdentities.listable?(scope, application))
      |> assign(:builds?, Builds.readable?(scope, application))
      |> assign(builds: [], build_refs: [], build_ref: nil, build_targets: :none)
      |> assign(:builds_running, %{})
@@ -515,6 +519,7 @@ defmodule EhosWeb.ApplicationLive do
       {:error, :forbidden} ->
         socket
         |> assign(:register?, false)
+        |> assign(:version_counts, %{versions: 0, environments: 0})
         |> stream(:versions, [], reset: true)
         |> stream(:environments, [], reset: true)
     end
@@ -604,9 +609,11 @@ defmodule EhosWeb.ApplicationLive do
   end
 
   # What the page shows of one environment: the page of it, or its secrets.
+  # The queue of events read for one environment's page is shown only on that page: another view
+  # starts from no queue, so a read of another environment never shows here.
   defp opened(socket, view, %{id: id}) do
     case socket.assigns do
-      %{environment: %{id: ^id}} -> assign(socket, :view, view)
+      %{environment: %{id: ^id}, view: ^view} -> socket
       _another -> assign(socket, view: view, state: :pending)
     end
   end
@@ -1050,6 +1057,11 @@ defmodule EhosWeb.ApplicationLive do
       %{tab: :versions, setting: nil, application: %{id: application_id}}
       when application_id == deployment.application_id ->
         {:noreply, load(socket)}
+
+      # D-223: what runs where, on the Overview and the Environments tab.
+      %{tab: tab, view: nil, application: %{id: application_id}}
+      when tab in [:overview, :environments] and application_id == deployment.application_id ->
+        {:noreply, assign(socket, :places, read_places(socket))}
 
       # #1221: which build runs where, and so whether a build offers Deploy or Remove.
       %{tab: :builds, application: %{id: application_id}}

@@ -103,7 +103,7 @@ defmodule EhosWeb.ApplicationLive.Builds do
           <span id={"build-running-#{build.id}"} class="block">
             <.link
               :for={name <- Map.get(@running, build.id, [])}
-              navigate={~p"/applications/#{@application.name}?#{[environment: name]}"}
+              patch={~p"/applications/#{@application.name}?#{[environment: name]}"}
               class="block font-mono underline"
             >
               {name}
@@ -171,7 +171,7 @@ defmodule EhosWeb.ApplicationLive.Builds do
         <:col :let={build} label="Runs in">
           <.link
             :for={name <- Map.get(@running, build.id, [])}
-            navigate={~p"/applications/#{@application.name}?#{[environment: name]}"}
+            patch={~p"/applications/#{@application.name}?#{[environment: name]}"}
             class="block font-mono underline"
           >
             {name}
@@ -187,7 +187,7 @@ defmodule EhosWeb.ApplicationLive.Builds do
           patch={~p"/applications/#{@application.name}?#{[tab: "builds"]}"}
           class="underline"
         >
-          Show all ({length(@builds)})
+          Show all builds
         </.link>
       </:foot>
     </.table_card>

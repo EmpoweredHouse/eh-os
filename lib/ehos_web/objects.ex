@@ -59,14 +59,19 @@ defmodule EhosWeb.Objects do
 
   @doc """
   The frame of `application` as `EhosWeb.ObjectHooks` assigns it, `%{kind, title, tabs}`, for a
-  page that keeps its own refusal and draws the frame only when `person` may open one of its tabs;
-  or nil.
+  page that keeps its own refusal and draws the frame only when `person` holds one of the
+  capabilities of its tabs within `application` and may open one of its tabs; or nil, so that such
+  a page does not say that an application of that name exists.
   """
   @spec application_object(Person.t() | nil, Authority.held(), Application.t()) :: map() | nil
   def application_object(person, held, %Application{} = application) do
-    case tabs(:application, person, held, application) do
-      [] -> nil
-      tabs -> %{kind: :application, title: application.name, tabs: tabs}
+    check = {application_capabilities(), :within_application}
+
+    with true <- Authorize.permits?(held, check, application),
+         [_ | _] = tabs <- tabs(:application, person, held, application) do
+      %{kind: :application, title: application.name, tabs: tabs}
+    else
+      _none -> nil
     end
   end
 
@@ -143,7 +148,7 @@ defmodule EhosWeb.Objects do
       {"builds", "Builds",
        [
          {EhosWeb.ApplicationLive, ~p"/applications/#{name}?tab=builds"},
-         {EhosWeb.DeployLive, ~p"/deploy?application=#{name}"}
+         {within(EhosWeb.DeployLive), ~p"/deploy?application=#{name}"}
        ]},
       {"releases", "Releases", [{EhosWeb.PromotionsLive, ~p"/applications/#{name}/promotions"}]},
       {"environments", "Environments",
@@ -158,7 +163,7 @@ defmodule EhosWeb.Objects do
        [
          {{"ehos.application.register", :within_application},
           ~p"/applications/#{name}?tab=roles"},
-         {EhosWeb.BindingsLive, ~p"/bindings"}
+         {within(EhosWeb.BindingsLive), ~p"/bindings"}
        ]},
       {"domains", "Domains", [{EhosWeb.DomainsLive, ~p"/domains"}]},
       # D-103: the secrets of an environment, for whoever manages or deploys there.
@@ -174,6 +179,13 @@ defmodule EhosWeb.Objects do
       {"settings", "Settings",
        [{EhosWeb.DeploymentTrustsLive, ~p"/applications/#{name}/deployment-trusts"}]}
     ]
+  end
+
+  # A page that opens to whoever holds its capability anywhere is a part of an application's tab
+  # only for whoever holds it within that application.
+  defp within(page) do
+    {capability, :anywhere} = page.__authorize__()
+    {:all, [page, {capability, :within_application}]}
   end
 
   # What `EhosWeb.ApplicationLive` asks before it shows the tab of the environment templates.
