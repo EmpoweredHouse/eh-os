@@ -121,7 +121,7 @@ records why, in these cases:
 - the service needs a database, which a copy never gets.
 
 A person who may deploy the service sets an entry, on the service's page. A person who may approve
-the application's releases agrees to its hosts, or withdraws that agreement, on Approvals. Either of them removes it ([D-190](../../adr/0190-the-application-s-side-may-also-remove-a-service-entry-for-its-application.md)).
+the application's releases agrees to its hosts, or withdraws that agreement, under For you on Home. Either of them removes it ([D-190](../../adr/0190-the-application-s-side-may-also-remove-a-service-entry-for-its-application.md)).
 Each of these, and a lost right, reaches the environment only at the application's next deployment
 there. Until then, or until the environment is taken down, the copy runs and the application
 calls it.
