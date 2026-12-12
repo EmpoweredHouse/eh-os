@@ -178,7 +178,8 @@ defmodule EhosWeb.PersonLive.Settings do
 
   def mount(_params, _session, socket) do
     person = socket.assigns.current_scope.person
-    socket = assign(socket, :console?, Ehos.Authority.console?(person))
+    {held, socket} = EhosWeb.Authorize.held(socket)
+    socket = assign(socket, :console?, EhosWeb.Authorize.console?(held))
     email_changeset = Accounts.change_person_email(person, %{}, validate_unique: false)
     password_changeset = Accounts.change_person_password(person, %{}, hash_password: false)
 

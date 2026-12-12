@@ -18,7 +18,8 @@ defmodule EhosWeb.ObjectHooks do
   - `:account` lets in whoever is signed in.
 
   A page keeps its own `EhosWeb.Authorize` check: the hook decides who sees the object, the page
-  who sees the page.
+  who sees the page. Both, and the menu, answer from the person's roles as the mount read them once
+  (`EhosWeb.Authorize.held/1`).
   """
 
   use EhosWeb, :verified_routes
@@ -49,7 +50,9 @@ defmodule EhosWeb.ObjectHooks do
   end
 
   def on_mount(:installation, _params, _session, socket) do
-    case Objects.tabs(:installation, person(socket)) do
+    {held, socket} = Authorize.held(socket)
+
+    case Objects.tabs(:installation, person(socket), held) do
       [] ->
         Authorize.refuse(socket, Objects.installation_capabilities())
 
@@ -61,7 +64,10 @@ defmodule EhosWeb.ObjectHooks do
   def on_mount(:account, _params, _session, socket) do
     case person(socket) do
       %Person{} = person ->
-        {:cont, assign_object(socket, :account, person.email, Objects.tabs(:account, person))}
+        {held, socket} = Authorize.held(socket)
+
+        {:cont,
+         assign_object(socket, :account, person.email, Objects.tabs(:account, person, held))}
 
       nil ->
         {:halt, Phoenix.LiveView.redirect(socket, to: ~p"/people/log-in")}
@@ -79,8 +85,9 @@ defmodule EhosWeb.ObjectHooks do
 
   defp application(socket) do
     application = socket.assigns.application
+    {held, socket} = Authorize.held(socket)
 
-    case Objects.tabs(:application, person(socket), application) do
+    case Objects.tabs(:application, person(socket), held, application) do
       [] ->
         Authorize.refuse(socket, Objects.application_capabilities(),
           scope: {:application, application.id}

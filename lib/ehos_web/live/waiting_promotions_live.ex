@@ -199,6 +199,7 @@ defmodule EhosWeb.WaitingPromotionsLive do
   @impl true
   def mount(_params, _session, socket) do
     scope = socket.assigns.current_scope
+    {held, socket} = EhosWeb.Authorize.held(socket)
 
     {:ok,
      socket
@@ -208,7 +209,7 @@ defmodule EhosWeb.WaitingPromotionsLive do
      |> assign(:entry_sides, TemplateEntries.service_entries_for_approver(scope))
      |> assign(
        :applications?,
-       EhosWeb.Authorize.permits?(scope.person, EhosWeb.ApplicationsLive.__authorize__())
+       EhosWeb.Authorize.permits?(held, EhosWeb.ApplicationsLive.__authorize__())
      )}
   end
 

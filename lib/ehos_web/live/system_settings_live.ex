@@ -46,7 +46,9 @@ defmodule EhosWeb.SystemSettingsLive do
 
   @impl true
   def mount(_params, _session, socket) do
-    console? = Ehos.Authority.console?(socket.assigns.current_scope.person)
-    {:ok, assign(socket, console?: console?, page_title: "System settings")}
+    {held, socket} = EhosWeb.Authorize.held(socket)
+
+    {:ok,
+     assign(socket, console?: EhosWeb.Authorize.console?(held), page_title: "System settings")}
   end
 end

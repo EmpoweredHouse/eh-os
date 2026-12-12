@@ -22,9 +22,11 @@ defmodule EhosWeb.PageController do
     # Deleted only when set, so that a visit without one writes no cookie.
     conn = if landing, do: delete_session(conn, :landing), else: conn
 
-    if person && not Authority.console?(person),
+    held = Authority.held(person)
+
+    if person && not EhosWeb.Authorize.console?(held),
       do: no_console(conn, landing),
-      else: console_home(conn, person)
+      else: console_home(conn, person, held)
   end
 
   defp no_console(conn, landing) do
@@ -36,9 +38,11 @@ defmodule EhosWeb.PageController do
     end
   end
 
-  defp console_home(conn, person) do
+  defp console_home(conn, person, held) do
     navigation =
-      person |> EhosWeb.Navigation.links() |> EhosWeb.Navigation.mark_active(conn.request_path)
+      person
+      |> EhosWeb.Navigation.links(held)
+      |> EhosWeb.Navigation.mark_active(conn.request_path)
 
     render(conn, :home, navigation: navigation)
   end

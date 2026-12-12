@@ -64,6 +64,22 @@ defmodule EhosWeb.ObjectHooksTest do
       assert {"mail", "/installation#mail-requests"} in tabs
     end
 
+    @tag evidence: "#2343"
+    test "the roles of the person are read once in a mount, for every hook that asks" do
+      operator = person_fixture()
+      bind_role(operator, "ehos.platform_operator")
+
+      {{:cont, socket}, sources} =
+        Ehos.Queries.made(fn ->
+          {:cont, socket} = mount(:installation, operator)
+          {:cont, _socket} = EhosWeb.Authorize.on_mount(:console, %{}, %{}, socket)
+          ObjectHooks.on_mount(:account, %{}, %{}, socket)
+        end)
+
+      assert Enum.count(sources, &(&1 == "role_bindings")) == 1
+      assert {"roles", "/me"} in tabs({:cont, socket})
+    end
+
     test "someone who may open none of its tabs is sent home, and the refusal is recorded" do
       assert {:halt, socket} = mount(:installation, person_fixture())
 
