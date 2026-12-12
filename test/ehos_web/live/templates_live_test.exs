@@ -48,11 +48,9 @@ defmodule EhosWeb.TemplatesLiveTest do
     {:ok, view, _html} = live(conn, ~p"/templates")
     assert has_element?(view, "#no-templates")
 
-    {:ok, new, _html} =
-      view
-      |> element("#new-template")
-      |> render_click()
-      |> follow_redirect(conn, ~p"/templates/new")
+    view |> element("#new-template") |> render_click()
+    assert_patch(view, ~p"/templates/new")
+    new = view
 
     # Only resources serving non-production are offered (D-57), one choice for each kind of need.
     assert has_element?(new, "#template-form-resource-postgres option[value=trials]")

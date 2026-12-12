@@ -49,7 +49,7 @@ defmodule EhosWeb.InstallationComponents do
         shown_path:
           if(assigns.path == [],
             do: [],
-            else: [{"Installation", ~p"/installation"} | assigns.path]
+            else: [{"Installation", first_tab(assigns.object)} | assigns.path]
           ),
         shown_tabs: assigns.tabs || assigns.object.tabs
       )
@@ -63,4 +63,7 @@ defmodule EhosWeb.InstallationComponents do
     </div>
     """
   end
+
+  # The installation leads to the first tab the person may open, as the menu does.
+  defp first_tab(%{tabs: [first | _others]}), do: first.to
 end
