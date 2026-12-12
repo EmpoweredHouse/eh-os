@@ -469,7 +469,8 @@ defmodule EhosWeb.CoreComponents do
           <.link navigate={to} class="hover:text-fg">{label}</.link>
         <% end %>
       </nav>
-      <%!-- As tall as a button, so that the tabs under it stay in place whether or not a tab has actions. --%>
+      <%!-- As tall as a button (ehos_design's field size, 35 px), so that the tabs under it stay in
+           place whether or not a tab has actions. If the button's height changes, change this too. --%>
       <div class="flex min-h-9 items-start justify-between gap-6">
         <h1 class="min-w-0 text-[21px] font-medium leading-tight tracking-[-0.018em] text-fg">
           <%= if @switcher do %>
