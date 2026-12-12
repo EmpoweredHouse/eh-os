@@ -1,0 +1,7 @@
+project: ehos
+kind: Security
+body: EHOS takes Plug 1.20.6, which corrects CVE-2026-130409 and CVE-2026-135639, and Mint 1.12.0, which corrects CVE-2026-144982, CVE-2026-140329, CVE-2026-134902, CVE-2026-143856, CVE-2026-144881 and CVE-2026-142018. With the earlier Plug, a client could make EHOS use too much memory with one request. With the earlier Mint, a server that EHOS calls could use the memory or the CPU of EHOS, or make a call wait without end. EHOS stops the decode of the JSON of a message that a workload sends to `POST /api/v1/mail` when it needs more than 85 MB of heap, and of other JSON bodies at 32 MB. A deployment or a build refuses a part that has more than 10 headers, a header with a line break, or a header name with a space.
+time: 2026-12-12T21:20:00+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/eh-os#2315

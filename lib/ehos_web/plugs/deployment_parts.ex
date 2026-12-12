@@ -28,8 +28,9 @@ defmodule EhosWeb.Plugs.DeploymentParts do
         manifest: 1_048_576, document: 1_048_576, total: 33_554_432, most: 512
 
   Answered here, and not recorded, as a body past its length or a missing parameter is not: 413 for
-  a part past its limit, documents past theirs in all, or headers past theirs; 422 for a first part that is not the manifest, a
-  second manifest, a part of another name, or a body that ends before its last part does. Each
+  a part past its limit, documents past theirs in all, or headers past theirs; 422 for a first
+  part that is not the manifest, a second manifest, a part of another name, a part's header or
+  boundary line Plug cannot read, or a body that ends before its last part does. Each
   such answer closes the connection, so the server reads nothing more of the body to keep it; so
   does any answer to a body not read to its end (`EhosWeb.Plugs.RawBody`), which is marked here
   as `conn.private[:ehos_multipart_read]` when it was.
@@ -43,6 +44,9 @@ defmodule EhosWeb.Plugs.DeploymentParts do
 
   # A part's headers are a disposition and perhaps a type: far less than Plug's 64 KB.
   @headers_length 8_192
+  @max_headers 10
+  @header_rule "each header a name and a value on one line, no space in a name, " <>
+                 "and nothing after a boundary on its line."
   # How much is read at a time: Plug passes its `:length` to the adapter as the most one read
   # returns, and checks it only between reads, so a part is read in chunks this long and counted.
   @read_length 65_536
@@ -227,7 +231,10 @@ defmodule EhosWeb.Plugs.DeploymentParts do
   defp kept(_opts, document, graph), do: [document | graph]
 
   defp headers(conn) do
-    case reading(conn, &Conn.read_part_headers(&1, length: @headers_length)) do
+    case reading(
+           conn,
+           &Conn.read_part_headers(&1, length: @headers_length, max_headers: @max_headers)
+         ) do
       {:ok, headers, conn} ->
         {:ok, name(headers), conn}
 
@@ -236,7 +243,8 @@ defmodule EhosWeb.Plugs.DeploymentParts do
 
       {:error, :too_large, conn} ->
         {:error, conn, :request_entity_too_large, :too_large,
-         "A part's headers are larger than #{@headers_length} bytes."}
+         "A part's headers are larger than #{@headers_length} bytes, " <>
+           "or there are more than #{@max_headers} of them."}
 
       error ->
         error
@@ -269,7 +277,8 @@ defmodule EhosWeb.Plugs.DeploymentParts do
 
   defp passed(limits, length), do: Enum.find(limits, fn {limit, _message} -> length > limit end)
 
-  # Plug raises when the body ends before its closing boundary.
+  # Plug raises when the body ends before its closing boundary, when a part's header holds a line
+  # break or a name a space, and when a boundary has more on its line.
   defp reading(conn, read) do
     read.(conn)
   rescue
@@ -281,7 +290,22 @@ defmodule EhosWeb.Plugs.DeploymentParts do
             "A #{conn.private[:ehos_parts_of]}'s body ends before its last part does."
           ),
         else: reraise(error, __STACKTRACE__)
+
+    # Named apart from ErlangError, which also rescues them, so the compiler sees their clauses.
+    error in [ErlangError, CaseClauseError, FunctionClauseError] ->
+      if header_error?(error, __STACKTRACE__),
+        do: invalid(conn, "A part's header is not valid: #{@header_rule}"),
+        else: reraise(error, __STACKTRACE__)
   end
+
+  defp header_error?(%ErlangError{original: original}, _stacktrace),
+    do: original in [:invalid_header_name, :invalid_header_value]
+
+  defp header_error?(%error{}, [{:plug_multipart, _function, _arity, _at} | _rest])
+       when error in [CaseClauseError, FunctionClauseError],
+       do: true
+
+  defp header_error?(_error, _stacktrace), do: false
 
   # The name a part's `content-disposition: form-data; name="…"` gives it, if any.
   defp name(headers) do
