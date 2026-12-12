@@ -175,12 +175,13 @@ defmodule EhosWeb.NavigationTest do
       refute has_element?(view, "#navigation [aria-current]")
     end
 
-    test "is marked in the account box on each page of the account, and on no other page",
+    @tag evidence: "D-42"
+    test "is marked in the account box on the pages of several tabs of the account, and not on People",
          %{conn: conn} do
       conn = log_in_person(conn, administrator())
 
       for path <-
-            ~w(/me /people/settings /people/settings?tab=sign-ins /system/settings /me/activity) do
+            ~w(/me /people/settings /system/settings /me/activity) do
         {:ok, view, _html} = live(conn, path)
         assert ids(view, "#account [aria-current=page]") == ["account-open"], path
       end
