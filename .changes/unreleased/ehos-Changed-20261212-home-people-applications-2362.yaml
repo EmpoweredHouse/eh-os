@@ -1,0 +1,7 @@
+project: ehos
+kind: Changed
+body: 'The console shows Home, Applications, People and the page of a person in the new layout. Home lists what waits for your decision and the applications in which you hold a role. The menu no longer has Approvals and Check ehos.yaml: Home shows what waits, and Home and "Register an application" link to the check. A list with more than 8 rows has a search. The form that adds a row opens above the list, and the list stays.'
+time: 2026-12-12T02:10:00+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/eh-os#2362

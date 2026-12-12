@@ -71,10 +71,11 @@ defmodule EhosWeb.NavigationTest do
     end
 
     @tag evidence: "D-223"
-    test "the installation's tabs are on its pages, not under More", %{conn: conn} do
+    test "the installation's tabs are on its pages, and the menu has no More", %{conn: conn} do
       view = settings(conn, administrator())
 
-      assert more(view) == ~w(nav-approvals nav-ehos-yaml)
+      assert more(view) == []
+      refute has_element?(view, "#navigation [data-group=more]")
     end
 
     # D-223: the role bindings are under the tab Access of an application, which the menu does
