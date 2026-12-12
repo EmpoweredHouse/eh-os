@@ -45,6 +45,11 @@ defmodule EhosWeb.Authorize do
   alias Ehos.Audit
   alias Ehos.Authority
 
+  @console Authority.capability!("ehos.console.use")
+
+  # What `held/1` gives, and not a person, which is a map too.
+  defguardp is_held(held) when is_map(held) and not is_struct(held)
+
   defmacro __using__(capability) when is_binary(capability) do
     using(capability, :platform)
   end
@@ -85,36 +90,61 @@ defmodule EhosWeb.Authorize do
           {String.t() | [String.t()], :platform | :anywhere | :within_application}
 
   @doc """
-  Whether `person` would be let into a page that names `capability` at `scope`, without a route's
-  parameters: for the navigation. A page about one application is not reached from there.
+  What the person of the page being mounted holds, `Ehos.Authority.held/1`, read once per mount:
+  the first hook that asks keeps it in the socket, and every check of the mount after it answers
+  from it. A role bound meanwhile counts from the next mount, so an event checks again through the
+  function it calls, never through this.
   """
-  @spec permits?(
-          Ehos.Accounts.Person.t() | nil,
-          {String.t() | [String.t()], :platform | :anywhere}
-        ) :: boolean()
-  def permits?(person, {capability, :platform}),
-    do: Authority.allowed?(person, capability, :platform)
+  @spec held(Phoenix.LiveView.Socket.t()) :: {Authority.held(), Phoenix.LiveView.Socket.t()}
+  def held(%Phoenix.LiveView.Socket{private: %{ehos_held: held}} = socket), do: {held, socket}
 
-  def permits?(person, {[_ | _] = capabilities, :anywhere}),
-    do: Authority.holds_any?(person, capabilities)
-
-  def permits?(person, {capability, :anywhere}), do: Authority.scopes(person, capability) != []
+  def held(socket) do
+    held = Authority.held(person(socket))
+    {held, Phoenix.LiveView.put_private(socket, :ehos_held, held)}
+  end
 
   @doc """
-  Whether `person` would be let into a page that names `capability` at `scope`, for the page of
-  `application` when the scope is `:within_application`: for the tabs of an object.
+  Whether someone who holds `held` would be let into a page that names `capability` at `scope`,
+  without a route's parameters: for the navigation. A page about one application is not reached
+  from there.
   """
-  @spec permits?(Ehos.Accounts.Person.t() | nil, check(), Ehos.Applications.Application.t() | nil) ::
-          boolean()
-  def permits?(person, {capability, :within_application}, %{id: application_id}) do
+  @spec permits?(
+          Authority.held(),
+          {String.t() | [String.t()], :platform | :anywhere}
+        ) :: boolean()
+  def permits?(held, {capability, :platform}) when is_held(held) and is_binary(capability),
+    do: :platform in scopes(held, capability)
+
+  def permits?(held, {capability, :anywhere}) when is_held(held),
+    do: capability |> List.wrap() |> Enum.any?(&(scopes(held, &1) != []))
+
+  @doc """
+  Whether someone who holds `held` would be let into a page that names `capability` at `scope`,
+  for the page of `application` when the scope is `:within_application`: for the tabs of an
+  object.
+  """
+  @spec permits?(Authority.held(), check(), Ehos.Applications.Application.t() | nil) :: boolean()
+  def permits?(held, {capability, :within_application}, %{id: application_id})
+      when is_held(held) do
     capability
     |> List.wrap()
-    |> Enum.flat_map(&Authority.scopes(person, &1))
+    |> Enum.flat_map(&scopes(held, &1))
     |> Enum.any?(&Applications.within_application?(&1, application_id))
   end
 
-  def permits?(_person, {_capability, :within_application}, nil), do: false
-  def permits?(person, check, _application), do: permits?(person, check)
+  def permits?(_held, {_capability, :within_application}, nil), do: false
+  def permits?(held, check, _application), do: permits?(held, check)
+
+  # A capability outside the catalogue raises, as `Ehos.Authority.scopes/2` does, so a misspelt
+  # check fails rather than hiding what it guards.
+  defp scopes(held, capability), do: Map.get(held, Authority.capability!(capability), [])
+
+  @doc """
+  Whether someone who holds `held` may open the console (D-131), as `Ehos.Authority.console?/1`
+  answers it.
+  """
+  @spec console?(Authority.held()) :: boolean()
+  def console?(held), do: permits?(held, {@console, :anywhere})
 
   @doc false
   @spec on_mount(
@@ -127,12 +157,14 @@ defmodule EhosWeb.Authorize do
   # home page, which lists the applications they may open, in no console's words (D-163); the
   # refusal is recorded as any page's is.
   def on_mount(:console, _params, _session, socket) do
-    if Authority.console?(person(socket)) do
+    {held, socket} = held(socket)
+
+    if console?(held) do
       {:cont, socket}
     else
       _ =
         Audit.refused(Map.get(socket.assigns, :current_scope), "page.open", :missing_capability,
-          capability: "ehos.console.use",
+          capability: @console,
           details: %{"page" => inspect(socket.view)}
         )
 
@@ -140,39 +172,36 @@ defmodule EhosWeb.Authorize do
     end
   end
 
-  def on_mount({capability, :platform}, _params, _session, socket) do
-    if Authority.allowed?(person(socket), capability, :platform),
-      do: {:cont, socket},
-      else: refuse(socket, capability)
-  end
+  def on_mount({capability, scope}, _params, _session, socket)
+      when scope in [:platform, :anywhere] do
+    {held, socket} = held(socket)
 
-  def on_mount({capability, :anywhere}, _params, _session, socket) do
-    if permits?(person(socket), {capability, :anywhere}),
+    if permits?(held, {capability, scope}),
       do: {:cont, socket},
       else: refuse(socket, capability)
   end
 
   def on_mount({capability, :within_application}, %{"name" => name}, _session, socket) do
-    person = person(socket)
+    {held, socket} = held(socket)
     capabilities = List.wrap(capability)
 
     case Applications.get_application_by_name(name) do
       nil ->
         # Only someone who could see every application learns that this one does not exist, and
         # is sent to the list of them when they may open it.
-        if Enum.any?(capabilities, &Authority.allowed?(person, &1, :platform)),
-          do: {:halt, redirect_with(socket, "No application is named #{name}.", list(person))},
+        if Enum.any?(capabilities, &permits?(held, {&1, :platform})),
+          do: {:halt, redirect_with(socket, "No application is named #{name}.", list(held))},
           else: refuse(socket, capability)
 
       application ->
-        if permits?(person, {capabilities, :within_application}, application),
+        if permits?(held, {capabilities, :within_application}, application),
           do: {:cont, Phoenix.Component.assign(socket, :application, application)},
           else: refuse(socket, capability, scope: {:application, application.id})
     end
   end
 
-  defp list(person) do
-    if permits?(person, EhosWeb.ApplicationsLive.__authorize__()),
+  defp list(held) do
+    if permits?(held, EhosWeb.ApplicationsLive.__authorize__()),
       do: ~p"/applications",
       else: ~p"/"
   end

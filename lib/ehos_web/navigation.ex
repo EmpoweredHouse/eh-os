@@ -18,6 +18,8 @@ defmodule EhosWeb.Navigation do
 
   use EhosWeb, :verified_routes
 
+  alias Ehos.Authority
+  alias EhosWeb.Authorize
   alias EhosWeb.Objects
 
   @installation_icons %{
@@ -57,9 +59,11 @@ defmodule EhosWeb.Navigation do
         _ -> nil
       end
 
+    {held, socket} = Authorize.held(socket)
+
     {:cont,
      socket
-     |> Phoenix.Component.assign(:navigation, links(person))
+     |> Phoenix.Component.assign(:navigation, links(person, held))
      |> Phoenix.LiveView.attach_hook(:active_link, :handle_params, fn _params, uri, socket ->
        path = URI.parse(uri).path
        {:cont, Phoenix.Component.update(socket, :navigation, &mark_active(&1, path))}
@@ -71,19 +75,23 @@ defmodule EhosWeb.Navigation do
   Someone who may not open the console is shown only the settings of their account (D-131).
   """
   @spec links(Ehos.Accounts.Person.t() | nil) :: [link()]
-  def links(nil), do: []
+  def links(person), do: links(person, Authority.held(person))
 
-  def links(person) do
-    if Ehos.Authority.console?(person),
-      do: console_links(person) ++ account_links(person, true),
-      else: account_links(person, false)
+  @doc "The links of `links/1`, for a `person` who holds `held` (`Ehos.Authority.held/1`)."
+  @spec links(Ehos.Accounts.Person.t() | nil, Authority.held()) :: [link()]
+  def links(nil, _held), do: []
+
+  def links(person, held) do
+    if Authorize.console?(held),
+      do: console_links(person, held) ++ account_links(person, held, true),
+      else: account_links(person, held, false)
   end
 
   # The tabs of the account, then its pages whose place in a tab the console does not have yet:
   # GitHub accounts and the theme go to Account › Profile.
-  defp account_links(person, console?) do
+  defp account_links(person, held, console?) do
     tabs =
-      for tab <- Objects.tabs(:account, person),
+      for tab <- Objects.tabs(:account, person, held),
           do: link("account-#{tab.id}", tab.label, tab.to, :account)
 
     github =
@@ -117,14 +125,14 @@ defmodule EhosWeb.Navigation do
   defp owns?({owned, :nested}, path), do: String.starts_with?(path, owned <> "/")
   defp owns?({_owned, :exact}, _path), do: false
 
-  defp console_links(person) do
+  defp console_links(person, held) do
     # Each check asked once, as several pages can name the same one (D-82's platform pages do).
     permitted =
       for {page, _link} <- pages(),
           page != :signed_in,
           uniq: true,
           into: %{},
-          do: {page.__authorize__(), EhosWeb.Authorize.permits?(person, page.__authorize__())}
+          do: {page.__authorize__(), Authorize.permits?(held, page.__authorize__())}
 
     {main, more} =
       pages()
@@ -134,14 +142,14 @@ defmodule EhosWeb.Navigation do
       |> Enum.map(fn {_page, link} -> Map.merge(%{group: :main, active?: false}, link) end)
       |> Enum.split_with(&(&1.group == :main))
 
-    {installation, installation_tabs} = installation(person)
+    {installation, installation_tabs} = installation(person, held)
     main ++ installation ++ more ++ installation_tabs
   end
 
   # Installation leads to the first of its tabs the person may open. Its other tabs wait under
   # "More" until the installation's pages draw its row of tabs (D-223).
-  defp installation(person) do
-    case Objects.tabs(:installation, person) do
+  defp installation(person, held) do
+    case Objects.tabs(:installation, person, held) do
       [] ->
         {[], []}
 

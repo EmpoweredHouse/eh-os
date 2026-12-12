@@ -45,16 +45,17 @@ defmodule EhosWeb.Objects do
           | {:all, [check()]}
 
   @doc """
-  The tabs of the installation or of the account that `person` may open, in their order.
+  The tabs of the installation or of the account that `person`, who holds `held`
+  (`Ehos.Authority.held/1`), may open, in their order.
   """
-  @spec tabs(:installation | :account, Person.t() | nil) :: [tab()]
-  def tabs(object, person) when object in [:installation, :account],
-    do: visible(definitions(object), person, nil)
+  @spec tabs(:installation | :account, Person.t() | nil, Authority.held()) :: [tab()]
+  def tabs(object, person, held) when object in [:installation, :account],
+    do: visible(definitions(object), {person, held}, nil)
 
-  @doc "The tabs of `application` that `person` may open, in their order."
-  @spec tabs(:application, Person.t() | nil, Application.t()) :: [tab()]
-  def tabs(:application, person, %Application{} = application),
-    do: visible(definitions(:application, application), person, application)
+  @doc "The tabs of `application` that `person`, who holds `held`, may open, in their order."
+  @spec tabs(:application, Person.t() | nil, Authority.held(), Application.t()) :: [tab()]
+  def tabs(:application, person, held, %Application{} = application),
+    do: visible(definitions(:application, application), {person, held}, application)
 
   @doc """
   The capabilities that the parts of an application's tabs name, at any scope: what
@@ -159,7 +160,7 @@ defmodule EhosWeb.Objects do
   end
 
   # Each check asked once, as several parts name the same page or the same capability.
-  defp visible(definitions, person, application) do
+  defp visible(definitions, viewer, application) do
     checks =
       for {_id, _label, parts} <- definitions,
           {check, _to} <- parts,
@@ -167,7 +168,7 @@ defmodule EhosWeb.Objects do
           uniq: true,
           do: atom
 
-    permitted = Map.new(checks, &{&1, permits?(person, &1, application)})
+    permitted = Map.new(checks, &{&1, permits?(viewer, &1, application)})
 
     for {id, label, parts} <- definitions,
         {_check, to} <- [Enum.find(parts, &all?(&1, permitted))],
@@ -185,12 +186,13 @@ defmodule EhosWeb.Objects do
   defp atoms({_capability, _scope} = check), do: [check]
   defp atoms(page) when is_atom(page), do: [page.__authorize__()]
 
-  defp permits?(nil, _check, _application), do: false
-  defp permits?(_person, :signed_in, _application), do: true
-  defp permits?(person, :console, _application), do: Authority.console?(person)
+  defp permits?({nil, _held}, _check, _application), do: false
+  defp permits?(_viewer, :signed_in, _application), do: true
+  defp permits?({_person, held}, :console, _application), do: Authorize.console?(held)
 
-  defp permits?(person, {:applies, fun}, application),
+  defp permits?({person, _held}, {:applies, fun}, application),
     do: fun.(Scope.for_person(person), application)
 
-  defp permits?(person, check, application), do: Authorize.permits?(person, check, application)
+  defp permits?({_person, held}, check, application),
+    do: Authorize.permits?(held, check, application)
 end
