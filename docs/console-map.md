@@ -47,19 +47,19 @@ only. Today's addresses stay: a tab links to the route that shows its content no
 | `/applications/:name/deployments/:id/graph` | `EhosWeb.DeploymentGraphLive` | The page "Contracts of" a domain. The page of an environment and the panel of the map link to it (Domain). |
 | `/promotions` | `EhosWeb.WaitingPromotionsLive` | Home › For you. Each agreement that waits opens a review page (Agreement, Agreement-preview). |
 | `/deploy` | `EhosWeb.DeployLive` | Application › Builds, "Try in a preview", which opens in its place (Builds, Builds-refused). "Deploy an image by hand" is in the foot of the card. |
-| `/environments` | `EhosWeb.EnvironmentsLive` | Installation › Environments (Platform-Environments). The ephemeral environments of one application also show on Application › Environments (Environments). |
+| `/environments` | `EhosWeb.EnvironmentsLive` | Installation › Environments (Platform-Environments). `?new` opens the form "New environment" in the head of the card. The ephemeral environments of one application also show on Application › Environments (Environments). |
 | `/environments/:name` | `EhosWeb.EnvironmentLive` | The page of a shared environment, under Installation › Environments, with a switcher (Platform-Environment). |
 | `/landscape` | `EhosWeb.LandscapeLive` | The map of production, from the page of an environment, with no link in the menu (Landscape). |
 | `/environments/:name/landscape` | `EhosWeb.LandscapeLive` | The map of the environment named. The switcher in its header picks another environment (Landscape). |
 | `/templates` | `EhosWeb.TemplatesLive` | Installation › Templates (Templates). |
 | `/templates/new` | `EhosWeb.TemplatesLive` | Installation › Templates, the form "New environment template" in the head of the card. |
-| `/templates/:name` | `EhosWeb.TemplatesLive` | The page of an environment template, under Installation › Templates (Template). |
+| `/templates/:name` | `EhosWeb.TemplatesLive` | The page of an environment template, under Installation › Templates, with a switcher (Template). |
 | `/templates/:name/edit` | `EhosWeb.TemplatesLive` | The page of an environment template, "Change" on its card "General" (Template). |
-| `/resources` | `EhosWeb.ResourcesLive` | Installation › Resources (Resources). |
-| `/resources/:name` | `EhosWeb.ResourceLive` | The page of a resource, under Installation › Resources (Resource). |
-| `/installation` | `EhosWeb.InstallationLive` | Installation › Overview (Installation). Its card of mail goes to Installation › Mail (Inst-Mail). |
+| `/resources` | `EhosWeb.ResourcesLive` | Installation › Resources (Resources). `?classify=` opens the form that sets the class of a resource in the head of the card. |
+| `/resources/:name` | `EhosWeb.ResourceLive` | The page of a resource, under Installation › Resources, with a switcher (Resource). |
+| `/installation` | `EhosWeb.InstallationLive` | Installation › Overview (Installation). `?tab=mail` is Installation › Mail, on the same page (Inst-Mail). |
 | `/installation/domain` | `EhosWeb.InstallationDomainLive` | Installation › Domains, the card "DNS records of the installation" (Inst-Domains). |
-| `/domains` | `EhosWeb.DomainsLive` | Application › Domains for one application (Domains). Installation › Domains lists the domains of all applications (Inst-Domains). |
+| `/domains` | `EhosWeb.DomainsLive` | The page "Domains of applications" under Installation › Domains, which links to it, with the domains of all applications (Inst-Domains). Application › Domains links to it too (Domains). |
 | `/domains/:name` | `EhosWeb.DomainLive` | Application › Domains, the row of the domain with its DNS record (Domains). |
 | `/assistant-clients` | `EhosWeb.AssistantClientsLive` | Installation › AI assistant clients (Inst-Assistants). |
 | `/bindings` | `EhosWeb.BindingsLive` | Application › Access for the role bindings in an application (Access, Access-0). The page of a person lists the role bindings of that person (Person). |
@@ -150,6 +150,7 @@ or `JS.push`. The module is the one whose code sends the event.
 | `older` | `EhosWeb.GitHubAccountsLive` | Shows the next page of one's linked GitHub accounts. | Account › Profile, the row "GitHub" (Account-GitHub). |
 | `remove` | `EhosWeb.GitHubAccountsLive` | Removes a linked GitHub account. | Account › Profile, the row "GitHub" (Account-GitHub). |
 | `check` | `EhosWeb.InstallationDomainLive` | Checks the DNS records of the installation now. | Installation › Domains, "Check now" (Inst-Domains). |
+| `provider` | `EhosWeb.InstallationDomainLive` | Shows the names and values of the DNS records as a DNS provider takes them. | Installation › Domains, "Names and values as" in the head of the card (Inst-Domains). |
 | `mail_agree` | `EhosWeb.InstallationLive` | Agrees that an application sends mail. | Installation › Mail (Inst-Mail). The page of an environment, the card "Agreements" (Environment). |
 | `mail_withdraw` | `EhosWeb.InstallationLive` | Withdraws the agreement to send mail. | Installation › Mail (Inst-Mail). The page of an environment, the card "Agreements" (Environment). |
 | `environment` | `EhosWeb.LandscapeLive` | Picks the environment that the map shows. | The map, the switcher in its header (Landscape). |
@@ -214,7 +215,7 @@ states, notices and empty sentences that the section shows today. The rebuild ke
 
 | Section | Page | Place | States |
 | --- | --- | --- | --- |
-| `navigation` | `/` | The menu on every page: Home, Applications, People and Installation (Main, Phone). Under "More", the pages whose object does not hold them yet, and the other tabs of the installation. | links that the capabilities of the reader allow, Installation to its first tab that the reader may open, the link of the page open, closed on a phone under "Menu" |
+| `navigation` | `/` | The menu on every page: Home, Applications, People and Installation (Main, Phone). Under "More", the pages whose object does not hold them yet. | links that the capabilities of the reader allow, Installation to its first tab that the reader may open, the link of the page open, closed on a phone under "Menu" |
 | `account` | `/` | The account box at the bottom of the menu, with its menu and "Sign out" (Notices). | signed in as, the tabs of the account, GitHub accounts, theme, sign out |
 | `client-error` | `/` | The notices on every page (Notices). | the console cannot reach the server, reconnecting |
 | `server-error` | `/` | The notices on every page (Notices). | something went wrong, reconnecting |
@@ -292,13 +293,13 @@ states, notices and empty sentences that the section shows today. The rebuild ke
 | `records` | `/installation/domain` | Installation › Domains, the card "DNS records of the installation" (Inst-Domains). | correct, missing, another value, a CNAME, not checked, the provider as a select in the card, no public certificates, values unknown, the zone is not known yet, who asked the last check, the check failed |
 | `problems` | `/installation/domain` | Installation › Domains, "Records to remove", shown only when some exist (Inst-Domains). | the records to remove |
 | `addresses` | `/installation/domain` | Installation › Domains, the addresses without a certificate, shown only when some exist (Inst-Domains). | filled, no addresses |
-| `map-domain` | `/domains` | Application › Domains, "Map a domain" in the head of the card (Domains). | the allowed parent domains, the entry, named by, mapping blocked, none allowed, values unknown |
-| `mappings` | `/domains` | Application › Domains, and the domains of all applications on Installation › Domains (Domains, Inst-Domains). | waiting, issuing, switching, active, failed with the reason, lost, removing, no mapped domains |
+| `map-domain` | `/domains` | "Map a domain" in the head of the card "Domains of applications" (Inst-Domains, Domains). | the allowed parent domains, the entry, named by, mapping blocked, none allowed, values unknown |
+| `mappings` | `/domains` | The card "Domains of applications", under Installation › Domains (Inst-Domains). Application › Domains links to it (Domains). | waiting, issuing, switching, active, failed with the reason, lost, removing, no mapped domains |
 | `state` | `/domains/:name` | Application › Domains, the row of the domain, opened (Domains). | the state with its sentence, the last check, the advice, the next check |
 | `record` | `/domains/:name` | Application › Domains, the DNS record of the domain, opened (Domains). | the record type, the steps for each provider, Cloudflare CAA and DNS only |
-| `known-assistants` | `/assistant-clients` | Installation › AI assistant clients, one table with the known clients (Inst-Assistants). | allowed, not allowed, the host is not named, listed as the other kind |
+| `known-assistants` | `/assistant-clients` | Installation › AI assistant clients, the card of clients, its rows of the known clients (Inst-Assistants). | allowed, not allowed, the host is not named, listed as the other kind |
 | `add-assistant-client` | `/assistant-clients` | Installation › AI assistant clients, "List another client" in the head of the card (Inst-Assistants). | the allowed hosts, the warning about a program on the computer |
-| `assistant-clients` | `/assistant-clients` | Installation › AI assistant clients, the same table, the clients listed by address (Inst-Assistants). | listed, no AI assistant clients |
+| `assistant-clients` | `/assistant-clients` | Installation › AI assistant clients, the card of clients, its rows of the clients listed by address (Inst-Assistants). | listed, no AI assistant clients |
 | `principals` | `/bindings` | Application › Access, a table card with a column "Role" (Access, Access-0). | the role bindings of each person and agent, no one |
 | `principal-scopes` | `/bindings/:principal` | The page of a person or an agent, the card "Roles" (Person, Principal). | ends, granted by, from an environment template, the reason, role gone, beyond its owner, ended, extend, bound already, no role bindings, you cannot bind a role to them |
 | `bind-form` | `/bindings/:principal` | "Give a role" in the head of the card "Roles" (Person, Access). | included already, the duration and the reason for data roles in production, a database outside the installation |
