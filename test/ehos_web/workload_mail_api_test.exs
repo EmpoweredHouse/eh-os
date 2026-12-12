@@ -332,7 +332,9 @@ defmodule EhosWeb.WorkloadMailAPITest do
   end
 
   test "decodes a body within its limit in a bounded heap", c do
-    dense = "[" <> String.duplicate("{},", div(Ehos.Mail.max_body_bytes(), 3) - 1) <> "{}]"
+    # About 13 MB, within the length the route reads, and more than its heap holds decoded.
+    dense = "[" <> String.duplicate("{},", div(Ehos.Mail.max_body_bytes(), 4)) <> "{}]"
+    assert byte_size(dense) < Ehos.Mail.max_body_bytes() - 100
     token = credential(c)
 
     assert_error_sent 413, fn ->
