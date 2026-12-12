@@ -1,10 +1,9 @@
 defmodule EhosWeb.GitHubAccountsLive do
   @moduledoc """
-  Links, lists and removes the GitHub accounts linked to a person (D-110, D-222), at
-  `/github-accounts`, in the frame of their account, as the row GitHub of Account › Profile
-  (D-223): the runs an account starts in a trusted
-  repository are attributed to its person, and four eyes keeps them from approving what those runs
-  put on trial.
+  Links, lists and removes the GitHub accounts linked to a person (D-222), at `/github-accounts`,
+  the row GitHub of their account's Profile: the runs an account starts in a trusted repository
+  are attributed to its person, and four eyes keeps them from approving what those runs put on
+  trial.
 
   It needs no capability beyond the console's: a person sees, links and removes their own. A
   person links an account by signing in with GitHub: the page names who is signed in, and its form

@@ -32,7 +32,7 @@ defmodule EhosWeb.PersonLive.Settings.Profile do
             Profile
           </h2>
           <p class="mt-0.5 text-sm text-fg-secondary">
-            This card holds your name, your email address, your password, your GitHub accounts and the colours of the console on this device.
+            This card holds your name, your email address, your password and the colours of the console on this device.
           </p>
         </div>
       </div>
@@ -141,7 +141,10 @@ defmodule EhosWeb.PersonLive.Settings.Profile do
   # the other.
   defp row(assigns) do
     ~H"""
-    <div id={@id} class="grid gap-3 border-t border-line-faint px-4 py-4 sm:grid-cols-[13rem_1fr] sm:gap-6">
+    <div
+      id={@id}
+      class="grid gap-3 border-t border-line-faint px-4 py-4 sm:grid-cols-[13rem_1fr] sm:gap-6"
+    >
       <div>
         <h3 class="text-[13.5px] font-medium text-fg">{@title}</h3>
         <p class="mt-0.5 text-xs text-fg-tertiary">{@about}</p>

@@ -1,6 +1,6 @@
 project: ehos
 kind: Changed
-body: 'The account box opens your account, with one row of tabs: Roles, Profile, Sign-ins, AI assistants, Credentials, Data sessions and Activity. Sign-ins lists your terminals and the AI assistants signed in as you. Profile holds the theme, and leads to the GitHub accounts linked to you.'
+body: 'The account box opens your account, with one row of tabs: Roles, Profile, Sign-ins, AI assistants, Credentials, Data sessions and Activity. Sign-ins lists your terminals and the AI assistants signed in as you. Profile holds the theme. If you may open the console, Profile also leads to your GitHub accounts.'
 time: 2026-12-12T02:10:00+01:00
 custom:
     Breaking: "No"

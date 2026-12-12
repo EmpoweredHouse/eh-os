@@ -121,7 +121,9 @@ defmodule EhosWeb.AccountTest do
 
       {:ok, github, _html} =
         view
-        |> element(~s(#profile #github-accounts-row a#github-accounts-link[href="/github-accounts"]))
+        |> element(
+          ~s(#profile #github-accounts-row a#github-accounts-link[href="/github-accounts"])
+        )
         |> render_click()
         |> follow_redirect(conn)
 
