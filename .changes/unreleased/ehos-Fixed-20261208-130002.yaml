@@ -1,7 +1,0 @@
-project: ehos
-kind: Fixed
-body: "A terminal sign-in that is past its limit no longer shows in the console's settings, `GET /api/v1/me/terminals` or `ehosctl terminals`. To sign it out answers 404 and is not recorded."
-time: 2026-12-08T13:00:02.000000+01:00
-custom:
-    Breaking: "No"
-    Issue: EmpoweredHouse/eh-os#2141

@@ -1,7 +1,0 @@
-project: ehos
-kind: Fixed
-body: A NATS server that answers slowly no longer holds an environment's pass for minutes. The operator starts no new work in a pass after 25 seconds, and the next pass continues the work.
-time: 2026-12-10T19:34:49.000000+01:00
-custom:
-    Breaking: "No"
-    Issue: EmpoweredHouse/eh-os#2287

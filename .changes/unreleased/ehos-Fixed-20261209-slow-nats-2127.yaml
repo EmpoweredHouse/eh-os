@@ -1,7 +1,0 @@
-project: ehos
-kind: Fixed
-body: "When NATS answers slowly, the operator's reads of event delivery no longer hold an environment's pass: they take at most 20 seconds, and the durable consumers they did not reach are read on a later pass."
-time: 2026-12-09T23:51:40.6285+01:00
-custom:
-    Breaking: "No"
-    Issue: EmpoweredHouse/eh-os#2127

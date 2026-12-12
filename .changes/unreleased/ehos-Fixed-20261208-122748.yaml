@@ -1,7 +1,0 @@
-project: ehos
-kind: Fixed
-body: The MCP server makes the idempotency key it sends from the model's key, the person and the input. A key that the model uses again with another input sends a new command, not the first command's receipt
-time: 2026-12-08T12:27:48.347419+01:00
-custom:
-    Breaking: "No"
-    Issue: EmpoweredHouse/eh-os#2147
