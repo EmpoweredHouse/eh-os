@@ -145,7 +145,11 @@ defmodule EhosWeb.AccountTest do
       {:ok, view, _html} = conn |> log_in_person(c.person) |> live(~p"/me/assistants")
 
       refute has_element?(view, "#assistant-sign-ins")
-      assert has_element?(view, ~s(#assistant-sign-ins-moved a[href="/people/settings?tab=sign-ins"]))
+
+      assert has_element?(
+               view,
+               ~s(#assistant-sign-ins-moved a[href="/people/settings?tab=sign-ins"])
+             )
     end
   end
 

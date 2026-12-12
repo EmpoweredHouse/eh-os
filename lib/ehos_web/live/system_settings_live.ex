@@ -49,7 +49,6 @@ defmodule EhosWeb.SystemSettingsLive do
   def mount(_params, _session, socket) do
     {held, socket} = EhosWeb.Authorize.held(socket)
 
-    {:ok,
-     assign(socket, console?: EhosWeb.Authorize.console?(held), page_title: "Theme")}
+    {:ok, assign(socket, console?: EhosWeb.Authorize.console?(held), page_title: "Theme")}
   end
 end
