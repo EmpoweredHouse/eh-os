@@ -228,7 +228,10 @@ defmodule EhosWeb.Plugs.DeploymentParts do
   defp kept(_opts, document, graph), do: [document | graph]
 
   defp headers(conn) do
-    case reading(conn, &Conn.read_part_headers(&1, length: @headers_length, max_headers: @max_headers)) do
+    case reading(
+           conn,
+           &Conn.read_part_headers(&1, length: @headers_length, max_headers: @max_headers)
+         ) do
       {:ok, headers, conn} ->
         {:ok, name(headers), conn}
 

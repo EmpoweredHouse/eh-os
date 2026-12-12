@@ -317,7 +317,11 @@ defmodule EhosWeb.WorkloadMailAPITest do
 
     attachments =
       for n <- 1..20,
-          do: %{"filename" => "part-#{n}.txt", "content_type" => "text/plain", "content" => content}
+          do: %{
+            "filename" => "part-#{n}.txt",
+            "content_type" => "text/plain",
+            "content" => content
+          }
 
     body = Map.merge(body(c), %{"text" => text, "html" => text, "attachments" => attachments})
 
