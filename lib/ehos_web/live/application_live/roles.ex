@@ -8,7 +8,7 @@ defmodule EhosWeb.ApplicationLive.Roles do
 
   use EhosWeb, :html
 
-  import EhosWeb.ApplicationLive.Format, only: [at: 1]
+  import EhosWeb.ApplicationLive.Format, only: [at: 1, environments_said: 1]
   import EhosWeb.CapabilityComponents
 
   alias Ehos.Applications.ManifestVersion
@@ -114,11 +114,20 @@ defmodule EhosWeb.ApplicationLive.Roles do
             </span>
             <span class="mt-1 flex flex-wrap gap-1">
               <.badge :if={row.latest} class="version-latest">latest</.badge>
-              <.badge :if={row.in_force_in != []} kind={:accent} class="version-in-force">
-                in force in {Enum.join(row.in_force_in, ", ")}
+              <.badge
+                :if={row.in_force_in != []}
+                kind={:accent}
+                class="version-in-force"
+                title={names(row.in_force_in)}
+              >
+                in force in {environments_said(row.in_force_in)}
               </.badge>
-              <.badge :if={row.deployed_in != []} class="version-deployed">
-                deployed in {Enum.join(row.deployed_in, ", ")}
+              <.badge
+                :if={row.deployed_in != []}
+                class="version-deployed"
+                title={names(row.deployed_in)}
+              >
+                deployed in {environments_said(row.deployed_in)}
               </.badge>
             </span>
           </:col>
@@ -147,6 +156,8 @@ defmodule EhosWeb.ApplicationLive.Roles do
     </div>
     """
   end
+
+  defp names(environments), do: Enum.map_join(environments, ", ", & &1.name)
 
   # #1129: the version in force in an environment, since when, and how it came there: with a
   # deployment, which a promotion may have decided, or activated by hand before D-154.
