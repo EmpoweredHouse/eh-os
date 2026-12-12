@@ -1,4 +1,4 @@
-defmodule Ehos.DeploymentIdentities.GitHubLinkAttemptIndexTest do
+defmodule Ehos.Repo.GitHubLinkAttemptsMigrationTest do
   # #2337: a delete or an update of a person checks the foreign key of `github_link_attempts`,
   # which finds that person's attempts by an index only when its first column is `person_id` and
   # it covers every row: the partial indexes on `person_id` cannot serve the check.
