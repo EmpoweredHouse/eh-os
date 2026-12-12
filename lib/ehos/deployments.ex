@@ -2016,8 +2016,8 @@ defmodule Ehos.Deployments do
   the running code may disagree.
 
   Each version has its roles and their capabilities, and the hosts outside the installation it
-  lets the workload reach, `host:port` (D-135); whether it is the latest; the names of the
-  environments listed where it is in force and where it is deployed; how it arrived
+  lets the workload reach, `host:port` (D-135); whether it is the latest; the environments
+  listed where it is in force and where it is deployed; how it arrived
   (`t:arrived/0`); and what `Ehos.Applications.diff/2` finds from the version before it, or nil
   for the first (#1129).
   """

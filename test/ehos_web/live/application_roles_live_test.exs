@@ -249,10 +249,8 @@ defmodule EhosWeb.ApplicationRolesLiveTest do
     refute has_element?(view, deployed, c.target.name)
     refute has_element?(view, deployed, c.administrator.email)
 
-    assert has_element?(
-             view,
-             ~s(#versions-#{c.submitted.id} .version-deployed[title*="#{staging.name}"])
-           )
+    deployed_here = ~s(#versions-#{c.submitted.id} .version-deployed[title="#{staging.name}"])
+    assert has_element?(view, deployed_here, "deployed in 1 preview")
 
     submitted = "#versions-#{c.submitted.id} .version-arrived"
     assert has_element?(view, submitted, "Submitted on its own.")

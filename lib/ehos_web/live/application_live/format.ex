@@ -1,6 +1,6 @@
 defmodule EhosWeb.ApplicationLive.Format do
   @moduledoc """
-  Writes a time, an image or a kind of workload for the parts of an application's page
+  Writes a time, an image, a kind of workload or a list of environments for the parts of an application's page
   (`EhosWeb.ApplicationLive`): a version's, a deployment's, a build's, a secret's, an agreement's;
   and for the list of applications (`EhosWeb.ApplicationsLive`).
   """
@@ -27,4 +27,22 @@ defmodule EhosWeb.ApplicationLive.Format do
   @spec kind(:application | :service) :: String.t()
   def kind(:application), do: "Application"
   def kind(:service), do: "Utility service"
+
+  @doc """
+  Where a version runs, short enough for a badge: the shared environments by name, and the
+  previews by their number, which can reach dozens, as in `production · 12 previews`. The page
+  names each environment in the badge's title.
+  """
+  @spec environments_said([%{name: String.t(), type: atom()}]) :: String.t()
+  def environments_said(environments) do
+    {previews, shared} = Enum.split_with(environments, &(&1.type == :ephemeral))
+
+    [Enum.map_join(shared, ", ", & &1.name), previews_said(length(previews))]
+    |> Enum.reject(&(&1 == ""))
+    |> Enum.join(" · ")
+  end
+
+  defp previews_said(0), do: ""
+  defp previews_said(1), do: "1 preview"
+  defp previews_said(count), do: "#{count} previews"
 end

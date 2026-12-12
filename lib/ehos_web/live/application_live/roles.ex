@@ -8,7 +8,7 @@ defmodule EhosWeb.ApplicationLive.Roles do
 
   use EhosWeb, :html
 
-  import EhosWeb.ApplicationLive.Format, only: [at: 1]
+  import EhosWeb.ApplicationLive.Format, only: [at: 1, environments_said: 1]
   import EhosWeb.CapabilityComponents
 
   alias Ehos.Applications.ManifestVersion
@@ -120,14 +120,14 @@ defmodule EhosWeb.ApplicationLive.Roles do
                 class="version-in-force"
                 title={names(row.in_force_in)}
               >
-                in force in {runs_in(row.in_force_in)}
+                in force in {environments_said(row.in_force_in)}
               </.badge>
               <.badge
                 :if={row.deployed_in != []}
                 class="version-deployed"
                 title={names(row.deployed_in)}
               >
-                deployed in {runs_in(row.deployed_in)}
+                deployed in {environments_said(row.deployed_in)}
               </.badge>
             </span>
           </:col>
@@ -156,20 +156,6 @@ defmodule EhosWeb.ApplicationLive.Roles do
     </div>
     """
   end
-
-  # Where a version runs, short enough for a badge: the shared environments by name, and the
-  # previews by their number, which can reach dozens. The badge's title names them all.
-  defp runs_in(environments) do
-    {previews, shared} = Enum.split_with(environments, &(&1.type == :ephemeral))
-
-    [Enum.map_join(shared, ", ", & &1.name), previews_said(length(previews))]
-    |> Enum.reject(&(&1 == ""))
-    |> Enum.join(" · ")
-  end
-
-  defp previews_said(0), do: ""
-  defp previews_said(1), do: "1 preview"
-  defp previews_said(count), do: "#{count} previews"
 
   defp names(environments), do: Enum.map_join(environments, ", ", & &1.name)
 
