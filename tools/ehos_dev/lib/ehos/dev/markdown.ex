@@ -10,18 +10,16 @@ defmodule Ehos.Dev.Markdown do
   digest and renamed into place whole; one is taken away only by renaming it aside first, so a
   check never finds one half made or half removed under its name, and two checks at once do not
   break each other. `npm ci` runs with `--ignore-scripts`, so no package's install
-  script runs, and `--no-audit`. The audit's findings, accepted on 8 October 2026, each need
-  hostile input that here comes only from this repository, as trusted as its code:
-
-    * `braces` (GHSA-vfj7-8cjw-p6xm, high, no fixed version): a stack exhaustion on deeply nested
-      glob patterns, which come from `.markdownlint-cli2.jsonc`;
-    * `smol-toml` (GHSA-r4xh-jqrq-34v2, moderate): quadratic parsing of TOML, of which the
-      repository has none for the tool to read;
-    * `katex` (GHSA-238p-pmpm-9mq7, low): a trust bypass in `$$` math, which the Markdown does not
-      use.
+  script runs, and `--no-audit`: an advisory published later would otherwise change what a check
+  of unchanged files prints. GitHub's Dependabot alerts report such advisories for the lock file
+  instead; `npm audit` found none on 12 December 2026 (#2387).
 
   Renovate proposes a newer `markdownlint-cli2` when one comes; what it pulls in changes with it,
-  since the lock file is not maintained on its own.
+  since the lock file is not maintained on its own. One package is pinned apart from it:
+  `package.json` overrides `katex` to a release past GHSA-238p-pmpm-9mq7, since
+  `micromark-extension-math` 3.1.0, which `markdownlint` uses, asks for `^0.16`, and no 0.16
+  release is fixed. Remove the override once a release of `micromark-extension-math` allows the
+  fixed `katex` (#2387).
   """
 
   alias EhosPlatform.CommandRunnerImpl
