@@ -506,8 +506,6 @@ defmodule EhosWeb.ApplicationSecretsLiveTest do
     refute render(view) =~ @value
   end
 
-  # #769: whether someone may manage the secrets is read again as the tab opens; one whose right
-  # went since the page opened goes to the page's own address.
   # #2386: the form's address, for someone it is not offered to, is the tab's on the same template.
   test "the form's address keeps its template for someone it is not offered to", c do
     {:ok, sandbox} =
@@ -529,6 +527,8 @@ defmodule EhosWeb.ApplicationSecretsLiveTest do
              )
   end
 
+  # #769: whether someone may manage the secrets is read again as the tab opens; one whose right
+  # went since the page opened goes to the page's own address.
   test "the template defaults go from the tab of someone whose right to them went meanwhile", c do
     {:ok, _template} =
       Templates.create(Scope.for_person(c.administrator), %{"name" => "sandbox"})

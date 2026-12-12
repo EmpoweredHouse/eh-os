@@ -90,7 +90,7 @@ defmodule EhosWeb.ApplicationLive.Previews do
     <.disclosure id="previews-limits" title="When a preview gets these, and when it does not">
       <ul class="list-disc space-y-1.5 pl-5 text-sm text-fg-secondary">
         <li :if={@secrets?} id="previews-limits-secrets">
-          A preview uses its own value of a secret first. If you set a new value here, EHOS restarts the deployments in those previews that use the secret without a pinned version. You cannot delete a value while a deployment that is in force, or about to be, uses it.
+          A preview uses its own value of a secret first. If you set a new value here, EHOS restarts the deployments in the previews that use the secret without a pinned version. You cannot delete a value while a deployment that is in force, or about to be, uses it.
         </li>
         <li :if={@roles? or @people? or @services?} id="previews-limits-off">
           When a person makes a preview, they can turn off {off_said(@roles?, @people?, @services?)} of the environment template for it.
@@ -117,16 +117,16 @@ defmodule EhosWeb.ApplicationLive.Previews do
           While a deployment by a pipeline is in force in the preview, or one failed after the active deployment, the application cannot read the people there.
         </li>
         <li :if={@services?} id="previews-limits-services">
-          At its next deployment, a preview gets a copy of each service listed here that its version asks for. A service no longer listed is withdrawn.
+          At its next deployment, a preview gets a copy of each service listed here that its version asks for. At that deployment, EHOS withdraws a copy that the preview no longer gets.
         </li>
         <li :if={@services?}>
           EHOS skips a copy if production does not run the service, if the service needs a database, or if the person who added it can no longer deploy it.
         </li>
         <li :if={@services?}>
-          EHOS also skips a copy if the service sends data to a host outside the installation that the application's side did not agree to.
+          EHOS also skips a copy if the service sends data to a host outside the installation that nobody agreed to, or if the person who agreed can no longer approve releases.
         </li>
         <li :if={@services?}>
-          A person who can approve the releases of the application agrees to those hosts. They do it on the page For you, under Promotions.
+          A person who can approve the releases of the application agrees to those hosts on the page For you.
         </li>
       </ul>
     </.disclosure>
