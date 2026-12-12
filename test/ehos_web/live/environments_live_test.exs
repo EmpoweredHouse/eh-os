@@ -879,6 +879,16 @@ defmodule EhosWeb.EnvironmentsLiveTest do
         )
 
       refute has_element?(view, "#environment-parked")
+
+      # A crafted request from someone who may not deploy here is refused, and says why.
+      render_hook(view, "parked", %{
+        "action" => "deliver",
+        "consumer" => "ledger8_sinvoices",
+        "sequence" => "3",
+        "parked-id" => "event-5"
+      })
+
+      assert render(view) =~ "You cannot deliver again or drop this message."
     end
 
     @tag evidence: "D-216"

@@ -2,8 +2,11 @@ defmodule EhosWeb.EnvironmentComponents do
   @moduledoc """
   Shows what the operator reported about an environment (D-55): `Ready` as the
   one state that matters, anything else with its reason; how each application there takes the
-  events it subscribes to (D-206), and the messages parked there (D-216); and the ephemeral environments that hold a count, when one
-  refused a new environment (D-156).
+  events it subscribes to (D-206), and the messages parked there (D-216); and the ephemeral
+  environments that hold a count, when one refused a new environment (D-156).
+
+  It also asks the operator to deliver again or drop a parked message (`request_parked/3`), and
+  says why such a request was refused, for the console and for EHOS's API (`parked_refusal/1`).
   """
 
   use Phoenix.Component
