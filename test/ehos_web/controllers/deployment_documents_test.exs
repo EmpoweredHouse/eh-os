@@ -182,6 +182,23 @@ defmodule EhosWeb.DeploymentDocumentsTest do
       assert nothing_deployed?()
     end
 
+    test "is 413 for a part with more than 10 headers", c do
+      headers = Enum.map_join(1..11, "", &"x-header-#{&1}: x\r\n")
+
+      body =
+        "--#{@boundary}\r\ncontent-disposition: form-data; name=\"manifest\"\r\n" <>
+          headers <> "\r\n{}\r\n--#{@boundary}--\r\n"
+
+      conn = post_body(c, body)
+
+      assert json_response(conn, 413) == %{
+               "error" => "too_large",
+               "message" => "A part's headers are larger than 8192 bytes, or more than 10."
+             }
+
+      assert nothing_deployed?()
+    end
+
     test "is 413 for a manifest past its limit", c do
       large = String.duplicate(" ", Ehos.Applications.max_manifest_bytes() + 1)
       conn = deploy(c, [{"manifest", large}])

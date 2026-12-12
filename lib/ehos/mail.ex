@@ -341,6 +341,15 @@ defmodule Ehos.Mail do
   @spec max_body_bytes() :: pos_integer()
   def max_body_bytes, do: div(@attachment_bytes * 4, 3) + 6 * @max_body + 1024 * 1024
 
+  @doc """
+  The most words of heap the JSON of `POST /api/v1/mail` may take while it is decoded
+  (`EhosWeb.Plugs.Parsers`), past Plug's default of 4 million: 16 for each byte of text and HTML,
+  which JSON may escape one character at a time, and one for every 8 bytes of the rest of the most
+  it reads. A message this module takes, escaped throughout, needs about 7 million.
+  """
+  @spec max_parse_heap_words() :: pos_integer()
+  def max_parse_heap_words, do: 16 * @max_body + div(max_body_bytes(), 8)
+
   # What the message asks, every reason it is refused for at once.
   defp read(params, attachment_bytes) do
     {to, to_reasons} = recipients(params["to"])

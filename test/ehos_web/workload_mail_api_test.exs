@@ -309,6 +309,24 @@ defmodule EhosWeb.WorkloadMailAPITest do
     end
   end
 
+  test "reads a message as large as it takes, its text and HTML escaped throughout", c do
+    {:ok, _} = Agreements.agree(c.admin, c.ledger.id, c.target.id, %{level: :internal})
+    # Each character is escaped in JSON: past Plug's default heap for decoding (1.20.5).
+    text = String.duplicate("\"\n", 128 * 1024)
+    content = Base.encode64(:binary.copy("0123456789abcdef", 32 * 1024))
+
+    attachments =
+      for n <- 1..20,
+          do: %{"filename" => "part-#{n}.txt", "content_type" => "text/plain", "content" => content}
+
+    body = Map.merge(body(c), %{"text" => text, "html" => text, "attachments" => attachments})
+
+    assert %{"messages" => [%{"sent" => true}]} =
+             c |> credential() |> send_mail(body) |> json_response(200)
+
+    assert_email_sent(fn email -> assert email.text_body == text end)
+  end
+
   test "answers mail_disabled while the installation sends no mail", c do
     {:ok, _} = Agreements.agree(c.admin, c.ledger.id, c.target.id, %{level: :internal})
     mock_mail_disabled()

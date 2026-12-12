@@ -43,6 +43,7 @@ defmodule EhosWeb.Plugs.DeploymentParts do
 
   # A part's headers are a disposition and perhaps a type: far less than Plug's 64 KB.
   @headers_length 8_192
+  @max_headers 10
   # How much is read at a time: Plug passes its `:length` to the adapter as the most one read
   # returns, and checks it only between reads, so a part is read in chunks this long and counted.
   @read_length 65_536
@@ -227,7 +228,7 @@ defmodule EhosWeb.Plugs.DeploymentParts do
   defp kept(_opts, document, graph), do: [document | graph]
 
   defp headers(conn) do
-    case reading(conn, &Conn.read_part_headers(&1, length: @headers_length)) do
+    case reading(conn, &Conn.read_part_headers(&1, length: @headers_length, max_headers: @max_headers)) do
       {:ok, headers, conn} ->
         {:ok, name(headers), conn}
 
@@ -236,7 +237,7 @@ defmodule EhosWeb.Plugs.DeploymentParts do
 
       {:error, :too_large, conn} ->
         {:error, conn, :request_entity_too_large, :too_large,
-         "A part's headers are larger than #{@headers_length} bytes."}
+         "A part's headers are larger than #{@headers_length} bytes, or more than #{@max_headers}."}
 
       error ->
         error
