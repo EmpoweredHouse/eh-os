@@ -10,7 +10,8 @@ defmodule EhosWeb.Navigation do
 
   A page whose place in an object the console does not have yet goes under them, in the group
   More, with the capability of its page; no page is there now, and the menu then draws no More.
-  The links of the account box's menu follow.
+  The tabs of the account follow: the account box's menu opens the first of them, and is marked
+  on each of them.
 
   The link of the page being viewed is marked `active?`, on every navigation within the session:
   each link names the addresses that belong to it (D-42).
@@ -26,7 +27,7 @@ defmodule EhosWeb.Navigation do
   One link: its DOM id, its label, where it goes, its icon, its group, the addresses it owns, each
   `:exact` or `:nested` (its pages under it too), and whether it leads to the page being viewed.
   The groups are `:main` for the 4 links, `:more` for the pages that wait for their place, and
-  `:account` for the menu of the account box.
+  `:account` for the tabs of the account, which the account box opens.
   """
   @type link :: %{
           id: String.t(),
@@ -60,7 +61,8 @@ defmodule EhosWeb.Navigation do
   end
 
   @doc """
-  The links `person` may follow, in the order they are shown: the menu's, then the account box's.
+  The links `person` may follow, in the order they are shown: the menu's, then the tabs of the
+  account, the first of which the account box opens.
   Someone who may not open the console is shown only the settings of their account (D-131).
   """
   @spec links(Ehos.Accounts.Person.t() | nil) :: [link()]

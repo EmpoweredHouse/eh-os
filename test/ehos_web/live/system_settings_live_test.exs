@@ -4,11 +4,11 @@ defmodule EhosWeb.SystemSettingsLiveTest do
   import Phoenix.LiveViewTest
   import Ehos.AccountsFixtures
 
-  test "the account menu leads to the account's profile, which holds the theme, and not the theme",
+  test "the account leads to its profile, which holds the theme, and the account menu has no theme",
        %{conn: conn} do
     {:ok, view, _html} = conn |> log_in_person(person_fixture()) |> live(~p"/credentials")
 
-    assert has_element?(view, ~s|#account #account-profile[href="/people/settings"]|)
+    assert has_element?(view, ~s|#object-tabs #object-tab-profile[href="/people/settings"]|)
     refute has_element?(view, "#account-system-settings")
     refute has_element?(view, "#theme-toggle")
   end
