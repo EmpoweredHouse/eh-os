@@ -4,8 +4,8 @@ defmodule Ehos.Mcp.Catalogue do
   each application opens to assistants, cut by EHOS to what the person's credential would carry
   in the environment (`Ehos.SignIn.AssistantExchange`). Nothing here calls anything.
 
-  A query's arguments are checked against the capability's input schema before the role sends
-  it, within a second: a schema is the application's, and one `pattern` can
+  A call's arguments are checked against the capability's input schema before the role sends it,
+  within a bound on the work of the check: a schema is the application's, and one `pattern` can
   take far longer than a call should.
   """
 
@@ -13,7 +13,20 @@ defmodule Ehos.Mcp.Catalogue do
   @max_found 50
   # What `find` shows of a description: its first line, up to so many characters.
   @max_line 200
-  @check_timeout 1_000
+  # The most reductions a schema check may use: a bound on work, not on time, so that a check that
+  # waits for a scheduler on a busy node is not refused (#2384). A check of arguments as they come
+  # takes 2,000 to 9,000; one value of an array whose `items` has one `pattern` costs about 45, and
+  # 256 KiB holds at most about 130,000 values, about 6,000,000. A richer `items` costs more. A
+  # reduction's cost depends on the work: a `pattern` that scans again from each place in a long
+  # text, such as `\w*\d`, costs up to about 140 nanoseconds, so the bound stops it after about 1.4
+  # seconds of CPU.
+  @check_reductions 10_000_000
+  # The most milliseconds a schema check may last, whatever its reductions: past what a check takes
+  # on a node that is not starved. A call holds one of a pod's 8 connections while it is checked:
+  # at 2 seconds, one person's 120 calls a minute hold at most 4 of them.
+  @check_milliseconds 2_000
+  # How many milliseconds pass between two counts of the check's reductions.
+  @check_tick 10
   # The values one query sends, lists counted by member: an argument object of 256 KiB holds far more.
   @max_pairs 1_000
   # D-214: the featured tools one person sees, so `tools/list` never returns more than 25.
@@ -22,6 +35,9 @@ defmodule Ehos.Mcp.Catalogue do
   @tool_name ~r/\A[A-Za-z0-9_.-]{1,128}\z/
   # What the application's engine takes as an idempotency key (`EhosContract.Plug`).
   @idempotency_key ~r/\A[\x21-\x7E]{1,255}\z/
+
+  @typedoc "The limits of a schema check: the reductions it may use and the milliseconds it may last."
+  @type limits :: [reductions: pos_integer(), milliseconds: pos_integer()]
 
   @typedoc "A person's view, as `c:Ehos.Mcp.Governance.view/2` answers it."
   @type view :: %{String.t() => term()}
@@ -75,15 +91,16 @@ defmodule Ehos.Mcp.Catalogue do
 
   @doc """
   The query `capability` of `application` in `view`, with its address, once `arguments` hold to
-  its input schema within `timeout` milliseconds; or the reason it cannot be sent, for the model.
+  its input schema within the check's `limits`; or the reason it cannot be sent, for the model.
+  `limits` takes `reductions` and `milliseconds`, each with a default past what a check takes.
   """
-  @spec query(view(), String.t(), String.t(), map(), pos_integer()) ::
+  @spec query(view(), String.t(), String.t(), map(), limits()) ::
           {:ok, %{address: String.t(), capability: String.t(), pairs: [{String.t(), String.t()}]}}
           | {:error, String.t()}
-  def query(view, application, capability, arguments, timeout \\ @check_timeout) do
+  def query(view, application, capability, arguments, limits \\ []) do
     with {:ok, app, entry} <- capability(view, application, capability),
          :ok <- kind(entry, "query"),
-         :ok <- check(entry["input"], arguments, timeout),
+         :ok <- check(entry["input"], arguments, limits),
          {:ok, pairs} <- pairs(arguments) do
       {:ok, %{address: app["address"], capability: capability, pairs: pairs}}
     end
@@ -91,11 +108,11 @@ defmodule Ehos.Mcp.Catalogue do
 
   @doc """
   The command or recording `capability` of `application` in `view`, with its address, once
-  `arguments` hold to its input schema within `timeout` milliseconds and `key` is an idempotency
+  `arguments` hold to its input schema within the check's `limits`, as in `query/5`, and `key` is an idempotency
   key the engine takes: required for a command that creates its unit (D-214), sent whenever given.
   `confirm` says whether the person confirms it before it is sent.
   """
-  @spec command(view(), String.t(), String.t(), map(), String.t() | nil, pos_integer()) ::
+  @spec command(view(), String.t(), String.t(), map(), String.t() | nil, limits()) ::
           {:ok,
            %{
              address: String.t(),
@@ -108,11 +125,11 @@ defmodule Ehos.Mcp.Catalogue do
              key: String.t() | nil
            }}
           | {:error, String.t()}
-  def command(view, application, capability, arguments, key, timeout \\ @check_timeout) do
+  def command(view, application, capability, arguments, key, limits \\ []) do
     with {:ok, app, entry} <- capability(view, application, capability),
          {:ok, kind} <- sent_kind(entry),
          :ok <- key(entry, key),
-         :ok <- check(entry["input"], arguments, timeout) do
+         :ok <- check(entry["input"], arguments, limits) do
       {:ok,
        %{
          address: app["address"],
@@ -258,15 +275,45 @@ defmodule Ehos.Mcp.Catalogue do
   defp kind(%{"capability" => capability, "kind" => kind}, wanted),
     do: {:error, "#{capability} is a #{kind}, not a #{wanted}."}
 
-  # The application's schema, checked in a process of its own that is killed at the time limit.
-  defp check(schema, arguments, timeout) do
+  # The application's schema, checked in a process of its own that is killed past either limit.
+  defp check(schema, arguments, limits) do
     task = Task.async(fn -> validated(schema, arguments) end)
 
-    case Task.yield(task, timeout) || Task.shutdown(task, :brutal_kill) do
-      {:ok, result} -> result
-      _late -> {:error, "The arguments took too long to check against the capability's schema."}
-    end
+    bounds = %{
+      reductions: Keyword.get(limits, :reductions, @check_reductions),
+      deadline:
+        System.monotonic_time(:millisecond) +
+          Keyword.get(limits, :milliseconds, @check_milliseconds)
+    }
+
+    awaited(task, bounds, Task.yield(task, @check_tick))
   end
+
+  defp awaited(_task, _bounds, {:ok, result}), do: result
+  # Only a caller that traps exits sees this, for a task killed from outside: `validated/2`
+  # answers every raise, throw and exit.
+  defp awaited(_task, _bounds, {:exit, _reason}), do: too_long()
+
+  defp awaited(task, bounds, nil) do
+    if past?(task, bounds),
+      do: stopped(Task.shutdown(task, :brutal_kill)),
+      else: awaited(task, bounds, Task.yield(task, @check_tick))
+  end
+
+  defp past?(task, %{reductions: reductions, deadline: deadline}) do
+    System.monotonic_time(:millisecond) > deadline or
+      used(Process.info(task.pid, :reductions)) > reductions
+  end
+
+  # A task that has ended has used nothing more: its result waits in the mailbox.
+  defp used({:reductions, used}), do: used
+  defp used(nil), do: 0
+
+  defp stopped({:ok, result}), do: result
+  defp stopped(_killed_or_exited), do: too_long()
+
+  defp too_long,
+    do: {:error, "The arguments took too long to check against the capability's schema."}
 
   defp validated(schema, arguments) do
     root = schema |> Ehos.JsonSchema.ecma() |> JSV.build!()
