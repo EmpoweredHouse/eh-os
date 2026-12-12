@@ -69,7 +69,8 @@ defmodule EhosWeb.CredentialsLive do
      socket
      |> assign(:options, for({label, audience} <- audiences, do: {label, encode(audience)}))
      |> assign(:form, credential_form("ehos"))
-     |> assign(:issued, nil)}
+     |> assign(:issued, nil)
+     |> assign(:page_title, "Credentials")}
   end
 
   @impl true

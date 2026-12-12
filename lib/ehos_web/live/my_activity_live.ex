@@ -47,7 +47,7 @@ defmodule EhosWeb.MyActivityLive do
   def mount(_params, _session, socket) do
     {:ok,
      socket
-     |> assign(before: nil, count: 0)
+     |> assign(before: nil, count: 0, page_title: "Activity")
      |> stream(:events, [], dom_id: &dom_id/1)
      |> page(nil)}
   end

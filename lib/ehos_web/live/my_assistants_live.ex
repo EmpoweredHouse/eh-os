@@ -106,17 +106,13 @@ defmodule EhosWeb.MyAssistantsLive do
             <strong>Allow read and change access</strong>: the AI assistant can also send commands, as you can send them yourself.
           </li>
         </ul>
-        <p class="text-sm">
-          Your roles still apply. EHOS asks again at each sign-in, and you can end a sign-in on the tab Sign-ins.
+        <p id="assistant-sign-ins-moved" class="text-sm">
+          Your roles still apply. EHOS asks again at each sign-in. The tab <.link
+            navigate={~p"/people/settings?tab=sign-ins"}
+            class="underline"
+          >Sign-ins</.link> lists the AI assistants signed in as you, and ends a sign-in.
         </p>
       </.section>
-
-      <p id="assistant-sign-ins-moved" class="text-sm">
-        The AI assistants signed in as you are on the tab <.link
-          navigate={~p"/people/settings?tab=sign-ins"}
-          class="underline"
-        >Sign-ins</.link>, where you end a sign-in.
-      </p>
     </Layouts.app>
     """
   end
@@ -196,7 +192,8 @@ defmodule EhosWeb.MyAssistantsLive do
     {:ok,
      socket
      |> assign(:connections, AssistantConnections.for_person(scope))
-     |> assign(:manages_clients?, AssistantClients.manages?(scope))}
+     |> assign(:manages_clients?, AssistantClients.manages?(scope))
+     |> assign(:page_title, "AI assistants")}
   end
 
   defp production(%{addresses: [%{address: address} | _others]}), do: address

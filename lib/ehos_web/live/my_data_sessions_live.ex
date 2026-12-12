@@ -48,7 +48,8 @@ defmodule EhosWeb.MyDataSessionsLive do
   end
 
   @impl true
-  def mount(_params, _session, socket), do: {:ok, assign(socket, :sessions, [])}
+  def mount(_params, _session, socket),
+    do: {:ok, assign(socket, sessions: [], page_title: "Data sessions")}
 
   # Read whenever the page is shown, and again after an end.
   @impl true
