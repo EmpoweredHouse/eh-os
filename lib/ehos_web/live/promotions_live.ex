@@ -287,17 +287,17 @@ defmodule EhosWeb.PromotionsLive do
     """
   end
 
-  # The path above the title: a promotion is under the tab Releases of its application.
   # What tells one promotion of the list from another to a screen reader: the same environments
   # and state come back often, the person and the time do not.
   defp promotion_label(listed) do
     promotion = listed.promotion
 
     "Promotion to #{promotion.environment.name} from #{promotion.candidate.environment.name}, " <>
-      "asked by #{listed.requested_by} " <>
+      "asked by #{listed.requested_by || "someone else"} " <>
       "#{Calendar.strftime(promotion.inserted_at, "%Y-%m-%d %H:%M UTC")}, #{promotion.state}"
   end
 
+  # The path above the title: a promotion is under the tab Releases of its application.
   defp promotions_path(:show, application) do
     [
       {"Applications", ~p"/applications"},
