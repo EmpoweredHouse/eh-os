@@ -297,23 +297,30 @@ defmodule EhosWeb.ApplicationFrameLiveTest do
     test "an environment's page never shows the queue read for another", %{conn: conn} = c do
       test = self()
 
+      # Each read waits until the test lets it answer, so the test decides when each lands.
       stub(ClusterMock, :environment_status, fn name ->
-        if name == c.other.name do
-          send(test, {:reading, self()})
-          receive do: (:go -> {:ok, @ready})
-        else
-          {:ok, %{@ready | delivery: [@taking]}}
+        send(test, {:reading, name, self()})
+
+        receive do
+          :go when name == c.target.name -> {:ok, %{@ready | delivery: [@taking]}}
+          :go -> {:ok, @ready}
         end
       end)
 
       {:ok, view, _html} = live(conn, ~p"/applications/ledger?environment=#{c.target.name}")
+      target = c.target.name
+      assert_receive {:reading, ^target, first}
+
+      # The read of the first environment lands while the secrets of another are open.
       render_patch(view, ~p"/applications/ledger?tab=secrets&environment=#{c.other.name}")
+      send(first, :go)
       render_async(view)
 
       render_patch(view, ~p"/applications/ledger?environment=#{c.other.name}")
-      assert_receive {:reading, reader}
+      other = c.other.name
+      assert_receive {:reading, ^other, second}
       refute has_element?(view, "#environment-delivery")
-      send(reader, :go)
+      send(second, :go)
     end
   end
 
