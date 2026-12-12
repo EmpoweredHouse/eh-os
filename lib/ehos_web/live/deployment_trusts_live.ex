@@ -3,7 +3,8 @@ defmodule EhosWeb.DeploymentTrustsLive do
   Lists, sets and removes an application's trusts of GitHub repositories (D-110), at
   `/applications/:name/deployment-trusts`: which repositories' GitHub Actions may deploy its
   candidates to its ephemeral environments, on behalf of the person whose GitHub account started
-  the run, and for which refs.
+  the run, and for which refs. Without a GitHub App, the page warns that no one can link
+  the account that starts a run (D-222).
 
   The page opens to whoever holds `ehos.role_binding.manage` or `ehos.application.deploy` within
   the application; the list is for holders of either at the application itself, and setting and
@@ -21,6 +22,7 @@ defmodule EhosWeb.DeploymentTrustsLive do
 
   alias Ehos.DeploymentIdentities
   alias Ehos.DeploymentIdentities.DeploymentIdentity
+  alias Ehos.DeploymentIdentities.GitHubAccounts
   alias Ehos.Principals
 
   @impl true
@@ -65,6 +67,12 @@ defmodule EhosWeb.DeploymentTrustsLive do
           </.link>
         </:subtitle>
       </.header>
+
+      <p :if={not @app?} id="no-github-app" class="text-sm">
+        This installation has no GitHub App, so no person can link a GitHub account. EHOS refuses
+        a run when the GitHub account that started it is linked to no person. Ask the
+        installation administrator to run ehosctl upgrade --github-app.
+      </p>
 
       <p :if={not @trusting? and not @listable?} id="trusts-unseen" class="text-sm">
         You cannot see the trusted repositories of {@application.name}. You need
@@ -195,6 +203,7 @@ defmodule EhosWeb.DeploymentTrustsLive do
     {:ok,
      socket
      |> assign(:trusting?, false)
+     |> assign(:app?, GitHubAccounts.app?())
      |> stream_configure(:trusts, dom_id: &"trust-#{&1.id}")}
   end
 
