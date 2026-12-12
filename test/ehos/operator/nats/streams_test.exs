@@ -1246,8 +1246,17 @@ defmodule Ehos.Operator.Nats.StreamsTest do
 
     now = DateTime.add(@now, 500_000, :microsecond)
 
-    assert {:ok, %{awaited: [%{"since" => "2026-11-28T12:00:00Z"}]}} =
+    assert {:ok, %{awaited: awaited}} =
              Streams.ensure(@conn, environment, deployments, c.settings, now)
+
+    assert awaited == [
+             %{
+               "consumer" => ledger,
+               "since" => "2026-11-28T12:00:00Z",
+               "deployment" => "office-uid",
+               "generation" => 1
+             }
+           ]
   end
 
   test "makes a consumer from minutes before the pass when its deployment was made again", c do

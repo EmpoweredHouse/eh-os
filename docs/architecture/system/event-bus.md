@@ -141,8 +141,8 @@ Whatever carries the events has to meet what ehos_contract already asks of a bus
     continues. If NATS answers slowly, the operator can make a consumer, read the advisories of
     messages not taken, and do what people asked several passes late. A consumer starts 5 minutes
     before the first pass that found it missing, which the status records, so a late consumer
-    still gets what was published while it waited. The time holds while the deployment that
-    names the consumer is not written again. After any new write, a grant revoked and given again
+    still gets what was published while it waited. The time holds while the spec of the deployment
+    that names the consumer does not change. After a change, a grant revoked and given again
     or a release alike, a consumer not made yet starts 5 minutes before the pass that finds it:
     it gets what was published in those 5 minutes, and not what was published before them while
     it waited. A consumer already in place is kept as it is, so if its grant is revoked and given

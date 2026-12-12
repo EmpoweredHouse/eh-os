@@ -33,7 +33,7 @@ defmodule Ehos.Operator.Nats.Streams do
   minutes, and the inbox drops what it took before. Until the consumer is made, as when NATS
   refuses it or a pass does not reach its stream, the status records when the operator first
   wanted it (`awaited` in the result, `awaited_field/0`), with the uid and generation of the
-  deployment that named it. After any other write of that deployment, a grant revoked and given
+  deployment that named it. After any change of that deployment's spec, a grant revoked and given
   again or a release alike, the time recorded no longer holds, and the consumer starts 5 minutes
   before the pass that finds it.
 
@@ -237,8 +237,7 @@ defmodule Ehos.Operator.Nats.Streams do
     consumers =
       for %{"spec" => %{"application" => application} = spec} = deployment <- in_force,
           %{"name" => event, "consumers" => engine_consumers} <- spec["subscribes"] || [],
-          engine_consumer <- engine_consumers,
-          uniq: true do
+          engine_consumer <- engine_consumers do
         %{
           stream: stream_of(event),
           name: consumer_name(application, event, engine_consumer),

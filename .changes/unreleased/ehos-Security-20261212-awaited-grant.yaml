@@ -1,6 +1,6 @@
 project: ehos
 kind: Security
-body: A durable consumer that the operator has not made yet no longer starts from a time recorded for an earlier grant. Before, if a grant was revoked and given again while no pass of the operator wrote the environment's status, the consumer got the events published while it had no grant, back to 7 days. Now the time recorded holds only while the subscriber's deployment is not written again; after any new write, a release included, the consumer starts 5 minutes before the pass that finds it. When grants name more consumers than the status has room for, the consumers that waited longest keep their times, and the condition EventsStreams says how many have none.
+body: A durable consumer that the operator has not made yet no longer starts from a time recorded for an earlier grant. Before, if a grant was revoked and given again while no pass of the operator wrote the environment's status, the consumer got the events published while it had no grant, as far back as the stream keeps them, 7 days by default. Now the time recorded holds only while the spec of the subscriber's deployment does not change; after a change, a release included, the consumer starts 5 minutes before the pass that finds it. When grants name more consumers than the status has room for, the consumers that waited longest keep their times, and the condition EventsStreams says how many have none.
 time: 2026-12-12T22:30:00+01:00
 custom:
     Breaking: "No"
