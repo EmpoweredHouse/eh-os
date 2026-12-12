@@ -1,0 +1,7 @@
+project: ehos
+kind: Security
+body: 'EHOS refuses the approval of a promotion as `changed` when the assistant document in force in production is not the one at the request. The review of the promotion shows that the document changed, and the API gives it as `assistants_changed`. To continue, ask for the promotion again.'
+time: 2026-12-08T12:46:56.000000+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/eh-os#2053

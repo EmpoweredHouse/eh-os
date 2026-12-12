@@ -1,0 +1,7 @@
+project: ehos
+kind: Changed
+body: 'The MCP server reads at most 256 KiB of a request, of an application''s answer, and of the person''s view of the environment, so that 8 requests at the same time fit its memory limit. A request larger than 256 KiB gets 413. An answer larger than 256 KiB gets its own message, which says that a command was taken. When the applications that a person holds roles in open more than 256 KiB to an assistant together, each call of the assistant in that environment says so, and EHOS logs the person, the environment and the applications. `mix ehos.mcp.memory` also measures the server while it serves 8 requests of that size.'
+time: 2026-12-10T00:40:00.000000+01:00
+custom:
+    Breaking: "Yes"
+    Issue: EmpoweredHouse/eh-os#2275
