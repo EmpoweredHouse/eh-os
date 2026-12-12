@@ -276,7 +276,11 @@ defmodule EhosWeb.ApplicationSecretsLiveTest do
       )
       |> render_submit()
 
-    assert_patch(view, ~p"/applications/office?#{[tab: "template-defaults"]}")
+    assert_patch(
+      view,
+      ~p"/applications/office?#{[tab: "template-defaults", template: "sandbox"]}"
+    )
+
     refute html =~ @value
 
     assert render(view) =~
@@ -323,6 +327,15 @@ defmodule EhosWeb.ApplicationSecretsLiveTest do
     assert_patch(view, ~p"/applications/office?#{[tab: "template-defaults", template: review]}")
     assert has_element?(view, "#default-#{review}-smtp_password")
     refute has_element?(view, "#default-sandbox-smtp_password")
+
+    # An address that names no template there shows the default one.
+    {:ok, view, _html} =
+      live(
+        log_in_person(c.conn, c.administrator),
+        ~p"/applications/office?#{[tab: "template-defaults", template: "removed-long-ago"]}"
+      )
+
+    assert has_element?(view, "#template-switch-sandbox[aria-current=page]")
   end
 
   test "an invalid name sent with no form shown is said in the flash", c do
@@ -464,7 +477,7 @@ defmodule EhosWeb.ApplicationSecretsLiveTest do
     assert has_element?(view, "#flash-error", "needs ehos.secret.manage")
     # The form's address is left, not kept with no form on it. A platform operator may deploy the
     # application, so the tab stays with its service entries (D-188), and no secret default.
-    assert_patch(view, ~p"/applications/office?#{[tab: "template-defaults"]}")
+    assert assert_patch(view) =~ "tab=template-defaults"
     refute has_element?(view, "#default-form")
     refute has_element?(view, "#template-defaults")
     refute render(view) =~ @value
@@ -490,6 +503,9 @@ defmodule EhosWeb.ApplicationSecretsLiveTest do
   # #769: whether someone may manage the secrets is read again as the tab opens; one whose right
   # went since the page opened goes to the page's own address.
   test "the template defaults go from the tab of someone whose right to them went meanwhile", c do
+    {:ok, _template} =
+      Templates.create(Scope.for_person(c.administrator), %{"name" => "sandbox"})
+
     manager = person_fixture()
 
     binding =
@@ -506,7 +522,9 @@ defmodule EhosWeb.ApplicationSecretsLiveTest do
     # A platform operator for the application may deploy it, so the tab stays with its service
     # entries (D-188), and no secret default.
     refute has_element?(view, "#template-defaults")
-    assert has_element?(view, "#previews-head")
+    assert has_element?(view, "#service-entries")
+    refute has_element?(view, "#previews-limits-secrets")
+    assert has_element?(view, "#previews-limits-services")
   end
 
   test "someone who may not manage the application's secrets sees no template defaults", c do

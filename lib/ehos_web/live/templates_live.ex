@@ -275,7 +275,9 @@ defmodule EhosWeb.TemplatesLive do
             <:col :let={kept} label="Application">
               <.link
                 :if={kept.manageable?}
-                navigate={~p"/applications/#{kept.application.name}?#{[tab: "template-defaults"]}"}
+                navigate={
+                  ~p"/applications/#{kept.application.name}?#{[tab: "template-defaults", template: @template.name]}"
+                }
                 class="font-mono underline"
               >
                 {kept.application.name}
@@ -321,7 +323,9 @@ defmodule EhosWeb.TemplatesLive do
           >
             <:col :let={held} label="Application">
               <.link
-                navigate={~p"/applications/#{held.application.name}?#{[tab: "template-defaults"]}"}
+                navigate={
+                  ~p"/applications/#{held.application.name}?#{[tab: "template-defaults", template: @template.name]}"
+                }
                 class="font-mono underline"
               >
                 {held.application.name}

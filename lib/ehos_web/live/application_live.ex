@@ -307,7 +307,7 @@ defmodule EhosWeb.ApplicationLive do
       />
 
       <.previews_head
-        :if={@tab == :defaults and is_nil(@setting)}
+        :if={@tab == :defaults and is_nil(@setting) and own_previews?(assigns)}
         application={@application}
         templates={@templates}
         template={@template}
@@ -344,9 +344,11 @@ defmodule EhosWeb.ApplicationLive do
       />
 
       <.previews_limits
-        :if={@tab == :defaults and is_nil(@setting) and @template}
+        :if={(@tab == :defaults and is_nil(@setting) and @template) && own_previews?(assigns)}
+        secrets?={is_list(@defaults)}
         roles?={match?(%{entries?: true}, @entries)}
         people?={match?(%{people?: true}, @entries)}
+        services?={is_list(@service_entries) and @application.kind != :service}
       />
 
       <.builds
@@ -373,6 +375,14 @@ defmodule EhosWeb.ApplicationLive do
     </Layouts.app>
     """
   end
+
+  # #2386: whether the reader sees what the application's own previews get on its Previews tab. On a
+  # utility service's page, its service entries copy it into previews of other applications, and
+  # list their environment templates themselves.
+  defp own_previews?(%{defaults: defaults, entries: entries} = assigns),
+    do:
+      is_list(defaults) or entries != nil or
+        (is_list(assigns.service_entries) and assigns.application.kind != :service)
 
   # The path above the title: the list of applications, and, on the page of an environment, the
   # application and its tab Environments.
@@ -818,10 +828,8 @@ defmodule EhosWeb.ApplicationLive do
       %{tab: tab, environment: %{} = environment} when is_binary(tab) ->
         back_to_tab(socket, environment)
 
-      %{tab: :defaults} ->
-        push_patch(socket,
-          to: ~p"/applications/#{application.name}?#{[tab: "template-defaults"]}"
-        )
+      %{tab: :defaults, templates: templates, template: template} ->
+        push_patch(socket, to: Previews.template_path(application, templates, template))
 
       %{tab: :versions} ->
         push_patch(socket, to: ~p"/applications/#{application.name}?#{[tab: "roles"]}")
@@ -1007,7 +1015,7 @@ defmodule EhosWeb.ApplicationLive do
          socket
          |> assign(:default_form, empty_default_form())
          |> put_flash(:info, set_said(name, "for environment template #{template}", set))
-         |> assign(:template, Previews.chosen(socket.assigns.templates, template))
+         |> assign(:template, template)
          |> assign_defaults()
          |> back_to_defaults()}
 
@@ -1034,8 +1042,9 @@ defmodule EhosWeb.ApplicationLive do
     |> assign_defaults()
     |> assign_entries()
     |> assign(:gathered, :defaults)
+    # The template set is named: another may have become the default meanwhile.
     |> back_to(
-      Previews.template_path(application, socket.assigns.templates, socket.assigns.template)
+      ~p"/applications/#{application.name}?#{[tab: "template-defaults", template: socket.assigns.template]}"
     )
   end
 

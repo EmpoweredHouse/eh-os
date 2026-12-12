@@ -168,7 +168,7 @@ defmodule EhosWeb.ApplicationLive.Secrets do
             phx-value-name={secret.name}
             data-confirm={"Delete the secret #{secret.name} for the previews made from #{@template}, with all its versions? A new preview no longer gets this value. You cannot undo this."}
           >
-            Delete
+            Delete secret
           </.button>
         </:col>
       </.table>

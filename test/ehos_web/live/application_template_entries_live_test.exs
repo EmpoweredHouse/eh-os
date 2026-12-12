@@ -68,7 +68,9 @@ defmodule EhosWeb.ApplicationTemplateEntriesLiveTest do
     # are under the cards.
     assert has_element?(view, "#give-role[aria-controls=role-entry-form]")
     assert has_element?(view, "#role-entry-form.hidden")
-    assert has_element?(view, "#previews-limits li", "does not declare the role")
+    assert has_element?(view, "#previews-limits-roles", "does not declare it")
+    # The panel says only what holds for the cards the person sees.
+    refute has_element?(view, "#previews-limits-people")
     assert has_element?(view, "#no-role-entries-#{c.template}")
     # The roles offered are the application's, the people only people.
     assert has_element?(
@@ -152,7 +154,7 @@ defmodule EhosWeb.ApplicationTemplateEntriesLiveTest do
 
     view |> element("#withdraw-template-people-#{c.template}") |> render_click()
 
-    assert has_element?(view, "#flash-info", "You withdrew the agreement.")
+    assert has_element?(view, "#flash-info", "You withdrew the people agreement")
 
     assert has_element?(
              view,
@@ -235,7 +237,8 @@ defmodule EhosWeb.ApplicationTemplateEntriesLiveTest do
 
     assert has_element?(
              view,
-             "#template-entries-app-#{c.application} a[href*='tab=template-defaults']",
+             # #2386: the link opens the Previews tab on this environment template.
+             "#template-entries-app-#{c.application} a[href*='tab=template-defaults'][href*='template=#{c.template}']",
              c.application
            )
 

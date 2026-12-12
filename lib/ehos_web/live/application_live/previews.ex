@@ -4,7 +4,7 @@ defmodule EhosWeb.ApplicationLive.Previews do
   the environment template the tab shows, chosen from a segmented control that counts the previews
   made from each; one sentence on what the tab sets; and, under the cards of
   `EhosWeb.ApplicationLive.Secrets`, `EhosWeb.ApplicationLive.TemplateEntries` and
-  `EhosWeb.ApplicationLive.ServiceEntries`, when a preview does not get what they set (#2386).
+  `EhosWeb.ApplicationLive.ServiceEntries`, when a preview gets what they set, and when not.
   """
 
   use EhosWeb, :html
@@ -66,41 +66,49 @@ defmodule EhosWeb.ApplicationLive.Previews do
       </div>
 
       <p :if={@template} id="previews-explained" class="text-sm text-fg-secondary">
-        A new preview of {@application.name} made from <span class="font-mono">{@template}</span>
+        A preview of {@application.name} made from <span class="font-mono">{@template}</span>
         gets what this page sets. Production never gets it.
       </p>
     </div>
     """
   end
 
-  attr :people?, :boolean, default: false, doc: "whether the reader sees the people agreement"
+  attr :secrets?, :boolean, default: false, doc: "whether the reader sees the secrets"
   attr :roles?, :boolean, default: false, doc: "whether the reader sees the role entries"
+  attr :people?, :boolean, default: false, doc: "whether the reader sees the people agreement"
+  attr :services?, :boolean, default: false, doc: "whether the reader sees the utility services"
 
-  @doc "When a preview does not get what the tab sets, behind a disclosure."
+  # D-98, D-99, D-161 rules 3, 4, 6, 7 and 8, D-188: when an environment made from a template
+  # gets what it holds, and when it does not.
+  @doc """
+  When a preview gets what each card the reader sees sets, and when it does not, behind a
+  disclosure.
+  """
   @spec previews_limits(map()) :: Phoenix.LiveView.Rendered.t()
-  # D-161, rules 3, 4, 6, 7 and 8: what an environment made from a template skips, and when.
   def previews_limits(assigns) do
     ~H"""
-    <.disclosure id="previews-limits" title="When a preview does not get these">
+    <.disclosure id="previews-limits" title="When a preview gets these, and when it does not">
       <ul class="list-disc space-y-1.5 pl-5 text-sm text-fg-secondary">
-        <li>The person who made the preview turned these off for it.</li>
-        <li :if={@roles?}>
-          The version in the preview does not declare the role, or the person holds it there already.
+        <li :if={@secrets?} id="previews-limits-secrets">
+          A preview uses its own value of a secret first. If you set a new value here, EHOS restarts the deployments in those previews that use the secret without a pinned version. You cannot delete a value while a deployment that is in force, or about to be, uses it.
+        </li>
+        <li :if={@roles? or @people? or @services?} id="previews-limits-off">
+          The person who made a preview can turn off the roles, the people agreement and the utility services of the environment template for it.
+        </li>
+        <li :if={@roles?} id="previews-limits-roles">
+          EHOS gives a role when the first version runs in the preview. It skips the role if that version does not declare it, if the person holds it there already, has not joined or is disabled, or if the person who gave the role can no longer give it.
         </li>
         <li :if={@roles?}>
-          The person has not joined yet or is disabled, or the person who gave the role can no longer give it.
+          A preview that ran a version before you gave or removed a role keeps the roles it had. A role from this page gives no right to grant roles through the application.
         </li>
-        <li :if={@roles?}>
-          A role from this page gives no right to grant roles through the application.
-        </li>
-        <li :if={@people?}>
-          Someone withdrew the agreement to read the people in that preview before, or the person who agreed no longer manages people.
+        <li :if={@people?} id="previews-limits-people">
+          A preview gets the people agreement when a person deploys a version there that asks to read the people, also a preview that exists already. It does not get it if a people agreement was withdrawn there before, or if the person who agreed no longer manages people.
         </li>
         <li :if={@people?}>
           While a deployment by a pipeline is in force in the preview, or one failed after the active deployment, the application cannot read the people there.
         </li>
-        <li>
-          A preview that runs a version already keeps what it got. A change here applies to new previews.
+        <li :if={@services?} id="previews-limits-services">
+          The next deployment in a preview copies a utility service added here, if the version asks for it, and withdraws one removed here. If a service sends data to hosts outside the installation, a person who can approve the releases of the application agrees to those hosts on the page of promotions that wait for them.
         </li>
       </ul>
     </.disclosure>
@@ -119,7 +127,7 @@ defmodule EhosWeb.ApplicationLive.Previews do
     made =
       Enum.frequencies_by(Enum.filter(environments, &(&1.type == :ephemeral)), & &1.template_id)
 
-    for template <- Templates.list_templates(),
+    for template <- Templates.ids_and_names(),
         do: %{name: template.name, id: template.id, previews: Map.get(made, template.id, 0)}
   end
 

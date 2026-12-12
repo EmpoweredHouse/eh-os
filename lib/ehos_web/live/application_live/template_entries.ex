@@ -112,27 +112,29 @@ defmodule EhosWeb.ApplicationLive.TemplateEntries do
         >
           <%= if @held.agreement do %>
             <span id={"template-people-state-#{@template}"}>
-              A new preview may read the list of people. {agreed_said(@held.agreement)}
+              A preview may read the list of people when a person deploys a version there that asks for it. {agreed_said(
+                @held.agreement
+              )}
             </span>
             <.button
               id={"withdraw-template-people-#{@template}"}
               variant="danger"
               phx-click="withdraw_template_people"
               phx-value-template={@template}
-              data-confirm={"Withdraw the agreement? A new preview of #{@application.name} made from #{@template} can no longer read the list of people. Previews that can read it already keep it."}
+              data-confirm={"Withdraw the people agreement of #{@application.name} for the previews made from #{@template}? A preview that does not read the people yet no longer gets it. Previews that can read them already keep it."}
             >
-              Withdraw
+              Withdraw people agreement
             </.button>
           <% else %>
             <span id={"template-people-state-#{@template}"} class="text-fg-tertiary">
-              A new preview may not read the list of people.
+              A preview may not read the list of people.
             </span>
             <.button
               id={"give-template-people-#{@template}"}
               phx-click="agree_template_people"
               phx-value-template={@template}
             >
-              Agree
+              Give people agreement
             </.button>
           <% end %>
         </div>
@@ -156,7 +158,7 @@ defmodule EhosWeb.ApplicationLive.TemplateEntries do
             phx-value-entry={listed.entry.id}
             data-confirm={"Remove the role #{listed.entry.role} for #{listed.person || "someone removed"} from the previews made from #{@template}? A new preview no longer gives it. Role bindings that exist already stay."}
           >
-            Remove
+            Remove role
           </.button>
         </:col>
       </.table>
@@ -275,8 +277,8 @@ defmodule EhosWeb.ApplicationLive.TemplateEntries do
 
   defp done_said("withdraw_template_people", _agreement, application, template),
     do:
-      "You withdrew the agreement. A new preview of #{application} made from #{template} can " <>
-        "no longer read the list of people. Previews that can read it already keep it."
+      "You withdrew the people agreement of #{application} for the previews made from " <>
+        "#{template}. Previews that can read the people already keep it."
 
   defp forbidden(event, application, _template)
        when event in ["set_role_entry", "remove_role_entry"],
