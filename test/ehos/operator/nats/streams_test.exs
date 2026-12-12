@@ -1664,6 +1664,42 @@ defmodule Ehos.Operator.Nats.StreamsTest do
       assert FakeJetStream.messages(account, "EHOS_PARKED") == []
     end
 
+    # #2347: a copy published before a restart, whose delete failed, takes room as one not
+    # published: with no floor remembered, it waits while its stream has none. Once it has room,
+    # NATS takes it again as new past its window for repeats, and the subscriber's inbox drops the
+    # repeat by its event's id.
+    test "keeps a copy published before a restart that was not deleted while its stream has no room",
+         c do
+      payroll = Streams.consumer_name("payroll", @invoices, @books)
+      again = "#{@invoices}.again.#{c.ledger}"
+
+      published =
+        {6, again, ~s({"invoice_id":"inv-5"}),
+         [
+           {"Nats-Msg-Id", "EHOS_PARKED.3.#{c.ledger}.2026-11-28T11:00:00.123456789Z"},
+           {"Ehos-Parked-Id", "event-5"}
+         ]}
+
+      account =
+        stub_parking(c,
+          parked: [copy(3, c.ledger)],
+          billing: [published],
+          consumers: [{payroll, consumer("payroll", @books, :recent)}],
+          state: %{"billing" => at_limit()},
+          consumer_info: %{{"billing", c.ledger} => %{"ack_floor" => %{"stream_seq" => 1_000}}},
+          refuse: "$JS.API.CONSUMER.INFO.billing.#{payroll}"
+        )
+
+      floors = start_supervised!({Floors, name: nil})
+
+      assert {:ok, %{parking: %{status: status}}} =
+               parked(c, requested(c, "deliver", 3), with_payroll(c), floors)
+
+      assert %{"handled" => [], "waiting" => [%{"id" => "r-1", "reason" => @no_room}]} = status
+      assert [%{seq: 3}] = FakeJetStream.messages(account, "EHOS_PARKED")
+      assert [%{seq: 5}, %{seq: 6}] = FakeJetStream.messages(account, "billing")
+    end
+
     # #2300: the status's record can be of a consumer made again in a pass whose status was not
     # written, or of the consumers before a restore of NATS: it counts for nothing.
     test "takes nothing from a floor the status records that this operator did not read", c do

@@ -9,9 +9,11 @@ defmodule Ehos.Operator.Nats.Floors do
   to make the consumer, so neither a lost answer nor a pass stopped after it leaves the old floor;
   another replica, which may have made consumers again, leaves none either. A restart, or a new
   term, forgets every floor, and a pass that read in a term that has ended writes nothing into the
-  next one: the room is then half the stream's free bytes until a pass reads the
-  consumers. A NATS restored from a backup while this replica leads can still have consumers that
-  acknowledged less than it read. Without the process, as in a test that does not start it,
+  next one: the room is then half the stream's free bytes until a pass reads the consumers.
+  An environment deleted in a term is forgotten for the rest of it (`forget/2`), so that a pass
+  that ran while it was deleted does not write its floors back; the uids of the environments
+  deleted in a term are kept until it ends. A NATS restored from a backup while this replica leads
+  can still have consumers that acknowledged less than it read. Without the process, as in a test that does not start it,
   nothing is remembered.
   """
 
@@ -35,7 +37,7 @@ defmodule Ehos.Operator.Nats.Floors do
   def start_link(opts) do
     term = Keyword.get(opts, :term, Ehos.Operator.Manager)
     name = Keyword.get(opts, :name, __MODULE__)
-    memory = fn -> %{term: term, of: nil, floors: %{}} end
+    memory = fn -> %{term: term, of: nil, floors: %{}, gone: MapSet.new()} end
     Agent.start_link(memory, if(name, do: [name: name], else: []))
   end
 
@@ -73,20 +75,48 @@ defmodule Ehos.Operator.Nats.Floors do
       else: :ok
   end
 
-  defp written(%{of: term} = memory, environment, floors, term),
-    do: %{memory | floors: kept(memory, environment, floors)}
+  defp written(%{of: term, gone: gone} = memory, environment, floors, term) do
+    if MapSet.member?(gone, environment),
+      do: memory,
+      else: %{memory | floors: kept(memory, environment, floors)}
+  end
 
   # Of a pass that read in a term that has ended.
   defp written(memory, _environment, _floors, _term), do: memory
 
   @doc """
+  Forgets the floors of the environment whose object has the uid `environment`, which was deleted,
+  and keeps out what a pass of this term writes of it after: a uid is never given again.
+  """
+  @spec forget(server() | nil, String.t()) :: :ok
+  def forget(server, environment) do
+    if running?(server),
+      do:
+        Agent.update(server, fn memory ->
+          memory = in_term(memory)
+
+          %{
+            memory
+            | floors: Map.delete(memory.floors, environment),
+              gone: MapSet.put(memory.gone, environment)
+          }
+        end),
+      else: :ok
+  end
+
+  @doc """
   Remembers `floors` as the floors of the environment whose object has the uid `environment`, or
-  forgets them when there are none, whatever the term.
+  forgets them when there are none, in whatever term this is, unless the environment was deleted
+  in it (`forget/2`).
   """
   @spec put(server() | nil, String.t(), floors()) :: :ok
   def put(server, environment, floors) do
     if running?(server),
-      do: Agent.update(server, &put_in(in_term(&1), [:floors], kept(&1, environment, floors))),
+      do:
+        Agent.update(server, fn memory ->
+          memory = in_term(memory)
+          written(memory, environment, floors, memory.of)
+        end),
       else: :ok
   end
 
@@ -94,7 +124,7 @@ defmodule Ehos.Operator.Nats.Floors do
   defp in_term(%{term: term, of: of} = memory) do
     case GenServer.whereis(term) do
       ^of -> memory
-      now -> %{memory | of: now, floors: %{}}
+      now -> %{memory | of: now, floors: %{}, gone: MapSet.new()}
     end
   end
 
