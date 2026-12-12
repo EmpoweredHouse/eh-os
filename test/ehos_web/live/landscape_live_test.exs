@@ -75,18 +75,19 @@ defmodule EhosWeb.LandscapeLiveTest do
     live(log_in_person(conn, person), ~p"/landscape?#{query}")
   end
 
-  # #1079: a page of the menu, which picks the environment and may open at an application.
-  describe "the page in the menu" do
-    test "is in the menu of whoever may read a landscape, and goes to the one environment there is",
-         c do
+  # #1079: the page of the map, which picks the environment and may open at an application.
+  # D-223: the page of an environment links to it, and the menu does not.
+  describe "the page of the map" do
+    test "goes to the one environment there is, and is not in the menu", c do
       assert {:error, {:live_redirect, %{to: to}}} =
                live(log_in_person(c.conn, c.administrator), ~p"/landscape")
 
       assert to == ~p"/landscape?#{[environment: c.target.name]}"
 
       {:ok, view, _html} = open(c.conn, c.administrator, c.target)
-      assert has_element?(view, "#nav-landscape[href='/landscape']")
+      refute has_element?(view, "#nav-landscape")
       refute has_element?(view, "#landscape-environment-form")
+      assert has_element?(view, "#object-header h1", "The landscape of #{c.target.name}")
     end
 
     test "asks which environment, and draws the one chosen", c do

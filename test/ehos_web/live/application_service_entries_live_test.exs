@@ -20,6 +20,10 @@ defmodule EhosWeb.ApplicationServiceEntriesLiveTest do
   alias EhosWeb.TemplateServiceEntryController
 
   import Ecto.Query, only: [where: 2]
+  import Ehos.ClusterMocks
+
+  # An environment's page reads its state from the cluster when it opens.
+  setup do: mock_environment_status_not_found()
 
   @moduletag evidence: "D-188"
 
@@ -156,7 +160,7 @@ defmodule EhosWeb.ApplicationServiceEntriesLiveTest do
       {:ok, view, _html} =
         live(log_in_person(c.conn, registrar), ~p"/applications/#{c.service}")
 
-      refute has_element?(view, "#tab-template-defaults")
+      refute has_element?(view, "#object-tab-previews")
       refute has_element?(view, "#service-entries")
     end
 

@@ -74,11 +74,13 @@ defmodule EhosWeb.NavigationTest do
     test "the installation's tabs are on its pages, not under More", %{conn: conn} do
       view = settings(conn, administrator())
 
-      assert more(view) == ~w(nav-deploy nav-approvals nav-landscape nav-bindings nav-ehos-yaml)
+      assert more(view) == ~w(nav-approvals nav-ehos-yaml)
     end
 
+    # D-223: the role bindings are under the tab Access of an application, which the menu does
+    # not hold.
     @tag evidence: "D-82"
-    test "someone who manages role bindings in one environment finds them under More",
+    test "someone who manages role bindings in one environment finds them on the application",
          %{conn: conn} do
       application_id = submit_manifest!(administrator()).application_id
       staging_admin = person_fixture()
@@ -90,9 +92,11 @@ defmodule EhosWeb.NavigationTest do
       )
 
       view = settings(conn, staging_admin)
-
-      assert "nav-bindings" in more(view)
+      refute "nav-bindings" in more(view)
       refute "nav-applications" in menu(view)
+
+      {:ok, view, _html} = conn |> log_in_person(staging_admin) |> live(~p"/applications/office")
+      assert has_element?(view, "#object-tab-access")
     end
 
     test "on a phone the menu opens under one button", %{conn: conn} do

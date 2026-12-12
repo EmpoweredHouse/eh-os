@@ -18,6 +18,9 @@ defmodule EhosWeb.DataSessionsLiveTest do
   alias Ehos.Deployments
   alias Ehos.Repo
 
+  # An environment's page reads its state from the cluster when it opens.
+  setup do: mock_environment_status_not_found()
+
   @moduletag evidence: "D-116"
 
   @v2 "test/support/fixtures/manifests/ledger.v2.json"
@@ -134,7 +137,7 @@ defmodule EhosWeb.DataSessionsLiveTest do
       insert_session(c, reader(c))
       view = tab(c, deployer)
 
-      assert has_element?(view, "#environment-tab-#{c.environment.name}")
+      assert has_element?(view, "#object-switcher-#{c.environment.name}[aria-current='page']")
       refute has_element?(view, "#data-sessions")
       assert events("data.session.read", deployer) == []
     end
