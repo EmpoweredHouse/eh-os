@@ -1,0 +1,7 @@
+project: ehos
+kind: Security
+body: A subscriber whose grant is revoked and given again no longer gets the events published while it had no grant. Before, if no pass of the operator wrote the environment's status between the two, the new consumer started from the time recorded for the earlier grant. When grants name more consumers than the status has room for, the consumers that waited longest keep their times, and the condition EventsStreams says how many have none.
+time: 2026-12-12T22:30:00+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/eh-os#2316

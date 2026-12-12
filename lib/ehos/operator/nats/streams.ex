@@ -32,7 +32,9 @@ defmodule Ehos.Operator.Nats.Streams do
   its consumer missing, so what was published in between reaches it when that pass comes within 5
   minutes, and the inbox drops what it took before. Until the consumer is made, as when NATS
   refuses it or a pass does not reach its stream, the status records when the operator first
-  wanted it (`awaited` in the result, `awaited_field/0`).
+  wanted it (`awaited` in the result, `awaited_field/0`), with the uid and generation of the
+  deployment that named it: after another write of that deployment, as a grant revoked and given
+  again, the time recorded no longer holds.
 
   Once the consumers are in place, the pass reads how each takes its messages, and what its
   stream holds (`delivery` in the result, `Ehos.Operator.Nats.Delivery`). A consumer NATS did not

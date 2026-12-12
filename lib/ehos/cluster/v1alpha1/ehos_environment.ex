@@ -287,13 +287,15 @@ defmodule Ehos.Cluster.V1Alpha1.EhosEnvironment do
                 "x-kubernetes-list-type": :map,
                 "x-kubernetes-list-map-keys": ["consumer"],
                 description:
-                  "Each durable consumer a grant names that the operator has not made yet, and since when it wants it: once made, the consumer starts 5 minutes before that (D-206).",
+                  "Each durable consumer a grant names that the operator has not made yet, and since when it wants it: once made, the consumer starts 5 minutes before that (D-206). The time holds only while the deployment that names the consumer keeps its uid and generation.",
                 items: %{
                   type: :object,
                   required: ["consumer", "since"],
                   properties: %{
                     consumer: %{type: :string, maxLength: 255},
-                    since: %{type: :string, format: :"date-time"}
+                    since: %{type: :string, format: :"date-time"},
+                    deployment: %{type: :string, maxLength: 63},
+                    generation: %{type: :integer, minimum: 1}
                   }
                 }
               },
