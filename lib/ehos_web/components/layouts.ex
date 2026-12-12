@@ -1,8 +1,8 @@
 defmodule EhosWeb.Layouts do
   @moduledoc """
   Renders the console's shell (D-42, D-223): a menu with the links the signed-in person may follow,
-  which a phone opens under one button, and at its foot the account box, whose menu holds the
-  account's tabs and Sign out. Every page shows the flash notices. Someone signed out sees only
+  which a phone opens under one button, and at its foot the account box, whose menu opens the
+  account and holds Sign out. Every page shows the flash notices. Someone signed out sees only
   the name, the theme and a way to log in, in a top bar.
   """
   use EhosWeb, :html
@@ -210,9 +210,13 @@ defmodule EhosWeb.Layouts do
   attr :person, :map, required: true
   attr :navigation, :list, required: true
 
-  # Who is signed in, the tabs of their account and Sign out, in a menu that opens from the foot
-  # of the menu (D-223).
+  # Who is signed in, a link to their account and Sign out, in a menu that opens from the foot of
+  # the menu (D-223). The account shows its own row of tabs, so the menu does not repeat them: its
+  # link opens the first tab the person may open, and is marked on each page of the account.
   defp account(assigns) do
+    tabs = Enum.filter(assigns.navigation, &(&1.group == :account))
+    assigns = assign(assigns, first: List.first(tabs), here?: Enum.any?(tabs, & &1.active?))
+
     ~H"""
     <details
       id="account"
@@ -232,9 +236,19 @@ defmodule EhosWeb.Layouts do
         <.icon name="hero-chevron-up-down" class="size-3.5 shrink-0 text-fg-tertiary" />
       </summary>
       <div class="absolute top-[calc(100%+8px)] right-0 left-0 z-40 rounded-md border border-line-soft bg-surface-2 p-1.25 md:top-auto md:bottom-[calc(100%+8px)]">
-        <div id="account-tabs" class="flex flex-col">
-          <.account_link :for={link <- @navigation} :if={link.group == :account} link={link} />
-        </div>
+        <.link
+          :if={@first}
+          id="account-open"
+          navigate={@first.to}
+          aria-current={@here? && "page"}
+          class={[
+            "flex items-center gap-2.5 rounded-sm px-2.25 py-2 text-[13px] transition-colors duration-200 hover:bg-surface-3 hover:text-fg",
+            @here? && "bg-surface-2 font-medium text-fg",
+            !@here? && "text-fg-secondary"
+          ]}
+        >
+          <.icon name="hero-user-circle" class="size-4" /> Account
+        </.link>
         <.link
           id="log-out"
           href={~p"/people/log-out"}
@@ -245,25 +259,6 @@ defmodule EhosWeb.Layouts do
         </.link>
       </div>
     </details>
-    """
-  end
-
-  attr :link, :map, required: true
-
-  defp account_link(assigns) do
-    ~H"""
-    <.link
-      id={@link.id}
-      navigate={@link.to}
-      aria-current={@link.active? && "page"}
-      class={[
-        "flex items-center rounded-sm px-2.25 py-2 text-[13px] transition-colors duration-200 hover:bg-surface-3 hover:text-fg",
-        @link.active? && "bg-surface-2 font-medium text-fg",
-        !@link.active? && "text-fg-secondary"
-      ]}
-    >
-      {@link.label}
-    </.link>
     """
   end
 

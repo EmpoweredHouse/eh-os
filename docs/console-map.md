@@ -219,7 +219,7 @@ states, notices and empty sentences that the section shows today. The rebuild ke
 | Section | Page | Place | States |
 | --- | --- | --- | --- |
 | `navigation` | `/` | The menu on every page: Home, Applications, People and Installation (Main, Phone). Under "More", the pages whose object does not hold them yet. | links that the capabilities of the reader allow, Installation to its first tab that the reader may open, the link of the page open, closed on a phone under "Menu" |
-| `account` | `/` | The account box at the bottom of the menu, with its menu and "Sign out" (Notices). | signed in as, the tabs of the account, sign out |
+| `account` | `/` | The account box at the bottom of the menu, with its menu and "Sign out" (Notices). | signed in as, Account, sign out |
 | `client-error` | `/` | The notices on every page (Notices). | the console cannot reach the server, reconnecting |
 | `server-error` | `/` | The notices on every page (Notices). | something went wrong, reconnecting |
 | `for-you` | `/` | Home, the card "For you": the first 5 rows, and "Show all" to the full list (Main, Main-1, Main-0). | promotions that wait, agreements to hosts that wait, nothing waits |

@@ -49,11 +49,12 @@ defmodule EhosWeb.AccountTest do
       end
     end
 
-    test "the account box opens the account, and holds no page of it but its tabs",
+    test "the account box opens the account, and holds none of its pages",
          %{conn: conn} = c do
       {:ok, view, _html} = conn |> log_in_person(c.person) |> live(~p"/me")
 
-      assert has_element?(view, ~s(#account-tabs #account-roles[href="/me"]))
+      assert has_element?(view, ~s(#account #account-open[href="/me"]))
+      refute has_element?(view, "#account #account-roles")
       refute has_element?(view, "#account #account-system-settings")
       refute has_element?(view, "#account #account-github-accounts")
     end

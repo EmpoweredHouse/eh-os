@@ -119,8 +119,9 @@ Use the component before writing markup: it already follows the rules.
   The link of the page being viewed is raised onto `surface-2` with a hairline and carries a lime
   dot. Only the pages the person may open are shown (`EhosWeb.Navigation`). On a phone, the menu
   and the account box open under the button "Menu".
-- **The account menu** opens upward from the person's card, with the tabs of the account, then the
-  GitHub accounts and the theme, and last, in the error colour, "Sign out".
+- **The account menu** opens upward from the person's card, with two items: "Account", which
+  opens the account, and, in the error colour, "Sign out". The account shows its own row of
+  tabs, so the menu does not repeat them.
 - **The colour theme** is a three-way segmented control: the system's, light, dark. The system's is
   the default. It belongs to the browser, not the account (it is kept in `localStorage`), so it is
   on System settings rather than Account settings; someone signed out finds it in the top bar.

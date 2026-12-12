@@ -171,13 +171,13 @@ defmodule EhosWeb.NavigationTest do
     test "is marked in the account box on a page of the account", %{conn: conn} do
       {:ok, view, _html} = conn |> log_in_person(person_fixture()) |> live(~p"/credentials")
 
-      assert ids(view, "#account [aria-current=page]") == ["account-credentials"]
+      assert ids(view, "#account [aria-current=page]") == ["account-open"]
       refute has_element?(view, "#navigation [aria-current]")
     end
   end
 
   describe "the account box" do
-    test "says who is signed in, and its menu holds the account's tabs and Sign out",
+    test "says who is signed in, and its menu opens the account and holds Sign out",
          %{conn: conn} do
       person = person_fixture()
 
@@ -185,10 +185,9 @@ defmodule EhosWeb.NavigationTest do
 
       assert has_element?(view, "#signed-in-as", person.email)
 
-      assert account_menu(view) ==
-               ~w(account-roles account-profile account-sign-ins account-assistants account-credentials account-data-sessions account-activity)
-
-      assert has_element?(view, ~s(#account-credentials[href="/credentials"]))
+      # The account shows its tabs itself; the menu does not repeat them.
+      assert account_menu(view) == ~w(account-open log-out)
+      assert has_element?(view, ~s(#account-open[href="/me"]), "Account")
       assert has_element?(view, ~s(#account #log-out[data-method="delete"]))
     end
 
@@ -201,7 +200,8 @@ defmodule EhosWeb.NavigationTest do
         |> live(~p"/people/reauthenticate")
 
       refute has_element?(view, "#navigation")
-      assert account_menu(view) == ~w(account-profile account-sign-ins)
+      assert account_menu(view) == ~w(account-open log-out)
+      assert has_element?(view, ~s(#account-open[href="/people/settings"]))
       refute has_element?(view, "#account #account-system-settings")
       refute has_element?(view, "#account #account-github-accounts")
       assert has_element?(view, "#account #log-out")
@@ -213,7 +213,7 @@ defmodule EhosWeb.NavigationTest do
         conn |> log_in_person(person_fixture()) |> live(~p"/people/reauthenticate")
 
       assert has_element?(view, "#nav-home")
-      assert has_element?(view, "#account-credentials")
+      assert has_element?(view, "#account #account-open")
     end
   end
 
@@ -236,7 +236,7 @@ defmodule EhosWeb.NavigationTest do
 
   defp more(view), do: ids(view, "#navigation [data-group=more] a")
 
-  defp account_menu(view), do: ids(view, "#account-tabs a")
+  defp account_menu(view), do: ids(view, "#account a")
 
   defp ids(view, selector) do
     view
