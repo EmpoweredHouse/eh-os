@@ -641,7 +641,7 @@ defmodule EhosWeb.TemplatesLiveTest do
 
       assert has_element?(
                page,
-               ~s(#template-secrets-app-alpha986 a[href="/applications/alpha986?tab=template-defaults"])
+               ~s(#template-secrets-app-alpha986 a[href="/applications/alpha986?tab=template-defaults&template=standard"])
              )
 
       refute has_element?(page, "#template-secrets-app-beta986")
