@@ -6,7 +6,7 @@ defmodule EhosWeb.DeploymentTrustControllerTest do
   import Ehos.AccountsFixtures
   import Ehos.AuthorityFixtures
 
-  alias Ehos.DeploymentIdentities.DeploymentIdentity
+  alias Ehos.DeploymentIdentities.{DeploymentIdentity, GitHubApp, GitHubAppMock}
   alias Ehos.Repo
 
   @moduletag evidence: "D-110"
@@ -37,6 +37,7 @@ defmodule EhosWeb.DeploymentTrustControllerTest do
   defp path(application), do: "/api/v1/applications/#{application.name}/deployment-trusts"
 
   test "an administrator sets a trust, sees it with its warnings, and removes it", c do
+    mock_app()
     conn = c.conn |> as(c.administrator) |> post(path(c.application), Jason.encode!(@trust))
 
     assert %{"trust" => trust} = json_response(conn, 201)
@@ -134,5 +135,28 @@ defmodule EhosWeb.DeploymentTrustControllerTest do
     conn = c.conn |> as(c.administrator) |> post(path(c.application), body)
     assert %{"trust" => trust} = json_response(conn, 201)
     assert trust["created_by_id"] == c.administrator.id
+  end
+
+  # D-222 (#2349): `ehosctl trust` warns as the console does: no run deploys until the
+  # installation has a GitHub App to link the accounts that start them.
+  @tag evidence: "D-222"
+  test "a trust warns when the installation has no GitHub App", c do
+    Hammox.stub(GitHubAppMock, :app, fn -> :none end)
+
+    conn = c.conn |> as(c.administrator) |> post(path(c.application), Jason.encode!(@trust))
+
+    assert %{"trust" => %{"warnings" => ["pull_requests", "no_github_app"]}} =
+             json_response(conn, 201)
+
+    conn = build_conn() |> as(c.administrator) |> get(path(c.application))
+
+    assert %{"trusts" => [%{"warnings" => ["pull_requests", "no_github_app"]}]} =
+             json_response(conn, 200)
+  end
+
+  defp mock_app do
+    Hammox.stub(GitHubAppMock, :app, fn ->
+      %GitHubApp{client_id: "Iv23liTrial0001", client_secret: "the-app-secret-0001"}
+    end)
   end
 end

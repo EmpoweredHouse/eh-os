@@ -413,7 +413,26 @@ then answers at `https://ehos.<a-b-c-d>.sslip.io`, your server's address with da
     `governance.egress.smtp.cidrs` narrows it to the server's addresses where they are known, and
     must name them for a server on a private address, which is not reached otherwise. Over HTTPS,
     EHOS reaches only GitHub's token host outside the cluster, through a proxy of its own
-    ([D-125](adr/0125-the-governance-plane-connects-only-to-what-it-names-and-reaches-the-internet-through-a-proxy-that-admits-only-the-hosts-it-needs.md)).
+    ([D-125](adr/0125-the-governance-plane-connects-only-to-what-it-names-and-reaches-the-internet-through-a-proxy-that-admits-only-the-hosts-it-needs.md)),
+    and `github.com` and `api.github.com` when the installation has a GitHub App (below).
+- `--github-app` registers a GitHub App for the installation, so that each developer links their
+  own GitHub account by signing in with GitHub
+  ([D-222](adr/0222-a-person-links-their-github-account-by-signing-in-with-github-through-a-github-app-the-installation-registers-and-no-one-confirms-it.md)).
+  A run of GitHub Actions deploys for a person only through a linked account
+  ([Deploy an application](#6--deploy-an-application)). It comes with an `ehosctl` release after
+  EHOS's first release with the GitHub accounts page.
+  - `ehosctl` opens GitHub in the browser, and you confirm the app there. GitHub makes the app
+    under your account, or under the organization that `--github-app-owner` names on `upgrade`.
+  - The app asks for no permission and gets no access to a repository. Its one callback URL is
+    the console's `/github-accounts/callback`.
+  - `ehosctl` keeps the app's client id as the chart's `governance.github.app.clientId`, and its
+    client secret in the Secret `ehos-github-app` in `ehos-system`. It keeps nothing else that
+    GitHub returns.
+  - Without an app, no person can link a GitHub account. The console's **GitHub accounts** page and
+    `ehosctl github link` say so, and trusting a repository warns. Run
+    `ehosctl upgrade --github-app` to add one later.
+  - The accounts that people linked before the app keep deploying until the app answers for the
+    first time. Then EHOS removes them, and their people link them again by signing in.
 - `--four-eyes` (`ehosctl` 0.17 and later) keeps whoever deployed a candidate or asked for its
   promotion from approving that promotion, for an installation of several people
   ([D-105](adr/0105-production-is-reached-only-by-promoting-a-candidate-and-a-promotion-is-a-record-of-its-own-approved-by-the-application-s-process-owner.md),
@@ -819,11 +838,10 @@ preview of each of its own pull requests
 The generated `DEVELOPMENT.md`, "Registering builds with EHOS", says how to set up registration,
 once per repository and per developer: the trust, with `refs/heads/main` beside the pull requests'
 ref once a ruleset protects `main`; the repository's `EHOSCTL_URL` and `EHOSCTL_CA_PEM`; and each
-developer's GitHub account, claimed from their first refused run and confirmed by another person who
-holds `ehos.people.manage`. If you are the only one who holds it, as on an installation of one
-person, you confirm your own claim on **GitHub accounts** or with `ehosctl people github confirm`,
-and EHOS records it as a self-confirmation
-([D-152](adr/0152-a-people-manager-confirms-their-own-github-account-only-when-nobody-else-may-and-it-is-recorded-as-a-self-confirmation.md)).
+developer's GitHub account. Each developer links their own account: they select
+**Link a GitHub account** on the console's **GitHub accounts** page, or run `ehosctl github link`,
+and sign in with GitHub. No one confirms the link. This needs an installation with a GitHub App
+(`--github-app` above).
 The application's page lists its builds under **Builds**, and `ehosctl builds list <application>`
 does too.
 

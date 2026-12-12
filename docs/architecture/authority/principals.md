@@ -111,11 +111,11 @@ never holds what they do not
 [a deployment's own identity](../operation/deployment-identity.md).
 
 What runs today: the application template's pipeline acts as one where its repository's trust
-accepts the run, as [a deployment's own identity](../operation/deployment-identity.md) says. D-222 is not built yet: a person claims
-the account from the refused runs their page lists, and a person who manages people, not they,
-confirms it, unless they are the only one who does ([D-152](../../adr/0152-a-people-manager-confirms-their-own-github-account-only-when-nobody-else-may-and-it-is-recorded-as-a-self-confirmation.md), superseded). Nothing but another
-person's confirmation checks that the run was theirs; a self-confirmation checks nothing and records
-only their word.
+accepts the run, as [a deployment's own identity](../operation/deployment-identity.md) says. EHOS
+links an account by sign-in, from the console; `ehosctl` cannot start a link yet
+([EmpoweredHouse/ehos-tools#1581](https://github.com/EmpoweredHouse/ehos-tools/issues/1581)). A
+link that a people manager confirmed before holds until the installation's GitHub App first
+answers, and nothing but that confirmation checked that the account was the person's.
 
 ## What holds
 

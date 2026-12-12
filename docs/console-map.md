@@ -147,6 +147,7 @@ or `JS.push`. The module is the one whose code sends the event.
 | `remove` | `EhosWeb.EnvironmentLive` | Removes a shared environment after its name is typed. | The page of a shared environment, the card "Remove" (Platform-Environment). |
 | `validate` | `EhosWeb.EnvironmentsLive` | Checks the form of a new environment. | Installation › Environments, "New environment" in the head of the card (Platform-Environments). |
 | `create` | `EhosWeb.EnvironmentsLive` | Creates an environment. | Installation › Environments, "New environment" (Platform-Environments). |
+| `older` | `EhosWeb.GitHubAccountsLive` | Shows the next page of one's linked GitHub accounts. | Account › Profile, the row "GitHub" (Account-GitHub). |
 | `remove` | `EhosWeb.GitHubAccountsLive` | Removes a linked GitHub account. | Account › Profile, the row "GitHub" (Account-GitHub). |
 | `check` | `EhosWeb.InstallationDomainLive` | Checks the DNS records of the installation now. | Installation › Domains, "Check now" (Inst-Domains). |
 | `mail_agree` | `EhosWeb.InstallationLive` | Agrees that an application sends mail. | Installation › Mail (Inst-Mail). The page of an environment, the card "Agreements" (Environment). |
@@ -312,7 +313,9 @@ states, notices and empty sentences that the section shows today. The rebuild ke
 | `assistant-consent` | `/me/assistants` | Account › AI assistants, what the AI assistant may do (Account-Assistants). | the capabilities that it gets |
 | `assistant-sign-ins` | `/people/settings` | Account › Sign-ins, the card "AI assistants", for a person who may open the console (Account-Sign-ins). | signed in at, removed, no AI assistants, ended by a new password without the console |
 | `my-data-sessions` | `/me/sessions` | Account › Data sessions (Account-Data). | opening, open, ended, read, write, ends with its role binding, no data sessions |
-| `my-github-accounts` | `/github-accounts` | Account › Profile, the row "GitHub" (Account-GitHub). | linked, no GitHub accounts |
+| `link-github-account` | `/github-accounts` | Account › Profile, "Link a GitHub account" in the row "GitHub" (Account-GitHub). | who is signed in, no GitHub App, an attempt started with ehosctl, linked, refused, the advice to revoke the app on GitHub |
+| `github-continue` | `/github-accounts/callback` | The page that continues to GitHub after **Link a GitHub account**, which `EhosWeb.GitHubLinkController` draws (Account-GitHub). | GitHub's authorization page, its link |
+| `my-github-accounts` | `/github-accounts` | Account › Profile, the row "GitHub" (Account-GitHub). | linked, signed in with GitHub or claimed, no GitHub accounts, older |
 | `issued-credential` | `/credentials` | Account › Credentials, the credential after "Issue" (Account-Credentials). | for, until, the capabilities, the token once, refused when no role grants a capability |
 | `check-refused` | `/ehos-yaml` | Check an ehos.yaml, the errors (EhosYaml). | the errors, empty |
 | `check-valid` | `/ehos-yaml` | Check an ehos.yaml, the file is correct (EhosYaml). | correct |

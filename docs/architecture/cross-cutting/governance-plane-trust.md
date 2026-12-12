@@ -49,7 +49,10 @@ This page states both halves, and what would contain it, which is only an idea.
   Each start of its image first migrates the database as its owner.
 - **What its pods are given**: the log store's one password, which reads and writes every
   application's logs and EHOS's own; the key that signs the console's sessions; the mail server's
-  password where mail is set up; and, for its migrations, the database owner's
+  password where mail is set up; the client secret of the installation's GitHub App, from the
+  Secret `ehos-github-app`, where the installation has one
+  ([`_governance_env.tpl`](../../../deploy/charts/ehos/templates/_governance_env.tpl)); and, for its
+  migrations, the database owner's
   ([logs and telemetry](../operation/logs-and-telemetry.md), the chart's
   [README](../../../deploy/charts/ehos/README.md)).
 - **A network rule of its own.** Its pods reach the cluster's DNS and API, its database, OpenBao,
@@ -68,9 +71,12 @@ This page states both halves, and what would contain it, which is only an idea.
   others; the cluster's DNS; and whatever the installation adds in
   `governance.egress.extraRules`, which the chart applies as given
   ([D-125](../../adr/0125-the-governance-plane-connects-only-to-what-it-names-and-reaches-the-internet-through-a-proxy-that-admits-only-the-hosts-it-needs.md)).
-  In an installation with a GitHub App for linking accounts, the proxy is to admit `github.com` and
+  In an installation with a GitHub App for linking accounts, the proxy admits `github.com` and
   `api.github.com` as well, which lets GitHub's API back in: a compromised governance plane could
-  write to GitHub with a token of its own ([D-222](../../adr/0222-a-person-links-their-github-account-by-signing-in-with-github-through-a-github-app-the-installation-registers-and-no-one-confirms-it.md), not built yet).
+  write to GitHub with a token of its own, or exchange a person's code for a token that reads who
+  they are on GitHub. The app itself asks for no permission, so its secret reaches no repository
+  ([D-222](../../adr/0222-a-person-links-their-github-account-by-signing-in-with-github-through-a-github-app-the-installation-registers-and-no-one-confirms-it.md),
+  [`egress_test.yaml`](../../../deploy/charts/ehos/tests/egress_test.yaml)).
   On an installation with public certificates, also port 53, UDP and TCP, of every public address:
   the rule is there for the company's name servers, but admits any server that listens there
   ([D-162](../../adr/0162-the-governance-plane-checks-the-company-s-dns-records-at-its-name-servers-over-port-53-of-public-addresses-learns-their-values-from-the-installer-and-lists-the-addresses-certificates.md), `templates/governance-egress.yaml`).

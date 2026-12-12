@@ -6,6 +6,9 @@ defmodule EhosWeb.GitHubAccountController do
   - `GET /api/v1/me/github-accounts` lists one's own links, each with when it was made and how it
     was proved (D-222);
   - `DELETE /api/v1/me/github-accounts/:id` removes one's own;
+  - `POST /api/v1/me/github-accounts/attempts` starts an attempt to link one's account by signing
+    in with GitHub (D-222), and gives the console's address that `ehosctl` opens in the browser;
+  - `GET /api/v1/me/github-accounts/attempts/:id` says how one's attempt stands;
   - `GET /api/v1/github-accounts` lists every link, for a people manager;
   - `DELETE /api/v1/github-accounts/:id` removes one, as a people manager.
   """
@@ -21,6 +24,49 @@ defmodule EhosWeb.GitHubAccountController do
   @spec mine(Plug.Conn.t(), map()) :: Plug.Conn.t()
   def mine(conn, _params) do
     json(conn, %{accounts: Enum.map(GitHubAccounts.mine(conn.assigns.current_scope), &shown/1)})
+  end
+
+  @doc """
+  `POST /api/v1/me/github-accounts/attempts`: starts an attempt to link a GitHub account, with no
+  console session; the console's page at `url` takes it in the browser.
+  """
+  @spec start_attempt(Plug.Conn.t(), map()) :: Plug.Conn.t()
+  def start_attempt(conn, _params) do
+    case GitHubAccounts.start(conn.assigns.current_scope, session: nil) do
+      {:ok, started} ->
+        conn
+        |> put_status(:created)
+        |> json(%{
+          attempt: %{
+            id: started.id,
+            outcome: :waiting,
+            revoke_failed: false,
+            expires_at: started.expires_at
+          },
+          url: url(~p"/github-accounts?attempt=#{started.id}")
+        })
+
+      {:error, reason} ->
+        refuse(conn, status(reason), reason, GitHubAccountsLive.link_refusal(reason))
+    end
+  end
+
+  @doc "`GET /api/v1/me/github-accounts/attempts/:id`: how one's own attempt stands."
+  @spec attempt(Plug.Conn.t(), map()) :: Plug.Conn.t()
+  def attempt(conn, %{"id" => id}) do
+    case GitHubAccounts.attempt(conn.assigns.current_scope, id) do
+      {:ok, attempt} ->
+        json(conn, %{attempt: attempt})
+
+      {:error, :not_found} ->
+        refuse(
+          conn,
+          :not_found,
+          :not_found,
+          "EHOS does not find this attempt to link a GitHub account. It is another person's, " <>
+            "or it ended more than an hour ago. Run ehosctl github link again."
+        )
+    end
   end
 
   @doc "`GET /api/v1/github-accounts`: every GitHub account linked to a person, for a people manager."
@@ -52,6 +98,11 @@ defmodule EhosWeb.GitHubAccountController do
       {:error, reason} -> refused(conn, reason)
     end
   end
+
+  # As docs/refusals.md gives each reason its kind.
+  defp status(reason) when reason in [:forbidden, :not_permitted], do: :forbidden
+  defp status(:no_github_app), do: :conflict
+  defp status(:too_many_attempts), do: :too_many_requests
 
   defp shown(%GitHubAccount{} = account) do
     %{
