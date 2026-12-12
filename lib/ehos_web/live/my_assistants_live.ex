@@ -107,10 +107,14 @@ defmodule EhosWeb.MyAssistantsLive do
           </li>
         </ul>
         <p id="assistant-sign-ins-moved" class="text-sm">
-          Your roles still apply. EHOS asks again at each sign-in. The tab <.link
+          Your roles still apply. EHOS asks again at each sign-in. The tab
+          <.link
             navigate={~p"/people/settings?tab=sign-ins"}
             class="underline"
-          >Sign-ins</.link> lists the AI assistants that are signed in as you. You can end a sign-in there.
+          >
+            Sign-ins
+          </.link>
+          lists the AI assistants that are signed in as you. You can end a sign-in there.
         </p>
       </.section>
     </Layouts.app>
