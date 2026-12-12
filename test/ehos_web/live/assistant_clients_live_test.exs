@@ -120,9 +120,14 @@ defmodule EhosWeb.AssistantClientsLiveTest do
     assert has_element?(view, "#no-assistant-clients")
   end
 
-  test "the installation's page links the page only for a person who manages clients", c do
+  test "the installation has the tab only for a person who manages clients", c do
     {:ok, view, _html} = live(c.conn, ~p"/installation")
-    assert has_element?(view, "#assistant-clients-link")
+    assert has_element?(view, "#object-tab-assistant-clients[href='/assistant-clients']")
+
+    {:ok, view, _html} =
+      build_conn() |> log_in_person(platform_viewer_fixture()) |> live(~p"/installation")
+
+    refute has_element?(view, "#object-tab-assistant-clients")
 
     someone = log_in_person(build_conn(), person_fixture())
 

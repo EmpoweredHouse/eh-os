@@ -1,6 +1,7 @@
 defmodule EhosWeb.ResourcesLive do
   @moduledoc """
-  Shows the register of data resources (D-54) and sets a resource's class: each resource the
+  The installation's tab Resources (D-223), at `/resources`. It shows the register of data
+  resources (D-54) and sets a resource's class: each resource the
   chart lists, its kind, where it is, its PostgreSQL version, whether it serves production
   environments or non-production ones (D-57), and for a database outside the installation the
   state of its last check and when it ran (D-170). Each name leads to the resource's page,
@@ -8,13 +9,16 @@ defmodule EhosWeb.ResourcesLive do
 
   Whoever holds a platform capability at any scope may see it, as the environments, whose pages
   name the resources they bind. Setting a resource's class needs `ehos.resource.manage` on
-  the whole platform: the form, at `?classify=<name>` in the list's place, is shown only to its
+  the whole platform: the form, at `?classify=<name>` in the head of the list, is shown only to its
   holders, and only for a resource whose class is not set, since it is set once. `Ehos.Resources.classify/3` checks both again.
   """
 
   use EhosWeb, :live_view
   use EhosWeb.Authorize, capability: :platform_capabilities, scope: :anywhere
 
+  on_mount {EhosWeb.ObjectHooks, :installation}
+
+  import EhosWeb.InstallationComponents
   import EhosWeb.ResourceComponents
 
   alias Ehos.Resources
@@ -25,47 +29,10 @@ defmodule EhosWeb.ResourcesLive do
   def render(assigns) do
     ~H"""
     <Layouts.app flash={@flash} current_scope={@current_scope} navigation={@navigation}>
-      <.header :if={@classifying}>
-        Set the class of <span class="font-mono">{@classifying.name}</span>
-        <:subtitle>
-          The class says if the resource serves production environments or non-production
-          environments. You cannot change the class after you set it.
-          <.link id="back-to-resources" patch={~p"/resources"} class="underline">
-            Back to resources
-          </.link>
-        </:subtitle>
-      </.header>
+      <.installation_frame object={@object} active="resources" />
 
-      <.form
-        :if={@classifying}
-        for={@classify_form}
-        id="classify-form"
-        phx-submit="classify"
-      >
-        <input type="hidden" name="resource[id]" value={@classifying.id} />
-        <.input
-          field={@classify_form[:serves]}
-          id="classify-serves"
-          type="select"
-          label="Class"
-          options={[
-            {"Non-production environments", "non_production"},
-            {"Production environments", "production"}
-          ]}
-        />
-        <.button
-          variant="primary"
-          id="classify-button"
-          phx-disable-with="Setting..."
-          data-confirm={"Set the class of #{@classifying.name}? You cannot change the class later."}
-        >
-          Set class
-        </.button>
-      </.form>
-
-      <.header :if={is_nil(@classifying)}>
-        Resources
-        <:subtitle>
+      <.table_card id="resources" title="Resources" count={@count}>
+        <:description>
           A resource is a PostgreSQL database that the chart lists and EHOS registers: an instance
           in the installation, or a database outside it, which the operator checks every hour. An
           application that needs a database gets a schema of its own on a resource in each
@@ -74,66 +41,90 @@ defmodule EhosWeb.ResourcesLive do
           <.docs_link path="architecture/operation/resources-and-schemas.md">
             Resources and schemas
           </.docs_link>
-        </:subtitle>
-      </.header>
-
-      <.table
-        :if={is_nil(@classifying)}
-        id="resources"
-        rows={@streams.resources}
-        align="middle"
-      >
-        <:col :let={{id, resource}} label="Name">
-          <.link
-            id={"#{id}-link"}
-            navigate={~p"/resources/#{resource.name}"}
-            class="font-mono underline"
-          >
-            {resource.name}
-          </.link>
-          <span :if={not resource.listed} id={"#{id}-not-listed"} class="block text-xs">
-            The chart no longer lists it.
-          </span>
-        </:col>
-        <:col :let={{_id, resource}} label="Kind">{resource.kind}</:col>
-        <:col :let={{id, resource}} label="Where">
-          <span id={"#{id}-provider"}>{provider(resource)}</span>
-          <span :if={address(resource)} id={"#{id}-address"} class="block font-mono text-xs">
-            {address(resource)}
-          </span>
-        </:col>
-        <:col :let={{_id, resource}} label="Version">PostgreSQL {resource.version}</:col>
-        <:col :let={{id, resource}} label="Check">
-          <span :if={check = @checks[resource.name]} class="flex flex-col items-start gap-1">
-            <.check_badge id={"#{id}-check"} check={check} />
-            <span :if={check.checked_at} id={"#{id}-checked-at"} class="eh-record">
-              {Format.at(check.checked_at)}
-            </span>
-          </span>
-        </:col>
-        <:col :let={{id, resource}} label="Serves">
-          <span :if={resource.serves} id={"#{id}-serves"}>{serves(resource.serves)}</span>
-          <span :if={is_nil(resource.serves) and not @manage?} id={"#{id}-serves"}>
-            Not set yet
-          </span>
-          <.button
-            :if={is_nil(resource.serves) and @manage?}
-            id={"#{id}-classify"}
-            class="btn btn-secondary btn-sm"
-            patch={~p"/resources?#{[classify: resource.name]}"}
-          >
-            Set class
-          </.button>
-        </:col>
+        </:description>
+        <:form :if={@classifying}>
+          <p id="classify-explained" class="mb-3 text-sm">
+            Set the class of <span class="font-mono">{@classifying.name}</span>. The class says if
+            the resource serves production environments or non-production environments. You cannot
+            change the class after you set it.
+          </p>
+          <.form for={@classify_form} id="classify-form" phx-submit="classify">
+            <input type="hidden" name="resource[id]" value={@classifying.id} />
+            <.input
+              field={@classify_form[:serves]}
+              id="classify-serves"
+              type="select"
+              label="Class"
+              options={[
+                {"Non-production environments", "non_production"},
+                {"Production environments", "production"}
+              ]}
+            />
+            <div class="flex gap-2">
+              <.button
+                variant="primary"
+                id="classify-button"
+                phx-disable-with="Setting..."
+                data-confirm={"Set the class of #{@classifying.name}? You cannot change the class later."}
+              >
+                Set class
+              </.button>
+              <.button id="back-to-resources" patch={~p"/resources"}>Cancel</.button>
+            </div>
+          </.form>
+        </:form>
         <:empty>
           <span id="no-resources">
             No resources. EHOS registers the resources that the chart lists under
             <code>dataResources</code>
-            when the installation administrator installs or upgrades
-            EHOS.
+            when the installation administrator installs or upgrades EHOS.
           </span>
         </:empty>
-      </.table>
+        <.table id="resource-list" rows={@streams.resources} align="middle">
+          <:col :let={{id, resource}} label="Name">
+            <.link
+              id={"#{id}-link"}
+              navigate={~p"/resources/#{resource.name}"}
+              class="font-mono underline"
+            >
+              {resource.name}
+            </.link>
+            <span :if={not resource.listed} id={"#{id}-not-listed"} class="block text-xs">
+              The chart no longer lists it.
+            </span>
+          </:col>
+          <:col :let={{_id, resource}} label="Kind">{resource.kind}</:col>
+          <:col :let={{id, resource}} label="Where">
+            <span id={"#{id}-provider"}>{provider(resource)}</span>
+            <span :if={address(resource)} id={"#{id}-address"} class="block font-mono text-xs">
+              {address(resource)}
+            </span>
+          </:col>
+          <:col :let={{_id, resource}} label="Version">PostgreSQL {resource.version}</:col>
+          <:col :let={{id, resource}} label="Check">
+            <span :if={check = @checks[resource.name]} class="flex flex-col items-start gap-1">
+              <.check_badge id={"#{id}-check"} check={check} />
+              <span :if={check.checked_at} id={"#{id}-checked-at"} class="eh-record">
+                {Format.at(check.checked_at)}
+              </span>
+            </span>
+          </:col>
+          <:col :let={{id, resource}} label="Serves">
+            <span :if={resource.serves} id={"#{id}-serves"}>{serves(resource.serves)}</span>
+            <span :if={is_nil(resource.serves) and not @manage?} id={"#{id}-serves"}>
+              Not set yet
+            </span>
+            <.button
+              :if={is_nil(resource.serves) and @manage?}
+              id={"#{id}-classify"}
+              class="btn btn-secondary btn-sm"
+              patch={~p"/resources?#{[classify: resource.name]}"}
+            >
+              Set class
+            </.button>
+          </:col>
+        </.table>
+      </.table_card>
     </Layouts.app>
     """
   end
@@ -145,12 +136,12 @@ defmodule EhosWeb.ResourcesLive do
      |> assign(:manage?, Resources.manage?(socket.assigns.current_scope))
      |> assign(:classifying, nil)
      |> assign(:checks, %{})
+     |> assign(:count, 0)
      |> stream(:resources, [])}
   end
 
-  # `?classify=<name>` opens the form for a resource whose class is not set, in place of the list,
-  # for whoever may set it. The list is read whenever it is shown: what was streamed to it while the
-  # form stood in its place is gone.
+  # `?classify=<name>` opens the form for a resource whose class is not set, in the head of the
+  # list, for whoever may set it. The list is read again each time.
   @impl true
   def handle_params(params, _uri, socket) do
     classifying =
@@ -169,7 +160,7 @@ defmodule EhosWeb.ResourcesLive do
       |> assign(:classify_form, classify_form(%{"serves" => "non_production"}))
 
     cond do
-      classifying -> {:noreply, socket}
+      classifying -> {:noreply, load(socket)}
       # #688: a class form not offered, to this person or for this resource, is the list.
       Map.has_key?(params, "classify") -> {:noreply, push_patch(socket, to: ~p"/resources")}
       true -> {:noreply, load(socket)}
@@ -221,7 +212,7 @@ defmodule EhosWeb.ResourcesLive do
          socket
          |> assign(:classify_form, classify_form(params["resource"]))
          |> put_flash(:error, refusal(reason))
-         |> then(&if(&1.assigns.classifying, do: &1, else: load(&1)))}
+         |> load()}
     end
   end
 
@@ -248,6 +239,7 @@ defmodule EhosWeb.ResourcesLive do
 
     socket
     |> assign(:checks, Resources.checks(resources))
+    |> assign(:count, length(resources))
     |> stream(:resources, resources, reset: true)
   end
 

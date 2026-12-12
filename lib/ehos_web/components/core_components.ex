@@ -673,7 +673,8 @@ defmodule EhosWeb.CoreComponents do
       <div :if={@notice != []} class="border-t border-line-faint px-4 py-3">
         {render_slot(@notice)}
       </div>
-      <div :if={@form != []} class="border-t border-line-faint px-4 py-3">
+      <%!-- A form opened by a button in the head starts hidden: so does its band. --%>
+      <div :if={@form != []} class="border-t border-line-faint px-4 py-3 has-[>.hidden]:hidden">
         {render_slot(@form)}
       </div>
       <%!-- A `<.table>` in the body draws no panel of its own: the card is its panel. --%>

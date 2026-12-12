@@ -148,10 +148,10 @@ defmodule EhosWeb.EnvironmentsLiveTest do
 
       {:ok, view, _html} = live(conn, ~p"/environments")
 
-      # The list opens the form in its place, and shows again once it creates.
+      # The list opens the form in the head of its card, and closes it once it creates.
       for name <- ["production-eu", "production-us"] do
         view |> element("#new-environment") |> render_click()
-        refute has_element?(view, "#environments")
+        assert has_element?(view, "#environments #environment-form")
 
         view
         |> form("#environment-form", environment: %{name: name, type: "production"})
@@ -609,7 +609,7 @@ defmodule EhosWeb.EnvironmentsLiveTest do
         )
 
       refute has_element?(view, "#deployed-ledger8")
-      assert has_element?(view, "#deployed_empty:only-child #nothing-deployed")
+      assert has_element?(view, "#environment-deployments-empty #nothing-deployed")
       assert has_element?(view, "#environment-deployments-explained", "deployment in force")
     end
 
@@ -772,6 +772,9 @@ defmodule EhosWeb.EnvironmentsLiveTest do
       {:ok, view, _html} =
         live(log_in_person(conn, bound), ~p"/environments/#{environment.name}")
 
+      # The operator's report is read in a task once the page is connected.
+      render_async(view)
+
       assert has_element?(
                view,
                "#environment-delivery-list [id^='environment-delivery-ledger8-']"
@@ -876,6 +879,16 @@ defmodule EhosWeb.EnvironmentsLiveTest do
         )
 
       refute has_element?(view, "#environment-parked")
+
+      # A crafted request from someone who may not deploy here is refused, and says why.
+      render_hook(view, "parked", %{
+        "action" => "deliver",
+        "consumer" => "ledger8_sinvoices",
+        "sequence" => "3",
+        "parked-id" => "event-5"
+      })
+
+      assert render(view) =~ "You cannot deliver again or drop this message."
     end
 
     @tag evidence: "D-216"
