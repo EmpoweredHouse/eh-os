@@ -39,7 +39,7 @@ only. Today's addresses stay: a tab links to the route that shows its content no
 | `/system/settings` | `EhosWeb.SystemSettingsLive` | Account › Profile, the row "Theme" (Account-Profile). |
 | `/people` | `EhosWeb.PeopleLive` | People, with search (People). `?edit=` becomes the page of a person (Person), and `?new` the form "Invite" in the head of the card. |
 | `/applications` | `EhosWeb.ApplicationsLive` | Applications, with "Register an application" in the head of the card (Applications). |
-| `/applications/:name` | `EhosWeb.ApplicationLive` | The application, with its tabs (Application). Its tab of an environment becomes the page of the environment (Environment). |
+| `/applications/:name` | `EhosWeb.ApplicationLive` | The application, with its tabs (Application). `?tab=environments` is Application › Environments, and `?environment=` the page of an environment, with a switcher in its header (Environment). `?tab=secrets` is Application › Secrets (Secrets). |
 | `/applications/:name/logs` | `EhosWeb.LogsLive` | Application › Logs (Logs). |
 | `/applications/:name/promotions` | `EhosWeb.PromotionsLive` | Application › Releases (Releases). |
 | `/applications/:name/promotions/:id` | `EhosWeb.PromotionsLive` | The page of a promotion, from Application › Releases and from Home › For you (Promotion, Promotion-open, Promotion-blocked, Promotion-decided). |
@@ -232,6 +232,9 @@ states, notices and empty sentences that the section shows today. The rebuild ke
 | `sign-in` | `/people` | The page of a person, the card "Sign-in" (Person). | invited, joined, disabled, invited by an application, no mail, your own page without the card |
 | `reading-requests` | `/people` | The page of an environment, the card "Agreements", the row "Read the people" (Environment). | asks, agreed, agreed and no longer asked |
 | `applications` | `/applications` | Applications, a table card (Applications). | kind (application or utility service), no applications, the upload errors, the reasons the manifest is refused |
+| `where-it-runs` | `/applications/:name` | Application › Overview, the card "Where it runs", the first 5 environments (Application). | the image in force, nothing deployed, the state, when an ephemeral environment expires, all environments, no environments |
+| `latest-builds` | `/applications/:name` | Application › Overview, the card "Latest builds", for a reader of the builds (Application). | the 5 latest builds, show all, no builds |
+| `application-environments` | `/applications/:name` | Application › Environments, a table card: production first, then the ephemeral environments (Application). | the image in force, nothing deployed, the state, when an ephemeral environment expires, no environments |
 | `builds` | `/applications/:name` | Application › Builds (Builds). | the ref filter, no builds, no builds from that ref, removing, the OpenAPI document of a utility service, by email, the short image |
 | `roles-in-force` | `/applications/:name` | Application › Access, the card "Roles and their versions" (Access-Roles). | the version in force in each environment, how it came there, activated by hand, no environments |
 | `all-versions` | `/applications/:name` | Application › Access, the card "Roles and their versions" (Access-Roles). | latest, in force, deployed, how it arrived, what changed, the roles and hosts of a version, no versions |

@@ -1554,7 +1554,7 @@ defmodule EhosWeb.PromotionsLiveTest do
 
   test "the application's page links to its promotions", c do
     {:ok, view, _html} = c.conn |> log_in_person(c.developer) |> live(~p"/applications/ledger")
-    assert has_element?(view, "#application-promotions")
+    assert has_element?(view, "#object-tab-releases[href='/applications/ledger/promotions']")
   end
 
   # D-143: the approver reads what the candidate's containers ask for; whether production has room

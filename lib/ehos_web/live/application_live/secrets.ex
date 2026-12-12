@@ -19,16 +19,18 @@ defmodule EhosWeb.ApplicationLive.Secrets do
   attr :environment, :map, required: true
   attr :secrets, :list, required: true
   attr :manage?, :boolean, required: true
+  attr :form, :any, default: nil, doc: "the form that sets a secret, while it is open"
 
   @doc """
   The secrets of the application in the environment: each one's name, version, and who set it
-  when; "Set a secret" and "Delete secret" for whoever may manage them there.
+  when; "Set a secret", which opens its form under the head of the card, and "Delete secret" for
+  whoever may manage them there.
   """
   @spec secrets(map()) :: Phoenix.LiveView.Rendered.t()
   # D-99, D-103: what is set, and by whom, never a value; a value is set on a form of its own.
   def secrets(assigns) do
     ~H"""
-    <.section id="secrets" title="Secrets">
+    <.table_card id="secrets" title="Secrets" count={length(@secrets)}>
       <:description>
         This list shows the secrets that {@application.name} gets in {@environment.name}. EHOS does not show the value of a secret. The list shows the version of each secret, who set it, and when.
         If you set a new value, EHOS restarts the deployments in force here that use the secret
@@ -37,24 +39,27 @@ defmodule EhosWeb.ApplicationLive.Secrets do
           else: ""
         )} You cannot delete a secret while a deployment that is in force, or about to be, uses it.
       </:description>
-      <:actions>
+      <:actions :if={@manage? and is_nil(@form)}>
         <.button
-          :if={@manage?}
           id="new-secret"
           class="btn btn-secondary btn-sm"
           patch={
-            ~p"/applications/#{@application.name}?#{[environment: @environment.name, set: "secret"]}"
+            ~p"/applications/#{@application.name}?#{[tab: "secrets", environment: @environment.name, set: "secret"]}"
           }
         >
           Set a secret
         </.button>
       </:actions>
+      <:form :if={@form}>
+        <.secret_form application={@application} environment={@environment} form={@form} />
+      </:form>
+      <:empty>
+        <span id="no-secrets">
+          No secrets. A secret shows here when a person who manages the secrets of {@application.name} sets one in {@environment.name}.
+        </span>
+      </:empty>
 
-      <p :if={@secrets == []} id="no-secrets" class="text-sm text-fg-tertiary">
-        No secrets. A secret shows here when a person who manages the secrets of {@application.name} sets one in {@environment.name}.
-      </p>
-
-      <.table :if={@secrets != []} id="secrets-list" rows={@secrets} row_id={&"secret-#{&1.name}"}>
+      <.table id="secrets-list" rows={@secrets} row_id={&"secret-#{&1.name}"}>
         <:col :let={secret} label="Name"><span class="font-mono">{secret.name}</span></:col>
         <:col :let={secret} label="Version">{secret.version}</:col>
         <:col :let={secret} label="Set">
@@ -72,7 +77,7 @@ defmodule EhosWeb.ApplicationLive.Secrets do
           </.button>
         </:col>
       </.table>
-    </.section>
+    </.table_card>
     """
   end
 
@@ -80,28 +85,31 @@ defmodule EhosWeb.ApplicationLive.Secrets do
   attr :environment, :map, required: true
   attr :form, :any, required: true
 
-  @doc "The form that sets a secret of the application in the environment."
-  @spec secret_form(map()) :: Phoenix.LiveView.Rendered.t()
   # D-99: the form sends a value once, and is emptied whatever happens.
-  def secret_form(assigns) do
+  defp secret_form(assigns) do
     ~H"""
-    <.section id="secret-setting" title={"Set a secret in #{@environment.name}"}>
-      <:description>
+    <section id="secret-setting" class="space-y-3">
+      <h3 class="text-sm font-medium text-fg">Set a secret in {@environment.name}</h3>
+      <p class="text-sm">
         EHOS keeps each new value as a new version of the secret. Deployments that use the secret without a pinned version restart with the new version. EHOS does not show the value again.
-        <.link
-          id="back-to-secrets"
-          patch={~p"/applications/#{@application.name}?#{[environment: @environment.name]}"}
-          class="underline"
-        >
-          Back to {@environment.name}
-        </.link>
-      </:description>
-      <.form for={@form} id="secret-form" phx-submit="set_secret">
+      </p>
+      <.form for={@form} id="secret-form" phx-submit="set_secret" class="space-y-3">
         <.input field={@form[:name]} type="text" label="Name" autocomplete="off" />
         <.input field={@form[:value]} type="password" label="Value" autocomplete="new-password" />
-        <.button variant="primary" id="set-secret" type="submit">Set secret</.button>
+        <div class="flex items-center gap-3">
+          <.button variant="primary" id="set-secret" type="submit">Set secret</.button>
+          <.link
+            id="back-to-secrets"
+            patch={
+              ~p"/applications/#{@application.name}?#{[tab: "secrets", environment: @environment.name]}"
+            }
+            class="text-sm underline"
+          >
+            Cancel
+          </.link>
+        </div>
       </.form>
-    </.section>
+    </section>
     """
   end
 

@@ -1,6 +1,6 @@
 defmodule EhosWeb.ApplicationLive.Roles do
   @moduledoc """
-  Shows the Roles tab of an application's page (`EhosWeb.ApplicationLive`): for each
+  Shows the tab Access of an application's page (`EhosWeb.ApplicationLive`): for each
   environment, the version of the manifest in force there, how it came there, and whether the
   deployment in force carries it; then each version, newest first, with what changed from the one
   before it and its roles.
@@ -16,8 +16,14 @@ defmodule EhosWeb.ApplicationLive.Roles do
   attr :application, :map, required: true
   attr :streams, :map, required: true, doc: "the page's streams `environments` and `versions`"
 
+  attr :counts, :map,
+    required: true,
+    doc: "the rows of each stream, as `%{environments, versions}`"
+
+  attr :bindings?, :boolean, default: false, doc: "whether the reader may open the role bindings"
+
   @doc """
-  The Roles tab: the roles in force in each environment, from the stream `environments`, and all
+  The tab Access: the roles in force in each environment, from the stream `environments`, and all
   versions of the roles, from the stream `versions` (`Ehos.Deployments.application_overview/2`).
   """
   @spec roles(map()) :: Phoenix.LiveView.Rendered.t()
@@ -38,7 +44,7 @@ defmodule EhosWeb.ApplicationLive.Roles do
         manifest. A deployment puts its manifest in force in its environment.
       </p>
 
-      <.section
+      <.table_card
         id="roles-in-force"
         title={
           if(@application.kind == :service,
@@ -46,11 +52,27 @@ defmodule EhosWeb.ApplicationLive.Roles do
             else: "Roles in force in each environment"
           )
         }
+        count={@counts.environments}
       >
-        <:description :if={@application.kind == :application}>
-          If a person gets a refusal, find the version in force in their environment. Then compare
-          the capabilities of their role in that version with what the application asks for.
+        <:description>
+          <%= if @application.kind == :application do %>
+            If a person gets a refusal, find the version in force in their environment. Then compare
+            the capabilities of their role in that version with what the application asks for.
+          <% else %>
+            The version of the manifest that a deployment put in force in each environment.
+          <% end %>
         </:description>
+        <:actions :if={@bindings?}>
+          <.link id="access-role-bindings" navigate={~p"/bindings"} class="btn btn-secondary btn-sm">
+            Role bindings
+          </.link>
+        </:actions>
+        <:empty>
+          <span id="no-environments">
+            No environments. An environment shows here when a person who manages environments
+            creates it on the Environments page.
+          </span>
+        </:empty>
         <.table id="environments" rows={@streams.environments}>
           <:col :let={{_id, row}} label="Environment">
             <span class="whitespace-nowrap">
@@ -64,26 +86,26 @@ defmodule EhosWeb.ApplicationLive.Roles do
           <:col :let={{_id, row}} label="Deployed">
             <.deployed row={row} application={@application} />
           </:col>
-          <:empty>
-            <span id="no-environments">
-              No environments. An environment shows here when a person who manages environments
-              creates it on the Environments page.
-            </span>
-          </:empty>
         </.table>
-      </.section>
+      </.table_card>
 
-      <.section
+      <.table_card
         id="all-versions"
         title={
           if(@application.kind == :service, do: "All versions", else: "All versions of the roles")
         }
-        explained="versions-explained"
+        count={@counts.versions}
       >
         <:description>
-          EHOS keeps each version that {@application.name} submitted, newest first. Each row
-          shows what changed from the version before it.
+          <span id="versions-explained">
+            EHOS keeps each version that {@application.name} submitted, newest first. Each row
+            shows what changed from the version before it.
+          </span>
         </:description>
+        <:empty>
+          No versions. A version shows here when {@application.name} is deployed, or when a
+          person submits its manifest with <code>ehosctl apps register</code>.
+        </:empty>
         <.table id="versions" rows={@streams.versions}>
           <%!-- The digest is shortened as everywhere on the page; the whole of it is its title. --%>
           <:col :let={{_id, row}} label="Version">
@@ -120,12 +142,8 @@ defmodule EhosWeb.ApplicationLive.Roles do
               <.host_list hosts={row.egress} />
             </div>
           </:detail>
-          <:empty>
-            No versions. A version shows here when {@application.name} is deployed, or when a
-            person submits its manifest with <code>ehosctl apps register</code>.
-          </:empty>
         </.table>
-      </.section>
+      </.table_card>
     </div>
     """
   end

@@ -202,7 +202,7 @@ defmodule EhosWeb.Navigation do
          label: "Applications",
          to: ~p"/applications",
          icon: "hero-squares-2x2",
-         # The check of an ehos.yaml is linked from "Register an application" (D-223).
+         # The check of an ehos.yaml is linked from Home and from "Register an application" (D-223).
          owns: [{"/applications", :nested}, {"/ehos-yaml", :exact}]
        }},
       {EhosWeb.PeopleLive,
@@ -212,35 +212,6 @@ defmodule EhosWeb.Navigation do
          to: ~p"/people",
          icon: "hero-users",
          owns: [{"/people", :exact}]
-       }},
-      # The pages whose place in an object comes later (D-223): Deploy and Role bindings go to an
-      # application's tabs, and the map of production to the page of an environment.
-      {EhosWeb.DeployLive,
-       %{
-         id: "nav-deploy",
-         label: "Deploy",
-         to: ~p"/deploy",
-         icon: "hero-rocket-launch",
-         group: :more,
-         owns: [{"/deploy", :exact}]
-       }},
-      {EhosWeb.LandscapeLive,
-       %{
-         id: "nav-landscape",
-         label: "Landscape",
-         to: ~p"/landscape",
-         icon: "hero-share",
-         group: :more,
-         owns: [{"/landscape", :exact}]
-       }},
-      {EhosWeb.BindingsLive,
-       %{
-         id: "nav-bindings",
-         label: "Role bindings",
-         to: ~p"/bindings",
-         icon: "hero-link",
-         group: :more,
-         owns: [{"/bindings", :nested}]
        }}
     ]
   end
