@@ -9,7 +9,7 @@ defmodule Ehos.Mcp.EndpointTest do
   import Ehos.McpFixtures
   import Hammox
 
-  alias Ehos.Mcp.{ApplicationsMock, GovernanceMock}
+  alias Ehos.Mcp.{ApplicationsMock, Checks, GovernanceMock}
 
   setup :set_mox_global
   setup :verify_on_exit!
@@ -434,7 +434,7 @@ defmodule Ehos.Mcp.EndpointTest do
           "arguments" => %{"customer_id" => "c-7"}
         })
 
-      assert c |> mcp("/staging", token, busy) |> tool_error() == Ehos.Mcp.Checks.refusal()
+      assert c |> mcp("/staging", token, busy) |> tool_error() == Checks.refusal()
 
       unknown = call("query", %{"application" => "billing", "capability" => "billing.nothing"})
 
