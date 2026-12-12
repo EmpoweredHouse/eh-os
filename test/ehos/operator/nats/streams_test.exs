@@ -1148,6 +1148,108 @@ defmodule Ehos.Operator.Nats.StreamsTest do
            ]
   end
 
+  test "makes a consumer late from minutes before the time recorded for the same write", c do
+    ledger = Streams.consumer_name("office", @invoices, @ledger)
+    account = FakeJetStream.stub(%{"billing" => {stream("billing"), []}})
+    mock_keys_and_ca(c.keys)
+
+    environment =
+      put_in(environment(["billing"])["status"]["eventsAwaited"], [
+        %{
+          "consumer" => ledger,
+          "since" => "2026-11-28T11:40:00Z",
+          "deployment" => "office-uid",
+          "generation" => 4
+        }
+      ])
+
+    deployments = [
+      deployment("billing", publishes: [@invoices]),
+      deployment("office", subscribes: %{@invoices => [@ledger]}, generation: 4)
+    ]
+
+    assert {:ok, %{awaited: []}} =
+             Streams.ensure(@conn, environment, deployments, c.settings, @now)
+
+    assert writes(account) == [
+             {:create_consumer, "billing",
+              Map.put(
+                consumer("office", @ledger, :recent),
+                "opt_start_time",
+                "2026-11-28T11:35:00Z"
+              )}
+           ]
+  end
+
+  test "makes a consumer from minutes before the pass when its record names half a write", c do
+    ledger = Streams.consumer_name("office", @invoices, @ledger)
+    account = FakeJetStream.stub(%{"billing" => {stream("billing"), []}})
+    mock_keys_and_ca(c.keys)
+
+    environment =
+      put_in(environment(["billing"])["status"]["eventsAwaited"], [
+        %{"consumer" => ledger, "since" => "2026-11-28T11:40:00Z", "generation" => 1}
+      ])
+
+    deployments = [
+      deployment("billing", publishes: [@invoices]),
+      deployment("office", subscribes: %{@invoices => [@ledger]})
+    ]
+
+    assert {:ok, %{awaited: []}} =
+             Streams.ensure(@conn, environment, deployments, c.settings, @now)
+
+    assert writes(account) == [
+             {:create_consumer, "billing", consumer("office", @ledger, :recent)}
+           ]
+  end
+
+  test "makes a consumer two deployments of one application name once", c do
+    account = FakeJetStream.stub(%{"billing" => {stream("billing"), []}})
+    mock_keys_and_ca(c.keys)
+
+    other =
+      put_in(
+        deployment("office", subscribes: %{@invoices => [@ledger]}),
+        ["metadata", "uid"],
+        "other"
+      )
+
+    deployments = [
+      deployment("billing", publishes: [@invoices]),
+      deployment("office", subscribes: %{@invoices => [@ledger]}),
+      other
+    ]
+
+    assert {:ok, %{consumers: 1}} =
+             Streams.ensure(@conn, environment(["billing"]), deployments, c.settings, @now)
+
+    assert writes(account) == [
+             {:create_consumer, "billing", consumer("office", @ledger, :recent)}
+           ]
+  end
+
+  test "records a time after the pass as the pass's second", c do
+    ledger = Streams.consumer_name("office", @invoices, @ledger)
+    FakeJetStream.stub(%{"billing" => {stream("billing"), []}}, max_consumers: 0)
+    mock_keys_and_ca(c.keys)
+
+    environment =
+      put_in(environment(["billing"])["status"]["eventsAwaited"], [
+        %{"consumer" => ledger, "since" => "2026-11-28T13:00:00Z"}
+      ])
+
+    deployments = [
+      deployment("billing", publishes: [@invoices]),
+      deployment("office", subscribes: %{@invoices => [@ledger]})
+    ]
+
+    now = DateTime.add(@now, 500_000, :microsecond)
+
+    assert {:ok, %{awaited: [%{"since" => "2026-11-28T12:00:00Z"}]}} =
+             Streams.ensure(@conn, environment, deployments, c.settings, now)
+  end
+
   test "makes a consumer from minutes before the pass when its deployment was made again", c do
     ledger = Streams.consumer_name("office", @invoices, @ledger)
     account = FakeJetStream.stub(%{"billing" => {stream("billing"), []}})
@@ -1282,8 +1384,18 @@ defmodule Ehos.Operator.Nats.StreamsTest do
     assert Enum.sort_by(awaited, & &1["consumer"]) ==
              Enum.sort_by(
                [
-                 %{"consumer" => ledger, "since" => "2026-11-28T11:40:00Z"},
-                 %{"consumer" => audit, "since" => "2026-11-28T12:00:00Z"}
+                 %{
+                   "consumer" => ledger,
+                   "since" => "2026-11-28T11:40:00Z",
+                   "deployment" => "office-uid",
+                   "generation" => 1
+                 },
+                 %{
+                   "consumer" => audit,
+                   "since" => "2026-11-28T12:00:00Z",
+                   "deployment" => "office-uid",
+                   "generation" => 1
+                 }
                ],
                & &1["consumer"]
              )
@@ -2993,10 +3105,11 @@ defmodule Ehos.Operator.Nats.StreamsTest do
           end)
       )
 
-    metadata =
-      %{"name" => "#{application}-staging"}
-      |> maybe_put("uid", opts[:uid])
-      |> maybe_put("generation", opts[:generation])
+    metadata = %{
+      "name" => "#{application}-staging",
+      "uid" => opts[:uid] || "#{application}-uid",
+      "generation" => opts[:generation] || 1
+    }
 
     %{"metadata" => metadata, "spec" => spec}
   end

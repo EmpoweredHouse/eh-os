@@ -1247,9 +1247,18 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
       status = Map.put(@account, "eventsAwaited", [earliest])
       result = run(:reconcile, environment(3, finalizers: [@finalizer], status: status))
 
+      # The one recorded first, then the others by name: the last 4 of them have no room.
+      named =
+        for event <- events,
+            consumer <- consumers,
+            do: Streams.consumer_name("office", event, consumer)
+
+      kept = [last | Enum.take(Enum.sort(named -- [last]), 255)]
       awaited = status(result)["eventsAwaited"]
-      assert length(awaited) == 256
-      assert hd(awaited) == earliest
+      assert Enum.map(awaited, & &1["consumer"]) == kept
+
+      assert hd(awaited) ==
+               Map.merge(earliest, %{"deployment" => "office-uid", "generation" => 1})
 
       assert condition(result, "EventsStreams")["message"] =~
                "The operator has not made or found 260 consumers yet, and tries again at the " <>
@@ -1740,7 +1749,11 @@ defmodule Ehos.Operator.EnvironmentControllerTest do
 
   defp deployment(application, spec),
     do: %{
-      "metadata" => %{"name" => "#{application}-production"},
+      "metadata" => %{
+        "name" => "#{application}-production",
+        "uid" => "#{application}-uid",
+        "generation" => 1
+      },
       "spec" => Map.merge(%{"application" => application, "environment" => "production"}, spec)
     }
 

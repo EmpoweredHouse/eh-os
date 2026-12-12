@@ -33,8 +33,9 @@ defmodule Ehos.Operator.Nats.Streams do
   minutes, and the inbox drops what it took before. Until the consumer is made, as when NATS
   refuses it or a pass does not reach its stream, the status records when the operator first
   wanted it (`awaited` in the result, `awaited_field/0`), with the uid and generation of the
-  deployment that named it: after another write of that deployment, as a grant revoked and given
-  again, the time recorded no longer holds.
+  deployment that named it. After any other write of that deployment, a grant revoked and given
+  again or a release alike, the time recorded no longer holds, and the consumer starts 5 minutes
+  before the pass that finds it.
 
   Once the consumers are in place, the pass reads how each takes its messages, and what its
   stream holds (`delivery` in the result, `Ehos.Operator.Nats.Delivery`). A consumer NATS did not
@@ -248,6 +249,10 @@ defmodule Ehos.Operator.Nats.Streams do
         }
       end
 
+    # One deployment per application and environment names a consumer; should two, one waiting
+    # time is recorded for its name.
+    consumers = Enum.uniq_by(consumers, & &1.name)
+
     %{streams: Enum.sort(streams), consumers: Enum.sort_by(consumers, & &1.name)}
   end
 
@@ -255,8 +260,6 @@ defmodule Ehos.Operator.Nats.Streams do
   # writes it twice, and makes it again when it was deleted between.
   defp grant(%{"metadata" => %{"uid" => uid, "generation" => generation}}),
     do: %{"deployment" => uid, "generation" => generation}
-
-  defp grant(_deployment), do: %{}
 
   defp recorded(environment) do
     case get_in(environment, ["status", recorded_field()]) do
@@ -486,10 +489,17 @@ defmodule Ehos.Operator.Nats.Streams do
   defp recorded_grant(%{"deployment" => uid, "generation" => generation}),
     do: %{"deployment" => uid, "generation" => generation}
 
-  defp recorded_grant(_record), do: nil
+  # Written before #2316 holds no write of the deployment; one with half of it is no write.
+  defp recorded_grant(record)
+       when not is_map_key(record, "deployment") and not is_map_key(record, "generation"),
+       do: nil
+
+  defp recorded_grant(_record), do: :partial
 
   # A time ahead of the pass, as after a clock went back, would skip what is published until then.
   defp awaited(environment, now) do
+    now = DateTime.truncate(now, :second)
+
     Map.new(awaited(environment), fn {name, {at, grant}} ->
       {name, {if(DateTime.after?(at, now), do: now, else: at), grant}}
     end)

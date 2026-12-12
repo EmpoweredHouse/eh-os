@@ -142,11 +142,14 @@ Whatever carries the events has to meet what ehos_contract already asks of a bus
     messages not taken, and do what people asked several passes late. A consumer starts 5 minutes
     before the first pass that found it missing, which the status records, so a late consumer
     still gets what was published while it waited. The time holds while the deployment that
-    names the consumer is not written again: after a new write, as when a grant is revoked and
-    given again, the consumer starts 5 minutes before the pass that finds it, and its subscriber
-    does not get what was published while it held no grant. The status keeps these times with the
-    records of the consumers in place, 256 in all: past that, the consumers that waited longest
-    keep their times, and the others start 5 minutes before the pass that makes them. If no pass runs for more than 5 minutes after
+    names the consumer is not written again. After any new write, a grant revoked and given again
+    or a release alike, a consumer not made yet starts 5 minutes before the pass that finds it:
+    it gets what was published in those 5 minutes, and not what was published before them while
+    it waited. A consumer already in place is kept as it is, so if its grant is revoked and given
+    again while no pass runs, it still gets what was published between the two. The status keeps
+    the times with the records of the consumers in place, 256 in all: past that, the consumers
+    that waited longest keep their times, and the others start 5 minutes before the pass that
+    makes them. If no pass runs for more than 5 minutes after
     a grant, as while the operator is down, the consumer does not get the events published in
     between. The advisories of messages not taken go before the requests of people on about half
     of the passes, so that neither waits for the other for long. A request for all of a
