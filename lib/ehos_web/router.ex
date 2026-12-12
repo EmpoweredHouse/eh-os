@@ -342,9 +342,8 @@ defmodule EhosWeb.Router do
              ServiceAgreementController,
              :withdraw_for_application
 
-      # D-110 (#530): the GitHub accounts people claimed, confirmed by a people manager.
-      get "/github-accounts", GitHubAccountController, :waiting
-      post "/github-accounts/:id/confirm", GitHubAccountController, :confirm
+      # D-110, D-222: the GitHub accounts linked to people, for a people manager.
+      get "/github-accounts", GitHubAccountController, :list
       delete "/github-accounts/:id", GitHubAccountController, :remove
 
       get "/audit", AuditController, :index
@@ -466,9 +465,8 @@ defmodule EhosWeb.Router do
       get "/activity", MeController, :activity
       get "/agents", MeController, :agents
       post "/agents", MeController, :create_agent
-      # D-110 (#530): one's GitHub accounts, claimed from one's own refused runs.
+      # D-110, D-222: one's GitHub accounts, linked by signing in with GitHub.
       get "/github-accounts", GitHubAccountController, :mine
-      post "/github-accounts", GitHubAccountController, :claim
       delete "/github-accounts/:id", GitHubAccountController, :remove
       # P-4 (#375): one's terminals, signed out as one's settings sign them out.
       get "/terminals", MeController, :terminals
@@ -643,7 +641,7 @@ defmodule EhosWeb.Router do
       # sign-ins; one's own, so no capability beyond the console's.
       live "/me/assistants", MyAssistantsLive, :index
       live "/me/sessions", MyDataSessionsLive, :index
-      # D-110 (#530): one's GitHub accounts, and for a people manager the claims waiting.
+      # D-110, D-222: one's GitHub accounts.
       live "/github-accounts", GitHubAccountsLive, :index
       live "/credentials", CredentialsLive, :index
       live "/ehos-yaml", EhosYamlLive, :index

@@ -5,8 +5,7 @@ defmodule EhosWeb.GitHubAccountsLive do
   from approving what those runs put on trial.
 
   It needs no capability: a person sees their own links and removes one. Under D-222 a person
-  links an account by signing in with GitHub, which this page does not offer yet; a claim or a
-  confirmation sent from a page loaded before is refused. Each action goes through
+  links an account by signing in with GitHub, which this page does not offer yet. Each action goes through
   `Ehos.DeploymentIdentities.GitHubAccounts`, which checks and records it, as the API does.
   """
 
@@ -69,20 +68,7 @@ defmodule EhosWeb.GitHubAccountsLive do
   @impl true
   def mount(_params, _session, socket), do: {:ok, load(socket)}
 
-  # A page loaded before D-222 still sends these two.
   @impl true
-  def handle_event("claim", params, socket) do
-    {:error, :forbidden} = GitHubAccounts.claim(socket.assigns.current_scope, params["exchange"])
-    {:noreply, socket |> put_flash(:error, refusal(:no_claims)) |> load()}
-  end
-
-  def handle_event("confirm", params, socket) do
-    {:error, :forbidden} =
-      GitHubAccounts.confirm(socket.assigns.current_scope, params["id"], params["github_id"])
-
-    {:noreply, socket |> put_flash(:error, refusal(:no_claims)) |> load()}
-  end
-
   def handle_event("remove", params, socket) do
     case GitHubAccounts.remove(socket.assigns.current_scope, params["id"]) do
       {:ok, account} ->
@@ -103,7 +89,7 @@ defmodule EhosWeb.GitHubAccountsLive do
   The sentence for a refusal of `reason`: the page's, and EHOS's API's
   (`EhosWeb.GitHubAccountController`).
   """
-  @spec refusal(:forbidden | :not_found | :no_claims) :: String.t()
+  @spec refusal(:forbidden | :not_found) :: String.t()
   def refusal(:forbidden),
     do:
       "You cannot remove this GitHub account. A person can remove their own account. " <>
@@ -112,9 +98,4 @@ defmodule EhosWeb.GitHubAccountsLive do
 
   def refusal(:not_found),
     do: "EHOS does not find this GitHub account. Somebody removed it. Reload the page."
-
-  def refusal(:no_claims),
-    do:
-      "EHOS no longer takes or confirms claims of GitHub accounts. A person links their own " <>
-        "account by signing in with GitHub."
 end

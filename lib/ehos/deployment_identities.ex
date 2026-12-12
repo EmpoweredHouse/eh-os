@@ -22,9 +22,11 @@ defmodule Ehos.DeploymentIdentities do
       Ehos.Applications,
       Ehos.Audit,
       Ehos.Authority,
+      Ehos.Console,
       Ehos.Credentials,
       Ehos.EgressProxy,
       Ehos.Environments,
+      Ehos.Mailer,
       Ehos.RateLimit,
       Ehos.Repo,
       Ehos.Text

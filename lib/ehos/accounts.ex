@@ -1308,6 +1308,14 @@ defmodule Ehos.Accounts do
 
   defp lock_person!(person_id), do: person_id |> lock_person_query() |> Repo.one!()
 
+  @doc """
+  The person `id`, their row locked against every update, a disabling's included, until the
+  transaction ends: for another context's decision that must see the person as they stay, such as
+  a start of a GitHub account's link (D-222). Call it inside a transaction.
+  """
+  @spec locked_person!(Ecto.UUID.t()) :: Person.t()
+  def locked_person!(id), do: lock_person!(id)
+
   defp lock_person(person_id), do: person_id |> lock_person_query() |> Repo.one()
 
   # Conflicts with every update of the row, a disabling's, an enabling's and an email change's,

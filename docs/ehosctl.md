@@ -38,11 +38,9 @@ words, starting with "None:".
 | GET | /api/v1/sessions/:id | EmpoweredHouse/ehos-tools#924, for `ehosctl db connect` to show a session that is opening; its answer names the schema of the application, as the answer that opens it does |
 | DELETE | /api/v1/sessions/:id | EmpoweredHouse/ehos-tools#924, `ehosctl db end`, and `ehosctl db connect` when `psql` exits |
 | GET | /api/v1/data-ca | EmpoweredHouse/ehos-tools#924, `ehosctl login`, which keeps the data CA ([D-179](adr/0179-ehosctl-reaches-the-data-gateway-at-data-host-with-one-websocket-per-connection-proving-its-session-with-a-self-signed-p-256-certificate-for-the-key-it-sent.md)) |
-| GET | /api/v1/me/github-accounts | `ehosctl github list`; `ehosctl github claim` to show the run it claims from |
-| POST | /api/v1/me/github-accounts | `ehosctl github claim` |
+| GET | /api/v1/me/github-accounts | `ehosctl github list` |
 | DELETE | /api/v1/me/github-accounts/:id | `ehosctl github remove` |
-| GET | /api/v1/github-accounts | `ehosctl people github list`; `ehosctl people github confirm` to show the claim and its run |
-| POST | /api/v1/github-accounts/:id/confirm | `ehosctl people github confirm` |
+| GET | /api/v1/github-accounts | `ehosctl people github list` |
 | DELETE | /api/v1/github-accounts/:id | `ehosctl people github remove` |
 | GET | /api/v1/applications/:name/deployment-trusts | `ehosctl trusts list` |
 | POST | /api/v1/applications/:name/deployment-trusts | `ehosctl trusts add` |
@@ -215,8 +213,9 @@ when an action has no row, a row names no action, or a route named here is not t
 | domain.map | `POST /api/v1/domains` (D-155) |
 | domain.read | `GET /api/v1/domains`, `GET /api/v1/domains/:name`, recorded only when refused |
 | domain.remove | `DELETE /api/v1/domains/:name` (D-155) |
-| github_account.claim | `POST /api/v1/me/github-accounts` |
-| github_account.confirm | `POST /api/v1/github-accounts/:id/confirm` |
+| github_account.claim | None: no longer written; a person links their own account by signing in with GitHub, and the rows written before keep this action |
+| github_account.confirm | None: no longer written; no one confirms a link, and the rows written before keep this action |
+| github_account.link | None: the console's page and its routes come with the next step of the plan that EmpoweredHouse/eh-os#2333 is a step of |
 | github_account.remove | `DELETE /api/v1/me/github-accounts/:id`, or `DELETE /api/v1/github-accounts/:id` by a people manager |
 | github_account.withdraw | None: the migration to D-222 withdrew each claim that waited for a people manager, under no principal |
 | installation.four_eyes | None: the governance plane's server records it as it starts when the chart changed four eyes ([#749](https://github.com/EmpoweredHouse/eh-os/issues/749)); `GET /api/v1/installation` reads it |
