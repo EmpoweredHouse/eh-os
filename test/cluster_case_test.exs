@@ -151,7 +151,9 @@ defmodule Ehos.ClusterCaseTest do
 
       for secret <- [jwt, verifier | seeds], do: refute(redacted =~ secret)
       assert redacted =~ "no function clause matching in JetStream.as_account/4"
-      assert redacted =~ ~s(keys: ["[seed]", "[seed]", "[seed]"], jwt: [jwt], verifier: [verifier])
+
+      assert redacted =~
+               ~s(keys: ["[seed]", "[seed]", "[seed]"], jwt: [jwt], verifier: [verifier])
     end
 
     test "cuts out a whole JWT whose part reads as a seed, and a URL's password" do

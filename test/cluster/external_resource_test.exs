@@ -1639,7 +1639,8 @@ defmodule Ehos.Cluster.ExternalResourceTest do
       {_stdout, stderr, status} =
         kubectl_stdout(["-n", @data, "apply", "-f", "-"], Jason.encode!(secret))
 
-      if status != 0, do: flunk("the Secret #{name} was not created (#{status}): #{redacted(stderr)}")
+      if status != 0,
+        do: flunk("the Secret #{name} was not created (#{status}): #{redacted(stderr)}")
     end
   end
 
