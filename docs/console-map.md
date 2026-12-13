@@ -92,6 +92,7 @@ or `JS.push`. The module is the one whose code sends the event.
 | `lv:clear-flash` | `EhosWeb.CoreComponents` | Closes a flash message. | Every page, the notices (Notices). |
 | `end_data_session` | `EhosWeb.DataSessionComponents` | Ends a data session. | The page of an environment, the card "Data sessions" (Environment). Account › Data sessions (Account-Data). |
 | `parked` | `EhosWeb.EnvironmentComponents` | Delivers a parked message again, or drops it. | The card "Parked messages" on the page of an environment and of a shared environment (Environment, Platform-Environment). |
+| `shown` | `EhosWeb.EnvironmentComponents` | Tells the page whether the browser shows its tab: when the page opens, after a reconnect, and when it changes. A page in a hidden tab reads nothing from the cluster. | Sent by the browser, not by a person, on the page of an environment and of a shared environment (Environment, Platform-Environment). |
 | `choose_removal` | `EhosWeb.EnvironmentComponents` | Opens the typed removal of an ephemeral environment. | Application › Builds, the row of a build that runs in a preview. Application › Environments, the row of a preview (Builds, Environments). |
 | `remove_environment` | `EhosWeb.EnvironmentComponents` | Removes an ephemeral environment after its name is typed. | The same typed removal. |
 | `cancel_removal` | `EhosWeb.EnvironmentComponents` | Closes the typed removal. | The same typed removal. |

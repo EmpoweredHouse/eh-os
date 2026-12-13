@@ -1845,6 +1845,13 @@ defmodule Ehos.Deployments do
           {:ok, history()} | {:error, :forbidden}
   defdelegate history(scope, application, environment, opts \\ []), to: Reads
 
+  @doc """
+  Whether `scope` may read the application's deployments in `environment`, as `history/4` would
+  let it, without reading them: for a view of the environment that shows something else.
+  """
+  @spec reads_history?(Scope.t() | nil, Application.t(), Environment.t()) :: boolean()
+  defdelegate reads_history?(scope, application, environment), to: Reads
+
   @doc "How many deployments, and how many refusals, `history/4` lists at most."
   @spec history_limit() :: pos_integer()
   defdelegate history_limit, to: Reads

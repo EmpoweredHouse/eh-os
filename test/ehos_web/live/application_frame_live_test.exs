@@ -340,6 +340,10 @@ defmodule EhosWeb.ApplicationFrameLiveTest do
       target = c.target.name
       assert_receive {:reading, ^target, first}
 
+      # The tab's state, told at mount, starts no read while the first runs.
+      render_hook(view, "shown", %{"hidden" => false})
+      refute_receive {:reading, _name, _pid}, 100
+
       # Refused requests and a tick during the read start no read of their own.
       for _request <- 1..3, do: render_hook(view, "parked", %{"action" => "neither"})
       send(view.pid, :refresh)
@@ -353,6 +357,29 @@ defmodule EhosWeb.ApplicationFrameLiveTest do
       assert_receive {:reading, ^other, second}
       assert_receive {:DOWN, ^watched, :process, ^first, {:shutdown, :cancel}}
       send(second, :go)
+      render_async(view)
+    end
+
+    test "an environment's page reads nothing while its tab is hidden", %{conn: conn} = c do
+      test = self()
+
+      stub(ClusterMock, :environment_status, fn name ->
+        send(test, {:reading, name})
+        {:ok, @ready}
+      end)
+
+      {:ok, view, _html} = live(conn, ~p"/applications/ledger?environment=#{c.target.name}")
+      target = c.target.name
+      assert_receive {:reading, ^target}
+      render_async(view)
+
+      render_hook(view, "shown", %{"hidden" => true})
+      send(view.pid, :refresh)
+      _html = render(view)
+      refute_receive {:reading, _name}, 100
+
+      render_hook(view, "shown", %{"hidden" => false})
+      assert_receive {:reading, ^target}
       render_async(view)
     end
 

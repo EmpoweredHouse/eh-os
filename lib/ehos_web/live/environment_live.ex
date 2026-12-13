@@ -43,8 +43,9 @@ defmodule EhosWeb.EnvironmentLive do
     TemplateResources
   }
 
-  # How often the operator's report is read again while the page is open.
-  @refresh_ms 5_000
+  # How often the operator's report is read again while the page is shown: the operator writes it
+  # on its pass, every 30 seconds (#2375).
+  @refresh_ms 30_000
 
   @impl true
   def render(assigns) do
@@ -593,7 +594,7 @@ defmodule EhosWeb.EnvironmentLive do
          |> assign(:visible, MapSet.new())
          |> assign(:deployable, MapSet.new())
          |> assign(:setting, nil)
-         |> assign(state: :pending, asking?: false)
+         |> assign(state: :pending, asking?: false, hidden?: false, refresh: nil)
          |> assign(:manage_resources?, Resources.manage?(socket.assigns.current_scope))
          |> assign(:serves, Resources.serves(environment))
          |> assign(:bindable, bindable(socket.assigns.current_scope, environment))
@@ -668,6 +669,10 @@ defmodule EhosWeb.EnvironmentLive do
   defp applications(scope, _environment), do: Resources.applications(scope)
 
   @impl true
+  # #2375: a page in a hidden tab reads nothing, and reads again when it is shown.
+  def handle_info(:refresh, %{assigns: %{hidden?: true}} = socket),
+    do: {:noreply, assign(socket, :refresh, nil)}
+
   def handle_info(:refresh, socket), do: {:noreply, ask(socket)}
 
   # D-65: a deployment there moved, by the poller or a decision.
@@ -680,7 +685,7 @@ defmodule EhosWeb.EnvironmentLive do
   @impl true
   def handle_async(:status, result, socket) do
     # One timer: a read asked between two, as after a parked message's request, replaces it.
-    _left = if timer = socket.assigns[:refresh], do: Process.cancel_timer(timer)
+    _left = if timer = socket.assigns.refresh, do: Process.cancel_timer(timer)
     socket = assign(socket, :refresh, Process.send_after(self(), :refresh, @refresh_ms))
 
     state =
@@ -693,6 +698,17 @@ defmodule EhosWeb.EnvironmentLive do
   end
 
   @impl true
+  # #2375: the tab hidden or shown, as the queue's hook tells it. A page shown again whose read
+  # was skipped while hidden reads at once.
+  def handle_event("shown", %{"hidden" => true}, socket),
+    do: {:noreply, assign(socket, :hidden?, true)}
+
+  def handle_event("shown", %{"hidden" => false}, %{assigns: %{refresh: nil}} = socket),
+    do: {:noreply, socket |> assign(:hidden?, false) |> ask()}
+
+  def handle_event("shown", %{"hidden" => false}, socket),
+    do: {:noreply, assign(socket, :hidden?, false)}
+
   # D-216: a parked message delivered again, or dropped, by the operator on its next pass.
   def handle_event("parked", params, socket) do
     {kind, message} =
@@ -1139,7 +1155,7 @@ defmodule EhosWeb.EnvironmentLive do
 
       socket
       |> assign(:asking?, true)
-      |> start_async(:status, fn -> Environments.status(name) end)
+      |> start_async(:status, fn -> Environments.shown_status(name) end)
     else
       socket
     end

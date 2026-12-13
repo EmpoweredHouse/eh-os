@@ -400,6 +400,8 @@ defmodule Ehos.Deployments.Parked do
     # One decided more than an hour before waits for the poller, which drops it.
     rows = environment.id |> of_environment() |> where(^dynamic([r], not (^expired_condition())))
     _taken = taken(environment, Repo.all(rows))
+    # #2375: the console's pages show the request at their next read, through the API too.
+    :ok = Environments.forget_shown_status(environment.name)
     {:ok, request}
   end
 
