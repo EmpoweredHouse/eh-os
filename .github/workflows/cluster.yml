@@ -614,6 +614,9 @@ jobs:
           sudo dmesg -T | grep -iE 'out of memory|oom-kill|killed process' | tail -n 50 || true
           tail -n 400 "$RUNNER_TEMP/node-pressure.log" || true
           kubectl --context k3d-ehos -n ehos-env-production logs deploy/ledger --all-containers || true
+          # #2420: what held port 443 when k3d's load balancer could not bind it.
+          sudo ss -ltnp 'sport = :443' || true
+          docker ps -a || true
 
       - name: Tear it down, leaving nothing
         run: |

@@ -37,6 +37,7 @@ defmodule Ehos.Dev.Cluster do
 
   alias Ehos.Dev.OutsideDatabase
   alias Ehos.Dev.Release
+  alias EhosPlatform.ClockImpl
   alias EhosPlatform.CommandRunnerImpl
   alias EhosPlatform.Install
 
@@ -234,6 +235,8 @@ defmodule Ehos.Dev.Cluster do
     * `:progress` — a function called with each `t:EhosPlatform.Report.event/0`: a step before
       it runs, a wait, a warning, or what another program printed. `Ehos.Dev.Progress.print/1`
       prints them.
+    * `:clock` — the `EhosPlatform.Clock` that waits before k3d tries again to make a cluster
+      whose port was taken while it started. Defaults to `EhosPlatform.ClockImpl`.
     * `:ca_file` — where `deploy/1` writes the CA's certificate. Defaults to `#{@ca_file}`.
     * `:outside_database_dir` — where `Ehos.Dev.OutsideDatabase` keeps the stand-in's entry, which
       `deploy/1` adds to its values and `down/1` deletes. Defaults to its `dir/0`.
@@ -254,12 +257,13 @@ defmodule Ehos.Dev.Cluster do
   def up(opts \\ []) do
     {cluster, runner, progress} = setup(opts)
     port_free? = Keyword.get(opts, :port_free?, &port_free?/1)
+    clock = Keyword.get(opts, :clock, ClockImpl)
 
     # D-79: what follows creating k3d is the installation every cluster gets.
     target = target(cluster, runner, progress)
 
     with {:ok, release} <- from_release(opts, runner),
-         :ok <- create(cluster, runner, progress, port_free?),
+         :ok <- create(cluster, runner, progress, port_free?, clock),
          :ok <- new_for_release(release, target),
          :ok <- own_traefik(cluster, target),
          :ok <- current_k3s(cluster, runner),
@@ -692,7 +696,7 @@ defmodule Ehos.Dev.Cluster do
     {cluster, runner, progress}
   end
 
-  defp create(cluster, runner, progress, port_free?) do
+  defp create(cluster, runner, progress, port_free?, clock) do
     if exists?(cluster, runner) do
       progress.({:step, "The cluster #{cluster.name} exists; keeping it"})
       require_https(cluster, runner)
@@ -700,7 +704,7 @@ defmodule Ehos.Dev.Cluster do
       case Enum.reject([cluster.https_port, cluster.registry_port], port_free?) do
         [] ->
           progress.({:step, "Creating the cluster #{cluster.name} (#{@config_file})"})
-          run(runner, "k3d", ["cluster", "create", "--config", config_file()])
+          create_cluster(runner, progress, clock, 1)
 
         [taken | _] ->
           {:error,
@@ -709,6 +713,37 @@ defmodule Ehos.Dev.Cluster do
       end
     end
   end
+
+  # #2420: a port free when it was checked can be taken before k3d's load balancer binds it, as on
+  # a CI runner. k3d then rolls back the cluster it could not start, so it is made again after a
+  # wait, a few times, before the failure is said.
+  @create_attempts 3
+  @create_wait 10_000
+
+  defp create_cluster(runner, progress, clock, attempt) do
+    runner.run("k3d", ["cluster", "create", "--config", config_file()])
+    |> created(runner, progress, clock, attempt)
+  end
+
+  defp created({_output, 0}, _runner, _progress, _clock, _attempt), do: :ok
+
+  defp created({output, status}, runner, progress, clock, attempt)
+       when is_binary(output) and attempt < @create_attempts do
+    if output =~ "address already in use" do
+      progress.(
+        {:warning, "A port the cluster needs was taken while k3d started it",
+         "k3d removed what it made. Trying again in #{div(@create_wait, 1000)} seconds " <>
+           "(attempt #{attempt + 1} of #{@create_attempts})."}
+      )
+
+      :ok = clock.sleep(@create_wait)
+      create_cluster(runner, progress, clock, attempt + 1)
+    else
+      failure("k3d", {output, status})
+    end
+  end
+
+  defp created(result, _runner, _progress, _clock, _attempt), do: failure("k3d", result)
 
   # The chart's PostgreSQL instances, as its values.yaml lists them, with `shared` sized for the
   # cluster tests, the keeper's and the data gateway's CPU requests, and the CPU an environment's

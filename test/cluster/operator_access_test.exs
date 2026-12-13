@@ -456,7 +456,7 @@ defmodule Ehos.Cluster.OperatorAccessTest do
   end
 
   describe "a pod in an environment, whoever creates it" do
-    setup do
+    setup %{managed: managed, tmp_dir: dir} do
       image =
         kubectl!([
           "-n",
@@ -470,6 +470,7 @@ defmodule Ehos.Cluster.OperatorAccessTest do
         |> String.split("\n", trim: true)
         |> List.last()
 
+      await_isolation_params(managed, image, dir)
       %{image: image}
     end
 
@@ -682,6 +683,19 @@ defmodule Ehos.Cluster.OperatorAccessTest do
   end
 
   # A pod Pod Security `restricted` admits, so only the image decides.
+  # #2417 (after #923, #954): the policy ehos-environment-isolated reads its params, the
+  # namespace's NetworkPolicy ehos-default-deny, through the API server's cache, which can lag the
+  # NetworkPolicy the operator made; until it has them, it refuses every pod with "no params
+  # found". Waits until a pod that may run is refused for no such reason.
+  defp await_isolation_params(managed, image, dir) do
+    manifest = write!(pod(image), dir)
+
+    await("the policy ehos-environment-isolated found its params in #{managed}", 90, fn ->
+      {output, _status} = kubectl(["-n", managed, "create", "--dry-run=server", "-f", manifest])
+      not (output =~ "no params found")
+    end)
+  end
+
   defp pod(image, opts \\ []) do
     container = fn name, image ->
       %{

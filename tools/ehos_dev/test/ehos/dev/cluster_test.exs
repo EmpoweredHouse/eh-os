@@ -4,6 +4,7 @@ defmodule Ehos.Dev.ClusterTest do
   import Hammox
 
   alias Ehos.Dev.Cluster
+  alias Ehos.Dev.ClockMock
   alias Ehos.Dev.CommandRunnerMock
   alias Ehos.Dev.OutsideDatabase
   alias EhosPlatform.Failure
@@ -13,6 +14,10 @@ defmodule Ehos.Dev.ClusterTest do
   # #382: `deploy/1` writes the CA's certificate, by default to the developer's own
   # `_build/k3d/ca.crt`, so every test writes it into its own directory instead (`ca_file/0`).
   @moduletag :tmp_dir
+
+  # What k3d prints when its load balancer cannot bind a port (#2420).
+  @port_taken {"ERRO Failed Cluster Start: ... failed to bind host port for " <>
+                 "0.0.0.0:443:10.248.0.2:443/tcp: address already in use\n", 1}
 
   setup :verify_on_exit!
 
@@ -375,6 +380,49 @@ defmodule Ehos.Dev.ClusterTest do
 
       assert {:error, message} = up(port_free?: &(&1 != 443))
       assert message =~ "Port 443 is in use, or could not be checked"
+    end
+
+    # #2420: the port was free when it was checked, and taken when k3d's load balancer bound it.
+    test "makes the cluster again when a port was taken while k3d started it, then goes on", %{
+      tmp_dir: dir
+    } do
+      calls = mock_programs_recording(exists: false, create: [@port_taken, @port_taken])
+      expect(ClockMock, :sleep, 2, fn 10_000 -> :ok end)
+
+      assert up(
+               clock: ClockMock,
+               progress: progress_to(self()),
+               ca_file: Path.join(dir, "ca.crt")
+             ) ==
+               running(Path.join(dir, "ca.crt"))
+
+      assert Enum.count(calls.(), &match?({"k3d", ["cluster", "create" | _]}, &1)) == 3
+
+      assert_received {:progress,
+                       {:warning, "A port the cluster needs was taken while k3d started it",
+                        "k3d removed what it made. Trying again in 10 seconds (attempt 2 of 3)."}}
+    end
+
+    test "says k3d's failure when the port stays taken, after three tries" do
+      calls =
+        mock_programs_recording(exists: false, create: [@port_taken, @port_taken, @port_taken])
+
+      expect(ClockMock, :sleep, 2, fn 10_000 -> :ok end)
+
+      assert up(clock: ClockMock) ==
+               {:error, "`k3d` failed with exit status 1:\n" <> elem(@port_taken, 0)}
+
+      assert Enum.count(calls.(), &match?({"k3d", ["cluster", "create" | _]}, &1)) == 3
+      refute Enum.any?(calls.(), &match?({"helm", _}, &1))
+    end
+
+    test "does not try again when k3d fails for another reason" do
+      calls = mock_programs_recording(exists: false, create: [{"no space left on device\n", 1}])
+
+      assert up(clock: ClockMock) ==
+               {:error, "`k3d` failed with exit status 1:\nno space left on device\n"}
+
+      assert Enum.count(calls.(), &match?({"k3d", ["cluster", "create" | _]}, &1)) == 1
     end
 
     test "stops at the first step that fails, with its output" do
@@ -1167,12 +1215,17 @@ defmodule Ehos.Dev.ClusterTest do
   #
   #   * `:exists` — whether `k3d cluster get` finds the cluster, until `k3d cluster create` runs;
   #   * `:fail` — `{program, first argument}` of a call that fails with "boom";
+  #   * `:create` — what `k3d cluster create` answers first, one answer a call, before it succeeds;
   #   * `:push_output` — what `docker push` prints (by default, a digest);
   #   * `:ca_output` — what `kubectl get secret` prints for the CA (by default, a certificate);
   #   * `:published` — the host ports the cluster's load balancer publishes (by default, 443);
   #   * `:gh` — what `gh auth token` returns (by default, a token).
   defp mock_programs_recording(opts) do
-    {:ok, agent} = Agent.start_link(fn -> %{calls: [], exists: opts[:exists]} end)
+    creates = Keyword.get(opts, :create, [])
+
+    {:ok, agent} =
+      Agent.start_link(fn -> %{calls: [], exists: opts[:exists], creates: creates} end)
+
     fail = Keyword.get(opts, :fail)
     push_output = Keyword.get(opts, :push_output, "dev: digest: #{@digest} size: 856\n")
     ca_output = Keyword.get(opts, :ca_output, Base.encode64(@ca_pem))
@@ -1211,8 +1264,7 @@ defmodule Ehos.Dev.ClusterTest do
           {"boom\n", 1}
 
         match?({"k3d", ["cluster", "create" | _]}, {program, args}) ->
-          Agent.update(agent, &%{&1 | exists: true})
-          {"", 0}
+          create(agent)
 
         match?({"kubectl", [_, _, "get", "secret", "ehos-pull-credential" | _]}, {program, args}) ->
           pull_credential(pull?, args)
@@ -1235,6 +1287,15 @@ defmodule Ehos.Dev.ClusterTest do
     end)
 
     fn -> agent |> Agent.get(& &1.calls) |> Enum.reverse() end
+  end
+
+  # What `k3d cluster create` answers: the next of the `:create` answers, then success, after
+  # which the cluster exists.
+  defp create(agent) do
+    Agent.get_and_update(agent, fn
+      %{creates: [answer | rest]} = state -> {answer, %{state | creates: rest}}
+      state -> {{"", 0}, %{state | exists: true}}
+    end)
   end
 
   defp progress_to(test), do: &send(test, {:progress, &1})
