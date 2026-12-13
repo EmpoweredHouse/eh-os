@@ -97,9 +97,11 @@ it at start.
   migration run in `/app/bin` (`rel/overlays/bin/server`, `rel/overlays/bin/migrate`) and the other
   `eval` Jobs in `/app`. Root owns both, the image runs as user 65534 (`Dockerfile`), and each
   container of EHOS's image has a read-only root filesystem, in the chart and in each pod the
-  operator writes, which the chart's tests and the operator's hold. No test holds yet that root
-  owns `/app`, that no pod sets `ERL_LIBS`, or that a pod other than a data Job, whose admission
-  policy refuses it, sets no `workingDir`.
+  operator writes. Tests hold the read-only filesystem of the governance plane, its migration, the
+  operator, the keeper, the gateway, the relay and the bus proxy. No test holds yet the read-only
+  filesystem of the MCP server, the upgrade check and the operator's binding, provision and check
+  Jobs, nor that root owns `/app`, that no pod sets `ERL_LIBS`, or that no pod sets `workingDir`.
+  The data Jobs' admission policy refuses a `workingDir`, but no test holds that either.
 - Neutral: the image does not get smaller, and a role that comes to call more of the code holds
   more of it. The memory of a role is then what it runs, not what the release holds. A role that
   calls every module ends near what `embedded` mode holds, and never above it.
