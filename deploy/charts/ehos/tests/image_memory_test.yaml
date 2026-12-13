@@ -34,3 +34,37 @@ tests:
       - equal:
           path: spec.template.spec.containers[0].resources.limits.memory
           value: 512Mi
+
+  # The test above passes for a template that renders no Deployment: each role must render one.
+  - it: renders a Deployment for each of the six roles
+    asserts:
+      - containsDocument:
+          kind: Deployment
+          apiVersion: apps/v1
+          any: true
+        template: templates/governance.yaml
+      - containsDocument:
+          kind: Deployment
+          apiVersion: apps/v1
+          any: true
+        template: templates/operator.yaml
+      - containsDocument:
+          kind: Deployment
+          apiVersion: apps/v1
+          any: true
+        template: templates/keeper.yaml
+      - containsDocument:
+          kind: Deployment
+          apiVersion: apps/v1
+          any: true
+        template: templates/gateway.yaml
+      - containsDocument:
+          kind: Deployment
+          apiVersion: apps/v1
+          any: true
+        template: templates/relay.yaml
+      - containsDocument:
+          kind: Deployment
+          apiVersion: apps/v1
+          any: true
+        template: templates/mcp.yaml
