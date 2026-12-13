@@ -297,6 +297,7 @@ tests:
             sourceCriterion:
               ipStrategy:
                 depth: 0
+                ipv6Subnet: 64
 
   - it: reads a request's whole body at the ingress controller, at most 256 KiB, before the MCP server holds a connection for it (#2237)
     documentSelector:

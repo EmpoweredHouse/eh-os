@@ -152,7 +152,7 @@ defmodule Ehos.Mcp.EndpointTest do
       assert mcp(c, "/staging", other, list_tools()).status == 200
     end
 
-    test "counts the person's requests from all their clients together", c do
+    test "counts a person's requests by the person alone, whatever the client", c do
       other_client = token(%{"sub" => "person_busy", "client_id" => "another-assistant"})
       stub(GovernanceMock, :view, fn _settings, _token -> {:ok, view()} end)
       hold_open(c, "person_busy", 4)
