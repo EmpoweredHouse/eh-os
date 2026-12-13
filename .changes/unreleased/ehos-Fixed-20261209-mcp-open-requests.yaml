@@ -1,0 +1,7 @@
+project: ehos
+kind: Fixed
+body: Once the token is checked, one person can hold at most 4 requests open on each pod of the MCP server, and the next is answered 429. The ingress controller holds at most 8 requests open from each client address, reads a request's body whole before it sends it to the MCP server, and no longer sends a request on a connection that the server is closing.
+time: 2026-12-09T21:28:59+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/eh-os#2237

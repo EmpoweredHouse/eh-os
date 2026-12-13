@@ -8,19 +8,21 @@ defmodule Ehos.Mcp.EndpointClient do
   import ExUnit.Assertions
   import ExUnit.Callbacks, only: [start_supervised!: 1]
 
-  alias Ehos.Mcp.{Checks, Endpoint, Rate, Settings}
+  alias Ehos.Mcp.{Checks, Endpoint, InFlight, Rate, Settings}
 
   @protocol "2026-07-28"
 
   @doc """
   Starts the listener with `opts` added to its own (`rate:`, `Ehos.Mcp.Rate.defaults/0` when none), and answers its `url`, and the
-  `views:` and `credentials:` caches and the `checks:` registry it uses. `origins:` is the setting's, `[]` when none.
+  `views:` and `credentials:` caches, the `checks:` registry and the `in_flight:` registry it
+  uses. `origins:` is the setting's, `[]` when none.
   """
   @spec start_endpoint(keyword()) :: %{
           url: String.t(),
           views: atom(),
           credentials: atom(),
-          checks: atom()
+          checks: atom(),
+          in_flight: atom()
         }
   def start_endpoint(opts \\ []) do
     {origins, opts} = Keyword.pop(opts, :origins, [])
@@ -39,6 +41,8 @@ defmodule Ehos.Mcp.EndpointClient do
     credentials = :"mcp_credentials_#{id}"
     start_supervised!(Supervisor.child_spec({Cachex, [views, []]}, id: views))
     start_supervised!(Supervisor.child_spec({Cachex, [credentials, []]}, id: credentials))
+    in_flight = :"mcp_in_flight_#{id}"
+    start_supervised!(InFlight.child_spec(in_flight))
     checks = :"mcp_checks_#{id}"
     start_supervised!(Checks.child_spec(checks))
 
@@ -48,7 +52,8 @@ defmodule Ehos.Mcp.EndpointClient do
         views: views,
         credentials: credentials,
         checks: checks,
-        rate: Rate.defaults()
+        rate: Rate.defaults(),
+        in_flight: in_flight
       ]
       |> Keyword.merge(opts)
 
@@ -56,7 +61,14 @@ defmodule Ehos.Mcp.EndpointClient do
       start_supervised!({Bandit, plug: {Endpoint, endpoint}, ip: :loopback, port: 0})
 
     {:ok, {_address, port}} = ThousandIsland.listener_info(bandit)
-    %{url: "http://127.0.0.1:#{port}", views: views, credentials: credentials, checks: checks}
+
+    %{
+      url: "http://127.0.0.1:#{port}",
+      views: views,
+      credentials: credentials,
+      checks: checks,
+      in_flight: in_flight
+    }
   end
 
   @doc "A `GET` of `path`."

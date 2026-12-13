@@ -28,10 +28,11 @@ defmodule Ehos.Mcp do
 
   import Cachex.Spec, only: [hook: 1]
 
-  alias Ehos.Mcp.{Checks, Rate, RequestStateKey, Settings}
+  alias Ehos.Mcp.{Checks, InFlight, Rate, RequestStateKey, Settings}
 
   @views Ehos.Mcp.Views
   @credentials Ehos.Mcp.Credentials
+  @in_flight Ehos.Mcp.InFlight
   @checks Ehos.Mcp.Checks
   # Well under the listener's connections (`EhosWeb.Internal`), which the data gateway shares.
   @governance_connections 8
@@ -39,11 +40,12 @@ defmodule Ehos.Mcp do
   # bound per acceptor and would refuse on a full one while another has room. Connections past it
   # wait in line, accepted one at a time as a slot frees, checked every 100 milliseconds; the first
   # in line is closed after 5 seconds without one. A connection is closed after 2 seconds without
-  # a request, or between two pieces of its headers; a body keeps Plug's 15 seconds between pieces.
-  # So a slot whose request ends within 3 seconds of a connection's arrival in line still takes it,
-  # and the pooled connections of one proxy cannot hold the slots from another. A request a proxy
-  # sends on a connection as it closes fails, which #2237's shorter `idleConnTimeout` in Traefik
-  # ends. A request holds three pieces of JSON, each at most 256 KiB and decoded: its body
+  # a request, or between two pieces of its headers. Traefik reads a body whole before it sends it
+  # on, and drops a connection after 1 second unused, so it never sends a request on one the pod is
+  # closing (the chart's `mcp.yaml`). So a slot whose request ends within 3 seconds of a
+  # connection's arrival in line still takes it, and the pooled connections of one proxy cannot
+  # hold the slots from another. One person holds at most 4 of the 8 (`Ehos.Mcp.InFlight`).
+  # A request holds three pieces of JSON, each at most 256 KiB and decoded: its body
   # (`Ehos.Mcp.Endpoint`), the person's view (`Ehos.SignIn.AssistantExchange.max_view_bytes/0`)
   # and the application's answer (`Ehos.Mcp.ApplicationsImpl`). JSON of tiny objects decodes to
   # about 11 times its size, so 8 such requests take about 125 MiB beside the role's caches,
@@ -90,12 +92,14 @@ defmodule Ehos.Mcp do
     %Settings{} = settings = Keyword.fetch!(config, :settings)
     views = Keyword.get(config, :views, @views)
     credentials = Keyword.get(config, :credentials, @credentials)
+    in_flight = Keyword.get(config, :in_flight, @in_flight)
     checks = Keyword.get(config, :checks, @checks)
 
     [
       cache(views, settings.max_views),
       cache(credentials, settings.max_credentials),
       governance_pool(settings),
+      InFlight.child_spec(in_flight),
       {Ehos.RateLimit.Counter, clean_period: :timer.minutes(1)},
       Checks.child_spec(checks),
       {Bandit,
@@ -109,7 +113,8 @@ defmodule Ehos.Mcp do
            views: views,
            credentials: credentials,
            checks: checks,
-           rate: Keyword.get(config, :rate, Rate.defaults())},
+           rate: Keyword.get(config, :rate, Rate.defaults()),
+           in_flight: in_flight},
         ip: {0, 0, 0, 0, 0, 0, 0, 0},
         port: settings.port,
         http_2_options: [enabled: false],
