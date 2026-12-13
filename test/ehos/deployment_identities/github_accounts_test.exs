@@ -250,7 +250,54 @@ defmodule Ehos.DeploymentIdentities.GitHubAccountsTest do
                "github_account.link" |> rows() |> Enum.sort_by(&(&1.actor_id != bob.id))
 
       assert {bob_id, grace_id, grace_again} == {bob.id, c.grace.person.id, c.grace.person.id}
-      assert {:ok, %{outcome: :not_yours}} = GitHubAccounts.attempt(c.grace, started.id)
+      # Her own callback told her the advice, so the page does not tell it again.
+      assert GitHubAccounts.notices(c.grace) == []
+
+      assert {:ok, %{outcome: :not_yours, revoke_failed: true}} =
+               GitHubAccounts.attempt(c.grace, started.id)
+    end
+
+    test "a code another person's session brings back leaves the notice to the attempt's person",
+         c do
+      mock_app()
+      started = start!(c)
+      bob = person_fixture()
+      {_bob_console, bob_session} = console(bob)
+
+      assert GitHubAccounts.finish(
+               started.redirect.state,
+               {:code, @code},
+               started.redirect.verifier,
+               bob_session
+             ) == {:error, :not_yours, true}
+
+      assert [%{id: id, outcome: :not_yours, revoke_failed: true}] =
+               GitHubAccounts.notices(c.grace)
+
+      assert id == started.id
+    end
+
+    test "a callback of no attempt of the person leaves each of their notices unseen", c do
+      mock_app()
+      now = DateTime.utc_now(:second)
+      notice = attempt!(c.grace.person, revoke_failed: true, expires_at: now)
+      bob = person_fixture()
+      _bound = Ehos.Authority.bind_member(bob)
+      {bob_console, bob_session} = console(bob)
+      {:ok, bobs} = GitHubAccounts.start(bob_console, session: bob_session)
+
+      assert GitHubAccounts.finish("no-such-state", {:code, @code}, "v", c.grace_session) ==
+               {:error, :not_yours, true}
+
+      assert GitHubAccounts.finish(
+               bobs.redirect.state,
+               {:code, @code},
+               bobs.redirect.verifier,
+               c.grace_session
+             ) == {:error, :not_yours, true}
+
+      assert [%{id: id, revoke_failed: true}] = GitHubAccounts.notices(c.grace)
+      assert id == notice.id
     end
 
     test "a used, expired or unknown state, and a wrong verifier, are refused before GitHub", c do
@@ -310,12 +357,12 @@ defmodule Ehos.DeploymentIdentities.GitHubAccountsTest do
                {:error, :not_signed_in, true}
 
       assert rows("github_account.link") == []
-      assert finish(c, started) == {:error, :not_yours, true}
 
       assert [%{id: id, outcome: :not_yours, revoke_failed: true}] =
                GitHubAccounts.notices(c.grace)
 
       assert id == started.id
+      assert finish(c, started) == {:error, :not_yours, true}
     end
 
     test "a code that comes back past its attempt's time with no session leaves the notice", c do
@@ -385,7 +432,7 @@ defmodule Ehos.DeploymentIdentities.GitHubAccountsTest do
       assert GitHubAccounts.mine(c.grace) == []
     end
 
-    test "a revocation that fails still links, logs no token, and leaves the notice once", c do
+    test "a revocation that fails still links, logs no token, and tells the advice once", c do
       mock_app()
       started = start!(c)
       mock_exchange_code(started.redirect.verifier, {:ok, access_token()})
@@ -399,8 +446,7 @@ defmodule Ehos.DeploymentIdentities.GitHubAccountsTest do
       refute log =~ @code
       refute log =~ started.redirect.verifier
 
-      assert [%{id: id, outcome: :linked, revoke_failed: true}] = GitHubAccounts.notices(c.grace)
-      assert id == started.id
+      # The callback's answer told it, so the page does not tell it again.
       assert GitHubAccounts.notices(c.grace) == []
 
       assert {:ok, %{outcome: :linked, revoke_failed: true}} =
@@ -722,7 +768,7 @@ defmodule Ehos.DeploymentIdentities.GitHubAccountsTest do
       assert GitHubAccounts.mine(c.grace) == []
     end
 
-    test "a code refused in its own person's browser leaves them the notice of their grant", c do
+    test "a code refused in its own person's browser tells them the notice of their grant", c do
       mock_app()
       expired = start!(c)
 
@@ -732,11 +778,10 @@ defmodule Ehos.DeploymentIdentities.GitHubAccountsTest do
       |> Repo.update!()
 
       assert finish(c, expired) == {:error, :not_yours, true}
+      assert GitHubAccounts.notices(c.grace) == []
 
-      assert [%{id: id, outcome: :not_yours, revoke_failed: true}] =
-               GitHubAccounts.notices(c.grace)
-
-      assert id == expired.id
+      assert {:ok, %{outcome: :not_yours, revoke_failed: true}} =
+               GitHubAccounts.attempt(c.grace, expired.id)
     end
 
     test "a person links an account that a claim linked to someone else", c do
@@ -878,7 +923,7 @@ defmodule Ehos.DeploymentIdentities.GitHubAccountsTest do
       assert {:ok, %{outcome: :linked}} = GitHubAccounts.attempt(c.grace, id)
     end
 
-    test "opened in another person's console session is refused, recorded and ended", c do
+    test "opened in another person's console session is refused, recorded once and ended", c do
       mock_app()
       assert {:ok, %{id: id}} = GitHubAccounts.start(c.grace, session: nil)
       bob = person_fixture()
@@ -886,15 +931,11 @@ defmodule Ehos.DeploymentIdentities.GitHubAccountsTest do
       {bob_console, bob_session} = console(bob)
 
       assert GitHubAccounts.take(bob_console, id, bob_session) == {:error, :not_yours}
+      assert GitHubAccounts.take(bob_console, id, bob_session) == {:error, :not_yours}
       assert GitHubAccounts.take(c.grace_console, id, c.grace_session) == {:error, :not_yours}
       assert {:ok, %{outcome: :not_yours}} = GitHubAccounts.attempt(c.grace, id)
 
-      assert [bob_id, grace_id] =
-               "github_account.link"
-               |> rows()
-               |> Enum.map(& &1.actor_id)
-               |> Enum.sort_by(&(&1 != bob.id))
-
+      assert [%Event{actor_id: bob_id, subject_id: grace_id}] = rows("github_account.link")
       assert {bob_id, grace_id} == {bob.id, c.grace.person.id}
     end
 

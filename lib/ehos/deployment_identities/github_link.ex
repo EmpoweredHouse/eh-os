@@ -191,12 +191,21 @@ defmodule Ehos.DeploymentIdentities.GitHubLink do
       {:ok, {attempt, state, verifier}, app}
     else
       {:error, :sign_in_again} -> {:error, :sign_in_again}
-      {:error, reason} -> {:refused, reason, ended(attempt, reason, false)}
+      {:error, reason} -> refused_take(attempt, reason)
     end
   end
 
+  # An attempt that had already ended is refused again, unrecorded: its page, loaded again or
+  # reconnected, would otherwise record the same refusal each time.
+  defp refused_take(%GitHubLinkAttempt{outcome: nil, exchange_started_at: nil} = attempt, reason),
+    do: {:refused, reason, ended(attempt, reason, false)}
+
+  defp refused_take(%GitHubLinkAttempt{}, reason), do: {:ended, reason}
+  defp refused_take(nil, reason), do: {:refused, reason, nil}
+
   defp refused_or_taken({:ok, taken, app}, _scope), do: {:ok, shown_start(taken, app)}
   defp refused_or_taken({:error, :sign_in_again}, _scope), do: {:error, :sign_in_again}
+  defp refused_or_taken({:ended, reason}, _scope), do: {:error, told(reason)}
 
   defp refused_or_taken({:refused, reason, attempt}, scope),
     do: refused(scope, reason, attempt_details(attempt), attempt && attempt.person_id)
@@ -262,8 +271,9 @@ defmodule Ehos.DeploymentIdentities.GitHubLink do
 
   # D-222, step 4: the state looked up first, each check made, and the attempt marked as sent to
   # GitHub, in one transaction, so two callbacks of one state send GitHub its code once. Any
-  # refusal ends the attempt, unless its code was sent: then its exchange says how it ends. A code
-  # refused in its own person's browser leaves their grant on GitHub, and the attempt says so.
+  # refusal ends the attempt, unless its code was sent: then its exchange says how it ends. A
+  # refused code leaves a grant on GitHub, and the attempt says so to its own person, whoever's
+  # session brought the code back.
   defp claimed(person, state, callback, verifier, session) do
     {:ok, claimed} =
       Repo.transact(fn ->
@@ -282,9 +292,23 @@ defmodule Ehos.DeploymentIdentities.GitHubLink do
       {:ok, marked(attempt, now), code, app}
     else
       {:error, reason} ->
-        {:refused, reason, ended(attempt, reason, code?(callback) and own?(attempt, person))}
+        attempt =
+          attempt
+          |> ended(reason, code?(callback))
+          |> told_in_callback(person, code?(callback), now)
+
+        {:refused, reason, attempt}
     end
   end
+
+  # The callback's answer gives the advice to revoke the GitHub App on GitHub, so the notice of an
+  # attempt the session's own person started is seen there. Another person's attempt keeps its
+  # notice for its own person, and a callback of no attempt marks no notice.
+  defp told_in_callback(%GitHubLinkAttempt{} = attempt, person, true = _code?, now) do
+    if own?(attempt, person), do: seen(attempt, now), else: attempt
+  end
+
+  defp told_in_callback(attempt, _person, _code?, _now), do: attempt
 
   # D-222, step 4: the console session is still the one the person who began it began it in.
   defp callable(%GitHubLinkAttempt{} = attempt, %Person{id: person_id}, verifier, session, now) do
@@ -646,10 +670,16 @@ defmodule Ehos.DeploymentIdentities.GitHubLink do
 
   defp ended(attempt, _reason, _grant_left?), do: attempt
 
-  # The exchange's own end of the attempt it marked, which no other writer changes.
+  # The exchange's own end of the attempt it marked, which no other writer changes. The exchange
+  # runs in its own person's session, and the callback's answer gives them the advice to revoke
+  # the GitHub App on GitHub, so the notice is seen there.
   defp concluded(attempt, outcome, revoked?) do
     attempt
-    |> Ecto.Changeset.change(outcome: outcome, revoke_failed: not revoked?)
+    |> Ecto.Changeset.change(
+      outcome: outcome,
+      revoke_failed: not revoked?,
+      notice_seen_at: if(revoked?, do: attempt.notice_seen_at, else: DateTime.utc_now(:second))
+    )
     |> Repo.update!()
   end
 
