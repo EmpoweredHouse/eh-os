@@ -1,7 +1,7 @@
 defmodule EhosWeb.AssistantClientControllerTest do
   # D-214 (#2159): the AI assistants' clients an installation lists, through EHOS's API, from the
   # functions the console's page calls: the list, a new URL and a removal.
-  use EhosWeb.ConnCase, async: true
+  use EhosWeb.ConnCase, async: true, group: :known_assistants
 
   import Ehos.AccountsFixtures
   import Ehos.AssistantClientsFixtures

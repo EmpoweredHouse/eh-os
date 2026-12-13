@@ -2,6 +2,11 @@ defmodule Ehos.AssistantClientsFixtures do
   @moduledoc """
   AI assistants' clients an installation lists (D-214), inserted as a person listed them, without
   a decision: for a test of what a listed client may do, not of listing it.
+
+  A URL is unique in `assistant_clients`. A module that lists the URL of a known assistant
+  (`Ehos.SignIn.KnownAssistants`), with this fixture or not, runs in `group: :known_assistants`:
+  two async tests that list two such URLs in opposite orders deadlock (#2388). Any other test lists
+  `unique_url/1`.
   """
 
   import Ehos.AccountsFixtures
