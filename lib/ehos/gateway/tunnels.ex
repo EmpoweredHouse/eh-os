@@ -1,7 +1,13 @@
 defmodule Ehos.Gateway.Tunnels do
   @moduledoc """
-  The tunnels open on this replica: each tunnel's process is registered under the tunnel's
-  identifier, with its session's, so a check can list them and close a session's.
+  The tunnels on this replica, and the places that bound them (#2229).
+
+  The replica holds at most `max_tunnels` tunnels. Each place is a unique key of the registry,
+  `{:place, n}` for `n` below the bound, so two processes never hold one place, and a process
+  that ends gives its place back. An upgrade reserves a place with `reserve/3` before it asks the
+  governance plane to resolve the tunnel; the tunnel's process, the same process once Bandit has
+  sent the `101`, marks it open with its session with `register/3`. A check lists the open
+  tunnels and closes a session's; a place that is only reserved is neither.
   """
 
   @doc "The registry's child specification, under `name`, this module's unless given."
@@ -10,27 +16,68 @@ defmodule Ehos.Gateway.Tunnels do
     Registry.child_spec(keys: :unique, name: Keyword.get(opts, :name, __MODULE__))
   end
 
-  @doc "Registers the calling process as the tunnel `tunnel` of `session`."
-  @spec register(atom(), String.t(), String.t()) :: :ok
-  def register(registry, tunnel, session) do
-    {:ok, _owner} = Registry.register(registry, tunnel, session)
+  @doc """
+  Reserves a place below `bound` for the tunnel `tunnel`, held by the calling process: `:ok`, or
+  `:full` when every place is held. It looks from a random place, so upgrades that arrive together
+  seldom ask for the same one.
+  """
+  @spec reserve(atom(), String.t(), pos_integer()) :: :ok | :full
+  def reserve(registry, tunnel, bound) do
+    if count(registry) < bound,
+      do: first_free(registry, tunnel, bound, :rand.uniform(bound) - 1, bound),
+      else: :full
+  end
+
+  defp first_free(_registry, _tunnel, _bound, _place, 0 = _left), do: :full
+
+  defp first_free(registry, tunnel, bound, place, left) do
+    case Registry.register(registry, {:place, place}, {tunnel, nil}) do
+      {:ok, _owner} ->
+        :ok
+
+      {:error, {:already_registered, _holder}} ->
+        first_free(registry, tunnel, bound, rem(place + 1, bound), left - 1)
+    end
+  end
+
+  @doc "Gives back the place the calling process reserved, if it holds one."
+  @spec release(atom()) :: :ok
+  def release(registry) do
+    for place <- Registry.keys(registry, self()), do: Registry.unregister(registry, place)
     :ok
   end
 
-  @doc "How many tunnels are open here."
+  @doc """
+  Marks the tunnel `tunnel`, whose place the calling process reserved, open as a tunnel of
+  `session`.
+  """
+  @spec register(atom(), String.t(), String.t()) :: :ok
+  def register(registry, tunnel, session) do
+    [place] = Registry.keys(registry, self())
+
+    {{^tunnel, ^session}, {^tunnel, nil}} =
+      Registry.update_value(registry, place, fn {^tunnel, nil} -> {tunnel, session} end)
+
+    :ok
+  end
+
+  @doc "How many places are held here: the tunnels open and those reserved."
   @spec count(atom()) :: non_neg_integer()
   def count(registry), do: Registry.count(registry)
 
   @doc "Each open tunnel, with its session."
   @spec open(atom()) :: [{String.t(), String.t()}]
   def open(registry),
-    do: Registry.select(registry, [{{:"$1", :_, :"$2"}, [], [{{:"$1", :"$2"}}]}])
+    do:
+      Registry.select(registry, [
+        {{:_, :_, {:"$1", :"$2"}}, [{:is_binary, :"$2"}], [{{:"$1", :"$2"}}]}
+      ])
 
-  @doc "Tells every tunnel of `session` here to close, its session having ended for `reason`."
+  @doc "Tells every open tunnel of `session` here to close, its session having ended for `reason`."
   @spec end_session(atom(), String.t(), String.t()) :: :ok
   def end_session(registry, session, reason) do
     registry
-    |> Registry.select([{{:_, :"$1", :"$2"}, [{:==, :"$2", session}], [:"$1"]}])
+    |> Registry.select([{{:_, :"$1", {:_, :"$2"}}, [{:==, :"$2", session}], [:"$1"]}])
     |> Enum.each(&send(&1, {:session_ended, reason}))
   end
 end
