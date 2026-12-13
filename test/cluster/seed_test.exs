@@ -20,7 +20,8 @@ defmodule Ehos.Cluster.SeedTest do
   alias Ehos.Dev.ServerCheck
 
   @moduletag evidence: "D-98"
-  @moduletag timeout: :timer.minutes(10)
+  # The first test's waits add up to 11 minutes: its own report must come before ExUnit's.
+  @moduletag timeout: :timer.minutes(12)
 
   @data "ehos-data"
   @instance "shared"
@@ -203,9 +204,9 @@ defmodule Ehos.Cluster.SeedTest do
 
       System.monotonic_time(:second) >= deadline ->
         flunk(
-          "#{c.deployment} did not start again within #{bound} s; the pods last seen, " <>
-            "#{old} deleted:\n#{inspect(seen, pretty: true)}\nthe namespace's last events:\n" <>
-            events(c)
+          "#{c.deployment} did not start again within #{bound} s; its Ready condition: " <>
+            "#{ready(c)}\nthe pods last seen, #{old} deleted:\n#{inspect(seen, pretty: true)}\n" <>
+            seed_logs(c, seen) <> "the namespace's last events:\n" <> events(c)
         )
 
       true ->
@@ -251,14 +252,42 @@ defmodule Ehos.Cluster.SeedTest do
     }
   end
 
-  # Best effort: a failed read says kubectl's error, not the test's end.
-  defp events(c) do
-    args =
-      ["--request-timeout=10s", "-n", "ehos-env-#{c.environment}", "get", "events"] ++
-        ["--sort-by=.lastTimestamp"]
+  # What a failed wait prints besides the pods. Each read is best effort: a failed one says
+  # kubectl's error, not the test's end.
+  defp ready(c) do
+    read([
+      ["-n", namespace(), "get", "ehosdeployment", c.deployment, "-o"],
+      ~s|jsonpath={.status.conditions[?(@.type=="Ready")]}|
+    ])
+  end
 
-    case kubectl_stdout(args) do
-      {stdout, _stderr, 0} -> stdout |> String.split("\n") |> Enum.take(-20) |> Enum.join("\n")
+  # The last 20 lines of each pod's seed container, cut of any credential: a crash says why.
+  defp seed_logs(c, {:ok, pods}) do
+    for %{name: name} <- pods, into: "" do
+      logs = read(["-n", "ehos-env-#{c.environment}", "logs", name, "-c", "seed", "--tail=20"])
+      "#{name}'s seed logged:\n#{redacted(logs)}\n"
+    end
+  end
+
+  defp seed_logs(_c, {:unread, _why}), do: ""
+
+  # The header and the last 20 events.
+  defp events(c) do
+    case read(["-n", "ehos-env-#{c.environment}", "get", "events", "--sort-by=.lastTimestamp"]) do
+      "unread" <> _why = unread ->
+        unread
+
+      table ->
+        case String.split(table, "\n", trim: true) do
+          [header | rows] -> Enum.join([header | Enum.take(rows, -20)], "\n")
+          [] -> "none"
+        end
+    end
+  end
+
+  defp read(args) do
+    case kubectl_stdout(["--request-timeout=10s" | List.flatten(args)]) do
+      {stdout, _stderr, 0} -> stdout
       {_stdout, stderr, status} -> "unread (#{status}): #{String.trim(stderr)}"
     end
   end
