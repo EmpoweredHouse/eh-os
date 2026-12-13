@@ -315,8 +315,9 @@ operator:
 
 keeper:
   # -- Requests and limits of the keeper container, which ends database sessions' connections on
-  # every data instance (D-171). Its `ephemeral-storage` limit is also the most it may write to its
-  # `/tmp` (#586).
+  # every data instance (D-171). In the Cluster job, `kubectl top` showed the keeper at about 231Mi
+  # at rest; each process of EHOS's image uses about 250Mi once started, so its memory limit is
+  # 512Mi (#2284). Its `ephemeral-storage` limit is also the most it may write to its `/tmp` (#586).
   resources:
     requests:
       cpu: 20m
@@ -324,7 +325,7 @@ keeper:
       ephemeral-storage: 32Mi
     limits:
       cpu: 200m
-      memory: 256Mi
+      memory: 512Mi
       ephemeral-storage: 64Mi
 
 gateway:
@@ -341,10 +342,12 @@ gateway:
   # -- The most connections one source address holds at one gateway pod, as the ingress
   # controller's PROXY header names it.
   connectionsPerClient: 20
-  # -- Requests and limits of the gateway container. Its `ephemeral-storage` limit is also the most
-  # it may write to its `/tmp` (#586). The CPU request is the gateway's share of a busy node: with
-  # 10m, a gateway started in more than a minute on 2 CPUs during an upgrade (#1984). Each replica
-  # reserves it, so the default 2 replicas reserve 200m of the server's CPU.
+  # -- Requests and limits of the gateway container. On one installation, `kubectl top` showed each
+  # gateway pod at 251Mi at rest, and at a memory limit of 256Mi new pods stopped with `OOMKilled`
+  # as they started (#2284). Its `ephemeral-storage` limit is also the most it may write to its
+  # `/tmp` (#586). The CPU request is the gateway's share of a busy node: with 10m, a gateway
+  # started in more than a minute on 2 CPUs during an upgrade (#1984). Each replica reserves it, so
+  # the default 2 replicas reserve 200m of the server's CPU.
   resources:
     requests:
       cpu: 100m
@@ -352,7 +355,7 @@ gateway:
       ephemeral-storage: 32Mi
     limits:
       cpu: 500m
-      memory: 256Mi
+      memory: 512Mi
       ephemeral-storage: 64Mi
   # -- Requests and limits of the data relay's container (D-194), which carries the gateway's
   # connections to the instances from inside their namespace. As many relay pods run as gateway
