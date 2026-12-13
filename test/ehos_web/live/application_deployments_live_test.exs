@@ -112,6 +112,23 @@ defmodule EhosWeb.ApplicationDeploymentsLiveTest do
     assert has_element?(view, "#before-explained", "Each row names the next deployment")
   end
 
+  test "says why the card Before is empty where nothing else was deployed", c do
+    {:ok, view, _html} =
+      live(operator(c.conn), ~p"/applications/ledger?environment=#{c.target.name}")
+
+    assert has_element?(view, "#before #deployment-#{c.failed.id}")
+    refute has_element?(view, "#before-empty")
+
+    other = environment_fixture()
+
+    {:ok, view, _html} =
+      live(operator(c.conn), ~p"/applications/ledger?environment=#{other.name}")
+
+    assert has_element?(view, "#no-deployment")
+    assert has_element?(view, "#before-empty #no-past-deployments", "No other deployments")
+    refute has_element?(view, "#past-deployments")
+  end
+
   # D-105: production's tab offers a promotion, never a deployment.
   @tag evidence: "D-105"
   test "offers production's tab a promotion of a candidate, not Deploy", c do

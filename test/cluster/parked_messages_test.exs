@@ -396,7 +396,8 @@ defmodule Ehos.Cluster.ParkedMessagesTest do
     await(what, seconds, fun)
   rescue
     error in ExUnit.AssertionError ->
-      reraise %{error | message: error.message <> "\n" <> room_state(c)}, __STACKTRACE__
+      reraise %{error | message: error.message <> "\n" <> redacted(room_state(c))},
+              __STACKTRACE__
   end
 
   # Names, sequences, floors and sizes only: no payload, and no credential. Each part is read on its

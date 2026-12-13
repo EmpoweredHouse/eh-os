@@ -126,6 +126,7 @@ config :ehos, Ehos.SignIn.Clients, impl: Ehos.SignIn.ClientsMock
 config :ehos, Ehos.Clock, impl: Ehos.ClockMock
 config :ehos, Ehos.DNS, impl: Ehos.DNSMock
 config :ehos, Ehos.RateLimit, impl: Ehos.RateLimitMock
+config :ehos, Ehos.Environments.ShownStatus, impl: Ehos.Environments.ShownStatusMock
 
 # Tests make the poller's passes themselves (Ehos.Deployments.Poller.pass/1), take ephemeral
 # environments down themselves (Ehos.EnvironmentLifecycle.expire_due/1), check the DNS records themselves

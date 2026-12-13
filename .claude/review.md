@@ -490,3 +490,8 @@ Look for these on purpose; each one has already happened here.
   foot shown past 5 rows, a form only one role opens. Check that each page the menu loses keeps a
   link for each person who could reach it before, in each state (#2362: For you, Check an
   ehos.yaml).
+- A Traefik middleware that limits "each client" groups by its own default unless it names a
+  `sourceCriterion`: `inFlightReq` groups by the request's host, so every client shared one limit
+  and one address could refuse everyone (#2279). Check, in Traefik's documentation for the pinned
+  version, that each such middleware groups as its comment claims, and that the chart test
+  compares the whole middleware.

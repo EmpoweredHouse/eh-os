@@ -13,6 +13,7 @@ defmodule EhosWeb.ApplicationLive.Builds do
   import EhosWeb.SourceComponents
 
   alias Ehos.Authority
+  alias Ehos.Builds
   alias Ehos.Deployments
   alias Ehos.Environments
 
@@ -38,7 +39,7 @@ defmodule EhosWeb.ApplicationLive.Builds do
     <.table_card id="builds" title="Builds" count={length(@builds)}>
       <:description>
         A build is an image of {@application.name} that its pipeline, or a person, registered with
-        EHOS before anyone deploys it. This list shows each build, newest first. If the pipeline
+        EHOS before anyone deploys it. This list shows the {Builds.list_limit()} newest builds, the newest first. If the pipeline
         registered the build, GitHub confirms its repository, ref, commit and run. The title, the
         author and the time of the commit come from the pipeline or the person, and EHOS does not
         check them. To try a build, deploy it to an ephemeral environment. The deployment is then a
@@ -259,14 +260,21 @@ defmodule EhosWeb.ApplicationLive.Builds do
 
   @doc """
   The application's ephemeral environments among the page's tabs, by the build that runs in each,
-  as a map of a build's id to their names.
+  as a map of a build's id to their names; from `in_force`, the deployments in force by
+  environment as `Ehos.Deployments.in_force_by_environment/1` gives them, when the caller read
+  them already.
   """
-  @spec builds_running(Phoenix.LiveView.Socket.t()) :: %{String.t() => [String.t()]}
+  @spec builds_running(Phoenix.LiveView.Socket.t(), %{Ecto.UUID.t() => map()} | nil) :: %{
+          String.t() => [String.t()]
+        }
   # D-156: the application's own ephemeral environments the page shows, by the build of the newest
   # deployment there that may be in force.
-  def builds_running(%{assigns: %{application: application, tabs: tabs}}) do
-    in_force = Deployments.in_force_by_environment(application.id)
+  def builds_running(socket, in_force \\ nil)
 
+  def builds_running(%{assigns: %{application: application}} = socket, nil),
+    do: builds_running(socket, Deployments.in_force_by_environment(application.id))
+
+  def builds_running(%{assigns: %{application: application, tabs: tabs}}, in_force) do
     for environment <- tabs,
         environment.type == :ephemeral and environment.application_id == application.id,
         %{build_id: build_id} when is_binary(build_id) <- [in_force[environment.id]],

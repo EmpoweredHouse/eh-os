@@ -82,7 +82,9 @@ defmodule EhosWeb.EnvironmentComponents do
   may see there. A row of an application in `deployable` has **Deliver again** and **Drop message**, which
   send `parked`; `request_parked/3` handles it.
 
-  The ids are `environment-delivery` and `environment-parked`.
+  The ids are `environment-delivery` and `environment-parked`. The queue also tells its page when
+  the browser hides or shows the tab, with `shown` and `%{"hidden" => boolean}`, so that a page in
+  a hidden tab reads nothing from the cluster (#2375).
 
   ## Examples
 
@@ -98,6 +100,25 @@ defmodule EhosWeb.EnvironmentComponents do
   @spec event_queue(map()) :: Phoenix.LiveView.Rendered.t()
   def event_queue(assigns) do
     ~H"""
+    <div id="environment-shown" phx-hook=".Shown" hidden></div>
+    <script :type={Phoenix.LiveView.ColocatedHook} name=".Shown">
+      // #2375: tells the page when the tab is hidden or shown, so a hidden tab reads nothing. It
+      // tells it at once too, and again after a reconnect, whose new page knows nothing yet.
+      export default {
+        mounted() {
+          // Refused while the page is not connected; reconnected() tells it again.
+          this.told = () => this.pushEvent("shown", {hidden: document.hidden}).catch(() => {})
+          document.addEventListener("visibilitychange", this.told)
+          this.told()
+        },
+        reconnected() {
+          this.told()
+        },
+        destroyed() {
+          document.removeEventListener("visibilitychange", this.told)
+        }
+      }
+    </script>
     <.delivery id="environment-delivery" state={@state} applications={@applications} />
     <.parked
       id="environment-parked"
@@ -124,8 +145,11 @@ defmodule EhosWeb.EnvironmentComponents do
       |> chosen(params["parked-id"])
 
     case Deployments.request_parked(scope, environment, attrs) do
-      {:ok, request} -> {:info, parked_done(request)}
-      {:error, reason} -> {:error, parked_refusal(reason)}
+      {:ok, request} ->
+        {:info, parked_done(request)}
+
+      {:error, reason} ->
+        {:error, parked_refusal(reason)}
     end
   end
 
@@ -188,6 +212,11 @@ defmodule EhosWeb.EnvironmentComponents do
     do:
       "Another request to deliver again a message of this durable consumer waits, and the " <>
         "status of the environment says why. Ask again after the operator does that request."
+
+  def parked_refusal({:rate_limited, retry_after_ms}),
+    do:
+      "You sent too many requests about parked messages in this environment. Ask again in " <>
+        "#{EhosWeb.Duration.seconds(div(retry_after_ms, 1000) + 1)}."
 
   def parked_refusal(:cluster_refused),
     do:

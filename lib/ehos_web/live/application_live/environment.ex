@@ -292,7 +292,7 @@ defmodule EhosWeb.ApplicationLive.Environment do
         </p>
       </.section>
 
-      <.section id="before" title="Before">
+      <.table_card id="before" title="Before" count={@history.before_count}>
         <:description>
           This list shows the other deployments of {@application.name} to {@environment.name},
           newest first. It also shows the deployments that EHOS refused before they ran. The list
@@ -302,6 +302,12 @@ defmodule EhosWeb.ApplicationLive.Environment do
           makes a new deployment with new versions of secrets. In production, a row also links the
           promotion that brought the deployment.
         </:description>
+        <:empty>
+          <span id="no-past-deployments">
+            No other deployments. A deployment shows here when a later deployment replaces it,
+            when it fails, or when EHOS refuses it.
+          </span>
+        </:empty>
 
         <.table id="past-deployments" rows={@streams.past}>
           <:col :let={{_id, past}} label="When">
@@ -346,14 +352,8 @@ defmodule EhosWeb.ApplicationLive.Environment do
             <% end %>
           </:col>
           <:col :let={{_id, past}} label="By">{past.by}</:col>
-          <:empty>
-            <span id="no-past-deployments">
-              No other deployments. A deployment shows here when a later deployment replaces it,
-              when it fails, or when EHOS refuses it.
-            </span>
-          </:empty>
         </.table>
-      </.section>
+      </.table_card>
     </div>
     """
   end

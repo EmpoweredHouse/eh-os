@@ -55,8 +55,9 @@ tests:
 
   # #2212: `mix ehos.mcp.memory` measured the role at up to 200Mi as it starts and 234Mi with
   # 1000 views of two applications and 5000 credentials cached on a node with 2 CPUs, 256Mi on one
-  # with 32; the views cache's bound is 64Mi more at 1000, and 8 requests about 150Mi. Measure
-  # again before the limit goes lower.
+  # with 32; the views cache's bound is 64Mi more at 1000, and 8 requests served for real up to
+  # about 140Mi more: up to 488Mi in all with the page cache (#2292). Measure again before the
+  # limit goes lower.
   - it: gives the role a memory limit above what it was measured to use at maxViews
     documentSelector:
       path: kind
@@ -67,7 +68,7 @@ tests:
           value: 256Mi
       - equal:
           path: spec.template.spec.containers[0].resources.limits.memory
-          value: 512Mi
+          value: 640Mi
 
   - it: keeps the same memory when mcp.resources is not given
     set:
@@ -81,7 +82,7 @@ tests:
           value: 256Mi
       - equal:
           path: spec.template.spec.containers[0].resources.limits.memory
-          value: 512Mi
+          value: 640Mi
 
   - it: gives the role the CA of the applications' addresses, when the installation has one
     set:
@@ -258,7 +259,7 @@ tests:
           value: traefik
       - matchRegex:
           path: metadata.annotations["traefik.ingress.kubernetes.io/router.middlewares"]
-          pattern: "^ehos-ingress-ehos-mcp-rate-limit@kubernetescrd,ehos-ingress-ehos-application-hsts@kubernetescrd"
+          pattern: "^ehos-ingress-ehos-mcp-rate-limit@kubernetescrd,ehos-ingress-ehos-mcp-in-flight@kubernetescrd,ehos-ingress-ehos-mcp-buffering@kubernetescrd,ehos-ingress-ehos-application-hsts@kubernetescrd"
       # Served on Traefik's HTTPS entrypoint alone: plain HTTP meets the redirect, never the server.
       - equal:
           path: metadata.annotations["traefik.ingress.kubernetes.io/router.entrypoints"]
@@ -269,8 +270,8 @@ tests:
 
   - it: limits each client address before the MCP server checks a token (#2111)
     documentSelector:
-      path: kind
-      value: Middleware
+      path: metadata.name
+      value: ehos-mcp-rate-limit
     asserts:
       - equal:
           path: metadata.namespace
@@ -281,6 +282,61 @@ tests:
             average: 10
             burst: 30
             period: 1s
+
+  - it: lets one client address hold at most 8 requests open at the ingress controller, counted by the address its connection comes from, before it reads their bodies (#2237)
+    documentSelector:
+      path: metadata.name
+      value: ehos-mcp-in-flight
+    asserts:
+      - equal:
+          path: metadata.namespace
+          value: ehos-ingress
+      - equal:
+          path: spec.inFlightReq
+          value:
+            amount: 8
+            sourceCriterion:
+              ipStrategy:
+                depth: 0
+                ipv6Subnet: 64
+
+  - it: reads a request's whole body at the ingress controller, at most 256 KiB, before the MCP server holds a connection for it (#2237)
+    documentSelector:
+      path: metadata.name
+      value: ehos-mcp-buffering
+    asserts:
+      - equal:
+          path: metadata.namespace
+          value: ehos-ingress
+      - equal:
+          path: spec.buffering
+          value:
+            maxRequestBodyBytes: 262144
+            memRequestBodyBytes: 262144
+
+  - it: drops a connection to the MCP server after 1 second unused, before the server closes it after 2 (#2237)
+    documentSelector:
+      path: kind
+      value: ServersTransport
+    asserts:
+      - equal:
+          path: metadata.namespace
+          value: ehos-ingress
+      - equal:
+          path: metadata.name
+          value: ehos-mcp
+      - equal:
+          path: spec.forwardingTimeouts.idleConnTimeout
+          value: 1s
+
+  - it: names that transport on the Service the Ingress reaches
+    asserts:
+      - equal:
+          path: metadata.annotations["traefik.ingress.kubernetes.io/service.serverstransport"]
+          value: ehos-ingress-ehos-mcp@kubernetescrd
+        documentSelector:
+          path: spec.type
+          value: ExternalName
 
   - it: refuses a rate limit of 0
     set:

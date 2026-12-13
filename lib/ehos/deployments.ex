@@ -30,6 +30,7 @@ defmodule Ehos.Deployments do
       Ehos.Landscape,
       Ehos.Mailer,
       Ehos.Principals,
+      Ehos.RateLimit,
       Ehos.Repo,
       Ehos.Resources,
       Ehos.Secrets,
@@ -230,6 +231,15 @@ defmodule Ehos.Deployments do
   """
   @spec refusals(Environment.t(), Application.t(), Manifest.parsed()) :: [String.t()]
   defdelegate refusals(environment, application, parsed), to: Preview
+
+  @doc """
+  `parsed`, a manifest as `Ehos.Applications.Manifest.parse/1` answers it, when a deployment takes
+  it: an `ehos.manifest/v1` says nothing of the workload, and is refused with the reason a
+  deployment gives.
+  """
+  @spec deployable({:ok, Manifest.parsed()} | {:error, [String.t()]}) ::
+          {:ok, Manifest.parsed()} | {:error, [String.t()]}
+  defdelegate deployable(parsed), to: Checks
 
   @typedoc "Why a deployment was refused; each is recorded, with what it was about."
   @type refusal ::
@@ -1654,6 +1664,15 @@ defmodule Ehos.Deployments do
         do: environment
   end
 
+  @doc """
+  The environments of `environments/1` that a deployment of `application` may go to: those of no
+  application, and its own ephemeral ones (D-98). With `nil`, an application EHOS does not know,
+  those of no application.
+  """
+  @spec environments(Scope.t() | nil, Application.t() | nil) :: [Environment.t()]
+  def environments(scope, application),
+    do: Enum.filter(environments(scope), &(Checks.its_own(&1, application) == :ok))
+
   @typedoc """
   A deployment as an application's page lists it, with who decided it, or a deployment refused,
   from the audit record (FM-21), with who asked for it and why it was refused.
@@ -1826,6 +1845,13 @@ defmodule Ehos.Deployments do
   @spec history(Scope.t() | nil, Application.t(), Environment.t(), [{:limit, pos_integer()}]) ::
           {:ok, history()} | {:error, :forbidden}
   defdelegate history(scope, application, environment, opts \\ []), to: Reads
+
+  @doc """
+  Whether `scope` may read the application's deployments in `environment`, as `history/4` would
+  let it, without reading them: for a view of the environment that shows something else.
+  """
+  @spec reads_history?(Scope.t() | nil, Application.t(), Environment.t()) :: boolean()
+  defdelegate reads_history?(scope, application, environment), to: Reads
 
   @doc "How many deployments, and how many refusals, `history/4` lists at most."
   @spec history_limit() :: pos_integer()

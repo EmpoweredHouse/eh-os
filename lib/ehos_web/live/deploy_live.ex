@@ -14,6 +14,10 @@ defmodule EhosWeb.DeployLive do
   the decision is refused when another version has come into force since (`in_force:`). Every
   refusal of the decision is recorded; an allowed preview is not.
 
+  With `?application=<name>`, from the application's page, the environments offered are those the
+  application may be deployed to: its own ephemeral ones and those of no application. The page
+  chooses none, unless `?environment=<name>` names one of them.
+
   With `?application=<name>&build=<id>`, from the application's Builds tab, it deploys that build
   (D-146): the build is shown in place of the image and the manifest, which are its own, to someone
   who may read the application's builds; the environments offered are the application's own
@@ -89,15 +93,7 @@ defmodule EhosWeb.DeployLive do
       </p>
 
       <p :if={@environments == [] and not @new.offered?} id="no-environments" class="text-sm">
-        {if @build,
-          do:
-            "#{elem(@build, 0)} has no ephemeral environment that you can deploy to, and you " <>
-              "cannot make one here. Ask a person who manages role bindings for a role that " <>
-              "grants ehos.application.deploy on #{elem(@build, 0)}. If the installation has no " <>
-              "environment template, ask a person who manages environments to add one.",
-          else:
-            "There is no environment that you can deploy to. Ask a person who manages role " <>
-              "bindings for a role that grants ehos.application.deploy."}
+        {no_environment(@build, @named)}
       </p>
 
       <.form
@@ -112,6 +108,7 @@ defmodule EhosWeb.DeployLive do
           field={@form[:environment]}
           type="select"
           label="Environment"
+          prompt="Choose an environment"
           options={environment_options(@environments, @new)}
         />
         <%= if @new.offered? and @form.params["environment"] == new_choice() do %>
@@ -526,11 +523,8 @@ defmodule EhosWeb.DeployLive do
             &(&1.type == :ephemeral and &1.application_id == build.application_id)
           )
 
-        new =
-          new_environment(
-            socket.assigns.current_scope,
-            Applications.get_application_by_name(name)
-          )
+        application = Applications.get_application_by_name(name)
+        new = new_environment(socket.assigns.current_scope, application)
 
         # The environment the address named, if it is one of these, or a new one where there is
         # none to choose.
@@ -545,7 +539,7 @@ defmodule EhosWeb.DeployLive do
 
         {:ok,
          socket
-         |> assign(:object, object(socket, name))
+         |> assign(:object, object(socket, application))
          |> assign(:environments, environments)
          |> assign(:new, new)
          |> assign(
@@ -574,7 +568,10 @@ defmodule EhosWeb.DeployLive do
   end
 
   def mount(params, _session, socket) do
-    environments = Deployments.environments(socket.assigns.current_scope)
+    scope = socket.assigns.current_scope
+    named = application_name(params)
+    application = named && Applications.get_application_by_name(named)
+    environments = offered(scope, named, application)
 
     # "Deploy" on an application's page names the environment.
     chosen =
@@ -588,7 +585,8 @@ defmodule EhosWeb.DeployLive do
     {:ok,
      socket
      |> assign(:environments, environments)
-     |> assign(:object, object(socket, params["application"]))
+     |> assign(:object, object(socket, application))
+     |> assign(:named, named && {named, makes_ephemeral?(scope, application)})
      |> assign(:form, deploy_form(%{"environment" => chosen, "image" => "", "manifest" => ""}))
      |> assign(:upload_form, to_form(%{}))
      |> assign(:refused, [])
@@ -606,20 +604,52 @@ defmodule EhosWeb.DeployLive do
      )}
   end
 
+  # Why the page offers no environment, and what to do.
+  defp no_environment({name, _build}, _named),
+    do:
+      "#{name} has no ephemeral environment that you can deploy to, and you " <>
+        "cannot make one here. Ask a person who manages role bindings for a role that " <>
+        "grants ehos.application.deploy on #{name}. If the installation has no " <>
+        "environment template, ask a person who manages environments to add one."
+
+  defp no_environment(nil, nil),
+    do:
+      "There is no environment that you can deploy to. Ask a person who manages role " <>
+        "bindings for a role that grants ehos.application.deploy."
+
+  defp no_environment(nil, {name, true = _makes_ephemeral?}),
+    do:
+      "There is no ephemeral environment of #{name}, or of no application, that you can " <>
+        "deploy to. To make one, deploy a build of #{name} from its Builds tab."
+
+  # An application EHOS does not know gets this sentence too, so it does not say which exist.
+  defp no_environment(nil, {name, false}),
+    do:
+      "There is no ephemeral environment of #{name}, or of no application, that you can " <>
+        "deploy to, and you cannot make one. Ask a person who manages role bindings for a " <>
+        "role that grants ehos.application.deploy on #{name}. If the installation has no " <>
+        "environment template, ask a person who manages environments to add one."
+
+  defp makes_ephemeral?(_scope, nil), do: false
+  defp makes_ephemeral?(scope, application), do: Environments.makes_ephemeral?(scope, application)
+
+  # The name of the application that the address names, or nil.
+  defp application_name(%{"application" => name}) when is_binary(name), do: name
+  defp application_name(_params), do: nil
+
+  # #2399: for an application the address names, the environments it may be deployed to. A name
+  # EHOS does not know gets those of no application, so the list does not say whether it exists.
+  defp offered(scope, nil = _named, _application), do: Deployments.environments(scope)
+  defp offered(scope, _named, application), do: Deployments.environments(scope, application)
+
   # The frame of the application that the address names, with the tabs the reader may open, or
   # nil. The page itself stays open to whoever may deploy anywhere.
-  defp object(socket, name) when is_binary(name) do
-    case Applications.get_application_by_name(name) do
-      %Applications.Application{} = application ->
-        {held, _socket} = Authorize.held(socket)
-        Objects.application_object(socket.assigns.current_scope.person, held, application)
-
-      nil ->
-        nil
-    end
+  defp object(socket, %Applications.Application{} = application) do
+    {held, _socket} = Authorize.held(socket)
+    Objects.application_object(socket.assigns.current_scope.person, held, application)
   end
 
-  defp object(_socket, _none), do: nil
+  defp object(_socket, nil), do: nil
 
   @deploy_fields %{
     environment: :string,

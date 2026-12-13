@@ -931,6 +931,27 @@ defmodule EhosWeb.PromotionsLiveTest do
     assert has_element?(view, "#self-approved-#{promotion.id}", "self-approved")
   end
 
+  # #2390: a deployment takes no v1 manifest, so the review of a waiting promotion of one says why
+  # production would refuse it, and offers to refuse it.
+  test "the review of a waiting promotion whose manifest is a v1 says production refuses it", c do
+    promotion = promoted(c, c.conn)
+    admin = Scope.for_person(c.administrator)
+
+    {:ok, v1, :created} =
+      Applications.submit_manifest(
+        admin,
+        File.read!("test/support/fixtures/manifests/ledger.json")
+      )
+
+    Repo.update_all(from(p in Promotion, where: p.id == ^promotion.id),
+      set: [manifest_version_id: v1.id]
+    )
+
+    view = reviewed(c, promotion)
+    assert has_element?(view, "#production-refusals", "ehos.manifest/v2 or later")
+    assert has_element?(view, "#refuse-promotion")
+  end
+
   # #711: only `refuse=true` opens the form; any other value is the review's address.
   test "an address with another value of refuse is the review's", c do
     promotion = promoted(c, c.conn)

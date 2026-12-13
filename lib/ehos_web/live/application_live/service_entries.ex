@@ -31,52 +31,70 @@ defmodule EhosWeb.ApplicationLive.ServiceEntries do
   @spec service_entries(map()) :: Phoenix.LiveView.Rendered.t()
   def service_entries(%{application: %{kind: :service}} = assigns) do
     ~H"""
-    <.section id="service-entries" title="Copies in pull request previews of other applications">
+    <.table_card
+      id="service-entries"
+      title="Copies in pull request previews of other applications"
+      count={length(@entries)}
+    >
       <:description>
         A service entry on an environment template copies {@application.name} into each ephemeral environment of one application made from that template. The copy is the version of {@application.name} that is active in the production environment of the entry. EHOS makes it when that application is deployed there and asks for {@application.name}. A person who can deploy {@application.name} adds and removes an entry. If {@application.name} sends data to hosts outside the installation, a person who can approve the releases of the application must also agree to those hosts.
       </:description>
-
-      <.form
-        :if={@templates != [] and @sources != []}
-        for={@form}
-        id="service-entry-form"
-        phx-submit="set_service_entry"
-        class="form-row"
-      >
-        <.input
-          field={@form[:template]}
-          type="select"
-          label="Environment template"
-          options={@templates}
-          required
-        />
-        <.input
-          field={@form[:application]}
-          type="text"
-          label="Application"
-          placeholder="office"
-          required
-        />
-        <.input
-          field={@form[:source]}
-          type="select"
-          label="Copied from"
-          options={@sources}
-          required
-        />
-        <.button id="add-service-entry" type="submit">Add service entry</.button>
-      </.form>
-
-      <p :if={@templates == []} id="no-entry-templates" class="text-sm text-fg-tertiary">
-        This installation has no environment template. A person who manages environments makes one on the Environment templates page.
-      </p>
-      <p
-        :if={@templates != [] and @sources == []}
-        id="no-entry-sources"
-        class="text-sm text-fg-tertiary"
-      >
-        This installation has no production environment. An entry copies {@application.name} from one.
-      </p>
+      <:actions :if={@templates != [] and @sources != []}>
+        <.button
+          id="new-service-entry"
+          class="btn btn-secondary btn-sm"
+          phx-click={JS.toggle_class("hidden", to: "#service-entry-form")}
+          aria-controls="service-entry-form"
+        >
+          Add a service entry
+        </.button>
+      </:actions>
+      <:notice :if={@templates == [] or @sources == []}>
+        <p :if={@templates == []} id="no-entry-templates" class="text-sm text-fg-tertiary">
+          This installation has no environment template. A person who manages environments makes one on the Environment templates page.
+        </p>
+        <p
+          :if={@templates != [] and @sources == []}
+          id="no-entry-sources"
+          class="text-sm text-fg-tertiary"
+        >
+          This installation has no production environment. An entry copies {@application.name} from one.
+        </p>
+      </:notice>
+      <:form :if={@templates != [] and @sources != []}>
+        <.form
+          for={@form}
+          id="service-entry-form"
+          phx-submit="set_service_entry"
+          class={["form-row", !given?(@form) && "hidden"]}
+        >
+          <.input
+            field={@form[:template]}
+            type="select"
+            label="Environment template"
+            options={@templates}
+            required
+          />
+          <.input
+            field={@form[:application]}
+            type="text"
+            label="Application"
+            placeholder="office"
+            required
+          />
+          <.input
+            field={@form[:source]}
+            type="select"
+            label="Copied from"
+            options={@sources}
+            required
+          />
+          <.button id="add-service-entry" type="submit">Add service entry</.button>
+        </.form>
+      </:form>
+      <:empty>
+        No service entries name {@application.name}. An entry shows here when a person who can deploy {@application.name} adds one.
+      </:empty>
 
       <.table
         id="service-entries-list"
@@ -84,9 +102,6 @@ defmodule EhosWeb.ApplicationLive.ServiceEntries do
         row_id={&"service-entry-#{&1.listed.entry.id}"}
         align="middle"
       >
-        <:empty>
-          No service entries name {@application.name}. An entry shows here when a person who can deploy {@application.name} adds one.
-        </:empty>
         <:col :let={placed} label="Environment template">
           <span class="font-mono">{placed.template.name}</span>
         </:col>
@@ -113,7 +128,7 @@ defmodule EhosWeb.ApplicationLive.ServiceEntries do
           </.button>
         </:col>
       </.table>
-    </.section>
+    </.table_card>
     """
   end
 
@@ -181,17 +196,14 @@ defmodule EhosWeb.ApplicationLive.ServiceEntries do
     do: "#{at(listed.entry.set_at)}#{if listed.set_by, do: " by #{listed.set_by}"}"
 
   @doc """
-  Assigns `service_entries?`, whether the reader reads service entries on the application's page,
-  without reading them: what the page needs at mount.
+  Assigns no service entries, and `service_entries?` as `nil`, not yet read: what the page holds
+  at mount, where `EhosWeb.ObjectHooks` answered already whether the tab is the reader's.
   """
-  @spec assign_service_entries_readable(Phoenix.LiveView.Socket.t()) ::
-          Phoenix.LiveView.Socket.t()
-  def assign_service_entries_readable(socket) do
-    %{current_scope: scope, application: application} = socket.assigns
-
+  @spec assign_service_entries_unread(Phoenix.LiveView.Socket.t()) :: Phoenix.LiveView.Socket.t()
+  def assign_service_entries_unread(socket) do
     socket
-    |> assign(:service_entries?, TemplateEntries.service_entries_readable?(scope, application))
-    |> assign(service_entries: nil, service_entry_templates: [], service_entry_sources: [])
+    |> assign(service_entries?: nil, service_entries: nil)
+    |> assign(service_entry_templates: [], service_entry_sources: [])
     |> assign(:service_entry_form, empty_form())
   end
 
@@ -227,6 +239,9 @@ defmodule EhosWeb.ApplicationLive.ServiceEntries do
 
   defp production_names,
     do: for(e <- Environments.list_environments(), e.type == :production, do: e.name)
+
+  # Whether the form holds what a person gave, as after a refusal: then it shows open.
+  defp given?(form), do: form.params not in [nil, %{}]
 
   @doc "The form that adds a service entry, empty."
   @spec empty_form() :: Phoenix.HTML.Form.t()

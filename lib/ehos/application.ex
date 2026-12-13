@@ -212,6 +212,8 @@ defmodule Ehos.Application do
       {Ehos.RateLimit.Counter, clean_period: :timer.minutes(1)},
       # D-117: each client's open connections to the console's TLS listener.
       {Registry, keys: :duplicate, name: EhosWeb.TLSTransport.clients()},
+      # D-140: the messages past the parsers' default limit a node reads at once.
+      EhosWeb.LargeBodies,
       # D-97: the live tails of the logs, counted per principal.
       {Registry, keys: :duplicate, name: Ehos.Telemetry.Followers},
       # At most so many on a node, whoever follows: each holds a connection to the store.
@@ -233,6 +235,8 @@ defmodule Ehos.Application do
       # D-214: the documents of the AI assistants' clients the installation lists, as this node
       # last fetched and checked them.
       Ehos.SignIn.AssistantClients,
+      # #2375: the state of each environment as the console's pages show it, read once for all.
+      Ehos.Environments.ShownStatusImpl,
       {Ehos.DeploymentIdentities.Refusals, flush: settings.starts.refusals_flush},
       # D-145, #1000: the refusals past the audit record's bound, counted into EHOS's own logs.
       {Ehos.Audit.Unrecorded, flush: settings.starts.unrecorded_flush}

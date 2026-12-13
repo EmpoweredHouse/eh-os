@@ -437,6 +437,104 @@ defmodule EhosWeb.EnvironmentsLiveTest do
   end
 
   describe "/environments/:name" do
+    test "reads the cluster again only once the read before it answered", %{conn: conn} do
+      environment = environment_fixture()
+      test = self()
+
+      # Each read waits until the test lets it answer.
+      stub(ClusterMock, :environment_status, fn _name ->
+        send(test, {:reading, self()})
+
+        receive do
+          :go -> {:ok, @ready}
+        end
+      end)
+
+      {:ok, view, _html} =
+        live(
+          log_in_person(conn, platform_viewer_fixture()),
+          ~p"/environments/#{environment.name}"
+        )
+
+      assert_receive {:reading, first}
+
+      # The tab's state, told at mount, starts no read while the first runs.
+      render_hook(view, "shown", %{"hidden" => false})
+      refute_receive {:reading, _another}, 100
+
+      # Refused requests and a tick during the read start no read of their own.
+      for _request <- 1..3, do: render_hook(view, "parked", %{"action" => "neither"})
+
+      send(view.pid, :refresh)
+      _html = render(view)
+      refute_receive {:reading, _another}, 100
+
+      send(first, :go)
+      render_async(view)
+      send(view.pid, :refresh)
+      assert_receive {:reading, second}
+      send(second, :go)
+      render_async(view)
+
+      # The end of a read starts no read: the next waits for the timer.
+      refute_receive {:reading, _another}, 100
+    end
+
+    # #2432: each request reads the cluster, so a person asks a bounded number of them.
+    test "says when to ask again after too many requests about parked messages", %{conn: conn} do
+      environment = environment_fixture()
+      person = platform_viewer_fixture()
+      stub(ClusterMock, :environment_status, fn _name -> {:ok, @ready} end)
+
+      Ehos.RateLimits.stub_hits(%{
+        "parked_message:#{person.id}:#{environment.id}" => {:deny, 12_400}
+      })
+
+      {:ok, view, _html} =
+        live(log_in_person(conn, person), ~p"/environments/#{environment.name}")
+
+      render_async(view)
+
+      render_hook(view, "parked", %{"action" => "drop", "consumer" => "ledger8_sinvoices"})
+
+      assert render(view) =~
+               "You sent too many requests about parked messages in this environment. " <>
+                 "Ask again in 13 seconds."
+    end
+
+    test "reads nothing while its tab is hidden, and reads at once when shown", %{conn: conn} do
+      environment = environment_fixture()
+      test = self()
+
+      stub(ClusterMock, :environment_status, fn _name ->
+        send(test, {:reading, self()})
+        {:ok, @ready}
+      end)
+
+      {:ok, view, _html} =
+        live(
+          log_in_person(conn, platform_viewer_fixture()),
+          ~p"/environments/#{environment.name}"
+        )
+
+      assert_receive {:reading, _first}
+      render_async(view)
+
+      render_hook(view, "shown", %{"hidden" => true})
+      send(view.pid, :refresh)
+      _html = render(view)
+      refute_receive {:reading, _another}, 100
+
+      render_hook(view, "shown", %{"hidden" => false})
+      assert_receive {:reading, _shown}
+      render_async(view)
+
+      # Hidden and shown again before its tick, the page waits for the tick.
+      render_hook(view, "shown", %{"hidden" => true})
+      render_hook(view, "shown", %{"hidden" => false})
+      refute_receive {:reading, _another}, 100
+    end
+
     test "shows the environment, its namespace and what the operator said", %{conn: conn} do
       environment_fixture(%{name: "production", type: "production"})
 
@@ -658,7 +756,9 @@ defmodule EhosWeb.EnvironmentsLiveTest do
 
       mock_environment_status({:ok, %{@ready | delivery: [taking, blocked, idle, hidden]}})
 
+      # #2371: the page reads the status in a task; the rows show once it answers.
       {:ok, view, _html} = live(conn, ~p"/environments/#{environment.name}")
+      render_async(view)
       row = "#environment-delivery-list [id^='environment-delivery-ledger8-']"
 
       assert has_element?(view, row, "billing.invoice_issued.v1")
@@ -683,6 +783,8 @@ defmodule EhosWeb.EnvironmentsLiveTest do
           log_in_person(conn, platform_viewer_fixture()),
           ~p"/environments/#{environment.name}"
         )
+
+      render_async(view)
 
       refute has_element?(view, "#environment-delivery")
     end
@@ -851,7 +953,13 @@ defmodule EhosWeb.EnvironmentsLiveTest do
         {:ok, [request.id]}
       end)
 
+      stub(Ehos.Environments.ShownStatusMock, :forget, fn name ->
+        send(test, {:forgot, name})
+        :ok
+      end)
+
       {:ok, view, _html} = live(conn, ~p"/environments/#{environment.name}")
+      render_async(view)
 
       assert has_element?(view, "#environment-parked-3", "event-5")
       assert has_element?(view, "#environment-parked-3", "2026-12-04 10:00 UTC")
@@ -868,6 +976,8 @@ defmodule EhosWeb.EnvironmentsLiveTest do
                        }}
 
       assert render(view) =~ "EHOS recorded your request to deliver the message again."
+      # Every page shows the request at its next read of the cluster.
+      assert_received {:forgot, name} when name == environment.name
 
       assert render(view) =~
                "no message of this durable consumer shows &quot;requested&quot;, ask again."
@@ -877,6 +987,8 @@ defmodule EhosWeb.EnvironmentsLiveTest do
           log_in_person(conn, platform_viewer_fixture()),
           ~p"/environments/#{environment.name}"
         )
+
+      render_async(view)
 
       refute has_element?(view, "#environment-parked")
 
@@ -889,6 +1001,7 @@ defmodule EhosWeb.EnvironmentsLiveTest do
       })
 
       assert render(view) =~ "You cannot deliver again or drop this message."
+      refute_received {:forgot, _name}
     end
 
     @tag evidence: "D-216"
@@ -965,6 +1078,7 @@ defmodule EhosWeb.EnvironmentsLiveTest do
       end)
 
       {:ok, view, _html} = live(conn, ~p"/environments/#{environment.name}")
+      render_async(view)
 
       assert has_element?(view, "#environment-parked-4-requested")
       # D-218: why the operator did not do the request yet.

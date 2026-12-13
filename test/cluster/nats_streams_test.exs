@@ -248,13 +248,6 @@ defmodule Ehos.Cluster.NatsStreamsTest do
     "conditions: #{conditions}\noperator's last 40 lines:\n#{redacted(logs)}"
   end
 
-  # A crash report prints a process's state, which can hold a NATS seed or a JWT: each is cut out.
-  defp redacted(text) do
-    text
-    |> String.replace(~r/\bS[AOU][A-Z2-7]{40,}\b/, "[seed]")
-    |> String.replace(~r/eyJ[\w-]+\.[\w-]+\.[\w-]*/, "[jwt]")
-  end
-
   # Best effort: a failed read says its exit status and kubectl's error, not the test's end.
   defp read(args) do
     case kubectl_stdout(["--request-timeout=10s" | args]) do

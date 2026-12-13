@@ -66,6 +66,15 @@ defmodule EhosWeb.LogsLiveTest do
     refute has_element?(view, "#older-logs")
   end
 
+  test "says what the page shows when the address names an environment it may not read", c do
+    stub_log_store([])
+
+    {:ok, view, _html} = c.conn |> log_in_person(c.reader) |> live(logs(c, c.production))
+
+    assert has_element?(view, "#no-log-environment")
+    refute has_element?(view, "#log-lines")
+  end
+
   test "opens the first environment it may read when none is named, with the filters given", c do
     stub_log_store([])
     conn = log_in_person(c.conn, c.reader)
@@ -154,6 +163,20 @@ defmodule EhosWeb.LogsLiveTest do
     assert_eventually(fn -> has_element?(view, "#log-lines tr", "a new line") end)
     assert_eventually(fn -> render(view) =~ "the log store stopped answering" end)
     assert has_element?(view, "#follow-logs")
+  end
+
+  test "says why the card is empty, and shows a followed line in place of the sentence", c do
+    stub_log_store([])
+    {:ok, view, _html} = c.conn |> log_in_person(c.reader) |> live(logs(c, c.staging))
+
+    assert has_element?(view, "#log-lines-empty #no-log-lines", "No log lines in this range")
+    assert has_element?(view, "#log-lines-explained", "EHOS keeps the lines for 7 days")
+
+    stub_log_store([line("2026-10-13T10:00:05Z", "a new line")])
+    view |> element("#follow-logs") |> render_click()
+
+    assert_eventually(fn -> has_element?(view, "#log-lines tr", "a new line") end)
+    refute has_element?(view, "#log-lines-empty")
   end
 
   test "is closed to someone who may read no environment of the application", c do

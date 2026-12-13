@@ -94,7 +94,9 @@ defmodule EhosWeb.ApplicationLive do
   alias EhosWeb.EnvironmentComponents
   alias EhosWeb.EnvironmentRemoval
 
-  @refresh_ms 5_000
+  # How often the operator's report of an environment is read again while its page is shown: the
+  # operator writes it on its pass, every 30 seconds (#2375).
+  @refresh_ms 30_000
 
   @form_failed "The form failed after you sent it, so the page can show an old list. " <>
                  "Check the list before you set the value again."
@@ -494,7 +496,7 @@ defmodule EhosWeb.ApplicationLive do
      |> assign(:tab, nil)
      |> assign(:view, nil)
      |> assign(:places, [])
-     |> assign(state: :pending, refresh: nil)
+     |> assign(state: :pending, refresh: nil, asking: nil, hidden?: false)
      # The deployment of an image by hand, and the role bindings, are pages of their own, each
      # linked for whoever it lets in for this application, as the tabs link them.
      |> assign(:by_hand?, within?(held, EhosWeb.DeployLive, application))
@@ -520,9 +522,12 @@ defmodule EhosWeb.ApplicationLive do
      |> assign(:default_form, empty_default_form())
      |> assign(:setting, nil)
      |> assign(:gathered, nil)
-     |> assign_defaults()
-     |> assign_entries_settable()
-     |> assign_service_entries_readable()
+     # #2375: whether the Previews tab is the reader's, as EhosWeb.ObjectHooks answered it; what
+     # it is made of is read when the tab is shown.
+     |> assign(:previews?, Enum.any?(socket.assigns.object.tabs, &(&1.id == "previews")))
+     |> assign(:defaults, nil)
+     |> assign_entries_unread()
+     |> assign_service_entries_unread()
      |> assign(:logs?, false)
      |> assign(:builds?, Builds.readable?(scope, application))
      |> assign(builds: [], build_refs: [], build_ref: nil, build_targets: :none)
@@ -641,12 +646,15 @@ defmodule EhosWeb.ApplicationLive do
 
   # D-223: without a tab or an environment, the overview: where it runs, and the latest builds
   # for whoever may read them. A form's address names no tab, and is the overview's (#688).
+  # #2375: the deployments in force are read once, for both.
   def handle_params(params, _uri, socket) do
+    in_force = Deployments.in_force_by_environment(socket.assigns.application.id)
+
     socket =
       socket
       |> unopened(:overview)
-      |> assign(:places, read_places(socket))
-      |> read_latest_builds()
+      |> assign(:places, read_places(socket, in_force))
+      |> read_latest_builds(in_force)
 
     {:noreply, unoffered(socket, is_binary(params["set"]))}
   end
@@ -674,33 +682,53 @@ defmodule EhosWeb.ApplicationLive do
   end
 
   # Each environment the reader may see, with the deployment in force there.
-  defp read_places(%{assigns: %{application: application, tabs: tabs}}) do
-    in_force = Deployments.in_force_by_environment(application.id)
-    for environment <- tabs, do: %{environment: environment, deployment: in_force[environment.id]}
-  end
+  defp read_places(%{assigns: %{application: application}} = socket),
+    do: read_places(socket, Deployments.in_force_by_environment(application.id))
 
-  defp read_latest_builds(%{assigns: %{builds?: true}} = socket) do
+  defp read_places(%{assigns: %{tabs: tabs}}, in_force),
+    do:
+      for(
+        environment <- tabs,
+        do: %{environment: environment, deployment: in_force[environment.id]}
+      )
+
+  # The overview shows 5 builds, and links the Builds tab when there are more: 6 tell it.
+  defp read_latest_builds(%{assigns: %{builds?: true}} = socket, in_force) do
     %{current_scope: scope, application: application} = socket.assigns
 
-    case Builds.list(scope, application.name, commits: false) do
+    case Builds.list(scope, application.name, commits: false, limit: 6) do
       {:ok, builds} ->
-        socket |> assign(:builds, builds) |> assign(:builds_running, builds_running(socket))
+        socket
+        |> assign(:builds, builds)
+        |> assign(:builds_running, builds_running(socket, in_force))
 
       {:error, _not_theirs} ->
         assign(socket, builds?: false, builds: [])
     end
   end
 
-  defp read_latest_builds(socket), do: socket
+  defp read_latest_builds(socket, _in_force), do: socket
 
   # D-206, D-216: the queue of events on the page of an environment, read from the cluster after
-  # the page shows, and again every few seconds while it shows.
+  # the page shows, and again every few seconds while it shows. One read at a time: a request or
+  # a tick during a read of the same environment waits for the read after it. A read of another
+  # environment, the one shown before, is stopped first, so at most one runs.
+  defp read_status(
+         %{assigns: %{view: :environment, environment: %{name: name}, asking: name}} = socket
+       ),
+       do: socket
+
   defp read_status(
          %{assigns: %{view: :environment, environment: %{name: name}}, redirected: nil} = socket
        ) do
-    if connected?(socket),
-      do: start_async(socket, :status, fn -> Ehos.Environments.status(name) end),
-      else: socket
+    if connected?(socket) do
+      socket
+      |> cancel_async(:status)
+      |> assign(:asking, name)
+      |> start_async(:status, fn -> Ehos.Environments.shown_status(name) end)
+    else
+      socket
+    end
   end
 
   defp read_status(socket), do: socket
@@ -742,13 +770,22 @@ defmodule EhosWeb.ApplicationLive do
   defp tab_still_theirs(socket), do: socket
 
   # Whether the reader may manage the application's secret defaults, set what an environment
-  # template gives it, or read the service entries that name it or copy services for it (D-188).
+  # template gives it, or read the service entries that name it or copy services for it (D-188):
+  # as EhosWeb.ObjectHooks answered at mount, until the tab or a change on it reads them (#2375).
+  defp templates_tab?(%{
+         defaults: nil,
+         entries_settable?: nil,
+         service_entries?: nil,
+         previews?: previews?
+       }),
+       do: previews?
+
   defp templates_tab?(%{
          defaults: defaults,
          entries_settable?: entries_settable?,
          service_entries?: service_entries?
        }),
-       do: is_list(defaults) or entries_settable? or service_entries?
+       do: is_list(defaults) or entries_settable? == true or service_entries? == true
 
   # D-146: the builds, read again each time they are shown, for whoever may read them; anyone else
   # goes to the page's own address.
@@ -791,7 +828,7 @@ defmodule EhosWeb.ApplicationLive do
   defp gather_tab(%{assigns: %{gathered: id}} = socket, %{id: id}),
     do: assign(socket, :gathered, nil)
 
-  defp gather_tab(socket, environment), do: gathering(socket, &open_tab(&1, environment))
+  defp gather_tab(socket, environment), do: gathering(socket, &open_view(&1, environment))
 
   # The versions, read again when they are come back to, from an environment's tab or the
   # default's form, since what was streamed to them while they were not shown is gone; inside the
@@ -872,6 +909,21 @@ defmodule EhosWeb.ApplicationLive do
   defp still_offered?(%{assigns: %{removing: name, removing_id: id}} = socket),
     do: name != nil and offered_id(socket, name) == id
 
+  # What the view open on the environment shows, read again: its secrets alone on the tab Secrets,
+  # which reads nothing else (#2375), or all of it on its page.
+  defp open_view(%{assigns: %{view: :secrets}} = socket, environment) do
+    %{current_scope: scope, application: application} = socket.assigns
+
+    if Deployments.reads_history?(scope, application, environment),
+      do:
+        socket
+        |> assign_secrets(application, environment)
+        |> assign(tab: environment.id, environment: environment),
+      else: no_longer_visible(socket, environment)
+  end
+
+  defp open_view(socket, environment), do: open_tab(socket, environment)
+
   defp open_tab(socket, environment) do
     %{current_scope: scope, application: application} = socket.assigns
 
@@ -892,8 +944,11 @@ defmodule EhosWeb.ApplicationLive do
       |> assign(:environment, environment)
       # D-93: its logs, for whoever may read them there.
       |> assign(:logs?, Telemetry.readable?(scope, application, environment))
-      # The list is streamed, and only the rest is kept.
-      |> assign(:history, Map.delete(history, :before))
+      # The list is streamed, and only the rest is kept, with the number of its rows for its card.
+      |> assign(
+        :history,
+        history |> Map.delete(:before) |> Map.put(:before_count, length(history.before))
+      )
       # D-170: why the deployment in force waits for its data on a database outside.
       |> then(
         &assign(
@@ -934,13 +989,16 @@ defmodule EhosWeb.ApplicationLive do
       )
       |> stream(:past, history.before, reset: true)
     else
-      # A binding removed since the page opened.
-      {:error, :forbidden} ->
-        socket
-        |> put_flash(:error, "You can no longer see #{application.name} in #{environment.name}.")
-        |> assign(:tabs, Enum.reject(socket.assigns.tabs, &(&1.id == environment.id)))
-        |> push_patch(to: ~p"/applications/#{application.name}")
+      {:error, :forbidden} -> no_longer_visible(socket, environment)
     end
+  end
+
+  # A binding removed since the page opened.
+  defp no_longer_visible(%{assigns: %{application: application}} = socket, environment) do
+    socket
+    |> put_flash(:error, "You can no longer see #{application.name} in #{environment.name}.")
+    |> assign(:tabs, Enum.reject(socket.assigns.tabs, &(&1.id == environment.id)))
+    |> push_patch(to: ~p"/applications/#{application.name}")
   end
 
   # A crash here would put the event, value and all, in the process's crash report: an exception,
@@ -986,7 +1044,7 @@ defmodule EhosWeb.ApplicationLive do
          socket
          |> assign(:secret_form, empty_secret_form())
          |> put_flash(:info, set_said(name, "in #{environment.name}", set))
-         |> open_tab(environment)
+         |> open_view(environment)
          |> back_to_tab(environment)}
 
       # The form stays, with the reason under its field or in the flash, while the person may
@@ -1001,7 +1059,7 @@ defmodule EhosWeb.ApplicationLive do
         socket =
           socket
           |> refused_secret_form(:secret_form, {reason, refusal}, given, shown?)
-          |> open_tab(environment)
+          |> open_view(environment)
           |> marked_if_redirected()
 
         if socket.assigns.setting == :secret and socket.assigns.secrets_manage?,
@@ -1096,9 +1154,11 @@ defmodule EhosWeb.ApplicationLive do
     case socket.assigns do
       %{environment: %{id: id} = environment, application: %{id: application_id}}
       when id == deployment.environment_id and application_id == deployment.application_id ->
-        {:noreply, open_tab(socket, environment)}
+        {:noreply, open_view(socket, environment)}
 
-      %{environment: %{id: id} = environment} when id == deployment.environment_id ->
+      # The tab Secrets shows none of the sign-in section.
+      %{environment: %{id: id} = environment, view: :environment}
+      when id == deployment.environment_id ->
         {:noreply, sign_in_again(socket, environment)}
 
       # #1129: the Roles tab says which deployment is in force and whether it carries the roles.
@@ -1122,6 +1182,10 @@ defmodule EhosWeb.ApplicationLive do
   end
 
   # The queue of events read again while the page of the environment shows.
+  # #2375: a page in a hidden tab reads nothing, and reads again when it is shown.
+  def handle_info(:refresh, %{assigns: %{hidden?: true}} = socket),
+    do: {:noreply, assign(socket, :refresh, nil)}
+
   def handle_info(:refresh, socket), do: {:noreply, read_status(socket)}
 
   @impl true
@@ -1138,6 +1202,7 @@ defmodule EhosWeb.ApplicationLive do
     {:noreply,
      assign(socket,
        state: state,
+       asking: nil,
        refresh: Process.send_after(self(), :refresh, @refresh_ms)
      )}
   end
@@ -1193,6 +1258,17 @@ defmodule EhosWeb.ApplicationLive do
         {:noreply, socket |> put_flash(:error, said) |> builds_again()}
     end
   end
+
+  # #2375: the tab hidden or shown, as the queue's hook tells it. A page shown again whose read
+  # was skipped while hidden reads at once.
+  def handle_event("shown", %{"hidden" => true}, socket),
+    do: {:noreply, assign(socket, :hidden?, true)}
+
+  def handle_event("shown", %{"hidden" => false}, %{assigns: %{refresh: nil}} = socket),
+    do: {:noreply, socket |> assign(:hidden?, false) |> read_status()}
+
+  def handle_event("shown", %{"hidden" => false}, socket),
+    do: {:noreply, assign(socket, :hidden?, false)}
 
   # D-216: a parked message of the application delivered again, or dropped, by the operator on
   # its next pass; the decision checks that the reader may ask.
@@ -1396,7 +1472,7 @@ defmodule EhosWeb.ApplicationLive do
           )
       end
 
-    {:noreply, open_tab(socket, environment)}
+    {:noreply, open_view(socket, environment)}
   end
 
   def handle_event(action, _params, socket) when action in ["set_secret", "delete_secret"],
