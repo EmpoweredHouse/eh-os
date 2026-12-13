@@ -118,7 +118,7 @@ defmodule EhosWeb.ApplicationSecretsLiveTest do
       end)
 
     assert_patch(view, ~p"/applications/office?#{[tab: "secrets", environment: "staging"]}")
-    assert Enum.count(read, &(&1 == "people_agreements")) == 1
+    assert Enum.count(read, &(&1 == "secrets")) == 1
   end
 
   # #688, and the review of #700: someone with no tab to show is taken from a form's address too:
@@ -447,7 +447,7 @@ defmodule EhosWeb.ApplicationSecretsLiveTest do
         |> render_submit()
       end)
 
-    assert Enum.count(read, &(&1 == "people_agreements")) == 1
+    assert Enum.count(read, &(&1 == "secrets")) == 1
     assert_patch(view, ~p"/applications/office?#{[tab: "secrets", environment: "staging"]}")
     assert has_element?(view, "#flash-error", "a role that grants ehos.secret.manage")
     refute has_element?(view, "#secret-form")

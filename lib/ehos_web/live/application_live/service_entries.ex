@@ -181,17 +181,14 @@ defmodule EhosWeb.ApplicationLive.ServiceEntries do
     do: "#{at(listed.entry.set_at)}#{if listed.set_by, do: " by #{listed.set_by}"}"
 
   @doc """
-  Assigns `service_entries?`, whether the reader reads service entries on the application's page,
-  without reading them: what the page needs at mount.
+  Assigns no service entries, and `service_entries?` as `nil`, not yet read: what the page holds
+  at mount, where `EhosWeb.ObjectHooks` answered already whether the tab is the reader's.
   """
-  @spec assign_service_entries_readable(Phoenix.LiveView.Socket.t()) ::
-          Phoenix.LiveView.Socket.t()
-  def assign_service_entries_readable(socket) do
-    %{current_scope: scope, application: application} = socket.assigns
-
+  @spec assign_service_entries_unread(Phoenix.LiveView.Socket.t()) :: Phoenix.LiveView.Socket.t()
+  def assign_service_entries_unread(socket) do
     socket
-    |> assign(:service_entries?, TemplateEntries.service_entries_readable?(scope, application))
-    |> assign(service_entries: nil, service_entry_templates: [], service_entry_sources: [])
+    |> assign(service_entries?: nil, service_entries: nil)
+    |> assign(service_entry_templates: [], service_entry_sources: [])
     |> assign(:service_entry_form, empty_form())
   end
 
