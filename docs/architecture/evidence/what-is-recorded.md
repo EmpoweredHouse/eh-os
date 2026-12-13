@@ -4,7 +4,7 @@
 
 **Maturity:** [Built](../../evidence/stage-4.md) ([what it means](../glossary.md#how-real-a-part-is))
 
-**Records:** [D-03](../../ADR.md#d-03), [D-34](../../adr/0034-verifier-in-ehos-contract.md), [D-39](../../adr/0039-audit-record-of-platform-decisions.md), [D-43](../../adr/0043-verifier-as-built-authorizes-in-the-engine.md), [D-46](../../adr/0046-audit-records-own-account-links-and-api-refusals.md), [D-145](../../adr/0145-a-credential-refused-before-a-route-decides-and-a-workload-s-refused-reads-of-the-people-are-recorded-up-to-60-a-minute-and-past-that-refused-unrecorded.md), [D-169](../../adr/0169-a-person-s-refusals-at-secrets-and-at-an-environment-template-s-role-entries-and-people-agreement-are-recorded-up-to-60-a-minute-a-missing-capability-counted-apart-from-a-refusal-in-a-decision.md), [D-193](../../adr/0193-a-person-s-refusals-at-a-data-session-are-recorded-up-to-60-a-minute-as-d-169-bounds-them-a-missing-capability-counted-apart-from-a-refusal-in-a-decision.md), [D-195](../../adr/0195-a-refused-tunnel-to-a-data-session-is-recorded-up-to-60-a-minute-for-each-session-and-an-id-that-names-no-session-as-d-193-records-a-name-that-is-not.md)
+**Records:** [D-03](../../ADR.md#d-03), [D-34](../../adr/0034-verifier-in-ehos-contract.md), [D-39](../../adr/0039-audit-record-of-platform-decisions.md), [D-43](../../adr/0043-verifier-as-built-authorizes-in-the-engine.md), [D-46](../../adr/0046-audit-records-own-account-links-and-api-refusals.md), [D-145](../../adr/0145-a-credential-refused-before-a-route-decides-and-a-workload-s-refused-reads-of-the-people-are-recorded-up-to-60-a-minute-and-past-that-refused-unrecorded.md), [D-169](../../adr/0169-a-person-s-refusals-at-secrets-and-at-an-environment-template-s-role-entries-and-people-agreement-are-recorded-up-to-60-a-minute-a-missing-capability-counted-apart-from-a-refusal-in-a-decision.md), [D-193](../../adr/0193-a-person-s-refusals-at-a-data-session-are-recorded-up-to-60-a-minute-as-d-169-bounds-them-a-missing-capability-counted-apart-from-a-refusal-in-a-decision.md), [D-195](../../adr/0195-a-refused-tunnel-to-a-data-session-is-recorded-up-to-60-a-minute-for-each-session-and-an-id-that-names-no-session-as-d-193-records-a-name-that-is-not.md), [D-225](../../adr/0225-an-installation-s-evidence-leaves-the-server-over-otlp-to-a-receiver-the-company-holds-its-security-logs-and-its-audit-record-as-log-lines.md)
 
 **Known gaps:** [G-21](../../ADR.md#g-21)
 
@@ -95,9 +95,9 @@ stays and its personal fields cannot be read.
 
 - **No tamper evidence.** EHOS's audit record has no chain or signature that would show a row changed
   ([G-21](../../ADR.md#g-21)); nor does an application's record.
-- **No copy off the server.** EHOS's audit record is only in the governance database. Planned, in
-  the proposed [D-225](../../adr/0225-an-installation-s-evidence-leaves-the-server-over-otlp-to-a-receiver-the-company-holds-its-security-logs-and-its-audit-record-as-log-lines.md): each row also leaves the server as a numbered, chained log line, to a
-  receiver the company holds.
+- **No copy off the server yet.** The target is that each row also leaves the server as a numbered,
+  chained log line, to a receiver for evidence the company holds ([D-225](../../adr/0225-an-installation-s-evidence-leaves-the-server-over-otlp-to-a-receiver-the-company-holds-its-security-logs-and-its-audit-record-as-log-lines.md)). Today the record
+  is only in the governance database.
 - **An application's command and decision rows can be changed** by its own running code, and its log
   of events by the schema's owner
   ([EmpoweredHouse/ehos_contract#334](https://github.com/EmpoweredHouse/ehos_contract/issues/334)).

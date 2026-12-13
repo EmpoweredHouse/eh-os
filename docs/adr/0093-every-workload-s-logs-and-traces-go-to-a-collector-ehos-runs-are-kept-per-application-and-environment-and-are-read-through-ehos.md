@@ -7,6 +7,11 @@ consulted: []
 
 # D-93 · Every workload's logs and traces go to an OpenTelemetry Collector EHOS runs, and logs are kept in the installation per application and environment and read through EHOS by a capability scoped like a role binding
 
+*Amended by [D-225](0225-an-installation-s-evidence-leaves-the-server-over-otlp-to-a-receiver-the-company-holds-its-security-logs-and-its-audit-record-as-log-lines.md) (accepted, 13 December 2026):*
+the audit record, OpenBao's audit, the API server's audit log, the ingress controller's access
+log, the server's journal and EHOS's own logs are evidence, not telemetry: they go to a receiver
+for evidence the company holds, and their loss is counted and shown.
+
 *Amended by [D-102](0102-an-application-s-logs-are-read-through-a-role-of-their-own-bound-per-application-and-the-platform-operator-reads-only-ehos-s-own.md) (accepted, 14 October 2026):* an
 application's logs are read with `ehos.telemetry.read` through `ehos.application_administrator` or
 a role of its own, `ehos.log_reader`; `ehos.platform_operator` no longer holds it, and reads EHOS's

@@ -6,6 +6,9 @@ decision-makers: [Emil]
 
 # D-39 · Every platform decision is one row in an append-only `audit_events` table, and the governance plane runs as a database role that cannot change it
 
+*Amended by [D-225](0225-an-installation-s-evidence-leaves-the-server-over-otlp-to-a-receiver-the-company-holds-its-security-logs-and-its-audit-record-as-log-lines.md) (accepted, 13 December 2026):* each
+row also leaves the server as a numbered, chained log line, to a receiver the company holds.
+
 *Amended by [D-46](0046-audit-records-own-account-links-and-api-refusals.md) (accepted, 29 September 2026):*
 a person's own email and password changes, sign-in links asked for and refused, a disabled
 person's API call and a refused review of an activation are recorded too, and those rows keep no
