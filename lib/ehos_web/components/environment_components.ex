@@ -102,12 +102,16 @@ defmodule EhosWeb.EnvironmentComponents do
     ~H"""
     <div id="environment-shown" phx-hook=".Shown" hidden></div>
     <script :type={Phoenix.LiveView.ColocatedHook} name=".Shown">
-      // #2375: tells the page when the tab is hidden or shown, so a hidden tab reads nothing.
+      // #2375: tells the page when the tab is hidden or shown, so a hidden tab reads nothing. It
+      // tells it at once too, and again after a reconnect, whose new page knows nothing yet.
       export default {
         mounted() {
           this.told = () => this.pushEvent("shown", {hidden: document.hidden})
           document.addEventListener("visibilitychange", this.told)
-          if (document.hidden) this.told()
+          this.told()
+        },
+        reconnected() {
+          this.told()
         },
         destroyed() {
           document.removeEventListener("visibilitychange", this.told)

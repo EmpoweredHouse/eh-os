@@ -1,7 +1,7 @@
 defmodule Ehos.Environments.ShownStatus do
   @moduledoc """
   The state of an environment's object as the console's pages show it, read from the cluster at
-  most once in 20 seconds on a node, whatever the number of pages that show it (#2375). The
+  most once in 20 seconds on a node, whatever the number of pages that show it. The
   operator writes the state on its pass, every 30 seconds, so a read shared for 20 seconds shows
   what a read of each page would.
 
@@ -17,7 +17,10 @@ defmodule Ehos.Environments.ShownStatus do
   """
   @callback read(name :: String.t(), read :: (-> answer)) :: answer when answer: term()
 
-  @doc "Forgets what was read for `name`, so the next page that asks reads the cluster."
+  @doc """
+  Forgets what was read for `name`, so the next page that asks reads the cluster. A read already
+  running keeps what it read, for its 20 seconds.
+  """
   @callback forget(name :: String.t()) :: :ok
 
   @impl_module Application.compile_env!(:ehos, [__MODULE__, :impl])
@@ -37,6 +40,8 @@ defmodule Ehos.Environments.ShownStatusImpl do
 
   import Cachex.Spec, only: [hook: 1]
 
+  require Logger
+
   @cache __MODULE__
   # Shorter than the operator's pass, so a page that reads every 30 seconds sees each pass.
   @lifetime_ms 20_000
@@ -55,11 +60,19 @@ defmodule Ehos.Environments.ShownStatusImpl do
   @impl true
   def read(name, read) do
     case Cachex.fetch(@cache, name, fn _name -> kept(read.()) end) do
-      {:ok, answer} -> answer
-      {:commit, answer} -> answer
-      {:ignore, answer} -> answer
-      # A read that raised, as Cachex tells it.
-      {:error, _reason} = failed -> failed
+      {:ok, answer} ->
+        answer
+
+      {:commit, answer} ->
+        answer
+
+      {:ignore, answer} ->
+        answer
+
+      # A read that raised or exited, which Cachex catches: logged by its kind, not its term.
+      {:error, reason} = failed ->
+        Logger.error("A read of the state of the environment #{name} failed: #{kind(reason)}")
+        failed
     end
   end
 
@@ -68,6 +81,9 @@ defmodule Ehos.Environments.ShownStatusImpl do
     {:ok, _removed} = Cachex.del(@cache, name)
     :ok
   end
+
+  defp kind(%Cachex.Error{}), do: "it raised"
+  defp kind(_reason), do: "it exited"
 
   defp kept({:ok, _status} = answer), do: {:commit, answer, expire: @lifetime_ms}
   defp kept(error), do: {:ignore, error}

@@ -363,7 +363,7 @@ defmodule Ehos.Environments do
   `status/1` as the console's pages show it: read from the cluster at most once in 20 seconds on
   a node, for every page that shows the environment `name` (`Ehos.Environments.ShownStatus`).
   """
-  @spec shown_status(String.t()) :: {:ok, Cluster.status()} | {:error, Ehos.Cluster.error()}
+  @spec shown_status(String.t()) :: {:ok, Cluster.status()} | {:error, term()}
   def shown_status(name), do: ShownStatus.current().read(name, fn -> status(name) end)
 
   @doc """

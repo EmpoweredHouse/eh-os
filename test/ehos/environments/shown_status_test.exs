@@ -1,6 +1,8 @@
 defmodule Ehos.Environments.ShownStatusTest do
   use ExUnit.Case, async: true
 
+  import ExUnit.CaptureLog
+
   alias Ehos.Environments.ShownStatusImpl
 
   test "pages that ask within 20 seconds share one read of the cluster" do
@@ -62,6 +64,19 @@ defmodule Ehos.Environments.ShownStatusTest do
     assert_received {:read, {:error, :timeout}}
     assert_received {:read, {:ok, %{deleting: false}}}
     assert_received {:read, {:ok, %{deleting: true}}}
+  end
+
+  test "a read that raises is an error the page shows, logged without what it raised" do
+    name = name()
+
+    log =
+      capture_log(fn ->
+        assert {:error, %Cachex.Error{}} =
+                 ShownStatusImpl.read(name, fn -> raise "secret-detail" end)
+      end)
+
+    assert log =~ "A read of the state of the environment #{name} failed: it raised"
+    refute log =~ "secret-detail"
   end
 
   defp name, do: "shown-#{System.unique_integer([:positive])}"
