@@ -20,8 +20,9 @@ defmodule Ehos.Cluster.SeedTest do
   alias Ehos.Dev.ServerCheck
 
   @moduletag evidence: "D-98"
-  # The first test's waits add up to 11 minutes: its own report must come before ExUnit's.
-  @moduletag timeout: :timer.minutes(12)
+  # The first test's waits give 660 tries, each a second and a read that can take seconds more,
+  # and its report reads again: its own report must come before ExUnit's timeout.
+  @moduletag timeout: :timer.minutes(15)
 
   @data "ehos-data"
   @instance "shared"
@@ -272,16 +273,18 @@ defmodule Ehos.Cluster.SeedTest do
   defp seed_logs(_c, {:unread, _why}), do: ""
 
   # The header and the last 20 events.
-  defp events(c) do
-    case read(["-n", "ehos-env-#{c.environment}", "get", "events", "--sort-by=.lastTimestamp"]) do
-      "unread" <> _why = unread ->
-        unread
+  defp events(c),
+    do:
+      last_events(
+        read(["-n", "ehos-env-#{c.environment}", "get", "events", "--sort-by=.lastTimestamp"])
+      )
 
-      table ->
-        case String.split(table, "\n", trim: true) do
-          [header | rows] -> Enum.join([header | Enum.take(rows, -20)], "\n")
-          [] -> "none"
-        end
+  defp last_events("unread" <> _why = unread), do: unread
+
+  defp last_events(table) do
+    case String.split(table, "\n", trim: true) do
+      [header | rows] -> Enum.join([header | Enum.take(rows, -20)], "\n")
+      [] -> "none"
     end
   end
 
