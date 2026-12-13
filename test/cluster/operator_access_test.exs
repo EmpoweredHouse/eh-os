@@ -456,7 +456,7 @@ defmodule Ehos.Cluster.OperatorAccessTest do
   end
 
   describe "a pod in an environment, whoever creates it" do
-    setup do
+    setup %{managed: managed, tmp_dir: dir} do
       image =
         kubectl!([
           "-n",
@@ -470,6 +470,7 @@ defmodule Ehos.Cluster.OperatorAccessTest do
         |> String.split("\n", trim: true)
         |> List.last()
 
+      await_isolation_params(managed, image, dir)
       %{image: image}
     end
 
@@ -679,6 +680,38 @@ defmodule Ehos.Cluster.OperatorAccessTest do
       "pathType" => "Prefix",
       "backend" => %{"service" => %{"name" => service, "port" => %{"number" => 80}}}
     }
+  end
+
+  # #2417 (after #923, #954): the policy ehos-environment-isolated takes its params from the
+  # namespace's NetworkPolicy ehos-default-deny, and refuses every pod with "no params found" until
+  # the operator has made it and the API server's cache holds it. Waits for each in turn, until
+  # kubectl succeeds: each question times out after 5 s, each wait after 90 s, and a wait that
+  # gives up says kubectl's last answer.
+  defp await_isolation_params(managed, image, dir) do
+    await_kubectl(
+      "#{managed}'s ehos-default-deny was not made",
+      ["-n", managed, "get", "networkpolicy", "ehos-default-deny"],
+      System.monotonic_time(:second) + 90
+    )
+
+    await_kubectl(
+      "ehos-environment-isolated did not admit a pod in #{managed}",
+      ["-n", managed, "create", "--dry-run=server", "-f", write!(pod(image), dir)],
+      System.monotonic_time(:second) + 90
+    )
+  end
+
+  defp await_kubectl(what, args, deadline),
+    do: answered(kubectl(["--request-timeout=5s" | args]), what, args, deadline)
+
+  defp answered({_output, 0}, _what, _args, _deadline), do: :ok
+
+  defp answered({output, _status}, what, args, deadline) do
+    if System.monotonic_time(:second) > deadline,
+      do: flunk("#{what} within 90 s. kubectl's last answer: #{output}")
+
+    Process.sleep(1_000)
+    await_kubectl(what, args, deadline)
   end
 
   # A pod Pod Security `restricted` admits, so only the image decides.
