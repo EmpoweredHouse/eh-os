@@ -12,6 +12,7 @@ defmodule Ehos.Promotions.Lookup do
   alias Ehos.Applications
   alias Ehos.Applications.{Application, Manifest, ManifestVersion}
   alias Ehos.Authority
+  alias Ehos.Deployments
   alias Ehos.Deployments.Deployment
   alias Ehos.Deployments.Promotion
   alias Ehos.Environments.Environment
@@ -57,25 +58,31 @@ defmodule Ehos.Promotions.Lookup do
   # holds: production would refuse the deployment then, for the manifest's reasons.
   @doc """
   The kept manifest `version`, parsed; its digest is the one it was kept with. A version that EHOS
-  no longer reads is `{:would_be_refused, reasons}`, the first reason saying so.
+  no longer reads, or one that no deployment takes (an `ehos.manifest/v1`), is
+  `{:would_be_refused, reasons}`, the first reason saying so.
   """
   @spec parsed(ManifestVersion.t()) ::
           {:ok, map()} | {:error, {:would_be_refused, [String.t(), ...]}}
-  def parsed(%ManifestVersion{canonical: canonical, digest: digest}) do
-    case Manifest.parse(canonical) do
-      {:ok, %{digest: ^digest} = parsed} ->
-        {:ok, parsed}
+  def parsed(%ManifestVersion{canonical: canonical, digest: digest}),
+    do: canonical |> Manifest.parse() |> read(digest)
 
-      {:error, reasons} ->
-        {:error,
-         {:would_be_refused,
-          [
-            "EHOS no longer reads the candidate's manifest: a rule added since it was kept " <>
-              "refuses it. Deploy a candidate whose manifest EHOS reads now."
-            | reasons
-          ]}}
-    end
-  end
+  defp read({:error, reasons}, _digest),
+    do:
+      {:error,
+       {:would_be_refused,
+        [
+          "EHOS no longer reads the candidate's manifest: a rule added since it was kept " <>
+            "refuses it. Deploy a candidate whose manifest EHOS reads now."
+          | reasons
+        ]}}
+
+  # #2390: what a deployment would not take, such as a v1 manifest, which says nothing of the
+  # workload, production refuses for the reason the deployment gives.
+  defp read({:ok, _parsed} = read, digest),
+    do: read |> Deployments.deployable() |> deployable(digest)
+
+  defp deployable({:ok, %{digest: digest} = parsed}, digest), do: {:ok, parsed}
+  defp deployable({:error, reasons}, _digest), do: {:error, {:would_be_refused, reasons}}
 
   @doc "Where the promotion acts: `Ehos.Deployments.Promotion.scope/1`."
   @spec at(Promotion.t()) :: {:application, Ecto.UUID.t(), Ecto.UUID.t()}

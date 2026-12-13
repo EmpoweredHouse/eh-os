@@ -64,6 +64,7 @@ defmodule Ehos.PromotionsTest do
 
     c = %{
       admin: admin,
+      v1: version,
       developer: Scope.for_person(developer),
       owner: Scope.for_person(owner),
       owner_person: owner,
@@ -198,6 +199,15 @@ defmodule Ehos.PromotionsTest do
     canonical = before <> "Flag an entry\uFE00" <> rest
     Repo.update!(Ecto.Changeset.change(version, canonical: canonical))
   end
+
+  # #2390: the application's v1 manifest, which the setup submitted, kept as what `kept` names.
+  defp of_v1!(c, kept),
+    do: Repo.update!(Ecto.Changeset.change(kept, manifest_version_id: c.v1.id))
+
+  @v1_refused [
+    "a deployment needs an ehos.manifest/v2 or later: an ehos.manifest/v1 says nothing about " <>
+      "the workload, what it needs, serves or is probed on"
+  ]
 
   describe "a request" do
     test "keeps the candidate's image and digests, and what is in force in production", c do
@@ -864,6 +874,31 @@ defmodule Ehos.PromotionsTest do
 
       assert {:ok, %Promotion{state: :refused}} =
                Promotions.refuse(c.owner, promotion.id, "the manifest no longer reads")
+    end
+  end
+
+  describe "a candidate whose manifest is an ehos.manifest/v1 (#2390)" do
+    test "refuses the request: a deployment needs a v2 manifest or later", c do
+      of_v1!(c, c.candidate)
+
+      assert request(c) == {:error, {:would_be_refused, @v1_refused}}
+      assert Repo.all(Promotion) == []
+    end
+
+    test "reviews a waiting one with the reason, not approvable, and it can still be refused",
+         c do
+      promotion = requested!(c)
+      of_v1!(c, promotion)
+
+      assert {:ok, review} = Promotions.review(c.owner, promotion.id)
+      assert review.refusals == @v1_refused
+      refute review.approvable?
+
+      assert Promotions.approve(c.owner, promotion.id) ==
+               {:error, {:would_be_refused, @v1_refused}}
+
+      assert {:ok, %Promotion{state: :refused}} =
+               Promotions.refuse(c.owner, promotion.id, "a v1 manifest")
     end
   end
 
