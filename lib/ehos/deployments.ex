@@ -702,6 +702,7 @@ defmodule Ehos.Deployments do
   The assistant document in force for the application `application_id` in the environment
   `environment_id` (D-214): the one the deployment in force there carried, as decoded; nil when
   it carried none, or none is in force, and the application opens nothing to an assistant there.
+  The document is as kept, not as an assistant is served it: `assistants_in_force/2` gives that.
   """
   @spec assistant_document_in_force(Ecto.UUID.t(), Ecto.UUID.t()) :: map() | nil
   def assistant_document_in_force(application_id, environment_id) do
@@ -717,7 +718,8 @@ defmodule Ehos.Deployments do
   `Ehos.Applications.in_force_authority/2` read them, in two queries whatever the number. The
   first reads both from one snapshot, as the decisions that change them left them, each of which
   writes both in one transaction; an application with no version in force grants nothing, and is
-  left out.
+  left out. Each document is as an assistant is served it (`Ehos.Assistants.Document.served/1`):
+  a text that holds a character a person does not see is left out (#2241).
   """
   @spec assistants_in_force([Ecto.UUID.t()], Ecto.UUID.t()) ::
           %{Ecto.UUID.t() => {map() | nil, map()}}
@@ -728,7 +730,8 @@ defmodule Ehos.Deployments do
       in_force |> Enum.map(&elem(&1, 2)) |> Enum.reject(&is_nil/1) |> Assistants.documents()
 
     Map.new(in_force, fn {application_id, version, document_id} ->
-      {application_id, {documents[document_id], ManifestVersion.authority(version)}}
+      {application_id,
+       {Assistants.Document.served(documents[document_id]), ManifestVersion.authority(version)}}
     end)
   end
 
