@@ -275,6 +275,7 @@ defmodule Ehos.DeploymentIdentities.GitHubLink do
         {:error, _told} =
           refused(scope, reason, attempt_details(attempt), attempt && attempt.person_id)
 
+        _told = told_in_callback(attempt, person, code?(callback), DateTime.utc_now(:second))
         {:error, reason, code?(callback)}
     end
   end
@@ -302,18 +303,14 @@ defmodule Ehos.DeploymentIdentities.GitHubLink do
       {:ok, marked(attempt, now), code, app}
     else
       {:error, reason} ->
-        attempt =
-          attempt
-          |> ended(reason, code?(callback))
-          |> told_in_callback(person, code?(callback), now)
-
-        {:refused, reason, attempt}
+        {:refused, reason, ended(attempt, reason, code?(callback))}
     end
   end
 
   # The callback's answer gives the advice to revoke the GitHub App on GitHub, so the notice of an
-  # attempt the session's own person started is seen there. Another person's attempt keeps its
-  # notice for its own person, and a callback of no attempt marks no notice.
+  # attempt the session's own person started is seen there, marked once the refusal is recorded,
+  # as the exchange marks its own last. Another person's attempt keeps its notice for its own
+  # person, and a callback of no attempt marks no notice.
   defp told_in_callback(%GitHubLinkAttempt{} = attempt, person, true = _code?, now) do
     if own?(attempt, person), do: seen(attempt, now), else: attempt
   end
@@ -708,10 +705,12 @@ defmodule Ehos.DeploymentIdentities.GitHubLink do
   defp advised(_attempt, true = _revoked?), do: :ok
 
   defp advised(%GitHubLinkAttempt{id: id}, false) do
+    now = DateTime.utc_now(:second)
+
     {_marked, _rows} =
       Repo.update_all(
         from(a in GitHubLinkAttempt, where: a.id == ^id and is_nil(a.notice_seen_at)),
-        set: [notice_seen_at: DateTime.utc_now(:second)]
+        set: [notice_seen_at: now, updated_at: now]
       )
 
     :ok

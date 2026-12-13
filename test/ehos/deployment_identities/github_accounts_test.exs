@@ -441,6 +441,9 @@ defmodule Ehos.DeploymentIdentities.GitHubAccountsTest do
       mock_revoke_grant(:ok)
       assert finish(c, nobody) == {:error, :github_unavailable, false}
 
+      # Each answer told the advice of its own grant, so the page does not tell it again.
+      assert GitHubAccounts.notices(c.grace) == []
+
       assert {:ok, %{outcome: :github_unavailable, revoke_failed: true}} =
                GitHubAccounts.attempt(c.grace, down.id)
 
@@ -522,6 +525,26 @@ defmodule Ehos.DeploymentIdentities.GitHubAccountsTest do
       assert [%Event{outcome: :refused, reason: "already_linked"}] = rows("github_account.link")
 
       assert {:ok, %{outcome: :already_linked}} = GitHubAccounts.attempt(c.grace, started.id)
+    end
+
+    test "a link refused after a revocation that failed tells the advice in its answer", c do
+      mock_app()
+
+      Repo.insert!(%GitHubAccount{
+        person_id: person_fixture().id,
+        github_id: c.actor_id,
+        login: "grace-gh",
+        linked_at: DateTime.utc_now(:second),
+        proof: :github_sign_in
+      })
+
+      started = start!(c)
+      mock_exchange_code(started.redirect.verifier, {:ok, access_token()})
+      mock_user({:ok, %{id: c.actor_id, login: "grace-gh"}})
+      mock_revoke_grant({:error, :github_unavailable})
+
+      capture_log(fn -> assert finish(c, started) == {:error, :already_linked, true} end)
+      assert GitHubAccounts.notices(c.grace) == []
     end
 
     test "a person disabled while GitHub answered is refused as not_permitted", c do
