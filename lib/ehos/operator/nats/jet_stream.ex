@@ -411,11 +411,13 @@ defmodule Ehos.Operator.Nats.JetStream do
   defp ok(failed), do: failed
 
   # D-226: each key of the metadata the request gave, with its value, in the configuration NATS
-  # answered. A request that gives none needs none.
-  defp with_metadata({:ok, reply}, %{"metadata" => %{} = given}, what) when map_size(given) > 0 do
+  # answered. NATS writes its own keys, `_nats.*`, again at each change. A request that gives none
+  # needs none.
+  defp with_metadata({:ok, reply}, %{"metadata" => %{} = given}, what) do
     kept = get_in(reply, ["config", "metadata"]) || %{}
+    own = Enum.reject(given, fn {key, _value} -> String.starts_with?(key, "_nats.") end)
 
-    if Enum.all?(given, fn {key, value} -> kept[key] == value end),
+    if Enum.all?(own, fn {key, value} -> kept[key] == value end),
       do: :ok,
       else: {:error, "#{what} without its metadata: NATS 2.10 or later keeps it"}
   end
