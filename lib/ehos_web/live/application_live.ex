@@ -641,12 +641,15 @@ defmodule EhosWeb.ApplicationLive do
 
   # D-223: without a tab or an environment, the overview: where it runs, and the latest builds
   # for whoever may read them. A form's address names no tab, and is the overview's (#688).
+  # #2375: the deployments in force are read once, for both.
   def handle_params(params, _uri, socket) do
+    in_force = Deployments.in_force_by_environment(socket.assigns.application.id)
+
     socket =
       socket
       |> unopened(:overview)
-      |> assign(:places, read_places(socket))
-      |> read_latest_builds()
+      |> assign(:places, read_places(socket, in_force))
+      |> read_latest_builds(in_force)
 
     {:noreply, unoffered(socket, is_binary(params["set"]))}
   end
@@ -674,24 +677,32 @@ defmodule EhosWeb.ApplicationLive do
   end
 
   # Each environment the reader may see, with the deployment in force there.
-  defp read_places(%{assigns: %{application: application, tabs: tabs}}) do
-    in_force = Deployments.in_force_by_environment(application.id)
-    for environment <- tabs, do: %{environment: environment, deployment: in_force[environment.id]}
-  end
+  defp read_places(%{assigns: %{application: application}} = socket),
+    do: read_places(socket, Deployments.in_force_by_environment(application.id))
 
-  defp read_latest_builds(%{assigns: %{builds?: true}} = socket) do
+  defp read_places(%{assigns: %{tabs: tabs}}, in_force),
+    do:
+      for(
+        environment <- tabs,
+        do: %{environment: environment, deployment: in_force[environment.id]}
+      )
+
+  # The overview shows 5 builds, and links the Builds tab when there are more: 6 tell it.
+  defp read_latest_builds(%{assigns: %{builds?: true}} = socket, in_force) do
     %{current_scope: scope, application: application} = socket.assigns
 
-    case Builds.list(scope, application.name, commits: false) do
+    case Builds.list(scope, application.name, commits: false, limit: 6) do
       {:ok, builds} ->
-        socket |> assign(:builds, builds) |> assign(:builds_running, builds_running(socket))
+        socket
+        |> assign(:builds, builds)
+        |> assign(:builds_running, builds_running(socket, in_force))
 
       {:error, _not_theirs} ->
         assign(socket, builds?: false, builds: [])
     end
   end
 
-  defp read_latest_builds(socket), do: socket
+  defp read_latest_builds(socket, _in_force), do: socket
 
   # D-206, D-216: the queue of events on the page of an environment, read from the cluster after
   # the page shows, and again every few seconds while it shows. One read at a time: a request or
