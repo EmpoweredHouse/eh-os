@@ -1,7 +1,7 @@
 ---
-status: proposed
+status: accepted
 date: 2026-12-13
-decision-makers: []
+decision-makers: [Emil]
 consulted: []
 ---
 
@@ -58,8 +58,8 @@ addresses they send from. The read timeout stays at 60 seconds.
 - Bad, because 64 is shared by all the people of the installation: 8 pods of the MCP server at 8
   connections each serve 64 requests at once, so an installation that scales past 8 replicas meets
   this bound first.
-- Neutral: the memory limit of the ingress controller is set by the installer in ehos-tools, not by
-  EHOS's chart. Other connections, of any route, still cost the ingress controller memory: about
+- Neutral: the memory limit of the ingress controller is set by the installer in ehos-tools
+  ([ehos-tools#1603](https://github.com/EmpoweredHouse/ehos-tools/pull/1603)), not by EHOS's chart. Other connections, of any route, still cost the ingress controller memory: about
   0.12 MiB for each connection open over HTTP/1.1 and about 5 MiB for an HTTP/2 connection with
   100 streams, measured. The memory limit bounds them all; past it, Kubernetes restarts the
   ingress controller.
