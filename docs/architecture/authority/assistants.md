@@ -211,8 +211,8 @@ server answers reads and sends commands.
   [`mcp.yaml`](../../../deploy/charts/ehos/templates/mcp.yaml) sets them. Its network rule admits only the
   internal listener, the cluster's DNS and the ingress controller, which serves the applications'
   addresses and also the console, EHOS's API and the data gateway's, and the ingress controller limits each client
-  address before the server reads a token. It also holds at most 64 requests to the server open from all
-  clients together, so many addresses can refuse the server to everyone but cannot take the ingress
+  address, or an IPv6 client's whole /64, before the server reads a token. It also holds at most 64 requests to the server open from all
+  clients together, by a key it sets on each request itself, so many addresses can refuse the server to everyone but cannot take the ingress
   controller, and the console and the applications with it, out of memory ([D-225](../../adr/0225-the-ingress-controller-holds-at-most-64-requests-to-the-mcp-server-open-from-all-clients-together-so-many-addresses-can-refuse-the-mcp-server-but-not-take-the-ingress-out-of-memory.md);
   [`deploy/charts/ehos/templates/mcp.yaml`](../../../deploy/charts/ehos/templates/mcp.yaml),
   [`mcp_test.yaml`](../../../deploy/charts/ehos/tests/mcp_test.yaml)).

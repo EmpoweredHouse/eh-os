@@ -35,21 +35,28 @@ application's own uploads have no bound EHOS knows.
 
 ## Considered options
 
-1. A second `inFlightReq` for `mcp.<host>`, counted by the host: 64 requests from all clients
-   together, beside the 8 of each address; the ingress controller gets a memory limit set from it.
+1. A second `inFlightReq` for `mcp.<host>`, with one key for all requests: 64 requests from all
+   clients together, beside the 8 of each address; the ingress controller gets a memory limit set
+   from it.
 2. A memory limit on the ingress controller alone, sized for some number of addresses.
 3. A shorter read timeout on the HTTPS entrypoint, with or without a memory limit.
 
 ## Decision outcome
 
-Chosen option: **"A second `inFlightReq` counted by the host"**, because it is the only option that
-bounds what the MCP server's callers cost the ingress controller, whatever the number of
-addresses they send from. The read timeout stays at 60 seconds.
+Chosen option: **"A second `inFlightReq` with one key for all requests"**, because it is the only
+option that bounds what the MCP server's callers cost the ingress controller, whatever the number
+of addresses they send from. The read timeout stays at 60 seconds.
+
+The key is a header that the ingress controller sets on each request to `mcp.<host>`, over any
+value the client sends. Traefik's own key without a `sourceCriterion` is the Host header as the
+client wrote it. A port, a capital letter or a final dot reach the same router under another key,
+and each key gets 64 of its own.
 
 ### Consequences
 
-- Good, because 64 bodies held at once took Traefik about 40 MiB more than when idle, measured, so
-  a memory limit can cover them with room left for the console and the applications.
+- Good, because 64 bodies held at once took Traefik about 40 MiB more than when idle, measured, and
+  each of the 64 holds at most 1 MiB of its answer in memory, so a memory limit can cover them
+  with room left for the console and the applications.
 - Good, because a caller refused by the 64 costs the ingress controller only its connection.
 - Bad, because callers from 8 addresses or more can hold the 64 and refuse the MCP server to
   everyone else, for as long as they keep sending slow bodies. The console and the applications
@@ -58,6 +65,7 @@ addresses they send from. The read timeout stays at 60 seconds.
 - Bad, because 64 is shared by all the people of the installation: 8 pods of the MCP server at 8
   connections each serve 64 requests at once, so an installation that scales past 8 replicas meets
   this bound first.
+- Neutral: each replica of the ingress controller counts its own 64.
 - Neutral: the memory limit of the ingress controller is set by the installer in ehos-tools
   ([ehos-tools#1603](https://github.com/EmpoweredHouse/ehos-tools/pull/1603)), not by EHOS's chart. Other connections, of any route, still cost the ingress controller memory: about
   0.12 MiB for each connection open over HTTP/1.1 and about 5 MiB for an HTTP/2 connection with
@@ -66,14 +74,15 @@ addresses they send from. The read timeout stays at 60 seconds.
 
 ### Confirmation
 
-`deploy/charts/ehos/tests/mcp_test.yaml` compares each of the two `inFlightReq` middlewares whole:
-the test fails if the one of 64 gains a `sourceCriterion`, or the one of 8 loses its own. The
+`deploy/charts/ehos/tests/mcp_test.yaml` compares each of the two `inFlightReq` middlewares whole,
+and the middleware that sets the key: the test fails if the one of 64 counts by anything but that
+key, the key is no longer set, or the one of 8 loses its own `sourceCriterion`. The
 measurement is repeated when Traefik's pin moves, as the "More information" section below
 describes.
 
 ## Pros and cons of the options
 
-### A second `inFlightReq` counted by the host
+### A second `inFlightReq` with one key for all requests
 
 - Good, because it bounds the sum, so the memory limit has a figure to be set from.
 - Bad, because many addresses can refuse the MCP server to everyone.
@@ -99,7 +108,9 @@ measurement.
 How it was measured: Traefik 3.7.15, the image the installer pins, in Docker, with a file provider
 that holds the chart's middlewares. A client sent requests from many addresses, which it named in a
 PROXY protocol header. It sent each body less its last byte, and read the container's anonymous
-memory from its cgroup.
+memory from its cgroup. The key was checked the same way: with one request held, requests that
+wrote the Host header with a port, a capital letter or a final dot, and requests that sent the
+header with another value, were each refused.
 
 Revisit when the MCP server can run more than 8 replicas, or when Traefik offers a read timeout for
 one router.
