@@ -114,6 +114,64 @@ defmodule Ehos.SignInSessionsTest do
     end
   end
 
+  # D-64: attesto revokes a family's access tokens by the family its redemption issued, and a
+  # password change revokes a person's refresh families by subject. Neither may read its table
+  # whole: a redeemed code stays while its family has a token.
+  test "a family's codes, and a person's refresh tokens, are found by an index" do
+    now = DateTime.truncate(DateTime.utc_now(), :second)
+
+    {codes, tokens} =
+      for n <- 1..20_000, reduce: {[], []} do
+        {codes, tokens} ->
+          code = %{
+            code_hash: "family-plan-#{System.unique_integer([:positive])}",
+            consumed_meta: %{"family_id" => "family-#{n}", "subject" => "person-#{n}"},
+            expires_at: 4_102_444_800
+          }
+
+          token = %{
+            token_hash: "subject-plan-#{System.unique_integer([:positive])}",
+            family_id: "family-#{n}",
+            generation: 0,
+            data: %{"client_id" => "https://assistant.example/#{n}", "subject" => "person-#{n}"},
+            expires_at: 4_102_444_800,
+            consumed: false,
+            issued_at: now
+          }
+
+          {[code | codes], [token | tokens]}
+      end
+
+    for chunk <- Enum.chunk_every(codes, 5_000), do: Repo.insert_all(Code, chunk)
+    for chunk <- Enum.chunk_every(tokens, 5_000), do: Repo.insert_all(RefreshToken, chunk)
+    Repo.query!("ANALYZE sign_in_codes")
+    Repo.query!("ANALYZE sign_in_refresh_tokens")
+
+    for {kind, query, index} <- [
+          {:update_all,
+           from(c in Code,
+             where: fragment("?->>'family_id'", c.consumed_meta) == ^"family-1",
+             update: [set: [access_token_revoked: true]]
+           ), "sign_in_codes_family_index"},
+          {:all,
+           from(t in RefreshToken,
+             where:
+               fragment("starts_with(?->>'client_id', 'https://')", t.data) and
+                 fragment("?->>'subject'", t.data) == ^"person-1",
+             select: t.family_id
+           ), "sign_in_refresh_tokens_subject_index"}
+        ] do
+      {sql, params} = Repo.to_sql(kind, query)
+
+      plan =
+        Repo.query!("EXPLAIN (GENERIC_PLAN, COSTS OFF) " <> sql, params).rows
+        |> Enum.map_join("\n", &hd/1)
+
+      assert plan =~ index
+      refute plan =~ "Seq Scan"
+    end
+  end
+
   test "a cut-off that names no criterion builds no query, so it cannot reach every code" do
     # Empty only at run time, as a caller's criteria would be: the type checker refuses a literal [].
     none = Enum.reject([subject: "person"], fn _criterion -> true end)
