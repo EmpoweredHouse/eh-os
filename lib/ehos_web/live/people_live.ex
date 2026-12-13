@@ -133,7 +133,7 @@ defmodule EhosWeb.PeopleLive do
       </p>
       <.input field={@invite_form[:email]} type="email" label="Email" required />
       <.input field={@invite_form[:name]} type="text" label="Name (optional)" />
-      <div class="flex gap-2">
+      <div class="flex flex-wrap gap-2">
         <.button variant="primary" phx-disable-with="Inviting..." id="invite-button">
           Invite person
         </.button>

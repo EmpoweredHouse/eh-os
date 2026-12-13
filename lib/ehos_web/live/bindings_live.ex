@@ -354,7 +354,7 @@ defmodule EhosWeb.BindingsLive do
         environments={@outside_environments}
       />
       <.field_errors id="binding_roles-errors" errors={Forms.errors(@bind_form, :roles)} />
-      <div class="flex gap-2 pt-2">
+      <div class="flex flex-wrap gap-2 pt-2">
         <.button variant="primary" id="bind-button" phx-disable-with="Binding...">
           {bind_label(@chosen)}
         </.button>

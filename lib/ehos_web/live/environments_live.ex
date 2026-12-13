@@ -142,7 +142,7 @@ defmodule EhosWeb.EnvironmentsLive do
               An application that needs a database gets a schema on this resource. The list shows
               only resources that serve {EhosWeb.ResourcesLive.serves(@serves)}.
             </p>
-            <div class="flex gap-2">
+            <div class="flex flex-wrap gap-2">
               <.button variant="primary" id="create-environment" phx-disable-with="Creating...">
                 Create environment
               </.button>
