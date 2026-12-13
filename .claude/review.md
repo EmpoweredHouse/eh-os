@@ -73,8 +73,8 @@ the change does that the unit tests cannot see.
 
 ## A finding skipped
 
-A GitHub issue from the "Follow-up" template, labelled `follow-up`, under the milestone of the stage
-whose review found it, naming the pull request (`CONTRIBUTING.md`, "Commits and pull requests").
+A GitHub issue from the "Follow-up" template, labelled `follow-up`, under the milestone of the work
+whose review found it (a stage's, or a follow-ups milestone's), naming the pull request (`CONTRIBUTING.md`, "Commits and pull requests").
 
 ## The pull request
 
