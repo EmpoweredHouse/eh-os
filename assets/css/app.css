@@ -88,3 +88,15 @@
     z-index: 1;
   }
 }
+
+/* A field's label above its control wraps, as the design system's .label does not: a long label
+   kept on one line widened its fieldset, and the control with it, past a narrow card. Outside a
+   layer, as the design system's own .label is. */
+.fieldset > .label,
+.fieldset > label > .label {
+  white-space: normal;
+}
+
+.fieldset > * {
+  min-width: 0;
+}
