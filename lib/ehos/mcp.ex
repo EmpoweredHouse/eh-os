@@ -48,8 +48,9 @@ defmodule Ehos.Mcp do
   # A request holds three pieces of JSON, each at most 256 KiB and decoded: its body
   # (`Ehos.Mcp.Endpoint`), the person's view (`Ehos.SignIn.AssistantExchange.max_view_bytes/0`)
   # and the application's answer (`Ehos.Mcp.ApplicationsImpl`). JSON of tiny objects decodes to
-  # about 11 times its size, so 8 such requests take about 125 MiB beside the role's caches,
-  # measured with `mix ehos.mcp.memory`: 390 MiB in all on a node with 32 CPUs.
+  # about 11 times its size, and a request reads the person's view twice, so 8 such requests,
+  # served for real with `mix ehos.mcp.memory`, take up to about 140 MiB beside the role's caches:
+  # about 420 MiB in all on a node with 32 CPUs, and 488 MiB with the page cache (#2292).
   @connections 8
   @retry_wait 100
   @retries 50
