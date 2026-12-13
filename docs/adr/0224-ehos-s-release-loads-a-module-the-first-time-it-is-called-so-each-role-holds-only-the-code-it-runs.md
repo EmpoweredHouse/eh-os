@@ -148,7 +148,7 @@ and read 1 to 5 minutes later. The numbers are the container's cgroup `memory.cu
 
 | Pod | `embedded`, now / peak | `interactive`, now / peak |
 | --- | --- | --- |
-| Governance plane, after 4 requests to the console | 244 / 247 | 114 / 114 |
+| Governance plane (`interactive`: after 4 requests to the console) | 244 / 247 | 114 / 114 |
 | Operator | 232 / 241 | 82 / 84 |
 | Operator, 150 seconds after one more restart | — | 86 / 94 |
 | Gateway (2 pods) | 228–233 / 242–250 | 76–77 / 76–77 |
