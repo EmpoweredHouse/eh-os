@@ -417,9 +417,10 @@ mcp:
     # pods when its key changes. The chart refuses its own Secret, `<release>-mcp-request-state`.
     existingSecret: ""
   # -- Requests and limits of the MCP server's container. On a node with 2 CPUs, the server uses
-  # up to 204Mi as it starts, 252Mi with 1000 views and 5000 credentials cached, and up to 391Mi
-  # when it also answers requests, 8 at once, each with the largest body, view and answer it reads,
-  # 256KiB each; on a node with 32 CPUs, 272Mi and 408Mi. Its views cache can take up to `maxViews` times 64KiB. Measure an image with `mix ehos.mcp.memory` (#2212, #2292). Its `ephemeral-storage` limit is also the most it may write to its `/tmp` (#586).
+  # up to 204Mi as it starts, 252Mi with 1000 views and 5000 credentials cached, and up to about
+  # 390Mi when it also answers requests, 8 at once, each with the largest body, view and answer it
+  # reads, 256KiB each; on a node with 32 CPUs, 276Mi and about 420Mi. With the page cache and the
+  # kernel's memory, which the limit counts too, the most was 461Mi and 488Mi. Its views cache can take up to `maxViews` times 64KiB. Measure an image with `mix ehos.mcp.memory` (#2212, #2292). Its `ephemeral-storage` limit is also the most it may write to its `/tmp` (#586).
   resources:
     requests:
       cpu: 50m
@@ -427,7 +428,7 @@ mcp:
       ephemeral-storage: 32Mi
     limits:
       cpu: 500m
-      memory: 512Mi
+      memory: 640Mi
       ephemeral-storage: 64Mi
 
 # -- Where CloudNativePG's operator runs, a prerequisite release (D-30): the governance database

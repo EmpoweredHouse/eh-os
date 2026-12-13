@@ -50,7 +50,7 @@ defmodule Ehos.Mcp do
   # and the application's answer (`Ehos.Mcp.ApplicationsImpl`). JSON of tiny objects decodes to
   # about 11 times its size, and a request reads the person's view twice, so 8 such requests,
   # served for real with `mix ehos.mcp.memory`, take up to about 140 MiB beside the role's caches:
-  # up to 410 MiB in all on a node with 32 CPUs (#2292).
+  # about 420 MiB in all on a node with 32 CPUs, and 488 MiB with the page cache (#2292).
   @connections 8
   @retry_wait 100
   @retries 50

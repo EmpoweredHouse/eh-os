@@ -55,7 +55,16 @@ defmodule Mix.Tasks.Ehos.Mcp.Memory do
   @spec usage() :: no_return()
   defp usage, do: Mix.raise("Usage: mix ehos.mcp.memory <image> [--cpus <count>]")
 
-  defp report(%{start_peak: peak, started: started, full: full, loaded: loaded}, cpus) do
+  defp report(
+         %{
+           start_peak: peak,
+           started: started,
+           full: full,
+           loaded: loaded,
+           high_water: high_water
+         },
+         cpus
+       ) do
     %{views: views, credentials: credentials} = McpMemory.filled()
 
     %{requests: requests, waves: waves, body: body, view: view, answer: answer} =
@@ -66,7 +75,8 @@ defmodule Mix.Tasks.Ehos.Mcp.Memory do
       while it starts: #{peak} MiB at most
       once started: #{started} MiB
       with #{views} views and #{credentials} credentials cached: #{full} MiB
-      and while it answered #{requests * waves} requests, #{requests} at once, each with a #{kib(body)} KiB body, a #{kib(view)} KiB view and a #{kib(answer)} KiB answer: #{loaded} MiB at most\
+      and while it answered #{requests * waves} requests, #{requests} at once, each with a #{kib(body)} KiB body, a #{kib(view)} KiB view and a #{kib(answer)} KiB answer: #{loaded} MiB at most of its samples
+    The most memory of any kind it held, as the kernel counts it, page cache included: #{high_water} MiB\
     """
   end
 

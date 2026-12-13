@@ -56,7 +56,8 @@ tests:
   # #2212: `mix ehos.mcp.memory` measured the role at up to 200Mi as it starts and 234Mi with
   # 1000 views of two applications and 5000 credentials cached on a node with 2 CPUs, 256Mi on one
   # with 32; the views cache's bound is 64Mi more at 1000, and 8 requests served for real up to
-  # about 140Mi more (#2292). Measure again before the limit goes lower.
+  # about 140Mi more: up to 488Mi in all with the page cache (#2292). Measure again before the
+  # limit goes lower.
   - it: gives the role a memory limit above what it was measured to use at maxViews
     documentSelector:
       path: kind
@@ -67,7 +68,7 @@ tests:
           value: 256Mi
       - equal:
           path: spec.template.spec.containers[0].resources.limits.memory
-          value: 512Mi
+          value: 640Mi
 
   - it: keeps the same memory when mcp.resources is not given
     set:
@@ -81,7 +82,7 @@ tests:
           value: 256Mi
       - equal:
           path: spec.template.spec.containers[0].resources.limits.memory
-          value: 512Mi
+          value: 640Mi
 
   - it: gives the role the CA of the applications' addresses, when the installation has one
     set:

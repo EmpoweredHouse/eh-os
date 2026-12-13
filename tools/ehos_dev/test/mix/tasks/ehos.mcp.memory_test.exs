@@ -24,6 +24,9 @@ defmodule Mix.Tasks.Ehos.Mcp.MemoryTest do
         send(self(), {:run, args})
         {"", 0}
 
+      "docker", ["exec", _name, "cat", "/sys/fs/cgroup/memory.peak"] ->
+        {"#{230 * 1_048_576}\n", 0}
+
       "docker", ["exec", _name, "cat", _stat] ->
         {"anon #{200 * 1_048_576}\n", 0}
 
@@ -51,7 +54,10 @@ defmodule Mix.Tasks.Ehos.Mcp.MemoryTest do
     assert report =~ "with 1000 views and 5000 credentials cached: 200 MiB"
 
     assert report =~
-             "and while it answered 80 requests, 8 at once, each with a 256 KiB body, a 256 KiB view and a 256 KiB answer: 200 MiB at most"
+             "and while it answered 80 requests, 8 at once, each with a 256 KiB body, a 256 KiB view and a 256 KiB answer: 200 MiB at most of its samples"
+
+    assert report =~
+             "The most memory of any kind it held, as the kernel counts it, page cache included: 230 MiB"
   end
 
   test "says why the measurement failed" do

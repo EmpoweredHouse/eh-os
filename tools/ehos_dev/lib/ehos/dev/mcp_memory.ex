@@ -23,7 +23,10 @@ defmodule Ehos.Dev.McpMemory do
   The other sends waves of 8 requests at once, as many as a pod serves, each from a person of its
   own with a signed token and a body of 256 KiB that runs the command. So each request holds its
   body, its view, encoded once, and the application's answer, as JSON and decoded, as the role
-  holds them. The measurement fails unless every request is answered.
+  holds them. The measurement fails unless every request is answered. A sample can miss a spike
+  shorter than the time between two, so it also reads the cgroup's `memory.peak`, the most the
+  kernel saw the container use while it ran: an upper bound, since it counts the page cache and the
+  kernel's memory too, as a pod's memory limit does.
 
   The caches are filled through `bin/ehos rpc`, so the role runs the release with Erlang
   distribution on, which the image turns off (`rel/env.sh.eex`), as root, and with a random cookie.
@@ -73,9 +76,16 @@ defmodule Ehos.Dev.McpMemory do
 
   @typedoc """
   What `measure/2` read: the most anonymous memory while the role started, what it held once
-  started, what it held with its caches full, and the most while it served the requests.
+  started, what it held with its caches full, and the most of its samples while it served the
+  requests; and the most memory of any kind it ever held, as the kernel counts it.
   """
-  @type result :: %{start_peak: mib(), started: mib(), full: mib(), loaded: mib()}
+  @type result :: %{
+          start_peak: mib(),
+          started: mib(),
+          full: mib(),
+          loaded: mib(),
+          high_water: mib()
+        }
 
   @doc "The views and the credentials `measure/2` fills the caches with: the chart's defaults."
   @spec filled() :: %{views: pos_integer(), credentials: pos_integer()}
@@ -147,8 +157,16 @@ defmodule Ehos.Dev.McpMemory do
          :ok <- stub_ready(runner, stub(name)),
          :ok <- docker(runner, client_args(name, image, dir)),
          {:ok, loaded} <- under_load(runner, clock, name, @load_samples, full),
-         :ok <- answered(runner, client(name)) do
-      {:ok, %{start_peak: Enum.max(start), started: hd(start), full: full, loaded: loaded}}
+         :ok <- answered(runner, client(name)),
+         {:ok, high_water} <- high_water(runner, name) do
+      {:ok,
+       %{
+         start_peak: Enum.max(start),
+         started: hd(start),
+         full: full,
+         loaded: loaded,
+         high_water: high_water
+       }}
     else
       {:error, reason} -> {:error, reason <> logs(runner, name)}
     end
@@ -373,15 +391,35 @@ defmodule Ehos.Dev.McpMemory do
 
   # Every request answered, or the measurement is not of the requests it says.
   defp answered(runner, client) do
-    total = @requests * @waves
-
-    with {output, 0} <- runner.run("docker", ["logs", client]),
-         [_line, json] <- Regex.run(~r/^ehos-mcp-memory: outcomes (\{.*\})$/m, output) do
-      all_answered(JSON.decode!(json), total, json)
-    else
+    case runner.run("docker", ["logs", client]) do
+      {output, 0} -> outcomes(output)
       {:error, :not_found} -> {:error, "`docker` is not installed"}
-      {output, _status} -> {:error, "the client did not end:\n#{tail(output)}"}
-      nil -> {:error, "the client said nothing of its requests"}
+      {output, status} -> {:error, "reading the client's log failed (#{status}):\n#{output}"}
+    end
+  end
+
+  # The client's last line says how its requests ended; a client that crashed says why instead.
+  defp outcomes(output) do
+    case Regex.run(~r/^ehos-mcp-memory: outcomes (\{.*\})$/m, output) do
+      [_line, json] -> all_answered(JSON.decode!(json), @requests * @waves, json)
+      nil -> {:error, "the client said nothing of its requests:\n#{tail(output)}"}
+    end
+  end
+
+  # The most memory of any kind the role's cgroup held since it started, in MiB.
+  defp high_water(runner, name) do
+    with {output, 0} <- runner.run("docker", ["exec", name, "cat", "/sys/fs/cgroup/memory.peak"]),
+         {bytes, "\n"} <- Integer.parse(output) do
+      {:ok, div(bytes, 1_048_576)}
+    else
+      {:error, :not_found} ->
+        {:error, "`docker` is not installed"}
+
+      {output, status} when is_integer(status) ->
+        {:error, "reading the role's peak failed (#{status}):\n#{output}"}
+
+      _other ->
+        {:error, "the container's memory.peak is not a number: is its cgroup v2?"}
     end
   end
 

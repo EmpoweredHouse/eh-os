@@ -34,7 +34,7 @@ defmodule Ehos.Dev.McpMemoryTest do
              clock: ClockMock,
              dir: dir
            ) ==
-             {:ok, %{start_peak: 241, started: 220, full: 269, loaded: 330}}
+             {:ok, %{start_peak: 241, started: 220, full: 269, loaded: 330, high_water: 352}}
 
     fill = McpMemory.fill()
     assert_received {:rpc, ^fill}
@@ -114,7 +114,45 @@ defmodule Ehos.Dev.McpMemoryTest do
              clock: ClockMock,
              dir: dir
            ) ==
-             {:error, "the client said nothing of its requests"}
+             {:error, "the client said nothing of its requests:\n** (MatchError) no match\n"}
+  end
+
+  test "says when the client's log could not be read", %{tmp_dir: dir, docker: docker} do
+    stub(CommandRunnerMock, :run, fn
+      "docker", ["logs", "ehos-mcp-memory-" <> _client = container] = args ->
+        if String.ends_with?(container, "-client"),
+          do: {"Error: No such container\n", 1},
+          else: docker.("docker", args)
+
+      command, args ->
+        docker.(command, args)
+    end)
+
+    assert McpMemory.measure("ehos:measure",
+             runner: CommandRunnerMock,
+             clock: ClockMock,
+             dir: dir
+           ) ==
+             {:error, "reading the client's log failed (1):\nError: No such container\n"}
+  end
+
+  test "says when the cgroup gives no peak", %{tmp_dir: dir, docker: docker} do
+    stub(CommandRunnerMock, :run, fn
+      "docker", ["exec", _name, "cat", "/sys/fs/cgroup/memory.peak"] ->
+        {"cat: can't open '/sys/fs/cgroup/memory.peak': No such file or directory\n", 1}
+
+      command, args ->
+        docker.(command, args)
+    end)
+
+    assert McpMemory.measure("ehos:measure",
+             runner: CommandRunnerMock,
+             clock: ClockMock,
+             dir: dir
+           ) ==
+             {:error,
+              "reading the role's peak failed (1):\n" <>
+                "cat: can't open '/sys/fs/cgroup/memory.peak': No such file or directory\n"}
   end
 
   test "says when the stub did not start, with the end of its log", %{
@@ -540,6 +578,9 @@ defmodule Ehos.Dev.McpMemoryTest do
 
       "docker", ["run" | _args] ->
         {"container\n", 0}
+
+      "docker", ["exec", _name, "cat", "/sys/fs/cgroup/memory.peak"] ->
+        {"#{352 * 1_048_576}\n", 0}
 
       "docker", ["exec", _name, "cat", "/sys/fs/cgroup/memory.stat"] ->
         :counters.add(reads, 1, 1)
