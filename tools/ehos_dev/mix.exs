@@ -24,7 +24,7 @@ defmodule EhosDev.MixProject do
     ]
   end
 
-  def application, do: [extra_applications: [:logger]]
+  def application, do: [extra_applications: [:logger, :public_key]]
 
   def cli, do: [preferred_envs: [check: :test]]
 

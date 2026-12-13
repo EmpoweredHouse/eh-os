@@ -34,6 +34,8 @@ defmodule Ehos.Cluster.SeedTest do
     """
     Application.ensure_all_started(:ssl)
     Application.load(:ledger)
+    # D-221: EHOS marks the seed run in this container; without the mark the seed fails.
+    "true" = System.fetch_env!("EHOS_SEED_RUN")
 
     {:ok, _, _} =
       Ecto.Migrator.with_repo(Ledger.Repo, fn repo ->

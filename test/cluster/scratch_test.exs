@@ -174,7 +174,7 @@ defmodule Ehos.Cluster.ScratchTest do
         "--field-selector=involvedObject.name=scratch-#{environment}"
       ])
 
-    Enum.join([deployment, object_events, pods, described, events], "\n")
+    redacted(Enum.join([deployment, object_events, pods, described, events], "\n"))
   end
 
   # kubectl merges its warnings into the output: the object is what follows them.

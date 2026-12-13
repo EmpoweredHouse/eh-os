@@ -1,7 +1,7 @@
 defmodule Ehos.SignIn.AssistantConnectionsTest do
   # D-214, D-215: a person learns the MCP server's address of each environment they reach, and
   # which AI assistants they may sign in from, with no capability of their own.
-  use Ehos.DataCase, async: true
+  use Ehos.DataCase, async: true, group: :known_assistants
 
   import Ehos.AccountsFixtures
   import Ehos.AssistantClientsFixtures
