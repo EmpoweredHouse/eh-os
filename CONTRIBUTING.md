@@ -44,9 +44,9 @@ records. Steps finished before 6 October 2026 keep their rows in their plans and
 ## From a step to `main`
 
 A stage starts when its plan is written. The `ehos-core:plan` skill opens the plan with "In
-short", one paragraph for anyone, and adds a "Red team" section that links the red team's report.
-It also writes three things at the top of the plan, above "Status / handoff". They are the
-stage's outcome, its judge and what the judge must show ([D-209](docs/adr/0209-a-stage-starts-with-ehos-core-s-plan-naming-its-outcome-judge-and-expected-result-and-closes-with-its-retro-which-keeps-eh-os-s-lessons-in-docs-lessons-md.md)).
+short", one paragraph for anyone. Its "Red team" section links or holds the red team's report, or
+says why the plan skipped it. The skill also writes three things at the top of the plan, above
+"Status / handoff". They are the stage's outcome, its judge and what the judge must show ([D-209](docs/adr/0209-a-stage-starts-with-ehos-core-s-plan-naming-its-outcome-judge-and-expected-result-and-closes-with-its-retro-which-keeps-eh-os-s-lessons-in-docs-lessons-md.md)).
 What the judge must show includes the stage's row of [docs/TESTING.md](docs/TESTING.md), "What
 closes each stage": the row with the stage's number, or the row of the roadmap item the stage
 builds. The plan names the step that shows each item of that row. For each item it leaves out, the
@@ -61,8 +61,9 @@ then runs as follows.
 1. **The step in its stage's plan** says, in a few lines, what it changes, what it depends on and how it
    ends. A step not yet started may be rewritten; one already done is not.
 2. **An issue** from the "Stage step" template, under the stage's milestone, labelled `step`, opened when
-   the step starts. Its first section says for anyone, in one paragraph of 120 words or fewer, what
-   is wrong or missing and what will be different; the rest is as technical as the step needs. The plan's row gets ◐ and the issue.
+   the step starts. Its first section says for anyone, in one paragraph of 120 words or fewer,
+   what is wrong or missing and what will be different; the rest is as technical as the step
+   needs. The plan's row gets ◐ and the issue.
 3. **A branch** `stage-<n>/<NN>-<short-name>`, and commit subjects that end with the issue: `… (#201)`,
    or `… (D-75, #201)` when a record is involved.
 4. **Decisions go on the issue as comments when they are made.** One past the threshold gets its record
@@ -91,8 +92,8 @@ sections; `retro` also reads [What leaves eh-os](#what-leaves-eh-os). This repos
 
 - **It runs** when a stage or a plan closes, after the evidence record. A plan outside the
   roadmap has no evidence record: its retro reads the plan's "Status / handoff" instead.
-- **It reads** the plan's outcome, judge and expected result, the red team's report that the plan
-  links, and the evidence record. From the
+- **It reads** the plan's outcome, judge and expected result, the red team's report and the risks
+  it accepted where the plan's "Red team" section has them, and the evidence record. From the
   milestone, it reads each step's issue with its decisions and closing comment, and its pull
   requests with the findings of their reviews. It also reads the follow-ups those reviews filed.
 - **Its record of lessons** is [docs/lessons.md](docs/lessons.md). A lesson about `ehos-core`,
