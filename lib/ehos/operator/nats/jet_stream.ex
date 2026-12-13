@@ -165,6 +165,7 @@ defmodule Ehos.Operator.Nats.JetStream do
     connection
     |> request("$JS.API.STREAM.#{verb}.#{name}", Jason.encode!(config))
     |> done("NATS did not #{if action == :create, do: "make", else: "change"} the stream #{name}")
+    |> ok()
   end
 
   @doc "Deletes the stream `name`, with its consumers and messages; `:ok` also when it is gone."
@@ -193,7 +194,8 @@ defmodule Ehos.Operator.Nats.JetStream do
 
   @doc """
   Makes the durable consumer `config` names on `stream`; refused when one of that name is there
-  with another configuration.
+  with another configuration. D-226: refused also when NATS answers the consumer it made without
+  the metadata `config` gives it, as a server before 2.10 does, which keeps none.
   """
   @spec create_consumer(pid(), String.t(), map()) :: :ok | {:error, String.t()}
   def create_consumer(connection, stream, %{"durable_name" => name} = config) do
@@ -202,11 +204,13 @@ defmodule Ehos.Operator.Nats.JetStream do
     connection
     |> request("$JS.API.CONSUMER.CREATE.#{stream}.#{name}", body)
     |> done("NATS did not make the consumer #{name} of #{stream}")
+    |> with_metadata(config, "NATS made the consumer #{name} of #{stream}")
   end
 
   @doc """
   Changes the durable consumer `config` names on `stream` to `config`, as NATS lets it change one
-  (D-216): its limits on deliveries and its filters, never where it starts.
+  (D-216): its limits on deliveries, its filters and its metadata, never where it starts. Refused,
+  as `create_consumer/3` is, when NATS answers it without the metadata `config` gives it.
   """
   @spec update_consumer(pid(), String.t(), map()) :: :ok | {:error, String.t()}
   def update_consumer(connection, stream, %{"durable_name" => name} = config) do
@@ -215,6 +219,18 @@ defmodule Ehos.Operator.Nats.JetStream do
     connection
     |> request("$JS.API.CONSUMER.CREATE.#{stream}.#{name}", body)
     |> done("NATS did not change the consumer #{name} of #{stream}")
+    |> with_metadata(config, "NATS changed the consumer #{name} of #{stream}")
+  end
+
+  @doc """
+  Deletes from the stream `stream` every message on a subject `subject` matches: `:ok`, also when
+  NATS holds no such stream.
+  """
+  @spec purge(pid(), String.t(), String.t()) :: :ok | {:error, String.t()}
+  def purge(connection, stream, subject) do
+    connection
+    |> request("$JS.API.STREAM.PURGE.#{stream}", Jason.encode!(%{"filter" => subject}))
+    |> gone_or_done("NATS did not delete the messages on #{subject} of #{stream}")
   end
 
   @doc """
@@ -388,9 +404,24 @@ defmodule Ehos.Operator.Nats.JetStream do
   defp page({:error, message}, _connection, _request, _taken), do: {:error, message}
 
   defp done({:ok, %{"error" => %{} = error}}, what), do: {:error, "#{what}: #{described(error)}"}
-  defp done({:ok, _reply}, _what), do: :ok
+  defp done({:ok, reply}, _what), do: {:ok, reply}
   defp done({:error, message}, _what), do: {:error, message}
 
+  defp ok({:ok, _reply}), do: :ok
+  defp ok(failed), do: failed
+
+  # D-226: each key of the metadata the request gave, with its value, in the configuration NATS
+  # answered. A request that gives none needs none.
+  defp with_metadata({:ok, reply}, %{"metadata" => %{} = given}, what) when map_size(given) > 0 do
+    kept = get_in(reply, ["config", "metadata"]) || %{}
+
+    if Enum.all?(given, fn {key, value} -> kept[key] == value end),
+      do: :ok,
+      else: {:error, "#{what} without its metadata: NATS 2.10 or later keeps it"}
+  end
+
+  defp with_metadata(reply, _config, _what), do: ok(reply)
+
   defp gone_or_done({:ok, %{"error" => %{"code" => 404}}}, _what), do: :ok
-  defp gone_or_done(reply, what), do: done(reply, what)
+  defp gone_or_done(reply, what), do: ok(done(reply, what))
 end
