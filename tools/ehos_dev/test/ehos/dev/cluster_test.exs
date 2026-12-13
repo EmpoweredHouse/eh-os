@@ -17,7 +17,15 @@ defmodule Ehos.Dev.ClusterTest do
 
   # What k3d prints when its load balancer cannot bind a port (#2420).
   @port_taken {"ERRO Failed Cluster Start: ... failed to bind host port for " <>
-                 "0.0.0.0:443:10.248.0.2:443/tcp: address already in use\n", 1}
+                 "0.0.0.0:443:10.248.0.2:443/tcp: address already in use\n" <>
+                 "FATA Cluster creation FAILED, all changes have been rolled back!\n", 1}
+
+  # What it prints when its rollback failed too, which leaves what it made.
+  @port_taken_kept {"ERRO ... 0.0.0.0:443:10.248.0.2:443/tcp: address already in use\n" <>
+                      "FATA Cluster creation FAILED, also FAILED to rollback changes!\n", 1}
+
+  @port_hint "\nA port the cluster needs (deploy/k3d/ehos.yaml) was taken while k3d started " <>
+               "it. Stop whatever listens on it, then run this again"
 
   setup :verify_on_exit!
 
@@ -410,10 +418,21 @@ defmodule Ehos.Dev.ClusterTest do
       expect(ClockMock, :sleep, 2, fn 10_000 -> :ok end)
 
       assert up(clock: ClockMock) ==
-               {:error, "`k3d` failed with exit status 1:\n" <> elem(@port_taken, 0)}
+               {:error,
+                "`k3d` failed with exit status 1:\n" <> elem(@port_taken, 0) <> @port_hint}
 
       assert Enum.count(calls.(), &match?({"k3d", ["cluster", "create" | _]}, &1)) == 3
       refute Enum.any?(calls.(), &match?({"helm", _}, &1))
+    end
+
+    test "does not try again when k3d could not roll back what it made" do
+      calls = mock_programs_recording(exists: false, create: [@port_taken_kept])
+
+      assert up(clock: ClockMock) ==
+               {:error,
+                "`k3d` failed with exit status 1:\n" <> elem(@port_taken_kept, 0) <> @port_hint}
+
+      assert Enum.count(calls.(), &match?({"k3d", ["cluster", "create" | _]}, &1)) == 1
     end
 
     test "does not try again when k3d fails for another reason" do

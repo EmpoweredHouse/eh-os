@@ -715,8 +715,9 @@ defmodule Ehos.Dev.Cluster do
   end
 
   # #2420: a port free when it was checked can be taken before k3d's load balancer binds it, as on
-  # a CI runner. k3d then rolls back the cluster it could not start, so it is made again after a
-  # wait, a few times, before the failure is said.
+  # a CI runner. When k3d then says it rolled back the cluster it could not start, the cluster is
+  # made again after a wait, a few times, before the failure is said. A rollback that failed leaves
+  # what k3d made, so that failure is said at once.
   @create_attempts 3
   @create_wait 10_000
 
@@ -729,7 +730,7 @@ defmodule Ehos.Dev.Cluster do
 
   defp created({output, status}, runner, progress, clock, attempt)
        when is_binary(output) and attempt < @create_attempts do
-    if output =~ "address already in use" do
+    if output =~ "address already in use" and output =~ "all changes have been rolled back" do
       progress.(
         {:warning, "A port the cluster needs was taken while k3d started it",
          "k3d removed what it made. Trying again in #{div(@create_wait, 1000)} seconds " <>
@@ -739,11 +740,25 @@ defmodule Ehos.Dev.Cluster do
       :ok = clock.sleep(@create_wait)
       create_cluster(runner, progress, clock, attempt + 1)
     else
-      failure("k3d", {output, status})
+      k3d_failure({output, status})
     end
   end
 
-  defp created(result, _runner, _progress, _clock, _attempt), do: failure("k3d", result)
+  defp created(result, _runner, _progress, _clock, _attempt), do: k3d_failure(result)
+
+  defp k3d_failure({output, _status} = result) when is_binary(output) do
+    {:error, message} = failure("k3d", result)
+    {:error, message <> port_hint(output =~ "address already in use")}
+  end
+
+  defp k3d_failure(result), do: failure("k3d", result)
+
+  defp port_hint(true),
+    do:
+      "\nA port the cluster needs (#{@config_file}) was taken while k3d started it. " <>
+        "Stop whatever listens on it, then run this again"
+
+  defp port_hint(false), do: ""
 
   # The chart's PostgreSQL instances, as its values.yaml lists them, with `shared` sized for the
   # cluster tests, the keeper's and the data gateway's CPU requests, and the CPU an environment's

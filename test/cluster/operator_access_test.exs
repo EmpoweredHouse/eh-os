@@ -682,20 +682,57 @@ defmodule Ehos.Cluster.OperatorAccessTest do
     }
   end
 
-  # A pod Pod Security `restricted` admits, so only the image decides.
-  # #2417 (after #923, #954): the policy ehos-environment-isolated reads its params, the
-  # namespace's NetworkPolicy ehos-default-deny, through the API server's cache, which can lag the
-  # NetworkPolicy the operator made; until it has them, it refuses every pod with "no params
-  # found". Waits until a pod that may run is refused for no such reason.
+  # #2417 (after #923, #954): the policy ehos-environment-isolated takes its params from the
+  # namespace's NetworkPolicy ehos-default-deny, and refuses every pod with "no params found" until
+  # the operator has made it and the API server's cache holds it. Waits for each in turn; every
+  # question is bounded, and the last answer is said when the wait gives up.
   defp await_isolation_params(managed, image, dir) do
-    manifest = write!(pod(image), dir)
-
-    await("the policy ehos-environment-isolated found its params in #{managed}", 90, fn ->
-      {output, _status} = kubectl(["-n", managed, "create", "--dry-run=server", "-f", manifest])
-      not (output =~ "no params found")
+    await("#{managed}'s ehos-default-deny was not made", 60, fn ->
+      match?(
+        {_, 0},
+        kubectl([
+          "-n",
+          managed,
+          "get",
+          "networkpolicy",
+          "ehos-default-deny",
+          "--request-timeout=5s"
+        ])
+      )
     end)
+
+    await_params(managed, write!(pod(image), dir), System.monotonic_time(:second) + 90)
   end
 
+  defp await_params(managed, manifest, deadline) do
+    {output, _status} =
+      kubectl([
+        "-n",
+        managed,
+        "create",
+        "--dry-run=server",
+        "--request-timeout=5s",
+        "-f",
+        manifest
+      ])
+
+    params_found(output =~ "no params found", output, managed, manifest, deadline)
+  end
+
+  defp params_found(false, _output, _managed, _manifest, _deadline), do: :ok
+
+  defp params_found(true, output, managed, manifest, deadline) do
+    if System.monotonic_time(:second) > deadline,
+      do:
+        flunk(
+          "ehos-environment-isolated still found no params in #{managed} after 90 s: #{output}"
+        )
+
+    Process.sleep(1_000)
+    await_params(managed, manifest, deadline)
+  end
+
+  # A pod Pod Security `restricted` admits, so only the image decides.
   defp pod(image, opts \\ []) do
     container = fn name, image ->
       %{
