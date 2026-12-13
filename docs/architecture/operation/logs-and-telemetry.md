@@ -72,6 +72,10 @@ credential it was opened with expires ([D-97](../../adr/0097-the-api-follows-log
   governance plane reach the store, without TLS ([certificates](certificates.md#what-is-not-tls)).
 - **One workload can crowd the others out**: the collector's queue is shared and not rationed
   ([#458](https://github.com/EmpoweredHouse/eh-os/issues/458)).
+- **Nothing is kept off the server** unless the installation binds a destination, and the lines an
+  investigation needs, the ingress controller's requests, the API server's actions and the server's
+  own logs, are not collected. Planned, in the proposed [D-225](../../adr/0225-an-installation-s-evidence-leaves-the-server-over-otlp-to-a-receiver-the-company-holds-its-security-logs-and-its-audit-record-as-log-lines.md): those lines, EHOS's own and
+  OpenBao's audit are evidence, sent to a receiver the company holds.
 
 ## Where the detail is
 

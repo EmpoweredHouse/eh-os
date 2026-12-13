@@ -95,6 +95,9 @@ stays and its personal fields cannot be read.
 
 - **No tamper evidence.** EHOS's audit record has no chain or signature that would show a row changed
   ([G-21](../../ADR.md#g-21)); nor does an application's record.
+- **No copy off the server.** EHOS's audit record is only in the governance database. Planned, in
+  the proposed [D-225](../../adr/0225-an-installation-s-evidence-leaves-the-server-over-otlp-to-a-receiver-the-company-holds-its-security-logs-and-its-audit-record-as-log-lines.md): each row also leaves the server as a numbered, chained log line, to a
+  receiver the company holds.
 - **An application's command and decision rows can be changed** by its own running code, and its log
   of events by the schema's owner
   ([EmpoweredHouse/ehos_contract#334](https://github.com/EmpoweredHouse/ehos_contract/issues/334)).
