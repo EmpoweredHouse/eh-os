@@ -18,8 +18,18 @@ defmodule Ehos.ReleaseTest do
   # release loads every module at start.
   @tag evidence: "D-224"
   test "the release starts in interactive mode unless the environment sets RELEASE_MODE" do
-    assert File.read!("rel/env.sh.eex") =~
-             ~r/^export RELEASE_MODE="\$\{RELEASE_MODE:-interactive\}"$/m
+    assert release_mode([{"RELEASE_MODE", nil}]) == "interactive"
+    assert release_mode([{"RELEASE_MODE", "embedded"}]) == "embedded"
+  end
+
+  # The release's start script sources env.sh, then defaults RELEASE_MODE to embedded.
+  defp release_mode(env) do
+    {mode, 0} =
+      System.cmd("sh", ["-c", ~s(. rel/env.sh.eex; printf %s "${RELEASE_MODE:-embedded}")],
+        env: env
+      )
+
+    mode
   end
 
   describe "waiting for the database" do
