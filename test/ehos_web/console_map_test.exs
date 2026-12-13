@@ -21,7 +21,8 @@ defmodule EhosWeb.ConsoleMapTest do
   # the id of the next one: it crosses no `<` that opens a tag, only `<-` and a comparison.
   @section_start ~r/<(?:\.section|\.table_card|section)\b/
   @section_tag ~r/\G<(\.section|\.table_card|section)\b((?:[^<]|<[-=]|\s<\s)*?)(?<![\w-])id=(?:"([^"]*)"|(\{[^}]*\}))/
-  @sent ~r/phx-(?:click|submit|change)="([^"]+)"|JS\.push\("([^"]+)"/
+  # An event a template binds, one `JS.push/1` sends, or one a colocated hook pushes.
+  @sent ~r/phx-(?:click|submit|change)="([^"]+)"|JS\.push\("([^"]+)"|pushEvent\("([^"]+)"/
   @handler ~r/def handle_event\((.*?)\b(?:do\b|do:)/s
   @literal_id ~r/(?<![\w-])id="([^"]+)"/
   @gap ~r/\bgaps?\b/i

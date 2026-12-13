@@ -23,7 +23,6 @@ defmodule EhosWeb.EnvironmentComponents do
 
   alias Ehos.Accounts.Scope
   alias Ehos.Deployments
-  alias Ehos.Environments
   alias Ehos.Environments.Environment
   alias EhosWeb.Forms
 
@@ -141,9 +140,7 @@ defmodule EhosWeb.EnvironmentComponents do
       |> chosen(params["parked-id"])
 
     case Deployments.request_parked(scope, environment, attrs) do
-      # The object holds the request now: every page shows it at its next read.
       {:ok, request} ->
-        :ok = Environments.forget_shown_status(environment.name)
         {:info, parked_done(request)}
 
       {:error, reason} ->
