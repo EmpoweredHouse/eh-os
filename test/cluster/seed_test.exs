@@ -265,7 +265,18 @@ defmodule Ehos.Cluster.SeedTest do
   # The last 20 lines of each pod's seed container, cut of any credential: a crash says why.
   defp seed_logs(c, {:ok, pods}) do
     for %{name: name} <- pods, into: "" do
-      logs = read(["-n", "ehos-env-#{c.environment}", "logs", name, "-c", "seed", "--tail=20"])
+      logs =
+        read([
+          "-n",
+          "ehos-env-#{c.environment}",
+          "logs",
+          name,
+          "-c",
+          "seed",
+          "--tail=20",
+          "--limit-bytes=16384"
+        ])
+
       "#{name}'s seed logged:\n#{redacted(logs)}\n"
     end
   end
