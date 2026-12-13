@@ -9,8 +9,9 @@ consulted: []
 
 *Amended by [D-225](0225-an-installation-s-evidence-leaves-the-server-over-otlp-to-a-receiver-the-company-holds-its-security-logs-and-its-audit-record-as-log-lines.md) (accepted, 13 December 2026):*
 the audit record, OpenBao's audit, the API server's audit log, the ingress controller's access
-log, the server's journal and EHOS's own logs are evidence, not telemetry: they go to a receiver
-for evidence the company holds, and their loss is counted and shown.
+log, the server's journal for sshd, sudo and k3s, and EHOS's own logs are evidence, not telemetry.
+When the installation names a receiver for evidence, they go there, and a loss is counted, not
+prevented.
 
 *Amended by [D-102](0102-an-application-s-logs-are-read-through-a-role-of-their-own-bound-per-application-and-the-platform-operator-reads-only-ehos-s-own.md) (accepted, 14 October 2026):* an
 application's logs are read with `ehos.telemetry.read` through `ehos.application_administrator` or
