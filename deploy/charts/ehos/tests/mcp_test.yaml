@@ -282,7 +282,7 @@ tests:
             burst: 30
             period: 1s
 
-  - it: lets one client address hold at most 8 requests open at the ingress controller, before it reads their bodies (#2237)
+  - it: lets one client address hold at most 8 requests open at the ingress controller, counted by the address its connection comes from, before it reads their bodies (#2237)
     documentSelector:
       path: metadata.name
       value: ehos-mcp-in-flight
@@ -294,6 +294,9 @@ tests:
           path: spec.inFlightReq
           value:
             amount: 8
+            sourceCriterion:
+              ipStrategy:
+                depth: 0
 
   - it: reads a request's whole body at the ingress controller, at most 256 KiB, before the MCP server holds a connection for it (#2237)
     documentSelector:

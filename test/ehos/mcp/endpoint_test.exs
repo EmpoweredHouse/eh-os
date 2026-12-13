@@ -152,6 +152,14 @@ defmodule Ehos.Mcp.EndpointTest do
       assert mcp(c, "/staging", other, list_tools()).status == 200
     end
 
+    test "counts the person's requests from all their clients together", c do
+      other_client = token(%{"sub" => "person_busy", "client_id" => "another-assistant"})
+      stub(GovernanceMock, :view, fn _settings, _token -> {:ok, view()} end)
+      hold_open(c, "person_busy", 4)
+
+      assert mcp(c, "/staging", other_client, list_tools()).status == 429
+    end
+
     test "a request that ends gives its place back", c do
       busy = token(%{"sub" => "person_busy"})
       stub(GovernanceMock, :view, fn _settings, _token -> {:ok, view()} end)

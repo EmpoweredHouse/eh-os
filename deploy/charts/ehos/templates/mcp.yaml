@@ -322,6 +322,10 @@ spec:
 # #2237: the requests one client address holds open, before the ingress controller reads their
 # bodies, which it holds in its memory before the MCP server checks a token: at most 2 MiB for
 # one address, where the rate limit alone would let it keep hundreds for the read timeout.
+# Without a sourceCriterion, inFlightReq counts by the request's host, so all clients of
+# `mcp.<host>` would share the 8, and one address holding 8 slow bodies would refuse everyone
+# else's. `depth: 0` counts by the address the connection comes from, as the rate limit does, and
+# ignores X-Forwarded-For, which a client sets.
 apiVersion: traefik.io/v1alpha1
 kind: Middleware
 metadata:
@@ -333,6 +337,9 @@ metadata:
 spec:
   inFlightReq:
     amount: 8
+    sourceCriterion:
+      ipStrategy:
+        depth: 0
 ---
 # #2237: the ingress controller reads a request's whole body before it sends it on, so a body sent
 # a little at a time holds the controller, not one of the 8 connections of a pod. A body over the
