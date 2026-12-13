@@ -90,6 +90,16 @@ defmodule EhosWeb.ServiceAgreementLiveTest do
     assert has_element?(view, "#agree-caller-#{c.caller}")
   end
 
+  test "the service's tab says why it lists no callers in an environment where none asks", c do
+    other = environment_fixture()
+
+    {:ok, view, _html} =
+      live(c.conn, ~p"/applications/#{c.service}?#{[environment: other.name]}")
+
+    assert has_element?(view, "#service-callers-empty #no-service-callers", "No callers")
+    refute has_element?(view, "#service-callers-list")
+  end
+
   test "the calling application's tab shows the service, its state and the variable", c do
     {:ok, view, _html} =
       live(c.conn, ~p"/applications/#{c.caller}?#{[environment: c.target.name]}")

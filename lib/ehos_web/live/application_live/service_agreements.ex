@@ -24,13 +24,21 @@ defmodule EhosWeb.ApplicationLive.ServiceAgreements do
   """
   @spec callers(map()) :: Phoenix.LiveView.Rendered.t()
   def callers(assigns) do
+    assigns = assign(assigns, :hosts, service_hosts(assigns.requests))
+
     ~H"""
-    <.section id="service-callers" title="Callers" explained="service-callers-why">
+    <.table_card id="service-callers" title="Callers" count={length(@requests)}>
       <:description>
         These applications ask to call {@application.name} in {@environment.name}. An application can open a connection to {@application.name} only after a person who can deploy {@application.name} here agrees. Then EHOS gives the application the address of {@application.name}. The call carries no credential, so {@application.name} cannot tell its callers apart.
       </:description>
-
-      <.hosts_notice service={@application.name} requests={@requests} />
+      <:notice :if={@hosts != []}>
+        <.hosts_notice service={@application.name} hosts={@hosts} />
+      </:notice>
+      <:empty>
+        <span id="no-service-callers">
+          No callers. An application shows here when its deployment in {@environment.name} asks to call {@application.name}.
+        </span>
+      </:empty>
 
       <.table id="service-callers-list" rows={@requests} row_id={&"service-caller-#{&1.application}"}>
         <:col :let={request} label="Application">
@@ -60,13 +68,8 @@ defmodule EhosWeb.ApplicationLive.ServiceAgreements do
             Withdraw service agreement
           </.button>
         </:col>
-        <:empty>
-          <span id="no-service-callers">
-            No callers. An application shows here when its deployment in {@environment.name} asks to call {@application.name}.
-          </span>
-        </:empty>
       </.table>
-    </.section>
+    </.table_card>
     """
   end
 
@@ -83,14 +86,20 @@ defmodule EhosWeb.ApplicationLive.ServiceAgreements do
   @spec services(map()) :: Phoenix.LiveView.Rendered.t()
   def services(assigns) do
     ~H"""
-    <.section id="services-called" title="Utility services" explained="services-called-why">
+    <.table_card id="services-called" title="Utility services" count={length(@requests)}>
       <:description>
         {@application.name} asks to call these utility services in {@environment.name}. It can call one only while a service agreement holds. A person who can deploy the utility service here agrees on the page of the utility service. While the service agreement holds, EHOS gives {@application.name} the address of the service in the variable that the table shows.
       </:description>
-
-      <.notice :if={Enum.any?(@requests, &(&1.hosts != []))} id="services-called-hosts">
-        Some of these services send data to hosts outside the installation. What {@application.name} sends such a service can reach these hosts, though the authority of {@application.name} does not name them. Such a service agreement holds only after a person who can approve releases of {@application.name} here also agrees.
-      </.notice>
+      <:notice :if={Enum.any?(@requests, &(&1.hosts != []))}>
+        <.notice id="services-called-hosts">
+          Some of these services send data to hosts outside the installation. What {@application.name} sends such a service can reach these hosts, though the authority of {@application.name} does not name them. Such a service agreement holds only after a person who can approve releases of {@application.name} here also agrees.
+        </.notice>
+      </:notice>
+      <:empty>
+        <span id="no-services-called">
+          No utility services. A service shows here when the deployment of {@application.name} in {@environment.name} asks to call one.
+        </span>
+      </:empty>
 
       <.table id="services-called-list" rows={@requests} row_id={&"service-called-#{&1.service}"}>
         <:col :let={request} label="Utility service">
@@ -135,25 +144,20 @@ defmodule EhosWeb.ApplicationLive.ServiceAgreements do
           </.button>
         </:col>
       </.table>
-    </.section>
+    </.table_card>
     """
   end
 
-  attr :service, :string, required: true
-  attr :requests, :list, required: true
-
   # D-175: the hosts that the service's version in force here names, which its callers reach
   # through it: the same for every row of its tab.
-  defp hosts_notice(assigns) do
-    assigns =
-      assign(
-        assigns,
-        :hosts,
-        Enum.find_value(assigns.requests, [], &(&1.hosts != [] && &1.hosts))
-      )
+  defp service_hosts(requests), do: Enum.find_value(requests, [], &(&1.hosts != [] && &1.hosts))
 
+  attr :service, :string, required: true
+  attr :hosts, :list, required: true
+
+  defp hosts_notice(assigns) do
     ~H"""
-    <.notice :if={@hosts != []} id="service-hosts">
+    <.notice id="service-hosts">
       {@service} sends data to these hosts outside the installation: <.hosts hosts={@hosts} />
       What an application sends {@service} can reach these hosts. A service agreement holds only after a person who can approve releases of the application here also agrees.
     </.notice>
