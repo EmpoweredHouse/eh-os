@@ -154,12 +154,16 @@ defmodule EhosWeb.WorkloadMailAPITest do
     body["access_token"]
   end
 
+  # With its length, as an HTTP client sends it.
   defp send_mail(token, body, headers \\ []) do
+    json = Jason.encode!(body)
+
     build_conn()
     |> prepend_req_headers(headers)
     |> put_req_header("authorization", "Bearer #{token}")
     |> put_req_header("content-type", "application/json")
-    |> post(~p"/api/v1/mail", Jason.encode!(body))
+    |> put_req_header("content-length", Integer.to_string(byte_size(json)))
+    |> post(~p"/api/v1/mail", json)
   end
 
   # A large message holds the node's place until the process that sent it ends, as a connection's
@@ -170,20 +174,18 @@ defmodule EhosWeb.WorkloadMailAPITest do
     conn
   end
 
-  defp assert_free do
-    assert {:ok, _conn} = LargeBodies.hold(build_conn())
-    LargeBodies.release()
-  end
-
   # The registry drops a process's place once it learns the process ended.
   defp await_free(tries \\ 100) do
-    case LargeBodies.hold(build_conn()) do
+    case LargeBodies.hold(build_conn(), "test") do
       {:ok, _conn} ->
         LargeBodies.release()
 
-      :busy when tries > 0 ->
+      {:busy, _holders} when tries > 0 ->
         Process.sleep(10)
         await_free(tries - 1)
+
+      {:busy, holders} ->
+        flunk("the node's place for a large body is still held, by #{inspect(holders)}")
     end
   end
 
@@ -369,7 +371,7 @@ defmodule EhosWeb.WorkloadMailAPITest do
 
     holder =
       spawn_link(fn ->
-        {:ok, _conn} = LargeBodies.hold(build_conn())
+        {:ok, _conn} = LargeBodies.hold(build_conn(), "another-workload")
         send(test, :held)
         Process.sleep(:infinity)
       end)
@@ -392,7 +394,11 @@ defmodule EhosWeb.WorkloadMailAPITest do
         end
       end)
 
-    assert log =~ "A large message was refused: another holds the node's place"
+    {:ok, %{"sub" => workload}} = Credentials.verify(token, "ehos")
+
+    assert log =~
+             "A large message of workload #{workload} was refused: the node reads one of " <>
+               "workload another-workload"
 
     refute_email_sent()
 
@@ -438,15 +444,22 @@ defmodule EhosWeb.WorkloadMailAPITest do
     assert byte_size(dense) < Ehos.Mail.max_body_bytes() - 100
     token = credential(c)
 
-    assert_error_sent 413, fn ->
-      build_conn()
-      |> put_req_header("authorization", "Bearer #{token}")
-      |> put_req_header("content-type", "application/json")
-      |> post(~p"/api/v1/mail", ~s({"attachments":#{dense}}))
-    end
+    body = ~s({"attachments":#{dense}})
 
-    # The parser refused it, and the node's place is free for the next.
-    assert_free()
+    # Refused in the node's place, which the connection gives back as it ends with the answer.
+    fn ->
+      assert_error_sent 413, fn ->
+        build_conn()
+        |> put_req_header("authorization", "Bearer #{token}")
+        |> put_req_header("content-type", "application/json")
+        |> put_req_header("content-length", Integer.to_string(byte_size(body)))
+        |> post(~p"/api/v1/mail", body)
+      end
+    end
+    |> Task.async()
+    |> Task.await(30_000)
+
+    await_free()
   end
 
   test "answers mail_disabled while the installation sends no mail", c do

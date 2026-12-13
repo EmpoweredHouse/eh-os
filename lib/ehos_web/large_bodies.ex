@@ -8,7 +8,8 @@ defmodule EhosWeb.LargeBodies do
   A `Registry` with duplicate keys counts them, one entry for each body, and drops a body's entry
   when the request's process ends, which is what frees the body's memory: over HTTP/1, the answer
   closes the connection, so its process does not live on to serve another request; over HTTP/2,
-  each request has a process of its own. A body the parser refuses gives its place back at once.
+  each request has a process of its own. A body the parser refuses is answered with an error that
+  ends the connection too.
   """
 
   @registry EhosWeb.LargeBodies.Registry
@@ -24,17 +25,19 @@ defmodule EhosWeb.LargeBodies do
   def limit, do: @limit
 
   @doc """
-  Holds a place for `conn`'s body until the calling process ends, with an answer that closes an
-  HTTP/1 connection, or answers `:busy`, holding none, when #{@limit} already hold one.
+  Holds a place for `conn`'s body, sent by `holder`, until the calling process ends, with an
+  answer that closes an HTTP/1 connection; or answers `{:busy, holders}`, holding none, when
+  #{@limit} already hold one, with who sent theirs.
   """
-  @spec hold(Plug.Conn.t()) :: {:ok, Plug.Conn.t()} | :busy
-  def hold(conn) do
-    {:ok, _owner} = Registry.register(@registry, :body, nil)
+  @spec hold(Plug.Conn.t(), String.t()) :: {:ok, Plug.Conn.t()} | {:busy, [String.t()]}
+  def hold(conn, holder) do
+    {:ok, _owner} = Registry.register(@registry, :body, holder)
+    held = Registry.lookup(@registry, :body)
 
     # Two bodies that register at once may both count the other, and both be refused.
-    if length(Registry.lookup(@registry, :body)) > @limit do
+    if length(held) > @limit do
       release()
-      :busy
+      {:busy, for({pid, other} <- held, pid != self(), do: other)}
     else
       {:ok, Plug.Conn.register_before_send(conn, &close/1)}
     end

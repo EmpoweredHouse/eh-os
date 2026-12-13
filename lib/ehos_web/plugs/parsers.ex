@@ -27,7 +27,7 @@ defmodule EhosWeb.Plugs.Parsers do
   alias Ehos.Credentials
   alias Ehos.Workloads
   alias Ehos.Workloads.Workload
-  alias EhosWeb.{APIRefusal, LargeBodies}
+  alias EhosWeb.APIRefusal
   alias EhosWeb.Plugs.{APIAuth, MailBody, OAuthRefusals}
 
   require Logger
@@ -75,21 +75,20 @@ defmodule EhosWeb.Plugs.Parsers do
 
   def call(conn, %{default: default}), do: Plug.Parsers.call(conn, default)
 
-  # A body the parser refuses, or one it could not decode, gives the node's place back at once.
-  # Throwing is the one way out of `Plug.Parsers` that is not one of its own refusals.
+  # Throwing is the one way out of `Plug.Parsers` that is not one of its own refusals. A body the
+  # parser refuses raises, and the connection, its process and its place end with the answer.
   defp parse_mail(conn, mail, workload) do
-    Plug.Parsers.call(conn, mail)
-  rescue
-    exception ->
-      LargeBodies.release()
-      reraise exception, __STACKTRACE__
+    conn
+    |> Plug.Conn.put_private(:ehos_mail_workload, workload)
+    |> Plug.Parsers.call(mail)
   catch
-    {MailBody, :busy, conn} ->
-      Logger.warning("A large message was refused: another holds the node's place",
-        workload: workload
+    {MailBody, :busy, conn, holders} ->
+      Logger.warning(
+        "A large message of workload #{workload} was refused: the node reads one of " <>
+          "workload #{Enum.join(holders, ", ")}"
       )
 
-      # The parser read part of the body, so over HTTP/1 the connection ends with this answer.
+      # Part of the body is unread, so over HTTP/1 the connection ends with this answer.
       conn
       |> OAuthRefusals.close()
       |> APIRefusal.too_many_calls(@retry_after_seconds)

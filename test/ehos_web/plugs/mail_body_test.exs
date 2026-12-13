@@ -14,7 +14,20 @@ defmodule EhosWeb.Plugs.MailBodyTest do
     conn = parse([{:more, @first}, {:ok, ~s({"subject": "Hello"})}], 1_000)
 
     assert conn.body_params == %{"subject" => "Hello"}
-    assert LargeBodies.hold(conn(:post, "/")) == :busy
+
+    assert fn -> LargeBodies.hold(conn(:post, "/"), "another") end |> Task.async() |> Task.await() ==
+             {:busy, ["a-workload"]}
+
+    LargeBodies.release()
+  end
+
+  test "refuses a body past 8 MB that does not say its length, without the place" do
+    # A chunked body could keep a read waiting past the deadline, a byte at a time.
+    assert_raise Plug.Parsers.RequestTooLargeError, fn ->
+      parse([{:more, @first}], 1_000, nil)
+    end
+
+    assert {:ok, _conn} = LargeBodies.hold(conn(:post, "/"), "another")
     LargeBodies.release()
   end
 
@@ -22,14 +35,14 @@ defmodule EhosWeb.Plugs.MailBodyTest do
     chunks = [{:more, @first} | List.duplicate({:more, " ", 30}, 20)]
 
     assert_raise Plug.TimeoutError, fn -> parse(chunks, 50) end
-    # Plug.Parsers' caller gives the place back.
+    # The place is given back when the request's process ends, after the answer.
     LargeBodies.release()
   end
 
   test "refuses a first read that stopped short of 8 MB as too large, without the place" do
     # As an HTTP/2 stream's read answers when it waits past its timeout.
     assert_raise Plug.Parsers.RequestTooLargeError, fn -> parse([{:more, "{"}], 1_000) end
-    assert {:ok, _conn} = LargeBodies.hold(conn(:post, "/"))
+    assert {:ok, _conn} = LargeBodies.hold(conn(:post, "/"), "another")
     LargeBodies.release()
   end
 
@@ -49,7 +62,7 @@ defmodule EhosWeb.Plugs.MailBodyTest do
     end
   end
 
-  defp parse(chunks, rest_within) do
+  defp parse(chunks, rest_within, length \\ "12000000") do
     Process.put(:chunks, chunks)
 
     opts =
@@ -62,9 +75,14 @@ defmodule EhosWeb.Plugs.MailBodyTest do
         rest_within: rest_within
       )
 
-    :post
-    |> conn("/api/v1/mail")
-    |> Plug.Conn.put_req_header("content-type", "application/json")
+    conn =
+      :post
+      |> conn("/api/v1/mail")
+      |> Plug.Conn.put_req_header("content-type", "application/json")
+      |> Plug.Conn.put_private(:ehos_mail_workload, "a-workload")
+
+    conn
+    |> then(&if(length, do: Plug.Conn.put_req_header(&1, "content-length", length), else: &1))
     |> Plug.Parsers.call(opts)
   end
 end

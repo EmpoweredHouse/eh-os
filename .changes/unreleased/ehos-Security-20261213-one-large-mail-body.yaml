@@ -1,6 +1,6 @@
 project: ehos
 kind: Security
-body: 'Each node of the governance plane now reads one large mail message at a time. Before, an application''s workload could send several large messages to `POST /api/v1/mail` at once, or one after another on connections it kept open, and a node could run out of memory. A large message is one past 8 MB, or one whose JSON needs more memory to decode than any other request gets, such as long text escaped throughout. Another large message, while the node reads one, gets 429 `too_many_calls` with `Retry-After`. The answer to a large message closes its connection, and the rest of a body past 8 MB must come within 60 seconds.'
+body: 'Each node of the governance plane now reads one large mail message at a time. Before, an application''s workload could send several large messages to `POST /api/v1/mail` at once, or one after another on connections it kept open, and a node could run out of memory. A large message is one past 8 MB, or one whose JSON needs more memory to decode than any other request gets, such as long text escaped throughout. Another large message, while the node reads one, gets 429 `too_many_calls` with `Retry-After`. The answer to a large message closes its connection, and a body past 8 MB must say its length in `Content-Length` and come within 60 seconds.'
 time: 2026-12-13T22:20:00+01:00
 custom:
     Breaking: "No"

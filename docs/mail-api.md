@@ -60,9 +60,10 @@ does, if it scans. With a workload's credential, the route reads a JSON body lar
 limit of 8 MB. The limit is what these files take in base64. Each node of the governance plane
 reads one large message at a time: a body past 8 MB, or one whose JSON needs much memory to
 decode, such as long text escaped throughout. Another large message meanwhile is answered 429,
-with `Retry-After`; send it again after that wait. A body past 8 MB under a credential
-that does not verify, or none, is answered 401, not 413, so a workload whose credential EHOS no
-longer takes, as after its keys rotate, takes a new one and sends again.
+with `Retry-After`; send it again after that wait. A body past 8 MB must say its length in
+`Content-Length`, and come within 60 seconds after its first 8 MB. A body past 8 MB under a
+credential that does not verify, or none, is answered 401, not 413, so a workload whose credential
+EHOS no longer takes, as after its keys rotate, takes a new one and sends again.
 
 Every message comes from the installation's sending address (`MAIL_FROM`) under the application's
 name, with a `Message-ID` under that address's domain and the headers `X-EHOS-Application` and
