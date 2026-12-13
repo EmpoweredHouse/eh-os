@@ -93,10 +93,13 @@ it at start.
 - Bad, because the code server then looks for a module that is not loaded yet in the working
   directory and in `$ERL_LIBS` before the release's `lib/`. A file that someone writes there with a
   module's name would load in its place. That is safe while the working directory is one the role
-  cannot write and no pod sets `workingDir` or `ERL_LIBS`. Each holds today. The roles run in
-  `/app/bin` (`rel/overlays/bin/server`) and the `eval` Jobs in `/app`. Root owns both, the image
-  runs as user 65534 (`Dockerfile`), and each container of EHOS's image has a read-only root
-  filesystem, in the chart and in each pod the operator writes. No test holds the last two yet.
+  cannot write and no pod sets `workingDir` or `ERL_LIBS`. Each holds today. The roles and the
+  migration run in `/app/bin` (`rel/overlays/bin/server`, `rel/overlays/bin/migrate`) and the other
+  `eval` Jobs in `/app`. Root owns both, the image runs as user 65534 (`Dockerfile`), and each
+  container of EHOS's image has a read-only root filesystem, in the chart and in each pod the
+  operator writes, which the chart's tests and the operator's hold. No test holds yet that root
+  owns `/app`, that no pod sets `ERL_LIBS`, or that a pod other than a data Job, whose admission
+  policy refuses it, sets no `workingDir`.
 - Neutral: the image does not get smaller, and a role that comes to call more of the code holds
   more of it. The memory of a role is then what it runs, not what the release holds. A role that
   calls every module ends near what `embedded` mode holds, and never above it.
@@ -112,8 +115,9 @@ it at start.
 - `test/cluster/release_mode_test.exs`, in the Cluster job's core, reads the command line of the
   BEAM in the governance plane's, the operator's and the keeper's pods, and fails unless it runs in
   `interactive` mode.
-- `test/ehos/application_test.exs` fails unless the governance plane's preflight loads the native
-  libraries, and refuses a module that does not load.
+- `test/ehos/application_test.exs` fails unless the check of the native libraries loads each one
+  and refuses a module that does not load. That the governance plane's preflight calls it, with
+  both libraries, is held by review, not by a test.
 - What must be written: a Cluster test that reads each role's memory with `kubectl top` once
   started, and fails if a pod of EHOS's image uses more than 160Mi at rest. Until it is written,
   `mix ehos.mcp.memory` measures the MCP server's image, and a person reads `kubectl top` on the
@@ -125,7 +129,7 @@ it at start.
 
 - Good, because nothing changes in how the release starts.
 - Bad, because no setting brings a role below about 180MiB of anonymous memory: a collection after
-  start, no cache of memory segments, and fewer `malloc` arenas each took 10MiB at most.
+  start, no cache of memory segments, and fewer `malloc` arenas each took 11MiB at most.
 - Bad, because the 9 pods of the chart's defaults at 256Mi each, with the requests of the rest of
   the installation, ask for about 3.7GiB, over D-142's budget of 3 GiB. With one gateway, one relay
   and one MCP server they ask for about 2.95GiB, with no room left for one bus proxy (256Mi each).
