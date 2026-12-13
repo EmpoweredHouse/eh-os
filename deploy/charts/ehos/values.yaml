@@ -420,7 +420,8 @@ mcp:
   # up to 204Mi as it starts, 252Mi with 1000 views and 5000 credentials cached, and up to about
   # 390Mi when it also answers requests, 8 at once, each with the largest body, view and answer it
   # reads, 256KiB each; on a node with 32 CPUs, 276Mi and about 420Mi. With the page cache and the
-  # kernel's memory, which the limit counts too, the most was 461Mi and 488Mi. Its views cache can take up to `maxViews` times 64KiB. Measure an image with `mix ehos.mcp.memory` (#2212, #2292). Its `ephemeral-storage` limit is also the most it may write to its `/tmp` (#586).
+  # kernel's memory, which the limit counts too, the container held at most 461Mi and 488Mi from
+  # its start, the measurement's own cache fill included. Its views cache can take up to `maxViews` times 64KiB. Measure an image with `mix ehos.mcp.memory` (#2212, #2292). Its `ephemeral-storage` limit is also the most it may write to its `/tmp` (#586).
   resources:
     requests:
       cpu: 50m

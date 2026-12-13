@@ -76,7 +76,7 @@ defmodule Mix.Tasks.Ehos.Mcp.Memory do
       once started: #{started} MiB
       with #{views} views and #{credentials} credentials cached: #{full} MiB
       and while it answered #{requests * waves} requests, #{requests} at once, each with a #{kib(body)} KiB body, a #{kib(view)} KiB view and a #{kib(answer)} KiB answer: #{loaded} MiB at most of its samples
-    The most memory of any kind it held, as the kernel counts it, page cache included: #{high_water} MiB\
+    The most memory of any kind its container held since it started, the fill and the page cache included: #{high_water} MiB\
     """
   end
 

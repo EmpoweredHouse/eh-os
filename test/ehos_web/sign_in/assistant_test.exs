@@ -1019,6 +1019,9 @@ defmodule EhosWeb.SignIn.AssistantTest do
 
       {400, %{"error" => error}} ->
         {:error, error}
+
+      {status, body} ->
+        flunk("the internal listener answered #{status}: #{inspect(body)}")
     end
   end
 

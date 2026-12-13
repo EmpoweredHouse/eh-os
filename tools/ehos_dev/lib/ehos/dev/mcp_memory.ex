@@ -25,8 +25,9 @@ defmodule Ehos.Dev.McpMemory do
   body, its view, encoded once, and the application's answer, as JSON and decoded, as the role
   holds them. The measurement fails unless every request is answered. A sample can miss a spike
   shorter than the time between two, so it also reads the cgroup's `memory.peak`, the most the
-  kernel saw the container use while it ran: an upper bound, since it counts the page cache and the
-  kernel's memory too, as a pod's memory limit does.
+  kernel saw the container use since it started: an upper bound, since it also counts the start,
+  the fill's own virtual machine that `rpc` starts, and the page cache and the kernel's memory, as
+  a pod's memory limit does.
 
   The caches are filled through `bin/ehos rpc`, so the role runs the release with Erlang
   distribution on, which the image turns off (`rel/env.sh.eex`), as root, and with a random cookie.
@@ -77,7 +78,8 @@ defmodule Ehos.Dev.McpMemory do
   @typedoc """
   What `measure/2` read: the most anonymous memory while the role started, what it held once
   started, what it held with its caches full, and the most of its samples while it served the
-  requests; and the most memory of any kind it ever held, as the kernel counts it.
+  requests; and the most memory of any kind its container held since it started, the fill
+  included, as the kernel counts it.
   """
   @type result :: %{
           start_peak: mib(),

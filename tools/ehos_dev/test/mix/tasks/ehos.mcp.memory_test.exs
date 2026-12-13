@@ -57,7 +57,7 @@ defmodule Mix.Tasks.Ehos.Mcp.MemoryTest do
              "and while it answered 80 requests, 8 at once, each with a 256 KiB body, a 256 KiB view and a 256 KiB answer: 200 MiB at most of its samples"
 
     assert report =~
-             "The most memory of any kind it held, as the kernel counts it, page cache included: 230 MiB"
+             "The most memory of any kind its container held since it started, the fill and the page cache included: 230 MiB"
   end
 
   test "says why the measurement failed" do
