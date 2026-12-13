@@ -115,39 +115,57 @@ defmodule Ehos.Assistants.Document do
   def max_reason_length, do: @max_reason_length
 
   @doc """
-  `document`, as kept, with each text `read/2` holds to `Ehos.Text.hidden?/1` left out (nil) when
-  it holds a character a person does not see: what an assistant is served of it. A document kept
-  before `read/2` refused such text was not read for it (#2241), and the rule may refuse more
-  characters than it did when a document was kept (D-220).
+  `document`, as kept, as an assistant is served it: read again with the rules `read/2` holds its
+  text and its labels to now. A document kept before a rule refused what it holds was not read for
+  it (#2241), and a rule may refuse more characters than it did when a document was kept (D-220).
+
+  Each description and guidance that holds a character a person does not see
+  (`Ehos.Text.hidden?/1`) is left out (nil). A capability, a process or a contract with a label
+  that is not one (`Ehos.Text.label_refusal/1`) is left out whole: a label is required, and an
+  enum's member is a value the assistant sends, so neither can be changed.
   """
   @spec served(map() | nil) :: map() | nil
   def served(nil), do: nil
 
   def served(%{} = document) do
+    document
+    |> section("capabilities", &labelled?(capability_labels(&1, [])))
+    |> section("processes", &labelled?([{&1["label"], []}]))
+    |> section("contracts", &labelled?([{&1["context_label"], []}]))
+    |> unseen_texts()
+  end
+
+  defp section(document, key, keep?), do: map_section(document, key, &Enum.filter(&1, keep?))
+
+  defp map_section(document, key, fun) do
+    case document do
+      %{^key => entries} when is_list(entries) -> %{document | key => fun.(entries)}
+      _none -> document
+    end
+  end
+
+  defp labelled?(named) do
+    Enum.all?(named, fn {text, _path} ->
+      not is_binary(text) or Text.label_refusal(text) == nil
+    end)
+  end
+
+  defp unseen_texts(document) do
     Enum.reduce(@texts, document, fn {section, _named_by, keys}, served ->
-      case served do
-        %{^section => entries} when is_list(entries) ->
-          %{served | section => Enum.map(entries, &seen(&1, keys))}
-
-        _none ->
-          served
-      end
+      map_section(served, section, fn entries ->
+        Enum.map(entries, fn entry -> Enum.reduce(keys, entry, &unseen/2) end)
+      end)
     end)
   end
 
-  defp seen(%{} = entry, keys) do
-    Enum.reduce(keys, entry, fn key, seen ->
-      case seen do
-        %{^key => text} when is_binary(text) ->
-          if Ehos.Text.hidden?(text), do: %{seen | key => nil}, else: seen
-
-        _other ->
-          seen
-      end
-    end)
+  defp unseen(key, %{} = entry) do
+    if hidden_text?(entry[key]), do: %{entry | key => nil}, else: entry
   end
 
-  defp seen(entry, _keys), do: entry
+  defp unseen(_key, entry), do: entry
+
+  defp hidden_text?(text) when is_binary(text), do: Text.hidden?(text)
+  defp hidden_text?(_none), do: false
 
   @doc """
   What EHOS keeps of `bytes`, an assistant document that came with the manifest whose canonical
@@ -396,9 +414,7 @@ defmodule Ehos.Assistants.Document do
         ),
         for(
           {capability, index} <- Enum.with_index(decoded["capabilities"]),
-          key <- ["input", "output"],
-          is_map_key(capability, key),
-          named <- schema_labels(capability[key], ["capabilities", index, key]),
+          named <- field_labels(capability, ["capabilities", index]),
           do: named
         )
       ])
@@ -427,7 +443,7 @@ defmodule Ehos.Assistants.Document do
     reasons =
       for {text, path, key, name} <- texts,
           is_binary(text),
-          Ehos.Text.hidden?(text),
+          Text.hidden?(text),
           do:
             "#{pointer(path)}: holds a character a person does not see, such as a control, " <>
               "format, line separator or paragraph separator character other than a line " <>
@@ -443,6 +459,18 @@ defmodule Ehos.Assistants.Document do
     for {entry, index} <- Enum.with_index(entries),
         key <- keys,
         do: {entry[key], [section, index, key], key, entry[named_by]}
+  end
+
+  # A capability's label, and the labels of its input and output, each with its path under `path`.
+  defp capability_labels(capability, path),
+    do: [{capability["label"], path ++ ["label"]} | field_labels(capability, path)]
+
+  # The labels of a capability's input and output: titles and enums' members.
+  defp field_labels(capability, path) do
+    for key <- ["input", "output"],
+        is_map_key(capability, key),
+        named <- schema_labels(capability[key], path ++ [key]),
+        do: named
   end
 
   # The schema has validated the shape, so each place holds what it should.

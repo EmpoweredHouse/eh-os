@@ -129,6 +129,12 @@ server answers reads and sends commands.
   [`document_test.exs`](../../../test/ehos/assistants/document_test.exs)).
   A test bounds the work of a read of the worst document within its bounds
   ([`document_bounds_test.exs`](../../../test/ehos/assistants/document_bounds_test.exs)).
+- EHOS reads a kept document again with the rules of today each time it gives an assistant a
+  person's view. It serves no description or guidance that holds a character a person does not
+  see, and no capability, process or contract whose label is refused. A document kept before a
+  rule is served as one read today
+  ([`assistant_exchange_test.exs`](../../../test/ehos/sign_in/assistant_exchange_test.exs),
+  [#2241](https://github.com/EmpoweredHouse/eh-os/issues/2241)).
 - A deployment or a promotion that opens a capability that the deployment in force hides needs
   `ehos.application.register`, as a change of authority does. EHOS also counts what an earlier
   deployment hides when that deployment is in force again if the newer ones fail

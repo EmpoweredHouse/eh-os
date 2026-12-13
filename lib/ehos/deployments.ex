@@ -687,6 +687,7 @@ defmodule Ehos.Deployments do
   The assistant document in force for the application `application_id` in the environment
   `environment_id` (D-214): the one the deployment in force there carried, as decoded; nil when
   it carried none, or none is in force, and the application opens nothing to an assistant there.
+  The document is as kept, not as an assistant is served it: `assistants_in_force/2` gives that.
   """
   @spec assistant_document_in_force(Ecto.UUID.t(), Ecto.UUID.t()) :: map() | nil
   def assistant_document_in_force(application_id, environment_id) do
