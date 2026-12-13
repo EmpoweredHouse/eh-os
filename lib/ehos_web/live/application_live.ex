@@ -520,9 +520,12 @@ defmodule EhosWeb.ApplicationLive do
      |> assign(:default_form, empty_default_form())
      |> assign(:setting, nil)
      |> assign(:gathered, nil)
-     |> assign_defaults()
-     |> assign_entries_settable()
-     |> assign_service_entries_readable()
+     # #2375: whether the Previews tab is the reader's, as EhosWeb.ObjectHooks answered it; what
+     # it is made of is read when the tab is shown.
+     |> assign(:previews?, Enum.any?(socket.assigns.object.tabs, &(&1.id == "previews")))
+     |> assign(:defaults, nil)
+     |> assign_entries_unread()
+     |> assign_service_entries_unread()
      |> assign(:logs?, false)
      |> assign(:builds?, Builds.readable?(scope, application))
      |> assign(builds: [], build_refs: [], build_ref: nil, build_targets: :none)
@@ -765,13 +768,22 @@ defmodule EhosWeb.ApplicationLive do
   defp tab_still_theirs(socket), do: socket
 
   # Whether the reader may manage the application's secret defaults, set what an environment
-  # template gives it, or read the service entries that name it or copy services for it (D-188).
+  # template gives it, or read the service entries that name it or copy services for it (D-188):
+  # as EhosWeb.ObjectHooks answered at mount, until the tab or a change on it reads them (#2375).
+  defp templates_tab?(%{
+         defaults: nil,
+         entries_settable?: nil,
+         service_entries?: nil,
+         previews?: previews?
+       }),
+       do: previews?
+
   defp templates_tab?(%{
          defaults: defaults,
          entries_settable?: entries_settable?,
          service_entries?: service_entries?
        }),
-       do: is_list(defaults) or entries_settable? or service_entries?
+       do: is_list(defaults) or entries_settable? == true or service_entries? == true
 
   # D-146: the builds, read again each time they are shown, for whoever may read them; anyone else
   # goes to the page's own address.

@@ -7,9 +7,9 @@ defmodule EhosWeb.ApplicationLive.TemplateEntries do
   "Withdraw". Each change is decided by `Ehos.TemplateEntries`, and refused there as EHOS's API
   refuses it.
 
-  The page knows at mount only whether the tab is the reader's (`entries_settable?`); what the
-  templates hold, and the people and roles the form offers, are read when the tab is shown and
-  after each change.
+  The page reads nothing of it at mount; whether the tab is the reader's (`entries_settable?`),
+  what the templates hold, and the people and roles the form offers, are read when the tab is
+  shown and after each change.
   """
 
   use EhosWeb, :html
@@ -173,16 +173,13 @@ defmodule EhosWeb.ApplicationLive.TemplateEntries do
     do: "Agreed #{at(agreement.inserted_at)}#{if agreed_by, do: " by #{agreed_by}"}."
 
   @doc """
-  Assigns `entries_settable?`, whether the reader may set role entries or a standing people
-  agreement for the application, without reading them: what the page needs at mount.
+  Assigns no entries, and `entries_settable?` as `nil`, not yet read: what the page holds at
+  mount, where `EhosWeb.ObjectHooks` answered already whether the tab is the reader's.
   """
-  @spec assign_entries_settable(Phoenix.LiveView.Socket.t()) :: Phoenix.LiveView.Socket.t()
-  def assign_entries_settable(socket) do
-    %{current_scope: scope, application: application} = socket.assigns
-
+  @spec assign_entries_unread(Phoenix.LiveView.Socket.t()) :: Phoenix.LiveView.Socket.t()
+  def assign_entries_unread(socket) do
     socket
-    |> assign(:entries_settable?, TemplateEntries.settable?(scope, application))
-    |> assign(entries: nil, entry_people: [], entry_roles: [])
+    |> assign(entries_settable?: nil, entries: nil, entry_people: [], entry_roles: [])
     |> assign(:entry_form, empty_entry_form())
   end
 

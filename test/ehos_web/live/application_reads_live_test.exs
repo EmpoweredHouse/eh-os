@@ -63,6 +63,15 @@ defmodule EhosWeb.ApplicationReadsLiveTest do
     assert Enum.filter(read, &(&1 in @environment_page)) == []
   end
 
+  test "the mount reads nothing of the Previews tab, which the frame's hook said is the reader's",
+       c do
+    {{:ok, view, _html}, read} =
+      Ehos.Queries.mounted(fn -> live(c.conn, ~p"/applications/office") end)
+
+    assert has_element?(view, "#object-tab-previews")
+    refute "environment_templates" in read
+  end
+
   defp build!(c, run_id) do
     Repo.insert!(%Build{
       application_id: c.application.id,
