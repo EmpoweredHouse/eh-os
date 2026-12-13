@@ -471,9 +471,11 @@ defmodule EhosWeb.CoreComponents do
         <% end %>
       </nav>
       <%!-- As tall as a button (ehos_design's field size, 35 px), so that the tabs under it stay in
-           place whether or not a tab has actions. If the button's height changes, change this too. --%>
-      <div class="flex min-h-9 items-start justify-between gap-6">
-        <h1 class="min-w-0 text-[21px] font-medium leading-tight tracking-[-0.018em] text-fg">
+           place whether or not a tab has actions. If the button's height changes, change this too.
+           A title too long to sit beside the actions puts them on the next line, and breaks where
+           it must, as a long address does on a narrow screen. --%>
+      <div class="flex min-h-9 flex-wrap items-start justify-between gap-x-6 gap-y-3">
+        <h1 class="min-w-0 text-[21px] font-medium leading-tight tracking-[-0.018em] text-fg [overflow-wrap:anywhere]">
           <%= if @switcher do %>
             <.object_switcher title={@title} switcher={@switcher} />
           <% else %>
