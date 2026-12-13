@@ -141,9 +141,22 @@ of `mix ehos.mcp.memory` (#2212):
 | MCP server, the BEAM's code memory | 68MiB | 13MiB |
 | Operator, peak at start, before it stops for want of a cluster | 196MiB | 56MiB |
 
-The operator was not measured at work, nor were the keeper, the gateway, the relay and the
-governance plane. Their numbers come from the local cluster before the chart's requests and limits
-change.
+The roles were then measured on the local k3d cluster (`mix ehos.cluster`), with an application
+deployed: first on the image it already ran, then on this branch's image. Each pod was restarted,
+and read 1 to 5 minutes later. The numbers are the container's cgroup `memory.current` and
+`memory.peak`, in MiB:
+
+| Pod | `embedded`, now / peak | `interactive`, now / peak |
+| --- | --- | --- |
+| Governance plane, after 4 requests to the console | 244 / 247 | 114 / 114 |
+| Operator | 232 / 241 | 82 / 84 |
+| Operator, 150 seconds after one more restart | — | 86 / 94 |
+| Gateway (2 pods) | 228–233 / 242–250 | 76–77 / 76–77 |
+| Keeper | 231 / 240 | 76 / 76 |
+| Relay (2 pods) | 232 / 242–251 | 74 / 76–77 |
+
+No role's pod failed or restarted in `interactive` mode, and the operator's log showed no error.
+A role's memory under work was measured for the MCP server only, above.
 
 Revisit this record if a role must answer its first request within a bound that a module's first
 load breaks, or if `embedded` mode comes to cost less memory than it does now.
