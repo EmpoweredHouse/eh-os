@@ -221,7 +221,8 @@ form of a section in the place of a page.
   screen reader gives the row's link, and it tells the row from the others.
 - **A search only past 8 rows.** A list gets a search field in the head of its card only when it has
   more than 8 rows. There is no filter bar above a table. A column, such as "Role", takes the place
-  of groups of rows.
+  of groups of rows. A list that is read only on request, such as the logs, has its filters in the
+  form band of its card, under the head.
 - **A form to add a row opens from the head of its table card**, under the head and above the
   table. The list stays on the page, and the form does not take its place.
 - **Each list says why it is empty**, in one sentence: what would be here, and how an item gets

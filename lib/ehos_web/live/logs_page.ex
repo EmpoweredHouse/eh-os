@@ -29,7 +29,7 @@ defmodule EhosWeb.LogsPage do
   def mount(socket, target) do
     socket
     |> assign(target: target, filters: %{}, next: nil, since: nil, refusal: nil, follower: nil)
-    |> assign(:read_at, nil)
+    |> assign(read_at: nil, line_count: 0)
     |> assign(:form, filters_form(%{}))
     |> LiveView.stream_configure(:lines, dom_id: & &1.id)
     |> LiveView.stream(:lines, [])
@@ -51,12 +51,12 @@ defmodule EhosWeb.LogsPage do
       {:ok, page} ->
         socket
         |> assign(next: page.next, since: page.since, refusal: nil)
-        |> assign(:read_at, System.monotonic_time(:second))
+        |> assign(read_at: System.monotonic_time(:second), line_count: length(page.lines))
         |> LiveView.stream(:lines, Enum.map(page.lines, &shown/1), reset: true)
 
       {:error, refusal} ->
         socket
-        |> assign(next: nil, refusal: refusal)
+        |> assign(next: nil, refusal: refusal, line_count: 0)
         |> LiveView.stream(:lines, [], reset: true)
     end
   end
@@ -141,8 +141,20 @@ defmodule EhosWeb.LogsPage do
 
   def handle_down(socket, _pid), do: socket
 
-  defp add(socket, line, at),
-    do: LiveView.stream_insert(socket, :lines, shown(line), at: at, limit: limit(at))
+  @doc "Empties the lines, as when the page shows no target."
+  @spec clear(LiveView.Socket.t()) :: LiveView.Socket.t()
+  def clear(socket) do
+    socket
+    |> assign(:line_count, 0)
+    |> LiveView.stream(:lines, [], reset: true)
+  end
+
+  # The stream keeps at most 500 lines, and so does the count its card shows.
+  defp add(socket, line, at) do
+    socket
+    |> LiveView.stream_insert(:lines, shown(line), at: at, limit: limit(at))
+    |> assign(:line_count, min(socket.assigns.line_count + 1, @kept))
+  end
 
   # New lines go on top, and the oldest go past 500; older pages go under, and the newest go.
   defp limit(0), do: @kept
@@ -219,9 +231,13 @@ defmodule EhosWeb.LogsPage do
   def refusal({:invalid, reasons}),
     do: Enum.map_join(reasons, " ", &(first_up(&1) <> "."))
 
-  @doc "The filters, the buttons and the lines."
+  @doc """
+  The card of logs: "Follow logs" or "Stop following" in its head, the filters under it, then the
+  lines, newest first, and "Show older lines" in its foot. The page gives the card's sentence.
+  """
   attr :form, :any, required: true
   attr :lines, :any, required: true
+  attr :count, :integer, required: true, doc: "the number of lines the stream holds"
   attr :next, :string, default: nil
   attr :following, :boolean, required: true
   attr :refusal, :any, default: nil
@@ -230,63 +246,80 @@ defmodule EhosWeb.LogsPage do
     default: nil,
     doc: "an application's, to narrow to one; nil for EHOS's"
 
+  slot :description, required: true
+
   @spec logs(map()) :: Phoenix.LiveView.Rendered.t()
   def logs(assigns) do
     ~H"""
-    <.form
-      for={@form}
-      id="log-filters"
-      phx-submit="filter"
-      class="form-row"
-    >
-      <div class="w-32">
-        <.input field={@form[:since]} label="Since" placeholder="1h" />
-      </div>
-      <div class="min-w-48 flex-1">
-        <.input field={@form[:grep]} label="Text" />
-      </div>
-      <div :if={@deployments} class="w-64">
-        <.input
-          field={@form[:deployment]}
-          type="select"
-          label="Deployment"
-          prompt="All deployments"
-          options={Enum.map(@deployments, &{deployment_label(&1), &1.id})}
-        />
-      </div>
-      <.button id="read-logs" type="submit">Read logs</.button>
-      <.button :if={not @following} id="follow-logs" type="button" phx-click="follow">
-        Follow logs
-      </.button>
-      <.button :if={@following} id="stop-following" type="button" phx-click="stop">
-        Stop following
-      </.button>
-    </.form>
-
-    <.notice :if={@refusal} id="logs-refused" kind={:error}>{refusal(@refusal)}</.notice>
-    <p :if={@following} id="following" class="text-sm text-fg-tertiary">
-      EHOS adds each new line at the top.
-    </p>
-
-    <.table id="log-lines" rows={@lines}>
-      <:col :let={{_id, line}} label="When">
-        <time class="eh-record whitespace-nowrap" title={line.time}>{line.time}</time>
-      </:col>
-      <:col :let={{_id, line}} label="Pod">
-        <span class="font-mono text-xs">{line.pod}</span>
-      </:col>
-      <:col :let={{_id, line}} label="Line">
-        <span :if={line.level} class="mr-2 font-mono text-xs uppercase">{line.level}</span>
-        <span class="whitespace-pre-wrap break-all font-mono text-xs">{line.message}</span>
-      </:col>
+    <.table_card id="log-lines" title="Logs" count={@count}>
+      <:description>{render_slot(@description)}</:description>
+      <:actions>
+        <.button
+          :if={not @following}
+          id="follow-logs"
+          class="btn btn-secondary btn-sm"
+          type="button"
+          phx-click="follow"
+        >
+          Follow logs
+        </.button>
+        <.button
+          :if={@following}
+          id="stop-following"
+          class="btn btn-secondary btn-sm"
+          type="button"
+          phx-click="stop"
+        >
+          Stop following
+        </.button>
+      </:actions>
+      <:form>
+        <.form for={@form} id="log-filters" phx-submit="filter" class="form-row">
+          <div class="w-32">
+            <.input field={@form[:since]} label="Since" placeholder="1h" />
+          </div>
+          <div class="min-w-48 flex-1">
+            <.input field={@form[:grep]} label="Text" />
+          </div>
+          <div :if={@deployments} class="w-64">
+            <.input
+              field={@form[:deployment]}
+              type="select"
+              label="Deployment"
+              prompt="All deployments"
+              options={Enum.map(@deployments, &{deployment_label(&1), &1.id})}
+            />
+          </div>
+          <.button id="read-logs" type="submit">Read logs</.button>
+        </.form>
+      </:form>
+      <:notice :if={@refusal || @following}>
+        <.notice :if={@refusal} id="logs-refused" kind={:error}>{refusal(@refusal)}</.notice>
+        <p :if={@following} id="following" class="text-sm text-fg-tertiary">
+          EHOS adds each new line at the top.
+        </p>
+      </:notice>
       <:empty>
         <span id="no-log-lines">
           No log lines in this range. A line shows here when a workload writes it.
         </span>
       </:empty>
-    </.table>
-
-    <.button :if={@next} id="older-logs" type="button" phx-click="older">Show older lines</.button>
+      <:foot :if={@next}>
+        <.button id="older-logs" type="button" phx-click="older">Show older lines</.button>
+      </:foot>
+      <.table id="log-lines-list" rows={@lines}>
+        <:col :let={{_id, line}} label="When">
+          <time class="eh-record whitespace-nowrap" title={line.time}>{line.time}</time>
+        </:col>
+        <:col :let={{_id, line}} label="Pod">
+          <span class="font-mono text-xs">{line.pod}</span>
+        </:col>
+        <:col :let={{_id, line}} label="Line">
+          <span :if={line.level} class="mr-2 font-mono text-xs uppercase">{line.level}</span>
+          <span class="whitespace-pre-wrap break-all font-mono text-xs">{line.message}</span>
+        </:col>
+      </.table>
+    </.table_card>
     """
   end
 

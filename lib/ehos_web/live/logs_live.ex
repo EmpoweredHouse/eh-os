@@ -21,13 +21,6 @@ defmodule EhosWeb.LogsLive do
     ~H"""
     <Layouts.app flash={@flash} current_scope={@current_scope} navigation={@navigation}>
       <.object_header title={@application.name} path={[{"Applications", ~p"/applications"}]} />
-      <p id="logs-explained-page" class="-mt-3 text-sm text-fg-secondary">
-        The lines that the workloads of {@application.name} wrote, newest first. EHOS keeps the
-        lines for 7 days.
-        <.docs_link path="architecture/operation/logs-and-telemetry.md">
-          Logs and telemetry
-        </.docs_link>
-      </p>
       <.object_tabs tabs={@object.tabs} active="logs" />
 
       <nav id="log-environments" aria-label="Environment" class="flex flex-wrap gap-2">
@@ -48,15 +41,33 @@ defmodule EhosWeb.LogsLive do
         </.link>
       </nav>
 
+      <p :if={!@environment} id="no-log-environment" class="text-sm text-fg-secondary">
+        The logs show the lines that the workloads of {@application.name} wrote in an environment.
+        Select an environment above. If no environment shows, you cannot read the logs of {@application.name} in any environment.
+        <.docs_link path="architecture/operation/logs-and-telemetry.md">
+          Logs and telemetry
+        </.docs_link>
+      </p>
+
       <.logs
         :if={@environment}
         form={@form}
         lines={@streams.lines}
+        count={@line_count}
         next={@next}
         following={@follower != nil}
         refusal={@refusal}
         deployments={@deployments}
-      />
+      >
+        <:description>
+          <span id="logs-explained-page">
+            The lines that the workloads of {@application.name} wrote in {@environment.name}, newest first. EHOS keeps the lines for 7 days.
+          </span>
+          <.docs_link path="architecture/operation/logs-and-telemetry.md">
+            Logs and telemetry
+          </.docs_link>
+        </:description>
+      </.logs>
     </Layouts.app>
     """
   end
@@ -95,7 +106,7 @@ defmodule EhosWeb.LogsLive do
     socket
     |> LogsPage.stop_following()
     |> assign(environment: nil, target: nil)
-    |> stream(:lines, [], reset: true)
+    |> LogsPage.clear()
   end
 
   defp open(socket, environment, filters) do

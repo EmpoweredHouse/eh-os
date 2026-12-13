@@ -519,6 +519,10 @@ defmodule Ehos.Builds do
     {:error, refusal}
   end
 
+  @doc "The most builds `list/3` gives when asked for no `limit:`: the newest."
+  @spec list_limit() :: pos_integer()
+  def list_limit, do: @list_limit
+
   @doc """
   The application `name`'s builds, newest first, for someone who holds `ehos.application.deploy`,
   `ehos.application.register` or `ehos.release.approve` anywhere in it: with `ref:`, the builds

@@ -599,7 +599,8 @@ defmodule EhosWeb.CoreComponents do
   @doc """
   A list as a card (`docs/DESIGN.md`, "Lists"). Its head holds the title, one sentence, the search
   and the actions, which stay on the title's line (`ehos_design`'s `.eh-card-head`). Under the head come
-  `:notice`, for what holds for the whole card, and `:form`, the form that adds a row. Then the
+  `:notice`, for what holds for the whole card, and `:form`, the form that adds a row, or the filters of a list read
+  only on request. Then the
   body, the table, or `:empty` when `count` is 0, and `:foot`, a link such as "Show all (N)".
 
   `count` is the number of rows. Past 8, and when `search` names an event, the head has a search

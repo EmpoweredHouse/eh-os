@@ -944,8 +944,11 @@ defmodule EhosWeb.ApplicationLive do
       |> assign(:environment, environment)
       # D-93: its logs, for whoever may read them there.
       |> assign(:logs?, Telemetry.readable?(scope, application, environment))
-      # The list is streamed, and only the rest is kept.
-      |> assign(:history, Map.delete(history, :before))
+      # The list is streamed, and only the rest is kept, with the number of its rows for its card.
+      |> assign(
+        :history,
+        history |> Map.delete(:before) |> Map.put(:before_count, length(history.before))
+      )
       # D-170: why the deployment in force waits for its data on a database outside.
       |> then(
         &assign(
