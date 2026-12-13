@@ -153,5 +153,16 @@ defmodule Ehos.ClusterCaseTest do
       assert redacted =~ "no function clause matching in JetStream.as_account/4"
       assert redacted =~ ~s(keys: ["[seed]", "[seed]", "[seed]"], jwt: [jwt], verifier: [verifier])
     end
+
+    test "cuts out a whole JWT whose part reads as a seed, and a URL's password" do
+      seed = Nkey.new(:account)
+      jwt = "eyJ0eXAiOiJKV1QifQ.eyJzdWIiOiJV-#{seed}x.c2ln-#{seed}"
+      url = "ecto://ledger:s3cr%2Ft@shared-rw.ehos-data:5432/apps"
+
+      redacted = ClusterCase.redacted("token #{jwt}, #{url}, after #{seed}")
+
+      assert redacted ==
+               "token [jwt], ecto://ledger:[password]@shared-rw.ehos-data:5432/apps, after [seed]"
+    end
   end
 end
