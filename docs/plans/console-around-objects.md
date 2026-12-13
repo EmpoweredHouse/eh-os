@@ -1,6 +1,6 @@
 # The console organised around its objects
 
-Status: planned · 2026-12-11 · target branch `main`
+Status: done · 2026-12-13 · released in EHOS 0.41.0
 
 ## Status / handoff
 
@@ -24,13 +24,14 @@ organisation only).
 | 5 · The installation | ☑ | [#2360](https://github.com/EmpoweredHouse/eh-os/issues/2360), [#2377](https://github.com/EmpoweredHouse/eh-os/pull/2377) |
 | 6 · A person's account | ☑ | [#2361](https://github.com/EmpoweredHouse/eh-os/issues/2361), [#2373](https://github.com/EmpoweredHouse/eh-os/pull/2373) |
 | 7 · Home, People, Applications and the rest | ☑ | [#2362](https://github.com/EmpoweredHouse/eh-os/issues/2362), [#2372](https://github.com/EmpoweredHouse/eh-os/pull/2372) |
-| 8 · Every page checked against its board, and the release | ◐ | [#2386](https://github.com/EmpoweredHouse/eh-os/issues/2386) |
+| 8 · Every page checked against its board, and the release | ☑ | [#2386](https://github.com/EmpoweredHouse/eh-os/issues/2386), [#2391](https://github.com/EmpoweredHouse/eh-os/pull/2391), [#2394](https://github.com/EmpoweredHouse/eh-os/pull/2394), [#2395](https://github.com/EmpoweredHouse/eh-os/pull/2395), [#2402](https://github.com/EmpoweredHouse/eh-os/pull/2402), [#2403](https://github.com/EmpoweredHouse/eh-os/pull/2403), [#2404](https://github.com/EmpoweredHouse/eh-os/pull/2404), [#2407](https://github.com/EmpoweredHouse/eh-os/pull/2407), [#2421](https://github.com/EmpoweredHouse/eh-os/pull/2421); releases [#2400](https://github.com/EmpoweredHouse/eh-os/pull/2400), not tagged, and [#2418](https://github.com/EmpoweredHouse/eh-os/pull/2418), EHOS 0.41.0 |
 
-**Current:** steps 1 to 7 are merged; step 8 is running in a session of its own.
+**Current:** every step is merged, and EHOS 0.41.0 released them on 13 December 2026. The plan is
+done.
 
-**Next:** step 8: a screenshot of each page beside its board, approved by the user, then the
-release and the retro. The shared development database `ehos_dev` does not migrate on this
-machine: one migration drops a constraint that is already gone. Fix it before the screenshots.
+**Next:** none in this plan. Its follow-ups are on the milestone, among them
+[#2321](https://github.com/EmpoweredHouse/eh-os/issues/2321) and
+[#2322](https://github.com/EmpoweredHouse/eh-os/issues/2322).
 
 Step 2 touches only ehos-tools and may run beside step 1. Step 3 needs steps 1 and 2. Steps 4 to 7
 each need step 3, touch their own LiveViews, and may run beside one another in sessions of their
