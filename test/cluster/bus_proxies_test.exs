@@ -192,14 +192,21 @@ defmodule Ehos.Cluster.BusProxiesTest do
         context.env_namespace,
         context.dir,
         Workload.selector(%{application: "billing"}),
-        reach("own", proxy_ip(context, "billing"), 8080) <>
-          refusal("other", proxy_ip(context, "office"), 8080) <>
-          refusal("nats", cluster_ip(namespace(), "ehos-nats"), 4222)
+        # The refusals first: `refused` gives up 35 s after the script started, so a late reach
+        # before them would take their time.
+        refusal("other", proxy_ip(context, "office"), 8080) <>
+          refusal("nats", cluster_ip(namespace(), "ehos-nats"), 4222) <>
+          reach("own", proxy_ip(context, "billing"), 8080)
       )
 
-    assert output =~ "own-reached", output <> proxy_state(context, "billing")
     assert output =~ "other-blocked"
     assert output =~ "nats-blocked"
+
+    # How long kube-router took to know the probe, in CI's log for each run (#2286).
+    case Regex.run(~r/^own-reached after \d+ s$/m, output) do
+      [line] -> IO.puts("probe in #{context.env_namespace}: #{line}")
+      nil -> flunk(output <> proxy_state(context, "billing"))
+    end
   end
 
   test "a pod in another namespace, in ehos-egress, or in another proxy's place reaches no proxy",
@@ -287,10 +294,16 @@ defmodule Ehos.Cluster.BusProxiesTest do
 
     {pods, _status} = kubectl(["-n", @bus, "get", "pods", "-l", selector, "-o", "wide"])
 
-    {logs, _status} =
-      kubectl(["-n", @bus, "logs", "-l", selector, "--tail", "20", "--prefix"])
+    logs = fn extra ->
+      {logs, _status} =
+        kubectl(["-n", @bus, "logs", "-l", selector, "--tail", "20", "--prefix"] ++ extra)
 
-    "\n#{application}'s proxy:\n#{pods}\n#{logs}"
+      logs
+    end
+
+    # A restarted container's own log says why it stopped; without a restart, kubectl says so.
+    "\n#{application}'s proxy:\n#{pods}\n#{logs.([])}\nBefore its last restart:\n" <>
+      logs.(["--previous"])
   end
 
   # The same, for a connection the probe's own rules refuse: tried until they are in place, with
