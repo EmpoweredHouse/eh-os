@@ -1,7 +1,7 @@
 defmodule Ehos.SignIn.AssistantClientsTest do
   # D-214: an administrator lists and removes the URLs of AI assistants' clients; a URL is listed
   # only on a host the chart names, on port 443, and removing one ends its client's sign-ins.
-  use Ehos.DataCase, async: true
+  use Ehos.DataCase, async: true, group: :known_assistants
 
   import Ecto.Query
   import Ehos.AccountsFixtures

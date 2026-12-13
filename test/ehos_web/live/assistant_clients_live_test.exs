@@ -1,7 +1,7 @@
 defmodule EhosWeb.AssistantClientsLiveTest do
   # D-214 (#2159) in the console: the listed AI assistant clients, the form that lists a URL, a
   # refusal under its field, and the button that removes a client.
-  use EhosWeb.ConnCase, async: true
+  use EhosWeb.ConnCase, async: true, group: :known_assistants
 
   import Phoenix.LiveViewTest
   import Ehos.AccountsFixtures
