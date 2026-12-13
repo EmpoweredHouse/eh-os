@@ -1396,7 +1396,8 @@ defmodule Ehos.Operator.Nats.StreamsTest do
     end
 
     # The stream took message 5 at 11:00, under the grant revoked since, and the old consumer did
-    # not take it by 11:10; the consumer's grant is in force again from 11:30.
+    # not take it by 12:00:30, after the pass began; the consumer's grant is in force again from
+    # 11:30.
     test "purges a consumer's parked copies when it makes it again, and parks none from before its grant",
          c do
       [parking, parked] = Parking.configs(1_073_741_824)
@@ -1411,7 +1412,7 @@ defmodule Ehos.Operator.Nats.StreamsTest do
           },
           messages: %{
             "billing" => [{5, @invoices, "{}", [{"Nats-Msg-Id", "event-5"}]}],
-            "EHOS_PARKING" => [advisory(1, c.ledger, 5, "2026-11-28T11:10:00Z")],
+            "EHOS_PARKING" => [advisory(1, c.ledger, 5, "2026-11-28T12:00:30Z")],
             "EHOS_PARKED" => [copy(3, c.ledger)]
           }
         )
@@ -1467,6 +1468,42 @@ defmodule Ehos.Operator.Nats.StreamsTest do
                  c.settings,
                  @now
                )
+    end
+
+    # NATS did not say when it made the consumer it holds: a message from before its grant's time
+    # may be of a revoked grant, and is not parked.
+    test "parks no message from before its grant's time for a consumer NATS gave no creation time of",
+         c do
+      [parking, parked] = Parking.configs(1_073_741_824)
+
+      account =
+        FakeJetStream.stub(
+          %{
+            "billing" =>
+              {stream("billing"),
+               [{c.ledger, granted_consumer(@ledger, "2026-11-28T11:30:00Z")}]},
+            "EHOS_PARKING" => {parking, []},
+            "EHOS_PARKED" => {parked, []}
+          },
+          messages: %{
+            "billing" => [{5, @invoices, "{}", [{"Nats-Msg-Id", "event-5"}]}],
+            "EHOS_PARKING" => [advisory(1, c.ledger, 5, "2026-11-28T11:40:00Z")]
+          }
+        )
+
+      mock_keys_and_ca(c.keys)
+
+      assert {:ok, %{refused: [], parking: %{parked: [], status: status}}} =
+               Streams.ensure(
+                 @conn,
+                 environment(["billing"]),
+                 granted_deployments(%{@ledger => "2026-11-28T11:30:00Z"}),
+                 c.settings,
+                 @now
+               )
+
+      assert %{"readTo" => 1, "lost" => []} = status
+      assert FakeJetStream.messages(account, "EHOS_PARKED") == []
     end
 
     test "makes again the other consumers when NATS refuses to make one again", c do

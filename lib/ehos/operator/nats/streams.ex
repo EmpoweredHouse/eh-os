@@ -1042,7 +1042,7 @@ defmodule Ehos.Operator.Nats.Streams do
       # D-218: the room a copy delivered again may take in its publisher's stream.
       delivery: pass.delivery,
       floors: floors(in_place, pass),
-      created: created_at(pass, now),
+      created: created_at(pass),
       deadline: pass.deadline
     }
 
@@ -1054,16 +1054,13 @@ defmodule Ehos.Operator.Nats.Streams do
     if parking.late?, do: late(pass), else: pass
   end
 
-  # D-226: when NATS made each consumer in place, which tells an advisory of the consumer from one
-  # of an older consumer of the same name. One the pass made is made now; NATS gave no facts of it.
-  defp created_at(pass, now) do
-    read =
-      for %{name: name, consumer: %{"created" => created}} <- pass.delivery,
-          {:ok, at, _offset} <- [DateTime.from_iso8601(created)],
-          into: %{},
-          do: {name, at}
-
-    Enum.reduce(pass.created, read, &Map.put(&2, &1.name, now))
+  # D-226: when NATS made each consumer in place that the pass read, which tells an advisory of the
+  # consumer from one of an older consumer of the same name.
+  defp created_at(pass) do
+    for %{name: name, consumer: %{"created" => created}} <- pass.delivery,
+        {:ok, at, _offset} <- [DateTime.from_iso8601(created)],
+        into: %{},
+        do: {name, at}
   end
 
   # #2297: how far each consumer in place had acknowledged its stream when a pass before read it.

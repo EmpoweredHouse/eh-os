@@ -274,7 +274,7 @@ defmodule Ehos.Operator.Nats.Parking do
       late?: false,
       deadline: Map.fetch!(facts, :deadline),
       floors: Map.fetch!(facts, :floors),
-      created: Map.get(facts, :created, %{}),
+      created: Map.fetch!(facts, :created),
       budget: @per_pass,
       wanted: wanted,
       unsettled: Map.get(facts, :unsettled, [])
@@ -862,21 +862,30 @@ defmodule Ehos.Operator.Nats.Parking do
     end
   end
 
-  # A message published before the consumer's grant, of an advisory NATS gave before it made the
-  # consumer it holds now: that consumer starts at the grant, so an older one took the message. A
-  # consumer that took the message itself, one kept in place from before its grant's time, parks
-  # it.
+  # A message published before the consumer's grant is of an older consumer, unless NATS says it
+  # made the consumer it holds now before it gave the advisory: a consumer kept in place from
+  # before its grant's time takes such messages itself. A consumer the pass made, or did not read,
+  # has no such time, and starts at its grant.
   defp revoked?(message, advisory, %{since: %DateTime{} = since, name: name}, created) do
-    with {:ok, made} <- Map.fetch(created, name),
-         {:ok, published, _offset} <- DateTime.from_iso8601(message["time"] || ""),
-         {:ok, advised, _offset} <- DateTime.from_iso8601(advisory["timestamp"] || "") do
-      DateTime.before?(published, since) and DateTime.before?(advised, made)
-    else
-      _unknown -> false
+    case DateTime.from_iso8601(message["time"] || "") do
+      {:ok, published, _offset} ->
+        DateTime.before?(published, since) and older?(advisory, Map.get(created, name))
+
+      {:error, _reason} ->
+        false
     end
   end
 
   defp revoked?(_message, _advisory, _consumer, _created), do: false
+
+  defp older?(advisory, %DateTime{} = made) do
+    case DateTime.from_iso8601(advisory["timestamp"] || "") do
+      {:ok, advised, _offset} -> DateTime.before?(advised, made)
+      {:error, _reason} -> true
+    end
+  end
+
+  defp older?(_advisory, nil), do: true
 
   defp advised?(message, advisory, consumer) do
     subject? = message["subject"] in [consumer.event, "#{consumer.event}.again.#{consumer.name}"]
