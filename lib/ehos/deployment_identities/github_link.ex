@@ -34,6 +34,8 @@ defmodule Ehos.DeploymentIdentities.GitHubLink do
   @callback_path "/github-accounts/callback"
   @accounts_path "/github-accounts"
   @attempt_seconds 600
+  # An attempt's whole life: its time, and the hour the pruner keeps it past its expiry.
+  @attempt_life_ms (@attempt_seconds + 3_600) * 1_000
   # As the console's settings ask: a sign-in within the last ten minutes.
   @recent_sign_in_minutes -10
   # The newest attempts with a notice not yet seen that a person keeps; older ones are marked seen,
@@ -191,24 +193,29 @@ defmodule Ehos.DeploymentIdentities.GitHubLink do
       {:ok, {attempt, state, verifier}, app}
     else
       {:error, :sign_in_again} -> {:error, :sign_in_again}
-      {:error, reason} -> refused_take(attempt, reason)
+      {:error, reason} -> {:refused, reason, ended(attempt, reason, false)}
     end
   end
 
-  # An attempt that had already ended is refused again, unrecorded: its page, loaded again or
-  # reconnected, would otherwise record the same refusal each time.
-  defp refused_take(%GitHubLinkAttempt{outcome: nil, exchange_started_at: nil} = attempt, reason),
-    do: {:refused, reason, ended(attempt, reason, false)}
-
-  defp refused_take(%GitHubLinkAttempt{}, reason), do: {:ended, reason}
-  defp refused_take(nil, reason), do: {:refused, reason, nil}
-
   defp refused_or_taken({:ok, taken, app}, _scope), do: {:ok, shown_start(taken, app)}
   defp refused_or_taken({:error, :sign_in_again}, _scope), do: {:error, :sign_in_again}
-  defp refused_or_taken({:ended, reason}, _scope), do: {:error, told(reason)}
 
-  defp refused_or_taken({:refused, reason, attempt}, scope),
-    do: refused(scope, reason, attempt_details(attempt), attempt && attempt.person_id)
+  defp refused_or_taken({:refused, reason, attempt}, scope) do
+    if first_take_refused?(scope, attempt),
+      do: refused(scope, reason, attempt_details(attempt), attempt && attempt.person_id),
+      else: {:error, told(reason)}
+  end
+
+  # Each person's first refused take of an attempt is recorded, and their next ones within its
+  # life are refused unrecorded: the page that names it, loaded again or reconnected, would
+  # otherwise record the same refusal each time. Counted on this node, so another node may record
+  # one more; an id that names no attempt is recorded each time, up to D-169's bound.
+  defp first_take_refused?(%Scope{person: %Person{id: person_id}}, %GitHubLinkAttempt{id: id}) do
+    key = "github_link_take_refused:#{person_id}:#{id}"
+    match?({:allow, _count}, Ehos.RateLimit.current().hit(key, @attempt_life_ms, 1, 1))
+  end
+
+  defp first_take_refused?(_scope, _attempt), do: true
 
   # Taken again by the session that took it, as when its page loads again.
   defp takeable(%GitHubLinkAttempt{} = attempt, %Person{id: person_id}, session, now) do
@@ -656,8 +663,9 @@ defmodule Ehos.DeploymentIdentities.GitHubLink do
     do: is_nil(attempt.outcome) and DateTime.after?(attempt.expires_at, now)
 
   # Ends an attempt refused before its code went to GitHub, `grant_left?` when the refused code
-  # leaves its person's grant there. One ended keeps its outcome, and one whose code was sent is
-  # its exchange's to end (`concluded/3`).
+  # leaves its person's grant there. One ended keeps its outcome, though a code that comes back for
+  # it still leaves the grant, as for an attempt a newer start replaced while its person was on
+  # GitHub. One whose code was sent is its exchange's to end (`concluded/3`).
   defp ended(
          %GitHubLinkAttempt{outcome: nil, exchange_started_at: nil} = attempt,
          reason,
@@ -665,6 +673,16 @@ defmodule Ehos.DeploymentIdentities.GitHubLink do
        ) do
     attempt
     |> Ecto.Changeset.change(outcome: outcome(reason), revoke_failed: grant_left?)
+    |> Repo.update!()
+  end
+
+  defp ended(
+         %GitHubLinkAttempt{exchange_started_at: nil, revoke_failed: false} = attempt,
+         _reason,
+         true = _grant_left?
+       ) do
+    attempt
+    |> Ecto.Changeset.change(revoke_failed: true, notice_seen_at: nil)
     |> Repo.update!()
   end
 

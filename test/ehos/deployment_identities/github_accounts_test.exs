@@ -277,6 +277,24 @@ defmodule Ehos.DeploymentIdentities.GitHubAccountsTest do
       assert id == started.id
     end
 
+    test "a code that comes back for an attempt a newer start replaced leaves its notice", c do
+      mock_app()
+      replaced = start!(c)
+      _newer = start!(c)
+
+      assert GitHubAccounts.finish(
+               replaced.redirect.state,
+               {:code, @code},
+               replaced.redirect.verifier,
+               nil
+             ) == {:error, :not_signed_in, true}
+
+      assert [%{id: id, outcome: :not_yours, revoke_failed: true}] =
+               GitHubAccounts.notices(c.grace)
+
+      assert id == replaced.id
+    end
+
     test "a callback of no attempt of the person leaves each of their notices unseen", c do
       mock_app()
       now = DateTime.utc_now(:second)
@@ -923,7 +941,8 @@ defmodule Ehos.DeploymentIdentities.GitHubAccountsTest do
       assert {:ok, %{outcome: :linked}} = GitHubAccounts.attempt(c.grace, id)
     end
 
-    test "opened in another person's console session is refused, recorded once and ended", c do
+    test "opened in another person's console session is refused, recorded once a person, and ended",
+         c do
       mock_app()
       assert {:ok, %{id: id}} = GitHubAccounts.start(c.grace, session: nil)
       bob = person_fixture()
@@ -933,9 +952,16 @@ defmodule Ehos.DeploymentIdentities.GitHubAccountsTest do
       assert GitHubAccounts.take(bob_console, id, bob_session) == {:error, :not_yours}
       assert GitHubAccounts.take(bob_console, id, bob_session) == {:error, :not_yours}
       assert GitHubAccounts.take(c.grace_console, id, c.grace_session) == {:error, :not_yours}
+      assert GitHubAccounts.take(c.grace_console, id, c.grace_session) == {:error, :not_yours}
       assert {:ok, %{outcome: :not_yours}} = GitHubAccounts.attempt(c.grace, id)
 
-      assert [%Event{actor_id: bob_id, subject_id: grace_id}] = rows("github_account.link")
+      # One refusal for each person, also for the one who came after it ended.
+      assert [bob_id, grace_id] =
+               "github_account.link"
+               |> rows()
+               |> Enum.map(& &1.actor_id)
+               |> Enum.sort_by(&(&1 != bob.id))
+
       assert {bob_id, grace_id} == {bob.id, c.grace.person.id}
     end
 

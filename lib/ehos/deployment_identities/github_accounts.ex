@@ -90,9 +90,9 @@ defmodule Ehos.DeploymentIdentities.GitHubAccounts do
   @doc """
   The console session `session` of `scope`'s person takes the attempt `id` that `ehosctl` started,
   as its state, and gets where to send its browser. An attempt of another person, or not live, is
-  refused as `:not_yours`, recorded, and, if its code was never sent, ended. An attempt that had
-  already ended, or whose code was sent, is refused again unrecorded, so a page loaded again
-  records one refusal. Needs a sign-in within the last ten minutes, as `start/2` does.
+  refused as `:not_yours`, and, if its code was never sent, ended. Each person's first refusal of
+  an attempt is recorded, and their next ones within its life are not, so a page loaded again
+  records no second refusal. Needs a sign-in within the last ten minutes, as `start/2` does.
   """
   @spec take(Scope.t() | nil, term(), String.t()) ::
           {:ok, started()}
