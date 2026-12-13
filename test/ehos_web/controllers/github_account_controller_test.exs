@@ -69,8 +69,8 @@ defmodule EhosWeb.GitHubAccountControllerTest do
   end
 
   test "a person's links come 50 a page, the newest first, each page naming the next", c do
-    # The last ten share a second, so the page ends inside a tie that the id breaks.
-    links = for minute <- 1..51, do: link!(c.grace, min(minute, 42))
+    # The oldest ten share a second, so the first page ends inside a tie that the id breaks.
+    links = for minute <- 1..51, do: link!(c.grace, max(minute, 10))
     newest_first = newest_first(links)
 
     {first, next} = page(c.grace, "/api/v1/me/github-accounts")
