@@ -162,21 +162,8 @@ defmodule EhosWeb.EnvironmentsLive do
           row_link={fn {_id, row} -> {:navigate, ~p"/environments/#{row.environment.name}"} end}
           row_label={fn {_id, row} -> row.environment.name end}
         >
-          <:col :let={{id, row}} label="Name">
+          <:col :let={{_id, row}} label="Name">
             <span class="whitespace-nowrap">{row.environment.name}</span>
-            <.remove_button
-              :if={row.removable?}
-              id={"#{id}-remove-narrow"}
-              name={row.environment.name}
-              environment_id={row.environment.id}
-              class="mt-2 flex w-fit sm:hidden"
-            />
-            <.remove_on_own_page
-              :if={row.on_own_page?}
-              id={"#{id}-remove-narrow"}
-              name={row.environment.name}
-              class="mt-2 flex w-fit sm:hidden"
-            />
           </:col>
           <:col :let={{_id, row}} label="Type">{row.environment.type}</:col>
           <:col :let={{id, row}} label="Belongs to">
@@ -204,13 +191,11 @@ defmodule EhosWeb.EnvironmentsLive do
               id={"#{id}-remove"}
               name={row.environment.name}
               environment_id={row.environment.id}
-              class="hidden sm:inline-flex"
             />
             <.remove_on_own_page
               :if={row.on_own_page?}
               id={"#{id}-remove"}
               name={row.environment.name}
-              class="hidden sm:inline-flex"
             />
           </:action>
         </.table>
