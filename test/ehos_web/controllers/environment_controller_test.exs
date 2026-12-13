@@ -426,6 +426,30 @@ defmodule EhosWeb.EnvironmentControllerTest do
              )
     end
 
+    # #2432: each request reads the cluster, so a caller asks a bounded number of them.
+    test "refuses a request about parked messages past the caller's limit, with when to ask again",
+         c do
+      env = environment_fixture()
+      key = "parked_message:#{c.operator.id}:#{env.id}"
+
+      stub(Ehos.RateLimitMock, :hit, fn
+        ^key, 60_000, 30, 1 ->
+          {:deny, 12_400}
+
+        other, window_ms, limit, increment ->
+          Ehos.RateLimitImpl.hit(other, window_ms, limit, increment)
+      end)
+
+      conn =
+        c.conn
+        |> as(c.operator)
+        |> post(~p"/api/v1/environments/#{env.name}/parked", %{action: "drop", consumer: "ours"})
+
+      assert %{"error" => "too_many_calls"} = json_response(conn, 429)
+      assert get_resp_header(conn, "retry-after") == ["13"]
+      assert refused("parked_message.drop") == []
+    end
+
     @tag evidence: "D-170"
     test "lists each resource with where it is, and a database outside with its check", c do
       instance = resource_fixture()

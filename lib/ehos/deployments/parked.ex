@@ -24,6 +24,7 @@ defmodule Ehos.Deployments.Parked do
   alias Ehos.Applications
   alias Ehos.Applications.Application
   alias Ehos.Audit
+  alias Ehos.Audit.Unrecorded
   alias Ehos.Authority
   alias Ehos.Deployments.{Locks, ParkedRequest}
   alias Ehos.Environments
@@ -39,6 +40,10 @@ defmodule Ehos.Deployments.Parked do
   # on the next pass, and the operator skips it while it lists it as done; past this hour, it may
   # no longer, and could do it twice. The hour narrows that window; it does not close it.
   @written_within_seconds 60 * 60
+  # #2432: each request reads the environment's status from the cluster. A person asks at most
+  # this many in a minute in one environment, on a node; the refusals past it are not recorded.
+  @requests_a_minute 30
+  @minute_ms 60_000
 
   @typedoc """
   What is parked in an environment, as a person may see it: how many messages the applications
@@ -64,6 +69,7 @@ defmodule Ehos.Deployments.Parked do
           | :too_many_waiting
           | :delivery_waiting
           | :cluster_refused
+          | {:rate_limited, retry_after_ms :: non_neg_integer()}
 
   @doc """
   What is parked in `environment`, from the operator's report, of the applications in `visible`.
@@ -111,10 +117,35 @@ defmodule Ehos.Deployments.Parked do
   consumer: the request names that copy. `scope` needs `ehos.application.deploy` on the
   consumer's application in `environment`, which holds fewer than #{@requests} requests the operator
   has not done. Answers the request decided, which reaches the cluster once the decision commits.
+
+  A person asks at most #{@requests_a_minute} requests a minute in one environment on a node; past
+  that, `{:rate_limited, retry_after_ms}`, counted (`Ehos.Audit.Unrecorded`) and not recorded.
   """
   @spec request(Scope.t() | nil, Environment.t(), map()) ::
           {:ok, Cluster.request()} | {:error, refusal()}
   def request(scope, %Environment{} = environment, attrs) do
+    with :ok <- within_rate(scope, environment), do: decide(scope, environment, attrs)
+  end
+
+  defp within_rate(scope, environment) do
+    case Scope.principal(scope) do
+      nil -> :ok
+      principal -> hit("parked_message:#{principal.id}:#{environment.id}")
+    end
+  end
+
+  defp hit(key) do
+    case Ehos.RateLimit.current().hit(key, @minute_ms, @requests_a_minute, 1) do
+      {:allow, _count} ->
+        :ok
+
+      {:deny, retry_after_ms} ->
+        :ok = Unrecorded.count(key)
+        {:error, {:rate_limited, retry_after_ms}}
+    end
+  end
+
+  defp decide(scope, environment, attrs) do
     action = action(attrs)
 
     details =

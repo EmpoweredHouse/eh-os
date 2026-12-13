@@ -980,6 +980,16 @@ defmodule EhosWeb.EnvironmentsLiveTest do
 
       assert render(view) =~ "You cannot deliver again or drop this message."
       refute_received {:forgot, _name}
+
+      # #2432: past a person's limit, the page says when to ask again.
+      expect(Ehos.RateLimitMock, :hit, fn "parked_message:" <> _key, 60_000, 30, 1 ->
+        {:deny, 12_400}
+      end)
+
+      render_hook(view, "parked", %{"action" => "drop", "consumer" => "ledger8_sinvoices"})
+
+      assert render(view) =~
+               "You sent too many requests about parked messages in this environment. Try again in"
     end
 
     @tag evidence: "D-216"
