@@ -1,6 +1,6 @@
 project: ehos
 kind: Security
-body: The ingress controller holds at most 64 requests to the MCP server open from all clients together, however a client writes the address, and answers the next 429, so that callers from many addresses cannot fill its memory. Its rate limit for the MCP server counts an IPv6 client's whole /64, as its limit of open requests does.
+body: Each replica of the ingress controller holds at most 64 requests to the MCP server open from all clients together, however a client writes the host name, and answers the next 429, so that callers from many addresses cannot fill its memory. Its rate limit for the MCP server counts an IPv6 client's whole /64, as its limit of open requests does.
 time: 2026-12-13T22:30:00+01:00
 custom:
     Breaking: "No"
