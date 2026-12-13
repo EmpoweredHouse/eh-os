@@ -18,11 +18,16 @@ defmodule Ehos.Gateway.Tunnels do
 
   @doc """
   Reserves a place below `bound` for the tunnel `tunnel`, held by the calling process: `:ok`, or
-  `:full` when every place is held. It reads the held places once and tries the free ones from a
-  random one, so upgrades that arrive together seldom ask for the same place.
+  `:full` when every place is held, which a full replica answers without a look at each place.
+  Otherwise it reads the held places once and tries the free ones from a random one, so upgrades
+  that arrive together seldom ask for the same place.
   """
   @spec reserve(atom(), String.t(), pos_integer()) :: :ok | :full
   def reserve(registry, tunnel, bound) do
+    if count(registry) < bound, do: free_place(registry, tunnel, bound), else: :full
+  end
+
+  defp free_place(registry, tunnel, bound) do
     held = MapSet.new(Registry.select(registry, [{{{:place, :"$1"}, :_, :_}, [], [:"$1"]}]))
 
     case Enum.reject(0..(bound - 1)//1, &(&1 in held)) do
