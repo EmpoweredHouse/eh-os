@@ -27,7 +27,7 @@ deletes those no longer in force. A durable consumer starts when its grant came 
 the governance plane keeps and writes into the subscriber's deployment, and the consumer keeps
 that time. When a later grant replaces the one that made it, the operator purges its parked
 copies and makes it again, so that a subscriber gets every event published while its grant was in
-force and none from outside it
+force and none from outside it, once a pass has made the consumer again
 ([D-226](../../adr/0226-the-governance-plane-writes-since-when-each-grant-of-a-subscription-is-in-force-and-the-operator-starts-a-durable-consumer-there-and-makes-again-one-an-earlier-grant-made.md),
 [`Ehos.Deployments.Granting`](../../../lib/ehos/deployments/granting.ex)). A stream the server lost is made again, and the environment's
 status names its publisher, whose relay a person resets
@@ -154,10 +154,18 @@ Whatever carries the events has to meet what ehos_contract already asks of a bus
     nothing keeps together: the consumer gets the events of their difference from before its
     grant, or misses those of it after. Whether to make a consumer again compares only times the
     governance plane wrote ([D-226](../../adr/0226-the-governance-plane-writes-since-when-each-grant-of-a-subscription-is-in-force-and-the-operator-starts-a-durable-consumer-there-and-makes-again-one-an-earlier-grant-made.md)).
+  - Until a pass makes a consumer again, the subscriber can fetch from the consumer in place,
+    with what was published while its grant was revoked. The workload and its bus proxy get the
+    grant from the deployment's own controller, and the environment's pass decides from what it
+    read of the consumer: one that pass did not reach, as while NATS is slow or does not answer,
+    waits for a later pass. A time the operator refuses keeps the consumer as it is, with what it
+    holds.
   - A consumer made again loses the messages it had not acknowledged, and its parked copies. The
-    governance plane takes a new time also when it cannot tell that a grant held without a break,
-    as after versions an older governance plane put in force, and a consumer still waiting when
-    EHOS first keeps the times starts then. A consumer made long after its grant, as one deleted
+    governance plane takes a new time when the version in force before did not last carry the
+    grant, as after an older governance plane put versions in force. It does not see a
+    grant that an older governance plane revoked and gave again on the same version. A consumer
+    still waiting when EHOS first keeps the times starts then. A consumer deleted for its revoked grant
+    keeps its parked copies. A person can deliver them to the consumer that a later grant makes. A consumer made long after its grant, as one deleted
     by hand, gets its stream's messages since the grant again, up to the stream's maximum age, and
     the inbox drops those it took before.
   - The governance plane decides from when a new consumer reads, back to the stream's maximum
