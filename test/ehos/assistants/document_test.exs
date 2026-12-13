@@ -211,8 +211,7 @@ defmodule Ehos.Assistants.DocumentTest do
       )
 
     assert refused(put_in(opened, required, ["title", "title"])) == [
-             "assistant document: /capabilities/0/input/required: value must contain unique " <>
-               "items but values at indices 0 and 1 are equal"
+             "assistant document: /capabilities/0/input/required: must not list one value twice"
            ]
 
     # A field's schema is checked inside an allOf, whose failures are told at their own place.
@@ -224,8 +223,8 @@ defmodule Ehos.Assistants.DocumentTest do
       )
 
     assert refused(twice) == [
-             "assistant document: /capabilities/0/input/properties/title/required: value must " <>
-               "contain unique items but values at indices 0 and 1 are equal"
+             "assistant document: /capabilities/0/input/properties/title/required: must not " <>
+               "list one value twice"
            ]
   end
 

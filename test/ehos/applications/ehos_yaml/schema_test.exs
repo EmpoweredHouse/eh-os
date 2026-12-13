@@ -26,7 +26,22 @@ defmodule Ehos.Applications.EhosYaml.SchemaTest do
         "items" => %{"type" => "string"}
       },
       "inner" => %{"type" => "object", "properties" => %{"one" => %{"type" => "string"}}},
-      "unique" => %{"type" => "array", "uniqueItems" => true}
+      "unique" => %{"type" => "array", "uniqueItems" => true},
+      "even" => %{"type" => "integer", "multipleOf" => 2},
+      "word" => %{"$ref" => "#/$defs/word"},
+      "app" => %{"type" => "string", "maxLength" => 3, "not" => %{"const" => "ehos"}},
+      "id" => %{
+        "type" => "string",
+        "not" => %{"anyOf" => [%{"pattern" => "^v[0-9]"}, %{"enum" => ["x", "y"]}]}
+      },
+      "odd" => %{"not" => %{"type" => "integer"}}
+    },
+    "$defs" => %{
+      "word" => %{
+        "type" => "string",
+        "pattern" => "^[a-z][a-z0-9_]*$",
+        "not" => %{"pattern" => "[^a-z0-9_]"}
+      }
     }
   }
 
@@ -95,8 +110,43 @@ defmodule Ehos.Applications.EhosYaml.SchemaTest do
   end
 
   test "a kind with no words of EHOS's keeps JSV's", %{root: root} do
-    assert [{["unique"], message}] = reasons(%{"name" => "ab", "unique" => [1, 1]}, root)
-    assert message =~ "unique"
+    assert [{["even"], message}] = reasons(%{"name" => "ab", "even" => 3}, root)
+    assert message =~ "multiple"
+
+    assert [{["odd"], message}] = reasons(%{"name" => "ab", "odd" => 1}, root)
+    assert message =~ "not"
+  end
+
+  test "a list that repeats a value is told so, without each pair", %{root: root} do
+    assert reasons(%{"name" => "ab", "unique" => List.duplicate(1, 100)}, root) == [
+             {["unique"], "must not list one value twice"}
+           ]
+  end
+
+  # #2248: JSV reports a schema's every failure at its `not` when the `not` fails as well.
+  test "a value refused by a schema and its `not` is told both rules", %{root: root} do
+    assert reasons(%{"name" => "ab", "word" => "A"}, root) == [
+             {["word"], "must match ^[a-z][a-z0-9_]*$"},
+             {["word"], "must not match [^a-z0-9_]"}
+           ]
+
+    assert reasons(%{"name" => "ab", "app" => "ehos"}, root) == [
+             {["app"], "must be at most 3 characters long"},
+             {["app"], "must not be ehos"}
+           ]
+
+    assert reasons(%{"name" => "ab", "id" => "x"}, root) == [
+             {["id"], "must not match ^v[0-9], or be x or y"}
+           ]
+  end
+
+  test "a version's own words for a `not` are said for the `not` alone", %{root: root} do
+    words = %{"#/properties/app/not" => "is the platform's own namespace"}
+
+    assert reasons(%{"name" => "ab", "app" => "ehos"}, root, words) == [
+             {["app"], "is the platform's own namespace"},
+             {["app"], "must be at most 3 characters long"}
+           ]
   end
 
   test "a version's own words for a place in its schema replace the kind's", %{root: root} do
