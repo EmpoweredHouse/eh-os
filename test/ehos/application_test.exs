@@ -100,6 +100,16 @@ defmodule Ehos.ApplicationTest do
     end
   end
 
+  # D-224: a native library that does not load stops the governance plane as it starts, not at
+  # the first password it hashes.
+  @tag evidence: "D-224"
+  test "the governance plane starts only once the native libraries it calls load" do
+    assert Application.check_native([Bcrypt.Base, LazyHTML.NIF]) == :ok
+
+    assert {:error, reason} = Application.check_native([Bcrypt.Base, Ehos.NoSuchNativeModule])
+    assert reason =~ "Ehos.NoSuchNativeModule does not load (:nofile)"
+  end
+
   test "the test suite runs the governance role" do
     assert Elixir.Application.fetch_env!(:ehos, :role) == :governance
   end
