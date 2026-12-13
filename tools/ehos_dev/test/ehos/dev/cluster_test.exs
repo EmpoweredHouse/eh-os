@@ -430,7 +430,11 @@ defmodule Ehos.Dev.ClusterTest do
 
       assert up(clock: ClockMock) ==
                {:error,
-                "`k3d` failed with exit status 1:\n" <> elem(@port_taken_kept, 0) <> @port_hint}
+                "`k3d` failed with exit status 1:\n" <>
+                  elem(@port_taken_kept, 0) <>
+                  "\nA port the cluster needs (deploy/k3d/ehos.yaml) was taken while k3d " <>
+                  "started it, and k3d could not remove what it made. Run `mix ehos.cluster " <>
+                  "down`, stop whatever listens on the port, then run this again"}
 
       assert Enum.count(calls.(), &match?({"k3d", ["cluster", "create" | _]}, &1)) == 1
     end

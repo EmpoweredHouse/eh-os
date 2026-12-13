@@ -117,10 +117,10 @@ What it does, in order:
 1. Creates the k3d cluster described by `deploy/k3d/ehos.yaml`: one k3s server pinned to
    `rancher/k3s:v1.37.1-k3s1`, without k3s's bundled Traefik, port 443 published for the Traefik
    the installer installs, and a registry on port 5111.
-   It checks both ports are free first. If k3d then finds a port taken while it starts the
-   cluster, it removes what it made, and `up` tries again 10 seconds later, 3 times at most.
-   An existing cluster is kept; one that runs k3s's Traefik
-   is refused (below).
+   It checks both ports are free first. If k3d finds a port taken while it starts the cluster,
+   it removes what it made. `up` then makes the cluster again after 10 seconds, at most 2 more
+   times. If k3d cannot remove what it made, `up` stops. An existing cluster is kept; one that
+   runs k3s's Traefik is refused (below).
 2. Installs the CloudNativePG operator, a prerequisite release
    ([D-30](adr/0030-distribution-chart-waits-and-encrypts.md)), pulled by the digest of its chart.
    A prerequisite already installed at its pinned version, with the same values, is left as it is.
@@ -411,7 +411,7 @@ installation administrator:
 | --- | --- |
 | `mix setup` stops at the doctor | It says which tool or version is wrong; `asdf install` fixes versions |
 | `mix ehos.cluster up --from-release` says it needs a token for EHOS's release | EHOS's releases are in eh-os, which is private. Set `EHOS_RELEASE_TOKEN` to a token that reads eh-os, or sign in with `gh auth login`, then run it again |
-| `Port 443 is in use` or `Port 5111 is in use`, or k3d says `address already in use` | Something else listens there: stop it. 443 cannot be changed, because pods reach EHOS on 443 and the URL must be the same in both places (D-45); 5111 can, in `deploy/k3d/ehos.yaml`. Right after `down`, 5111 can stay taken for a few seconds |
+| `Port 443 is in use` or `Port 5111 is in use`, or k3d says `address already in use` | Something else listens there: stop it. If the message says that k3d could not remove what it made, run `mix ehos.cluster down` first. 443 cannot be changed, because pods reach EHOS on 443 and the URL must be the same in both places (D-45); 5111 can, in `deploy/k3d/ehos.yaml`. Right after `down`, 5111 can stay taken for a few seconds |
 | The browser warns about the certificate | Expected: see [The certificate](#the-certificate) |
 | `helm` says "No version is set for command helm" | asdf's shim resolves versions from `.tool-versions`; run commands from the repository root |
 | `helm unittest` is unknown | Run `mix ehos.chart.setup` |

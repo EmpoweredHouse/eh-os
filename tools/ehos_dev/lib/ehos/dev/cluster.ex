@@ -748,17 +748,30 @@ defmodule Ehos.Dev.Cluster do
 
   defp k3d_failure({output, _status} = result) when is_binary(output) do
     {:error, message} = failure("k3d", result)
-    {:error, message <> port_hint(output =~ "address already in use")}
+
+    {:error,
+     message <>
+       port_hint(
+         output =~ "address already in use",
+         output =~ "all changes have been rolled back"
+       )}
   end
 
   defp k3d_failure(result), do: failure("k3d", result)
 
-  defp port_hint(true),
+  defp port_hint(true = _port_taken?, true = _rolled_back?),
     do:
       "\nA port the cluster needs (#{@config_file}) was taken while k3d started it. " <>
         "Stop whatever listens on it, then run this again"
 
-  defp port_hint(false), do: ""
+  # What k3d could not remove would be kept as a cluster that exists.
+  defp port_hint(true, false),
+    do:
+      "\nA port the cluster needs (#{@config_file}) was taken while k3d started it, and k3d " <>
+        "could not remove what it made. Run `mix ehos.cluster down`, stop whatever listens on " <>
+        "the port, then run this again"
+
+  defp port_hint(false, _rolled_back?), do: ""
 
   # The chart's PostgreSQL instances, as its values.yaml lists them, with `shared` sized for the
   # cluster tests, the keeper's and the data gateway's CPU requests, and the CPU an environment's

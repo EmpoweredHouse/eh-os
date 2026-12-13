@@ -684,52 +684,34 @@ defmodule Ehos.Cluster.OperatorAccessTest do
 
   # #2417 (after #923, #954): the policy ehos-environment-isolated takes its params from the
   # namespace's NetworkPolicy ehos-default-deny, and refuses every pod with "no params found" until
-  # the operator has made it and the API server's cache holds it. Waits for each in turn; every
-  # question is bounded, and the last answer is said when the wait gives up.
+  # the operator has made it and the API server's cache holds it. Waits for each in turn, until
+  # kubectl succeeds: each question times out after 5 s, each wait after 90 s, and a wait that
+  # gives up says kubectl's last answer.
   defp await_isolation_params(managed, image, dir) do
-    await("#{managed}'s ehos-default-deny was not made", 60, fn ->
-      match?(
-        {_, 0},
-        kubectl([
-          "-n",
-          managed,
-          "get",
-          "networkpolicy",
-          "ehos-default-deny",
-          "--request-timeout=5s"
-        ])
-      )
-    end)
+    await_kubectl(
+      "#{managed}'s ehos-default-deny was not made",
+      ["-n", managed, "get", "networkpolicy", "ehos-default-deny"],
+      System.monotonic_time(:second) + 90
+    )
 
-    await_params(managed, write!(pod(image), dir), System.monotonic_time(:second) + 90)
+    await_kubectl(
+      "ehos-environment-isolated did not admit a pod in #{managed}",
+      ["-n", managed, "create", "--dry-run=server", "-f", write!(pod(image), dir)],
+      System.monotonic_time(:second) + 90
+    )
   end
 
-  defp await_params(managed, manifest, deadline) do
-    {output, _status} =
-      kubectl([
-        "-n",
-        managed,
-        "create",
-        "--dry-run=server",
-        "--request-timeout=5s",
-        "-f",
-        manifest
-      ])
+  defp await_kubectl(what, args, deadline),
+    do: answered(kubectl(["--request-timeout=5s" | args]), what, args, deadline)
 
-    params_found(output =~ "no params found", output, managed, manifest, deadline)
-  end
+  defp answered({_output, 0}, _what, _args, _deadline), do: :ok
 
-  defp params_found(false, _output, _managed, _manifest, _deadline), do: :ok
-
-  defp params_found(true, output, managed, manifest, deadline) do
+  defp answered({output, _status}, what, args, deadline) do
     if System.monotonic_time(:second) > deadline,
-      do:
-        flunk(
-          "ehos-environment-isolated still found no params in #{managed} after 90 s: #{output}"
-        )
+      do: flunk("#{what} within 90 s. kubectl's last answer: #{output}")
 
     Process.sleep(1_000)
-    await_params(managed, manifest, deadline)
+    await_kubectl(what, args, deadline)
   end
 
   # A pod Pod Security `restricted` admits, so only the image decides.
