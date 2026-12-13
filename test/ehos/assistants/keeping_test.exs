@@ -312,6 +312,8 @@ defmodule Ehos.Assistants.KeepingTest do
           nil
         )
 
+      on_exit(fn -> :telemetry.detach(id) end)
+
       assert {:ok, preview} = preview(c, c.admin, bytes([@flag]))
       :telemetry.detach(id)
       assert Process.get(id) == :decided
@@ -319,6 +321,7 @@ defmodule Ehos.Assistants.KeepingTest do
 
       shown = [in_force: preview.in_force, assistant_in_force: preview.assistant_in_force]
       assert deploy(c, c.admin, [assistant: bytes([@flag])] ++ shown) == {:error, :changed}
+      assert [%Event{details: %{"assistant_document_changed" => true}}] = refused()
     end
 
     test "is deployed when neither the version nor the assistant document changed", c do
