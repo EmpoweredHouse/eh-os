@@ -982,7 +982,10 @@ defmodule EhosWeb.SignIn.AssistantTest do
   defp exchange_for(token, resource),
     do: AssistantExchange.exchange(%{"subject_token" => token, "resource" => resource})
 
-  defp view_for(token), do: AssistantExchange.view(%{"subject_token" => token})
+  defp view_for(token) do
+    with {:ok, json} <- AssistantExchange.view(%{"subject_token" => token}),
+         do: {:ok, Jason.decode!(json)}
+  end
 
   defp exchange_reasons(person) do
     Repo.all(
