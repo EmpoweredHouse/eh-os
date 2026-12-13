@@ -117,6 +117,7 @@ defmodule Ehos.Operator.Nats.Parking do
           made: boolean(),
           delivery: [Ehos.Operator.Nats.Delivery.facts()],
           floors: %{String.t() => non_neg_integer()},
+          created: %{String.t() => DateTime.t()},
           deadline: integer() | nil
         }
 
@@ -273,6 +274,7 @@ defmodule Ehos.Operator.Nats.Parking do
       late?: false,
       deadline: Map.fetch!(facts, :deadline),
       floors: Map.fetch!(facts, :floors),
+      created: Map.get(facts, :created, %{}),
       budget: @per_pass,
       wanted: wanted,
       unsettled: Map.get(facts, :unsettled, [])
@@ -841,12 +843,11 @@ defmodule Ehos.Operator.Nats.Parking do
         {:ok, %{pass | lost: pass.lost ++ [lost(consumer, seq, now)]}}
 
       # A stream made again counts from 1: a message at the advisory's sequence published after
-      # it, or of another event, is not the one the consumer did not take. D-226: one the stream
-      # took before the consumer's grant is a consumer's that a revoked grant made, which is not
-      # parked.
+      # it, or of another event, is not the one the consumer did not take. D-226: one an older
+      # consumer took, before the grant of the consumer NATS holds now, is not parked.
       {:ok, message} ->
         cond do
-          before_grant?(message, consumer) ->
+          revoked?(message, advisory, consumer, pass.created) ->
             {:ok, pass}
 
           advised?(message, advisory, consumer) ->
@@ -861,14 +862,21 @@ defmodule Ehos.Operator.Nats.Parking do
     end
   end
 
-  defp before_grant?(%{"time" => time}, %{since: %DateTime{} = since}) when is_binary(time) do
-    case DateTime.from_iso8601(time) do
-      {:ok, published, _offset} -> DateTime.before?(published, since)
-      {:error, _reason} -> false
+  # A message published before the consumer's grant, of an advisory NATS gave before it made the
+  # consumer it holds now: that consumer starts at the grant, so an older one took the message. A
+  # consumer that took the message itself, one kept in place from before its grant's time, parks
+  # it.
+  defp revoked?(message, advisory, %{since: %DateTime{} = since, name: name}, created) do
+    with {:ok, made} <- Map.fetch(created, name),
+         {:ok, published, _offset} <- DateTime.from_iso8601(message["time"] || ""),
+         {:ok, advised, _offset} <- DateTime.from_iso8601(advisory["timestamp"] || "") do
+      DateTime.before?(published, since) and DateTime.before?(advised, made)
+    else
+      _unknown -> false
     end
   end
 
-  defp before_grant?(_message, _consumer), do: false
+  defp revoked?(_message, _advisory, _consumer, _created), do: false
 
   defp advised?(message, advisory, consumer) do
     subject? = message["subject"] in [consumer.event, "#{consumer.event}.again.#{consumer.name}"]

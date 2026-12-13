@@ -1395,8 +1395,8 @@ defmodule Ehos.Operator.Nats.StreamsTest do
       assert FakeJetStream.writes(account) == first
     end
 
-    # The stream took message 5 at 11:00, under the grant revoked since; the consumer's grant is
-    # in force again from 11:30.
+    # The stream took message 5 at 11:00, under the grant revoked since, and the old consumer did
+    # not take it by 11:10; the consumer's grant is in force again from 11:30.
     test "purges a consumer's parked copies when it makes it again, and parks none from before its grant",
          c do
       [parking, parked] = Parking.configs(1_073_741_824)
@@ -1411,7 +1411,7 @@ defmodule Ehos.Operator.Nats.StreamsTest do
           },
           messages: %{
             "billing" => [{5, @invoices, "{}", [{"Nats-Msg-Id", "event-5"}]}],
-            "EHOS_PARKING" => [advisory(1, c.ledger, 5)],
+            "EHOS_PARKING" => [advisory(1, c.ledger, 5, "2026-11-28T11:10:00Z")],
             "EHOS_PARKED" => [copy(3, c.ledger)]
           }
         )
@@ -1435,6 +1435,38 @@ defmodule Ehos.Operator.Nats.StreamsTest do
                {:delete_consumer, "billing", c.ledger},
                {:create_consumer, "billing", granted_consumer(@ledger, "2026-11-28T11:30:00Z")}
              ]
+    end
+
+    # The consumer NATS holds was made on 1 November, before grants had times, and its grant's
+    # time is the one the upgrade wrote: it took message 5 itself, and did not take it by 11:40.
+    test "parks a message from before its grant's time that the consumer it holds did not take",
+         c do
+      [parking, parked] = Parking.configs(1_073_741_824)
+
+      FakeJetStream.stub(
+        %{
+          "billing" =>
+            {stream("billing"), [{c.ledger, granted_consumer(@ledger, "2026-11-28T11:30:00Z")}]},
+          "EHOS_PARKING" => {parking, []},
+          "EHOS_PARKED" => {parked, []}
+        },
+        messages: %{
+          "billing" => [{5, @invoices, "{}", [{"Nats-Msg-Id", "event-5"}]}],
+          "EHOS_PARKING" => [advisory(1, c.ledger, 5, "2026-11-28T11:40:00Z")]
+        },
+        consumer_info: %{{"billing", c.ledger} => %{"created" => "2026-11-01T09:00:00Z"}}
+      )
+
+      mock_keys_and_ca(c.keys)
+
+      assert {:ok, %{refused: [], parking: %{parked: [%{"id" => "event-5"}]}}} =
+               Streams.ensure(
+                 @conn,
+                 environment(["billing"]),
+                 granted_deployments(%{@ledger => "2026-11-28T11:30:00Z"}),
+                 c.settings,
+                 @now
+               )
     end
 
     test "makes again the other consumers when NATS refuses to make one again", c do
