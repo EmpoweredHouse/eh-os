@@ -112,6 +112,8 @@ defmodule Ehos.Deployments do
     itself, its document and who submitted it, are for holders of `ehos.application.register`,
     which a deployer need not be. `authority` is `"unchanged"` when the version in force has the
     manifest's authority digest, `"changed"` otherwise, and when none is in force;
+  - `assistant_in_force`, the id of the assistant document in force there, or nil (D-214), which
+    a confirmation gives `deploy/5` back as `in_force` is;
   - `diff`, what the authority adds and takes away there, as `Ehos.Applications.diff/2` says it,
     with `capabilities_opened`, what the assistant document opens that the deployment in force
     hides;
@@ -156,6 +158,7 @@ defmodule Ehos.Deployments do
           digest: String.t(),
           authority_digest: String.t(),
           in_force: String.t() | nil,
+          assistant_in_force: Ecto.UUID.t() | nil,
           authority: String.t(),
           diff: map(),
           assistant_read: boolean(),
@@ -314,7 +317,10 @@ defmodule Ehos.Deployments do
 
   With `in_force:`, the digest of the version in force there that a preview showed, or nil for
   none, the decision is refused as `:changed`, and recorded, when another is in force by then: what
-  is deployed is what the person confirmed.
+  is deployed is what the person confirmed. With `assistant_in_force:`, the id of the assistant
+  document in force there that the preview compared with, or nil for none, it is refused the same
+  way when another is in force by then (D-214, #2259): what the preview said the deployment opens
+  to an assistant is what it opens.
 
   With `credential_jti:`, the credential a pipeline called with, whose exchange names the run the
   deployment came from; with `stated:`, what a person states of it (`stated_source/2`). The
@@ -481,8 +487,8 @@ defmodule Ehos.Deployments do
   `ehos.application.deploy` nowhere that reaches the environment, when the environment is a
   production one, or when it does not hold it for the application there (at the whole platform for
   one EHOS does not know); then as `:build_not_found` for an application or a build there is not, and `:repository_required` for a
-  commit or a ref of builds of more than one repository. `opts` are `deploy/5`'s `in_force:` and
-  `credential_jti:`.
+  commit or a ref of builds of more than one repository. `opts` are `deploy/5`'s `in_force:`,
+  `assistant_in_force:` and `credential_jti:`.
   """
   @spec deploy_build(Scope.t() | nil, Environment.t(), String.t(), Builds.selector(), keyword()) ::
           {:ok, Deployment.t()}
@@ -562,7 +568,15 @@ defmodule Ehos.Deployments do
   # Named by its keys alone: the values hold a credential's id and documents' bytes, which an
   # error's message would carry into the log, as Keyword.validate!/2's does.
   defp deploy_options!(opts) do
-    case Keyword.split(opts, [:in_force, :credential_jti, :stated, :documents, :assistant, :build]) do
+    case Keyword.split(opts, [
+           :in_force,
+           :assistant_in_force,
+           :credential_jti,
+           :stated,
+           :documents,
+           :assistant,
+           :build
+         ]) do
       {taken, []} -> built_options!(taken)
       {_taken, rest} -> raise ArgumentError, "deploy/5 takes no #{inspect(Keyword.keys(rest))}"
     end
@@ -688,6 +702,7 @@ defmodule Ehos.Deployments do
   The assistant document in force for the application `application_id` in the environment
   `environment_id` (D-214): the one the deployment in force there carried, as decoded; nil when
   it carried none, or none is in force, and the application opens nothing to an assistant there.
+  The document is as kept, not as an assistant is served it: `assistants_in_force/2` gives that.
   """
   @spec assistant_document_in_force(Ecto.UUID.t(), Ecto.UUID.t()) :: map() | nil
   def assistant_document_in_force(application_id, environment_id) do
@@ -703,7 +718,8 @@ defmodule Ehos.Deployments do
   `Ehos.Applications.in_force_authority/2` read them, in two queries whatever the number. The
   first reads both from one snapshot, as the decisions that change them left them, each of which
   writes both in one transaction; an application with no version in force grants nothing, and is
-  left out.
+  left out. Each document is as an assistant is served it (`Ehos.Assistants.Document.served/1`):
+  a text that holds a character a person does not see is left out (#2241).
   """
   @spec assistants_in_force([Ecto.UUID.t()], Ecto.UUID.t()) ::
           %{Ecto.UUID.t() => {map() | nil, map()}}
@@ -714,7 +730,8 @@ defmodule Ehos.Deployments do
       in_force |> Enum.map(&elem(&1, 2)) |> Enum.reject(&is_nil/1) |> Assistants.documents()
 
     Map.new(in_force, fn {application_id, version, document_id} ->
-      {application_id, {documents[document_id], ManifestVersion.authority(version)}}
+      {application_id,
+       {Assistants.Document.served(documents[document_id]), ManifestVersion.authority(version)}}
     end)
   end
 
@@ -1507,8 +1524,9 @@ defmodule Ehos.Deployments do
     end
   end
 
-  # D-214 (#2053): a promotion's approval is bound to the assistant document its review compared
-  # the candidate with, as it is to the version in force.
+  # D-214 (#2053, #2259): a promotion's approval, and a deployment a person confirms, are bound to
+  # the assistant document their review or preview compared with, as they are to the version in
+  # force.
   defp assistant_as_shown(application, environment, opts) do
     with {:ok, shown} <- Keyword.fetch(opts, :assistant_in_force),
          now when now != shown <-

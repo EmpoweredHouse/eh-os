@@ -1,0 +1,7 @@
+project: ehos
+kind: Fixed
+body: 'A value in `ehos.yaml` or in an assistant document that breaks a rule which forbids some values now gets the correct reason. Before, a name with a forbidden character, such as `A`, was told "must match [^a-z0-9_]", which is the pattern of the forbidden characters. Now it is told the pattern it must match and what it must not match, such as "must not match [^a-z0-9_]" or "must not be ehos". A list that gives one value twice is now told "must not list one value twice", and no longer gets a reason that names each pair of equal values.'
+time: 2026-12-13T22:05:00+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/eh-os#2248

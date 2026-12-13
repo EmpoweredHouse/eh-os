@@ -271,6 +271,39 @@ defmodule EhosWeb.ApplicationBuildsLiveTest do
     assert has_element?(deploy, "#deploy-register-needed", "ledger.record_entry")
   end
 
+  # #2259: what the preview said the build's assistant document opens is what it opens: another
+  # document in force by the confirmation refuses it.
+  test "asks for a new preview when the assistant document in force changed after it", c do
+    flag = [{"ledger.flag_entry", "command"}]
+    admin = Scope.for_person(c.administrator)
+    v2 = File.read!(@v2)
+
+    {:ok, _in_force} =
+      Deployments.deploy(admin, c.try, @image, v2, assistant: AssistantFixtures.bytes(flag))
+
+    kept =
+      Assistants.keep(c.application.id, %{
+        document: AssistantFixtures.document(flag),
+        digest: "sha256:flag"
+      })
+
+    build = build!(c, run(45), %{}, assistant_document_id: kept)
+    {:ok, deploy, _html} = live(c.conn, ~p"/deploy?#{[application: "ledger", build: build.id]}")
+
+    deploy
+    |> form("#deploy-form", %{"deployment" => %{"environment" => c.try.name}})
+    |> render_submit()
+
+    refute has_element?(deploy, "#deploy-register-needed")
+
+    # Another deployment of the same manifest closes the capability meanwhile.
+    {:ok, _closed} = Deployments.deploy(admin, c.try, @image, v2, [])
+    deploy |> element("#confirm-deploy") |> render_click()
+
+    assert has_element?(deploy, "#deploy-refused", "assistant document in force")
+    refute Repo.exists?(from d in Deployment, where: d.build_id == ^build.id)
+  end
+
   # #1255: a name is free again once its environment is removed; the tab removes the one it showed.
   test "removes no environment made since under the name of the one it showed", c do
     mock_delete_environment()

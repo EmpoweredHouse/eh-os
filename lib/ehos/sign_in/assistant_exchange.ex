@@ -401,15 +401,18 @@ defmodule Ehos.SignIn.AssistantExchange do
 
   # The assistant document and the authority in force as one decision left them, not a decision's
   # document with the next one's authority: a deployment decides both under the application's
-  # lock, which this shares until the transaction ends, the exchange's or one of its own.
+  # lock, which this shares until the transaction ends, the exchange's or one of its own. The
+  # document is as the view serves it, so the credential carries no capability it leaves out
+  # (#2241).
   defp in_force({application, environment}) do
     {:ok, pair} =
       Repo.transact(fn ->
         true = Applications.share_application(application.id)
 
         {:ok,
-         {Deployments.assistant_document_in_force(application.id, environment.id),
-          Applications.in_force_authority(application.id, environment.id)}}
+         [application.id]
+         |> Deployments.assistants_in_force(environment.id)
+         |> Map.get(application.id, {nil, nil})}
       end)
 
     pair
