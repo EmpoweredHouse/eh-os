@@ -15,6 +15,13 @@ defmodule Ehos.Operator.ResourceCheckTest do
   doctest ResourceCheck
 
   setup do
+    # #2380: two test runs on one server (each MIX_TEST_PARTITION is a database, not a server)
+    # would each hold their own database's row in pg_database from the GRANT below, then wait for
+    # the other's in prepared/0: a deadlock. pg_database is shared by every database of the
+    # server, so this lock makes the second run wait before it takes any row, until the
+    # sandbox's transaction ends. An advisory lock would not: its key is per database.
+    Repo.query!("LOCK TABLE pg_database IN SHARE ROW EXCLUSIVE MODE")
+
     suffix = System.unique_integer([:positive])
     managing = "check_managing_#{suffix}"
     administrator = "check_dba_#{suffix}"

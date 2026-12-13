@@ -658,7 +658,9 @@ defmodule EhosWeb.EnvironmentsLiveTest do
 
       mock_environment_status({:ok, %{@ready | delivery: [taking, blocked, idle, hidden]}})
 
+      # #2371: the page reads the status in a task; the rows show once it answers.
       {:ok, view, _html} = live(conn, ~p"/environments/#{environment.name}")
+      render_async(view)
       row = "#environment-delivery-list [id^='environment-delivery-ledger8-']"
 
       assert has_element?(view, row, "billing.invoice_issued.v1")
@@ -683,6 +685,8 @@ defmodule EhosWeb.EnvironmentsLiveTest do
           log_in_person(conn, platform_viewer_fixture()),
           ~p"/environments/#{environment.name}"
         )
+
+      render_async(view)
 
       refute has_element?(view, "#environment-delivery")
     end
@@ -852,6 +856,7 @@ defmodule EhosWeb.EnvironmentsLiveTest do
       end)
 
       {:ok, view, _html} = live(conn, ~p"/environments/#{environment.name}")
+      render_async(view)
 
       assert has_element?(view, "#environment-parked-3", "event-5")
       assert has_element?(view, "#environment-parked-3", "2026-12-04 10:00 UTC")
@@ -877,6 +882,8 @@ defmodule EhosWeb.EnvironmentsLiveTest do
           log_in_person(conn, platform_viewer_fixture()),
           ~p"/environments/#{environment.name}"
         )
+
+      render_async(view)
 
       refute has_element?(view, "#environment-parked")
 
@@ -965,6 +972,7 @@ defmodule EhosWeb.EnvironmentsLiveTest do
       end)
 
       {:ok, view, _html} = live(conn, ~p"/environments/#{environment.name}")
+      render_async(view)
 
       assert has_element?(view, "#environment-parked-4-requested")
       # D-218: why the operator did not do the request yet.
@@ -1021,6 +1029,7 @@ defmodule EhosWeb.EnvironmentsLiveTest do
         )
 
       {:ok, view, _html} = live(conn, ~p"/environments/#{environment.name}")
+      render_async(view)
       assert has_element?(view, "#deployed-ledger8-state", "activating")
 
       status = %{
