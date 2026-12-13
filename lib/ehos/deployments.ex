@@ -1654,6 +1654,15 @@ defmodule Ehos.Deployments do
         do: environment
   end
 
+  @doc """
+  The environments of `environments/1` that a deployment of `application` may go to: those of no
+  application, and its own ephemeral ones (D-98). With `nil`, an application EHOS does not know,
+  those of no application.
+  """
+  @spec environments(Scope.t() | nil, Application.t() | nil) :: [Environment.t()]
+  def environments(scope, application),
+    do: Enum.filter(environments(scope), &(Checks.its_own(&1, application) == :ok))
+
   @typedoc """
   A deployment as an application's page lists it, with who decided it, or a deployment refused,
   from the audit record (FM-21), with who asked for it and why it was refused.

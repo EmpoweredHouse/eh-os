@@ -93,15 +93,7 @@ defmodule EhosWeb.DeployLive do
       </p>
 
       <p :if={@environments == [] and not @new.offered?} id="no-environments" class="text-sm">
-        {if @build,
-          do:
-            "#{elem(@build, 0)} has no ephemeral environment that you can deploy to, and you " <>
-              "cannot make one here. Ask a person who manages role bindings for a role that " <>
-              "grants ehos.application.deploy on #{elem(@build, 0)}. If the installation has no " <>
-              "environment template, ask a person who manages environments to add one.",
-          else:
-            "There is no environment that you can deploy to. Ask a person who manages role " <>
-              "bindings for a role that grants ehos.application.deploy."}
+        {no_environment(@build, @named)}
       </p>
 
       <.form
@@ -576,12 +568,9 @@ defmodule EhosWeb.DeployLive do
   end
 
   def mount(params, _session, socket) do
-    application = named_application(params)
-
-    environments =
-      socket.assigns.current_scope
-      |> Deployments.environments()
-      |> usable_by(application)
+    named = named(params)
+    application = named && Applications.get_application_by_name(named)
+    environments = offered(socket.assigns.current_scope, named, application)
 
     # "Deploy" on an application's page names the environment.
     chosen =
@@ -596,6 +585,7 @@ defmodule EhosWeb.DeployLive do
      socket
      |> assign(:environments, environments)
      |> assign(:object, object(socket, application))
+     |> assign(:named, named)
      |> assign(:form, deploy_form(%{"environment" => chosen, "image" => "", "manifest" => ""}))
      |> assign(:upload_form, to_form(%{}))
      |> assign(:refused, [])
@@ -613,18 +603,32 @@ defmodule EhosWeb.DeployLive do
      )}
   end
 
-  # The application that the address names, or nil.
-  defp named_application(%{"application" => name}) when is_binary(name),
-    do: Applications.get_application_by_name(name)
+  # Why the page offers no environment, and what to do.
+  defp no_environment({name, _build}, _named),
+    do:
+      "#{name} has no ephemeral environment that you can deploy to, and you " <>
+        "cannot make one here. Ask a person who manages role bindings for a role that " <>
+        "grants ehos.application.deploy on #{name}. If the installation has no " <>
+        "environment template, ask a person who manages environments to add one."
 
-  defp named_application(_params), do: nil
+  defp no_environment(nil, nil),
+    do:
+      "There is no environment that you can deploy to. Ask a person who manages role " <>
+        "bindings for a role that grants ehos.application.deploy."
 
-  # #2399: for an application, the environments it may be deployed to: its own ephemeral ones and
-  # those of no application. Another application's would refuse it (D-98).
-  defp usable_by(environments, nil), do: environments
+  defp no_environment(nil, name),
+    do:
+      "There is no ephemeral environment of #{name}, or of no application, that you can " <>
+        "deploy to. To make one, deploy a build of #{name} from its Builds tab."
 
-  defp usable_by(environments, %Applications.Application{id: id}),
-    do: Enum.filter(environments, &(&1.application_id in [nil, id]))
+  # The name of the application that the address names, or nil.
+  defp named(%{"application" => name}) when is_binary(name), do: name
+  defp named(_params), do: nil
+
+  # #2399: for an application the address names, the environments it may be deployed to. A name
+  # EHOS does not know gets those of no application, so the list does not say whether it exists.
+  defp offered(scope, nil = _named, _application), do: Deployments.environments(scope)
+  defp offered(scope, _named, application), do: Deployments.environments(scope, application)
 
   # The frame of the application that the address names, with the tabs the reader may open, or
   # nil. The page itself stays open to whoever may deploy anywhere.

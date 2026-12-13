@@ -15,7 +15,10 @@ defmodule EhosWeb.DeployLiveTest do
   alias Ehos.Audit.Event
   alias Ehos.Deployments
   alias Ehos.Deployments.{ClusterMock, Deployment}
+  alias Ehos.EnvironmentLifecycle
+  alias Ehos.Environments.Templates
   alias Ehos.Repo
+  alias Ehos.Resources
 
   @moduletag evidence: "D-52"
 
@@ -91,6 +94,38 @@ defmodule EhosWeb.DeployLiveTest do
 
     {:ok, view, _html} = live(c.conn, ~p"/deploy?application=ledger&environment=#{own.name}")
     assert has_element?(view, "#deploy-form option[value='#{own.name}'][selected]")
+
+    # Another application's preview, named by the address, is neither offered nor chosen.
+    {:ok, view, _html} =
+      live(c.conn, ~p"/deploy?application=ledger&environment=#{others.name}")
+
+    refute has_element?(view, "#deploy-form option[value='#{others.name}']")
+    refute has_element?(view, "#deploy-form option[selected]")
+
+    # A name EHOS does not know gets the environments of no application, as any other name would.
+    {:ok, view, _html} = live(c.conn, ~p"/deploy?application=nothing#{other}")
+    assert has_element?(view, "#deploy-form option[value='#{c.target.name}']")
+    refute has_element?(view, "#deploy-form option[value='#{own.name}']")
+    refute has_element?(view, "#deploy-form option[value='#{others.name}']")
+  end
+
+  test "for one application with no environment to deploy to, says how to make one", c do
+    {:ok, _version, :created} = Applications.submit_manifest(c.admin, v2())
+    other = "other#{System.unique_integer([:positive])}"
+
+    {:ok, _version, :created} =
+      Applications.submit_manifest(
+        c.admin,
+        v2() |> Jason.decode!() |> rename_manifest_v2(other) |> Jason.encode!()
+      )
+
+    _others = preview_environment!(c, other, template!(c))
+    Repo.update!(Ecto.Changeset.change(c.target, removed_at: DateTime.utc_now(:second)))
+
+    {:ok, view, _html} = live(c.conn, ~p"/deploy?application=ledger")
+
+    refute has_element?(view, "#deploy-form")
+    assert has_element?(view, "#no-environments", "deploy a build of ledger from its Builds tab")
   end
 
   test "previews the deployment, then deploys what it showed", c do
@@ -750,12 +785,12 @@ defmodule EhosWeb.DeployLiveTest do
 
   defp template!(c) do
     {:ok, template} =
-      Ehos.Environments.Templates.create(c.admin, %{
+      Templates.create(c.admin, %{
         "name" => "sandbox-#{System.unique_integer([:positive])}"
       })
 
     {:ok, _} =
-      Ehos.Resources.bind_template(c.admin, template, resource_fixture(serves: :non_production))
+      Resources.bind_template(c.admin, template, resource_fixture(serves: :non_production))
 
     template
   end
@@ -766,7 +801,7 @@ defmodule EhosWeb.DeployLiveTest do
     mock_apply_environment_ok()
 
     {:ok, environment} =
-      Ehos.EnvironmentLifecycle.create_ephemeral(c.admin, %{
+      EnvironmentLifecycle.create_ephemeral(c.admin, %{
         "name" => "#{application}-try-#{System.unique_integer([:positive])}",
         "application" => application,
         "template" => template.name
