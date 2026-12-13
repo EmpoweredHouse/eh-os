@@ -387,6 +387,7 @@ defmodule Ehos.DeploymentIdentities.GitHubLink do
   defp answered(scope, attempt, {:error, reason}, revoked?) do
     attempt = concluded(attempt, reason, revoked?)
     {:error, _told} = refused(scope, reason, attempt_details(attempt), attempt.person_id)
+    :ok = advised(attempt, revoked?)
     {:error, reason, not revoked?}
   end
 
@@ -445,10 +446,12 @@ defmodule Ehos.DeploymentIdentities.GitHubLink do
     case decided do
       {:ok, account} ->
         :ok = mail(attempt.person_id, account)
+        :ok = advised(attempt, revoked?)
         {:ok, %{account: account, grant_left: not revoked?}}
 
       {:error, reason} ->
         _concluded = concluded(attempt, outcome(reason), revoked?)
+        :ok = advised(attempt, revoked?)
         {:error, outcome(reason), not revoked?}
     end
   end
@@ -691,17 +694,27 @@ defmodule Ehos.DeploymentIdentities.GitHubLink do
 
   defp ended(attempt, _reason, _grant_left?), do: attempt
 
-  # The exchange's own end of the attempt it marked, which no other writer changes. The exchange
-  # runs in its own person's session, and the callback's answer gives them the advice to revoke
-  # the GitHub App on GitHub, so the notice is seen there.
+  # The exchange's own end of the attempt it marked, which no other writer changes.
   defp concluded(attempt, outcome, revoked?) do
     attempt
-    |> Ecto.Changeset.change(
-      outcome: outcome,
-      revoke_failed: not revoked?,
-      notice_seen_at: if(revoked?, do: attempt.notice_seen_at, else: DateTime.utc_now(:second))
-    )
+    |> Ecto.Changeset.change(outcome: outcome, revoke_failed: not revoked?)
     |> Repo.update!()
+  end
+
+  # The exchange runs in its own person's session, and the callback's answer gives them the advice
+  # to revoke the GitHub App on GitHub, so the notice is seen there. Marked as the exchange's last
+  # write, once that answer is ready: a write before it that fails leaves the notice on the
+  # person's page. An update whose `where` is the condition, as only an unseen notice is marked.
+  defp advised(_attempt, true = _revoked?), do: :ok
+
+  defp advised(%GitHubLinkAttempt{id: id}, false) do
+    {_marked, _rows} =
+      Repo.update_all(
+        from(a in GitHubLinkAttempt, where: a.id == ^id and is_nil(a.notice_seen_at)),
+        set: [notice_seen_at: DateTime.utc_now(:second)]
+      )
+
+    :ok
   end
 
   defp outcome(:missing_capability), do: :not_permitted
