@@ -13,12 +13,14 @@ defmodule EhosWeb.SignIn.AssistantTest do
   alias Ehos.Accounts.Scope
   alias Ehos.Applications.Application
   alias Ehos.Audit.Event
+  alias Ehos.DataAccess.{ClusterMock, ServiceAccountTokens}
   alias Ehos.Deployments
   alias Ehos.Environments.Environment
   alias Ehos.Repo
   alias Ehos.SignIn
   alias Ehos.SignIn.{AssistantExchange, ClientsMock, PersonExchange, SettingsMock}
   alias Ehos.SignInSessions.RefreshToken
+  alias EhosWeb.Internal
 
   @moduletag evidence: "D-214"
 
@@ -810,7 +812,7 @@ defmodule EhosWeb.SignIn.AssistantTest do
 
       assert exchange_for(token, own_address) == {:error, :invalid_grant}
       assert exchange_reasons(grace) == ["no_capability", "sign_in_ended"]
-      assert view_for(token) == {:error, :invalid_grant}
+      assert view_for(token) == {:error, "invalid_grant"}
     end
   end
 
@@ -982,7 +984,46 @@ defmodule EhosWeb.SignIn.AssistantTest do
   defp exchange_for(token, resource),
     do: AssistantExchange.exchange(%{"subject_token" => token, "resource" => resource})
 
-  defp view_for(token), do: AssistantExchange.view(%{"subject_token" => token})
+  # The view as the MCP server asks EHOS's internal listener for it, with its own service
+  # account's token: the JSON EHOS sends, decoded, or the refusal it names.
+  defp view_for(token) do
+    tokens = :"tokens_#{System.unique_integer([:positive])}"
+    start_supervised!({ServiceAccountTokens, name: tokens}, id: tokens)
+
+    expect(ClusterMock, :review_token, fn _token, "ehos-governance-internal" ->
+      {:ok, "system:serviceaccount:ehos-system:ehos-mcp"}
+    end)
+
+    opts =
+      Internal.Router.init(
+        audience: "ehos-governance-internal",
+        account: "system:serviceaccount:ehos-system:ehos-gateway",
+        mcp_account: "system:serviceaccount:ehos-system:ehos-mcp",
+        tokens: tokens
+      )
+
+    payload =
+      Base.url_encode64(JSON.encode!(%{exp: System.os_time(:second) + 3_600}), padding: false)
+
+    conn =
+      :post
+      |> Plug.Test.conn("/internal/v1/assistants/view", JSON.encode!(%{subject_token: token}))
+      |> put_req_header("content-type", "application/json")
+      |> put_req_header("authorization", "Bearer e30." <> payload <> ".c2ln")
+      |> Internal.Router.call(opts)
+
+    case {conn.status, JSON.decode!(conn.resp_body)} do
+      {200, view} ->
+        assert get_resp_header(conn, "content-type") == ["application/json; charset=utf-8"]
+        {:ok, view}
+
+      {400, %{"error" => error}} ->
+        {:error, error}
+
+      {status, body} ->
+        flunk("the internal listener answered #{status}: #{inspect(body)}")
+    end
+  end
 
   defp exchange_reasons(person) do
     Repo.all(

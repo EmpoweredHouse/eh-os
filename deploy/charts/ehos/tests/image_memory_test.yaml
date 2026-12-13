@@ -21,8 +21,15 @@ tests:
   # `kubectl top` showed on two installations and in the Cluster job, and more as it starts. The
   # operator and the gateway stopped with `OOMKilled` as they started at a limit of 256Mi. Before
   # a limit goes lower, restart that role on an installation and read `kubectl top` again. The
-  # egress proxy also runs the image, but as Squid (D-135), and is not listed here.
-  - it: gives each of the six roles a memory limit of 512Mi
+  # egress proxy also runs the image, but as Squid (D-135), and is not listed here. The MCP
+  # server's limit is higher, from its own measurement (#2292), and `mcp_test.yaml` holds it.
+  - it: gives each of the five other roles a memory limit of 512Mi
+    templates:
+      - templates/governance.yaml
+      - templates/operator.yaml
+      - templates/keeper.yaml
+      - templates/gateway.yaml
+      - templates/relay.yaml
     documentSelector:
       path: kind
       value: Deployment
