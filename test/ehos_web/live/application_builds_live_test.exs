@@ -127,6 +127,8 @@ defmodule EhosWeb.ApplicationBuildsLiveTest do
     {:ok, view, _html} = live(c.conn, ~p"/applications/ledger?#{[tab: "builds"]}")
 
     assert has_element?(view, "#object-tab-builds")
+    # The list reads the newest builds only, and says how many at most (#2376).
+    assert has_element?(view, "#builds-explained", "shows the 50 newest builds")
     page = view |> render() |> LazyHTML.from_document()
     ids = page |> LazyHTML.query("#builds-list tr[id^='build-']") |> LazyHTML.attribute("id")
     assert ids == ["build-#{newer.id}", "build-#{older.id}"]

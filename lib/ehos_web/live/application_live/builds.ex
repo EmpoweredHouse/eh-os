@@ -13,6 +13,7 @@ defmodule EhosWeb.ApplicationLive.Builds do
   import EhosWeb.SourceComponents
 
   alias Ehos.Authority
+  alias Ehos.Builds
   alias Ehos.Deployments
   alias Ehos.Environments
 
@@ -38,7 +39,7 @@ defmodule EhosWeb.ApplicationLive.Builds do
     <.table_card id="builds" title="Builds" count={length(@builds)}>
       <:description>
         A build is an image of {@application.name} that its pipeline, or a person, registered with
-        EHOS before anyone deploys it. This list shows each build, newest first. If the pipeline
+        EHOS before anyone deploys it. This list shows the {Builds.list_limit()} newest builds, the newest first. If the pipeline
         registered the build, GitHub confirms its repository, ref, commit and run. The title, the
         author and the time of the commit come from the pipeline or the person, and EHOS does not
         check them. To try a build, deploy it to an ephemeral environment. The deployment is then a
