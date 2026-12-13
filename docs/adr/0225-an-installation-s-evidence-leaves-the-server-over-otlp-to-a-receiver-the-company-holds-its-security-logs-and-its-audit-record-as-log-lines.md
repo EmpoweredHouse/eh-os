@@ -86,8 +86,8 @@ An application's logs and the workloads' traces are not evidence. They stay tele
 
 - **A receiver of its own.** The chart takes a second endpoint, for evidence, apart from
   `telemetry.destination`. The collector sends every line above there, and to the store on the
-  server. `telemetry.destination` keeps its meaning: an application's logs and the traces go there
-  when it is set, and evidence does not.
+  server. `telemetry.destination` keeps its meaning: when it is set, every log line goes there, the
+  audit lines among them, and the traces. A receiver for evidence does not depend on it.
 - **Outside the cluster, over https.** The chart refuses an endpoint for evidence in the cluster or
   over plain http, since cluster-admin administers anything in the cluster.
 - **What a workload cannot evict.** EHOS's own logs and OpenBao's audit get a volume of their own in
@@ -99,11 +99,11 @@ An application's logs and the workloads' traces are not evidence. They stay tele
 ### How the audit record travels
 
 - **One line per row.** After a row of `audit_events` commits, the server that wrote it writes one
-  line for the row, through a log handler of its own. The handler has no level filter and no
-  overload drop, so a busy server does not silently lose an audit line.
+  line for the row, through a log handler of its own. The handler has no level filter, so a busy
+  server does not silently lose an audit line to the logger's own overload protection.
 - **A decision never waits for its line.** One process per server instance numbers the lines and
-  chains them, outside the transaction. When its queue is full, it counts what it drops and says so
-  in its next line.
+  chains them, outside the transaction. Lines are dropped only when its queue is full, and it counts
+  each drop and says so in its next line.
 - **The row travels as one opaque value.** The line carries the row's canonical JSON as one string,
   and its hash is over that string. The collector passes it unchanged: it does not parse, flatten or
   redact it, so the receiver can check the hash.
@@ -111,7 +111,8 @@ An application's logs and the workloads' traces are not evidence. They stay tele
   identity of the pod that wrote it. The collector sets that identity from the file the line came
   from, never from what the line says.
 - **A heartbeat.** Each instance writes a line with the head of its chain every minute, also when no
-  row commits. A receiver that hears nothing from a live instance can alert.
+  row commits. A receiver that hears nothing from a live instance can alert. A chain that starts
+  again, after a restart, says so in its first line, with its start time.
 - **Only EHOS can write an audit line.** The receiver trusts a line as audit only when the collector
   attributes it to the governance plane's pods in EHOS's namespace. The collector drops the audit
   mark from a line of any other source.
@@ -153,7 +154,9 @@ EHOS sets no retention for the receiver and checks none. The store on the server
 - Bad, because the chain covers only lines that reached the receiver. A row whose server stops
   between the commit and the line has no line, and the chain cannot show it. A row the database's
   owner deletes or rewrites after its line left shows only when someone compares the database with
-  the copy. Mitigation: `ehosctl` gives the rows with their hashes, for that comparison. The outbox
+  the copy. Lines still queued when a server stops, after its last heartbeat, are lost unseen, and
+  a new chain cannot tell a restart from a cut tail. Mitigation: `ehosctl` gives the rows with their
+  hashes, for the comparison with the database. The outbox
   of [#2448](https://github.com/EmpoweredHouse/eh-os/issues/2448) closes the first case.
 - Bad, because the hash is not keyed. A person with root on a node can stop the collector, change
   the lines not yet sent, on the node's disk, and compute the chain again. The copy then holds what
@@ -183,13 +186,14 @@ EHOS sets no retention for the receiver and checks none. The store on the server
 
 ### Confirmation
 
-- [P-1](../TESTING.md), the audit record (`test/ehos/audit_test.exs`), gains: a committed row writes
+- [P-1](../TESTING.md#a1-the-nine-properties), the audit record (`test/ehos/audit_test.exs`), gains: a committed row writes
   one audit line with the next number and the hash of the line before; a rolled-back row writes
   none; a decision does not wait when the line's queue is full.
-- [FM-10](../TESTING.md), the collector unavailable, gains: evidence the collector could not send is
+- [FM-10](../TESTING.md#outages), the collector unavailable, gains: evidence the collector could not send is
   counted, and the count reaches the receiver once it can.
 - A chart test: with a receiver for evidence set, the collector sends the platform tenant, the audit
-  lines and the security sources there, and neither an application's logs nor traces; an audit line
+  lines and the security sources there, and neither an application's logs nor traces; the
+  destination still gets every line; an audit line
   reaches the exporter unchanged; the chart refuses an endpoint for evidence in the cluster or over
   http.
 - The closing test of the milestone
