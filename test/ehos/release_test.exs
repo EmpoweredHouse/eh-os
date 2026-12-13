@@ -14,6 +14,13 @@ defmodule Ehos.ReleaseTest do
     end
   end
 
+  # D-224: each role holds only the code it runs, about 130MiB less in each pod than when the
+  # release loads every module at start.
+  @tag evidence: "D-224"
+  test "the release loads a module the first time it is called" do
+    assert File.read!("rel/env.sh.eex") =~ ~r/^export RELEASE_MODE=interactive$/m
+  end
+
   describe "waiting for the database" do
     test "is over as soon as the database answers" do
       {:ok, calls} = Agent.start_link(fn -> 0 end)
