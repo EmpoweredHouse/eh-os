@@ -53,9 +53,9 @@ to 160MiB off every pod with one line, keeps one image and one release, and runs
 the test suite and development already run it.
 
 `rel/env.sh.eex` exports `RELEASE_MODE=interactive`, unless the pod's environment sets
-`RELEASE_MODE`, so that the two modes can be measured again on one image. The code server then loads a module from the
-release's `lib/` the first time a process calls it, and keeps it loaded. Every role's code is still
-in the image, compiled and checked by the same build.
+`RELEASE_MODE`, so that the two modes can be measured again on one image. The code server then loads
+a module from the release's `lib/` the first time a process calls it, and keeps it loaded. Every
+role's code is still in the image, compiled and checked by the same build.
 
 ### Consequences
 
@@ -70,28 +70,33 @@ in the image, compiled and checked by the same build.
   it from disk. A console page or an operator pass that is the first to need a module is slower
   once, after each start. The release's `.beam` files are in the image's read-only filesystem, and a
   module is a few kilobytes. How much slower the first console page or the first gateway tunnel is
-  was not measured. The startup probes allow a role 3 minutes, so a slow first call does not stop the
-  pod.
+  was not measured. No probe stops a pod for a slow first call: a liveness probe calls the path
+  its startup probe has already loaded, a readiness probe only takes the pod out of its Service, and
+  the operator and the keeper have no probe.
 - Bad, because `function_exported?/3` returns `false` for a module that is not loaded yet, where it
-  returned `true` before. EHOS's own code does not call it, and the libraries that EHOS calls it
-  through load the module first. The test suite does not show such a fault, because earlier tests
-  load most modules in its one VM. The Cluster job, which starts each role fresh, can.
+  returned `true` before. EHOS's own code does not call it, and the libraries checked that call it
+  on EHOS's modules (attesto, phantom_mcp, Ecto) load the module first. The test suite does not show
+  such a fault, because earlier tests load most modules in its one VM. The Cluster job, which starts
+  each role fresh, can.
 - Bad, because a module missing from the release, such as one a dependency leaves out, now fails at
   its first call rather than at start. So does a NIF whose library does not load, such as the
   password hash's at the first sign-in. The Cluster job runs the release image through each role's
   paths, so it still finds such a fault before a release.
 - Bad, because the code server then looks for a module that is not loaded yet in the working
   directory and in `$ERL_LIBS` before the release's `lib/`. A file that someone writes there with a
-  module's name would load in its place. That is safe while the working directory is the release's,
-  owned by root, on a read-only filesystem, and no pod sets `workingDir` or `ERL_LIBS`: each holds
-  today (`Dockerfile`, `readOnlyRootFilesystem` in the chart and in each pod the operator writes).
+  module's name would load in its place. That is safe while the working directory is one the role
+  cannot write and no pod sets `workingDir` or `ERL_LIBS`. Each holds today. The roles run in
+  `/app/bin` (`rel/overlays/bin/server`) and the `eval` Jobs in `/app`. Root owns both, the image
+  runs as user 65534 (`Dockerfile`), and each container of EHOS's image has a read-only root
+  filesystem, in the chart and in each pod the operator writes. No test holds the last two yet.
 - Neutral: the image does not get smaller, and a role that comes to call more of the code holds
   more of it. The memory of a role is then what it runs, not what the release holds.
 
 ### Confirmation
 
-- `test/ehos/release_test.exs` reads `rel/env.sh.eex` and fails unless it exports
-  `RELEASE_MODE=interactive`.
+- `test/ehos/release_test.exs` sources `rel/env.sh.eex` in a shell, and fails unless
+  `RELEASE_MODE` is `interactive` when the environment does not set it, and `embedded` when it
+  does.
 - The Cluster job runs every role from the release image. A module that does not load fails a
   test there.
 - What must be written: a Cluster test that reads each role's memory with `kubectl top` once
@@ -121,8 +126,8 @@ in the image, compiled and checked by the same build.
 - Bad, because the governance plane keeps about 130MiB of code it does not run, and it is the pod
   with the largest request.
 - Bad, because the mode then depends on the role, so `rel/env.sh.eex` reads `EHOS_ROLE` and the two
-  modes must both be tested. The console's first page after a start is slower by milliseconds, not
-  seconds, which does not pay for that.
+  modes must both be tested. The console's first page after a start was not measured as slow enough
+  to pay for that.
 
 ### Build one release for each role, with only the code that role needs
 
