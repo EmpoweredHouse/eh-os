@@ -1480,8 +1480,7 @@ defmodule Ehos.Operator.Nats.StreamsTest do
         FakeJetStream.stub(
           %{
             "billing" =>
-              {stream("billing"),
-               [{c.ledger, granted_consumer(@ledger, "2026-11-28T11:30:00Z")}]},
+              {stream("billing"), [{c.ledger, granted_consumer(@ledger, "2026-11-28T11:30:00Z")}]},
             "EHOS_PARKING" => {parking, []},
             "EHOS_PARKED" => {parked, []}
           },
