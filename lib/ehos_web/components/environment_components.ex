@@ -215,7 +215,7 @@ defmodule EhosWeb.EnvironmentComponents do
 
   def parked_refusal({:rate_limited, retry_after_ms}),
     do:
-      "You sent too many requests about parked messages in this environment. Try again in " <>
+      "You sent too many requests about parked messages in this environment. Ask again in " <>
         "#{EhosWeb.Duration.seconds(div(retry_after_ms, 1000) + 1)}."
 
   def parked_refusal(:cluster_refused),

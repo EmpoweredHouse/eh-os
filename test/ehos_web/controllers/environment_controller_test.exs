@@ -432,13 +432,7 @@ defmodule EhosWeb.EnvironmentControllerTest do
       env = environment_fixture()
       key = "parked_message:#{c.operator.id}:#{env.id}"
 
-      stub(Ehos.RateLimitMock, :hit, fn
-        ^key, 60_000, 30, 1 ->
-          {:deny, 12_400}
-
-        other, window_ms, limit, increment ->
-          Ehos.RateLimitImpl.hit(other, window_ms, limit, increment)
-      end)
+      Ehos.RateLimits.stub_hits(%{key => {:deny, 12_400}})
 
       conn =
         c.conn
