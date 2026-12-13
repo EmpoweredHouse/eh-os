@@ -66,6 +66,15 @@ defmodule Ehos.Assistants.Document do
   # person who reviews it does not see (`Ehos.Text.hidden?/1`). U+FE0F after a letter may draw
   # nothing too: D-220 says what that leaves.
 
+  # What a person reads as text in the review and an assistant reads as it is: each capability's
+  # description and guidance, and each contract's and process's description, by section, with the
+  # key that names an entry there.
+  @texts [
+    {"capabilities", "capability", ~w[description guidance]},
+    {"contracts", "id", ["description"]},
+    {"processes", "id", ["description"]}
+  ]
+
   @typedoc "What is kept of a document: the document as decoded, and its digest."
   @type kept :: %{document: map(), digest: String.t()}
 
@@ -104,6 +113,41 @@ defmodule Ehos.Assistants.Document do
   @doc "Each reason of a refusal is at most this many characters."
   @spec max_reason_length() :: pos_integer()
   def max_reason_length, do: @max_reason_length
+
+  @doc """
+  `document`, as kept, with each text `read/2` holds to `Ehos.Text.hidden?/1` left out (nil) when
+  it holds a character a person does not see: what an assistant is served of it. A document kept
+  before `read/2` refused such text was not read for it (#2241), and the rule may refuse more
+  characters than it did when a document was kept (D-220).
+  """
+  @spec served(map() | nil) :: map() | nil
+  def served(nil), do: nil
+
+  def served(%{} = document) do
+    Enum.reduce(@texts, document, fn {section, _named_by, keys}, served ->
+      case served do
+        %{^section => entries} when is_list(entries) ->
+          %{served | section => Enum.map(entries, &seen(&1, keys))}
+
+        _none ->
+          served
+      end
+    end)
+  end
+
+  defp seen(%{} = entry, keys) do
+    Enum.reduce(keys, entry, fn key, seen ->
+      case seen do
+        %{^key => text} when is_binary(text) ->
+          if Ehos.Text.hidden?(text), do: %{seen | key => nil}, else: seen
+
+        _other ->
+          seen
+      end
+    end)
+  end
+
+  defp seen(entry, _keys), do: entry
 
   @doc """
   What EHOS keeps of `bytes`, an assistant document that came with the manifest whose canonical
@@ -374,20 +418,11 @@ defmodule Ehos.Assistants.Document do
     end
   end
 
-  # What a person reads as text in the review and an assistant reads as it is: each capability's
-  # description and guidance, and each contract's and process's description.
   defp texts(decoded) do
     texts =
-      Enum.concat([
-        text_places(
-          decoded["capabilities"],
-          "capabilities",
-          "capability",
-          ~w[description guidance]
-        ),
-        text_places(decoded["contracts"], "contracts", "id", ["description"]),
-        text_places(decoded["processes"], "processes", "id", ["description"])
-      ])
+      Enum.flat_map(@texts, fn {section, named_by, keys} ->
+        text_places(decoded[section], section, named_by, keys)
+      end)
 
     reasons =
       for {text, path, key, name} <- texts,

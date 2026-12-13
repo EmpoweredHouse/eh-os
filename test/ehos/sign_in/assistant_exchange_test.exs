@@ -476,6 +476,28 @@ defmodule Ehos.SignIn.AssistantExchangeTest do
       assert view["document"]["processes"] == []
     end
 
+    # #2241: a document kept before its texts were read for hidden characters.
+    test "serves no text of the document in force that holds a character a person does not see",
+         c do
+      {token, _sign_in} = assistant_token(c.grace, @read, c.staging)
+
+      Repo.update_all(
+        from(a in Assistants.AssistantDocument, where: a.application_id == ^c.application.id),
+        set: [
+          document:
+            c.application.id
+            |> Deployments.assistant_document_in_force(c.staging.id)
+            |> put_in(["capabilities", Access.at(0), "guidance"], "Use.\u{E0049}\u{E0067}")
+            |> put_in(["contracts", Access.at(0), "description"], "Lends \u202Eskoob.")
+        ]
+      )
+
+      assert {:ok, %{"applications" => [view]}} = view(token, c.staging.name)
+      assert [%{"guidance" => nil} = capability] = view["document"]["capabilities"]
+      assert capability["capability"] == c.caps.entries
+      assert [%{"description" => nil}] = view["document"]["contracts"]
+    end
+
     test "reads as many times for three applications as for one", c do
       {token, _sign_in} = assistant_token(c.grace, @read, c.staging)
 
