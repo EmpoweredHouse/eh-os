@@ -175,6 +175,7 @@ defmodule EhosWeb.GitHubLinkControllerTest do
 
     test "says a refusal in words, and the advice when the code left a grant on GitHub", c do
       mock_app()
+      notice = notice!(c.ada)
       conn = post(c.conn, ~p"/github-accounts/link")
 
       conn =
@@ -187,6 +188,10 @@ defmodule EhosWeb.GitHubLinkControllerTest do
       assert Phoenix.Flash.get(conn.assigns.flash, :error) ==
                GitHubAccountsLive.link_refusal(:not_yours) <>
                  " " <> GitHubAccountsLive.revoke_advice()
+
+      # A callback of no attempt of hers leaves the page her notices.
+      assert [%{id: id}] = GitHubAccounts.notices(Scope.for_person(c.ada))
+      assert id == notice.id
     end
 
     test "says the person declined on GitHub", c do
@@ -281,6 +286,18 @@ defmodule EhosWeb.GitHubLinkControllerTest do
           where: e.action == "github_account.link" and e.subject_id == ^person.id,
           select: e.reason
       )
+
+  # An ended attempt of `person` whose advice to revoke the GitHub App they have not seen.
+  defp notice!(person) do
+    Repo.insert!(%GitHubLinkAttempt{
+      person_id: person.id,
+      state_hash: :crypto.strong_rand_bytes(32),
+      started_by: :console,
+      outcome: :github_unavailable,
+      revoke_failed: true,
+      expires_at: DateTime.utc_now(:second)
+    })
+  end
 
   defp minutes_ago(minutes), do: DateTime.add(DateTime.utc_now(:second), -minutes * 60)
 

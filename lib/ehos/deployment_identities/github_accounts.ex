@@ -90,8 +90,9 @@ defmodule Ehos.DeploymentIdentities.GitHubAccounts do
   @doc """
   The console session `session` of `scope`'s person takes the attempt `id` that `ehosctl` started,
   as its state, and gets where to send its browser. An attempt of another person, or not live, is
-  refused as `:not_yours`, recorded, and, if its code was never sent, ended. Needs a sign-in
-  within the last ten minutes, as `start/2` does.
+  refused as `:not_yours`, and, if its code was never sent, ended. Each person's first refusal of
+  an attempt is recorded, and their next ones within 70 minutes are not, so a page loaded again
+  records no second refusal. Needs a sign-in within the last ten minutes, as `start/2` does.
   """
   @spec take(Scope.t() | nil, term(), String.t()) ::
           {:ok, started()}
@@ -110,7 +111,9 @@ defmodule Ehos.DeploymentIdentities.GitHubAccounts do
   claim. The link is made under D-47's lock, and its person mailed where mail is set up.
 
   `grant_left` says whether the person's grant may still be on GitHub, so the page tells them to
-  revoke the GitHub App there.
+  revoke the GitHub App there. The attempt then keeps that notice for its own person, whoever's
+  session brought the code back. Its own person's session tells them in the answer, so the
+  attempt's notice is marked seen; no other notice of theirs is.
   """
   @spec finish(term(), callback(), term(), term()) ::
           {:ok, %{account: GitHubAccount.t(), grant_left: boolean()}}

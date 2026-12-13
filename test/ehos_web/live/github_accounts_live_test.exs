@@ -123,12 +123,14 @@ defmodule EhosWeb.GitHubAccountsLiveTest do
       assert Repo.all(from e in Event, where: e.action == "github_account.link") == []
     end
 
-    test "refuses an attempt ehosctl started for another person, and ends it", c do
+    test "refuses an attempt ehosctl started for another person, ends it, and records it once",
+         c do
       mock_app()
       {:ok, started} = GitHubAccounts.start(Scope.for_person(c.administrator), session: nil)
+      conn = log_in_person(c.conn, c.grace)
 
-      {:ok, view, _html} =
-        live(log_in_person(c.conn, c.grace), ~p"/github-accounts?attempt=#{started.id}")
+      {:ok, _view, _html} = live(conn, ~p"/github-accounts?attempt=#{started.id}")
+      {:ok, view, _html} = live(conn, ~p"/github-accounts?attempt=#{started.id}")
 
       assert has_element?(view, "#attempt-refused", "does not belong")
       refute has_element?(view, "#link-form input[name='attempt']")
