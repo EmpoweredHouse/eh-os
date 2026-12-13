@@ -67,6 +67,32 @@ defmodule EhosWeb.DeployLiveTest do
     assert has_element?(view, "#deploy-form option[value='#{staging.name}'][selected]")
   end
 
+  # #2399: an application's Deploy offers what that application may be deployed to, and chooses none.
+  test "for one application offers its own and the shared environments, and chooses none", c do
+    {:ok, _version, :created} = Applications.submit_manifest(c.admin, v2())
+    other = "other#{System.unique_integer([:positive])}"
+
+    {:ok, _version, :created} =
+      Applications.submit_manifest(
+        c.admin,
+        v2() |> Jason.decode!() |> rename_manifest_v2(other) |> Jason.encode!()
+      )
+
+    template = template!(c)
+    own = preview_environment!(c, "ledger", template)
+    others = preview_environment!(c, other, template)
+
+    {:ok, view, _html} = live(c.conn, ~p"/deploy?application=ledger")
+
+    assert has_element?(view, "#deploy-form option[value='#{own.name}']")
+    assert has_element?(view, "#deploy-form option[value='#{c.target.name}']")
+    refute has_element?(view, "#deploy-form option[value='#{others.name}']")
+    refute has_element?(view, "#deploy-form option[selected]")
+
+    {:ok, view, _html} = live(c.conn, ~p"/deploy?application=ledger&environment=#{own.name}")
+    assert has_element?(view, "#deploy-form option[value='#{own.name}'][selected]")
+  end
+
   test "previews the deployment, then deploys what it showed", c do
     mock_apply_application_ok()
     mock_apply_deployment_ok()
@@ -720,6 +746,33 @@ defmodule EhosWeb.DeployLiveTest do
     render_click(view, "deploy", %{})
     assert has_element?(view, "#deploy-refused", "nothing to confirm")
     assert Repo.all(Deployment) == []
+  end
+
+  defp template!(c) do
+    {:ok, template} =
+      Ehos.Environments.Templates.create(c.admin, %{
+        "name" => "sandbox-#{System.unique_integer([:positive])}"
+      })
+
+    {:ok, _} =
+      Ehos.Resources.bind_template(c.admin, template, resource_fixture(serves: :non_production))
+
+    template
+  end
+
+  # An ephemeral environment of `application`, as its pipeline or a person makes one.
+  defp preview_environment!(c, application, template) do
+    mock_environment_status_not_found()
+    mock_apply_environment_ok()
+
+    {:ok, environment} =
+      Ehos.EnvironmentLifecycle.create_ephemeral(c.admin, %{
+        "name" => "#{application}-try-#{System.unique_integer([:positive])}",
+        "application" => application,
+        "template" => template.name
+      })
+
+    environment
   end
 
   defp mock_apply_deployment(result),
