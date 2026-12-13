@@ -57,9 +57,13 @@ An attachment is refused when it is:
 
 An inline file needs `html` that shows it. EHOS scans nothing for malware: the company's relay
 does, if it scans. With a workload's credential, the route reads a JSON body larger than the usual
-limit of 8 MB. The limit is what these files take in base64. A body past 8 MB under a credential
-that does not verify, or none, is answered 401, not 413, so a workload whose credential EHOS no
-longer takes, as after its keys rotate, takes a new one and sends again.
+limit of 8 MB. The limit is what these files take in base64. Each node of the governance plane
+reads one large message at a time: a body past 8 MB, or one whose JSON needs much memory to
+decode, such as long text escaped throughout. Another large message meanwhile is answered 429,
+with `Retry-After`; send it again after that wait. A body past 8 MB must say its length in
+`Content-Length`, and come within 60 seconds after its first 8 MB. A body past 8 MB under a
+credential that does not verify, or none, is answered 401, not 413, so a workload whose credential
+EHOS no longer takes, as after its keys rotate, takes a new one and sends again.
 
 Every message comes from the installation's sending address (`MAIL_FROM`) under the application's
 name, with a `Message-ID` under that address's domain and the headers `X-EHOS-Application` and
@@ -136,6 +140,8 @@ about, such as `to[1].address`:
 - 429 `too_many_calls` past 60 calls a minute, and `too_many_messages` when a call would pass 1000
   messages a day, counted per workload on each node of the governance plane, so calls made at once
   may pass it by what each of them sends;
+- 429 `too_many_calls`, with `Retry-After`, for a large message while the node reads another one,
+  as [sending](#sending) says;
 - 503 `mail_disabled`: the installation sends no mail;
 - 409 and 422 for a key, as [trying a call again](#trying-a-call-again) says.
 
