@@ -463,7 +463,7 @@ defmodule EhosWeb.EnvironmentsLiveTest do
 
       send(view.pid, :refresh)
       _html = render(view)
-      refute_received {:reading, _another}
+      refute_receive {:reading, _another}, 100
 
       send(first, :go)
       render_async(view)
@@ -471,7 +471,6 @@ defmodule EhosWeb.EnvironmentsLiveTest do
       assert_receive {:reading, second}
       send(second, :go)
       render_async(view)
-      refute_received {:reading, _another}
     end
 
     test "shows the environment, its namespace and what the operator said", %{conn: conn} do

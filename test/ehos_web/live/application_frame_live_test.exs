@@ -344,13 +344,14 @@ defmodule EhosWeb.ApplicationFrameLiveTest do
       for _request <- 1..3, do: render_hook(view, "parked", %{"action" => "neither"})
       send(view.pid, :refresh)
       _html = render(view)
-      refute_received {:reading, _name, _pid}
+      refute_receive {:reading, _name, _pid}, 100
 
       # A read of another environment stops the one before, so one runs at a time.
+      watched = Process.monitor(first)
       render_patch(view, ~p"/applications/ledger?environment=#{c.other.name}")
       other = c.other.name
       assert_receive {:reading, ^other, second}
-      refute Process.alive?(first)
+      assert_receive {:DOWN, ^watched, :process, ^first, {:shutdown, :cancel}}
       send(second, :go)
       render_async(view)
     end
