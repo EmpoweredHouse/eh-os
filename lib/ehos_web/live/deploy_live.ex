@@ -568,9 +568,10 @@ defmodule EhosWeb.DeployLive do
   end
 
   def mount(params, _session, socket) do
-    named = named(params)
+    scope = socket.assigns.current_scope
+    named = application_name(params)
     application = named && Applications.get_application_by_name(named)
-    environments = offered(socket.assigns.current_scope, named, application)
+    environments = offered(scope, named, application)
 
     # "Deploy" on an application's page names the environment.
     chosen =
@@ -585,7 +586,7 @@ defmodule EhosWeb.DeployLive do
      socket
      |> assign(:environments, environments)
      |> assign(:object, object(socket, application))
-     |> assign(:named, named)
+     |> assign(:named, named && {named, makes_ephemeral?(scope, application)})
      |> assign(:form, deploy_form(%{"environment" => chosen, "image" => "", "manifest" => ""}))
      |> assign(:upload_form, to_form(%{}))
      |> assign(:refused, [])
@@ -616,14 +617,25 @@ defmodule EhosWeb.DeployLive do
       "There is no environment that you can deploy to. Ask a person who manages role " <>
         "bindings for a role that grants ehos.application.deploy."
 
-  defp no_environment(nil, name),
+  defp no_environment(nil, {name, true = _makes_ephemeral?}),
     do:
       "There is no ephemeral environment of #{name}, or of no application, that you can " <>
         "deploy to. To make one, deploy a build of #{name} from its Builds tab."
 
+  # An application EHOS does not know gets this sentence too, so it does not say which exist.
+  defp no_environment(nil, {name, false}),
+    do:
+      "There is no ephemeral environment of #{name}, or of no application, that you can " <>
+        "deploy to, and you cannot make one. Ask a person who manages role bindings for a " <>
+        "role that grants ehos.application.deploy on #{name}. If the installation has no " <>
+        "environment template, ask a person who manages environments to add one."
+
+  defp makes_ephemeral?(_scope, nil), do: false
+  defp makes_ephemeral?(scope, application), do: Environments.makes_ephemeral?(scope, application)
+
   # The name of the application that the address names, or nil.
-  defp named(%{"application" => name}) when is_binary(name), do: name
-  defp named(_params), do: nil
+  defp application_name(%{"application" => name}) when is_binary(name), do: name
+  defp application_name(_params), do: nil
 
   # #2399: for an application the address names, the environments it may be deployed to. A name
   # EHOS does not know gets those of no application, so the list does not say whether it exists.

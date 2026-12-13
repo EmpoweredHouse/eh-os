@@ -1,6 +1,6 @@
 project: ehos
 kind: Fixed
-body: The Deploy page that an application opens no longer offers the ephemeral environments of other applications. It offers the ephemeral environments of that application and those of no application. The Deploy page no longer chooses the first environment in the list, also when no application opens it. The person chooses the environment, unless the address names it. Before, the page often chose a preview of another application, and a person who did not look deployed there or got a refusal.
+body: The Deploy page that an application opens no longer offers the ephemeral environments of other applications. It offers the ephemeral environments of that application and those of no application. The Deploy page also no longer chooses the first environment in the list when the address names no application. The person chooses the environment, unless the address names it. Before, the page often chose a preview of another application, and a person who did not look deployed there or got a refusal.
 time: 2026-12-13T11:00:00+01:00
 custom:
     Breaking: "No"

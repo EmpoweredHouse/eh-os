@@ -128,6 +128,19 @@ defmodule EhosWeb.DeployLiveTest do
     assert has_element?(view, "#no-environments", "deploy a build of ledger from its Builds tab")
   end
 
+  test "for one application with no environment and none it can make, says whom to ask", c do
+    {:ok, _version, :created} = Applications.submit_manifest(c.admin, v2())
+    Repo.update!(Ecto.Changeset.change(c.target, removed_at: DateTime.utc_now(:second)))
+
+    # No environment template: nothing to make one from. A name EHOS does not know reads the same.
+    for name <- ["ledger", "nothing#{System.unique_integer([:positive])}"] do
+      {:ok, view, _html} = live(c.conn, ~p"/deploy?application=#{name}")
+
+      assert has_element?(view, "#no-environments", "you cannot make one")
+      refute has_element?(view, "#no-environments", "Builds tab")
+    end
+  end
+
   test "previews the deployment, then deploys what it showed", c do
     mock_apply_application_ok()
     mock_apply_deployment_ok()
