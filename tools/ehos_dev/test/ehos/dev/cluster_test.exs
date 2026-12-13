@@ -3,8 +3,8 @@ defmodule Ehos.Dev.ClusterTest do
 
   import Hammox
 
-  alias Ehos.Dev.Cluster
   alias Ehos.Dev.ClockMock
+  alias Ehos.Dev.Cluster
   alias Ehos.Dev.CommandRunnerMock
   alias Ehos.Dev.OutsideDatabase
   alias EhosPlatform.Failure
