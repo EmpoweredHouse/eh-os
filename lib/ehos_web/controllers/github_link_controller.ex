@@ -102,11 +102,9 @@ defmodule EhosWeb.GitHubLinkController do
     end
   end
 
-  # The advice to revoke the app on GitHub is said here, so the page does not say it again: the
-  # notices of the person's attempts are marked seen.
+  # The advice to revoke the app on GitHub. `finish/4` marks seen the notice of the attempt this
+  # answer tells, and only that one, so the page does not say it again.
   defp told(conn, kind, message, true, to) do
-    _seen = GitHubAccounts.notices(conn.assigns.current_scope)
-
     conn
     |> put_flash(kind, message <> " " <> GitHubAccountsLive.revoke_advice())
     |> redirect(to: to)
