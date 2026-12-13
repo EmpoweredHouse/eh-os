@@ -195,12 +195,18 @@ spec:
                   minimum: 1
                   type: integer
                 eventsAwaited:
-                  description: 'Each durable consumer a grant names that the operator has not made yet, and since when it wants it: once made, the consumer starts 5 minutes before that (D-206).'
+                  description: 'Each durable consumer a grant names that the operator has not made yet, and since when it wants it: once made, the consumer starts 5 minutes before that (D-206). The time holds only while the deployment that names the consumer keeps its uid and generation.'
                   items:
                     properties:
                       consumer:
                         maxLength: 255
                         type: string
+                      deployment:
+                        maxLength: 63
+                        type: string
+                      generation:
+                        minimum: 1
+                        type: integer
                       since:
                         format: date-time
                         type: string

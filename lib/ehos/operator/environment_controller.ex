@@ -275,9 +275,14 @@ defmodule Ehos.Operator.EnvironmentController do
   end
 
   # #2299: with the records of the consumers in place, no more than the status records of
-  # consumers: what `Delivery.recorded/0` counts the status's room for.
-  defp awaited(result),
-    do: Enum.take(result.awaited, max(Delivery.recorded() - result.consumers, 0))
+  # consumers: what `Delivery.recorded/0` counts the status's room for. #2316: past it, as when
+  # grants name more consumers than the account holds, those that waited longest keep their times,
+  # and a pass that writes fewer drops the latest first.
+  defp awaited(result) do
+    result.awaited
+    |> Enum.sort_by(&{&1["since"], &1["consumer"]})
+    |> Enum.take(max(Delivery.recorded() - result.consumers, 0))
+  end
 
   defp streams_condition(axn, [], message),
     do: condition(axn, "EventsStreams", "True", "Made", message)
@@ -321,7 +326,7 @@ defmodule Ehos.Operator.EnvironmentController do
   defp streams_message(result, lost) do
     "#{result.streams |> length() |> count("stream")} and " <>
       "#{count(result.consumers, "durable consumer")} are in place." <>
-      waiting(result.waiting) <> awaited_message(result.awaited) <> lost_message(lost)
+      waiting(result.waiting) <> awaited_message(result) <> lost_message(lost)
   end
 
   defp count(1, noun), do: "1 #{noun}"
@@ -332,12 +337,19 @@ defmodule Ehos.Operator.EnvironmentController do
   defp waiting(n),
     do: " #{count(n, "consumer")} wait for a publisher that has no stream in the environment."
 
-  defp awaited_message([]), do: ""
+  defp awaited_message(%{awaited: []}), do: ""
 
-  defp awaited_message(awaited),
+  defp awaited_message(%{awaited: awaited} = result) do
+    " The operator has not made or found #{count(length(awaited), "consumer")} yet, " <>
+      "and tries again at the next pass." <> unrecorded(length(awaited) - length(awaited(result)))
+  end
+
+  defp unrecorded(0), do: ""
+
+  defp unrecorded(n),
     do:
-      " The operator has not made or found #{count(length(awaited), "consumer")} yet, " <>
-        "and tries again at the next pass."
+      " The status has no room to record since when it wants #{n} of them: " <>
+        "each starts 5 minutes before the pass that makes it."
 
   defp lost_message([]), do: ""
 

@@ -95,7 +95,8 @@ defmodule Ehos.Operator.Nats.Parking do
           stream: String.t(),
           event: String.t(),
           application: String.t(),
-          engine_consumer: String.t()
+          engine_consumer: String.t(),
+          grant: %{String.t() => String.t() | pos_integer()}
         }
 
   @typedoc """

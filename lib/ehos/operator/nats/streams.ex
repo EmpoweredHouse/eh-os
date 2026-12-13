@@ -32,7 +32,10 @@ defmodule Ehos.Operator.Nats.Streams do
   its consumer missing, so what was published in between reaches it when that pass comes within 5
   minutes, and the inbox drops what it took before. Until the consumer is made, as when NATS
   refuses it or a pass does not reach its stream, the status records when the operator first
-  wanted it (`awaited` in the result, `awaited_field/0`).
+  wanted it (`awaited` in the result, `awaited_field/0`), with the uid and generation of the
+  deployment that named it. After any change of that deployment's spec, a grant revoked and given
+  again or a release alike, the time recorded no longer holds, and the consumer starts 5 minutes
+  before the pass that finds it.
 
   Once the consumers are in place, the pass reads how each takes its messages, and what its
   stream holds (`delivery` in the result, `Ehos.Operator.Nats.Delivery`). A consumer NATS did not
@@ -232,21 +235,30 @@ defmodule Ehos.Operator.Nats.Streams do
           do: application
 
     consumers =
-      for %{"spec" => %{"application" => application} = spec} <- in_force,
+      for %{"spec" => %{"application" => application} = spec} = deployment <- in_force,
           %{"name" => event, "consumers" => engine_consumers} <- spec["subscribes"] || [],
-          engine_consumer <- engine_consumers,
-          uniq: true do
+          engine_consumer <- engine_consumers do
         %{
           stream: stream_of(event),
           name: consumer_name(application, event, engine_consumer),
           event: event,
           application: application,
-          engine_consumer: engine_consumer
+          engine_consumer: engine_consumer,
+          grant: grant(deployment)
         }
       end
 
+    # One deployment per application and environment names a consumer; should two, one waiting
+    # time is recorded for its name.
+    consumers = Enum.uniq_by(consumers, & &1.name)
+
     %{streams: Enum.sort(streams), consumers: Enum.sort_by(consumers, & &1.name)}
   end
+
+  # #2316: the deployment that names a consumer, as written: a grant revoked and given again
+  # writes it twice, and makes it again when it was deleted between.
+  defp grant(%{"metadata" => %{"uid" => uid, "generation" => generation}}),
+    do: %{"deployment" => uid, "generation" => generation}
 
   defp recorded(environment) do
     case get_in(environment, ["status", recorded_field()]) do
@@ -437,29 +449,58 @@ defmodule Ehos.Operator.Nats.Streams do
         do: record
   end
 
-  defp awaited_record(pass, %{name: name, stream: stream}, since) do
-    previous = Map.get(pass.awaited, name)
+  defp awaited_record(pass, %{name: name, stream: stream} = consumer, since) do
+    previous = previous(pass, consumer)
 
     cond do
       listed?(pass, stream) and name in held_consumers(pass, stream) -> nil
-      previous -> %{"consumer" => name, "since" => DateTime.to_iso8601(previous)}
-      true -> %{"consumer" => name, "since" => since}
+      previous -> awaited_record(consumer, DateTime.to_iso8601(previous))
+      true -> awaited_record(consumer, since)
     end
   end
 
-  # The times the status recorded, by consumer; one it cannot read is not taken.
+  defp awaited_record(%{name: name, grant: grant}, since),
+    do: Map.merge(%{"consumer" => name, "since" => since}, grant)
+
+  # Since when the operator wants `consumer`: the time recorded while the same deployment, as
+  # written then, named it, or the pass's.
+  defp since(pass, consumer, now), do: previous(pass, consumer) || now
+
+  # #2316: a time recorded for another write of the deployment may be from before its grant was
+  # revoked; one recorded before the status kept the deployment's write (#2299) is taken.
+  defp previous(pass, %{name: name, grant: grant}) do
+    case Map.get(pass.awaited, name) do
+      {at, recorded} when recorded in [nil, grant] -> at
+      _other -> nil
+    end
+  end
+
+  # The times the status recorded, by consumer, each with the deployment's write it waits for;
+  # one it cannot read is not taken.
   defp awaited(environment) do
-    for %{"consumer" => name, "since" => since} <-
+    for %{"consumer" => name, "since" => since} = record <-
           get_in(environment, ["status", awaited_field()]) || [],
         {:ok, at, _offset} <- [DateTime.from_iso8601(since)],
         into: %{},
-        do: {name, at}
+        do: {name, {at, recorded_grant(record)}}
   end
+
+  defp recorded_grant(%{"deployment" => uid, "generation" => generation}),
+    do: %{"deployment" => uid, "generation" => generation}
+
+  # Written before #2316 holds no write of the deployment; one with half of it is no write.
+  defp recorded_grant(record)
+       when not is_map_key(record, "deployment") and not is_map_key(record, "generation"),
+       do: nil
+
+  defp recorded_grant(_record), do: :partial
 
   # A time ahead of the pass, as after a clock went back, would skip what is published until then.
   defp awaited(environment, now) do
-    Map.new(awaited(environment), fn {name, at} ->
-      {name, if(DateTime.after?(at, now), do: now, else: at)}
+    now = DateTime.truncate(now, :second)
+
+    Map.new(awaited(environment), fn {name, {at, grant}} ->
+      {name, {if(DateTime.after?(at, now), do: now, else: at), grant}}
     end)
   end
 
@@ -875,7 +916,7 @@ defmodule Ehos.Operator.Nats.Streams do
           connection,
           &1,
           {&1.stream in fresh, pass.parking?},
-          Map.get(pass.awaited, &1.name, now)
+          since(pass, &1, now)
         ),
         :any
       )
