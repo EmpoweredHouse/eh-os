@@ -16,14 +16,20 @@ defmodule Ehos.Cluster.ReleaseModeTest do
 
     for {ns, deployment, container} <- roles do
       args = ["-n", ns, "exec", "deploy/#{deployment}", "-c", container, "--"]
-      {command_line, _stderr, 0} = kubectl_stdout(args ++ ["cat", "/proc/1/cmdline"])
 
-      # Only the mode is kept: the command line also holds the release's cookie.
-      modes =
-        for ["-mode", mode] <- Enum.chunk_every(String.split(command_line, <<0>>), 2, 1),
-            do: mode
+      # Only the mode is kept, and on a failure only kubectl's stderr: the command line also holds
+      # the release's cookie.
+      case kubectl_stdout(args ++ ["cat", "/proc/1/cmdline"]) do
+        {command_line, _stderr, 0} ->
+          modes =
+            for ["-mode", mode] <- Enum.chunk_every(String.split(command_line, <<0>>), 2, 1),
+                do: mode
 
-      assert modes == ["interactive"], "#{deployment} runs in mode #{inspect(modes)}"
+          assert modes == ["interactive"], "#{deployment} runs in mode #{inspect(modes)}"
+
+        {_command_line, stderr, status} ->
+          flunk("#{deployment}: kubectl exec exited #{status}: #{stderr}")
+      end
     end
   end
 end
