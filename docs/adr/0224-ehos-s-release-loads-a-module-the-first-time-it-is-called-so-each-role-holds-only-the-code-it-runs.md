@@ -48,11 +48,12 @@ it.
 
 ## Decision outcome
 
-Chosen option: **"Run the release in `interactive` mode for every role"**, because it takes about
-130MiB off every pod with one line, keeps one image and one release, and runs the code the way
+Chosen option: **"Run the release in `interactive` mode for every role"**, because it takes 130MiB
+to 160MiB off every pod with one line, keeps one image and one release, and runs the code the way
 the test suite and development already run it.
 
-`rel/env.sh.eex` exports `RELEASE_MODE=interactive`. The code server then loads a module from the
+`rel/env.sh.eex` exports `RELEASE_MODE=interactive`, unless the pod's environment sets
+`RELEASE_MODE`, so that the two modes can be measured again on one image. The code server then loads a module from the
 release's `lib/` the first time a process calls it, and keeps it loaded. Every role's code is still
 in the image, compiled and checked by the same build.
 
@@ -68,13 +69,22 @@ in the image, compiled and checked by the same build.
 - Bad, because the first call to a module that is not loaded yet waits while the code server reads
   it from disk. A console page or an operator pass that is the first to need a module is slower
   once, after each start. The release's `.beam` files are in the image's read-only filesystem, and a
-  module is a few kilobytes, so the wait is a few milliseconds a module.
+  module is a few kilobytes. How much slower the first console page or the first gateway tunnel is
+  was not measured. The startup probes allow a role 3 minutes, so a slow first call does not stop the
+  pod.
 - Bad, because `function_exported?/3` returns `false` for a module that is not loaded yet, where it
-  returned `true` before. EHOS's own code does not call it; a library that does without
-  `Code.ensure_loaded/1` first behaves the same in the test suite, which runs `interactive` too.
+  returned `true` before. EHOS's own code does not call it, and the libraries that EHOS calls it
+  through load the module first. The test suite does not show such a fault, because earlier tests
+  load most modules in its one VM. The Cluster job, which starts each role fresh, can.
 - Bad, because a module missing from the release, such as one a dependency leaves out, now fails at
-  its first call rather than at start. The Cluster job runs the release image through each role's
+  its first call rather than at start. So does a NIF whose library does not load, such as the
+  password hash's at the first sign-in. The Cluster job runs the release image through each role's
   paths, so it still finds such a fault before a release.
+- Bad, because the code server then looks for a module that is not loaded yet in the working
+  directory and in `$ERL_LIBS` before the release's `lib/`. A file that someone writes there with a
+  module's name would load in its place. That is safe while the working directory is the release's,
+  owned by root, on a read-only filesystem, and no pod sets `workingDir` or `ERL_LIBS`: each holds
+  today (`Dockerfile`, `readOnlyRootFilesystem` in the chart and in each pod the operator writes).
 - Neutral: the image does not get smaller, and a role that comes to call more of the code holds
   more of it. The memory of a role is then what it runs, not what the release holds.
 
@@ -100,7 +110,7 @@ in the image, compiled and checked by the same build.
 
 ### Run the release in `interactive` mode for every role
 
-- Good, because one setting takes about 130MiB off every pod.
+- Good, because one setting takes 130MiB to 160MiB off every pod.
 - Good, because the code runs as the test suite runs it.
 - Bad, because the first call to each module is slower, and a missing module shows at its first
   call, not at start.

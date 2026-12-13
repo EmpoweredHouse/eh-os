@@ -1,6 +1,6 @@
 project: ehos
 kind: Changed
-body: Each role of EHOS's image loads a module the first time it calls it, not every module as it starts. Each pod of the governance plane, the operator, the gateway, the keeper, the relay and the MCP server uses about 150Mi less memory. The first call to a module that is not loaded yet takes longer, because the role loads the module then. Nothing changes in the chart's values.
+body: Each role of EHOS's image loads a module the first time it calls it, not every module as it starts. Each pod of the governance plane, the operator, the gateway, the keeper, the relay and the MCP server uses 130Mi to 160Mi less memory once started. The first call to a module that is not loaded yet takes longer, because the role loads the module then. Nothing changes in the chart's values.
 time: 2026-12-13T11:00:00+01:00
 custom:
     Breaking: "No"
