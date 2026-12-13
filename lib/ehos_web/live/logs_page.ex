@@ -274,14 +274,15 @@ defmodule EhosWeb.LogsPage do
         </.button>
       </:actions>
       <:form>
+        <%!-- In a card narrower than 36rem, each filter and the button take the whole line. --%>
         <.form for={@form} id="log-filters" phx-submit="filter" class="form-row">
-          <div class="w-32">
+          <div class="w-32 @max-xl:w-full">
             <.input field={@form[:since]} label="Since" placeholder="1h" />
           </div>
           <div class="min-w-48 flex-1">
             <.input field={@form[:grep]} label="Text" />
           </div>
-          <div :if={@deployments} class="w-64">
+          <div :if={@deployments} class="w-64 @max-xl:w-full">
             <.input
               field={@form[:deployment]}
               type="select"
@@ -290,7 +291,9 @@ defmodule EhosWeb.LogsPage do
               options={Enum.map(@deployments, &{deployment_label(&1), &1.id})}
             />
           </div>
-          <.button id="read-logs" type="submit">Read logs</.button>
+          <.button id="read-logs" type="submit" class="btn btn-secondary @max-xl:w-full">
+            Read logs
+          </.button>
         </.form>
       </:form>
       <:notice :if={@refusal || @following}>
