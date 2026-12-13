@@ -1268,7 +1268,9 @@ defmodule Ehos.Operator.Nats.StreamsTest do
     assert {:ok, _result} =
              Streams.ensure(@conn, environment(["billing"]), deployments, c.settings, @now)
 
-    assert FakeJetStream.writes(account) == [
+    assert writes(account) == []
+
+    assert Enum.filter(FakeJetStream.writes(account), &(elem(&1, 0) == :update_consumer)) == [
              {:update_consumer, "billing",
               Map.put(held, "metadata", %{"ehos_granted" => "2026-11-28T11:50:00Z"})}
            ]

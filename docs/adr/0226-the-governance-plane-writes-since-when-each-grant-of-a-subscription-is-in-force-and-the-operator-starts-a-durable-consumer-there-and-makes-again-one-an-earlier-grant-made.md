@@ -76,12 +76,15 @@ the governance plane's clock with the NATS server's, and errs by their skew.
 2. **It writes the time into each `EhosDeployment` it writes**, beside each engine consumer:
    `spec.subscribes[].granted[]`, each `{consumer, since}`, a time in whole seconds (UTC), rounded
    up to the next second, so that the consumer never starts before the grant. The CRD declares it
-   `format: date-time` with no fraction, and admission refuses a write that moves a consumer's
-   `since` earlier than the object's old value. Every write of the spec, for any reason, carries
+   `format: date-time` with no fraction. `granted` is a list of type map keyed on `consumer`, as
+   `subscribes` is keyed on `name`, so that admission can refuse a write that moves a consumer's
+   `since` earlier than the object's old value. That rule holds within one item's life: an item
+   removed and added again, or an object made again, is not compared. The governance plane writes
+   the later of its row's time and the one the object already carries, so that a table restored
+   from a backup never makes a release refused. Every write of the spec, for any reason, carries
    the same times, so a release or a change of secrets changes none of them.
 3. **The operator starts a consumer it makes at its grant's time**, in place of 5 minutes before
-   the pass that first wanted it, and never before the creation of the subscriber's
-   `EhosDeployment`, less 1 minute for the clocks. Only a stream it makes in the same pass gives
+   the pass that first wanted it. Only a stream it makes in the same pass gives
    the consumer all it holds, as now. A stream it finds held but not recorded in the status, as
    after a pass whose write of the status failed, gets the grant's time like any other.
 4. **The operator writes the grant's time into the consumer's metadata** (`ehos_granted`), and
@@ -93,9 +96,11 @@ the governance plane's clock with the NATS server's, and errs by their skew.
    delivered again. It parks no copy of an advisory of the old consumer whose message the stream
    took before the grant's time. A grant's time earlier than the metadata, a time it cannot parse,
    or one more than 1 minute in the future by the operator's clock, keeps the consumer as it is
-   and is refused in the pass's result. If NATS answers a consumer it made without the metadata, the operator refuses, and does
-   not delete it again on the next pass. Remakes count against the pass's budget for the consumers
-   it makes, and stop at the first refusal, so that many at once are spread over passes.
+   and is refused in the pass's result. If NATS answers a consumer it made without the metadata,
+   the operator refuses on that pass and on each pass after, writes nothing more to the consumer,
+   and does not delete it again. Remakes count against the pass's budget for the consumers it
+   makes, so that many at once are spread over passes. As for the consumers it makes, only a
+   request NATS does not answer stops them; a refused remake holds back no other.
 5. **A spec without the field** (from a governance plane before this decision) is decided as now:
    the time recorded in the status, as #2316 holds it. **A consumer without the metadata** (made
    before this decision) is kept, and the operator writes its grant's time into its metadata. A
@@ -120,9 +125,12 @@ the limit of a pass more than 5 minutes late, hold only for a spec without grant
 - Bad, because the governance plane now decides from when a subscriber reads, back to the stream's
   maximum age, where today a grant on a stream already there reaches back about 5 minutes. A
   governance plane that is compromised, or a table restored from an old backup, could choose an
-  old time for a new consumer. Mitigation: admission never lets a consumer's time move earlier,
-  the operator never makes a consumer again for an earlier time, and a new consumer never starts
-  before its deployment was made. The threat model's rows for the governance plane to the cluster
+  old time for a new consumer. Mitigation: admission does not let a consumer's time move earlier
+  within its item's life, and the operator never makes a consumer again for an earlier time. A new
+  consumer, or one added again, still starts at whatever time the spec names: no bound from the
+  cluster holds it, since the governance plane puts in force the version that grants it and makes
+  the object. A governance plane that is compromised can already grant a subscription to any event.
+  The threat model's rows for the governance plane to the cluster
   and the operator to the NATS server, and the governance plane's trust boundary, say so when this
   is built.
 - Bad, because a consumer made again loses what it had pending and not acknowledged from before the
@@ -155,15 +163,16 @@ the limit of a pass more than 5 minutes late, hold only for a spec without grant
   names its grant's time" passes now and must keep passing: it fails an operator that makes every
   consumer with a grant's time again.
 - Further tests in `streams_test.exs`: a grant's time earlier than the metadata keeps the
-  consumer and refuses; a consumer without the metadata is kept and gets it; a time it cannot
-  parse, or one more than 1 minute in the future, is refused; the same time written another way keeps the consumer;
+  consumer and refuses; a time it cannot parse, or one more than 1 minute in the future, is
+  refused; the same time written another way keeps the consumer;
   a consumer NATS answers without the metadata is refused and not deleted again; a consumer made
   again has its parked copies purged, and parks no copy of a message from before its grant; a
   stream held but not recorded gives a consumer its grant's time.
 - A test of `Ehos.Applications` that a version which keeps a grant keeps its time, that one which
   grants it again after a version without it writes a new time, and that a version in force the
   row does not name before the write gives a new time.
-- A test of the CRD's admission that a write moving a consumer's `since` earlier is refused.
+- A test of the CRD's admission that a write moving a consumer's `since` earlier is refused, and a
+  test of `Ehos.Deployments.Cluster` that a row earlier than the object's time writes the object's.
 - A test of `Ehos.Deployments.Cluster.spec/2` that each write of the spec carries the times.
 - `test/cluster/nats_streams_test.exs`: a consumer whose grant is revoked and given again while the
   operator is stopped gets no message published in between.
