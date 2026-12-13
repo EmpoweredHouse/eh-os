@@ -192,19 +192,27 @@ defmodule Ehos.Cluster.BusProxiesTest do
         context.env_namespace,
         context.dir,
         Workload.selector(%{application: "billing"}),
-        reach("own", proxy_ip(context, "billing"), 8080) <>
-          refusal("other", proxy_ip(context, "office"), 8080) <>
-          refusal("nats", cluster_ip(namespace(), "ehos-nats"), 4222)
+        # The refusals first: `refused` gives up 35 s after the script started, so a late reach
+        # before them would take their time.
+        refusal("other", proxy_ip(context, "office"), 8080) <>
+          refusal("nats", cluster_ip(namespace(), "ehos-nats"), 4222) <>
+          reach("own", proxy_ip(context, "billing"), 8080)
       )
 
-    assert output =~ "own-reached"
     assert output =~ "other-blocked"
     assert output =~ "nats-blocked"
+
+    # How long, from its first try, the reach waited for kube-router to know the probe, in CI's
+    # log for each run (#2286); the probe had waited five seconds and the refusals before it.
+    case Regex.run(~r/^own-reached after \d+ s$/m, output) do
+      [line] -> IO.puts("probe in #{context.env_namespace}: #{line}")
+      nil -> flunk(output <> proxy_state(context, "billing"))
+    end
   end
 
   test "a pod in another namespace, in ehos-egress, or in another proxy's place reaches no proxy",
        context do
-    target = reach("billing", proxy_ip(context, "billing"), 8080)
+    target = tried_once("billing", proxy_ip(context, "billing"), 8080)
 
     # A pod in ehos-system has no rule of its own: billing's proxy refuses it at once. ehos-egress
     # and the bus namespace hold their own rules, which a new pod gets a moment late.
@@ -260,9 +268,44 @@ defmodule Ehos.Cluster.BusProxiesTest do
   defp url(context, application),
     do: BusProxy.url(%{application: application, environment: context.environment})
 
+  # A connection the target's rules let through once they know the probe: kube-router adds a new
+  # pod's address to another pod's allowed peers only at its next sync, which under CI's load came
+  # after the probe's wait of five seconds (#2286). So it is tried every 2 seconds, 6 times, about
+  # 25 s at most, as `utility_service_test.exs` does; a refusal is never asked this way. The time
+  # it prints counts from its own first try, not from the script's start.
   defp reach(label, host, port) do
+    "#{label}_start=$SECONDS; for try in $(seq 1 6); do " <>
+      "if timeout 2 bash -c '< /dev/tcp/#{host}/#{port}'; " <>
+      "then echo \"#{label}-reached after $((SECONDS - #{label}_start)) s\"; break; fi; " <>
+      "if [ \"$try\" = 6 ]; then echo #{label}-blocked; else sleep 2; fi; done\n"
+  end
+
+  # A connection only the target's rules refuse, from a pod they never let through: tried once
+  # (`Ehos.ClusterCase.probe/6`).
+  defp tried_once(label, host, port) do
     "if timeout 3 bash -c '< /dev/tcp/#{host}/#{port}'; then echo #{label}-reached; " <>
       "else echo #{label}-blocked; fi\n"
+  end
+
+  # What a failed reach says of the proxy: its pods, their restarts and the end of their log, so a
+  # proxy restarting or not ready is told apart from a rule not yet in place.
+  defp proxy_state(context, application) do
+    selector =
+      BusProxy.selector(%{application: application, environment: context.environment})
+      |> Enum.map_join(",", fn {key, value} -> "#{key}=#{value}" end)
+
+    {pods, _status} = kubectl(["-n", @bus, "get", "pods", "-l", selector, "-o", "wide"])
+
+    logs = fn extra ->
+      {logs, _status} =
+        kubectl(["-n", @bus, "logs", "-l", selector, "--tail", "20", "--prefix"] ++ extra)
+
+      logs
+    end
+
+    # A restarted container's own log says why it stopped; without a restart, kubectl says so.
+    "\n#{application}'s proxy:\n#{pods}\n#{logs.([])}\nBefore its last restart:\n" <>
+      logs.(["--previous"])
   end
 
   # The same, for a connection the probe's own rules refuse: tried until they are in place, with
