@@ -57,7 +57,8 @@ An attachment is refused when it is:
 
 An inline file needs `html` that shows it. EHOS scans nothing for malware: the company's relay
 does, if it scans. With a workload's credential, the route reads a JSON body larger than the usual
-limit of 8 MB. The limit is what these files take in base64. A body past 8 MB under a credential
+limit of 8 MB. The limit is what these files take in base64. Each node of the governance plane
+reads one such body at a time, until it answers it. A body past 8 MB under a credential
 that does not verify, or none, is answered 401, not 413, so a workload whose credential EHOS no
 longer takes, as after its keys rotate, takes a new one and sends again.
 
@@ -133,7 +134,8 @@ about, such as `to[1].address`:
   disabled, or an id that names no one;
 - 422 `invalid`: the message is not one, an attachment included, every reason at once, or its
   `Idempotency-Key` is not one;
-- 429 `too_many_calls` past 60 calls a minute, and `too_many_messages` when a call would pass 1000
+- 429 `too_many_calls` past 60 calls a minute, or for a body past 8 MB while the node reads
+  another one past 8 MB (one at a time on each node, with `Retry-After`), and `too_many_messages` when a call would pass 1000
   messages a day, counted per workload on each node of the governance plane, so calls made at once
   may pass it by what each of them sends;
 - 503 `mail_disabled`: the installation sends no mail;

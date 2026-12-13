@@ -21,6 +21,7 @@ defmodule EhosWeb.WorkloadMailAPITest do
   alias Ehos.Mail.Agreements
   alias Ehos.Operator.Workload, as: OperatorWorkload
   alias Ehos.Repo
+  alias EhosWeb.LargeBodies
   alias Ehos.SignIn.{ClientsImpl, ClientsMock, Token}
 
   @moduletag evidence: "D-140"
@@ -158,6 +159,18 @@ defmodule EhosWeb.WorkloadMailAPITest do
     |> put_req_header("authorization", "Bearer #{token}")
     |> put_req_header("content-type", "application/json")
     |> post(~p"/api/v1/mail", Jason.encode!(body))
+  end
+
+  defp assert_free do
+    assert {:ok, _conn} = LargeBodies.hold(build_conn())
+    LargeBodies.release()
+  end
+
+  defp unlink_and_stop(pid) do
+    ref = Process.monitor(pid)
+    Process.unlink(pid)
+    Process.exit(pid, :kill)
+    assert_receive {:DOWN, ^ref, :process, ^pid, :killed}
   end
 
   defp body(c),
@@ -309,6 +322,53 @@ defmodule EhosWeb.WorkloadMailAPITest do
     end
   end
 
+  test "reads one message past 8 MB at a time on a node, and answers another 429", c do
+    {:ok, _} = Agreements.agree(c.admin, c.ledger.id, c.target.id, %{level: :internal})
+    data = :binary.copy("0123456789", 700_000)
+    token = credential(c)
+
+    body =
+      Map.put(body(c), "attachments", [
+        %{
+          "filename" => "big.txt",
+          "content_type" => "text/plain",
+          "content" => Base.encode64(data)
+        }
+      ])
+
+    # Another large message, its body read and its answer not yet sent.
+    test = self()
+
+    holder =
+      spawn_link(fn ->
+        {:ok, _conn} = LargeBodies.hold(build_conn())
+        send(test, :held)
+        Process.sleep(:infinity)
+      end)
+
+    assert_receive :held
+    conn = send_mail(token, body)
+
+    assert json_response(conn, 429) == %{
+             "error" => "too_many_calls",
+             "message" => "Too many calls. Try again in 5 seconds."
+           }
+
+    assert get_resp_header(conn, "retry-after") == ["5"]
+    # The rest of the body is not read, so over HTTP/1 the connection ends with this answer.
+    assert get_resp_header(conn, "connection") == ["close"]
+    refute_email_sent()
+
+    # A message within 8 MB is read as any body is.
+    assert %{"messages" => [%{"sent" => true}]} =
+             token |> send_mail(body(c)) |> json_response(200)
+
+    unlink_and_stop(holder)
+
+    assert %{"messages" => [%{"sent" => true}]} = token |> send_mail(body) |> json_response(200)
+    assert_free()
+  end
+
   test "reads a message as large as it takes, its text and HTML escaped throughout", c do
     {:ok, _} = Agreements.agree(c.admin, c.ledger.id, c.target.id, %{level: :internal})
     # JSON writes each character as \u0001: past the heap Plug decodes a body in by default.
@@ -343,6 +403,9 @@ defmodule EhosWeb.WorkloadMailAPITest do
       |> put_req_header("content-type", "application/json")
       |> post(~p"/api/v1/mail", ~s({"attachments":#{dense}}))
     end
+
+    # The parser refused it, and the node's place is free for the next.
+    assert_free()
   end
 
   test "answers mail_disabled while the installation sends no mail", c do

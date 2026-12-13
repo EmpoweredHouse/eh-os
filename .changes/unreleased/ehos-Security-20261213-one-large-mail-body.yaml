@@ -1,0 +1,7 @@
+project: ehos
+kind: Security
+body: Each node of the governance plane now reads one mail body past 8 MB at a time. Before, an application's workload could send several large messages to `POST /api/v1/mail` at once, and a node could run out of memory while it read and decoded them. Now a second body past 8 MB, while the node reads another, gets 429 `too_many_calls` with `Retry-After`. A message within 8 MB is read as before.
+time: 2026-12-13T22:20:00+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/eh-os#2409
