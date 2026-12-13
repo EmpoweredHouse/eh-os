@@ -1627,17 +1627,21 @@ defmodule Ehos.Cluster.ExternalResourceTest do
         ] do
       kubectl(["-n", @data, "delete", "secret", name, "--ignore-not-found"])
 
-      kubectl!([
-        "-n",
-        @data,
-        "create",
-        "secret",
-        "generic",
-        name,
-        "--type=kubernetes.io/basic-auth",
-        "--from-literal=username=#{user}",
-        "--from-literal=password=#{password}"
-      ])
+      # On stdin, not in kubectl's arguments, which a failure prints; created, not applied, which
+      # would copy the password into an annotation.
+      secret = %{
+        "apiVersion" => "v1",
+        "kind" => "Secret",
+        "metadata" => %{"name" => name, "namespace" => @data},
+        "type" => "kubernetes.io/basic-auth",
+        "stringData" => %{"username" => user, "password" => password}
+      }
+
+      {_stdout, stderr, status} =
+        kubectl_stdout(["-n", @data, "create", "-f", "-"], Jason.encode!(secret))
+
+      if status != 0,
+        do: flunk("the Secret #{name} was not created (#{status}): #{redacted(stderr)}")
     end
   end
 
