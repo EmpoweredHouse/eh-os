@@ -1,12 +1,14 @@
 defmodule EhosWeb.LargeBodies do
   @moduledoc """
-  The bodies past `Plug.Parsers`' default limit that a node reads at once (D-140): at most one, a
-  workload's message to `POST /api/v1/mail` (`EhosWeb.Plugs.Parsers`), held from when its body
-  passes the default limit until its answer is sent. The body, the heap it is decoded in and what
-  it decodes to can take about a third of a node's memory.
+  The bodies past `Plug.Parsers`' default limits that a node reads at once (D-140): at most one, a
+  workload's message to `POST /api/v1/mail` past 8 MB or past Plug's default heap
+  (`EhosWeb.Plugs.MailBody`). The body, the heap it is decoded in and what it decodes to can take
+  about a third of a node's memory.
 
   A `Registry` with duplicate keys counts them, one entry for each body, and drops a body's entry
-  when its answer is sent, when the parser refuses it, or when its connection's process ends.
+  when the request's process ends, which is what frees the body's memory: over HTTP/1, the answer
+  closes the connection, so its process does not live on to serve another request; over HTTP/2,
+  each request has a process of its own. A body the parser refuses gives its place back at once.
   """
 
   @registry EhosWeb.LargeBodies.Registry
@@ -22,8 +24,8 @@ defmodule EhosWeb.LargeBodies do
   def limit, do: @limit
 
   @doc """
-  Holds a place for `conn`'s body until its answer is sent, or answers `:busy`, holding none, when
-  #{@limit} already hold one.
+  Holds a place for `conn`'s body until the calling process ends, with an answer that closes an
+  HTTP/1 connection, or answers `:busy`, holding none, when #{@limit} already hold one.
   """
   @spec hold(Plug.Conn.t()) :: {:ok, Plug.Conn.t()} | :busy
   def hold(conn) do
@@ -34,12 +36,14 @@ defmodule EhosWeb.LargeBodies do
       release()
       :busy
     else
-      {:ok,
-       Plug.Conn.register_before_send(conn, fn conn ->
-         release()
-         conn
-       end)}
+      {:ok, Plug.Conn.register_before_send(conn, &close/1)}
     end
+  end
+
+  defp close(conn) do
+    if Plug.Conn.get_http_protocol(conn) in [:"HTTP/1.0", :"HTTP/1.1"],
+      do: Plug.Conn.put_resp_header(conn, "connection", "close"),
+      else: conn
   end
 
   @doc "Gives back the place the calling process holds, if it holds one."
