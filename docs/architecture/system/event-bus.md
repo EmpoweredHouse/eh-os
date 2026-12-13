@@ -146,7 +146,9 @@ Whatever carries the events has to meet what ehos_contract already asks of a bus
     or a release alike, a consumer not made yet starts 5 minutes before the pass that finds it:
     it gets what was published in those 5 minutes, and not what was published before them while
     it waited. A consumer already in place is kept as it is, so if its grant is revoked and given
-    again while no pass runs, it still gets what was published between the two. The status keeps
+    again while no pass runs, it still gets what was published between the two. Both cases are
+    planned to close under [D-226](../../adr/0226-the-governance-plane-writes-since-when-each-grant-of-a-subscription-is-in-force-and-the-operator-starts-a-durable-consumer-there-and-makes-again-one-an-earlier-grant-made.md),
+    which is proposed. The status keeps
     the times with the records of the consumers in place, 256 in all: past that, the consumers
     that waited longest keep their times, and the others start 5 minutes before the pass that
     makes them. If no pass runs for more than 5 minutes after

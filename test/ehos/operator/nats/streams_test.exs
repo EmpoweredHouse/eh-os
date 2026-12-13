@@ -1195,7 +1195,7 @@ defmodule Ehos.Operator.Nats.StreamsTest do
 
     held =
       consumer("office", @ledger, :recent)
-      |> Map.put("opt_start_time", "2026-11-27T09:00:00Z")
+      |> Map.put("opt_start_time", "2026-11-27T09:05:00Z")
       |> Map.put("metadata", %{"ehos_granted" => "2026-11-27T09:05:00Z"})
 
     account = FakeJetStream.stub(%{"billing" => {stream("billing"), [{ledger, held}]}})
@@ -1218,6 +1218,59 @@ defmodule Ehos.Operator.Nats.StreamsTest do
               consumer("office", @ledger, :recent)
               |> Map.put("opt_start_time", "2026-11-28T11:50:00Z")
               |> Map.put("metadata", %{"ehos_granted" => "2026-11-28T11:50:00Z"})}
+           ]
+  end
+
+  # D-226 (proposed): a consumer its grant made is kept, whatever its start; an operator that makes
+  # every consumer with a grant's time again fails here.
+  test "keeps a consumer whose metadata names its grant's time", c do
+    ledger = Streams.consumer_name("office", @invoices, @ledger)
+
+    held =
+      consumer("office", @ledger, :recent)
+      |> Map.put("opt_start_time", "2026-11-28T11:45:00Z")
+      |> Map.put("metadata", %{"ehos_granted" => "2026-11-28T11:50:00Z"})
+
+    account = FakeJetStream.stub(%{"billing" => {stream("billing"), [{ledger, held}]}})
+    mock_keys_and_ca(c.keys)
+
+    deployments = [
+      deployment("billing", publishes: [@invoices]),
+      deployment("office",
+        subscribes: %{@invoices => [@ledger]},
+        granted: %{@ledger => "2026-11-28T11:50:00Z"}
+      )
+    ]
+
+    assert {:ok, _result} =
+             Streams.ensure(@conn, environment(["billing"]), deployments, c.settings, @now)
+
+    assert writes(account) == []
+  end
+
+  # #2413, D-226 (proposed): a consumer made before grants had times is kept, and gets its grant's
+  # time, so that a later grant can tell it apart.
+  @tag :known_defect
+  test "writes its grant's time into a consumer made before grants had times", c do
+    ledger = Streams.consumer_name("office", @invoices, @ledger)
+    held = Map.put(consumer("office", @ledger, :recent), "opt_start_time", "2026-11-27T09:00:00Z")
+    account = FakeJetStream.stub(%{"billing" => {stream("billing"), [{ledger, held}]}})
+    mock_keys_and_ca(c.keys)
+
+    deployments = [
+      deployment("billing", publishes: [@invoices]),
+      deployment("office",
+        subscribes: %{@invoices => [@ledger]},
+        granted: %{@ledger => "2026-11-28T11:50:00Z"}
+      )
+    ]
+
+    assert {:ok, _result} =
+             Streams.ensure(@conn, environment(["billing"]), deployments, c.settings, @now)
+
+    assert FakeJetStream.writes(account) == [
+             {:update_consumer, "billing",
+              Map.put(held, "metadata", %{"ehos_granted" => "2026-11-28T11:50:00Z"})}
            ]
   end
 
