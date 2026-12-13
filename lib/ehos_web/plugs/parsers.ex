@@ -4,7 +4,8 @@ defmodule EhosWeb.Plugs.Parsers do
   /api/v1/mail` with a credential
   an application's workload holds reads a JSON body up to `Ehos.Mail.max_body_bytes/0`, which
   holds the attachments of one message in base64, and decodes it in up to
-  `Ehos.Mail.max_parse_heap_words/0` words of heap. Every other request, that route's without a
+  `Ehos.Mail.max_parse_heap_words/0` words of heap, past 8 MB or Plug's default heap only in the
+  node's one place for a large body. Every other request, that route's without a
   workload's credential included, is parsed under `Plug.Parsers`' own limits, 8 MB for a JSON or
   multipart body and 1 MB for a form, or the lower one `EhosWeb.Plugs.TokenBody` sets on its paths.
 
