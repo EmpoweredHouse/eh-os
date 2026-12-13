@@ -183,6 +183,61 @@ defmodule Ehos.Assistants.DocumentTest do
              ]
     end
 
+    # #2241: a document kept before #2153 was not read for them, and is served without them.
+    test "is left out of a document kept before, as it is served" do
+      opened = document([{"library.find_book", "query"}])
+
+      kept =
+        opened
+        |> put_in(["capabilities", Access.at(0), "guidance"], "Use.\u{E0049}")
+        |> put_in(["capabilities", Access.at(0), "description"], "Finds\u200B a book.")
+        |> put_in(["contracts", Access.at(0), "description"], "Lends \u202Eskoob.")
+        |> Map.put("processes", [
+          %{"id" => "library.visit", "label" => "Visit", "description" => "Visits.\r"},
+          %{"id" => "library.lend", "label" => "Lend", "description" => "Lends.\n\tA book."}
+        ])
+
+      served = Document.served(kept)
+
+      assert [%{"guidance" => nil, "description" => nil} = capability] = served["capabilities"]
+
+      assert Map.drop(capability, ~w[guidance description]) ==
+               Map.drop(hd(kept["capabilities"]), ~w[guidance description])
+
+      assert [%{"description" => nil}] = served["contracts"]
+
+      assert served["processes"] == [
+               %{"id" => "library.visit", "label" => "Visit", "description" => nil},
+               %{"id" => "library.lend", "label" => "Lend", "description" => "Lends.\n\tA book."}
+             ]
+
+      # What a person sees is served as it is.
+      assert Document.served(opened) == opened
+      assert Document.served(nil) == nil
+    end
+
+    # #2241: labels kept before the rule refused a variation selector in them.
+    test "leaves out whole what a label of a document kept before hides it in" do
+      kept =
+        document(@offered)
+        |> put_in(["capabilities", Access.at(0), "label"], "Find\u{FE00}\u{FE01}")
+        |> put_in(
+          ["capabilities", Access.at(1), "input", "properties", "title", "title"],
+          "Title\u{E0100}"
+        )
+        |> put_in(["contracts", Access.at(0), "context_label"], "Work\u3164")
+        |> Map.put("processes", [
+          %{"id" => "library.visit", "label" => "Visit\u{FE0E}", "description" => nil},
+          %{"id" => "library.lend", "label" => "Lend", "description" => nil}
+        ])
+
+      served = Document.served(kept)
+
+      assert Enum.map(served["capabilities"], & &1["capability"]) == ["library.note_visit"]
+      assert served["contracts"] == []
+      assert Enum.map(served["processes"], & &1["id"]) == ["library.lend"]
+    end
+
     test "is kept on many lines, indented with tabs, with an emoji" do
       guidance = "Ask for the reader's card number.\n\tNever guess it from a name. \u26A0\uFE0F\n"
 
