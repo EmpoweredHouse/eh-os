@@ -670,7 +670,9 @@ defmodule Ehos.ClusterCase do
   A probe whose own namespace or labels hold the rule that refuses it uses `refused`, and so
   tests that the rule refuses the connection once it is in place. A probe that only the target's
   rules refuse tries once: a new pod is outside the target's allowed peers from its start, so a
-  late refusal there would be another fault. A probe that expects to get through tries once too.
+  late refusal there would be another fault. A probe that expects to get through tries once
+  too, unless the target's rules must first learn the new pod's address, which they do only at
+  kube-router's next sync (#2286): such a probe tries again for a bound.
   Each `blocked after N s` is also printed to the test run's output, with the namespace and the
   target, so CI's log shows how long a new pod waited for its rules; N counts the probe's wait
   of five seconds and the attempts, so it is an upper bound.

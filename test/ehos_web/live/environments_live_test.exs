@@ -480,6 +480,28 @@ defmodule EhosWeb.EnvironmentsLiveTest do
       refute_receive {:reading, _another}, 100
     end
 
+    # #2432: each request reads the cluster, so a person asks a bounded number of them.
+    test "says when to ask again after too many requests about parked messages", %{conn: conn} do
+      environment = environment_fixture()
+      person = platform_viewer_fixture()
+      stub(ClusterMock, :environment_status, fn _name -> {:ok, @ready} end)
+
+      Ehos.RateLimits.stub_hits(%{
+        "parked_message:#{person.id}:#{environment.id}" => {:deny, 12_400}
+      })
+
+      {:ok, view, _html} =
+        live(log_in_person(conn, person), ~p"/environments/#{environment.name}")
+
+      render_async(view)
+
+      render_hook(view, "parked", %{"action" => "drop", "consumer" => "ledger8_sinvoices"})
+
+      assert render(view) =~
+               "You sent too many requests about parked messages in this environment. " <>
+                 "Ask again in 13 seconds."
+    end
+
     test "reads nothing while its tab is hidden, and reads at once when shown", %{conn: conn} do
       environment = environment_fixture()
       test = self()

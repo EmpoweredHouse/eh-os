@@ -216,6 +216,11 @@ defmodule Ehos.Operator.Workload do
   # #576: what the migration and the seed are given as `SECRET_KEY_BASE`, the same everywhere and
   # no key: the configuration `phx.new` writes raises at boot without one, and they seal nothing.
   @no_key_base "not-a-key-ehos-gives-migrations-and-seeds-no-session-key-see-eh-os-issue-576"
+
+  # D-221: the variable that marks the seed run, `true` in the seed's container alone. Every other
+  # container of the workload is given it as `false`, so an `ENV` left in the image cannot mark a
+  # serving process or a migration as the seed run.
+  @seed_run "EHOS_SEED_RUN"
   @init_tmp "init-tmp"
 
   @doc """
@@ -967,7 +972,7 @@ defmodule Ehos.Operator.Workload do
   defp migration(%__MODULE__{migrate: []}, _settings), do: []
 
   defp migration(workload, settings),
-    do: [as_owner(workload, settings, "migrate", workload.migrate, [])]
+    do: [as_owner(workload, settings, "migrate", workload.migrate, [not_the_seed_run()])]
 
   # A container that runs `command` from the workload's image before it starts, as the schema's
   # owner: its migration, then its seed.
@@ -983,13 +988,18 @@ defmodule Ehos.Operator.Workload do
     |> put_resources(workload.compute)
   end
 
-  # D-98: after the migration, as the schema's owner, with the profile its template named.
+  # D-98: after the migration, as the schema's owner, with the profile its template named. D-221:
+  # this container alone is given the mark of the seed run, which the engine requires before the
+  # seed actor acts; the name's `EHOS_` prefix keeps any declared secret from carrying it.
   defp seeding(%__MODULE__{seed: nil}, _settings), do: []
 
   defp seeding(%__MODULE__{seed: seed} = workload, settings) do
     profile = if seed.profile, do: [value("EHOS_SEED_PROFILE", seed.profile)], else: []
-    [as_owner(workload, settings, "seed", seed.command, profile)]
+    mark = [value(@seed_run, "true")]
+    [as_owner(workload, settings, "seed", seed.command, mark ++ profile)]
   end
+
+  defp not_the_seed_run, do: value(@seed_run, "false")
 
   defp serving(workload, settings) do
     health = workload.health
@@ -997,7 +1007,7 @@ defmodule Ehos.Operator.Workload do
     %{
       "name" => "app",
       "image" => workload.image,
-      "env" => env(workload, settings, :app),
+      "env" => env(workload, settings, :app) ++ [not_the_seed_run()],
       "ports" =>
         for serve <- workload.serves do
           %{"name" => serve.name, "containerPort" => serve.port, "protocol" => "TCP"}

@@ -287,13 +287,14 @@ defmodule Ehos.Operator.WorkloadTest do
   end
 
   describe "the variables (D-56)" do
-    test "are exactly D-56's, the secret ones from Secrets, for a workload with a database" do
+    test "are exactly D-56's and D-221's mark, the secret ones from Secrets, for a workload with a database" do
       assert variables(container(deployment())) == %{
                "EHOS_APPLICATION" => "ledger",
                "EHOS_ENVIRONMENT" => "production",
                "EHOS_ISSUER" => "https://ehos.localhost",
                "EHOS_AUDIENCE" => "ledger/production",
                "EHOS_CA_FILE" => "/etc/ehos/ca/ca.crt",
+               "EHOS_SEED_RUN" => "false",
                "EHOS_SIGN_IN_ABSOLUTE" => "43200",
                "EHOS_SIGN_IN_IDLE" => "3600",
                "PHX_HOST" => "ledger.production.ehos.localhost",
@@ -401,6 +402,7 @@ defmodule Ehos.Operator.WorkloadTest do
       end
 
       assert variables(seed)["EHOS_SEED_PROFILE"] == "demo"
+      assert variables(seed)["EHOS_SEED_RUN"] == "true"
       assert variables(migrate)["SECRET_KEY_BASE"] == variables(seed)["SECRET_KEY_BASE"]
 
       assert {:secret, %{"name" => "ehos-secret-key-base-ledger"}} =
@@ -756,6 +758,19 @@ defmodule Ehos.Operator.WorkloadTest do
       assert [_migrate, seed] = pod(seeded)["initContainers"]
       assert seed["command"] == ["/app/bin/seed"]
       refute Map.has_key?(variables(seed), "EHOS_SEED_PROFILE")
+      assert variables(seed)["EHOS_SEED_RUN"] == "true"
+    end
+
+    @tag evidence: "D-221"
+    test "marks the seed run in the seed's container alone, and unmarks every other" do
+      seeded = deployment(%{"seed" => %{"command" => ["/app/bin/seed"], "profile" => "demo"}})
+      assert [migrate, seed] = pod(seeded)["initContainers"]
+
+      assert variables(seed)["EHOS_SEED_RUN"] == "true"
+      # An `ENV EHOS_SEED_RUN=true` in the image must not reach the others: Kubernetes' env wins.
+      assert variables(migrate)["EHOS_SEED_RUN"] == "false"
+      assert variables(container(seeded))["EHOS_SEED_RUN"] == "false"
+      assert variables(container(deployment()))["EHOS_SEED_RUN"] == "false"
     end
 
     test "is probed on its health port, which it names on no container port" do

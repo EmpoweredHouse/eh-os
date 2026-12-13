@@ -375,7 +375,9 @@ written.
   test that inserts either outside it, from its own process or one it started. A module of one group
   that needs the other's application too names it uniquely, with `rename_manifest/2` or
   `rename_manifest_v2/2`. A module that starts `Ehos.FakeKubernetes` joins
-  `group: :kubernetes_api`, as its moduledoc says why.
+  `group: :kubernetes_api`, as its moduledoc says why. A module that lists the address of an AI
+  assistant that `Ehos.SignIn.KnownAssistants` knows joins `group: :known_assistants`, because the
+  address is unique in `assistant_clients` (#2388).
 - A test database has one run of `mix test` at a time. `System.unique_integer/1` is unique within
   one run only, so two runs on one database insert the same names, and a migration test's locks
   deadlock with the other run's tests (#1418, #1423). `Ehos.TestRunLock` makes a second run wait

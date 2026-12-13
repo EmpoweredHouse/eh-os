@@ -2,7 +2,7 @@ defmodule EhosWeb.MyAssistantsLiveTest do
   # D-214, D-215: a person with no administrator's role finds the MCP server's addresses and the
   # steps to add one in each AI assistant the installation lists. Their sign-ins from AI assistants
   # are on the account's Sign-ins tab (EhosWeb.PersonLive.SettingsTest).
-  use EhosWeb.ConnCase, async: true
+  use EhosWeb.ConnCase, async: true, group: :known_assistants
 
   import Ehos.AccountsFixtures
   import Ehos.AssistantClientsFixtures
