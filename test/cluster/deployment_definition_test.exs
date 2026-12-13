@@ -243,6 +243,53 @@ defmodule Ehos.Cluster.DeploymentDefinitionTest do
     end
   end
 
+  # D-226: the operator makes a durable consumer again only for a later grant, so a write that
+  # moves a consumer's time earlier is refused; a later one, an item added, or one removed and
+  # added again is admitted.
+  @tag evidence: "D-226"
+  test "a write that moves a grant's time earlier is refused", %{tmp_dir: dir} do
+    application = "gr#{System.unique_integer([:positive])}"
+    name = "#{application}-nowhere"
+    books = "#{application}.books:inbox:issued"
+    audit = "#{application}.audit:inbox:issued"
+
+    granted = fn times ->
+      application
+      |> deployment("nowhere", name, nil)
+      |> put_in(["spec", "subscribes"], [
+        %{
+          "name" => "billing.invoice_issued.v1",
+          "consumers" => [audit, books],
+          "granted" =>
+            for({consumer, since} <- times, do: %{"consumer" => consumer, "since" => since})
+        }
+      ])
+    end
+
+    # Its environment does not exist, so the operator provisions nothing for it.
+    assert {_output, 0} =
+             as_governance("create", granted.([{books, "2026-12-13T10:00:00Z"}]), dir)
+
+    on_exit(fn ->
+      kubectl(["-n", namespace(), "delete", "ehosdeployment", name, "--wait=false"])
+    end)
+
+    assert refused(replaced(granted.([{books, "2026-12-13T09:59:59Z"}]), dir), "moved earlier") =~
+             "never moves earlier"
+
+    assert refused(replaced(granted.([{books, "2026-12-13T10:00:00.5Z"}]), dir), "a fraction") =~
+             "should match"
+
+    for times <- [
+          [{books, "2026-12-13T10:00:00Z"}, {audit, "2026-12-13T08:00:00Z"}],
+          [{books, "2026-12-13T11:00:00Z"}, {audit, "2026-12-13T08:00:00Z"}],
+          [{books, "2026-12-13T11:00:00Z"}],
+          [{books, "2026-12-13T11:00:00Z"}, {audit, "2026-12-13T07:00:00Z"}]
+        ] do
+      assert {_output, 0} = replaced(granted.(times), dir)
+    end
+  end
+
   test "a schema other than ehos_<application>_<environment>, or a name other than <application>-<environment>, is refused",
        %{tmp_dir: dir} do
     for {manifest, why} <- [
