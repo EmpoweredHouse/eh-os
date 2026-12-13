@@ -603,8 +603,10 @@ defmodule EhosWeb.CoreComponents do
   body, the table, or `:empty` when `count` is 0, and `:foot`, a link such as "Show all (N)".
 
   `count` is the number of rows. Past 8, and when `search` names an event, the head has a search
-  field, `<id>-search`, beside the actions. On a phone the field takes the last line of the head,
-  so that the buttons keep their place beside the title. It sends that event with the text as `query`; `query` holds what it shows.
+  field, `<id>-search`, beside the actions. In a card narrower than 56rem, as on a laptop with a
+  side panel open or on a phone, the field takes the last line of the head, so that the sentence
+  keeps about 40 characters on a line and the buttons keep their place beside the title. It sends
+  that event with the text as `query`; `query` holds what it shows.
 
   The ids are `id`, `<id>-explained` for the sentence, `<id>-empty` and `<id>-foot`.
 
@@ -638,12 +640,14 @@ defmodule EhosWeb.CoreComponents do
       id={@id}
       role="region"
       aria-labelledby={"#{@id}-title"}
-      class="rounded-lg border border-line-faint bg-surface-1"
+      class="@container rounded-lg border border-line-faint bg-surface-1"
     >
-      <%!-- The search sits in the head beside the actions. On a phone it takes a line of its own
-           under the sentence, and the actions keep their place beside the title. --%>
-      <div class="eh-card-head max-sm:flex-wrap">
-        <div class="eh-card-head-text max-sm:basis-0">
+      <%!-- The search sits in the head beside the actions. In a card narrower than 56rem it takes
+           a line of its own under the sentence, and the actions keep their place beside the title:
+           beside a field of 14rem and the actions, the sentence would get a column of a few
+           words. The card's width decides, not the window's, as a side panel narrows the card. --%>
+      <div class="eh-card-head @max-4xl:flex-wrap">
+        <div class="eh-card-head-text @max-4xl:basis-0">
           <h2 id={"#{@id}-title"} class="text-base font-medium tracking-[-0.012em] text-fg">
             {@title}
           </h2>
@@ -657,7 +661,7 @@ defmodule EhosWeb.CoreComponents do
           phx-change={@search}
           phx-submit={@search}
           role="search"
-          class="max-sm:order-last max-sm:basis-full sm:ml-auto"
+          class="@max-4xl:order-last @max-4xl:basis-full @4xl:ml-auto"
         >
           <input
             type="search"
@@ -665,7 +669,7 @@ defmodule EhosWeb.CoreComponents do
             value={@query}
             aria-label={"Search #{String.downcase(@title)}"}
             phx-debounce="300"
-            class="input input-sm w-full sm:w-56"
+            class="input input-sm w-full @4xl:w-56"
           />
         </form>
         <div :if={@actions != []} class="eh-card-head-actions">
