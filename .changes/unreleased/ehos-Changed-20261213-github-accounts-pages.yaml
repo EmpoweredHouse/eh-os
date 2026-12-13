@@ -1,6 +1,6 @@
 project: ehos
 kind: Changed
-body: '`GET /api/v1/me/github-accounts` gives your linked GitHub accounts 50 a page, the newest first. A full page names the next page in a `Link` header. `ehosctl github list` reads every page.'
+body: '`GET /api/v1/me/github-accounts` gives your linked GitHub accounts 50 a page, the newest first. A full page names the next page in a `Link` header, with an `after` cursor, as the audit record does. `ehosctl github list` reads every page from its next release; an older `ehosctl` shows the first 50.'
 time: 2026-12-13T21:00:00+01:00
 custom:
     Breaking: "No"

@@ -156,7 +156,7 @@ the link, and nobody types an id or a login: GitHub names the account. Each link
 
 | Call | Needs | Answer |
 | --- | --- | --- |
-| `GET /api/v1/me/github-accounts` | a person | 200 `{"accounts": [account]}`: one's own links, the newest first, 50 a page. 422 `invalid` when `before` is not a cursor this API gave |
+| `GET /api/v1/me/github-accounts` | a person | 200 `{"accounts": [account]}`: one's own links, the newest first, 50 a page. 422 `invalid` when `after` is not a cursor this API gave |
 | `DELETE /api/v1/me/github-accounts/:id` | the account's person, or a people manager | 200 `{"account": account}` with `removed_at` |
 | `GET /api/v1/github-accounts` | `ehos.people.manage` | 200 `{"accounts": [account]}`: every person's links, the newest first |
 | `DELETE /api/v1/github-accounts/:id` | the account's person, or `ehos.people.manage` | 200 `{"account": account}` |
@@ -164,8 +164,9 @@ the link, and nobody types an id or a login: GitHub names the account. Each link
 | `GET /api/v1/me/github-accounts/attempts/:id` | the attempt's person | 200 `{"attempt": attempt}`. 404 `not_found` to anyone else |
 
 A full page of one's own links names the next page in a `Link` header,
-`<…?before=<cursor>>; rel="next"`. The cursor is opaque: give it back as it is. A page that is not
-full is the last, and has no `Link`.
+`<…?after=<cursor>>; rel="next"`, as the audit record's pages do. The cursor is opaque: give it
+back as it is. A page that is not full is the last, and has no `Link`. When the last page is full,
+the page after it is empty.
 
 An account is `{"id", "person_id", "github_id", "login", "linked_at", "proof", "removed_at"}`.
 `proof` is `github_sign_in`, or `run_claim` for a link that a people manager confirmed before

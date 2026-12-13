@@ -69,51 +69,42 @@ defmodule EhosWeb.GitHubAccountControllerTest do
   end
 
   test "a person's links come 50 a page, the newest first, each page naming the next", c do
-    start = ~U[2026-11-01 10:00:00Z]
+    # The last ten share a second, so the page ends inside a tie that the id breaks.
+    links = for minute <- 1..51, do: link!(c.grace, min(minute, 42))
+    newest_first = newest_first(links)
 
-    links =
-      for minute <- 1..51 do
-        Repo.insert!(%GitHubAccount{
-          person_id: c.grace.id,
-          github_id: System.unique_integer([:positive]),
-          login: "grace-gh-#{minute}",
-          linked_at: DateTime.add(start, minute, :minute),
-          proof: :github_sign_in
-        })
-      end
+    {first, next} = page(c.grace, "/api/v1/me/github-accounts")
+    assert first == Enum.take(newest_first, 50)
 
-    newest_first = links |> Enum.reverse() |> Enum.map(& &1.id)
+    assert {Enum.drop(newest_first, 50), nil} == page(c.grace, next)
+  end
 
-    conn = build_conn() |> as(c.grace) |> get("/api/v1/me/github-accounts")
-    first = json_response(conn, 200)["accounts"]
-    assert Enum.map(first, & &1["id"]) == Enum.take(newest_first, 50)
+  test "a full last page names a next page, which is empty", c do
+    links = for minute <- 1..50, do: link!(c.grace, minute)
 
-    [link] = get_resp_header(conn, "link")
-
-    [_link, next] =
-      Regex.run(~r/^<http[^>]*(\/api\/v1\/me\/github-accounts\?before=[^>]+)>; rel="next"$/, link)
-
-    conn = build_conn() |> as(c.grace) |> get(next)
-
-    assert Enum.map(json_response(conn, 200)["accounts"], & &1["id"]) ==
-             Enum.drop(newest_first, 50)
-
-    assert get_resp_header(conn, "link") == []
+    {first, next} = page(c.grace, "/api/v1/me/github-accounts")
+    assert first == newest_first(links)
+    assert {[], nil} == page(c.grace, next)
   end
 
   test "a cursor this API did not give is refused", c do
     forged = Base.url_encode64(Jason.encode!(["yesterday", "not-an-id"]), padding: false)
 
-    for cursor <- ["not base64!", forged] do
+    too_old =
+      Base.url_encode64(Jason.encode!(["-9999-01-01T00:00:00Z", Ecto.UUID.generate()]),
+        padding: false
+      )
+
+    for cursor <- ["not base64!", forged, too_old] do
       conn =
         build_conn()
         |> as(c.grace)
-        |> get("/api/v1/me/github-accounts", %{"before" => cursor})
+        |> get("/api/v1/me/github-accounts", %{"after" => cursor})
 
       assert json_response(conn, 422) == %{
                "error" => "invalid",
                "message" =>
-                 "before is not a cursor this API gave. Read the list again from its first page."
+                 "after is not a cursor this API gave. Read the list again from its first page."
              }
     end
   end
@@ -233,4 +224,38 @@ defmodule EhosWeb.GitHubAccountControllerTest do
   end
 
   defp mock_app, do: stub(GitHubAppMock, :app, fn -> @app end)
+
+  defp link!(person, minute) do
+    Repo.insert!(%GitHubAccount{
+      person_id: person.id,
+      github_id: System.unique_integer([:positive]),
+      login: "gh-#{System.unique_integer([:positive])}",
+      linked_at: DateTime.add(~U[2026-11-01 10:00:00Z], minute, :minute),
+      proof: :github_sign_in
+    })
+  end
+
+  defp newest_first(links),
+    do:
+      links |> Enum.sort_by(&{DateTime.to_unix(&1.linked_at), &1.id}, :desc) |> Enum.map(& &1.id)
+
+  # The ids of a page, and the path of the next page that its `Link` header names, or nil.
+  defp page(person, path) do
+    conn = build_conn() |> as(person) |> get(path)
+    ids = Enum.map(json_response(conn, 200)["accounts"], & &1["id"])
+
+    case get_resp_header(conn, "link") do
+      [] ->
+        {ids, nil}
+
+      [link] ->
+        [_link, next] =
+          Regex.run(
+            ~r/^<http[^>]*(\/api\/v1\/me\/github-accounts\?after=[^>]+)>; rel="next"$/,
+            link
+          )
+
+        {ids, next}
+    end
+  end
 end

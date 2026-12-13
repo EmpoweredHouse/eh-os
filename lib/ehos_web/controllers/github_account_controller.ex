@@ -22,15 +22,16 @@ defmodule EhosWeb.GitHubAccountController do
 
   alias Ehos.DeploymentIdentities.{GitHubAccount, GitHubAccounts}
   alias EhosWeb.GitHubAccountsLive
+  alias EhosWeb.TimeCursor
 
   @doc """
   `GET /api/v1/me/github-accounts`: a page of the caller's own GitHub accounts, the newest first.
-  A full page names the next in a `Link: rel="next"` header, with `before`, a cursor of its last
-  account.
+  A full page names the next in a `Link: rel="next"` header, with `after`, a cursor of its last
+  account, as the other lists of EHOS's API do.
   """
   @spec mine(Plug.Conn.t(), map()) :: Plug.Conn.t()
   def mine(conn, params) do
-    case before(params["before"]) do
+    case TimeCursor.read(params["after"]) do
       {:ok, before} ->
         accounts =
           GitHubAccounts.mine(conn.assigns.current_scope, limit: @page, before: before)
@@ -44,39 +45,22 @@ defmodule EhosWeb.GitHubAccountController do
           conn,
           :unprocessable_entity,
           :invalid,
-          "before is not a cursor this API gave. Read the list again from its first page."
+          "after is not a cursor this API gave. Read the list again from its first page."
         )
     end
   end
-
-  # The cursor is the last account's `linked_at` and id, as JSON in unpadded base64url: opaque to
-  # the caller, and read back only when both are what they must be.
-  defp before(nil), do: {:ok, nil}
-
-  defp before(cursor) when is_binary(cursor) do
-    with {:ok, json} <- Base.url_decode64(cursor, padding: false),
-         {:ok, [linked_at, id]} when is_binary(linked_at) <- Jason.decode(json),
-         {:ok, linked_at, 0} <- DateTime.from_iso8601(linked_at),
-         {:ok, id} <- Ecto.UUID.cast(id) do
-      {:ok, {linked_at, id}}
-    else
-      _invalid -> :error
-    end
-  end
-
-  defp before(_other), do: :error
 
   # A page that is not full is the last.
   defp next_link(conn, accounts) when length(accounts) < @page, do: conn
 
   defp next_link(conn, accounts) do
     %GitHubAccount{linked_at: linked_at, id: id} = List.last(accounts)
-    cursor = Base.url_encode64(Jason.encode!([linked_at, id]), padding: false)
+    cursor = TimeCursor.write(linked_at, id)
 
     put_resp_header(
       conn,
       "link",
-      ~s(<#{url(~p"/api/v1/me/github-accounts?#{[before: cursor]}")}>; rel="next")
+      ~s(<#{url(~p"/api/v1/me/github-accounts?#{[after: cursor]}")}>; rel="next")
     )
   end
 
