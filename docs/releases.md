@@ -136,6 +136,12 @@ checks, and CI runs the cluster tests on it.
 3. **Read the notes, and merge the pull request.** The workflow tags only a merge by an
    administrator. If another person merges it, the workflow opens an issue, and `main` keeps a
    version that has no tag.
+
+   Before you merge, compare the fragments of the component in `.changes/unreleased/` on `main`
+   with the fragments that the pull request removes. If `main` has a fragment that the pull
+   request does not remove, do not merge. The workflow refuses a merge commit that keeps such a
+   fragment, and the version gets no tag. Close the pull request, delete its branch, and start
+   the release again.
 4. **The workflow checks the merge commit again.** Then it runs the costly checks of the repository
    on it, one time and with no cache. In eh-os, these checks are every tier of the cluster tests.
 5. **The workflow tags the merge commit** `<tag prefix>X.Y.Z`, as the App. The tag is annotated,
