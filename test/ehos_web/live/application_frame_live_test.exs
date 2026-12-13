@@ -323,6 +323,38 @@ defmodule EhosWeb.ApplicationFrameLiveTest do
       assert has_element?(view, "#no-environments")
     end
 
+    test "an environment's page reads the cluster again only once the read before answered",
+         %{conn: conn} = c do
+      test = self()
+
+      # Each read waits until the test lets it answer.
+      stub(ClusterMock, :environment_status, fn name ->
+        send(test, {:reading, name, self()})
+
+        receive do
+          :go -> {:ok, @ready}
+        end
+      end)
+
+      {:ok, view, _html} = live(conn, ~p"/applications/ledger?environment=#{c.target.name}")
+      target = c.target.name
+      assert_receive {:reading, ^target, first}
+
+      # Refused requests and a tick during the read start no read of their own.
+      for _request <- 1..3, do: render_hook(view, "parked", %{"action" => "neither"})
+      send(view.pid, :refresh)
+      _html = render(view)
+      refute_received {:reading, _name, _pid}
+
+      # A read of another environment stops the one before, so one runs at a time.
+      render_patch(view, ~p"/applications/ledger?environment=#{c.other.name}")
+      other = c.other.name
+      assert_receive {:reading, ^other, second}
+      refute Process.alive?(first)
+      send(second, :go)
+      render_async(view)
+    end
+
     test "an environment's page never shows the queue read for another", %{conn: conn} = c do
       test = self()
 

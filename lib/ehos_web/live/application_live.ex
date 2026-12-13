@@ -494,7 +494,7 @@ defmodule EhosWeb.ApplicationLive do
      |> assign(:tab, nil)
      |> assign(:view, nil)
      |> assign(:places, [])
-     |> assign(state: :pending, refresh: nil)
+     |> assign(state: :pending, refresh: nil, asking: nil)
      # The deployment of an image by hand, and the role bindings, are pages of their own, each
      # linked for whoever it lets in for this application, as the tabs link them.
      |> assign(:by_hand?, within?(held, EhosWeb.DeployLive, application))
@@ -694,13 +694,25 @@ defmodule EhosWeb.ApplicationLive do
   defp read_latest_builds(socket), do: socket
 
   # D-206, D-216: the queue of events on the page of an environment, read from the cluster after
-  # the page shows, and again every few seconds while it shows.
+  # the page shows, and again every few seconds while it shows. One read at a time: a request or
+  # a tick during a read of the same environment waits for the read after it. A read of another
+  # environment, the one shown before, is stopped first, so at most one runs.
+  defp read_status(
+         %{assigns: %{view: :environment, environment: %{name: name}, asking: name}} = socket
+       ),
+       do: socket
+
   defp read_status(
          %{assigns: %{view: :environment, environment: %{name: name}}, redirected: nil} = socket
        ) do
-    if connected?(socket),
-      do: start_async(socket, :status, fn -> Ehos.Environments.status(name) end),
-      else: socket
+    if connected?(socket) do
+      socket
+      |> cancel_async(:status)
+      |> assign(:asking, name)
+      |> start_async(:status, fn -> Ehos.Environments.status(name) end)
+    else
+      socket
+    end
   end
 
   defp read_status(socket), do: socket
@@ -1138,6 +1150,7 @@ defmodule EhosWeb.ApplicationLive do
     {:noreply,
      assign(socket,
        state: state,
+       asking: nil,
        refresh: Process.send_after(self(), :refresh, @refresh_ms)
      )}
   end
