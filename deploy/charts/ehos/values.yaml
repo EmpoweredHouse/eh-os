@@ -315,7 +315,9 @@ operator:
 
 keeper:
   # -- Requests and limits of the keeper container, which ends database sessions' connections on
-  # every data instance (D-171). Its `ephemeral-storage` limit is also the most it may write to its
+  # every data instance (D-171). Each Erlang process of EHOS's image uses about 250Mi after it
+  # starts, and more while it starts. A memory limit of 256Mi stops such a process with `OOMKilled`
+  # while it starts (#2284). Its `ephemeral-storage` limit is also the most it may write to its
   # `/tmp` (#586).
   resources:
     requests:
@@ -324,7 +326,7 @@ keeper:
       ephemeral-storage: 32Mi
     limits:
       cpu: 200m
-      memory: 256Mi
+      memory: 512Mi
       ephemeral-storage: 64Mi
 
 gateway:
@@ -341,10 +343,12 @@ gateway:
   # -- The most connections one source address holds at one gateway pod, as the ingress
   # controller's PROXY header names it.
   connectionsPerClient: 20
-  # -- Requests and limits of the gateway container. Its `ephemeral-storage` limit is also the most
-  # it may write to its `/tmp` (#586). The CPU request is the gateway's share of a busy node: with
-  # 10m, a gateway started in more than a minute on 2 CPUs during an upgrade (#1984). Each replica
-  # reserves it, so the default 2 replicas reserve 200m of the server's CPU.
+  # -- Requests and limits of the gateway container. Each gateway pod uses about 251Mi after it
+  # starts. A memory limit of 256Mi stops new pods with `OOMKilled` while they start (#2284). Its
+  # `ephemeral-storage` limit is also the most it may write to its `/tmp` (#586). The CPU request is
+  # the gateway's share of a busy node: with 10m, a gateway started in more than a minute on 2 CPUs
+  # during an upgrade (#1984). Each replica reserves it, so the default 2 replicas reserve 200m of
+  # the server's CPU.
   resources:
     requests:
       cpu: 100m
@@ -352,7 +356,7 @@ gateway:
       ephemeral-storage: 32Mi
     limits:
       cpu: 500m
-      memory: 256Mi
+      memory: 512Mi
       ephemeral-storage: 64Mi
   # -- Requests and limits of the data relay's container (D-194), which carries the gateway's
   # connections to the instances from inside their namespace. As many relay pods run as gateway

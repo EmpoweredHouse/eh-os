@@ -1,6 +1,6 @@
 # A GitHub account is linked by signing in with GitHub
 
-Status: planned · 2026-12-11 · target branch `main`
+Status: shipped · 2026-12-13 · EHOS 0.41.0 and `ehosctl` 0.70.0
 
 ## Status / handoff
 
@@ -23,15 +23,23 @@ Each step runs in a session of its own, which the session that keeps this plan s
 | 3 · Linking an account | ☑ | [#2333](https://github.com/EmpoweredHouse/eh-os/issues/2333), [#2336](https://github.com/EmpoweredHouse/eh-os/pull/2336) |
 | 4 · The console, the API and the architecture | ☑ | [#2349](https://github.com/EmpoweredHouse/eh-os/issues/2349), [#2363](https://github.com/EmpoweredHouse/eh-os/pull/2363) |
 | 5 · The chart | ☑ | [#2318](https://github.com/EmpoweredHouse/eh-os/issues/2318), [#2320](https://github.com/EmpoweredHouse/eh-os/pull/2320) |
-| 6 · `ehosctl`, the releases and the run on Kestrow | ◐ | ehos-tools [#1581](https://github.com/EmpoweredHouse/ehos-tools/issues/1581), [#1582](https://github.com/EmpoweredHouse/ehos-tools/pull/1582); EHOS [0.41.0](https://github.com/EmpoweredHouse/eh-os/releases/tag/v0.41.0) in [#2418](https://github.com/EmpoweredHouse/eh-os/pull/2418); `ehosctl` [0.70.0](https://github.com/EmpoweredHouse/ehos-tools/releases/tag/v0.70.0) in [ehos-tools#1589](https://github.com/EmpoweredHouse/ehos-tools/pull/1589) |
+| 6 · `ehosctl`, the releases and the run on Kestrow | ☑ | ehos-tools [#1581](https://github.com/EmpoweredHouse/ehos-tools/issues/1581), [#1582](https://github.com/EmpoweredHouse/ehos-tools/pull/1582); EHOS [0.41.0](https://github.com/EmpoweredHouse/eh-os/releases/tag/v0.41.0) in [#2418](https://github.com/EmpoweredHouse/eh-os/pull/2418); `ehosctl` [0.70.0](https://github.com/EmpoweredHouse/ehos-tools/releases/tag/v0.70.0) in [ehos-tools#1589](https://github.com/EmpoweredHouse/ehos-tools/pull/1589) |
 
-**Current:** steps 0 to 5 are merged, and the `ehosctl` side of step 6 too. EHOS 0.41.0 and
-`ehosctl` 0.70.0 are released, on 13 December 2026, and both hold D-222. A person links an account
-from the console or with `ehosctl github link`, and `ehosctl install` or `upgrade --github-app`
-registers the installation's GitHub App.
+**Current:** D-222 shipped. EHOS 0.41.0 and `ehosctl` 0.70.0 hold it, released on
+13 December 2026. On Kestrow, the judge's run on 13 December 2026 showed:
 
-**Next:** the user's run on Kestrow, which is the judge, then the retro (`ehos-core:retro`). After
-the retro, this plan's status line says it shipped.
+- the GitHub App that `ehosctl upgrade --github-app` registered asks for no permission and no
+  event;
+- the user linked their account from the console, with `proof: github_sign_in`;
+- the audit record holds `github_account.link`, and `github_account.remove` with
+  `not_proven_by_github` for each of the two links made by a claim.
+
+The user left out the deployment from GitHub Actions and the check of *Authorized GitHub Apps*.
+The upgrade needed the gateway's memory limit raised by hand, a fault that
+[#2284](https://github.com/EmpoweredHouse/eh-os/issues/2284) holds. The retro's findings are in
+[docs/lessons.md](../lessons.md) and in the follow-ups it names.
+
+**Next:** none in this plan.
 
 Steps 2, 3 and 4 each depend on the one before. Step 5 touches only `deploy/` and depends on
 nothing but step 1. No release of EHOS is made between steps 2 and 5: the eh-os side is released
@@ -215,8 +223,8 @@ Done when: the user's run on Kestrow shows what *Expected* lists. Stop after: ye
 
 - [x] the ehos-tools pull request, merged
 - [x] the release of EHOS, then of `ehosctl`
-- [ ] the run on Kestrow
-- [ ] the retro (`ehos-core:retro`)
+- [x] the run on Kestrow, without the deployment from GitHub Actions
+- [x] the retro (`ehos-core:retro`)
 
 ## Docs
 
