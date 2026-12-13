@@ -10,7 +10,7 @@ defmodule Ehos.Deployments.Preview do
   alias Ehos.Assistants
   alias Ehos.Audit
   alias Ehos.Authority
-  alias Ehos.Deployments.{Checks, Deployment, Fit, Refusal}
+  alias Ehos.Deployments.{Checks, Deployment, Fit, Reads, Refusal}
   alias Ehos.Environments.Environment
   alias Ehos.Mailer.Relay, as: MailRelay
   alias Ehos.Repo
@@ -86,6 +86,8 @@ defmodule Ehos.Deployments.Preview do
       digest: parsed.digest,
       authority_digest: parsed.authority_digest,
       in_force: in_force && in_force.digest,
+      assistant_in_force:
+        application && Reads.assistant_document_id_in_force(application.id, environment.id),
       authority: authority,
       diff: diff,
       assistant_read: assistant_read,

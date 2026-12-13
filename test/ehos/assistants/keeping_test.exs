@@ -250,6 +250,52 @@ defmodule Ehos.Assistants.KeepingTest do
     end
   end
 
+  # #2259: a confirmation is bound to the document its preview compared with, as it is to the
+  # version in force.
+  describe "a deployment confirmed from a preview" do
+    test "is refused, and recorded, when the assistant document in force changed after it", c do
+      assert {:ok, opened} = deploy(c, c.admin, assistant: bytes([@flag]))
+      assert {:ok, preview} = preview(c, c.admin, bytes([@flag]))
+      assert preview.diff.capabilities_opened == []
+      assert preview.assistant_in_force == Repo.reload!(opened).assistant_document_id
+
+      # Another deployment of the same manifest closes the capability.
+      assert {:ok, _closed} = deploy(c, c.admin, [])
+      shown = [in_force: preview.in_force, assistant_in_force: preview.assistant_in_force]
+
+      assert deploy(c, c.admin, [assistant: bytes([@flag])] ++ shown) == {:error, :changed}
+
+      assert [%Event{reason: "changed", details: %{"assistant_document_changed" => true}}] =
+               refused()
+
+      assert {:ok, %{before: [%{kind: :refused, why: why} | _]}} =
+               Deployments.history(
+                 c.admin,
+                 Ehos.Applications.get_application_by_name("ledger"),
+                 c.target
+               )
+
+      assert why ==
+               "the assistant document in force in #{c.target.name} changed after the preview"
+
+      # Previewed again, it shows what it opens, and is deployed as shown.
+      assert {:ok, again} = preview(c, c.admin, bytes([@flag]))
+      assert again.assistant_in_force == nil
+      assert again.diff.capabilities_opened == ["ledger.flag_entry"]
+
+      shown = [in_force: again.in_force, assistant_in_force: again.assistant_in_force]
+      assert {:ok, %Deployment{}} = deploy(c, c.admin, [assistant: bytes([@flag])] ++ shown)
+    end
+
+    test "is deployed when neither the version nor the assistant document changed", c do
+      assert {:ok, _opened} = deploy(c, c.admin, assistant: bytes([@flag]))
+      assert {:ok, preview} = preview(c, c.admin, bytes([@flag]))
+      shown = [in_force: preview.in_force, assistant_in_force: preview.assistant_in_force]
+
+      assert {:ok, %Deployment{}} = deploy(c, c.operator, [assistant: bytes([@flag])] ++ shown)
+    end
+  end
+
   defp mock_apply_ok do
     ClusterMock
     |> stub(:apply_application, fn _name -> :ok end)
