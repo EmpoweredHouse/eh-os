@@ -89,14 +89,17 @@
   }
 }
 
-/* A field's label above its control wraps, as the design system's .label does not: a long label
-   kept on one line widened its fieldset, and the control with it, past a narrow card. Outside a
-   layer, as the design system's own .label is. */
-.fieldset > .label,
-.fieldset > label > .label {
-  white-space: normal;
-}
+/* A field's label above its control wraps, as daisyUI's .label does not: a long label kept on one
+   line widened its fieldset, and the control with it, past a narrow card. In the utilities layer,
+   where daisyUI emits .label, so that these selectors win over it by specificity and a utility on
+   the element still wins over them. */
+@layer utilities {
+  .fieldset > .label,
+  .fieldset > label > .label {
+    white-space: normal;
+  }
 
-.fieldset > * {
-  min-width: 0;
+  .fieldset > * {
+    min-width: 0;
+  }
 }

@@ -207,10 +207,11 @@ form of a section in the place of a page.
   of the installation, may be a card. Anything that can grow is a row in a table.
 - **A list is a table card** (`<.table_card>`). Its head holds the title, one sentence and the
   actions. Its body holds the table, and its foot holds a link.
-- **The head of a table card does not wrap.** The title and the sentence take the space at the
-  left. The actions stay at the right, on the line of the title, and never move under the sentence.
-  Only a search field moves: in a card narrower than 56rem, it takes a line of its own under the
-  sentence, so that the sentence keeps about 40 characters on a line.
+- **The head of a table card keeps the sentence wide.** The title and the sentence take the space
+  at the left, and the actions stay at the right, on the line of the title. In a card narrower than
+  56rem, a search field takes a line of its own under the sentence, so that the sentence keeps
+  about 40 characters on a line. In a card narrower than 28rem, as on a phone, the actions take a
+  line of their own under the sentence too.
 - **An overview shows 5 rows.** Home and the overview of an application show the first 5 rows, and
   "Show all (N)" in the foot of the card, with no search. A tab shows the full list.
 - **A row opens its object.** When a row of a list stands for something with a page of its own,

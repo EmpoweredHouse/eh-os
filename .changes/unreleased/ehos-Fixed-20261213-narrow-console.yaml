@@ -1,6 +1,6 @@
 project: ehos
 kind: Fixed
-body: 'The console fits a narrow screen in more places. In a narrow card, the filters of the logs and the buttons of a form wrap to lines of their own, and the actions of a card go under its sentence. A long page title puts the buttons beside it on the next line. A long label of a field wraps. Remove stays at the end of the row of an environment, and the description of a capability goes under its name.'
+body: 'The console fits a narrow screen in more places. In a narrow card, the filters of the logs and the buttons of a form wrap to lines of their own, and the actions of a narrow card go under its sentence. A long page title puts the buttons beside it on the next line. A long label of a field wraps. Remove stays at the end of the row of an environment, and the description of a capability goes under its name.'
 time: 2026-12-13T23:30:00+01:00
 custom:
     Breaking: "No"

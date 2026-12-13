@@ -482,7 +482,7 @@ defmodule EhosWeb.CoreComponents do
             {@title}
           <% end %>
         </h1>
-        <div :if={@actions != []} class="flex flex-none items-center gap-2">
+        <div :if={@actions != []} class="ml-auto flex flex-none items-center gap-2">
           {render_slot(@actions)}
         </div>
       </div>
@@ -601,7 +601,8 @@ defmodule EhosWeb.CoreComponents do
 
   @doc """
   A list as a card (`docs/DESIGN.md`, "Lists"). Its head holds the title, one sentence, the search
-  and the actions, which stay on the title's line (`ehos_design`'s `.eh-card-head`). Under the head come
+  and the actions, which stay on the title's line in a card of 28rem or more (`ehos_design`'s
+  `.eh-card-head`). Under the head come
   `:notice`, for what holds for the whole card, and `:form`, the form that adds a row, or the filters of a list read
   only on request. Then the
   body, the table, or `:empty` when `count` is 0, and `:foot`, a link such as "Show all (N)".
@@ -609,7 +610,8 @@ defmodule EhosWeb.CoreComponents do
   `count` is the number of rows. Past 8, and when `search` names an event, the head has a search
   field, `<id>-search`, beside the actions. In a card narrower than 56rem, as on a laptop with a
   side panel open or on a phone, the field takes the last line of the head, so that the sentence
-  keeps about 40 characters on a line and the buttons keep their place beside the title. It sends
+  keeps about 40 characters on a line and the buttons keep their place beside the title. In a card
+  narrower than 28rem the buttons take a line of their own under the sentence too. It sends
   that event with the text as `query`; `query` holds what it shows.
 
   The ids are `id`, `<id>-explained` for the sentence, `<id>-empty` and `<id>-foot`.

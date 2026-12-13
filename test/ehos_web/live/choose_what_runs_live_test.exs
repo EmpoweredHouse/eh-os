@@ -191,10 +191,10 @@ defmodule EhosWeb.ChooseWhatRunsLiveTest do
                "[href='/applications/ledger?tab=builds&ref=refs%2Fheads%2Fmain#build-#{older.id}']"
            )
 
-    # Remove opens the typed confirmation under the table, and Cancel closes it. On a narrow
-    # screen, Remove shows under the name instead of at the end of the row.
-    assert has_element?(deploy, "#at-count-remove-#{held.id}-narrow.sm\\:hidden")
-    assert has_element?(deploy, "#at-count-remove-#{held.id}.hidden")
+    # Remove opens the typed confirmation under the table, and Cancel closes it. It sits at the
+    # end of the row at every width.
+    refute has_element?(deploy, "#at-count-remove-#{held.id}-narrow")
+    assert has_element?(deploy, "#at-count-remove-#{held.id}")
     refute has_element?(deploy, "#remove-ledger-old")
     deploy |> element("#at-count-remove-#{held.id}") |> render_click()
     refute has_element?(deploy, "#at-count-list #remove-ledger-old")
