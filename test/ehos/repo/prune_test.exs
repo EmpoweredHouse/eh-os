@@ -1,7 +1,9 @@
 defmodule Ehos.Repo.PruneTest do
   # #162: sign-in's tables are pruned in batches, one bounded statement each, until a batch comes
   # back short, so a backlog larger than a batch is pruned whole in one pass.
-  use Ehos.DataCase, async: true
+  # The plan tests write the sign-in tables' statistics with ANALYZE, which outlive the sandbox and
+  # are shared: the files whose tests do so run one at a time (:sign_in_statistics).
+  use Ehos.DataCase, async: true, group: :sign_in_statistics
 
   alias Attesto.Secret
   alias Ehos.Repo.Prune

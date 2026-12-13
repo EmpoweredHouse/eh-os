@@ -2,7 +2,8 @@ defmodule Ehos.SignInSessionsTest do
   # D-64, D-89: what ends a sign-in, asked of the context that keeps its rows. Ending sessions keeps
   # each as ended once, whatever the list's repeats; ending a person's sign-ins at one client cuts
   # off their codes not yet exchanged and revokes their refresh families, and leaves another client's.
-  use Ehos.DataCase, async: true
+  # Its plan tests write the sign-in tables' statistics, as Ehos.Repo.PruneTest's do.
+  use Ehos.DataCase, async: true, group: :sign_in_statistics
 
   alias Ehos.SignIn.CodeStore
   alias Ehos.SignInSessions
@@ -157,7 +158,7 @@ defmodule Ehos.SignInSessionsTest do
            "sign_in_refresh_tokens_subject_index"},
           # By the client's index or the subject's: either reads a few rows.
           {:all, SignInSessions.subject_families("person-1", "https://assistant.example/1"),
-           "sign_in_refresh_tokens_"}
+           ~r/sign_in_refresh_tokens_(client|subject)_index/}
         ] do
       {sql, params} = Repo.to_sql(kind, query)
 
