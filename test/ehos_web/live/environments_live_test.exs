@@ -471,6 +471,9 @@ defmodule EhosWeb.EnvironmentsLiveTest do
       assert_receive {:reading, second}
       send(second, :go)
       render_async(view)
+
+      # The end of a read starts no read: the next waits for the timer.
+      refute_receive {:reading, _another}, 100
     end
 
     test "shows the environment, its namespace and what the operator said", %{conn: conn} do
