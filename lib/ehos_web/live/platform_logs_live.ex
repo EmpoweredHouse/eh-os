@@ -23,21 +23,24 @@ defmodule EhosWeb.PlatformLogsLive do
     <Layouts.app flash={@flash} current_scope={@current_scope} navigation={@navigation}>
       <.installation_frame object={@object} active="logs" />
 
-      <p id="platform-logs-explained" class="text-sm">
-        The lines that the governance plane, the operator and the other parts of EHOS wrote,
-        newest first. To read the logs of an application, open the tab Logs of the application.
-        <.docs_link path="architecture/operation/logs-and-telemetry.md">
-          Logs and telemetry
-        </.docs_link>
-      </p>
-
       <.logs
         form={@form}
         lines={@streams.lines}
+        count={@line_count}
         next={@next}
         following={@follower != nil}
         refusal={@refusal}
-      />
+      >
+        <:description>
+          <span id="platform-logs-explained">
+            The lines that the governance plane, the operator and the other parts of EHOS wrote,
+            newest first. To read the logs of an application, open the tab Logs of the application.
+          </span>
+          <.docs_link path="architecture/operation/logs-and-telemetry.md">
+            Logs and telemetry
+          </.docs_link>
+        </:description>
+      </.logs>
     </Layouts.app>
     """
   end
