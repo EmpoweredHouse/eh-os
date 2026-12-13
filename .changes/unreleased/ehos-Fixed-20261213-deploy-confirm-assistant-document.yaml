@@ -1,6 +1,6 @@
 project: ehos
 kind: Fixed
-body: 'A deployment confirmed on the deploy page is now refused when the assistant document in force in the environment changed after the preview, as it is when the version in force changed. Before, the deployment could open to an assistant a capability that another deployment had closed meanwhile, which the preview did not show. The page asks for a new preview, and the application''s history says "the assistant document in force in <environment> changed after the preview".'
+body: 'A deployment confirmed on the deploy page is now refused when the assistant document in force in the environment changed after the preview, as it is when the version in force changed. Before, the deployment could open to an assistant a capability that another deployment had closed meanwhile, which the preview did not show. The page asks for a new preview, and the application''s history says "the assistant document in force in <environment> changed after it was shown". A promotion refused for the same reason is now told so as well, not that the version in force changed.'
 time: 2026-12-13T22:10:00+01:00
 custom:
     Breaking: "No"

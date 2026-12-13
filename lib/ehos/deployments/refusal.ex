@@ -49,7 +49,7 @@ defmodule Ehos.Deployments.Refusal do
     do: "the application's binding moved while the deployment was decided"
 
   def sentence(:changed, %{"assistant_document_changed" => true}, about),
-    do: "the assistant document in force in #{about["environment"]} changed after the preview"
+    do: "the assistant document in force in #{about["environment"]} changed after it was shown"
 
   def sentence(:changed, _details, about),
     do: "the version in force in #{about["environment"]} changed after the preview"
@@ -81,7 +81,7 @@ defmodule Ehos.Deployments.Refusal do
     object_taken: "the deployment's object, <application>-<environment>, is another's",
     schema_taken: "the schema the application would get is another binding's",
     binding_moved: "the application's binding moved while the deployment was decided",
-    changed: "the version or the assistant document in force changed after the preview",
+    changed: "the version or the assistant document in force changed after it was shown",
     forbidden: "the deployment needs a capability the deployer does not hold there",
     not_found: "the environment was removed",
     invalid_image: "the image is not named by digest",

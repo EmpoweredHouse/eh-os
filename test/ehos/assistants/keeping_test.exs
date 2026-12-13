@@ -276,7 +276,7 @@ defmodule Ehos.Assistants.KeepingTest do
                )
 
       assert why ==
-               "the assistant document in force in #{c.target.name} changed after the preview"
+               "the assistant document in force in #{c.target.name} changed after it was shown"
 
       # Previewed again, it shows what it opens, and is deployed as shown.
       assert {:ok, again} = preview(c, c.admin, bytes([@flag]))
@@ -285,6 +285,40 @@ defmodule Ehos.Assistants.KeepingTest do
 
       shown = [in_force: again.in_force, assistant_in_force: again.assistant_in_force]
       assert {:ok, %Deployment{}} = deploy(c, c.admin, [assistant: bytes([@flag])] ++ shown)
+    end
+
+    # A deployment that closes the capability is decided while the preview reads, right after it
+    # compared the document with the ones that may be in force.
+    test "is refused when another document came into force while its preview read", c do
+      assert {:ok, opened} = deploy(c, c.admin, assistant: bytes([@flag]))
+      test = self()
+      id = {__MODULE__, make_ref()}
+
+      :ok =
+        :telemetry.attach(
+          id,
+          [:ehos, :repo, :query],
+          fn _event, _measurements, %{query: sql}, _config ->
+            if self() == test and sql =~ "SELECT DISTINCT" and sql =~ "assistant_document_id" and
+                 Process.get(id) == nil do
+              Process.put(id, :decided)
+
+              opened
+              |> Ecto.put_meta(state: :built)
+              |> Map.merge(%{id: nil, assistant_document_id: nil, inserted_at: nil})
+              |> Repo.insert!()
+            end
+          end,
+          nil
+        )
+
+      assert {:ok, preview} = preview(c, c.admin, bytes([@flag]))
+      :telemetry.detach(id)
+      assert Process.get(id) == :decided
+      assert preview.diff.capabilities_opened == []
+
+      shown = [in_force: preview.in_force, assistant_in_force: preview.assistant_in_force]
+      assert deploy(c, c.admin, [assistant: bytes([@flag])] ++ shown) == {:error, :changed}
     end
 
     test "is deployed when neither the version nor the assistant document changed", c do
