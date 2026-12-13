@@ -1,6 +1,6 @@
 defmodule Ehos.Gateway.Tunnels do
   @moduledoc """
-  The tunnels on this replica, and the places that bound them (#2229).
+  The tunnels on this replica, and the places that bound them.
 
   The replica holds at most `max_tunnels` tunnels. Each place is a unique key of the registry,
   `{:place, n}` for `n` below the bound, so two processes never hold one place, and a process
@@ -18,25 +18,29 @@ defmodule Ehos.Gateway.Tunnels do
 
   @doc """
   Reserves a place below `bound` for the tunnel `tunnel`, held by the calling process: `:ok`, or
-  `:full` when every place is held. It looks from a random place, so upgrades that arrive together
-  seldom ask for the same one.
+  `:full` when every place is held. It reads the held places once and tries the free ones from a
+  random one, so upgrades that arrive together seldom ask for the same place.
   """
   @spec reserve(atom(), String.t(), pos_integer()) :: :ok | :full
   def reserve(registry, tunnel, bound) do
-    if count(registry) < bound,
-      do: first_free(registry, tunnel, bound, :rand.uniform(bound) - 1, bound),
-      else: :full
+    held = MapSet.new(Registry.select(registry, [{{{:place, :"$1"}, :_, :_}, [], [:"$1"]}]))
+
+    case Enum.reject(0..(bound - 1)//1, &(&1 in held)) do
+      [] ->
+        :full
+
+      free ->
+        {before, from} = Enum.split(free, :rand.uniform(length(free)) - 1)
+        first_free(registry, tunnel, from ++ before)
+    end
   end
 
-  defp first_free(_registry, _tunnel, _bound, _place, 0 = _left), do: :full
+  defp first_free(_registry, _tunnel, []), do: :full
 
-  defp first_free(registry, tunnel, bound, place, left) do
+  defp first_free(registry, tunnel, [place | others]) do
     case Registry.register(registry, {:place, place}, {tunnel, nil}) do
-      {:ok, _owner} ->
-        :ok
-
-      {:error, {:already_registered, _holder}} ->
-        first_free(registry, tunnel, bound, rem(place + 1, bound), left - 1)
+      {:ok, _owner} -> :ok
+      {:error, {:already_registered, _holder}} -> first_free(registry, tunnel, others)
     end
   end
 
