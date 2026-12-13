@@ -231,6 +231,15 @@ defmodule Ehos.Deployments do
   @spec refusals(Environment.t(), Application.t(), Manifest.parsed()) :: [String.t()]
   defdelegate refusals(environment, application, parsed), to: Preview
 
+  @doc """
+  `parsed`, a manifest as `Ehos.Applications.Manifest.parse/1` answers it, when a deployment takes
+  it: an `ehos.manifest/v1` says nothing of the workload, and is refused with the reason a
+  deployment gives.
+  """
+  @spec deployable({:ok, Manifest.parsed()} | {:error, [String.t()]}) ::
+          {:ok, Manifest.parsed()} | {:error, [String.t()]}
+  defdelegate deployable(parsed), to: Checks
+
   @typedoc "Why a deployment was refused; each is recorded, with what it was about."
   @type refusal ::
           :forbidden
