@@ -29,7 +29,7 @@ them goes stale, so each place links to the next instead.
 | [docs/ROADMAP.md](docs/ROADMAP.md) | Which stages, in what order, and which one is current? | When a stage starts or closes |
 | A stage's plan in [docs/plans/](docs/plans/) | What is this stage for, and which step is next? Its outcome, its judge and what is expected; its steps, a few lines each before they start; and a "Status / handoff" table: each step's state, issue and pull requests | When a step starts or ends |
 | A GitHub issue | Why and how was this step done, or what did a review leave? In short for anyone, then the technical detail, scope, done when, decisions with the options they beat, the review | While the work goes on; closed by the pull request that says `Closes #N`, or by hand after its closing comment when the work was merged in another repository |
-| A milestone | Everything one stage opened: its steps and the follow-ups its reviews filed. Named as the roadmap names the stage (`Stage 9 · Browser sign-in through EHOS`), its description linking the plan | Created with the stage's plan, closed with the stage |
+| A milestone | Everything one stage opened: its steps and the follow-ups its reviews filed. Named as the roadmap names the stage (`Stage 9 · Browser sign-in through EHOS`), its description linking the plan | Created with the stage's plan, closed with the stage; its open follow-ups then move as [From a step to `main`](#from-a-step-to-main) says |
 | [docs/adr/](docs/adr/README.md) | Why is EHOS shaped this way? A decision past the threshold under [Decisions](#decisions), with the options considered | When such a decision is made; an accepted record is superseded, never rewritten |
 | [docs/evidence/](docs/evidence/) | What proves a stage is done? | Once, when the stage closes |
 | [docs/lessons.md](docs/lessons.md) | Which lessons did eh-os send to their owners, and what changes here once each is fixed? | When a retro sends or holds back a lesson, and when the issue of one closes |
@@ -97,7 +97,9 @@ sections; `retro` also reads [What leaves eh-os](#what-leaves-eh-os). This repos
   `ehos-dev`, `ehos-app` or another part of ehos-tools is an issue in ehos-tools; one about
   ehos_contract is an issue there. A defect of eh-os itself is a follow-up under the stage's
   milestone. The person who closes the milestone moves its open follow-ups to the Hardening
-  milestone. A lesson about this repository's own rules (`AGENTS.md`, this file,
+  milestone. If the user wants to work through them next, they go to a milestone of their own
+  instead, named after the closed milestones and ending in `· follow-ups`, its description
+  linking their plans. A lesson about this repository's own rules (`AGENTS.md`, this file,
   `.claude/review.md`) is a pull request here.
 - **A draft that waits** stays in `docs/lessons.md`, which says no more than the issue would
   ([What leaves eh-os](#what-leaves-eh-os)).
