@@ -95,16 +95,29 @@ defmodule Ehos.SignInSessions do
   """
   @spec end_listed_subject(String.t()) :: :ok
   def end_listed_subject(subject) do
-    Repo.all(
-      from t in RefreshToken,
-        where:
-          fragment("starts_with(?->>'client_id', 'https://')", t.data) and
-            fragment("?->>'subject'", t.data) == ^subject,
-        distinct: true,
-        select: t.family_id
-    )
+    subject
+    |> subject_families(:listed)
+    |> Repo.all()
     |> Enum.each(&(:ok = revoke_family(&1)))
   end
+
+  @doc false
+  # The refresh families of the person `subject` at the client `client_id`, or at every listed
+  # assistant's (`:listed`), apart so a test can read the plans (#2020).
+  @spec subject_families(String.t(), String.t() | :listed) :: Ecto.Query.t()
+  def subject_families(subject, client) do
+    from t in RefreshToken,
+      where: ^client_matching(client),
+      where: fragment("?->>'subject'", t.data) == ^subject,
+      distinct: true,
+      select: t.family_id
+  end
+
+  defp client_matching(:listed),
+    do: dynamic([t], fragment("starts_with(?->>'client_id', 'https://')", t.data))
+
+  defp client_matching(client_id) when is_binary(client_id),
+    do: dynamic([t], fragment("?->>'client_id'", t.data) == ^client_id)
 
   @doc """
   Ends every sign-in of `client_id`, whoever made it, as a client turned off ends them (D-214):
@@ -253,17 +266,10 @@ defmodule Ehos.SignInSessions do
   end
 
   defp revoke_subject(client_id, subject) do
-    families =
-      Repo.all(
-        from t in RefreshToken,
-          where:
-            fragment("?->>'client_id'", t.data) == ^client_id and
-              fragment("?->>'subject'", t.data) == ^subject,
-          distinct: true,
-          select: t.family_id
-      )
-
-    Enum.each(families, &(:ok = revoke_family(&1)))
+    subject
+    |> subject_families(client_id)
+    |> Repo.all()
+    |> Enum.each(&(:ok = revoke_family(&1)))
   end
 
   # D-64: no family marker is kept: the session's own marker refuses any token issued for it later,

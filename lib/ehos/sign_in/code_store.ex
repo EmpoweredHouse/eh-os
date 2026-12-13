@@ -193,14 +193,16 @@ defmodule Ehos.SignIn.CodeStore do
 
   @impl true
   def revoke_family_access_tokens(family) do
-    _ =
-      Repo.update_all(
-        from(c in Code, where: fragment("?->>'family_id'", c.consumed_meta) == ^family),
-        set: [access_token_revoked: true]
-      )
-
+    _ = Repo.update_all(family_codes(family), set: [access_token_revoked: true])
     :ok
   end
+
+  @doc false
+  # The codes whose redemption issued the refresh family `family`, apart so a test can read the
+  # plan: a redeemed code stays while its family has a token (#2020).
+  @spec family_codes(String.t()) :: Ecto.Query.t()
+  def family_codes(family),
+    do: from(c in Code, where: fragment("?->>'family_id'", c.consumed_meta) == ^family)
 
   @impl true
   def access_token_revoked?(jti) do

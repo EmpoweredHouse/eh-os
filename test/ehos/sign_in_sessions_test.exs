@@ -4,6 +4,7 @@ defmodule Ehos.SignInSessionsTest do
   # off their codes not yet exchanged and revokes their refresh families, and leaves another client's.
   use Ehos.DataCase, async: true
 
+  alias Ehos.SignIn.CodeStore
   alias Ehos.SignInSessions
   alias Ehos.SignInSessions.{Code, EndedSession, RefreshToken, RevokedFamily}
 
@@ -147,19 +148,16 @@ defmodule Ehos.SignInSessionsTest do
     Repo.query!("ANALYZE sign_in_codes")
     Repo.query!("ANALYZE sign_in_refresh_tokens")
 
+    revoked =
+      from(c in CodeStore.family_codes("family-1"), update: [set: [access_token_revoked: true]])
+
     for {kind, query, index} <- [
-          {:update_all,
-           from(c in Code,
-             where: fragment("?->>'family_id'", c.consumed_meta) == ^"family-1",
-             update: [set: [access_token_revoked: true]]
-           ), "sign_in_codes_family_index"},
-          {:all,
-           from(t in RefreshToken,
-             where:
-               fragment("starts_with(?->>'client_id', 'https://')", t.data) and
-                 fragment("?->>'subject'", t.data) == ^"person-1",
-             select: t.family_id
-           ), "sign_in_refresh_tokens_subject_index"}
+          {:update_all, revoked, "sign_in_codes_family_index"},
+          {:all, SignInSessions.subject_families("person-1", :listed),
+           "sign_in_refresh_tokens_subject_index"},
+          # By the client's index or the subject's: either reads a few rows.
+          {:all, SignInSessions.subject_families("person-1", "https://assistant.example/1"),
+           "sign_in_refresh_tokens_"}
         ] do
       {sql, params} = Repo.to_sql(kind, query)
 
