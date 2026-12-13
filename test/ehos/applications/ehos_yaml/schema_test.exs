@@ -34,7 +34,19 @@ defmodule Ehos.Applications.EhosYaml.SchemaTest do
         "type" => "string",
         "not" => %{"anyOf" => [%{"pattern" => "^v[0-9]"}, %{"enum" => ["x", "y"]}]}
       },
-      "odd" => %{"not" => %{"type" => "integer"}}
+      "odd" => %{"not" => %{"type" => "integer"}},
+      "short" => %{"not" => %{"pattern" => "^x", "maxLength" => 2}},
+      "not" => %{"type" => "string", "pattern" => "^[a-z]+$"},
+      "properties" => %{
+        "type" => "object",
+        "properties" => %{
+          "properties" => %{
+            "type" => "string",
+            "pattern" => "^[a-z]+$",
+            "not" => %{"const" => "X"}
+          }
+        }
+      }
     },
     "$defs" => %{
       "word" => %{
@@ -113,8 +125,10 @@ defmodule Ehos.Applications.EhosYaml.SchemaTest do
     assert [{["even"], message}] = reasons(%{"name" => "ab", "even" => 3}, root)
     assert message =~ "multiple"
 
-    assert [{["odd"], message}] = reasons(%{"name" => "ab", "odd" => 1}, root)
-    assert message =~ "not"
+    # A forbidden schema of a rule EHOS does not say, or of more than one rule.
+    not_said = "value must not validate the schema given in 'not'"
+    assert reasons(%{"name" => "ab", "odd" => 1}, root) == [{["odd"], not_said}]
+    assert reasons(%{"name" => "ab", "short" => "xy"}, root) == [{["short"], not_said}]
   end
 
   test "a list that repeats a value is told so, without each pair", %{root: root} do
@@ -137,6 +151,25 @@ defmodule Ehos.Applications.EhosYaml.SchemaTest do
 
     assert reasons(%{"name" => "ab", "id" => "x"}, root) == [
              {["id"], "must not match ^v[0-9], or be x or y"}
+           ]
+  end
+
+  test "a property named as a keyword is told its own rule", %{root: root} do
+    assert reasons(%{"name" => "ab", "not" => "A"}, root) == [{["not"], "must match ^[a-z]+$"}]
+
+    # JSV reports the pattern's failure at the `not` of a property named `properties`.
+    upper = %{"name" => "ab", "properties" => %{"properties" => "X"}}
+
+    assert reasons(upper, root) == [
+             {["properties", "properties"], "must match ^[a-z]+$"},
+             {["properties", "properties"], "must not be X"}
+           ]
+
+    words = %{"#/properties/properties/properties/properties/not" => "is taken"}
+
+    assert reasons(upper, root, words) == [
+             {["properties", "properties"], "is taken"},
+             {["properties", "properties"], "must match ^[a-z]+$"}
            ]
   end
 
