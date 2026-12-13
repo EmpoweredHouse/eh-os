@@ -1,7 +1,7 @@
 ---
-status: proposed
+status: accepted
 date: 2026-12-13
-decision-makers: []
+decision-makers: [Emil]
 consulted: []
 ---
 
@@ -26,9 +26,10 @@ further, and the requests stayed below what the pods use, so the kubelet evicts 
 under memory pressure (#952). The operator's memory at start also grows with the number of objects
 it reconciles (#2282).
 
-A measurement of the 0.39.0 image (below, "More information") shows that the code no role runs is
-about 130MiB of each pod's anonymous memory. The question is whether the release should stop loading
-it.
+A measurement of the 0.39.0 image (below, "More information") shows that loading the modules no
+role runs costs about 130MiB of each pod's anonymous memory: their code, and the literals, atoms and
+tables that come with each loaded module. The question is whether the release should stop loading
+them.
 
 ## Decision drivers
 
@@ -48,14 +49,18 @@ it.
 
 ## Decision outcome
 
-Chosen option: **"Run the release in `interactive` mode for every role"**, because it takes 130MiB
-to 160MiB off every pod with one line, keeps one image and one release, and runs the code the way
-the test suite and development already run it.
+Chosen option: **"Run the release in `interactive` mode for every role"**, because it takes about
+130MiB of anonymous memory off every pod with one line, keeps one image and one release, and runs
+the code the way the test suite and development already run it. No setting of `embedded` mode comes
+near it (below, "More information").
 
 `rel/env.sh.eex` exports `RELEASE_MODE=interactive`, unless the pod's environment sets
 `RELEASE_MODE`, so that the two modes can be measured again on one image. The code server then loads
 a module from the release's `lib/` the first time a process calls it, and keeps it loaded. Every
-role's code is still in the image, compiled and checked by the same build.
+role's code is still in the image, compiled and checked by the same build. The governance plane,
+the one role that calls native libraries (the password hash and the check of a mail's HTML), loads
+them before it starts (`Ehos.Application.preflight/2`), so a library that does not load still stops
+it at start.
 
 ### Consequences
 
@@ -68,20 +73,23 @@ role's code is still in the image, compiled and checked by the same build.
   the test suite runs the code as the release will.
 - Bad, because the first call to a module that is not loaded yet waits while the code server reads
   it from disk. A console page or an operator pass that is the first to need a module is slower
-  once, after each start. The release's `.beam` files are in the image's read-only filesystem, and a
-  module is a few kilobytes. How much slower the first console page or the first gateway tunnel is
-  was not measured. No probe stops a pod for a slow first call: a liveness probe calls the path
-  its startup probe has already loaded, a readiness probe only takes the pod out of its Service, and
-  the operator and the keeper have no probe.
+  once, after each start. Loading a module took 1.7ms on average at 0.5 CPU, so a page that is the
+  first to need 100 modules is about 0.2 seconds slower. The first console page and the first
+  gateway tunnel were not timed themselves. No probe stops a pod for a slow first call: a liveness
+  probe calls a router its startup probe has already loaded, a readiness probe only takes the pod
+  out of its Service, and the operator and the keeper have no probe. Apart from the readiness
+  check's own bound of 800ms on its database query, no timeout on a role's own paths is shorter
+  than 1 second.
 - Bad, because `function_exported?/3` returns `false` for a module that is not loaded yet, where it
   returned `true` before. EHOS's own code does not call it, and the libraries checked that call it
   on EHOS's modules (attesto, phantom_mcp, Ecto) load the module first. The test suite does not show
   such a fault, because earlier tests load most modules in its one VM. The Cluster job, which starts
   each role fresh, can.
-- Bad, because a module missing from the release, such as one a dependency leaves out, now fails at
-  its first call rather than at start. So does a NIF whose library does not load, such as the
-  password hash's at the first sign-in. The Cluster job runs the release image through each role's
-  paths, so it still finds such a fault before a release.
+- Bad, because a native library that does not load would fail at its first call rather than at
+  start. The governance plane loads its two before it starts, so it still fails at start; a role
+  that comes to call a native library must load it in its own preflight. A module the release
+  leaves out fails at its first call in either mode, since `embedded` mode loads only the modules
+  each application lists.
 - Bad, because the code server then looks for a module that is not loaded yet in the working
   directory and in `$ERL_LIBS` before the release's `lib/`. A file that someone writes there with a
   module's name would load in its place. That is safe while the working directory is one the role
@@ -90,15 +98,22 @@ role's code is still in the image, compiled and checked by the same build.
   runs as user 65534 (`Dockerfile`), and each container of EHOS's image has a read-only root
   filesystem, in the chart and in each pod the operator writes. No test holds the last two yet.
 - Neutral: the image does not get smaller, and a role that comes to call more of the code holds
-  more of it. The memory of a role is then what it runs, not what the release holds.
+  more of it. The memory of a role is then what it runs, not what the release holds. A role that
+  calls every module ends near what `embedded` mode holds, and never above it.
+- Neutral: the bus proxy was not measured, nor the governance plane after more than a few console
+  requests. The bus proxy keeps its request of 256Mi until the chart's requests are measured again
+  (#952).
 
 ### Confirmation
 
 - `test/ehos/release_test.exs` sources `rel/env.sh.eex` in a shell, and fails unless
   `RELEASE_MODE` is `interactive` when the environment does not set it, and `embedded` when it
   does.
-- The Cluster job runs every role from the release image. A module that does not load fails a
-  test there.
+- `test/cluster/release_mode_test.exs`, in the Cluster job's core, reads the command line of the
+  BEAM in the governance plane's, the operator's and the keeper's pods, and fails unless it runs in
+  `interactive` mode.
+- `test/ehos/application_test.exs` fails unless the governance plane's preflight loads the native
+  libraries, and refuses a module that does not load.
 - What must be written: a Cluster test that reads each role's memory with `kubectl top` once
   started, and fails if a pod of EHOS's image uses more than 160Mi at rest. Until it is written,
   `mix ehos.mcp.memory` measures the MCP server's image, and a person reads `kubectl top` on the
@@ -109,22 +124,25 @@ role's code is still in the image, compiled and checked by the same build.
 ### Keep `embedded` mode, and raise each role's request and limit to what it uses
 
 - Good, because nothing changes in how the release starts.
-- Bad, because 9 pods at about 256Mi each ask for about 2.3GiB, and D-142's request budget of 3 GiB
-  then has no room for the databases, OpenBao and NATS. D-142's floor of 6 GB would have to rise.
-- Bad, because each new role adds another 250Mi, most of it code the role never calls.
+- Bad, because no setting brings a role below about 180MiB of anonymous memory: a collection after
+  start, no cache of memory segments, and fewer `malloc` arenas each took 10MiB at most.
+- Bad, because the 9 pods of the chart's defaults at 256Mi each, with the requests of the rest of
+  the installation, ask for about 3.7GiB, over D-142's budget of 3 GiB. With one gateway, one relay
+  and one MCP server they ask for about 2.95GiB, with no room left for one bus proxy (256Mi each).
+- Bad, because each new role adds about 250Mi, most of it for modules the role never calls.
 
 ### Run the release in `interactive` mode for every role
 
-- Good, because one setting takes 130MiB to 160MiB off every pod.
+- Good, because one setting takes about 130MiB of anonymous memory off every pod.
 - Good, because the code runs as the test suite runs it.
-- Bad, because the first call to each module is slower, and a missing module shows at its first
-  call, not at start.
+- Bad, because the first call to each module is slower, and a native library that a role does not
+  load at start fails at its first call.
 
 ### Run it in `interactive` mode for every role but the governance plane
 
 - Good, because the console's first page after a start is not slower.
-- Bad, because the governance plane keeps about 130MiB of code it does not run, and it is the pod
-  with the largest request.
+- Bad, because the governance plane keeps about 130MiB for modules it does not run, and it is the
+  pod with the largest request.
 - Bad, because the mode then depends on the role, so `rel/env.sh.eex` reads `EHOS_ROLE` and the two
   modes must both be tested. The console's first page after a start was not measured as slow enough
   to pay for that.
@@ -171,7 +189,26 @@ and read 1 to 5 minutes later. The numbers are the container's cgroup `memory.cu
 | Relay (2 pods) | 232 / 242–251 | 74 / 76–77 |
 
 No role's pod failed or restarted in `interactive` mode, and the operator's log showed no error.
-A role's memory under work was measured for the MCP server only, above.
+A role's memory under work was measured for the MCP server only, above. After about 11 hours on the
+same cluster, the `anon` line of each pod's `memory.stat` was 90MiB for the governance plane, 72MiB
+for the operator, 70MiB to 71MiB for the gateway and 67MiB to 68MiB for the MCP server.
+
+The MCP server was then started again on the 0.39.0 image in Docker, as above, with `embedded` mode
+under settings that could give memory back, each read 30 seconds after start and after a garbage
+collection of every process. "The BEAM's own" is `erlang:memory(total)`. In MiB:
+
+| Mode and settings | Anonymous | Anonymous after the collection | The BEAM's own | Its code |
+| --- | --- | --- | --- | --- |
+| `embedded` | 188 | 183 | 137 | 68 |
+| `embedded`, no cache of memory segments (`+MMmcs 0`) | 184 | 179 | 137 | 68 |
+| `embedded`, `MALLOC_ARENA_MAX=2` and `MALLOC_TRIM_THRESHOLD_=65536` | 184 | 177 | 137 | 68 |
+| `embedded`, both, with smaller carriers (`+MBsmbcs 64 +MHsmbcs 64`) | 182 | 178 | 137 | 68 |
+| `interactive` | 49 | 47 | 50 | 14 |
+
+About 50MiB of `embedded` mode's anonymous memory is outside what the BEAM counts as its own, and
+no setting above reduced it. It may be the JIT's native code, which this image cannot run without.
+In `interactive` mode, loading the 2774 modules the MCP server had not loaded took 4.7 seconds at
+0.5 CPU, 1.7ms each.
 
 Revisit this record if a role must answer its first request within a bound that a module's first
 load breaks, or if `embedded` mode comes to cost less memory than it does now.

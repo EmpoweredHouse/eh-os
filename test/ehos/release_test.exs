@@ -14,7 +14,7 @@ defmodule Ehos.ReleaseTest do
     end
   end
 
-  # D-224: each role holds only the code it runs, 130MiB to 160MiB less in each pod than when the
+  # D-224: each role holds only the code it runs, about 130MiB less in each pod than when the
   # release loads every module at start.
   @tag evidence: "D-224"
   test "the release starts in interactive mode unless the environment sets RELEASE_MODE" do
