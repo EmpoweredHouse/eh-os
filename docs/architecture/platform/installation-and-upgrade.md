@@ -33,6 +33,10 @@ nothing runs on the server but the cluster, EHOS and the applications EHOS deplo
    than half of either, the rest, less what k3s itself takes, being the applications', and their
    memory limits stay within what k3s leaves of the floor
    ([D-142](../../adr/0142-an-installation-needs-6-gb-of-memory-as-well-as-two-cpus-install-warns-below-either-and-a-chart-test-holds-ehos-s-requests-to-half-of-both.md)).
+   Today each role of EHOS's image loads the code of every role as it starts, and the limits are
+   above that floor ([#952](https://github.com/EmpoweredHouse/eh-os/issues/952)). A proposed
+   record plans that each role loads only the code it runs
+   ([D-224](../../adr/0224-ehos-s-release-loads-a-module-the-first-time-it-is-called-so-each-role-holds-only-the-code-it-runs.md)).
    Its public address is a resource of its own, which a server made again keeps and only the
    server's removal releases, since the console's host and whatever outside the installation
    admits it by address depend on it
