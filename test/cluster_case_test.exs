@@ -3,6 +3,7 @@ defmodule Ehos.ClusterCaseTest do
   use ExUnit.Case, async: true
 
   alias Ehos.ClusterCase
+  alias Ehos.Operator.Nats.Nkey
 
   describe "what request/2 sends again" do
     test "retries a read after a gateway error or a failed connection" do
@@ -132,6 +133,41 @@ defmodule Ehos.ClusterCaseTest do
       assert ClusterCase.running_ip({"", "NotFound", 1}) == nil
       assert ClusterCase.running_ip({"", "", 0}) == nil
       assert ClusterCase.running_ip({"not json", "", 0}) == nil
+    end
+  end
+
+  describe "what a failure message prints (#2228)" do
+    test "cuts out a NATS seed of each kind, a JWT and a SCRAM verifier, and keeps the rest" do
+      seeds = for kind <- [:operator, :account, :user], do: Nkey.new(kind)
+      jwt = "eyJ0eXAiOiJKV1QiLCJhbGciOiJlZDI1NTE5LW5rZXkifQ.eyJzdWIiOiJVQUJDIn0.c2lnbmF0dXJl"
+      verifier = "SCRAM-SHA-256$4096:c2FsdA==$c3RvcmVk:c2VydmVy"
+
+      crash =
+        "** (FunctionClauseError) no function clause matching in JetStream.as_account/4\n" <>
+          "    # 3\n    #{inspect(Enum.at(seeds, 1))}\n" <>
+          "keys: #{inspect(seeds)}, jwt: #{jwt}, verifier: #{verifier}"
+
+      redacted = ClusterCase.redacted(crash)
+
+      for secret <- [jwt, verifier | seeds], do: refute(redacted =~ secret)
+      assert redacted =~ "no function clause matching in JetStream.as_account/4"
+
+      assert redacted =~
+               ~s(keys: ["[seed]", "[seed]", "[seed]"], jwt: [jwt], verifier: [verifier])
+    end
+
+    test "cuts out a whole JWT whose part reads as a seed, and a URL's password" do
+      seed = Nkey.new(:account)
+      jwt = "eyJ0eXAiOiJKV1QifQ.eyJzdWIiOiJV-#{seed}x.c2ln-#{seed}"
+      url = "ecto://ledger:s3cr%2Ft@shared-rw.ehos-data:5432/apps"
+      json = ~s({"url":"https://api:443/x","by":"a@b"})
+
+      redacted =
+        ClusterCase.redacted("token #{jwt}, #{url}, redis://:pw@cache, #{json}, after #{seed}")
+
+      assert redacted ==
+               "token [jwt], ecto://ledger:[password]@shared-rw.ehos-data:5432/apps, " <>
+                 ~s(redis://:[password]@cache, {"url":"https://api:443/x","by":"a@b"}, after [seed])
     end
   end
 end
