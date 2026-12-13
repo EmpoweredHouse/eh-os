@@ -83,7 +83,7 @@ defmodule Ehos.Environments.ShownStatusImpl do
   end
 
   defp kind(%Cachex.Error{}), do: "it raised"
-  defp kind(_reason), do: "it exited"
+  defp kind(_reason), do: "it ended without an answer"
 
   defp kept({:ok, _status} = answer), do: {:commit, answer, expire: @lifetime_ms}
   defp kept(error), do: {:ignore, error}

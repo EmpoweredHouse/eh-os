@@ -106,7 +106,8 @@ defmodule EhosWeb.EnvironmentComponents do
       // tells it at once too, and again after a reconnect, whose new page knows nothing yet.
       export default {
         mounted() {
-          this.told = () => this.pushEvent("shown", {hidden: document.hidden})
+          // Refused while the page is not connected; reconnected() tells it again.
+          this.told = () => this.pushEvent("shown", {hidden: document.hidden}).catch(() => {})
           document.addEventListener("visibilitychange", this.told)
           this.told()
         },

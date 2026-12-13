@@ -458,6 +458,10 @@ defmodule EhosWeb.EnvironmentsLiveTest do
 
       assert_receive {:reading, first}
 
+      # The tab's state, told at mount, starts no read while the first runs.
+      render_hook(view, "shown", %{"hidden" => false})
+      refute_receive {:reading, _another}, 100
+
       # Refused requests and a tick during the read start no read of their own.
       for _request <- 1..3, do: render_hook(view, "parked", %{"action" => "neither"})
 

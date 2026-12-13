@@ -98,8 +98,15 @@ defmodule Ehos.Deployments.ParkedTest do
       {:ok, [request.id]}
     end)
 
+    stub(Ehos.Environments.ShownStatusMock, :forget, fn name ->
+      send(test, {:forgot, name})
+      :ok
+    end)
+
     attrs = %{"action" => "deliver", "consumer" => "ours", "sequence" => 3}
     assert {:ok, request} = Deployments.request_parked(c.deployer, c.staging, attrs)
+    # #2375: the console's pages show the request at their next read, whoever asked.
+    assert_received {:forgot, name} when name == c.staging.name
 
     # #2130: the request names the copy listed at that sequence.
     assert request == %{
@@ -128,8 +135,12 @@ defmodule Ehos.Deployments.ParkedTest do
     status = reported(c.application)
     stub(ClusterMock, :environment_status, fn _name -> {:ok, status} end)
 
+    test = self()
+    stub(Ehos.Environments.ShownStatusMock, :forget, fn name -> send(test, {:forgot, name}) end)
+
     attrs = %{"action" => "drop", "consumer" => "ours", "sequence" => 4}
     assert Deployments.request_parked(c.deployer, c.staging, attrs) == {:error, :not_found}
+    refute_received {:forgot, _name}
 
     # A copy listed without when it was parked could not be told from another.
     status = update_in(status, [:parked, :messages, Access.at(0)], &%{&1 | parked_at: nil})
