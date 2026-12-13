@@ -129,6 +129,13 @@ server answers reads and sends commands.
   [`document_test.exs`](../../../test/ehos/assistants/document_test.exs)).
   A test bounds the work of a read of the worst document within its bounds
   ([`document_bounds_test.exs`](../../../test/ehos/assistants/document_bounds_test.exs)).
+- EHOS reads the texts and labels of a kept document again with the rules of today each time it
+  gives an assistant a person's view. It serves no description or guidance that holds a character
+  a person does not see, and no capability, process or contract whose label is refused. The
+  credential of an exchange carries no capability the view leaves out
+  ([`document_test.exs`](../../../test/ehos/assistants/document_test.exs),
+  [`assistant_exchange_test.exs`](../../../test/ehos/sign_in/assistant_exchange_test.exs),
+  [#2241](https://github.com/EmpoweredHouse/eh-os/issues/2241)).
 - A deployment or a promotion that opens a capability that the deployment in force hides needs
   `ehos.application.register`, as a change of authority does. EHOS also counts what an earlier
   deployment hides when that deployment is in force again if the newer ones fail
@@ -144,6 +151,13 @@ server answers reads and sends commands.
   take, so that document does not move while it decides
   ([`binding_lock_test.exs`](../../../test/ehos/binding_lock_test.exs),
   [#2258](https://github.com/EmpoweredHouse/eh-os/issues/2258)).
+- A deployment that a person confirms on the deploy page is bound to the assistant document in
+  force that its preview read, as the version in force is. When another document is in force when
+  the person confirms, EHOS refuses the deployment and the person previews it again
+  ([`keeping_test.exs`](../../../test/ehos/assistants/keeping_test.exs),
+  [#2259](https://github.com/EmpoweredHouse/eh-os/issues/2259)). EHOS reads that document before
+  it compares what the deployment opens, so a deployment decided between the two reads also
+  refuses the confirmation.
 - The review of a promotion lists each capability whose exposure, confirmation or guidance differs
   from production, with both versions of the guidance and if the contract or the domain opens it.
   The approver reads the list in the console and through EHOS's API

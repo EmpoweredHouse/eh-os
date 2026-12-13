@@ -1148,6 +1148,134 @@ defmodule Ehos.Operator.Nats.StreamsTest do
            ]
   end
 
+  # #2413, D-226 (proposed): a release raises the deployment's generation and keeps the grant; the
+  # consumer that waits starts from the time its grant came in force, which the spec carries.
+  @tag :known_defect
+  test "makes a consumer late from its grant's time after a release", c do
+    ledger = Streams.consumer_name("office", @invoices, @ledger)
+    account = FakeJetStream.stub(%{"billing" => {stream("billing"), []}})
+    mock_keys_and_ca(c.keys)
+
+    environment =
+      put_in(environment(["billing"])["status"]["eventsAwaited"], [
+        %{
+          "consumer" => ledger,
+          "since" => "2026-11-28T11:40:00Z",
+          "deployment" => "office-uid",
+          "generation" => 3
+        }
+      ])
+
+    deployments = [
+      deployment("billing", publishes: [@invoices]),
+      deployment("office",
+        subscribes: %{@invoices => [@ledger]},
+        granted: %{@ledger => "2026-11-28T11:39:00Z"},
+        uid: "office-uid",
+        generation: 5
+      )
+    ]
+
+    assert {:ok, %{awaited: []}} =
+             Streams.ensure(@conn, environment, deployments, c.settings, @now)
+
+    assert writes(account) == [
+             {:create_consumer, "billing",
+              consumer("office", @ledger, :recent)
+              |> Map.put("opt_start_time", "2026-11-28T11:39:00Z")
+              |> Map.put("metadata", %{"ehos_granted" => "2026-11-28T11:39:00Z"})}
+           ]
+  end
+
+  # #2413, D-226 (proposed): the grant was revoked and given again while no pass ran, so the
+  # consumer in place was made under the earlier grant and holds what was published between.
+  @tag :known_defect
+  test "makes again a consumer an earlier grant made, from its grant's time", c do
+    ledger = Streams.consumer_name("office", @invoices, @ledger)
+
+    held =
+      consumer("office", @ledger, :recent)
+      |> Map.put("opt_start_time", "2026-11-27T09:05:00Z")
+      |> Map.put("metadata", %{"ehos_granted" => "2026-11-27T09:05:00Z"})
+
+    account = FakeJetStream.stub(%{"billing" => {stream("billing"), [{ledger, held}]}})
+    mock_keys_and_ca(c.keys)
+
+    deployments = [
+      deployment("billing", publishes: [@invoices]),
+      deployment("office",
+        subscribes: %{@invoices => [@ledger]},
+        granted: %{@ledger => "2026-11-28T11:50:00Z"}
+      )
+    ]
+
+    assert {:ok, _result} =
+             Streams.ensure(@conn, environment(["billing"]), deployments, c.settings, @now)
+
+    assert writes(account) == [
+             {:delete_consumer, "billing", ledger},
+             {:create_consumer, "billing",
+              consumer("office", @ledger, :recent)
+              |> Map.put("opt_start_time", "2026-11-28T11:50:00Z")
+              |> Map.put("metadata", %{"ehos_granted" => "2026-11-28T11:50:00Z"})}
+           ]
+  end
+
+  # D-226 (proposed): a consumer its grant made is kept, whatever its start; an operator that makes
+  # every consumer with a grant's time again fails here.
+  test "keeps a consumer whose metadata names its grant's time", c do
+    ledger = Streams.consumer_name("office", @invoices, @ledger)
+
+    held =
+      consumer("office", @ledger, :recent)
+      |> Map.put("opt_start_time", "2026-11-28T11:45:00Z")
+      |> Map.put("metadata", %{"ehos_granted" => "2026-11-28T11:50:00Z"})
+
+    account = FakeJetStream.stub(%{"billing" => {stream("billing"), [{ledger, held}]}})
+    mock_keys_and_ca(c.keys)
+
+    deployments = [
+      deployment("billing", publishes: [@invoices]),
+      deployment("office",
+        subscribes: %{@invoices => [@ledger]},
+        granted: %{@ledger => "2026-11-28T11:50:00Z"}
+      )
+    ]
+
+    assert {:ok, _result} =
+             Streams.ensure(@conn, environment(["billing"]), deployments, c.settings, @now)
+
+    assert writes(account) == []
+  end
+
+  # #2413, D-226 (proposed): a consumer made before grants had times is kept, and gets its grant's
+  # time, so that a later grant can tell it apart.
+  @tag :known_defect
+  test "writes its grant's time into a consumer made before grants had times", c do
+    ledger = Streams.consumer_name("office", @invoices, @ledger)
+    held = Map.put(consumer("office", @ledger, :recent), "opt_start_time", "2026-11-27T09:00:00Z")
+    account = FakeJetStream.stub(%{"billing" => {stream("billing"), [{ledger, held}]}})
+    mock_keys_and_ca(c.keys)
+
+    deployments = [
+      deployment("billing", publishes: [@invoices]),
+      deployment("office",
+        subscribes: %{@invoices => [@ledger]},
+        granted: %{@ledger => "2026-11-28T11:50:00Z"}
+      )
+    ]
+
+    assert {:ok, _result} =
+             Streams.ensure(@conn, environment(["billing"]), deployments, c.settings, @now)
+
+    assert writes(account) == []
+
+    assert Enum.filter(FakeJetStream.writes(account), &(elem(&1, 0) == :update_consumer)) == [
+             {:update_consumer, "billing",
+              Map.put(held, "metadata", %{"ehos_granted" => "2026-11-28T11:50:00Z"})}
+           ]
+  end
+
   test "makes a consumer late from minutes before the time recorded for the same write", c do
     ledger = Streams.consumer_name("office", @invoices, @ledger)
     account = FakeJetStream.stub(%{"billing" => {stream("billing"), []}})
@@ -3146,7 +3274,11 @@ defmodule Ehos.Operator.Nats.StreamsTest do
         "subscribes",
         opts[:subscribes] &&
           Enum.map(opts[:subscribes], fn {name, consumers} ->
-            %{"name" => name, "consumers" => consumers}
+            maybe_put(
+              %{"name" => name, "consumers" => consumers},
+              "granted",
+              granted(opts, consumers)
+            )
           end)
       )
 
@@ -3157,6 +3289,18 @@ defmodule Ehos.Operator.Nats.StreamsTest do
     }
 
     %{"metadata" => metadata, "spec" => spec}
+  end
+
+  # D-226 (proposed): since when each engine consumer's grant is in force, as the governance plane
+  # writes it.
+  defp granted(opts, consumers) do
+    case opts[:granted] do
+      nil ->
+        nil
+
+      times ->
+        for consumer <- consumers, do: %{"consumer" => consumer, "since" => times[consumer]}
+    end
   end
 
   defp maybe_put(map, _key, nil), do: map

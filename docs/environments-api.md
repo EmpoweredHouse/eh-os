@@ -32,7 +32,8 @@ An environment and a resource are named by their name; a binding by its `id`.
 | Reading the events in force in an environment | `ehos.application.deploy` or `ehos.application.register` on an application there, or at the whole platform. The answer names only the applications the caller holds one of them on there, as the environment's landscape does. A refused read is recorded as `deployment.read` |
 
 A refused read is recorded as `environment.read` or `resource.read`, an allowed one is not. Every
-change EHOS decides is recorded, allowed or refused, as on its page; a 404 for a name or id that
+change EHOS decides is recorded, allowed or refused, as on its page, except a request about a
+parked message past its limit ([below](#messages-an-application-did-not-take)); a 404 for a name or id that
 names nothing is not a decision, and is not recorded. A change asks for its capability before it
 looks up any name it was given, so a caller who may not make it is answered 403 whether or not the
 names exist, and the record keeps what they gave.
@@ -265,6 +266,11 @@ requests wait for the operator in an environment, EHOS refuses the next request 
 why in `waiting`, EHOS refuses a new request to deliver again for it (409 `delivery_waiting`). A
 request to drop is not refused.
 
+Each request makes EHOS read the status of the environment from the cluster. A caller can send at
+most 30 requests a minute in one environment, on each node of the governance plane. Past that,
+the answer is 429 `too_many_calls`, with `retry-after`. EHOS counts that refusal in its logs and
+does not record it.
+
 ### An environment's own quota
 
 An environment that is not ephemeral gets the installation's `environments.quota` and
@@ -349,6 +355,7 @@ default is refused as 409 `default_taken`; trying again takes the place from it.
 | 422 | `invalid` | A request about a parked message with a field that is not valid. [Messages an application did not take](#messages-an-application-did-not-take) gives the fields |
 | 409 | `delivery_waiting` | A request to deliver a parked message again for a durable consumer whose earlier request to deliver again waits, with a reason in `waiting`. Ask again after the operator does that request, or drop the message |
 | 409 | `too_many_waiting` | A request about a parked message in an environment where 100 requests wait for the operator. Ask again in about 30 seconds |
+| 429 | `too_many_calls` | More than 30 requests about parked messages in a minute from the caller in one environment, on this node. `retry-after` gives the wait in seconds |
 | 409 | `not_in_force` | A request to deliver a parked message again to a durable consumer that does not take messages in the environment now, as the operator last reported. Drop it, or ask again once it does |
 | 422 | `confirmation_required` | A removal whose `confirm` is not the environment's name |
 | 422 | `expiry_too_long`, `invalid_expiry`, `not_ephemeral` | `expires_in` past the installation's maximum, or not a whole number of seconds from 60; extending a production environment |

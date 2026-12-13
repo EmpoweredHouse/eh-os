@@ -8,7 +8,9 @@ defmodule Ehos.Assistants do
   deployment or registers a build, which then names it; a promotion's deployment, a rotation and a
   build's deployment name the one they were made from. The document in force in an environment is
   the one the deployment in force there names (`Ehos.Deployments.assistant_document_in_force/2`);
-  none, and the application opens nothing there. One a build brought is removed with it once no
+  none, and the application opens nothing there. An assistant is served it as
+  `Ehos.Assistants.Document.served/1` gives it (`Ehos.Deployments.assistants_in_force/2`), with
+  what the rules of today refuse in its texts and labels left out. One a build brought is removed with it once no
   deployment and no other build names it (`remove_unkept/2`).
 
   What one document opens that the one in force hides is `Ehos.Applications.opened/2`: a

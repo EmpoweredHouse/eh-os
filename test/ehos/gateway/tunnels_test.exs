@@ -15,6 +15,7 @@ defmodule Ehos.Gateway.TunnelsTest do
 
     for {tunnel, session} <- [{"t-1", "s-1"}, {"t-2", "s-1"}, {"t-3", "s-2"}] do
       spawn_link(fn ->
+        :ok = Tunnels.reserve(c.registry, tunnel, 3)
         :ok = Tunnels.register(c.registry, tunnel, session)
         send(test, :registered)
 
@@ -33,6 +34,62 @@ defmodule Ehos.Gateway.TunnelsTest do
     assert_receive {:ended, "t-1", "ended"}
     assert_receive {:ended, "t-2", "ended"}
     refute_receive {:ended, "t-3", _reason}, 50
+  end
+
+  describe "the places that bound the tunnels (#2229)" do
+    test "upgrades that reserve together never hold more places than the bound", c do
+      test = self()
+
+      for n <- 1..50 do
+        spawn_link(fn ->
+          send(test, {:reserved, Tunnels.reserve(c.registry, "t-#{n}", 10)})
+          Process.sleep(:infinity)
+        end)
+      end
+
+      answers =
+        for _ <- 1..50 do
+          assert_receive {:reserved, answer}
+          answer
+        end
+
+      assert Enum.frequencies(answers) == %{ok: 10, full: 40}
+      assert Tunnels.count(c.registry) == 10
+    end
+
+    test "a place given back or whose process ended is free again", c do
+      test = self()
+      assert :ok = Tunnels.reserve(c.registry, "t-1", 1)
+      assert :full = in_process(fn -> Tunnels.reserve(c.registry, "t-2", 1) end)
+
+      :ok = Tunnels.release(c.registry)
+      assert Tunnels.count(c.registry) == 0
+
+      holder =
+        spawn(fn ->
+          send(test, {:reserved, Tunnels.reserve(c.registry, "t-3", 1)})
+          Process.sleep(:infinity)
+        end)
+
+      assert_receive {:reserved, :ok}
+      ref = Process.monitor(holder)
+      Process.exit(holder, :kill)
+      assert_receive {:DOWN, ^ref, :process, ^holder, :killed}
+
+      assert :ok = await_reserved(c.registry, "t-4", 1, 50)
+    end
+
+    test "a place only reserved is counted, but neither listed open nor told to close", c do
+      :ok = Tunnels.reserve(c.registry, "t-1", 2)
+      assert Tunnels.count(c.registry) == 1
+      assert Tunnels.open(c.registry) == []
+
+      :ok = Tunnels.end_session(c.registry, "s-1", "ended")
+      refute_received {:session_ended, _reason}
+
+      :ok = Tunnels.register(c.registry, "t-1", "s-1")
+      assert Tunnels.open(c.registry) == [{"t-1", "s-1"}]
+    end
   end
 
   test "a check reports each close until the governance plane acknowledges it", c do
@@ -134,6 +191,7 @@ defmodule Ehos.Gateway.TunnelsTest do
 
     for n <- 1..2_000 do
       spawn_link(fn ->
+        :ok = Tunnels.reserve(c.registry, "open-#{n}", 2_000)
         :ok = Tunnels.register(c.registry, "open-#{n}", "s")
         send(test, :registered)
         Process.sleep(:infinity)
@@ -311,6 +369,7 @@ defmodule Ehos.Gateway.TunnelsTest do
   defp asking_tunnel(registry, checker, tunnel, session, test) do
     pid =
       spawn_link(fn ->
+        :ok = Tunnels.reserve(registry, tunnel, 500)
         :ok = Tunnels.register(registry, tunnel, session)
         send(test, {:registered, tunnel})
 
@@ -334,5 +393,22 @@ defmodule Ehos.Gateway.TunnelsTest do
     send(checker, :check)
     _state = :sys.get_state(checker)
     :ok
+  end
+
+  defp in_process(fun) do
+    task = Task.async(fun)
+    Task.await(task)
+  end
+
+  # The registry hears of a holder's end a moment after the holder's monitor does.
+  defp await_reserved(registry, tunnel, bound, tries) do
+    case Tunnels.reserve(registry, tunnel, bound) do
+      :full when tries > 0 ->
+        Process.sleep(10)
+        await_reserved(registry, tunnel, bound, tries - 1)
+
+      answer ->
+        answer
+    end
   end
 end

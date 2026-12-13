@@ -101,7 +101,8 @@ defmodule EhosWeb.Internal.Router do
 
   post "/internal/v1/assistants/view" do
     case AssistantExchange.view(conn.body_params, mcp_on(conn)) do
-      {:ok, view} -> json(conn, 200, view)
+      # Encoded once, as it was measured against its bound (#2292).
+      {:ok, view} -> conn |> put_resp_content_type("application/json") |> send_resp(200, view)
       {:error, error} -> json(conn, 400, %{error: error})
     end
   end

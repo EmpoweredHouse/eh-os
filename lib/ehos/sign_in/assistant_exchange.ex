@@ -99,26 +99,23 @@ defmodule Ehos.SignIn.AssistantExchange do
   end
 
   @doc """
-  The person's view of the environment of `params["subject_token"]`, an assistant token (D-215):
-  each application where the exchange would carry a capability there, sorted by name, or
-  `:view_too_large` when its JSON takes more than `max_view_bytes/0`. `opts` takes `repo:`, the
-  pool to run on.
+  The person's view of the environment of `params["subject_token"]`, an assistant token (D-215),
+  as the JSON the internal listener answers: the environment's name and each application where
+  the exchange would carry a capability there, sorted by name. `:view_too_large` when the JSON
+  takes more than `max_view_bytes/0`. `opts` takes `repo:`, the pool to run on.
   """
-  @spec view(map(), keyword()) ::
-          {:ok, %{String.t() => String.t() | [application_view()]}}
-          | {:error, refusal() | :view_too_large}
+  @spec view(map(), keyword()) :: {:ok, binary()} | {:error, refusal() | :view_too_large}
   def view(params, opts \\ []) when is_map(params) do
     on_pool(opts, fn ->
       with :ok <- view_request(params),
            {:ok, subject} <- verified_subject(params["subject_token"]),
            {:ok, person} <- live_person(subject),
            {:ok, environment} <- viewed_environment(subject) do
-        view = %{
-          "environment" => environment.name,
-          "applications" => applications(person, environment, subject.scopes)
-        }
+        applications = applications(person, environment, subject.scopes)
 
-        view |> sized() |> logged(person, view)
+        environment.name
+        |> encoded(applications)
+        |> logged(person, environment.name, applications)
       end
     end)
   end
@@ -131,25 +128,41 @@ defmodule Ehos.SignIn.AssistantExchange do
   def max_view_bytes, do: @max_view_bytes
 
   # The installation's owner finds whose view was refused, and which applications it holds.
-  defp logged({:error, :view_too_large} = refused, person, view) do
-    applications = Enum.map_join(view["applications"], ", ", & &1["application"])
+  defp logged({:error, :view_too_large} = refused, person, environment, applications) do
+    names = Enum.map_join(applications, ", ", & &1["application"])
 
     Logger.warning(
-      "refused the view of person #{person.id} in #{view["environment"]}: larger than " <>
-        "#{@max_view_bytes} bytes with the assistant documents of #{applications}"
+      "refused the view of person #{person.id} in #{environment}: larger than " <>
+        "#{@max_view_bytes} bytes with the assistant documents of #{names}"
     )
 
     refused
   end
 
-  defp logged(viewed, _person, _view), do: viewed
+  defp logged(viewed, _person, _environment, _applications), do: viewed
 
-  @doc "`view`, or `:view_too_large` when its JSON takes more than `max_view_bytes/0`."
-  @spec sized(map()) :: {:ok, map()} | {:error, :view_too_large}
-  def sized(view) do
-    if IO.iodata_length(Jason.encode_to_iodata!(view)) > @max_view_bytes,
+  @doc """
+  The view of `applications` in the environment `environment` as JSON, encoded once, or
+  `:view_too_large` when it takes more than `max_view_bytes/0`. The applications are encoded one at
+  a time, and none after the first that takes the view past the bound (#2292).
+  """
+  @spec encoded(String.t(), [application_view()]) :: {:ok, binary()} | {:error, :view_too_large}
+  def encoded(environment, applications) do
+    head = [~s({"environment":), Jason.encode_to_iodata!(environment), ~s(,"applications":[)]
+    # The closing `]}` counts from the start.
+    encoded(applications, [head], IO.iodata_length(head) + 2, "")
+  end
+
+  defp encoded([], parts, _bytes, _separator),
+    do: {:ok, IO.iodata_to_binary(Enum.reverse(["]}" | parts]))}
+
+  defp encoded([application | rest], parts, bytes, separator) do
+    json = Jason.encode_to_iodata!(application)
+    bytes = bytes + byte_size(separator) + IO.iodata_length(json)
+
+    if bytes > @max_view_bytes,
       do: {:error, :view_too_large},
-      else: {:ok, view}
+      else: encoded(rest, [json, separator | parts], bytes, ",")
   end
 
   ## The requests
@@ -388,15 +401,18 @@ defmodule Ehos.SignIn.AssistantExchange do
 
   # The assistant document and the authority in force as one decision left them, not a decision's
   # document with the next one's authority: a deployment decides both under the application's
-  # lock, which this shares until the transaction ends, the exchange's or one of its own.
+  # lock, which this shares until the transaction ends, the exchange's or one of its own. The
+  # document is as the view serves it, so the credential carries no capability it leaves out
+  # (#2241).
   defp in_force({application, environment}) do
     {:ok, pair} =
       Repo.transact(fn ->
         true = Applications.share_application(application.id)
 
         {:ok,
-         {Deployments.assistant_document_in_force(application.id, environment.id),
-          Applications.in_force_authority(application.id, environment.id)}}
+         [application.id]
+         |> Deployments.assistants_in_force(environment.id)
+         |> Map.get(application.id, {nil, nil})}
       end)
 
     pair

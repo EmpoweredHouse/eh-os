@@ -427,7 +427,7 @@ defmodule Ehos.ClusterEvents do
     {output, _status} =
       kubectl(["-n", namespace, "logs", workload, "--tail=60" | container])
 
-    output
+    redacted(output)
   end
 
   @doc """

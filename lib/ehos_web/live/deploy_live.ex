@@ -11,7 +11,8 @@ defmodule EhosWeb.DeployLive do
   against the version in force, whether that also needs `ehos.application.register`, each need's
   binding, and every reason it would be refused. Only a preview with no refusals can be confirmed,
   and what is deployed is what was shown: the document and the image are kept on the server, and
-  the decision is refused when another version has come into force since (`in_force:`). Every
+  the decision is refused when another version, or another assistant document, has come into
+  force since (`in_force:`, `assistant_in_force:`). Every
   refusal of the decision is recorded; an allowed preview is not.
 
   With `?application=<name>`, from the application's page, the environments offered are those the
@@ -22,7 +23,7 @@ defmodule EhosWeb.DeployLive do
   (D-146): the build is shown in place of the image and the manifest, which are its own, to someone
   who may read the application's builds; the environments offered are the application's own
   ephemeral ones; the preview is of the build's manifest, and confirming deploys the build by its
-  id (`Ehos.Deployments.deploy_build/5`), with the same `in_force:`.
+  id (`Ehos.Deployments.deploy_build/5`), with the same `in_force:` and `assistant_in_force:`.
 
   For a build, a person who may make an ephemeral environment of its application can choose a new
   one: its name and environment template, with the template's defaults, and whether it takes the
@@ -912,7 +913,8 @@ defmodule EhosWeb.DeployLive do
 
     socket.assigns.current_scope
     |> Deployments.deploy_build(preview.environment, name, {:id, build.id},
-      in_force: preview.in_force
+      in_force: preview.in_force,
+      assistant_in_force: preview.assistant_in_force
     )
     |> deployed(socket, preview)
   end
@@ -922,7 +924,10 @@ defmodule EhosWeb.DeployLive do
     environment = preview.environment
 
     socket.assigns.current_scope
-    |> Deployments.deploy(environment, image, document, in_force: preview.in_force)
+    |> Deployments.deploy(environment, image, document,
+      in_force: preview.in_force,
+      assistant_in_force: preview.assistant_in_force
+    )
     |> deployed(socket, preview)
   end
 
@@ -1219,8 +1224,8 @@ defmodule EhosWeb.DeployLive do
 
   defp deployed({:error, :changed}, socket, preview) do
     message =
-      "The version in force in #{preview.environment.name} changed after the preview. " <>
-        "Preview again."
+      "The version or the assistant document in force in #{preview.environment.name} " <>
+        "changed after the preview. Preview again."
 
     {:noreply, refused(socket, [message])}
   end

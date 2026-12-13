@@ -140,6 +140,32 @@ defmodule Ehos.SignIn.AssistantExchangeTest do
       assert claims(credential)["cap"] == [c.caps.entries]
     end
 
+    # #2241: a document kept before its labels were read for hidden characters.
+    test "carries no capability whose label the view leaves out", c do
+      Repo.update_all(
+        from(a in Assistants.AssistantDocument, where: a.application_id == ^c.application.id),
+        set: [
+          document:
+            c.application.id
+            |> Deployments.assistant_document_in_force(c.staging.id)
+            |> update_in(["capabilities"], fn capabilities ->
+              Enum.map(capabilities, fn
+                %{"capability" => capability} = entry when capability == c.caps.entries ->
+                  %{entry | "label" => "Entries\u{E0049}"}
+
+                entry ->
+                  entry
+              end)
+            end)
+        ]
+      )
+
+      {token, _sign_in} = assistant_token(c.grace, @both, c.staging)
+
+      assert {:ok, %{"access_token" => credential}} = exchange(token, c.address)
+      assert claims(credential)["cap"] == Enum.sort([c.caps.audited, c.caps.flag])
+    end
+
     test "a command, and a recording, under the read scope alone are refused by the engine", c do
       {token, _sign_in} = assistant_token(c.grace, @read, c.staging)
       {:ok, %{"access_token" => credential}} = exchange(token, c.address)
@@ -476,6 +502,28 @@ defmodule Ehos.SignIn.AssistantExchangeTest do
       assert view["document"]["processes"] == []
     end
 
+    # #2241: a document kept before its texts were read for hidden characters.
+    test "serves no text of the document in force that holds a character a person does not see",
+         c do
+      {token, _sign_in} = assistant_token(c.grace, @read, c.staging)
+
+      Repo.update_all(
+        from(a in Assistants.AssistantDocument, where: a.application_id == ^c.application.id),
+        set: [
+          document:
+            c.application.id
+            |> Deployments.assistant_document_in_force(c.staging.id)
+            |> put_in(["capabilities", Access.at(0), "guidance"], "Use.\u{E0049}\u{E0067}")
+            |> put_in(["contracts", Access.at(0), "description"], "Lends \u202Eskoob.")
+        ]
+      )
+
+      assert {:ok, %{"applications" => [view]}} = view(token, c.staging.name)
+      assert [%{"guidance" => nil} = capability] = view["document"]["capabilities"]
+      assert capability["capability"] == c.caps.entries
+      assert [%{"description" => nil}] = view["document"]["contracts"]
+    end
+
     test "reads as many times for three applications as for one", c do
       {token, _sign_in} = assistant_token(c.grace, @read, c.staging)
 
@@ -500,18 +548,41 @@ defmodule Ehos.SignIn.AssistantExchangeTest do
       max = AssistantExchange.max_view_bytes()
       assert max == 262_144
 
-      within = %{
-        "environment" => "staging",
-        "applications" => [%{"a" => String.duplicate("a", max - 100)}]
-      }
+      within = [%{"a" => String.duplicate("a", max - 100)}]
+      over = [%{"a" => String.duplicate("a", max)}]
 
-      over = %{
-        "environment" => "staging",
-        "applications" => [%{"a" => String.duplicate("a", max)}]
-      }
+      assert {:ok, json} = AssistantExchange.encoded("staging", within)
+      assert Jason.decode!(json) == %{"environment" => "staging", "applications" => within}
+      assert AssistantExchange.encoded("staging", over) == {:error, :view_too_large}
+    end
 
-      assert AssistantExchange.sized(within) == {:ok, within}
-      assert AssistantExchange.sized(over) == {:error, :view_too_large}
+    test "is encoded once, as the JSON its bound measured, to the byte" do
+      max = AssistantExchange.max_view_bytes()
+      envelope = byte_size(~s({"environment":"staging","applications":[]}))
+      # Each application takes 8 bytes beside its string, and a comma between two.
+      fill = fn bytes -> %{"a" => String.duplicate("a", bytes - 8)} end
+      exact = [fill.(1_000), fill.(max - envelope - 1_000 - 1)]
+
+      assert {:ok, json} = AssistantExchange.encoded("staging", exact)
+      assert byte_size(json) == max
+      assert Jason.decode!(json) == %{"environment" => "staging", "applications" => exact}
+
+      past = [fill.(1_000), fill.(max - envelope - 1_000)]
+      assert AssistantExchange.encoded("staging", past) == {:error, :view_too_large}
+
+      assert AssistantExchange.encoded("staging", []) ==
+               {:ok, ~s({"environment":"staging","applications":[]})}
+    end
+
+    test "stops encoding at the first application that takes it past the bound" do
+      max = AssistantExchange.max_view_bytes()
+      # A value Jason refuses to encode: reached only if the encoding went on past the bound.
+      unencodable = %{"a" => <<0xFF>>}
+
+      assert AssistantExchange.encoded("staging", [
+               %{"a" => String.duplicate("a", max)},
+               unencodable
+             ]) == {:error, :view_too_large}
     end
 
     test "is refused, and logged, when the applications a person holds open more than 256 KiB",
@@ -577,8 +648,11 @@ defmodule Ehos.SignIn.AssistantExchangeTest do
   defp exchange(token, resource),
     do: AssistantExchange.exchange(%{"subject_token" => token, "resource" => resource})
 
-  defp view(token, environment),
-    do: AssistantExchange.view(%{"subject_token" => token, "environment" => environment})
+  defp view(token, environment) do
+    with {:ok, json} <-
+           AssistantExchange.view(%{"subject_token" => token, "environment" => environment}),
+         do: {:ok, Jason.decode!(json)}
+  end
 
   # An assistant token through a sign-in whose refresh family lives, as the token endpoint issues it:
   # made `ago:` seconds back, now by default.

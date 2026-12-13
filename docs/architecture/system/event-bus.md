@@ -4,7 +4,7 @@
 
 **Maturity:** [Built](../../evidence/stage-17.md) ([what it means](../glossary.md#how-real-a-part-is))
 
-**Records:** [D-41](../../adr/0041-integration-events-publish-consumes-and-inbox.md), [D-206](../../adr/0206-events-between-applications-travel-over-nats-jetstream-which-the-chart-installs-through-a-bus-proxy-of-each-application-s-own-that-holds-its-credential-and-checks-what-it-publishes.md), [D-210](../../adr/0210-an-application-s-adapter-talks-to-its-bus-proxy-in-json-over-http-under-v1-with-a-batch-to-publish-a-long-poll-per-durable-consumer-and-an-opaque-acknowledgement.md), [D-216](../../adr/0216-a-message-a-subscriber-does-not-take-after-ten-deliveries-is-parked-in-its-environment-where-a-person-sees-it-and-delivers-it-again-or-drops-it.md), [D-218](../../adr/0218-a-message-is-delivered-again-only-into-room-its-publisher-s-stream-has-without-pushing-out-a-message-a-subscriber-has-not-taken.md)
+**Records:** [D-41](../../adr/0041-integration-events-publish-consumes-and-inbox.md), [D-206](../../adr/0206-events-between-applications-travel-over-nats-jetstream-which-the-chart-installs-through-a-bus-proxy-of-each-application-s-own-that-holds-its-credential-and-checks-what-it-publishes.md), [D-210](../../adr/0210-an-application-s-adapter-talks-to-its-bus-proxy-in-json-over-http-under-v1-with-a-batch-to-publish-a-long-poll-per-durable-consumer-and-an-opaque-acknowledgement.md), [D-216](../../adr/0216-a-message-a-subscriber-does-not-take-after-ten-deliveries-is-parked-in-its-environment-where-a-person-sees-it-and-delivers-it-again-or-drops-it.md), [D-218](../../adr/0218-a-message-is-delivered-again-only-into-room-its-publisher-s-stream-has-without-pushing-out-a-message-a-subscriber-has-not-taken.md), [D-226](../../adr/0226-the-governance-plane-writes-since-when-each-grant-of-a-subscription-is-in-force-and-the-operator-starts-a-durable-consumer-there-and-makes-again-one-an-earlier-grant-made.md)
 
 **Known gaps:** [G-14](../../ADR.md#g-14)
 
@@ -23,7 +23,13 @@ ephemeral environment waits for it, and a production one is ready without it
 ([`Ehos.Operator.Nats.Accounts`](../../../lib/ehos/operator/nats/accounts.ex)). In each
 environment's account, the operator makes a stream for each application that publishes there and a
 durable consumer for each engine consumer granted a name, from the environment's deployments, and
-deletes those no longer in force. A stream the server lost is made again, and the environment's
+deletes those no longer in force. The target is that a durable consumer starts when its grant
+came in force, which the governance plane writes into the subscriber's deployment, and is made
+again when a later grant replaces the one that made it, so that a subscriber gets every event
+published while its grant was in force and none from outside it
+([D-226](../../adr/0226-the-governance-plane-writes-since-when-each-grant-of-a-subscription-is-in-force-and-the-operator-starts-a-durable-consumer-there-and-makes-again-one-an-earlier-grant-made.md)). What runs
+starts a consumer 5 minutes before the pass that first wanted it, and falls short in the two cases
+under "What it does not protect". A stream the server lost is made again, and the environment's
 status names its publisher, whose relay a person resets
 ([`Ehos.Operator.Nats.Streams`](../../../lib/ehos/operator/nats/streams.ex),
 `test/cluster/nats_streams_test.exs`). On the same pass, the operator reads how each durable
@@ -146,7 +152,9 @@ Whatever carries the events has to meet what ehos_contract already asks of a bus
     or a release alike, a consumer not made yet starts 5 minutes before the pass that finds it:
     it gets what was published in those 5 minutes, and not what was published before them while
     it waited. A consumer already in place is kept as it is, so if its grant is revoked and given
-    again while no pass runs, it still gets what was published between the two. The status keeps
+    again while no pass runs, it still gets what was published between the two. Both cases close
+    once [D-226](../../adr/0226-the-governance-plane-writes-since-when-each-grant-of-a-subscription-is-in-force-and-the-operator-starts-a-durable-consumer-there-and-makes-again-one-an-earlier-grant-made.md)
+    is built ([#2413](https://github.com/EmpoweredHouse/eh-os/issues/2413)). The status keeps
     the times with the records of the consumers in place, 256 in all: past that, the consumers
     that waited longest keep their times, and the others start 5 minutes before the pass that
     makes them. If no pass runs for more than 5 minutes after
