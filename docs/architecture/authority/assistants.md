@@ -151,6 +151,13 @@ server answers reads and sends commands.
   take, so that document does not move while it decides
   ([`binding_lock_test.exs`](../../../test/ehos/binding_lock_test.exs),
   [#2258](https://github.com/EmpoweredHouse/eh-os/issues/2258)).
+- A deployment that a person confirms on the deploy page is bound to the assistant document in
+  force that its preview read, as the version in force is. When another document is in force when
+  the person confirms, EHOS refuses the deployment and the person previews it again
+  ([`keeping_test.exs`](../../../test/ehos/assistants/keeping_test.exs),
+  [#2259](https://github.com/EmpoweredHouse/eh-os/issues/2259)). EHOS reads that document before
+  it compares what the deployment opens, so a deployment decided between the two reads also
+  refuses the confirmation.
 - The review of a promotion lists each capability whose exposure, confirmation or guidance differs
   from production, with both versions of the guidance and if the contract or the domain opens it.
   The approver reads the list in the console and through EHOS's API

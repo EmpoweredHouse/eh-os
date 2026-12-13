@@ -80,7 +80,9 @@ defmodule Ehos.ClusterCase do
         output
 
       {output, status} ->
-        ExUnit.Assertions.flunk("kubectl #{Enum.join(args, " ")} exited #{status}:\n#{output}")
+        ExUnit.Assertions.flunk(
+          redacted("kubectl #{Enum.join(args, " ")} exited #{status}:\n#{output}")
+        )
     end
   end
 
@@ -146,7 +148,8 @@ defmodule Ehos.ClusterCase do
   end
 
   # `attempt` is said when it is not the first: the attempts before it failed on the Kubernetes
-  # API's timeout, and what they printed is not shown.
+  # API's timeout, and what they printed is not shown. A script run in the operator's container
+  # can hold a NATS seed, and a crash prints its arguments, so the message is `redacted/1` (#2228).
   @spec failed!([String.t()], {String.t(), String.t(), non_neg_integer()}, pos_integer()) ::
           no_return()
   defp failed!(args, {stdout, stderr, status}, attempt) do
@@ -154,7 +157,9 @@ defmodule Ehos.ClusterCase do
       if attempt > 1, do: " on attempt #{attempt}, after the API timed out", else: ""
 
     ExUnit.Assertions.flunk(
-      "kubectl #{Enum.join(args, " ")} exited #{status}#{tried}:\n#{stdout}\nstderr:\n#{stderr}"
+      redacted(
+        "kubectl #{Enum.join(args, " ")} exited #{status}#{tried}:\n#{stdout}\nstderr:\n#{stderr}"
+      )
     )
   end
 
@@ -291,8 +296,10 @@ defmodule Ehos.ClusterCase do
 
     if created != allowed or status == 0 != (allowed == length(paths)) do
       ExUnit.Assertions.flunk(
-        "kubectl #{Enum.join(args, " ")} exited #{status}, creating #{created} of " <>
-          "#{length(paths)}, #{allowed} named in no error:\n#{stdout}\nstderr:\n#{stderr}"
+        redacted(
+          "kubectl #{Enum.join(args, " ")} exited #{status}, creating #{created} of " <>
+            "#{length(paths)}, #{allowed} named in no error:\n#{stdout}\nstderr:\n#{stderr}"
+        )
       )
     end
 
@@ -670,7 +677,9 @@ defmodule Ehos.ClusterCase do
   A probe whose own namespace or labels hold the rule that refuses it uses `refused`, and so
   tests that the rule refuses the connection once it is in place. A probe that only the target's
   rules refuse tries once: a new pod is outside the target's allowed peers from its start, so a
-  late refusal there would be another fault. A probe that expects to get through tries once too.
+  late refusal there would be another fault. A probe that expects to get through tries once
+  too, unless the target's rules must first learn the new pod's address, which they do only at
+  kube-router's next sync (#2286): such a probe tries again for a bound.
   Each `blocked after N s` is also printed to the test run's output, with the namespace and the
   target, so CI's log shows how long a new pod waited for its rules; N counts the probe's wait
   of five seconds and the attempts, so it is an upper bound.
@@ -1118,8 +1127,21 @@ defmodule Ehos.ClusterCase do
     end
   end
 
-  # A role's verifier, should any line of the failure hold one, is cut out.
-  defp redacted(text), do: String.replace(text, ~r/SCRAM-SHA-256\$[^\s"]+/, "[verifier]")
+  @doc """
+  `text` with each credential a cluster test can meet cut out, for a failure message or a log line
+  a test prints: a JWT, a NATS seed (an NKey seed of any kind), a PostgreSQL role's SCRAM verifier
+  and the password of a URL. CI's log keeps what a test prints, so a test prints no credential,
+  also when a script or a crash report holds one. A JWT goes first: a seed's pattern inside one
+  would leave the rest of the token.
+  """
+  @spec redacted(String.t()) :: String.t()
+  def redacted(text) do
+    text
+    |> String.replace(~r/eyJ[\w-]+\.[\w-]+\.[\w-]*/, "[jwt]")
+    |> String.replace(~r/(?<![A-Z2-7])S[OACUNX][A-Z2-7]{40,}/, "[seed]")
+    |> String.replace(~r/SCRAM-SHA-256\$[^\s"]+/, "[verifier]")
+    |> String.replace(~r{(://[^:/@\s]*:)[^/@\s]+@}, "\\1[password]@")
+  end
 
   @doc """
   The roles of the chart's instance `instance` that CloudNativePG has not applied as their object

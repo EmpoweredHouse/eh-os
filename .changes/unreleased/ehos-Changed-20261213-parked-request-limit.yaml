@@ -1,0 +1,7 @@
+project: ehos
+kind: Changed
+body: 'A person can send at most 30 requests a minute to deliver again or drop parked messages in one environment, on each node of the governance plane. Past that, the console says when to ask again, and the API answers 429 with Retry-After. Each request reads the status of the environment from the cluster, and the limit bounds those reads.'
+time: 2026-12-13T22:10:00+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/eh-os#2432

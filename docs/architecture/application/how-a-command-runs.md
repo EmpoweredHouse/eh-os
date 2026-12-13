@@ -96,9 +96,9 @@ machine and in tests, the application's configuration may allow it
   ([#94](https://github.com/EmpoweredHouse/eh-os/issues/94), [G-9](../../ADR.md#g-9)).
 - **No application calls another as itself**, and acting for a person in another application is
   not designed beyond pages using that person's own credential ([G-2](../../ADR.md#g-2), [G-3](../../ADR.md#g-3)).
-- **The seed acts in every process.** The engine that EHOS pins has the seed actor, but EHOS gives
-  no mark of the seed run and the engine does not require one. Today any of the application's code
-  can act as the seed, in production too, and the seed cannot record a listed inbound fact
+- **The seed acts in every process.** EHOS marks the seed run, but the engine that EHOS pins does
+  not require the mark. Today any of the application's code can act as the seed, in production too,
+  and the seed cannot record a listed inbound fact
   ([D-221](../../adr/0221-the-seed-actor-acts-only-in-the-seed-run-ehos-starts-and-may-also-record-the-inbound-facts-its-declaration-lists.md)).
 - **What is published reaches nowhere** outside the application yet
   ([how an event crosses a boundary](../system/event-delivery.md)).

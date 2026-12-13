@@ -548,18 +548,41 @@ defmodule Ehos.SignIn.AssistantExchangeTest do
       max = AssistantExchange.max_view_bytes()
       assert max == 262_144
 
-      within = %{
-        "environment" => "staging",
-        "applications" => [%{"a" => String.duplicate("a", max - 100)}]
-      }
+      within = [%{"a" => String.duplicate("a", max - 100)}]
+      over = [%{"a" => String.duplicate("a", max)}]
 
-      over = %{
-        "environment" => "staging",
-        "applications" => [%{"a" => String.duplicate("a", max)}]
-      }
+      assert {:ok, json} = AssistantExchange.encoded("staging", within)
+      assert Jason.decode!(json) == %{"environment" => "staging", "applications" => within}
+      assert AssistantExchange.encoded("staging", over) == {:error, :view_too_large}
+    end
 
-      assert AssistantExchange.sized(within) == {:ok, within}
-      assert AssistantExchange.sized(over) == {:error, :view_too_large}
+    test "is encoded once, as the JSON its bound measured, to the byte" do
+      max = AssistantExchange.max_view_bytes()
+      envelope = byte_size(~s({"environment":"staging","applications":[]}))
+      # Each application takes 8 bytes beside its string, and a comma between two.
+      fill = fn bytes -> %{"a" => String.duplicate("a", bytes - 8)} end
+      exact = [fill.(1_000), fill.(max - envelope - 1_000 - 1)]
+
+      assert {:ok, json} = AssistantExchange.encoded("staging", exact)
+      assert byte_size(json) == max
+      assert Jason.decode!(json) == %{"environment" => "staging", "applications" => exact}
+
+      past = [fill.(1_000), fill.(max - envelope - 1_000)]
+      assert AssistantExchange.encoded("staging", past) == {:error, :view_too_large}
+
+      assert AssistantExchange.encoded("staging", []) ==
+               {:ok, ~s({"environment":"staging","applications":[]})}
+    end
+
+    test "stops encoding at the first application that takes it past the bound" do
+      max = AssistantExchange.max_view_bytes()
+      # A value Jason refuses to encode: reached only if the encoding went on past the bound.
+      unencodable = %{"a" => <<0xFF>>}
+
+      assert AssistantExchange.encoded("staging", [
+               %{"a" => String.duplicate("a", max)},
+               unencodable
+             ]) == {:error, :view_too_large}
     end
 
     test "is refused, and logged, when the applications a person holds open more than 256 KiB",
@@ -625,8 +648,11 @@ defmodule Ehos.SignIn.AssistantExchangeTest do
   defp exchange(token, resource),
     do: AssistantExchange.exchange(%{"subject_token" => token, "resource" => resource})
 
-  defp view(token, environment),
-    do: AssistantExchange.view(%{"subject_token" => token, "environment" => environment})
+  defp view(token, environment) do
+    with {:ok, json} <-
+           AssistantExchange.view(%{"subject_token" => token, "environment" => environment}),
+         do: {:ok, Jason.decode!(json)}
+  end
 
   # An assistant token through a sign-in whose refresh family lives, as the token endpoint issues it:
   # made `ago:` seconds back, now by default.

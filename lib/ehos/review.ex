@@ -46,6 +46,7 @@ defmodule Ehos.Review do
           digest: String.t(),
           authority_digest: String.t(),
           in_force: String.t() | nil,
+          assistant_in_force: Ecto.UUID.t() | nil,
           authority: String.t(),
           diff: map(),
           assistant_read: boolean(),

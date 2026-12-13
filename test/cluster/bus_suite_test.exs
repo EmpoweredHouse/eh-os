@@ -151,7 +151,7 @@ defmodule Ehos.Cluster.BusSuiteTest do
                       "\nThe first one answered #{inspect(answer)}; the environment's " <>
                       "streams: #{get(environment, "{.status.eventsStreams}")}, conditions: " <>
                       get(environment, "{.status.conditions}") <>
-                      "\nThe reader's proxy logged:\n" <> logs
+                      "\nThe reader's proxy logged:\n" <> redacted(logs)
               },
               __STACKTRACE__
   end
