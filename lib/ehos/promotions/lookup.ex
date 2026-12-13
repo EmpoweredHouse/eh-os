@@ -64,18 +64,9 @@ defmodule Ehos.Promotions.Lookup do
   @spec parsed(ManifestVersion.t()) ::
           {:ok, map()} | {:error, {:would_be_refused, [String.t(), ...]}}
   def parsed(%ManifestVersion{canonical: canonical, digest: digest}),
-    do: canonical |> Manifest.parse() |> kept(digest)
+    do: canonical |> Manifest.parse() |> read(digest)
 
-  # #2390: a v1 manifest says nothing of the workload, so production would refuse to deploy it, for
-  # the reason a deployment gives.
-  defp kept({:ok, %{manifest: %Manifest{}}} = v1, _digest) do
-    {:error, reasons} = Deployments.deployable(v1)
-    {:error, {:would_be_refused, reasons}}
-  end
-
-  defp kept({:ok, %{digest: digest} = parsed}, digest), do: {:ok, parsed}
-
-  defp kept({:error, reasons}, _digest),
+  defp read({:error, reasons}, _digest),
     do:
       {:error,
        {:would_be_refused,
@@ -84,6 +75,14 @@ defmodule Ehos.Promotions.Lookup do
             "refuses it. Deploy a candidate whose manifest EHOS reads now."
           | reasons
         ]}}
+
+  # #2390: what a deployment would not take, such as a v1 manifest, which says nothing of the
+  # workload, production refuses for the reason the deployment gives.
+  defp read({:ok, _parsed} = read, digest),
+    do: read |> Deployments.deployable() |> deployable(digest)
+
+  defp deployable({:ok, %{digest: digest} = parsed}, digest), do: {:ok, parsed}
+  defp deployable({:error, reasons}, _digest), do: {:error, {:would_be_refused, reasons}}
 
   @doc "Where the promotion acts: `Ehos.Deployments.Promotion.scope/1`."
   @spec at(Promotion.t()) :: {:application, Ecto.UUID.t(), Ecto.UUID.t()}

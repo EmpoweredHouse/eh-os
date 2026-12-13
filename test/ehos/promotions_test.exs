@@ -64,6 +64,7 @@ defmodule Ehos.PromotionsTest do
 
     c = %{
       admin: admin,
+      v1: version,
       developer: Scope.for_person(developer),
       owner: Scope.for_person(owner),
       owner_person: owner,
@@ -200,15 +201,13 @@ defmodule Ehos.PromotionsTest do
   end
 
   # #2390: the application's v1 manifest, which the setup submitted, kept as what `kept` names.
-  defp of_v1!(c, kept) do
-    [v1] =
-      Repo.all(
-        from v in Ehos.Applications.ManifestVersion,
-          where: v.application_id == ^c.application.id and like(v.canonical, "%manifest/v1%")
-      )
+  defp of_v1!(c, kept),
+    do: Repo.update!(Ecto.Changeset.change(kept, manifest_version_id: c.v1.id))
 
-    Repo.update!(Ecto.Changeset.change(kept, manifest_version_id: v1.id))
-  end
+  @v1_refused [
+    "a deployment needs an ehos.manifest/v2 or later: an ehos.manifest/v1 says nothing about " <>
+      "the workload, what it needs, serves or is probed on"
+  ]
 
   describe "a request" do
     test "keeps the candidate's image and digests, and what is in force in production", c do
@@ -882,8 +881,7 @@ defmodule Ehos.PromotionsTest do
     test "refuses the request: a deployment needs a v2 manifest or later", c do
       of_v1!(c, c.candidate)
 
-      assert {:error, {:would_be_refused, [first]}} = request(c)
-      assert first =~ "a deployment needs an ehos.manifest/v2 or later"
+      assert request(c) == {:error, {:would_be_refused, @v1_refused}}
       assert Repo.all(Promotion) == []
     end
 
@@ -893,11 +891,11 @@ defmodule Ehos.PromotionsTest do
       of_v1!(c, promotion)
 
       assert {:ok, review} = Promotions.review(c.owner, promotion.id)
-      assert [first] = review.refusals
-      assert first =~ "a deployment needs an ehos.manifest/v2 or later"
+      assert review.refusals == @v1_refused
       refute review.approvable?
 
-      assert {:error, {:would_be_refused, [^first]}} = Promotions.approve(c.owner, promotion.id)
+      assert Promotions.approve(c.owner, promotion.id) ==
+               {:error, {:would_be_refused, @v1_refused}}
 
       assert {:ok, %Promotion{state: :refused}} =
                Promotions.refuse(c.owner, promotion.id, "a v1 manifest")
