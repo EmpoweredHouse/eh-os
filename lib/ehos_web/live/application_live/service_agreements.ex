@@ -97,7 +97,7 @@ defmodule EhosWeb.ApplicationLive.ServiceAgreements do
       </:notice>
       <:empty>
         <span id="no-services-called">
-          No utility services. A service shows here when the deployment of {@application.name} in {@environment.name} asks to call one.
+          No utility services. A utility service shows here when the deployment of {@application.name} in {@environment.name} asks to call one.
         </span>
       </:empty>
 

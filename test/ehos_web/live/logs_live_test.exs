@@ -66,6 +66,15 @@ defmodule EhosWeb.LogsLiveTest do
     refute has_element?(view, "#older-logs")
   end
 
+  test "says what the page shows when the address names an environment it may not read", c do
+    stub_log_store([])
+
+    {:ok, view, _html} = c.conn |> log_in_person(c.reader) |> live(logs(c, c.production))
+
+    assert has_element?(view, "#no-log-environment")
+    refute has_element?(view, "#log-lines")
+  end
+
   test "opens the first environment it may read when none is named, with the filters given", c do
     stub_log_store([])
     conn = log_in_person(c.conn, c.reader)

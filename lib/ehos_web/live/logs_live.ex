@@ -41,6 +41,14 @@ defmodule EhosWeb.LogsLive do
         </.link>
       </nav>
 
+      <p :if={!@environment} id="no-log-environment" class="text-sm text-fg-secondary">
+        The logs show the lines that the workloads of {@application.name} wrote in an environment.
+        Select an environment above. If no environment shows, you cannot read the logs of {@application.name} in any environment.
+        <.docs_link path="architecture/operation/logs-and-telemetry.md">
+          Logs and telemetry
+        </.docs_link>
+      </p>
+
       <.logs
         :if={@environment}
         form={@form}

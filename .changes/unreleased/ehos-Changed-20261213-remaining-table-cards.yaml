@@ -1,6 +1,6 @@
 project: ehos
 kind: Changed
-body: 'The console draws the remaining lists of an application as table cards: the deployments before the one in force, the callers of a utility service and the utility services an application calls, the copies of a utility service in the previews of other applications, and the logs of an application and of the installation. Each card says why it is empty. "Follow logs" is in the head of the card of logs, and "Add a service entry" opens its form from the head of its card. The card of builds says that it shows the 50 newest builds.'
+body: 'More lists of the console are table cards, with their count and a sentence when they are empty. These lists are the deployments before the one in force, the callers of a utility service, the utility services that an application calls, and the copies of a utility service in previews. The logs of an application and of the installation are a table card too, with "Follow logs" in its head. The card of builds says that it shows the 50 newest builds.'
 time: 2026-12-13T21:15:00+01:00
 custom:
     Breaking: "No"
