@@ -38,7 +38,7 @@ words, starting with "None:".
 | GET | /api/v1/sessions/:id | EmpoweredHouse/ehos-tools#924, for `ehosctl db connect` to show a session that is opening; its answer names the schema of the application, as the answer that opens it does |
 | DELETE | /api/v1/sessions/:id | EmpoweredHouse/ehos-tools#924, `ehosctl db end`, and `ehosctl db connect` when `psql` exits |
 | GET | /api/v1/data-ca | EmpoweredHouse/ehos-tools#924, `ehosctl login`, which keeps the data CA ([D-179](adr/0179-ehosctl-reaches-the-data-gateway-at-data-host-with-one-websocket-per-connection-proving-its-session-with-a-self-signed-p-256-certificate-for-the-key-it-sent.md)) |
-| GET | /api/v1/me/github-accounts | `ehosctl github list` |
+| GET | /api/v1/me/github-accounts | `ehosctl github list`, which reads every page; EmpoweredHouse/ehos-tools#1599 follows the pages |
 | DELETE | /api/v1/me/github-accounts/:id | `ehosctl github remove` |
 | POST | /api/v1/me/github-accounts/attempts | EmpoweredHouse/ehos-tools#1581, `ehosctl github link`, which opens the console's page that the answer gives in the browser |
 | GET | /api/v1/me/github-accounts/attempts/:id | EmpoweredHouse/ehos-tools#1581, `ehosctl github link`, which reads how its attempt ended |

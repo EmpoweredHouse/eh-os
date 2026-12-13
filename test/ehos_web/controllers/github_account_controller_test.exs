@@ -68,6 +68,56 @@ defmodule EhosWeb.GitHubAccountControllerTest do
     assert removed
   end
 
+  test "a person's links come 50 a page, the newest first, each page naming the next", c do
+    start = ~U[2026-11-01 10:00:00Z]
+
+    links =
+      for minute <- 1..51 do
+        Repo.insert!(%GitHubAccount{
+          person_id: c.grace.id,
+          github_id: System.unique_integer([:positive]),
+          login: "grace-gh-#{minute}",
+          linked_at: DateTime.add(start, minute, :minute),
+          proof: :github_sign_in
+        })
+      end
+
+    newest_first = links |> Enum.reverse() |> Enum.map(& &1.id)
+
+    conn = build_conn() |> as(c.grace) |> get("/api/v1/me/github-accounts")
+    first = json_response(conn, 200)["accounts"]
+    assert Enum.map(first, & &1["id"]) == Enum.take(newest_first, 50)
+
+    [link] = get_resp_header(conn, "link")
+
+    [_link, next] =
+      Regex.run(~r/^<http[^>]*(\/api\/v1\/me\/github-accounts\?before=[^>]+)>; rel="next"$/, link)
+
+    conn = build_conn() |> as(c.grace) |> get(next)
+
+    assert Enum.map(json_response(conn, 200)["accounts"], & &1["id"]) ==
+             Enum.drop(newest_first, 50)
+
+    assert get_resp_header(conn, "link") == []
+  end
+
+  test "a cursor this API did not give is refused", c do
+    forged = Base.url_encode64(Jason.encode!(["yesterday", "not-an-id"]), padding: false)
+
+    for cursor <- ["not base64!", forged] do
+      conn =
+        build_conn()
+        |> as(c.grace)
+        |> get("/api/v1/me/github-accounts", %{"before" => cursor})
+
+      assert json_response(conn, 422) == %{
+               "error" => "invalid",
+               "message" =>
+                 "before is not a cursor this API gave. Read the list again from its first page."
+             }
+    end
+  end
+
   @tag evidence: "D-222"
   test "a people manager lists every person's link", c do
     link =

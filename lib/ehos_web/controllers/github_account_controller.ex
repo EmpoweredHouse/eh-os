@@ -3,8 +3,8 @@ defmodule EhosWeb.GitHubAccountController do
   The GitHub accounts linked to people, through EHOS's API (D-110), by the same functions as the
   console's (`Ehos.DeploymentIdentities.GitHubAccounts`):
 
-  - `GET /api/v1/me/github-accounts` lists one's own links, each with when it was made and how it
-    was proved (D-222);
+  - `GET /api/v1/me/github-accounts` lists one's own links, the newest first, 50 a page, each with
+    when it was made and how it was proved (D-222);
   - `DELETE /api/v1/me/github-accounts/:id` removes one's own;
   - `POST /api/v1/me/github-accounts/attempts` starts an attempt to link one's account by signing
     in with GitHub (D-222), and gives the console's address that `ehosctl` opens in the browser;
@@ -17,13 +17,67 @@ defmodule EhosWeb.GitHubAccountController do
 
   import EhosWeb.APIRefusal, only: [refuse: 4]
 
+  # As the console's page shows them (`EhosWeb.GitHubAccountsLive`).
+  @page 50
+
   alias Ehos.DeploymentIdentities.{GitHubAccount, GitHubAccounts}
   alias EhosWeb.GitHubAccountsLive
 
-  @doc "`GET /api/v1/me/github-accounts`: the caller's own GitHub accounts."
+  @doc """
+  `GET /api/v1/me/github-accounts`: a page of the caller's own GitHub accounts, the newest first.
+  A full page names the next in a `Link: rel="next"` header, with `before`, a cursor of its last
+  account.
+  """
   @spec mine(Plug.Conn.t(), map()) :: Plug.Conn.t()
-  def mine(conn, _params) do
-    json(conn, %{accounts: Enum.map(GitHubAccounts.mine(conn.assigns.current_scope), &shown/1)})
+  def mine(conn, params) do
+    case before(params["before"]) do
+      {:ok, before} ->
+        accounts =
+          GitHubAccounts.mine(conn.assigns.current_scope, limit: @page, before: before)
+
+        conn
+        |> next_link(accounts)
+        |> json(%{accounts: Enum.map(accounts, &shown/1)})
+
+      :error ->
+        refuse(
+          conn,
+          :unprocessable_entity,
+          :invalid,
+          "before is not a cursor this API gave. Read the list again from its first page."
+        )
+    end
+  end
+
+  # The cursor is the last account's `linked_at` and id, as JSON in unpadded base64url: opaque to
+  # the caller, and read back only when both are what they must be.
+  defp before(nil), do: {:ok, nil}
+
+  defp before(cursor) when is_binary(cursor) do
+    with {:ok, json} <- Base.url_decode64(cursor, padding: false),
+         {:ok, [linked_at, id]} when is_binary(linked_at) <- Jason.decode(json),
+         {:ok, linked_at, 0} <- DateTime.from_iso8601(linked_at),
+         {:ok, id} <- Ecto.UUID.cast(id) do
+      {:ok, {linked_at, id}}
+    else
+      _invalid -> :error
+    end
+  end
+
+  defp before(_other), do: :error
+
+  # A page that is not full is the last.
+  defp next_link(conn, accounts) when length(accounts) < @page, do: conn
+
+  defp next_link(conn, accounts) do
+    %GitHubAccount{linked_at: linked_at, id: id} = List.last(accounts)
+    cursor = Base.url_encode64(Jason.encode!([linked_at, id]), padding: false)
+
+    put_resp_header(
+      conn,
+      "link",
+      ~s(<#{url(~p"/api/v1/me/github-accounts?#{[before: cursor]}")}>; rel="next")
+    )
   end
 
   @doc """
