@@ -593,7 +593,7 @@ defmodule EhosWeb.EnvironmentLive do
          |> assign(:visible, MapSet.new())
          |> assign(:deployable, MapSet.new())
          |> assign(:setting, nil)
-         |> assign(:state, :pending)
+         |> assign(state: :pending, asking?: false)
          |> assign(:manage_resources?, Resources.manage?(socket.assigns.current_scope))
          |> assign(:serves, Resources.serves(environment))
          |> assign(:bindable, bindable(socket.assigns.current_scope, environment))
@@ -689,7 +689,7 @@ defmodule EhosWeb.EnvironmentLive do
         {:exit, reason} -> state({:error, reason})
       end
 
-    {:noreply, assign(socket, :state, state)}
+    {:noreply, assign(socket, state: state, asking?: false)}
   end
 
   @impl true
@@ -1129,10 +1129,17 @@ defmodule EhosWeb.EnvironmentLive do
   end
 
   # Asks the cluster in a task once the page is connected; the first render shows `:pending`.
+  # One read at a time: a request or a tick during a read waits for the read after it, which the
+  # timer starts when this one ends, so no loop of events starts reads that run at once.
+  defp ask(%{assigns: %{asking?: true}} = socket), do: socket
+
   defp ask(socket) do
     if connected?(socket) do
       name = socket.assigns.environment.name
-      start_async(socket, :status, fn -> Environments.status(name) end)
+
+      socket
+      |> assign(:asking?, true)
+      |> start_async(:status, fn -> Environments.status(name) end)
     else
       socket
     end

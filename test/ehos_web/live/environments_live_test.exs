@@ -437,6 +437,45 @@ defmodule EhosWeb.EnvironmentsLiveTest do
   end
 
   describe "/environments/:name" do
+    test "reads the cluster again only once the read before it answered", %{conn: conn} do
+      environment = environment_fixture()
+      test = self()
+
+      # Each read waits until the test lets it answer.
+      stub(ClusterMock, :environment_status, fn _name ->
+        send(test, {:reading, self()})
+
+        receive do
+          :go -> {:ok, @ready}
+        end
+      end)
+
+      {:ok, view, _html} =
+        live(
+          log_in_person(conn, platform_viewer_fixture()),
+          ~p"/environments/#{environment.name}"
+        )
+
+      assert_receive {:reading, first}
+
+      # Refused requests and a tick during the read start no read of their own.
+      for _request <- 1..3, do: render_hook(view, "parked", %{"action" => "neither"})
+
+      send(view.pid, :refresh)
+      _html = render(view)
+      refute_receive {:reading, _another}, 100
+
+      send(first, :go)
+      render_async(view)
+      send(view.pid, :refresh)
+      assert_receive {:reading, second}
+      send(second, :go)
+      render_async(view)
+
+      # The end of a read starts no read: the next waits for the timer.
+      refute_receive {:reading, _another}, 100
+    end
+
     test "shows the environment, its namespace and what the operator said", %{conn: conn} do
       environment_fixture(%{name: "production", type: "production"})
 
