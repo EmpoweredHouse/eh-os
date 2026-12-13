@@ -13,27 +13,20 @@ defmodule Ehos.Dev.McpMemoryTest do
 
   setup do
     stub(ClockMock, :sleep, fn _milliseconds -> :ok end)
-    :ok
+    %{docker: measured_docker()}
   end
 
-  test "reads the most memory while the role starts, what it holds once started, with its caches full, and under load",
-       %{tmp_dir: dir} do
-    reads = :counters.new(1, [])
+  test "reads the most memory while the role starts, what it holds once started, with its caches full, and while it serves the requests",
+       %{tmp_dir: dir, docker: docker} do
+    test = self()
 
     stub(CommandRunnerMock, :run, fn
-      "docker", ["run" | _args] ->
-        {"container\n", 0}
+      "docker", ["exec", _name, "timeout", "300", "/app/bin/ehos", "rpc", code] = args ->
+        send(test, {:rpc, code})
+        docker.("docker", args)
 
-      "docker", ["exec", _name, "cat", "/sys/fs/cgroup/memory.stat"] ->
-        :counters.add(reads, 1, 1)
-        mock_stat(:counters.get(reads, 1))
-
-      "docker", ["exec", _name, "timeout", "300", "/app/bin/ehos", "rpc", code] ->
-        send(self(), {:rpc, code})
-        {"", 0}
-
-      "docker", ["rm", "--force", _name] ->
-        {"", 0}
+      command, args ->
+        docker.(command, args)
     end)
 
     assert McpMemory.measure("ehos:measure",
@@ -41,30 +34,143 @@ defmodule Ehos.Dev.McpMemoryTest do
              clock: ClockMock,
              dir: dir
            ) ==
-             {:ok, %{start_peak: 241, started: 220, full: 269, loaded: 301}}
+             {:ok, %{start_peak: 241, started: 220, full: 269, loaded: 330}}
 
     fill = McpMemory.fill()
-    load = McpMemory.load()
     assert_received {:rpc, ^fill}
-    assert_received {:rpc, ^load}
 
     assert File.read!(Path.join(dir, "request-state-key")) =~ ~r/\A[A-Za-z0-9+\/]{64}\z/
+
+    for script <- ["stub.exs", "client.exs"] do
+      assert {:ok, _quoted} = dir |> Path.join(script) |> File.read!() |> Code.string_to_quoted()
+    end
   end
 
-  test "says why the role stopped, from the end of its log, and removes the container",
+  test "makes a certificate authority and a certificate it signed for the stub's two names",
        %{tmp_dir: dir} do
-    expect(CommandRunnerMock, :run, fn "docker", ["run" | _args] -> {"", 0} end)
-    expect(CommandRunnerMock, :run, fn "docker", ["exec" | _args] -> {"anon 1048576\n", 0} end)
+    stub(CommandRunnerMock, :run, fn "docker", _args -> {"", 1} end)
 
-    expect(CommandRunnerMock, :run, fn "docker", ["exec" | _args] ->
-      {"Error: container is not running\n", 1}
+    assert {:error, _failed} =
+             McpMemory.measure("ehos:measure", runner: CommandRunnerMock, dir: dir)
+
+    [{:Certificate, certificate, :not_encrypted}] =
+      :public_key.pem_decode(File.read!(Path.join(dir, "stub.crt")))
+
+    authorities =
+      for {:Certificate, der, :not_encrypted} <-
+            :public_key.pem_decode(File.read!(Path.join(dir, "ca.crt"))),
+          do: der
+
+    assert {:ok, _path} =
+             :public_key.pkix_path_validation(
+               List.last(authorities),
+               Enum.reverse(authorities) |> tl() |> Enum.concat([certificate]),
+               []
+             )
+
+    assert :public_key.pkix_verify_hostname(certificate, dns_id: ~c"governance")
+    assert :public_key.pkix_verify_hostname(certificate, dns_id: ~c"billing")
+    refute :public_key.pkix_verify_hostname(certificate, dns_id: ~c"mcp")
+
+    assert [{:ECPrivateKey, _der, :not_encrypted}] =
+             :public_key.pem_decode(File.read!(Path.join(dir, "stub.key")))
+  end
+
+  test "fails unless every request was answered", %{tmp_dir: dir, docker: docker} do
+    stub(CommandRunnerMock, :run, fn
+      "docker", ["logs", "ehos-mcp-memory-" <> _client = container] = args ->
+        if String.ends_with?(container, "-client"),
+          do: {~s(ehos-mcp-memory: outcomes {"answered":79,"status 503":1}\n), 0},
+          else: docker.("docker", args)
+
+      command, args ->
+        docker.(command, args)
     end)
 
-    expect(CommandRunnerMock, :run, fn "docker", ["logs", "--tail", "30", _name] ->
-      {"cannot start the mcp role: EHOS_MCP is not set\n", 0}
+    assert McpMemory.measure("ehos:measure",
+             runner: CommandRunnerMock,
+             clock: ClockMock,
+             dir: dir
+           ) ==
+             {:error, ~s(not every request was answered: {"answered":79,"status 503":1})}
+  end
+
+  test "says when the client stopped without saying how its requests ended", %{
+    tmp_dir: dir,
+    docker: docker
+  } do
+    stub(CommandRunnerMock, :run, fn
+      "docker", ["logs", "ehos-mcp-memory-" <> _client = container] = args ->
+        if String.ends_with?(container, "-client"),
+          do: {"** (MatchError) no match\n", 0},
+          else: docker.("docker", args)
+
+      command, args ->
+        docker.(command, args)
     end)
 
-    expect(CommandRunnerMock, :run, fn "docker", ["rm", "--force", _name] -> {"", 0} end)
+    assert McpMemory.measure("ehos:measure",
+             runner: CommandRunnerMock,
+             clock: ClockMock,
+             dir: dir
+           ) ==
+             {:error, "the client said nothing of its requests"}
+  end
+
+  test "says when the stub did not start, with the end of its log", %{
+    tmp_dir: dir,
+    docker: docker
+  } do
+    stub(CommandRunnerMock, :run, fn
+      "docker", ["logs", "ehos-mcp-memory-" <> _stub = container] = args ->
+        if String.ends_with?(container, "-stub"),
+          do: {"** (File.Error) could not read file\n", 0},
+          else: docker.("docker", args)
+
+      command, args ->
+        docker.(command, args)
+    end)
+
+    assert McpMemory.measure("ehos:measure",
+             runner: CommandRunnerMock,
+             clock: ClockMock,
+             dir: dir
+           ) ==
+             {:error, "the stub did not start:\n** (File.Error) could not read file\n"}
+  end
+
+  test "says when the requests did not end in time", %{tmp_dir: dir, docker: docker} do
+    stub(CommandRunnerMock, :run, fn
+      "docker", ["inspect" | _args] -> {"true\n", 0}
+      command, args -> docker.(command, args)
+    end)
+
+    assert McpMemory.measure("ehos:measure",
+             runner: CommandRunnerMock,
+             clock: ClockMock,
+             dir: dir
+           ) ==
+             {:error, "the requests did not end within 180 seconds"}
+  end
+
+  test "says why the role stopped, from the end of its log, and removes everything",
+       %{tmp_dir: dir} do
+    test = self()
+
+    stub(CommandRunnerMock, :run, fn
+      "docker", ["exec", _name, "cat", _stat] ->
+        {"Error: container is not running\n", 1}
+
+      "docker", ["logs", "--tail", "30", _name] ->
+        {"cannot start the mcp role: EHOS_MCP is not set\n", 0}
+
+      "docker", [remove, _how, object] when remove in ["rm", "network"] ->
+        send(test, {:removed, object})
+        {"", 0}
+
+      "docker", _args ->
+        {"", 0}
+    end)
 
     assert McpMemory.measure("ehos:measure",
              runner: CommandRunnerMock,
@@ -74,6 +180,14 @@ defmodule Ehos.Dev.McpMemoryTest do
              {:error,
               "reading the role's memory failed (1):\nError: container is not running\n" <>
                 "\nThe end of the role's log:\ncannot start the mcp role: EHOS_MCP is not set\n"}
+
+    assert_received {:removed, client}
+    assert_received {:removed, stub}
+    assert_received {:removed, role}
+    assert_received {:removed, network}
+    assert client == role <> "-client"
+    assert stub == role <> "-stub"
+    assert network == role
   end
 
   test "says the last reason when the role's memory is never read", %{tmp_dir: dir} do
@@ -108,16 +222,55 @@ defmodule Ehos.Dev.McpMemoryTest do
              {:error, "docker exec failed (1):\n** (MatchError) {:ok, 0}\n"}
   end
 
-  test "fails a measurement whose container Docker did not remove, and names it", %{tmp_dir: dir} do
+  test "fails a measurement whose container or network Docker did not remove, and names each",
+       %{tmp_dir: dir, docker: docker} do
     test = self()
 
     stub(CommandRunnerMock, :run, fn
-      "docker", ["exec", _name, "cat", _stat] ->
-        {"anon 1048576\n", 0}
-
       "docker", ["rm", "--force", name] ->
         send(test, {:name, name})
         {"Error response from daemon: device or resource busy\n", 1}
+
+      "docker", ["network", "rm", name] ->
+        {"Error response from daemon: #{name} has active endpoints\n", 1}
+
+      command, args ->
+        docker.(command, args)
+    end)
+
+    assert {:error, message} =
+             McpMemory.measure("ehos:measure",
+               runner: CommandRunnerMock,
+               clock: ClockMock,
+               dir: dir
+             )
+
+    assert_received {:name, client}
+    assert_received {:name, stub}
+    assert_received {:name, name}
+
+    assert message ==
+             Enum.map_join([client, stub, name], "\n", fn container ->
+               "Docker did not remove the container #{container} (1):\n" <>
+                 "Error response from daemon: device or resource busy\n" <>
+                 "Remove it with `docker rm --force #{container}`."
+             end) <>
+               "\nDocker did not remove the network #{name} (1):\n" <>
+               "Error response from daemon: #{name} has active endpoints\n" <>
+               "Remove it with `docker network rm #{name}`."
+  end
+
+  test "adds what Docker did not remove to the reason a measurement failed",
+       %{tmp_dir: dir} do
+    stub(CommandRunnerMock, :run, fn
+      "docker", ["exec" | _args] ->
+        {"Error: No such exec\n", 1}
+
+      "docker", ["logs" | _args] ->
+        {"", 1}
+
+      "docker", ["rm", "--force", "ehos-mcp-memory-" <> _role = name] ->
+        if String.ends_with?(name, "-stub"), do: {"busy\n", 1}, else: {"", 0}
 
       "docker", _args ->
         {"", 0}
@@ -130,39 +283,17 @@ defmodule Ehos.Dev.McpMemoryTest do
                dir: dir
              )
 
-    assert_received {:name, name}
-
-    assert message ==
-             "Docker did not remove the container #{name} (1):\n" <>
-               "Error response from daemon: device or resource busy\n" <>
-               "Remove it with `docker rm -f #{name}`."
-  end
-
-  test "adds the container Docker did not remove to the reason a measurement failed",
-       %{tmp_dir: dir} do
-    stub(CommandRunnerMock, :run, fn
-      "docker", ["exec" | _args] -> {"Error: No such exec\n", 1}
-      "docker", ["logs" | _args] -> {"", 1}
-      "docker", ["rm", "--force", _name] -> {"busy\n", 1}
-      "docker", _args -> {"", 0}
-    end)
-
-    assert {:error, message} =
-             McpMemory.measure("ehos:measure",
-               runner: CommandRunnerMock,
-               clock: ClockMock,
-               dir: dir
-             )
-
     assert message =~
-             ~r/\Areading the role's memory failed \(1\):\nError: No such exec\n\nDocker did not remove the container ehos-mcp-memory-[0-9a-f]{24} \(1\):\nbusy\n/
+             ~r/\Areading the role's memory failed \(1\):\nError: No such exec\n\nDocker did not remove the container ehos-mcp-memory-[0-9a-f]{24}-stub \(1\):\nbusy\nRemove it with `docker rm --force ehos-mcp-memory-[0-9a-f]{24}-stub`.\z/
   end
 
-  test "takes a container Docker no longer has as removed", %{tmp_dir: dir} do
+  test "takes a container or a network Docker no longer has as removed", %{tmp_dir: dir} do
     stub(CommandRunnerMock, :run, fn
+      "docker", ["network", "create" | _args] -> {"", 0}
       "docker", ["run" | _args] -> {"pull access denied\n", 1}
       "docker", ["logs" | _args] -> {"", 1}
       "docker", ["rm", "--force", name] -> {"Error: no such container: #{name}\n", 1}
+      "docker", ["network", "rm", name] -> {"Error: network #{name} not found\n", 1}
     end)
 
     assert McpMemory.measure("ehos:measure",
@@ -173,7 +304,7 @@ defmodule Ehos.Dev.McpMemoryTest do
              {:error, "docker run failed (1):\npull access denied\n"}
   end
 
-  test "removes the container, or names it, when the measurement raises", %{tmp_dir: dir} do
+  test "removes the containers, or names them, when the measurement raises", %{tmp_dir: dir} do
     test = self()
     stub(ClockMock, :sleep, fn _milliseconds -> raise "the clock stopped" end)
 
@@ -183,7 +314,10 @@ defmodule Ehos.Dev.McpMemoryTest do
 
       "docker", ["rm", "--force", name] ->
         send(test, {:removed, name})
-        {"busy\n", 1}
+        {if(String.ends_with?(name, "-client"), do: "", else: "busy\n"), 1}
+
+      "docker", ["network" | _args] ->
+        {"", 0}
     end)
 
     warning =
@@ -193,11 +327,13 @@ defmodule Ehos.Dev.McpMemoryTest do
         end
       end)
 
+    assert_received {:removed, _client}
+    assert_received {:removed, _stub}
     assert_received {:removed, name}
     assert warning =~ "Docker did not remove the container #{name} (1)"
   end
 
-  test "removes the container when the measurement exits", %{tmp_dir: dir} do
+  test "removes the containers when the measurement exits", %{tmp_dir: dir} do
     test = self()
     stub(ClockMock, :sleep, fn _milliseconds -> exit(:stopped) end)
 
@@ -207,6 +343,9 @@ defmodule Ehos.Dev.McpMemoryTest do
 
       "docker", ["rm", "--force", name] ->
         send(test, {:removed, name})
+        {"", 0}
+
+      "docker", ["network" | _args] ->
         {"", 0}
     end)
 
@@ -268,17 +407,23 @@ defmodule Ehos.Dev.McpMemoryTest do
              {:error, "`docker` is not installed"}
   end
 
-  test "runs the image with a scheduler for each CPU of the node, the chart's CPU limit, no network and distribution on" do
+  test "runs the role with a scheduler for each CPU of the node, the chart's CPU limit, on the measurement's network as mcp, and distribution on" do
     args = McpMemory.run_args("ehos-mcp-memory-1", "ehos:measure", "/tmp/m", 8)
 
-    assert ["run", "--detach", "--name", "ehos-mcp-memory-1", "--network", "none" | _rest] = args
+    assert ["run", "--detach", "--name", "ehos-mcp-memory-1" | _rest] = args
+    assert ["--network", "ehos-mcp-memory-1"] == after_flag(args, "--network")
+    assert ["--network-alias", "mcp"] == after_flag(args, "--network-alias")
     assert "ELIXIR_ERL_OPTIONS=+S 8" in args
-    assert ["--cpus", "0.5"] == Enum.drop_while(args, &(&1 != "--cpus")) |> Enum.take(2)
+    assert ["--cpus", "0.5"] == after_flag(args, "--cpus")
     assert "EHOS_ROLE=mcp" in args
     assert "ehos:measure" in args
 
-    "EHOS_MCP=" <> settings = Enum.find(args, &String.starts_with?(&1, "EHOS_MCP="))
-    assert %{"maxViews" => 1000, "maxCredentials" => 5000} = JSON.decode!(settings)
+    assert %{
+             "maxViews" => 1000,
+             "maxCredentials" => 5000,
+             "governance" => "https://governance:4444",
+             "applicationsCa" => "/etc/ehos-mcp-memory/ca.crt"
+           } = settings(args)
 
     cookies = for arg <- args, String.starts_with?(arg, "RELEASE_COOKIE="), do: arg
     assert [_one] = cookies
@@ -291,6 +436,61 @@ defmodule Ehos.Dev.McpMemoryTest do
              )
 
     assert List.last(args) =~ "RELEASE_DISTRIBUTION=sname"
+  end
+
+  test "runs the stub on the measurement's network as governance and billing, answering at the bounds" do
+    args = McpMemory.stub_args("ehos-mcp-memory-1", "ehos:measure", "/tmp/m")
+
+    assert [
+             "run",
+             "--detach",
+             "--name",
+             "ehos-mcp-memory-1-stub",
+             "--network",
+             "ehos-mcp-memory-1"
+           ] ==
+             Enum.take(args, 6)
+
+    assert ["--network-alias", "governance", "--network-alias", "billing"] ==
+             args |> Enum.drop_while(&(&1 != "--network-alias")) |> Enum.take(4)
+
+    assert "VIEW_BYTES=262144" in args
+    assert "ANSWER_BYTES=262144" in args
+    assert %{"maxViews" => 1000} = settings(args)
+
+    assert [
+             "ehos:measure",
+             "/app/bin/ehos",
+             "eval",
+             ~s|Code.eval_file("/etc/ehos-mcp-memory/stub.exs")|
+           ] ==
+             Enum.take(args, -4)
+  end
+
+  test "runs the client on the measurement's network, sending waves of 8 requests of the bounds' size" do
+    args = McpMemory.client_args("ehos-mcp-memory-1", "ehos:measure", "/tmp/m")
+
+    assert [
+             "run",
+             "--detach",
+             "--name",
+             "ehos-mcp-memory-1-client",
+             "--network",
+             "ehos-mcp-memory-1"
+           ] ==
+             Enum.take(args, 6)
+
+    assert "WAVES=10" in args
+    assert "REQUESTS=8" in args
+    assert "BODY_BYTES=262144" in args
+
+    assert [
+             "ehos:measure",
+             "/app/bin/ehos",
+             "eval",
+             ~s|Code.eval_file("/etc/ehos-mcp-memory/client.exs")|
+           ] ==
+             Enum.take(args, -4)
   end
 
   test "makes a cookie erl never reads as a flag" do
@@ -314,15 +514,14 @@ defmodule Ehos.Dev.McpMemoryTest do
     assert {:ok, _quoted} = Code.string_to_quoted(code)
   end
 
-  test "holds as many requests as a pod serves at once, each with the most the bounds let in" do
-    code = McpMemory.load()
-
-    assert McpMemory.held() == %{requests: 8, body: 262_144, view: 262_144, answer: 262_144}
-    assert code =~ "for _request <- 1..8"
-    assert code =~ "Process.register("
-    assert code =~ ~S|%{"a" => rem(i, 10)}|
-    assert code =~ "a request was not built within a minute"
-    assert {:ok, _quoted} = Code.string_to_quoted(code)
+  test "sends as many requests at once as a pod serves, each with the most the bounds let in" do
+    assert McpMemory.held() == %{
+             requests: 8,
+             waves: 10,
+             body: 262_144,
+             view: 262_144,
+             answer: 262_144
+           }
   end
 
   test "reads the anonymous memory of a cgroup v2 in MiB" do
@@ -330,11 +529,56 @@ defmodule Ehos.Dev.McpMemoryTest do
     assert {:error, _no_anon} = McpMemory.parse_anon("cache 1\nrss 2\n")
   end
 
+  # Docker as a measurement that ends finds it: the role's memory as `mock_stat/1` gives it, a
+  # stub that started, a client that runs for two reads and answers every request.
+  defp measured_docker do
+    reads = :counters.new(2, [])
+
+    fn
+      "docker", ["network", "create", "--internal", _name] ->
+        {"", 0}
+
+      "docker", ["run" | _args] ->
+        {"container\n", 0}
+
+      "docker", ["exec", _name, "cat", "/sys/fs/cgroup/memory.stat"] ->
+        :counters.add(reads, 1, 1)
+        mock_stat(:counters.get(reads, 1))
+
+      "docker", ["exec", _name, "timeout", "300", "/app/bin/ehos", "rpc", _code] ->
+        {"", 0}
+
+      "docker", ["logs", "--tail", "30", _name] ->
+        {"", 0}
+
+      "docker", ["logs", container] ->
+        if String.ends_with?(container, "-stub"),
+          do: {"ehos-mcp-memory: stub ready, view 262127 bytes\n", 0},
+          else: {~s(ehos-mcp-memory: outcomes {"answered":80}\n), 0}
+
+      "docker", ["inspect", "--format", "{{.State.Running}}", _client] ->
+        :counters.add(reads, 2, 1)
+        {if(:counters.get(reads, 2) < 3, do: "true\n", else: "false\n"), 0}
+
+      "docker", [remove, _how, _object] when remove in ["rm", "network"] ->
+        {"", 0}
+    end
+  end
+
+  defp after_flag(args, flag), do: args |> Enum.drop_while(&(&1 != flag)) |> Enum.take(2)
+
+  defp settings(args) do
+    "EHOS_MCP=" <> settings = Enum.find(args, &String.starts_with?(&1, "EHOS_MCP="))
+    JSON.decode!(settings)
+  end
+
   # The first read finds no cgroup yet; the role then rises to 241 MiB and settles at 220 MiB;
-  # the read after the caches are filled is the 151st.
+  # the read after the caches are filled is the 151st, and the three under load the next.
   defp mock_stat(1), do: {"Error: cgroup not ready\n", 1}
   defp mock_stat(3), do: {"anon #{241 * 1_048_576}\n", 0}
   defp mock_stat(151), do: {"anon #{269 * 1_048_576}\n", 0}
-  defp mock_stat(152), do: {"anon #{301 * 1_048_576}\n", 0}
+  defp mock_stat(152), do: {"anon #{290 * 1_048_576}\n", 0}
+  defp mock_stat(153), do: {"anon #{330 * 1_048_576}\n", 0}
+  defp mock_stat(154), do: {"anon #{301 * 1_048_576}\n", 0}
   defp mock_stat(_read), do: {"anon #{220 * 1_048_576}\n", 0}
 end

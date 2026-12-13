@@ -417,9 +417,9 @@ mcp:
     # pods when its key changes. The chart refuses its own Secret, `<release>-mcp-request-state`.
     existingSecret: ""
   # -- Requests and limits of the MCP server's container. On a node with 2 CPUs, the server uses
-  # up to 197Mi as it starts, 247Mi with 1000 views and 5000 credentials cached, and 373Mi when it
-  # also serves 8 requests, each with the largest body, view and answer it reads, 256KiB each; on
-  # a node with 32 CPUs, 269Mi and 390Mi. Its views cache can take up to `maxViews` times 64KiB. Measure an image with `mix ehos.mcp.memory` (#2212). Its `ephemeral-storage` limit is also the most it may write to its `/tmp` (#586).
+  # up to 204Mi as it starts, 252Mi with 1000 views and 5000 credentials cached, and up to 391Mi
+  # when it also answers requests, 8 at once, each with the largest body, view and answer it reads,
+  # 256KiB each; on a node with 32 CPUs, 272Mi and 408Mi. Its views cache can take up to `maxViews` times 64KiB. Measure an image with `mix ehos.mcp.memory` (#2212, #2292). Its `ephemeral-storage` limit is also the most it may write to its `/tmp` (#586).
   resources:
     requests:
       cpu: 50m
