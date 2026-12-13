@@ -1627,7 +1627,8 @@ defmodule Ehos.Cluster.ExternalResourceTest do
         ] do
       kubectl(["-n", @data, "delete", "secret", name, "--ignore-not-found"])
 
-      # On stdin, not in kubectl's arguments, which a failure prints.
+      # On stdin, not in kubectl's arguments, which a failure prints; created, not applied, which
+      # would copy the password into an annotation.
       secret = %{
         "apiVersion" => "v1",
         "kind" => "Secret",
@@ -1637,7 +1638,7 @@ defmodule Ehos.Cluster.ExternalResourceTest do
       }
 
       {_stdout, stderr, status} =
-        kubectl_stdout(["-n", @data, "apply", "-f", "-"], Jason.encode!(secret))
+        kubectl_stdout(["-n", @data, "create", "-f", "-"], Jason.encode!(secret))
 
       if status != 0,
         do: flunk("the Secret #{name} was not created (#{status}): #{redacted(stderr)}")

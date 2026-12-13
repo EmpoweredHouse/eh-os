@@ -160,11 +160,14 @@ defmodule Ehos.ClusterCaseTest do
       seed = Nkey.new(:account)
       jwt = "eyJ0eXAiOiJKV1QifQ.eyJzdWIiOiJV-#{seed}x.c2ln-#{seed}"
       url = "ecto://ledger:s3cr%2Ft@shared-rw.ehos-data:5432/apps"
+      json = ~s({"url":"https://api:443/x","by":"a@b"})
 
-      redacted = ClusterCase.redacted("token #{jwt}, #{url}, after #{seed}")
+      redacted =
+        ClusterCase.redacted("token #{jwt}, #{url}, redis://:pw@cache, #{json}, after #{seed}")
 
       assert redacted ==
-               "token [jwt], ecto://ledger:[password]@shared-rw.ehos-data:5432/apps, after [seed]"
+               "token [jwt], ecto://ledger:[password]@shared-rw.ehos-data:5432/apps, " <>
+                 ~s(redis://:[password]@cache, {"url":"https://api:443/x","by":"a@b"}, after [seed])
     end
   end
 end

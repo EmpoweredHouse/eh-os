@@ -1138,7 +1138,7 @@ defmodule Ehos.ClusterCase do
     |> String.replace(~r/eyJ[\w-]+\.[\w-]+\.[\w-]*/, "[jwt]")
     |> String.replace(~r/(?<![A-Z2-7])S[OACUNX][A-Z2-7]{40,}/, "[seed]")
     |> String.replace(~r/SCRAM-SHA-256\$[^\s"]+/, "[verifier]")
-    |> String.replace(~r{(://[^:/@\s]+:)[^@\s]+@}, "\\1[password]@")
+    |> String.replace(~r{(://[^:/@\s]*:)[^/@\s]+@}, "\\1[password]@")
   end
 
   @doc """
