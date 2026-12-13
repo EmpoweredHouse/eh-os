@@ -213,6 +213,11 @@ defmodule EhosWeb.EnvironmentComponents do
       "Another request to deliver again a message of this durable consumer waits, and the " <>
         "status of the environment says why. Ask again after the operator does that request."
 
+  def parked_refusal({:rate_limited, retry_after_ms}),
+    do:
+      "You sent too many requests about parked messages in this environment. Ask again in " <>
+        "#{EhosWeb.Duration.seconds(div(retry_after_ms, 1000) + 1)}."
+
   def parked_refusal(:cluster_refused),
     do:
       "EHOS could not read the status of the environment from the cluster. Try again. If it " <>

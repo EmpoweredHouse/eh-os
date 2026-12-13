@@ -30,6 +30,7 @@ defmodule Ehos.Deployments do
       Ehos.Landscape,
       Ehos.Mailer,
       Ehos.Principals,
+      Ehos.RateLimit,
       Ehos.Repo,
       Ehos.Resources,
       Ehos.Secrets,
