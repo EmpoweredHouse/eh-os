@@ -23,16 +23,15 @@ Each step runs in a session of its own, which the session that keeps this plan s
 | 3 · Linking an account | ☑ | [#2333](https://github.com/EmpoweredHouse/eh-os/issues/2333), [#2336](https://github.com/EmpoweredHouse/eh-os/pull/2336) |
 | 4 · The console, the API and the architecture | ☑ | [#2349](https://github.com/EmpoweredHouse/eh-os/issues/2349), [#2363](https://github.com/EmpoweredHouse/eh-os/pull/2363) |
 | 5 · The chart | ☑ | [#2318](https://github.com/EmpoweredHouse/eh-os/issues/2318), [#2320](https://github.com/EmpoweredHouse/eh-os/pull/2320) |
-| 6 · `ehosctl`, the releases and the run on Kestrow | ◐ | ehos-tools [#1581](https://github.com/EmpoweredHouse/ehos-tools/issues/1581) |
+| 6 · `ehosctl`, the releases and the run on Kestrow | ◐ | ehos-tools [#1581](https://github.com/EmpoweredHouse/ehos-tools/issues/1581), [#1582](https://github.com/EmpoweredHouse/ehos-tools/pull/1582); EHOS [0.41.0](https://github.com/EmpoweredHouse/eh-os/releases/tag/v0.41.0) in [#2418](https://github.com/EmpoweredHouse/eh-os/pull/2418); `ehosctl` [0.70.0](https://github.com/EmpoweredHouse/ehos-tools/releases/tag/v0.70.0) in [ehos-tools#1589](https://github.com/EmpoweredHouse/ehos-tools/pull/1589) |
 
-**Current:** steps 0 to 5 are merged, and the eh-os side of D-222 is complete on `main`. A person
-links an account from the console by signing in with GitHub, and `ehosctl` has its attempts routes.
-No release of EHOS holds it yet. Until `ehosctl` ships `github link` and `--github-app`, the console's
-message for an installation without a GitHub App names a command that no release has.
+**Current:** steps 0 to 5 are merged, and the `ehosctl` side of step 6 too. EHOS 0.41.0 and
+`ehosctl` 0.70.0 are released, on 13 December 2026, and both hold D-222. A person links an account
+from the console or with `ehosctl github link`, and `ehosctl install` or `upgrade --github-app`
+registers the installation's GitHub App.
 
-**Next:** step 6, started on the user's go. The `ehosctl` side is built in
-[EmpoweredHouse/ehos-tools#1581](https://github.com/EmpoweredHouse/ehos-tools/issues/1581). Once it
-is merged, EHOS is released, then `ehosctl` the same day, then the user's run on Kestrow and the retro.
+**Next:** the user's run on Kestrow, which is the judge, then the retro (`ehos-core:retro`). After
+the retro, this plan's status line says it shipped.
 
 Steps 2, 3 and 4 each depend on the one before. Step 5 touches only `deploy/` and depends on
 nothing but step 1. No release of EHOS is made between steps 2 and 5: the eh-os side is released
@@ -214,8 +213,8 @@ removed. Then the release of EHOS and of `ehosctl`, and the judge on Kestrow.
 
 Done when: the user's run on Kestrow shows what *Expected* lists. Stop after: yes.
 
-- [ ] the ehos-tools pull request, merged
-- [ ] the release of EHOS, then of `ehosctl`
+- [x] the ehos-tools pull request, merged
+- [x] the release of EHOS, then of `ehosctl`
 - [ ] the run on Kestrow
 - [ ] the retro (`ehos-core:retro`)
 
