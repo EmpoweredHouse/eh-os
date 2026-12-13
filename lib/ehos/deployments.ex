@@ -231,6 +231,15 @@ defmodule Ehos.Deployments do
   @spec refusals(Environment.t(), Application.t(), Manifest.parsed()) :: [String.t()]
   defdelegate refusals(environment, application, parsed), to: Preview
 
+  @doc """
+  `parsed`, a manifest as `Ehos.Applications.Manifest.parse/1` answers it, when a deployment takes
+  it: an `ehos.manifest/v1` says nothing of the workload, and is refused with the reason a
+  deployment gives.
+  """
+  @spec deployable({:ok, Manifest.parsed()} | {:error, [String.t()]}) ::
+          {:ok, Manifest.parsed()} | {:error, [String.t()]}
+  defdelegate deployable(parsed), to: Checks
+
   @typedoc "Why a deployment was refused; each is recorded, with what it was about."
   @type refusal ::
           :forbidden
@@ -1654,6 +1663,15 @@ defmodule Ehos.Deployments do
         do: environment
   end
 
+  @doc """
+  The environments of `environments/1` that a deployment of `application` may go to: those of no
+  application, and its own ephemeral ones (D-98). With `nil`, an application EHOS does not know,
+  those of no application.
+  """
+  @spec environments(Scope.t() | nil, Application.t() | nil) :: [Environment.t()]
+  def environments(scope, application),
+    do: Enum.filter(environments(scope), &(Checks.its_own(&1, application) == :ok))
+
   @typedoc """
   A deployment as an application's page lists it, with who decided it, or a deployment refused,
   from the audit record (FM-21), with who asked for it and why it was refused.
@@ -1979,8 +1997,8 @@ defmodule Ehos.Deployments do
               roles: [Applications.described_role()],
               egress: [String.t()],
               latest: boolean(),
-              in_force_in: [String.t()],
-              deployed_in: [String.t()],
+              in_force_in: [Environment.t()],
+              deployed_in: [Environment.t()],
               arrived: arrived(),
               changes: map() | nil
             }
@@ -2016,8 +2034,8 @@ defmodule Ehos.Deployments do
   the running code may disagree.
 
   Each version has its roles and their capabilities, and the hosts outside the installation it
-  lets the workload reach, `host:port` (D-135); whether it is the latest; the names of the
-  environments listed where it is in force and where it is deployed; how it arrived
+  lets the workload reach, `host:port` (D-135); whether it is the latest; the environments
+  listed where it is in force and where it is deployed; how it arrived
   (`t:arrived/0`); and what `Ehos.Applications.diff/2` finds from the version before it, or nil
   for the first (#1129).
   """

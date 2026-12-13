@@ -3,11 +3,11 @@ defmodule EhosWeb.AuditRows do
   Turns rows of the audit record into what EHOS's API gives, on the record and on a person's own
   activity: what the console's `EhosWeb.AuditComponents` shows, and the page each read starts at.
 
-  A page's start is an opaque cursor, the last row's time and id as JSON in unpadded base64url, as
-  `/api/v1/people` gives its own, read back only when both are what they must be.
+  A page's start is an opaque cursor, the last row's time and id (`EhosWeb.TimeCursor`).
   """
 
   alias Ehos.Audit
+  alias EhosWeb.TimeCursor
 
   @default_limit 100
   @max_limit 500
@@ -36,26 +36,12 @@ defmodule EhosWeb.AuditRows do
 
   defp limit(_other), do: {:error, "limit is a whole number from 1 to #{@max_limit}"}
 
-  defp before(nil), do: {:ok, nil}
-
-  defp before(cursor) when is_binary(cursor) do
-    with {:ok, json} <- Base.url_decode64(cursor, padding: false),
-         {:ok, [occurred_at, id]} when is_binary(occurred_at) <- Jason.decode(json),
-         {:ok, occurred_at, 0} <- DateTime.from_iso8601(occurred_at),
-         true <- recorded_time?(occurred_at),
-         {:ok, id} <- Ecto.UUID.cast(id) do
-      {:ok, {occurred_at, id}}
-    else
-      _invalid -> before(:invalid)
+  defp before(cursor) do
+    case TimeCursor.read(cursor) do
+      {:ok, before} -> {:ok, before}
+      :error -> {:error, "after is not a cursor this API gave"}
     end
   end
-
-  defp before(_other), do: {:error, "after is not a cursor this API gave"}
-
-  # A time before any row is no cursor this API gave: ISO 8601 reads years down to -9999, which
-  # Postgrex and PostgreSQL's timestamps cannot take, and the read would fail rather than refuse
-  # it. No later bound is needed: ISO 8601 reads no year past 9999, which PostgreSQL holds.
-  defp recorded_time?(time), do: DateTime.compare(time, ~U[2000-01-01 00:00:00Z]) != :lt
 
   @doc """
   The cursor of the page after `rows`, when they fill one of `limit`; otherwise nil, as there is
@@ -64,8 +50,7 @@ defmodule EhosWeb.AuditRows do
   @spec next([Audit.listed()], pos_integer()) :: String.t() | nil
   def next(rows, limit) when length(rows) == limit do
     %{event: event} = List.last(rows)
-    occurred_at = DateTime.to_iso8601(event.occurred_at)
-    Base.url_encode64(Jason.encode!([occurred_at, event.id]), padding: false)
+    TimeCursor.write(event.occurred_at, event.id)
   end
 
   def next(_rows, _limit), do: nil

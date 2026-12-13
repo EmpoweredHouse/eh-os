@@ -411,6 +411,304 @@ defmodule EhosWeb.CoreComponents do
   end
 
   @doc """
+  The head of an object's page: the path to it above, its title, and its actions at the right
+  (`docs/DESIGN.md`, "The console's layout"). `<.object_tabs>` goes under it.
+
+  `path` is a list of `{label, to}`, from the outermost. `switcher` makes the title a menu to the
+  title's siblings, on the page of a level under a tab such as one environment, whose siblings are
+  the other environments of its application. The header of the application, the installation or
+  the account has no switcher:
+
+    - `sections`: a list of `{label, items}`, production first; each item is a map with `:id`,
+      `:label`, `:to`, and optionally `:state` and `:variant` (`:live`, `:neutral` or `:error`,
+      as `EhosDesign.Components.badge/1` takes it), shown as a badge on its row;
+    - `current`: the id of the item this page shows;
+    - `all`: `{label, to}`, the last row, to the full list.
+
+  The ids are `object-header`, `object-path`, `object-switcher` and `object-switcher-<item id>`,
+  with `object-switcher-all` for the last row.
+
+  ## Examples
+
+      <.object_header title={@application.name} path={[{"Applications", ~p"/applications"}]}>
+        <:actions><.button id="deploy">Deploy</.button></:actions>
+      </.object_header>
+      <.object_tabs tabs={@object.tabs} active="overview" />
+
+  The page of one environment, under the tab Environments of its application:
+
+      <.object_header
+        title={@environment.name}
+        path={[{"Applications", ~p"/applications"}, {@application.name, ~p"/applications/billing"}]}
+        switcher={%{
+          sections: [
+            {"Production", [%{id: "production", label: "production", to: ~p"/environments/production", state: "Running", variant: :live}]},
+            {"Previews", [%{id: "pr-12", label: "pr-12", to: ~p"/environments/pr-12", state: "Failed", variant: :error}]}
+          ],
+          current: @environment.name,
+          all: {"All environments", ~p"/environments"}
+        }}
+      />
+  """
+  attr :title, :string, required: true
+  attr :path, :list, default: [], doc: "the pages above this one, as `{label, to}`"
+
+  attr :switcher, :map,
+    default: nil,
+    doc: "the title's siblings: `%{sections: [{label, items}], current: id, all: {label, to}}`"
+
+  slot :actions, doc: "the actions of the object, at the right of the title"
+
+  @spec object_header(map()) :: Phoenix.LiveView.Rendered.t()
+  def object_header(assigns) do
+    ~H"""
+    <header id="object-header" class="space-y-1.5">
+      <nav :if={@path != []} id="object-path" aria-label="Path" class="text-[12.5px] text-fg-tertiary">
+        <%= for {{label, to}, index} <- Enum.with_index(@path) do %>
+          <span :if={index > 0} aria-hidden="true" class="px-1">›</span>
+          <.link navigate={to} class="hover:text-fg">{label}</.link>
+        <% end %>
+      </nav>
+      <%!-- As tall as a button (ehos_design's field size, 35 px), so that the tabs under it stay in
+           place whether or not a tab has actions. If the button's height changes, change this too. --%>
+      <div class="flex min-h-9 items-start justify-between gap-6">
+        <h1 class="min-w-0 text-[21px] font-medium leading-tight tracking-[-0.018em] text-fg">
+          <%= if @switcher do %>
+            <.object_switcher title={@title} switcher={@switcher} />
+          <% else %>
+            {@title}
+          <% end %>
+        </h1>
+        <div :if={@actions != []} class="flex flex-none items-center gap-2">
+          {render_slot(@actions)}
+        </div>
+      </div>
+    </header>
+    """
+  end
+
+  attr :title, :string, required: true
+  attr :switcher, :map, required: true
+
+  # A native `<details>`, so it opens from the keyboard and without a script.
+  defp object_switcher(assigns) do
+    ~H"""
+    <details
+      id="object-switcher"
+      class="group relative inline-block"
+      phx-click-away={JS.remove_attribute("open", to: "#object-switcher")}
+    >
+      <summary class="inline-flex cursor-pointer list-none items-center gap-1.5 [&::-webkit-details-marker]:hidden">
+        {@title}
+        <.icon name="hero-chevron-up-down" class="size-4 text-fg-tertiary" />
+      </summary>
+      <div class="absolute top-[calc(100%+6px)] left-0 z-40 w-72 rounded-md border border-line-soft bg-surface-2 p-1.25 text-[13px] font-normal tracking-normal">
+        <div :for={{label, items} <- @switcher.sections} data-section={label} class="py-1">
+          <div class="px-2.25 pt-1 pb-1.5 font-mono text-[10px] uppercase tracking-[0.08em] text-fg-tertiary">
+            {label}
+          </div>
+          <.link
+            :for={item <- items}
+            id={"object-switcher-#{item.id}"}
+            navigate={item.to}
+            aria-current={item.id == @switcher.current && "page"}
+            class={[
+              "flex items-center justify-between gap-3 rounded-sm px-2.25 py-2 text-fg-secondary transition-colors duration-200 hover:bg-surface-3 hover:text-fg",
+              item.id == @switcher.current && "bg-surface-3 text-fg"
+            ]}
+          >
+            <span class="min-w-0 truncate">{item.label}</span>
+            <EhosDesign.Components.badge
+              :if={Map.get(item, :state)}
+              variant={Map.get(item, :variant, :neutral)}
+              inline
+            >
+              {item.state}
+            </EhosDesign.Components.badge>
+          </.link>
+        </div>
+        <.link
+          :if={@switcher[:all]}
+          id="object-switcher-all"
+          navigate={elem(@switcher.all, 1)}
+          class="mt-1 flex border-t border-line-faint px-2.25 pt-2.5 pb-2 text-fg-secondary hover:text-fg"
+        >
+          {elem(@switcher.all, 0)}
+        </.link>
+      </div>
+    </details>
+    """
+  end
+
+  @doc """
+  The one row of tabs of an object, under `<.object_header>`; on a phone the row scrolls. `tabs`
+  are those of `@object.tabs`, which `EhosWeb.ObjectHooks` assigns: a list of maps with `:id`,
+  `:label` and `:to`. A page may set `:patch` to `true` on a tab that the same LiveView shows, so
+  that it patches rather than mounts again; `EhosWeb.Objects` sets it on none. `active` is the id
+  of the tab this page shows. Each tab's id is `object-tab-<id>`.
+
+  ## Examples
+
+      <.object_tabs tabs={@object.tabs} active="secrets" />
+  """
+  attr :tabs, :list, required: true
+  attr :active, :string, default: nil, doc: "the id of the tab this page shows"
+
+  @spec object_tabs(map()) :: Phoenix.LiveView.Rendered.t()
+  def object_tabs(assigns) do
+    ~H"""
+    <nav
+      id="object-tabs"
+      aria-label="Tabs"
+      class="-mx-5 flex gap-1 overflow-x-auto border-b border-line-faint px-5 sm:-mx-7 sm:px-7"
+    >
+      <%= for tab <- @tabs do %>
+        <.link
+          :if={Map.get(tab, :patch, false)}
+          id={"object-tab-#{tab.id}"}
+          patch={tab.to}
+          aria-current={tab.id == @active && "page"}
+          class={object_tab_class(tab.id == @active)}
+        >
+          {tab.label}
+        </.link>
+        <.link
+          :if={!Map.get(tab, :patch, false)}
+          id={"object-tab-#{tab.id}"}
+          navigate={tab.to}
+          aria-current={tab.id == @active && "page"}
+          class={object_tab_class(tab.id == @active)}
+        >
+          {tab.label}
+        </.link>
+      <% end %>
+    </nav>
+    """
+  end
+
+  defp object_tab_class(active?) do
+    [
+      "-mb-px shrink-0 whitespace-nowrap border-b-2 px-2.5 py-2.5 text-[13.5px] transition-colors duration-200",
+      if(active?,
+        do: "border-accent-ink font-medium text-fg",
+        else: "border-transparent text-fg-secondary hover:text-fg"
+      )
+    ]
+  end
+
+  @doc """
+  A list as a card (`docs/DESIGN.md`, "Lists"). Its head holds the title, one sentence, the search
+  and the actions, which stay on the title's line (`ehos_design`'s `.eh-card-head`). Under the head come
+  `:notice`, for what holds for the whole card, and `:form`, the form that adds a row. Then the
+  body, the table, or `:empty` when `count` is 0, and `:foot`, a link such as "Show all (N)".
+
+  `count` is the number of rows. Past 8, and when `search` names an event, the head has a search
+  field, `<id>-search`, beside the actions. In a card narrower than 56rem, as on a laptop with a
+  side panel open or on a phone, the field takes the last line of the head, so that the sentence
+  keeps about 40 characters on a line and the buttons keep their place beside the title. It sends
+  that event with the text as `query`; `query` holds what it shows.
+
+  The ids are `id`, `<id>-explained` for the sentence, `<id>-empty` and `<id>-foot`.
+
+  ## Examples
+
+      <.table_card id="secrets" title="Secrets" count={length(@secrets)}>
+        <:description>The secrets that billing reads in staging.</:description>
+        <:actions><.button id="set-secret">Set a secret</.button></:actions>
+        <:empty>No secrets. A secret shows here when a person sets one.</:empty>
+        <.table id="secrets-table" rows={@secrets}>...</.table>
+      </.table_card>
+  """
+  attr :id, :string, required: true
+  attr :title, :string, required: true
+  attr :count, :integer, required: true, doc: "the number of rows the card lists"
+  attr :search, :string, default: nil, doc: "the event a search past 8 rows sends"
+  attr :query, :string, default: "", doc: "what the search field holds"
+
+  slot :description, required: true
+  slot :actions
+  slot :notice
+  slot :form
+  slot :empty, required: true
+  slot :foot
+  slot :inner_block, required: true
+
+  @spec table_card(map()) :: Phoenix.LiveView.Rendered.t()
+  def table_card(assigns) do
+    ~H"""
+    <div
+      id={@id}
+      role="region"
+      aria-labelledby={"#{@id}-title"}
+      class="@container rounded-lg border border-line-faint bg-surface-1"
+    >
+      <%!-- The search sits in the head beside the actions. In a card narrower than 56rem it takes
+           a line of its own under the sentence, and the actions keep their place beside the title:
+           beside a field of 14rem and the actions, the sentence would get a column of a few
+           words. The card's width decides, not the window's, as a side panel narrows the card. --%>
+      <div class="eh-card-head @max-4xl:flex-wrap">
+        <div class="eh-card-head-text @max-4xl:basis-0">
+          <h2 id={"#{@id}-title"} class="text-base font-medium tracking-[-0.012em] text-fg">
+            {@title}
+          </h2>
+          <p id={"#{@id}-explained"} class="mt-0.5 text-sm text-fg-secondary">
+            {render_slot(@description)}
+          </p>
+        </div>
+        <form
+          :if={searchable?(assigns)}
+          id={"#{@id}-search"}
+          phx-change={@search}
+          phx-submit={@search}
+          role="search"
+          class="@max-4xl:order-last @max-4xl:basis-full @4xl:ml-auto"
+        >
+          <input
+            type="search"
+            name="query"
+            value={@query}
+            aria-label={"Search #{String.downcase(@title)}"}
+            phx-debounce="300"
+            class="input input-sm w-full @4xl:w-56"
+          />
+        </form>
+        <div :if={@actions != []} class="eh-card-head-actions">
+          {render_slot(@actions)}
+        </div>
+      </div>
+      <div :if={@notice != []} class="border-t border-line-faint px-4 py-3">
+        {render_slot(@notice)}
+      </div>
+      <%!-- A form opened by a button in the head starts hidden: so does its band. --%>
+      <div :if={@form != []} class="border-t border-line-faint px-4 py-3 has-[>.hidden]:hidden">
+        {render_slot(@form)}
+      </div>
+      <%!-- A `<.table>` in the body draws no panel of its own: the card is its panel. --%>
+      <div
+        :if={@count > 0}
+        class="border-t border-line-faint [&>div]:rounded-none [&>div]:border-0 [&>div]:bg-transparent"
+      >
+        {render_slot(@inner_block)}
+      </div>
+      <p
+        :if={@count == 0}
+        id={"#{@id}-empty"}
+        class="border-t border-line-faint px-4 py-3.5 text-sm text-fg-secondary"
+      >
+        {render_slot(@empty)}
+      </p>
+      <div :if={@foot != []} id={"#{@id}-foot"} class="border-t border-line-faint px-4 py-3 text-sm">
+        {render_slot(@foot)}
+      </div>
+    </div>
+    """
+  end
+
+  # Past 8 rows, or while a query narrows them, so the field is not gone under the text typed.
+  defp searchable?(%{search: search, count: count, query: query}),
+    do: is_binary(search) and (count > 8 or query != "")
+
+  @doc """
   Renders a table with generic styling.
 
   `:empty` is what the table says when it has no rows, in place of a row. `loading` shows
@@ -423,7 +721,15 @@ defmodule EhosWeb.CoreComponents do
   row's id, and the detail row, `<row id>-detail`, starts hidden: `<.detail_toggle>` in a cell of
   the row opens and closes it. Such a table needs a row id, for its toggles to name, and takes
   neither `loading`, since in a stream LiveView would keep the placeholder rows once loaded, nor
-  `row_click`, since the row opens with its toggle instead.
+  `row_link`, since the row opens with its toggle instead.
+
+  `row_link` makes a row open its object, as docs/DESIGN.md, "Lists", asks: given a row, it gives
+  `{:navigate, path}`, `{:patch, path}`, or `nil` for a row that opens nothing. The row's last cell
+  then holds a link with a chevron, `<row id>-open`, which covers the whole row, so a click or a
+  tap anywhere on the row follows it. A link or a button in another cell stays above it and does
+  its own action, and so does text with a `title`, whose tooltip still shows. `row_label` gives the
+  link's name, which a screen reader reads, such as "Promotion of billing to production"; such a
+  table also needs a row id. A row needs no "Open" link of its own.
 
   ## Examples
 
@@ -436,7 +742,12 @@ defmodule EhosWeb.CoreComponents do
   attr :id, :string, required: true
   attr :rows, :list, required: true
   attr :row_id, :any, default: nil, doc: "the function for generating the row id"
-  attr :row_click, :any, default: nil, doc: "the function for handling phx-click on each row"
+
+  attr :row_link, :any,
+    default: nil,
+    doc: "given a row, `{:navigate, path}` or `{:patch, path}` that the row opens, or `nil`"
+
+  attr :row_label, :any, default: nil, doc: "given a row, the name of the link that opens it"
 
   attr :loading, :boolean,
     default: false,
@@ -470,10 +781,13 @@ defmodule EhosWeb.CoreComponents do
           table_cell_class(),
           if(assigns.align == "middle", do: "align-middle", else: "align-top")
         ],
-        span: length(assigns.col) + if(assigns.action == [], do: 0, else: 1)
+        span:
+          length(assigns.col) + if(assigns.action == [], do: 0, else: 1) +
+            if(assigns.row_link, do: 1, else: 0)
       )
 
     :ok = detailed!(assigns)
+    :ok = linked!(assigns)
 
     ~H"""
     <.detail_table
@@ -502,6 +816,7 @@ defmodule EhosWeb.CoreComponents do
             <th :if={@action != []} class={@th_class}>
               <span class="sr-only">{gettext("Actions")}</span>
             </th>
+            <th :if={@row_link} class={@th_class}></th>
           </tr>
         </thead>
         <%!-- Hidden while loading, so the placeholders stand in place of rows already there. --%>
@@ -522,13 +837,12 @@ defmodule EhosWeb.CoreComponents do
           <tr
             :for={row <- @rows}
             id={@row_id && @row_id.(row)}
-            class="transition-colors duration-200 hover:bg-surface-2"
+            class={[
+              "transition-colors duration-200 hover:bg-surface-2",
+              @row_link && @row_link.(row) && "row-opens"
+            ]}
           >
-            <td
-              :for={col <- @col}
-              phx-click={@row_click && @row_click.(row)}
-              class={[@td_class, @row_click && "hover:cursor-pointer"]}
-            >
+            <td :for={col <- @col} class={@td_class}>
               {render_slot(col, @row_item.(row))}
             </td>
             <td :if={@action != []} class={[@td_class, "w-0 text-right"]}>
@@ -537,6 +851,10 @@ defmodule EhosWeb.CoreComponents do
                   {render_slot(action, @row_item.(row))}
                 <% end %>
               </div>
+            </td>
+            <%!-- The chevron stands in the middle of its row, however tall the row's cells are. --%>
+            <td :if={@row_link} class={[table_cell_class(), "w-0 text-right align-middle"]}>
+              <.row_open id={@row_id.(row)} link={@row_link.(row)} label={@row_label.(row)} />
             </td>
           </tr>
         </tbody>
@@ -550,6 +868,7 @@ defmodule EhosWeb.CoreComponents do
               ]} />
             </td>
             <td :if={@action != []} class={@td_class} />
+            <td :if={@row_link} class={@td_class} />
           </tr>
         </tbody>
       </table>
@@ -563,13 +882,47 @@ defmodule EhosWeb.CoreComponents do
   defp detailed!(%{loading: true}),
     do: raise(ArgumentError, "a table with :detail does not take loading")
 
-  defp detailed!(%{row_click: click}) when not is_nil(click),
-    do: raise(ArgumentError, "a table with :detail does not take row_click")
+  defp detailed!(%{row_link: link}) when not is_nil(link),
+    do: raise(ArgumentError, "a table with :detail does not take row_link")
 
   defp detailed!(%{row_id: nil}),
     do: raise(ArgumentError, "a table with :detail needs row_id, or a stream")
 
   defp detailed!(_assigns), do: :ok
+
+  # The link of a row is named by row_label, and its id is the row's.
+  defp linked!(%{row_link: link, row_label: nil}) when not is_nil(link),
+    do: raise(ArgumentError, "a table with row_link needs row_label")
+
+  defp linked!(%{row_link: link, row_id: nil}) when not is_nil(link),
+    do: raise(ArgumentError, "a table with row_link needs row_id, or a stream")
+
+  defp linked!(_assigns), do: :ok
+
+  # The link that covers a row which opens its object (`row_link`); a row that opens nothing has
+  # none, and its cell stays empty.
+  attr :id, :string, required: true
+  attr :link, :any, required: true
+  attr :label, :string, required: true
+
+  defp row_open(%{link: nil} = assigns), do: ~H""
+
+  defp row_open(%{link: {kind, path}} = assigns) when kind in [:navigate, :patch] do
+    assigns = assign(assigns, navigate: kind == :navigate && path, patch: kind == :patch && path)
+
+    ~H"""
+    <.link
+      id={"#{@id}-open"}
+      navigate={@navigate || nil}
+      patch={@patch || nil}
+      data-row-link
+      class="ml-auto flex w-fit rounded-sm text-fg-tertiary focus-ring"
+    >
+      <span class="sr-only">{@label}</span>
+      <.icon name="hero-chevron-right" class="size-4" />
+    </.link>
+    """
+  end
 
   # The table with a row of its own under each row (#1209). A stream's container is then the
   # table, since each item is a `<tbody>`; LiveView keeps what is not an item, its head and the

@@ -44,7 +44,7 @@ defmodule Ehos.Deployments.ParkedTest do
   end
 
   # The operator's report: a message of `application`'s consumer parked, and another's.
-  defp reported(application) do
+  defp reported(application, counts \\ nil) do
     parked = fn consumer, name ->
       %{
         "sequence" => 3,
@@ -68,10 +68,12 @@ defmodule Ehos.Deployments.ParkedTest do
             "engineConsumer" => "#{application.name}.ledger:inbox:invoices"
           }
         ],
-        "eventsParked" => %{
-          "count" => 2,
-          "messages" => [parked.("ours", application.name), parked.("theirs", "payroll")]
-        }
+        "eventsParked" =>
+          %{
+            "count" => 8,
+            "messages" => [parked.("ours", application.name), parked.("theirs", "payroll")]
+          }
+          |> then(&if(counts, do: Map.put(&1, "counts", counts), else: &1))
       }
     })
   end
@@ -569,9 +571,23 @@ defmodule Ehos.Deployments.ParkedTest do
     end
   end
 
-  test "shows the parked messages of the applications a person may see", c do
+  # #2289: the count, too, is of the applications the person may see.
+  test "shows the parked messages of the applications a person may see, and counts only those",
+       c do
+    # Some of the application's messages are of a consumer no record names, as one removed.
+    counts = [
+      %{"application" => c.application.name, "count" => 7},
+      %{"application" => "payroll", "count" => 5}
+    ]
+
+    shown = Deployments.parked(reported(c.application, counts), MapSet.new([c.application.name]))
+
+    assert %{count: 7, messages: [%{consumer: "ours"}]} = shown
+  end
+
+  test "counts the messages it lists when the operator gave no count of each consumer", c do
     shown = Deployments.parked(reported(c.application), MapSet.new([c.application.name]))
 
-    assert %{count: 2, messages: [%{consumer: "ours"}]} = shown
+    assert %{count: 1, messages: [%{consumer: "ours"}]} = shown
   end
 end

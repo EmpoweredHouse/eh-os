@@ -31,8 +31,7 @@ defmodule EhosWeb.MyRolesLiveTest do
     assert has_element?(view, "#my-bindings-#{binding.id}", "office3 in staging")
     # An application's role does not open the application's page, so it is not linked.
     refute has_element?(view, "#my-bindings-#{binding.id} a")
-    # The empty row is shown only as its table's only row, which is what CSS asks.
-    refute has_element?(view, "#my-bindings_empty:only-child")
+    refute has_element?(view, "#my-bindings-empty")
   end
 
   test "links a binding to its application when the viewer may open its page", %{conn: conn} do
@@ -105,7 +104,7 @@ defmodule EhosWeb.MyRolesLiveTest do
     {:ok, view, _html} = conn |> log_in_person(person_fixture()) |> live(~p"/me")
 
     assert view |> element("#my-bindings") |> render() =~ "ehos.member"
-    assert has_element?(view, "#my-agents_empty:only-child #no-agents")
+    assert has_element?(view, "#agents-empty #no-agents")
     assert has_element?(view, "#agents-explained", "only the roles of its role")
   end
 
@@ -113,15 +112,15 @@ defmodule EhosWeb.MyRolesLiveTest do
     grace = person_fixture()
     {:ok, view, _html} = conn |> log_in_person(grace) |> live(~p"/me")
 
-    # The list opens the form in the page's place, and shows again once it creates.
+    # The form opens under the head of the card of the agents, and the lists stay.
     view |> element("#new-agent") |> render_click()
-    refute has_element?(view, "#my-agents")
-    refute has_element?(view, "#my-bindings")
+    assert has_element?(view, "#agents #agent-form")
+    assert has_element?(view, "#my-bindings")
 
-    # Left without creating, the page reads its lists again.
+    # Left without creating, the form closes.
     view |> element("#back-to-my-roles") |> render_click()
     assert_patch(view, ~p"/me")
-    assert has_element?(view, "#my-bindings")
+    refute has_element?(view, "#agent-form")
 
     view |> element("#new-agent") |> render_click()
     view |> form("#agent-form", agent: %{name: "month-closer"}) |> render_submit()
@@ -130,7 +129,7 @@ defmodule EhosWeb.MyRolesLiveTest do
     [agent] = Agents.list_agents(Scope.for_person(grace))
     assert agent.owner_id == grace.id
     assert has_element?(view, "#my-agents-#{agent.id}", "month-closer")
-    refute has_element?(view, "#my-agents_empty:only-child")
+    refute has_element?(view, "#agents-empty")
 
     view |> element("#new-agent") |> render_click()
     html = view |> form("#agent-form", agent: %{name: "month-closer"}) |> render_submit()

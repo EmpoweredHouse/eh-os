@@ -40,8 +40,10 @@ consumer alone, or dropped, through a request the operator does on its next pass
 back into its publisher's stream only while it fits half of the stream's free bytes and of the
 bytes of the oldest messages every durable consumer of the stream acknowledged, an estimate from
 the stream's average message size. For a durable consumer the pass did not read, the operator uses
-what the status recorded of it at an earlier pass, if the record can be of the stream as it is now.
-Without such a record, only half of the free bytes count. A request that does not fit waits, and the status says why
+what it read of that consumer at an earlier pass, if that can be of the stream as it is now. It
+keeps this in its memory, and forgets it before it asks NATS to make the consumer again. It
+forgets every floor when it restarts or leads again after another replica. Without a floor, the
+room counts the free bytes alone. A request that does not fit waits, and the status says why
 ([`Ehos.Operator.Nats.Parking`](../../../lib/ehos/operator/nats/parking.ex),
 [`Ehos.Deployments.Parked`](../../../lib/ehos/deployments/parked.ex),
 `test/cluster/parked_messages_test.exs`). EHOS's image starts as a bus proxy, which publishes only
@@ -137,15 +139,26 @@ Whatever carries the events has to meet what ehos_contract already asks of a bus
     can report the consumer at risk before, not the loss after.
   - A pass of an environment's events starts no new work after 25 seconds, and the next pass
     continues. If NATS answers slowly, the operator can make a consumer, read the advisories of
-    messages not taken, and do what people asked several passes late. A consumer made more than
-    5 minutes after its grant does not get the events published in between
-    ([#2299](https://github.com/EmpoweredHouse/eh-os/issues/2299)). An advisory that its store
-    dropped before the operator read it counts as unseen
-    ([#2307](https://github.com/EmpoweredHouse/eh-os/issues/2307)).
-  - An acknowledgement that the status recorded of a durable consumer can be of an earlier
-    consumer of the same name, if the operator made the consumer again and its status write was
-    lost. The room for a message delivered again is then too large, and a message a subscriber has
-    not taken can leave its stream
+    messages not taken, and do what people asked several passes late. A consumer starts 5 minutes
+    before the first pass that found it missing, which the status records, so a late consumer
+    still gets what was published while it waited. The time holds while the spec of the deployment
+    that names the consumer does not change. After a change, a grant revoked and given again
+    or a release alike, a consumer not made yet starts 5 minutes before the pass that finds it:
+    it gets what was published in those 5 minutes, and not what was published before them while
+    it waited. A consumer already in place is kept as it is, so if its grant is revoked and given
+    again while no pass runs, it still gets what was published between the two. The status keeps
+    the times with the records of the consumers in place, 256 in all: past that, the consumers
+    that waited longest keep their times, and the others start 5 minutes before the pass that
+    makes them. If no pass runs for more than 5 minutes after
+    a grant, as while the operator is down, the consumer does not get the events published in
+    between. The advisories of messages not taken go before the requests of people on about half
+    of the passes, so that neither waits for the other for long. A request for all of a
+    consumer's copies leaves those parked in the same pass. If NATS stays slow until the store of
+    advisories is full, NATS drops the oldest, and they count as unseen.
+  - If NATS is restored from a backup while the operator keeps running, what the operator read
+    of a durable consumer can be more than the consumer has acknowledged now, until a pass reads
+    it again. The room for a message delivered again is then too large, and a message a subscriber
+    has not taken can leave its stream
     ([#2300](https://github.com/EmpoweredHouse/eh-os/issues/2300)).
   - A parked message is kept until a person delivers it again or drops it, in a store of the
     account as large as one stream. While that store is full, the operator parks nothing more,

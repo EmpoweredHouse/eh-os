@@ -20,6 +20,10 @@ defmodule EhosWeb.ApplicationServiceEntriesLiveTest do
   alias EhosWeb.TemplateServiceEntryController
 
   import Ecto.Query, only: [where: 2]
+  import Ehos.ClusterMocks
+
+  # An environment's page reads its state from the cluster when it opens.
+  setup do: mock_environment_status_not_found()
 
   @moduletag evidence: "D-188"
 
@@ -156,8 +160,22 @@ defmodule EhosWeb.ApplicationServiceEntriesLiveTest do
       {:ok, view, _html} =
         live(log_in_person(c.conn, registrar), ~p"/applications/#{c.service}")
 
-      refute has_element?(view, "#tab-template-defaults")
+      refute has_element?(view, "#object-tab-previews")
       refute has_element?(view, "#service-entries")
+    end
+
+    # #2386: its entries copy it into previews of other applications, each with its environment
+    # template, so a reader of only them gets no template switcher.
+    test "shows its entries with no template switcher to a reader of only them", c do
+      :ok = entry_set(c)
+      operator = person_fixture()
+      bind_role(operator, "ehos.platform_operator", {:application, c.service_app.id})
+
+      {:ok, view, _html} = templates_tab(c, operator, c.service)
+
+      assert has_element?(view, "#service-entries-list", c.caller)
+      refute has_element?(view, "#template-switcher")
+      refute has_element?(view, "#previews-limits")
     end
 
     test "says when the entry or the right went after the page was shown", c do

@@ -9,7 +9,7 @@ defmodule Ehos.Mcp.CommandsTest do
   import Ehos.McpFixtures
   import Hammox
 
-  alias Ehos.Mcp.{ApplicationsMock, GovernanceMock}
+  alias Ehos.Mcp.{ApplicationsMock, Checks, GovernanceMock}
 
   setup :set_mox_global
   setup :verify_on_exit!
@@ -376,6 +376,29 @@ defmodule Ehos.Mcp.CommandsTest do
 
       assert %{"error" => %{"data" => %{"requestState" => "Invalid request state"}}} =
                response(replayed)
+    end
+
+    test "is refused while two of the person's checks run, and a confirmed one says it was not sent",
+         c do
+      token = token(%{"scope" => @both, "sub" => "person-busy"})
+      stub(GovernanceMock, :view, fn _settings, ^token -> {:ok, view(billing())} end)
+
+      assert %{"requestState" => state} =
+               c |> mcp("/staging", token, send_invoice_call(%{}, @asks)) |> result()
+
+      holders = for _ <- 1..2, do: hold_check(c.checks, "person-busy")
+
+      assert c |> mcp("/staging", token, send_invoice_call(%{}, @asks)) |> tool_error() ==
+               Checks.refusal()
+
+      assert c
+             |> mcp("/staging", token, send_invoice_call(accepted(state), @asks))
+             |> tool_error() ==
+               Checks.refusal() <>
+                 " EHOS did not send this answer. If it sent an earlier answer to the same question, " <>
+                 "check that the application did not take it before you call the command again."
+
+      Enum.each(holders, &send(&1, :release))
     end
 
     test "a capability whose kind changed after the person confirmed it sends nothing", c do

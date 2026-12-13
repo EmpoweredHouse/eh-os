@@ -1,6 +1,7 @@
 defmodule EhosWeb.MyRolesLive do
   @moduledoc """
-  Shows the signed-in person's own roles, and lists and makes their agents (D-31, D-37).
+  Shows the signed-in person's own roles, and lists and makes their agents (D-31, D-37): the Roles
+  tab of their account (D-223).
 
   It needs no capability: it shows only what is the viewer's, and anyone signed in may create an
   agent, which holds nothing until someone who manages bindings binds it a role, never beyond what
@@ -11,6 +12,9 @@ defmodule EhosWeb.MyRolesLive do
 
   use EhosWeb, :live_view
 
+  on_mount {EhosWeb.ObjectHooks, :account}
+
+  import EhosWeb.AccountComponents
   import EhosWeb.BindingComponents
 
   alias Ehos.Agents
@@ -23,86 +27,78 @@ defmodule EhosWeb.MyRolesLive do
   def render(assigns) do
     ~H"""
     <Layouts.app flash={@flash} current_scope={@current_scope} navigation={@navigation}>
-      <.header :if={@creating_agent?}>
-        New agent
-        <:subtitle>
-          An agent holds roles in your name. It cannot act yet, because EHOS issues no credential
-          to an agent.
-          <.link id="back-to-my-roles" patch={~p"/me"} class="underline">Back to my roles</.link>
-        </:subtitle>
-      </.header>
+      <.account_frame object={@object} email={@current_scope.person.email} active="roles" />
 
-      <.form
-        :if={@creating_agent?}
-        for={@agent_form}
-        id="agent-form"
-        phx-submit="create_agent"
-      >
-        <.input field={@agent_form[:name]} type="text" label="Name" required />
-        <.button variant="primary" id="create-agent" phx-disable-with="Creating...">
-          Create agent
-        </.button>
-      </.form>
-
-      <.header :if={not @creating_agent?}>
-        My roles
-        <:subtitle>
-          This page lists the role bindings of you and your agents, and the applications that you
-          can open. An agent holds roles in your name, never more than you hold. EHOS issues no
-          credential to an agent yet, so an agent cannot act.
+      <.table_card id="my-bindings" title="Your roles" count={@binding_count}>
+        <:description>
+          This card lists the role bindings of you and your agents, and links the applications that you can open. An agent holds roles in your name, never more than you hold.
           <.docs_link path="architecture/authority/principals.md">Who can act</.docs_link>
-        </:subtitle>
-      </.header>
-
-      <.table :if={not @creating_agent?} id="my-bindings" rows={@streams.bindings}>
-        <:col :let={{_id, listed}} label="Held by">{listed.principal}</:col>
-        <:col :let={{_id, listed}} label="Role"><.binding_role listed={listed} /></:col>
-        <:col :let={{_id, listed}} label="Open">
-          <a
-            :if={page(@pages, listed)}
-            id={"open-#{listed.binding.id}"}
-            href={page(@pages, listed)}
-            target="_blank"
-            rel="noopener"
-          >
-            Open
-          </a>
-        </:col>
-        <:col :let={{_id, listed}} label="Scope">
-          <%= if listed.binding.application_id in @openable do %>
-            <.link navigate={~p"/applications/#{listed.binding.application.name}"}>
-              <.binding_scope binding={listed.binding} />
-            </.link>
-          <% else %>
-            <.binding_scope binding={listed.binding} />
-          <% end %>
-        </:col>
+        </:description>
         <:empty>
           <span id="no-bindings">
             You hold no roles yet. A person who manages role bindings can give you a role.
           </span>
         </:empty>
-      </.table>
+        <.table id="my-bindings-list" rows={@streams.bindings}>
+          <:col :let={{_id, listed}} label="Role"><.binding_role listed={listed} /></:col>
+          <:col :let={{_id, listed}} label="Scope">
+            <%= if listed.binding.application_id in @openable do %>
+              <.link navigate={~p"/applications/#{listed.binding.application.name}"}>
+                <.binding_scope binding={listed.binding} />
+              </.link>
+            <% else %>
+              <.binding_scope binding={listed.binding} />
+            <% end %>
+          </:col>
+          <:col :let={{_id, listed}} label="Held by">{listed.principal}</:col>
+          <:col :let={{_id, listed}} label="Open">
+            <a
+              :if={page(@pages, listed)}
+              id={"open-#{listed.binding.id}"}
+              href={page(@pages, listed)}
+              target="_blank"
+              rel="noopener"
+            >
+              Open
+            </a>
+          </:col>
+        </.table>
+      </.table_card>
 
-      <.section :if={not @creating_agent?} id="agents" title="My agents">
+      <.table_card id="agents" title="Your agents" count={@agent_count}>
+        <:description>
+          An agent holds only the roles of its role bindings in Your roles. It cannot act yet, because EHOS issues no credential to an agent.
+        </:description>
         <:actions>
-          <.button id="new-agent" class="btn btn-secondary btn-sm" patch={~p"/me?new"}>
+          <.button
+            :if={not @creating_agent?}
+            id="new-agent"
+            class="btn btn-secondary btn-sm"
+            patch={~p"/me?new"}
+          >
             New agent
           </.button>
         </:actions>
-        <:description>
-          This list shows the agents that you created. Each agent holds only the roles of its role
-          bindings above.
-        </:description>
+        <:form :if={@creating_agent?}>
+          <.form for={@agent_form} id="agent-form" phx-submit="create_agent" class="space-y-3">
+            <.input field={@agent_form[:name]} type="text" label="Name" required />
+            <div class="flex items-center gap-3">
+              <.button variant="primary" id="create-agent" phx-disable-with="Creating...">
+                Create agent
+              </.button>
+              <.link id="back-to-my-roles" patch={~p"/me"} class="text-sm underline">Cancel</.link>
+            </div>
+          </.form>
+        </:form>
+        <:empty>
+          <span id="no-agents">
+            No agents. An agent shows here when you create it with New agent.
+          </span>
+        </:empty>
         <.table id="my-agents" rows={@streams.agents}>
           <:col :let={{_id, agent}} label="Name">{agent.name}</:col>
-          <:empty>
-            <span id="no-agents">
-              No agents. An agent shows here when you create it with New agent.
-            </span>
-          </:empty>
         </.table>
-      </.section>
+      </.table_card>
     </Layouts.app>
     """
   end
@@ -116,27 +112,25 @@ defmodule EhosWeb.MyRolesLive do
      |> stream_configure(:agents, dom_id: &"my-agents-#{&1.id}")}
   end
 
-  # `?new` opens a new agent's form in place of the lists, afresh each time. The lists are read
-  # whenever they are shown: what was streamed to them while the form stood in their place is gone.
+  # `?new` opens a new agent's form under the head of the card of the agents, afresh each time,
+  # above the lists, which are read whenever the page is shown.
   @impl true
   def handle_params(params, _uri, socket) do
     creating? = Map.has_key?(params, "new")
     title = if creating?, do: "New agent", else: "My roles"
-    socket = assign(socket, creating_agent?: creating?, page_title: title)
+    scope = socket.assigns.current_scope
+    bindings = RoleBindings.list_own_bindings(scope)
+    agents = Agents.list_agents(scope)
 
-    if creating? do
-      {:noreply, assign(socket, :agent_form, to_form(Agents.change_agent()))}
-    else
-      scope = socket.assigns.current_scope
-      bindings = RoleBindings.list_own_bindings(scope)
-
-      {:noreply,
-       socket
-       |> assign(:openable, openable(scope.person, bindings))
-       |> assign(:pages, pages(bindings))
-       |> stream(:bindings, bindings, reset: true)
-       |> stream(:agents, Agents.list_agents(scope), reset: true)}
-    end
+    {:noreply,
+     socket
+     |> assign(creating_agent?: creating?, page_title: title)
+     |> assign(:agent_form, to_form(Agents.change_agent()))
+     |> assign(:openable, openable(scope.person, bindings))
+     |> assign(:pages, pages(bindings))
+     |> assign(binding_count: length(bindings), agent_count: length(agents))
+     |> stream(:bindings, bindings, reset: true)
+     |> stream(:agents, agents, reset: true)}
   end
 
   # The applications' own pages, for the person's own roles in an application that still has them

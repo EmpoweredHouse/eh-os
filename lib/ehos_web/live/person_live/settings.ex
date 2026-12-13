@@ -1,16 +1,23 @@
 defmodule EhosWeb.PersonLive.Settings do
   @moduledoc """
-  Changes the signed-in person's settings: their name, email address, password, and the terminals
-  they signed in, each of which they may sign out. Their sign-ins from AI assistants are on
-  `EhosWeb.MyAssistantsLive`, which the settings link. It opens only in sudo mode, a recent log-in.
+  Shows two tabs of a person's account (D-223): Profile, where they change their name, email
+  address and password, and Sign-ins, where they sign out a terminal or end an AI assistant's
+  sign-in. `?tab=sign-ins` opens Sign-ins. It opens only in sudo mode, a recent log-in.
   """
   use EhosWeb, :live_view
 
   on_mount {EhosWeb.PersonAuth, :require_sudo_mode}
+  on_mount {EhosWeb.ObjectHooks, :account}
+
+  import EhosWeb.AccountComponents
 
   alias Ehos.Accounts
   alias Ehos.Mailer
-  alias Ehos.SignIn.Terminals
+  alias EhosWeb.Objects
+  alias EhosWeb.PersonLive.Settings.Profile
+  alias EhosWeb.PersonLive.Settings.SignIns
+
+  @tabs ~w(profile sign-ins)
 
   @impl true
   def render(assigns) do
@@ -22,6 +29,7 @@ defmodule EhosWeb.PersonLive.Settings do
       current_scope={if(@console?, do: @current_scope)}
       navigation={@navigation}
       log_in={@console?}
+      theme_toggle={@tab != "profile"}
     >
       <p :if={!@console?} class="flex gap-5 text-sm">
         <.link id="your-applications" navigate={~p"/"} class="underline">Your applications</.link>
@@ -29,124 +37,26 @@ defmodule EhosWeb.PersonLive.Settings do
           Sign out
         </.link>
       </p>
-      <div class="text-center">
-        <.header>
-          Account settings
-          <:subtitle>
-            Change your name, email address and password, and sign out your terminals.
-          </:subtitle>
-        </.header>
-      </div>
+      <.account_frame object={@object} email={@current_email} active={@tab} />
 
-      <.form for={@name_form} id="name_form" phx-submit="update_name">
-        <.input field={@name_form[:name]} type="text" label="Name" autocomplete="name" />
-        <.button variant="primary" phx-disable-with="Saving..." id="update-name-button">
-          Save name
-        </.button>
-      </.form>
-
-      <div class="divider" />
-
-      <p :if={not @mail_enabled?} id="email_change_needs_mail" class="text-sm">
-        You cannot change your email address here. This installation does not send email.
-      </p>
-
-      <.form for={@email_form} id="email_form" phx-submit="update_email" phx-change="validate_email">
-        <.input
-          field={@email_form[:email]}
-          type="email"
-          label="Email"
-          autocomplete="username"
-          spellcheck="false"
-          required
-        />
-        <.button variant="primary" phx-disable-with="Changing..." disabled={not @mail_enabled?}>
-          Change email
-        </.button>
-      </.form>
-
-      <div class="divider" />
-
-      <.form
-        for={@password_form}
-        id="password_form"
-        action={~p"/people/update-password"}
-        method="post"
-        phx-change="validate_password"
-        phx-submit="update_password"
-        phx-trigger-action={@trigger_submit}
-      >
-        <input
-          name={@password_form[:email].name}
-          type="hidden"
-          id="hidden_person_email"
-          spellcheck="false"
-          value={@current_email}
-        />
-        <.input
-          field={@password_form[:password]}
-          type="password"
-          label="New password"
-          autocomplete="new-password"
-          spellcheck="false"
-          required
-        />
-        <.input
-          field={@password_form[:password_confirmation]}
-          type="password"
-          label="Confirm new password"
-          autocomplete="new-password"
-          spellcheck="false"
-        />
-        <.button variant="primary" phx-disable-with="Saving...">
-          Save password
-        </.button>
-      </.form>
-
-      <div class="divider" />
-
-      <%!-- D-89: each `ehosctl login`, until it ends; a lost laptop's is signed out here. --%>
-      <.section id="terminals" title="Signed-in terminals">
-        <:description>
-          Each <code>ehosctl login</code> stays signed in for up to 7 days, or 3 days without use.
-          If you change your password, EHOS signs out all your terminals.
-        </:description>
-        <.table id="terminal-list" rows={@streams.terminals} align="middle">
-          <:col :let={{_id, terminal}} label="Signed in, UTC">{at(terminal.signed_in_at)}</:col>
-          <:col :let={{_id, terminal}} label="Last used, UTC">{at(terminal.last_used_at)}</:col>
-          <:col :let={{_id, terminal}} label="Ends by, UTC">{at(terminal.ends_at)}</:col>
-          <:action :let={{_id, terminal}}>
-            <.button
-              id={"sign-out-#{terminal.id}"}
-              phx-click="sign_out_terminal"
-              phx-value-id={terminal.id}
-              data-confirm="Sign out this terminal? Its commands stop within 10 minutes. You can sign in again with ehosctl login."
-            >
-              Sign out terminal
-            </.button>
-          </:action>
-          <:empty>
-            <span id="no-terminals">
-              No terminals. A terminal shows here when you run <code>ehosctl login</code>.
-            </span>
-          </:empty>
-        </.table>
-      </.section>
-
-      <div class="divider" />
-
-      <%!-- D-214: the sign-ins from AI assistants are on the person's own page in the console, which
-      only someone who may open the console signs in from. Without the console, an assistant renews
-      no sign-in, and a password change ends it. --%>
-      <p :if={@console?} id="assistant-sign-ins-moved" class="text-sm">
-        Your signed-in AI assistants, and how to connect one, are on the page <.link
-          navigate={~p"/me/assistants"}
-          class="underline"
-        >AI assistants</.link>.
-      </p>
-      <p :if={!@console?} id="assistant-sign-ins-ended-by-password" class="text-sm">
-        To end the sign-ins of your AI assistants, change your password.
-      </p>
+      <Profile.profile
+        :if={@tab == "profile"}
+        name_form={@name_form}
+        email_form={@email_form}
+        password_form={@password_form}
+        current_email={@current_email}
+        mail_enabled?={@mail_enabled?}
+        trigger_submit={@trigger_submit}
+        console?={@console?}
+      />
+      <SignIns.sign_ins
+        :if={@tab == "sign-ins"}
+        terminals={@streams.terminals}
+        terminal_count={@terminal_count}
+        assistant_sign_ins={@streams.assistant_sign_ins}
+        assistant_count={@assistant_count}
+        console?={@console?}
+      />
     </Layouts.app>
     """
   end
@@ -178,61 +88,53 @@ defmodule EhosWeb.PersonLive.Settings do
 
   def mount(_params, _session, socket) do
     person = socket.assigns.current_scope.person
-    socket = assign(socket, :console?, Ehos.Authority.console?(person))
+    {held, socket} = EhosWeb.Authorize.held(socket)
+    socket = assign(socket, :console?, EhosWeb.Authorize.console?(held))
     email_changeset = Accounts.change_person_email(person, %{}, validate_unique: false)
     password_changeset = Accounts.change_person_password(person, %{}, hash_password: false)
 
     socket =
       socket
+      |> update(:object, &patch_tabs/1)
+      |> assign(:tab, "profile")
       |> assign(:current_email, person.email)
       |> assign(:name_form, to_form(Accounts.Person.name_changeset(person, %{})))
       |> assign(:email_form, to_form(email_changeset))
       |> assign(:password_form, to_form(password_changeset))
       |> assign(:trigger_submit, false)
       |> assign(:mail_enabled?, Mailer.enabled?())
-      |> stream_terminals()
+      |> assign(terminal_count: 0, assistant_count: 0)
+      |> stream(:terminals, [])
+      |> stream(:assistant_sign_ins, [])
 
     {:ok, socket}
   end
 
-  defp stream_terminals(socket) do
-    scope = socket.assigns.current_scope
-    stream(socket, :terminals, Terminals.list(scope, scope.person.id), reset: true)
+  # Profile and Sign-ins are tabs of this page, so a tab moves between them without a new page.
+  defp patch_tabs(object) do
+    tabs = for tab <- object.tabs, do: Map.put(tab, :patch, tab.id in @tabs)
+    %{object | tabs: tabs}
   end
 
-  # In UTC, as the column's head says, on one line.
-  defp at(%DateTime{} = at) do
-    assigns = %{at: Calendar.strftime(at, "%Y-%m-%d %H:%M")}
-    ~H|<span class="whitespace-nowrap">{@at}</span>|
-  end
+  # The sign-ins are read each time their tab is shown: LiveView drops a stream's rows after a
+  # render, so the rows read for a tab not shown would be gone once the tab is.
+  @impl true
+  def handle_params(%{"tab" => "sign-ins"}, _uri, socket),
+    do: {:noreply, socket |> assign(tab: "sign-ins", page_title: "Sign-ins") |> SignIns.read()}
 
-  @doc """
-  What the settings say of a terminal's sign-out refused, which EHOS's API says too
-  (`EhosWeb.MeController`, #375).
-  """
-  @spec terminal_refusal(:forbidden | :not_found) :: String.t()
-  def terminal_refusal(:not_found), do: "That terminal is signed out already."
-  def terminal_refusal(:forbidden), do: "Sign in to sign a terminal out."
+  def handle_params(_params, _uri, socket),
+    do: {:noreply, assign(socket, tab: "profile", page_title: "Profile")}
 
   @impl true
-  def handle_event("sign_out_terminal", %{"id" => id}, socket) when is_binary(id) do
-    scope = socket.assigns.current_scope
-
-    case Terminals.revoke(scope, scope.person.id, id) do
-      :ok ->
-        {:noreply,
-         socket |> stream_terminals() |> put_flash(:info, "You signed out the terminal.")}
-
-      {:error, :not_found} ->
-        {:noreply,
-         socket |> stream_terminals() |> put_flash(:error, terminal_refusal(:not_found))}
-
-      {:error, :forbidden} ->
-        {:noreply, put_flash(socket, :error, terminal_refusal(:forbidden))}
-    end
-  end
+  def handle_event("sign_out_terminal", %{"id" => id}, socket) when is_binary(id),
+    do: {:noreply, SignIns.sign_out_terminal(socket, id)}
 
   def handle_event("sign_out_terminal", _params, socket), do: {:noreply, socket}
+
+  def handle_event("end_assistant_sign_in", %{"id" => id}, socket) when is_binary(id),
+    do: {:noreply, SignIns.end_assistant_sign_in(socket, id)}
+
+  def handle_event("end_assistant_sign_in", _params, socket), do: {:noreply, socket}
 
   def handle_event("validate_email", params, socket) do
     %{"person" => person_params} = params
@@ -260,6 +162,7 @@ defmodule EhosWeb.PersonLive.Settings do
       {:ok, person} ->
         {:noreply,
          socket
+         |> update(:object, &%{&1 | title: Objects.account_title(person)})
          |> assign(:name_form, to_form(Accounts.Person.name_changeset(person, %{})))
          |> put_flash(:info, "You saved your name.")}
 

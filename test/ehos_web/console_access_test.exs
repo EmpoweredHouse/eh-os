@@ -152,7 +152,7 @@ defmodule EhosWeb.ConsoleAccessTest do
   test "ehos.member opens the console, and only one's own access", %{conn: conn} do
     {:ok, view, _html} = conn |> log_in_person(person_fixture()) |> live(~p"/me")
 
-    assert has_element?(view, "#nav-my-roles")
-    refute has_element?(view, "#nav-environments")
+    assert has_element?(view, ~s(#account #account-open[href="/me"]))
+    refute has_element?(view, "#nav-installation")
   end
 end

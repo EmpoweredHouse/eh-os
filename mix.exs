@@ -4,7 +4,7 @@ defmodule Ehos.MixProject do
   def project do
     [
       app: :ehos,
-      version: "0.39.0",
+      version: "0.41.0",
       # The version CI tests and .tool-versions pins; `listeners` needs 1.18 at least.
       elixir: "~> 1.20",
       elixirc_paths: elixirc_paths(Mix.env()),
@@ -166,11 +166,11 @@ defmodule Ehos.MixProject do
        depth: 1},
       # D-72: the EmpoweredHouse design system's tokens, its Tailwind and daisyUI layer, its fonts
       # and its mail layout (D-122), and (D-157) the EmpoweredHouse icon. Not on Hex: from
-      # ehos-tools, pinned to the commit tagged `ehos_design-v0.6.0`.
-      {:ehos_design, "~> 0.6.0",
+      # ehos-tools, pinned to the commit tagged `ehos_design-v0.7.0`.
+      {:ehos_design, "~> 0.7.0",
        github: "EmpoweredHouse/ehos-tools",
        sparse: "packages/ehos_design",
-       ref: "517ac921fd7f12c0bff5f55ddfd80d6fe7fea5dc"},
+       ref: "c0d8a8c29a7eafa84bd757d3ccc5d858107f0110"},
       # D-180: the data tunnel's wire (D-179), which the data gateway and `ehosctl` share. Not on
       # Hex: from ehos-tools, pinned to the commit tagged `ehos_tunnel-v0.2.0`.
       {:ehos_tunnel, "~> 0.2.0",

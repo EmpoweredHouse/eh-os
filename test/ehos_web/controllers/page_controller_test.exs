@@ -1,5 +1,5 @@
 defmodule EhosWeb.PageControllerTest do
-  use EhosWeb.ConnCase, async: true
+  use EhosWeb.ConnCase, async: true, group: :office_application
 
   import Ehos.AccountsFixtures
   import Ehos.AuthorityFixtures
@@ -8,6 +8,115 @@ defmodule EhosWeb.PageControllerTest do
     conn = get(conn, ~p"/")
 
     assert html_response(conn, 200) =~ "Software your company owns"
+  end
+
+  describe "Home (D-223)" do
+    @describetag evidence: "D-223"
+
+    test "shows what waits for the person and the applications they hold a role in", %{
+      conn: conn
+    } do
+      administrator = person_fixture()
+      bind_role(administrator, "ehos.administrator")
+      version = submit_manifest!(administrator)
+      staging = environment_fixture(%{name: "staging-#{System.unique_integer([:positive])}"})
+      owner = person_fixture()
+      bind_role(owner, "ehos.application_administrator", {:application, version.application_id})
+      bind_role(owner, "ehos.data_reader", {:application, version.application_id, staging.id})
+
+      document = conn |> log_in_person(owner) |> get(~p"/") |> html_response(200) |> document()
+
+      assert text(document, "#object-header h1") == "Home"
+      assert text(document, "#for-you-empty") =~ "Nothing waits for you."
+      assert text(document, "#your-applications-office") =~ "ehos.application_administrator"
+      assert text(document, "#your-applications-office") =~ "ehos.data_reader"
+      assert text(document, "#your-applications-office") =~ "every environment, #{staging.name}"
+      assert count(document, ~s(#your-applications-office a[href="/applications/office"])) == 1
+      assert count(document, "#nav-home[aria-current=page]") == 1
+    end
+
+    test "lists each application to a person who cannot open the list of applications", %{
+      conn: conn
+    } do
+      administrator = person_fixture()
+      bind_role(administrator, "ehos.administrator")
+      reader = person_fixture()
+
+      suffix = System.unique_integer([:positive])
+
+      names =
+        for n <- 1..6 do
+          name = "home#{n}x#{suffix}"
+
+          renamed =
+            manifest_fixture()
+            |> Jason.encode!()
+            |> String.replace("office", name)
+            |> Jason.decode!()
+
+          version = submit_manifest!(administrator, renamed)
+          bind_role(reader, "ehos.log_reader", {:application, version.application_id})
+          name
+        end
+
+      document = conn |> log_in_person(reader) |> get(~p"/") |> html_response(200) |> document()
+
+      for name <- names, do: assert(count(document, "#your-applications-#{name}") == 1)
+      assert count(document, "#your-applications-all") == 0
+    end
+
+    test "links an approver to all their decisions, the agreements given too, when nothing waits",
+         %{conn: conn} do
+      administrator = person_fixture()
+      bind_role(administrator, "ehos.administrator")
+      version = submit_manifest!(administrator)
+      owner = person_fixture()
+      bind_role(owner, "ehos.process_owner", {:application, version.application_id})
+
+      document = conn |> log_in_person(owner) |> get(~p"/") |> html_response(200) |> document()
+
+      assert text(document, "#for-you-empty") =~ "Nothing waits for you."
+      assert count(document, ~s(#for-you-all[href="/promotions"])) == 1
+    end
+
+    test "links any person with the console to the check of an ehos.yaml", %{conn: conn} do
+      document =
+        conn |> log_in_person(person_fixture()) |> get(~p"/") |> html_response(200) |> document()
+
+      assert count(document, ~s(#check-an-ehos-yaml[href="/ehos-yaml"])) == 1
+      assert count(document, "#for-you-all") == 0
+    end
+
+    test "leads a person who manages role bindings in one environment only to their application",
+         %{conn: conn} do
+      administrator = person_fixture()
+      bind_role(administrator, "ehos.administrator")
+      version = submit_manifest!(administrator)
+      staging = environment_fixture(%{name: "staging-#{System.unique_integer([:positive])}"})
+      binder = person_fixture()
+
+      bind_role(
+        binder,
+        "ehos.application_administrator",
+        {:application, version.application_id, staging.id}
+      )
+
+      document = conn |> log_in_person(binder) |> get(~p"/") |> html_response(200) |> document()
+
+      # The menu has no Role bindings and no Applications for them: the application's Access tab
+      # is their way to the role bindings, and this link their way to the application.
+      assert count(document, "#nav-applications") == 0
+      assert count(document, ~s(#your-applications-office a[href="/applications/office"])) == 1
+      assert text(document, "#your-applications-office") =~ staging.name
+    end
+
+    test "says how a person gets an application when they hold no role in one", %{conn: conn} do
+      document =
+        conn |> log_in_person(person_fixture()) |> get(~p"/") |> html_response(200) |> document()
+
+      assert text(document, "#your-applications-empty") =~ "You hold no role in an application"
+      assert count(document, "#your-applications-foot") == 0
+    end
   end
 
   test "GET / forbids scripts and frames from any other origin", %{conn: conn} do
@@ -42,4 +151,11 @@ defmodule EhosWeb.PageControllerTest do
     assert LazyHTML.query(document, "#nav-people") |> Enum.empty?()
     assert LazyHTML.query(document, "#log-out") |> Enum.count() == 1
   end
+
+  defp document(html), do: LazyHTML.from_document(html)
+
+  defp text(document, selector),
+    do: document |> LazyHTML.query(selector) |> LazyHTML.text() |> String.trim()
+
+  defp count(document, selector), do: document |> LazyHTML.query(selector) |> Enum.count()
 end

@@ -19,16 +19,18 @@ defmodule EhosWeb.ApplicationLive.Secrets do
   attr :environment, :map, required: true
   attr :secrets, :list, required: true
   attr :manage?, :boolean, required: true
+  attr :form, :any, default: nil, doc: "the form that sets a secret, while it is open"
 
   @doc """
   The secrets of the application in the environment: each one's name, version, and who set it
-  when; "Set a secret" and "Delete secret" for whoever may manage them there.
+  when; "Set a secret", which opens its form under the head of the card, and "Delete secret" for
+  whoever may manage them there.
   """
   @spec secrets(map()) :: Phoenix.LiveView.Rendered.t()
   # D-99, D-103: what is set, and by whom, never a value; a value is set on a form of its own.
   def secrets(assigns) do
     ~H"""
-    <.section id="secrets" title="Secrets">
+    <.table_card id="secrets" title="Secrets" count={length(@secrets)}>
       <:description>
         This list shows the secrets that {@application.name} gets in {@environment.name}. EHOS does not show the value of a secret. The list shows the version of each secret, who set it, and when.
         If you set a new value, EHOS restarts the deployments in force here that use the secret
@@ -37,24 +39,27 @@ defmodule EhosWeb.ApplicationLive.Secrets do
           else: ""
         )} You cannot delete a secret while a deployment that is in force, or about to be, uses it.
       </:description>
-      <:actions>
+      <:actions :if={@manage? and is_nil(@form)}>
         <.button
-          :if={@manage?}
           id="new-secret"
           class="btn btn-secondary btn-sm"
           patch={
-            ~p"/applications/#{@application.name}?#{[environment: @environment.name, set: "secret"]}"
+            ~p"/applications/#{@application.name}?#{[tab: "secrets", environment: @environment.name, set: "secret"]}"
           }
         >
           Set a secret
         </.button>
       </:actions>
+      <:form :if={@form}>
+        <.secret_form application={@application} environment={@environment} form={@form} />
+      </:form>
+      <:empty>
+        <span id="no-secrets">
+          No secrets. A secret shows here when a person who manages the secrets of {@application.name} sets one in {@environment.name}.
+        </span>
+      </:empty>
 
-      <p :if={@secrets == []} id="no-secrets" class="text-sm text-fg-tertiary">
-        No secrets. A secret shows here when a person who manages the secrets of {@application.name} sets one in {@environment.name}.
-      </p>
-
-      <.table :if={@secrets != []} id="secrets-list" rows={@secrets} row_id={&"secret-#{&1.name}"}>
+      <.table id="secrets-list" rows={@secrets} row_id={&"secret-#{&1.name}"}>
         <:col :let={secret} label="Name"><span class="font-mono">{secret.name}</span></:col>
         <:col :let={secret} label="Version">{secret.version}</:col>
         <:col :let={secret} label="Set">
@@ -72,7 +77,7 @@ defmodule EhosWeb.ApplicationLive.Secrets do
           </.button>
         </:col>
       </.table>
-    </.section>
+    </.table_card>
     """
   end
 
@@ -80,127 +85,100 @@ defmodule EhosWeb.ApplicationLive.Secrets do
   attr :environment, :map, required: true
   attr :form, :any, required: true
 
-  @doc "The form that sets a secret of the application in the environment."
-  @spec secret_form(map()) :: Phoenix.LiveView.Rendered.t()
   # D-99: the form sends a value once, and is emptied whatever happens.
-  def secret_form(assigns) do
+  defp secret_form(assigns) do
     ~H"""
-    <.section id="secret-setting" title={"Set a secret in #{@environment.name}"}>
-      <:description>
+    <section id="secret-setting" class="space-y-3">
+      <h3 class="text-sm font-medium text-fg">Set a secret in {@environment.name}</h3>
+      <p class="text-sm">
         EHOS keeps each new value as a new version of the secret. Deployments that use the secret without a pinned version restart with the new version. EHOS does not show the value again.
-        <.link
-          id="back-to-secrets"
-          patch={~p"/applications/#{@application.name}?#{[environment: @environment.name]}"}
-          class="underline"
-        >
-          Back to {@environment.name}
-        </.link>
-      </:description>
-      <.form for={@form} id="secret-form" phx-submit="set_secret">
+      </p>
+      <.form for={@form} id="secret-form" phx-submit="set_secret" class="space-y-3">
         <.input field={@form[:name]} type="text" label="Name" autocomplete="off" />
         <.input field={@form[:value]} type="password" label="Value" autocomplete="new-password" />
-        <.button variant="primary" id="set-secret" type="submit">Set secret</.button>
+        <div class="flex items-center gap-3">
+          <.button variant="primary" id="set-secret" type="submit">Set secret</.button>
+          <.link
+            id="back-to-secrets"
+            patch={
+              ~p"/applications/#{@application.name}?#{[tab: "secrets", environment: @environment.name]}"
+            }
+            class="text-sm underline"
+          >
+            Cancel
+          </.link>
+        </div>
       </.form>
-    </.section>
+    </section>
     """
   end
 
   attr :application, :map, required: true
   attr :defaults, :list, required: true
-  attr :environments, :list, required: true
+  attr :template, :string, required: true, doc: "the name of the environment template shown"
 
   @doc """
-  The secrets for ephemeral environments: for each environment template, the ephemeral
-  environments made from it and the values of the application's secrets it gives them.
+  The secrets for the previews made from one environment template: the values of the
+  application's secrets it gives them, with the button that sets one and the one that deletes it.
   """
   @spec template_defaults(map()) :: Phoenix.LiveView.Rendered.t()
-  # D-98, D-99: what an ephemeral environment made from each environment template resolves a secret
-  # to when it has no value of its own; for whoever manages the application's secrets, never a
-  # value. #1134: each environment template names the ephemeral environments made from it that the
-  # page already has a tab for, and no other.
+  # D-98, D-99: what a preview made from the environment template resolves a secret to when it has
+  # no value of its own; for whoever manages the application's secrets, never a value (#2386).
   def template_defaults(assigns) do
+    assigns =
+      assign(
+        assigns,
+        :secrets,
+        Enum.find_value(assigns.defaults, [], &(&1.template == assigns.template && &1.secrets))
+      )
+
     ~H"""
-    <.section id="template-defaults" title="Secrets for ephemeral environments">
-      <:description>
-        Each environment template below can have values for the secrets of {@application.name}. An ephemeral environment made from that environment template gets these values, if it has no value of its own. Production never gets them.
-        If you set a new value, EHOS restarts the deployments in force in those ephemeral
-        environments that use the secret without a pinned version. You cannot delete a value while a
-        deployment that is in force, or about to be, uses it.
-      </:description>
+    <.table_card id="template-defaults" title="Secrets" count={length(@secrets)}>
+      <:description>The values a preview uses when it has none of its own.</:description>
       <:actions>
         <.button
-          :if={@defaults != []}
           id="new-default"
           class="btn btn-secondary btn-sm"
-          patch={~p"/applications/#{@application.name}?#{[tab: "template-defaults", set: "default"]}"}
+          patch={
+            ~p"/applications/#{@application.name}?#{[tab: "template-defaults", template: @template, set: "default"]}"
+          }
         >
           Set a secret
         </.button>
       </:actions>
-
-      <p :if={@defaults == []} id="no-template-defaults" class="text-sm text-fg-tertiary">
-        This installation has no environment template. A person who manages environments makes one on the Environment templates page.
-      </p>
-
-      <div
-        :for={%{template: template, template_id: template_id, secrets: secrets} <- @defaults}
-        id={"defaults-#{template}"}
-        class="space-y-2"
+      <:empty>
+        <span id={"no-defaults-#{@template}"}>
+          No secrets. A secret shows here when a person who manages the secrets of {@application.name} sets one.
+        </span>
+      </:empty>
+      <.table
+        id={"defaults-list-#{@template}"}
+        rows={@secrets}
+        row_id={&"default-#{@template}-#{&1.name}"}
       >
-        <h3 class="text-sm font-medium">
-          Environment template <span class="font-mono">{template}</span>
-        </h3>
-        <p id={"template-environments-#{template}"} class="text-sm text-fg-secondary">
-          <%= case made_from(@environments, template_id) do %>
-            <% [] -> %>
-              No ephemeral environment that you can open is made from it.
-            <% made -> %>
-              Ephemeral environments made from it:
-              <.link
-                :for={environment <- made}
-                patch={~p"/applications/#{@application.name}?#{[environment: environment.name]}"}
-                class="ml-2 whitespace-nowrap font-mono underline"
-              >
-                {environment.name}
-              </.link>
-          <% end %>
-        </p>
-        <p :if={secrets == []} id={"no-defaults-#{template}"} class="text-sm text-fg-tertiary">
-          No secret of {@application.name} has a value for this environment template.
-        </p>
-        <.table
-          :if={secrets != []}
-          id={"defaults-list-#{template}"}
-          rows={secrets}
-          row_id={&"default-#{template}-#{&1.name}"}
-        >
-          <:col :let={secret} label="Secret"><span class="font-mono">{secret.name}</span></:col>
-          <:col :let={secret} label="Version">{secret.version}</:col>
-          <:col :let={secret} label="Last set">{set_when(secret)}</:col>
-          <:col :let={secret} label="">
-            <.button
-              id={"delete-default-#{template}-#{secret.name}"}
-              variant="danger"
-              phx-click="delete_default"
-              phx-value-template={template}
-              phx-value-name={secret.name}
-              data-confirm={"Delete the secret #{secret.name} for environment template #{template}, with all its versions? Ephemeral environments made from #{template} no longer get this value. You cannot undo this."}
-            >
-              Delete secret
-            </.button>
-          </:col>
-        </.table>
-      </div>
-    </.section>
+        <:col :let={secret} label="Secret"><span class="font-mono">{secret.name}</span></:col>
+        <:col :let={secret} label="Version">{secret.version}</:col>
+        <:col :let={secret} label="Set">{set_when(secret)}</:col>
+        <:col :let={secret} label="">
+          <.button
+            id={"delete-default-#{@template}-#{secret.name}"}
+            variant="danger"
+            phx-click="delete_default"
+            phx-value-template={@template}
+            phx-value-name={secret.name}
+            data-confirm={"Delete the secret #{secret.name} for the previews made from #{@template}, with all its versions? A preview no longer gets this value at its next deployment. You cannot undo this."}
+          >
+            Delete secret
+          </.button>
+        </:col>
+      </.table>
+    </.table_card>
     """
   end
 
-  # The ephemeral environments among the page's tabs made from an environment template.
-  defp made_from(environments, template_id),
-    do: Enum.filter(environments, &(&1.type == :ephemeral and &1.template_id == template_id))
-
   attr :application, :map, required: true
   attr :defaults, :list, required: true
+  attr :back, :string, required: true, doc: "the address of the tab the form goes back to"
   attr :form, :any, required: true
 
   @doc "The form that sets a secret of the application for an environment template."
@@ -210,13 +188,13 @@ defmodule EhosWeb.ApplicationLive.Secrets do
     ~H"""
     <.section id="default-setting" title="Set a secret for an environment template">
       <:description>
-        An ephemeral environment made from the environment template gets this value, if it has no value of its own. Production never gets it. Nobody can read the value back after you set it.
+        A preview made from the environment template uses this value when it has none of its own. Production never gets it. If you set a new value, EHOS restarts the deployments in those previews that use the secret without a pinned version. Nobody can read the value back after you set it.
         <.link
           id="back-to-defaults"
-          patch={~p"/applications/#{@application.name}?#{[tab: "template-defaults"]}"}
+          patch={@back}
           class="underline"
         >
-          Back to the secrets for ephemeral environments
+          Back to the previews
         </.link>
       </:description>
       <.form for={@form} id="default-form" phx-submit="set_default">
@@ -268,9 +246,16 @@ defmodule EhosWeb.ApplicationLive.Secrets do
   @spec empty_secret_form() :: Phoenix.HTML.Form.t()
   def empty_secret_form, do: Forms.form(@secret_fields, %{}, as: :secret)
 
-  @doc "The form that sets an environment template's secret, empty."
-  @spec empty_default_form() :: Phoenix.HTML.Form.t()
-  def empty_default_form, do: Forms.form(@default_fields, %{}, as: :default)
+  @doc """
+  The form that sets an environment template's secret, empty, with the environment template
+  `template` chosen when it names one.
+  """
+  @spec empty_default_form(String.t() | nil) :: Phoenix.HTML.Form.t()
+  def empty_default_form(template \\ nil),
+    do:
+      Forms.form(@default_fields, if(template, do: %{"template" => template}, else: %{}),
+        as: :default
+      )
 
   @doc """
   Assigns the form `form` (`:secret_form` or `:default_form`) after the refusal `refusal` of what

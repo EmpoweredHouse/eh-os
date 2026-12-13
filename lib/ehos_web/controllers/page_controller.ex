@@ -1,7 +1,8 @@
 defmodule EhosWeb.PageController do
   @moduledoc """
-  Serves the home page: the console's, or, for someone who may not open the console, the
-  applications they may open (D-131).
+  Serves the home page: the console's Home, with what waits for the person and the applications
+  they hold a role in (D-223), or, for someone who may not open the console, the applications they
+  may open (D-131).
   """
   use EhosWeb, :controller
 
@@ -22,9 +23,11 @@ defmodule EhosWeb.PageController do
     # Deleted only when set, so that a visit without one writes no cookie.
     conn = if landing, do: delete_session(conn, :landing), else: conn
 
-    if person && not Authority.console?(person),
+    held = Authority.held(person)
+
+    if person && not EhosWeb.Authorize.console?(held),
       do: no_console(conn, landing),
-      else: console_home(conn, person)
+      else: console_home(conn, person, held)
   end
 
   defp no_console(conn, landing) do
@@ -36,11 +39,23 @@ defmodule EhosWeb.PageController do
     end
   end
 
-  defp console_home(conn, person) do
-    navigation =
-      person |> EhosWeb.Navigation.links() |> EhosWeb.Navigation.mark_active(conn.request_path)
+  defp console_home(conn, nil, _held), do: render(conn, :home, navigation: [])
 
-    render(conn, :home, navigation: navigation)
+  defp console_home(conn, person, held) do
+    navigation =
+      person
+      |> EhosWeb.Navigation.links(held)
+      |> EhosWeb.Navigation.mark_active(conn.request_path)
+
+    scope = conn.assigns.current_scope
+
+    render(conn, :home,
+      navigation: navigation,
+      for_you: EhosWeb.Home.for_you(scope),
+      your_applications: EhosWeb.Home.your_applications(scope, held),
+      applications?: EhosWeb.Authorize.permits?(held, EhosWeb.ApplicationsLive.__authorize__()),
+      approver?: EhosWeb.Authorize.permits?(held, EhosWeb.WaitingPromotionsLive.__authorize__())
+    )
   end
 
   # D-163: the invitation's application environment, only among those the person holds a role in;

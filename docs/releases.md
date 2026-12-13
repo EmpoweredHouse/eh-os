@@ -136,6 +136,21 @@ checks, and CI runs the cluster tests on it.
 3. **Read the notes, and merge the pull request.** The workflow tags only a merge by an
    administrator. If another person merges it, the workflow opens an issue, and `main` keeps a
    version that has no tag.
+
+   Before you merge, make sure that the pull request removes each fragment of its component on
+   `main`:
+
+   - List the files that the pull request changes: `gh pr diff <number> --name-only`.
+   - List the fragments of the component on `main`: the files in `.changes/unreleased/` whose
+     `project:` line names one of the component's `changie_projects` in
+     `.github/ehos-release.json`, whatever their name. In eh-os, run
+     `grep -l '^project: ehos$' .changes/unreleased/*` on `main`.
+   - Each of these fragments must also be in the list of the pull request.
+
+   If a fragment of the component is not in the list, do not merge. The workflow refuses a merge
+   commit that keeps a fragment of the component, and the version gets no tag. Close the pull
+   request, delete its branch, and start the release again. If `main` changes before you merge,
+   compare again.
 4. **The workflow checks the merge commit again.** Then it runs the costly checks of the repository
    on it, one time and with no cache. In eh-os, these checks are every tier of the cluster tests.
 5. **The workflow tags the merge commit** `<tag prefix>X.Y.Z`, as the App. The tag is annotated,

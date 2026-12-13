@@ -66,7 +66,7 @@ EHOS reads the request: `ehos.yaml/v6` asks for mail, and a deployment's review 
 the reply domains it asks for, and what it changes against the deployment in force. Such a
 deployment makes the workload principal and gives it its client key. Someone who holds
 `ehos.mail.manage` gives, changes and withdraws a mail agreement on the Installation page or
-through EHOS's API, and the application's environment tab shows it. The workload sends through
+through EHOS's API, and the page of the application's environment shows it. The workload sends through
 [the mail API](../../mail-api.md), attachments included.
 On a server sending through a company's relay, an application agreed `internal` mailed a person
 with an attachment and was refused an address; agreed `external`, it mailed the address; and after

@@ -29,7 +29,15 @@ defmodule EhosWeb.EnvironmentsLiveTest do
     clamped: nil,
     deleting: false,
     delivery: [],
-    parked: %{count: 0, full: false, unseen: 0, messages: [], lost: [], requested: []}
+    parked: %{
+      count: 0,
+      counts: nil,
+      full: false,
+      unseen: 0,
+      messages: [],
+      lost: [],
+      requested: []
+    }
   }
 
   setup %{conn: conn} do
@@ -56,7 +64,15 @@ defmodule EhosWeb.EnvironmentsLiveTest do
              clamped: nil,
              deleting: false,
              delivery: [],
-             parked: %{count: 0, full: false, unseen: 0, messages: [], lost: [], requested: []}
+             parked: %{
+               count: 0,
+               counts: nil,
+               full: false,
+               unseen: 0,
+               messages: [],
+               lost: [],
+               requested: []
+             }
            }
          }}
       )
@@ -132,10 +148,10 @@ defmodule EhosWeb.EnvironmentsLiveTest do
 
       {:ok, view, _html} = live(conn, ~p"/environments")
 
-      # The list opens the form in its place, and shows again once it creates.
+      # The list opens the form in the head of its card, and closes it once it creates.
       for name <- ["production-eu", "production-us"] do
         view |> element("#new-environment") |> render_click()
-        refute has_element?(view, "#environments")
+        assert has_element?(view, "#environments #environment-form")
 
         view
         |> form("#environment-form", environment: %{name: name, type: "production"})
@@ -421,6 +437,45 @@ defmodule EhosWeb.EnvironmentsLiveTest do
   end
 
   describe "/environments/:name" do
+    test "reads the cluster again only once the read before it answered", %{conn: conn} do
+      environment = environment_fixture()
+      test = self()
+
+      # Each read waits until the test lets it answer.
+      stub(ClusterMock, :environment_status, fn _name ->
+        send(test, {:reading, self()})
+
+        receive do
+          :go -> {:ok, @ready}
+        end
+      end)
+
+      {:ok, view, _html} =
+        live(
+          log_in_person(conn, platform_viewer_fixture()),
+          ~p"/environments/#{environment.name}"
+        )
+
+      assert_receive {:reading, first}
+
+      # Refused requests and a tick during the read start no read of their own.
+      for _request <- 1..3, do: render_hook(view, "parked", %{"action" => "neither"})
+
+      send(view.pid, :refresh)
+      _html = render(view)
+      refute_receive {:reading, _another}, 100
+
+      send(first, :go)
+      render_async(view)
+      send(view.pid, :refresh)
+      assert_receive {:reading, second}
+      send(second, :go)
+      render_async(view)
+
+      # The end of a read starts no read: the next waits for the timer.
+      refute_receive {:reading, _another}, 100
+    end
+
     test "shows the environment, its namespace and what the operator said", %{conn: conn} do
       environment_fixture(%{name: "production", type: "production"})
 
@@ -435,7 +490,15 @@ defmodule EhosWeb.EnvironmentsLiveTest do
            clamped: nil,
            deleting: false,
            delivery: [],
-           parked: %{count: 0, full: false, unseen: 0, messages: [], lost: [], requested: []}
+           parked: %{
+             count: 0,
+             counts: nil,
+             full: false,
+             unseen: 0,
+             messages: [],
+             lost: [],
+             requested: []
+           }
          }}
       )
 
@@ -585,7 +648,7 @@ defmodule EhosWeb.EnvironmentsLiveTest do
         )
 
       refute has_element?(view, "#deployed-ledger8")
-      assert has_element?(view, "#deployed_empty:only-child #nothing-deployed")
+      assert has_element?(view, "#environment-deployments-empty #nothing-deployed")
       assert has_element?(view, "#environment-deployments-explained", "deployment in force")
     end
 
@@ -634,7 +697,9 @@ defmodule EhosWeb.EnvironmentsLiveTest do
 
       mock_environment_status({:ok, %{@ready | delivery: [taking, blocked, idle, hidden]}})
 
+      # #2371: the page reads the status in a task; the rows show once it answers.
       {:ok, view, _html} = live(conn, ~p"/environments/#{environment.name}")
+      render_async(view)
       row = "#environment-delivery-list [id^='environment-delivery-ledger8-']"
 
       assert has_element?(view, row, "billing.invoice_issued.v1")
@@ -659,6 +724,8 @@ defmodule EhosWeb.EnvironmentsLiveTest do
           log_in_person(conn, platform_viewer_fixture()),
           ~p"/environments/#{environment.name}"
         )
+
+      render_async(view)
 
       refute has_element?(view, "#environment-delivery")
     end
@@ -748,6 +815,9 @@ defmodule EhosWeb.EnvironmentsLiveTest do
       {:ok, view, _html} =
         live(log_in_person(conn, bound), ~p"/environments/#{environment.name}")
 
+      # The operator's report is read in a task once the page is connected.
+      render_async(view)
+
       assert has_element?(
                view,
                "#environment-delivery-list [id^='environment-delivery-ledger8-']"
@@ -795,6 +865,7 @@ defmodule EhosWeb.EnvironmentsLiveTest do
 
       parked = %{
         count: 2,
+        counts: nil,
         full: false,
         unseen: 0,
         messages: [message, hidden],
@@ -824,6 +895,7 @@ defmodule EhosWeb.EnvironmentsLiveTest do
       end)
 
       {:ok, view, _html} = live(conn, ~p"/environments/#{environment.name}")
+      render_async(view)
 
       assert has_element?(view, "#environment-parked-3", "event-5")
       assert has_element?(view, "#environment-parked-3", "2026-12-04 10:00 UTC")
@@ -850,7 +922,19 @@ defmodule EhosWeb.EnvironmentsLiveTest do
           ~p"/environments/#{environment.name}"
         )
 
+      render_async(view)
+
       refute has_element?(view, "#environment-parked")
+
+      # A crafted request from someone who may not deploy here is refused, and says why.
+      render_hook(view, "parked", %{
+        "action" => "deliver",
+        "consumer" => "ledger8_sinvoices",
+        "sequence" => "3",
+        "parked-id" => "event-5"
+      })
+
+      assert render(view) =~ "You cannot deliver again or drop this message."
     end
 
     @tag evidence: "D-216"
@@ -887,6 +971,7 @@ defmodule EhosWeb.EnvironmentsLiveTest do
 
       parked = %{
         count: 3,
+        counts: nil,
         full: true,
         unseen: 0,
         # A message parked without an id is named by its sequence alone.
@@ -926,6 +1011,7 @@ defmodule EhosWeb.EnvironmentsLiveTest do
       end)
 
       {:ok, view, _html} = live(conn, ~p"/environments/#{environment.name}")
+      render_async(view)
 
       assert has_element?(view, "#environment-parked-4-requested")
       # D-218: why the operator did not do the request yet.

@@ -87,7 +87,7 @@ service agreement there, in the console, the API or `ehosctl`. EHOS records each
 force there names a host, the service agreement holds only once a person who may approve the
 application's releases there agrees to those hosts too, and stops holding when the hosts change
 other than by a promotion, as a deployment outside production can change them; that side is given and withdrawn on the application's
-tab, on Approvals, in the API or with `ehosctl`, and is recorded. Both sides, Approvals, the API's
+tab, under For you on Home, in the API or with `ehosctl`, and is recorded. Both sides, For you, the API's
 listing and an application's deployments show the hosts of the service in that environment, and
 the review of a deployment or a promotion of an application that starts to ask for the service
 shows them. A promotion of the service that adds a host keeps the hosts and the callers on its
@@ -133,8 +133,8 @@ directly. Through the ingress controller it reaches production's public addresse
 does ([`test/cluster/utility_service_test.exs`](../../../test/cluster/utility_service_test.exs)).
 The network rules are the only guard, with the limits the threat model lists
 ([a workload to a utility service](../cross-cutting/threat-model.md#the-trust-boundaries)).
-On the service's page, the console sets and removes an entry. On Approvals, it agrees to an entry's
-hosts and removes the entry. It marks a copy's service agreement on the application's ephemeral
+On the service's page, the console sets and removes an entry. Under For you on Home, it agrees
+to an entry's hosts and removes the entry. It marks a copy's service agreement on the application's ephemeral
 environment. EHOS's API and `ehosctl` do the same ([ephemeral environments](../operation/ephemeral-environments.md#its-environment-template)).
 
 `ehosctl` writes a utility service's `ehos.yaml` and its pipeline

@@ -1,8 +1,8 @@
 defmodule EhosWeb.Layouts do
   @moduledoc """
-  Renders the console's shell, after Empowered Intelligence's, formerly Shugyo's (D-42): a sidebar
-  with the pages the signed-in person may open and their account at its foot, whose menu leads to
-  the account's settings and the system's, where the colour theme is. Someone signed out sees only
+  Renders the console's shell (D-42, D-223): a menu with the links the signed-in person may follow,
+  which a phone opens under one button, and at its foot the account box, whose menu opens the
+  account and holds Sign out. Every page shows the flash notices. Someone signed out sees only
   the name, the theme and a way to log in, in a top bar.
   """
   use EhosWeb, :html
@@ -60,44 +60,49 @@ defmodule EhosWeb.Layouts do
       <aside
         :if={@person}
         id="sidebar"
-        class="flex shrink-0 flex-col gap-5 border-b border-line-faint px-3.5 pt-5 pb-4 md:sticky md:top-0 md:h-screen md:w-57 md:border-r md:border-b-0"
+        class="flex shrink-0 flex-col gap-4 border-b border-line-faint px-3.5 pt-5 pb-4 md:sticky md:top-0 md:h-screen md:w-57 md:gap-5 md:border-r md:border-b-0"
       >
-        <.lockup />
-        <nav
-          :if={@navigation != []}
-          id="navigation"
-          class="flex min-h-0 flex-row flex-wrap gap-0.5 md:mt-1 md:flex-col md:flex-nowrap md:overflow-y-auto"
-        >
-          <%= for {section, links} <- sections(@navigation) do %>
-            <div
-              :if={section}
-              class="hidden px-2.5 pt-4.5 pb-1.5 font-mono text-[10px] uppercase tracking-[0.08em] text-fg-tertiary md:block"
-            >
-              {section}
+        <div class="flex items-center justify-between gap-3">
+          <.lockup />
+          <%!-- On a phone the menu opens under one button. --%>
+          <button
+            id="menu-toggle"
+            type="button"
+            aria-controls="menu"
+            aria-expanded="false"
+            class="btn btn-secondary btn-sm md:hidden"
+            phx-click={
+              JS.toggle_class("max-md:hidden", to: "#menu")
+              |> JS.toggle_attribute({"aria-expanded", "true", "false"})
+            }
+          >
+            <.icon name="hero-bars-3" class="size-4" /> Menu
+          </button>
+        </div>
+        <div id="menu" class="flex min-h-0 flex-1 flex-col gap-5 max-md:hidden">
+          <nav
+            :if={Enum.any?(@navigation, &(&1.group == :main))}
+            id="navigation"
+            aria-label="Menu"
+            class="flex min-h-0 flex-col gap-4 md:mt-1 md:overflow-y-auto"
+          >
+            <div data-group="main" class="flex flex-col gap-0.5">
+              <.menu_link :for={link <- @navigation} :if={link.group == :main} link={link} />
             </div>
-            <.link
-              :for={link <- links}
-              id={link.id}
-              navigate={link.to}
-              aria-current={link.active? && "page"}
-              class={[
-                "group flex items-center gap-2.5 rounded-sm border px-2.5 py-2 text-sm transition-colors duration-200",
-                link.active? && "border-line-faint bg-surface-2 font-medium text-fg",
-                !link.active? &&
-                  "border-transparent text-fg-secondary hover:bg-surface-1 hover:text-fg"
-              ]}
+            <div
+              :if={Enum.any?(@navigation, &(&1.group == :more))}
+              data-group="more"
+              class="flex flex-col gap-0.5"
             >
-              <.icon name={link.icon} class="size-4 shrink-0 opacity-85" />
-              <span>{link.label}</span>
-              <span class={[
-                "ml-auto hidden size-1.25 rounded-full bg-accent-ink md:block",
-                !link.active? && "opacity-0"
-              ]} />
-            </.link>
-          <% end %>
-        </nav>
-        <div class="md:mt-auto">
-          <.account person={@person} />
+              <div class="px-2.5 pb-1.5 font-mono text-[10px] uppercase tracking-[0.08em] text-fg-tertiary">
+                More
+              </div>
+              <.menu_link :for={link <- @navigation} :if={link.group == :more} link={link} />
+            </div>
+          </nav>
+          <div class="md:mt-auto">
+            <.account person={@person} navigation={@navigation} />
+          </div>
         </div>
       </aside>
 
@@ -130,12 +135,28 @@ defmodule EhosWeb.Layouts do
     """
   end
 
-  # The links in the order given, grouped under the section each names; `nil` is the unlabelled
-  # group at the top.
-  defp sections(links) do
-    links
-    |> Enum.chunk_by(& &1.section)
-    |> Enum.map(fn [first | _] = group -> {first.section, group} end)
+  attr :link, :map, required: true
+
+  defp menu_link(assigns) do
+    ~H"""
+    <.link
+      id={@link.id}
+      navigate={@link.to}
+      aria-current={@link.active? && "page"}
+      class={[
+        "group flex items-center gap-2.5 rounded-sm border px-2.5 py-2 text-sm transition-colors duration-200",
+        @link.active? && "border-line-faint bg-surface-2 font-medium text-fg",
+        !@link.active? && "border-transparent text-fg-secondary hover:bg-surface-1 hover:text-fg"
+      ]}
+    >
+      <.icon name={@link.icon} class="size-4 shrink-0 opacity-85" />
+      <span>{@link.label}</span>
+      <span class={[
+        "ml-auto hidden size-1.25 rounded-full bg-accent-ink md:block",
+        !@link.active? && "opacity-0"
+      ]} />
+    </.link>
+    """
   end
 
   attr :link, :boolean, default: true
@@ -187,9 +208,15 @@ defmodule EhosWeb.Layouts do
   def title_prefix, do: "#{Ehos.Installation.display_name()} · "
 
   attr :person, :map, required: true
+  attr :navigation, :list, required: true
 
-  # Who is signed in, and their settings and sign-out, in a menu that opens from the sidebar's foot.
+  # Who is signed in, a link to their account and Sign out, in a menu that opens from the foot of
+  # the menu (D-223). The account shows its own row of tabs, so the menu does not repeat them: its
+  # link opens the first tab the person may open, and is marked on each page of the account.
   defp account(assigns) do
+    tabs = Enum.filter(assigns.navigation, &(&1.group == :account))
+    assigns = assign(assigns, first: List.first(tabs), here?: Enum.any?(tabs, & &1.active?))
+
     ~H"""
     <details
       id="account"
@@ -209,25 +236,26 @@ defmodule EhosWeb.Layouts do
         <.icon name="hero-chevron-up-down" class="size-3.5 shrink-0 text-fg-tertiary" />
       </summary>
       <div class="absolute top-[calc(100%+8px)] right-0 left-0 z-40 rounded-md border border-line-soft bg-surface-2 p-1.25 md:top-auto md:bottom-[calc(100%+8px)]">
+        <%!-- Marked with a hairline and surface-3, as the menu marks its link: surface-3 alone is
+             close to the menu's own surface-2 in the light theme. --%>
         <.link
-          id="nav-settings"
-          navigate={~p"/people/settings"}
-          class="flex items-center gap-2.5 rounded-sm px-2.25 py-2.25 text-[13px] text-fg-secondary transition-colors duration-200 hover:bg-surface-3 hover:text-fg"
+          :if={@first}
+          id="account-open"
+          navigate={@first.to}
+          aria-current={@here? && "page"}
+          class={[
+            "flex items-center gap-2.5 rounded-sm border px-2.25 py-2 text-[13px] transition-colors duration-200 hover:bg-surface-3 hover:text-fg",
+            @here? && "border-line-soft bg-surface-3 font-medium text-fg",
+            !@here? && "border-transparent text-fg-secondary"
+          ]}
         >
-          <.icon name="hero-user-circle" class="size-4 text-fg-tertiary" /> Account settings
-        </.link>
-        <.link
-          id="nav-system-settings"
-          navigate={~p"/system/settings"}
-          class="flex items-center gap-2.5 rounded-sm px-2.25 py-2.25 text-[13px] text-fg-secondary transition-colors duration-200 hover:bg-surface-3 hover:text-fg"
-        >
-          <.icon name="hero-adjustments-horizontal" class="size-4 text-fg-tertiary" /> System settings
+          <.icon name="hero-user-circle" class="size-4" /> Account
         </.link>
         <.link
           id="log-out"
           href={~p"/people/log-out"}
           method="delete"
-          class="flex items-center gap-2.5 rounded-sm px-2.25 py-2.25 text-[13px] text-error-ink transition-colors duration-200 hover:bg-error-soft"
+          class="mt-1 flex items-center gap-2.5 rounded-sm border-t border-line-faint px-2.25 py-2.25 text-[13px] text-error-ink transition-colors duration-200 hover:bg-error-soft"
         >
           <.icon name="hero-arrow-right-start-on-rectangle" class="size-4" /> Sign out
         </.link>

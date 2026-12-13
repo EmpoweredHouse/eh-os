@@ -294,6 +294,48 @@ the proxy admits them, and the governance plane lists a client's URL only on one
 {{- end -}}
 
 {{/*
+D-222: the installation's GitHub App, as JSON: its client id, empty when it has none, and the
+Secret and key of its client secret, which `ehosctl` writes. A missing value is read as empty, so
+`helm upgrade --reuse-values` from a release before it leaves the app unset.
+*/ -}}
+{{- define "ehos.githubApp" -}}
+{{- $github := .Values.governance.github | default dict -}}
+{{- if not (kindIs "map" $github) -}}
+{{- fail "governance.github must be a map, with the GitHub App under app (D-222)" -}}
+{{- end -}}
+{{- $app := $github.app | default dict -}}
+{{- if not (kindIs "map" $app) -}}
+{{- fail "governance.github.app must be a map: clientId and clientSecret (D-222)" -}}
+{{- end -}}
+{{- $clientId := $app.clientId | default "" -}}
+{{- if not (kindIs "string" $clientId) -}}
+{{- fail "governance.github.app.clientId must be the GitHub App's client id, a string such as Iv23li…: its App ID is a number, and EHOS does not use it (D-222)" -}}
+{{- end -}}
+{{- $secret := $app.clientSecret | default dict -}}
+{{- if not (kindIs "map" $secret) -}}
+{{- fail "governance.github.app.clientSecret must be a map: secretName and secretKey, never the secret itself (D-222)" -}}
+{{- end -}}
+{{- $secretName := $secret.secretName | default "ehos-github-app" -}}
+{{- $secretKey := $secret.secretKey | default "clientSecret" -}}
+{{- if not (and (kindIs "string" $secretName) (kindIs "string" $secretKey)) -}}
+{{- fail "governance.github.app.clientSecret.secretName and secretKey must be strings: quote a name or key that YAML reads as a number (D-222)" -}}
+{{- end -}}
+{{- dict "clientId" $clientId "secretName" $secretName "secretKey" $secretKey | toJson -}}
+{{- end -}}
+
+{{/*
+D-222: the hosts the governance plane reaches GitHub on for a person's sign-in, as JSON: the token
+endpoint and the API. None without a GitHub App.
+*/ -}}
+{{- define "ehos.githubAppHosts" -}}
+{{- if (include "ehos.githubApp" . | fromJson).clientId -}}
+["github.com","api.github.com"]
+{{- else -}}
+[]
+{{- end -}}
+{{- end -}}
+
+{{/*
 D-214: how long a person's sign-in to an AI assistant lasts, in seconds, from
 `governance.assistants.signIn`'s hours or days: `absolute` at most 7 days and `idle` at most 1 day
 and at most `absolute`. Refused here as the governance plane refuses them at start
@@ -1754,7 +1796,7 @@ and a key that is there is kept as it is, `0` included, for the range checks in 
   "connectionsPerClient" 20
   "resources" (dict
     "requests" (dict "cpu" "100m" "memory" "96Mi" "ephemeral-storage" "32Mi")
-    "limits" (dict "cpu" "500m" "memory" "256Mi" "ephemeral-storage" "64Mi"))
+    "limits" (dict "cpu" "500m" "memory" "512Mi" "ephemeral-storage" "64Mi"))
   "relayResources" (dict
     "requests" (dict "cpu" "10m" "memory" "96Mi" "ephemeral-storage" "32Mi")
     "limits" (dict "cpu" "500m" "memory" "512Mi" "ephemeral-storage" "64Mi"))

@@ -75,7 +75,7 @@ concepts:
     area: agreement
     title: What a contract declares
     badge: built
-    records: [D-15, D-18, D-21, D-43, D-73, D-204]
+    records: [D-15, D-18, D-21, D-43, D-73, D-204, D-221]
     stages: [4, 5, 6]
     gaps: [G-9, G-15]
   generated-outputs:
@@ -118,14 +118,14 @@ concepts:
     area: application
     title: How a command runs
     badge: built
-    records: [D-03, D-34, D-43, D-204]
+    records: [D-03, D-34, D-43, D-204, D-221]
     stages: [4]
     gaps: [G-2, G-3, G-9]
   given-at-start:
     area: application
     title: What a workload is given at start
     badge: built
-    records: [D-56, D-64, D-68, D-81, D-93, D-98, D-99, D-118, D-120, D-155, D-158]
+    records: [D-56, D-64, D-68, D-81, D-93, D-98, D-99, D-118, D-120, D-155, D-158, D-221]
     stages: [5, 9, 11, 15]
     pulls: [500, 512]
     gaps: [G-2]
@@ -183,7 +183,7 @@ concepts:
     area: authority
     title: Who can act
     badge: built
-    records: [D-07, D-35, D-37, D-47, D-81, D-109, D-110, D-112, D-114, D-152, D-161, D-163, D-207]
+    records: [D-07, D-35, D-37, D-47, D-81, D-109, D-110, D-112, D-114, D-161, D-222, D-163, D-207]
     stages: [4, 11]
     pulls: [1360]
     gaps: [G-3, G-13]
@@ -288,9 +288,9 @@ concepts:
     area: operation
     title: A deployment's own identity
     badge: built
-    records: [D-110, D-114, D-121, D-152, D-156]
+    records: [D-110, D-114, D-121, D-156, D-222]
     stages: [8]
-    pulls: [533, 539, 541, 546, 548, 556]
+    pulls: [533, 539, 541, 546, 548, 556, 2320, 2325, 2336]
   builds:
     area: operation
     title: Builds, registered before they are deployed
@@ -404,7 +404,7 @@ concepts:
     area: cross-cutting
     title: The governance plane's trust boundary
     badge: built
-    records: [D-26, D-33, D-39, D-55, D-90, D-99, D-104, D-115, D-117, D-118, D-125, D-135, D-143, D-162]
+    records: [D-26, D-33, D-39, D-55, D-90, D-99, D-104, D-115, D-117, D-118, D-125, D-135, D-143, D-162, D-222]
     stages: [3, 5]
     pulls: [512, 1044]
     gaps: [G-21, G-23]

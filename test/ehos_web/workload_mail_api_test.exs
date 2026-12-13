@@ -309,6 +309,42 @@ defmodule EhosWeb.WorkloadMailAPITest do
     end
   end
 
+  test "reads a message as large as it takes, its text and HTML escaped throughout", c do
+    {:ok, _} = Agreements.agree(c.admin, c.ledger.id, c.target.id, %{level: :internal})
+    # JSON writes each character as \u0001: past the heap Plug decodes a body in by default.
+    text = String.duplicate(<<1>>, 256 * 1024)
+    content = Base.encode64(:binary.copy("0123456789abcdef", 32 * 1024))
+
+    attachments =
+      for n <- 1..20,
+          do: %{
+            "filename" => "part-#{n}.txt",
+            "content_type" => "text/plain",
+            "content" => content
+          }
+
+    body = Map.merge(body(c), %{"text" => text, "html" => text, "attachments" => attachments})
+
+    assert %{"messages" => [%{"sent" => true}]} =
+             c |> credential() |> send_mail(body) |> json_response(200)
+
+    assert_email_sent(fn email -> assert email.text_body == text end)
+  end
+
+  test "decodes a body within its limit in a bounded heap", c do
+    # About 13 MB, within the length the route reads, and more than its heap holds decoded.
+    dense = "[" <> String.duplicate("{},", div(Ehos.Mail.max_body_bytes(), 4)) <> "{}]"
+    assert byte_size(dense) < Ehos.Mail.max_body_bytes() - 100
+    token = credential(c)
+
+    assert_error_sent 413, fn ->
+      build_conn()
+      |> put_req_header("authorization", "Bearer #{token}")
+      |> put_req_header("content-type", "application/json")
+      |> post(~p"/api/v1/mail", ~s({"attachments":#{dense}}))
+    end
+  end
+
   test "answers mail_disabled while the installation sends no mail", c do
     {:ok, _} = Agreements.agree(c.admin, c.ledger.id, c.target.id, %{level: :internal})
     mock_mail_disabled()

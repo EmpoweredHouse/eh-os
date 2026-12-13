@@ -3,7 +3,8 @@ defmodule EhosWeb.DeploymentTrustsLive do
   Lists, sets and removes an application's trusts of GitHub repositories (D-110), at
   `/applications/:name/deployment-trusts`: which repositories' GitHub Actions may deploy its
   candidates to its ephemeral environments, on behalf of the person whose GitHub account started
-  the run, and for which refs.
+  the run, and for which refs. Without a GitHub App, the page warns that no one can link
+  the account that starts a run (D-222).
 
   The page opens to whoever holds `ehos.role_binding.manage` or `ehos.application.deploy` within
   the application; the list is for holders of either at the application itself, and setting and
@@ -19,30 +20,52 @@ defmodule EhosWeb.DeploymentTrustsLive do
     capability: ["ehos.role_binding.manage", "ehos.application.deploy"],
     scope: :within_application
 
+  on_mount {EhosWeb.ObjectHooks, :application}
+
   alias Ehos.DeploymentIdentities
   alias Ehos.DeploymentIdentities.DeploymentIdentity
+  alias Ehos.DeploymentIdentities.GitHubAccounts
   alias Ehos.Principals
 
   @impl true
   def render(assigns) do
     ~H"""
     <Layouts.app flash={@flash} current_scope={@current_scope} navigation={@navigation}>
-      <.header :if={not @trusting?}>
-        Trusted repositories of {@application.name}
-        <:subtitle>
-          A run of GitHub Actions in a trusted repository can deploy candidates of {@application.name} to its ephemeral environments. The run needs no stored secret. It deploys on behalf of the
-          person whose GitHub account started it. A run cannot deploy to production or approve a
-          promotion.
-          <.docs_link path="architecture/operation/deployment-identity.md">
-            A deployment's own identity
-          </.docs_link>
-          <.link navigate={~p"/applications/#{@application.name}"} class="underline">
-            Back to {@application.name}
-          </.link>
-        </:subtitle>
-        <:actions>
+      <.object_header title={@application.name} path={[{"Applications", ~p"/applications"}]} />
+      <p id="trusts-explained-page" class="-mt-3 text-sm text-fg-secondary">
+        A run of GitHub Actions in a trusted repository can deploy candidates of {@application.name} to its ephemeral environments. The run needs no stored secret. It deploys on behalf of the
+        person whose GitHub account started it. A run cannot deploy to production or approve a
+        promotion.
+        <.docs_link path="architecture/operation/deployment-identity.md">
+          A deployment's own identity
+        </.docs_link>
+      </p>
+      <.object_tabs tabs={@object.tabs} active="settings" />
+
+      <p :if={not @app?} id="no-github-app" class="text-sm">
+        This installation has no GitHub App, so no person can link a GitHub account. EHOS refuses
+        a run when the GitHub account that started it is linked to no person. Ask the
+        installation administrator to run ehosctl upgrade --github-app.
+      </p>
+
+      <p :if={not @listable?} id="trusts-unseen" class="text-sm">
+        You cannot see the trusted repositories of {@application.name}. You need
+        ehos.application.deploy or ehos.role_binding.manage on the whole application. Ask a
+        person who manages role bindings for a role that grants one of them.
+      </p>
+
+      <.table_card
+        :if={@listable?}
+        id="trusts"
+        title="Trusted repositories"
+        count={@trusts_count}
+      >
+        <:description>
+          Runs of GitHub Actions in these repositories can deploy candidates of {@application.name}. Each row shows the refs, GitHub environments and workflow that EHOS
+          accepts a run from. It also shows when a person trusted the repository, and who.
+        </:description>
+        <:actions :if={@manage? and not @trusting?}>
           <.button
-            :if={@manage?}
             variant="primary"
             id="new-trust-button"
             patch={~p"/applications/#{@application.name}/deployment-trusts?new"}
@@ -50,39 +73,17 @@ defmodule EhosWeb.DeploymentTrustsLive do
             Trust a repository
           </.button>
         </:actions>
-      </.header>
-
-      <.header :if={@trusting?}>
-        Trust a repository
-        <:subtitle>
-          A run of GitHub Actions in this repository can deploy candidates of {@application.name} to its ephemeral environments.
-          <.link
-            id="back-to-trusts"
-            patch={~p"/applications/#{@application.name}/deployment-trusts"}
-            class="underline"
-          >
-            Back to the trusted repositories
-          </.link>
-        </:subtitle>
-      </.header>
-
-      <p :if={not @trusting? and not @listable?} id="trusts-unseen" class="text-sm">
-        You cannot see the trusted repositories of {@application.name}. You need
-        ehos.application.deploy or ehos.role_binding.manage on the whole application. Ask a
-        person who manages role bindings for a role that grants one of them.
-      </p>
-
-      <.section :if={not @trusting? and @listable?} id="trusts" title="Trusted repositories">
-        <:description>
-          Runs of GitHub Actions in these repositories can deploy candidates of {@application.name}. Each row shows the refs, GitHub environments and workflow that EHOS
-          accepts a run from. It also shows when a person trusted the repository, and who.
-        </:description>
-        <p :if={@trusts_count == 0} id="no-trusts" class="text-sm text-fg-tertiary">
-          No trusted repositories. A repository shows here when a person selects
-          <strong>Trust a repository</strong>
-          and adds it.
-        </p>
-        <.table :if={@trusts_count > 0} id="trusts-list" rows={@streams.trusts}>
+        <:form :if={@trusting?}>
+          <.new_trust application={@application} form={@form} warnings={@warnings} />
+        </:form>
+        <:empty>
+          <span id="no-trusts">
+            No trusted repositories. A repository shows here when a person selects
+            <strong>Trust a repository</strong>
+            and adds it.
+          </span>
+        </:empty>
+        <.table id="trusts-list" rows={@streams.trusts}>
           <:col :let={{_id, trust}} label="Repository">
             <span class="font-mono">{trust.repository}</span>
             <span class="text-fg-tertiary">({trust.repository_id})</span>
@@ -119,74 +120,93 @@ defmodule EhosWeb.DeploymentTrustsLive do
             </.button>
           </:action>
         </.table>
-      </.section>
-
-      <section :if={@trusting?} id="new-trust" class="space-y-3">
-        <p class="text-sm">
-          EHOS identifies a repository by its GitHub IDs, not by its name. A new repository with
-          the same name gets new IDs. This command shows the IDs:
-          <code class="font-mono text-xs">gh api repos/OWNER/NAME --jq '.owner.id, .id'</code>
-        </p>
-        <p class="text-sm">
-          If you give GitHub environments or a workflow, EHOS accepts only a run that uses them.
-        </p>
-
-        <.form
-          for={@form}
-          id="trust-form"
-          phx-change="validate"
-          phx-submit="trust"
-          class="space-y-3"
-        >
-          <.input
-            field={@form[:repository]}
-            type="text"
-            label="Repository, as owner/name"
-            placeholder="acme/billing"
-          />
-          <div class="flex flex-wrap gap-3">
-            <.input field={@form[:repository_owner_id]} type="text" label="Owner ID" />
-            <.input field={@form[:repository_id]} type="text" label="Repository ID" />
-          </div>
-          <.input
-            field={@form[:refs]}
-            type="textarea"
-            label="Accepted refs, one per line"
-            placeholder="refs/heads/main"
-          />
-          <.input
-            field={@form[:environments]}
-            type="textarea"
-            label="GitHub environments, one per line (optional)"
-          />
-          <.input field={@form[:ref_protected]} type="checkbox" label="Accept protected refs only" />
-          <.input
-            field={@form[:workflow]}
-            type="text"
-            label="Workflow (optional)"
-            placeholder=".github/workflows/preview.yml"
-          />
-
-          <.notice :if={:pull_requests in @warnings} id="warning-pull-requests">
-            Keep the setting "Send write tokens to workflows from fork pull requests" off in the
-            repository. This trust accepts pull requests. If the setting is on, a pull request from
-            a fork gets a token. That token does not show that the pull request comes from a fork.
-          </.notice>
-          <.notice :if={:tags in @warnings} id="warning-tags">
-            This trust accepts tags from any ref. Any person with write access to the repository can
-            push a tag that no ruleset protects. To limit this, select <strong>Accept protected refs only</strong>.
-          </.notice>
-          <.notice :if={:branches in @warnings} id="warning-branches">
-            This trust accepts pull requests, and also branches or tags from any ref. The run of a
-            pull request reaches only the ephemeral environment of that pull request. The run of a
-            branch or a tag reaches each ephemeral environment of the application. Any person who
-            can push an accepted branch or tag can run code there. To limit this, select <strong>Accept protected refs only</strong>.
-          </.notice>
-
-          <.button id="trust" type="submit" variant="primary">Trust repository</.button>
-        </.form>
-      </section>
+      </.table_card>
     </Layouts.app>
+    """
+  end
+
+  attr :application, :map, required: true
+  attr :form, :any, required: true
+  attr :warnings, :list, required: true
+
+  # The form that adds a trusted repository, under the head of the card.
+  defp new_trust(assigns) do
+    ~H"""
+    <section id="new-trust" class="space-y-3">
+      <h3 class="text-sm font-medium text-fg">Trust a repository</h3>
+      <p class="text-sm">
+        EHOS identifies a repository by its GitHub IDs, not by its name. A new repository with
+        the same name gets new IDs. This command shows the IDs:
+        <code class="font-mono text-xs">gh api repos/OWNER/NAME --jq '.owner.id, .id'</code>
+      </p>
+      <p class="text-sm">
+        If you give GitHub environments or a workflow, EHOS accepts only a run that uses them.
+      </p>
+
+      <.form
+        for={@form}
+        id="trust-form"
+        phx-change="validate"
+        phx-submit="trust"
+        class="space-y-3"
+      >
+        <.input
+          field={@form[:repository]}
+          type="text"
+          label="Repository, as owner/name"
+          placeholder="acme/billing"
+        />
+        <div class="flex flex-wrap gap-3">
+          <.input field={@form[:repository_owner_id]} type="text" label="Owner ID" />
+          <.input field={@form[:repository_id]} type="text" label="Repository ID" />
+        </div>
+        <.input
+          field={@form[:refs]}
+          type="textarea"
+          label="Accepted refs, one per line"
+          placeholder="refs/heads/main"
+        />
+        <.input
+          field={@form[:environments]}
+          type="textarea"
+          label="GitHub environments, one per line (optional)"
+        />
+        <.input field={@form[:ref_protected]} type="checkbox" label="Accept protected refs only" />
+        <.input
+          field={@form[:workflow]}
+          type="text"
+          label="Workflow (optional)"
+          placeholder=".github/workflows/preview.yml"
+        />
+
+        <.notice :if={:pull_requests in @warnings} id="warning-pull-requests">
+          Keep the setting "Send write tokens to workflows from fork pull requests" off in the
+          repository. This trust accepts pull requests. If the setting is on, a pull request from
+          a fork gets a token. That token does not show that the pull request comes from a fork.
+        </.notice>
+        <.notice :if={:tags in @warnings} id="warning-tags">
+          This trust accepts tags from any ref. Any person with write access to the repository can
+          push a tag that no ruleset protects. To limit this, select <strong>Accept protected refs only</strong>.
+        </.notice>
+        <.notice :if={:branches in @warnings} id="warning-branches">
+          This trust accepts pull requests, and also branches or tags from any ref. The run of a
+          pull request reaches only the ephemeral environment of that pull request. The run of a
+          branch or a tag reaches each ephemeral environment of the application. Any person who
+          can push an accepted branch or tag can run code there. To limit this, select <strong>Accept protected refs only</strong>.
+        </.notice>
+
+        <div class="flex items-center gap-3">
+          <.button id="trust" type="submit" variant="primary">Trust repository</.button>
+          <.link
+            id="back-to-trusts"
+            patch={~p"/applications/#{@application.name}/deployment-trusts"}
+            class="text-sm underline"
+          >
+            Cancel
+          </.link>
+        </div>
+      </.form>
+    </section>
     """
   end
 
@@ -195,12 +215,13 @@ defmodule EhosWeb.DeploymentTrustsLive do
     {:ok,
      socket
      |> assign(:trusting?, false)
+     |> assign(:app?, GitHubAccounts.app?())
      |> stream_configure(:trusts, dom_id: &"trust-#{&1.id}")}
   end
 
-  # `?new` opens a blank form in place of the list, for someone who may set a trust, read when the
-  # form is opened rather than when the list was last shown (#708). The list is read whenever it is
-  # shown: what was streamed to it while the form stood in its place is gone.
+  # `?new` opens a blank form under the head of the list, for someone who may set a trust, read
+  # when the form is opened rather than when the list was last shown (#708). The list is read
+  # each time the address changes.
   @impl true
   def handle_params(params, _uri, socket) do
     new? = Map.has_key?(params, "new")
@@ -211,7 +232,7 @@ defmodule EhosWeb.DeploymentTrustsLive do
 
     cond do
       trusting? ->
-        {:noreply, socket |> assign(:form, blank_form()) |> assign(:warnings, [])}
+        {:noreply, socket |> load() |> assign(:form, blank_form()) |> assign(:warnings, [])}
 
       # #688: the form's address, for someone who may not set a trust, is the list's.
       new? ->

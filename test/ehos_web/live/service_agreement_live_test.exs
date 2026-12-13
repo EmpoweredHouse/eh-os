@@ -13,6 +13,9 @@ defmodule EhosWeb.ServiceAgreementLiveTest do
   alias Ehos.Accounts.Scope
   alias Ehos.Deployments
 
+  # An environment's page reads its state from the cluster when it opens.
+  setup do: mock_environment_status_not_found()
+
   @moduletag evidence: "D-175"
 
   @v2 "test/support/fixtures/manifests/ledger.v2.json"

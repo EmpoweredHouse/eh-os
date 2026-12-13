@@ -601,7 +601,8 @@ know a key refuses it rather than ignore what it was asked for.
 
 ## Checking a file
 
-The console's **Check ehos.yaml** page, open to anyone signed in, checks a file pasted or uploaded.
+The console's **Check an ehos.yaml** page, open to anyone signed in, checks a file pasted or uploaded.
+**Register an application** on **Applications** links to it.
 It shows every reason a file is refused, with the path of the value and its line, or what EHOS reads
 from it, defaults applied, and the keys that the manifest adds to the file. For an
 `ehos.yaml/v8` it also shows the kind of the workload and the utility services it asks for. Given a manifest

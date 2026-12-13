@@ -34,7 +34,7 @@ session before its review.
 Markdown, and images beside it, that no code reads and that sets no rule a review or an agent
 follows: `README.md`; `docs/` except `docs/adr/README.md`, `docs/lessons.md` (a retro acts on its
 rows, and a row may be quoted into a public issue), the pages the test suite reads
-(`docs/ehos-yaml.md`, `docs/manifest.md`, `docs/ehosctl.md`, kept whole by `test/ci_test.exs`) and the
+(`docs/ehos-yaml.md`, `docs/manifest.md`, `docs/ehosctl.md`, `docs/console-map.md`, kept whole by `test/ci_test.exs`) and the
 whole of `docs/architecture/`, which holds what the architecture's checks hold others to: its
 glossary, its badges in `maturity.yml`, its pages' Maturity lines and its diagram sources (D-106,
 D-107, checked by ehos-tools' `ehos_diagrams` as D-153 says); the Markdown templates in `.github/`;
@@ -73,8 +73,8 @@ the change does that the unit tests cannot see.
 
 ## A finding skipped
 
-A GitHub issue from the "Follow-up" template, labelled `follow-up`, under the milestone of the stage
-whose review found it, naming the pull request (`CONTRIBUTING.md`, "Commits and pull requests").
+A GitHub issue from the "Follow-up" template, labelled `follow-up`, under the milestone of the work
+whose review found it (a stage's, or a follow-ups milestone's), naming the pull request (`CONTRIBUTING.md`, "Commits and pull requests").
 
 ## The pull request
 
@@ -407,6 +407,20 @@ Look for these on purpose; each one has already happened here.
   pilot application's page that setting a secret restarts production (#758). A sentence that
   only cites a record (`D-105`) is not enough.
 - What belongs to the whole page is not repeated inside each tab.
+- A text whose length grows with the data has a bound: a badge that named every environment of a
+  version grew wider than its table with 12 previews (#2394). Count past a few, and name them
+  where the reader can open them: a tooltip alone only where the page also lists them, since touch
+  and the keyboard cannot open it. A test with one row of data passes either way.
+- A link that passes a parameter to another page: read each clause of that page that reads the
+  parameter, each head of `mount/3` or `handle_params/3`. The deploy page filtered its environments
+  by application only when the address also named a build, so "Deploy" on an application chose
+  another application's ephemeral environment first (#2399).
+- A layout is looked at in each state it has, not in one: at about 900 px as well as at 1280 px and
+  on a phone, where a card head squeezed its sentence beside a search field (#2398), and on each
+  tab of a frame, where a button beside the title on some tabs moved the tabs by 9 px (#2402).
+- A form in a row with its action uses `form-row`, as `docs/DESIGN.md` says: the role form of the
+  Previews tab used `flex items-end`, and each field's margin put its button lower than the fields
+  (#2402).
 
 **`ehosctl`** ([docs/ehosctl.md](../docs/ehosctl.md))
 
@@ -459,3 +473,20 @@ Look for these on purpose; each one has already happened here.
   done only when each of its targets was (eh-os#2108).
 - A cluster test that fills a template with `String.replace` uses placeholders nothing else in it
   can hold (`__CONSUMER__`, not `CONSUMER`, which NATS's own `$JS.API.CONSUMER` subjects hold).
+- A test that reads the code as text, such as `console_map_test.exs` or
+  `console_actions_test.exs`, passes rows that are wrong when its pattern is wider than what it
+  names. A pattern that runs past the end of a tag takes the next tag's id, a name matched without
+  its module accepts any module's row, and a page that follows every module it names takes another
+  page's ids (#2323). Each check of such a test has a mutant that fails it: a row moved to the
+  wrong page or module, and a tag written as the code writes it (`:for={x <- @xs}` before `id=`).
+- A console form that ends at another origin: the console's Content-Security-Policy has
+  `form-action 'self'`, so the browser refuses a redirect to another origin that answers a form,
+  and `ConnTest` sets the header but no browser enforces it, so the test passes. The answer is a page that goes on by itself,
+  as the sign-in's continue page does (#2349, GitHub's authorization page).
+- A LiveView's form that posts to a controller works before the page connects. What the form sends
+  must already be in the static render, not only in assigns that `connected?` reads (#2349, the
+  attempt `ehosctl` started).
+- A menu link that leaves can leave its page reachable only from a link shown in some states: a
+  foot shown past 5 rows, a form only one role opens. Check that each page the menu loses keeps a
+  link for each person who could reach it before, in each state (#2362: For you, Check an
+  ehos.yaml).

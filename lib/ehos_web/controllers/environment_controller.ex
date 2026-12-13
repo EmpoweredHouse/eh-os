@@ -22,7 +22,7 @@ defmodule EhosWeb.EnvironmentController do
   alias Ehos.Environments.Environment
   alias Ehos.Resources
   alias Ehos.Resources.Binding
-  alias EhosWeb.EnvironmentLive
+  alias EhosWeb.EnvironmentComponents
   alias EhosWeb.EnvironmentsLive
   alias EhosWeb.ResourcesLive
 
@@ -146,7 +146,7 @@ defmodule EhosWeb.EnvironmentController do
         no_environment(conn)
 
       {:error, reason} ->
-        refuse(conn, status(reason), reason, EnvironmentLive.parked_refusal(reason))
+        refuse(conn, status(reason), reason, EnvironmentComponents.parked_refusal(reason))
     end
   end
 

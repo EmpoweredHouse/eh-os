@@ -122,7 +122,15 @@ defmodule Ehos.EnvironmentDecisionsTest do
            clamped: nil,
            deleting: true,
            delivery: [],
-           parked: %{count: 0, full: false, unseen: 0, messages: [], lost: [], requested: []}
+           parked: %{
+             count: 0,
+             counts: nil,
+             full: false,
+             unseen: 0,
+             messages: [],
+             lost: [],
+             requested: []
+           }
          }}
       )
 
@@ -145,7 +153,15 @@ defmodule Ehos.EnvironmentDecisionsTest do
            clamped: nil,
            deleting: false,
            delivery: [],
-           parked: %{count: 0, full: false, unseen: 0, messages: [], lost: [], requested: []}
+           parked: %{
+             count: 0,
+             counts: nil,
+             full: false,
+             unseen: 0,
+             messages: [],
+             lost: [],
+             requested: []
+           }
          }}
       )
 
@@ -189,7 +205,15 @@ defmodule Ehos.EnvironmentDecisionsTest do
         clamped: nil,
         deleting: false,
         delivery: [],
-        parked: %{count: 0, full: false, unseen: 0, messages: [], lost: [], requested: []}
+        parked: %{
+          count: 0,
+          counts: nil,
+          full: false,
+          unseen: 0,
+          messages: [],
+          lost: [],
+          requested: []
+        }
       })
 
       mock_apply_environment_once({:error, :timeout})
@@ -212,7 +236,15 @@ defmodule Ehos.EnvironmentDecisionsTest do
         clamped: nil,
         deleting: false,
         delivery: [],
-        parked: %{count: 0, full: false, unseen: 0, messages: [], lost: [], requested: []}
+        parked: %{
+          count: 0,
+          counts: nil,
+          full: false,
+          unseen: 0,
+          messages: [],
+          lost: [],
+          requested: []
+        }
       })
 
       mock_apply_environment_once({:error, :timeout})
@@ -498,7 +530,15 @@ defmodule Ehos.EnvironmentDecisionsTest do
          clamped: nil,
          deleting: name == deleting,
          delivery: [],
-         parked: %{count: 0, full: false, unseen: 0, messages: [], lost: [], requested: []}
+         parked: %{
+           count: 0,
+           counts: nil,
+           full: false,
+           unseen: 0,
+           messages: [],
+           lost: [],
+           requested: []
+         }
        }}
     end)
   end

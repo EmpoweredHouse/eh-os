@@ -1,7 +1,8 @@
 defmodule EhosWeb.EnvironmentLive do
   @moduledoc """
-  Shows one environment: its type, its namespace, what the operator reported about it, and its
-  removal (D-55, D-58).
+  A page under the installation's tab Environments (D-223), at `/environments/:name`, with a
+  switcher to the other environments. It shows one environment: its type, its namespace, what the
+  operator reported about it, and its removal (D-55, D-58).
 
   Open to whoever holds a platform capability at any scope, as the list is; the operator's
   message, which can quote the API server, only to those who manage environments. Removing needs
@@ -21,7 +22,10 @@ defmodule EhosWeb.EnvironmentLive do
   use EhosWeb, :live_view
   use EhosWeb.Authorize, capability: :platform_capabilities, scope: :anywhere
 
+  on_mount {EhosWeb.ObjectHooks, :installation}
+
   import EhosWeb.EnvironmentComponents
+  import EhosWeb.InstallationComponents
   import EhosWeb.QuotaComponents
 
   alias Ehos.Deployments
@@ -29,7 +33,15 @@ defmodule EhosWeb.EnvironmentLive do
   alias Ehos.Environments
   alias Ehos.Environments.{Ephemeral, Quotas}
   alias Ehos.Resources
-  alias EhosWeb.{EnvironmentsLive, Forms, ResourceComponents, ResourcesLive, TemplateResources}
+
+  alias EhosWeb.{
+    EnvironmentComponents,
+    EnvironmentsLive,
+    Forms,
+    ResourceComponents,
+    ResourcesLive,
+    TemplateResources
+  }
 
   # How often the operator's report is read again while the page is open.
   @refresh_ms 5_000
@@ -38,25 +50,29 @@ defmodule EhosWeb.EnvironmentLive do
   def render(assigns) do
     ~H"""
     <Layouts.app flash={@flash} current_scope={@current_scope} navigation={@navigation}>
-      <.header>
-        {@environment.name}
-        <:subtitle>
-          The state of this {@environment.type} environment, the deployments in it, and the
-          resources that hold the data of its applications.
-          <.docs_link path="architecture/operation/environments.md">Environments</.docs_link>
-        </:subtitle>
-        <:actions>
+      <.installation_frame
+        object={@object}
+        active="environments"
+        title={@environment.name}
+        path={[{"Environments", ~p"/environments"}]}
+        switcher={switcher(@siblings, @environment)}
+      >
+        <:actions :if={@landscape?}>
           <%!-- D-123 (#799): offered to whom it opens for. --%>
-          <.link
-            :if={@landscape?}
+          <.button
             id="environment-landscape"
             navigate={~p"/landscape?#{[environment: @environment.name]}"}
-            class="inline-flex items-center gap-1 text-sm underline"
           >
             <.icon name="hero-share" class="size-4" /> Landscape
-          </.link>
+          </.button>
         </:actions>
-      </.header>
+      </.installation_frame>
+
+      <p id="environment-summary" class="text-sm">
+        The state of this {@environment.type} environment, the deployments in it, and the
+        resources that hold the data of its applications.
+        <.docs_link path="architecture/operation/environments.md">Environments</.docs_link>
+      </p>
 
       <.resource_form
         :if={@setting}
@@ -133,11 +149,17 @@ defmodule EhosWeb.EnvironmentLive do
           </p>
         </.form>
 
-        <.section id="environment-deployments" title="Deployed here">
+        <.table_card id="environment-deployments" title="Deployed here" count={@deployed_count}>
           <:description>
             The deployment in force of each application in {@environment.name}. The list shows
             only the applications whose deployments you can see here.
           </:description>
+          <:empty>
+            <span id="nothing-deployed">
+              No deployments that you can see. A deployment shows here when a person or a
+              pipeline deploys an application to this environment.
+            </span>
+          </:empty>
 
           <.table id="deployed" rows={@streams.deployed}>
             <:col :let={{_id, row}} label="Application">
@@ -158,23 +180,10 @@ defmodule EhosWeb.EnvironmentLive do
                 {Calendar.strftime(row.deployment.inserted_at, "%Y-%m-%d %H:%M UTC")}
               </span>
             </:col>
-            <:empty>
-              <span id="nothing-deployed">
-                No deployments that you can see. A deployment shows here when a person or a
-                pipeline deploys an application to this environment.
-              </span>
-            </:empty>
           </.table>
-        </.section>
+        </.table_card>
 
-        <.delivery id="environment-delivery" state={@state} applications={@visible} />
-
-        <.parked
-          id="environment-parked"
-          state={@state}
-          applications={@visible}
-          deployable={@deployable}
-        />
+        <.event_queue state={@state} applications={@visible} deployable={@deployable} />
 
         <.section id="environment-resources" title="Resources">
           <:description>
@@ -390,6 +399,30 @@ defmodule EhosWeb.EnvironmentLive do
     """
   end
 
+  # The other environments, production first, then the ephemeral ones.
+  defp switcher(siblings, environment) do
+    sections =
+      siblings
+      |> Enum.group_by(& &1.type)
+      |> Enum.sort_by(fn {type, _environments} -> type_order(type) end)
+      |> Enum.map(fn {type, environments} ->
+        {type |> Atom.to_string() |> String.capitalize(),
+         for(
+           sibling <- environments,
+           do: %{id: sibling.name, label: sibling.name, to: ~p"/environments/#{sibling.name}"}
+         )}
+      end)
+
+    %{
+      sections: sections,
+      current: environment.name,
+      all: {"All environments", ~p"/environments"}
+    }
+  end
+
+  defp type_order(:production), do: 0
+  defp type_order(:ephemeral), do: 1
+
   # D-133: an environment of no application may hold applications its remover never deployed.
   # What the application's next deployment that needs a database gets once its own resource goes.
   defp unbind_confirmation(binding, nil) do
@@ -555,10 +588,12 @@ defmodule EhosWeb.EnvironmentLive do
          |> assign(:remove_form, removal_form(%{}))
          |> stream_configure(:deployed, dom_id: &"deployed-#{&1.application.name}")
          |> stream(:deployed, [])
+         |> assign(:deployed_count, 0)
+         |> assign(:siblings, Environments.list_environments())
          |> assign(:visible, MapSet.new())
          |> assign(:deployable, MapSet.new())
          |> assign(:setting, nil)
-         |> assign(:state, :pending)
+         |> assign(state: :pending, asking?: false)
          |> assign(:manage_resources?, Resources.manage?(socket.assigns.current_scope))
          |> assign(:serves, Resources.serves(environment))
          |> assign(:bindable, bindable(socket.assigns.current_scope, environment))
@@ -609,74 +644,6 @@ defmodule EhosWeb.EnvironmentLive do
     end
   end
 
-  # The id of the message on the row, so another message at its sequence is refused; a message
-  # parked without an id is named by its sequence alone.
-  defp chosen(attrs, id) when is_binary(id) and id != "", do: Map.put(attrs, "parked_id", id)
-  defp chosen(attrs, _none), do: attrs
-
-  # A sequence as the page sends it; anything else is handed on to be refused.
-  defp sequence(nil), do: nil
-
-  defp sequence(text) when is_binary(text) do
-    case Integer.parse(text) do
-      {number, ""} -> number
-      _other -> text
-    end
-  end
-
-  defp sequence(other), do: other
-
-  defp parked_done(%{action: :deliver}),
-    do:
-      "EHOS recorded your request to deliver the message again. When the operator delivers " <>
-        "it, the message leaves this list. If the message is still here after 1 hour, and no " <>
-        "message of this durable consumer shows \"requested\", ask again."
-
-  defp parked_done(%{action: :drop}),
-    do:
-      "EHOS recorded your request to drop the message. You cannot undo a drop. When the " <>
-        "operator drops it, the message leaves this list. If the message is still here after " <>
-        "1 hour and does not show \"requested\", ask again."
-
-  @doc """
-  What the page and EHOS's API say when a request about a parked message is refused (D-216).
-  """
-  @spec parked_refusal(Ehos.Deployments.Parked.refusal()) :: String.t()
-  def parked_refusal(:forbidden),
-    do:
-      "You cannot deliver again or drop this message. This needs ehos.application.deploy on " <>
-        "its application in this environment. Ask an administrator for a role binding."
-
-  def parked_refusal(:not_found),
-    do:
-      "No application here has a durable consumer of that name, or the message that you chose " <>
-        "is no longer at that sequence. Read the parked messages of the environment again."
-
-  def parked_refusal(:invalid),
-    do:
-      "The request is not valid. The action must be deliver or drop, the consumer a name, " <>
-        "and the sequence, if given, a whole number from 1."
-
-  def parked_refusal(:not_in_force),
-    do:
-      "This durable consumer does not take messages in this environment now, so nothing would " <>
-        "take the message. Drop it, or deliver it again once its application takes events here."
-
-  def parked_refusal(:too_many_waiting),
-    do:
-      "100 requests about parked messages wait for the operator in this environment. Ask " <>
-        "again in about 30 seconds, after the operator does some of them."
-
-  def parked_refusal(:delivery_waiting),
-    do:
-      "Another request to deliver again a message of this durable consumer waits, and the " <>
-        "status of the environment says why. Ask again after the operator does that request."
-
-  def parked_refusal(:cluster_refused),
-    do:
-      "EHOS could not read the status of the environment from the cluster. Try again. If it " <>
-        "fails again, read the logs of EHOS."
-
   defp extend_form(params, errors \\ []),
     do: Forms.form(%{hours: :string}, params, as: :extend, errors: errors)
 
@@ -722,31 +689,20 @@ defmodule EhosWeb.EnvironmentLive do
         {:exit, reason} -> state({:error, reason})
       end
 
-    {:noreply, assign(socket, :state, state)}
+    {:noreply, assign(socket, state: state, asking?: false)}
   end
 
   @impl true
   # D-216: a parked message delivered again, or dropped, by the operator on its next pass.
   def handle_event("parked", params, socket) do
-    attrs =
-      %{
-        "action" => params["action"],
-        "consumer" => params["consumer"],
-        "sequence" => sequence(params["sequence"])
-      }
-      |> chosen(params["parked-id"])
+    {kind, message} =
+      EnvironmentComponents.request_parked(
+        socket.assigns.current_scope,
+        socket.assigns.environment,
+        params
+      )
 
-    case Deployments.request_parked(
-           socket.assigns.current_scope,
-           socket.assigns.environment,
-           attrs
-         ) do
-      {:ok, request} ->
-        {:noreply, socket |> put_flash(:info, parked_done(request)) |> ask()}
-
-      {:error, reason} ->
-        {:noreply, put_flash(socket, :error, parked_refusal(reason))}
-    end
+    {:noreply, socket |> put_flash(kind, message) |> ask()}
   end
 
   # D-100: the name typed is handed to the decision, which refuses any other; a crafted request
@@ -1079,6 +1035,7 @@ defmodule EhosWeb.EnvironmentLive do
     deployed = Deployments.deployed(socket.assigns.current_scope, environment)
 
     socket
+    |> assign(:deployed_count, length(deployed))
     |> stream(:deployed, deployed, reset: true)
     # #2107: the events taken here, of the applications the reader may see here.
     |> assign(:visible, MapSet.new(deployed, & &1.application.name))
@@ -1172,10 +1129,17 @@ defmodule EhosWeb.EnvironmentLive do
   end
 
   # Asks the cluster in a task once the page is connected; the first render shows `:pending`.
+  # One read at a time: a request or a tick during a read waits for the read after it, which the
+  # timer starts when this one ends, so no loop of events starts reads that run at once.
+  defp ask(%{assigns: %{asking?: true}} = socket), do: socket
+
   defp ask(socket) do
     if connected?(socket) do
       name = socket.assigns.environment.name
-      start_async(socket, :status, fn -> Environments.status(name) end)
+
+      socket
+      |> assign(:asking?, true)
+      |> start_async(:status, fn -> Environments.status(name) end)
     else
       socket
     end

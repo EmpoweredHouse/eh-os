@@ -28,8 +28,9 @@ defmodule Ehos.Mcp.Endpoint do
   A person who holds #{Ehos.Mcp.InFlight.limit()} requests open on the replica is answered 429 at
   once, after the token check and before the body is read (`Ehos.Mcp.InFlight`).
 
-  Takes `settings:`, `views:` and `credentials:`, as `Ehos.Mcp.Access` names them, `rate:`, the
-  limits of `Ehos.Mcp.Rate`, and `in_flight:`, the registry of `Ehos.Mcp.InFlight`.
+  Takes `settings:`, `views:` and `credentials:`, as `Ehos.Mcp.Access` names them, `checks:`, the
+  registry of `Ehos.Mcp.Checks`, which the tools read with them, `rate:`, the limits of
+  `Ehos.Mcp.Rate`, and `in_flight:`, the registry of `Ehos.Mcp.InFlight`.
   """
 
   @behaviour Plug
@@ -52,7 +53,7 @@ defmodule Ehos.Mcp.Endpoint do
   @impl true
   def init(opts) do
     %Settings{} = settings = Keyword.fetch!(opts, :settings)
-    access = Keyword.take(opts, [:settings, :views, :credentials])
+    access = Keyword.take(opts, [:settings, :views, :credentials, :checks])
 
     %{
       settings: settings,

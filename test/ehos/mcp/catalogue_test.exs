@@ -127,40 +127,113 @@ defmodule Ehos.Mcp.CatalogueTest do
             %{"customer_id" => "c-7", "other" => 1}
           ] do
         assert {:error, "The arguments do not hold to the capability's input schema: " <> _} =
-                 Catalogue.query(view(), "billing", "billing.open_invoices", arguments),
+                 Catalogue.query(
+                   view(),
+                   "billing",
+                   "billing.open_invoices",
+                   arguments
+                 ),
                inspect(arguments)
       end
     end
 
-    test "refuses arguments whose check takes longer than its time limit" do
-      # 200 000 values to check, which takes far longer than 1 millisecond.
+    test "sends a long valid list within the default limits" do
+      # 100 000 values: a check of about 4,500,000 reductions and 50 milliseconds, within both limits.
+      long = %{
+        "type" => "object",
+        "properties" => %{"q" => %{"type" => "array", "items" => %{"pattern" => "^[a-z]+$"}}}
+      }
+
+      arguments = %{"q" => List.duplicate("abc", 100_000)}
+      view = view([%{send_invoice() | "input" => long}])
+
+      assert Catalogue.command(view, "billing", "billing.send_invoice", arguments, nil) ==
+               {:ok,
+                %{
+                  address: "https://billing.staging.ehos.test",
+                  application: "billing",
+                  capability: "billing.send_invoice",
+                  kind: :command,
+                  label: "Send an invoice",
+                  confirm: true,
+                  input: arguments,
+                  key: nil
+                }}
+    end
+
+    test "refuses a pattern that scans a long text again from each place, at the default bound" do
+      # `\w*\d` over 16 000 letters and no digit: tens of millions of reductions if not stopped.
+      # A time limit of a minute, so that only the bound on reductions can stop it.
+      scanning = %{
+        "type" => "object",
+        "properties" => %{"q" => %{"type" => "string", "pattern" => "\\w*\\d"}}
+      }
+
+      assert Catalogue.query(
+               view([%{open_invoices() | "input" => scanning}]),
+               "billing",
+               "billing.open_invoices",
+               %{"q" => String.duplicate("a", 16_000)},
+               milliseconds: 60_000
+             ) ==
+               {:error, "The arguments took too long to check against the capability's schema."}
+    end
+
+    test "refuses arguments whose check lasts longer than its time limit, within its bound" do
+      long = %{
+        "type" => "object",
+        "properties" => %{"q" => %{"type" => "array", "items" => %{"pattern" => "^[a-z]+$"}}}
+      }
+
+      # A command: a query takes at most 1,000 values, and refuses more before it checks them.
+      assert Catalogue.command(
+               view([%{send_invoice() | "input" => long}]),
+               "billing",
+               "billing.send_invoice",
+               %{"q" => List.duplicate("abc", 100_000)},
+               nil,
+               milliseconds: 1
+             ) ==
+               {:error, "The arguments took too long to check against the capability's schema."}
+    end
+
+    test "refuses arguments whose check takes more work than its bound" do
+      # 200 000 values to check, which takes far more than 1,000 reductions.
       slow = %{
         "type" => "object",
         "properties" => %{"q" => %{"type" => "array", "items" => %{"pattern" => "^[a-z]+$"}}}
       }
 
-      slow_query = %{open_invoices() | "input" => slow}
-
-      assert Catalogue.query(
-               view([slow_query]),
+      # A command: a query takes at most 1,000 values, and refuses more before it checks them.
+      assert Catalogue.command(
+               view([%{send_invoice() | "input" => slow}]),
                "billing",
-               "billing.open_invoices",
+               "billing.send_invoice",
                %{"q" => List.duplicate("abc", 200_000)},
-               1
+               nil,
+               reductions: 1_000
              ) ==
                {:error, "The arguments took too long to check against the capability's schema."}
     end
 
     test "refuses a capability that is not a query, and an argument the query string cannot carry" do
-      assert Catalogue.query(view([send_invoice()]), "billing", "billing.send_invoice", %{}) ==
+      assert Catalogue.query(
+               view([send_invoice()]),
+               "billing",
+               "billing.send_invoice",
+               %{}
+             ) ==
                {:error, "billing.send_invoice is a command, not a query."}
 
       schema = %{"type" => "object"}
       loose = %{open_invoices() | "input" => schema}
 
-      assert Catalogue.query(view([loose]), "billing", "billing.open_invoices", %{
-               "filter" => %{"a" => 1}
-             }) ==
+      assert Catalogue.query(
+               view([loose]),
+               "billing",
+               "billing.open_invoices",
+               %{"filter" => %{"a" => 1}}
+             ) ==
                {:error,
                 "The argument filter is not a text, a number, a yes or no, or a list of them."}
     end
@@ -169,13 +242,21 @@ defmodule Ehos.Mcp.CatalogueTest do
       loose = %{open_invoices() | "input" => %{"type" => "object"}}
       arguments = Map.new(1..1_001, &{"a#{&1}", 1})
 
-      assert Catalogue.query(view([loose]), "billing", "billing.open_invoices", arguments) ==
+      assert Catalogue.query(
+               view([loose]),
+               "billing",
+               "billing.open_invoices",
+               arguments
+             ) ==
                {:error, "A query takes at most 1000 values in its arguments."}
 
       assert {:ok, %{pairs: pairs}} =
-               Catalogue.query(view([loose]), "billing", "billing.open_invoices", %{
-                 "a" => Enum.to_list(1..1_000)
-               })
+               Catalogue.query(
+                 view([loose]),
+                 "billing",
+                 "billing.open_invoices",
+                 %{"a" => Enum.to_list(1..1_000)}
+               )
 
       assert pairs == Enum.map(1..1_000, &{"a", Integer.to_string(&1)})
     end

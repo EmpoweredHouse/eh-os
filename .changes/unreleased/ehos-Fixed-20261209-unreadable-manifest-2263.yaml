@@ -1,7 +1,0 @@
-project: ehos
-kind: Fixed
-body: 'A promotion whose candidate has a manifest that EHOS no longer reads is refused as `would_be_refused`, with the reasons of the manifest. Before, the request, the approval and the review page failed. The review page lists the reasons, and you can still refuse or withdraw the promotion.'
-time: 2026-12-09T09:00:01.000000+01:00
-custom:
-    Breaking: "No"
-    Issue: EmpoweredHouse/eh-os#2263

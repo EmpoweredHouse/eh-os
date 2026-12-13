@@ -8,19 +8,20 @@ defmodule Ehos.Mcp.EndpointClient do
   import ExUnit.Assertions
   import ExUnit.Callbacks, only: [start_supervised!: 1]
 
-  alias Ehos.Mcp.{Endpoint, InFlight, Rate, Settings}
+  alias Ehos.Mcp.{Checks, Endpoint, InFlight, Rate, Settings}
 
   @protocol "2026-07-28"
 
   @doc """
   Starts the listener with `opts` added to its own (`rate:`, `Ehos.Mcp.Rate.defaults/0` when none), and answers its `url`, and the
-  `views:` and `credentials:` caches and the `in_flight:` registry it uses. `origins:` is the
-  setting's, `[]` when none.
+  `views:` and `credentials:` caches, the `checks:` registry and the `in_flight:` registry it
+  uses. `origins:` is the setting's, `[]` when none.
   """
   @spec start_endpoint(keyword()) :: %{
           url: String.t(),
           views: atom(),
           credentials: atom(),
+          checks: atom(),
           in_flight: atom()
         }
   def start_endpoint(opts \\ []) do
@@ -42,12 +43,15 @@ defmodule Ehos.Mcp.EndpointClient do
     start_supervised!(Supervisor.child_spec({Cachex, [credentials, []]}, id: credentials))
     in_flight = :"mcp_in_flight_#{id}"
     start_supervised!(InFlight.child_spec(in_flight))
+    checks = :"mcp_checks_#{id}"
+    start_supervised!(Checks.child_spec(checks))
 
     endpoint =
       [
         settings: settings,
         views: views,
         credentials: credentials,
+        checks: checks,
         rate: Rate.defaults(),
         in_flight: in_flight
       ]
@@ -62,6 +66,7 @@ defmodule Ehos.Mcp.EndpointClient do
       url: "http://127.0.0.1:#{port}",
       views: views,
       credentials: credentials,
+      checks: checks,
       in_flight: in_flight
     }
   end
@@ -187,5 +192,30 @@ defmodule Ehos.Mcp.EndpointClient do
   def tool_error(conn) do
     %{"isError" => true, "content" => [%{"text" => text}]} = result(conn)
     text
+  end
+
+  @doc """
+  Holds one of `person`'s checks in the `checks:` registry `registry` from a process linked to the
+  test, until the process gets `:release`, and answers that process.
+  """
+  @spec hold_check(atom(), String.t()) :: pid()
+  def hold_check(registry, person) do
+    test = self()
+
+    pid =
+      spawn_link(fn ->
+        {:ok, _owner} = Registry.register(registry, person, nil)
+        send(test, {:held, self()})
+
+        receive do
+          :release -> :ok
+        end
+      end)
+
+    receive do
+      {:held, ^pid} -> pid
+    after
+      1_000 -> raise "the check of #{person} was not held"
+    end
   end
 end

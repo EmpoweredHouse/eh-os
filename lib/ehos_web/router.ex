@@ -41,6 +41,10 @@ defmodule EhosWeb.Router do
     pipe_through :browser
 
     get "/", PageController, :home
+
+    # D-222 (#2349): the GitHub App's one callback URL. Reached with or without a console
+    # session: one without it ends the state it names and sends the browser to sign in.
+    get "/github-accounts/callback", GitHubLinkController, :callback
   end
 
   # D-33: the public keys applications verify credentials with, and D-44: the issuer document
@@ -342,9 +346,8 @@ defmodule EhosWeb.Router do
              ServiceAgreementController,
              :withdraw_for_application
 
-      # D-110 (#530): the GitHub accounts people claimed, confirmed by a people manager.
-      get "/github-accounts", GitHubAccountController, :waiting
-      post "/github-accounts/:id/confirm", GitHubAccountController, :confirm
+      # D-110, D-222: the GitHub accounts linked to people, for a people manager.
+      get "/github-accounts", GitHubAccountController, :list
       delete "/github-accounts/:id", GitHubAccountController, :remove
 
       get "/audit", AuditController, :index
@@ -466,10 +469,13 @@ defmodule EhosWeb.Router do
       get "/activity", MeController, :activity
       get "/agents", MeController, :agents
       post "/agents", MeController, :create_agent
-      # D-110 (#530): one's GitHub accounts, claimed from one's own refused runs.
+      # D-110, D-222: one's GitHub accounts, linked by signing in with GitHub.
       get "/github-accounts", GitHubAccountController, :mine
-      post "/github-accounts", GitHubAccountController, :claim
       delete "/github-accounts/:id", GitHubAccountController, :remove
+      # D-222 (#2349): `ehosctl github link` starts an attempt, opens its page in the browser and
+      # reads how it ended.
+      post "/github-accounts/attempts", GitHubAccountController, :start_attempt
+      get "/github-accounts/attempts/:id", GitHubAccountController, :attempt
       # P-4 (#375): one's terminals, signed out as one's settings sign them out.
       get "/terminals", MeController, :terminals
       delete "/terminals/:id", MeController, :sign_out_terminal
@@ -643,7 +649,7 @@ defmodule EhosWeb.Router do
       # sign-ins; one's own, so no capability beyond the console's.
       live "/me/assistants", MyAssistantsLive, :index
       live "/me/sessions", MyDataSessionsLive, :index
-      # D-110 (#530): one's GitHub accounts, and for a people manager the claims waiting.
+      # D-110, D-222: one's GitHub accounts.
       live "/github-accounts", GitHubAccountsLive, :index
       live "/credentials", CredentialsLive, :index
       live "/ehos-yaml", EhosYamlLive, :index
@@ -652,6 +658,10 @@ defmodule EhosWeb.Router do
     end
 
     post "/people/update-password", PersonSessionController, :update_password
+
+    # D-222 (#2349): the GitHub accounts page's form, which asks for a recent sign-in, keeps the
+    # PKCE verifier in the session and sends the browser to GitHub.
+    post "/github-accounts/link", GitHubLinkController, :link
 
     # D-175 (#1599): the console's link to a utility service's OpenAPI file, a download the
     # builds tab offers; who may read it is `Ehos.Builds.openapi/3`'s, as on the API's route.

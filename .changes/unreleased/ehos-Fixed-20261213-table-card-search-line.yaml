@@ -1,0 +1,7 @@
+project: ehos
+kind: Fixed
+body: 'In the console, the search field of a long list, such as Applications and People, takes a line of its own under the list''s sentence when the list is narrower than 56rem, as on a laptop with a side panel open. Before, the sentence wrapped after every two or three words beside the field.'
+time: 2026-12-13T20:30:00+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/eh-os#2398

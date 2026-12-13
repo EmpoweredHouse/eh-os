@@ -1,8 +1,10 @@
 defmodule EhosWeb.PeopleLive do
   @moduledoc """
-  Lists the installation's people, invited or joined, and disabled for a people manager, and, in
-  the list's place, invites new ones at `?new` (D-35) and changes one person's name, terminals and
-  sign-in at `?edit=<id>`.
+  Lists the installation's people, invited or joined, and disabled for a people manager, as a
+  table card with a search past 8 rows (D-223). Under the head of the card it invites new ones at
+  `?new` (D-35), and the page of one person, at `?edit=<id>`, changes their name, terminals and
+  sign-in; that page's roles are at `/bindings/<id>`, `EhosWeb.BindingsLive`, which keeps its own
+  capability.
   Seeing them needs `ehos.people.read`, which `ehos.people.manage` implies (D-80); inviting,
   renaming, disabling and re-enabling need `ehos.people.manage`, and are shown only to its
   holders.
@@ -12,8 +14,7 @@ defmodule EhosWeb.PeopleLive do
   it. Disabling someone ends their sessions at once, open pages included.
 
   A manager also sees the applications that ask to read the people, per environment, and agrees
-  or withdraws there, and, when people claimed GitHub accounts that wait for a people
-  manager, how many and where they confirm them.
+  or withdraws there.
   """
 
   use EhosWeb, :live_view
@@ -22,7 +23,6 @@ defmodule EhosWeb.PeopleLive do
   alias Ehos.Accounts
   alias Ehos.Accounts.Person
   alias Ehos.Authority
-  alias Ehos.DeploymentIdentities.GitHubAccounts
   alias Ehos.People
   alias Ehos.People.Agreements
   alias Ehos.SignIn.Terminals
@@ -33,75 +33,73 @@ defmodule EhosWeb.PeopleLive do
   def render(assigns) do
     ~H"""
     <Layouts.app flash={@flash} current_scope={@current_scope} navigation={@navigation}>
-      <.header :if={not @inviting? and is_nil(@editing)}>
-        People
-        <:subtitle>
-          This page lists the people of this installation, invited or joined. A people manager
-          also sees the disabled people. A person joins with the sign-in link of their invitation.
-          The role bindings of a person give them what they can do. An application reads this list
-          only where a people manager agrees.
+      <.object_header :if={is_nil(@editing)} title="People" />
+
+      <.table_card
+        :if={is_nil(@editing)}
+        id="people"
+        title="People"
+        count={@count}
+        search="search"
+        query={@query}
+      >
+        <:description>
+          The people of this installation, invited or joined. A people manager also sees the
+          disabled people.
           <.docs_link path="architecture/authority/people-directory.md">
             The people directory
           </.docs_link>
-        </:subtitle>
+        </:description>
         <:actions>
           <.button :if={@manager?} variant="primary" id="invite-person" patch={~p"/people?new"}>
             Invite a person
           </.button>
         </:actions>
-      </.header>
-
-      <.header :if={@inviting?}>
-        Invite a person
-        <:subtitle>
-          The invitation gives the person a link that signs them in one time.
-          <.link id="back-to-people" patch={~p"/people"} class="underline">
-            Back to the people
-          </.link>
-        </:subtitle>
-      </.header>
-
-      <.notice :if={not @inviting? and is_nil(@editing) and @claims > 0} id="github-claims">
-        <p>
-          {claims_waiting(@claims)}
-          <.link id="review-github-claims" navigate={~p"/github-accounts#waiting"} class="underline">
-            Confirm or refuse them
-          </.link>
-        </p>
-      </.notice>
-
-      <.form :if={@inviting?} for={@invite_form} id="invite-form" phx-submit="invite">
-        <.input field={@invite_form[:email]} type="email" label="Email" required />
-        <.input field={@invite_form[:name]} type="text" label="Name (optional)" />
-        <.button variant="primary" phx-disable-with="Inviting..." id="invite-button">
-          Invite person
-        </.button>
-      </.form>
-
-      <%!-- D-207: the invitation of a person an application brought in waits until it is confirmed. --%>
-      <.notice :if={@inviting? and @confirming} id="invite-confirmation">
-        <p>{invite_confirmation(@confirming.email)}</p>
-        <div class="mt-3 flex flex-wrap gap-3">
-          <.button variant="primary" id="confirm-invite" phx-click="confirm_invite">
-            Invite into the installation
-          </.button>
-          <.button
-            :if={@mail?}
-            id="resend-instead"
-            phx-click="resend_invitation"
-          >
-            Send the invitation of the application again
-          </.button>
-        </div>
-      </.notice>
-
-      <.notice :if={@inviting? and @invitation_link} id="invitation-link">
-        <p>
-          This installation does not send email. Give this link to {@invitation_link.email}. The
-          link signs them in one time, and expires after 15 minutes.
-        </p>
-        <code class="block break-all font-mono text-xs text-fg">{@invitation_link.url}</code>
-      </.notice>
+        <:notice>
+          <p id="people-notice" class="text-sm text-fg-secondary">
+            A person joins with the sign-in link of their invitation. The role bindings of a person
+            give them what they can do. An application reads this list only where a people manager
+            agrees.
+          </p>
+        </:notice>
+        <:form :if={@inviting?}>
+          <.invite
+            invite_form={@invite_form}
+            confirming={@confirming}
+            invitation_link={@invitation_link}
+            mail?={@mail?}
+          />
+        </:form>
+        <:empty>
+          <%= if @query == "" do %>
+            No people. A person shows here when a people manager or the installation administrator
+            invites them.
+          <% else %>
+            No person has a name or an email that holds "{@query}".
+          <% end %>
+        </:empty>
+        <.table
+          id="people-table"
+          rows={@streams.people}
+          row_link={&person_link(&1, @manager?, @binder?)}
+          row_label={fn {_id, person} -> person.name || person.email end}
+        >
+          <:col :let={{id, person}} label="Person">
+            <%!-- Two lines for every person, so that each row has the same height. --%>
+            <span class={if(person.name, do: "text-fg", else: "text-fg-tertiary")}>
+              {person.name || "No name yet"}
+            </span>
+            <span id={"#{id}-email"} class="block text-[12.5px] text-fg-tertiary">
+              {person.email}
+            </span>
+          </:col>
+          <:col :let={{_id, person}} label="State">
+            <EhosDesign.Components.badge variant={state_variant(person)} inline>
+              {state(person)}
+            </EhosDesign.Components.badge>
+          </:col>
+        </.table>
+      </.table_card>
 
       <.edit_person
         :if={@editing}
@@ -110,28 +108,63 @@ defmodule EhosWeb.PeopleLive do
         self?={@editing.id == @current_scope.person.id}
         mail?={@mail?}
         resendable?={@resendable?}
+        binder?={@binder?}
       />
 
-      <.table :if={not @inviting? and is_nil(@editing)} id="people" rows={@streams.people}>
-        <:col :let={{_id, person}} label="Email">{person.email}</:col>
-        <:col :let={{_id, person}} label="Name">{person.name}</:col>
-        <:col :let={{_id, person}} label="State">{state(person)}</:col>
-        <:action :let={{_id, person}}>
-          <.link :if={@manager?} id={"edit-#{person.id}"} patch={~p"/people?edit=#{person.id}"}>
-            Edit
-          </.link>
-        </:action>
-        <:empty>
-          No people. A person shows here when a people manager or the installation administrator
-          invites them.
-        </:empty>
-      </.table>
-
       <.reading_requests
-        :if={not @inviting? and is_nil(@editing) and @manager? and @reading != []}
+        :if={is_nil(@editing) and @manager? and @reading != []}
         requests={@reading}
       />
     </Layouts.app>
+    """
+  end
+
+  attr :invite_form, Phoenix.HTML.Form, required: true
+  attr :confirming, :map, default: nil
+  attr :invitation_link, :map, default: nil
+  attr :mail?, :boolean, required: true
+
+  # The invitation, under the head of the card: the form, then what it asks or shows once sent.
+  defp invite(assigns) do
+    ~H"""
+    <.form for={@invite_form} id="invite-form" phx-submit="invite" class="max-w-md">
+      <p class="mb-2 text-sm text-fg-secondary">
+        The invitation gives the person a link that signs them in one time.
+      </p>
+      <.input field={@invite_form[:email]} type="email" label="Email" required />
+      <.input field={@invite_form[:name]} type="text" label="Name (optional)" />
+      <div class="flex gap-2">
+        <.button variant="primary" phx-disable-with="Inviting..." id="invite-button">
+          Invite person
+        </.button>
+        <.button id="cancel-invite" patch={~p"/people"}>Cancel</.button>
+      </div>
+    </.form>
+
+    <%!-- D-207: the invitation of a person an application brought in waits until it is confirmed. --%>
+    <.notice :if={@confirming} id="invite-confirmation" class="mt-3">
+      <p>{invite_confirmation(@confirming.email)}</p>
+      <div class="mt-3 flex flex-wrap gap-3">
+        <.button variant="primary" id="confirm-invite" phx-click="confirm_invite">
+          Invite into the installation
+        </.button>
+        <.button
+          :if={@mail?}
+          id="resend-instead"
+          phx-click="resend_invitation"
+        >
+          Send the invitation of the application again
+        </.button>
+      </div>
+    </.notice>
+
+    <.notice :if={@invitation_link} id="invitation-link" class="mt-3">
+      <p>
+        This installation does not send email. Give this link to {@invitation_link.email}. The
+        link signs them in one time, and expires after 15 minutes.
+      </p>
+      <code class="block break-all font-mono text-xs text-fg">{@invitation_link.url}</code>
+    </.notice>
     """
   end
 
@@ -140,18 +173,26 @@ defmodule EhosWeb.PeopleLive do
   attr :self?, :boolean, required: true
   attr :mail?, :boolean, required: true
   attr :resendable?, :boolean, required: true
+  attr :binder?, :boolean, required: true
 
-  # One person, for a people manager: their name, then their terminals and their sign-in. One's own
-  # sign-in is not offered: disabling oneself is refused.
+  # The page of one person, for a people manager: their name, then their terminals and their
+  # sign-in. One's own sign-in is not offered: disabling oneself is refused. Their roles are on
+  # `/bindings/<id>`, the same page's card for whoever manages role bindings (D-223).
   defp edit_person(assigns) do
     ~H"""
-    <.header>
-      {@person.email}
-      <:subtitle>
-        {String.capitalize(state(@person))}.
-        <.link id="back-to-people" patch={~p"/people"} class="underline">Back to the people</.link>
-      </:subtitle>
-    </.header>
+    <.object_header title={@person.name || @person.email} path={[{"People", ~p"/people"}]}>
+      <:actions>
+        <.button :if={@binder?} id="person-roles" navigate={~p"/bindings/#{@person.id}"}>
+          Roles
+        </.button>
+      </:actions>
+    </.object_header>
+    <p class="-mt-3 flex items-center gap-2 text-sm text-fg-secondary">
+      <span :if={@person.name}>{@person.email}</span>
+      <EhosDesign.Components.badge id="person-state" variant={state_variant(@person)} inline>
+        {state(@person)}
+      </EhosDesign.Components.badge>
+    </p>
 
     <.form
       for={@name_form}
@@ -306,23 +347,29 @@ defmodule EhosWeb.PeopleLive do
      |> assign(:confirming, nil)
      |> assign(:resendable?, false)
      |> assign(:inviting?, false)
-     |> assign(:claims, 0)
+     |> assign(query: "", count: 0, reading: [])
      # D-163: a password reset is mailed only, so it is offered only with mail.
      |> assign(:mail?, Ehos.Mailer.enabled?())
      # Defined empty, so an event for the list sent while the form is open finds it.
      |> stream(:people, [])}
   end
 
-  # `?new` opens the invitation, and `?edit=<id>` one person, in place of the list, for a people
-  # manager. The list is read whenever it is shown: what was streamed to it while a form stood in
-  # its place is gone.
+  # `?new` opens the invitation under the head of the card, above the list, and `?edit=<id>` the
+  # page of one person, for a people manager. The list is read again whenever it is shown.
   @impl true
   def handle_params(params, _uri, socket) do
     # Asked again on every patch, not only at mount: a role taken while the page is open no longer
     # opens a person, whose state a reader is not shown.
     person = socket.assigns.current_scope.person
     manager? = Authority.allowed?(person, "ehos.people.manage", :platform)
-    socket = assign(socket, inviting?: false, editing: nil, manager?: manager?)
+    # D-223: a person's roles are their page's card on /bindings/<id>, for whoever may open it,
+    # asked again here too rather than from what the mount cached.
+    binder? =
+      person
+      |> Authority.held()
+      |> EhosWeb.Authorize.permits?(EhosWeb.BindingsLive.__authorize__())
+
+    socket = assign(socket, inviting?: false, editing: nil, manager?: manager?, binder?: binder?)
 
     case view(params, manager?) do
       :inviting ->
@@ -334,12 +381,14 @@ defmodule EhosWeb.PeopleLive do
            invitation_link: nil,
            confirming: nil
          )
-         |> assign(:invite_form, invite_form())}
+         |> assign(:invite_form, invite_form())
+         |> assign_reading()
+         |> listed(socket.assigns.query)}
 
       {:editing, %Person{} = person} ->
         {:noreply,
          socket
-         |> assign(editing: person, page_title: person.email)
+         |> assign(editing: person, page_title: person.name || person.email)
          |> assign(:resendable?, Accounts.invited_through_application?(person))
          |> assign(:name_form, name_form(person))}
 
@@ -354,16 +403,29 @@ defmodule EhosWeb.PeopleLive do
         {:noreply, push_patch(socket, to: ~p"/people")}
 
       :list ->
-        {:ok, people} = Accounts.list_people(socket.assigns.current_scope)
-
         # The link was shown once, on the form: it is not kept for the list.
         {:noreply,
          socket
          |> assign(page_title: "People", invitation_link: nil)
          |> assign_reading()
-         |> assign_claims()
-         |> stream(:people, people, reset: true)}
+         |> listed(socket.assigns.query)}
     end
+  end
+
+  # The people whose name or email holds `query`, any case; all of them for an empty one.
+  defp listed(socket, query) do
+    {:ok, people} = Accounts.list_people(socket.assigns.current_scope)
+    needle = query |> String.trim() |> String.downcase()
+
+    shown =
+      Enum.filter(people, fn person ->
+        String.contains?(String.downcase(person.email), needle) or
+          String.contains?(String.downcase(person.name || ""), needle)
+      end)
+
+    socket
+    |> assign(query: query, count: length(shown))
+    |> stream(:people, shown, reset: true)
   end
 
   defp view(%{"new" => _}, true), do: :inviting
@@ -380,26 +442,13 @@ defmodule EhosWeb.PeopleLive do
     end
   end
 
-  # D-110, #1094: the claims a people manager may confirm, their own only when no one else may
-  # (D-152); the page that confirms them asks again.
-  defp assign_claims(socket) do
-    case GitHubAccounts.confirmable(socket.assigns.current_scope) do
-      {:ok, count} -> assign(socket, :claims, count)
-      {:error, :forbidden} -> assign(socket, :claims, 0)
-    end
-  end
-
-  defp claims_waiting(1),
-    do:
-      "A GitHub account someone claimed waits for a people manager to confirm it. " <>
-        "Until then, the pipelines it runs deploy nothing."
-
-  defp claims_waiting(count),
-    do:
-      "#{count} GitHub accounts people claimed wait for a people manager to confirm them. " <>
-        "Until then, the pipelines they run deploy nothing."
-
   @impl true
+  # D-39: only text narrows the list; anything else shows it whole.
+  def handle_event("search", %{"query" => query}, socket) when is_binary(query),
+    do: {:noreply, listed(socket, query)}
+
+  def handle_event("search", _params, socket), do: {:noreply, listed(socket, "")}
+
   def handle_event("invite", params, socket) do
     # D-39: only a string reaches the decision. A crafted event can send anything as the address,
     # or none, which is refused, and recorded, as an address left blank.
@@ -565,7 +614,9 @@ defmodule EhosWeb.PeopleLive do
         {:noreply,
          socket
          |> assign(:invite_form, invite_form())
-         |> assign(:invitation_link, %{email: person.email, url: url})}
+         |> assign(:invitation_link, %{email: person.email, url: url})
+         # The list stays under the form, so it shows the person invited.
+         |> listed(socket.assigns.query)}
 
       # D-207: the form keeps what was typed, and the warning asks beside it.
       {:error, :confirmation_required} ->
@@ -593,12 +644,12 @@ defmodule EhosWeb.PeopleLive do
 
   defp person_id(_malformed, nil), do: {:error, :not_found}
 
-  # The person changed: on their own view if it is theirs that is open, and in the list only while
-  # it is shown, since it is read again on the way back to it.
+  # The person changed: on their own page if it is theirs that is open, and in the list while it is
+  # shown, since it is read again on the way back to it.
   defp show_person(%{assigns: %{editing: %Person{id: id}}} = socket, %Person{id: id} = person),
     do: assign(socket, :editing, person)
 
-  defp show_person(%{assigns: %{editing: nil, inviting?: false}} = socket, person),
+  defp show_person(%{assigns: %{editing: nil}} = socket, person),
     do: stream_insert(socket, :people, person)
 
   defp show_person(socket, _person), do: socket
@@ -635,6 +686,23 @@ defmodule EhosWeb.PeopleLive do
   # The decision's own changeset, with the address it refused and why.
   defp refused_invite_form(changeset),
     do: to_form(%{changeset | action: :insert}, as: :invitation)
+
+  # A manager opens a person's sheet; a person who only gives roles opens their role bindings.
+  defp person_link({_id, person}, true = _manager?, _binder?),
+    do: {:patch, ~p"/people?edit=#{person.id}"}
+
+  defp person_link({_id, person}, false, true = _binder?),
+    do: {:navigate, ~p"/bindings/#{person.id}"}
+
+  defp person_link(_row, _manager?, _binder?), do: nil
+
+  defp state_variant(person) do
+    case state(person) do
+      "joined" -> :live
+      "disabled" -> :error
+      "invited" -> :neutral
+    end
+  end
 
   defp state(person) do
     cond do
