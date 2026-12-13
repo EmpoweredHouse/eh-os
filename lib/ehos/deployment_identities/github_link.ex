@@ -34,8 +34,10 @@ defmodule Ehos.DeploymentIdentities.GitHubLink do
   @callback_path "/github-accounts/callback"
   @accounts_path "/github-accounts"
   @attempt_seconds 600
-  # An attempt's whole life: its time, and the hour the pruner keeps it past its expiry.
-  @attempt_life_ms (@attempt_seconds + 3_600) * 1_000
+  # How long a person's repeated refused takes of one attempt go unrecorded after their first: the
+  # attempt's time and the hour `GitHubAccounts` keeps it past its expiry. A row kept longer, for
+  # its unseen notice, gets one more recorded refusal a person each 70 minutes.
+  @repeat_unrecorded_ms (@attempt_seconds + 3_600) * 1_000
   # As the console's settings ask: a sign-in within the last ten minutes.
   @recent_sign_in_minutes -10
   # The newest attempts with a notice not yet seen that a person keeps; older ones are marked seen,
@@ -206,13 +208,14 @@ defmodule Ehos.DeploymentIdentities.GitHubLink do
       else: {:error, told(reason)}
   end
 
-  # Each person's first refused take of an attempt is recorded, and their next ones within its
-  # life are refused unrecorded: the page that names it, loaded again or reconnected, would
-  # otherwise record the same refusal each time. Counted on this node, so another node may record
-  # one more; an id that names no attempt is recorded each time, up to D-169's bound.
+  # Each person's first refused take of an attempt is recorded, and their next ones within 70
+  # minutes are refused unrecorded: the page that names it, loaded again or reconnected, would
+  # otherwise record the same refusal each time. Counted on this node, so another node, or this
+  # one after a restart, may record one more; an id that names no attempt is recorded each time,
+  # up to D-169's bound.
   defp first_take_refused?(%Scope{person: %Person{id: person_id}}, %GitHubLinkAttempt{id: id}) do
     key = "github_link_take_refused:#{person_id}:#{id}"
-    match?({:allow, _count}, Ehos.RateLimit.current().hit(key, @attempt_life_ms, 1, 1))
+    match?({:allow, _count}, Ehos.RateLimit.current().hit(key, @repeat_unrecorded_ms, 1, 1))
   end
 
   defp first_take_refused?(_scope, _attempt), do: true
