@@ -23,6 +23,7 @@ defmodule EhosWeb.EnvironmentComponents do
 
   alias Ehos.Accounts.Scope
   alias Ehos.Deployments
+  alias Ehos.Environments
   alias Ehos.Environments.Environment
   alias EhosWeb.Forms
 
@@ -82,7 +83,9 @@ defmodule EhosWeb.EnvironmentComponents do
   may see there. A row of an application in `deployable` has **Deliver again** and **Drop message**, which
   send `parked`; `request_parked/3` handles it.
 
-  The ids are `environment-delivery` and `environment-parked`.
+  The ids are `environment-delivery` and `environment-parked`. The queue also tells its page when
+  the browser hides or shows the tab, with `shown` and `%{"hidden" => boolean}`, so that a page in
+  a hidden tab reads nothing from the cluster (#2375).
 
   ## Examples
 
@@ -98,6 +101,20 @@ defmodule EhosWeb.EnvironmentComponents do
   @spec event_queue(map()) :: Phoenix.LiveView.Rendered.t()
   def event_queue(assigns) do
     ~H"""
+    <div id="environment-shown" phx-hook=".Shown" hidden></div>
+    <script :type={Phoenix.LiveView.ColocatedHook} name=".Shown">
+      // #2375: tells the page when the tab is hidden or shown, so a hidden tab reads nothing.
+      export default {
+        mounted() {
+          this.told = () => this.pushEvent("shown", {hidden: document.hidden})
+          document.addEventListener("visibilitychange", this.told)
+          if (document.hidden) this.told()
+        },
+        destroyed() {
+          document.removeEventListener("visibilitychange", this.told)
+        }
+      }
+    </script>
     <.delivery id="environment-delivery" state={@state} applications={@applications} />
     <.parked
       id="environment-parked"
@@ -124,8 +141,13 @@ defmodule EhosWeb.EnvironmentComponents do
       |> chosen(params["parked-id"])
 
     case Deployments.request_parked(scope, environment, attrs) do
-      {:ok, request} -> {:info, parked_done(request)}
-      {:error, reason} -> {:error, parked_refusal(reason)}
+      # The object holds the request now: every page shows it at its next read.
+      {:ok, request} ->
+        :ok = Environments.forget_shown_status(environment.name)
+        {:info, parked_done(request)}
+
+      {:error, reason} ->
+        {:error, parked_refusal(reason)}
     end
   end
 

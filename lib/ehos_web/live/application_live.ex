@@ -94,7 +94,9 @@ defmodule EhosWeb.ApplicationLive do
   alias EhosWeb.EnvironmentComponents
   alias EhosWeb.EnvironmentRemoval
 
-  @refresh_ms 5_000
+  # How often the operator's report of an environment is read again while its page is shown: the
+  # operator writes it on its pass, every 30 seconds (#2375).
+  @refresh_ms 30_000
 
   @form_failed "The form failed after you sent it, so the page can show an old list. " <>
                  "Check the list before you set the value again."
@@ -494,7 +496,7 @@ defmodule EhosWeb.ApplicationLive do
      |> assign(:tab, nil)
      |> assign(:view, nil)
      |> assign(:places, [])
-     |> assign(state: :pending, refresh: nil, asking: nil)
+     |> assign(state: :pending, refresh: nil, asking: nil, hidden?: false)
      # The deployment of an image by hand, and the role bindings, are pages of their own, each
      # linked for whoever it lets in for this application, as the tabs link them.
      |> assign(:by_hand?, within?(held, EhosWeb.DeployLive, application))
@@ -709,7 +711,7 @@ defmodule EhosWeb.ApplicationLive do
       socket
       |> cancel_async(:status)
       |> assign(:asking, name)
-      |> start_async(:status, fn -> Ehos.Environments.status(name) end)
+      |> start_async(:status, fn -> Ehos.Environments.shown_status(name) end)
     else
       socket
     end
@@ -1134,6 +1136,10 @@ defmodule EhosWeb.ApplicationLive do
   end
 
   # The queue of events read again while the page of the environment shows.
+  # #2375: a page in a hidden tab reads nothing, and reads again when it is shown.
+  def handle_info(:refresh, %{assigns: %{hidden?: true}} = socket),
+    do: {:noreply, assign(socket, :refresh, nil)}
+
   def handle_info(:refresh, socket), do: {:noreply, read_status(socket)}
 
   @impl true
@@ -1206,6 +1212,17 @@ defmodule EhosWeb.ApplicationLive do
         {:noreply, socket |> put_flash(:error, said) |> builds_again()}
     end
   end
+
+  # #2375: the tab hidden or shown, as the queue's hook tells it. A page shown again whose read
+  # was skipped while hidden reads at once.
+  def handle_event("shown", %{"hidden" => true}, socket),
+    do: {:noreply, assign(socket, :hidden?, true)}
+
+  def handle_event("shown", %{"hidden" => false}, %{assigns: %{refresh: nil}} = socket),
+    do: {:noreply, socket |> assign(:hidden?, false) |> read_status()}
+
+  def handle_event("shown", %{"hidden" => false}, socket),
+    do: {:noreply, assign(socket, :hidden?, false)}
 
   # D-216: a parked message of the application delivered again, or dropped, by the operator on
   # its next pass; the decision checks that the reader may ask.

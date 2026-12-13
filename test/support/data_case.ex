@@ -50,6 +50,7 @@ defmodule Ehos.DataCase do
     on_exit(&mocks_private/0)
     deployments_cluster_stub()
     rate_limit_stub()
+    shown_status_stub()
     clock_stub()
     Ehos.SettingsStubs.real()
   end
@@ -101,6 +102,12 @@ defmodule Ehos.DataCase do
     Hammox.stub(Ehos.RateLimitMock, :hit, &Ehos.RateLimitImpl.hit/4)
     Hammox.stub(Ehos.RateLimitMock, :get, &Ehos.RateLimitImpl.get/2)
     Hammox.stub(Ehos.RateLimitMock, :give_back, &Ehos.RateLimitImpl.give_back/1)
+  end
+
+  # D-160: a page's test reads the cluster each time it asks, so each test says what it answers.
+  defp shown_status_stub do
+    Hammox.stub(Ehos.Environments.ShownStatusMock, :read, fn _name, read -> read.() end)
+    Hammox.stub(Ehos.Environments.ShownStatusMock, :forget, fn _name -> :ok end)
   end
 
   # D-100: creating an environment asks whether a deployment object still names its name, and a

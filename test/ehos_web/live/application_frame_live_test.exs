@@ -356,6 +356,29 @@ defmodule EhosWeb.ApplicationFrameLiveTest do
       render_async(view)
     end
 
+    test "an environment's page reads nothing while its tab is hidden", %{conn: conn} = c do
+      test = self()
+
+      stub(ClusterMock, :environment_status, fn name ->
+        send(test, {:reading, name})
+        {:ok, @ready}
+      end)
+
+      {:ok, view, _html} = live(conn, ~p"/applications/ledger?environment=#{c.target.name}")
+      target = c.target.name
+      assert_receive {:reading, ^target}
+      render_async(view)
+
+      render_hook(view, "shown", %{"hidden" => true})
+      send(view.pid, :refresh)
+      _html = render(view)
+      refute_receive {:reading, _name}, 100
+
+      render_hook(view, "shown", %{"hidden" => false})
+      assert_receive {:reading, ^target}
+      render_async(view)
+    end
+
     test "an environment's page never shows the queue read for another", %{conn: conn} = c do
       test = self()
 

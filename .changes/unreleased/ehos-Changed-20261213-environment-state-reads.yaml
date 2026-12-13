@@ -1,0 +1,7 @@
+project: ehos
+kind: Changed
+body: 'The page of an environment in the console reads the queue of events from the cluster every 30 seconds, as often as the operator writes it, and not while its browser tab is hidden. Every page that shows one environment shares one read. Before, each page read it every 5 seconds, also in a hidden tab.'
+time: 2026-12-13T22:00:00+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/eh-os#2375

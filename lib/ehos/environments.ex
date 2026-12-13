@@ -38,6 +38,8 @@ defmodule Ehos.Environments do
       Environment,
       Ephemeral,
       Quotas,
+      ShownStatus,
+      ShownStatusImpl,
       Template,
       TemplateBinding,
       TemplatePeopleAgreement,
@@ -51,7 +53,7 @@ defmodule Ehos.Environments do
   alias Ehos.Accounts.Scope
   alias Ehos.Audit
   alias Ehos.Authority
-  alias Ehos.Environments.{Cluster, Environment, Ephemeral, Templates}
+  alias Ehos.Environments.{Cluster, Environment, Ephemeral, ShownStatus, Templates}
   alias Ehos.Repo
 
   # Checked against the catalogue when this module compiles, so a misspelt name does not compile.
@@ -356,6 +358,20 @@ defmodule Ehos.Environments do
   @doc "What the operator last reported about the environment `name`'s object."
   @spec status(String.t()) :: {:ok, Cluster.status()} | {:error, Ehos.Cluster.error()}
   def status(name), do: Cluster.current().environment_status(name)
+
+  @doc """
+  `status/1` as the console's pages show it: read from the cluster at most once in 20 seconds on
+  a node, for every page that shows the environment `name` (`Ehos.Environments.ShownStatus`).
+  """
+  @spec shown_status(String.t()) :: {:ok, Cluster.status()} | {:error, Ehos.Cluster.error()}
+  def shown_status(name), do: ShownStatus.current().read(name, fn -> status(name) end)
+
+  @doc """
+  Forgets what the pages were shown of the environment `name`, after a change they must show at
+  their next read, such as a request about a parked message.
+  """
+  @spec forget_shown_status(String.t()) :: :ok
+  def forget_shown_status(name), do: ShownStatus.current().forget(name)
 
   @doc """
   Writes the object of every environment that is not removed, and returns each one's result, by
