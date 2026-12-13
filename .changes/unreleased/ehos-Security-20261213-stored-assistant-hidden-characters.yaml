@@ -1,6 +1,6 @@
 project: ehos
 kind: Security
-body: 'An AI assistant no longer gets text with a character a person does not see from an assistant document that EHOS kept before it refused such text. Each time EHOS gives a person''s view to the MCP server, it reads the kept document again with the rules it applies today. A description or a guidance text with such a character is served as null, and the capability stays open. A capability, a process or a contract whose label, field title or enum member has such a character is not served. To serve them again, deploy the application with a correct assistant document.'
+body: 'An AI assistant no longer gets text with a character a person does not see from an assistant document that EHOS kept before it refused such text. Each time EHOS gives a person''s view to the MCP server, it reads the texts and labels of the kept document again with the rules it applies today. A description or a guidance text with such a character is served as null, and the capability stays open. A capability, a process or a contract whose label, field title or enum member has such a character, or that EHOS refuses for another reason, is not served, and the credential that the assistant gets for the application does not hold that capability. To serve them again, deploy the application with a correct assistant document.'
 time: 2026-12-13T22:20:00+01:00
 custom:
     Breaking: "No"

@@ -213,12 +213,15 @@ document that:
 Each reason starts with `assistant document:` and gives the place of the value in the document.
 
 EHOS keeps a document that it accepted, and a rule above can change after that. Each time that EHOS
-gives a kept document to an assistant, it reads the document again with the rules of today:
+gives a kept document to an assistant, it reads the texts and labels of the document again with
+the rules of today:
 
 - If a description or guidance has a character that a person does not see, the assistant gets
   null in its place. The capability stays open.
 - If EHOS refuses a label, the title of a field or a value of an enum, the assistant does not
-  get the capability, process or contract that holds it.
+  get the capability, process or contract that holds it. The credential that EHOS gives the
+  assistant for the application does not hold a capability that EHOS leaves out.
+- If EHOS leaves out a contract, the capabilities of that contract stay open.
 
 To give the assistant all of the document again, deploy the application with a document that
 EHOS accepts today.

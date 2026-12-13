@@ -152,11 +152,11 @@ defmodule Ehos.Assistants.Document do
 
   defp unseen_texts(document) do
     Enum.reduce(@texts, document, fn {section, _named_by, keys}, served ->
-      map_section(served, section, fn entries ->
-        Enum.map(entries, fn entry -> Enum.reduce(keys, entry, &unseen/2) end)
-      end)
+      map_section(served, section, &Enum.map(&1, fn entry -> unseen_entry(entry, keys) end))
     end)
   end
+
+  defp unseen_entry(entry, keys), do: Enum.reduce(keys, entry, &unseen/2)
 
   defp unseen(key, %{} = entry) do
     if hidden_text?(entry[key]), do: %{entry | key => nil}, else: entry
