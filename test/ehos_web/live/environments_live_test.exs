@@ -1029,7 +1029,6 @@ defmodule EhosWeb.EnvironmentsLiveTest do
         )
 
       {:ok, view, _html} = live(conn, ~p"/environments/#{environment.name}")
-      render_async(view)
       assert has_element?(view, "#deployed-ledger8-state", "activating")
 
       status = %{
