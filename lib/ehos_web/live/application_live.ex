@@ -814,7 +814,7 @@ defmodule EhosWeb.ApplicationLive do
   defp gather_tab(%{assigns: %{gathered: id}} = socket, %{id: id}),
     do: assign(socket, :gathered, nil)
 
-  defp gather_tab(socket, environment), do: gathering(socket, &open_tab(&1, environment))
+  defp gather_tab(socket, environment), do: gathering(socket, &open_view(&1, environment))
 
   # The versions, read again when they are come back to, from an environment's tab or the
   # default's form, since what was streamed to them while they were not shown is gone; inside the
@@ -895,6 +895,21 @@ defmodule EhosWeb.ApplicationLive do
   defp still_offered?(%{assigns: %{removing: name, removing_id: id}} = socket),
     do: name != nil and offered_id(socket, name) == id
 
+  # What the view open on the environment shows, read again: its secrets alone on the tab Secrets,
+  # which reads nothing else (#2375), or all of it on its page.
+  defp open_view(%{assigns: %{view: :secrets}} = socket, environment) do
+    %{current_scope: scope, application: application} = socket.assigns
+
+    if Deployments.reads_history?(scope, application, environment),
+      do:
+        socket
+        |> assign_secrets(application, environment)
+        |> assign(tab: environment.id, environment: environment),
+      else: no_longer_visible(socket, environment)
+  end
+
+  defp open_view(socket, environment), do: open_tab(socket, environment)
+
   defp open_tab(socket, environment) do
     %{current_scope: scope, application: application} = socket.assigns
 
@@ -957,13 +972,16 @@ defmodule EhosWeb.ApplicationLive do
       )
       |> stream(:past, history.before, reset: true)
     else
-      # A binding removed since the page opened.
-      {:error, :forbidden} ->
-        socket
-        |> put_flash(:error, "You can no longer see #{application.name} in #{environment.name}.")
-        |> assign(:tabs, Enum.reject(socket.assigns.tabs, &(&1.id == environment.id)))
-        |> push_patch(to: ~p"/applications/#{application.name}")
+      {:error, :forbidden} -> no_longer_visible(socket, environment)
     end
+  end
+
+  # A binding removed since the page opened.
+  defp no_longer_visible(%{assigns: %{application: application}} = socket, environment) do
+    socket
+    |> put_flash(:error, "You can no longer see #{application.name} in #{environment.name}.")
+    |> assign(:tabs, Enum.reject(socket.assigns.tabs, &(&1.id == environment.id)))
+    |> push_patch(to: ~p"/applications/#{application.name}")
   end
 
   # A crash here would put the event, value and all, in the process's crash report: an exception,
@@ -1009,7 +1027,7 @@ defmodule EhosWeb.ApplicationLive do
          socket
          |> assign(:secret_form, empty_secret_form())
          |> put_flash(:info, set_said(name, "in #{environment.name}", set))
-         |> open_tab(environment)
+         |> open_view(environment)
          |> back_to_tab(environment)}
 
       # The form stays, with the reason under its field or in the flash, while the person may
@@ -1024,7 +1042,7 @@ defmodule EhosWeb.ApplicationLive do
         socket =
           socket
           |> refused_secret_form(:secret_form, {reason, refusal}, given, shown?)
-          |> open_tab(environment)
+          |> open_view(environment)
           |> marked_if_redirected()
 
         if socket.assigns.setting == :secret and socket.assigns.secrets_manage?,
@@ -1119,9 +1137,11 @@ defmodule EhosWeb.ApplicationLive do
     case socket.assigns do
       %{environment: %{id: id} = environment, application: %{id: application_id}}
       when id == deployment.environment_id and application_id == deployment.application_id ->
-        {:noreply, open_tab(socket, environment)}
+        {:noreply, open_view(socket, environment)}
 
-      %{environment: %{id: id} = environment} when id == deployment.environment_id ->
+      # The tab Secrets shows none of the sign-in section.
+      %{environment: %{id: id} = environment, view: :environment}
+      when id == deployment.environment_id ->
         {:noreply, sign_in_again(socket, environment)}
 
       # #1129: the Roles tab says which deployment is in force and whether it carries the roles.
@@ -1420,7 +1440,7 @@ defmodule EhosWeb.ApplicationLive do
           )
       end
 
-    {:noreply, open_tab(socket, environment)}
+    {:noreply, open_view(socket, environment)}
   end
 
   def handle_event(action, _params, socket) when action in ["set_secret", "delete_secret"],

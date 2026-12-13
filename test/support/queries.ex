@@ -8,6 +8,18 @@ defmodule Ehos.Queries do
   @doc "Runs `fun`, and returns its result with the sources of the queries `pid` made meanwhile."
   @spec made_by(pid(), (-> result)) :: {result, [String.t() | nil]} when result: var
   def made_by(pid, fun) do
+    {result, answered} = answered_by(pid, fun)
+    {result, Enum.map(answered, fn {source, _rows} -> source end)}
+  end
+
+  @doc """
+  Runs `fun`, and returns its result with the queries `pid` made meanwhile, each as its source and
+  the number of rows it answered (`nil` for a query that failed).
+  """
+  @spec answered_by(pid(), (-> result)) ::
+          {result, [{String.t() | nil, non_neg_integer() | nil}]}
+        when result: var
+  def answered_by(pid, fun) do
     test = self()
     id = {__MODULE__, make_ref()}
 
@@ -41,7 +53,7 @@ defmodule Ehos.Queries do
 
     try do
       result = fun.()
-      {result, collect(id, [])}
+      {result, id |> collect([]) |> Enum.map(fn {source, _rows} -> source end)}
     after
       :telemetry.detach(id)
     end
@@ -49,14 +61,17 @@ defmodule Ehos.Queries do
 
   @doc false
   def handle(_event, _measurements, metadata, {pid, test, id}) do
-    if self() == pid, do: send(test, {id, metadata.source})
+    if self() == pid, do: send(test, {id, {metadata.source, rows(metadata.result)}})
   end
 
-  defp collect(id, sources) do
+  defp rows({:ok, %{num_rows: rows}}), do: rows
+  defp rows(_error), do: nil
+
+  defp collect(id, queries) do
     receive do
-      {^id, source} -> collect(id, [source | sources])
+      {^id, query} -> collect(id, [query | queries])
     after
-      0 -> Enum.reverse(sources)
+      0 -> Enum.reverse(queries)
     end
   end
 end

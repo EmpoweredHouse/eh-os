@@ -14,6 +14,11 @@ defmodule EhosWeb.ApplicationReadsLiveTest do
   alias Ehos.Builds.Build
   alias Ehos.Repo
 
+  # What the page of an environment reads besides its secrets: its deployments and their events,
+  # its agreements, its database's binding and its data sessions.
+  @environment_page ~w(deployments audit_events sign_in_agreements people_agreements
+                       mail_agreements service_agreements resource_bindings data_sessions)
+
   # An environment's page reads its state from the cluster when it opens.
   setup do: mock_environment_status_not_found()
 
@@ -35,14 +40,27 @@ defmodule EhosWeb.ApplicationReadsLiveTest do
     for run_id <- 1..8, do: build!(c, run_id)
     {:ok, view, _html} = live(c.conn, ~p"/applications/office?tab=environments")
 
-    queries = queries_of(view, fn -> render_patch(view, ~p"/applications/office") end)
+    {_html, read} =
+      Ehos.Queries.answered_by(view.pid, fn -> render_patch(view, ~p"/applications/office") end)
 
     # More than 5, so the Builds tab is linked.
     assert has_element?(view, "#latest-builds-all")
+    assert for({"deployments", _rows} <- read, do: :in_force) == [:in_force]
+    assert for({"application_builds", rows} <- read, do: rows) == [6]
+  end
 
-    in_force = Enum.filter(queries, &(&1.source == "deployments"))
-    assert length(in_force) == 1
-    assert [%{rows: 6}] = Enum.filter(queries, &(&1.source == "application_builds"))
+  test "the tab Secrets reads the environment's secrets, and nothing else of its page", c do
+    {:ok, view, _html} = live(c.conn, ~p"/applications/office?environment=staging")
+
+    {_html, read} =
+      Ehos.Queries.made_by(view.pid, fn ->
+        render_patch(view, ~p"/applications/office?#{[tab: "secrets", environment: "staging"]}")
+      end)
+
+    assert has_element?(view, "#no-secrets")
+    assert "secrets" in read
+
+    assert Enum.filter(read, &(&1 in @environment_page)) == []
   end
 
   defp build!(c, run_id) do
@@ -64,40 +82,5 @@ defmodule EhosWeb.ApplicationReadsLiveTest do
       registered_by_id: c.administrator.id,
       registered_at: DateTime.utc_now()
     })
-  end
-
-  # The queries the view's process makes while `act` runs, each with its table and the rows it
-  # answered.
-  defp queries_of(view, act) do
-    ref = make_ref()
-    handler = "reads-#{inspect(ref)}"
-    :ok = :telemetry.attach(handler, [:ehos, :repo, :query], &__MODULE__.sent/4, {self(), ref})
-
-    try do
-      act.()
-    after
-      :telemetry.detach(handler)
-    end
-
-    for {pid, query} <- received(ref, []), pid == view.pid, do: query
-  end
-
-  defp received(ref, queries) do
-    receive do
-      {^ref, pid, query} -> received(ref, [{pid, query} | queries])
-    after
-      0 -> Enum.reverse(queries)
-    end
-  end
-
-  @doc false
-  def sent(_event, _measurements, metadata, {test, ref}) do
-    rows =
-      case metadata.result do
-        {:ok, %{num_rows: rows}} -> rows
-        _error -> nil
-      end
-
-    send(test, {ref, self(), %{source: metadata.source, rows: rows}})
   end
 end

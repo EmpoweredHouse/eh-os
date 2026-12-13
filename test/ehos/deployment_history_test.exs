@@ -398,11 +398,15 @@ defmodule Ehos.DeploymentHistoryTest do
         {:application, application.id, staging.id}
       )
 
-      for scope <- [c.operator, Scope.for_person(registrar)],
-          do: assert({:ok, _} = Deployments.history(scope, application, c.target))
+      for scope <- [c.operator, Scope.for_person(registrar)] do
+        assert {:ok, _} = Deployments.history(scope, application, c.target)
+        assert Deployments.reads_history?(scope, application, c.target)
+      end
 
-      for scope <- [Scope.for_person(elsewhere), Scope.for_person(person_fixture()), nil],
-          do: assert(Deployments.history(scope, application, c.target) == {:error, :forbidden})
+      for scope <- [Scope.for_person(elsewhere), Scope.for_person(person_fixture()), nil] do
+        assert Deployments.history(scope, application, c.target) == {:error, :forbidden}
+        refute Deployments.reads_history?(scope, application, c.target)
+      end
 
       assert Deployments.visible_environments(Scope.for_person(elsewhere), application) == [
                staging

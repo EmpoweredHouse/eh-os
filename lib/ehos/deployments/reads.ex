@@ -172,10 +172,9 @@ defmodule Ehos.Deployments.Reads do
   @spec history(Scope.t() | nil, Application.t(), Environment.t(), [{:limit, pos_integer()}]) ::
           {:ok, Ehos.Deployments.history()} | {:error, :forbidden}
   def history(scope, %Application{} = application, %Environment{} = environment, opts \\ []) do
-    at = {:application, application.id, environment.id}
     limit = Keyword.get(opts, :limit, @history_limit)
 
-    if reads_history?(scope, at) do
+    if reads_history?(scope, application, environment) do
       # #802: the names of the secrets a deployment changed, to someone who may list them.
       names? = Secrets.listable?(scope, application, environment)
       {:ok, read_history(application, environment, limit, names?)}
@@ -183,6 +182,10 @@ defmodule Ehos.Deployments.Reads do
       {:error, :forbidden}
     end
   end
+
+  @spec reads_history?(Scope.t() | nil, Application.t(), Environment.t()) :: boolean()
+  def reads_history?(scope, %Application{id: application_id}, %Environment{id: environment_id}),
+    do: reads_history?(scope, {:application, application_id, environment_id})
 
   # D-110: a deployment identity reads only where it may deploy, its application's ephemeral
   # environments, as Ehos.Authority decides, not wherever the person it acts for may.
