@@ -18,6 +18,13 @@ defmodule Ehos.Applications.EhosYaml.Schema do
   # and give no reason of their own.
   @enclosing [:properties, :items, :additionalProperties, :"$ref"]
 
+  # Keywords whose values map names to schemas: under them, `not` is a name and no keyword.
+  @schema_maps ~w(properties patternProperties $defs definitions dependentSchemas)
+  # Keywords whose values list schemas: under them, a segment is an index.
+  @schema_lists ~w(allOf anyOf oneOf prefixItems)
+  # What a schema may say beside the one rule `forbidden/1` describes, and validates nothing.
+  @annotations ~w(title description $comment examples)
+
   # Built with each pattern's `$` ending the text, as JSON Schema means it (#893).
   @spec build!(map()) :: JSV.Root.t()
   def build!(schema), do: schema |> Ehos.JsonSchema.ecma() |> JSV.build!()
@@ -71,8 +78,6 @@ defmodule Ehos.Applications.EhosYaml.Schema do
 
   defp reasons(unit, data, schema, words) do
     path = Path.from_pointer(unit.instanceLocation, data)
-    here = resolve(schema, unit.schemaLocation)
-    own = Map.get(words, unit.schemaLocation)
 
     Enum.flat_map(unit.errors, fn
       # What a schema's `then` refuses is said by what failed inside it; the `if` that held is
@@ -84,6 +89,10 @@ defmodule Ehos.Applications.EhosYaml.Schema do
         |> Enum.flat_map(&reasons(&1, data, schema, words))
 
       %{kind: kind, message: message} ->
+        location = location(kind, unit.schemaLocation)
+        here = resolve(schema, location)
+        own = Map.get(words, location)
+
         cond do
           kind in @enclosing -> []
           kind == :required -> missing(here, value_at(data, path), path, own || "is required")
@@ -95,6 +104,36 @@ defmodule Ehos.Applications.EhosYaml.Schema do
         end
     end)
   end
+
+  # When a value fails a schema's `not`, JSV reports every failure of that schema at the `not`'s
+  # location, a `pattern` the value must match with the `not` it must not (#2248). Only the `not`'s
+  # own failure is about the schema there; the others are about the schema that holds it. JSV
+  # 0.26.2 sets the location of a subschema it validates and does not restore it when the
+  # subschema ends.
+  defp location(:not, location), do: location
+
+  defp location(_kind, location) do
+    segments = String.split(location, "/")
+
+    if keyword_not?(tl(segments), :keyword),
+      do: segments |> Enum.drop(-1) |> Enum.join("/"),
+      else: location
+  end
+
+  # Whether the pointer's last segment is a `not` keyword, not a name that a map of schemas gives
+  # (`#/properties/not`): read from the root, a segment after a keyword that maps names to schemas
+  # is a name, one after a keyword that lists schemas is an index, and any other is a keyword.
+  defp keyword_not?(["not"], :keyword), do: true
+  defp keyword_not?([], _place), do: false
+  defp keyword_not?([_last], _place), do: false
+
+  defp keyword_not?([keyword | rest], :keyword) when keyword in @schema_maps,
+    do: keyword_not?(rest, :name)
+
+  defp keyword_not?([keyword | rest], :keyword) when keyword in @schema_lists,
+    do: keyword_not?(rest, :index)
+
+  defp keyword_not?([_segment | rest], _place), do: keyword_not?(rest, :keyword)
 
   # Each missing key is reported where it should be.
   defp missing(%{"required" => required}, %{} = present, path, message) do
@@ -126,7 +165,43 @@ defmodule Ehos.Applications.EhosYaml.Schema do
 
   defp reason(:minItems, %{"minItems" => min}, _message), do: "must list at least #{min}"
   defp reason(:maxItems, %{"maxItems" => max}, _message), do: "must list at most #{max}"
+  # JSV names every pair of equal items, as many as the list holds (#2248).
+  defp reason(:uniqueItems, _here, _message), do: "must not list one value twice"
+
+  # At a `not`'s location, the schema there is what the value must not be: said in EHOS's words
+  # when it holds one rule `forbidden/1` knows, and in JSV's otherwise.
+  defp reason(:not, forbidden, message) do
+    case forbidden(forbidden) do
+      nil -> message
+      ways -> "must not " <> Enum.join(ways, ", or ")
+    end
+  end
+
   defp reason(_kind, _here, message), do: message
+
+  defp forbidden(%{} = schema) do
+    case Map.drop(schema, @annotations) |> Map.to_list() do
+      [rule] -> forbidden_by(rule)
+      _none_or_several -> nil
+    end
+  end
+
+  defp forbidden(_schema), do: nil
+
+  defp forbidden_by({"const", value}) when is_binary(value), do: ["be #{value}"]
+
+  defp forbidden_by({"enum", [_ | _] = values}) do
+    if Enum.all?(values, &is_binary/1), do: ["be #{Enum.join(values, " or ")}"]
+  end
+
+  defp forbidden_by({"pattern", pattern}), do: ["match #{pattern}"]
+
+  defp forbidden_by({"anyOf", [_ | _] = branches}) do
+    ways = Enum.map(branches, &forbidden/1)
+    if Enum.any?(ways, &is_nil/1), do: nil, else: Enum.concat(ways)
+  end
+
+  defp forbidden_by(_rule), do: nil
 
   defp a("object"), do: "a mapping of keys to values"
   defp a("array"), do: "a list"
