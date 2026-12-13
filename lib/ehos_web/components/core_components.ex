@@ -342,10 +342,11 @@ defmodule EhosWeb.CoreComponents do
       href={EhosWeb.Docs.url(@path)}
       target="_blank"
       rel="noopener noreferrer"
-      class="inline-flex items-center gap-1 whitespace-nowrap underline"
+      class="underline"
       {@rest}
     >
-      <.icon name="hero-book-open" class="size-3.5" />{render_slot(@inner_block)}
+      <%!-- Inline, so a long title wraps in a narrow card rather than leaving it. --%>
+      <.icon name="hero-book-open" class="mr-1 size-3.5 align-[-0.15em]" />{render_slot(@inner_block)}
     </a>
     """
   end
@@ -646,7 +647,9 @@ defmodule EhosWeb.CoreComponents do
       <%!-- The search sits in the head beside the actions. In a card narrower than 56rem it takes
            a line of its own under the sentence, and the actions keep their place beside the title:
            beside a field of 14rem and the actions, the sentence would get a column of a few
-           words. The card's width decides, not the window's, as a side panel narrows the card. --%>
+           words. In a card narrower than 28rem the actions take a line of their own under the
+           sentence too, for the same reason. The card's width decides, not the window's, as a
+           side panel narrows the card. --%>
       <div class="eh-card-head @max-4xl:flex-wrap">
         <div class="eh-card-head-text @max-4xl:basis-0">
           <h2 id={"#{@id}-title"} class="text-base font-medium tracking-[-0.012em] text-fg">
@@ -673,7 +676,7 @@ defmodule EhosWeb.CoreComponents do
             class="input input-sm w-full @4xl:w-56"
           />
         </form>
-        <div :if={@actions != []} class="eh-card-head-actions">
+        <div :if={@actions != []} class="eh-card-head-actions @max-md:basis-full">
           {render_slot(@actions)}
         </div>
       </div>
