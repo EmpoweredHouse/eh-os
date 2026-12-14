@@ -18,12 +18,15 @@ set:
   environments.ingress.tls: true
 tests:
   # D-224: the release loads a module at its first call, and the code server looks for it in the
-  # working directory and in $ERL_LIBS before the release's lib/. The roles run in /app/bin, which
-  # root owns, on a read-only root filesystem: a `workingDir` the role can write, such as /tmp, or
-  # an ERL_LIBS, would let a file with a module's name load in its place. `upgrade_check_test.yaml`
-  # holds the same of the check before an upgrade. The egress proxy runs the image as Squid
-  # (D-135), which loads no Erlang module, and is not listed here.
-  - it: runs each role of EHOS's image in the release's own directory, with no ERL_LIBS
+  # working directory and in $ERL_LIBS before the release's lib/; ERL_AFLAGS, ERL_FLAGS,
+  # ERL_ZFLAGS and ELIXIR_ERL_OPTIONS can add a directory with -pa, and the release's script reads
+  # its arguments and boot script from RELEASE_VM_ARGS and RELEASE_BOOT_SCRIPT. The roles run in
+  # /app/bin, which root owns, on a read-only root filesystem: a `workingDir` the role can write,
+  # such as /tmp, one of those variables, or a volume mounted over /app would let a file with a
+  # module's name load in its place. `upgrade_check_test.yaml` holds the same of the check before
+  # an upgrade. The egress proxy runs the image as Squid (D-135), which loads no Erlang module,
+  # and is not listed here.
+  - it: runs each role of EHOS's image in the release's own directory, read-only, with no code path of its own
     documentSelector:
       path: kind
       value: Deployment
@@ -37,17 +40,22 @@ tests:
       - notExists:
           path: spec.template.spec.initContainers[*].workingDir
       - notExists:
-          path: spec.template.spec.containers[*].env[?(@.name == "ERL_LIBS")]
+          path: spec.template.spec.containers[*].env[?(@.name =~ /^(ERL_.*|ELIXIR_ERL_OPTIONS|RELEASE_(VM_ARGS|BOOT_SCRIPT|BOOT_SCRIPT_CLEAN|SYS_CONFIG))$/)]
       - notExists:
-          path: spec.template.spec.initContainers[*].env[?(@.name == "ERL_LIBS")]
-      # A ConfigMap or a Secret could carry ERL_LIBS where no test reads it.
+          path: spec.template.spec.initContainers[*].env[?(@.name =~ /^(ERL_.*|ELIXIR_ERL_OPTIONS|RELEASE_(VM_ARGS|BOOT_SCRIPT|BOOT_SCRIPT_CLEAN|SYS_CONFIG))$/)]
+      # A ConfigMap or a Secret could carry one of those variables where no test reads it.
       - notExists:
           path: spec.template.spec.containers[*].envFrom
       - notExists:
           path: spec.template.spec.initContainers[*].envFrom
-      - equal:
-          path: spec.template.spec.containers[0].securityContext.readOnlyRootFilesystem
-          value: true
+      - notExists:
+          path: spec.template.spec.containers[*].volumeMounts[?(@.mountPath =~ /^\/app(\/|$)/)]
+      - notExists:
+          path: spec.template.spec.initContainers[*].volumeMounts[?(@.mountPath =~ /^\/app(\/|$)/)]
+      - notExists:
+          path: spec.template.spec.containers[?(@.securityContext.readOnlyRootFilesystem != true)]
+      - notExists:
+          path: spec.template.spec.initContainers[?(@.securityContext.readOnlyRootFilesystem != true)]
 
   # The test above passes for a template that renders no Deployment: each role must render one.
   - it: renders a Deployment for each of the six roles
