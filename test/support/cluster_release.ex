@@ -78,15 +78,41 @@ defmodule Ehos.ClusterRelease do
   Upgrades the release with `values`, helm's flags, over the values it has, waiting up to ten
   minutes for what `wait:` says (`:ready` by default).
   """
+  #
+  # #2461: an admission webhook's call that its connection dropped, an EOF or a timeout, is tried
+  # once more, and says so: the webhook answered the other upgrades of the same run, and its pod had
+  # not restarted. A webhook that refuses the object fails the upgrade at once.
   @spec upgrade([String.t()], keyword()) :: :ok | {:error, String.t()}
   def upgrade(values, opts \\ []) do
-    case helm(
-           ["upgrade", "ehos", @chart, "--reuse-values"] ++
-             wait(opts) ++ ["--timeout", "10m"] ++ values
-         ) do
+    args = ["upgrade", "ehos", @chart, "--reuse-values"] ++ wait(opts) ++ ["--timeout", "10m"]
+
+    with {:error, output} = failed <- run_upgrade(args ++ values) do
+      if webhook_dropped?(output) do
+        IO.puts("helm upgrade met a webhook call its connection dropped; trying once more")
+        run_upgrade(args ++ values)
+      else
+        failed
+      end
+    end
+  end
+
+  defp run_upgrade(args) do
+    case helm(args) do
       {_output, 0} -> :ok
       {output, status} -> {:error, "helm upgrade exited #{status}:\n#{output}"}
     end
+  end
+
+  @doc """
+  Whether helm's output says an admission webhook's call failed because its connection was dropped
+  or timed out, not because the webhook refused the object.
+  """
+  @spec webhook_dropped?(String.t()) :: boolean()
+  def webhook_dropped?(output) do
+    Regex.match?(
+      ~r/failed calling webhook "[^"]+": failed to call webhook: Post "[^"]+": (EOF|.*context deadline exceeded|.*Client\.Timeout exceeded|.*i\/o timeout|.*connection reset by peer)/,
+      output
+    )
   end
 
   @doc "As `upgrade/2`, failing the test with helm's output when the upgrade fails."
