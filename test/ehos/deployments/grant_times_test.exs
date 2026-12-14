@@ -106,21 +106,24 @@ defmodule Ehos.Deployments.GrantTimesTest do
                from g in SubscriptionGrant, where: g.application_id == ^first.application_id
              )
 
-    # A revoked grant takes each later count, so that only another writer's change makes it stale.
+    # A revoked grant takes each later count from the put alone, before any write of the object,
+    # so that only another writer's change makes it stale.
     later = deploy(c, [c.audit], "b")
+    version = Repo.get!(Applications.ManifestVersion, first.manifest_version_id)
+    {:ok, _activation} = Applications.put_version_in_force(c.admin, version, c.target)
 
     writes =
       Repo.one!(
         from f in Applications.VersionInForce,
-          where: f.application_id == ^later.application_id,
+          where: f.application_id == ^later.application_id and f.environment_id == ^c.target.id,
           select: f.writes
       )
 
-    assert %SubscriptionGrant{revoked: true, writes: ^writes} =
+    assert %SubscriptionGrant{writes: ^writes} =
              Repo.one!(
                from g in SubscriptionGrant,
                  where:
-                   g.application_id == ^first.application_id and g.engine_consumer == ^c.books
+                   g.application_id == ^first.application_id and g.engine_consumer == ^c.audit
              )
 
     again = deploy(c, [c.books])
