@@ -193,6 +193,23 @@ defmodule Ehos.Operator.Nats.JetStream do
       )
 
   @doc """
+  What NATS holds of each consumer of `stream`, as it lists them with their configuration and
+  when it made each (D-226), in pages; none for a stream that is gone. NATS answers each with its
+  state too, which costs it what a read of the consumer does; a stream holds the consumers of the
+  grants on its publisher's events in one environment, which are few.
+  """
+  @spec consumers(pid(), String.t()) :: {:ok, [map()]} | {:error, String.t() | :no_jetstream}
+  def consumers(connection, stream),
+    do:
+      names(
+        connection,
+        "$JS.API.CONSUMER.LIST.#{stream}",
+        "consumers",
+        "the consumers of #{stream}",
+        []
+      )
+
+  @doc """
   Makes the durable consumer `config` names on `stream`; refused when one of that name is there
   with another configuration. D-226: refused also when NATS answers the consumer it made without
   the metadata `config` gives it, as a server before 2.10 does, which keeps none.

@@ -156,23 +156,25 @@ Whatever carries the events has to meet what ehos_contract already asks of a bus
     governance plane wrote ([D-226](../../adr/0226-the-governance-plane-writes-since-when-each-grant-of-a-subscription-is-in-force-and-the-operator-starts-a-durable-consumer-there-and-makes-again-one-an-earlier-grant-made.md)).
   - Until a pass makes a consumer again, the subscriber can fetch from the consumer in place,
     with what was published while its grant was revoked. The workload and its bus proxy get the
-    grant from the deployment's own controller, and the environment's pass decides from what it
-    read of the consumer: one that pass did not reach, as while NATS is slow or does not answer,
-    waits for a later pass. A time the operator refuses keeps the consumer as it is, with what it
-    holds. [D-227](../../adr/0227-a-grant-takes-a-new-time-later-than-its-last-whenever-its-version-in-force-may-have-broken-it-and-the-operator-makes-again-at-once-a-consumer-whose-new-grant-is-ahead-of-its-clock.md) makes again at once
-    a consumer an earlier grant made when the new grant is more than 1 minute ahead of the
-    operator's clock, which is not built yet ([#2474](https://github.com/EmpoweredHouse/eh-os/issues/2474)).
+    grant from the deployment's own controller. The environment's pass decides from what NATS
+    lists of each stream's consumers, before it makes any: a stream the pass does not list, as
+    while NATS is slow or does not answer, waits for a later pass. A time the operator refuses
+    keeps the consumer as it is, with what it holds. [D-227](../../adr/0227-a-grant-takes-a-new-time-later-than-its-last-whenever-its-version-in-force-may-have-broken-it-and-the-operator-makes-again-at-once-a-consumer-whose-new-grant-is-ahead-of-its-clock.md)
+    makes again at once a consumer an earlier grant made when the new grant is more than 1 minute
+    ahead of the operator's clock, which is not built yet
+    ([#2474](https://github.com/EmpoweredHouse/eh-os/issues/2474)).
   - A consumer made again loses the messages it had not acknowledged, and its parked copies. The
     governance plane takes a new time when the version in force before did not last carry the
     grant, as after an older governance plane put versions in force. It does not see a
     grant that an older governance plane revoked and gave again on the same version, nor one
     given, revoked and given again within one second, which
     [D-227](../../adr/0227-a-grant-takes-a-new-time-later-than-its-last-whenever-its-version-in-force-may-have-broken-it-and-the-operator-makes-again-at-once-a-consumer-whose-new-grant-is-ahead-of-its-clock.md) closes and is not built
-    yet ([#2475](https://github.com/EmpoweredHouse/eh-os/issues/2475)). A consumer
-    still waiting when EHOS first keeps the times starts then. A consumer deleted for its revoked grant
-    keeps its parked copies. A person can deliver them to the consumer that a later grant makes. A consumer made long after its grant, as one deleted
-    by hand, gets its stream's messages since the grant again, up to the stream's maximum age, and
-    the inbox drops those it took before.
+    yet ([#2475](https://github.com/EmpoweredHouse/eh-os/issues/2475)). A consumer still waiting
+    when EHOS first keeps the times starts then. A consumer deleted for its revoked grant keeps its
+    parked copies for a person to drop. The operator delivers none again whose message was
+    published before the grant of the consumer that would take it, unless that consumer parked it.
+    A consumer made long after its grant, as one deleted by hand, gets its stream's messages since
+    the grant again, up to the stream's maximum age, and the inbox drops those it took before.
   - The governance plane decides from when a new consumer reads, back to the stream's maximum
     age. Admission does not let a consumer's time move earlier, and the operator does not make a
     consumer again for an earlier time; a consumer added, or added again, starts wherever the
