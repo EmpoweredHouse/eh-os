@@ -415,10 +415,12 @@ defmodule EhosWeb.TemplatesLive do
               </div>
             </fieldset>
 
-            <.button variant="primary" id="create-template" phx-disable-with="Creating...">
-              Create environment template
-            </.button>
-            <.button id="cancel-template" patch={~p"/templates"}>Cancel</.button>
+            <div class="flex flex-wrap gap-2">
+              <.button variant="primary" id="create-template" phx-disable-with="Creating...">
+                Create environment template
+              </.button>
+              <.button id="cancel-template" patch={~p"/templates"}>Cancel</.button>
+            </div>
           </.form>
         </:form>
         <:empty>

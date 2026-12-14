@@ -215,12 +215,17 @@ defmodule EhosWeb.BindingsLive do
                 Includes {Enum.join(included(role), ", ")}. If a person holds {role}, these roles add
                 nothing in the same place or in a place inside it.
               </dd>
+              <%!-- On a narrow screen each description goes under its capability: beside a long name
+                   it had a column of one word a line. --%>
               <dd class={[
-                "mt-1.5 ml-0.5 grid grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-4 gap-y-1.5",
-                "border-l border-line-soft pl-3"
+                "mt-1.5 ml-0.5 grid items-baseline gap-y-0.5 border-l border-line-soft pl-3",
+                "sm:grid-cols-[auto_minmax(0,1fr)] sm:gap-x-4 sm:gap-y-1.5"
               ]}>
                 <%= for capability <- shown(capabilities) do %>
-                  <span class="font-mono text-[12px] text-fg" data-capability={capability.name}>
+                  <span
+                    class="font-mono text-[12px] text-fg max-sm:mt-2 max-sm:first:mt-0"
+                    data-capability={capability.name}
+                  >
                     {capability.name}
                   </span>
                   <span class="text-fg-secondary">{capability.description}</span>
@@ -354,7 +359,7 @@ defmodule EhosWeb.BindingsLive do
         environments={@outside_environments}
       />
       <.field_errors id="binding_roles-errors" errors={Forms.errors(@bind_form, :roles)} />
-      <div class="flex gap-2 pt-2">
+      <div class="flex flex-wrap gap-2 pt-2">
         <.button variant="primary" id="bind-button" phx-disable-with="Binding...">
           {bind_label(@chosen)}
         </.button>

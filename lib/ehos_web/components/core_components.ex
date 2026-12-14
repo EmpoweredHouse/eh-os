@@ -342,10 +342,11 @@ defmodule EhosWeb.CoreComponents do
       href={EhosWeb.Docs.url(@path)}
       target="_blank"
       rel="noopener noreferrer"
-      class="inline-flex items-center gap-1 whitespace-nowrap underline"
+      class="underline"
       {@rest}
     >
-      <.icon name="hero-book-open" class="size-3.5" />{render_slot(@inner_block)}
+      <%!-- Inline, so a long title wraps in a narrow card rather than leaving it. --%>
+      <.icon name="hero-book-open" class="mr-1 size-3.5 align-[-0.15em]" />{render_slot(@inner_block)}
     </a>
     """
   end
@@ -470,16 +471,18 @@ defmodule EhosWeb.CoreComponents do
         <% end %>
       </nav>
       <%!-- As tall as a button (ehos_design's field size, 35 px), so that the tabs under it stay in
-           place whether or not a tab has actions. If the button's height changes, change this too. --%>
-      <div class="flex min-h-9 items-start justify-between gap-6">
-        <h1 class="min-w-0 text-[21px] font-medium leading-tight tracking-[-0.018em] text-fg">
+           place whether or not a tab has actions. If the button's height changes, change this too.
+           A title too long to sit beside the actions puts them on the next line, and breaks where
+           it must, as a long address does on a narrow screen. --%>
+      <div class="flex min-h-9 flex-wrap items-start justify-between gap-x-6 gap-y-3">
+        <h1 class="min-w-0 text-[21px] font-medium leading-tight tracking-[-0.018em] text-fg [overflow-wrap:anywhere]">
           <%= if @switcher do %>
             <.object_switcher title={@title} switcher={@switcher} />
           <% else %>
             {@title}
           <% end %>
         </h1>
-        <div :if={@actions != []} class="flex flex-none items-center gap-2">
+        <div :if={@actions != []} class="ml-auto flex flex-none items-center gap-2">
           {render_slot(@actions)}
         </div>
       </div>
@@ -598,7 +601,8 @@ defmodule EhosWeb.CoreComponents do
 
   @doc """
   A list as a card (`docs/DESIGN.md`, "Lists"). Its head holds the title, one sentence, the search
-  and the actions, which stay on the title's line (`ehos_design`'s `.eh-card-head`). Under the head come
+  and the actions, which stay on the title's line in a card of 28rem or more (`ehos_design`'s
+  `.eh-card-head`). Under the head come
   `:notice`, for what holds for the whole card, and `:form`, the form that adds a row, or the filters of a list read
   only on request. Then the
   body, the table, or `:empty` when `count` is 0, and `:foot`, a link such as "Show all (N)".
@@ -606,7 +610,8 @@ defmodule EhosWeb.CoreComponents do
   `count` is the number of rows. Past 8, and when `search` names an event, the head has a search
   field, `<id>-search`, beside the actions. In a card narrower than 56rem, as on a laptop with a
   side panel open or on a phone, the field takes the last line of the head, so that the sentence
-  keeps about 40 characters on a line and the buttons keep their place beside the title. It sends
+  keeps about 40 characters on a line and the buttons keep their place beside the title. In a card
+  narrower than 28rem the buttons take a line of their own under the sentence too. It sends
   that event with the text as `query`; `query` holds what it shows.
 
   The ids are `id`, `<id>-explained` for the sentence, `<id>-empty` and `<id>-foot`.
@@ -646,7 +651,9 @@ defmodule EhosWeb.CoreComponents do
       <%!-- The search sits in the head beside the actions. In a card narrower than 56rem it takes
            a line of its own under the sentence, and the actions keep their place beside the title:
            beside a field of 14rem and the actions, the sentence would get a column of a few
-           words. The card's width decides, not the window's, as a side panel narrows the card. --%>
+           words. In a card narrower than 28rem the actions take a line of their own under the
+           sentence too, for the same reason. The card's width decides, not the window's, as a
+           side panel narrows the card. --%>
       <div class="eh-card-head @max-4xl:flex-wrap">
         <div class="eh-card-head-text @max-4xl:basis-0">
           <h2 id={"#{@id}-title"} class="text-base font-medium tracking-[-0.012em] text-fg">
@@ -673,7 +680,7 @@ defmodule EhosWeb.CoreComponents do
             class="input input-sm w-full @4xl:w-56"
           />
         </form>
-        <div :if={@actions != []} class="eh-card-head-actions">
+        <div :if={@actions != []} class="eh-card-head-actions @max-md:basis-full">
           {render_slot(@actions)}
         </div>
       </div>

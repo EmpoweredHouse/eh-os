@@ -60,7 +60,7 @@ defmodule EhosWeb.ResourcesLive do
                 {"Production environments", "production"}
               ]}
             />
-            <div class="flex gap-2">
+            <div class="flex flex-wrap gap-2">
               <.button
                 variant="primary"
                 id="classify-button"

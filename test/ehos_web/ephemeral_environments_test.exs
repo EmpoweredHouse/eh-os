@@ -405,8 +405,8 @@ defmodule EhosWeb.EphemeralEnvironmentsTest do
       assert DateTime.diff(environment.expires_at, before) in (24 * 3600)..(24 * 3600 + 5)
     end
 
-    # #1210: in the list, Remove sits at the end of the row, or under the name on a narrow
-    # screen, and the typed confirmation opens under the list, never in the row.
+    # #1210: in the list, Remove sits at the end of the row, at every width, and the typed
+    # confirmation opens under the list, never in the row.
     test "the list opens the typed removal under it, for an environment the person may remove",
          c do
       {:ok, environment} =
@@ -419,8 +419,8 @@ defmodule EhosWeb.EphemeralEnvironmentsTest do
       {:ok, view, _html} = live(log_in_person(c.conn, c.deployer), ~p"/environments")
       row = "#environments-#{environment.id}"
 
-      assert has_element?(view, "#{row} > td:nth-last-child(2) #{row}-remove.hidden")
-      assert has_element?(view, "#{row} > td:first-child #{row}-remove-narrow")
+      assert has_element?(view, "#{row} > td:nth-last-child(2) #{row}-remove")
+      refute has_element?(view, "#{row}-remove-narrow")
       refute has_element?(view, "#remove-ledger-pr-5")
 
       view |> element("#{row}-remove") |> render_click()
@@ -443,7 +443,7 @@ defmodule EhosWeb.EphemeralEnvironmentsTest do
       view |> form("#remove-ledger-pr-5", remove: %{confirm: "ledger"}) |> render_submit()
       assert has_element?(view, "#remove-ledger-pr-5-confirm-errors")
       view |> element("#removing-cancel") |> render_click()
-      view |> element("#{row}-remove-narrow") |> render_click()
+      view |> element("#{row}-remove") |> render_click()
       refute has_element?(view, "#remove-ledger-pr-5-confirm-errors")
       assert has_element?(view, "#removing-ledger-pr-5[phx-mounted] #remove-ledger-pr-5")
       # The field and its button stand level, as a form in a row with its action does.

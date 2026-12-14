@@ -78,7 +78,7 @@ defmodule EhosWeb.ApplicationsLive do
             >
               <li :for={refusal <- @refusals}>{refusal}</li>
             </ul>
-            <div class="flex gap-2">
+            <div class="flex flex-wrap gap-2">
               <.button variant="primary" phx-disable-with="Uploading..." id="upload-manifest">
                 Upload manifest
               </.button>
