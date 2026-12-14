@@ -126,6 +126,36 @@ defmodule Ehos.Cluster.NatsStreamsTest do
   end)
   """
 
+  # Run as `@consumer` is: where NATS starts the durable consumer CONSUMER_NAME of billing's stream,
+  # its deliver policy and its start time in whole seconds (D-231).
+  @consumer_start """
+  {:ok, _apps} = Application.ensure_all_started(:gnat)
+  {:ok, conn} = Ehos.Cluster.Client.current().connect(:service_account)
+  namespace = System.fetch_env!("BONNY_POD_NAMESPACE")
+  {:ok, settings} = Ehos.Operator.Nats.Settings.from_env(System.get_env())
+  {:ok, keys} = Ehos.Operator.Nats.Keys.read(conn, namespace)
+  {:ok, ca} = Ehos.Operator.Nats.ca(conn, namespace)
+  account = Ehos.Operator.Nats.Keys.account(keys, "ENVIRONMENT_UID")
+  alias Ehos.Operator.Nats.JetStream
+
+  JetStream.as_account(settings, ca, account, DateTime.utc_now(), "cluster-test", fn connection ->
+    with {:ok, %{"config" => config}} <-
+           JetStream.consumer_info(connection, "billing", "CONSUMER_NAME"),
+         {:ok, start, _offset} <- DateTime.from_iso8601(config["opt_start_time"] || "") do
+      start = start |> DateTime.truncate(:second) |> DateTime.to_iso8601()
+      IO.puts("NATS_START \#{config["deliver_policy"]} \#{start}")
+    else
+      other -> IO.puts("NATS_START \#{inspect(other)}")
+    end
+  end)
+  # A refused connection answers an error and prints nothing: said as what was seen, so the wait
+  # goes on and its end shows it.
+  |> case do
+    {:error, reason} -> IO.puts("NATS_REFUSED \#{reason}")
+    _done -> :ok
+  end
+  """
+
   setup_all do
     dir = Path.join(System.tmp_dir!(), "ehos-nats-streams-#{System.unique_integer([:positive])}")
     File.mkdir_p!(dir)
@@ -386,6 +416,13 @@ defmodule Ehos.Cluster.NatsStreamsTest do
       {seen == "NATS_CONSUMER 0 #{ahead}", seen}
     end)
 
+    # D-231: the consumer made again starts at the grant's time, though NATS's clock has not
+    # reached it; NATS reads that time only to choose the first message.
+    await_seen("clinic's consumer made again does not start at its grant's time", c, fn ->
+      seen = consumer_start(uid, consumer)
+      {seen == "NATS_START by_start_time #{ahead}", seen}
+    end)
+
     await_seen("the environment did not say that the grant is ahead", c, fn ->
       refused = status(environment, ~s|{.status.conditions[?(@.type=="EventsStreams")].message}|)
       {refused =~ "more than 1 minute after the clock of the operator", refused}
@@ -423,6 +460,18 @@ defmodule Ehos.Cluster.NatsStreamsTest do
   defp consumer_seen(uid, consumer) do
     script =
       @consumer
+      |> String.replace("ENVIRONMENT_UID", uid)
+      |> String.replace("CONSUMER_NAME", consumer)
+
+    case operator_read(script) do
+      {:ok, stdout} -> last_line(stdout)
+      :slow -> :slow
+    end
+  end
+
+  defp consumer_start(uid, consumer) do
+    script =
+      @consumer_start
       |> String.replace("ENVIRONMENT_UID", uid)
       |> String.replace("CONSUMER_NAME", consumer)
 
