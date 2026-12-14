@@ -29,6 +29,9 @@ defmodule Ehos.Deployments.Reads do
   # How many deployments, and how many refusals, an application's page shows in an environment.
   @history_limit 50
 
+  # #2365: how long a failed deployment stays on Home when no later one succeeds there.
+  @failed_days 7
+
   @doc "The database's clock: the one that writes a deployment's and an audit event's time."
   @spec database_now() :: DateTime.t()
   def database_now do
@@ -168,6 +171,49 @@ defmodule Ehos.Deployments.Reads do
 
   defp held(scope),
     do: Enum.flat_map([@deploy, @register], &Authority.scopes(Scope.principal(scope), &1))
+
+  @spec failed_lately(Scope.t() | nil, [Ecto.UUID.t()]) :: [Deployment.t()]
+  def failed_lately(_scope, []), do: []
+
+  def failed_lately(scope, application_ids) do
+    case held(scope) do
+      [] ->
+        []
+
+      held ->
+        query =
+          from d in Deployment,
+            join: s in subquery(latest_settled(application_ids)),
+            on: s.id == d.id,
+            join: e in assoc(d, :environment),
+            where: s.state == :failed and d.updated_at > ago(@failed_days, "day"),
+            order_by: [desc: d.updated_at, desc: d.id],
+            preload: [:application, environment: e]
+
+        # D-98: a utility service's copy in another application's preview is none of the
+        # service's environments, as the history the row leads to says.
+        query
+        |> Repo.all()
+        |> Enum.filter(&visible?(held, &1.environment, &1.application_id))
+    end
+  end
+
+  # The latest deployment of each application in each environment not removed that succeeded,
+  # failed or was withdrawn (a utility service's copy, D-188): one still pending or activating, or
+  # superseded before it was written, does not hide the failure before it. Only those decided in
+  # the window, and a day before it for an activation that failed late, are read, so Home does not
+  # read every deployment ever made.
+  defp latest_settled(application_ids) do
+    from d in Deployment,
+      join: e in subquery(Environments.current()),
+      on: e.id == d.environment_id,
+      where:
+        d.application_id in ^application_ids and d.state in [:active, :failed, :withdrawn] and
+          d.inserted_at > ago(@failed_days + 1, "day"),
+      distinct: [d.application_id, d.environment_id],
+      order_by: [d.application_id, d.environment_id, desc: d.inserted_at, desc: d.id],
+      select: %{id: d.id, state: d.state}
+  end
 
   @spec history(Scope.t() | nil, Application.t(), Environment.t(), [{:limit, pos_integer()}]) ::
           {:ok, Ehos.Deployments.history()} | {:error, :forbidden}

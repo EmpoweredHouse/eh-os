@@ -7,13 +7,15 @@ defmodule EhosWeb.Home do
   "For you" holds the promotions that wait for the person's approval (D-105), and the agreements to
   hosts outside the installation that wait for the application's side (D-175, D-188). Its page in
   full is `/promotions`, `EhosWeb.WaitingPromotionsLive`, where each agreement is given or
-  withdrawn.
+  withdrawn. After the decisions, it holds the deployments that failed in the person's
+  applications, until a later one succeeds there (`Ehos.Deployments.failed_lately/2`).
   """
 
   use EhosWeb, :verified_routes
 
   alias Ehos.Accounts.Scope
   alias Ehos.Authority
+  alias Ehos.Deployments
   alias Ehos.Promotions
   alias Ehos.RoleBindings
   alias Ehos.Services.Agreements, as: ServiceAgreements
@@ -21,8 +23,18 @@ defmodule EhosWeb.Home do
   alias EhosWeb.ApplicationLive.Format
   alias EhosWeb.Authorize
 
-  @typedoc "One row of \"For you\": its DOM id, what waits, a second line, and where to decide."
-  @type waiting :: %{id: String.t(), what: String.t(), detail: String.t(), to: String.t()}
+  @typedoc """
+  One row of "For you": its DOM id, its kind, what waits, a second line, where to go, and the
+  button's words.
+  """
+  @type waiting :: %{
+          id: String.t(),
+          kind: :decision | :failure,
+          what: String.t(),
+          detail: String.t(),
+          to: String.t(),
+          action: String.t()
+        }
 
   @typedoc """
   One row of "Your applications": the application, the roles the person holds in it, where they
@@ -35,10 +47,49 @@ defmodule EhosWeb.Home do
           to: String.t() | nil
         }
 
-  @doc "What waits for `scope`'s person: promotions first, then agreements to hosts."
-  @spec for_you(Scope.t() | nil) :: [waiting()]
-  def for_you(scope) do
-    promotions(scope) ++ service_sides(scope) ++ entry_sides(scope)
+  @typedoc """
+  What Home shows: the decisions that wait for the person, the other rows of "For you", and "Your
+  applications".
+  """
+  @type t :: %{decisions: [waiting()], others: [waiting()], your_applications: [application()]}
+
+  @doc """
+  What Home shows `scope`'s person, from one read of their role bindings: the decisions that wait
+  for them, promotions first, then agreements to hosts; the other rows of "For you", the deployments
+  that failed in the applications in which they hold a role; and those applications. `held` is
+  what the person holds (`Ehos.Authority.held/1`), to link only an application whose page they may
+  open.
+  """
+  @spec read(Scope.t() | nil, Authority.held()) :: t()
+  def read(scope, held) do
+    bindings = own_bindings(scope)
+    application_ids = for listed <- bindings, uniq: true, do: listed.binding.application_id
+
+    %{
+      decisions:
+        Enum.map(
+          promotions(scope) ++ service_sides(scope) ++ entry_sides(scope),
+          &Map.merge(&1, %{kind: :decision, action: "Review"})
+        ),
+      others: failures(scope, application_ids),
+      your_applications: your_applications(bindings, held)
+    }
+  end
+
+  defp failures(scope, application_ids) do
+    for deployment <- Deployments.failed_lately(scope, application_ids) do
+      application = deployment.application.name
+      environment = deployment.environment.name
+
+      %{
+        id: "for-you-failure-#{deployment.id}",
+        kind: :failure,
+        what: "The deployment of #{application} failed in #{environment}",
+        detail: "Failed #{Format.at(deployment.updated_at)}. It stays here until one succeeds.",
+        to: ~p"/applications/#{application}?#{[environment: environment]}",
+        action: "Open"
+      }
+    end
   end
 
   defp promotions(scope) do
@@ -79,19 +130,10 @@ defmodule EhosWeb.Home do
     end
   end
 
-  @doc """
-  The applications in which `scope`'s person holds a role of their own, by name, with the roles and
-  where they hold them. `held` is what the person holds (`Ehos.Authority.held/1`), to link only an
-  application whose page they may open.
-  """
-  @spec your_applications(Scope.t() | nil, Authority.held()) :: [application()]
-  def your_applications(scope, held) do
-    scope
-    |> RoleBindings.list_own_bindings()
-    # A role the application's manifest no longer declares grants nothing (`gone?`).
-    |> Enum.filter(
-      &(&1.kind == :person and not is_nil(&1.binding.application_id) and not &1.gone?)
-    )
+  # The applications in which the person holds a role of their own, by name, with the roles and
+  # where they hold them.
+  defp your_applications(bindings, held) do
+    bindings
     |> Enum.group_by(& &1.binding.application.name)
     |> Enum.sort_by(fn {name, _held} -> name end)
     |> Enum.map(fn {name, [first | _] = listed} ->
@@ -107,6 +149,15 @@ defmodule EhosWeb.Home do
           )
       }
     end)
+  end
+
+  defp own_bindings(scope) do
+    scope
+    |> RoleBindings.list_own_bindings()
+    # A role the application's manifest no longer declares grants nothing (`gone?`).
+    |> Enum.filter(
+      &(&1.kind == :person and not is_nil(&1.binding.application_id) and not &1.gone?)
+    )
   end
 
   # Each environment by name; a role held at the application holds in each of them.
