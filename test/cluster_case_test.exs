@@ -169,5 +169,21 @@ defmodule Ehos.ClusterCaseTest do
                "token [jwt], ecto://ledger:[password]@shared-rw.ehos-data:5432/apps, " <>
                  ~s(redis://:[password]@cache, {"url":"https://api:443/x","by":"a@b"}, after [seed])
     end
+
+    test "cuts out a password given as a keyword, in JSON, as a parameter or in an inspected URI" do
+      uri = URI.parse("ecto://ledger:p@ss@shared-rw:5432/apps")
+
+      text =
+        ~s(password: "p\\"w", {"password":"pw2"}, host=db password=pw3 user=x, ) <>
+          inspect(uri)
+
+      redacted = ClusterCase.redacted(text)
+
+      for secret <- ["p\\\"w", "pw2", "pw3", "p@ss"], do: refute(redacted =~ secret)
+      assert redacted =~ ~s(password: "[password]", {"password":"[password]"})
+      assert redacted =~ "host=db password=[password] user=x"
+      assert redacted =~ ~s(userinfo: "[password]")
+      assert redacted =~ ~s(authority: "ledger:[password]@shared-rw:5432")
+    end
   end
 end
