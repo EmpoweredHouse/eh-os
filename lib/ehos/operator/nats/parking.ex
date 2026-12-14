@@ -118,6 +118,7 @@ defmodule Ehos.Operator.Nats.Parking do
           delivery: [Ehos.Operator.Nats.Delivery.facts()],
           floors: %{String.t() => non_neg_integer()},
           created: %{String.t() => DateTime.t()},
+          purged: [String.t()],
           deadline: integer() | nil
         }
 
@@ -255,7 +256,9 @@ defmodule Ehos.Operator.Nats.Parking do
       count: recorded["count"],
       # #2289: nil until a pass counts them, so that the console counts the messages listed.
       counts: (previous || %{})["counts"],
-      messages: recorded["messages"],
+      # D-226: a consumer made again for a later grant holds none of the copies listed.
+      messages:
+        Enum.reject(recorded["messages"], &(&1["consumer"] in Map.fetch!(facts, :purged))),
       lost: recorded["lost"],
       handled: recorded["handled"],
       waiting: [],

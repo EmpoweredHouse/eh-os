@@ -381,6 +381,7 @@ defmodule Ehos.Operator.Nats.Streams do
         awaited: awaited(environment, now),
         # D-226: the consumers that get their grant's time in their metadata, by name.
         tagged: %{},
+        purged: [],
         late?: false,
         halted: false,
         delivery: [],
@@ -974,31 +975,32 @@ defmodule Ehos.Operator.Nats.Streams do
       {:halt, late(pass)}
     else
       pass = forgotten(pass, [consumer.name])
-      others = Enum.reject(pass.delivery, &(&1.name == consumer.name))
 
-      case remade_consumer(connection, consumer, pass) do
+      case parked_purged(connection, consumer, pass) do
         :ok ->
-          {:cont, %{pass | created: pass.created ++ [consumer], delivery: others}}
+          consumer_replaced(consumer, %{pass | purged: [consumer.name | pass.purged]}, connection)
 
-        {:kept, {:error, message}} ->
+        {:error, message} ->
           remake_refused(pass, message)
-
-        {:deleted, {:error, message}} ->
-          remake_refused(
-            %{pass | absent: [consumer.name | pass.absent], delivery: others},
-            message
-          )
       end
     end
   end
 
-  defp remade_consumer(connection, consumer, pass) do
-    with {:kept, :ok} <- {:kept, parked_purged(connection, consumer, pass)},
-         {:kept, :ok} <-
+  defp consumer_replaced(consumer, pass, connection) do
+    others = Enum.reject(pass.delivery, &(&1.name == consumer.name))
+
+    with {:kept, :ok} <-
            {:kept, JetStream.delete_consumer(connection, consumer.stream, consumer.name)},
          {:deleted, :ok} <-
-           {:deleted, consumer_made(connection, consumer, pass.parking?, consumer.since)},
-         do: :ok
+           {:deleted, consumer_made(connection, consumer, pass.parking?, consumer.since)} do
+      {:cont, %{pass | created: pass.created ++ [consumer], delivery: others}}
+    else
+      {:kept, {:error, message}} ->
+        remake_refused(pass, message)
+
+      {:deleted, {:error, message}} ->
+        remake_refused(%{pass | absent: [consumer.name | pass.absent], delivery: others}, message)
+    end
   end
 
   # `EHOS_PARKED` made this pass holds no copy.
@@ -1043,6 +1045,8 @@ defmodule Ehos.Operator.Nats.Streams do
       delivery: pass.delivery,
       floors: floors(in_place, pass),
       created: created_at(pass),
+      # D-226: the consumers whose parked copies the pass purged, which the status lists no more.
+      purged: pass.purged,
       deadline: pass.deadline
     }
 

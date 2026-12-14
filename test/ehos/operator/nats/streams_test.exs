@@ -1505,6 +1505,53 @@ defmodule Ehos.Operator.Nats.StreamsTest do
       assert FakeJetStream.messages(account, "EHOS_PARKED") == []
     end
 
+    # The purge took copy 3 from between copies of another consumer, NATS then refused to delete
+    # the consumer, and the pass parked message 5, of 11:00, under the grant of 10:30: the status
+    # lists that copy, not the one purged.
+    test "lists no copy it purged, also when NATS refuses to delete the consumer", c do
+      [parking, parked] = Parking.configs(1_073_741_824)
+
+      FakeJetStream.stub(
+        %{
+          "billing" =>
+            {stream("billing"),
+             [
+               {c.ledger, granted_consumer(@ledger, "2026-11-28T10:00:00Z")},
+               {c.audit, granted_consumer(@audit, "2026-11-28T10:00:00Z")}
+             ]},
+          "EHOS_PARKING" => {parking, []},
+          "EHOS_PARKED" => {parked, []}
+        },
+        messages: %{
+          "billing" => [{5, @invoices, "{}", [{"Nats-Msg-Id", "event-5"}]}],
+          "EHOS_PARKING" => [advisory(1, c.ledger, 5, "2026-11-28T11:40:00Z")],
+          "EHOS_PARKED" => [copy(2, c.audit), copy(3, c.ledger), copy(4, c.audit)]
+        },
+        refuse: "$JS.API.CONSUMER.DELETE.billing.#{c.ledger}"
+      )
+
+      mock_keys_and_ca(c.keys)
+
+      listed =
+        for {seq, consumer} <- [{2, c.audit}, {3, c.ledger}, {4, c.audit}],
+            do: %{"sequence" => seq, "consumer" => consumer, "id" => "event-5"}
+
+      environment =
+        put_in(environment(["billing"]), ["status", "eventsParked"], %{"messages" => listed})
+
+      deployments =
+        granted_deployments(%{
+          @ledger => "2026-11-28T10:30:00Z",
+          @audit => "2026-11-28T10:00:00Z"
+        })
+
+      assert {:ok, %{refused: [_refused], parking: %{status: status}}} =
+               Streams.ensure(@conn, environment, deployments, c.settings, @now)
+
+      assert Enum.map(status["messages"], &{&1["sequence"], &1["consumer"]}) ==
+               [{2, c.audit}, {4, c.audit}, {5, c.ledger}]
+    end
+
     test "makes again the other consumers when NATS refuses to make one again", c do
       held = [
         {c.ledger, granted_consumer(@ledger, "2026-11-28T10:00:00Z")},
