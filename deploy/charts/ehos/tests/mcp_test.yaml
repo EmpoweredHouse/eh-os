@@ -259,7 +259,7 @@ tests:
           value: traefik
       - matchRegex:
           path: metadata.annotations["traefik.ingress.kubernetes.io/router.middlewares"]
-          pattern: "^ehos-ingress-ehos-mcp-rate-limit@kubernetescrd,ehos-ingress-ehos-mcp-in-flight@kubernetescrd,ehos-ingress-ehos-mcp-buffering@kubernetescrd,ehos-ingress-ehos-application-hsts@kubernetescrd"
+          pattern: "^ehos-ingress-ehos-mcp-rate-limit@kubernetescrd,ehos-ingress-ehos-mcp-pool@kubernetescrd,ehos-ingress-ehos-mcp-in-flight-all@kubernetescrd,ehos-ingress-ehos-mcp-in-flight@kubernetescrd,ehos-ingress-ehos-mcp-buffering@kubernetescrd,ehos-ingress-ehos-application-hsts@kubernetescrd"
       # Served on Traefik's HTTPS entrypoint alone: plain HTTP meets the redirect, never the server.
       - equal:
           path: metadata.annotations["traefik.ingress.kubernetes.io/router.entrypoints"]
@@ -268,7 +268,7 @@ tests:
           path: metadata.annotations["traefik.ingress.kubernetes.io/router.tls"]
           value: "true"
 
-  - it: limits each client address before the MCP server checks a token (#2111)
+  - it: limits each client address before the MCP server checks a token, counted by the address its connection comes from (#2111, #2438)
     documentSelector:
       path: metadata.name
       value: ehos-mcp-rate-limit
@@ -282,6 +282,43 @@ tests:
             average: 10
             burst: 30
             period: 1s
+            sourceCriterion:
+              ipStrategy:
+                depth: 0
+                ipv6Subnet: 64
+
+  # The whole middleware is compared: a header the client could set would give each value its own
+  # 64, and so would the Host header, which a client can spell many ways (#2438).
+  - it: sets one key on every request to the MCP server, over the one a client sends (#2438)
+    documentSelector:
+      path: metadata.name
+      value: ehos-mcp-pool
+    asserts:
+      - equal:
+          path: metadata.namespace
+          value: ehos-ingress
+      - equal:
+          path: spec
+          value:
+            headers:
+              customRequestHeaders:
+                X-Ehos-Mcp-Pool: all
+
+  - it: lets all clients together hold at most 64 requests open at the ingress controller, counted by that key, before it reads their bodies (#2438)
+    documentSelector:
+      path: metadata.name
+      value: ehos-mcp-in-flight-all
+    asserts:
+      - equal:
+          path: metadata.namespace
+          value: ehos-ingress
+      - equal:
+          path: spec
+          value:
+            inFlightReq:
+              amount: 64
+              sourceCriterion:
+                requestHeaderName: X-Ehos-Mcp-Pool
 
   - it: lets one client address hold at most 8 requests open at the ingress controller, counted by the address its connection comes from, before it reads their bodies (#2237)
     documentSelector:
@@ -292,13 +329,14 @@ tests:
           path: metadata.namespace
           value: ehos-ingress
       - equal:
-          path: spec.inFlightReq
+          path: spec
           value:
-            amount: 8
-            sourceCriterion:
-              ipStrategy:
-                depth: 0
-                ipv6Subnet: 64
+            inFlightReq:
+              amount: 8
+              sourceCriterion:
+                ipStrategy:
+                  depth: 0
+                  ipv6Subnet: 64
 
   - it: reads a request's whole body at the ingress controller, at most 256 KiB, before the MCP server holds a connection for it (#2237)
     documentSelector:

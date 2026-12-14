@@ -5,7 +5,7 @@ decision-makers: [Emil]
 consulted: []
 ---
 
-# D-227 · A grant takes a new time, later than its last, whenever its version in force may have broken it, and the operator makes again at once a consumer whose new grant is ahead of its clock
+# D-228 · A grant takes a new time, later than its last, whenever its version in force may have broken it, and the operator makes again at once a consumer whose new grant is ahead of its clock
 
 ## In short
 

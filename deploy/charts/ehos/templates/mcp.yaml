@@ -301,10 +301,14 @@ spec:
 {{- $middlewares := "traefik.ingress.kubernetes.io/router.middlewares" }}
 {{- $buffering := include "ehos.name" (dict "context" . "component" "mcp-buffering") }}
 {{- $inFlight := include "ehos.name" (dict "context" . "component" "mcp-in-flight") }}
-{{- $_ := set $annotations $middlewares (compact (list (printf "%s-%s@kubernetescrd" $controller $limit) (printf "%s-%s@kubernetescrd" $controller $inFlight) (printf "%s-%s@kubernetescrd" $controller $buffering) (get $annotations $middlewares)) | join ",") }}
+{{- $inFlightAll := include "ehos.name" (dict "context" . "component" "mcp-in-flight-all") }}
+{{- $pool := include "ehos.name" (dict "context" . "component" "mcp-pool") }}
+{{- $_ := set $annotations $middlewares (compact (list (printf "%s-%s@kubernetescrd" $controller $limit) (printf "%s-%s@kubernetescrd" $controller $pool) (printf "%s-%s@kubernetescrd" $controller $inFlightAll) (printf "%s-%s@kubernetescrd" $controller $inFlight) (printf "%s-%s@kubernetescrd" $controller $buffering) (get $annotations $middlewares)) | join ",") }}
 # #2111: the requests one client address sends, limited before the MCP server checks a token. In
 # ehos-ingress beside the HSTS middleware (application-https.yaml), which Traefik reads, and which
 # an Ingress in ehos-addresses names by its annotation.
+# Counted by the address the connection comes from, and an IPv6 client by its whole /64, as the
+# requests it holds open are below (#2438).
 apiVersion: traefik.io/v1alpha1
 kind: Middleware
 metadata:
@@ -318,11 +322,55 @@ spec:
     average: {{ $average }}
     burst: {{ $burst }}
     period: 1s
+    sourceCriterion:
+      ipStrategy:
+        depth: 0
+        ipv6Subnet: 64
+---
+# #2438: the key the requests of all clients share at the bound below. The ingress controller sets
+# this header on each request to `mcp.<host>`, over any value a client sends. Without a
+# sourceCriterion, inFlightReq counts by the Host header as the client wrote it, and a port, a
+# capital letter or a final dot reach the same router under another key, each with 64 more.
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: {{ $pool }}
+  namespace: {{ $controller }}
+  labels:
+    {{- include "ehos.labels" . | nindent 4 }}
+    app.kubernetes.io/component: mcp
+spec:
+  headers:
+    customRequestHeaders:
+      X-Ehos-Mcp-Pool: all
+---
+# #2438: the requests all clients together hold open at the ingress controller, so the bodies it
+# keeps in memory for the MCP server stay bounded however many addresses send them. Counted by the
+# header above, which is the same for every request. 64 bodies of 256 KiB took Traefik 3.7.15 about
+# 40 MiB more than when idle, measured, and each of the 64 can also hold up to 1 MiB of an answer
+# in memory (the buffering below); without this bound each address holding its 8 added 3.6 MiB,
+# and 64 addresses took 246 MiB. Callers from many addresses can fill
+# the 64 and refuse the MCP server to others; they can no longer take the ingress controller, and
+# the console and the applications behind it, out of memory. Before the bound of one address, so a
+# request it refuses counts against no address.
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: {{ $inFlightAll }}
+  namespace: {{ $controller }}
+  labels:
+    {{- include "ehos.labels" . | nindent 4 }}
+    app.kubernetes.io/component: mcp
+spec:
+  inFlightReq:
+    amount: 64
+    sourceCriterion:
+      requestHeaderName: X-Ehos-Mcp-Pool
 ---
 # #2237: the requests one client address holds open, before the ingress controller reads their
 # bodies, which it holds in its memory before the MCP server checks a token: at most 2 MiB for
 # one address, where the rate limit alone would let it keep hundreds for the read timeout.
-# Without a sourceCriterion, inFlightReq counts by the request's host, so all clients of
+# Without a sourceCriterion, inFlightReq counts by the Host header, so all clients of
 # `mcp.<host>` would share the 8, and one address holding 8 slow bodies would refuse everyone
 # else's. `depth: 0` counts by the address the connection comes from, as the rate limit does, and
 # ignores X-Forwarded-For, which a client sets. `ipv6Subnet: 64` counts an IPv6 client's whole /64,
@@ -345,8 +393,9 @@ spec:
 ---
 # #2237: the ingress controller reads a request's whole body before it sends it on, so a body sent
 # a little at a time holds the controller, not one of the 8 connections of a pod. A body over the
-# MCP server's 256 KiB is refused here. It holds each answer too until it ends: the server answers a
-# request with one finite stream and opens no stream of its own.
+# MCP server's 256 KiB is refused here. It holds each answer too until it ends, up to 1 MiB of it in
+# memory and the rest on disk, Traefik's defaults: the server answers a request with one finite
+# stream and opens no stream of its own.
 apiVersion: traefik.io/v1alpha1
 kind: Middleware
 metadata:
