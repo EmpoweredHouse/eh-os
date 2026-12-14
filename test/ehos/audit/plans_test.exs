@@ -59,10 +59,16 @@ defmodule Ehos.Audit.PlansTest do
 
     reader = person_fixture()
     bind_role(reader, "ehos.application_administrator", {:application, retired.id})
+    # Two places whose rows are all old: the retired application, and another in the retired
+    # environment.
+    of_two = person_fixture()
+    bind_role(of_two, "ehos.application_administrator", {:application, retired.id})
+    bind_role(of_two, "ehos.application_administrator", {:application, hd(busy).id, gone.id})
 
     %{
       platform: Scope.for_person(administrator),
       reader: Scope.for_person(reader),
+      of_two: Scope.for_person(of_two),
       retired: retired,
       gone: gone
     }
@@ -107,6 +113,15 @@ defmodule Ehos.Audit.PlansTest do
     test "a retired application's refusals are read through their index (#{mode} plan)", c do
       assert plan(c.reader, [outcome: :refused], @mode) =~
                "using audit_events_application_refused_index on audit_events"
+    end
+
+    test "the page of a reader of two places reads each through its own index (#{mode} plan)",
+         c do
+      plan = plan(c.of_two, [], @mode)
+
+      assert plan =~ "using audit_events_application_id_occurred_at_id_index on audit_events"
+      assert plan =~ "using audit_events_application_id_environment_id_occurred_at_index"
+      refute plan =~ "audit_events_occurred_at_index"
     end
   end
 

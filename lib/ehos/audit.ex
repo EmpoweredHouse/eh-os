@@ -683,22 +683,56 @@ defmodule Ehos.Audit do
         {:error, :forbidden}
 
       held ->
-        within = Enum.reduce(held, dynamic(false), &dynamic([e], ^&2 or ^inside(&1)))
-
-        {:ok,
-         Repo.all(
-           from(e in Event,
-             where: ^within,
-             order_by: [desc: e.occurred_at, desc: e.id],
-             limit: ^Keyword.get(opts, :limit, 200),
-             preload: [:application, :environment]
-           )
-           |> older_than(Keyword.get(opts, :before))
-           |> placed_in(Keyword.get(opts, :where))
-           |> decided(Keyword.get(opts, :outcome))
-         )
-         |> labelled(labels)}
+        {:ok, held |> page(opts) |> labelled(labels)}
     end
+  end
+
+  defp page(held, opts) do
+    limit = Keyword.get(opts, :limit, 200)
+
+    Repo.all(
+      from(e in newest(held, limit, opts),
+        order_by: [desc: e.occurred_at, desc: e.id],
+        limit: ^limit,
+        preload: [:application, :environment]
+      )
+    )
+  end
+
+  # The platform's reader reads the whole record, and the reader of one place reads it through that
+  # place's index. The rows of several places ORed have no index order, so the record was walked
+  # back by time until the page was full: 0.1 to 0.2 seconds at 5 million rows for a reader of two
+  # quiet applications (#2507). Each place gives its own newest page instead, and the page is the
+  # newest of those, in 0.3 to 0.5 ms for two places and 7 ms for 20; a row two places hold is
+  # listed once, as the outer query reads by id.
+  defp newest([place], _limit, opts), do: narrowed(inside(place), opts)
+
+  defp newest(held, limit, opts) do
+    if :platform in held,
+      do: narrowed(inside(:platform), opts),
+      else: from(e in Event, where: e.id in subquery(places(held, limit, opts)))
+  end
+
+  # A union's first query gives the whole union its ORDER BY and LIMIT, so it is one that finds
+  # nothing, and each place is a query of its own after it.
+  defp places(held, limit, opts) do
+    Enum.reduce(held, from(e in Event, where: false, select: e.id), fn place, union ->
+      own =
+        from(e in narrowed(inside(place), opts),
+          order_by: [desc: e.occurred_at, desc: e.id],
+          limit: ^limit,
+          select: e.id
+        )
+
+      union(union, ^own)
+    end)
+  end
+
+  defp narrowed(within, opts) do
+    from(e in Event, where: ^within)
+    |> older_than(Keyword.get(opts, :before))
+    |> placed_in(Keyword.get(opts, :where))
+    |> decided(Keyword.get(opts, :outcome))
   end
 
   @doc """
