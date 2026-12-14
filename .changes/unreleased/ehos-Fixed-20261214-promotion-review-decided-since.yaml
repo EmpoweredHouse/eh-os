@@ -1,6 +1,6 @@
 project: ehos
 kind: Fixed
-body: 'The review of a promotion, and the list of promotions that wait, now show a promotion as changed when a deployment decided in production after the request carries another assistant document, as its approval does. Before, while that deployment was pending or starting, they showed the promotion as ready for approval, and the approval was refused. A new request for the same candidate is now a request of its own in that case.'
+body: 'The review of a promotion, and the promotions on an application's page, now show a promotion as changed when a deployment decided in production after the request carries another assistant document, as its approval does. Before, while that deployment was pending or starting, they showed the promotion as ready for approval, and the approval was refused. In that case, a new request for the same candidate is now a request of its own, and a new request by another person replaces that promotion, which can no longer be approved.'
 time: 2026-12-14T11:00:00+01:00
 custom:
     Breaking: "No"

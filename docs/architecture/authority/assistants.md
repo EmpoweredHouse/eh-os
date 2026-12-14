@@ -165,7 +165,7 @@ server answers reads and sends commands.
   ([`keeping_test.exs`](../../../test/ehos/assistants/keeping_test.exs),
   [`promotions_test.exs`](../../../test/ehos/promotions_test.exs),
   [#2466](https://github.com/EmpoweredHouse/eh-os/issues/2466)). The review of a promotion, the
-  list of waiting promotions and a new request use the same check, so they show a promotion that
+  promotions of an application's page and a new request use the same check, so they show a promotion that
   the approval refuses as changed
   ([#2490](https://github.com/EmpoweredHouse/eh-os/issues/2490)).
 - The review of a promotion lists each capability whose exposure, confirmation or guidance differs
