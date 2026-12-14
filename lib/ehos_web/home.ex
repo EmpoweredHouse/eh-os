@@ -10,7 +10,7 @@ defmodule EhosWeb.Home do
   withdrawn. After the decisions, it holds the deployments that failed in the person's
   applications, until a later one succeeds there (`Ehos.Deployments.failed_lately/2`), and the
   ephemeral environments of those applications in the last quarter of their life, with Extend
-  (`Ehos.Environments.ending_soon/2`).
+  (`Ehos.Environments.ending_soon/3`).
   """
 
   use EhosWeb, :verified_routes

@@ -171,6 +171,8 @@ defmodule Ehos.Environments do
   defp may_extend(scope, %Environment{type: :ephemeral, application_id: nil}),
     do: permitted(scope)
 
+  # `extendable/2` asks the same for Home's list of environments, with `deploys/2` once per
+  # application: a check added here goes there too.
   defp may_extend(scope, environment) do
     with {:ok, application_id} <- owner(environment),
          :ok <- deploys(scope, application_id),

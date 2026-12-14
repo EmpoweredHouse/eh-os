@@ -69,6 +69,18 @@ defmodule Ehos.Environments.EndingSoonTest do
     assert Environments.ending_soon(nil, [c.application.id], @now) == []
   end
 
+  test "lists the environments of each application the person may deploy, and of no other", c do
+    readable = Repo.insert!(%Application{name: "end#{System.unique_integer([:positive])}"})
+    deployer = Ehos.Repo.preload(c.scope.person, [])
+    bind_role(deployer, "ehos.log_reader", {:application, readable.id})
+    ending = ephemeral!(c, at(-90), at(10))
+    ephemeral!(%{c | application: readable}, at(-90), at(10))
+
+    listed = Environments.ending_soon(c.scope, [readable.id, c.application.id], @now)
+
+    assert Enum.map(listed, & &1.name) == [ending.name]
+  end
+
   defp at(hours), do: DateTime.add(@now, hours, :hour)
 
   defp ephemeral!(c, inserted_at, expires_at, attrs \\ []) do
