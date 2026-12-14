@@ -2261,6 +2261,39 @@ defmodule Ehos.Operator.Nats.StreamsTest do
              ]
     end
 
+    # #2476: the consumer's grant is in force from 11:30. Copy 3 is of a message published at 11:00,
+    # under a grant revoked since; copy 4 of one published at 11:45.
+    test "delivers again no copy of a message published before its consumer's grant", c do
+      account =
+        stub_parking(c,
+          parked: [
+            published_copy(3, c.ledger, "2026-11-28T11:00:00Z"),
+            published_copy(4, c.ledger, "2026-11-28T11:45:00Z")
+          ]
+        )
+
+      environment =
+        environment(["billing"])
+        |> put_in(["spec", "eventsParkedRequests"], [
+          %{"id" => "r-1", "action" => "deliver", "consumer" => c.ledger, "sequence" => 3},
+          %{"id" => "r-2", "action" => "deliver", "consumer" => c.ledger, "sequence" => 4}
+        ])
+        |> put_in(["status", "eventsParked"], %{
+          "messages" => [%{"sequence" => 3}, %{"sequence" => 4}]
+        })
+
+      deployments = granted_deployments(%{@ledger => "2026-11-28T11:30:00Z"})
+      assert {:ok, %{parking: %{status: status}}} = parked(c, environment, deployments)
+
+      assert %{"handled" => ["r-2"], "waiting" => [waiting]} = status
+      assert %{"id" => "r-1", "reason" => reason, "sequence" => 3} = waiting
+      assert reason =~ "published before the grant of the consumer"
+      assert [%{seq: 3}] = FakeJetStream.messages(account, "EHOS_PARKED")
+
+      again = "#{@invoices}.again.#{c.ledger}"
+      assert [%{seq: 5}, %{subject: ^again}] = FakeJetStream.messages(account, "billing")
+    end
+
     # D-218: a stream at its size limit takes a copy into the room of what its consumers took.
     test "delivers again into the room of the messages every consumer of the stream took", c do
       account =
@@ -3619,6 +3652,11 @@ defmodule Ehos.Operator.Nats.StreamsTest do
        {"Ehos-Parked-Deliveries", "10"},
        {"Ehos-Parked-Event", @invoices}
      ]}
+  end
+
+  defp published_copy(seq, consumer, at) do
+    {seq, subject, data, headers} = copy(seq, consumer)
+    {seq, subject, data, headers ++ [{"Ehos-Parked-Published-At", at}]}
   end
 
   # What a pass made; what it read of the consumers is the tests' below that name it.
