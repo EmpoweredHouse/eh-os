@@ -68,6 +68,15 @@ defmodule Ehos.Dev.ClusterTest do
       assert Cluster.host() == "ehos.localhost"
     end
 
+    # #2512: a CI runner's proxy listens on 127.0.0.2:443; on 127.0.0.1 alone, the load balancer
+    # does not meet it.
+    test "publishes 443 on 127.0.0.1 alone" do
+      config = YamlElixir.read_from_string!(File.read!(Ehos.Dev.path("deploy/k3d/ehos.yaml")))
+
+      assert [%{"port" => "127.0.0.1:443:443"}] =
+               Enum.filter(config["ports"], &("loadbalancer" in &1["nodeFilters"]))
+    end
+
     test "pins the k3s image to the Kubernetes version the chart is validated against" do
       config = YamlElixir.read_from_string!(File.read!(Ehos.Dev.path("deploy/k3d/ehos.yaml")))
 
@@ -78,7 +87,7 @@ defmodule Ehos.Dev.ClusterTest do
   describe "parse_config/1 on a mistaken file" do
     @valid """
     metadata: {name: ehos}
-    ports: [{port: "443:443", nodeFilters: [loadbalancer]}]
+    ports: [{port: "127.0.0.1:443:443", nodeFilters: [loadbalancer]}]
     registries: {create: {name: reg, hostPort: "5111"}}
     """
 
@@ -103,7 +112,7 @@ defmodule Ehos.Dev.ClusterTest do
 
     test "names the field that is wrong" do
       for {from, to, field} <- [
-            {~s("443:443"), ~s("8080:80"), "`ports`"},
+            {~s("127.0.0.1:443:443"), ~s("8080:80"), "`ports`"},
             {~s("5111"), ~s("fifty"), "`registries.create.hostPort`"},
             {"name: ehos", "name: ''", "`metadata.name`"}
           ] do
@@ -120,10 +129,27 @@ defmodule Ehos.Dev.ClusterTest do
     test "refuses a host port other than 443, and says why" do
       error =
         assert_raise ArgumentError, fn ->
-          Cluster.parse_config(String.replace(@valid, ~s("443:443"), ~s("8443:443")))
+          Cluster.parse_config(
+            String.replace(@valid, ~s("127.0.0.1:443:443"), ~s("127.0.0.1:8443:443"))
+          )
         end
 
-      assert error.message =~ "443:443, so that https://ehos.localhost is the same URL"
+      assert error.message =~ "127.0.0.1:443:443, so that https://ehos.localhost is the same URL"
+    end
+
+    # #2512: on every address, k3d meets a listener on another one, as a CI runner's proxy on
+    # 127.0.0.2:443, and the cluster is reachable from the network.
+    test "refuses 443 published on any address but 127.0.0.1" do
+      for mapping <- ["443:443", "0.0.0.0:443:443", "127.0.0.2:443:443"] do
+        error =
+          assert_raise ArgumentError, fn ->
+            Cluster.parse_config(
+              String.replace(@valid, ~s("127.0.0.1:443:443"), ~s("#{mapping}"))
+            )
+          end
+
+        assert error.message =~ "only this machine reaches it"
+      end
     end
   end
 

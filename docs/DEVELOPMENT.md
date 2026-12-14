@@ -115,8 +115,9 @@ the cluster ([D-45](adr/0045-local-cluster-serves-ehos-over-tls.md)).
 What it does, in order:
 
 1. Creates the k3d cluster described by `deploy/k3d/ehos.yaml`: one k3s server pinned to
-   `rancher/k3s:v1.37.1-k3s1`, without k3s's bundled Traefik, port 443 published for the Traefik
-   the installer installs, and a registry on port 5111.
+   `rancher/k3s:v1.37.1-k3s1`, without k3s's bundled Traefik, port 443 published on `127.0.0.1` for the
+   Traefik the installer installs, and a registry on port 5111. Only this machine reaches port
+   443, and a program that listens on 443 at another address does not stop the cluster.
    It checks both ports are free first. If k3d finds a port taken while it starts the cluster,
    it removes what it made. `up` then makes the cluster again after 10 seconds, at most 2 more
    times. If k3d cannot remove what it made, `up` stops. An existing cluster is kept; one that

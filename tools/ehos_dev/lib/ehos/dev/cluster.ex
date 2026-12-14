@@ -102,7 +102,7 @@ defmodule Ehos.Dev.Cluster do
 
       iex> Ehos.Dev.Cluster.parse_config(\"""
       ...> metadata: {name: ehos}
-      ...> ports: [{port: "443:443", nodeFilters: [loadbalancer]}]
+      ...> ports: [{port: "127.0.0.1:443:443", nodeFilters: [loadbalancer]}]
       ...> registries: {create: {name: k3d-ehos-registry.localhost, hostPort: "5111"}}
       ...> \""")
       %Ehos.Dev.Cluster{name: "ehos", https_port: 443, registry: "k3d-ehos-registry.localhost", registry_port: 5111}
@@ -136,23 +136,26 @@ defmodule Ehos.Dev.Cluster do
 
   # A mistake in the file is reported with the field it is in, not as a MatchError. D-45: the
   # host's port is 443 because pods reach Traefik on 443, and the issuer's URL must be the same
-  # string on this machine and in the cluster.
+  # string on this machine and in the cluster. #2512: published on 127.0.0.1 alone, where the URL
+  # resolves, so that a listener on another address, as a CI runner's proxy on 127.0.0.2:443, does
+  # not take the port, and the cluster is not reachable from the network.
   defp https_port!(config) do
     mappings =
       for %{"port" => mapping, "nodeFilters" => filters} <- List.wrap(config["ports"]),
           "loadbalancer" in List.wrap(filters),
-          [host, "443"] <- [String.split(to_string(mapping), ":")],
-          do: host
+          [_host | _] = parts <- [String.split(to_string(mapping), ":")],
+          List.last(parts) == "443",
+          do: Enum.drop(parts, -1)
 
     case mappings do
-      ["443"] ->
+      [["127.0.0.1", "443"]] ->
         443
 
       _other ->
         invalid!(
           "ports",
-          "one load balancer mapping, 443:443, so that https://#{@host} is the same URL in the " <>
-            "cluster (D-45)"
+          "one load balancer mapping, 127.0.0.1:443:443, so that https://#{@host} is the same " <>
+            "URL in the cluster (D-45), and only this machine reaches it"
         )
     end
   end
@@ -619,8 +622,9 @@ defmodule Ehos.Dev.Cluster do
   @doc """
   Whether nothing on this machine listens on TCP `port`, on any IPv4 or IPv6 address.
 
-  The cluster publishes its ports on every address, so a listener anywhere would make k3d fail
-  later and less clearly.
+  The cluster publishes its registry on every address and 443 on 127.0.0.1, so such a listener
+  would make k3d fail later and less clearly; one on 443 only at another address is asked about
+  all the same, though k3d would not meet it.
 
   A port below 1024, such as 443 (D-45), may be one this user is not allowed to listen on, as on
   Linux without privileges, while Docker's daemon, which publishes it, is. Whether something

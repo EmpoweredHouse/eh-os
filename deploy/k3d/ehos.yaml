@@ -16,8 +16,10 @@ image: rancher/k3s:v1.37.1-k3s1
 ports:
   # Traefik's HTTPS, which the installer installs in ehos-ingress (D-117), behind k3d's load
   # balancer. 443 on this machine as in the cluster, so https://ehos.localhost is one URL in both
-  # (D-45). Plain HTTP is not published.
-  - port: 443:443
+  # (D-45). Plain HTTP is not published. Only on 127.0.0.1, where https://ehos.localhost resolves:
+  # another address's listener on 443, as a CI runner's proxy on 127.0.0.2, then does not take the
+  # port (#2512), and the cluster is not reachable from the network.
+  - port: 127.0.0.1:443:443
     nodeFilters:
       - loadbalancer
 registries:
