@@ -3,7 +3,8 @@ defmodule Ehos.Cluster.NatsStreamsTest do
   # NATS server from what its deployments carry, removes a consumer whose grant is dropped, and
   # makes a stream the server lost again, recording whose it was. #2107: it records how each
   # consumer takes its messages, here three that no one fetches. D-226 (#2413): a consumer whose
-  # grant was revoked and given again while no pass ran gets nothing published in between. What
+  # grant was revoked and given again while no pass ran gets nothing published in between. D-228
+  # (#2475): one whose new grant is ahead of the operator's clock is made again at once. What
   # the account holds is read as a user of it, from the operator's own container.
   #
   # Async: its environment and deployments are its own, written to the cluster rather than made
@@ -313,6 +314,84 @@ defmodule Ehos.Cluster.NatsStreamsTest do
       seen = consumer_seen(uid, consumer)
       {seen == "NATS_CONSUMER 3 #{again}", seen}
     end)
+  end
+
+  # D-228 (#2475): a later grant more than 1 minute ahead of the operator's clock replaces the
+  # consumer the earlier grant made at once, starting at that time, which NATS takes though it is
+  # ahead: what is published before it does not reach the consumer.
+  @tag evidence: "D-228"
+  test "a consumer whose new grant is ahead of the operator's clock is made again at once, and gets nothing published before it",
+       c do
+    environment = "cluster-test-ahead-#{System.unique_integer([:positive])}"
+    c = %{c | environment: environment}
+    consumer = Streams.consumer_name("clinic", @invoices, @clinic)
+
+    kubectl!(
+      ["--as", c.governance, "-n", namespace(), "apply", "-f"] ++
+        [write!(environment(environment), c.dir)]
+    )
+
+    on_exit(fn ->
+      for application <- ["billing", "clinic"] do
+        kubectl(
+          ["-n", namespace(), "delete", "ehosdeployment", "#{application}-#{environment}"] ++
+            ["--ignore-not-found", "--wait=false"]
+        )
+      end
+
+      kubectl(["-n", namespace(), "delete", "ehosenvironment", environment, "--wait=false"])
+    end)
+
+    await_seen("#{environment}'s account was not made", c, fn ->
+      account = condition(environment, "EventsAccount")
+      {account == "True", account}
+    end)
+
+    uid = uid(environment)
+    first = granted_now(-60)
+
+    apply_events = fn application, events ->
+      kubectl!(
+        ["--as", c.governance, "-n", namespace(), "apply", "-f"] ++
+          [write!(deployment(application, environment, c.image, events), c.dir)]
+      )
+    end
+
+    apply_events.("billing", %{
+      "publishes" => [%{"name" => @invoices, "fields" => ["invoice_id"]}]
+    })
+
+    apply_events.("clinic", clinic_granted(first))
+
+    await_seen("clinic's consumer was not made from its grant", c, fn ->
+      seen = consumer_seen(uid, consumer)
+      {seen == "NATS_CONSUMER 0 #{first}", seen}
+    end)
+
+    assert uid |> publish() |> last_line() == "NATS_PUBLISHED 3"
+
+    await_seen("clinic's consumer did not hold the three messages", c, fn ->
+      seen = consumer_seen(uid, consumer)
+      {seen == "NATS_CONSUMER 3 #{first}", seen}
+    end)
+
+    # 10 minutes ahead: the test ends long before the clocks reach it.
+    ahead = granted_now(600)
+    apply_events.("clinic", clinic_granted(ahead))
+
+    await_seen("clinic's consumer was not made again at once from its grant ahead", c, fn ->
+      seen = consumer_seen(uid, consumer)
+      {seen == "NATS_CONSUMER 0 #{ahead}", seen}
+    end)
+
+    await_seen("the environment did not say that the grant is ahead", c, fn ->
+      refused = status(environment, ~s|{.status.conditions[?(@.type=="EventsStreams")].message}|)
+      {refused =~ "more than 1 minute after the clock of the operator", refused}
+    end)
+
+    assert uid |> publish() |> last_line() == "NATS_PUBLISHED 3"
+    Process.sleep(2_000)
+    assert consumer_seen(uid, consumer) == "NATS_CONSUMER 0 #{ahead}"
   end
 
   # Now, `seconds` later, in whole seconds, as the governance plane writes a grant's time.

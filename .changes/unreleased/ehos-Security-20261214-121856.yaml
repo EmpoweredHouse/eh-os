@@ -1,0 +1,7 @@
+project: ehos
+kind: Security
+body: A subscriber gets no event published while its subscription was revoked, also when the subscription is given again within one second, or when an older governance plane put another version in force between two of this one's. A durable consumer that an earlier grant made is made again at once when the new grant is more than 1 minute ahead of the operator's clock.
+time: 2026-12-14T12:18:56.798025+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/eh-os#2475
