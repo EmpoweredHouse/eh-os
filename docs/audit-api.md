@@ -17,12 +17,22 @@ role bindings' and the versions', and as many reach `/api/v1/me`. A refusal is
 
 | Call | Needs | Answer |
 | --- | --- | --- |
-| `GET /api/v1/audit?limit=&after=` | `ehos.audit.read`, held anywhere | 200 `{"events": [...]}`: the rows inside every scope where it is held, newest first |
+| `GET /api/v1/audit?limit=&after=&where=&outcome=` | `ehos.audit.read`, held anywhere | 200 `{"events": [...]}`: the rows inside every scope where it is held, newest first |
 | `GET /api/v1/me/activity?limit=&after=` | nothing | 200 `{"events": [...]}`: the rows whose actor is the caller or one of their agents, newest first |
 
 `ehos.audit.read` held at the whole platform reads every row; held for one application, that
 application's. A row without an application, such as a person's or a sign-in's, belongs to the
 whole platform. A person's activity never holds a row where someone else acted on them.
+
+Two parameters narrow the record, as the selects of the Audit page do:
+
+- `where=application:<name>` gives the rows of one application, and `where=environment:<name>`
+  the rows of one environment, of each application in it.
+- `outcome=refused` gives the refusals, and `outcome=allowed` the decisions that EHOS allowed.
+
+A page holds the newest rows that match, up to `limit`. A name that no application or environment
+has today gives no rows. A place outside the scopes where the caller reads the record also gives
+no rows.
 
 A refused read of the record is recorded as `audit.read`; an allowed read is not, and reading
 one's own activity is never refused.
@@ -51,7 +61,8 @@ one's own activity is never refused.
 ## Pages
 
 `limit` is a whole number from 1 to 500, 100 when left out. When a page is full, the answer names
-the next one in a `Link` header, `<…?after=<cursor>&limit=…>; rel="next"`. The cursor is opaque:
+the next one in a `Link` header, `<…?after=<cursor>&limit=…>; rel="next"`, with the same
+`where` and `outcome`. The cursor is opaque:
 give it back as it is. A page that is not full is the last, and has no `Link`; the page after a
 full last page is empty.
 
@@ -62,4 +73,4 @@ its time is seen by the next walk, not this one.
 | Status | `error` | When |
 | --- | --- | --- |
 | 403 | `forbidden` | `GET /api/v1/audit` by someone who holds `ehos.audit.read` nowhere |
-| 422 | `invalid` | `limit` is not a whole number from 1 to 500, or `after` is not a cursor this API gave |
+| 422 | `invalid` | `limit` is not a whole number from 1 to 500, or `after` is not a cursor this API gave, or `where` or `outcome` is not one of the values above |

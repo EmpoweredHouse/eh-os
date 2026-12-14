@@ -97,6 +97,7 @@ or `JS.push`. The module is the one whose code sends the event.
 | `remove_environment` | `EhosWeb.EnvironmentComponents` | Removes an ephemeral environment after its name is typed. | The same typed removal. |
 | `cancel_removal` | `EhosWeb.EnvironmentComponents` | Closes the typed removal. | The same typed removal. |
 | `filter_builds` | `EhosWeb.ApplicationLive.Builds` | Shows the builds of one ref. | Application › Builds, the branch select in the head of the card (Builds). |
+| `filter_audit` | `EhosWeb.AuditLive` | Shows the decisions in one place, or the refusals only. | Installation › Audit, the place and the decision as selects in the head of the card (Audit). |
 | `agree` | `EhosWeb.ApplicationLive.Environment` | Agrees that another application signs people in with this one. | The page of an environment, the card "Agreements" (Environment). |
 | `withdraw` | `EhosWeb.ApplicationLive.Environment` | Withdraws that sign-in agreement. | The page of an environment, the card "Agreements" (Environment). |
 | `set_secret` | `EhosWeb.ApplicationLive.Secrets` | Sets a secret of an environment. | Application › Secrets, "Set a secret" in the head of the card (Secrets). |
@@ -337,7 +338,7 @@ states, notices and empty sentences that the section shows today. The rebuild ke
 | `sign-in-continue` | `/oauth/authorize/continue` | Stays as it is: the link back to the application. | the link |
 | `sign-out-confirm` | `/oauth/end_session` | Stays as it is: the question before sign-out. | sign out, back to the application |
 | `signed-out` | `/oauth/end_session/done` | Stays as it is: the person is signed out. | signed out, back to the application |
-| `audit-events` | `/audit` | Installation › Audit, a table card with the place and the decision as filters (Audit, Audit-app). | the details under a row, a release command, EHOS itself, nobody signed in, the whole platform, no decisions |
+| `audit-events` | `/audit` | Installation › Audit, a table card with the place and the decision as filters (Audit, Audit-app). | the place and the decision as selects in the head of the card, the details under a row, a release command, EHOS itself, nobody signed in, the whole platform, no decisions, no decisions that match |
 
 ## Next steps
 
