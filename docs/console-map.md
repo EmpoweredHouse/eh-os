@@ -231,7 +231,7 @@ states, notices and empty sentences that the section shows today. The rebuild ke
 | `theme` | `/system/settings` | Account › Profile, the row "Theme" alone (Account-Profile). | your system, light, dark |
 | `profile` | `/people/settings` | Account › Profile, a card with a row for the name, the email, the password, GitHub and the theme (Account-Profile). | the email needs mail, the errors of each form, GitHub for a person who may open the console, your system, light, dark |
 | `terminals` | `/people/settings` | Account › Sign-ins, the card "Terminals" (Account-Sign-ins). | signed in at, how long a sign-in lasts, no terminals |
-| `people` | `/people` | People, a table card with search (People). | invited, joined, disabled for a people manager, the mail is off with the link shown once |
+| `people` | `/people` | People, a table card with search (People). | invited, joined, disabled for a people manager, the mail is off with the link shown once, the column "Roles in" with the places where the reader manages role bindings, for whoever manages them |
 | `sign-in` | `/people` | The page of a person, the card "Sign-in" (Person). | invited, joined, disabled, invited by an application, no mail, your own page without the card |
 | `reading-requests` | `/people` | The page of an environment, the card "Agreements", the row "Read the people" (Environment). | asks, agreed, agreed and no longer asked |
 | `applications` | `/applications` | Applications, a table card (Applications). | kind (application or utility service), no applications, the upload errors, the reasons the manifest is refused |

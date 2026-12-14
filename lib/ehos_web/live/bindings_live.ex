@@ -699,26 +699,11 @@ defmodule EhosWeb.BindingsLive do
     |> Enum.sort_by(&String.downcase(&1.label))
   end
 
-  # "the whole platform, office, ledger (2 environments), crm (application, 1 environment)": an
-  # application named alone is held at the application only; its environments are counted.
+  # Where, in short, by the names of each binding's application and environment.
   defp where(bindings) do
-    platform = if Enum.any?(bindings, &is_nil(&1.application_id)), do: ["the whole platform"]
-
-    applications =
-      bindings
-      |> Enum.reject(&is_nil(&1.application_id))
-      |> Enum.group_by(& &1.application.name)
-      |> Enum.sort()
-      |> Enum.map(fn {name, held} ->
-        at_application? = Enum.any?(held, &is_nil(&1.environment_id))
-
-        environments =
-          held |> Enum.map(& &1.environment_id) |> Enum.reject(&is_nil/1) |> Enum.uniq()
-
-        "#{name}#{held_in(at_application?, length(environments))}"
-      end)
-
-    Enum.join((platform || []) ++ applications, ", ")
+    bindings
+    |> Enum.map(&{&1.application && &1.application.name, &1.environment && &1.environment.name})
+    |> places_said()
   end
 
   # A principal's role bindings, one row each, by where they hold: the whole platform, then each
@@ -735,12 +720,6 @@ defmodule EhosWeb.BindingsLive do
 
   defp order(%{application: application, environment: environment}),
     do: {1, application.name, 1, environment.name}
-
-  defp held_in(_at_application?, 0), do: ""
-
-  defp held_in(at_application?, count),
-    do:
-      " (#{if at_application?, do: "application, "}#{count} #{if count == 1, do: "environment", else: "environments"})"
 
   defp bind_label([_one]), do: "Bind 1 role"
   defp bind_label([_ | _] = chosen), do: "Bind #{length(chosen)} roles"

@@ -7,7 +7,8 @@ defmodule EhosWeb.PeopleLive do
   capability.
   Seeing them needs `ehos.people.read`, which `ehos.people.manage` implies (D-80); inviting,
   renaming, disabling and re-enabling need `ehos.people.manage`, and are shown only to its
-  holders.
+  holders. Whoever manages role bindings somewhere also sees, in the column "Roles in", where each
+  person holds a role among the places they manage.
 
   An invitation is mailed when the installation sends mail. When it does not, the page
   shows the sign-in link once, for the person inviting to pass on, as the release command prints
@@ -25,7 +26,9 @@ defmodule EhosWeb.PeopleLive do
   alias Ehos.Authority
   alias Ehos.People
   alias Ehos.People.Agreements
+  alias Ehos.RoleBindings
   alias Ehos.SignIn.Terminals
+  alias EhosWeb.BindingComponents
   alias EhosWeb.Forms
   alias EhosWeb.PersonAuth
 
@@ -97,6 +100,12 @@ defmodule EhosWeb.PeopleLive do
             <EhosDesign.Components.badge variant={state_variant(person)} inline>
               {state(person)}
             </EhosDesign.Components.badge>
+          </:col>
+          <%!-- Only the places where the reader manages role bindings, as their page lists them. --%>
+          <:col :let={{id, person}} :if={@binder?} label="Roles in">
+            <span id={"#{id}-roles"} class="text-fg-secondary">
+              {BindingComponents.places_said(Map.get(@places, person.id, []))}
+            </span>
           </:col>
         </.table>
       </.table_card>
@@ -347,7 +356,7 @@ defmodule EhosWeb.PeopleLive do
      |> assign(:confirming, nil)
      |> assign(:resendable?, false)
      |> assign(:inviting?, false)
-     |> assign(query: "", count: 0, reading: [])
+     |> assign(query: "", count: 0, reading: [], places: %{})
      # D-163: a password reset is mailed only, so it is offered only with mail.
      |> assign(:mail?, Ehos.Mailer.enabled?())
      # Defined empty, so an event for the list sent while the form is open finds it.
@@ -423,8 +432,14 @@ defmodule EhosWeb.PeopleLive do
           String.contains?(String.downcase(person.name || ""), needle)
       end)
 
+    # One query for the whole list (#2367), only for whoever the column is shown to.
+    places =
+      if socket.assigns.binder?,
+        do: RoleBindings.places_held(socket.assigns.current_scope, Enum.map(shown, & &1.id)),
+        else: %{}
+
     socket
-    |> assign(query: query, count: length(shown))
+    |> assign(query: query, count: length(shown), places: places)
     |> stream(:people, shown, reset: true)
   end
 
