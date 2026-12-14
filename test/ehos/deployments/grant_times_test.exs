@@ -298,6 +298,61 @@ defmodule Ehos.Deployments.GrantTimesTest do
     assert new > old
   end
 
+  # D-228: an older governance plane wrote the object without the times after it changed the version
+  # in force; a stale grant and no time look alike in the spec, and the poller writes it again.
+  test "the poller writes again an object without times whose grant another writer's change may have broken",
+       c do
+    deployment = deploy(c, [c.books])
+    given = grants(deployment)[{c.event, c.books}]
+    flush_applied()
+
+    [_active] =
+      Deployments.reconcile(%{deployment.object => object(deployment, nil)},
+        pending_after: 30_000
+      )
+
+    :ok = put_by_another_writer(deployment)
+    flush_applied()
+
+    [] =
+      Deployments.reconcile(%{deployment.object => object(deployment, nil)},
+        pending_after: 30_000
+      )
+
+    assert_received {:applied, %{"deployment" => id} = written} when id == deployment.id
+    [%{"since" => since}] = granted(written)
+    {:ok, since, _offset} = DateTime.from_iso8601(since)
+    assert DateTime.after?(since, given)
+
+    # Once written, nothing is stale: an object that carries the time is left as it is.
+    carried = put_in(object(deployment, nil)["spec"], written)
+    [] = Deployments.reconcile(%{deployment.object => carried}, pending_after: 30_000)
+    refute_received {:applied, _spec}
+  end
+
+  # Its writer decides stale grants only for a spec that subscribes: one that subscribes to nothing
+  # is not written again on each pass for rows it leaves as they are.
+  test "the poller writes no object again for stale grants of a version that subscribes to nothing",
+       c do
+    _first = deploy(c, [c.books])
+    without = deploy(c, [], "b")
+    flush_applied()
+
+    _moved =
+      Deployments.reconcile(%{without.object => object(without, nil)}, pending_after: 30_000)
+
+    _moved =
+      Deployments.reconcile(%{without.object => object(without, nil)}, pending_after: 30_000)
+
+    :ok = put_by_another_writer(without)
+    flush_applied()
+
+    _moved =
+      Deployments.reconcile(%{without.object => object(without, nil)}, pending_after: 30_000)
+
+    refute_received {:applied, _spec}
+  end
+
   # #2477: a definition of EhosDeployment from before the grants' times, as after a rollback of the
   # chart, drops them from each write; the annotation keeps what the governance plane wrote.
   test "the poller writes no object again that lacks only what its definition dropped", c do

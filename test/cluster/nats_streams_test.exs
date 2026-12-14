@@ -391,7 +391,8 @@ defmodule Ehos.Cluster.NatsStreamsTest do
 
     assert uid |> publish() |> last_line() == "NATS_PUBLISHED 3"
     Process.sleep(2_000)
-    assert consumer_seen(uid, consumer) == "NATS_CONSUMER 0 #{ahead}"
+    seen = consumer_seen(uid, consumer)
+    assert seen == "NATS_CONSUMER 0 #{ahead}", "last seen: #{inspect(seen)}\n" <> diagnosis(c)
   end
 
   # Now, `seconds` later, in whole seconds, as the governance plane writes a grant's time.

@@ -14,19 +14,31 @@ defmodule Ehos.Deployments.Granting do
   alias Ehos.Applications
   alias Ehos.Deployments.{Cluster, Deployment}
 
-  @typedoc "The grants' times of each application and environment, as `grants/1` reads them."
+  @typedoc """
+  The grants' times of each application and environment, as `grants/1` reads them, and the pairs
+  with a grant whose time a change of the version may have broken (D-228).
+  """
   @type grants :: %{
-          {Ecto.UUID.t(), Ecto.UUID.t()} => %{{String.t(), String.t()} => DateTime.t()}
+          times: %{{Ecto.UUID.t(), Ecto.UUID.t()} => %{{String.t(), String.t()} => DateTime.t()}},
+          stale: MapSet.t({Ecto.UUID.t(), Ecto.UUID.t()})
         }
 
   @doc "The grants' times of the deployments `deployments`, read once: the poller reads them each pass."
   @spec grants([Deployment.t()]) :: grants()
-  def grants(deployments),
-    do:
-      deployments
-      |> Enum.map(&{&1.application_id, &1.environment_id})
-      |> Enum.uniq()
-      |> Applications.grants_in_force()
+  def grants(deployments) do
+    pairs = deployments |> Enum.map(&pair/1) |> Enum.uniq()
+    %{times: Applications.grants_in_force(pairs), stale: Applications.stale_grants(pairs)}
+  end
+
+  @doc """
+  Whether `deployment`'s object must be written again for its grants (D-228): it subscribes, and a
+  grant of its pair has a time a change of the version may have broken, which only its writer
+  decides again. A stale grant and no time look alike in the spec, as when an older governance
+  plane wrote the object without the times.
+  """
+  @spec stale?(grants(), Deployment.t()) :: boolean()
+  def stale?(%{stale: stale}, %Deployment{} = deployment),
+    do: match?([_ | _], deployment.spec["subscribes"]) and MapSet.member?(stale, pair(deployment))
 
   @doc """
   `spec`, a spec of `deployment`, with since when each grant of its subscriptions is in force:
@@ -38,15 +50,15 @@ defmodule Ehos.Deployments.Granting do
   def with_granted(spec, %Deployment{} = deployment) do
     # D-228: a time a change of the version may have broken is replaced before it is written. A
     # spec that subscribes to nothing, as a preview's copy of a utility service, takes no row.
-    grants =
+    times =
       if match?([_ | _], spec["subscribes"]),
         do: current(deployment),
         else: %{}
 
     carried =
-      if Map.has_key?(grants, pair(deployment)), do: carried(deployment.object)
+      if Map.has_key?(times, pair(deployment)), do: carried(deployment.object)
 
-    with_granted(spec, deployment, grants, carried)
+    with_granted(spec, deployment, %{times: times, stale: MapSet.new()}, carried)
   end
 
   @doc """
@@ -55,7 +67,7 @@ defmodule Ehos.Deployments.Granting do
   """
   @spec with_granted(map(), Deployment.t(), grants(), map() | nil) :: map()
   def with_granted(spec, %Deployment{} = deployment, grants, carried),
-    do: Cluster.put_granted(spec, Map.get(grants, pair(deployment), %{}), carried)
+    do: Cluster.put_granted(spec, Map.get(grants.times, pair(deployment), %{}), carried)
 
   defp pair(deployment), do: {deployment.application_id, deployment.environment_id}
 

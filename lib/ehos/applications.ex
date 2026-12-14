@@ -447,6 +447,33 @@ defmodule Ehos.Applications do
   end
 
   @doc """
+  Which of `pairs`, an application's and an environment's ids, have a grant whose count differs
+  from its version in force's (D-228): its time, which `grants_in_force/1` leaves out, waits for
+  the writer of the object to decide it again.
+  """
+  @spec stale_grants([{Ecto.UUID.t(), Ecto.UUID.t()}]) :: MapSet.t({Ecto.UUID.t(), Ecto.UUID.t()})
+  def stale_grants([]), do: MapSet.new()
+
+  def stale_grants(pairs) do
+    wanted = MapSet.new(pairs)
+    applications = pairs |> Enum.map(&elem(&1, 0)) |> Enum.uniq()
+    environments = pairs |> Enum.map(&elem(&1, 1)) |> Enum.uniq()
+
+    Repo.all(
+      from g in SubscriptionGrant,
+        join: f in VersionInForce,
+        on: f.id == g.version_in_force_id,
+        where:
+          g.application_id in ^applications and g.environment_id in ^environments and
+            g.writes != f.writes,
+        distinct: true,
+        select: {g.application_id, g.environment_id}
+    )
+    |> MapSet.new()
+    |> MapSet.intersection(wanted)
+  end
+
+  @doc """
   `grants_in_force/1` for one application and environment, as the object written there carries
   them (D-228, item 3). A grant whose count differs from its version in force's, as after a write
   by a governance plane that does not know the count, is decided again from what that version
