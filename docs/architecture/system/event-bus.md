@@ -27,8 +27,8 @@ deletes those no longer in force. A durable consumer starts when its grant came 
 the governance plane keeps and writes into the subscriber's deployment. The time it writes is never
 earlier than one the deployment carried before, and the consumer keeps it. When a later grant
 replaces the one that made it, the operator purges its parked copies and makes it again, so that a subscriber gets every event published while its grant was in
-force and none from outside it, once a pass has made the consumer again, while the clocks agree
-("What it does not protect", below)
+force and none from outside it, once a pass has made the consumer again, while the clocks agree, and but for the cases in
+"What it does not protect", below
 ([D-226](../../adr/0226-the-governance-plane-writes-since-when-each-grant-of-a-subscription-is-in-force-and-the-operator-starts-a-durable-consumer-there-and-makes-again-one-an-earlier-grant-made.md),
 [`Ehos.Deployments.Granting`](../../../lib/ehos/deployments/granting.ex)). A stream the server lost is made again, and the environment's
 status names its publisher, whose relay a person resets
@@ -163,13 +163,14 @@ Whatever carries the events has to meet what ehos_contract already asks of a bus
     keeps the consumer as it is, with what it holds, but for one an earlier grant made: when the
     new grant is more than 1 minute ahead of the operator's clock, the pass makes that consumer
     again at once, starting at the new grant's time, and still refuses the time. NATS reads that
-    time when it makes the consumer, to choose its first message, and, unverified, perhaps again
-    when it recovers one that has delivered nothing
-    ([#2530](https://github.com/EmpoweredHouse/eh-os/issues/2530)): while the time is ahead of the
+    time when it makes the consumer, to choose its first message: while the time is ahead of the
     NATS server's clock as well, that is the next message published, so the remake, not the grant's time, is where the
     consumer starts, and the consumer and its parked copies take what is published after it,
     though a request to deliver such a copy again waits while the time is ahead
-    ([#2529](https://github.com/EmpoweredHouse/eh-os/issues/2529)). While it is ahead, a pass
+    ([#2529](https://github.com/EmpoweredHouse/eh-os/issues/2529)). Unverified, NATS may choose again
+    when it recovers a consumer that has delivered nothing, after a restart or a change of leader;
+    a time still ahead then skips what was published since the remake
+    ([#2530](https://github.com/EmpoweredHouse/eh-os/issues/2530)). While it is ahead, a pass
     that does not know when NATS made the consumer drops a message the subscriber did not take
     after ten deliveries without parking it or counting it as lost
     ([#2531](https://github.com/EmpoweredHouse/eh-os/issues/2531);
