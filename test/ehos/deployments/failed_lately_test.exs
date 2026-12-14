@@ -50,6 +50,14 @@ defmodule Ehos.Deployments.FailedLatelyTest do
     assert ids(Deployments.failed_lately(c.scope, [c.application_id])) == [latest.id]
   end
 
+  test "lists a failure when a later deployment was superseded before it was written", c do
+    failed = deployment(c, :failed)
+    deployment(c, :superseded)
+    deployment(c, :activating)
+
+    assert ids(Deployments.failed_lately(c.scope, [c.application_id])) == [failed.id]
+  end
+
   test "drops a failure once a later deployment succeeds in the environment", c do
     deployment(c, :failed)
     deployment(c, :active)

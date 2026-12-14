@@ -186,10 +186,8 @@ defmodule Ehos.Deployments.Reads do
             join: s in subquery(latest_settled(application_ids)),
             on: s.id == d.id,
             join: e in assoc(d, :environment),
-            where:
-              s.state == :failed and is_nil(e.removed_at) and
-                d.updated_at > ago(@failed_days, "day"),
-            order_by: [desc: d.updated_at],
+            where: s.state == :failed and d.updated_at > ago(@failed_days, "day"),
+            order_by: [desc: d.updated_at, desc: d.id],
             preload: [:application, environment: e]
 
         # D-98: a utility service's copy in another application's preview is none of the
@@ -200,13 +198,19 @@ defmodule Ehos.Deployments.Reads do
     end
   end
 
-  # The latest deployment of each application in each environment that is no longer on its way,
-  # so that one which is pending or activating does not yet hide the failure before it.
+  # The latest deployment of each application in each environment not removed that succeeded or
+  # failed: one still pending or activating, or superseded before it was written, does not hide
+  # the failure before it. Only those decided in the window, and a day before it for an
+  # activation that failed late, are read, so Home does not read every deployment ever made.
   defp latest_settled(application_ids) do
     from d in Deployment,
-      where: d.application_id in ^application_ids and d.state not in [:pending, :activating],
+      join: e in subquery(Environments.current()),
+      on: e.id == d.environment_id,
+      where:
+        d.application_id in ^application_ids and d.state in [:active, :failed] and
+          d.inserted_at > ago(@failed_days + 1, "day"),
       distinct: [d.application_id, d.environment_id],
-      order_by: [d.application_id, d.environment_id, desc: d.inserted_at],
+      order_by: [d.application_id, d.environment_id, desc: d.inserted_at, desc: d.id],
       select: %{id: d.id, state: d.state}
   end
 
