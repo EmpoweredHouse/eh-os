@@ -68,6 +68,15 @@ defmodule Ehos.Dev.ClusterTest do
       assert Cluster.host() == "ehos.localhost"
     end
 
+    # #2512: a CI runner's proxy listens on 127.0.0.2:443; on 127.0.0.1 alone, the load balancer
+    # does not meet it.
+    test "publishes 443 on 127.0.0.1 alone" do
+      config = YamlElixir.read_from_string!(File.read!(Ehos.Dev.path("deploy/k3d/ehos.yaml")))
+
+      assert [%{"port" => "127.0.0.1:443:443"}] =
+               Enum.filter(config["ports"], &("loadbalancer" in &1["nodeFilters"]))
+    end
+
     test "pins the k3s image to the Kubernetes version the chart is validated against" do
       config = YamlElixir.read_from_string!(File.read!(Ehos.Dev.path("deploy/k3d/ehos.yaml")))
 
@@ -78,7 +87,7 @@ defmodule Ehos.Dev.ClusterTest do
   describe "parse_config/1 on a mistaken file" do
     @valid """
     metadata: {name: ehos}
-    ports: [{port: "443:443", nodeFilters: [loadbalancer]}]
+    ports: [{port: "127.0.0.1:443:443", nodeFilters: [loadbalancer]}]
     registries: {create: {name: reg, hostPort: "5111"}}
     """
 
@@ -103,7 +112,7 @@ defmodule Ehos.Dev.ClusterTest do
 
     test "names the field that is wrong" do
       for {from, to, field} <- [
-            {~s("443:443"), ~s("8080:80"), "`ports`"},
+            {~s("127.0.0.1:443:443"), ~s("8080:80"), "`ports`"},
             {~s("5111"), ~s("fifty"), "`registries.create.hostPort`"},
             {"name: ehos", "name: ''", "`metadata.name`"}
           ] do
@@ -120,10 +129,27 @@ defmodule Ehos.Dev.ClusterTest do
     test "refuses a host port other than 443, and says why" do
       error =
         assert_raise ArgumentError, fn ->
-          Cluster.parse_config(String.replace(@valid, ~s("443:443"), ~s("8443:443")))
+          Cluster.parse_config(
+            String.replace(@valid, ~s("127.0.0.1:443:443"), ~s("127.0.0.1:8443:443"))
+          )
         end
 
-      assert error.message =~ "443:443, so that https://ehos.localhost is the same URL"
+      assert error.message =~ "127.0.0.1:443:443, so that https://ehos.localhost is the same URL"
+    end
+
+    # #2512: on every address, k3d meets a listener on another one, as a CI runner's proxy on
+    # 127.0.0.2:443, and the network reaches port 443.
+    test "refuses 443 published on any address but 127.0.0.1" do
+      for mapping <- ["443:443", "0.0.0.0:443:443", "127.0.0.2:443:443"] do
+        error =
+          assert_raise ArgumentError, fn ->
+            Cluster.parse_config(
+              String.replace(@valid, ~s("127.0.0.1:443:443"), ~s("#{mapping}"))
+            )
+          end
+
+        assert error.message =~ "only this machine reaches it"
+      end
     end
   end
 
@@ -1148,51 +1174,53 @@ defmodule Ehos.Dev.ClusterTest do
       assert Cluster.port_free?(port)
     end
 
-    # CI's Linux runner may not listen on 443, though Docker's daemon may (D-45).
-    test "asks the loopback addresses when this user may not listen on the port" do
-      refused = [listen: fn _port, _opts -> {:error, :eacces} end]
-
-      # IPv6 only where this machine has ::1.
-      for {family, address} <- [inet: {127, 0, 0, 1}, inet6: {0, 0, 0, 0, 0, 0, 0, 1}],
-          {:ok, socket} <- [:gen_tcp.listen(0, [family, ip: address])] do
+    # #2512: the cluster publishes on 127.0.0.1 alone, so a listener only at another loopback
+    # address, as a CI runner's proxy on 127.0.0.2:443, does not take the port. Linux has every
+    # 127.x address; a machine without 127.0.0.2 tells nothing here, and the next test holds the
+    # address asked.
+    test "is true while something listens only at another loopback address" do
+      for {:ok, socket} <- [:gen_tcp.listen(0, ip: {127, 0, 0, 2})] do
         {:ok, port} = :inet.port(socket)
 
-        refute Cluster.port_free?(port, refused), "a listener on #{:inet.ntoa(address)}"
+        assert Cluster.port_free?(port)
 
         :ok = :gen_tcp.close(socket)
-        assert Cluster.port_free?(port, refused)
       end
     end
 
-    test "counts a missing IPv6 loopback as nothing listening there, and IPv4's as taken" do
-      opts = fn unreachable ->
-        [
-          listen: fn _port, _opts -> {:error, :eacces} end,
-          connect: fn
-            {127, 0, 0, 1}, _port, _opts, _timeout -> unreachable.(:inet)
-            _ipv6, _port, _opts, _timeout -> unreachable.(:inet6)
-          end
-        ]
-      end
+    test "listens and connects at 127.0.0.1 alone" do
+      test = self()
 
-      assert Cluster.port_free?(
-               443,
-               opts.(fn
-                 :inet -> {:error, :econnrefused}
-                 :inet6 -> {:error, :enetunreach}
-               end)
-             )
+      opts = [
+        listen: fn _port, opts ->
+          send(test, {:listen, opts[:ip]})
+          {:error, :eacces}
+        end,
+        connect: fn address, _port, _opts, _timeout ->
+          send(test, {:connect, address})
+          {:error, :econnrefused}
+        end
+      ]
 
-      refute Cluster.port_free?(443, opts.(fn _family -> {:error, :enetunreach} end))
+      assert Cluster.port_free?(443, opts)
+      assert_received {:listen, {127, 0, 0, 1}}
+      assert_received {:connect, {127, 0, 0, 1}}
     end
 
-    test "counts only IPv6 as absent when listening says no such address" do
-      listen = fn
-        _port, [:inet6 | _] -> {:error, :eaddrnotavail}
-        _port, [:inet | _] -> {:error, :eaddrnotavail}
-      end
+    # CI's Linux runner may not listen on 443, though Docker's daemon may (D-45).
+    test "asks 127.0.0.1 when this user may not listen on the port" do
+      refused = [listen: fn _port, _opts -> {:error, :eacces} end]
+      {:ok, socket} = :gen_tcp.listen(0, ip: {127, 0, 0, 1})
+      {:ok, port} = :inet.port(socket)
 
-      refute Cluster.port_free?(443, listen: listen)
+      refute Cluster.port_free?(port, refused)
+
+      :ok = :gen_tcp.close(socket)
+      assert Cluster.port_free?(port, refused)
+    end
+
+    test "counts any other error of listening as taken" do
+      refute Cluster.port_free?(443, listen: fn _port, _opts -> {:error, :eaddrnotavail} end)
     end
 
     test "counts a connection that neither succeeds nor is refused as taken" do

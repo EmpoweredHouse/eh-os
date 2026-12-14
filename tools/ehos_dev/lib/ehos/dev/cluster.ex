@@ -102,7 +102,7 @@ defmodule Ehos.Dev.Cluster do
 
       iex> Ehos.Dev.Cluster.parse_config(\"""
       ...> metadata: {name: ehos}
-      ...> ports: [{port: "443:443", nodeFilters: [loadbalancer]}]
+      ...> ports: [{port: "127.0.0.1:443:443", nodeFilters: [loadbalancer]}]
       ...> registries: {create: {name: k3d-ehos-registry.localhost, hostPort: "5111"}}
       ...> \""")
       %Ehos.Dev.Cluster{name: "ehos", https_port: 443, registry: "k3d-ehos-registry.localhost", registry_port: 5111}
@@ -136,23 +136,26 @@ defmodule Ehos.Dev.Cluster do
 
   # A mistake in the file is reported with the field it is in, not as a MatchError. D-45: the
   # host's port is 443 because pods reach Traefik on 443, and the issuer's URL must be the same
-  # string on this machine and in the cluster.
+  # string on this machine and in the cluster. #2512: published on 127.0.0.1 alone, where the URL
+  # resolves, so that a listener on another address, as a CI runner's proxy on 127.0.0.2:443, does
+  # not take the port, and the network does not reach port 443.
   defp https_port!(config) do
     mappings =
       for %{"port" => mapping, "nodeFilters" => filters} <- List.wrap(config["ports"]),
           "loadbalancer" in List.wrap(filters),
-          [host, "443"] <- [String.split(to_string(mapping), ":")],
-          do: host
+          parts = String.split(to_string(mapping), ":"),
+          List.last(parts) == "443",
+          do: Enum.drop(parts, -1)
 
     case mappings do
-      ["443"] ->
+      [["127.0.0.1", "443"]] ->
         443
 
       _other ->
         invalid!(
           "ports",
-          "one load balancer mapping, 443:443, so that https://#{@host} is the same URL in the " <>
-            "cluster (D-45)"
+          "one load balancer mapping, 127.0.0.1:443:443, so that https://#{@host} is the same " <>
+            "URL in the cluster (D-45), and only this machine reaches it"
         )
     end
   end
@@ -229,9 +232,8 @@ defmodule Ehos.Dev.Cluster do
 
     * `:runner` — the `EhosPlatform.CommandRunner` to use. Defaults to running real programs.
     * `:config` — the contents of the k3d configuration. Defaults to reading `#{@config_file}`.
-    * `:port_free?` — a function telling whether a TCP port on this machine is free. Defaults to
-      `port_free?/2` with its defaults, which for a privileged port such as 443 can only see
-      listeners reachable on loopback.
+    * `:port_free?` — a function telling whether a TCP port is free at 127.0.0.1, where the
+      cluster publishes it. Defaults to `port_free?/2` with its defaults.
     * `:progress` — a function called with each `t:EhosPlatform.Report.event/0`: a step before
       it runs, a wait, a warning, or what another program printed. `Ehos.Dev.Progress.print/1`
       prints them.
@@ -616,17 +618,24 @@ defmodule Ehos.Dev.Cluster do
     end
   end
 
-  @doc """
-  Whether nothing on this machine listens on TCP `port`, on any IPv4 or IPv6 address.
+  # Where the cluster publishes its ports (deploy/k3d/ehos.yaml).
+  @loopback {127, 0, 0, 1}
 
-  The cluster publishes its ports on every address, so a listener anywhere would make k3d fail
-  later and less clearly.
+  # Loopback answers in well under a millisecond; this only bounds a probe that nothing answers.
+  @probe_timeout 250
+
+  @doc """
+  Whether nothing on this machine listens on TCP `port` at 127.0.0.1.
+
+  The cluster publishes 443 and its registry on 127.0.0.1 alone, so only a listener that takes
+  that address would make k3d fail later and less clearly: one on 127.0.0.1, on every address, or
+  on IPv6's every address where it takes IPv4's too. One only at another address, as a CI
+  runner's proxy on 127.0.0.2:443 (#2512), does not stop the cluster, and is not reported.
 
   A port below 1024, such as 443 (D-45), may be one this user is not allowed to listen on, as on
   Linux without privileges, while Docker's daemon, which publishes it, is. Whether something
-  listens there is then asked by connecting to the loopback addresses, which finds a listener on
-  every address or on loopback, but not one bound only to another interface. Only a refused
-  connection counts as free; a timeout or any other error counts as taken.
+  listens there is then asked by connecting to 127.0.0.1, which finds the same listeners. Only a
+  refused connection counts as free; a timeout or any other error counts as taken.
 
   `listen` is `:gen_tcp.listen/2` unless a test gives another, as `connect` is
   `:gen_tcp.connect/4`.
@@ -636,49 +645,25 @@ defmodule Ehos.Dev.Cluster do
     listen = Keyword.get(opts, :listen, &:gen_tcp.listen/2)
     connect = Keyword.get(opts, :connect, &:gen_tcp.connect/4)
 
-    free_on?(port, :inet, listen, connect) and free_on?(port, :inet6, listen, connect)
-  end
-
-  # Loopback answers in well under a millisecond; this only bounds a probe that nothing answers.
-  @probe_timeout 250
-
-  defp free_on?(port, family, listen, connect) do
-    case listen.(port, listen_options(family)) do
+    case listen.(port, [:inet, ip: @loopback, reuseaddr: false]) do
       {:ok, socket} ->
         :ok = :gen_tcp.close(socket)
         true
 
       {:error, :eacces} ->
-        probe(family, connect.(loopback(family), port, [family, active: false], @probe_timeout))
-
-      # A machine without IPv6 has nothing listening on it.
-      {:error, reason} when family == :inet6 and reason in [:eafnosupport, :eaddrnotavail] ->
-        true
+        probe(connect.(@loopback, port, [:inet, active: false], @probe_timeout))
 
       {:error, _reason} ->
         false
     end
   end
 
-  defp listen_options(:inet), do: [:inet, ip: {0, 0, 0, 0}, reuseaddr: false]
+  # Only a refused connection shows that nothing listens; anything else, a timeout included,
+  # cannot tell and counts as taken.
+  defp probe({:error, :econnrefused}), do: true
+  defp probe({:error, _unknown}), do: false
 
-  defp listen_options(:inet6),
-    do: [:inet6, ip: {0, 0, 0, 0, 0, 0, 0, 0}, ipv6_v6only: true, reuseaddr: false]
-
-  defp loopback(:inet), do: {127, 0, 0, 1}
-  defp loopback(:inet6), do: {0, 0, 0, 0, 0, 0, 0, 1}
-
-  # Only a refused connection shows that nothing listens. For IPv6, a loopback address the machine
-  # does not have shows it too; anything else, a timeout included, cannot tell and counts as taken.
-  defp probe(_family, {:error, :econnrefused}), do: true
-
-  defp probe(:inet6, {:error, reason})
-       when reason in [:enetunreach, :eaddrnotavail, :ehostunreach, :eafnosupport],
-       do: true
-
-  defp probe(_family, {:error, _unknown}), do: false
-
-  defp probe(_family, {:ok, socket}) do
+  defp probe({:ok, socket}) do
     :ok = :gen_tcp.close(socket)
     false
   end
