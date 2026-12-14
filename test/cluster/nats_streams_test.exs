@@ -148,6 +148,12 @@ defmodule Ehos.Cluster.NatsStreamsTest do
       other -> IO.puts("NATS_START \#{inspect(other)}")
     end
   end)
+  # A refused connection answers an error and prints nothing: said as what was seen, so the wait
+  # goes on and its end shows it.
+  |> case do
+    {:error, reason} -> IO.puts("NATS_REFUSED \#{reason}")
+    _done -> :ok
+  end
   """
 
   setup_all do

@@ -164,8 +164,9 @@ This amends D-228's consequences. Its decision outcome holds as written.
 - Good, because the API server writes the time of each write to an object, after the grant, and it
   does not depend on the governance plane's clock.
 - Bad, because it saves at most the time between that write and the remake, about one pass.
-- Bad, because it swaps one unaligned clock for another: if the API server's clock is ahead of the
-  NATS server's, the start reaches back into a revocation shorter than the skew.
+- Bad, because it swaps one unaligned clock for another: if the NATS server's clock is ahead of
+  the API server's, the start reaches back into a revocation shorter than the skew. If the API
+  server's clock is ahead, the start moves later, and the subscriber loses more.
 
 ## More information
 

@@ -166,7 +166,10 @@ Whatever carries the events has to meet what ehos_contract already asks of a bus
     that is the next message published, so the remake, not the grant's time, is where the
     consumer starts, and the consumer and its parked copies take what is published after it,
     though a request to deliver such a copy again waits while the time is ahead
-    ([#2529](https://github.com/EmpoweredHouse/eh-os/issues/2529);
+    ([#2529](https://github.com/EmpoweredHouse/eh-os/issues/2529)). While it is ahead, a pass
+    that does not know when NATS made the consumer drops a message the subscriber did not take
+    after ten deliveries without parking it or counting it as lost
+    ([#2531](https://github.com/EmpoweredHouse/eh-os/issues/2531);
     [D-228](../../adr/0228-a-grant-takes-a-new-time-later-than-its-last-whenever-its-version-in-force-may-have-broken-it-and-the-operator-makes-again-at-once-a-consumer-whose-new-grant-is-ahead-of-its-clock.md)).
   - A consumer made again loses the messages it had not acknowledged, and its parked copies. The
     database counts each change of a version in force, whoever writes it, and a grant keeps its
