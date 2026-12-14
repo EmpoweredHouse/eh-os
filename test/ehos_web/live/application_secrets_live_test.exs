@@ -16,6 +16,7 @@ defmodule EhosWeb.ApplicationSecretsLiveTest do
   alias Ehos.Deployments
   alias Ehos.Environments.Templates
   alias Ehos.Repo
+  alias EhosWeb.ApplicationLive.Tabs
 
   # An environment's page reads its state from the cluster when it opens.
   setup do: mock_environment_status_not_found()
@@ -214,14 +215,14 @@ defmodule EhosWeb.ApplicationSecretsLiveTest do
     log =
       ExUnit.CaptureLog.capture_log(fn ->
         assert {:noreply, raised} =
-                 EhosWeb.ApplicationLive.Tabs.guard_secret_event(socket, fn ->
+                 Tabs.guard_secret_event(socket, fn ->
                    raise ArgumentError, "rendering failed for #{@value}"
                  end)
 
         assert raised.assigns.flash["error"] =~ "Check the list before you set the value again"
 
         assert {:noreply, _exited} =
-                 EhosWeb.ApplicationLive.Tabs.guard_secret_event(socket, fn ->
+                 Tabs.guard_secret_event(socket, fn ->
                    exit({:boom, @value})
                  end)
       end)
