@@ -253,12 +253,18 @@ defmodule Ehos.Accounts do
   else is `:forbidden`, so a page that binds roles without reading people learns no name from it;
   an id that names no one the caller may see is `:not_found`.
   """
-  @spec read_person(Scope.t() | nil, term()) :: {:ok, Person.t()} | {:error, :forbidden | :not_found}
+  @spec read_person(Scope.t() | nil, term()) ::
+          {:ok, Person.t()} | {:error, :forbidden | :not_found}
   def read_person(scope, id) do
     cond do
-      manager?(scope) -> found(get_person(id))
-      Authority.allowed?(scope && scope.person, @read, :platform) -> found(enabled(get_person(id)))
-      true -> {:error, :forbidden}
+      manager?(scope) ->
+        found(get_person(id))
+
+      Authority.allowed?(scope && scope.person, @read, :platform) ->
+        found(enabled(get_person(id)))
+
+      true ->
+        {:error, :forbidden}
     end
   end
 
