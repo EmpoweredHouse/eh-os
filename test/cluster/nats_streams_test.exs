@@ -262,8 +262,12 @@ defmodule Ehos.Cluster.NatsStreamsTest do
       kubectl(["-n", namespace(), "delete", "ehosenvironment", environment, "--wait=false"])
     end)
 
-    await("#{environment}'s account was not made", 120, fn ->
-      condition(environment, "EventsAccount") == "True"
+    # A wait that fails prints this environment's conditions, not the shared one's.
+    here = Map.put(c, :environment, environment)
+
+    await_seen("#{environment}'s account was not made", here, fn ->
+      account = condition(environment, "EventsAccount")
+      {account == "True", account}
     end)
 
     uid = uid(environment)
@@ -282,14 +286,14 @@ defmodule Ehos.Cluster.NatsStreamsTest do
 
     apply_events.("clinic", clinic_granted(first))
 
-    await_seen("clinic's consumer was not made from its grant", c, fn ->
+    await_seen("clinic's consumer was not made from its grant", here, fn ->
       seen = consumer_seen(uid, consumer)
       {seen == "NATS_CONSUMER 0 #{first}", seen}
     end)
 
     assert uid |> publish() |> last_line() == "NATS_PUBLISHED 3"
 
-    await_seen("clinic's consumer did not hold the three messages", c, fn ->
+    await_seen("clinic's consumer did not hold the three messages", here, fn ->
       seen = consumer_seen(uid, consumer)
       {seen == "NATS_CONSUMER 3 #{first}", seen}
     end)
@@ -299,7 +303,7 @@ defmodule Ehos.Cluster.NatsStreamsTest do
     again = granted_now(1)
     apply_events.("clinic", clinic_granted(again))
 
-    await_seen("clinic's consumer was not made again from its later grant", c, fn ->
+    await_seen("clinic's consumer was not made again from its later grant", here, fn ->
       seen = consumer_seen(uid, consumer)
       {seen == "NATS_CONSUMER 0 #{again}", seen}
     end)
@@ -308,7 +312,7 @@ defmodule Ehos.Cluster.NatsStreamsTest do
     Process.sleep(2_000)
     assert uid |> publish() |> last_line() == "NATS_PUBLISHED 3"
 
-    await_seen("clinic's consumer did not hold what was published after its grant", c, fn ->
+    await_seen("clinic's consumer did not hold what was published after its grant", here, fn ->
       seen = consumer_seen(uid, consumer)
       {seen == "NATS_CONSUMER 3 #{again}", seen}
     end)
