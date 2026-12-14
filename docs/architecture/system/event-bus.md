@@ -4,7 +4,7 @@
 
 **Maturity:** [Built](../../evidence/stage-17.md) ([what it means](../glossary.md#how-real-a-part-is))
 
-**Records:** [D-41](../../adr/0041-integration-events-publish-consumes-and-inbox.md), [D-206](../../adr/0206-events-between-applications-travel-over-nats-jetstream-which-the-chart-installs-through-a-bus-proxy-of-each-application-s-own-that-holds-its-credential-and-checks-what-it-publishes.md), [D-210](../../adr/0210-an-application-s-adapter-talks-to-its-bus-proxy-in-json-over-http-under-v1-with-a-batch-to-publish-a-long-poll-per-durable-consumer-and-an-opaque-acknowledgement.md), [D-216](../../adr/0216-a-message-a-subscriber-does-not-take-after-ten-deliveries-is-parked-in-its-environment-where-a-person-sees-it-and-delivers-it-again-or-drops-it.md), [D-218](../../adr/0218-a-message-is-delivered-again-only-into-room-its-publisher-s-stream-has-without-pushing-out-a-message-a-subscriber-has-not-taken.md), [D-226](../../adr/0226-the-governance-plane-writes-since-when-each-grant-of-a-subscription-is-in-force-and-the-operator-starts-a-durable-consumer-there-and-makes-again-one-an-earlier-grant-made.md), [D-228](../../adr/0228-a-grant-takes-a-new-time-later-than-its-last-whenever-its-version-in-force-may-have-broken-it-and-the-operator-makes-again-at-once-a-consumer-whose-new-grant-is-ahead-of-its-clock.md)
+**Records:** [D-41](../../adr/0041-integration-events-publish-consumes-and-inbox.md), [D-206](../../adr/0206-events-between-applications-travel-over-nats-jetstream-which-the-chart-installs-through-a-bus-proxy-of-each-application-s-own-that-holds-its-credential-and-checks-what-it-publishes.md), [D-210](../../adr/0210-an-application-s-adapter-talks-to-its-bus-proxy-in-json-over-http-under-v1-with-a-batch-to-publish-a-long-poll-per-durable-consumer-and-an-opaque-acknowledgement.md), [D-216](../../adr/0216-a-message-a-subscriber-does-not-take-after-ten-deliveries-is-parked-in-its-environment-where-a-person-sees-it-and-delivers-it-again-or-drops-it.md), [D-218](../../adr/0218-a-message-is-delivered-again-only-into-room-its-publisher-s-stream-has-without-pushing-out-a-message-a-subscriber-has-not-taken.md), [D-226](../../adr/0226-the-governance-plane-writes-since-when-each-grant-of-a-subscription-is-in-force-and-the-operator-starts-a-durable-consumer-there-and-makes-again-one-an-earlier-grant-made.md), [D-228](../../adr/0228-a-grant-takes-a-new-time-later-than-its-last-whenever-its-version-in-force-may-have-broken-it-and-the-operator-makes-again-at-once-a-consumer-whose-new-grant-is-ahead-of-its-clock.md), [D-231](../../adr/0231-a-consumer-the-operator-makes-again-at-once-for-a-grant-ahead-of-its-clock-starts-at-the-remake-not-at-the-grant-s-time.md)
 
 **Known gaps:** [G-14](../../ADR.md#g-14)
 
@@ -27,7 +27,8 @@ deletes those no longer in force. A durable consumer starts when its grant came 
 the governance plane keeps and writes into the subscriber's deployment. The time it writes is never
 earlier than one the deployment carried before, and the consumer keeps it. When a later grant
 replaces the one that made it, the operator purges its parked copies and makes it again, so that a subscriber gets every event published while its grant was in
-force and none from outside it, once a pass has made the consumer again
+force and none from outside it, once a pass has made the consumer again, while the clocks agree, and but for the cases in
+"What it does not protect", below
 ([D-226](../../adr/0226-the-governance-plane-writes-since-when-each-grant-of-a-subscription-is-in-force-and-the-operator-starts-a-durable-consumer-there-and-makes-again-one-an-earlier-grant-made.md),
 [`Ehos.Deployments.Granting`](../../../lib/ehos/deployments/granting.ex)). A stream the server lost is made again, and the environment's
 status names its publisher, whose relay a person resets
@@ -162,16 +163,24 @@ Whatever carries the events has to meet what ehos_contract already asks of a bus
     keeps the consumer as it is, with what it holds, but for one an earlier grant made: when the
     new grant is more than 1 minute ahead of the operator's clock, the pass makes that consumer
     again at once, starting at the new grant's time, and still refuses the time. NATS reads that
-    time only when it makes the consumer, to choose its first message: while the time is ahead,
-    that is the next message published, so the remake, not the grant's time, is where the
+    time when it makes the consumer, to choose its first message: while the time is ahead of the
+    NATS server's clock as well, that is the next message published, so the remake, not the grant's time, is where the
     consumer starts, and the consumer and its parked copies take what is published after it,
     though a request to deliver such a copy again waits while the time is ahead
-    ([#2529](https://github.com/EmpoweredHouse/eh-os/issues/2529)). While it is ahead, a pass
+    ([#2529](https://github.com/EmpoweredHouse/eh-os/issues/2529)). Unverified, NATS may choose again
+    when it recovers a consumer that has delivered nothing, after a restart or a change of leader;
+    a time still ahead then skips what was published since the remake
+    ([#2530](https://github.com/EmpoweredHouse/eh-os/issues/2530)). While it is ahead, a pass
     that does not know when NATS made the consumer drops a message the subscriber did not take
     after ten deliveries without parking it or counting it as lost
     ([#2531](https://github.com/EmpoweredHouse/eh-os/issues/2531);
-    [D-228](../../adr/0228-a-grant-takes-a-new-time-later-than-its-last-whenever-its-version-in-force-may-have-broken-it-and-the-operator-makes-again-at-once-a-consumer-whose-new-grant-is-ahead-of-its-clock.md)).
-  - A consumer made again loses the messages it had not acknowledged, and its parked copies. The
+    [D-228](../../adr/0228-a-grant-takes-a-new-time-later-than-its-last-whenever-its-version-in-force-may-have-broken-it-and-the-operator-makes-again-at-once-a-consumer-whose-new-grant-is-ahead-of-its-clock.md),
+    [D-231](../../adr/0231-a-consumer-the-operator-makes-again-at-once-for-a-grant-ahead-of-its-clock-starts-at-the-remake-not-at-the-grant-s-time.md)).
+  - A consumer made again loses the messages it had not acknowledged, and its parked copies.
+    When the new grant is ahead and a pass deleted the consumer during the revocation, or the
+    remake fails after the delete, no consumer is made until the operator's clock is within
+    1 minute of the grant, and the subscriber misses what was published until then
+    ([D-231](../../adr/0231-a-consumer-the-operator-makes-again-at-once-for-a-grant-ahead-of-its-clock-starts-at-the-remake-not-at-the-grant-s-time.md)). The
     database counts each change of a version in force, whoever writes it, and a grant keeps its
     time only while no change it did not make came between; the writer of the object gives a new
     time to one another writer's change may have broken. A revoked grant keeps its last time, and
