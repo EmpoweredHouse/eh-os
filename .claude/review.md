@@ -456,8 +456,9 @@ Look for these on purpose; each one has already happened here.
   the environment; ehos-release refuses a release whose other workflows name either. A workflow of another repository
   that this one calls on `main` with `environment: release-app` gets the key, so a new `uses:` of
   such a workflow is read as closely as a change to the release. `test/ci_test.exs` holds the
-  names; a pin of `ehos-release.yml` or `ehos-pins.yml` names the commit of an
-  `ehos_release-vX.Y.Z` tag, with that tag in its comment.
+  names; the pins of the three stages (`ehos-release-open.yml`, `ehos-release-merged.yml`,
+  `ehos-release-tag.yml`) and of `ehos-pins.yml` name the one commit of an `ehos_release-vX.Y.Z`
+  tag, with that tag in their comment: an older stage can refuse what a newer one accepts.
 - A change to what EHOS accepts (`ehos.yaml`, the manifest) or produces (the credential) shows in
   `Ehos.Version`; one that an older consumer would read wrongly raises that interface's version.
 - A value a library has already parsed, such as attesto's bearer token, is read again with that

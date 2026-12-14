@@ -134,6 +134,23 @@ jobs:
           CODE: ${{ steps.filter.outputs.code }}
           BODY: ${{ github.event.pull_request.body }}
         run: |
+          # ehos_release reads a fragment's project from its name, `<project>-...yaml`, as
+          # `changie new` writes it, and opens no release while a fragment of the component has
+          # another name. So a fragment the merge commit adds is named for the project it names.
+          misnamed=$(
+            git diff --name-only --no-renames --diff-filter=A HEAD^1 HEAD -- .changes/unreleased |
+              while IFS= read -r fragment; do
+                project=$(git show "HEAD:$fragment" | sed -n 's/^project: //p')
+                case "${fragment##*/}" in
+                  "$project"-*.yaml) [ -n "$project" ] || echo "$fragment" ;;
+                  *) echo "$fragment" ;;
+                esac
+              done
+          )
+          if [ -n "$misnamed" ]; then
+            echo "::error::A fragment's name starts with its project and a hyphen, and ends in .yaml, as 'changie new' writes it: ${misnamed//$'\n'/, }. The release does not open while a fragment has another name."
+            exit 1
+          fi
           # The fragments of EHOS the merge commit adds (changie writes `project: ehos`). A fragment
           # that is changed holds the line of another change, not this one's. With no rename
           # detection, a fragment added beside one the change deletes still counts as added; so does
