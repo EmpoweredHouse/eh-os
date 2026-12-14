@@ -53,7 +53,8 @@ defmodule EhosWeb.PageController do
     render(conn, :home,
       navigation: navigation,
       decisions: home.decisions,
-      others: home.others,
+      failures: home.failures,
+      ending: home.ending,
       your_applications: home.your_applications,
       applications?: EhosWeb.Authorize.permits?(held, EhosWeb.ApplicationsLive.__authorize__()),
       approver?: EhosWeb.Authorize.permits?(held, EhosWeb.WaitingPromotionsLive.__authorize__())

@@ -142,7 +142,7 @@ or `JS.push`. The module is the one whose code sends the event.
 | `check` | `EhosWeb.EhosYamlLive` | Checks the pasted ehos.yaml. | Check an ehos.yaml (EhosYaml). |
 | `validate-upload` | `EhosWeb.EhosYamlLive` | Checks the chosen file before the upload. | Check an ehos.yaml (EhosYaml). |
 | `check-upload` | `EhosWeb.EhosYamlLive` | Checks the uploaded ehos.yaml. | Check an ehos.yaml (EhosYaml). |
-| `extend` | `EhosWeb.EnvironmentLive` | Extends the life of an ephemeral environment. | The page of an environment, "Keep 7 days" in its header (Environment). |
+| `extend` | `EhosWeb.EnvironmentLive` | Extends the life of an ephemeral environment. | The page of an environment, "Keep 7 days" in its header (Environment). Home › For you, "Extend" on an ephemeral environment in the last quarter of its life, which leads to that page (Main). |
 | `quota` | `EhosWeb.EnvironmentLive` | Sets the quota and the limits of a shared environment. | The page of a shared environment, the card "Quota and limits" (Platform-Environment). |
 | `bind_default` | `EhosWeb.EnvironmentLive` | Sets the default resource of a shared environment. | The page of a shared environment, the card "Databases" (Platform-Environment). |
 | `bind_application` | `EhosWeb.EnvironmentLive` | Binds a resource to one application there. | The page of a shared environment, the card "Databases" (Platform-Environment). |
@@ -224,7 +224,7 @@ states, notices and empty sentences that the section shows today. The rebuild ke
 | `account` | `/` | The account box at the bottom of the menu, with its menu and "Sign out" (Notices). | signed in as, Account, sign out |
 | `client-error` | `/` | The notices on every page (Notices). | the console cannot reach the server, reconnecting |
 | `server-error` | `/` | The notices on every page (Notices). | something went wrong, reconnecting |
-| `for-you` | `/` | Home, the card "For you": the first 5 decisions, then the 5 newest failed deployments with how many more there are, and "Show all decisions" to the full list (Main, Main-1, Main-0). | promotions that wait, agreements to hosts that wait, a deployment that failed in one of your applications until a later one succeeds there or for 7 days, nothing waits |
+| `for-you` | `/` | Home, the card "For you": the first 5 decisions, then the 5 newest failed deployments and the 5 ephemeral environments that end soonest, each with how many more there are, and "Show all decisions" to the full list (Main, Main-1, Main-0). | promotions that wait, agreements to hosts that wait, a deployment that failed in one of your applications until a later one succeeds there or for 7 days, an ephemeral environment of your applications in the last quarter of its life with the time left and Extend, nothing waits |
 | `your-applications` | `/` | Home, the card "Your applications" (Main, Main-1, Main-0). | your roles in each application and where, a link to the page of the application when you may open it, no roles, all applications |
 | `no-console` | `/` | The page of a person without the console (No-console). | your applications, no applications, account settings, sign out |
 | `no-console-applications` | `/` | The page of a person without the console, the card "Applications" (No-console). | the applications, no applications |

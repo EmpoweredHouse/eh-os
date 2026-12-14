@@ -167,6 +167,40 @@ defmodule EhosWeb.PageControllerTest do
                "1 more failed deployment is on the pages of your applications."
     end
 
+    test "offers to extend an ephemeral environment in the last quarter of its life", %{
+      conn: conn
+    } do
+      administrator = person_fixture()
+      bind_role(administrator, "ehos.administrator")
+      version = submit_manifest!(administrator)
+      owner = person_fixture()
+      bind_role(owner, "ehos.application_administrator", {:application, version.application_id})
+      now = DateTime.utc_now(:second)
+
+      ending =
+        Ehos.Repo.insert!(%Ehos.Environments.Environment{
+          name: "office-pr-#{System.unique_integer([:positive])}",
+          type: :ephemeral,
+          application_id: version.application_id,
+          template_id:
+            Ehos.Repo.insert!(%Ehos.Environments.Template{
+              name: "home-#{System.unique_integer([:positive])}"
+            }).id,
+          inserted_at: DateTime.add(now, -95, :hour),
+          expires_at: DateTime.add(now, 5 * 3600 + 1800, :second)
+        })
+
+      document = conn |> log_in_person(owner) |> get(~p"/") |> html_response(200) |> document()
+
+      row = "#for-you-ending-#{ending.id}"
+
+      assert text(document, row) =~
+               "The ephemeral environment #{ending.name} of office ends in 5 hours"
+
+      assert text(document, row) =~ "Ends soon"
+      assert text(document, ~s(#{row} a[href="/environments/#{ending.name}"])) == "Extend"
+    end
+
     test "says how a person gets an application when they hold no role in one", %{conn: conn} do
       document =
         conn |> log_in_person(person_fixture()) |> get(~p"/") |> html_response(200) |> document()
