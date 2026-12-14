@@ -137,9 +137,10 @@ jobs:
           # ehos_release reads a fragment's project from its name, `<project>-...yaml`, as
           # `changie new` writes it, and opens no release while a fragment of the component has
           # another name. So a fragment the merge commit adds or changes is named for the project it
-          # names. Every file in `.changes/unreleased/` is a fragment.
+          # names, a link included. The check holds every file under `.changes/unreleased/` to be a
+          # fragment.
           misnamed=$(
-            git diff --name-only --no-renames --diff-filter=AM HEAD^1 HEAD -- .changes/unreleased |
+            git diff --name-only --no-renames --diff-filter=AMT HEAD^1 HEAD -- .changes/unreleased |
               while IFS= read -r fragment; do
                 project=$(git show "HEAD:$fragment" | sed -n 's/^project: //p')
                 case "${fragment##*/}" in

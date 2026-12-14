@@ -80,6 +80,18 @@ defmodule Ehos.ChangelogWorkflowTest do
     })
 
     assert {output, 1} = fragment_step(dir)
+    assert output =~ "starts with its project and a hyphen"
+    assert output =~ ".changes/unreleased/ehos-Added-1.yaml"
+  end
+
+  test "a fragment the change turns into a link fails", %{tmp_dir: dir} do
+    fragment = Path.join(dir, ".changes/unreleased/ehos-Added-1.yaml")
+    File.rm!(fragment)
+    File.ln_s!("../../mix.exs", fragment)
+    GitCheckout.commit!(dir, %{})
+
+    assert {output, 1} = fragment_step(dir)
+    assert output =~ "starts with its project and a hyphen"
     assert output =~ ".changes/unreleased/ehos-Added-1.yaml"
   end
 

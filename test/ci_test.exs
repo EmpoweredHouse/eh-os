@@ -645,7 +645,14 @@ defmodule Ehos.CITest do
 
     # Each job calls its own stage, so the key goes to `open` and `tag` alone.
     for stage <- ~w(open merged tag),
-        do: assert(jobs[stage]["uses"] =~ "/.github/workflows/ehos-release-#{stage}.yml@")
+        do:
+          assert(
+            String.starts_with?(
+              jobs[stage]["uses"],
+              "EmpoweredHouse/ehos-tools/.github/workflows/ehos-release-#{stage}.yml@"
+            )
+          )
+
     assert on["workflow_dispatch"]["inputs"]["component"]["default"] == "ehos"
 
     # `refresh` is the stage `open` again, on the open release pull request of the component.
@@ -659,7 +666,7 @@ defmodule Ehos.CITest do
   # pins again.
   test "the release stages and the pins workflow are pinned by the commit an ehos_release tag names" do
     pins =
-      for file <- Path.wildcard(".github/workflows/*.yml"),
+      for file <- Path.wildcard(".github/**/*.{yml,yaml}"),
           [_, workflow, commit, tag] <-
             Regex.scan(
               ~r/uses: EmpoweredHouse\/ehos-tools\/\.github\/workflows\/(ehos-[a-z-]+\.yml)@(\S+) # (\S+)/,
@@ -668,13 +675,16 @@ defmodule Ehos.CITest do
           uniq: true,
           do: {workflow, commit, tag}
 
-    # Every call of an ehos-tools workflow has the pinned form, so none escapes the list.
-    calls =
-      for file <- Path.wildcard(".github/workflows/*.yml"),
-          [call] <- Regex.scan(~r/uses: EmpoweredHouse\/ehos-tools\/.*/, File.read!(file)),
-          do: call
+    # Every call of ehos-tools, however it is spelled, has the pinned form, so none escapes the
+    # list.
+    unpinned =
+      for file <- Path.wildcard(".github/**/*.{yml,yaml}"),
+          [call] <- Regex.scan(~r/uses:\s*['"]?empoweredhouse\/ehos-tools\/.*/i, File.read!(file)),
+          not (call =~
+                 ~r/\Auses: EmpoweredHouse\/ehos-tools\/\.github\/workflows\/ehos-[a-z-]+\.yml@\S+ # \S+\s*\z/),
+          do: {file, call}
 
-    assert length(Enum.uniq(calls)) == length(pins)
+    assert unpinned == []
 
     assert [{_, commit, tag} | _] = pins
     assert commit =~ ~r/\A[0-9a-f]{40}\z/
