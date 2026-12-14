@@ -200,8 +200,9 @@ defmodule Ehos.Deployments.Reads do
 
   # The latest deployment of each application in each environment not removed that succeeded,
   # failed or was withdrawn (a utility service's copy, D-188): one still pending or activating, or
-  # superseded before it was written, does not hide the failure before it. Only those decided in the window, and a day before it for an
-  # activation that failed late, are read, so Home does not read every deployment ever made.
+  # superseded before it was written, does not hide the failure before it. Only those decided in
+  # the window, and a day before it for an activation that failed late, are read, so Home does not
+  # read every deployment ever made.
   defp latest_settled(application_ids) do
     from d in Deployment,
       join: e in subquery(Environments.current()),
