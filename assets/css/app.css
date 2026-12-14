@@ -66,6 +66,11 @@
   }
 }
 
+/* The tabs of an object run under the padding of the main column, to its edges (Layouts.app). */
+#main #object-tabs {
+  @apply -mx-5 px-5 sm:-mx-7 sm:px-7;
+}
+
 /* A row of a list that opens its object (docs/DESIGN.md, "Lists"): the link of its last cell
    covers the whole row. */
 @utility row-opens {

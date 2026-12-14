@@ -11,7 +11,7 @@ defmodule EhosWeb.InstallationComponents do
   use Phoenix.Component
   use EhosWeb, :verified_routes
 
-  import EhosWeb.CoreComponents, only: [object_header: 1, object_tabs: 1]
+  import EhosDesign.Components, only: [object_header: 1, object_tabs: 1]
 
   @doc """
   The installation's header and tabs. `active` is the id of the tab the page shows or is under.

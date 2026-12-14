@@ -17,7 +17,9 @@ defmodule EhosWeb.EnvironmentComponents do
     statics: EhosWeb.static_paths()
 
   import EhosWeb.CoreComponents,
-    only: [badge: 1, button: 1, field_errors: 1, input: 1, section: 1, table: 1, table_card: 1]
+    only: [badge: 1, button: 1, field_errors: 1, input: 1, section: 1, table: 1]
+
+  import EhosDesign.Components, only: [table_card: 1]
 
   import EhosWeb.SourceComponents, only: [build_link: 1]
 

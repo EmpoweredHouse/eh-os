@@ -24,7 +24,7 @@
   "ehos_bus": {:git, "https://github.com/EmpoweredHouse/ehos-tools.git", "4b0f14aeb613dc1cdf62170096e425bfb59f377e", [sparse: "packages/ehos_bus", ref: "4b0f14aeb613dc1cdf62170096e425bfb59f377e"]},
   "ehos_contract": {:git, "https://github.com/EmpoweredHouse/ehos_contract.git", "3b6bf859106c456a737840b2a5e1cb02b868e2ae", [sparse: "packages/ehos_contract", ref: "3b6bf859106c456a737840b2a5e1cb02b868e2ae"]},
   "ehos_contract_graph": {:git, "https://github.com/EmpoweredHouse/ehos_contract.git", "cb7d90d9cac62209848a1c4b98166e789e415a17", [sparse: "packages/ehos_contract_graph", ref: "cb7d90d9cac62209848a1c4b98166e789e415a17"]},
-  "ehos_design": {:git, "https://github.com/EmpoweredHouse/ehos-tools.git", "c0d8a8c29a7eafa84bd757d3ccc5d858107f0110", [sparse: "packages/ehos_design", ref: "c0d8a8c29a7eafa84bd757d3ccc5d858107f0110"]},
+  "ehos_design": {:git, "https://github.com/EmpoweredHouse/ehos-tools.git", "e40613205de0d6b7a785f50dc60718eb8afd6c3d", [sparse: "packages/ehos_design", ref: "e40613205de0d6b7a785f50dc60718eb8afd6c3d"]},
   "ehos_diagrams": {:git, "https://github.com/EmpoweredHouse/ehos-tools.git", "2198050364cee447b66b010ac31dfd6df9c9262e", [sparse: "packages/ehos_diagrams", ref: "2198050364cee447b66b010ac31dfd6df9c9262e"]},
   "ehos_platform": {:git, "https://github.com/EmpoweredHouse/ehos-tools.git", "6ef753f2b72a8fd036e7171e47af69fe209cf2a0", [sparse: "packages/ehos_platform", ref: "6ef753f2b72a8fd036e7171e47af69fe209cf2a0"]},
   "ehos_tunnel": {:git, "https://github.com/EmpoweredHouse/ehos-tools.git", "072237418ce7d72287153af6cdecef70bf9dfe42", [sparse: "packages/ehos_tunnel", ref: "072237418ce7d72287153af6cdecef70bf9dfe42"]},
