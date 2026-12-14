@@ -11,8 +11,8 @@ consulted: []
 
 When a person revokes a subscription and gives it again, the subscriber must not get the events
 published in between. EHOS tells one grant from the next by its start time. Two grants can still
-get the same time. An older version of EHOS can revoke and give a grant again during an upgrade,
-or both can happen within one second. The subscriber then keeps its old queue, with the events of
+get the same time: during an upgrade, from an older version of EHOS, or within one second. The
+subscriber then keeps its old queue, with the events of
 the gap. Now the database counts each change of the version in force, and a new grant always
 starts at least one second after the last one. A grant that starts in the future by the operator's
 clock now replaces the old queue at once.
@@ -32,8 +32,9 @@ new grant to carry the old grant's time ([#2475](https://github.com/EmpoweredHou
   plane keeps a grant's time when the row names the version in force before the write. The row
   names A, and the version before is A again, so the time stays. The row of `versions_in_force` is
   updated in place, so its id does not tell either, and its `activated_at` has whole seconds.
-- **A revocation and a new grant within one second.** A time is rounded up to the next whole
-  second, so a grant revoked and given again in the same second gets the same time. If both are put
+- **A grant given, revoked and given again within one second.** A time is rounded up to the next
+  whole second, so a grant given again in the same second as the grant before it gets the same
+  time. If both are put
   in force before the operator sees the revocation, it reads the metadata as the same grant and
   keeps the consumer.
 
@@ -89,9 +90,10 @@ the consumer again at once.
    means another writer changed the version in between, and the grant takes a new time. This
    replaces D-226's comparison of the version the row names.
 3. **The poller takes a new time too.** Before it writes a subscriber's object, the governance plane
-   compares each grant's count with its version in force's, under the application's lock. A grant
-   whose count differs, as after an older governance plane's writes, takes a new time there, so an
-   object never carries a time that a change of version may have broken.
+   compares each grant's count with its version in force's: only for an object with grants, with
+   the object's lock taken first and the application's row after it, as a deployment takes them. A
+   grant whose count differs, as after an older governance plane's writes, takes a new time there,
+   so an object never carries a time that a change of version may have broken.
 4. **A new time is strictly later than the grant's last.** A revoked grant's row stays, marked
    revoked, with its last time, so that a grant given again knows it. A new time is the later of the
    time now and one second after the last time, rounded up to the next whole second as D-226 writes
@@ -115,17 +117,20 @@ admission, the spec and the metadata, and what a spec or a consumer without them
 
 ### Consequences
 
-- Good, because a grant revoked and given again always takes a later time, so the operator makes
-  its consumer again, whatever the clocks or the version of the governance plane that revoked it,
-  once a governance plane of this version writes the object.
+- Good, because a grant revoked and given again takes a later time while its row is kept, so the
+  operator makes its consumer again, whatever the clocks or the version of the governance plane
+  that revoked it, once a governance plane of this version writes the object.
 - Good, because the CRD, the spec and the consumer's metadata stay as D-226 has them: no rollout
   of a field, and no rule of the operator for a spec and a metadata that disagree on a new field.
 - Good, because a grant that held keeps its time over any number of releases, and a write that puts
   the same version again counts nothing.
-- Bad, because a grant given again within one second of its revocation starts one second later
-  than the person gave it: the subscriber misses the events of that second. That is of the size
-  D-226 already accepts for the difference between two clocks.
-- Bad, because the table of versions in force gets a trigger, the second in eh-os's schema after
+- Bad, because a grant given again less than one second after the grant before it started starts
+  up to one second later than the person gave it: the subscriber misses the events of that second.
+  That is of the size D-226 already accepts for the difference between two clocks.
+- Bad, because a removal of the application or of its version in force drops the rows, and with
+  them the last times: the next grant takes the time now alone, as in D-226. If the old consumer
+  is still in place and the governance plane's clock is behind its metadata's, it is kept.
+- Bad, because the table of versions in force gets a trigger, the first in eh-os's schema outside
   the audit record's, and the table of grants keeps a row for each grant ever given in an
   environment, until its application or version in force is removed.
 - Bad, because a data migration that changes `manifest_version_id` of a version in force raises
@@ -154,14 +159,15 @@ admission, the spec and the metadata, and what a spec or a consumer without them
   - a version put in force again by a write that does not touch the table of grants, as an older
     governance plane makes, gives a new time, later than the old;
   - a version that keeps a grant keeps its time;
-  - a grant revoked and given again within one second gets a time one second later than its last;
+  - a grant given, revoked and given again within one second gets a time one second later than its
+    last;
   - the poller's read takes a new time for a grant whose count differs from its version in force's.
 - Tests in `test/ehos/operator/nats/streams_test.exs`: a consumer an earlier grant made is purged
   and made again at once, starting at the spec's time, while its grant is more than 1 minute ahead,
   and the result says the time is ahead; one its own grant made is kept and refused; a consumer
   whose metadata names a later time is refused with the remedy.
-- `test/cluster/nats_streams_test.exs`: a grant revoked and given again within one second, with
-  the operator stopped, gets no message published in between, and the test asserts that both grants
+- `test/cluster/nats_streams_test.exs`: a grant given, revoked and given again within one second,
+  with the operator stopped, gets no message published in between, and the test asserts that both grants
   were put in force within that second; a consumer made with a start time in the future gets
   nothing published before it.
 
