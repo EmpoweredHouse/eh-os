@@ -29,8 +29,10 @@ defmodule Ehos.Operator.Nats.Streams do
   consumer, starts there, or at every message of a stream the pass made, and keeps that time in its
   metadata. One whose metadata names an earlier time was made by a grant revoked since: the pass
   purges its parked copies and makes it again, at its grant's time, as soon as it lists the
-  consumer, before it makes any (#2474). A time the operator cannot read, ahead of its clock by
-  more than 1 minute, or earlier than the metadata's is refused, and the consumer kept as it is.
+  consumer, before it makes any (#2474), also while that time is more than 1 minute ahead of the
+  operator's clock (D-228), which the result still refuses. A time the operator cannot read, or
+  earlier than the metadata's, is refused, and the consumer kept as it is; so is one ahead of its
+  clock whose consumer is not in place, or was made by that grant.
   One made before grants had times is kept, and gets the time in its metadata. What follows holds
   for a grant without its time, from a governance plane before D-226.
 
@@ -260,9 +262,9 @@ defmodule Ehos.Operator.Nats.Streams do
           event: event,
           application: application,
           engine_consumer: engine_consumer,
-          grant: grant(deployment),
-          since: granted_since(subscription, {engine_consumer, name}, now)
+          grant: grant(deployment)
         }
+        |> Map.merge(granted_since(subscription, {engine_consumer, name}, now))
       end
 
     # One deployment per application and environment names a consumer; should two, one waiting
@@ -279,32 +281,39 @@ defmodule Ehos.Operator.Nats.Streams do
 
   # D-226: since when the consumer's grant is in force, as the governance plane writes it beside
   # its engine consumer, in whole seconds: nil from a governance plane before it, or why the
-  # operator refuses the time, which it cannot read or which is ahead of its clock.
+  # operator refuses the time, which it cannot read or which is ahead of its clock. D-228: a time
+  # ahead is kept as `ahead`, which only the remake of a consumer an earlier grant made reads.
   defp granted_since(subscription, {engine_consumer, name}, now) do
     granted = subscription["granted"]
     granted = if is_list(granted), do: granted, else: []
 
     case Enum.find(granted, &(is_map(&1) and &1["consumer"] == engine_consumer)) do
-      nil -> nil
+      nil -> %{since: nil, ahead: nil}
       %{"since" => since} when is_binary(since) -> granted_at(since, name, now)
-      _no_time -> {:refused, unread_grant(name, "no time")}
+      _no_time -> %{since: {:refused, unread_grant(name, "no time")}, ahead: nil}
     end
   end
 
   defp granted_at(since, name, now) do
-    with {:ok, at, _offset} <- DateTime.from_iso8601(since),
-         at = whole_second(at),
-         false <- DateTime.diff(at, now) > @ahead_seconds do
-      at
-    else
-      {:error, _reason} ->
-        {:refused, unread_grant(name, since)}
+    case DateTime.from_iso8601(since) do
+      {:ok, at, _offset} -> granted_at(whole_second(at), since, name, now)
+      {:error, _reason} -> %{since: {:refused, unread_grant(name, since)}, ahead: nil}
+    end
+  end
 
-      true ->
-        {:refused,
-         "The grant of the durable consumer #{name} starts at #{since}, more than 1 minute " <>
-           "after the clock of the operator, so the operator neither makes nor changes the " <>
-           "consumer. Make the clocks of the governance plane and the operator agree."}
+  defp granted_at(at, since, name, now) do
+    if DateTime.diff(at, now) > @ahead_seconds do
+      %{
+        since:
+          {:refused,
+           "The grant of the durable consumer #{name} starts at #{since}, more than 1 minute " <>
+             "after the clock of the operator, so the operator makes the consumer only to " <>
+             "replace one an earlier grant made. Make the clocks of the governance plane and " <>
+             "the operator agree."},
+        ahead: at
+      }
+    else
+      %{since: at, ahead: nil}
     end
   end
 
@@ -922,6 +931,8 @@ defmodule Ehos.Operator.Nats.Streams do
   # #2474: decided from what NATS listed of each consumer once the pass pruned its stream, before
   # any is made, so that no read of how consumers take their messages holds it back. A stream the
   # pass did not list waits, as its consumers do; one it made again has none of what it listed.
+  # D-228: a consumer an earlier grant made is made again at once, at its grant's time, also while
+  # that time is ahead of the operator's clock; the result still says it is ahead.
   defp consumers_regranted(pass, connection, wanted) do
     {remakes, pass} =
       wanted.consumers
@@ -933,6 +944,7 @@ defmodule Ehos.Operator.Nats.Streams do
           :kept -> {remakes, pass}
           :tagged -> {remakes, put_in(pass.tagged[consumer.name], consumer.since)}
           :remade -> {[consumer | remakes], pass}
+          {:remade, at, message} -> {[%{consumer | since: at} | remakes], refused(pass, message)}
           {:refused, message} -> {remakes, refused(pass, message)}
         end
       end)
@@ -943,6 +955,19 @@ defmodule Ehos.Operator.Nats.Streams do
   end
 
   defp regranted(%{since: nil}, _config), do: :kept
+
+  defp regranted(%{since: {:refused, message}, ahead: %DateTime{} = at, name: name}, config) do
+    held = get_in(config, ["metadata", @granted_key])
+
+    with {:ok, made, _offset} <- DateTime.from_iso8601(held || ""),
+         :lt <- DateTime.compare(made, at) do
+      {:remade, at, message}
+    else
+      :gt -> compared(:gt, {at, held}, name)
+      _kept -> {:refused, message}
+    end
+  end
+
   defp regranted(%{since: {:refused, message}}, _config), do: {:refused, message}
 
   defp regranted(%{since: since, name: name}, config) do
@@ -974,7 +999,8 @@ defmodule Ehos.Operator.Nats.Streams do
     do:
       {:refused,
        "The grant of the durable consumer #{name} starts at #{iso8601(since)}, before the " <>
-         "grant that made the consumer, at #{held}, so the operator keeps the consumer as it is."}
+         "grant that made the consumer, at #{held}, so the operator keeps the consumer as it is. " <>
+         "Delete the consumer, and the operator makes it again from its grant."}
 
   defp unread_metadata(name, held),
     do:

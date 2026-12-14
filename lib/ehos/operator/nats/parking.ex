@@ -103,7 +103,8 @@ defmodule Ehos.Operator.Nats.Parking do
           application: String.t(),
           engine_consumer: String.t(),
           grant: %{String.t() => String.t() | pos_integer()},
-          since: DateTime.t() | {:refused, String.t()} | nil
+          since: DateTime.t() | {:refused, String.t()} | nil,
+          ahead: DateTime.t() | nil
         }
 
   @typedoc """

@@ -1354,7 +1354,10 @@ defmodule Ehos.Operator.Nats.StreamsTest do
     end
 
     # The operator's clock is at 12:00:00: a minute ahead is taken, a second more is not.
-    test "refuses a grant's time more than 1 minute ahead of its clock", c do
+    # D-228: the consumer an earlier grant made is made again at once, at the time ahead; the
+    # consumer not in place waits, and both say the time is ahead.
+    test "makes again at once a consumer an earlier grant made while its grant is ahead of its clock",
+         c do
       held = granted_consumer(@ledger, "2026-11-28T11:00:00Z")
       account = FakeJetStream.stub(%{"billing" => {stream("billing"), [{c.ledger, held}]}})
       mock_keys_and_ca(c.keys)
@@ -1362,17 +1365,47 @@ defmodule Ehos.Operator.Nats.StreamsTest do
       deployments =
         granted_deployments(%{
           @ledger => "2026-11-28T12:01:01Z",
-          @audit => "2026-11-28T12:01:00Z"
+          @audit => "2026-11-28T12:01:30Z"
         })
+
+      assert {:ok, %{refused: refused}} =
+               Streams.ensure(@conn, environment(["billing"]), deployments, c.settings, @now)
+
+      assert length(refused) == 2
+      assert Enum.all?(refused, &(&1 =~ "more than 1 minute after the clock of the operator"))
+
+      assert writes(account) == [
+               {:delete_consumer, "billing", c.ledger},
+               {:create_consumer, "billing", granted_consumer(@ledger, "2026-11-28T12:01:01Z")}
+             ]
+    end
+
+    test "keeps a consumer its own grant made while that grant is ahead of its clock", c do
+      held = granted_consumer(@ledger, "2026-11-28T12:01:01Z")
+      account = FakeJetStream.stub(%{"billing" => {stream("billing"), [{c.ledger, held}]}})
+      mock_keys_and_ca(c.keys)
+      deployments = granted_deployments(%{@ledger => "2026-11-28T12:01:01Z"})
 
       assert {:ok, %{refused: [refused]}} =
                Streams.ensure(@conn, environment(["billing"]), deployments, c.settings, @now)
 
       assert refused =~ "more than 1 minute after the clock of the operator"
+      assert writes(account) == []
+    end
 
-      assert writes(account) == [
-               {:create_consumer, "billing", granted_consumer(@audit, "2026-11-28T12:01:00Z")}
-             ]
+    test "tells to delete a consumer a later grant made while the grant is ahead of its clock",
+         c do
+      held = granted_consumer(@ledger, "2026-11-28T12:05:00Z")
+      account = FakeJetStream.stub(%{"billing" => {stream("billing"), [{c.ledger, held}]}})
+      mock_keys_and_ca(c.keys)
+      deployments = granted_deployments(%{@ledger => "2026-11-28T12:01:01Z"})
+
+      assert {:ok, %{refused: [refused]}} =
+               Streams.ensure(@conn, environment(["billing"]), deployments, c.settings, @now)
+
+      assert refused =~ "before the grant that made the consumer"
+      assert refused =~ "Delete the consumer"
+      assert writes(account) == []
     end
 
     # #2474: the listing names a consumer an earlier grant made, of a stream gone before the pass
