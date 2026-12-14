@@ -224,19 +224,20 @@ defmodule EhosWeb.PeopleLive do
 
     <.section :if={not @self?} id="sign-in" title="Sign-in">
       <:description>
-        <%= if @mail? and joined?(@person) do %>
-          If you reset the password of this person, EHOS sends them a link that sets a new one.
-          Their password works until they use the link.
-        <% end %>
-        <%= if @mail? and not joined?(@person) and not @resendable? and
-                 not Person.disabled?(@person) do %>
-          This person has not joined yet. If you send the invitation again, EHOS sends them a new
-          link that works for {Accounts.invitation_validity_in_days()} days. The link they have
-          works until it expires.
-        <% end %>
-        <%= if @mail? and @resendable? do %>
-          An application invited this person. If you send the invitation again, EHOS sends them a
-          new link to that application. Their roles do not change.
+        <%!-- What the buttons below do, for the buttons a person who is not disabled is shown. --%>
+        <%= if @mail? and not Person.disabled?(@person) do %>
+          <%= cond do %>
+            <% joined?(@person) -> %>
+              If you reset the password of this person, EHOS sends them a link that sets a new
+              one. Their password works until they use the link.
+            <% @resendable? -> %>
+              An application invited this person. If you send the invitation again, EHOS sends
+              them a new link to that application. Their roles do not change.
+            <% true -> %>
+              This person has not joined yet. If you send the invitation again, EHOS sends them a
+              new link that works for {Accounts.invitation_validity_in_days()} days. The link they
+              have works until it expires.
+          <% end %>
         <% end %>
         If you sign out the terminals of this person, their commands stop within 10 minutes. They
         can sign in again. If you disable this person, EHOS ends all their sessions now, open pages
@@ -830,14 +831,17 @@ defmodule EhosWeb.PeopleLive do
 
   @doc """
   What the console says when a people manager's reset of `person` is refused: for someone who has
-  not joined, whose button sends the invitation again (#2519), in those words; otherwise as
-  `reset_refusal/1`.
+  not joined, whose button sends the invitation again (#2519), a refusal the page can meet names
+  the invitation; otherwise as `reset_refusal/1`. Without mail the page offers no button.
   """
   @spec reset_refusal(atom(), Person.t()) :: String.t()
   def reset_refusal(:too_many_links, %Person{confirmed_at: nil}),
     do:
       "EHOS did not send the invitation again. People managers sent it 3 times in the last " <>
         "hour. Try again later."
+
+  def reset_refusal(:disabled, %Person{confirmed_at: nil}),
+    do: "EHOS did not send the invitation again. The person is disabled. Enable them first."
 
   def reset_refusal(:not_mailed, %Person{confirmed_at: nil}),
     do: "EHOS did not send the link. The email server did not take it. Send the invitation again."

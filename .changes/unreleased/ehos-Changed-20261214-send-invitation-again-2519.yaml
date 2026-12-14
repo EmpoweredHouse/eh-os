@@ -1,6 +1,6 @@
 project: ehos
 kind: Changed
-body: 'On the page of a person who has not joined, the button "Reset password" is now "Send invitation again". It mails the person a new invitation link. The page says that the new link works for 7 days. It also says that the link the person has still works. A person whom an application invited sees only the button that sends the invitation of their application again.'
+body: 'On the page of a person who has not joined, the button "Reset password" is now "Send invitation again". It mails the person a new invitation link. The page says that the new link works for 7 days. It also says that the link the person has still works. On the page of a person whom an application invited, the only button that sends an invitation sends the invitation of their application again.'
 time: 2026-12-14T22:05:00.000000+01:00
 custom:
     Breaking: "No"

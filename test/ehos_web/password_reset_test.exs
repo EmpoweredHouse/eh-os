@@ -329,6 +329,30 @@ defmodule EhosWeb.PasswordResetTest do
                "EHOS did not send the invitation again. People managers sent it 3 times"
     end
 
+    test "in the console says that the invitation was not mailed when the relay refuses", c do
+      person = unconfirmed_person_fixture()
+      mock_deliver({:error, :refused})
+
+      {:ok, view, _html} =
+        c.conn |> log_in_person(c.admin) |> live(~p"/people?edit=#{person.id}")
+
+      assert view |> element("#reset-password-#{person.id}") |> render_click() =~
+               "The email server did not take it. Send the invitation again."
+    end
+
+    test "in the console says that the invitation was not sent to a person disabled meanwhile",
+         c do
+      person = unconfirmed_person_fixture()
+
+      {:ok, view, _html} =
+        c.conn |> log_in_person(c.admin) |> live(~p"/people?edit=#{person.id}")
+
+      {:ok, _disabled} = Accounts.disable_person(Scope.for_person(c.admin), person)
+
+      assert view |> element("#reset-password-#{person.id}") |> render_click() =~
+               "EHOS did not send the invitation again. The person is disabled."
+    end
+
     test "in the console shows the joined button once the person has joined", c do
       person = unconfirmed_person_fixture()
 
