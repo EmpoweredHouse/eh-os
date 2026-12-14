@@ -1,0 +1,7 @@
+project: ehos
+kind: Fixed
+body: Installation › Audit and `GET /api/v1/audit` show the decisions of a person who reads the audit record in several applications without a wait when those applications are quiet. Before, such a page could take up to 0.2 seconds in an audit record of 5 million decisions.
+time: 2026-12-14T15:00:00.000000+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/eh-os#2507

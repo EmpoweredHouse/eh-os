@@ -34,6 +34,11 @@ defmodule Ehos.Audit.PlansTest do
       {:application, retired.id, gone.id}
     )
 
+    # Two places whose rows are all old: the retired application, and another in the retired
+    # environment.
+    of_two = person_fixture()
+    bind_role(of_two, "ehos.application_administrator", {:application, retired.id})
+    bind_role(of_two, "ehos.application_administrator", {:application, hd(busy).id, gone.id})
     fresh_record!()
     start = DateTime.add(DateTime.utc_now(), -730 * 86_400, :second)
 
@@ -72,6 +77,7 @@ defmodule Ehos.Audit.PlansTest do
       platform: Scope.for_person(administrator),
       reader: Scope.for_person(reader),
       environment_reader: Scope.for_person(environment_reader),
+      of_two: Scope.for_person(of_two),
       # A row halfway through the retired places' rows, where a later page starts.
       before: rows |> Enum.at(999) |> then(&{&1.occurred_at, &1.id}),
       retired: retired,
@@ -168,6 +174,28 @@ defmodule Ehos.Audit.PlansTest do
       assert plan(c.reader, [outcome: :refused], @mode) =~
                "using audit_events_application_refused_index on audit_events"
     end
+
+    test "the page of a reader of two places merges a page of each, read in order (#{mode} plan)",
+         c do
+      # Sorts off: each part of the merge may still walk back by time and sort, as one place's page
+      # did before #2511, and #2517 is open for it. This test asks only whether an index serves each
+      # part in order.
+      plan = plan(c.of_two, [], @mode, :sorts_off)
+
+      # Each of the two places is read backwards through an index of its place: the application's,
+      # or, for the one in an environment, the environment's. Nothing sorts or scans the table.
+      assert plan =~ "Merge Append"
+
+      assert length(
+               Regex.scan(
+                 ~r/Index Scan Backward using audit_events_(application|environment)_id_occurred_at_id_index /,
+                 plan
+               )
+             ) == 2
+
+      refute plan =~ ~r/(^|->  )(Incremental )?Sort$|Seq Scan|Bitmap/m
+      refute plan =~ "audit_events_occurred_at_index"
+    end
   end
 
   # #2511: the plans are read on a table that holds the test's rows only, with every index the
@@ -214,8 +242,10 @@ defmodule Ehos.Audit.PlansTest do
   # The plan may not read the whole table: at 20,000 rows that is a fair choice, at millions it is
   # not. Nor may it take a bitmap scan, which reads an index in no order and sorts after. So the
   # plan names the index that gives the page its order: the place's own, or the record's time,
-  # walked back until the page is full.
-  defp plan(scope, opts, mode) do
+  # walked back until the page is full. Sorts stay on: the walk back by time sorts what it finds,
+  # and a test with sorts off passes the read that takes it (#2511). fresh_record!/0 keeps the
+  # costs still from run to run instead.
+  defp plan(scope, opts, mode, sorts \\ :sorts_on) do
     {sql, params} =
       statement(fn -> {:ok, _} = Audit.list_events(scope, fn _ids -> %{} end, opts) end)
 
@@ -225,6 +255,12 @@ defmodule Ehos.Audit.PlansTest do
     Repo.query!("SET LOCAL plan_cache_mode = force_#{mode}_plan")
     Repo.query!("SET LOCAL enable_seqscan = off")
     Repo.query!("SET LOCAL enable_bitmapscan = off")
+
+    if sorts == :sorts_off do
+      Repo.query!("SET LOCAL enable_sort = off")
+      Repo.query!("SET LOCAL enable_incremental_sort = off")
+    end
+
     Repo.query!("PREPARE #{name} AS " <> sql)
     # Not in an `after`: a failed EXPLAIN aborts the transaction, and a DEALLOCATE then would hide
     # its error. The statement left prepared on the connection has a name no other test uses.

@@ -683,25 +683,79 @@ defmodule Ehos.Audit do
         {:error, :forbidden}
 
       held ->
-        where = narrowed(Keyword.get(opts, :where), held)
-        outcome = Keyword.get(opts, :outcome)
-        place = page_place(where, held, outcome)
-        within = Enum.reduce(held, dynamic(false), &dynamic([e], ^&2 or ^inside(&1, place)))
-
-        {:ok,
-         Repo.all(
-           from(e in Event,
-             where: ^within,
-             order_by: ^page_order(place),
-             limit: ^Keyword.get(opts, :limit, 200),
-             preload: [:application, :environment]
-           )
-           |> older_than(Keyword.get(opts, :before))
-           |> placed_in(where, place)
-           |> decided(outcome)
-         )
-         |> labelled(labels)}
+        {:ok, held |> page(opts) |> labelled(labels)}
     end
+  end
+
+  defp page(held, opts) do
+    limit = Keyword.get(opts, :limit, 200)
+    read = reading(held, opts)
+
+    Repo.all(
+      from(e in newest(held, limit, read),
+        order_by: ^page_order(read.place),
+        limit: ^limit,
+        preload: [:application, :environment]
+      )
+    )
+  end
+
+  defp reading(held, opts) do
+    where = needed_where(Keyword.get(opts, :where), held)
+    outcome = Keyword.get(opts, :outcome)
+
+    %{
+      where: where,
+      outcome: outcome,
+      before: Keyword.get(opts, :before),
+      place: page_place(where, held, outcome)
+    }
+  end
+
+  # The platform's reader reads the whole record, and the reader of one place reads it through that
+  # place's index. The rows of several places ORed have no index order, so the record was walked
+  # back by time until the page was full: 0.1 to 0.2 seconds at 5 million rows for a reader of two
+  # quiet applications (#2507). Each place gives its own newest page instead, and PostgreSQL merges
+  # the pages in order, reading about one page and a row of each place: under 1 ms for 2 places and
+  # for 60, at 200 and at 500 rows a page. The pages are whole rows: their ids read back from the
+  # table by IN were joined to the whole record, 0.5 seconds for 60 places at 500 rows a page.
+  defp newest(held, limit, read) do
+    if merged?(held),
+      do: subquery(places(held, limit, read)),
+      else:
+        narrowed(
+          Enum.reduce(held, dynamic(false), &dynamic(^&2 or ^inside(&1, read.place))),
+          read
+        )
+  end
+
+  defp merged?(held), do: match?([_, _ | _], held) and :platform not in held
+
+  # UNION ALL, as no two of the places hold the same row once a place another holds is left out:
+  # `Authority.scopes/2` names each place once.
+  # A union's first query gives the whole union its ORDER BY and LIMIT, so it is one that finds
+  # nothing, and each place is a query of its own after it, in time order: the merge needs no sort.
+  defp places(held, limit, read) do
+    held
+    |> Enum.reject(fn place ->
+      Enum.any?(held, &(&1 != place and Authority.contains?(&1, place)))
+    end)
+    |> Enum.reduce(from(e in Event, where: false), fn place, union ->
+      own =
+        from(e in narrowed(inside(place, read.place), read),
+          order_by: [desc: e.occurred_at, desc: e.id],
+          limit: ^limit
+        )
+
+      union_all(union, ^own)
+    end)
+  end
+
+  defp narrowed(within, read) do
+    from(e in Event, where: ^within)
+    |> older_than(read.before)
+    |> placed_in(read.where, read.place)
+    |> decided(read.outcome)
   end
 
   @doc """
@@ -788,20 +842,22 @@ defmodule Ehos.Audit do
   # place's rows are spread evenly through it: a retired application with a tenth of the record's
   # rows, all old, read 900,000 rows of a million for its page, in 0.3 seconds. The place is
   # compared with `= ANY`, never with `=` (same/3): PostgreSQL drops an ordering by a column `=`
-  # fixes, and the time index serves the page again. A later page's cursor still bounds the time index, but
-  # then the time index reads every row before the cursor and sorts them, which the planner can
-  # count, so it takes it only when those rows are few.
+  # fixes, and the time index serves the page again. A later page's cursor still bounds the time
+  # index, but then the time index reads every row before the cursor and sorts them, which the
+  # planner can count, so it takes it only when those rows are few.
   defp page_order({:application, _id}), do: [desc: :application_id] ++ page_order(nil)
   defp page_order({:environment, _id}), do: [desc: :environment_id] ++ page_order(nil)
   defp page_order(nil), do: [desc: :occurred_at, desc: :id]
 
-  # The page's one place. Refusals by environment have no index in that order: their page stays in
-  # time order, which the refusals' indexes give, with the environment as a filter.
-  defp page_place(where, held, :refused) do
-    with {:environment, _id} <- narrowest(where, held), do: nil
-  end
+  # The page's one place. The page of several places is merged from a page of each, in time order,
+  # and has none.
+  defp page_place(where, held, outcome),
+    do: if(merged?(held), do: nil, else: one_place(narrowest(where, held), outcome))
 
-  defp page_place(where, held, _outcome), do: narrowest(where, held)
+  # Refusals by environment have no index in that order: their page stays in time order, which the
+  # refusals' indexes give, with the environment as a filter.
+  defp one_place({:environment, _id}, :refused), do: nil
+  defp one_place(place, _outcome), do: place
 
   # The narrowest place every row of the page shares: the environment that `where:` names or a
   # reader's only scope is in, else the application that `where:` names or a reader's only scope
@@ -816,10 +872,10 @@ defmodule Ehos.Audit do
 
   # A `where:` that a reader's only scope already holds is left out: the planner multiplies the two
   # conditions on the same column, takes a place of thousands of rows for a few, and sorts them all.
-  defp narrowed({:application, id}, [{:application, id}]), do: nil
-  defp narrowed({:application, id}, [{:application, id, _environment_id}]), do: nil
-  defp narrowed({:environment, id}, [{:application, _application_id, id}]), do: nil
-  defp narrowed(where, _held), do: where
+  defp needed_where({:application, id}, [{:application, id}]), do: nil
+  defp needed_where({:application, id}, [{:application, id, _environment_id}]), do: nil
+  defp needed_where({:environment, id}, [{:application, _application_id, id}]), do: nil
+  defp needed_where(where, _held), do: where
 
   defp placed_in(query, nil, _place), do: query
 

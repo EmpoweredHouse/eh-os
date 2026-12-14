@@ -222,14 +222,18 @@ Look for these on purpose; each one has already happened here.
   then cut off a person's codes by the grant's subject with no index. For each longer retention,
   list the queries of the table and check each plan with `EXPLAIN (GENERIC_PLAN)` on a table of
   the new size, as `test/ehos/repo/prune_test.exs` does.
-
-- A read that must use an index made for it is checked on a table the planner sees as production
-  would, at each shape the read takes. A test's `ANALYZE` on a table that other tests write and
-  roll back counts their dead rows, and its plans change from run to run: plan on a table of the
-  test's own, as `test/ehos/audit/plans_test.exs` does. A column compared with `=` is dropped from
-  the order, so the page's place is compared with `= ANY`. A later page must seek its cursor in an
-  index condition, not filter it. #2511's first two rounds each fixed one shape and broke another:
-  an environment reader's page, a later page, a page of refusals.
+- A plan test on the shared test database fails from run to run. Its rows roll back with the
+  sandbox, but `ANALYZE` counts the pages of the dead rows outside the transaction: 82,000 pages
+  for 20,000 rows after a few runs of `test/ehos/audit/plans_test.exs` (#2507, #2511). Plan on a
+  table of the test's own, as that file's `fresh_record!/0` does, and run the file 20 times in a
+  row before it is trusted. Turn off only the plans that are a fair choice at the test's size and
+  not at production's (a sequential or bitmap scan). A test with sorts off passes a walk back by
+  time, which sorts what it finds: it hid #2511's defect, and still hides #2517's.
+- A read that must use an index made for it is checked at each shape the read takes. A column
+  compared with `=` is dropped from the order, so the page's place is compared with `= ANY`. A
+  later page must seek its cursor in an index condition, not filter it. #2511's first two review
+  rounds each fixed one shape and broke another: an environment reader's page, a later page, a page
+  of refusals.
 
 **TLS and the console's address**
 
