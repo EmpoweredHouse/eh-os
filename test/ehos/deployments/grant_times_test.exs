@@ -187,15 +187,20 @@ defmodule Ehos.Deployments.GrantTimesTest do
       end)
 
     refute_received {:applied, _spec}
-    assert [_once] = Regex.scan(~r/does not know a field/, log)
+    assert [_once] = Regex.scan(~r/is not written again/, log)
 
-    # Another value is written again: only a dropped field is taken as dropped.
+    # Another value is written again: only a field a definition drops is taken as dropped.
     other =
       put_in(dropped, ["spec", "subscribes"], [
         %{"name" => "other.event.v1", "consumers" => [c.books]}
       ])
 
     [] = Deployments.reconcile(%{deployment.object => other}, pending_after: 30_000)
+    assert_received {:applied, _spec}
+
+    # So is one without a field every definition has.
+    unsubscribed = put_in(dropped, ["spec", "subscribes"], [%{"name" => c.event}])
+    [] = Deployments.reconcile(%{deployment.object => unsubscribed}, pending_after: 30_000)
     assert_received {:applied, _spec}
   end
 

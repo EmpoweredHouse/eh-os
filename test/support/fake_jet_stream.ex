@@ -22,8 +22,8 @@ defmodule Ehos.FakeJetStream do
     * `:max_streams`, `:max_consumers` — the account's limits, past which it refuses to make one;
     * `:unanswered` — a subject no answer comes to, as when the server stalls;
     * `:no_jetstream` — nothing answers the account's JetStream API;
-    * `:gone` — streams listed with their consumers, or `:not_found`, that are gone once a pass
-      asks after them;
+    * `:gone` — streams listed with their consumers, each a name or `{name, config}`, or
+      `:not_found`, that are gone once a pass asks after them;
     * `:account_jwt` — the account's JWT, which the server's resolver answers the operator's
       lookup with;
     * `:state` — each stream's `state`, as `$JS.API.STREAM.INFO` answers it, by its name; an
@@ -284,13 +284,7 @@ defmodule Ehos.FakeJetStream do
         gone_infos(gone(state)[stream], body, state)
 
       %{consumers: consumers} ->
-        infos =
-          for {name, config} <- consumers do
-            answered = Map.get(state.opts[:consumer_info] || %{}, {stream, name}, %{})
-            answered = if is_map(answered), do: answered, else: %{}
-            Map.merge(Map.take(answered, ["created"]), %{"name" => name, "config" => config})
-          end
-
+        infos = for {name, config} <- consumers, do: listed(stream, name, config, state)
         page(infos, "consumers", body, state)
     end
   end
@@ -463,12 +457,29 @@ defmodule Ehos.FakeJetStream do
 
   # A stream gone before its consumers are listed is not found.
   defp gone_consumers(:not_found, _body, state), do: {not_found("stream"), state}
+
+  defp gone_consumers(names, body, state) when is_list(names),
+    do: page(Enum.map(names, &gone_name/1), "consumers", body, state)
+
   defp gone_consumers(names, body, state), do: page(names, "consumers", body, state)
+
+  defp gone_name({name, _config}), do: name
+  defp gone_name(name), do: name
+
+  # A consumer as CONSUMER.LIST answers it, with when NATS made it from `:consumer_info`.
+  defp listed(stream, name, config, state) do
+    answered = Map.get(state.opts[:consumer_info] || %{}, {stream, name}, %{})
+    created = if is_map(answered), do: Map.take(answered, ["created"]), else: %{}
+    Map.merge(created, %{"name" => name, "config" => config})
+  end
 
   defp gone_infos(:not_found, _body, state), do: {not_found("stream"), state}
 
   defp gone_infos(names, body, state),
-    do: page(Enum.map(names || [], &%{"name" => &1, "config" => %{}}), "consumers", body, state)
+    do: page(Enum.map(names || [], &gone_info/1), "consumers", body, state)
+
+  defp gone_info({name, config}), do: %{"name" => name, "config" => config}
+  defp gone_info(name), do: %{"name" => name, "config" => %{}}
 
   defp write(state, write), do: %{state | writes: [write | state.writes]}
 

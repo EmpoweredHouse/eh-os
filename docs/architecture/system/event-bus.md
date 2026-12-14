@@ -158,18 +158,18 @@ Whatever carries the events has to meet what ehos_contract already asks of a bus
     with what was published while its grant was revoked. The workload and its bus proxy get the
     grant from the deployment's own controller. The environment's pass decides from what NATS
     lists of each stream's consumers, before it makes any: a stream the pass does not list, as
-    while NATS is slow or does not answer, waits for a later pass. A consumer whose new grant is
-    more than 1 minute ahead of the operator's clock is deleted until the clock reaches it. A time
-    the operator cannot read keeps the consumer as it is, with what it holds.
+    while NATS is slow or does not answer, waits for a later pass. A time the operator refuses
+    keeps the consumer as it is, with what it holds.
   - A consumer made again loses the messages it had not acknowledged, and its parked copies. The
     governance plane takes a new time when the version in force before did not last carry the
     grant, as after an older governance plane put versions in force. It does not see a
     grant that an older governance plane revoked and gave again on the same version. A consumer
-    still waiting when EHOS first keeps the times starts then. A consumer deleted for its revoked grant
-    keeps its parked copies for a person to drop. The operator delivers none again whose message
-    was published before the grant of the consumer that would take it. A consumer made long after its grant, as one deleted
-    by hand, gets its stream's messages since the grant again, up to the stream's maximum age, and
-    the inbox drops those it took before.
+    still waiting when EHOS first keeps the times starts then. A consumer deleted for its revoked
+    grant keeps its parked copies for a person to drop. The operator delivers none again whose
+    message was published before the grant of the consumer that would take it, unless that
+    consumer parked it. A consumer made long after its grant, as one deleted by hand, gets its
+    stream's messages since the grant again, up to the stream's maximum age, and the inbox drops
+    those it took before.
   - The governance plane decides from when a new consumer reads, back to the stream's maximum
     age. Admission does not let a consumer's time move earlier, and the operator does not make a
     consumer again for an earlier time; a consumer added, or added again, starts wherever the

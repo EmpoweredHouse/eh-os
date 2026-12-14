@@ -25,8 +25,8 @@ defmodule Ehos.Operator.Nats.Parking do
   which only that durable consumer takes, with its own id in `Ehos-Parked-Id`, and deletes the
   copy. A pass does at most 100 messages of all requests together; the rest wait. A request to
   deliver again to a consumer no grant names any more is done with nothing delivered. A copy of a
-  message published before the consumer's grant (D-226) is not delivered: the request waits, and
-  the status says why, for a person to drop it. The status names each request done (`handled`),
+  message published before the consumer's grant (D-226), that a consumer before the one in place
+  parked, is not delivered: the request waits, and the status says why, for a person to drop it. The status names each request done (`handled`),
   so the governance plane leaves it out the next time it writes them.
 
   A copy delivered again takes room in its publisher's stream, which discards its oldest messages
@@ -100,7 +100,7 @@ defmodule Ehos.Operator.Nats.Parking do
           application: String.t(),
           engine_consumer: String.t(),
           grant: %{String.t() => String.t() | pos_integer()},
-          since: DateTime.t() | {:refused, String.t()} | {:ahead, DateTime.t(), String.t()} | nil
+          since: DateTime.t() | {:refused, String.t()} | nil
         }
 
   @typedoc """
@@ -634,23 +634,38 @@ defmodule Ehos.Operator.Nats.Parking do
     consumer = subject |> String.split(".") |> List.last()
     granted = Map.fetch!(by_name, consumer)
 
-    if granted?(copy, granted),
+    if granted?(copy, granted, pass.created),
       do: delivered_within(pass, connection, copy, granted),
       else: {:waits, %{"reason" => @before_grant, "sequence" => copy["seq"]}, pass}
   end
 
-  # #2476: a copy of a message published before the consumer's grant is of a grant revoked since,
-  # as a consumer deleted with its grant left it, or one that a person asked for before the pass
-  # made the consumer again: the consumer of a later grant does not take it. One whose time NATS
-  # did not keep is not delivered either.
-  defp granted?(copy, %{since: %DateTime{} = since}) do
+  # #2476: a copy of a message published before the consumer's grant, parked before NATS made the
+  # consumer in place, is of a grant revoked since: one a consumer deleted with its grant left, or
+  # one parked before the pass made the consumer again. The consumer of a later grant does not take
+  # it. A consumer made before its grant's time takes such messages itself, and gets its own copies
+  # of them, as `revoked?/4` parks them. A copy without these times, or a consumer whose time the
+  # operator refused or whose creation it does not know, is not delivered.
+  defp granted?(copy, %{since: %DateTime{} = since, name: name}, created) do
     case DateTime.from_iso8601(header(copy, "Ehos-Parked-Published-At") || "") do
-      {:ok, published, _offset} -> not DateTime.before?(published, since)
+      {:ok, published, _offset} ->
+        not DateTime.before?(published, since) or parked_after?(copy, Map.get(created, name))
+
+      {:error, _reason} ->
+        false
+    end
+  end
+
+  defp granted?(_copy, %{since: {:refused, _message}}, _created), do: false
+  defp granted?(_copy, _consumer, _created), do: true
+
+  defp parked_after?(copy, %DateTime{} = made) do
+    case DateTime.from_iso8601(header(copy, "Ehos-Parked-At") || "") do
+      {:ok, parked, _offset} -> not DateTime.before?(parked, made)
       {:error, _reason} -> false
     end
   end
 
-  defp granted?(_copy, _consumer), do: true
+  defp parked_after?(_copy, nil), do: false
 
   defp header(%{"headers" => headers}, name), do: headers |> Map.new() |> Map.get(name)
   defp header(_copy, _name), do: nil
