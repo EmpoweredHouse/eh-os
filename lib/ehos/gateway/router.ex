@@ -50,7 +50,6 @@ defmodule Ehos.Gateway.Router do
         session: session,
         source: source(conn),
         expires_at: target.expires_at,
-        tunnels: opts[:tunnels],
         checker: opts[:checker]
       }
 
@@ -134,9 +133,11 @@ defmodule Ehos.Gateway.Router do
     end
   end
 
-  # A tunnel refused after its place was reserved gives the place back.
+  # A tunnel refused after its place was reserved gives the place back. A resolved tunnel is open
+  # from then on, so a check while it connects to the instance reports it and its slot stays.
   defp opened(opts, session, fingerprint, tunnel) do
     with {:ok, target} <- resolved(opts, session, fingerprint, tunnel),
+         :ok = Tunnels.register(opts[:tunnels], tunnel, session),
          {:ok, socket} <- connected(opts, target, tunnel, session) do
       {:ok, target, socket}
     else
