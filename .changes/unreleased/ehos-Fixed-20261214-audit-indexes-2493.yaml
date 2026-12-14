@@ -1,6 +1,6 @@
 project: ehos
 kind: Fixed
-body: Installation › Audit and `GET /api/v1/audit` show an application's or an environment's decisions, or the refusals, without a wait when those rows are few or old. Before, a page of a retired application could take up to a second in a large audit record.
+body: Installation › Audit and `GET /api/v1/audit` show an application's or an environment's decisions, or the refusals, without a wait when those rows are few or old. Before, such a page could take up to 0.7 seconds in an audit record of 5 million decisions.
 time: 2026-12-14T14:00:00.000000+01:00
 custom:
     Breaking: "No"
