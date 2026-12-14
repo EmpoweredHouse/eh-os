@@ -19,6 +19,7 @@ defmodule EhosWeb.BindingsLive do
   import EhosWeb.BindingComponents
   import EhosWeb.CapabilityComponents
 
+  alias Ehos.Accounts
   alias Ehos.Applications
   alias Ehos.Authority
   alias Ehos.Environments
@@ -35,7 +36,7 @@ defmodule EhosWeb.BindingsLive do
     ~H"""
     <Layouts.app flash={@flash} current_scope={@current_scope} navigation={@navigation}>
       <%= if @principal do %>
-        <.object_header title={@principal.label} path={principal_path(@principal, @people_reader?)}>
+        <.object_header title={@heading} path={principal_path(@principal, @people_reader?)}>
           <:actions>
             <.button
               :if={@people_manager? and @principal.kind == :person}
@@ -404,13 +405,15 @@ defmodule EhosWeb.BindingsLive do
 
       principal ->
         binding? = Map.has_key?(params, "new")
+        heading = heading(socket, principal)
 
         socket =
           socket
           |> assign(principal: principal, binding?: binding?)
           |> assign(:people_manager?, people_manager?(socket))
           |> assign(:people_reader?, people_reader?(socket))
-          |> assign(:page_title, title(binding?, principal))
+          |> assign(:heading, heading)
+          |> assign(:page_title, title(binding?, principal, heading))
           |> assign(:back, back(principal))
           |> assign(:bind_form, bind_form(%{}))
           |> assign(:chosen, [])
@@ -515,9 +518,23 @@ defmodule EhosWeb.BindingsLive do
     end
   end
 
-  defp title(true, _principal), do: "Bind roles"
-  defp title(false, nil), do: "Role bindings"
-  defp title(false, principal), do: principal.label
+  defp title(true, _principal, _heading), do: "Bind roles"
+  defp title(false, nil, _heading), do: "Role bindings"
+  defp title(false, _principal, heading), do: heading
+
+  # A person's page is titled as People titles it, `name || email`, for a reader of People; anyone
+  # else, as an application administrator who binds roles, is not shown the name (#2374). The
+  # principal's label, an email or an agent's name, titles every other page.
+  defp heading(_socket, nil), do: nil
+
+  defp heading(socket, %{kind: :person} = principal) do
+    case Accounts.read_person(socket.assigns.current_scope, principal.id) do
+      {:ok, person} -> person.name || person.email
+      {:error, _forbidden_or_not_found} -> principal.label
+    end
+  end
+
+  defp heading(_socket, principal), do: principal.label
 
   defp back(nil), do: ~p"/bindings"
   defp back(principal), do: ~p"/bindings/#{principal.id}"

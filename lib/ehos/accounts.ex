@@ -247,6 +247,27 @@ defmodule Ehos.Accounts do
     end
   end
 
+  @doc """
+  The person `id` names, for a caller who may list them (`list_people/1`): a holder of
+  `ehos.people.read`, any person for a manager, and one invited or joined for a reader. Anyone
+  else is `:forbidden`, so a page that binds roles without reading people learns no name from it;
+  an id that names no one the caller may see is `:not_found`.
+  """
+  @spec read_person(Scope.t() | nil, term()) :: {:ok, Person.t()} | {:error, :forbidden | :not_found}
+  def read_person(scope, id) do
+    cond do
+      manager?(scope) -> found(get_person(id))
+      Authority.allowed?(scope && scope.person, @read, :platform) -> found(enabled(get_person(id)))
+      true -> {:error, :forbidden}
+    end
+  end
+
+  defp found(%Person{} = person), do: {:ok, person}
+  defp found(nil), do: {:error, :not_found}
+
+  defp enabled(%Person{disabled_at: nil} = person), do: person
+  defp enabled(_disabled_or_none), do: nil
+
   @typedoc "A person's state, as the people API names it (D-80)."
   @type state :: :invited | :joined | :disabled
 
