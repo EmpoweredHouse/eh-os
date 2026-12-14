@@ -4,9 +4,8 @@ defmodule EhosWeb.GitHubAccountsLiveTest do
   # one by signing in with GitHub, names the person first, and takes an attempt ehosctl started.
   use EhosWeb.ConnCase, async: true
 
-  import Ehos.GitHubAccountsFixtures
-
   import Ecto.Query
+  import Ehos.GitHubAccountsFixtures
   import Phoenix.LiveViewTest
   import Ehos.AccountsFixtures
   import Ehos.AuthorityFixtures
@@ -187,12 +186,9 @@ defmodule EhosWeb.GitHubAccountsLiveTest do
 
       [oldest | _] =
         links =
-        for n <- 1..51,
-            do:
-              github_account_fixture(c.grace,
-                login: "grace-#{n}",
-                linked_at: DateTime.add(now, n)
-              )
+        for n <- 1..51 do
+          github_account_fixture(c.grace, login: "grace-#{n}", linked_at: DateTime.add(now, n))
+        end
 
       newest = List.last(links)
 

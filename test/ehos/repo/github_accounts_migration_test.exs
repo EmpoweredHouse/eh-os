@@ -4,9 +4,8 @@ defmodule Ehos.Repo.GitHubAccountsMigrationTest do
   # transaction ends, so no other test may run beside it.
   use Ehos.DataCase, async: false
 
-  import Ehos.GitHubAccountsFixtures
-
   import Ehos.AccountsFixtures
+  import Ehos.GitHubAccountsFixtures
 
   alias Ehos.Audit.Event
   alias Ehos.DeploymentIdentities.GitHubAccount

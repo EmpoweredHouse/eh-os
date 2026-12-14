@@ -5,10 +5,9 @@ defmodule Ehos.DeploymentIdentities.GitHubAccountsTest do
   # Ehos.DeploymentIdentities.GitHubMock, and the installation's GitHub App GitHubAppMock (D-160).
   use Ehos.DataCase, async: true, group: :office_application
 
-  import Ehos.GitHubAccountsFixtures
-
   import Ehos.AccountsFixtures
   import Ehos.AuthorityFixtures
+  import Ehos.GitHubAccountsFixtures
   import Ehos.GitHubTokenFixtures
   import ExUnit.CaptureLog
   import Hammox

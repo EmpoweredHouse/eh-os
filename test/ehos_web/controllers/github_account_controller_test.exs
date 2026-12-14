@@ -4,10 +4,9 @@ defmodule EhosWeb.GitHubAccountControllerTest do
   # listed for a people manager.
   use EhosWeb.ConnCase, async: true
 
-  import Ehos.GitHubAccountsFixtures
-
   import Ehos.AccountsFixtures
   import Ehos.AuthorityFixtures
+  import Ehos.GitHubAccountsFixtures
   import Hammox
 
   alias Ehos.DeploymentIdentities.{GitHubApp, GitHubAppMock}

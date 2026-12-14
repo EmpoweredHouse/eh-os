@@ -4,10 +4,9 @@ defmodule Ehos.DeploymentIdentities.ExchangeTest do
   # recorded with what the token said.
   use Ehos.DataCase, async: true, group: :office_application
 
-  import Ehos.GitHubAccountsFixtures
-
   import Ehos.AccountsFixtures
   import Ehos.AuthorityFixtures
+  import Ehos.GitHubAccountsFixtures
   import Ehos.GitHubTokenFixtures
 
   alias Ehos.Accounts.Scope

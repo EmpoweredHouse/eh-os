@@ -1,9 +1,8 @@
 defmodule EhosWeb.BindingsLiveTest do
   use EhosWeb.ConnCase, async: true, group: :office_application
 
-  import Ehos.GitHubAccountsFixtures
-
   import Ecto.Query
+  import Ehos.GitHubAccountsFixtures
   import Phoenix.LiveViewTest
   import Ehos.AccountsFixtures
   import Ehos.AuthorityFixtures

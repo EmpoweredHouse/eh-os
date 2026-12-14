@@ -2,7 +2,6 @@ defmodule EhosWeb.PeopleLiveTest do
   use EhosWeb.ConnCase, async: true
 
   import Ehos.GitHubAccountsFixtures
-
   import Phoenix.LiveViewTest
   import Swoosh.TestAssertions
   import Ehos.AccountsFixtures

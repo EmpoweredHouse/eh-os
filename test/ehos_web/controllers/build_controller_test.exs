@@ -4,11 +4,10 @@ defmodule EhosWeb.BuildControllerTest do
   # is kept per run attempt, and registrations of an application are bounded a minute.
   use EhosWeb.ConnCase, async: true, group: :ledger_application
 
-  import Ehos.GitHubAccountsFixtures
-
   import Ecto.Query
   import Ehos.AccountsFixtures
   import Ehos.AuthorityFixtures
+  import Ehos.GitHubAccountsFixtures
   import Ehos.GitHubTokenFixtures
   import Ehos.GraphDocumentFixtures
   import Hammox

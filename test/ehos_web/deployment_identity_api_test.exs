@@ -6,11 +6,10 @@ defmodule EhosWeb.DeploymentIdentityAPITest do
   # may then not approve its promotion.
   use EhosWeb.ConnCase, async: true, group: :ledger_application
 
-  import Ehos.GitHubAccountsFixtures
-
   import Ecto.Query
   import Ehos.AccountsFixtures
   import Ehos.AuthorityFixtures
+  import Ehos.GitHubAccountsFixtures
   import Ehos.GitHubTokenFixtures
   import Ehos.GraphDocumentFixtures
   import Ehos.ResourcesFixtures
