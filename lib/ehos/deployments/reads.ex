@@ -725,10 +725,11 @@ defmodule Ehos.Deployments.Reads do
       |> Enum.frequencies_by(& &1.application_id)
 
     last_deployed = last_deployed(held, readable)
+    readable = MapSet.new(readable)
 
     Map.new(application_ids, fn id ->
       facts =
-        if id in readable,
+        if MapSet.member?(readable, id),
           do: %{
             in_production: Map.get(in_production, id, []),
             previews: Map.get(previews, id, 0),

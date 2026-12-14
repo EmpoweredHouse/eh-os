@@ -27,19 +27,14 @@ defmodule EhosWeb.ApplicationLive.Format do
   What runs in production, for a list of applications (#2366): the image in force in each
   production environment, after the environment's name, or that nothing runs there.
   """
-  @spec in_production([%{environment: String.t(), image: String.t()}] | nil) :: String.t()
-  def in_production(nil), do: "—"
+  @spec in_production([%{environment: String.t(), image: String.t()}]) :: String.t()
   def in_production([]), do: "Nothing deployed"
 
   def in_production(listed),
     do: Enum.map_join(listed, ", ", &"#{&1.environment} #{short_image(&1.image)}")
 
-  @doc """
-  When an application was last deployed, for a list of applications, or that it never was; `—`
-  for a reader who may not read its deployments.
-  """
-  @spec last_deployed(DateTime.t() | nil | :unread) :: String.t()
-  def last_deployed(:unread), do: "—"
+  @doc "When an application was last deployed, for a list of applications, or that it never was."
+  @spec last_deployed(DateTime.t() | nil) :: String.t()
   def last_deployed(nil), do: "Never"
   def last_deployed(%DateTime{} = at), do: at(at)
 
@@ -52,8 +47,7 @@ defmodule EhosWeb.ApplicationLive.Format do
           previews: String.t(),
           last_deployed: String.t()
         }
-  def facts(nil),
-    do: %{in_production: in_production(nil), previews: "—", last_deployed: last_deployed(:unread)}
+  def facts(nil), do: %{in_production: "—", previews: "—", last_deployed: "—"}
 
   def facts(facts),
     do: %{

@@ -102,6 +102,31 @@ defmodule Ehos.Deployments.FactsTest do
            }
   end
 
+  test "counts a removed environment in the last deployment, not a copy in another's preview",
+       c do
+    removed = preview!(c.application)
+    deployed = deployment!(c, removed, :active, "1")
+    removed |> Ecto.Changeset.change(removed_at: DateTime.utc_now(:second)) |> Repo.update!()
+
+    # D-188: a copy of the application in another application's preview is that one's.
+    copy =
+      application!()
+      |> preview!()
+      |> then(&deployment!(c, &1, :active, "2"))
+      |> Ecto.Changeset.change(inserted_at: DateTime.add(deployed.inserted_at, 1, :hour))
+      |> Repo.update!()
+
+    assert copy.inserted_at > deployed.inserted_at
+
+    assert Deployments.facts(c.scope, [c.application.id]) == %{
+             c.application.id => %{
+               in_production: [],
+               previews: 0,
+               last_deployed_at: deployed.inserted_at
+             }
+           }
+  end
+
   test "reads each fact once, whatever the number of applications", c do
     others = for _ <- 1..3, do: application!()
     deployment!(c, c.production, :active, "1")
