@@ -1141,10 +1141,21 @@ defmodule Ehos.ClusterCase do
     |> String.replace(~r/eyJ[\w-]+\.[\w-]+\.[\w-]*/, "[jwt]")
     |> String.replace(~r/(?<![A-Z2-7])S[OACUNX][A-Z2-7]{40,}/, "[seed]")
     |> String.replace(~r/SCRAM-SHA-256\$[^\s"]+/, "[verifier]")
-    |> String.replace(~r{(://[^:/@\s]*:)[^/@\s]+@}, "\\1[password]@")
-    |> String.replace(~r/((?:password|userinfo)"?\s*:\s*")(?:[^"\\]|\\.)*/i, "\\1[password]")
-    |> String.replace(~r/(password=)[^\s&;,"']+/i, "\\1[password]")
-    |> String.replace(~r/(authority:\s*"[^":@]*:)(?:[^"\\]|\\.)*@/, "\\1[password]@")
+    |> String.replace(~r{(://[^:/@\s"]*:)[^\s"]*@}, "\\1[password]@")
+    |> String.replace(
+      ~r/((?:password|userinfo)"?\s*(?::|=>)\s*")(?:[^"\\]++|\\.)*+/i,
+      "\\1[password]"
+    )
+    |> String.replace(
+      ~r/(password=)(?:'(?:[^'\\]++|\\.)*+'|"(?:[^"\\]++|\\.)*+"|[^\s&;"']++)/i,
+      "\\1[password]"
+    )
+    |> String.replace(~r/(authority:\s*"[^":@]*:)[^"]*@/, "\\1[password]@")
+    # An authority whose password holds `/`, `?` or `#` ends there, so its `@` is in the path.
+    |> String.replace(
+      ~r/(authority:\s*"[^":@]*:)(?![0-9]*")(?:[^"\\@]++|\\.)*+"/,
+      "\\1[password]\""
+    )
   end
 
   @doc """

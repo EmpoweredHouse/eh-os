@@ -185,5 +185,32 @@ defmodule Ehos.ClusterCaseTest do
       assert redacted =~ ~s(userinfo: "[password]")
       assert redacted =~ ~s(authority: "ledger:[password]@shared-rw:5432")
     end
+
+    test "cuts out a password with a URL's reserved characters from Ecto's message about the URL" do
+      for {url, password} <- [
+            {"ecto://u:p@ss@h:1/d", "p@ss"},
+            {"ecto://u:p/w@h:1/d", "p/w"},
+            {"ecto://u:p#w@h:1/d", "p#w"}
+          ] do
+        message = Exception.message(Ecto.InvalidURLError.exception(url: url, message: "invalid"))
+        message = message <> " " <> inspect(URI.parse(url))
+        redacted = ClusterCase.redacted(message)
+
+        refute redacted =~ password
+        refute redacted =~ ~s(:p")
+        assert redacted =~ "ecto://u:[password]@h:1/d"
+      end
+    end
+
+    test "cuts out a password in an inspected map and a quoted conninfo, and keeps a port" do
+      text =
+        ~s(%{"password" => "pw4"} password='a b' password=ab,cd PGPASSWORD="sec1" ) <>
+          inspect(URI.parse("ecto://h:5432/d"))
+
+      redacted = ClusterCase.redacted(text)
+
+      for secret <- ["pw4", "a b", "ab,cd", "sec1"], do: refute(redacted =~ secret)
+      assert redacted =~ ~s(authority: "h:5432")
+    end
   end
 end
