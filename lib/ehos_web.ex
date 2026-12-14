@@ -80,7 +80,8 @@ defmodule EhosWeb do
 
   @doc """
   What `use EhosWeb, :html` puts in a module of function components: `EhosWeb.CoreComponents`,
-  Gettext, `~p` and the aliases templates use.
+  the frame and the table card of `EhosDesign.Components`, Gettext, `~p` and the aliases
+  templates use.
   """
   @spec html() :: Macro.t()
   def html do
