@@ -113,6 +113,9 @@ defmodule EhosWeb.ApplicationLive do
 
   @impl true
   # D-223: what runs where, once a deployment of the application moves.
-  def handle_info({Deployments, :moved, _deployment}, socket),
-    do: {:noreply, assign(socket, :places, Tabs.places(socket))}
+  def handle_info({Deployments, :moved, deployment}, socket) do
+    if Tabs.seen?(socket, deployment),
+      do: {:noreply, assign(socket, :places, Tabs.places(socket))},
+      else: {:noreply, socket}
+  end
 end

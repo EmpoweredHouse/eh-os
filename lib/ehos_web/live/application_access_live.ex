@@ -81,7 +81,12 @@ defmodule EhosWeb.ApplicationAccessLive do
 
   @impl true
   # #1129: the tab says which deployment is in force and whether it carries the roles. A reader
-  # whose right is gone meanwhile is told there is nothing to show.
+  # whose right is gone meanwhile is told there is nothing to show. A move in an environment the
+  # tab does not list reads nothing again.
+  def handle_info({Deployments, :moved, %{environment_id: id}}, socket)
+      when not is_map_key(socket.assigns.environment_ids, id),
+      do: {:noreply, socket}
+
   def handle_info({Deployments, :moved, _deployment}, socket) do
     %{current_scope: scope, application: application} = socket.assigns
 
@@ -93,6 +98,7 @@ defmodule EhosWeb.ApplicationAccessLive do
 
   defp versions(socket, overview) do
     socket
+    |> assign(:environment_ids, Map.new(overview.environments, &{&1.id, true}))
     |> assign(:version_counts, %{
       versions: length(overview.versions),
       environments: length(overview.environments)

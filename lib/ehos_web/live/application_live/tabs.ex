@@ -76,6 +76,14 @@ defmodule EhosWeb.ApplicationLive.Tabs do
   end
 
   @doc """
+  Whether `deployment` moved in an environment of `tabs`, which the reader may see: a page that
+  shows only those reads nothing again for a move elsewhere.
+  """
+  @spec seen?(Phoenix.LiveView.Socket.t(), Ehos.Deployments.Deployment.t()) :: boolean()
+  def seen?(%{assigns: %{tabs: environments}}, %{environment_id: id}),
+    do: Enum.any?(environments, &(&1.id == id))
+
+  @doc """
   Each environment the reader may see, with the deployment in force there: from `in_force`, as
   `Ehos.Deployments.in_force_by_environment/1` gives them, when the caller read them already.
   """
