@@ -78,7 +78,7 @@ defmodule Ehos.Promotions do
   import Ehos.Promotions.Lookup,
     only: [
       application: 1,
-      assistant_moved?: 2,
+      assistant_moved?: 1,
       assistant_shown: 1,
       at: 1,
       parsed: 1,
@@ -423,9 +423,7 @@ defmodule Ehos.Promotions do
     in_force = Applications.version_in_force(application, environment)
     waiting = waiting_there(application, environment)
 
-    production =
-      {in_force && in_force.digest,
-       Deployments.assistant_document_id_in_force(application.id, environment.id)}
+    production = in_force && in_force.digest
 
     case Enum.find(
            waiting,
@@ -480,11 +478,9 @@ defmodule Ehos.Promotions do
   end
 
   # Production as the promotion was asked for against: its version in force, and its assistant
-  # document (D-214), which its approval is bound to.
-  defp as_asked?(promotion, {in_force_digest, assistant_in_force}),
-    do:
-      promotion.in_force_digest == in_force_digest and
-        not assistant_moved?(promotion, assistant_in_force)
+  # documents (D-214, #2466), which its approval is bound to.
+  defp as_asked?(promotion, in_force_digest),
+    do: promotion.in_force_digest == in_force_digest and not assistant_moved?(promotion)
 
   defp new_request(scope, {application, environment, candidate}, waiting, in_force, asked) do
     now = DateTime.utc_now()

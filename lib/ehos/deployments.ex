@@ -769,6 +769,26 @@ defmodule Ehos.Deployments do
   defdelegate assistant_document_id_in_force(application_id, environment_id), to: Reads
 
   @doc """
+  Whether the assistant documents that may be in force for the application `application_id` in
+  the environment `environment_id` are still as a review or a preview showed them (D-214, #2466):
+  `shown`, the id of the document of `deployment_id`, the deployment in force then (nil for none),
+  is the one in force, and each deployment decided since that may be in force carries it. A
+  promotion's approval and a deployment confirmed from its preview are refused otherwise.
+  """
+  @spec assistant_as_shown?(
+          Ecto.UUID.t(),
+          Ecto.UUID.t(),
+          Ecto.UUID.t() | nil,
+          Ecto.UUID.t() | nil
+        ) :: boolean()
+  def assistant_as_shown?(application_id, environment_id, shown, deployment_id) do
+    Reads.assistant_document_id_in_force(application_id, environment_id) == shown and
+      application_id
+      |> Reads.assistant_documents_since(environment_id, deployment_id)
+      |> Enum.all?(&(&1 == shown))
+  end
+
+  @doc """
   For each application and environment of `pairs`, `{application_id, environment_id}`, the ids of
   the assistant documents of its deployments there that may be in force, nil for one that carried
   none, as `assistant_opened/3` takes them (D-214). One query for them all.
@@ -1560,12 +1580,8 @@ defmodule Ehos.Deployments do
     end
   end
 
-  defp assistant_unchanged?(application, environment, shown, opts) do
-    Reads.assistant_document_id_in_force(application.id, environment.id) == shown and
-      application.id
-      |> Reads.assistant_documents_since(environment.id, opts[:in_force_deployment])
-      |> Enum.all?(&(&1 == shown))
-  end
+  defp assistant_unchanged?(application, environment, shown, opts),
+    do: assistant_as_shown?(application.id, environment.id, shown, opts[:in_force_deployment])
 
   # FM-28: a need the environment cannot bind refuses the deployment before anything is written.
   defp bound(environment, application, runtime) do
