@@ -77,14 +77,19 @@ defmodule EhosWeb.ApplicationSecretsLive do
   end
 
   @impl true
+  # D-230: the tab, for whoever manages or deploys within the application, as
+  # EhosWeb.ObjectHooks answered it; anyone else goes to the Overview, with no refusal recorded.
   def mount(_params, _session, socket) do
-    {:ok,
-     socket
-     |> Tabs.assign_environments()
-     |> Tabs.assign_frame()
-     |> Tabs.listen([{:application, socket.assigns.application.id}])
-     |> assign(environment: nil, secrets: nil, secrets_manage?: false)
-     |> assign(setting: nil, secret_form: empty_secret_form(), gathered: nil)}
+    if Enum.any?(socket.assigns.object.tabs, &(&1.id == "secrets")),
+      do:
+        {:ok,
+         socket
+         |> Tabs.assign_environments()
+         |> Tabs.assign_frame()
+         |> Tabs.listen([{:application, socket.assigns.application.id}])
+         |> assign(environment: nil, secrets: nil, secrets_manage?: false)
+         |> assign(setting: nil, secret_form: empty_secret_form(), gathered: nil)},
+      else: {:ok, Tabs.to_overview(socket)}
   end
 
   @impl true

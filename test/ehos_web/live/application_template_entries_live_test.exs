@@ -222,6 +222,24 @@ defmodule EhosWeb.ApplicationTemplateEntriesLiveTest do
     assert Ehos.Repo.get_by(Ehos.Audit.Event, action: "page.open") == nil
   end
 
+  test "a person who only registers the application has no Secrets tab, whose address sends them to the Overview",
+       c do
+    registrar = person_fixture()
+    bind_role(registrar, "ehos.registrar", {:application, c.application_id})
+
+    conn = log_in_person(c.conn, registrar)
+    {:ok, view, _html} = live(conn, ~p"/applications/#{c.application}")
+
+    refute has_element?(view, "#object-tab-secrets")
+
+    # D-230: the tab's address sends them to the Overview, with no refusal recorded.
+    assert {:error, {:live_redirect, %{to: overview}}} =
+             live(conn, ~p"/applications/#{c.application}/secrets")
+
+    assert overview == ~p"/applications/#{c.application}"
+    assert Ehos.Repo.get_by(Ehos.Audit.Event, action: "page.open") == nil
+  end
+
   test "the environment template's page shows each reader what they may set, and counts the rest",
        c do
     admin = Scope.for_person(c.administrator)
