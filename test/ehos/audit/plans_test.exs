@@ -92,10 +92,15 @@ defmodule Ehos.Audit.PlansTest do
     assert predicate == "(application_id IS NOT NULL)"
   end
 
-  # A reader bound in one environment reads it through either index that gives its rows in order:
-  # the environment's own, the application fixed by a filter, or the one by application and
-  # environment, both fixed. Either is right; the walk back by time is not.
+  # A reader bound in one environment reads it through either of two indexes that give its rows
+  # in order: the environment's own, with the application as a filter, or the one by application
+  # and environment, with both fixed. Either is right; the walk back by time is not.
   @environment_index ~r/using audit_events_(environment_id_occurred_at_id|application_id_environment_id_occurred_at)_index on audit_events/
+
+  # A later page seeks its cursor in an index: through the place's, or, when few rows are older
+  # than the cursor, through the time's, those rows then sorted. Never a walk from the place's
+  # newest row with the cursor as a filter, which reads every row of the place newer than it.
+  @cursor_sought ~r/Index Cond: [^\n]*(occurred_at <=|ROW\(occurred_at, id\) <)/
 
   for mode <- [:generic, :custom] do
     @mode mode
@@ -117,26 +122,36 @@ defmodule Ehos.Audit.PlansTest do
                @environment_index
     end
 
-    test "a later page of a retired application is read through its index (#{mode} plan)", c do
+    test "a later page of a retired application starts at its cursor (#{mode} plan)", c do
       assert plan(c.platform, [where: {:application, c.retired.id}, before: c.before], @mode) =~
-               "using audit_events_application_id_occurred_at_id_index on audit_events"
+               @cursor_sought
     end
 
-    test "a later page of the reader of a retired application is read through its index (#{mode} plan)",
+    test "a later page of the reader of a retired application starts at its cursor (#{mode} plan)",
          c do
-      assert plan(c.reader, [before: c.before], @mode) =~
-               "using audit_events_application_id_occurred_at_id_index on audit_events"
+      assert plan(c.reader, [before: c.before], @mode) =~ @cursor_sought
     end
 
-    test "a later page of a retired environment is read through its index (#{mode} plan)", c do
+    test "a later page of a retired environment starts at its cursor (#{mode} plan)", c do
       assert plan(c.platform, [where: {:environment, c.gone.id}, before: c.before], @mode) =~
-               "using audit_events_environment_id_occurred_at_id_index on audit_events"
+               @cursor_sought
     end
 
-    test "a later page of the reader of a retired application's environment is read through its index (#{mode} plan)",
+    test "a later page of the reader of a retired application's environment starts at its cursor (#{mode} plan)",
          c do
-      assert plan(c.environment_reader, [before: c.before], @mode) =~
+      assert plan(c.environment_reader, [before: c.before], @mode) =~ @cursor_sought
+    end
+
+    test "the page of the reader of an environment that names its application is read through its index (#{mode} plan)",
+         c do
+      assert plan(c.environment_reader, [where: {:application, c.retired.id}], @mode) =~
                @environment_index
+    end
+
+    test "the refusals of the reader of a retired application's environment are read through their index (#{mode} plan)",
+         c do
+      assert plan(c.environment_reader, [outcome: :refused], @mode) =~
+               "using audit_events_application_refused_index on audit_events"
     end
 
     test "a retired environment's page is read through its index (#{mode} plan)", c do

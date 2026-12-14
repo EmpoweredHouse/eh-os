@@ -840,7 +840,8 @@ defmodule Ehos.AuditTest do
       for {scope, where} <- [
             {c.admin, {:application, c.office.name}},
             {c.admin, {:environment, c.environment.name}},
-            {Scope.for_person(environment_reader), nil}
+            {Scope.for_person(environment_reader), nil},
+            {Scope.for_person(environment_reader), {:application, c.office.name}}
           ] do
         assert ids(Principals.list_audit_events(scope, where: where, limit: 2)) ==
                  [fourth.id, third.id]
