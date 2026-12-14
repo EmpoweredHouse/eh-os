@@ -789,8 +789,10 @@ defmodule Ehos.Audit do
 
   defp decided(query, nil), do: query
 
-  defp decided(query, outcome) when outcome in [:allowed, :refused],
-    do: where(query, [e], e.outcome == ^outcome)
+  # A literal, not a parameter: a generic plan, which a prepared statement may settle on, uses a
+  # partial index on refusals only when the query names the outcome itself.
+  defp decided(query, :refused), do: where(query, [e], e.outcome == :refused)
+  defp decided(query, :allowed), do: where(query, [e], e.outcome == :allowed)
 
   defp older_than(query, nil), do: query
 
