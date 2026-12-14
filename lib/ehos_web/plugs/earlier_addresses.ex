@@ -23,7 +23,7 @@ defmodule EhosWeb.Plugs.EarlierAddresses do
 
     # `path_info` keeps each segment percent-encoded, as the router's parameters are not; `~p`
     # encodes a segment again, so it is decoded first.
-    case new_address(Enum.map(conn.path_info, &URI.decode/1), conn.query_params) do
+    case moved(Enum.map(conn.path_info, &URI.decode/1), conn.query_params) do
       nil ->
         conn
 
@@ -35,6 +35,11 @@ defmodule EhosWeb.Plugs.EarlierAddresses do
   end
 
   def call(conn, _opts), do: conn
+
+  # A segment `.` or `..` names no page; sent on, it would be a dot segment of the new address.
+  defp moved(segments, query) do
+    if Enum.any?(segments, &(&1 in [".", ".."])), do: nil, else: new_address(segments, query)
+  end
 
   @doc """
   The address of the page that `segments`, a path split as `Plug.Conn`'s `path_info`, and `query`

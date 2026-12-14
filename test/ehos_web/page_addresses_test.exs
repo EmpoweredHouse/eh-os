@@ -55,6 +55,8 @@ defmodule EhosWeb.PageAddressesTest do
     hits =
       for file <- Path.wildcard("lib/**/*.{ex,heex}"),
           {line, number} <- file |> File.read!() |> String.split("\n") |> Enum.with_index(1),
+          # A comment names an earlier address; it builds none.
+          not String.starts_with?(String.trim_leading(line), "#"),
           String.contains?(line, "tab=") or Regex.match?(@console, line),
           not Enum.any?(@allowed, fn {f, mark} -> f == file and String.contains?(line, mark) end),
           do: "#{file}:#{number}: #{String.trim(line)}"

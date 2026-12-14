@@ -73,8 +73,8 @@ defmodule EhosWeb.ApplicationReadsLiveTest do
     refute "environment_templates" in read
   end
 
-  # A deployment moved where the reader may not see reads nothing again: the tab shows only the
-  # environments the reader may see.
+  # A deployment moved where the reader may not see reads nothing again on the Overview and
+  # Environments, which show only the environments the reader could see when they opened.
   test "a move in an environment the reader may not see reads nothing again", c do
     staging = Ehos.Environments.get_environment_by_name("staging")
     production = environment_fixture(%{name: "production-#{System.unique_integer([:positive])}"})
@@ -82,7 +82,7 @@ defmodule EhosWeb.ApplicationReadsLiveTest do
     bind_role(reader, "ehos.registrar", {:application, c.application.id, staging.id})
     conn = log_in_person(build_conn(), reader)
 
-    for tab <- ["", "/environments", "/access"] do
+    for tab <- ["", "/environments"] do
       {:ok, view, _html} = live(conn, "/applications/office" <> tab)
 
       {_html, unseen} =

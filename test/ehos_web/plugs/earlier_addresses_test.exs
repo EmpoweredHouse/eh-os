@@ -69,7 +69,8 @@ defmodule EhosWeb.Plugs.EarlierAddressesTest do
   end
 
   test "a kept path is not sent on without the query that named an earlier address", %{conn: conn} do
-    for path <- ~w(/deploy /deploy?application= /applications/ledger /installation),
+    for path <- ~w(/deploy /deploy?application= /applications/ledger /installation
+                   /applications/%2E%2E?tab=builds /templates/./edit),
         do: refute_moved(get(conn, path))
   end
 
