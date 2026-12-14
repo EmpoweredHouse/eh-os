@@ -5,6 +5,7 @@ defmodule Ehos.Repo.GitHubAccountsMigrationTest do
   use Ehos.DataCase, async: false
 
   import Ehos.AccountsFixtures
+  import Ehos.GitHubAccountsFixtures
 
   alias Ehos.Audit.Event
   alias Ehos.DeploymentIdentities.GitHubAccount
@@ -87,22 +88,15 @@ defmodule Ehos.Repo.GitHubAccountsMigrationTest do
     ada = person_fixture()
     now = DateTime.utc_now(:second)
 
-    Repo.insert!(%GitHubAccount{
-      person_id: grace.id,
+    github_account_fixture(grace,
       github_id: 7101,
       login: "shared-gh",
       linked_at: now,
       proof: :run_claim
-    })
+    )
 
     assert_raise Ecto.ConstraintError, fn ->
-      Repo.insert!(%GitHubAccount{
-        person_id: ada.id,
-        github_id: 7101,
-        login: "shared-gh",
-        linked_at: now,
-        proof: :github_sign_in
-      })
+      github_account_fixture(ada, github_id: 7101, login: "shared-gh", linked_at: now)
     end
   end
 

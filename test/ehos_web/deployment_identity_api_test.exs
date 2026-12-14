@@ -9,6 +9,7 @@ defmodule EhosWeb.DeploymentIdentityAPITest do
   import Ecto.Query
   import Ehos.AccountsFixtures
   import Ehos.AuthorityFixtures
+  import Ehos.GitHubAccountsFixtures
   import Ehos.GitHubTokenFixtures
   import Ehos.GraphDocumentFixtures
   import Ehos.ResourcesFixtures
@@ -79,13 +80,12 @@ defmodule EhosWeb.DeploymentIdentityAPITest do
     now = DateTime.utc_now(:second)
 
     link =
-      Repo.insert!(%GitHubAccount{
-        person_id: grace.id,
+      github_account_fixture(grace,
         github_id: actor_id,
         login: "grace",
         linked_at: now,
         proof: :run_claim
-      })
+      )
 
     c = %{
       admin: admin,
