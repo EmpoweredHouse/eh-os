@@ -4,7 +4,7 @@
 
 **Maturity:** [Built](../../evidence/stage-17.md) ([what it means](../glossary.md#how-real-a-part-is))
 
-**Records:** [D-41](../../adr/0041-integration-events-publish-consumes-and-inbox.md), [D-206](../../adr/0206-events-between-applications-travel-over-nats-jetstream-which-the-chart-installs-through-a-bus-proxy-of-each-application-s-own-that-holds-its-credential-and-checks-what-it-publishes.md), [D-210](../../adr/0210-an-application-s-adapter-talks-to-its-bus-proxy-in-json-over-http-under-v1-with-a-batch-to-publish-a-long-poll-per-durable-consumer-and-an-opaque-acknowledgement.md), [D-216](../../adr/0216-a-message-a-subscriber-does-not-take-after-ten-deliveries-is-parked-in-its-environment-where-a-person-sees-it-and-delivers-it-again-or-drops-it.md), [D-218](../../adr/0218-a-message-is-delivered-again-only-into-room-its-publisher-s-stream-has-without-pushing-out-a-message-a-subscriber-has-not-taken.md), [D-226](../../adr/0226-the-governance-plane-writes-since-when-each-grant-of-a-subscription-is-in-force-and-the-operator-starts-a-durable-consumer-there-and-makes-again-one-an-earlier-grant-made.md)
+**Records:** [D-41](../../adr/0041-integration-events-publish-consumes-and-inbox.md), [D-206](../../adr/0206-events-between-applications-travel-over-nats-jetstream-which-the-chart-installs-through-a-bus-proxy-of-each-application-s-own-that-holds-its-credential-and-checks-what-it-publishes.md), [D-210](../../adr/0210-an-application-s-adapter-talks-to-its-bus-proxy-in-json-over-http-under-v1-with-a-batch-to-publish-a-long-poll-per-durable-consumer-and-an-opaque-acknowledgement.md), [D-216](../../adr/0216-a-message-a-subscriber-does-not-take-after-ten-deliveries-is-parked-in-its-environment-where-a-person-sees-it-and-delivers-it-again-or-drops-it.md), [D-218](../../adr/0218-a-message-is-delivered-again-only-into-room-its-publisher-s-stream-has-without-pushing-out-a-message-a-subscriber-has-not-taken.md), [D-226](../../adr/0226-the-governance-plane-writes-since-when-each-grant-of-a-subscription-is-in-force-and-the-operator-starts-a-durable-consumer-there-and-makes-again-one-an-earlier-grant-made.md), [D-227](../../adr/0227-a-grant-takes-a-new-time-later-than-its-last-whenever-its-version-in-force-may-have-broken-it-and-the-operator-makes-again-at-once-a-consumer-whose-new-grant-is-ahead-of-its-clock.md)
 
 **Known gaps:** [G-14](../../ADR.md#g-14)
 
@@ -164,8 +164,9 @@ Whatever carries the events has to meet what ehos_contract already asks of a bus
     governance plane takes a new time when the version in force before did not last carry the
     grant, as after an older governance plane put versions in force. It does not see a
     grant that an older governance plane revoked and gave again on the same version, nor one
-    revoked and given again within one second; [D-227](../../adr/0227-a-grant-takes-a-new-time-later-than-its-last-whenever-its-version-in-force-may-have-broken-it-and-the-operator-makes-again-at-once-a-consumer-whose-new-grant-is-ahead-of-its-clock.md),
-    proposed, would close both. A consumer
+    revoked and given again within one second, which
+    [D-227](../../adr/0227-a-grant-takes-a-new-time-later-than-its-last-whenever-its-version-in-force-may-have-broken-it-and-the-operator-makes-again-at-once-a-consumer-whose-new-grant-is-ahead-of-its-clock.md) closes and is not built
+    yet ([#2475](https://github.com/EmpoweredHouse/eh-os/issues/2475)). A consumer
     still waiting when EHOS first keeps the times starts then. A consumer deleted for its revoked grant
     keeps its parked copies. A person can deliver them to the consumer that a later grant makes. A consumer made long after its grant, as one deleted
     by hand, gets its stream's messages since the grant again, up to the stream's maximum age, and
