@@ -36,7 +36,8 @@ defmodule Ehos.FakeJetStream do
     * `:max_payload` — the bytes past which a body is not sent, as gnat refuses one larger than
       the server's `max_payload`;
     * `:slow` — `{subject, milliseconds}`: a subject the account answers only after that long, as
-      a server that answers slowly.
+      a server that answers slowly;
+    * `:no_metadata` — the account keeps no consumer's metadata, as a server before 2.10.
   """
   @spec stub(%{String.t() => {map(), [String.t()]}}, keyword()) :: pid()
   def stub(streams, opts \\ []) do
@@ -275,16 +276,34 @@ defmodule Ehos.FakeJetStream do
     end
   end
 
+  # As NATS answers it, with the configuration it holds; D-226: one that keeps no metadata, as a
+  # server before 2.10, drops it.
   defp handle(["$JS", "API", "CONSUMER", "CREATE", stream, name], body, state) do
     %{"stream_name" => ^stream, "config" => config, "action" => action} = Jason.decode!(body)
     assert config["durable_name"] == name
     assert action in ["create", "update"]
+    config = if state.opts[:no_metadata], do: Map.delete(config, "metadata"), else: config
 
-    {json(%{"name" => name}),
+    {json(%{"stream_name" => stream, "name" => name, "config" => config}),
      write(
        put_in(state.streams[stream].consumers[name], config),
        {String.to_atom(action <> "_consumer"), stream, config}
      )}
+  end
+
+  defp handle(["$JS", "API", "STREAM", "PURGE", name], body, state) do
+    %{"filter" => filter} = Jason.decode!(body)
+
+    case state.streams[name] do
+      nil ->
+        {not_found("stream"), state}
+
+      stream ->
+        {purged, kept} = Enum.split_with(stream.messages, &matches?(&1.subject, filter))
+
+        {json(%{"success" => true, "purged" => length(purged)}),
+         write(put_in(state.streams[name].messages, kept), {:purge_stream, name, filter})}
+    end
   end
 
   defp handle(["$JS", "API", "CONSUMER", "DELETE", stream, name], "", state) do

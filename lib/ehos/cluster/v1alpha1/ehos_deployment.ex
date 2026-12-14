@@ -272,7 +272,7 @@ defmodule Ehos.Cluster.V1Alpha1.EhosDeployment do
                     "otherwise, is at most 63 characters."
               }
             ],
-            properties: properties()
+            properties: properties(:spec)
           }
           |> Schema.object(%{
             grantsJob: %{
@@ -292,7 +292,7 @@ defmodule Ehos.Cluster.V1Alpha1.EhosDeployment do
             },
             lastAvailable: %{
               type: :object,
-              properties: properties(),
+              properties: properties(:copy),
               description:
                 "The last spec that became available, which a stalled rollout gets back (D-65)."
             },
@@ -391,9 +391,55 @@ defmodule Ehos.Cluster.V1Alpha1.EhosDeployment do
     )
   end
 
+  # D-226: since when each engine consumer's grant is in force, keyed on the consumer, so that
+  # admission compares an item of the spec with its own old value; an item removed and added
+  # again, or an object made again, is not compared.
+  defp granted(kind) do
+    items = %{
+      type: :object,
+      required: ["consumer", "since"],
+      properties: %{
+        consumer: %{type: :string, maxLength: 255, pattern: @consumer},
+        # Whole seconds, in UTC.
+        since: %{
+          type: :string,
+          format: "date-time",
+          maxLength: 20,
+          pattern: "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$"
+        }
+      }
+    }
+
+    items =
+      if kind == :spec,
+        do:
+          Map.put(items, :"x-kubernetes-validations", [
+            %{
+              rule: "self.since >= oldSelf.since",
+              message:
+                "A grant's time never moves earlier: the operator would not make its durable " <>
+                  "consumer again (D-226)."
+            }
+          ]),
+        else: items
+
+    %{
+      type: :array,
+      maxItems: 20,
+      "x-kubernetes-list-type": :map,
+      "x-kubernetes-list-map-keys": ["consumer"],
+      description:
+        "Since when the grant of each engine consumer is in force without a break, which the " <>
+          "governance plane writes (D-226): the operator starts its durable consumer there, and " <>
+          "makes again one an earlier grant made.",
+      items: items
+    }
+  end
+
   # The spec's fields: the spec itself, and the copy of the last available one in status (D-65),
-  # which carries no rule of the spec's, since the API server checks those on the spec only.
-  defp properties do
+  # which carries no rule of the spec's, since the API server checks those on the spec only, and no
+  # rule that compares a value with its old one: the copy moves to whichever spec became available.
+  defp properties(kind) do
     %{
       # The pattern already holds it to 63; the length bounds the cost the API server estimates for
       # the rules that compare names with it (D-41).
@@ -633,7 +679,8 @@ defmodule Ehos.Cluster.V1Alpha1.EhosDeployment do
               maxItems: 20,
               "x-kubernetes-list-type": :set,
               items: %{type: :string, maxLength: 255, pattern: @consumer}
-            }
+            },
+            granted: granted(kind)
           }
         }
       },

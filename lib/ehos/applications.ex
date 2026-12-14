@@ -40,7 +40,7 @@ defmodule Ehos.Applications do
 
   alias Ehos.Accounts.{Person, Scope}
   alias Ehos.Applications.{Application, EhosYaml, Manifest, ManifestVersion, VersionsKept}
-  alias Ehos.Applications.VersionInForce
+  alias Ehos.Applications.{SubscriptionGrant, VersionInForce}
   alias Ehos.Audit
   alias Ehos.Authority
   alias Ehos.Environments.Environment
@@ -388,7 +388,8 @@ defmodule Ehos.Applications do
   @doc """
   Puts `version` in force in `environment`, and returns what the decision records of it, under
   the key `activation`: the version it replaced, whether the authority changed, and the difference.
-  `{:error, :not_found}` when the environment is removed.
+  `{:error, :not_found}` when the environment is removed. D-226: and keeps since when each grant of
+  its subscriptions is in force (`grants_in_force/1`).
 
   For a decision that has authorized it, inside that decision's transaction: a deployment whose
   authority digest is the one in force needs `ehos.application.deploy` only, and one that changes
@@ -406,12 +407,39 @@ defmodule Ehos.Applications do
       %Environment{} ->
         current = in_force(version.application_id, env.id)
         details = activation_details(current, version)
-        _in_force = put_in_force(person, version, env)
+        in_force = put_in_force(person, version, env)
+        :ok = grants_timed(in_force, current, version)
         {:ok, details}
 
       nil ->
         {:error, :not_found}
     end
+  end
+
+  @doc """
+  Since when each grant of a subscription is in force (D-226), for each of `pairs`, an application's
+  and an environment's ids: by pair, each engine consumer that its version in force subscribes with,
+  as `{event, engine_consumer}`, to the time. A pair without a version in force, or whose version
+  subscribes to nothing, has none.
+  """
+  @spec grants_in_force([{Ecto.UUID.t(), Ecto.UUID.t()}]) ::
+          %{{Ecto.UUID.t(), Ecto.UUID.t()} => %{{String.t(), String.t()} => DateTime.t()}}
+  def grants_in_force([]), do: %{}
+
+  def grants_in_force(pairs) do
+    wanted = MapSet.new(pairs)
+    applications = pairs |> Enum.map(&elem(&1, 0)) |> Enum.uniq()
+    environments = pairs |> Enum.map(&elem(&1, 1)) |> Enum.uniq()
+
+    Repo.all(
+      from g in SubscriptionGrant,
+        where: g.application_id in ^applications and g.environment_id in ^environments,
+        select: {{g.application_id, g.environment_id}, {g.event, g.engine_consumer}, g.since}
+    )
+    |> Enum.filter(fn {pair, _grant, _since} -> MapSet.member?(wanted, pair) end)
+    |> Enum.reduce(%{}, fn {pair, grant, since}, grants ->
+      Map.update(grants, pair, %{grant => since}, &Map.put(&1, grant, since))
+    end)
   end
 
   @doc """
@@ -462,6 +490,64 @@ defmodule Ehos.Applications do
     |> Map.update!(:grants_widened, &Map.new/1)
     |> Map.update!(:grants_narrowed, &Map.new/1)
     |> Map.reject(fn {key, value} -> key == :capabilities_opened and value == [] end)
+  end
+
+  # D-226: a grant the new version keeps keeps its time while the version in force before it is the
+  # one its row names; one it gives again, or after a version in force the row does not name, as
+  # one an older governance plane put in force, takes this write's time. One it drops goes.
+  defp grants_timed(%VersionInForce{} = in_force, previous, %ManifestVersion{} = version) do
+    held =
+      Repo.all(
+        from g in SubscriptionGrant,
+          where:
+            g.application_id == ^in_force.application_id and
+              g.environment_id == ^in_force.environment_id
+      )
+
+    granted = subscribed(version)
+    now = DateTime.utc_now()
+    previous_id = previous && previous.id
+
+    gone = for grant <- held, {grant.event, grant.engine_consumer} not in granted, do: grant.id
+    {_count, _} = Repo.delete_all(from g in SubscriptionGrant, where: g.id in ^gone)
+
+    kept =
+      Map.new(held, fn grant ->
+        {{grant.event, grant.engine_consumer},
+         if(grant.manifest_version_id == previous_id, do: grant.since)}
+      end)
+
+    rows =
+      for {event, engine_consumer} = grant <- granted do
+        %{
+          id: Ecto.UUID.generate(),
+          version_in_force_id: in_force.id,
+          application_id: in_force.application_id,
+          environment_id: in_force.environment_id,
+          event: event,
+          engine_consumer: engine_consumer,
+          since: kept[grant] || now,
+          manifest_version_id: version.id
+        }
+      end
+
+    {_count, _} =
+      Repo.insert_all(SubscriptionGrant, rows,
+        on_conflict: {:replace, [:version_in_force_id, :since, :manifest_version_id]},
+        conflict_target: [:application_id, :environment_id, :event, :engine_consumer]
+      )
+
+    :ok
+  end
+
+  # The engine consumers of each event the version subscribes to, as its canonical form holds them.
+  defp subscribed(version) do
+    subscriptions = get_in(ManifestVersion.document(version), ["needs", "subscribes"]) || []
+
+    for %{"name" => event, "consumers" => consumers} <- subscriptions,
+        engine_consumer <- consumers,
+        uniq: true,
+        do: {event, engine_consumer}
   end
 
   defp put_in_force(person, version, environment) do

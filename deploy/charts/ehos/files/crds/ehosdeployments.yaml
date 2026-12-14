@@ -409,6 +409,31 @@ spec:
                         minItems: 1
                         type: array
                         x-kubernetes-list-type: set
+                      granted:
+                        description: 'Since when the grant of each engine consumer is in force without a break, which the governance plane writes (D-226): the operator starts its durable consumer there, and makes again one an earlier grant made.'
+                        items:
+                          properties:
+                            consumer:
+                              maxLength: 255
+                              pattern: ^[a-z][a-z0-9-]*(\.[a-z][a-z0-9_]*)+:inbox:[a-z][a-z0-9_]*$
+                              type: string
+                            since:
+                              format: date-time
+                              maxLength: 20
+                              pattern: ^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$
+                              type: string
+                          required:
+                            - consumer
+                            - since
+                          type: object
+                          x-kubernetes-validations:
+                            - message: "A grant's time never moves earlier: the operator would not make its durable consumer again (D-226)."
+                              rule: self.since >= oldSelf.since
+                        maxItems: 20
+                        type: array
+                        x-kubernetes-list-map-keys:
+                          - consumer
+                        x-kubernetes-list-type: map
                       name:
                         maxLength: 255
                         pattern: ^[a-z][a-z0-9-]*(\.[a-z][a-z0-9_]*)+\.v[1-9][0-9]*$
@@ -971,6 +996,28 @@ spec:
                             minItems: 1
                             type: array
                             x-kubernetes-list-type: set
+                          granted:
+                            description: 'Since when the grant of each engine consumer is in force without a break, which the governance plane writes (D-226): the operator starts its durable consumer there, and makes again one an earlier grant made.'
+                            items:
+                              properties:
+                                consumer:
+                                  maxLength: 255
+                                  pattern: ^[a-z][a-z0-9-]*(\.[a-z][a-z0-9_]*)+:inbox:[a-z][a-z0-9_]*$
+                                  type: string
+                                since:
+                                  format: date-time
+                                  maxLength: 20
+                                  pattern: ^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$
+                                  type: string
+                              required:
+                                - consumer
+                                - since
+                              type: object
+                            maxItems: 20
+                            type: array
+                            x-kubernetes-list-map-keys:
+                              - consumer
+                            x-kubernetes-list-type: map
                           name:
                             maxLength: 255
                             pattern: ^[a-z][a-z0-9-]*(\.[a-z][a-z0-9_]*)+\.v[1-9][0-9]*$

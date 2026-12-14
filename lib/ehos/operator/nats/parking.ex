@@ -96,7 +96,8 @@ defmodule Ehos.Operator.Nats.Parking do
           event: String.t(),
           application: String.t(),
           engine_consumer: String.t(),
-          grant: %{String.t() => String.t() | pos_integer()}
+          grant: %{String.t() => String.t() | pos_integer()},
+          since: DateTime.t() | {:refused, String.t()} | nil
         }
 
   @typedoc """
@@ -116,6 +117,8 @@ defmodule Ehos.Operator.Nats.Parking do
           made: boolean(),
           delivery: [Ehos.Operator.Nats.Delivery.facts()],
           floors: %{String.t() => non_neg_integer()},
+          created: %{String.t() => DateTime.t()},
+          purged: [String.t()],
           deadline: integer() | nil
         }
 
@@ -155,6 +158,15 @@ defmodule Ehos.Operator.Nats.Parking do
   """
   @spec again_subject(String.t(), String.t()) :: String.t()
   def again_subject(event, consumer), do: "#{event}.again.#{consumer}"
+
+  @doc """
+  The subject on which `EHOS_PARKED` keeps the copies parked for the durable consumer `consumer`.
+
+      iex> Ehos.Operator.Nats.Parking.parked_subject(%{stream: "billing", name: "office_sbilling"})
+      "$EHOS.PARKED.billing.office_sbilling"
+  """
+  @spec parked_subject(%{stream: String.t(), name: String.t()}) :: String.t()
+  def parked_subject(%{stream: stream, name: name}), do: "$EHOS.PARKED.#{stream}.#{name}"
 
   @doc """
   The configurations of `EHOS_PARKING` and `EHOS_PARKED`: the advisories, kept up to 10,000, the
@@ -244,7 +256,9 @@ defmodule Ehos.Operator.Nats.Parking do
       count: recorded["count"],
       # #2289: nil until a pass counts them, so that the console counts the messages listed.
       counts: (previous || %{})["counts"],
-      messages: recorded["messages"],
+      # D-226: a consumer made again for a later grant holds none of the copies listed.
+      messages:
+        Enum.reject(recorded["messages"], &(&1["consumer"] in Map.fetch!(facts, :purged))),
       lost: recorded["lost"],
       handled: recorded["handled"],
       waiting: [],
@@ -263,6 +277,7 @@ defmodule Ehos.Operator.Nats.Parking do
       late?: false,
       deadline: Map.fetch!(facts, :deadline),
       floors: Map.fetch!(facts, :floors),
+      created: Map.fetch!(facts, :created),
       budget: @per_pass,
       wanted: wanted,
       unsettled: Map.get(facts, :unsettled, [])
@@ -831,16 +846,49 @@ defmodule Ehos.Operator.Nats.Parking do
         {:ok, %{pass | lost: pass.lost ++ [lost(consumer, seq, now)]}}
 
       # A stream made again counts from 1: a message at the advisory's sequence published after
-      # it, or of another event, is not the one the consumer did not take.
+      # it, or of another event, is not the one the consumer did not take. D-226: one an older
+      # consumer took, before the grant of the consumer NATS holds now, is not parked.
       {:ok, message} ->
-        if advised?(message, advisory, consumer),
-          do: kept(pass, connection, {message, advisory, consumer}, now),
-          else: {:ok, %{pass | lost: pass.lost ++ [lost(consumer, seq, now)]}}
+        cond do
+          revoked?(message, advisory, consumer, pass.created) ->
+            {:ok, pass}
+
+          advised?(message, advisory, consumer) ->
+            kept(pass, connection, {message, advisory, consumer}, now)
+
+          true ->
+            {:ok, %{pass | lost: pass.lost ++ [lost(consumer, seq, now)]}}
+        end
 
       {:error, message} ->
         {:stop, failed(pass, message)}
     end
   end
+
+  # A message published before the consumer's grant is of an older consumer, unless NATS says it
+  # made the consumer it holds now before it gave the advisory: a consumer kept in place from
+  # before its grant's time takes such messages itself. A consumer the pass made, or did not read,
+  # has no such time, and starts at its grant.
+  defp revoked?(message, advisory, %{since: %DateTime{} = since, name: name}, created) do
+    case DateTime.from_iso8601(message["time"] || "") do
+      {:ok, published, _offset} ->
+        DateTime.before?(published, since) and older?(advisory, Map.get(created, name))
+
+      {:error, _reason} ->
+        false
+    end
+  end
+
+  defp revoked?(_message, _advisory, _consumer, _created), do: false
+
+  defp older?(advisory, %DateTime{} = made) do
+    case DateTime.from_iso8601(advisory["timestamp"] || "") do
+      {:ok, advised, _offset} -> DateTime.before?(advised, made)
+      {:error, _reason} -> true
+    end
+  end
+
+  defp older?(_advisory, nil), do: true
 
   defp advised?(message, advisory, consumer) do
     subject? = message["subject"] in [consumer.event, "#{consumer.event}.again.#{consumer.name}"]
@@ -855,7 +903,7 @@ defmodule Ehos.Operator.Nats.Parking do
 
   defp kept(pass, connection, {message, advisory, consumer}, now) do
     headers = parked_headers(message, advisory, consumer, now)
-    subject = "$EHOS.PARKED.#{consumer.stream}.#{consumer.name}"
+    subject = parked_subject(consumer)
 
     case JetStream.publish(connection, subject, message["data"], headers) do
       # Parked by a pass whose status was not written: listed once, from the stream.

@@ -4,7 +4,7 @@ defmodule Ehos.Deployments.Realisation do
   # The cluster's side of Ehos.Deployments: writing a decided deployment's objects, and moving it
   # as the operator's status says (D-55, D-65). Its callers name Ehos.Deployments.
 
-  alias Ehos.Deployments.{Calling, Cluster, Deployment, Locks, Reads, Serving}
+  alias Ehos.Deployments.{Calling, Cluster, Deployment, Granting, Locks, Reads, Serving}
   alias Ehos.{Repo, Resources}
 
   import Ecto.Query, only: [from: 2]
@@ -142,8 +142,9 @@ defmodule Ehos.Deployments.Realisation do
   end
 
   # A write that timed out may have been made all the same: the object says whether it was. The
-  # recorded spec is written with the mapped domains served there (D-155) and what the service
-  # agreements that hold there add (D-175), which the decision does not hold.
+  # recorded spec is written with the mapped domains served there (D-155), what the service
+  # agreements that hold there add (D-175), and since when each grant of its subscriptions is in
+  # force (D-226), which the decision does not hold.
   defp written(%Deployment{} = deployment) do
     %{"application" => application, "environment" => environment} =
       spec =
@@ -151,6 +152,7 @@ defmodule Ehos.Deployments.Realisation do
       |> located()
       |> Serving.with_domains(deployment)
       |> Calling.with_calls(deployment)
+      |> Granting.with_granted(deployment)
 
     with :ok <- Cluster.current().apply_application(application) do
       spec
@@ -202,20 +204,31 @@ defmodule Ehos.Deployments.Realisation do
     all_served = Serving.all_served()
     links = Calling.links()
 
-    Repo.all(
-      from d in Deployment,
-        join: e in assoc(d, :environment),
-        where: d.state in @in_force and is_nil(e.removed_at) and not is_nil(d.spec),
-        order_by: [asc: d.environment_id, asc: d.application_id, desc: d.inserted_at, desc: d.id]
-    )
+    deployments =
+      Repo.all(
+        from d in Deployment,
+          join: e in assoc(d, :environment),
+          where: d.state in @in_force and is_nil(e.removed_at) and not is_nil(d.spec),
+          order_by: [
+            asc: d.environment_id,
+            asc: d.application_id,
+            desc: d.inserted_at,
+            desc: d.id
+          ]
+      )
+
+    # D-226: the grants' times, likewise.
+    grants = Granting.grants(deployments)
+
+    deployments
     |> Enum.chunk_by(&{&1.environment_id, &1.application_id})
-    |> Enum.flat_map(&compared_pair(&1, objects, {all_served, links}, now, pending_after))
+    |> Enum.flat_map(&compared_pair(&1, objects, {all_served, links, grants}, now, pending_after))
   end
 
   # One application's deployments in one environment, the latest first. What one comparison
   # raises is logged, and the others are made all the same: what moved before it is broadcast.
   defp compared_pair([latest | _earlier] = deployments, objects, read, now, pending_after) do
-    {all_served, links} = read
+    {all_served, links, grants} = read
     object = objects[latest.object]
     served = Map.get(all_served, {latest.application_id, latest.environment_id}, Serving.none())
 
@@ -226,7 +239,8 @@ defmodule Ehos.Deployments.Realisation do
 
     # Once one has moved, the one in force may be another: it is put right on the next pass.
     _put_right =
-      if moved == [], do: guarded(latest, fn -> put_right(latest, object, {served, links}) end)
+      if moved == [],
+        do: guarded(latest, fn -> put_right(latest, object, {served, links, grants}) end)
 
     _kept = guarded(latest, fn -> kept_client_key(deployments, object) end)
     _observed = guarded(latest, fn -> observed(deployments, object, served) end)
@@ -441,7 +455,9 @@ defmodule Ehos.Deployments.Realisation do
   # was written, or when it does not carry the service agreements that hold there now (D-175), one
   # having been given or withdrawn since. D-185 (#1611): so is the stalled decision, with its own
   # spec, while the object still carries it: the operator keeps it stalled whatever its
-  # generation, so a withdrawal reaches the rule admitting a utility service's callers.
+  # generation, so a withdrawal reaches the rule admitting a utility service's callers. D-226: and
+  # when it does not carry since when each grant of its subscriptions is in force, as an object
+  # written before the governance plane kept the times.
   defp put_right(%Deployment{state: state} = deployment, %{} = object, wanted)
        when state in [:activating, :active] do
     with {target, still?} <- to_write(object, deployment),
@@ -449,8 +465,8 @@ defmodule Ehos.Deployments.Realisation do
          {:ok, {:error, reason}} <-
            Repo.transact(fn -> written_again(target, still?) end) do
       Logger.warning(
-        "#{target.object} does not carry #{target.id}'s spec with its mapped domains " <>
-          "and service agreements, " <>
+        "#{target.object} does not carry #{target.id}'s spec with its mapped domains, " <>
+          "service agreements and grants' times, " <>
           "and it could not be written again: #{Ehos.Cluster.describe(reason)}"
       )
     else
@@ -502,17 +518,18 @@ defmodule Ehos.Deployments.Realisation do
 
   defp decided(_latest, _id), do: nil
 
-  defp carries?(object, deployment, {served, links}) do
+  defp carries?(object, deployment, {served, links, grants}) do
     spec = object["spec"] || %{}
 
     wanted =
       deployment.spec
       |> Serving.with_domains(deployment, served)
       |> Calling.with_calls(deployment, links)
+      |> Granting.with_granted(deployment, grants, spec)
 
     spec["deployment"] == deployment.id and
-      Map.take(spec, ["domains", "calls", "callers"]) ==
-        Map.take(wanted, ["domains", "calls", "callers"])
+      Map.take(spec, ["domains", "calls", "callers", "subscribes"]) ==
+        Map.take(wanted, ["domains", "calls", "callers", "subscribes"])
   end
 
   # D-67: the operator records the generation whose rollout stalled, and acts on that one (D-65);
