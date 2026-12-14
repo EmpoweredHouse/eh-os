@@ -171,7 +171,9 @@ Whatever carries the events has to meet what ehos_contract already asks of a bus
   - The governance plane decides from when a new consumer reads, back to the stream's maximum
     age. Admission does not let a consumer's time move earlier, and the operator does not make a
     consumer again for an earlier time; a consumer added, or added again, starts wherever the
-    deployment says. A compromised governance plane can already grant itself any event
+    deployment says. If the governance plane's table holds an earlier time than the deployment
+    carries, as after a restore from a backup, the later time stays. A consumer made after that
+    misses the events published between the two times. A compromised governance plane can already grant itself any event
     ([the governance plane's trust boundary](../cross-cutting/governance-plane-trust.md)).
   - A deployment that carries no grants' times, written by a governance plane before them or with
     a chart that drops them, gets its consumers as before: a consumer starts 5 minutes before the
