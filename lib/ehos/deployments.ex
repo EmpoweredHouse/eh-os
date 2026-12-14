@@ -1904,7 +1904,7 @@ defmodule Ehos.Deployments do
   @doc """
   The deployments of the applications `application_ids` that failed and still say what is there,
   for Home (#2365): in each environment not removed, the latest deployment that succeeded or
-  failed, when it failed in the last 7 days. A later deployment that is active there hides it; one
+  failed, when it failed in the last 7 days. A later deployment active or withdrawn there hides it; one
   still pending or activating, or superseded before it was written, does not. Only those `scope`
   may read in the application's own environments (`visible_environments/2`), newest failure first,
   with the application and the environment.

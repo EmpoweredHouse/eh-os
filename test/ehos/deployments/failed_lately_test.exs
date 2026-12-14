@@ -65,6 +65,13 @@ defmodule Ehos.Deployments.FailedLatelyTest do
     assert Deployments.failed_lately(c.scope, [c.application_id]) == []
   end
 
+  test "drops a failure once a later deployment is withdrawn from the environment", c do
+    deployment(c, :failed)
+    deployment(c, :withdrawn)
+
+    assert Deployments.failed_lately(c.scope, [c.application_id]) == []
+  end
+
   test "drops a failure older than 7 days", c do
     deployment(c, :failed, updated_at: DateTime.add(DateTime.utc_now(), -8, :day))
 

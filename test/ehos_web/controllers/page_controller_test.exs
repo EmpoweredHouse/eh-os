@@ -148,14 +148,20 @@ defmodule EhosWeb.PageControllerTest do
       owner = person_fixture()
       bind_role(owner, "ehos.application_administrator", {:application, version.application_id})
 
-      for _ <- 1..6 do
-        staging = environment_fixture(%{name: "staging-#{System.unique_integer([:positive])}"})
-        deployment!(administrator, version, staging, :failed)
-      end
+      [oldest | _] =
+        for n <- 6..1//-1 do
+          staging = environment_fixture(%{name: "staging-#{System.unique_integer([:positive])}"})
+          failed = deployment!(administrator, version, staging, :failed)
+
+          failed
+          |> Ecto.Changeset.change(updated_at: DateTime.add(DateTime.utc_now(), -n, :hour))
+          |> Ehos.Repo.update!()
+        end
 
       document = conn |> log_in_person(owner) |> get(~p"/") |> html_response(200) |> document()
 
       assert count(document, "#for-you-table [id^=for-you-failure-]") == 5
+      assert count(document, "#for-you-failure-#{oldest.id}") == 0
 
       assert text(document, "#for-you-more") =~
                "1 more failed deployment is on the pages of your applications."
