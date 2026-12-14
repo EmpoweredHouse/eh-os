@@ -206,6 +206,15 @@ defmodule Ehos.Environments do
 
   def extend?(_scope, _environment), do: false
 
+  @doc "The ephemeral environments not removed of the applications `application_ids`."
+  @spec ephemeral_of([Ecto.UUID.t()]) :: [Environment.t()]
+  def ephemeral_of(application_ids) do
+    Repo.all(
+      from e in current(),
+        where: e.type == :ephemeral and e.application_id in ^application_ids
+    )
+  end
+
   @doc """
   The ephemeral environments of the applications `application_ids` in the last quarter of their
   life at `now`, which `scope` may extend (`extend?/2`), the soonest to end first, each with its
