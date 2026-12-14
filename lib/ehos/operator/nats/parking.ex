@@ -24,9 +24,11 @@ defmodule Ehos.Operator.Nats.Parking do
   again, the operator publishes the copy on `<name>.again.<consumer>` in its publisher's stream,
   which only that durable consumer takes, with its own id in `Ehos-Parked-Id`, and deletes the
   copy. A pass does at most 100 messages of all requests together; the rest wait. A request to
-  deliver again to a consumer no grant names any more is done with nothing delivered. The status
-  names each request done (`handled`), so the governance plane leaves it out the next time it
-  writes them.
+  deliver again to a consumer no grant names any more is done with nothing delivered. A copy of a
+  message published before the consumer's grant (D-226), that a consumer before the one in place
+  parked, is not delivered: the request waits, and the status says why, for a person to drop it.
+  The status names each request done (`handled`), so the governance plane leaves it out the next
+  time it writes them.
 
   A copy delivered again takes room in its publisher's stream, which discards its oldest messages
   first (D-218): the operator publishes it only into half of the stream's free room and of the room
@@ -73,6 +75,10 @@ defmodule Ehos.Operator.Nats.Parking do
              "take more messages."
   @too_large "The message is larger than NATS takes now, so the operator cannot deliver it " <>
                "again. Drop the message."
+  @before_grant "The message was published before the grant of the consumer that would take it, " <>
+                  "so the operator does not deliver it again. Drop the message."
+  @grant_unknown "The operator does not know yet since when the grant of the consumer is in " <>
+                   "force, or when NATS made the consumer, so the message waits."
   # #2289: the most applications whose parked messages the status counts. Each count is an
   # application's name, at most 63 bytes, and its number: 256 of them add about 25 KB to the
   # object, within what `Ehos.Operator.Nats.Delivery.recorded/0` leaves free.
@@ -629,7 +635,41 @@ defmodule Ehos.Operator.Nats.Parking do
   # kept it. A stream that has no room for a copy takes no more this pass.
   defp delivered(pass, connection, %{"subject" => subject} = copy, by_name) do
     consumer = subject |> String.split(".") |> List.last()
-    %{event: event, stream: stream} = Map.fetch!(by_name, consumer)
+    granted = Map.fetch!(by_name, consumer)
+
+    case granted(copy, granted, pass.created) do
+      :granted -> delivered_within(pass, connection, copy, granted)
+      reason -> {:waits, %{"reason" => reason, "sequence" => copy["seq"]}, pass}
+    end
+  end
+
+  # #2476: a copy of a message published before the consumer's grant, which NATS kept in
+  # `EHOS_PARKED` before it made the consumer in place, is of a grant revoked since: one a consumer
+  # deleted with its grant left, or one parked before the pass made the consumer again. The
+  # consumer of a later grant does not take it. A consumer made before its grant's time takes such
+  # messages itself, and gets its own copies of them, as `revoked?/4` parks them. Both times are
+  # NATS's. A copy without them, or a consumer whose time the operator refused or whose creation it
+  # does not know, waits.
+  defp granted(copy, %{since: %DateTime{} = since, name: name}, created) do
+    with {:ok, published, _offset} <-
+           DateTime.from_iso8601(header(copy, "Ehos-Parked-Published-At") || ""),
+         true <- DateTime.before?(published, since),
+         %DateTime{} = made <- Map.get(created, name),
+         {:ok, parked, _offset} <- DateTime.from_iso8601(copy["time"] || "") do
+      if DateTime.before?(parked, made), do: @before_grant, else: :granted
+    else
+      false -> :granted
+      _unknown -> @grant_unknown
+    end
+  end
+
+  defp granted(_copy, %{since: {:refused, _message}}, _created), do: @grant_unknown
+  defp granted(_copy, _consumer, _created), do: :granted
+
+  defp header(%{"headers" => headers}, name), do: headers |> Map.new() |> Map.get(name)
+  defp header(_copy, _name), do: nil
+
+  defp delivered_within(pass, connection, copy, %{name: consumer, event: event, stream: stream}) do
     again = %{subject: again_subject(event, consumer), headers: again(copy, consumer)}
     size = stored(again, copy["data"])
     {room, pass} = room(pass, stream)

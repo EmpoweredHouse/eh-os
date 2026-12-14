@@ -1,0 +1,7 @@
+project: ehos
+kind: Security
+body: 'The operator now makes a subscriber''s durable consumer again as soon as it lists the consumer, and no longer waits until it reads how the consumer takes its messages. The operator no longer delivers again a parked message that was published before the grant of the consumer that would take it, unless that consumer parked it: the request waits, and the environment''s status says why.'
+time: 2026-12-14T09:15:41.615422+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/eh-os#2474

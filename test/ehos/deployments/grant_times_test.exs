@@ -9,12 +9,14 @@ defmodule Ehos.Deployments.GrantTimesTest do
   import Ehos.AuthorityFixtures
   import Ehos.ResourcesFixtures
   import Ehos.ClusterMocks
+  import ExUnit.CaptureLog
   import Hammox
 
   alias Ehos.Accounts.Scope
   alias Ehos.Applications
   alias Ehos.Applications.SubscriptionGrant
   alias Ehos.Deployments
+  alias Ehos.Deployments.Cluster
   alias Ehos.Deployments.Deployment
 
   @moduletag evidence: "D-226"
@@ -159,6 +161,49 @@ defmodule Ehos.Deployments.GrantTimesTest do
     refute_received {:applied, _spec}
   end
 
+  # #2477: a definition of EhosDeployment from before the grants' times, as after a rollback of the
+  # chart, drops them from each write; the annotation keeps what the governance plane wrote.
+  test "the poller writes no object again that lacks only what its definition dropped", c do
+    deployment = deploy(c, [c.books])
+    flush_applied()
+
+    [_active] =
+      Deployments.reconcile(%{deployment.object => object(deployment, nil)},
+        pending_after: 30_000
+      )
+
+    [] =
+      Deployments.reconcile(%{deployment.object => object(deployment, nil)},
+        pending_after: 30_000
+      )
+
+    assert_received {:applied, written}
+    dropped = object(deployment, Cluster.written(written))
+
+    log =
+      capture_log(fn ->
+        [] = Deployments.reconcile(%{deployment.object => dropped}, pending_after: 30_000)
+        [] = Deployments.reconcile(%{deployment.object => dropped}, pending_after: 30_000)
+      end)
+
+    refute_received {:applied, _spec}
+    assert [_once] = Regex.scan(~r/is not written again/, log)
+
+    # Another value is written again: only a field a definition drops is taken as dropped.
+    other =
+      put_in(dropped, ["spec", "subscribes"], [
+        %{"name" => "other.event.v1", "consumers" => [c.books]}
+      ])
+
+    [] = Deployments.reconcile(%{deployment.object => other}, pending_after: 30_000)
+    assert_received {:applied, _spec}
+
+    # So is one without a field every definition has.
+    unsubscribed = put_in(dropped, ["spec", "subscribes"], [%{"name" => c.event}])
+    [] = Deployments.reconcile(%{deployment.object => unsubscribed}, pending_after: 30_000)
+    assert_received {:applied, _spec}
+  end
+
   # As after a restore of the governance plane's database from an older backup: the definition
   # refuses a write that moves the time earlier.
   test "a write keeps the later time the object carries", c do
@@ -174,6 +219,28 @@ defmodule Ehos.Deployments.GrantTimesTest do
     release = deploy(c, [c.books], "c")
     assert_received {:applied, %{"deployment" => id} = written} when id == release.id
     assert granted(written) == [%{"consumer" => c.books, "since" => later}]
+  end
+
+  # The object of the active `deployment`, without the grants' times, its annotation `written`.
+  defp object(deployment, written) do
+    annotations = if written, do: %{Cluster.written_annotation() => written}, else: %{}
+
+    %{
+      "metadata" => %{
+        "name" => deployment.object,
+        "generation" => 1,
+        "annotations" => annotations
+      },
+      "spec" => deployment.spec,
+      "status" => %{
+        "deployment" => deployment.id,
+        "image" => deployment.image_digest,
+        "conditions" => [
+          %{"type" => "Available", "status" => "True", "reason" => "Available"},
+          %{"type" => "Progressing", "status" => "True", "reason" => "NewReplicaSetAvailable"}
+        ]
+      }
+    }
   end
 
   defp granted_entry(c, since),
