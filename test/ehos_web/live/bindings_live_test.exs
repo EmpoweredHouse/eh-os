@@ -862,6 +862,44 @@ defmodule EhosWeb.BindingsLiveTest do
       refute has_element?(view, "#person-sign-in")
     end
 
+    # #2374: the name only for a reader of People; the email for anyone else.
+    test "a person's page is titled with their name for a reader of People", c do
+      grace = person_fixture()
+      {:ok, grace} = Ehos.Accounts.rename_person(Scope.for_person(grace), grace, "Grace Hopper")
+      bind_role(grace, "office.accountant", {:application, c.app, c.staging.id})
+
+      view = open_principal(c.conn, c.administrator, grace)
+
+      assert has_element?(view, "#object-header h1", "Grace Hopper")
+      assert has_element?(view, "#principal-name", grace.email)
+      assert page_title(view) =~ "Grace Hopper"
+
+      developer = person_fixture()
+      bind_role(developer, "ehos.application_administrator", {:application, c.app})
+      view = open_principal(c.conn, developer, grace)
+
+      assert has_element?(view, "#object-header h1", grace.email)
+      refute has_element?(view, "#object-header h1", "Grace Hopper")
+      refute has_element?(view, "div", "Grace Hopper")
+      refute page_title(view) =~ "Grace Hopper"
+      # Not asked, so their visit records no refused read of a person.
+      assert Repo.all(from e in Event, where: e.action == "person.read") == []
+    end
+
+    test "a reader of People who only binds roles in an application sees the name too", c do
+      grace = person_fixture()
+      {:ok, grace} = Ehos.Accounts.rename_person(Scope.for_person(grace), grace, "Grace Hopper")
+      bind_role(grace, "office.accountant", {:application, c.app, c.staging.id})
+      reader = person_fixture()
+      bind_role(reader, "ehos.people_reader")
+      bind_role(reader, "ehos.application_administrator", {:application, c.app})
+
+      view = open_principal(c.conn, reader, grace)
+
+      assert has_element?(view, "#object-header h1", "Grace Hopper")
+      assert has_element?(view, ~s(#object-path a[href="/people"]), "People")
+    end
+
     test "an agent's page, which People does not list, has the role bindings in its path", c do
       owner = person_fixture()
       {:ok, agent} = Ehos.Agents.create_agent(Scope.for_person(owner), "month-closer")
