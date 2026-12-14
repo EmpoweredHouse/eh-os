@@ -2,7 +2,7 @@ defmodule Ehos.Audit.PlansTest do
   # The audit record, narrowed to a place or to its refusals, finds its page through an index made
   # for it. Walking back through the whole record by time took 0.2 to 0.7 seconds a page at 5
   # million rows when the rows that match were few or old (#2493, where the measurements are).
-  use Ehos.DataCase, async: true, group: :audit_statistics
+  use Ehos.DataCase, async: true
 
   import Ehos.AccountsFixtures
   import Ehos.AuthorityFixtures
@@ -16,14 +16,30 @@ defmodule Ehos.Audit.PlansTest do
 
   @rows 20_000
 
-  # The table gets statistics of its own, as Ehos.Repo.PruneTest's do: on a table the planner
-  # thinks empty, every plan is a sequential scan. The rows come in time order, as a record's do,
-  # across 40 applications, since a generic plan expects each application's share of the rows.
+  # The table gets statistics of its own: on a table the planner thinks empty, every plan is a
+  # sequential scan. The rows come in time order, as a record's do, across 40 applications, since a
+  # generic plan expects each application's share of the rows.
   setup do
     administrator = person_fixture()
     bind_role(administrator, "ehos.administrator")
+    reader = person_fixture()
     [retired | busy] = applications!(40)
+    bind_role(reader, "ehos.application_administrator", {:application, retired.id})
     [production, gone] = for _ <- 1..2, do: environment_fixture()
+    environment_reader = person_fixture()
+
+    bind_role(
+      environment_reader,
+      "ehos.application_administrator",
+      {:application, retired.id, gone.id}
+    )
+
+    # Two places whose rows are all old: the retired application, and another in the retired
+    # environment.
+    of_two = person_fixture()
+    bind_role(of_two, "ehos.application_administrator", {:application, retired.id})
+    bind_role(of_two, "ehos.application_administrator", {:application, hd(busy).id, gone.id})
+    fresh_record!()
     start = DateTime.add(DateTime.utc_now(), -730 * 86_400, :second)
 
     rows =
@@ -34,7 +50,7 @@ defmodule Ehos.Audit.PlansTest do
 
         {application, environment} =
           cond do
-            n <= 2_000 -> {retired, nil}
+            n <= 2_000 -> {retired, if(rem(n, 2) == 0, do: gone)}
             n <= 4_000 -> {Enum.at(busy, rem(n, 39)), gone}
             rem(n, 3) == 0 -> {nil, nil}
             rem(n, 5) == 0 -> {Enum.at(busy, rem(n, 39)), production}
@@ -57,18 +73,13 @@ defmodule Ehos.Audit.PlansTest do
     for chunk <- Enum.chunk_every(rows, 5_000), do: Repo.insert_all(Event, chunk)
     Repo.query!("ANALYZE audit_events")
 
-    reader = person_fixture()
-    bind_role(reader, "ehos.application_administrator", {:application, retired.id})
-    # Two places whose rows are all old: the retired application, and another in the retired
-    # environment.
-    of_two = person_fixture()
-    bind_role(of_two, "ehos.application_administrator", {:application, retired.id})
-    bind_role(of_two, "ehos.application_administrator", {:application, hd(busy).id, gone.id})
-
     %{
       platform: Scope.for_person(administrator),
       reader: Scope.for_person(reader),
+      environment_reader: Scope.for_person(environment_reader),
       of_two: Scope.for_person(of_two),
+      # A row halfway through the retired places' rows, where a later page starts.
+      before: rows |> Enum.at(999) |> then(&{&1.occurred_at, &1.id}),
       retired: retired,
       gone: gone
     }
@@ -80,11 +91,22 @@ defmodule Ehos.Audit.PlansTest do
     %{rows: [[predicate]]} =
       Repo.query!(
         "SELECT pg_get_expr(indpred, indrelid) FROM pg_index " <>
-          "WHERE indexrelid = 'audit_events_application_id_occurred_at_id_index'::regclass"
+          "WHERE indexrelid = to_regclass(current_schema() || " <>
+          "'.audit_events_application_id_occurred_at_id_index')"
       )
 
     assert predicate == "(application_id IS NOT NULL)"
   end
+
+  # A reader bound in one environment reads it through either of two indexes that give its rows
+  # in order: the environment's own, with the application as a filter, or the one by application
+  # and environment, with both fixed. Either is right; the walk back by time is not.
+  @environment_index ~r/using audit_events_(environment_id_occurred_at_id|application_id_environment_id_occurred_at)_index on audit_events/
+
+  # A later page seeks its cursor in an index: through the place's, or, when few rows are older
+  # than the cursor, through the time's, those rows then sorted. Never a walk from the place's
+  # newest row with the cursor as a filter, which reads every row of the place newer than it.
+  @cursor_sought ~r/Index Cond: [^\n]*(occurred_at <=|ROW\(occurred_at, id\) <)/
 
   for mode <- [:generic, :custom] do
     @mode mode
@@ -98,6 +120,44 @@ defmodule Ehos.Audit.PlansTest do
          c do
       assert plan(c.reader, [], @mode) =~
                "using audit_events_application_id_occurred_at_id_index on audit_events"
+    end
+
+    test "the page of the reader of a retired application's environment is read through its index (#{mode} plan)",
+         c do
+      assert plan(c.environment_reader, [], @mode) =~
+               @environment_index
+    end
+
+    test "a later page of a retired application starts at its cursor (#{mode} plan)", c do
+      assert plan(c.platform, [where: {:application, c.retired.id}, before: c.before], @mode) =~
+               @cursor_sought
+    end
+
+    test "a later page of the reader of a retired application starts at its cursor (#{mode} plan)",
+         c do
+      assert plan(c.reader, [before: c.before], @mode) =~ @cursor_sought
+    end
+
+    test "a later page of a retired environment starts at its cursor (#{mode} plan)", c do
+      assert plan(c.platform, [where: {:environment, c.gone.id}, before: c.before], @mode) =~
+               @cursor_sought
+    end
+
+    test "a later page of the reader of a retired application's environment starts at its cursor (#{mode} plan)",
+         c do
+      assert plan(c.environment_reader, [before: c.before], @mode) =~ @cursor_sought
+    end
+
+    test "the page of the reader of an environment that names its application is read through its index (#{mode} plan)",
+         c do
+      assert plan(c.environment_reader, [where: {:application, c.retired.id}], @mode) =~
+               @environment_index
+    end
+
+    test "the refusals of the reader of a retired application's environment are read through their index (#{mode} plan)",
+         c do
+      assert plan(c.environment_reader, [outcome: :refused], @mode) =~
+               "using audit_events_application_refused_index on audit_events"
     end
 
     test "a retired environment's page is read through its index (#{mode} plan)", c do
@@ -117,15 +177,18 @@ defmodule Ehos.Audit.PlansTest do
 
     test "the page of a reader of two places merges a page of each, read in order (#{mode} plan)",
          c do
-      plan = plan(c.of_two, [], @mode)
+      # Sorts off: each part of the merge may still walk back by time and sort, as one place's page
+      # did before #2511, and #2517 is open for it. This test asks only whether an index serves each
+      # part in order.
+      plan = plan(c.of_two, [], @mode, :sorts_off)
 
-      # A plan the helper turns off is still chosen when no other serves, so each of the two places
-      # is read backwards through its index, and nothing sorts or scans the table.
+      # Each of the two places is read backwards through an index of its place: the application's,
+      # or, for the one in an environment, the environment's. Nothing sorts or scans the table.
       assert plan =~ "Merge Append"
 
       assert length(
                Regex.scan(
-                 ~r/Index Scan Backward using audit_events_application_id_occurred_at_id_index /,
+                 ~r/Index Scan Backward using audit_events_(application|environment)_id_occurred_at_id_index /,
                  plan
                )
              ) == 2
@@ -133,6 +196,28 @@ defmodule Ehos.Audit.PlansTest do
       refute plan =~ ~r/(^|->  )(Incremental )?Sort$|Seq Scan|Bitmap/m
       refute plan =~ "audit_events_occurred_at_index"
     end
+  end
+
+  # #2511: the plans are read on a table that holds the test's rows only, with every index the
+  # migrations built on audit_events, under its own name. On audit_events itself, every test that
+  # wrote to it and rolled back left its rows dead in its pages, which ANALYZE counts outside any
+  # transaction: 82,000 pages for 20,000 rows on a test database after a few runs, and plans that
+  # changed with them. A temporary table of the same name is read first, by this test's transaction
+  # only, and goes with it.
+  defp fresh_record! do
+    %{rows: indexes} =
+      Repo.query!(
+        "SELECT indexdef FROM pg_indexes " <>
+          "WHERE schemaname = current_schema() AND tablename = 'audit_events'"
+      )
+
+    Repo.query!("CREATE TEMPORARY TABLE audit_events (LIKE audit_events INCLUDING DEFAULTS)")
+
+    for [index] <- indexes,
+        do:
+          Repo.query!(
+            String.replace(index, ~r/ ON \S+\.audit_events /, " ON pg_temp.audit_events ")
+          )
   end
 
   defp applications!(count) do
@@ -157,8 +242,10 @@ defmodule Ehos.Audit.PlansTest do
   # The plan may not read the whole table: at 20,000 rows that is a fair choice, at millions it is
   # not. Nor may it take a bitmap scan, which reads an index in no order and sorts after. So the
   # plan names the index that gives the page its order: the place's own, or the record's time,
-  # walked back until the page is full.
-  defp plan(scope, opts, mode) do
+  # walked back until the page is full. Sorts stay on: the walk back by time sorts what it finds,
+  # and a test with sorts off passes the read that takes it (#2511). fresh_record!/0 keeps the
+  # costs still from run to run instead.
+  defp plan(scope, opts, mode, sorts \\ :sorts_on) do
     {sql, params} =
       statement(fn -> {:ok, _} = Audit.list_events(scope, fn _ids -> %{} end, opts) end)
 
@@ -166,14 +253,14 @@ defmodule Ehos.Audit.PlansTest do
     values = Enum.map_join(params, ", ", &literal/1)
 
     Repo.query!("SET LOCAL plan_cache_mode = force_#{mode}_plan")
-    # The question is whether an index gives the page in its order, not which plan the costs pick:
-    # each test's rows are rolled back, and the dead rows they leave in the shared test database
-    # move the costs from run to run, until a walk back by time with a sort looks cheaper. A plan
-    # that must sort the rows, or read the whole table, is chosen only when no index can serve.
     Repo.query!("SET LOCAL enable_seqscan = off")
     Repo.query!("SET LOCAL enable_bitmapscan = off")
-    Repo.query!("SET LOCAL enable_sort = off")
-    Repo.query!("SET LOCAL enable_incremental_sort = off")
+
+    if sorts == :sorts_off do
+      Repo.query!("SET LOCAL enable_sort = off")
+      Repo.query!("SET LOCAL enable_incremental_sort = off")
+    end
+
     Repo.query!("PREPARE #{name} AS " <> sql)
     # Not in an `after`: a failed EXPLAIN aborts the transaction, and a DEALLOCATE then would hide
     # its error. The statement left prepared on the connection has a name no other test uses.
@@ -182,8 +269,11 @@ defmodule Ehos.Audit.PlansTest do
     Enum.map_join(plan, "\n", &hd/1)
   end
 
-  # EXECUTE takes its values in its own text: the ids the query compares, and the page's limit.
+  # EXECUTE takes its values in its own text: the ids the query compares, each place's as an array,
+  # a later page's cursor, and the page's limit.
   defp literal(<<_::128>> = uuid), do: "'#{Ecto.UUID.load!(uuid)}'"
+  defp literal([<<_::128>> = uuid]), do: "'{#{Ecto.UUID.load!(uuid)}}'"
+  defp literal(%DateTime{} = at), do: "'#{DateTime.to_iso8601(at)}'"
   defp literal(limit) when is_integer(limit), do: Integer.to_string(limit)
 
   defp statement(fun) do
