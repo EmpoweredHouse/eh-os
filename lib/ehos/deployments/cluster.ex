@@ -94,6 +94,35 @@ defmodule Ehos.Deployments.Cluster do
   @spec name(String.t(), String.t()) :: String.t()
   def name(application, environment), do: "#{application}-#{environment}"
 
+  # #2477: the fields of a deployment's spec that the governance plane adds to the decision, and
+  # compares with what its object carries on every pass.
+  @added ["domains", "calls", "callers", "subscribes"]
+
+  @doc """
+  The annotation of a deployment's object that holds `written/1` of what the governance plane last
+  wrote there (#2477).
+  """
+  @spec written_annotation() :: String.t()
+  def written_annotation, do: "#{Ehos.Cluster.group()}/written"
+
+  @doc """
+  A digest of what `spec` adds to its decision: its mapped domains, its service agreements and its
+  subscriptions with their grants' times. The same fields give the same digest, whatever the order
+  of their keys.
+  """
+  @spec written(map()) :: String.t()
+  def written(spec) do
+    spec
+    |> Map.take(@added)
+    |> :erlang.term_to_binary([:deterministic])
+    |> then(&:crypto.hash(:sha256, &1))
+    |> Base.encode16(case: :lower)
+  end
+
+  @doc "What `spec` adds to its decision, as `written/1` takes it."
+  @spec added(map()) :: map()
+  def added(spec), do: Map.take(spec, @added)
+
   @doc """
   The `EhosDeployment` spec for `deployment` (D-55), decided as the deployment with the id `id`:
   every entry the manifest serves, exposed as the developer asked, since every environment in
@@ -383,7 +412,9 @@ defmodule Ehos.Deployments.ClusterImpl do
         "namespace" => Ehos.Cluster.namespace(),
         # D-100: what an environment's namespace waits for, found by the environment's label, and
         # what names a schema, which the operator drops only when no other deployment does.
-        "labels" => labels(spec)
+        "labels" => labels(spec),
+        # #2477: what it wrote, which a definition that does not know a field keeps all the same.
+        "annotations" => %{Cluster.written_annotation() => Cluster.written(spec)}
       },
       "spec" => spec
     }

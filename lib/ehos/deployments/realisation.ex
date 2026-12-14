@@ -457,7 +457,8 @@ defmodule Ehos.Deployments.Realisation do
   # spec, while the object still carries it: the operator keeps it stalled whatever its
   # generation, so a withdrawal reaches the rule admitting a utility service's callers. D-226: and
   # when it does not carry since when each grant of its subscriptions is in force, as an object
-  # written before the governance plane kept the times.
+  # written before the governance plane kept the times. #2477: not when it lacks only fields of
+  # what the governance plane last wrote there, which the cluster's definition drops.
   defp put_right(%Deployment{state: state} = deployment, %{} = object, wanted)
        when state in [:activating, :active] do
     with {target, still?} <- to_write(object, deployment),
@@ -528,9 +529,40 @@ defmodule Ehos.Deployments.Realisation do
       |> Granting.with_granted(deployment, grants, spec)
 
     spec["deployment"] == deployment.id and
-      Map.take(spec, ["domains", "calls", "callers", "subscribes"]) ==
-        Map.take(wanted, ["domains", "calls", "callers", "subscribes"])
+      (Cluster.added(spec) == Cluster.added(wanted) or dropped?(object, wanted))
   end
+
+  # #2477: an object that lacks only fields of what the governance plane last wrote there, as its
+  # annotation says, has a definition that does not know them, as after a rollback of the chart:
+  # writing it again would not add them. It is said once for each write.
+  defp dropped?(object, wanted) do
+    written = Cluster.written(wanted)
+    name = get_in(object, ["metadata", "name"])
+
+    dropped? =
+      get_in(object, ["metadata", "annotations", Cluster.written_annotation()]) == written and
+        within?(Cluster.added(object["spec"]), Cluster.added(wanted))
+
+    if dropped? and :persistent_term.get({__MODULE__, :dropped, name}, nil) != written do
+      :persistent_term.put({__MODULE__, :dropped, name}, written)
+
+      Logger.warning(
+        "#{name} does not carry all of its spec that the governance plane wrote: the cluster's " <>
+          "definition of EhosDeployment does not know a field. Install the chart of this version."
+      )
+    end
+
+    dropped?
+  end
+
+  # Whether `held` is `wanted` with only some keys of its maps left out.
+  defp within?(held, wanted) when is_map(held) and is_map(wanted),
+    do: Enum.all?(held, fn {key, value} -> within?(value, Map.get(wanted, key, :absent)) end)
+
+  defp within?(held, wanted) when is_list(held) and is_list(wanted),
+    do: length(held) == length(wanted) and Enum.all?(Enum.zip_with(held, wanted, &within?/2))
+
+  defp within?(held, wanted), do: held == wanted
 
   # D-67: the operator records the generation whose rollout stalled, and acts on that one (D-65);
   # D-185: and on every later generation of the decision it records with it, which a write of the
