@@ -7,7 +7,7 @@ consulted: []
 
 # D-223 · The console is organised around its objects: a menu of 4 links, and one row of tabs for each object
 
-*Amended by [D-229](0229-each-page-of-the-console-has-an-address-under-its-object-each-tab-is-a-liveview-of-its-own-and-every-earlier-address-redirects-there.md) (accepted, 14 December 2026):* each page has an address under its
+*Amended by [D-230](0230-each-page-of-the-console-has-an-address-under-its-object-each-tab-is-a-liveview-of-its-own-and-every-earlier-address-redirects-there.md) (accepted, 14 December 2026):* each page has an address under its
 object, each tab is a LiveView of its own, and every earlier address redirects there. The rule
 "The addresses of today stay" no longer holds.
 

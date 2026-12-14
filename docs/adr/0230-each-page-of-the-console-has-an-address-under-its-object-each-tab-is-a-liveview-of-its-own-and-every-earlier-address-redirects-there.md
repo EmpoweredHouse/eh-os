@@ -5,7 +5,7 @@ decision-makers: [Emil]
 consulted: []
 ---
 
-# D-229 · Each page of the console has an address under its object, each tab is a LiveView of its own, and every earlier address redirects there
+# D-230 · Each page of the console has an address under its object, each tab is a LiveView of its own, and every earlier address redirects there
 
 ## In short
 

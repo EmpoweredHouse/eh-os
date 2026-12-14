@@ -920,14 +920,14 @@ jobs:
   # D-205: each pin into eh-os, ehos-tools or ehos_contract that a pull request adds or moves (the
   # git dependencies in mix.lock, the workflows, the marketplace in .claude/settings.json, as
   # .github/ehos-release.json lists them) names a commit its producer's main contains. Pinned, as
-  # release-pull-request.yml pins ehos-release.yml, by the commit an ehos_release tag names; the
-  # release checks the pins again, against protected tags.
+  # release-pull-request.yml pins the three stages of the release, by the commit an ehos_release
+  # tag names; the release checks the pins again, against protected tags.
   pins:
     name: Pins
     if: ${{ github.event_name == 'pull_request' && !github.event.pull_request.draft }}
     permissions:
       contents: read
-    uses: EmpoweredHouse/ehos-tools/.github/workflows/ehos-pins.yml@c9d3157939785abd55c1fd1070571ac346f500a8 # ehos_release-v0.3.0
+    uses: EmpoweredHouse/ehos-tools/.github/workflows/ehos-pins.yml@a03ff49c22b595b02c38245ec96382e1418a99c6 # ehos_release-v0.6.0
 
   # D-176: `main` requires the commit status `Cluster gate`, which these two jobs post on a pull
   # request's head. A status, not a job: GitHub counts a skipped required job as passed, and a job
