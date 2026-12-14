@@ -848,8 +848,10 @@ defmodule Ehos.AuditTest do
           {nil, nil, :allowed}
         ])
 
-      assert ids(Principals.list_audit_events(Scope.for_person(reader), limit: 2)) ==
-               [in_office.id, in_other.id]
+      assert {:ok, listed} = Principals.list_audit_events(Scope.for_person(reader), limit: 2)
+
+      assert Enum.map(listed, &{&1.event.id, &1.event.application.name}) ==
+               [{in_office.id, c.office.name}, {in_other.id, c.other.name}]
     end
 
     test "for a reader of two applications narrows each to its refusals", c do

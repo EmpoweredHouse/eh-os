@@ -705,7 +705,7 @@ defmodule Ehos.Audit do
   # quiet applications (#2507). Each place gives its own newest page instead, and PostgreSQL merges
   # the pages in order, reading about one page and a row of each place: under 1 ms for 2 places and
   # for 60, at 200 and at 500 rows a page. The pages are whole rows: their ids read back from the
-  # table by IN were joined to the whole record, 0.3 seconds for 60 places.
+  # table by IN were joined to the whole record, 0.5 seconds for 60 places at 500 rows a page.
   defp newest([place], _limit, opts), do: narrowed(inside(place), opts)
 
   defp newest(held, limit, opts) do
@@ -714,7 +714,8 @@ defmodule Ehos.Audit do
       else: subquery(places(held, limit, opts))
   end
 
-  # UNION ALL, as no two of the places hold the same row once a place another holds is left out.
+  # UNION ALL, as no two of the places hold the same row once a place another holds is left out:
+  # `Authority.scopes/2` names each place once.
   # A union's first query gives the whole union its ORDER BY and LIMIT, so it is one that finds
   # nothing, and each place is a query of its own after it.
   defp places(held, limit, opts) do
