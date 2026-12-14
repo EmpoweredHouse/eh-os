@@ -103,4 +103,33 @@ defmodule EhosWeb.BindingComponents do
     </span>
     """
   end
+  @doc """
+  Where a principal holds roles, in short, from the names of each place's application and
+  environment (`nil` for none): "the whole platform, office, ledger (2 environments), crm
+  (application, 1 environment)". An application named alone is held at the application only; its
+  environments are counted.
+  """
+  @spec places_said([{String.t() | nil, String.t() | nil}]) :: String.t()
+  def places_said(places) do
+    platform = if Enum.any?(places, &match?({nil, _environment}, &1)), do: ["the whole platform"]
+
+    applications =
+      places
+      |> Enum.reject(&match?({nil, _environment}, &1))
+      |> Enum.group_by(&elem(&1, 0), &elem(&1, 1))
+      |> Enum.sort()
+      |> Enum.map(fn {name, environments} ->
+        at_application? = nil in environments
+        count = environments |> Enum.reject(&is_nil/1) |> Enum.uniq() |> length()
+        "#{name}#{held_in(at_application?, count)}"
+      end)
+
+    Enum.join((platform || []) ++ applications, ", ")
+  end
+
+  defp held_in(_at_application?, 0), do: ""
+
+  defp held_in(at_application?, count),
+    do:
+      " (#{if at_application?, do: "application, "}#{count} #{if count == 1, do: "environment", else: "environments"})"
 end

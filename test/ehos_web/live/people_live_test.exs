@@ -398,4 +398,48 @@ defmodule EhosWeb.PeopleLiveTest do
       assert has_element?(view, ~s(#people-#{person.id}-open[href="/bindings/#{person.id}"]))
     end
   end
+
+  # #2367: where each person holds a role, as far as the reader manages role bindings.
+  describe "the column Roles in" do
+    @describetag evidence: "D-223"
+
+    test "a manager of role bindings sees where each person holds a role", %{conn: conn} do
+      grace = person_fixture()
+      bind_role(grace, "ehos.people_reader")
+      nobody = person_fixture()
+      {view, _administrator} = administer(conn)
+
+      assert has_element?(view, "#people-#{grace.id}-roles", "the whole platform")
+      shown = view |> element("#people-#{nobody.id}-roles") |> render() |> LazyHTML.from_fragment()
+      assert shown |> LazyHTML.text() |> String.trim() == ""
+    end
+
+    test "an application administrator sees only the places they manage", %{conn: conn} do
+      administrator = person_fixture()
+      bind_role(administrator, "ehos.administrator")
+      name = "roles#{System.unique_integer([:positive])}"
+      version = submit_manifest!(administrator, rename_manifest(manifest_fixture(), name))
+      reader = person_fixture()
+      bind_role(reader, "ehos.people_reader")
+      bind_role(reader, "ehos.application_administrator", {:application, version.application_id})
+      grace = person_fixture()
+      bind_role(grace, "ehos.log_reader", {:application, version.application_id})
+      bind_role(grace, "ehos.platform_operator")
+
+      {:ok, view, _html} = conn |> log_in_person(reader) |> live(~p"/people")
+
+      assert has_element?(view, "#people-#{grace.id}-roles", name)
+      refute has_element?(view, "#people-#{grace.id}-roles", "the whole platform")
+    end
+
+    test "a reader who manages no role bindings has no such column", %{conn: conn} do
+      reader = person_fixture()
+      bind_role(reader, "ehos.people_reader")
+
+      {:ok, view, _html} = conn |> log_in_person(reader) |> live(~p"/people")
+
+      assert has_element?(view, "#people-#{reader.id}")
+      refute has_element?(view, "#people-#{reader.id}-roles")
+    end
+  end
 end
