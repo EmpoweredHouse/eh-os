@@ -37,7 +37,6 @@ defmodule EhosWeb.InstallationComponents do
 
   attr :path, :list, default: [], doc: "the tab above a page under it, as `{label, to}`"
   attr :switcher, :map, default: nil, doc: "the siblings, as `<.object_header>` takes them"
-  attr :tabs, :list, default: nil, doc: "the object's tabs, changed by the page, such as to patch"
 
   slot :actions, doc: "the actions of the page, at the right of the title"
 
@@ -50,8 +49,7 @@ defmodule EhosWeb.InstallationComponents do
           if(assigns.path == [],
             do: [],
             else: [{"Installation", first_tab(assigns.object)} | assigns.path]
-          ),
-        shown_tabs: assigns.tabs || assigns.object.tabs
+          )
       )
 
     ~H"""
@@ -59,7 +57,7 @@ defmodule EhosWeb.InstallationComponents do
       <.object_header title={@shown_title} path={@shown_path} switcher={@switcher}>
         <:actions :if={@actions != []}>{render_slot(@actions)}</:actions>
       </.object_header>
-      <.object_tabs tabs={@shown_tabs} active={@active} />
+      <.object_tabs tabs={@object.tabs} active={@active} />
     </div>
     """
   end
