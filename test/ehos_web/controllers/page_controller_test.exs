@@ -38,6 +38,33 @@ defmodule EhosWeb.PageControllerTest do
       assert text(document, "#your-applications-office") =~ "Never"
     end
 
+    test "says what runs in production, or nothing to a person who may not read it", %{conn: conn} do
+      administrator = person_fixture()
+      bind_role(administrator, "ehos.administrator")
+      version = submit_manifest!(administrator)
+
+      production =
+        environment_fixture(%{
+          name: "prod-#{System.unique_integer([:positive])}",
+          type: "production"
+        })
+
+      deployment!(administrator, version, production, :active)
+      owner = person_fixture()
+      bind_role(owner, "ehos.application_administrator", {:application, version.application_id})
+      log_reader = person_fixture()
+      bind_role(log_reader, "ehos.log_reader", {:application, version.application_id})
+
+      owned = conn |> log_in_person(owner) |> get(~p"/") |> html_response(200) |> document()
+      read = conn |> log_in_person(log_reader) |> get(~p"/") |> html_response(200) |> document()
+
+      assert text(owned, "#your-applications-office") =~ "#{production.name} sha256:abababababab"
+      refute text(read, "#your-applications-office") =~ "sha256:"
+      refute text(read, "#your-applications-office") =~ "Nothing deployed"
+      refute text(read, "#your-applications-office") =~ "Never"
+      assert text(read, "#your-applications-office") =~ "—"
+    end
+
     test "lists each application to a person who cannot open the list of applications", %{
       conn: conn
     } do

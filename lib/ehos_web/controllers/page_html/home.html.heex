@@ -111,12 +111,12 @@
         <:col :let={application} label="Where">{Enum.join(application.where, ", ")}</:col>
         <:col :let={application} label="In production">
           <span class="font-mono text-[12.5px]">
-            {EhosWeb.ApplicationLive.Format.in_production(application.facts.in_production)}
+            {application.facts.in_production}
           </span>
         </:col>
         <:col :let={application} label="Previews">{application.facts.previews}</:col>
         <:col :let={application} label="Last deployed">
-          {EhosWeb.ApplicationLive.Format.last_deployed(application.facts.last_deployed_at)}
+          {application.facts.last_deployed}
         </:col>
       </.table>
     </.table_card>

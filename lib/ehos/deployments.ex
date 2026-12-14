@@ -1926,10 +1926,11 @@ defmodule Ehos.Deployments do
   @doc """
   The `facts/0` of each of `application_ids`, by its id, for the lists of applications (#2366):
   one query for each fact, whatever the number of applications. Each fact counts only the
-  environments where `scope` may read the application's deployments (`visible_environments/2`);
-  an application with none has no image, no previews and no time.
+  environments where `scope` may read the application's deployments; the last deployment counts
+  such an environment after it was removed too. An application where `scope` may read no
+  deployment has `nil`: the reader learns nothing of it, not that it has none.
   """
-  @spec facts(Scope.t() | nil, [Ecto.UUID.t()]) :: %{Ecto.UUID.t() => facts()}
+  @spec facts(Scope.t() | nil, [Ecto.UUID.t()]) :: %{Ecto.UUID.t() => facts() | nil}
   defdelegate facts(scope, application_ids), to: Reads
 
   @doc """

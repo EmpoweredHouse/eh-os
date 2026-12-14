@@ -18,7 +18,7 @@ defmodule Ehos.Deployments.Reads do
   alias Ehos.Repo
   alias Ehos.Secrets
 
-  import Ecto.Query, only: [from: 2]
+  import Ecto.Query, only: [from: 2, dynamic: 1, dynamic: 2]
 
   @deploy "ehos.application.deploy"
   @register "ehos.application.register"
@@ -694,15 +694,24 @@ defmodule Ehos.Deployments.Reads do
 
   # An application's deployments that may be in force, newest first: the first of them in an
   # environment is the one in force there (D-65).
-  @spec facts(Scope.t() | nil, [Ecto.UUID.t()]) :: %{Ecto.UUID.t() => Ehos.Deployments.facts()}
+  @spec in_force_query(Ecto.UUID.t()) :: Ecto.Query.t()
+  def in_force_query(application_id) do
+    from d in Deployment,
+      where: d.application_id == ^application_id and d.state in @in_force,
+      order_by: [desc: d.inserted_at, desc: d.id]
+  end
+
+  @spec facts(Scope.t() | nil, [Ecto.UUID.t()]) ::
+          %{Ecto.UUID.t() => Ehos.Deployments.facts() | nil}
   def facts(_scope, []), do: %{}
 
   def facts(scope, application_ids) do
     held = held(scope)
+    readable = Enum.filter(application_ids, &readable?(held, &1))
     visible = fn application_id, environment -> visible?(held, environment, application_id) end
 
     in_production =
-      application_ids
+      readable
       |> in_force_in_production()
       |> Enum.filter(fn {id, environment, _image} -> visible.(id, environment) end)
       |> Enum.group_by(&elem(&1, 0), fn {_id, environment, image} ->
@@ -710,29 +719,34 @@ defmodule Ehos.Deployments.Reads do
       end)
 
     previews =
-      application_ids
+      readable
       |> Environments.ephemeral_of()
       |> Enum.filter(&visible.(&1.application_id, &1))
       |> Enum.frequencies_by(& &1.application_id)
 
-    last_deployed =
-      application_ids
-      |> last_deployed_by_environment()
-      |> Enum.filter(fn {id, environment, _at} -> visible.(id, environment) end)
-      |> Enum.group_by(&elem(&1, 0), &elem(&1, 2))
+    last_deployed = last_deployed(held, readable)
 
     Map.new(application_ids, fn id ->
-      {id,
-       %{
-         in_production: Map.get(in_production, id, []),
-         previews: Map.get(previews, id, 0),
-         last_deployed_at: last_deployed |> Map.get(id, []) |> Enum.max(DateTime, fn -> nil end)
-       }}
+      facts =
+        if id in readable,
+          do: %{
+            in_production: Map.get(in_production, id, []),
+            previews: Map.get(previews, id, 0),
+            last_deployed_at: Map.get(last_deployed, id)
+          }
+
+      {id, facts}
     end)
   end
 
-  # The image in force of each application in each production environment not removed, by the
-  # environment's name.
+  # Whether `held` reaches any environment of the application: a reader who may read none of its
+  # deployments learns nothing of them, not that there are none.
+  defp readable?(held, application_id),
+    do: Enum.any?(held, &Applications.within_application?(&1, application_id))
+
+  # The image in force of each application in each production environment not removed. Joined in
+  # one statement with the environments, as `latest_settled/1` is: the read is one row per
+  # application and production environment, and `visible?/3` needs the environment.
   defp in_force_in_production(application_ids) do
     Repo.all(
       from d in Deployment,
@@ -741,28 +755,44 @@ defmodule Ehos.Deployments.Reads do
         where:
           d.application_id in ^application_ids and e.type == :production and
             d.state in @in_force,
-        distinct: [d.application_id, e.name],
-        order_by: [d.application_id, e.name, desc: d.inserted_at, desc: d.id],
+        distinct: [d.application_id, d.environment_id],
+        order_by: [d.application_id, d.environment_id, desc: d.inserted_at, desc: d.id],
         select: {d.application_id, e, d.image}
     )
   end
 
-  # When each application was last deployed in each environment, a removed one too: the time of
-  # its last change, whatever became of the environment.
-  defp last_deployed_by_environment(application_ids) do
+  # When each application was last deployed where `held` may read its deployments, a removed
+  # environment too. The rule of `visible?/3` is in the statement, so that it answers one row per
+  # application, whatever the number of environments and deployments behind it; the index on
+  # `(application_id, environment_id, inserted_at)` serves it.
+  defp last_deployed(_held, []), do: %{}
+
+  defp last_deployed(held, application_ids) do
     Repo.all(
       from d in Deployment,
         join: e in assoc(d, :environment),
-        where: d.application_id in ^application_ids,
-        group_by: [d.application_id, e.id],
-        select: {d.application_id, e, max(d.inserted_at)}
+        where:
+          d.application_id in ^application_ids and
+            (is_nil(e.application_id) or e.application_id == d.application_id),
+        where: ^held_dynamic(held),
+        group_by: d.application_id,
+        select: {d.application_id, max(d.inserted_at)}
     )
+    |> Map.new()
   end
 
-  @spec in_force_query(Ecto.UUID.t()) :: Ecto.Query.t()
-  def in_force_query(application_id) do
-    from d in Deployment,
-      where: d.application_id == ^application_id and d.state in @in_force,
-      order_by: [desc: d.inserted_at, desc: d.id]
+  # `Authority.contains?/2` of `held` over `{:application, d.application_id, d.environment_id}`, as
+  # a condition of the statement.
+  defp held_dynamic(held) do
+    Enum.reduce(held, dynamic(false), fn
+      :platform, _acc ->
+        dynamic(true)
+
+      {:application, a}, acc ->
+        dynamic([d], ^acc or d.application_id == ^a)
+
+      {:application, a, e}, acc ->
+        dynamic([d], ^acc or (d.application_id == ^a and d.environment_id == ^e))
+    end)
   end
 end

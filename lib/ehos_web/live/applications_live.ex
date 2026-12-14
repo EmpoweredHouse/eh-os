@@ -106,12 +106,12 @@ defmodule EhosWeb.ApplicationsLive do
           <:col :let={{_id, application}} label="Kind">{Format.kind(application.kind)}</:col>
           <:col :let={{_id, application}} label="In production">
             <span class="font-mono text-[12.5px]">
-              {Format.in_production(application.facts.in_production)}
+              {application.facts.in_production}
             </span>
           </:col>
           <:col :let={{_id, application}} label="Previews">{application.facts.previews}</:col>
           <:col :let={{_id, application}} label="Last deployed">
-            {Format.last_deployed(application.facts.last_deployed_at)}
+            {application.facts.last_deployed}
           </:col>
         </.table>
       </.table_card>
@@ -157,7 +157,12 @@ defmodule EhosWeb.ApplicationsLive do
     shown = Enum.filter(applications, &String.contains?(String.downcase(&1.name), needle))
     # #2366: what runs in production, the open previews and the last deployment, one read each.
     facts = Deployments.facts(scope, Enum.map(shown, & &1.id))
-    shown = Enum.map(shown, &%{id: &1.id, name: &1.name, kind: &1.kind, facts: facts[&1.id]})
+
+    shown =
+      Enum.map(
+        shown,
+        &%{id: &1.id, name: &1.name, kind: &1.kind, facts: Format.facts(Map.fetch!(facts, &1.id))}
+      )
 
     socket
     |> assign(query: query, count: length(shown))

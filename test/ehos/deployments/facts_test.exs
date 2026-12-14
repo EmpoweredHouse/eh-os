@@ -24,7 +24,8 @@ defmodule Ehos.Deployments.FactsTest do
       administrator: administrator,
       application: application,
       production: production,
-      scope: Scope.for_person(reader)
+      scope: Scope.for_person(reader),
+      administrator_scope: Scope.for_person(administrator)
     }
   end
 
@@ -61,30 +62,68 @@ defmodule Ehos.Deployments.FactsTest do
              Deployments.facts(c.scope, [c.application.id])[c.application.id]
   end
 
-  test "counts nothing a person may not read the deployments of", c do
+  test "says nothing of an application to a person who may read none of its deployments", c do
     deployment!(c, c.production, :active, "1")
     preview!(c.application)
     log_reader = person_fixture()
     bind_role(log_reader, "ehos.log_reader", {:application, c.application.id})
 
     for scope <- [Scope.for_person(log_reader), nil] do
-      assert Deployments.facts(scope, [c.application.id]) == %{
-               c.application.id => %{in_production: [], previews: 0, last_deployed_at: nil}
-             }
+      assert Deployments.facts(scope, [c.application.id]) == %{c.application.id => nil}
     end
+  end
+
+  test "counts only the environments a person bound in one of them may read", c do
+    deployment!(c, c.production, :active, "1")
+    preview = preview!(c.application)
+    preview!(c.application)
+    previewed = deployment!(c, preview, :active, "2")
+
+    # Later than the preview's, in production, where this deployer may not read.
+    c.production
+    |> then(&deployment!(c, &1, :failed, "3"))
+    |> Ecto.Changeset.change(inserted_at: DateTime.add(previewed.inserted_at, 1, :hour))
+    |> Repo.update!()
+
+    deployer = person_fixture()
+
+    bind_role(
+      deployer,
+      "ehos.application_administrator",
+      {:application, c.application.id, preview.id}
+    )
+
+    assert Deployments.facts(Scope.for_person(deployer), [c.application.id]) == %{
+             c.application.id => %{
+               in_production: [],
+               previews: 1,
+               last_deployed_at: previewed.inserted_at
+             }
+           }
   end
 
   test "reads each fact once, whatever the number of applications", c do
     others = for _ <- 1..3, do: application!()
     deployment!(c, c.production, :active, "1")
 
-    {_facts, one} = queries(fn -> Deployments.facts(c.scope, [c.application.id]) end)
+    for other <- others do
+      deployment!(%{c | application: other}, c.production, :active, "2")
+      preview!(other)
+    end
 
-    {_facts, four} =
-      queries(fn ->
-        Deployments.facts(c.scope, [c.application.id | Enum.map(others, & &1.id)])
+    {_facts, one} = Ehos.Queries.made(fn -> Deployments.facts(c.scope, [c.application.id]) end)
+
+    {facts, four} =
+      Ehos.Queries.made(fn ->
+        Deployments.facts(c.administrator_scope, [c.application.id | Enum.map(others, & &1.id)])
       end)
 
+    assert Enum.all?(
+             Map.values(facts),
+             &match?(%{in_production: [_], last_deployed_at: %DateTime{}}, &1)
+           )
+
+    assert one != []
     assert length(four) == length(one)
   end
 
@@ -125,30 +164,5 @@ defmodule Ehos.Deployments.FactsTest do
       state: state,
       deployed_by_id: c.administrator.id
     })
-  end
-
-  # The sources of the queries the test's own process makes while `fun` runs.
-  defp queries(fun) do
-    id = {__MODULE__, make_ref()}
-    :ok = :telemetry.attach(id, [:ehos, :repo, :query], &__MODULE__.query/4, {self(), id})
-
-    try do
-      {fun.(), sources(id, [])}
-    after
-      :telemetry.detach(id)
-    end
-  end
-
-  @doc false
-  def query(_event, _measurements, metadata, {test, id}) do
-    if self() == test, do: send(test, {id, metadata.source})
-  end
-
-  defp sources(id, read) do
-    receive do
-      {^id, source} -> sources(id, [source | read])
-    after
-      0 -> read
-    end
   end
 end
