@@ -73,7 +73,7 @@ defmodule Ehos.Operator.ResourceCheckJobTest do
   end
 
   # D-224: the code server looks for a module in the working directory and in $ERL_LIBS before the
-  # release's lib/. The Job runs in the image's /app, which root owns, read-only; the test above
+  # release's lib/. The Job runs in the image's /app, its WORKDIR, which root owns, read-only; the test above
   # holds its whole environment.
   test "checks in the release's own directory, on a read-only root filesystem" do
     job = ResourceCheckJob.job("billing-db", "uid-1", @entry, 3, @started, settings())
@@ -81,6 +81,7 @@ defmodule Ehos.Operator.ResourceCheckJobTest do
 
     assert container["securityContext"]["readOnlyRootFilesystem"] == true
     assert Map.take(container, ["workingDir", "envFrom"]) == %{}
+    refute Enum.any?(container["volumeMounts"], &(&1["mountPath"] =~ ~r{\A/app(/|\z)}))
   end
 
   test "names the administrator's role, and the keeper's pull credentials, when there are" do

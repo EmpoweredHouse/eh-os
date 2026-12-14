@@ -20,6 +20,9 @@ defmodule Ehos.Operator.ProvisionJobTest do
     gone: false
   }
 
+  # D-224: what adds a directory before the release's lib/ in the code server's path.
+  @code_path_variables ~r/\A(ERL_.*|ELIXIR_ERL_OPTIONS|RELEASE_(VM_ARGS|BOOT_SCRIPT|BOOT_SCRIPT_CLEAN|SYS_CONFIG))\z/
+
   @binding %Binding{
     application: "ledger",
     environment: "production",
@@ -174,8 +177,8 @@ defmodule Ehos.Operator.ProvisionJobTest do
   end
 
   # D-224: the code server looks for a module in the working directory and in $ERL_LIBS before the
-  # release's lib/. Both Jobs run in the image's /app, which root owns, read-only.
-  test "provisions and removes in the release's own directory, on a read-only root filesystem, with no ERL_LIBS" do
+  # release's lib/. Both Jobs run in the image's /app, its WORKDIR, which root owns, read-only.
+  test "provisions and removes in the release's own directory, on a read-only root filesystem, with no code path of its own" do
     for job <- [
           ProvisionJob.job(@binding, @entry, settings(), @copies, @checked),
           ProvisionJob.removal_job(@binding, @entry, settings(), :before_reclaim, "uid-1")
@@ -184,7 +187,8 @@ defmodule Ehos.Operator.ProvisionJobTest do
 
       assert container["securityContext"]["readOnlyRootFilesystem"] == true
       assert Map.take(container, ["workingDir", "envFrom"]) == %{}
-      refute Enum.any?(container["env"], &(&1["name"] == "ERL_LIBS"))
+      refute Enum.any?(container["env"], &(&1["name"] =~ @code_path_variables))
+      refute Enum.any?(container["volumeMounts"], &(&1["mountPath"] =~ ~r{\A/app(/|\z)}))
     end
   end
 
