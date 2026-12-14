@@ -1,0 +1,7 @@
+project: ehos
+kind: Fixed
+body: 'The approval of a promotion, and a deployment confirmed on the deploy page, are now refused when a deployment decided after the review or the preview carries another assistant document, also when the document in force is the shown one again. Before, a deployment that closed a capability and a deployment that opened it again let the approval or the confirmation through, though the closing deployment is in force again if the newer one fails. A deployment that carries the same document, such as a secret rotation, does not refuse it.'
+time: 2026-12-14T09:00:00+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/eh-os#2466

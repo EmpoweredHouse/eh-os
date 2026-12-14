@@ -641,6 +641,46 @@ defmodule Ehos.Deployments.Reads do
     )
   end
 
+  # D-214 (#2466): the deployment in force there and the assistant document it carried, by id, as
+  # one read; nil when none is in force.
+  @spec assistant_in_force(Ecto.UUID.t(), Ecto.UUID.t()) ::
+          {Ecto.UUID.t(), Ecto.UUID.t() | nil} | nil
+  def assistant_in_force(application_id, environment_id) do
+    Repo.one(
+      from d in in_force_query(application_id),
+        where: d.environment_id == ^environment_id,
+        limit: 1,
+        select: {d.id, d.assistant_document_id}
+    )
+  end
+
+  # D-214 (#2466): the assistant documents, by id, of the deployments there that may be in force
+  # and were decided after the deployment `deployment_id`, or all of them for nil. A deployment is
+  # in force from its decision on, so one that may be in force now and was decided after another is
+  # one that the other's reader did not see. Nil is a deployment that carried none.
+  @spec assistant_documents_since(Ecto.UUID.t(), Ecto.UUID.t(), Ecto.UUID.t() | nil) ::
+          [Ecto.UUID.t() | nil]
+  def assistant_documents_since(application_id, environment_id, deployment_id) do
+    from(d in Deployment,
+      where:
+        d.application_id == ^application_id and d.environment_id == ^environment_id and
+          d.state in @in_force,
+      distinct: true,
+      select: d.assistant_document_id
+    )
+    |> decided_after(deployment_id)
+    |> Repo.all()
+  end
+
+  defp decided_after(query, nil), do: query
+
+  defp decided_after(query, deployment_id) do
+    from d in query,
+      join: s in Deployment,
+      on: s.id == ^deployment_id,
+      where: d.inserted_at > s.inserted_at or (d.inserted_at == s.inserted_at and d.id > s.id)
+  end
+
   # D-214 (#2052): for each application and environment of `pairs`, the assistant documents, by id,
   # of its deployments there that may be in force: the newest, and each before it that is in force
   # again when the ones after it fail. Nil is a deployment that carried none; a pair with no

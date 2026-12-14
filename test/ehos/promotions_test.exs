@@ -1764,6 +1764,32 @@ defmodule Ehos.PromotionsTest do
       assert {:ok, %Promotion{state: :approved}} = Promotions.approve(c.owner, again.id)
     end
 
+    # #2466: production's document in force is the one its review compared with again, but a
+    # deployment decided since, in force again if the newer one fails, hides what it opens.
+    test "is refused as changed once a deployment decided since carries another document", c do
+      flag = [{"ledger.flag_entry", "command"}]
+      in_force = in_production(c, opening(c, flag))
+      {:ok, promotion} = request(c, nil, opening(c, flag))
+
+      # Production closes the capability, and opens it again, on the version in force.
+      for {document, seconds} <- [{nil, 1}, {in_force.assistant_document_id, 2}] do
+        in_force
+        |> Ecto.put_meta(state: :built)
+        |> Map.merge(%{
+          id: nil,
+          assistant_document_id: document,
+          inserted_at: DateTime.add(in_force.inserted_at, seconds)
+        })
+        |> Repo.insert!()
+      end
+
+      assert {:error, :changed} = Promotions.approve(c.owner, promotion.id)
+      assert state(promotion) == :requested
+
+      assert [%Event{details: %{"assistant_document_changed" => true}}] =
+               events("promotion.approve", :refused)
+    end
+
     # #2053: a version in force with no deployment pending, starting or active then is no document,
     # and one in force since moved it.
     test "binds a request made while no deployment ran in production to no document" do
