@@ -223,6 +223,14 @@ Look for these on purpose; each one has already happened here.
   list the queries of the table and check each plan with `EXPLAIN (GENERIC_PLAN)` on a table of
   the new size, as `test/ehos/repo/prune_test.exs` does.
 
+- A read that must use an index made for it is checked on a table the planner sees as production
+  would, at each shape the read takes. A test's `ANALYZE` on a table that other tests write and
+  roll back counts their dead rows, and its plans change from run to run: plan on a table of the
+  test's own, as `test/ehos/audit/plans_test.exs` does. A column compared with `=` is dropped from
+  the order, so the page's place is compared with `= ANY`. A later page must seek its cursor in an
+  index condition, not filter it. #2511's first two rounds each fixed one shape and broke another:
+  an environment reader's page, a later page, a page of refusals.
+
 **TLS and the console's address**
 
 - TLS on the Ingress does not close plain HTTP: Traefik serves an Ingress on port 80 as well.
