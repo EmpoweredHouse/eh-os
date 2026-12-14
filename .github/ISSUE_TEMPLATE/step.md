@@ -8,8 +8,8 @@ Stage <n>, step <m>. Status and order: "Status / handoff" in `docs/plans/<plan>.
 
 ## In short
 
-For anyone, without the code: what goes wrong today or is missing, for whom, with one example, and what will
-be different once this is done.
+For anyone, without the code, in one paragraph of 120 words or fewer: what goes wrong today or is missing,
+for whom, with one example, and what will be different once this is done.
 
 ## Technical detail
 
