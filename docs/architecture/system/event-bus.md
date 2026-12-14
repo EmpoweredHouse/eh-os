@@ -163,7 +163,9 @@ Whatever carries the events has to meet what ehos_contract already asks of a bus
   - A consumer made again loses the messages it had not acknowledged, and its parked copies. The
     governance plane takes a new time when the version in force before did not last carry the
     grant, as after an older governance plane put versions in force. It does not see a
-    grant that an older governance plane revoked and gave again on the same version. A consumer
+    grant that an older governance plane revoked and gave again on the same version, nor one
+    revoked and given again within one second; [D-227](../../adr/0227-a-grant-takes-a-new-time-later-than-its-last-whenever-its-version-in-force-may-have-broken-it-and-the-operator-makes-again-at-once-a-consumer-whose-new-grant-is-ahead-of-its-clock.md),
+    proposed, would close both. A consumer
     still waiting when EHOS first keeps the times starts then. A consumer deleted for its revoked grant
     keeps its parked copies. A person can deliver them to the consumer that a later grant makes. A consumer made long after its grant, as one deleted
     by hand, gets its stream's messages since the grant again, up to the stream's maximum age, and
