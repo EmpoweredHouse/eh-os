@@ -328,9 +328,10 @@ defmodule Ehos.Operator.Binding do
 
   @doc """
   A role's connection to its database, the workload's `DATABASE_URL` (D-56): where the database is
-  (`location/2`), and the role's name and password, which need no escaping, nor does a database's
-  name the chart takes. It names no TLS setting: the workload verifies the server against
-  `DATABASE_CA_CERT_FILE`.
+  (`location/2`), and the role's name and password, each percent-encoded but for the characters a
+  URL leaves as they are, so a password with `/`, `#` or `@` stays the password. A generated
+  password needs no escaping, nor does a database's name the chart takes. It names no TLS setting:
+  the workload verifies the server against `DATABASE_CA_CERT_FILE`.
 
       iex> binding = %Ehos.Operator.Binding{application: "ledger", environment: "production", resource: "shared", schema: "ehos_ledger_production"}
       iex> Ehos.Operator.Binding.uri(binding, :app, "secret", %{external_resources: %{}})
@@ -339,8 +340,11 @@ defmodule Ehos.Operator.Binding do
   @spec uri(t(), role(), String.t(), located()) :: String.t()
   def uri(binding, role, password, settings) do
     %{host: host, port: port, database: database} = location(binding, settings)
-    "postgresql://#{role_name(binding, role)}:#{password}@#{host}:#{port}/#{database}"
+    user = binding |> role_name(role) |> userinfo()
+    "postgresql://#{user}:#{userinfo(password)}@#{host}:#{port}/#{database}"
   end
+
+  defp userinfo(part), do: URI.encode(part, &URI.char_unreserved?/1)
 
   @doc "A new password: 32 random bytes, URL-safe."
   @spec new_password() :: String.t()

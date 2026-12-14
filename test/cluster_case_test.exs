@@ -169,5 +169,48 @@ defmodule Ehos.ClusterCaseTest do
                "token [jwt], ecto://ledger:[password]@shared-rw.ehos-data:5432/apps, " <>
                  ~s(redis://:[password]@cache, {"url":"https://api:443/x","by":"a@b"}, after [seed])
     end
+
+    test "cuts out a password given as a keyword, in JSON, as a parameter or in an inspected URI" do
+      uri = URI.parse("ecto://ledger:p@ss@shared-rw:5432/apps")
+
+      text =
+        ~s(password: "p\\"w", {"password":"pw2"}, host=db password=pw3 user=x, ) <>
+          inspect(uri)
+
+      redacted = ClusterCase.redacted(text)
+
+      for secret <- ["p\\\"w", "pw2", "pw3", "p@ss"], do: refute(redacted =~ secret)
+      assert redacted =~ ~s(password: "[password]", {"password":"[password]"})
+      assert redacted =~ "host=db password=[password] user=x"
+      assert redacted =~ ~s(userinfo: "[password]")
+      assert redacted =~ ~s(authority: "ledger:[password]@shared-rw:5432")
+    end
+
+    test "cuts out a password with a URL's reserved characters from Ecto's message about the URL" do
+      for {url, password} <- [
+            {"ecto://u:p@ss@h:1/d", "p@ss"},
+            {"ecto://u:p/w@h:1/d", "p/w"},
+            {"ecto://u:p#w@h:1/d", "p#w"}
+          ] do
+        message = Exception.message(Ecto.InvalidURLError.exception(url: url, message: "invalid"))
+        message = message <> " " <> inspect(URI.parse(url))
+        redacted = ClusterCase.redacted(message)
+
+        refute redacted =~ password
+        refute redacted =~ ~s(:p")
+        assert redacted =~ "ecto://u:[password]@h:1/d"
+      end
+    end
+
+    test "cuts out a password in an inspected map and a quoted conninfo, and keeps a port" do
+      text =
+        ~s(%{"password" => "pw4"} password='a b' password=ab,cd PGPASSWORD="sec1" ) <>
+          inspect(URI.parse("ecto://h:5432/d"))
+
+      redacted = ClusterCase.redacted(text)
+
+      for secret <- ["pw4", "a b", "ab,cd", "sec1"], do: refute(redacted =~ secret)
+      assert redacted =~ ~s(authority: "h:5432")
+    end
   end
 end

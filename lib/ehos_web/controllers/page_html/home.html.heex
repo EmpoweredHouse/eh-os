@@ -7,19 +7,25 @@
       What waits for your decision, and the applications in which you hold a role.
     </p>
 
-    <.table_card id="for-you" title="For you" count={length(@decisions) + length(@others)}>
+    <.table_card
+      id="for-you"
+      title="For you"
+      count={length(@decisions) + length(@failures) + length(@ending)}
+    >
       <:description>
-        The promotions and agreements that wait for your decision, and the deployments that failed
-        in your applications.
+        The promotions and agreements that wait for your decision, the deployments that failed in
+        your applications, and their ephemeral environments that end soon.
       </:description>
       <:empty>
         Nothing waits for you. A promotion or an agreement to hosts shows here when it waits for
-        your decision. A deployment shows here when it fails in one of your applications.
+        your decision. A deployment shows here when it fails in one of your applications. An
+        ephemeral environment shows here in the last quarter of its life, with the time left.
       </:empty>
       <%!-- The page in full holds the decisions, and the agreements already given, to withdraw
-      them. A failure stays in the card until a later deployment succeeds, for 7 days at most; the
-      card shows the 5 newest. --%>
-      <:foot :if={@approver? or length(@others) > 5}>
+      them. A failure stays in the card until a later deployment succeeds, for 7 days at most; an
+      ephemeral environment from the last quarter of its life until it is extended or ends. The card
+      shows 5 of each. --%>
+      <:foot :if={@approver? or length(@failures) > 5 or length(@ending) > 5}>
         <.link
           :if={@approver?}
           id="for-you-all"
@@ -30,16 +36,23 @@
             do: "Show all decisions (#{length(@decisions)})",
             else: "All decisions, the agreements you gave too"}
         </.link>
-        <span :if={length(@others) > 5} id="for-you-more" class="text-fg-tertiary">
-          {if length(@others) == 6,
+        <span :if={length(@failures) > 5} id="for-you-more" class="text-fg-tertiary">
+          {if length(@failures) == 6,
             do: "1 more failed deployment is on the pages of your applications.",
             else:
-              "#{length(@others) - 5} more failed deployments are on the pages of your applications."}
+              "#{length(@failures) - 5} more failed deployments are on the pages of your applications."}
+        </span>
+        <span :if={length(@ending) > 5} id="for-you-more-ending" class="text-fg-tertiary">
+          {if length(@ending) == 6,
+            do:
+              "1 more ephemeral environment that ends soon is on the pages of your applications.",
+            else:
+              "#{length(@ending) - 5} more ephemeral environments that end soon are on the pages of your applications."}
         </span>
       </:foot>
       <.table
         id="for-you-table"
-        rows={Enum.take(@decisions, 5) ++ Enum.take(@others, 5)}
+        rows={Enum.take(@decisions, 5) ++ Enum.take(@failures, 5) ++ Enum.take(@ending, 5)}
         row_id={& &1.id}
         align="middle"
       >
@@ -52,7 +65,7 @@
             variant={if(waiting.kind == :failure, do: :error, else: :neutral)}
             inline
           >
-            {if waiting.kind == :failure, do: "Failed deployment", else: "Decision"}
+            {waiting.label}
           </EhosDesign.Components.badge>
         </:col>
         <:col :let={waiting} label="">
@@ -96,6 +109,15 @@
           <span class="font-mono text-[12.5px]">{Enum.join(application.roles, ", ")}</span>
         </:col>
         <:col :let={application} label="Where">{Enum.join(application.where, ", ")}</:col>
+        <:col :let={application} label="In production">
+          <span class="font-mono text-[12.5px]">
+            {application.facts.in_production}
+          </span>
+        </:col>
+        <:col :let={application} label="Previews">{application.facts.previews}</:col>
+        <:col :let={application} label="Last deployed">
+          {application.facts.last_deployed}
+        </:col>
       </.table>
     </.table_card>
   <% else %>

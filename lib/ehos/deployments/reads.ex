@@ -18,7 +18,7 @@ defmodule Ehos.Deployments.Reads do
   alias Ehos.Repo
   alias Ehos.Secrets
 
-  import Ecto.Query, only: [from: 2]
+  import Ecto.Query, only: [from: 2, dynamic: 1, dynamic: 2]
 
   @deploy "ehos.application.deploy"
   @register "ehos.application.register"
@@ -739,5 +739,101 @@ defmodule Ehos.Deployments.Reads do
     from d in Deployment,
       where: d.application_id == ^application_id and d.state in @in_force,
       order_by: [desc: d.inserted_at, desc: d.id]
+  end
+
+  @spec facts(Scope.t() | nil, [Ecto.UUID.t()]) ::
+          %{Ecto.UUID.t() => Ehos.Deployments.facts() | nil}
+  def facts(_scope, []), do: %{}
+
+  def facts(scope, application_ids) do
+    held = held(scope)
+    readable = Enum.filter(application_ids, &readable?(held, &1))
+    visible = fn application_id, environment -> visible?(held, environment, application_id) end
+
+    in_production =
+      readable
+      |> in_force_in_production()
+      |> Enum.filter(fn {id, environment, _image} -> visible.(id, environment) end)
+      |> Enum.group_by(&elem(&1, 0), fn {_id, environment, image} ->
+        %{environment: environment.name, image: image}
+      end)
+
+    previews =
+      readable
+      |> Environments.ephemeral_of()
+      |> Enum.filter(&visible.(&1.application_id, &1))
+      |> Enum.frequencies_by(& &1.application_id)
+
+    last_deployed = last_deployed(held, readable)
+    readable = MapSet.new(readable)
+
+    Map.new(application_ids, fn id ->
+      facts =
+        if MapSet.member?(readable, id),
+          do: %{
+            in_production: Map.get(in_production, id, []),
+            previews: Map.get(previews, id, 0),
+            last_deployed_at: Map.get(last_deployed, id)
+          }
+
+      {id, facts}
+    end)
+  end
+
+  # Whether `held` reaches any environment of the application: a reader who may read none of its
+  # deployments learns nothing of them, not that there are none.
+  defp readable?(held, application_id),
+    do: Enum.any?(held, &Applications.within_application?(&1, application_id))
+
+  # The image in force of each application in each production environment not removed. Joined in
+  # one statement with the environments, as `latest_settled/1` is: the read is one row per
+  # application and production environment, and `visible?/3` needs the environment.
+  defp in_force_in_production(application_ids) do
+    Repo.all(
+      from d in Deployment,
+        join: e in subquery(Environments.current()),
+        on: e.id == d.environment_id,
+        where:
+          d.application_id in ^application_ids and e.type == :production and
+            d.state in @in_force,
+        distinct: [d.application_id, d.environment_id],
+        order_by: [d.application_id, d.environment_id, desc: d.inserted_at, desc: d.id],
+        select: {d.application_id, e, d.image}
+    )
+  end
+
+  # When each application was last deployed where `held` may read its deployments, a removed
+  # environment too. The rule of `visible?/3` is in the statement, so that it answers one row per
+  # application, whatever the number of environments and deployments behind it; the index on
+  # `(application_id, environment_id, inserted_at)` serves it.
+  defp last_deployed(_held, []), do: %{}
+
+  defp last_deployed(held, application_ids) do
+    Repo.all(
+      from d in Deployment,
+        join: e in assoc(d, :environment),
+        where:
+          d.application_id in ^application_ids and
+            (is_nil(e.application_id) or e.application_id == d.application_id),
+        where: ^held_dynamic(held),
+        group_by: d.application_id,
+        select: {d.application_id, max(d.inserted_at)}
+    )
+    |> Map.new()
+  end
+
+  # `Authority.contains?/2` of `held` over `{:application, d.application_id, d.environment_id}`, as
+  # a condition of the statement.
+  defp held_dynamic(held) do
+    Enum.reduce(held, dynamic(false), fn
+      :platform, _acc ->
+        dynamic(true)
+
+      {:application, a}, acc ->
+        dynamic([d], ^acc or d.application_id == ^a)
+
+      {:application, a, e}, acc ->
+        dynamic([d], ^acc or (d.application_id == ^a and d.environment_id == ^e))
+    end)
   end
 end

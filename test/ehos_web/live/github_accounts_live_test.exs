@@ -5,6 +5,7 @@ defmodule EhosWeb.GitHubAccountsLiveTest do
   use EhosWeb.ConnCase, async: true
 
   import Ecto.Query
+  import Ehos.GitHubAccountsFixtures
   import Phoenix.LiveViewTest
   import Ehos.AccountsFixtures
   import Ehos.AuthorityFixtures
@@ -29,7 +30,7 @@ defmodule EhosWeb.GitHubAccountsLiveTest do
   end
 
   test "a person sees their link and removes it", c do
-    link = link!(c.grace, "grace-gh")
+    link = github_account_fixture(c.grace, login: "grace-gh")
 
     {:ok, view, _html} = live(log_in_person(c.conn, c.grace), ~p"/github-accounts")
 
@@ -41,7 +42,7 @@ defmodule EhosWeb.GitHubAccountsLiveTest do
   end
 
   test "another person's link is not theirs to remove", c do
-    link = link!(c.administrator, "admin-gh")
+    link = github_account_fixture(c.administrator, login: "admin-gh")
 
     {:ok, view, _html} = live(log_in_person(c.conn, c.grace), ~p"/github-accounts")
     render_hook(view, "remove", %{"id" => link.id})
@@ -184,7 +185,10 @@ defmodule EhosWeb.GitHubAccountsLiveTest do
       now = DateTime.utc_now(:second)
 
       [oldest | _] =
-        links = for n <- 1..51, do: link!(c.grace, "grace-#{n}", DateTime.add(now, n))
+        links =
+        for n <- 1..51 do
+          github_account_fixture(c.grace, login: "grace-#{n}", linked_at: DateTime.add(now, n))
+        end
 
       newest = List.last(links)
 
@@ -199,16 +203,6 @@ defmodule EhosWeb.GitHubAccountsLiveTest do
       assert has_element?(view, "#remove-#{oldest.id}")
       refute has_element?(view, "#older")
     end
-  end
-
-  defp link!(person, login, linked_at \\ DateTime.utc_now(:second)) do
-    Repo.insert!(%GitHubAccount{
-      person_id: person.id,
-      github_id: System.unique_integer([:positive]),
-      login: login,
-      linked_at: linked_at,
-      proof: :github_sign_in
-    })
   end
 
   defp attempts(person),

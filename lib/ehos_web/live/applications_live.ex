@@ -1,6 +1,7 @@
 defmodule EhosWeb.ApplicationsLive do
   @moduledoc """
-  Lists the applications EHOS governs, each with its kind, as a table card with a search past 8
+  Lists the applications EHOS governs, each with its kind, what runs in production, its open
+  previews and its last deployment (`Ehos.Deployments.facts/2`), as a table card with a search past 8
   rows, and, at `?new` under the head of the card, uploads an application manifest (D-32), or the
   `ehos.yaml` of a utility service, from which EHOS writes its manifest (D-175). The upload links
   to the check of an `ehos.yaml` (D-223). An upload creates the application when it is new, or adds a
@@ -13,6 +14,7 @@ defmodule EhosWeb.ApplicationsLive do
   use EhosWeb.Authorize, "ehos.application.register"
 
   alias Ehos.Applications
+  alias Ehos.Deployments
   alias EhosWeb.ApplicationLive.Format
 
   @impl true
@@ -102,6 +104,15 @@ defmodule EhosWeb.ApplicationsLive do
         >
           <:col :let={{_id, application}} label="Name">{application.name}</:col>
           <:col :let={{_id, application}} label="Kind">{Format.kind(application.kind)}</:col>
+          <:col :let={{_id, application}} label="In production">
+            <span class="font-mono text-[12.5px]">
+              {application.facts.in_production}
+            </span>
+          </:col>
+          <:col :let={{_id, application}} label="Previews">{application.facts.previews}</:col>
+          <:col :let={{_id, application}} label="Last deployed">
+            {application.facts.last_deployed}
+          </:col>
         </.table>
       </.table_card>
     </Layouts.app>
@@ -140,9 +151,18 @@ defmodule EhosWeb.ApplicationsLive do
 
   # The applications whose name holds `query`, any case; all of them for an empty one.
   defp listed(socket, query) do
-    {:ok, applications} = Applications.list_applications(socket.assigns.current_scope)
+    scope = socket.assigns.current_scope
+    {:ok, applications} = Applications.list_applications(scope)
     needle = query |> String.trim() |> String.downcase()
     shown = Enum.filter(applications, &String.contains?(String.downcase(&1.name), needle))
+    # #2366: what runs in production, the open previews and the last deployment, one read each.
+    facts = Deployments.facts(scope, Enum.map(shown, & &1.id))
+
+    shown =
+      Enum.map(
+        shown,
+        &%{id: &1.id, name: &1.name, kind: &1.kind, facts: Format.facts(Map.fetch!(facts, &1.id))}
+      )
 
     socket
     |> assign(query: query, count: length(shown))

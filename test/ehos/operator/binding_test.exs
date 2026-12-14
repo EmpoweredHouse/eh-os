@@ -253,6 +253,16 @@ defmodule Ehos.Operator.BindingTest do
                "postgresql://ehos_ledger_production_app:secret@billing-db.example.com:6432/billing"
     end
 
+    test "keeps a password with a URL's reserved characters whole, as Ecto reads it back" do
+      password = "p/w#1@:x y%"
+      uri = Binding.uri(@binding, :app, password, outside())
+
+      assert uri ==
+               "postgresql://ehos_ledger_production_app:p%2Fw%231%40%3Ax%20y%25@billing-db.example.com:6432/billing"
+
+      assert Ecto.Repo.Supervisor.parse_url(uri)[:password] == password
+    end
+
     test "reaches the entry's address ranges on its port, and nothing else" do
       assert Binding.network_policy(@binding, outside())["spec"]["egress"] == [
                %{

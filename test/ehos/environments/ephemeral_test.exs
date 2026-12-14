@@ -605,8 +605,13 @@ defmodule Ehos.Environments.EphemeralTest do
     test "sets its expiry again from now, as often as asked", c do
       environment = ephemeral!(c.deployer, "ledger-pr-1", %{"expires_in" => 3600})
 
+      now = ~U[2026-12-14 12:00:00Z]
+      Hammox.stub(Ehos.ClockMock, :utc_now, fn -> now end)
+
       assert {:ok, extended} = Environments.extend(c.deployer, environment, 72 * 3600)
-      assert DateTime.diff(extended.expires_at, environment.expires_at) >= 71 * 3600
+      # #2369: its life is counted from the extension, which Home reads.
+      assert {extended.extended_at, extended.expires_at} == {now, DateTime.add(now, 72, :hour)}
+      assert environment.extended_at == nil
       assert {:ok, _again} = Environments.extend(c.deployer, extended, nil)
 
       assert [%Event{outcome: :allowed} = first, %Event{outcome: :allowed}] =

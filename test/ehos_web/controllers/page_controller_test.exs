@@ -33,6 +33,36 @@ defmodule EhosWeb.PageControllerTest do
       assert text(document, "#your-applications-office") =~ "every environment, #{staging.name}"
       assert count(document, ~s(#your-applications-office a[href="/applications/office"])) == 1
       assert count(document, "#nav-home[aria-current=page]") == 1
+      # #2366: nothing of office runs or was deployed where the owner may read its deployments.
+      assert text(document, "#your-applications-office") =~ "Nothing deployed"
+      assert text(document, "#your-applications-office") =~ "Never"
+    end
+
+    test "says what runs in production, or nothing to a person who may not read it", %{conn: conn} do
+      administrator = person_fixture()
+      bind_role(administrator, "ehos.administrator")
+      version = submit_manifest!(administrator)
+
+      production =
+        environment_fixture(%{
+          name: "prod-#{System.unique_integer([:positive])}",
+          type: "production"
+        })
+
+      deployment!(administrator, version, production, :active)
+      owner = person_fixture()
+      bind_role(owner, "ehos.application_administrator", {:application, version.application_id})
+      log_reader = person_fixture()
+      bind_role(log_reader, "ehos.log_reader", {:application, version.application_id})
+
+      owned = conn |> log_in_person(owner) |> get(~p"/") |> html_response(200) |> document()
+      read = conn |> log_in_person(log_reader) |> get(~p"/") |> html_response(200) |> document()
+
+      assert text(owned, "#your-applications-office") =~ "#{production.name} sha256:abababababab"
+      refute text(read, "#your-applications-office") =~ "sha256:"
+      refute text(read, "#your-applications-office") =~ "Nothing deployed"
+      refute text(read, "#your-applications-office") =~ "Never"
+      assert text(read, "#your-applications-office") =~ "—"
     end
 
     test "lists each application to a person who cannot open the list of applications", %{
@@ -165,6 +195,40 @@ defmodule EhosWeb.PageControllerTest do
 
       assert text(document, "#for-you-more") =~
                "1 more failed deployment is on the pages of your applications."
+    end
+
+    test "offers to extend an ephemeral environment in the last quarter of its life", %{
+      conn: conn
+    } do
+      administrator = person_fixture()
+      bind_role(administrator, "ehos.administrator")
+      version = submit_manifest!(administrator)
+      owner = person_fixture()
+      bind_role(owner, "ehos.application_administrator", {:application, version.application_id})
+      now = DateTime.utc_now(:second)
+
+      ending =
+        Ehos.Repo.insert!(%Ehos.Environments.Environment{
+          name: "office-pr-#{System.unique_integer([:positive])}",
+          type: :ephemeral,
+          application_id: version.application_id,
+          template_id:
+            Ehos.Repo.insert!(%Ehos.Environments.Template{
+              name: "home-#{System.unique_integer([:positive])}"
+            }).id,
+          inserted_at: DateTime.add(now, -95, :hour),
+          expires_at: DateTime.add(now, 5 * 3600 + 1800, :second)
+        })
+
+      document = conn |> log_in_person(owner) |> get(~p"/") |> html_response(200) |> document()
+
+      row = "#for-you-ending-#{ending.id}"
+
+      assert text(document, row) =~
+               "The ephemeral environment #{ending.name} of office ends in 5 hours"
+
+      assert text(document, row) =~ "Ends soon"
+      assert text(document, ~s(#{row} a[href="/environments/#{ending.name}"])) == "Extend"
     end
 
     test "says how a person gets an application when they hold no role in one", %{conn: conn} do

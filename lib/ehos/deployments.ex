@@ -1958,6 +1958,27 @@ defmodule Ehos.Deployments do
   @spec failed_lately(Scope.t() | nil, [Ecto.UUID.t()]) :: [Deployment.t()]
   defdelegate failed_lately(scope, application_ids), to: Reads
 
+  @typedoc """
+  What a list of applications shows of one (#2366): the image in force in each production
+  environment, by the environment's name; how many ephemeral environments it has open; and when it
+  was last deployed.
+  """
+  @type facts :: %{
+          in_production: [%{environment: String.t(), image: String.t()}],
+          previews: non_neg_integer(),
+          last_deployed_at: DateTime.t() | nil
+        }
+
+  @doc """
+  The `facts/0` of each of `application_ids`, by its id, for the lists of applications (#2366):
+  one query for each fact, whatever the number of applications. Each fact counts only the
+  environments where `scope` may read the application's deployments; the last deployment counts
+  such an environment after it was removed too. An application where `scope` may read no
+  deployment has `nil`: the reader learns nothing of it, not that it has none.
+  """
+  @spec facts(Scope.t() | nil, [Ecto.UUID.t()]) :: %{Ecto.UUID.t() => facts() | nil}
+  defdelegate facts(scope, application_ids), to: Reads
+
   @doc """
   The events of `environment` (D-206, D-216), of the applications `scope` may see there
   (`deployed/2`), from one read of the operator's report: `taken`, how each takes the events it

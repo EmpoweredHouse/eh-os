@@ -1,0 +1,7 @@
+project: ehos
+kind: Added
+body: The list of applications and Home's **Your applications** show, for each application, what runs in production, how many previews are open and when it was last deployed. Each counts only the environments where you may read its deployments.
+time: 2026-12-14T14:00:00.000000+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/eh-os#2366

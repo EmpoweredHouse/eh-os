@@ -7,6 +7,7 @@ defmodule Ehos.DeploymentIdentities.GitHubAccountsTest do
 
   import Ehos.AccountsFixtures
   import Ehos.AuthorityFixtures
+  import Ehos.GitHubAccountsFixtures
   import Ehos.GitHubTokenFixtures
   import ExUnit.CaptureLog
   import Hammox
@@ -519,13 +520,7 @@ defmodule Ehos.DeploymentIdentities.GitHubAccountsTest do
       mock_app()
       other = person_fixture()
 
-      Repo.insert!(%GitHubAccount{
-        person_id: other.id,
-        github_id: c.actor_id,
-        login: "grace-gh",
-        linked_at: DateTime.utc_now(:second),
-        proof: :github_sign_in
-      })
+      github_account_fixture(other, github_id: c.actor_id, login: "grace-gh")
 
       started = start!(c)
       mock_exchange_code(started.redirect.verifier, {:ok, access_token()})
@@ -542,13 +537,7 @@ defmodule Ehos.DeploymentIdentities.GitHubAccountsTest do
     test "a link refused after a revocation that failed tells the advice in its answer", c do
       mock_app()
 
-      Repo.insert!(%GitHubAccount{
-        person_id: person_fixture().id,
-        github_id: c.actor_id,
-        login: "grace-gh",
-        linked_at: DateTime.utc_now(:second),
-        proof: :github_sign_in
-      })
+      github_account_fixture(person_fixture(), github_id: c.actor_id, login: "grace-gh")
 
       started = start!(c)
       mock_exchange_code(started.redirect.verifier, {:ok, access_token()})
@@ -595,13 +584,7 @@ defmodule Ehos.DeploymentIdentities.GitHubAccountsTest do
       claimed = link!(Scope.for_person(ada), c.actor_id)
       other_claim = link!(Scope.for_person(ada), c.actor_id + 1)
 
-      Repo.insert!(%GitHubAccount{
-        person_id: ada.id,
-        github_id: c.actor_id + 2,
-        login: "ada-gh",
-        linked_at: DateTime.utc_now(:second),
-        proof: :github_sign_in
-      })
+      github_account_fixture(ada, github_id: c.actor_id + 2, login: "ada-gh")
 
       disabled = start!(c)
       mock_exchange_code(disabled.redirect.verifier, {:ok, access_token()})
@@ -855,13 +838,7 @@ defmodule Ehos.DeploymentIdentities.GitHubAccountsTest do
       mock_app()
       deny_recorded_refusals()
 
-      Repo.insert!(%GitHubAccount{
-        person_id: person_fixture().id,
-        github_id: c.actor_id,
-        login: "grace-gh",
-        linked_at: DateTime.utc_now(:second),
-        proof: :github_sign_in
-      })
+      github_account_fixture(person_fixture(), github_id: c.actor_id, login: "grace-gh")
 
       started = start!(c)
       mock_exchange_code(started.redirect.verifier, {:ok, access_token()})
@@ -1018,13 +995,11 @@ defmodule Ehos.DeploymentIdentities.GitHubAccountsTest do
 
   # A link as D-110 made it, which the migration to D-222 kept as proved by a claim.
   defp link!(scope, github_id) do
-    Repo.insert!(%GitHubAccount{
-      person_id: scope.person.id,
+    github_account_fixture(scope.person,
       github_id: github_id,
       login: "grace-gh",
-      linked_at: DateTime.utc_now(:second),
       proof: :run_claim
-    })
+    )
   end
 
   # An attempt to link, ended unless `outcome: nil` says it still waits; one person holds one live.

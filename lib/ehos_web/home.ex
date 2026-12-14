@@ -8,7 +8,9 @@ defmodule EhosWeb.Home do
   hosts outside the installation that wait for the application's side (D-175, D-188). Its page in
   full is `/promotions`, `EhosWeb.WaitingPromotionsLive`, where each agreement is given or
   withdrawn. After the decisions, it holds the deployments that failed in the person's
-  applications, until a later one succeeds there (`Ehos.Deployments.failed_lately/2`).
+  applications, until a later one succeeds there (`Ehos.Deployments.failed_lately/2`), and the
+  ephemeral environments of those applications in the last quarter of their life, with Extend
+  (`Ehos.Environments.ending_soon/3`).
   """
 
   use EhosWeb, :verified_routes
@@ -16,6 +18,7 @@ defmodule EhosWeb.Home do
   alias Ehos.Accounts.Scope
   alias Ehos.Authority
   alias Ehos.Deployments
+  alias Ehos.Environments
   alias Ehos.Promotions
   alias Ehos.RoleBindings
   alias Ehos.Services.Agreements, as: ServiceAgreements
@@ -24,12 +27,13 @@ defmodule EhosWeb.Home do
   alias EhosWeb.Authorize
 
   @typedoc """
-  One row of "For you": its DOM id, its kind, what waits, a second line, where to go, and the
-  button's words.
+  One row of "For you": its DOM id, its kind and the kind's words, what waits, a second line, where
+  to go, and the button's words.
   """
   @type waiting :: %{
           id: String.t(),
-          kind: :decision | :failure,
+          kind: :decision | :failure | :ending,
+          label: String.t(),
           what: String.t(),
           detail: String.t(),
           to: String.t(),
@@ -38,25 +42,34 @@ defmodule EhosWeb.Home do
 
   @typedoc """
   One row of "Your applications": the application, the roles the person holds in it, where they
-  hold them, and the address of its page when the person may open one of its tabs.
+  hold them, what runs in production, its open previews and its last deployment
+  (`Ehos.Deployments.facts/2`), and the address of its page when the person may open one of its
+  tabs.
   """
   @type application :: %{
           name: String.t(),
           roles: [String.t()],
           where: [String.t()],
+          facts: %{in_production: String.t(), previews: String.t(), last_deployed: String.t()},
           to: String.t() | nil
         }
 
   @typedoc """
-  What Home shows: the decisions that wait for the person, the other rows of "For you", and "Your
-  applications".
+  What Home shows: the decisions that wait for the person, the failed deployments and the ephemeral
+  environments that end soon, which "For you" lists after them, and "Your applications".
   """
-  @type t :: %{decisions: [waiting()], others: [waiting()], your_applications: [application()]}
+  @type t :: %{
+          decisions: [waiting()],
+          failures: [waiting()],
+          ending: [waiting()],
+          your_applications: [application()]
+        }
 
   @doc """
   What Home shows `scope`'s person, from one read of their role bindings: the decisions that wait
-  for them, promotions first, then agreements to hosts; the other rows of "For you", the deployments
-  that failed in the applications in which they hold a role; and those applications. `held` is
+  for them, promotions first, then agreements to hosts; the deployments that failed in the
+  applications in which they hold a role; the ephemeral environments of those applications that
+  end soon; and those applications. `held` is
   what the person holds (`Ehos.Authority.held/1`), to link only an application whose page they may
   open.
   """
@@ -69,10 +82,12 @@ defmodule EhosWeb.Home do
       decisions:
         Enum.map(
           promotions(scope) ++ service_sides(scope) ++ entry_sides(scope),
-          &Map.merge(&1, %{kind: :decision, action: "Review"})
+          &Map.merge(&1, %{kind: :decision, label: "Decision", action: "Review"})
         ),
-      others: failures(scope, application_ids),
-      your_applications: your_applications(bindings, held)
+      failures: failures(scope, application_ids),
+      ending: ending(scope, application_ids),
+      your_applications:
+        your_applications(bindings, held, Deployments.facts(scope, application_ids))
     }
   end
 
@@ -84,6 +99,7 @@ defmodule EhosWeb.Home do
       %{
         id: "for-you-failure-#{deployment.id}",
         kind: :failure,
+        label: "Failed deployment",
         what: "The deployment of #{application} failed in #{environment}",
         detail: "Failed #{Format.at(deployment.updated_at)}. It stays here until one succeeds.",
         to: ~p"/applications/#{application}?#{[environment: environment]}",
@@ -91,6 +107,32 @@ defmodule EhosWeb.Home do
       }
     end
   end
+
+  defp ending(scope, application_ids) do
+    now = Ehos.Clock.current().utc_now()
+
+    for environment <- Environments.ending_soon(scope, application_ids, now) do
+      %{
+        id: "for-you-ending-#{environment.id}",
+        kind: :ending,
+        label: "Ends soon",
+        what:
+          "The ephemeral environment #{environment.name} of #{environment.application.name} " <>
+            "ends in #{time_left(DateTime.diff(environment.expires_at, now))}",
+        detail: "It ends #{Format.at(environment.expires_at)}. Extend it to keep it.",
+        to: ~p"/environments/#{environment.name}",
+        action: "Extend"
+      }
+    end
+  end
+
+  # The time left, rounded down: minutes under an hour, hours under 2 days, then days.
+  defp time_left(seconds) when seconds >= 2 * 86_400, do: count(div(seconds, 86_400), "day")
+  defp time_left(seconds) when seconds >= 3_600, do: count(div(seconds, 3_600), "hour")
+  defp time_left(seconds), do: count(max(div(seconds, 60), 1), "minute")
+
+  defp count(1, unit), do: "1 #{unit}"
+  defp count(n, unit), do: "#{n} #{unit}s"
 
   defp promotions(scope) do
     for promotion <- Promotions.waiting(scope) do
@@ -132,7 +174,7 @@ defmodule EhosWeb.Home do
 
   # The applications in which the person holds a role of their own, by name, with the roles and
   # where they hold them.
-  defp your_applications(bindings, held) do
+  defp your_applications(bindings, held, facts) do
     bindings
     |> Enum.group_by(& &1.binding.application.name)
     |> Enum.sort_by(fn {name, _held} -> name end)
@@ -143,6 +185,7 @@ defmodule EhosWeb.Home do
         name: name,
         roles: listed |> Enum.map(& &1.binding.role) |> Enum.uniq() |> Enum.sort(),
         where: where(listed),
+        facts: Format.facts(Map.fetch!(facts, application.id)),
         to:
           if(Authorize.permits?(held, EhosWeb.ApplicationLive.__authorize__(), application),
             do: ~p"/applications/#{name}"
