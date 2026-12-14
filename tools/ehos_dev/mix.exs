@@ -145,6 +145,12 @@ defmodule EhosDev.MixProject do
       {:boundary, "~> 0.11", runtime: false},
       {:jason, "~> 1.2"},
       {:req, "~> 0.5"},
+      # #952: the LiveView socket `mix ehos.reference_usage`'s people hold open in the console. It
+      # is in eh-os's mix.lock already, at the version eh-os's own dependencies take.
+      {:mint_web_socket, "~> 1.0"},
+      # #952: the data session's queries `mix ehos.reference_usage` sends through the gateway, as
+      # eh-os itself takes it.
+      {:postgrex, "~> 0.22"},
       # Reads deploy/k3d/ehos.yaml in `mix ehos.cluster`, and maturity.yml.
       {:yaml_elixir, "~> 2.13"},
       {:hammox, "~> 1.0", only: :test},

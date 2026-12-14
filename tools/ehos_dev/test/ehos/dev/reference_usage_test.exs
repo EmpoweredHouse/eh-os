@@ -3,13 +3,23 @@ defmodule Ehos.Dev.ReferenceUsageTest do
 
   import Hammox
 
+  alias Ehos.Dev.ClockMock
   alias Ehos.Dev.CommandRunnerMock
+  alias Ehos.Dev.ReferenceUsage
   alias Ehos.Dev.ReferenceUsage.Cgroup
+  alias Ehos.Dev.ReferenceUsage.Console
+  alias Ehos.Dev.ReferenceUsage.Sampler
+  alias Ehos.Dev.ReferenceUsage.Scenario
+  alias Ehos.Dev.ReferenceUsage.Traffic
   alias Ehos.Dev.ReferenceUsage.Pods
   alias Ehos.Dev.ReferenceUsage.Report
 
   doctest Cgroup
   doctest Pods
+  doctest ReferenceUsage
+  doctest Traffic
+
+  @moduletag :tmp_dir
 
   setup :verify_on_exit!
 
@@ -332,6 +342,213 @@ defmodule Ehos.Dev.ReferenceUsageTest do
 
     assert table =~
              "One more ephemeral environment: the node held 350 MiB more; its pods 260 MiB."
+  end
+
+  describe "the cluster" do
+    test "is the local cluster's k3d configuration with its own name, registry, subnet and memory" do
+      local = YamlElixir.read_from_file!(Ehos.Dev.Cluster.config_file())
+      config = ReferenceUsage.k3d_config(local, "6g")
+
+      assert config["metadata"]["name"] == "ehos-reference"
+
+      assert config["registries"]["create"] == %{
+               "name" => "k3d-ehos-reference-registry.localhost",
+               "host" => "127.0.0.1",
+               "hostPort" => "5112"
+             }
+
+      assert config["subnet"] == "10.249.0.0/24"
+      assert config["options"]["runtime"]["serversMemory"] == "6g"
+      assert config["ports"] == local["ports"]
+      assert config["image"] == local["image"]
+      assert config["options"]["k3s"] == local["options"]["k3s"]
+    end
+
+    test "is created from its configuration, then its node is pinned to its CPUs", %{tmp_dir: dir} do
+      test = self()
+
+      expect(CommandRunnerMock, :run, 2, fn
+        "k3d", ["cluster", "create", "--config", path] ->
+          send(test, {:config, path |> File.read!() |> Jason.decode!()})
+          {"", 0}
+
+        "docker", ["update", "--cpuset-cpus", "0-1", "k3d-ehos-reference-server-0"] ->
+          {"k3d-ehos-reference-server-0\n", 0}
+      end)
+
+      assert ReferenceUsage.create(
+               CommandRunnerMock,
+               %{"metadata" => %{"name" => "ehos-reference"}},
+               2,
+               dir
+             ) == :ok
+
+      assert_received {:config, %{"metadata" => %{"name" => "ehos-reference"}}}
+    end
+
+    test "is refused while one of its name exists, or while port 443 is taken" do
+      stub(CommandRunnerMock, :run, fn "k3d", ["cluster", "get", "ehos-reference"] -> {"", 0} end)
+
+      assert {:error, "The cluster ehos-reference exists" <> _} =
+               ReferenceUsage.preflight(CommandRunnerMock, fn _port -> true end)
+
+      stub(CommandRunnerMock, :run, fn "k3d", ["cluster", "get", "ehos-reference"] ->
+        {"no nodes found\n", 1}
+      end)
+
+      assert ReferenceUsage.preflight(CommandRunnerMock, fn _port -> true end) == :ok
+
+      assert {:error, "Port 443 on 127.0.0.1 is in use" <> rest} =
+               ReferenceUsage.preflight(CommandRunnerMock, &(&1 != 443))
+
+      assert rest =~ "k3d cluster stop ehos"
+    end
+
+    test "says the values its release was installed with" do
+      stub(CommandRunnerMock, :run, fn "helm",
+                                       [
+                                         "--kube-context",
+                                         "k3d-ehos-reference",
+                                         "get",
+                                         "values",
+                                         "ehos" | _
+                                       ] ->
+        {~s({"installation":{"name":"ehos-reference"}}), 0}
+      end)
+
+      assert ReferenceUsage.values(CommandRunnerMock) ==
+               {:ok, %{"installation" => %{"name" => "ehos-reference"}}}
+    end
+  end
+
+  test "writes each run to the file, numbered, or starts it again", %{tmp_dir: dir} do
+    path = Path.join(dir, "reference_usage.json")
+
+    assert {:ok, %{"number" => 1}} = ReferenceUsage.write(path, %{"date" => "a"}, false)
+    assert {:ok, %{"number" => 2}} = ReferenceUsage.write(path, %{"date" => "b"}, false)
+    assert %{"runs" => [_, _]} = path |> File.read!() |> Jason.decode!()
+
+    assert {:ok, %{"number" => 1}} = ReferenceUsage.write(path, %{"date" => "c"}, true)
+
+    assert %{"schema" => "ehos.reference_usage/v1", "runs" => [%{"date" => "c"}]} =
+             path |> File.read!() |> Jason.decode!()
+  end
+
+  test "samples the node every interval, each sample in the phase it was taken in" do
+    stub(ClockMock, :sleep, fn _ms -> :ok end)
+    stub(ClockMock, :utc_now, fn -> ~U[2026-12-15 10:00:00Z] end)
+
+    stub(CommandRunnerMock, :run, fn
+      "docker", ["exec", "node", "sh", "-c", _script] ->
+        {block("/sys/fs/cgroup", 30, 10, 5, 1, "0-1"), 0}
+
+      "kubectl", ["--context", "k3d-ehos-reference" | _rest] ->
+        {~s({"items": []}), 0}
+    end)
+
+    sampler =
+      Sampler.start("node", "k3d-ehos-reference", "warm",
+        runner: CommandRunnerMock,
+        clock: ClockMock,
+        interval: 1
+      )
+
+    Sampler.phase(sampler, "steady")
+    {samples, missed} = Sampler.stop(sampler)
+
+    assert missed == 0
+    assert [_ | _] = samples
+    assert List.last(samples).phase == "steady"
+    assert Enum.all?(samples, &(&1.readings.node.working_set == 25))
+  end
+
+  test "runs the setup in a Job of governance's pod template, without its probes or other containers" do
+    template = %{
+      "metadata" => %{"labels" => %{"app.kubernetes.io/name" => "ehos-governance"}},
+      "spec" => %{
+        "serviceAccountName" => "ehos-governance",
+        "initContainers" => [%{"name" => "wait"}],
+        "containers" => [
+          %{
+            "name" => "governance",
+            "image" => "ehos@sha256:a",
+            "readinessProbe" => %{},
+            "env" => [%{"name" => "X"}]
+          },
+          %{"name" => "sidecar"}
+        ]
+      }
+    }
+
+    job = Scenario.setup_job("ehos-reference-setup-1", template, "IO.puts(1)")
+
+    assert job["kind"] == "Job"
+    assert job["spec"]["backoffLimit"] == 0
+    assert job["spec"]["template"]["metadata"]["labels"] == template["metadata"]["labels"]
+    spec = job["spec"]["template"]["spec"]
+    assert spec["restartPolicy"] == "Never"
+    assert spec["serviceAccountName"] == "ehos-governance"
+    refute Map.has_key?(spec, "initContainers")
+
+    assert [
+             %{"name" => "governance", "image" => "ehos@sha256:a", "env" => [%{"name" => "X"}]} =
+               container
+           ] = spec["containers"]
+
+    assert container["command"] == ["/app/bin/ehos", "eval", "IO.puts(1)"]
+    refute Map.has_key?(container, "readinessProbe")
+  end
+
+  test "finds what ehosctl printed, wherever its JSON holds it" do
+    assert Scenario.find(%{"deployment" => %{"id" => "d-1", "state" => "active"}}, [
+             "deployment",
+             "id"
+           ]) == "d-1"
+
+    assert Scenario.find(%{"data" => [%{"promotion" => "p-2"}]}, ["promotion", "id"]) == "p-2"
+    assert Scenario.find(%{"other" => 1}, ["token"]) == nil
+  end
+
+  test "takes the traffic's rates over its defaults, and nothing else" do
+    rates = Traffic.traffic(ledger_rps: 9, keep: true)
+
+    assert rates[:ledger_rps] == 9
+    assert rates[:console_users] == 3
+    assert rates[:steady] == 300
+    refute Keyword.has_key?(rates, :keep)
+  end
+
+  test "opens every page of the console a person reaches, except those of a record made in the run" do
+    router = File.read!(Ehos.Dev.path("lib/ehos_web/router.ex"))
+
+    # The authenticated live sessions: from the account's to the end of the console's.
+    [_before, sessions] = String.split(router, "live_session :account,", parts: 2)
+    [sessions, _after] = String.split(sessions, "live_session :current_person,", parts: 2)
+    routes = for [_, path] <- Regex.scan(~r/^\s+live "([^"]+)"/m, sessions), do: path
+
+    # A token, or the id of a record the run makes, names no page known before the run.
+    unknown = [
+      "/account/profile/confirm-email/:token",
+      "/applications/:name/releases/:id",
+      "/applications/:name/deployments/:id/graph",
+      "/domains/:name",
+      "/bindings/:principal"
+    ]
+
+    for route <- routes -- unknown do
+      pattern =
+        route
+        |> String.split("/")
+        |> Enum.map_join(
+          "/",
+          &if(String.starts_with?(&1, ":"), do: "[^/]+", else: Regex.escape(&1))
+        )
+
+      assert Enum.any?(Console.pages(), &Regex.match?(~r/\A#{pattern}\z/, &1)),
+             "no page opens #{route}"
+    end
+
+    assert length(routes) > 30
   end
 
   defp block(path, current, anon, inactive, usec, cpus) do

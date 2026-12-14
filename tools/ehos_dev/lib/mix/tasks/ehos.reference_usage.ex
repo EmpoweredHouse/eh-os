@@ -1,0 +1,125 @@
+defmodule Mix.Tasks.Ehos.ReferenceUsage do
+  @shortdoc "Measures what a reference installation of EHOS uses, on a new k3d cluster"
+
+  @moduledoc """
+  Makes a new k3d cluster, `ehos-reference`, with one node pinned to 2 CPUs and capped in memory,
+  installs EHOS on it from this checkout's chart with the chart's defaults, deploys ehos-ledger to
+  production, runs a fixed scenario, and samples every pod's memory and CPU from its cgroup every 5
+  seconds (`Ehos.Dev.ReferenceUsage`). Then it deletes the cluster, adds the run to
+  `tools/ehos_dev/priv/reference_usage.json`, and prints a table (#952).
+
+      $ GHCR_USERNAME=… GHCR_TOKEN=… mix ehos.reference_usage
+      $ mix ehos.reference_usage --memory 8g --steady 600
+      $ mix ehos.reference_usage --new          # the first run of a new set
+
+  The scenario: every page of the console and every tool of the MCP server once; 5 minutes of a
+  small team's traffic; a production rollout of ledger with a migration; an upgrade of EHOS that
+  starts every pod of its image again; 90 seconds of rest; and one more ephemeral environment.
+
+  Options:
+
+    * `--cpus` (2) and `--memory` (`6g`) — the node's CPUs and its memory;
+    * `--steady` (300) — the seconds of traffic alone;
+    * `--console-users` (3), `--dwell` (10) — the people in the console, and the seconds each
+      stays on a page;
+    * `--ledger-rps` (5) — requests to ledger each second;
+    * `--sql-per-second` (1) — queries each second in the data session;
+    * `--mcp-every` (5) — the seconds between two tool calls of the assistant;
+    * `--new` — start the file again, rather than add a run to it;
+    * `--output` — another file than the checkout's;
+    * `--keep` — keep the cluster afterwards, for a look at it; delete it with
+      `k3d cluster delete ehos-reference`.
+
+  It needs port 443 on 127.0.0.1, which the local cluster of `mix ehos.cluster` takes: stop that
+  one first with `k3d cluster stop ehos`, and start it again afterwards. It needs Docker with cgroup
+  v2, `gh` signed in to read ehos-ledger's CI, and `GHCR_USERNAME` and `GHCR_TOKEN`, a classic token
+  with `read:packages`, for ehos-ledger's private images. It takes about 40 minutes.
+  """
+
+  use Mix.Task
+  use Boundary, classify_to: Ehos.Dev
+
+  alias Ehos.Dev.Progress
+  alias Ehos.Dev.ReferenceUsage
+  alias Ehos.Dev.ReferenceUsage.Report
+
+  @switches [
+    cpus: :integer,
+    memory: :string,
+    steady: :integer,
+    console_users: :integer,
+    dwell: :integer,
+    ledger_rps: :integer,
+    sql_per_second: :integer,
+    mcp_every: :integer,
+    new: :boolean,
+    output: :string,
+    keep: :boolean
+  ]
+
+  @impl Mix.Task
+  def run(args) do
+    case OptionParser.parse(args, strict: @switches) do
+      {parsed, [], []} -> measure(parsed)
+      _other -> usage()
+    end
+  end
+
+  defp measure(parsed) do
+    cpus = Keyword.get(parsed, :cpus, 2)
+    if cpus < 1, do: usage()
+    # Only what the scenario sends with: eh-os's own application, which a task from eh-os's root
+    # would start with `app.start`, is not measured here.
+    for app <- [:req, :postgrex, :mint_web_socket],
+        do: {:ok, _apps} = Application.ensure_all_started(app)
+
+    result =
+      ReferenceUsage.measure(
+        cpus: cpus,
+        memory: Keyword.get(parsed, :memory, "6g"),
+        keep: Keyword.get(parsed, :keep, false),
+        traffic: parsed,
+        progress: &Progress.print/1
+      )
+
+    with {:ok, run} <- result,
+         {:ok, written} <-
+           ReferenceUsage.write(
+             Keyword.get_lazy(parsed, :output, &ReferenceUsage.file/0),
+             run,
+             Keyword.get(parsed, :new, false)
+           ) do
+      Mix.shell().info(Report.table(written))
+      cpus_seen(written, cpus)
+    else
+      {:error, reason} -> Mix.raise(reason)
+    end
+  end
+
+  # Every pod must have seen the node's CPUs, or the run measured another server than it says.
+  defp cpus_seen(run, cpus) do
+    case for(
+           pod <- run["pods"],
+           pod["allowed_cpus"] != [cpus],
+           do: "#{pod["namespace"]}/#{pod["workload"]}"
+         ) do
+      [] ->
+        Mix.shell().info("\nRun #{run["number"]}: every pod was allowed #{cpus} CPUs.")
+
+      others ->
+        Mix.raise(
+          "Run #{run["number"]} is written, but these pods were allowed other than #{cpus} CPUs: " <>
+            Enum.join(others, ", ")
+        )
+    end
+  end
+
+  @spec usage() :: no_return()
+  defp usage do
+    Mix.raise(
+      "Usage: mix ehos.reference_usage [--cpus N] [--memory 6g] [--steady SECONDS] " <>
+        "[--console-users N] [--dwell SECONDS] [--ledger-rps N] [--sql-per-second N] " <>
+        "[--mcp-every SECONDS] [--new] [--output FILE] [--keep]"
+    )
+  end
+end
