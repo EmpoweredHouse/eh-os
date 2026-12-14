@@ -6,6 +6,8 @@ defmodule EhosWeb.ApplicationsLiveTest do
   import Ehos.AuthorityFixtures
 
   alias Ehos.Applications
+  alias Ehos.Deployments.Deployment
+  alias EhosWeb.ApplicationLive.Format
 
   @moduletag evidence: "D-32"
 
@@ -270,7 +272,7 @@ defmodule EhosWeb.ApplicationsLiveTest do
     image = "registry.example/office@sha256:" <> String.duplicate("ab", 32)
 
     deployment =
-      Ehos.Repo.insert!(%Ehos.Deployments.Deployment{
+      Ehos.Repo.insert!(%Deployment{
         application_id: version.application_id,
         environment_id: production.id,
         manifest_version_id: version.id,
@@ -288,6 +290,6 @@ defmodule EhosWeb.ApplicationsLiveTest do
 
     row = "#applications-#{version.application_id}"
     assert has_element?(view, row, "#{production.name} sha256:abababababab")
-    assert has_element?(view, row, EhosWeb.ApplicationLive.Format.at(deployment.inserted_at))
+    assert has_element?(view, row, Format.at(deployment.inserted_at))
   end
 end
