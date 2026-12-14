@@ -89,9 +89,11 @@ Use the component before writing markup: it already follows the rules.
   under the row, the width of the table, which `<.detail_toggle>` in the row opens and closes.
 - `<.object_header>` and `<.object_tabs>` for the frame of an object: the path, the title with its
   switcher, the actions, and one row of tabs. `EhosWeb.ObjectHooks` reads the object and gives
-  the tabs that the reader may open as `@object.tabs`.
+  the tabs that the reader may open as `@object.tabs`. The design system `ehos_design` gives both
+  components, and the console's stylesheet runs the row of tabs to the edges of the page.
 - `<.table_card>` for a list: the head with the title, one sentence and the actions, a search past 8
-  rows, the table, the sentence when it is empty, and a link in the foot.
+  rows, the table, the sentence when it is empty, and a link in the foot. The design system
+  `ehos_design` gives it.
 - `<.disclosure>` for what a reader looks up rather than reads every time, such as what the roles
   grant: a panel that opens on its title, with a chevron, never the browser's own marker.
 - `<.badge>` for a short state; `kind={:accent}` only for the one that matters, `:error` for one that
@@ -194,7 +196,7 @@ form of a section in the place of a page.
   page of the system.
 - **An object has a frame.** The path is above its title, the actions of the object are at the
   right, and one row of tabs is under it. The application, the installation and the account are
-  objects. `<.object_header>` and `<.object_tabs>` in `EhosWeb.CoreComponents` draw the frame.
+  objects. `<.object_header>` and `<.object_tabs>` from `ehos_design` draw the frame.
 - **A level under a tab is a page of its own**, with its own address, such as one environment of
   an application. A row of a list opens it. Its name in the header is a switcher to its siblings.
   The switcher lists them in sections, production first, each row with its state badge, and ends
