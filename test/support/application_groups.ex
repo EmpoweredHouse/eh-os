@@ -19,6 +19,11 @@ defmodule Ehos.ApplicationGroups do
 
   @applications %{"office" => :office_application, "ledger" => :ledger_application}
   @assistants Map.new(Ehos.SignIn.KnownAssistants.all(), &{&1.url, :known_assistants})
+  @instead %{
+    office_application: "rename the manifest",
+    ledger_application: "rename the manifest",
+    known_assistants: "list an address of its own (unique_url/1)"
+  }
   @table __MODULE__
 
   @doc "Starts watching inserts into `applications` and `assistant_clients`, once, before the suite runs."
@@ -54,7 +59,7 @@ defmodule Ehos.ApplicationGroups do
     "an async test inserted #{Enum.join(names, " and ")} in " <>
       if(group, do: "group: #{inspect(group)}", else: "no group") <>
       ", where only #{Enum.map_join(required, " or ", &"group: #{inspect(&1)}")}" <>
-      " may: run its module in that group, or insert a name or an address no other module inserts " <>
+      " may: run its module in that group, or #{required |> Enum.map(&@instead[&1]) |> Enum.uniq() |> Enum.join(" or ")} " <>
       "(CONTRIBUTING.md, \"Tests\")"
   end
 
