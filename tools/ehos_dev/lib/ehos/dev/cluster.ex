@@ -138,12 +138,12 @@ defmodule Ehos.Dev.Cluster do
   # host's port is 443 because pods reach Traefik on 443, and the issuer's URL must be the same
   # string on this machine and in the cluster. #2512: published on 127.0.0.1 alone, where the URL
   # resolves, so that a listener on another address, as a CI runner's proxy on 127.0.0.2:443, does
-  # not take the port, and the cluster is not reachable from the network.
+  # not take the port, and the network does not reach port 443.
   defp https_port!(config) do
     mappings =
       for %{"port" => mapping, "nodeFilters" => filters} <- List.wrap(config["ports"]),
           "loadbalancer" in List.wrap(filters),
-          [_host | _] = parts <- [String.split(to_string(mapping), ":")],
+          parts = String.split(to_string(mapping), ":"),
           List.last(parts) == "443",
           do: Enum.drop(parts, -1)
 
@@ -622,9 +622,9 @@ defmodule Ehos.Dev.Cluster do
   @doc """
   Whether nothing on this machine listens on TCP `port`, on any IPv4 or IPv6 address.
 
-  The cluster publishes its registry on every address and 443 on 127.0.0.1, so such a listener
-  would make k3d fail later and less clearly; one on 443 only at another address is asked about
-  all the same, though k3d would not meet it.
+  The cluster publishes 443 and its registry on 127.0.0.1. A listener on every address, or on
+  127.0.0.1, would make k3d fail later and less clearly. A listener only at another address is
+  reported taken when this user can listen on the port, though k3d would not meet it.
 
   A port below 1024, such as 443 (D-45), may be one this user is not allowed to listen on, as on
   Linux without privileges, while Docker's daemon, which publishes it, is. Whether something

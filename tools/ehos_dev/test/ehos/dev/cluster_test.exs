@@ -138,7 +138,7 @@ defmodule Ehos.Dev.ClusterTest do
     end
 
     # #2512: on every address, k3d meets a listener on another one, as a CI runner's proxy on
-    # 127.0.0.2:443, and the cluster is reachable from the network.
+    # 127.0.0.2:443, and the network reaches port 443.
     test "refuses 443 published on any address but 127.0.0.1" do
       for mapping <- ["443:443", "0.0.0.0:443:443", "127.0.0.2:443:443"] do
         error =
