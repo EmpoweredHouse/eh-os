@@ -7,10 +7,13 @@ defmodule Ehos.ClusterReleaseTest do
   @call ~s(failed calling webhook "webhook.cert-manager.io": failed to call webhook: Post ) <>
           ~s("https://cert-manager-webhook.cert-manager.svc:443/validate?timeout=30s": )
 
-  describe "which failed upgrade is tried once more (#2461)" do
-    test "a webhook call whose connection was dropped or timed out" do
+  describe "which failed helm command runs once more (#2461)" do
+    test "runs again after a webhook call whose connection was dropped or timed out" do
       for cause <- [
             "EOF",
+            "unexpected EOF",
+            "net/http: TLS handshake timeout",
+            "http2: client connection lost",
             "context deadline exceeded",
             "net/http: request canceled (Client.Timeout exceeded while awaiting headers)",
             "dial tcp 10.43.244.98:443: i/o timeout",
@@ -21,7 +24,7 @@ defmodule Ehos.ClusterReleaseTest do
       end
     end
 
-    test "never a webhook that refused the object, nor another failure" do
+    test "does not run again after a webhook refused the object, or after another failure" do
       for output <- [
             ~s(admission webhook "webhook.cert-manager.io" denied the request: spec.dnsNames: Required value),
             "#{@call}dial tcp 10.43.244.98:443: connect: connection refused",

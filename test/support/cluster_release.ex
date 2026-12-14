@@ -78,30 +78,43 @@ defmodule Ehos.ClusterRelease do
   Upgrades the release with `values`, helm's flags, over the values it has, waiting up to ten
   minutes for what `wait:` says (`:ready` by default).
   """
-  #
-  # #2461: an admission webhook's call that its connection dropped, an EOF or a timeout, is tried
-  # once more, and says so: the webhook answered the other upgrades of the same run, and its pod had
-  # not restarted. A webhook that refuses the object fails the upgrade at once.
   @spec upgrade([String.t()], keyword()) :: :ok | {:error, String.t()}
   def upgrade(values, opts \\ []) do
-    args = ["upgrade", "ehos", @chart, "--reuse-values"] ++ wait(opts) ++ ["--timeout", "10m"]
-
-    with {:error, output} = failed <- run_upgrade(args ++ values) do
-      if webhook_dropped?(output) do
-        IO.puts("helm upgrade met a webhook call its connection dropped; trying once more")
-        run_upgrade(args ++ values)
-      else
-        failed
-      end
-    end
-  end
-
-  defp run_upgrade(args) do
-    case helm(args) do
+    case helm_once_more(
+           ["upgrade", "ehos", @chart, "--reuse-values"] ++
+             wait(opts) ++ ["--timeout", "10m"] ++ values
+         ) do
       {_output, 0} -> :ok
       {output, status} -> {:error, "helm upgrade exited #{status}:\n#{output}"}
     end
   end
+
+  # #2461: helm with `args`, run once more, and saying so, when it failed on an admission webhook's
+  # call whose connection was dropped or timed out: cert-manager's webhook answered the other
+  # upgrades of the same run, and its pod had not restarted. A webhook that refuses the object
+  # fails at once. When the second run fails too, both outputs are kept.
+  defp helm_once_more(args) do
+    args |> helm() |> once_more(args)
+  end
+
+  defp once_more({output, status} = failed, args) when status != 0 do
+    if webhook_dropped?(output) do
+      IO.puts(
+        "helm #{hd(args)} met a webhook call whose connection was dropped; running it once more"
+      )
+
+      args |> helm() |> after_first(output)
+    else
+      failed
+    end
+  end
+
+  defp once_more(done, _args), do: done
+
+  defp after_first({_again, 0} = done, _first), do: done
+
+  defp after_first({again, status}, first),
+    do: {"#{first}\nThen, run once more:\n#{again}", status}
 
   @doc """
   Whether helm's output says an admission webhook's call failed because its connection was dropped
@@ -110,7 +123,7 @@ defmodule Ehos.ClusterRelease do
   @spec webhook_dropped?(String.t()) :: boolean()
   def webhook_dropped?(output) do
     Regex.match?(
-      ~r/failed calling webhook "[^"]+": failed to call webhook: Post "[^"]+": (EOF|.*context deadline exceeded|.*Client\.Timeout exceeded|.*i\/o timeout|.*connection reset by peer)/,
+      ~r/failed calling webhook "[^"]+": failed to call webhook: Post "[^"]+": ((unexpected )?EOF|.*context deadline exceeded|.*Client\.Timeout exceeded|.*i\/o timeout|.*TLS handshake timeout|.*connection reset by peer|.*http2: client connection lost)/,
       output
     )
   end
@@ -130,7 +143,9 @@ defmodule Ehos.ClusterRelease do
   """
   @spec rollback(pos_integer(), keyword()) :: {String.t(), non_neg_integer()}
   def rollback(revision, opts \\ []) do
-    helm(["rollback", "ehos", to_string(revision)] ++ wait(opts) ++ ["--timeout", "10m"])
+    helm_once_more(
+      ["rollback", "ehos", to_string(revision)] ++ wait(opts) ++ ["--timeout", "10m"]
+    )
   end
 
   defp wait(opts) do
