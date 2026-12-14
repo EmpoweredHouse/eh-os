@@ -130,9 +130,11 @@ defmodule EhosWeb.AuditLive do
   end
 
   # The viewer's last right to read the record went while the page was open: a patch reads it
-  # again, and sends them away as EhosWeb.Authorize does at mount.
-  defp listed({:error, :forbidden}, socket),
-    do: {:noreply, redirect(socket, to: ~p"/")}
+  # again, and refuses them as EhosWeb.Authorize does at mount, recorded and with the reason.
+  defp listed({:error, :forbidden}, socket) do
+    {:halt, socket} = EhosWeb.Authorize.refuse(socket, __capability__())
+    {:noreply, socket}
+  end
 
   @impl true
   def handle_event("filter_audit", params, socket) do
@@ -150,7 +152,7 @@ defmodule EhosWeb.AuditLive do
   defp place_param({kind, name}), do: "#{kind}:#{name}"
 
   defp shown(0, _more?, outcome, where),
-    do: "#{String.capitalize(decisions(outcome, 2))} #{place(where)}, newest first."
+    do: "#{String.capitalize(decisions(outcome, 2))} #{place(where)}."
 
   defp shown(count, true, outcome, where),
     do:

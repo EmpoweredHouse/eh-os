@@ -179,7 +179,7 @@ defmodule EhosWeb.AuditLiveTest do
       assert has_element?(
                view,
                "#audit-events-explained",
-               "Refusals in the application #{c.other.name}, newest first."
+               "Refusals in the application #{c.other.name}."
              )
     end
 
@@ -216,7 +216,13 @@ defmodule EhosWeb.AuditLiveTest do
 
       view |> form("#audit-filters", %{outcome: "refused"}) |> render_change()
 
-      assert_redirect(view, ~p"/")
+      assert assert_redirect(view) ==
+               {~p"/", %{"error" => "This page needs ehos.audit.read, which you do not hold."}}
+
+      assert %Event{outcome: :refused, capability: "ehos.audit.read", actor_id: actor} =
+               Repo.get_by!(Event, action: "page.open")
+
+      assert actor == reader.id
     end
 
     defp many!(application, count) do
