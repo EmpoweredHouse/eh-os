@@ -1174,51 +1174,53 @@ defmodule Ehos.Dev.ClusterTest do
       assert Cluster.port_free?(port)
     end
 
-    # CI's Linux runner may not listen on 443, though Docker's daemon may (D-45).
-    test "asks the loopback addresses when this user may not listen on the port" do
-      refused = [listen: fn _port, _opts -> {:error, :eacces} end]
-
-      # IPv6 only where this machine has ::1.
-      for {family, address} <- [inet: {127, 0, 0, 1}, inet6: {0, 0, 0, 0, 0, 0, 0, 1}],
-          {:ok, socket} <- [:gen_tcp.listen(0, [family, ip: address])] do
+    # #2512: the cluster publishes on 127.0.0.1 alone, so a listener only at another loopback
+    # address, as a CI runner's proxy on 127.0.0.2:443, does not take the port. Linux has every
+    # 127.x address; a machine without 127.0.0.2 tells nothing here, and the next test holds the
+    # address asked.
+    test "is true while something listens only at another loopback address" do
+      for {:ok, socket} <- [:gen_tcp.listen(0, ip: {127, 0, 0, 2})] do
         {:ok, port} = :inet.port(socket)
 
-        refute Cluster.port_free?(port, refused), "a listener on #{:inet.ntoa(address)}"
+        assert Cluster.port_free?(port)
 
         :ok = :gen_tcp.close(socket)
-        assert Cluster.port_free?(port, refused)
       end
     end
 
-    test "counts a missing IPv6 loopback as nothing listening there, and IPv4's as taken" do
-      opts = fn unreachable ->
-        [
-          listen: fn _port, _opts -> {:error, :eacces} end,
-          connect: fn
-            {127, 0, 0, 1}, _port, _opts, _timeout -> unreachable.(:inet)
-            _ipv6, _port, _opts, _timeout -> unreachable.(:inet6)
-          end
-        ]
-      end
+    test "listens and connects at 127.0.0.1 alone" do
+      test = self()
 
-      assert Cluster.port_free?(
-               443,
-               opts.(fn
-                 :inet -> {:error, :econnrefused}
-                 :inet6 -> {:error, :enetunreach}
-               end)
-             )
+      opts = [
+        listen: fn _port, opts ->
+          send(test, {:listen, opts[:ip]})
+          {:error, :eacces}
+        end,
+        connect: fn address, _port, _opts, _timeout ->
+          send(test, {:connect, address})
+          {:error, :econnrefused}
+        end
+      ]
 
-      refute Cluster.port_free?(443, opts.(fn _family -> {:error, :enetunreach} end))
+      assert Cluster.port_free?(443, opts)
+      assert_received {:listen, {127, 0, 0, 1}}
+      assert_received {:connect, {127, 0, 0, 1}}
     end
 
-    test "counts only IPv6 as absent when listening says no such address" do
-      listen = fn
-        _port, [:inet6 | _] -> {:error, :eaddrnotavail}
-        _port, [:inet | _] -> {:error, :eaddrnotavail}
-      end
+    # CI's Linux runner may not listen on 443, though Docker's daemon may (D-45).
+    test "asks 127.0.0.1 when this user may not listen on the port" do
+      refused = [listen: fn _port, _opts -> {:error, :eacces} end]
+      {:ok, socket} = :gen_tcp.listen(0, ip: {127, 0, 0, 1})
+      {:ok, port} = :inet.port(socket)
 
-      refute Cluster.port_free?(443, listen: listen)
+      refute Cluster.port_free?(port, refused)
+
+      :ok = :gen_tcp.close(socket)
+      assert Cluster.port_free?(port, refused)
+    end
+
+    test "counts any other error of listening as taken" do
+      refute Cluster.port_free?(443, listen: fn _port, _opts -> {:error, :eaddrnotavail} end)
     end
 
     test "counts a connection that neither succeeds nor is refused as taken" do
