@@ -318,9 +318,11 @@ defmodule Ehos.Cluster.NatsStreamsTest do
 
   # D-228 (#2475): a later grant more than 1 minute ahead of the operator's clock replaces the
   # consumer the earlier grant made at once, starting at that time, which NATS takes though it is
-  # ahead: what is published before it does not reach the consumer.
+  # ahead: what was published before the consumer was made again does not reach it. NATS reads a
+  # start time only to choose the first message, when it makes the consumer, so what is published
+  # after that reaches it.
   @tag evidence: "D-228"
-  test "a consumer whose new grant is ahead of the operator's clock is made again at once, and gets nothing published before it",
+  test "a consumer whose new grant is ahead of the operator's clock is made again at once, and gets nothing published before that",
        c do
     environment = "cluster-test-ahead-#{System.unique_integer([:positive])}"
     c = %{c | environment: environment}
@@ -389,10 +391,14 @@ defmodule Ehos.Cluster.NatsStreamsTest do
       {refused =~ "more than 1 minute after the clock of the operator", refused}
     end)
 
+    # The pass that refused the time keeps the consumer it made: what is published now reaches it,
+    # and only that.
     assert uid |> publish() |> last_line() == "NATS_PUBLISHED 3"
-    Process.sleep(2_000)
-    seen = consumer_seen(uid, consumer)
-    assert seen == "NATS_CONSUMER 0 #{ahead}", "last seen: #{inspect(seen)}\n" <> diagnosis(c)
+
+    await_seen("clinic's consumer did not hold the three messages published after it", c, fn ->
+      seen = consumer_seen(uid, consumer)
+      {seen == "NATS_CONSUMER 3 #{ahead}", seen}
+    end)
   end
 
   # Now, `seconds` later, in whole seconds, as the governance plane writes a grant's time.
