@@ -33,6 +33,9 @@ defmodule EhosWeb.PageControllerTest do
       assert text(document, "#your-applications-office") =~ "every environment, #{staging.name}"
       assert count(document, ~s(#your-applications-office a[href="/applications/office"])) == 1
       assert count(document, "#nav-home[aria-current=page]") == 1
+      # #2366: nothing of office runs or was deployed where the owner may read its deployments.
+      assert text(document, "#your-applications-office") =~ "Nothing deployed"
+      assert text(document, "#your-applications-office") =~ "Never"
     end
 
     test "lists each application to a person who cannot open the list of applications", %{

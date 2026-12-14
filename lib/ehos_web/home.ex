@@ -42,12 +42,15 @@ defmodule EhosWeb.Home do
 
   @typedoc """
   One row of "Your applications": the application, the roles the person holds in it, where they
-  hold them, and the address of its page when the person may open one of its tabs.
+  hold them, what runs in production, its open previews and its last deployment
+  (`Ehos.Deployments.facts/2`), and the address of its page when the person may open one of its
+  tabs.
   """
   @type application :: %{
           name: String.t(),
           roles: [String.t()],
           where: [String.t()],
+          facts: Deployments.facts(),
           to: String.t() | nil
         }
 
@@ -83,7 +86,8 @@ defmodule EhosWeb.Home do
         ),
       failures: failures(scope, application_ids),
       ending: ending(scope, application_ids),
-      your_applications: your_applications(bindings, held)
+      your_applications:
+        your_applications(bindings, held, Deployments.facts(scope, application_ids))
     }
   end
 
@@ -170,7 +174,7 @@ defmodule EhosWeb.Home do
 
   # The applications in which the person holds a role of their own, by name, with the roles and
   # where they hold them.
-  defp your_applications(bindings, held) do
+  defp your_applications(bindings, held, facts) do
     bindings
     |> Enum.group_by(& &1.binding.application.name)
     |> Enum.sort_by(fn {name, _held} -> name end)
@@ -181,6 +185,7 @@ defmodule EhosWeb.Home do
         name: name,
         roles: listed |> Enum.map(& &1.binding.role) |> Enum.uniq() |> Enum.sort(),
         where: where(listed),
+        facts: facts[application.id],
         to:
           if(Authorize.permits?(held, EhosWeb.ApplicationLive.__authorize__(), application),
             do: ~p"/applications/#{name}"

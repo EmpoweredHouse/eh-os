@@ -23,6 +23,21 @@ defmodule EhosWeb.ApplicationLive.Format do
 
   def short_image(nil), do: "none"
 
+  @doc """
+  What runs in production, for a list of applications (#2366): the image in force in each
+  production environment, after the environment's name, or that nothing runs there.
+  """
+  @spec in_production([%{environment: String.t(), image: String.t()}]) :: String.t()
+  def in_production([]), do: "Nothing deployed"
+
+  def in_production(listed),
+    do: Enum.map_join(listed, ", ", &"#{&1.environment} #{short_image(&1.image)}")
+
+  @doc "When an application was last deployed, for a list of applications, or that it never was."
+  @spec last_deployed(DateTime.t() | nil) :: String.t()
+  def last_deployed(nil), do: "Never"
+  def last_deployed(%DateTime{} = at), do: at(at)
+
   @doc "What a person reads for a kind of workload (D-175)."
   @spec kind(:application | :service) :: String.t()
   def kind(:application), do: "Application"

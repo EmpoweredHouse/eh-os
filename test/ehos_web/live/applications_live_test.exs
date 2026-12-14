@@ -256,4 +256,38 @@ defmodule EhosWeb.ApplicationsLiveTest do
 
     assert flash["error"] =~ "ehos.application.register"
   end
+
+  @tag evidence: "D-223"
+  test "says what runs in production, the open previews and the last deployment of each", c do
+    version = submit_manifest!(c.administrator)
+
+    production =
+      environment_fixture(%{
+        name: "prod-#{System.unique_integer([:positive])}",
+        type: "production"
+      })
+
+    image = "registry.example/office@sha256:" <> String.duplicate("ab", 32)
+
+    deployment =
+      Ehos.Repo.insert!(%Ehos.Deployments.Deployment{
+        application_id: version.application_id,
+        environment_id: production.id,
+        manifest_version_id: version.id,
+        image: image,
+        image_digest: "sha256:" <> String.duplicate("ab", 32),
+        manifest_digest: "sha256:" <> String.duplicate("0", 64),
+        authority_digest: "sha256:" <> String.duplicate("0", 64),
+        names: [],
+        object: "office-#{production.name}",
+        state: :active,
+        deployed_by_id: c.administrator.id
+      })
+
+    {:ok, view, _html} = live(c.conn, ~p"/applications")
+
+    row = "#applications-#{version.application_id}"
+    assert has_element?(view, row, "#{production.name} sha256:abababababab")
+    assert has_element?(view, row, EhosWeb.ApplicationLive.Format.at(deployment.inserted_at))
+  end
 end

@@ -694,6 +694,71 @@ defmodule Ehos.Deployments.Reads do
 
   # An application's deployments that may be in force, newest first: the first of them in an
   # environment is the one in force there (D-65).
+  @spec facts(Scope.t() | nil, [Ecto.UUID.t()]) :: %{Ecto.UUID.t() => Ehos.Deployments.facts()}
+  def facts(_scope, []), do: %{}
+
+  def facts(scope, application_ids) do
+    held = held(scope)
+    visible = fn application_id, environment -> visible?(held, environment, application_id) end
+
+    in_production =
+      application_ids
+      |> in_force_in_production()
+      |> Enum.filter(fn {id, environment, _image} -> visible.(id, environment) end)
+      |> Enum.group_by(&elem(&1, 0), fn {_id, environment, image} ->
+        %{environment: environment.name, image: image}
+      end)
+
+    previews =
+      application_ids
+      |> Environments.ephemeral_of()
+      |> Enum.filter(&visible.(&1.application_id, &1))
+      |> Enum.frequencies_by(& &1.application_id)
+
+    last_deployed =
+      application_ids
+      |> last_deployed_by_environment()
+      |> Enum.filter(fn {id, environment, _at} -> visible.(id, environment) end)
+      |> Enum.group_by(&elem(&1, 0), &elem(&1, 2))
+
+    Map.new(application_ids, fn id ->
+      {id,
+       %{
+         in_production: Map.get(in_production, id, []),
+         previews: Map.get(previews, id, 0),
+         last_deployed_at: last_deployed |> Map.get(id, []) |> Enum.max(DateTime, fn -> nil end)
+       }}
+    end)
+  end
+
+  # The image in force of each application in each production environment not removed, by the
+  # environment's name.
+  defp in_force_in_production(application_ids) do
+    Repo.all(
+      from d in Deployment,
+        join: e in subquery(Environments.current()),
+        on: e.id == d.environment_id,
+        where:
+          d.application_id in ^application_ids and e.type == :production and
+            d.state in @in_force,
+        distinct: [d.application_id, e.name],
+        order_by: [d.application_id, e.name, desc: d.inserted_at, desc: d.id],
+        select: {d.application_id, e, d.image}
+    )
+  end
+
+  # When each application was last deployed in each environment, a removed one too: the time of
+  # its last change, whatever became of the environment.
+  defp last_deployed_by_environment(application_ids) do
+    Repo.all(
+      from d in Deployment,
+        join: e in assoc(d, :environment),
+        where: d.application_id in ^application_ids,
+        group_by: [d.application_id, e.id],
+        select: {d.application_id, e, max(d.inserted_at)}
+    )
+  end
+
   @spec in_force_query(Ecto.UUID.t()) :: Ecto.Query.t()
   def in_force_query(application_id) do
     from d in Deployment,
