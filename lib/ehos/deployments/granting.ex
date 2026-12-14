@@ -44,8 +44,7 @@ defmodule Ehos.Deployments.Granting do
         else: %{}
 
     carried =
-      if Map.has_key?(grants, pair(deployment)) and match?([_ | _], spec["subscribes"]),
-        do: carried(deployment.object)
+      if Map.has_key?(grants, pair(deployment)), do: carried(deployment.object)
 
     with_granted(spec, deployment, grants, carried)
   end

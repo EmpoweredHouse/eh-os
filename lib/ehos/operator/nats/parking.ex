@@ -920,6 +920,16 @@ defmodule Ehos.Operator.Nats.Parking do
     end
   end
 
+  # D-228: a consumer made again for a grant ahead of the operator's clock starts at that time,
+  # which the pass refuses all the same.
+  defp revoked?(
+         message,
+         advisory,
+         %{since: {:refused, _}, ahead: %DateTime{} = at} = consumer,
+         created
+       ),
+       do: revoked?(message, advisory, %{consumer | since: at}, created)
+
   defp revoked?(_message, _advisory, _consumer, _created), do: false
 
   defp older?(advisory, %DateTime{} = made) do

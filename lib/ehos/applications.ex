@@ -433,6 +433,8 @@ defmodule Ehos.Applications do
     applications = pairs |> Enum.map(&elem(&1, 0)) |> Enum.uniq()
     environments = pairs |> Enum.map(&elem(&1, 1)) |> Enum.uniq()
 
+    # D-228: a time whose count differs is left out, so that the poller finds the object differs,
+    # and its writer decides it again (`grants_current/2`).
     Repo.all(
       from [g, f] in grants_held(),
         where: g.application_id in ^applications and g.environment_id in ^environments,
@@ -446,10 +448,12 @@ defmodule Ehos.Applications do
 
   @doc """
   `grants_in_force/1` for one application and environment, as the object written there carries
-  them (D-228, item 3): a grant whose count differs from its version in force's, as after a write
-  by a governance plane that does not know the count, takes a new time first, later than its last,
-  under the application's lock. For the writer of the object, inside its transaction, with the
-  object's lock taken: the application's row comes after it, as a deployment takes them.
+  them (D-228, item 3). A grant whose count differs from its version in force's, as after a write
+  by a governance plane that does not know the count, is decided again from what that version
+  subscribes with, under the application's lock: one it subscribes with takes a new time, later
+  than its last, and one it does not is marked revoked. For the writer of the object, inside its
+  transaction, with the object's lock taken: the application's row comes after it, as a deployment
+  takes them, and is held until the transaction ends, a rare case.
   """
   @spec grants_current(Ecto.UUID.t(), Ecto.UUID.t()) :: %{
           {String.t(), String.t()} => DateTime.t()
@@ -459,29 +463,31 @@ defmodule Ehos.Applications do
 
     if Enum.any?(held, &stale?/1) do
       _locked = lock_application(application_id)
+      granted = subscribed(in_force(application_id, environment_id))
       now = DateTime.utc_now()
 
       application_id
       |> held_grants(environment_id)
-      |> Enum.map(&retimed(&1, now))
+      |> Enum.flat_map(&decided(&1, granted, now))
       |> granted_times()
     else
-      granted_times(held)
+      held |> Enum.reject(fn {grant, _in_force} -> grant.revoked end) |> granted_times()
     end
   end
 
-  # D-228: the rows of grants in force, with their version in force: those not revoked, and one an
-  # older governance plane gave again, which names the version in force without knowing the mark.
+  # D-228: the rows of grants in force, those not revoked whose count is their version in force's.
   defp grants_held do
     from g in SubscriptionGrant,
       join: f in VersionInForce,
       on: f.id == g.version_in_force_id,
-      where: not g.revoked or g.manifest_version_id == f.manifest_version_id
+      where: not g.revoked and g.writes == f.writes
   end
 
   defp held_grants(application_id, environment_id) do
     Repo.all(
-      from [g, f] in grants_held(),
+      from g in SubscriptionGrant,
+        join: f in VersionInForce,
+        on: f.id == g.version_in_force_id,
         where: g.application_id == ^application_id and g.environment_id == ^environment_id,
         select: {g, f}
     )
@@ -489,24 +495,38 @@ defmodule Ehos.Applications do
 
   defp stale?({grant, in_force}), do: grant.writes != in_force.writes
 
-  defp retimed({grant, in_force} = held, now) do
-    if stale?(held) do
-      since = later_than(grant, now)
+  # A grant whose count holds stays as it is. A stale one the version subscribes with takes a new
+  # time, also one marked revoked that an older governance plane gave again; one it does not is
+  # revoked, with its last time. A row a removal of the environment deleted since the read, which
+  # takes no lock this holds, is gone.
+  defp decided({grant, in_force} = held, granted, now) do
+    cond do
+      not stale?(held) ->
+        if grant.revoked, do: [], else: [held]
 
-      {1, _} =
-        Repo.update_all(from(g in SubscriptionGrant, where: g.id == ^grant.id),
-          set: [
-            since: since,
-            writes: in_force.writes,
-            revoked: false,
-            manifest_version_id: in_force.manifest_version_id
-          ]
-        )
+      {grant.event, grant.engine_consumer} in granted ->
+        since = later_than(grant, now)
 
-      {%{grant | since: since}, in_force}
-    else
-      held
+        if updated(grant,
+             since: since,
+             revoked: false,
+             writes: in_force.writes,
+             manifest_version_id: in_force.manifest_version_id
+           ),
+           do: [{%{grant | since: since}, in_force}],
+           else: []
+
+      true ->
+        _updated = updated(grant, revoked: true, writes: in_force.writes)
+        []
     end
+  end
+
+  defp updated(grant, changes) do
+    {count, _} =
+      Repo.update_all(from(g in SubscriptionGrant, where: g.id == ^grant.id), set: changes)
+
+    count == 1
   end
 
   defp granted_times(held),
@@ -638,6 +658,8 @@ defmodule Ehos.Applications do
     do: Enum.max([now, DateTime.add(last, 1)], DateTime)
 
   # The engine consumers of each event the version subscribes to, as its canonical form holds them.
+  defp subscribed(nil), do: []
+
   defp subscribed(version) do
     subscriptions = get_in(ManifestVersion.document(version), ["needs", "subscribes"]) || []
 

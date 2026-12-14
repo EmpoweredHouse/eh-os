@@ -30,6 +30,8 @@ defmodule Ehos.Deployments.Locks do
   # the rows, which is safe only while every other taker of it holds the environment's lock first or
   # takes no row. The writer of a subscriber's object takes the application's row after the
   # object's lock (D-228), which no copy of a utility service needs: those subscribe to nothing.
+  # It takes the row only when another writer changed the version in force, and holds it through
+  # the write to the cluster, so the application's other decisions wait for that write.
   # Anything that takes the two the other way round does not deadlock with them
   # only because both share the environment's row, which shares do not wait for: neither may take it
   # FOR UPDATE.

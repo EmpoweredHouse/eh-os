@@ -116,7 +116,7 @@ defmodule Ehos.Deployments.GrantTimesTest do
     given = grants(first)[{c.event, c.books}]
     :ok = put_by_another_writer(first)
 
-    assert grants(first)[{c.event, c.books}] == given
+    assert grants(first) == %{}
 
     grant = {c.event, c.books}
 
@@ -146,7 +146,7 @@ defmodule Ehos.Deployments.GrantTimesTest do
         set: [since: old_time, manifest_version_id: first.manifest_version_id]
       )
 
-    assert grants(first) == %{{c.event, c.books} => old_time}
+    assert grants(first) == %{}
 
     grant = {c.event, c.books}
 
@@ -154,6 +154,44 @@ defmodule Ehos.Deployments.GrantTimesTest do
              Applications.grants_current(first.application_id, first.environment_id)
 
     assert DateTime.after?(since, old_time)
+  end
+
+  # D-228: another writer put in force a version without one of the grants; the writer of the
+  # object revokes that grant rather than give it a time, so a later put of this plane starts it
+  # again later.
+  test "the writer of the object revokes a grant another writer's version does not subscribe with",
+       c do
+    without_books = deploy(c, [c.audit], "b")
+    both = deploy(c, [c.books, c.audit], "c")
+    given = grants(both)[{c.event, c.books}]
+    :ok = put_by_writer(both, [without_books.manifest_version_id])
+
+    current = Applications.grants_current(both.application_id, both.environment_id)
+    assert Map.keys(current) == [{c.event, c.audit}]
+
+    assert %SubscriptionGrant{revoked: true} =
+             Repo.one!(
+               from g in SubscriptionGrant,
+                 where: g.application_id == ^both.application_id and g.engine_consumer == ^c.books
+             )
+
+    again = deploy(c, [c.books, c.audit], "d")
+    assert DateTime.diff(grants(again)[{c.event, c.books}], given, :microsecond) >= 1_000_000
+  end
+
+  # D-228: a grant revoked by this plane, and given again by another writer with a version other
+  # than the one that last carried it.
+  test "the writer of the object gives a new time to a revoked grant another writer's version gives again",
+       c do
+    books = deploy(c, [c.books], "b")
+    _both = deploy(c, [c.books, c.audit], "c")
+    audit_only = deploy(c, [c.audit], "d")
+    :ok = put_by_writer(audit_only, [books.manifest_version_id])
+
+    grant = {c.event, c.books}
+
+    assert %{^grant => _since} =
+             Applications.grants_current(audit_only.application_id, audit_only.environment_id)
   end
 
   test "a removal of the version in force drops the grants' times", c do
@@ -210,6 +248,34 @@ defmodule Ehos.Deployments.GrantTimesTest do
     carried = put_in(object["spec"], written)
     _moved = Deployments.reconcile(%{deployment.object => carried}, pending_after: 30_000)
     refute_received {:applied, _spec}
+  end
+
+  # D-228: the object carries the time another writer's change may have broken, as one an older
+  # governance plane wrote; the poller writes it again, with a new time.
+  test "the poller gives a new time to a grant another writer's change may have broken", c do
+    deployment = deploy(c, [c.books])
+    flush_applied()
+
+    [_active] =
+      Deployments.reconcile(%{deployment.object => object(deployment, nil)},
+        pending_after: 30_000
+      )
+
+    [] =
+      Deployments.reconcile(%{deployment.object => object(deployment, nil)},
+        pending_after: 30_000
+      )
+
+    assert_received {:applied, %{"deployment" => id} = carried} when id == deployment.id
+    [%{"since" => old}] = granted(carried)
+    :ok = put_by_another_writer(deployment)
+
+    object = put_in(object(deployment, nil)["spec"], carried)
+    [] = Deployments.reconcile(%{deployment.object => object}, pending_after: 30_000)
+
+    assert_received {:applied, %{"deployment" => ^id} = written}
+    [%{"since" => new}] = granted(written)
+    assert new > old
   end
 
   # #2477: a definition of EhosDeployment from before the grants' times, as after a rollback of the
@@ -366,7 +432,13 @@ defmodule Ehos.Deployments.GrantTimesTest do
           select: v.id
       )
 
-    for version <- [other, deployment.manifest_version_id] do
+    put_by_writer(deployment, [other, deployment.manifest_version_id])
+  end
+
+  # `versions` put in force in turn where `deployment` is, by a writer that touches neither the
+  # grants nor the count.
+  defp put_by_writer(%Deployment{} = deployment, versions) do
+    for version <- versions do
       {1, _} =
         Repo.update_all(
           from(f in Applications.VersionInForce,

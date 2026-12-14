@@ -1607,6 +1607,42 @@ defmodule Ehos.Operator.Nats.StreamsTest do
       assert FakeJetStream.messages(account, "EHOS_PARKED") == []
     end
 
+    # D-228: the pass makes the consumer again for its grant ahead of the clock, and then reads an
+    # advisory the consumer before it gave of a message published before the grant: not parked.
+    test "parks no message from before a grant ahead of its clock that the consumer before it took",
+         c do
+      [parking, parked] = Parking.configs(1_073_741_824)
+
+      account =
+        FakeJetStream.stub(
+          %{
+            "billing" =>
+              {stream("billing"), [{c.ledger, granted_consumer(@ledger, "2026-11-28T10:30:00Z")}]},
+            "EHOS_PARKING" => {parking, []},
+            "EHOS_PARKED" => {parked, []}
+          },
+          messages: %{
+            "billing" => [{5, @invoices, "{}", [{"Nats-Msg-Id", "event-5"}]}],
+            "EHOS_PARKING" => [advisory(1, c.ledger, 5, "2026-11-28T11:40:00Z")]
+          }
+        )
+
+      mock_keys_and_ca(c.keys)
+
+      assert {:ok, %{refused: [ahead], parking: %{parked: []}}} =
+               Streams.ensure(
+                 @conn,
+                 environment(["billing"]),
+                 granted_deployments(%{@ledger => "2026-11-28T12:05:00Z"}),
+                 c.settings,
+                 @now
+               )
+
+      assert ahead =~ "more than 1 minute after the clock of the operator"
+      assert {:delete_consumer, "billing", c.ledger} in writes(account)
+      assert FakeJetStream.messages(account, "EHOS_PARKED") == []
+    end
+
     # The purge took copy 3 from between copies of another consumer, NATS then refused to delete
     # the consumer, and the pass parked message 5, of 11:00, under the grant of 10:30: the status
     # lists that copy, not the one purged.
