@@ -1,10 +1,10 @@
 defmodule EhosWeb.ApplicationSecretsLive do
   @moduledoc """
-  The tab Secrets of an application (D-103, D-230), at
+  The tab Secrets of an application (D-103), at
   `/applications/:name/secrets?environment=<name>`: the secrets of one environment, picked above
   them, the first the reader may see when the address names none. Whoever manages or deploys the
   application there sees the list; whoever manages them there sets one on a form of its own
-  (`&set=secret`), which never keeps the value (D-99), and deletes one.
+  (`&set=secret`), which never keeps the value, and deletes one.
 
   The list is read again when a deployment of the application there moves.
   """

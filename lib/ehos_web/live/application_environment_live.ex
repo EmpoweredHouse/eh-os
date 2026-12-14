@@ -1,6 +1,6 @@
 defmodule EhosWeb.ApplicationEnvironmentLive do
   @moduledoc """
-  The page of one environment of an application (D-223, D-230), at
+  The page of one environment of an application (D-230), at
   `/applications/:name/environments/:environment`, under its tab Environments, with a switcher to
   the others the reader may see. It opens to whoever holds `ehos.application.register` or
   `ehos.application.deploy` there.
@@ -9,10 +9,10 @@ defmodule EhosWeb.ApplicationEnvironmentLive do
   address, then the deployments and refusals before it, with why each failed or was refused, and
   "Deploy" for a holder of `ehos.application.deploy` there. Then the agreements its deployment asks
   for: other applications' sign-in, the company's people and mail, and the service agreements of
-  a utility service and its callers (D-175), with "Agree" and "Withdraw" for whoever may decide
+  a utility service and its callers, with "Agree" and "Withdraw" for whoever may decide
   them. Then the queue of the application's events there and its parked messages, read from the
   cluster while the page shows; and the data sessions open there, as `Ehos.DataAccess.list/3`
-  decides who sees them (D-116).
+  decides who sees them.
 
   The page is read again when a deployment there moves: all of it for one of this application,
   its agreements for another's.

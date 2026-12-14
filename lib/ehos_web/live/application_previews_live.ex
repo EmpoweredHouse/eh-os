@@ -1,12 +1,12 @@
 defmodule EhosWeb.ApplicationPreviewsLive do
   @moduledoc """
-  The tab Previews of an application (D-161, D-230), at `/applications/:name/previews`: what each
+  The tab Previews of an application (D-161), at `/applications/:name/previews`: what each
   environment template gives the ephemeral environments made from it, one template at a time
   (`?template=`), each part for its own holders. The secrets it gives them, for whoever manages the
-  application's secrets, each set on a form of its own (`&set=default`) that never keeps the value
-  (D-99); its role entries and standing people agreement (`EhosWeb.ApplicationLive.TemplateEntries`);
+  application's secrets, each set on a form of its own (`&set=default`) that never keeps the value;
+  its role entries and standing people agreement (`EhosWeb.ApplicationLive.TemplateEntries`);
   and the service entries that copy a utility service into them
-  (`EhosWeb.ApplicationLive.ServiceEntries`, D-188).
+  (`EhosWeb.ApplicationLive.ServiceEntries`).
 
   The tab is read when it is shown and after each change. A reader to whom it shows nothing, at
   mount or since a change, goes to the Overview, with no refusal recorded.

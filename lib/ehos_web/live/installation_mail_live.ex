@@ -1,8 +1,8 @@
 defmodule EhosWeb.InstallationMailLive do
   @moduledoc """
-  The installation's tab Mail (D-223, D-230), at `/installation/mail`: the applications that ask
+  The installation's tab Mail (D-140), at `/installation/mail`: the applications that ask
   to send mail, for whoever holds `ehos.mail.manage` at the platform, who agrees how far each may,
-  per environment, or withdraws it (D-140).
+  per environment, or withdraws it.
 
   It opens, as the installation does, to whoever holds a platform capability at any scope. A
   person who does not manage mail goes to the installation's Overview, as the tab is not theirs.

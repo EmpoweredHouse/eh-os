@@ -1,6 +1,6 @@
 defmodule EhosWeb.MySignInsLive do
   @moduledoc """
-  The tab Sign-ins of a person's account (D-223, D-230), at `/account/sign-ins`: the terminals
+  The tab Sign-ins of a person's account (D-230), at `/account/sign-ins`: the terminals
   they signed in with `ehosctl login` and, for a person who may open the console, their sign-ins
   from AI assistants. The person signs out a terminal or ends a sign-in here
   (`EhosWeb.PersonLive.Settings.SignIns`). It opens only in sudo mode, a recent log-in, as
