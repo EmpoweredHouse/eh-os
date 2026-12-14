@@ -68,6 +68,18 @@ defmodule Ehos.Audit.PlansTest do
     }
   end
 
+  # A database that built this index before it left out the platform's rows keeps it under the
+  # same name, and every plan above passes on it.
+  test "the application index leaves out the platform's rows" do
+    %{rows: [[predicate]]} =
+      Repo.query!(
+        "SELECT pg_get_expr(indpred, indrelid) FROM pg_index " <>
+          "WHERE indexrelid = 'audit_events_application_id_occurred_at_id_index'::regclass"
+      )
+
+    assert predicate == "(application_id IS NOT NULL)"
+  end
+
   for mode <- [:generic, :custom] do
     @mode mode
 
@@ -117,9 +129,10 @@ defmodule Ehos.Audit.PlansTest do
   # The plan of the statement list_events/3 sends. A prepared statement makes custom plans, which
   # know its parameters, and may settle on a generic plan, which knows none of them.
   #
-  # The plan may not read the whole table, plainly or by bitmap: at 20,000 rows that is a fair
-  # choice, at millions it is not. So the plan answers which index the planner takes for the page:
-  # the place's own, or the record's time, walked back until the page is full.
+  # The plan may not read the whole table: at 20,000 rows that is a fair choice, at millions it is
+  # not. Nor may it take a bitmap scan, which reads an index in no order and sorts after. So the
+  # plan names the index that gives the page its order: the place's own, or the record's time,
+  # walked back until the page is full.
   defp plan(scope, opts, mode) do
     {sql, params} =
       statement(fn -> {:ok, _} = Audit.list_events(scope, fn _ids -> %{} end, opts) end)

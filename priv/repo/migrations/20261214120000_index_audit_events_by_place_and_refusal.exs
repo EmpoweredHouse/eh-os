@@ -5,8 +5,9 @@ defmodule Ehos.Repo.Migrations.IndexAuditEventsByPlaceAndRefusal do
   # (Ehos.Audit.list_events/3), walked back through the whole record by time when the matching
   # rows were few or old: 0.2 to 0.7 seconds a page at 5 million rows, for a reader of one
   # application as much as for a filter. Each index here gives one of those reads its rows in the
-  # page's order; the measurements are on the issue. The two by place leave out the rows they never
-  # serve: the platform's, which name no application, are about 40% of a record.
+  # page's order; the measurements are on the issue. Each index by place leaves out the rows it
+  # never serves: the one by application the platform's rows, about 40% of a record; the one by
+  # environment every row that names no environment.
   #
   # Built as 20261021090001's is: concurrently, outside a transaction, so every decision's insert
   # goes on while they are built; an invalid index left by a failed build dropped first; kept on a
