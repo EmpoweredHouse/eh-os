@@ -20,6 +20,7 @@ defmodule EhosWeb.InstallationLive do
   on_mount {EhosWeb.ObjectHooks, :installation}
 
   alias Ehos.Installation
+  alias EhosWeb.Plugs.EarlierAddresses
 
   # How often the cluster is read again while the page is open.
   @refresh_ms 15_000
@@ -261,6 +262,16 @@ defmodule EhosWeb.InstallationLive do
      |> present(:pending)
      |> ask()}
   end
+
+  @impl true
+  # D-230: an earlier `?tab=mail`, which a navigation inside the console brings past the endpoint's
+  # plug, goes on to Mail's address.
+  def handle_params(%{"tab" => "mail"} = params, _uri, socket),
+    do:
+      {:noreply,
+       push_navigate(socket, to: EarlierAddresses.new_address(["installation"], params))}
+
+  def handle_params(_params, _uri, socket), do: {:noreply, socket}
 
   @impl true
   def handle_info(:refresh, socket), do: {:noreply, ask(socket)}

@@ -109,6 +109,14 @@ defmodule EhosWeb.InstallationFrameTest do
     refute has_element?(overview, "#mail-requests")
   end
 
+  test "an earlier ?tab=mail that a navigation brings goes on to Mail", %{conn: conn} do
+    {:ok, view, _html} = live(conn, ~p"/installation")
+    render_async(view)
+
+    assert {:error, {:live_redirect, %{to: "/installation/mail"}}} =
+             render_patch(view, "/installation?tab=mail")
+  end
+
   test "Mail is not a tab for a platform viewer, whom its address sends to the overview", %{
     conn: conn
   } do
