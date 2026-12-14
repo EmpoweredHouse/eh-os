@@ -840,6 +840,21 @@ tests:
               port: health
             periodSeconds: 2
             failureThreshold: 90
+            timeoutSeconds: 1
+
+  # #2429: as the gateway's and the MCP server's, not Kubernetes' default left unsaid.
+  - it: states the liveness probe's timeout
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].livenessProbe
+          value:
+            httpGet:
+              path: /health/live
+              port: health
+            timeoutSeconds: 1
 
   - it: gives readiness a timeout longer than the readiness check's own
     documentSelector:
