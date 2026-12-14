@@ -59,10 +59,16 @@ defmodule Ehos.Audit.PlansTest do
 
     reader = person_fixture()
     bind_role(reader, "ehos.application_administrator", {:application, retired.id})
+    # Two places whose rows are all old: the retired application, and another in the retired
+    # environment.
+    of_two = person_fixture()
+    bind_role(of_two, "ehos.application_administrator", {:application, retired.id})
+    bind_role(of_two, "ehos.application_administrator", {:application, hd(busy).id, gone.id})
 
     %{
       platform: Scope.for_person(administrator),
       reader: Scope.for_person(reader),
+      of_two: Scope.for_person(of_two),
       retired: retired,
       gone: gone
     }
@@ -108,6 +114,25 @@ defmodule Ehos.Audit.PlansTest do
       assert plan(c.reader, [outcome: :refused], @mode) =~
                "using audit_events_application_refused_index on audit_events"
     end
+
+    test "the page of a reader of two places merges a page of each, read in order (#{mode} plan)",
+         c do
+      plan = plan(c.of_two, [], @mode)
+
+      # A plan the helper turns off is still chosen when no other serves, so each of the two places
+      # is read backwards through its index, and nothing sorts or scans the table.
+      assert plan =~ "Merge Append"
+
+      assert length(
+               Regex.scan(
+                 ~r/Index Scan Backward using audit_events_application_id_occurred_at_id_index /,
+                 plan
+               )
+             ) == 2
+
+      refute plan =~ ~r/(^|->  )(Incremental )?Sort$|Seq Scan|Bitmap/m
+      refute plan =~ "audit_events_occurred_at_index"
+    end
   end
 
   defp applications!(count) do
@@ -141,8 +166,14 @@ defmodule Ehos.Audit.PlansTest do
     values = Enum.map_join(params, ", ", &literal/1)
 
     Repo.query!("SET LOCAL plan_cache_mode = force_#{mode}_plan")
+    # The question is whether an index gives the page in its order, not which plan the costs pick:
+    # each test's rows are rolled back, and the dead rows they leave in the shared test database
+    # move the costs from run to run, until a walk back by time with a sort looks cheaper. A plan
+    # that must sort the rows, or read the whole table, is chosen only when no index can serve.
     Repo.query!("SET LOCAL enable_seqscan = off")
     Repo.query!("SET LOCAL enable_bitmapscan = off")
+    Repo.query!("SET LOCAL enable_sort = off")
+    Repo.query!("SET LOCAL enable_incremental_sort = off")
     Repo.query!("PREPARE #{name} AS " <> sql)
     # Not in an `after`: a failed EXPLAIN aborts the transaction, and a DEALLOCATE then would hide
     # its error. The statement left prepared on the connection has a name no other test uses.

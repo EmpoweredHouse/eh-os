@@ -835,6 +835,73 @@ defmodule Ehos.AuditTest do
       end
     end
 
+    test "for a reader of two applications counts the limit across both, newest first", c do
+      reader = person_fixture()
+      bind_role(reader, "ehos.application_administrator", {:application, c.office.id})
+      bind_role(reader, "ehos.application_administrator", {:application, c.other.id})
+
+      [_oldest, in_other, in_office, _newest_elsewhere] =
+        record!([
+          {c.office, nil, :allowed},
+          {c.other, nil, :refused},
+          {c.office, nil, :allowed},
+          {nil, nil, :allowed}
+        ])
+
+      assert {:ok, listed} = Principals.list_audit_events(Scope.for_person(reader), limit: 2)
+
+      assert Enum.map(listed, &{&1.event.id, &1.event.application.name}) ==
+               [{in_office.id, c.office.name}, {in_other.id, c.other.name}]
+    end
+
+    test "for a reader of two applications narrows each to its refusals", c do
+      reader = person_fixture()
+      bind_role(reader, "ehos.application_administrator", {:application, c.office.id})
+      bind_role(reader, "ehos.application_administrator", {:application, c.other.id})
+
+      [refused_in_office, refused_in_other, _allowed_in_office, _allowed_in_other] =
+        record!([
+          {c.office, nil, :refused},
+          {c.other, nil, :refused},
+          {c.office, nil, :allowed},
+          {c.other, nil, :allowed}
+        ])
+
+      assert ids(
+               Principals.list_audit_events(Scope.for_person(reader), outcome: :refused, limit: 2)
+             ) == [refused_in_other.id, refused_in_office.id]
+    end
+
+    test "for a reader who holds a row in two places lists it once, and pages on", c do
+      reader = person_fixture()
+      bind_role(reader, "ehos.application_administrator", {:application, c.office.id})
+
+      bind_role(
+        reader,
+        "ehos.application_administrator",
+        {:application, c.office.id, c.environment.id}
+      )
+
+      [first, second, third] =
+        record!([
+          {c.office, c.environment, :allowed},
+          {c.office, nil, :allowed},
+          {c.office, c.environment, :allowed}
+        ])
+
+      scope = Scope.for_person(reader)
+
+      assert ids(Principals.list_audit_events(scope, limit: 2)) == [third.id, second.id]
+
+      # Older rows of the application's own setup follow the first row on the next page.
+      [next | _older] =
+        ids(
+          Principals.list_audit_events(scope, limit: 2, before: {second.occurred_at, second.id})
+        )
+
+      assert next == first.id
+    end
+
     test "offers the places the reader holds the record in", c do
       in_application = person_fixture()
       bind_role(in_application, "ehos.application_administrator", {:application, c.office.id})

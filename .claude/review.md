@@ -222,6 +222,12 @@ Look for these on purpose; each one has already happened here.
   then cut off a person's codes by the grant's subject with no index. For each longer retention,
   list the queries of the table and check each plan with `EXPLAIN (GENERIC_PLAN)` on a table of
   the new size, as `test/ehos/repo/prune_test.exs` does.
+- A plan test that asks which plan the costs pick fails from run to run on the shared test
+  database. Its rows roll back with the sandbox, and the dead rows they leave move the costs: after
+  a few runs of `test/ehos/audit/plans_test.exs`, a walk back by time with a sort looked cheaper
+  than the place's index, with no change to the code (#2507). A plan test turns off each plan it
+  does not ask about (a sort, a sequential or bitmap scan), so it fails only when no index serves
+  the query, and it is run three times in a row before it is trusted.
 
 **TLS and the console's address**
 
