@@ -103,6 +103,7 @@ defmodule EhosWeb.BindingComponents do
     </span>
     """
   end
+
   @doc """
   Where a principal holds roles, in short, from the names of each place's application and
   environment (`nil` for none): "the whole platform, office, ledger (2 environments), crm

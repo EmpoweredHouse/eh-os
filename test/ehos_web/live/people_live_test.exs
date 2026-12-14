@@ -410,7 +410,10 @@ defmodule EhosWeb.PeopleLiveTest do
       {view, _administrator} = administer(conn)
 
       assert has_element?(view, "#people-#{grace.id}-roles", "the whole platform")
-      shown = view |> element("#people-#{nobody.id}-roles") |> render() |> LazyHTML.from_fragment()
+
+      shown =
+        view |> element("#people-#{nobody.id}-roles") |> render() |> LazyHTML.from_fragment()
+
       assert shown |> LazyHTML.text() |> String.trim() == ""
     end
 
