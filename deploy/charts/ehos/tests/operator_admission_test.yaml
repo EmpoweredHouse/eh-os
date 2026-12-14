@@ -618,6 +618,15 @@ tests:
           path: spec.variables[?(@.name == "dataJob")].expression
           pattern: "!has\\(object.spec.template.spec.hostAliases\\) &&\\s+!has\\(object.spec.template.spec.dnsConfig\\)"
 
+  # D-224: a data Job runs EHOS's image, whose code server looks for a module in the working
+  # directory first. The image's /app, which root owns, is the only one it may run in.
+  - it: refuses a data Job a working directory
+    documentIndex: 0
+    asserts:
+      - matchRegex:
+          path: spec.variables[?(@.name == "dataJob")].expression
+          pattern: "!has\\(container.workingDir\\)"
+
   # The check Job's clauses are its own: a proxy's Deployment has no deadline or tries.
   - it: holds a proxy's Deployment in ehos-egress to none of a check Job's clauses
     documentIndex: 0

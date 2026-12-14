@@ -173,6 +173,21 @@ defmodule Ehos.Operator.ProvisionJobTest do
              ProvisionJob.name(@binding, @entry, settings(), @copies, @checked)
   end
 
+  # D-224: the code server looks for a module in the working directory and in $ERL_LIBS before the
+  # release's lib/. Both Jobs run in the image's /app, which root owns, read-only.
+  test "provisions and removes in the release's own directory, on a read-only root filesystem, with no ERL_LIBS" do
+    for job <- [
+          ProvisionJob.job(@binding, @entry, settings(), @copies, @checked),
+          ProvisionJob.removal_job(@binding, @entry, settings(), :before_reclaim, "uid-1")
+        ] do
+      [container] = job["spec"]["template"]["spec"]["containers"]
+
+      assert container["securityContext"]["readOnlyRootFilesystem"] == true
+      assert Map.take(container, ["workingDir", "envFrom"]) == %{}
+      refute Enum.any?(container["env"], &(&1["name"] == "ERL_LIBS"))
+    end
+  end
+
   # D-170: the same command and pod, asked to remove, with no role's password, nor what a check
   # signed in with.
   test "removes as the managing role, with the binding's names and no password of its roles" do

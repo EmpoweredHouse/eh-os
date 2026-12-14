@@ -343,6 +343,21 @@ defmodule Ehos.Operator.BindingTest do
       assert container["resources"]["limits"]["memory"]
     end
 
+    # D-224: the code server looks for a module in the working directory and in $ERL_LIBS before
+    # the release's lib/. Both Jobs run in the image's /app, which root owns, read-only.
+    test "run in the release's own directory, on a read-only root filesystem, with no ERL_LIBS" do
+      for job <- [
+            Binding.grants_job(@binding, settings(), @instance_uid),
+            Binding.reclaim_job(@binding, settings())
+          ] do
+        [container] = job["spec"]["template"]["spec"]["containers"]
+
+        assert container["securityContext"]["readOnlyRootFilesystem"] == true
+        assert Map.take(container, ["workingDir", "envFrom"]) == %{}
+        refute Enum.any?(container["env"], &(&1["name"] == "ERL_LIBS"))
+      end
+    end
+
     # D-143 (#1039): both Jobs run as their environment's class, and as none without one.
     test "run as the environment's PriorityClass" do
       for {type, class} <- [production: "ehos-production", ephemeral: "ehos-ephemeral", nil: nil],
