@@ -7,7 +7,7 @@
       What waits for your decision, and the applications in which you hold a role.
     </p>
 
-    <.table_card id="for-you" title="For you" count={length(@for_you)}>
+    <.table_card id="for-you" title="For you" count={length(@decisions) + length(@others)}>
       <:description>
         The promotions and agreements that wait for your decision, and the deployments that failed
         in your applications.
@@ -17,17 +17,29 @@
         your decision. A deployment shows here when it fails in one of your applications.
       </:empty>
       <%!-- The page in full holds the decisions, and the agreements already given, to withdraw
-      them. A failure stays in the card until a later deployment succeeds, for 7 days at most. --%>
-      <:foot :if={@approver?}>
-        <.link id="for-you-all" navigate={~p"/promotions"} class="text-fg-secondary hover:text-fg">
+      them. A failure stays in the card until a later deployment succeeds, for 7 days at most; the
+      card shows the 5 newest. --%>
+      <:foot :if={@approver? or length(@others) > 5}>
+        <.link
+          :if={@approver?}
+          id="for-you-all"
+          navigate={~p"/promotions"}
+          class="text-fg-secondary hover:text-fg"
+        >
           {if length(@decisions) > 5,
             do: "Show all decisions (#{length(@decisions)})",
             else: "All decisions, the agreements you gave too"}
         </.link>
+        <span :if={length(@others) > 5} id="for-you-more" class="text-fg-tertiary">
+          {if length(@others) == 6,
+            do: "1 more failed deployment is on the pages of your applications.",
+            else:
+              "#{length(@others) - 5} more failed deployments are on the pages of your applications."}
+        </span>
       </:foot>
       <.table
         id="for-you-table"
-        rows={Enum.take(@decisions, 5) ++ @failures}
+        rows={Enum.take(@decisions, 5) ++ Enum.take(@others, 5)}
         row_id={& &1.id}
         align="middle"
       >

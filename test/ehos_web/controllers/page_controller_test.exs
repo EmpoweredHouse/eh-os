@@ -141,6 +141,26 @@ defmodule EhosWeb.PageControllerTest do
       assert text(document, "#for-you-empty") =~ "Nothing waits for you."
     end
 
+    test "shows the 5 newest failed deployments and says how many more there are", %{conn: conn} do
+      administrator = person_fixture()
+      bind_role(administrator, "ehos.administrator")
+      version = submit_manifest!(administrator)
+      owner = person_fixture()
+      bind_role(owner, "ehos.application_administrator", {:application, version.application_id})
+
+      for _ <- 1..6 do
+        staging = environment_fixture(%{name: "staging-#{System.unique_integer([:positive])}"})
+        deployment!(administrator, version, staging, :failed)
+      end
+
+      document = conn |> log_in_person(owner) |> get(~p"/") |> html_response(200) |> document()
+
+      assert count(document, "#for-you-table [id^=for-you-failure-]") == 5
+
+      assert text(document, "#for-you-more") =~
+               "1 more failed deployment is on the pages of your applications."
+    end
+
     test "says how a person gets an application when they hold no role in one", %{conn: conn} do
       document =
         conn |> log_in_person(person_fixture()) |> get(~p"/") |> html_response(200) |> document()

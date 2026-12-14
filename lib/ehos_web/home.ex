@@ -47,19 +47,33 @@ defmodule EhosWeb.Home do
           to: String.t() | nil
         }
 
-  @doc """
-  What waits for `scope`'s person: promotions first, then agreements to hosts, then the deployments
-  that failed in the applications in which they hold a role.
+  @typedoc """
+  What Home shows: the decisions that wait for the person, the other rows of "For you", and "Your
+  applications".
   """
-  @spec for_you(Scope.t() | nil) :: [waiting()]
-  def for_you(scope) do
-    decisions =
-      Enum.map(
-        promotions(scope) ++ service_sides(scope) ++ entry_sides(scope),
-        &Map.merge(&1, %{kind: :decision, action: "Review"})
-      )
+  @type t :: %{decisions: [waiting()], others: [waiting()], your_applications: [application()]}
 
-    decisions ++ failures(scope, own_application_ids(scope))
+  @doc """
+  What Home shows `scope`'s person, from one read of their role bindings: the decisions that wait
+  for them, promotions first, then agreements to hosts; the other rows of "For you", the deployments
+  that failed in the applications in which they hold a role; and those applications. `held` is
+  what the person holds (`Ehos.Authority.held/1`), to link only an application whose page they may
+  open.
+  """
+  @spec read(Scope.t() | nil, Authority.held()) :: t()
+  def read(scope, held) do
+    bindings = own_bindings(scope)
+    application_ids = for listed <- bindings, uniq: true, do: listed.binding.application_id
+
+    %{
+      decisions:
+        Enum.map(
+          promotions(scope) ++ service_sides(scope) ++ entry_sides(scope),
+          &Map.merge(&1, %{kind: :decision, action: "Review"})
+        ),
+      others: failures(scope, application_ids),
+      your_applications: your_applications(bindings, held)
+    }
   end
 
   defp failures(scope, application_ids) do
@@ -76,12 +90,6 @@ defmodule EhosWeb.Home do
         action: "Open"
       }
     end
-  end
-
-  # The applications in which the person holds a role of their own, as "Your applications" lists
-  # them.
-  defp own_application_ids(scope) do
-    for listed <- own_bindings(scope), uniq: true, do: listed.binding.application_id
   end
 
   defp promotions(scope) do
@@ -122,15 +130,10 @@ defmodule EhosWeb.Home do
     end
   end
 
-  @doc """
-  The applications in which `scope`'s person holds a role of their own, by name, with the roles and
-  where they hold them. `held` is what the person holds (`Ehos.Authority.held/1`), to link only an
-  application whose page they may open.
-  """
-  @spec your_applications(Scope.t() | nil, Authority.held()) :: [application()]
-  def your_applications(scope, held) do
-    scope
-    |> own_bindings()
+  # The applications in which the person holds a role of their own, by name, with the roles and
+  # where they hold them.
+  defp your_applications(bindings, held) do
+    bindings
     |> Enum.group_by(& &1.binding.application.name)
     |> Enum.sort_by(fn {name, _held} -> name end)
     |> Enum.map(fn {name, [first | _] = listed} ->
