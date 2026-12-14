@@ -69,7 +69,21 @@ defmodule EhosWeb.Plugs.EarlierAddressesTest do
   end
 
   test "a kept path is not sent on without the query that named an earlier address", %{conn: conn} do
-    for path <- ~w(/deploy /applications/ledger /installation), do: refute_moved(get(conn, path))
+    for path <- ~w(/deploy /deploy?application= /applications/ledger /installation),
+        do: refute_moved(get(conn, path))
+  end
+
+  test "a value that names another host stays a segment of the console's address", %{conn: conn} do
+    for {earlier, new} <- [
+          {"/applications/%2F%2Fevil.com?tab=builds", "/applications/%2F%2Fevil.com/builds"},
+          {"/deploy?application=%2F%2Fevil.com", "/applications/%2F%2Fevil.com/builds/deploy"},
+          {"/deploy?application=%5Cevil.com", "/applications/%5Cevil.com/builds/deploy"},
+          {"/applications/ledger?environment=https%3A%2F%2Fevil.com",
+           "/applications/ledger/environments/https%3A%2F%2Fevil.com"},
+          {"/me?next=%0D%0ALocation:%20https://evil.com",
+           "/account/roles?next=%0D%0ALocation%3A+https%3A%2F%2Fevil.com"}
+        ],
+        do: assert_moved(conn, earlier, new)
   end
 
   test "a HEAD is sent on, and a POST and GitHub's callback pass to the router", %{conn: conn} do
@@ -91,7 +105,7 @@ defmodule EhosWeb.Plugs.EarlierAddressesTest do
 
     refute Enum.any?(
              location,
-             &String.match?(&1, ~r"^/(applications/[^/]+/|installation/|account/)")
+             &String.match?(&1, ~r"^/(applications/[^/]*/|installation/|account/)")
            ),
            "#{conn.request_path} was sent to #{inspect(location)}"
   end

@@ -518,8 +518,9 @@ defmodule EhosWeb.DeployLive do
   def mount(%{"name" => name} = params, session, socket),
     do: open(params |> Map.delete("name") |> Map.put("application", name), session, socket)
 
-  def mount(%{"application" => name} = params, _session, socket) when is_binary(name),
-    do: {:ok, push_navigate(socket, to: EarlierAddresses.new_address(["deploy"], params))}
+  def mount(%{"application" => name} = params, _session, socket)
+      when is_binary(name) and name != "",
+      do: {:ok, push_navigate(socket, to: EarlierAddresses.new_address(["deploy"], params))}
 
   def mount(params, session, socket), do: open(params, session, socket)
 

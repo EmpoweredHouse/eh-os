@@ -70,6 +70,12 @@ defmodule EhosWeb.DeployLiveTest do
     assert has_element?(view, "#deploy-form option[value='#{staging.name}'][selected]")
   end
 
+  # D-230: an empty application names none, so the page keeps its address.
+  test "with an empty application is the page that names no application", c do
+    {:ok, view, _html} = live(c.conn, ~p"/deploy?application=")
+    assert has_element?(view, "#deploy-form option[value='#{c.target.name}']")
+  end
+
   # #2399: an application's Deploy offers what that application may be deployed to, and chooses none.
   test "for one application offers its own and the shared environments, and chooses none", c do
     {:ok, _version, :created} = Applications.submit_manifest(c.admin, v2())

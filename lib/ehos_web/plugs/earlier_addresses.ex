@@ -21,7 +21,9 @@ defmodule EhosWeb.Plugs.EarlierAddresses do
   def call(%Plug.Conn{method: "GET"} = conn, _opts) do
     conn = Plug.Conn.fetch_query_params(conn)
 
-    case new_address(conn.path_info, conn.query_params) do
+    # `path_info` keeps each segment percent-encoded, as the router's parameters are not; `~p`
+    # encodes a segment again, so it is decoded first.
+    case new_address(Enum.map(conn.path_info, &URI.decode/1), conn.query_params) do
       nil ->
         conn
 
@@ -53,8 +55,9 @@ defmodule EhosWeb.Plugs.EarlierAddresses do
   def new_address(["applications", name, "deployment-trusts"], query),
     do: ~p"/applications/#{name}/settings?#{query}"
 
-  def new_address(["deploy"], %{"application" => name} = query) when is_binary(name),
-    do: ~p"/applications/#{name}/builds/deploy?#{Map.delete(query, "application")}"
+  def new_address(["deploy"], %{"application" => name} = query)
+      when is_binary(name) and name != "",
+      do: ~p"/applications/#{name}/builds/deploy?#{Map.delete(query, "application")}"
 
   def new_address(["installation"], %{"tab" => "mail"} = query),
     do: ~p"/installation/mail?#{Map.delete(query, "tab")}"
