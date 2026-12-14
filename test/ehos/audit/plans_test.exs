@@ -119,6 +119,7 @@ defmodule Ehos.Audit.PlansTest do
          c do
       plan = plan(c.of_two, [], @mode)
 
+      assert plan =~ "Merge Append"
       assert plan =~ "using audit_events_application_id_occurred_at_id_index on audit_events"
       assert plan =~ "using audit_events_application_id_environment_id_occurred_at_index"
       refute plan =~ "audit_events_occurred_at_index"
