@@ -138,10 +138,10 @@ defmodule EhosDev.MixProject do
       # D-72: what ehos_diagrams skins a diagram with. eh-os's mix.exs pins it for the console at
       # the same ref (tools/ehos_dev/test/ehos/dev/pins_test.exs), and Renovate moves the two
       # together.
-      {:ehos_design, "~> 0.7.0",
+      {:ehos_design, "~> 0.8.1",
        github: "EmpoweredHouse/ehos-tools",
        sparse: "packages/ehos_design",
-       ref: "c0d8a8c29a7eafa84bd757d3ccc5d858107f0110"},
+       ref: "e40613205de0d6b7a785f50dc60718eb8afd6c3d"},
       {:boundary, "~> 0.11", runtime: false},
       {:jason, "~> 1.2"},
       {:req, "~> 0.5"},
