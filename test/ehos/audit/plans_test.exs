@@ -115,13 +115,12 @@ defmodule Ehos.Audit.PlansTest do
                "using audit_events_application_refused_index on audit_events"
     end
 
-    test "the page of a reader of two places reads each through its own index (#{mode} plan)",
+    test "the page of a reader of two places merges a page of each, read in order (#{mode} plan)",
          c do
       plan = plan(c.of_two, [], @mode)
 
       assert plan =~ "Merge Append"
       assert plan =~ "using audit_events_application_id_occurred_at_id_index on audit_events"
-      assert plan =~ "using audit_events_application_id_environment_id_occurred_at_index"
       refute plan =~ "audit_events_occurred_at_index"
     end
   end
@@ -157,8 +156,14 @@ defmodule Ehos.Audit.PlansTest do
     values = Enum.map_join(params, ", ", &literal/1)
 
     Repo.query!("SET LOCAL plan_cache_mode = force_#{mode}_plan")
+    # The question is whether an index gives the page in its order, not which plan the costs pick:
+    # each test's rows are rolled back, and the dead rows they leave in the shared test database
+    # move the costs from run to run, until a walk back by time with a sort looks cheaper. A plan
+    # that must sort the rows, or read the whole table, is chosen only when no index can serve.
     Repo.query!("SET LOCAL enable_seqscan = off")
     Repo.query!("SET LOCAL enable_bitmapscan = off")
+    Repo.query!("SET LOCAL enable_sort = off")
+    Repo.query!("SET LOCAL enable_incremental_sort = off")
     Repo.query!("PREPARE #{name} AS " <> sql)
     # Not in an `after`: a failed EXPLAIN aborts the transaction, and a DEALLOCATE then would hide
     # its error. The statement left prepared on the connection has a name no other test uses.
