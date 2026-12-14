@@ -4,6 +4,8 @@ defmodule EhosWeb.BuildControllerTest do
   # is kept per run attempt, and registrations of an application are bounded a minute.
   use EhosWeb.ConnCase, async: true, group: :ledger_application
 
+  import Ehos.GitHubAccountsFixtures
+
   import Ecto.Query
   import Ehos.AccountsFixtures
   import Ehos.AuthorityFixtures
@@ -17,7 +19,6 @@ defmodule EhosWeb.BuildControllerTest do
   alias Ehos.Audit.Event
   alias Ehos.Builds.Build
   alias Ehos.DeploymentIdentities
-  alias Ehos.DeploymentIdentities.GitHubAccount
   alias Ehos.Landscape.GraphDocument
   alias Ehos.Repo
   alias Ehos.SignIn
@@ -57,13 +58,12 @@ defmodule EhosWeb.BuildControllerTest do
     bind_role(grace, "ehos.application_administrator", {:application, application.id})
     now = DateTime.utc_now(:second)
 
-    Repo.insert!(%GitHubAccount{
-      person_id: grace.id,
+    github_account_fixture(grace,
       github_id: actor_id,
       login: "grace",
       linked_at: now,
       proof: :run_claim
-    })
+    )
 
     %{
       application: application,

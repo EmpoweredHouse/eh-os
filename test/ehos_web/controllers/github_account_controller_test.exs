@@ -4,12 +4,13 @@ defmodule EhosWeb.GitHubAccountControllerTest do
   # listed for a people manager.
   use EhosWeb.ConnCase, async: true
 
+  import Ehos.GitHubAccountsFixtures
+
   import Ehos.AccountsFixtures
   import Ehos.AuthorityFixtures
   import Hammox
 
-  alias Ehos.DeploymentIdentities.{GitHubAccount, GitHubApp, GitHubAppMock}
-  alias Ehos.Repo
+  alias Ehos.DeploymentIdentities.{GitHubApp, GitHubAppMock}
   alias EhosWeb.GitHubAccountsLive
 
   @moduletag evidence: "D-110"
@@ -39,13 +40,12 @@ defmodule EhosWeb.GitHubAccountControllerTest do
     github_id = System.unique_integer([:positive])
 
     link =
-      Repo.insert!(%GitHubAccount{
-        person_id: c.grace.id,
+      github_account_fixture(c.grace,
         github_id: github_id,
         login: "grace-gh",
         linked_at: linked_at,
         proof: :run_claim
-      })
+      )
 
     conn = build_conn() |> as(c.grace) |> get("/api/v1/me/github-accounts")
 
@@ -112,13 +112,7 @@ defmodule EhosWeb.GitHubAccountControllerTest do
   @tag evidence: "D-222"
   test "a people manager lists every person's link", c do
     link =
-      Repo.insert!(%GitHubAccount{
-        person_id: c.grace.id,
-        github_id: System.unique_integer([:positive]),
-        login: "grace-gh",
-        linked_at: ~U[2026-12-11 10:00:00Z],
-        proof: :github_sign_in
-      })
+      github_account_fixture(c.grace, login: "grace-gh", linked_at: ~U[2026-12-11 10:00:00Z])
 
     conn = build_conn() |> as(c.administrator) |> get("/api/v1/github-accounts")
 
@@ -226,13 +220,9 @@ defmodule EhosWeb.GitHubAccountControllerTest do
   defp mock_app, do: stub(GitHubAppMock, :app, fn -> @app end)
 
   defp link!(person, minute) do
-    Repo.insert!(%GitHubAccount{
-      person_id: person.id,
-      github_id: System.unique_integer([:positive]),
-      login: "gh-#{System.unique_integer([:positive])}",
-      linked_at: DateTime.add(~U[2026-11-01 10:00:00Z], minute, :minute),
-      proof: :github_sign_in
-    })
+    github_account_fixture(person,
+      linked_at: DateTime.add(~U[2026-11-01 10:00:00Z], minute, :minute)
+    )
   end
 
   defp newest_first(links),

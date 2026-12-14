@@ -1,6 +1,8 @@
 defmodule EhosWeb.PeopleLiveTest do
   use EhosWeb.ConnCase, async: true
 
+  import Ehos.GitHubAccountsFixtures
+
   import Phoenix.LiveViewTest
   import Swoosh.TestAssertions
   import Ehos.AccountsFixtures
@@ -9,7 +11,6 @@ defmodule EhosWeb.PeopleLiveTest do
   alias Attesto.Secret
   alias Ehos.Accounts
   alias Ehos.Accounts.{Person, PersonToken, Scope}
-  alias Ehos.DeploymentIdentities.GitHubAccount
   alias Ehos.SignIn.RefreshStore
 
   @moduletag evidence: "D-31"
@@ -393,13 +394,7 @@ defmodule EhosWeb.PeopleLiveTest do
       other = person_fixture()
 
       account =
-        Ehos.Repo.insert!(%GitHubAccount{
-          person_id: person.id,
-          github_id: System.unique_integer([:positive]),
-          login: "grace-gh",
-          linked_at: DateTime.utc_now(:second),
-          proof: :github_sign_in
-        })
+        github_account_fixture(person, login: "grace-gh")
 
       {view, _administrator} = administer(conn)
 

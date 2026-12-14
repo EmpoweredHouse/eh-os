@@ -4,6 +4,8 @@ defmodule Ehos.Repo.GitHubAccountsMigrationTest do
   # transaction ends, so no other test may run beside it.
   use Ehos.DataCase, async: false
 
+  import Ehos.GitHubAccountsFixtures
+
   import Ehos.AccountsFixtures
 
   alias Ehos.Audit.Event
@@ -87,22 +89,15 @@ defmodule Ehos.Repo.GitHubAccountsMigrationTest do
     ada = person_fixture()
     now = DateTime.utc_now(:second)
 
-    Repo.insert!(%GitHubAccount{
-      person_id: grace.id,
+    github_account_fixture(grace,
       github_id: 7101,
       login: "shared-gh",
       linked_at: now,
       proof: :run_claim
-    })
+    )
 
     assert_raise Ecto.ConstraintError, fn ->
-      Repo.insert!(%GitHubAccount{
-        person_id: ada.id,
-        github_id: 7101,
-        login: "shared-gh",
-        linked_at: now,
-        proof: :github_sign_in
-      })
+      github_account_fixture(ada, github_id: 7101, login: "shared-gh", linked_at: now)
     end
   end
 

@@ -1,6 +1,8 @@
 defmodule EhosWeb.BindingsLiveTest do
   use EhosWeb.ConnCase, async: true, group: :office_application
 
+  import Ehos.GitHubAccountsFixtures
+
   import Ecto.Query
   import Phoenix.LiveViewTest
   import Ehos.AccountsFixtures
@@ -918,7 +920,7 @@ defmodule EhosWeb.BindingsLiveTest do
     test "a people manager sees the GitHub accounts a person linked, a binder does not", c do
       grace = person_fixture()
       bind_role(grace, "office.accountant", {:application, c.app, c.staging.id})
-      account = github_account!(grace, "grace-gh")
+      account = github_account_fixture(grace, login: "grace-gh")
 
       view = open_principal(c.conn, c.administrator, grace)
 
@@ -936,7 +938,7 @@ defmodule EhosWeb.BindingsLiveTest do
     test "the GitHub accounts go once the viewer no longer manages people", c do
       grace = person_fixture()
       bind_role(grace, "office.accountant", {:application, c.app, c.staging.id})
-      github_account!(grace, "grace-gh")
+      github_account_fixture(grace, login: "grace-gh")
       viewer = person_fixture()
       administrator = bind_role(viewer, "ehos.administrator")
       bind_role(viewer, "ehos.application_administrator", {:application, c.app})
@@ -1247,15 +1249,5 @@ defmodule EhosWeb.BindingsLiveTest do
              c.conn |> log_in_person(person_fixture()) |> live(~p"/bindings")
 
     assert flash["error"] =~ "ehos.role_binding.manage"
-  end
-
-  defp github_account!(person, login) do
-    Repo.insert!(%Ehos.DeploymentIdentities.GitHubAccount{
-      person_id: person.id,
-      github_id: System.unique_integer([:positive]),
-      login: login,
-      linked_at: DateTime.utc_now(:second),
-      proof: :github_sign_in
-    })
   end
 end

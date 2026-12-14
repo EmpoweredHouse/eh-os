@@ -4,6 +4,8 @@ defmodule Ehos.DeploymentIdentities.ExchangeTest do
   # recorded with what the token said.
   use Ehos.DataCase, async: true, group: :office_application
 
+  import Ehos.GitHubAccountsFixtures
+
   import Ehos.AccountsFixtures
   import Ehos.AuthorityFixtures
   import Ehos.GitHubTokenFixtures
@@ -62,13 +64,12 @@ defmodule Ehos.DeploymentIdentities.ExchangeTest do
   defp link(person, github_id) do
     now = DateTime.utc_now(:second)
 
-    Repo.insert!(%GitHubAccount{
-      person_id: person.id,
+    github_account_fixture(person,
       github_id: github_id,
       login: "grace",
       linked_at: now,
       proof: :run_claim
-    })
+    )
   end
 
   defp claims_for(c, changes \\ %{}) do

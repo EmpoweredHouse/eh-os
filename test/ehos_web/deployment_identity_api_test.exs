@@ -6,6 +6,8 @@ defmodule EhosWeb.DeploymentIdentityAPITest do
   # may then not approve its promotion.
   use EhosWeb.ConnCase, async: true, group: :ledger_application
 
+  import Ehos.GitHubAccountsFixtures
+
   import Ecto.Query
   import Ehos.AccountsFixtures
   import Ehos.AuthorityFixtures
@@ -79,13 +81,12 @@ defmodule EhosWeb.DeploymentIdentityAPITest do
     now = DateTime.utc_now(:second)
 
     link =
-      Repo.insert!(%GitHubAccount{
-        person_id: grace.id,
+      github_account_fixture(grace,
         github_id: actor_id,
         login: "grace",
         linked_at: now,
         proof: :run_claim
-      })
+      )
 
     c = %{
       admin: admin,
