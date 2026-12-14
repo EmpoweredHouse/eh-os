@@ -920,7 +920,7 @@ spec:
          object.spec.template.spec.containers.all(container,
            container.image == {{ include "ehos.image" . | squote }} &&
            !has(container.command) && !has(container.args) && !has(container.envFrom) &&
-           !has(container.lifecycle) &&
+           !has(container.lifecycle) && !has(container.workingDir) &&
            container.?volumeMounts.orValue([]).all(mount,
              !has(mount.subPath) && !has(mount.subPathExpr) &&
              ((mount.name == 'tmp' && mount.mountPath == '/tmp') ||
