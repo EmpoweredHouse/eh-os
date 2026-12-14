@@ -224,9 +224,14 @@ defmodule EhosWeb.PeopleLive do
 
     <.section :if={not @self?} id="sign-in" title="Sign-in">
       <:description>
-        <%= if @mail? do %>
+        <%= if @mail? and joined?(@person) do %>
           If you reset the password of this person, EHOS sends them a link that sets a new one.
           Their password works until they use the link.
+        <% end %>
+        <%= if @mail? and not joined?(@person) and not @resendable? do %>
+          This person has not joined yet. If you send the invitation again, EHOS sends them a new
+          link that works for {Accounts.invitation_validity_in_days()} days. The link they have
+          works until it expires.
         <% end %>
         <%= if @mail? and @resendable? do %>
           An application invited this person. If you send the invitation again, EHOS sends them a
@@ -242,15 +247,17 @@ defmodule EhosWeb.PeopleLive do
             Enable person
           </.button>
         <% else %>
-          <%!-- D-163: the link goes to the person only; their password works until they use it. --%>
+          <%!-- D-163: the link goes to the person only; their password works until they use it.
+          Someone who has not joined is mailed an invitation link instead (#2519), which the
+          button says; a person an application invited has the button below instead (D-207). --%>
           <.button
-            :if={@mail?}
+            :if={@mail? and (joined?(@person) or not @resendable?)}
             id={"reset-password-#{@person.id}"}
             phx-click="reset_password"
             phx-value-id={@person.id}
-            data-confirm={"Send #{@person.email} a link that sets a new password? Their password works until they set a new one."}
+            data-confirm={reset_confirmation(@person)}
           >
-            Reset password
+            {if joined?(@person), do: "Reset password", else: "Send invitation again"}
           </.button>
           <%!-- D-207: the application's link again, which binds nothing and ends no link. --%>
           <.button
@@ -345,6 +352,20 @@ defmodule EhosWeb.PeopleLive do
     </.section>
     """
   end
+
+  defp joined?(%Person{confirmed_at: confirmed_at}), do: not is_nil(confirmed_at)
+
+  # What the reset asks first: a new password for someone who has joined, and a new invitation link,
+  # which leaves the one they have working, for someone who has not (D-163).
+  defp reset_confirmation(%Person{confirmed_at: nil} = person),
+    do:
+      "Send #{person.email} a new invitation link? It works for " <>
+        "#{Accounts.invitation_validity_in_days()} days. The link they have works until it expires."
+
+  defp reset_confirmation(%Person{} = person),
+    do:
+      "Send #{person.email} a link that sets a new password? Their password works until they " <>
+        "set a new one."
 
   # By ids: names joined with a hyphen can be the same for two pairs.
   defp key(request), do: "#{request.application.id}-#{request.environment.id}"

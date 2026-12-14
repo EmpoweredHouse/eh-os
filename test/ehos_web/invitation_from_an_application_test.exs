@@ -184,6 +184,16 @@ defmodule EhosWeb.InvitationFromAnApplicationTest do
       assert actor == c.admin.id
     end
 
+    # #2519: the page offers one "Send invitation again", the application's, not the reset's,
+    # whose invitation link names no application.
+    test "is the only invitation the person's page offers", c do
+      {:ok, view, _html} =
+        c.conn |> log_in_person(c.admin) |> live(~p"/people?edit=#{c.client.id}")
+
+      assert has_element?(view, "#resend-invitation-#{c.client.id}")
+      refute has_element?(view, "#reset-password-#{c.client.id}")
+    end
+
     test "is not offered for a person no application invited", c do
       person = unconfirmed_person_fixture()
       {:ok, view, _html} = c.conn |> log_in_person(c.admin) |> live(~p"/people?edit=#{person.id}")
