@@ -607,13 +607,14 @@ defmodule Ehos.Applications do
         do: in_force.writes - 1,
         else: in_force.writes
 
-    gone =
-      for grant <- held,
-          not grant.revoked and {grant.event, grant.engine_consumer} not in granted,
-          do: grant.id
+    # Each one the version does not subscribe with takes this write's count too, revoked earlier
+    # or now, so that only another writer's change makes a row stale.
+    gone = for grant <- held, {grant.event, grant.engine_consumer} not in granted, do: grant.id
 
     {_count, _} =
-      Repo.update_all(from(g in SubscriptionGrant, where: g.id in ^gone), set: [revoked: true])
+      Repo.update_all(from(g in SubscriptionGrant, where: g.id in ^gone),
+        set: [revoked: true, writes: in_force.writes]
+      )
 
     by_grant = Map.new(held, &{{&1.event, &1.engine_consumer}, &1})
 

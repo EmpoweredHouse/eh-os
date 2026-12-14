@@ -169,7 +169,7 @@ Whatever carries the events has to meet what ehos_contract already asks of a bus
     time to one another writer's change may have broken. A revoked grant keeps its last time, and
     a new time is at least one second after it. Both hold once a governance plane of this version
     writes the object, and while the grant's row is kept: a removal of the application or its
-    version in force drops it. A consumer still waiting
+    version in force drops it, and so does a put by an older governance plane. A consumer still waiting
     when EHOS first keeps the times starts then. A consumer deleted for its revoked grant keeps its
     parked copies for a person to drop. The operator delivers none again whose message was
     published before the grant of the consumer that would take it, unless that consumer parked it.

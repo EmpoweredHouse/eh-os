@@ -106,6 +106,23 @@ defmodule Ehos.Deployments.GrantTimesTest do
                from g in SubscriptionGrant, where: g.application_id == ^first.application_id
              )
 
+    # A revoked grant takes each later count, so that only another writer's change makes it stale.
+    later = deploy(c, [c.audit], "b")
+
+    writes =
+      Repo.one!(
+        from f in Applications.VersionInForce,
+          where: f.application_id == ^later.application_id,
+          select: f.writes
+      )
+
+    assert %SubscriptionGrant{revoked: true, writes: ^writes} =
+             Repo.one!(
+               from g in SubscriptionGrant,
+                 where:
+                   g.application_id == ^first.application_id and g.engine_consumer == ^c.books
+             )
+
     again = deploy(c, [c.books])
     assert DateTime.diff(grants(again)[{c.event, c.books}], given, :microsecond) >= 1_000_000
   end
