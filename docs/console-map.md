@@ -97,6 +97,7 @@ or `JS.push`. The module is the one whose code sends the event.
 | `remove_environment` | `EhosWeb.EnvironmentComponents` | Removes an ephemeral environment after its name is typed. | The same typed removal. |
 | `cancel_removal` | `EhosWeb.EnvironmentComponents` | Closes the typed removal. | The same typed removal. |
 | `filter_builds` | `EhosWeb.ApplicationLive.Builds` | Shows the builds of one ref. | Application › Builds, the branch select in the head of the card (Builds). |
+| `filter_audit` | `EhosWeb.AuditLive` | Shows the decisions in one place, or the refusals only. | Installation › Audit, the place and the decision as selects in the head of the card (Audit). |
 | `agree` | `EhosWeb.ApplicationLive.Environment` | Agrees that another application signs people in with this one. | The page of an environment, the card "Agreements" (Environment). |
 | `withdraw` | `EhosWeb.ApplicationLive.Environment` | Withdraws that sign-in agreement. | The page of an environment, the card "Agreements" (Environment). |
 | `set_secret` | `EhosWeb.ApplicationLive.Secrets` | Sets a secret of an environment. | Application › Secrets, "Set a secret" in the head of the card (Secrets). |
@@ -231,8 +232,9 @@ states, notices and empty sentences that the section shows today. The rebuild ke
 | `theme` | `/system/settings` | Account › Profile, the row "Theme" alone (Account-Profile). | your system, light, dark |
 | `profile` | `/people/settings` | Account › Profile, a card with a row for the name, the email, the password, GitHub and the theme (Account-Profile). | the email needs mail, the errors of each form, GitHub for a person who may open the console, your system, light, dark |
 | `terminals` | `/people/settings` | Account › Sign-ins, the card "Terminals" (Account-Sign-ins). | signed in at, how long a sign-in lasts, no terminals |
-| `people` | `/people` | People, a table card with search (People). | invited, joined, disabled for a people manager, the mail is off with the link shown once |
+| `people` | `/people` | People, a table card with search (People). | invited, joined, disabled for a people manager, the mail is off with the link shown once, the column "Roles in" with the places where the reader manages role bindings, for whoever manages them |
 | `sign-in` | `/people` | The page of a person, the card "Sign-in" (Person). | invited, joined, disabled, invited by an application, no mail, your own page without the card |
+| `person-github` | `/people` | The page of a person, the card "GitHub", for a people manager, at `?edit=` and at `/bindings/:principal` (Person). | the GitHub accounts linked to the person, how each was proved, no GitHub accounts |
 | `reading-requests` | `/people` | The page of an environment, the card "Agreements", the row "Read the people" (Environment). | asks, agreed, agreed and no longer asked |
 | `applications` | `/applications` | Applications, a table card (Applications). | kind (application or utility service), what runs in production, the open previews and the last deployment, nothing deployed, never deployed, no applications, the upload errors, the reasons the manifest is refused |
 | `where-it-runs` | `/applications/:name` | Application › Overview, the card "Where it runs", the first 5 environments (Application). | the image in force, nothing deployed, the state, when an ephemeral environment expires, all environments, no environments |
@@ -337,7 +339,7 @@ states, notices and empty sentences that the section shows today. The rebuild ke
 | `sign-in-continue` | `/oauth/authorize/continue` | Stays as it is: the link back to the application. | the link |
 | `sign-out-confirm` | `/oauth/end_session` | Stays as it is: the question before sign-out. | sign out, back to the application |
 | `signed-out` | `/oauth/end_session/done` | Stays as it is: the person is signed out. | signed out, back to the application |
-| `audit-events` | `/audit` | Installation › Audit, a table card with the place and the decision as filters (Audit, Audit-app). | the details under a row, a release command, EHOS itself, nobody signed in, the whole platform, no decisions |
+| `audit-events` | `/audit` | Installation › Audit, a table card with the place and the decision as filters (Audit, Audit-app). | the place and the decision as selects in the head of the card, the details under a row, a release command, EHOS itself, nobody signed in, the whole platform, no decisions, no decisions that match |
 
 ## Next steps
 

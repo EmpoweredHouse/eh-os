@@ -48,7 +48,7 @@ concepts:
     title: Installation and upgrade
     badge: built
     interim: true
-    records: [D-08, D-77, D-79, D-83, D-84, D-92, D-124, D-126, D-127, D-138, D-139, D-142, D-148, D-199, D-208]
+    records: [D-08, D-77, D-79, D-83, D-84, D-92, D-124, D-126, D-127, D-138, D-139, D-142, D-148, D-199, D-208, D-224]
     stages: [10, 13]
   ehosctl-planes:
     area: platform
@@ -157,7 +157,7 @@ concepts:
     area: system
     title: What carries the events
     badge: built
-    records: [D-41, D-206, D-210, D-216, D-218, D-226]
+    records: [D-41, D-206, D-210, D-216, D-218, D-226, D-228]
     stages: [17]
     pulls: [2018]
     gaps: [G-14]

@@ -135,12 +135,15 @@ defmodule Ehos.Application do
     Map.new(starts)
   end
 
+  # The modules of the native libraries the governance plane calls: passwords' hashes, mail's HTML.
+  @native [Bcrypt.Base, LazyHTML.NIF]
+
   @doc """
   What must hold before a node in `role` starts: for the governance plane, that the longest
   credential it publishes covers the lifetime it issues (D-44), and that its issuer is HTTPS, or
-  plain HTTP on a loopback host alone (#118); and, when it ends the console's TLS itself, that its
-  certificate reads (D-117). For the MCP server, that the key its replicas share reads
-  (`Ehos.Mcp.preflight/1`).
+  plain HTTP on a loopback host alone (#118); that the native libraries it calls load (D-224);
+  and, when it ends the console's TLS itself, that its certificate reads (D-117). For the MCP
+  server, that the key its replicas share reads (`Ehos.Mcp.preflight/1`).
 
   `credentials` is the credentials' configuration, `config :ehos, Ehos.Credentials`, read as the
   node starts, directly rather than through a settings behaviour: the check runs before any
@@ -154,6 +157,7 @@ defmodule Ehos.Application do
   def preflight(:governance, credentials) do
     with :ok <- Ehos.Credentials.check_lifetime(credentials[:max_lifetime]),
          :ok <- Ehos.Credentials.check_issuer(credentials[:issuer]),
+         :ok <- check_native(@native),
          do: check_tls()
   end
 
@@ -167,6 +171,26 @@ defmodule Ehos.Application do
     do: Ehos.Mcp.preflight(Application.get_env(:ehos, Ehos.Mcp, []))
 
   defp configured_credentials, do: Application.get_env(:ehos, Ehos.Credentials, [])
+
+  @doc false
+  # D-224: the release loads a module at its first call, so a native library that does not load
+  # would fail at the first password or the first mail whose HTML is checked. The governance plane
+  # loads them as it starts, and a library that does not load stops the node, as in `embedded`.
+  @spec check_native([module()]) :: :ok | {:error, String.t()}
+  def check_native(modules) do
+    Enum.reduce_while(modules, :ok, fn module, :ok ->
+      case Code.ensure_loaded(module) do
+        {:module, ^module} ->
+          {:cont, :ok}
+
+        {:error, reason} ->
+          {:halt,
+           {:error,
+            "#{inspect(module)} does not load (#{inspect(reason)}): " <>
+              "its native library may not match this system"}}
+      end
+    end)
+  end
 
   @doc """
   The processes a node starts, from `settings` alone (`settings/0`).

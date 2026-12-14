@@ -158,10 +158,18 @@ defmodule Ehos.Promotions.Lookup do
     do: raise(ArgumentError, "a promotion is bound with its in-force deployment preloaded")
 
   @doc """
-  Whether `assistant_in_force`, the id of the assistant document in force in production now, or
-  nil, is another than the one `promotion` was asked for against (`assistant_shown/1`).
+  Whether production's assistant documents are no longer as `promotion` was asked for against, so
+  that its approval is refused (`Ehos.Deployments.assistant_as_shown?/4`, #2466): another document
+  is in force, or a deployment decided since that may be in force carries another than
+  `assistant_shown/1`.
   """
-  @spec assistant_moved?(Promotion.t(), Ecto.UUID.t() | nil) :: boolean()
-  def assistant_moved?(%Promotion{} = promotion, assistant_in_force),
-    do: assistant_shown(promotion) != assistant_in_force
+  @spec assistant_moved?(Promotion.t()) :: boolean()
+  def assistant_moved?(%Promotion{} = promotion),
+    do:
+      not Deployments.assistant_as_shown?(
+        promotion.application_id,
+        promotion.environment_id,
+        assistant_shown(promotion),
+        promotion.in_force_deployment_id
+      )
 end

@@ -659,15 +659,26 @@ defmodule Ehos.Audit do
   end
 
   @doc """
+  The scopes where `scope`'s person holds `ehos.audit.read`, which bound the rows
+  `list_events/3` reads: none for someone who may read none. Nothing is recorded.
+  """
+  @spec read_scopes(Scope.t() | nil) :: [Authority.scope()]
+  def read_scopes(scope), do: Authority.scopes(scope && scope.person, @read)
+
+  @doc """
   The newest rows inside the scopes where the caller holds `ehos.audit.read`, at most `limit`,
   older than the row `before` names when given, as `{occurred_at, id}`, each labelled by `labels`
   (`Ehos.Principals.list_audit_events/2` gives it). Rows without an application, such as people's
   and sign-ins, belong to the whole platform.
+
+  `where:` narrows the rows to one place, `{:application, id}` or `{:environment, id}`, and
+  `outcome:` to `:allowed` or `:refused` rows. The limit counts the rows that match, so a page
+  holds the newest of them, not the matches among the newest rows.
   """
   @spec list_events(Scope.t() | nil, labels(), keyword()) ::
           {:ok, [listed()]} | {:error, :forbidden}
   def list_events(scope, labels, opts \\ []) when is_function(labels, 1) do
-    case Authority.scopes(scope && scope.person, @read) do
+    case read_scopes(scope) do
       [] ->
         {:error, :forbidden}
 
@@ -683,6 +694,8 @@ defmodule Ehos.Audit do
              preload: [:application, :environment]
            )
            |> older_than(Keyword.get(opts, :before))
+           |> placed_in(Keyword.get(opts, :where))
+           |> decided(Keyword.get(opts, :outcome))
          )
          |> labelled(labels)}
     end
@@ -765,6 +778,19 @@ defmodule Ehos.Audit do
       |> older_than(before)
     )
   end
+
+  defp placed_in(query, nil), do: query
+
+  defp placed_in(query, {:application, application_id}),
+    do: where(query, [e], e.application_id == ^application_id)
+
+  defp placed_in(query, {:environment, environment_id}),
+    do: where(query, [e], e.environment_id == ^environment_id)
+
+  defp decided(query, nil), do: query
+
+  defp decided(query, outcome) when outcome in [:allowed, :refused],
+    do: where(query, [e], e.outcome == ^outcome)
 
   defp older_than(query, nil), do: query
 

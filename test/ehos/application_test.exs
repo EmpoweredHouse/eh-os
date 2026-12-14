@@ -100,6 +100,18 @@ defmodule Ehos.ApplicationTest do
     end
   end
 
+  # D-224: the governance plane's preflight refuses a native library that does not load, so the
+  # fault stops the node as it starts, not at the first password it hashes.
+  @tag evidence: "D-224"
+  test "the check of the native libraries loads each one, and refuses one that does not load" do
+    assert Application.check_native([Bcrypt.Base, LazyHTML.NIF]) == :ok
+
+    assert Application.check_native([Bcrypt.Base, Ehos.NoSuchNativeModule]) ==
+             {:error,
+              "Ehos.NoSuchNativeModule does not load (:nofile): " <>
+                "its native library may not match this system"}
+  end
+
   test "the test suite runs the governance role" do
     assert Elixir.Application.fetch_env!(:ehos, :role) == :governance
   end

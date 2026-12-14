@@ -1198,6 +1198,37 @@ defmodule Ehos.RoleBindings do
   end
 
   @doc """
+  Where each of `principal_ids` holds a role, inside every scope where the caller manages
+  bindings, in one query for the whole list: by principal, each place once, as the name of its
+  application and of its environment, `nil` where the binding has none. A role binding past its
+  end holds nothing, so it is left out (D-203). A principal who holds no role there has no key;
+  a caller who manages bindings nowhere gets an empty map.
+  """
+  @spec places_held(Scope.t() | nil, [Ecto.UUID.t()]) :: %{
+          Ecto.UUID.t() => [{String.t() | nil, String.t() | nil}]
+        }
+  def places_held(scope, principal_ids) do
+    case managed_within(scope) do
+      nil ->
+        %{}
+
+      within ->
+        Repo.all(
+          from b in RoleBinding,
+            left_join: a in assoc(b, :application),
+            left_join: e in assoc(b, :environment),
+            where: b.principal_id in ^principal_ids,
+            where: ^within,
+            where: ^Authority.unended(),
+            distinct: true,
+            select: {b.principal_id, a.name, e.name}
+        )
+        |> Enum.group_by(&elem(&1, 0), &Tuple.delete_at(&1, 0))
+        |> Map.new(fn {id, places} -> {id, Enum.sort(places)} end)
+    end
+  end
+
+  @doc """
   The binding among `held`, as `{scope, role}` for one principal, whose platform role already
   grants all that `role` grants at `place`: a role that includes `role` (`Ehos.Authority.included_roles/1`),
   held at `place` or at a scope that contains it, or `role` itself held at a scope that contains

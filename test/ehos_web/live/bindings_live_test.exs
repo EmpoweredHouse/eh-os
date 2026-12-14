@@ -862,6 +862,44 @@ defmodule EhosWeb.BindingsLiveTest do
       refute has_element?(view, "#person-sign-in")
     end
 
+    # #2374: the name only for a reader of People; the email for anyone else.
+    test "a person's page is titled with their name for a reader of People", c do
+      grace = person_fixture()
+      {:ok, grace} = Ehos.Accounts.rename_person(Scope.for_person(grace), grace, "Grace Hopper")
+      bind_role(grace, "office.accountant", {:application, c.app, c.staging.id})
+
+      view = open_principal(c.conn, c.administrator, grace)
+
+      assert has_element?(view, "#object-header h1", "Grace Hopper")
+      assert has_element?(view, "#principal-name", grace.email)
+      assert page_title(view) =~ "Grace Hopper"
+
+      developer = person_fixture()
+      bind_role(developer, "ehos.application_administrator", {:application, c.app})
+      view = open_principal(c.conn, developer, grace)
+
+      assert has_element?(view, "#object-header h1", grace.email)
+      refute has_element?(view, "#object-header h1", "Grace Hopper")
+      refute has_element?(view, "div", "Grace Hopper")
+      refute page_title(view) =~ "Grace Hopper"
+      # Not asked, so their visit records no refused read of a person.
+      assert Repo.all(from e in Event, where: e.action == "person.read") == []
+    end
+
+    test "a reader of People who only binds roles in an application sees the name too", c do
+      grace = person_fixture()
+      {:ok, grace} = Ehos.Accounts.rename_person(Scope.for_person(grace), grace, "Grace Hopper")
+      bind_role(grace, "office.accountant", {:application, c.app, c.staging.id})
+      reader = person_fixture()
+      bind_role(reader, "ehos.people_reader")
+      bind_role(reader, "ehos.application_administrator", {:application, c.app})
+
+      view = open_principal(c.conn, reader, grace)
+
+      assert has_element?(view, "#object-header h1", "Grace Hopper")
+      assert has_element?(view, ~s(#object-path a[href="/people"]), "People")
+    end
+
     test "an agent's page, which People does not list, has the role bindings in its path", c do
       owner = person_fixture()
       {:ok, agent} = Ehos.Agents.create_agent(Scope.for_person(owner), "month-closer")
@@ -873,6 +911,56 @@ defmodule EhosWeb.BindingsLiveTest do
       assert has_element?(view, "#principal-name", "An agent")
       assert has_element?(view, "#object-header h1", owner.email)
       refute has_element?(view, "#person-sign-in")
+    end
+
+    # #2368: the person's GitHub accounts, for a people manager only.
+    @tag evidence: "D-222"
+    test "a people manager sees the GitHub accounts a person linked, a binder does not", c do
+      grace = person_fixture()
+      bind_role(grace, "office.accountant", {:application, c.app, c.staging.id})
+      account = github_account!(grace, "grace-gh")
+
+      view = open_principal(c.conn, c.administrator, grace)
+
+      assert has_element?(view, "#person-github-#{account.id}", "grace-gh")
+
+      developer = person_fixture()
+      bind_role(developer, "ehos.application_administrator", {:application, c.app})
+      view = open_principal(c.conn, developer, grace)
+
+      assert has_element?(view, "#principal-scopes")
+      refute has_element?(view, "#person-github")
+    end
+
+    @tag evidence: "D-222"
+    test "the GitHub accounts go once the viewer no longer manages people", c do
+      grace = person_fixture()
+      bind_role(grace, "office.accountant", {:application, c.app, c.staging.id})
+      github_account!(grace, "grace-gh")
+      viewer = person_fixture()
+      administrator = bind_role(viewer, "ehos.administrator")
+      bind_role(viewer, "ehos.application_administrator", {:application, c.app})
+
+      view = open_principal(c.conn, viewer, grace)
+      assert has_element?(view, "#person-github")
+
+      Repo.delete!(administrator)
+      render_patch(view, ~p"/bindings/#{grace.id}")
+
+      assert has_element?(view, "#principal-scopes")
+      refute has_element?(view, "#person-github")
+    end
+
+    @tag evidence: "D-222"
+    test "an agent's page has no GitHub accounts", c do
+      owner = person_fixture()
+      {:ok, agent} = Ehos.Agents.create_agent(Scope.for_person(owner), "month-closer")
+      bind_role(agent, "office.accountant", {:application, c.app, c.staging.id})
+
+      view = open_principal(c.conn, c.administrator, agent)
+
+      assert has_element?(view, "#principal-scopes")
+      refute has_element?(view, "#person-github")
     end
 
     test "says why the list of roles is empty", c do
@@ -1159,5 +1247,15 @@ defmodule EhosWeb.BindingsLiveTest do
              c.conn |> log_in_person(person_fixture()) |> live(~p"/bindings")
 
     assert flash["error"] =~ "ehos.role_binding.manage"
+  end
+
+  defp github_account!(person, login) do
+    Repo.insert!(%Ehos.DeploymentIdentities.GitHubAccount{
+      person_id: person.id,
+      github_id: System.unique_integer([:positive]),
+      login: login,
+      linked_at: DateTime.utc_now(:second),
+      proof: :github_sign_in
+    })
   end
 end

@@ -864,6 +864,49 @@ defmodule Ehos.RoleBindingsTest do
       assert RoleBindings.held_roles(Scope.for_person(person_fixture()), grace.id) == []
     end
 
+    # #2367: the column "Roles in" of the list of people.
+    test "says where each of a list of people holds a role, in one query", c do
+      office = manifest_fixture()["application"]
+      staging = Repo.get!(Environment, c.staging).name
+      production = Repo.get!(Environment, c.production).name
+      grace = person_fixture()
+      bind_role(grace, @accountant, {:application, c.app, c.staging})
+      bind_role(grace, @viewer, {:application, c.app, c.staging})
+      bind_role(grace, @accountant, {:application, c.app, c.production})
+      bind_role(grace, "ehos.people_reader")
+      ada = person_fixture()
+      bind_role(ada, "ehos.log_reader", {:application, c.app})
+      nobody = person_fixture()
+      ids = [grace.id, ada.id, nobody.id]
+
+      # As many for the whole list as for one person.
+      assert queries(fn -> RoleBindings.places_held(c.admin, ids) end) ==
+               queries(fn -> RoleBindings.places_held(c.admin, [grace.id]) end)
+
+      assert RoleBindings.places_held(c.admin, ids) == %{
+               grace.id => [{nil, nil}, {office, production}, {office, staging}],
+               ada.id => [{office, nil}]
+             }
+
+      {_person, staging_admin} = app_administrator({:application, c.app, c.staging})
+
+      assert RoleBindings.places_held(staging_admin, ids) == %{grace.id => [{office, staging}]}
+      assert RoleBindings.places_held(Scope.for_person(nobody), ids) == %{}
+    end
+
+    test "leaves out where a role binding has ended", c do
+      grace = person_fixture()
+
+      Repo.insert!(%RoleBinding{
+        principal_id: grace.id,
+        role: "ehos.people_reader",
+        expires_at: DateTime.add(DateTime.utc_now(:second), -60),
+        reason: "Ended"
+      })
+
+      assert RoleBindings.places_held(c.admin, [grace.id]) == %{}
+    end
+
     test "offers a person not disabled or their agent as a principal, and no one else", c do
       grace = person_fixture()
 

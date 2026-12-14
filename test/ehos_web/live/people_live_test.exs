@@ -9,6 +9,7 @@ defmodule EhosWeb.PeopleLiveTest do
   alias Attesto.Secret
   alias Ehos.Accounts
   alias Ehos.Accounts.{Person, PersonToken, Scope}
+  alias Ehos.DeploymentIdentities.GitHubAccount
   alias Ehos.SignIn.RefreshStore
 
   @moduletag evidence: "D-31"
@@ -385,6 +386,33 @@ defmodule EhosWeb.PeopleLiveTest do
       assert has_element?(view, "#sign-in")
     end
 
+    # #2368: the person's GitHub accounts, which the API gives a people manager.
+    @tag evidence: "D-222"
+    test "the page of a person lists the GitHub accounts they linked", %{conn: conn} do
+      person = person_fixture()
+      other = person_fixture()
+
+      account =
+        Ehos.Repo.insert!(%GitHubAccount{
+          person_id: person.id,
+          github_id: System.unique_integer([:positive]),
+          login: "grace-gh",
+          linked_at: DateTime.utc_now(:second),
+          proof: :github_sign_in
+        })
+
+      {view, _administrator} = administer(conn)
+
+      view = edit(view, person)
+
+      assert has_element?(view, "#person-github-#{account.id}", "grace-gh")
+      assert has_element?(view, "#person-github-#{account.id}", "signed in with GitHub")
+
+      render_patch(view, ~p"/people?edit=#{other.id}")
+
+      assert has_element?(view, "#person-github-empty", "No GitHub accounts")
+    end
+
     test "a reader who manages role bindings opens a person's roles from the list", %{
       conn: conn
     } do
@@ -396,6 +424,53 @@ defmodule EhosWeb.PeopleLiveTest do
       {:ok, view, _html} = conn |> log_in_person(reader) |> live(~p"/people")
 
       assert has_element?(view, ~s(#people-#{person.id}-open[href="/bindings/#{person.id}"]))
+    end
+  end
+
+  # #2367: where each person holds a role, as far as the reader manages role bindings.
+  describe "the column Roles in" do
+    @describetag evidence: "D-223"
+
+    test "a manager of role bindings sees where each person holds a role", %{conn: conn} do
+      grace = person_fixture()
+      bind_role(grace, "ehos.people_reader")
+      nobody = person_fixture()
+      {view, _administrator} = administer(conn)
+
+      assert has_element?(view, "#people-#{grace.id}-roles", "the whole platform")
+
+      shown =
+        view |> element("#people-#{nobody.id}-roles") |> render() |> LazyHTML.from_fragment()
+
+      assert shown |> LazyHTML.text() |> String.trim() == ""
+    end
+
+    test "an application administrator sees only the places they manage", %{conn: conn} do
+      administrator = person_fixture()
+      bind_role(administrator, "ehos.administrator")
+      name = "roles#{System.unique_integer([:positive])}"
+      version = submit_manifest!(administrator, rename_manifest(manifest_fixture(), name))
+      reader = person_fixture()
+      bind_role(reader, "ehos.people_reader")
+      bind_role(reader, "ehos.application_administrator", {:application, version.application_id})
+      grace = person_fixture()
+      bind_role(grace, "ehos.log_reader", {:application, version.application_id})
+      bind_role(grace, "ehos.platform_operator")
+
+      {:ok, view, _html} = conn |> log_in_person(reader) |> live(~p"/people")
+
+      assert has_element?(view, "#people-#{grace.id}-roles", name)
+      refute has_element?(view, "#people-#{grace.id}-roles", "the whole platform")
+    end
+
+    test "a reader who manages no role bindings has no such column", %{conn: conn} do
+      reader = person_fixture()
+      bind_role(reader, "ehos.people_reader")
+
+      {:ok, view, _html} = conn |> log_in_person(reader) |> live(~p"/people")
+
+      assert has_element?(view, "#people-#{reader.id}")
+      refute has_element?(view, "#people-#{reader.id}-roles")
     end
   end
 end

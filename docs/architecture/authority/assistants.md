@@ -158,6 +158,16 @@ server answers reads and sends commands.
   [#2259](https://github.com/EmpoweredHouse/eh-os/issues/2259)). EHOS reads that document before
   it compares what the deployment opens, so a deployment decided between the two reads also
   refuses the confirmation.
+- The approval and the confirmation are also bound to each deployment decided since that can be
+  in force. If one of them carries another document, EHOS refuses the approval or the
+  confirmation, also when the document in force is the shown one again. A deployment that carries
+  the same document, such as a secret rotation, does not refuse it
+  ([`keeping_test.exs`](../../../test/ehos/assistants/keeping_test.exs),
+  [`promotions_test.exs`](../../../test/ehos/promotions_test.exs),
+  [#2466](https://github.com/EmpoweredHouse/eh-os/issues/2466)). The review of a promotion, the
+  promotions of an application's page and a new request use the same check, so they show a promotion that
+  the approval refuses as changed
+  ([#2490](https://github.com/EmpoweredHouse/eh-os/issues/2490)).
 - The review of a promotion lists each capability whose exposure, confirmation or guidance differs
   from production, with both versions of the guidance and if the contract or the domain opens it.
   The approver reads the list in the console and through EHOS's API

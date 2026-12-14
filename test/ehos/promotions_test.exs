@@ -1764,16 +1764,58 @@ defmodule Ehos.PromotionsTest do
       assert {:ok, %Promotion{state: :approved}} = Promotions.approve(c.owner, again.id)
     end
 
+    # #2466: production's document in force is the one its review compared with again, but a
+    # deployment decided since, in force again if the newer one fails, hides what it opens.
+    test "is refused as changed once a deployment decided since carries another document", c do
+      flag = [{"ledger.flag_entry", "command"}]
+      in_force = in_production(c, opening(c, flag))
+      {:ok, promotion} = request(c, nil, opening(c, flag))
+
+      # Production closes the capability, and opens it again, on the version in force.
+      for {document, seconds} <- [{nil, 1}, {in_force.assistant_document_id, 2}] do
+        in_force
+        |> Ecto.put_meta(state: :built)
+        |> Map.merge(%{
+          id: nil,
+          assistant_document_id: document,
+          inserted_at: DateTime.add(in_force.inserted_at, seconds)
+        })
+        |> Repo.insert!()
+      end
+
+      # #2490: the review, the waiting list and a new request say so before the approval does.
+      assert {:ok, %{assistants_changed: true} = review} =
+               Promotions.review(c.owner, promotion.id)
+
+      refute review.approvable?
+
+      assert {:ok, %{waiting: [%{promotion: %{id: id}, stale: true}]}} =
+               Promotions.overview(c.owner, "ledger")
+
+      assert id == promotion.id
+
+      assert {:error, :changed} = Promotions.approve(c.owner, promotion.id)
+      assert state(promotion) == :requested
+
+      assert [%Event{details: %{"assistant_document_changed" => true}}] =
+               events("promotion.approve", :refused)
+
+      assert {:ok, again} = request(c, nil, Repo.get!(Deployment, promotion.candidate_id))
+      refute again.id == promotion.id
+    end
+
     # #2053: a version in force with no deployment pending, starting or active then is no document,
     # and one in force since moved it.
-    test "binds a request made while no deployment ran in production to no document" do
+    test "binds a request made while no deployment ran in production to no document", c do
       asked = %Promotion{
-        in_force_deployment_id: nil,
-        in_force_digest: "sha256:" <> String.duplicate("c", 64)
+        application_id: c.application.id,
+        environment_id: c.production.id,
+        in_force_deployment_id: nil
       }
 
-      assert Lookup.assistant_moved?(asked, Ecto.UUID.generate())
-      refute Lookup.assistant_moved?(asked, nil)
+      refute Lookup.assistant_moved?(asked)
+      in_production(c, opening(c, [{"ledger.flag_entry", "command"}]))
+      assert Lookup.assistant_moved?(asked)
     end
 
     test "is not read without the deployment in force when it was asked for" do

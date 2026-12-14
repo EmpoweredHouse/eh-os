@@ -11,6 +11,9 @@ defmodule EhosWeb.BindingsLive do
   application role only in one environment, as the version in force there declares it (D-32); an
   agent never beyond its owner. `Ehos.RoleBindings` decides each role, and the page says
   why it refused.
+
+  The page of a person also shows a people manager the GitHub accounts the person linked, as their
+  name and sign-in does (D-222).
   """
 
   use EhosWeb, :live_view
@@ -18,10 +21,12 @@ defmodule EhosWeb.BindingsLive do
 
   import EhosWeb.BindingComponents
   import EhosWeb.CapabilityComponents
+  import EhosWeb.GitHubAccountComponents, only: [person_github: 1, person_accounts: 2]
 
   alias Ehos.Applications
   alias Ehos.Authority
   alias Ehos.Environments
+  alias Ehos.People
   alias Ehos.RoleBindings
   alias EhosWeb.ApplicationLive.Format
   alias EhosWeb.Forms
@@ -35,7 +40,7 @@ defmodule EhosWeb.BindingsLive do
     ~H"""
     <Layouts.app flash={@flash} current_scope={@current_scope} navigation={@navigation}>
       <%= if @principal do %>
-        <.object_header title={@principal.label} path={principal_path(@principal, @people_reader?)}>
+        <.object_header title={@heading} path={principal_path(@principal, @people_reader?)}>
           <:actions>
             <.button
               :if={@people_manager? and @principal.kind == :person}
@@ -122,6 +127,10 @@ defmodule EhosWeb.BindingsLive do
             </:col>
           </.table>
         </.table_card>
+
+        <%!-- D-222: the accounts a person linked, for a people manager, as on their name and
+             sign-in. --%>
+        <.person_github :if={@github_accounts} accounts={@github_accounts} />
       <% else %>
         <.object_header title="Role bindings" />
 
@@ -404,13 +413,17 @@ defmodule EhosWeb.BindingsLive do
 
       principal ->
         binding? = Map.has_key?(params, "new")
+        people_reader? = people_reader?(socket)
+        heading = heading(socket, principal, people_reader?)
 
         socket =
           socket
           |> assign(principal: principal, binding?: binding?)
           |> assign(:people_manager?, people_manager?(socket))
-          |> assign(:people_reader?, people_reader?(socket))
-          |> assign(:page_title, title(binding?, principal))
+          |> assign(:people_reader?, people_reader?)
+          |> assign(:heading, heading)
+          |> assign(:github_accounts, github_accounts(socket, principal))
+          |> assign(:page_title, title(binding?, principal, heading))
           |> assign(:back, back(principal))
           |> assign(:bind_form, bind_form(%{}))
           |> assign(:chosen, [])
@@ -515,9 +528,23 @@ defmodule EhosWeb.BindingsLive do
     end
   end
 
-  defp title(true, _principal), do: "Bind roles"
-  defp title(false, nil), do: "Role bindings"
-  defp title(false, principal), do: principal.label
+  defp title(true, _principal, _heading), do: "Bind roles"
+  defp title(false, nil, _heading), do: "Role bindings"
+  defp title(false, _principal, heading), do: heading
+
+  # A person's page is titled as People titles it, `name || email`, for a reader of People, from
+  # the read of one person the API makes; anyone else, as an application administrator who binds
+  # roles, is not shown the name and is not asked, so their visit records no refused read (#2374).
+  # The principal's label, an email or an agent's name, titles every other page.
+  defp heading(socket, %{kind: :person} = principal, true = _people_reader?) do
+    case People.read_person(socket.assigns.current_scope, principal.id) do
+      {:ok, person} -> person.name || person.email
+      {:error, _forbidden_or_not_found} -> principal.label
+    end
+  end
+
+  defp heading(_socket, nil, _people_reader?), do: nil
+  defp heading(_socket, principal, _people_reader?), do: principal.label
 
   defp back(nil), do: ~p"/bindings"
   defp back(principal), do: ~p"/bindings/#{principal.id}"
@@ -680,6 +707,12 @@ defmodule EhosWeb.BindingsLive do
     EhosWeb.Authorize.permits?(held, EhosWeb.PeopleLive.__authorize__())
   end
 
+  # The accounts the API gives a people manager, of a person only; nil for anyone else.
+  defp github_accounts(socket, %{kind: :person, id: id}),
+    do: person_accounts(socket.assigns.current_scope, id)
+
+  defp github_accounts(_socket, _principal), do: nil
+
   # The binder removed their own last binding that manages bindings: the page is no longer theirs.
   defp left(socket), do: push_navigate(socket, to: ~p"/")
 
@@ -699,26 +732,11 @@ defmodule EhosWeb.BindingsLive do
     |> Enum.sort_by(&String.downcase(&1.label))
   end
 
-  # "the whole platform, office, ledger (2 environments), crm (application, 1 environment)": an
-  # application named alone is held at the application only; its environments are counted.
+  # Where, in short, by the names of each binding's application and environment.
   defp where(bindings) do
-    platform = if Enum.any?(bindings, &is_nil(&1.application_id)), do: ["the whole platform"]
-
-    applications =
-      bindings
-      |> Enum.reject(&is_nil(&1.application_id))
-      |> Enum.group_by(& &1.application.name)
-      |> Enum.sort()
-      |> Enum.map(fn {name, held} ->
-        at_application? = Enum.any?(held, &is_nil(&1.environment_id))
-
-        environments =
-          held |> Enum.map(& &1.environment_id) |> Enum.reject(&is_nil/1) |> Enum.uniq()
-
-        "#{name}#{held_in(at_application?, length(environments))}"
-      end)
-
-    Enum.join((platform || []) ++ applications, ", ")
+    bindings
+    |> Enum.map(&{&1.application && &1.application.name, &1.environment && &1.environment.name})
+    |> places_said()
   end
 
   # A principal's role bindings, one row each, by where they hold: the whole platform, then each
@@ -735,12 +753,6 @@ defmodule EhosWeb.BindingsLive do
 
   defp order(%{application: application, environment: environment}),
     do: {1, application.name, 1, environment.name}
-
-  defp held_in(_at_application?, 0), do: ""
-
-  defp held_in(at_application?, count),
-    do:
-      " (#{if at_application?, do: "application, "}#{count} #{if count == 1, do: "environment", else: "environments"})"
 
   defp bind_label([_one]), do: "Bind 1 role"
   defp bind_label([_ | _] = chosen), do: "Bind #{length(chosen)} roles"

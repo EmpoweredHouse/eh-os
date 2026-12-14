@@ -147,6 +147,37 @@ defmodule Ehos.GatewayTest do
     assert_receive {:tunnel, {:closed, _tunnel, %{code: 4001, end_reason: :revoked}}}, 5_000
   end
 
+  test "reports a resolved tunnel open while it connects to the instance, and closes it if its session ends then",
+       c do
+    test = self()
+
+    Hammox.expect(GovernanceMock, :resolve, fn _settings, _session, _key, _tunnel ->
+      {:ok, target(c)}
+    end)
+
+    Hammox.expect(Ehos.Gateway.InstanceMock, :connect, fn relay, host, port, timeout ->
+      send(test, {:connecting, self()})
+      assert_receive :connect, 5_000
+      Ehos.Gateway.InstanceImpl.connect(relay, host, port, timeout)
+    end)
+
+    session = c.session
+
+    Hammox.expect(GovernanceMock, :check, fn _settings, open, [], %DateTime{} ->
+      send(test, {:checked, open})
+      {:ok, %{close: [{session, "revoked"}], acknowledged: []}}
+    end)
+
+    _socket = connect(c)
+    assert_receive {:connecting, router}, 5_000
+
+    check(c.checker)
+    assert_received {:checked, [%{session: ^session}]}
+
+    send(router, :connect)
+    assert_receive {:tunnel, {:closed, _tunnel, %{code: 4001, end_reason: :revoked}}}, 5_000
+  end
+
   test "keeps open tunnels while the governance plane does not answer its check", c do
     Hammox.expect(GovernanceMock, :resolve, fn _settings, _session, _key, _tunnel ->
       {:ok, target(c)}

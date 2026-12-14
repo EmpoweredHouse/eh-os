@@ -343,6 +343,8 @@ defmodule Ehos.Operator.BusProxyTest do
       assert spec["automountServiceAccountToken"] == false
       assert container["image"] == settings().image
       assert container["securityContext"]["readOnlyRootFilesystem"] == true
+      # D-224: in the image's /app/bin, where the code server looks for a module first.
+      assert Map.take(container, ["workingDir", "envFrom"]) == %{}
 
       assert container["env"] == [
                %{"name" => "EHOS_ROLE", "value" => "bus-proxy"},

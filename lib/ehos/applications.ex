@@ -819,6 +819,14 @@ defmodule Ehos.Applications do
   @spec name?(term()) :: boolean()
   defdelegate name?(name), to: Ehos.Cluster, as: :application_name?
 
+  @doc """
+  The name of every application, of either kind, in order. It asks nothing of who calls it: a
+  caller shows them only to someone who may see every application, such as a reader of the audit
+  record at the whole platform.
+  """
+  @spec names() :: [String.t()]
+  def names, do: Repo.all(from a in Application, order_by: a.name, select: a.name)
+
   @doc "The applications with the ids `ids`, of either kind, in no particular order."
   @spec get_applications([Ecto.UUID.t()]) :: [Application.t()]
   def get_applications(ids) when is_list(ids),

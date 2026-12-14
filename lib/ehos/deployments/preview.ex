@@ -68,11 +68,11 @@ defmodule Ehos.Deployments.Preview do
     authority = Applications.authority_change(in_force, parsed.authority_digest)
     from = in_force && ManifestVersion.authority(in_force)
 
-    # D-214 (#2259): read before what the document opens is compared, so a deployment decided
-    # between the two reads leaves another document in force than the one bound, and the
-    # confirmation is refused.
-    assistant_in_force =
-      application && Reads.assistant_document_id_in_force(application.id, environment.id)
+    # D-214 (#2259, #2466): read before what the document opens is compared, so a deployment
+    # decided between the two reads is one decided after the deployment bound, and the
+    # confirmation is refused when it carries another document.
+    {in_force_deployment, assistant_in_force} =
+      (application && Reads.assistant_in_force(application.id, environment.id)) || {nil, nil}
 
     {opened, assistant_refusals, assistant_read} =
       assistant(environment, application, parsed, opts[:assistant], opts[:assistant_document_id])
@@ -93,6 +93,7 @@ defmodule Ehos.Deployments.Preview do
       authority_digest: parsed.authority_digest,
       in_force: in_force && in_force.digest,
       assistant_in_force: assistant_in_force,
+      in_force_deployment: in_force_deployment,
       authority: authority,
       diff: diff,
       assistant_read: assistant_read,

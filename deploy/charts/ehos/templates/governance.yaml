@@ -266,10 +266,12 @@ spec:
               port: health
             periodSeconds: 2
             failureThreshold: 90
+            timeoutSeconds: 1
           livenessProbe:
             httpGet:
               path: /health/live
               port: health
+            timeoutSeconds: 1
           readinessProbe:
             httpGet:
               path: /health/ready
