@@ -132,7 +132,7 @@ defmodule EhosWeb.AuditLiveTest do
       assert has_element?(
                view,
                "#audit-events-explained",
-               "1 refusal in the application #{c.office.name}, newest first."
+               "1 refusal in the application #{c.office.name}."
              )
 
       assert has_element?(view, "#where-select option[selected]", c.office.name)
@@ -175,6 +175,68 @@ defmodule EhosWeb.AuditLiveTest do
         |> live(~p"/audit?#{[where: "application:#{c.other.name}", outcome: "refused"]}")
 
       assert has_element?(view, "#audit-events-empty #no-audit-events", "No decisions match.")
+
+      assert has_element?(
+               view,
+               "#audit-events-explained",
+               "Refusals in the application #{c.other.name}, newest first."
+             )
+    end
+
+    test "say older rows remain only when more match than the page shows", c do
+      address = ~p"/audit?#{[where: "application:#{c.office.name}", outcome: "refused"]}"
+      many!(c.office, 200)
+
+      {:ok, view, _html} = c.conn |> log_in_person(c.administrator) |> live(address)
+
+      assert has_element?(
+               view,
+               "#audit-events-explained",
+               "200 refusals in the application #{c.office.name}, newest first."
+             )
+
+      many!(c.office, 1)
+      {:ok, view, _html} = c.conn |> log_in_person(c.administrator) |> live(address)
+
+      assert has_element?(
+               view,
+               "#audit-events-explained",
+               "The newest 200 refusals in the application #{c.office.name}. Older ones stay"
+             )
+    end
+
+    test "send away a reader whose right went while the page was open", c do
+      reader = person_fixture()
+
+      binding =
+        bind_role(reader, "ehos.application_administrator", {:application, c.office.id})
+
+      {:ok, view, _html} = c.conn |> log_in_person(reader) |> live(~p"/audit")
+      Repo.delete!(binding)
+
+      view |> form("#audit-filters", %{outcome: "refused"}) |> render_change()
+
+      assert_redirect(view, ~p"/")
+    end
+
+    defp many!(application, count) do
+      at = DateTime.add(DateTime.utc_now(), 7200, :second)
+
+      Repo.insert_all(
+        Event,
+        for n <- 1..count do
+          %{
+            id: Ecto.UUID.generate(),
+            occurred_at: DateTime.add(at, n, :microsecond),
+            via: :api,
+            action: "role_binding.grant",
+            outcome: :refused,
+            reason: "missing_capability",
+            application_id: application.id,
+            details: %{}
+          }
+        end
+      )
     end
   end
 end

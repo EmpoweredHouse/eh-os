@@ -30,7 +30,7 @@ defmodule EhosWeb.AuditLive do
 
       <.table_card id="audit-events" title="Audit record" count={@count}>
         <:description>
-          {shown(@count, @limit, @outcome, @where)} Each row shows who asked, what EHOS decided and, for a
+          {shown(@count, @more?, @outcome, @where)} Each row shows who asked, what EHOS decided and, for a
           refusal, the reason. EHOS records a read only when it refuses the read, but it records
           each read of logs. EHOS records some refusals that repeat fast as 1 row a minute, with a
           count.
@@ -102,7 +102,7 @@ defmodule EhosWeb.AuditLive do
   @impl true
   def mount(_params, _session, socket) do
     places = Principals.audit_places(socket.assigns.current_scope)
-    {:ok, assign(socket, limit: @limit, places: places)}
+    {:ok, assign(socket, :places, places)}
   end
 
   @impl true
@@ -114,19 +114,25 @@ defmodule EhosWeb.AuditLive do
         param == params["outcome"] && outcome
       end)
 
-    # EhosWeb.Authorize has let only someone who reads the record somewhere this far.
-    {:ok, events} =
-      Principals.list_audit_events(socket.assigns.current_scope,
-        limit: @limit,
-        where: where,
-        outcome: outcome
-      )
+    # One row more than the page shows tells whether older ones remain.
+    socket.assigns.current_scope
+    |> Principals.list_audit_events(limit: @limit + 1, where: where, outcome: outcome)
+    |> listed(assign(socket, where: where, outcome: outcome))
+  end
+
+  defp listed({:ok, events}, socket) do
+    {shown, older} = Enum.split(events, @limit)
 
     {:noreply,
      socket
-     |> assign(where: where, outcome: outcome, count: length(events))
-     |> stream(:events, events, dom_id: &"audit-events-#{&1.event.id}", reset: true)}
+     |> assign(count: length(shown), more?: older != [])
+     |> stream(:events, shown, dom_id: &"audit-events-#{&1.event.id}", reset: true)}
   end
+
+  # The viewer's last right to read the record went while the page was open: a patch reads it
+  # again, and sends them away as EhosWeb.Authorize does at mount.
+  defp listed({:error, :forbidden}, socket),
+    do: {:noreply, redirect(socket, to: ~p"/")}
 
   @impl true
   def handle_event("filter_audit", params, socket) do
@@ -143,13 +149,16 @@ defmodule EhosWeb.AuditLive do
 
   defp place_param({kind, name}), do: "#{kind}:#{name}"
 
-  defp shown(0, _limit, outcome, where), do: "No #{decisions(outcome, 2)} #{place(where)}."
+  defp shown(0, _more?, outcome, where),
+    do: "#{String.capitalize(decisions(outcome, 2))} #{place(where)}, newest first."
 
-  defp shown(limit, limit, outcome, where),
+  defp shown(count, true, outcome, where),
     do:
-      "The newest #{limit} #{decisions(outcome, limit)} #{place(where)}. Older ones stay in the record."
+      "The newest #{count} #{decisions(outcome, count)} #{place(where)}. Older ones stay in the record."
 
-  defp shown(count, _limit, outcome, where),
+  defp shown(1, false, outcome, where), do: "1 #{decisions(outcome, 1)} #{place(where)}."
+
+  defp shown(count, false, outcome, where),
     do: "#{count} #{decisions(outcome, count)} #{place(where)}, newest first."
 
   defp decisions(nil, count), do: plural(count, "decision")
