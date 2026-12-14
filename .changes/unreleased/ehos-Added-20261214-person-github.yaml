@@ -1,0 +1,7 @@
+project: ehos
+kind: Added
+body: The page of a person has a card "GitHub" for a people manager. It lists the GitHub accounts that the person linked, and how each was proved.
+time: 2026-12-14T13:00:00.000000+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/eh-os#2368

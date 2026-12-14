@@ -875,6 +875,23 @@ defmodule EhosWeb.BindingsLiveTest do
       refute has_element?(view, "#person-sign-in")
     end
 
+    # #2368: the person's GitHub accounts, for a people manager only.
+    @tag evidence: "D-222"
+    test "a people manager sees the GitHub accounts a person linked, a binder does not", c do
+      grace = person_fixture()
+      bind_role(grace, "office.accountant", {:application, c.app, c.staging.id})
+      account = github_account!(grace, "grace-gh")
+
+      view = open_principal(c.conn, c.administrator, grace)
+
+      assert has_element?(view, "#person-github-#{account.id}", "grace-gh")
+
+      developer = person_fixture()
+      bind_role(developer, "ehos.application_administrator", {:application, c.app})
+
+      refute has_element?(open_principal(c.conn, developer, grace), "#person-github")
+    end
+
     test "says why the list of roles is empty", c do
       grace = person_fixture()
 
@@ -1159,5 +1176,15 @@ defmodule EhosWeb.BindingsLiveTest do
              c.conn |> log_in_person(person_fixture()) |> live(~p"/bindings")
 
     assert flash["error"] =~ "ehos.role_binding.manage"
+  end
+
+  defp github_account!(person, login) do
+    Repo.insert!(%Ehos.DeploymentIdentities.GitHubAccount{
+      person_id: person.id,
+      github_id: System.unique_integer([:positive]),
+      login: login,
+      linked_at: DateTime.utc_now(:second),
+      proof: :github_sign_in
+    })
   end
 end

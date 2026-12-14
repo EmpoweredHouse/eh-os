@@ -9,6 +9,7 @@ defmodule EhosWeb.PeopleLiveTest do
   alias Attesto.Secret
   alias Ehos.Accounts
   alias Ehos.Accounts.{Person, PersonToken, Scope}
+  alias Ehos.DeploymentIdentities.GitHubAccount
   alias Ehos.SignIn.RefreshStore
 
   @moduletag evidence: "D-31"
@@ -383,6 +384,33 @@ defmodule EhosWeb.PeopleLiveTest do
       assert has_element?(view, "#person-state", "joined")
       assert has_element?(view, ~s(#person-roles[href="/bindings/#{person.id}"]))
       assert has_element?(view, "#sign-in")
+    end
+
+    # #2368: the person's GitHub accounts, which the API gives a people manager.
+    @tag evidence: "D-222"
+    test "the page of a person lists the GitHub accounts they linked", %{conn: conn} do
+      person = person_fixture()
+      other = person_fixture()
+
+      account =
+        Ehos.Repo.insert!(%GitHubAccount{
+          person_id: person.id,
+          github_id: System.unique_integer([:positive]),
+          login: "grace-gh",
+          linked_at: DateTime.utc_now(:second),
+          proof: :github_sign_in
+        })
+
+      {view, _administrator} = administer(conn)
+
+      view = edit(view, person)
+
+      assert has_element?(view, "#person-github-#{account.id}", "grace-gh")
+      assert has_element?(view, "#person-github-#{account.id}", "signed in with GitHub")
+
+      render_patch(view, ~p"/people?edit=#{other.id}")
+
+      assert has_element?(view, "#person-github-empty", "No GitHub accounts")
     end
 
     test "a reader who manages role bindings opens a person's roles from the list", %{
