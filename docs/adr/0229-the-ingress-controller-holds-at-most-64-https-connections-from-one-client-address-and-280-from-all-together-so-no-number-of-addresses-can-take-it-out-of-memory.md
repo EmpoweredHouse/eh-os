@@ -69,6 +69,7 @@ Chosen option: **1, Traefik bounds the connections in two hops**, because it is 
 - Bad, because each connection holds three sockets in Traefik, so it costs more than a direct one: one hop doubled the cost of an HTTP/1.1 connection. The costs the bounds use were measured through both hops.
 - Bad, because an address on `--ingress-uncapped` is outside both bounds, and an office behind one address that is not on the list fits about 30 people with the console open. INSTALLING.md will say when to list an address and what it costs.
 - Bad, because under an attack Traefik writes one log line per refused connection, with no rate limit. The kubelet's rotation bounds it on the node's disk; a bound in the log path is a follow-up if it is needed.
+- Bad, because Traefik's counts start again at zero when it reloads its configuration, as it does when a route or its backends change: connections open before a reload stay open, so a client that holds them across reloads holds one more bound after each reload. A client cannot make Traefik reload. Risk accepted on 14 December 2026; counting the connections where a reload does not reach them is [#2533](https://github.com/EmpoweredHouse/eh-os/issues/2533).
 - Bad, because the path from the internet through k3s's ServiceLB is not in CI: k3d's load balancer makes every client one address. INSTALLING.md will say how to check the bounds on a real server.
 - Neutral: the refused client sees a TLS error, not a TCP reset; for the client, both are an immediate failure.
 
