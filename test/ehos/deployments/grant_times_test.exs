@@ -82,27 +82,78 @@ defmodule Ehos.Deployments.GrantTimesTest do
     assert DateTime.after?(grants(again)[{c.event, c.books}], given)
   end
 
-  # As when an older governance plane put another version in force between two writes of this one.
-  test "a version in force that the grant's row does not name gives the grant a new time", c do
+  # D-228: as when an older governance plane put another version in force and then this one again,
+  # writing the version in force and not the grants: the database counts both changes.
+  test "a version put in force again by a write that leaves the grants gives a new time, later than the old",
+       c do
+    first = deploy(c, [c.books])
+    given = grants(first)[{c.event, c.books}]
+    :ok = put_by_another_writer(first)
+
+    again = deploy(c, [c.books])
+    assert DateTime.after?(grants(again)[{c.event, c.books}], given)
+  end
+
+  test "a grant given, revoked and given again within one second starts one second after its last",
+       c do
     first = deploy(c, [c.books])
     given = grants(first)[{c.event, c.books}]
 
-    other =
-      Repo.one!(
-        from v in Applications.ManifestVersion,
-          where: v.id != ^first.manifest_version_id,
-          limit: 1,
-          select: v.id
-      )
+    _without = deploy(c, [])
+
+    assert %SubscriptionGrant{revoked: true, since: ^given} =
+             Repo.one!(
+               from g in SubscriptionGrant, where: g.application_id == ^first.application_id
+             )
+
+    again = deploy(c, [c.books])
+    assert DateTime.diff(grants(again)[{c.event, c.books}], given, :microsecond) >= 1_000_000
+  end
+
+  test "the writer of the object gives a new time to a grant another writer's change may have broken",
+       c do
+    first = deploy(c, [c.books])
+    given = grants(first)[{c.event, c.books}]
+    :ok = put_by_another_writer(first)
+
+    assert grants(first)[{c.event, c.books}] == given
+
+    grant = {c.event, c.books}
+
+    assert %{^grant => since} =
+             Applications.grants_current(first.application_id, first.environment_id)
+
+    assert DateTime.after?(since, given)
+    assert grants(first)[{c.event, c.books}] == since
+
+    # Once written, the count matches, and the time holds.
+    assert Applications.grants_current(first.application_id, first.environment_id) ==
+             %{{c.event, c.books} => since}
+  end
+
+  # As when a governance plane of D-226 put the version back in force: it gives the grant again with
+  # its own time, and does not know the mark.
+  test "a revoked grant an older governance plane gave again is in force, and takes a new time when written",
+       c do
+    first = deploy(c, [c.books])
+    _without = deploy(c, [])
+    :ok = put_by_another_writer(first)
+    old_time = DateTime.utc_now()
 
     {1, _} =
       Repo.update_all(
         from(g in SubscriptionGrant, where: g.application_id == ^first.application_id),
-        set: [manifest_version_id: other]
+        set: [since: old_time, manifest_version_id: first.manifest_version_id]
       )
 
-    again = deploy(c, [c.books])
-    assert DateTime.after?(grants(again)[{c.event, c.books}], given)
+    assert grants(first) == %{{c.event, c.books} => old_time}
+
+    grant = {c.event, c.books}
+
+    assert %{^grant => since} =
+             Applications.grants_current(first.application_id, first.environment_id)
+
+    assert DateTime.after?(since, old_time)
   end
 
   test "a removal of the version in force drops the grants' times", c do
@@ -303,6 +354,32 @@ defmodule Ehos.Deployments.GrantTimesTest do
 
   defp whole(at),
     do: at |> DateTime.truncate(:second) |> DateTime.add(1) |> DateTime.to_iso8601()
+
+  # Another version put in force and then this one again, by a writer that touches neither the
+  # grants nor the count, as a governance plane before D-228 does.
+  defp put_by_another_writer(%Deployment{} = deployment) do
+    other =
+      Repo.one!(
+        from v in Applications.ManifestVersion,
+          where: v.id != ^deployment.manifest_version_id,
+          limit: 1,
+          select: v.id
+      )
+
+    for version <- [other, deployment.manifest_version_id] do
+      {1, _} =
+        Repo.update_all(
+          from(f in Applications.VersionInForce,
+            where:
+              f.application_id == ^deployment.application_id and
+                f.environment_id == ^deployment.environment_id
+          ),
+          set: [manifest_version_id: version]
+        )
+    end
+
+    :ok
+  end
 
   defp flush_applied do
     receive do

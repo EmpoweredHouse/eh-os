@@ -30,11 +30,18 @@ defmodule Ehos.Deployments.Granting do
 
   @doc """
   `spec`, a spec of `deployment`, with since when each grant of its subscriptions is in force:
-  read here, with the object's spec when the deployment has any grant.
+  read here, with the object's spec when the deployment has any grant. For the writer of the
+  object, under its lock: a time a change of the version may have broken takes a new one first
+  (`Ehos.Applications.grants_current/2`).
   """
   @spec with_granted(map(), Deployment.t()) :: map()
   def with_granted(spec, %Deployment{} = deployment) do
-    grants = grants([deployment])
+    # D-228: a time a change of the version may have broken is replaced before it is written. A
+    # spec that subscribes to nothing, as a preview's copy of a utility service, takes no row.
+    grants =
+      if match?([_ | _], spec["subscribes"]),
+        do: current(deployment),
+        else: %{}
 
     carried =
       if Map.has_key?(grants, pair(deployment)) and match?([_ | _], spec["subscribes"]),
@@ -52,6 +59,13 @@ defmodule Ehos.Deployments.Granting do
     do: Cluster.put_granted(spec, Map.get(grants, pair(deployment), %{}), carried)
 
   defp pair(deployment), do: {deployment.application_id, deployment.environment_id}
+
+  defp current(deployment) do
+    case Applications.grants_current(deployment.application_id, deployment.environment_id) do
+      empty when empty == %{} -> %{}
+      grants -> %{pair(deployment) => grants}
+    end
+  end
 
   # An object that cannot be read carries nothing known: the definition refuses a write that moves
   # a time earlier, and the poller writes again.
