@@ -324,7 +324,8 @@ defmodule Ehos.Deployments do
   way when another is in force by then (D-214, #2259): what the preview said the deployment opens
   to an assistant is what it opens. With `in_force_deployment:` too, the id of the deployment in
   force that the preview read, or nil for none, it is also refused when a deployment decided since
-  that may be in force carries another document (#2466).
+  that may be in force carries another document (#2466). Either of the two without the other is
+  refused as an argument error.
 
   With `credential_jti:`, the credential a pipeline called with, whose exchange names the run the
   deployment came from; with `stated:`, what a person states of it (`stated_source/2`). The
@@ -492,7 +493,7 @@ defmodule Ehos.Deployments do
   production one, or when it does not hold it for the application there (at the whole platform for
   one EHOS does not know); then as `:build_not_found` for an application or a build there is not, and `:repository_required` for a
   commit or a ref of builds of more than one repository. `opts` are `deploy/5`'s `in_force:`,
-  `assistant_in_force:` and `credential_jti:`.
+  `assistant_in_force:`, `in_force_deployment:` and `credential_jti:`.
   """
   @spec deploy_build(Scope.t() | nil, Environment.t(), String.t(), Builds.selector(), keyword()) ::
           {:ok, Deployment.t()}
@@ -582,9 +583,17 @@ defmodule Ehos.Deployments do
            :assistant,
            :build
          ]) do
-      {taken, []} -> built_options!(taken)
+      {taken, []} -> taken |> bound_together!() |> built_options!()
       {_taken, rest} -> raise ArgumentError, "deploy/5 takes no #{inspect(Keyword.keys(rest))}"
     end
+  end
+
+  # #2466: the assistant document shown is bound with the deployment that carried it, or the
+  # binding misses a deployment decided since that carries another.
+  defp bound_together!(opts) do
+    if Keyword.has_key?(opts, :assistant_in_force) == Keyword.has_key?(opts, :in_force_deployment),
+      do: opts,
+      else: raise(ArgumentError, "deploy/5 takes assistant_in_force: with in_force_deployment:")
   end
 
   # D-146: a deployment that keeps a build is made from that build's files, and no other.
@@ -1553,15 +1562,9 @@ defmodule Ehos.Deployments do
 
   defp assistant_unchanged?(application, environment, shown, opts) do
     Reads.assistant_document_id_in_force(application.id, environment.id) == shown and
-      case Keyword.fetch(opts, :in_force_deployment) do
-        {:ok, deployment_id} ->
-          application.id
-          |> Reads.assistant_documents_since(environment.id, deployment_id)
-          |> Enum.all?(&(&1 == shown))
-
-        :error ->
-          true
-      end
+      application.id
+      |> Reads.assistant_documents_since(environment.id, opts[:in_force_deployment])
+      |> Enum.all?(&(&1 == shown))
   end
 
   # FM-28: a need the environment cannot bind refuses the deployment before anything is written.

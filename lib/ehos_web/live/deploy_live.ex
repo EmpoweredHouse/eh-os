@@ -24,7 +24,8 @@ defmodule EhosWeb.DeployLive do
   (D-146): the build is shown in place of the image and the manifest, which are its own, to someone
   who may read the application's builds; the environments offered are the application's own
   ephemeral ones; the preview is of the build's manifest, and confirming deploys the build by its
-  id (`Ehos.Deployments.deploy_build/5`), with the same `in_force:`, `assistant_in_force:` and `in_force_deployment:`.
+  id (`Ehos.Deployments.deploy_build/5`), with the same `in_force:`, `assistant_in_force:` and
+  `in_force_deployment:`.
 
   For a build, a person who may make an ephemeral environment of its application can choose a new
   one: its name and environment template, with the template's defaults, and whether it takes the
