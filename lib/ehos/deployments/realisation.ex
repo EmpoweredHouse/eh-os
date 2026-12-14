@@ -536,6 +536,7 @@ defmodule Ehos.Deployments.Realisation do
 
     cond do
       spec["deployment"] != deployment.id -> false
+      Granting.stale?(grants, deployment) -> false
       Cluster.added(spec) == Cluster.added(wanted) -> true
       dropped?(object, wanted) -> {:dropped, Cluster.written(wanted)}
       true -> false

@@ -420,7 +420,9 @@ defmodule Ehos.Applications do
   Since when each grant of a subscription is in force (D-226), for each of `pairs`, an application's
   and an environment's ids: by pair, each engine consumer that its version in force subscribes with,
   as `{event, engine_consumer}`, to the time. A pair without a version in force, or whose version
-  subscribes to nothing, has none.
+  subscribes to nothing, has none. D-228: a revoked grant is not in force; nor is a time that a
+  change of the version may have broken, which `grants_current/2` replaces when the object is
+  written.
   """
   @spec grants_in_force([{Ecto.UUID.t(), Ecto.UUID.t()}]) ::
           %{{Ecto.UUID.t(), Ecto.UUID.t()} => %{{String.t(), String.t()} => DateTime.t()}}
@@ -431,8 +433,10 @@ defmodule Ehos.Applications do
     applications = pairs |> Enum.map(&elem(&1, 0)) |> Enum.uniq()
     environments = pairs |> Enum.map(&elem(&1, 1)) |> Enum.uniq()
 
+    # D-228: a time whose count differs is left out, so that the poller finds the object differs,
+    # and its writer decides it again (`grants_current/2`).
     Repo.all(
-      from g in SubscriptionGrant,
+      from [g, f] in grants_held(),
         where: g.application_id in ^applications and g.environment_id in ^environments,
         select: {{g.application_id, g.environment_id}, {g.event, g.engine_consumer}, g.since}
     )
@@ -441,6 +445,122 @@ defmodule Ehos.Applications do
       Map.update(grants, pair, %{grant => since}, &Map.put(&1, grant, since))
     end)
   end
+
+  @doc """
+  Which of `pairs`, an application's and an environment's ids, have a grant whose count differs
+  from its version in force's (D-228): its time, which `grants_in_force/1` leaves out, waits for
+  the writer of the object to decide it again.
+  """
+  @spec stale_grants([{Ecto.UUID.t(), Ecto.UUID.t()}]) :: MapSet.t({Ecto.UUID.t(), Ecto.UUID.t()})
+  def stale_grants([]), do: MapSet.new()
+
+  def stale_grants(pairs) do
+    wanted = MapSet.new(pairs)
+    applications = pairs |> Enum.map(&elem(&1, 0)) |> Enum.uniq()
+    environments = pairs |> Enum.map(&elem(&1, 1)) |> Enum.uniq()
+
+    Repo.all(
+      from g in SubscriptionGrant,
+        join: f in VersionInForce,
+        on: f.id == g.version_in_force_id,
+        where:
+          g.application_id in ^applications and g.environment_id in ^environments and
+            g.writes != f.writes,
+        distinct: true,
+        select: {g.application_id, g.environment_id}
+    )
+    |> MapSet.new()
+    |> MapSet.intersection(wanted)
+  end
+
+  @doc """
+  `grants_in_force/1` for one application and environment, as the object written there carries
+  them (D-228, item 3). A grant whose count differs from its version in force's, as after a write
+  by a governance plane that does not know the count, is decided again from what that version
+  subscribes with, under the application's lock: one it subscribes with takes a new time, later
+  than its last, and one it does not is marked revoked. For the writer of the object, inside its
+  transaction, with the object's lock taken: the application's row comes after it, as a deployment
+  takes them, and is held until the transaction ends, a rare case.
+  """
+  @spec grants_current(Ecto.UUID.t(), Ecto.UUID.t()) :: %{
+          {String.t(), String.t()} => DateTime.t()
+        }
+  def grants_current(application_id, environment_id) do
+    held = held_grants(application_id, environment_id)
+
+    if Enum.any?(held, &stale?/1) do
+      _locked = lock_application(application_id)
+      granted = subscribed(in_force(application_id, environment_id))
+      now = DateTime.utc_now()
+
+      application_id
+      |> held_grants(environment_id)
+      |> Enum.flat_map(&decided(&1, granted, now))
+      |> granted_times()
+    else
+      held |> Enum.reject(fn {grant, _in_force} -> grant.revoked end) |> granted_times()
+    end
+  end
+
+  # D-228: the rows of grants in force, those not revoked whose count is their version in force's.
+  defp grants_held do
+    from g in SubscriptionGrant,
+      join: f in VersionInForce,
+      on: f.id == g.version_in_force_id,
+      where: not g.revoked and g.writes == f.writes
+  end
+
+  defp held_grants(application_id, environment_id) do
+    Repo.all(
+      from g in SubscriptionGrant,
+        join: f in VersionInForce,
+        on: f.id == g.version_in_force_id,
+        where: g.application_id == ^application_id and g.environment_id == ^environment_id,
+        select: {g, f}
+    )
+  end
+
+  defp stale?({grant, in_force}), do: grant.writes != in_force.writes
+
+  # A grant whose count holds stays as it is. A stale one the version subscribes with takes a new
+  # time, also one marked revoked that an older governance plane gave again; one it does not is
+  # revoked, with its last time. A row a removal of the environment deleted since the read, which
+  # takes no lock this holds, is gone.
+  defp decided({grant, in_force} = held, granted, now) do
+    cond do
+      not stale?(held) ->
+        if grant.revoked, do: [], else: [held]
+
+      {grant.event, grant.engine_consumer} in granted ->
+        since = later_than(grant, now)
+
+        if updated(grant,
+             since: since,
+             revoked: false,
+             writes: in_force.writes,
+             manifest_version_id: in_force.manifest_version_id
+           ),
+           do: [{%{grant | since: since}, in_force}],
+           else: []
+
+      true ->
+        _updated = updated(grant, revoked: true, writes: in_force.writes)
+        []
+    end
+  end
+
+  defp updated(grant, changes) do
+    {count, _} =
+      Repo.update_all(from(g in SubscriptionGrant, where: g.id == ^grant.id), set: changes)
+
+    count == 1
+  end
+
+  defp granted_times(held),
+    do:
+      Map.new(held, fn {grant, _in_force} ->
+        {{grant.event, grant.engine_consumer}, grant.since}
+      end)
 
   @doc """
   Deletes the versions in force of `application_ids` in `environment`, for a decision that has
@@ -492,9 +612,11 @@ defmodule Ehos.Applications do
     |> Map.reject(fn {key, value} -> key == :capabilities_opened and value == [] end)
   end
 
-  # D-226: a grant the new version keeps keeps its time while the version in force before it is the
-  # one its row names; one it gives again, or after a version in force the row does not name, as
-  # one an older governance plane put in force, takes this write's time. One it drops goes.
+  # D-228: a grant the new version keeps keeps its time while its row's count is the count of the
+  # version in force before this write: the count the write returns, less one if it changed the
+  # version. Another count means another writer, as an older governance plane, changed the version
+  # in between. A grant given again, or after such a write, takes a new time, later than its last.
+  # One the version drops is marked revoked, and keeps its last time.
   defp grants_timed(%VersionInForce{} = in_force, previous, %ManifestVersion{} = version) do
     held =
       Repo.all(
@@ -506,19 +628,27 @@ defmodule Ehos.Applications do
 
     granted = subscribed(version)
     now = DateTime.utc_now()
-    previous_id = previous && previous.id
 
+    before =
+      if previous && previous.id != version.id,
+        do: in_force.writes - 1,
+        else: in_force.writes
+
+    # Each one the version does not subscribe with takes this write's count too, revoked earlier
+    # or now, so that only another writer's change makes a row stale.
     gone = for grant <- held, {grant.event, grant.engine_consumer} not in granted, do: grant.id
-    {_count, _} = Repo.delete_all(from g in SubscriptionGrant, where: g.id in ^gone)
 
-    kept =
-      Map.new(held, fn grant ->
-        {{grant.event, grant.engine_consumer},
-         if(grant.manifest_version_id == previous_id, do: grant.since)}
-      end)
+    {_count, _} =
+      Repo.update_all(from(g in SubscriptionGrant, where: g.id in ^gone),
+        set: [revoked: true, writes: in_force.writes]
+      )
+
+    by_grant = Map.new(held, &{{&1.event, &1.engine_consumer}, &1})
 
     rows =
       for {event, engine_consumer} = grant <- granted do
+        held = by_grant[grant]
+
         %{
           id: Ecto.UUID.generate(),
           version_in_force_id: in_force.id,
@@ -526,21 +656,38 @@ defmodule Ehos.Applications do
           environment_id: in_force.environment_id,
           event: event,
           engine_consumer: engine_consumer,
-          since: kept[grant] || now,
-          manifest_version_id: version.id
+          since: held_since(held, before) || later_than(held, now),
+          manifest_version_id: version.id,
+          writes: in_force.writes,
+          revoked: false
         }
       end
 
     {_count, _} =
       Repo.insert_all(SubscriptionGrant, rows,
-        on_conflict: {:replace, [:version_in_force_id, :since, :manifest_version_id]},
+        on_conflict:
+          {:replace, [:version_in_force_id, :since, :manifest_version_id, :writes, :revoked]},
         conflict_target: [:application_id, :environment_id, :event, :engine_consumer]
       )
 
     :ok
   end
 
+  defp held_since(%SubscriptionGrant{revoked: false, writes: writes, since: since}, writes),
+    do: since
+
+  defp held_since(_held, _before), do: nil
+
+  # D-228: a new time is the later of now and one second after the grant's last, so that the
+  # operator, which reads whole seconds rounded up, tells it from the last.
+  defp later_than(nil, now), do: now
+
+  defp later_than(%SubscriptionGrant{since: last}, now),
+    do: Enum.max([now, DateTime.add(last, 1)], DateTime)
+
   # The engine consumers of each event the version subscribes to, as its canonical form holds them.
+  defp subscribed(nil), do: []
+
   defp subscribed(version) do
     subscriptions = get_in(ManifestVersion.document(version), ["needs", "subscribes"]) || []
 

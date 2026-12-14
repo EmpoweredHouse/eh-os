@@ -1,0 +1,7 @@
+project: ehos
+kind: Security
+body: A subscription given again gets a new start time, also when it is given again within one second, or when an older governance plane put another version in force between two of this one's, so the operator makes its durable consumer again from that time. Until the operator's next pass does so, the subscriber can still fetch, from the old consumer, what was published while the subscription was revoked. Where the new consumer starts compares the clock of the governance plane with that of the NATS server, which EHOS does not keep together. A durable consumer that an earlier grant made is made again at once when the new grant is more than 1 minute ahead of the operator's clock.
+time: 2026-12-14T12:18:56.798025+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/eh-os#2475

@@ -103,7 +103,8 @@ defmodule Ehos.Operator.Nats.Parking do
           application: String.t(),
           engine_consumer: String.t(),
           grant: %{String.t() => String.t() | pos_integer()},
-          since: DateTime.t() | {:refused, String.t()} | nil
+          since: DateTime.t() | {:refused, String.t()} | nil,
+          ahead: DateTime.t() | nil
         }
 
   @typedoc """
@@ -918,6 +919,16 @@ defmodule Ehos.Operator.Nats.Parking do
         false
     end
   end
+
+  # D-228: a consumer made again for a grant ahead of the operator's clock starts at that time,
+  # which the pass refuses all the same.
+  defp revoked?(
+         message,
+         advisory,
+         %{since: {:refused, _}, ahead: %DateTime{} = at} = consumer,
+         created
+       ),
+       do: revoked?(message, advisory, %{consumer | since: at}, created)
 
   defp revoked?(_message, _advisory, _consumer, _created), do: false
 
