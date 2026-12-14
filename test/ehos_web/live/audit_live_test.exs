@@ -6,6 +6,7 @@ defmodule EhosWeb.AuditLiveTest do
   import Ehos.AuthorityFixtures
 
   alias Ehos.Accounts.Scope
+  alias Ehos.Applications.Application
   alias Ehos.Audit.Event
   alias Ehos.Repo
   alias Ehos.RoleBindings
@@ -82,5 +83,98 @@ defmodule EhosWeb.AuditLiveTest do
              Repo.get_by!(Event, action: "page.open")
 
     assert actor == person.id
+  end
+
+  describe "the filters" do
+    setup c do
+      office = submit_manifest!(c.administrator)
+      name = "other#{System.unique_integer([:positive])}"
+      other = submit_manifest!(c.administrator, rename_manifest(manifest_fixture(), name))
+
+      %{
+        office: Repo.get!(Application, office.application_id),
+        other: Repo.get!(Application, other.application_id),
+        environment: environment_fixture()
+      }
+    end
+
+    defp record!(application, environment, outcome) do
+      Repo.insert!(%Event{
+        occurred_at: DateTime.add(DateTime.utc_now(), 3600, :second),
+        via: :api,
+        action: "role_binding.grant",
+        outcome: outcome,
+        reason: if(outcome == :refused, do: "missing_capability"),
+        application_id: application.id,
+        environment_id: environment && environment.id
+      })
+    end
+
+    test "narrow to an application's refusals, kept in the address", c do
+      refused = record!(c.office, nil, :refused)
+      allowed = record!(c.office, nil, :allowed)
+      elsewhere = record!(c.other, nil, :refused)
+      {:ok, view, _html} = c.conn |> log_in_person(c.administrator) |> live(~p"/audit")
+
+      view
+      |> form("#audit-filters", %{where: "application:#{c.office.name}", outcome: "refused"})
+      |> render_change()
+
+      assert_patch(
+        view,
+        ~p"/audit?#{[where: "application:#{c.office.name}", outcome: "refused"]}"
+      )
+
+      assert has_element?(view, "#audit-events-#{refused.id}")
+      refute has_element?(view, "#audit-events-#{allowed.id}")
+      refute has_element?(view, "#audit-events-#{elsewhere.id}")
+
+      assert has_element?(
+               view,
+               "#audit-events-explained",
+               "1 refusal in the application #{c.office.name}, newest first."
+             )
+
+      assert has_element?(view, "#where-select option[selected]", c.office.name)
+      assert has_element?(view, "#outcome-select option[selected][value=refused]")
+    end
+
+    test "narrow to an environment from the address", c do
+      inside = record!(c.office, c.environment, :allowed)
+      outside = record!(c.office, nil, :allowed)
+
+      {:ok, view, _html} =
+        c.conn
+        |> log_in_person(c.administrator)
+        |> live(~p"/audit?#{[where: "environment:#{c.environment.name}"]}")
+
+      assert has_element?(view, "#audit-events-#{inside.id}")
+      refute has_element?(view, "#audit-events-#{outside.id}")
+    end
+
+    test "offer only the places the reader holds, and leave out any other", c do
+      reader = person_fixture()
+      bind_role(reader, "ehos.application_administrator", {:application, c.office.id})
+      mine = record!(c.office, nil, :refused)
+
+      {:ok, view, _html} =
+        c.conn
+        |> log_in_person(reader)
+        |> live(~p"/audit?#{[where: "application:#{c.other.name}"]}")
+
+      assert has_element?(view, "#where-select option[value='application:#{c.office.name}']")
+      refute has_element?(view, "#where-select option[value='application:#{c.other.name}']")
+      assert has_element?(view, "#where-select option[value=''][selected]")
+      assert has_element?(view, "#audit-events-#{mine.id}")
+    end
+
+    test "say when no decision matches", c do
+      {:ok, view, _html} =
+        c.conn
+        |> log_in_person(c.administrator)
+        |> live(~p"/audit?#{[where: "application:#{c.other.name}", outcome: "refused"]}")
+
+      assert has_element?(view, "#audit-events-empty #no-audit-events", "No decisions match.")
+    end
   end
 end
