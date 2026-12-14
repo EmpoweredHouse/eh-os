@@ -318,6 +318,88 @@ defmodule EhosWeb.PasswordResetTest do
                "EHOS sent #{person.email} a new invitation link. They have not joined yet."
     end
 
+    test "in the console says that the invitation was not sent again past the limit", c do
+      person = unconfirmed_person_fixture()
+      stub_hits(%{"accounts:manager_resets:#{person.id}" => {:deny, 1_000}})
+
+      {:ok, view, _html} =
+        c.conn |> log_in_person(c.admin) |> live(~p"/people?edit=#{person.id}")
+
+      assert view |> element("#reset-password-#{person.id}") |> render_click() =~
+               "EHOS did not send the invitation again. People managers sent it 3 times"
+    end
+
+    test "in the console says that the invitation was not mailed when the relay refuses", c do
+      person = unconfirmed_person_fixture()
+      mock_deliver({:error, :refused})
+
+      {:ok, view, _html} =
+        c.conn |> log_in_person(c.admin) |> live(~p"/people?edit=#{person.id}")
+
+      assert view |> element("#reset-password-#{person.id}") |> render_click() =~
+               "The email server did not take it. Send the invitation again."
+    end
+
+    test "in the console says that the invitation was not sent to a person disabled meanwhile",
+         c do
+      person = unconfirmed_person_fixture()
+
+      {:ok, view, _html} =
+        c.conn |> log_in_person(c.admin) |> live(~p"/people?edit=#{person.id}")
+
+      {:ok, _disabled} = Accounts.disable_person(Scope.for_person(c.admin), person)
+
+      assert view |> element("#reset-password-#{person.id}") |> render_click() =~
+               "EHOS did not send the invitation again. The person is disabled."
+    end
+
+    test "in the console shows the joined button once the person has joined", c do
+      person = unconfirmed_person_fixture()
+
+      {:ok, view, _html} =
+        c.conn |> log_in_person(c.admin) |> live(~p"/people?edit=#{person.id}")
+
+      {:ok, _joined} = person |> Person.confirm_changeset() |> Repo.update()
+
+      assert view |> element("#reset-password-#{person.id}") |> render_click() =~
+               "EHOS sent #{person.email} a link that sets a new password."
+
+      assert view |> element("#reset-password-#{person.id}") |> render() =~ "Reset password"
+    end
+
+    test "in the console is named for someone who has joined", c do
+      {:ok, view, _html} =
+        c.conn |> log_in_person(c.admin) |> live(~p"/people?edit=#{c.person.id}")
+
+      assert view |> element("#reset-password-#{c.person.id}") |> render() =~ "Reset password"
+    end
+
+    # #2519: a person invited from the console who missed the mail gets the invitation again from
+    # their page; the link they have still works.
+    test "in the console sends someone who has not joined their invitation again", c do
+      {:ok, person, first} = Accounts.invite_person_by_mail(unique_person_email(), nil)
+      days = Accounts.invitation_validity_in_days()
+
+      {:ok, view, _html} =
+        c.conn |> log_in_person(c.admin) |> live(~p"/people?edit=#{person.id}")
+
+      button = view |> element("#reset-password-#{person.id}") |> render()
+      assert button =~ "Send invitation again"
+      assert button =~ "It works for #{days} days. The link they have works until it expires."
+      assert view |> element("#sign-in") |> render() =~ "This person has not joined yet."
+
+      view |> element("#reset-password-#{person.id}") |> render_click()
+
+      assert_received {:email,
+                       %Swoosh.Email{subject: "Your invitation to " <> _, text_body: body}}
+
+      [_url, second] = Regex.run(~r{/people/log-in/([A-Za-z0-9_-]+)}, body)
+
+      assert {%Person{id: id}, nil} = Accounts.get_invitation(second)
+      assert id == person.id
+      assert {%Person{id: ^id}, nil} = Accounts.get_invitation(first)
+    end
+
     test "in the console is not offered without mail", c do
       mock_enabled(false)
 

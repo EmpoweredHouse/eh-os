@@ -170,7 +170,7 @@ or `JS.push`. The module is the one whose code sends the event.
 | `resend_invitation` | `EhosWeb.PeopleLive` | Sends the invitation again. | The page of a person, the card "Sign-in" (Person). |
 | `rename` | `EhosWeb.PeopleLive` | Changes the name of a person. | The page of a person, "Rename" in its header (Person). |
 | `enable` | `EhosWeb.PeopleLive` | Enables a disabled person. | The page of a person, the card "Sign-in" (Person). |
-| `reset_password` | `EhosWeb.PeopleLive` | Sends a link to set a new password. | The page of a person, the card "Sign-in" (Person). |
+| `reset_password` | `EhosWeb.PeopleLive` | Sends a link to set a new password. A person who has not joined gets a new invitation link, and the button says "Send invitation again". | The page of a person, the card "Sign-in" (Person). |
 | `sign_out_terminals` | `EhosWeb.PeopleLive` | Signs a person out on every terminal. | The page of a person, the card "Sign-in" (Person). |
 | `disable` | `EhosWeb.PeopleLive` | Disables a person. | The page of a person, the card "Sign-in" (Person). |
 | `search` | `EhosWeb.PeopleLive` | Shows only the people whose name or email holds the text typed. | People, the search in the head of the card, past 8 rows (People). |
@@ -233,7 +233,7 @@ states, notices and empty sentences that the section shows today. The rebuild ke
 | `profile` | `/people/settings` | Account › Profile, a card with a row for the name, the email, the password, GitHub and the theme (Account-Profile). | the email needs mail, the errors of each form, GitHub for a person who may open the console, your system, light, dark |
 | `terminals` | `/people/settings` | Account › Sign-ins, the card "Terminals" (Account-Sign-ins). | signed in at, how long a sign-in lasts, no terminals |
 | `people` | `/people` | People, a table card with search (People). | invited, joined, disabled for a people manager, the mail is off with the link shown once, the column "Roles in" with the places where the reader manages role bindings, for whoever manages them |
-| `sign-in` | `/people` | The page of a person, the card "Sign-in" (Person). | invited, joined, disabled, invited by an application, no mail, your own page without the card |
+| `sign-in` | `/people` | The page of a person, the card "Sign-in" (Person). | invited, with "Send invitation again", joined, disabled, invited by an application, no mail, your own page without the card |
 | `person-github` | `/people` | The page of a person, the card "GitHub", for a people manager, at `?edit=` and at `/bindings/:principal` (Person). | the GitHub accounts linked to the person, how each was proved, no GitHub accounts |
 | `reading-requests` | `/people` | The page of an environment, the card "Agreements", the row "Read the people" (Environment). | asks, agreed, agreed and no longer asked |
 | `applications` | `/applications` | Applications, a table card (Applications). | kind (application or utility service), what runs in production, the open previews and the last deployment, nothing deployed, never deployed, no applications, the upload errors, the reasons the manifest is refused |

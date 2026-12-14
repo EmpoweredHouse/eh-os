@@ -224,13 +224,20 @@ defmodule EhosWeb.PeopleLive do
 
     <.section :if={not @self?} id="sign-in" title="Sign-in">
       <:description>
-        <%= if @mail? do %>
-          If you reset the password of this person, EHOS sends them a link that sets a new one.
-          Their password works until they use the link.
-        <% end %>
-        <%= if @mail? and @resendable? do %>
-          An application invited this person. If you send the invitation again, EHOS sends them a
-          new link to that application. Their roles do not change.
+        <%!-- What the buttons below do, for the buttons a person who is not disabled is shown. --%>
+        <%= if @mail? and not Person.disabled?(@person) do %>
+          <%= cond do %>
+            <% joined?(@person) -> %>
+              If you reset the password of this person, EHOS sends them a link that sets a new
+              one. Their password works until they use the link.
+            <% @resendable? -> %>
+              An application invited this person. If you send the invitation again, EHOS sends
+              them a new link to that application. Their roles do not change.
+            <% true -> %>
+              This person has not joined yet. If you send the invitation again, EHOS sends them a
+              new link that works for {Accounts.invitation_validity_in_days()} days. The link they
+              have works until it expires.
+          <% end %>
         <% end %>
         If you sign out the terminals of this person, their commands stop within 10 minutes. They
         can sign in again. If you disable this person, EHOS ends all their sessions now, open pages
@@ -242,15 +249,17 @@ defmodule EhosWeb.PeopleLive do
             Enable person
           </.button>
         <% else %>
-          <%!-- D-163: the link goes to the person only; their password works until they use it. --%>
+          <%!-- D-163: the link goes to the person only; their password works until they use it.
+          Someone who has not joined is mailed an invitation link instead (#2519), which the
+          button says; a person an application invited has the button below instead (D-207). --%>
           <.button
-            :if={@mail?}
+            :if={@mail? and (joined?(@person) or not @resendable?)}
             id={"reset-password-#{@person.id}"}
             phx-click="reset_password"
             phx-value-id={@person.id}
-            data-confirm={"Send #{@person.email} a link that sets a new password? Their password works until they set a new one."}
+            data-confirm={reset_confirmation(@person)}
           >
-            Reset password
+            {if joined?(@person), do: "Reset password", else: "Send invitation again"}
           </.button>
           <%!-- D-207: the application's link again, which binds nothing and ends no link. --%>
           <.button
@@ -345,6 +354,20 @@ defmodule EhosWeb.PeopleLive do
     </.section>
     """
   end
+
+  defp joined?(%Person{confirmed_at: confirmed_at}), do: not is_nil(confirmed_at)
+
+  # What the reset asks first: a new password for someone who has joined, and a new invitation link,
+  # which leaves the one they have working, for someone who has not (D-163).
+  defp reset_confirmation(%Person{confirmed_at: nil} = person),
+    do:
+      "Send #{person.email} a new invitation link? It works for " <>
+        "#{Accounts.invitation_validity_in_days()} days. The link they have works until it expires."
+
+  defp reset_confirmation(%Person{} = person),
+    do:
+      "Send #{person.email} a link that sets a new password? Their password works until they " <>
+        "set a new one."
 
   # By ids: names joined with a hyphen can be the same for two pairs.
   defp key(request), do: "#{request.application.id}-#{request.environment.id}"
@@ -571,11 +594,8 @@ defmodule EhosWeb.PeopleLive do
   def handle_event("reset_password", %{"id" => id}, socket) do
     scope = socket.assigns.current_scope
 
-    with {:ok, person} <- Accounts.person_to_manage(scope, "person.password_reset", id),
-         {:ok, person} <-
-           Accounts.reset_person_password(scope, person, &url(~p"/people/log-in/#{&1}")) do
-      {:noreply, put_flash(socket, :info, reset_sent(person))}
-    else
+    case Accounts.person_to_manage(scope, "person.password_reset", id) do
+      {:ok, person} -> reset(socket, person)
       {:error, reason} -> {:noreply, put_flash(socket, :error, reset_refusal(reason))}
     end
   end
@@ -650,6 +670,20 @@ defmodule EhosWeb.PeopleLive do
 
       {:error, reason} ->
         {:noreply, invite_refused(socket, reason, %{"email" => email, "name" => name})}
+    end
+  end
+
+  # The refusal names what the button said, a new password or the invitation again (#2519); the page
+  # shows the person as the reset read them, so a person who joined meanwhile gets the joined button.
+  defp reset(socket, person) do
+    scope = socket.assigns.current_scope
+
+    case Accounts.reset_person_password(scope, person, &url(~p"/people/log-in/#{&1}")) do
+      {:ok, person} ->
+        {:noreply, socket |> show_person(person) |> put_flash(:info, reset_sent(person))}
+
+      {:error, reason} ->
+        {:noreply, put_flash(socket, :error, reset_refusal(reason, person))}
     end
   end
 
@@ -794,6 +828,25 @@ defmodule EhosWeb.PeopleLive do
     do: "EHOS did not send the link. The email server did not take it. Reset the password again."
 
   def reset_refusal(:not_found), do: "That person no longer exists."
+
+  @doc """
+  What the console says when a people manager's reset of `person` is refused: for someone who has
+  not joined, whose button sends the invitation again (#2519), a refusal the page can meet names
+  the invitation; otherwise as `reset_refusal/1`. Without mail the page offers no button.
+  """
+  @spec reset_refusal(atom(), Person.t()) :: String.t()
+  def reset_refusal(:too_many_links, %Person{confirmed_at: nil}),
+    do:
+      "EHOS did not send the invitation again. People managers sent it 3 times in the last " <>
+        "hour. Try again later."
+
+  def reset_refusal(:disabled, %Person{confirmed_at: nil}),
+    do: "EHOS did not send the invitation again. The person is disabled. Enable them first."
+
+  def reset_refusal(:not_mailed, %Person{confirmed_at: nil}),
+    do: "EHOS did not send the link. The email server did not take it. Send the invitation again."
+
+  def reset_refusal(reason, %Person{}), do: reset_refusal(reason)
 
   @doc """
   What the console says once EHOS sent the person their link (D-163). The API answers the person,
