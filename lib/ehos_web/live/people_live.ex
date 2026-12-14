@@ -14,12 +14,15 @@ defmodule EhosWeb.PeopleLive do
   shows the sign-in link once, for the person inviting to pass on, as the release command prints
   it. Disabling someone ends their sessions at once, open pages included.
 
-  A manager also sees the applications that ask to read the people, per environment, and agrees
+  A manager also sees, on a person's page, the GitHub accounts the person linked (D-222), and the
+  applications that ask to read the people, per environment, and agrees
   or withdraws there.
   """
 
   use EhosWeb, :live_view
   use EhosWeb.Authorize, "ehos.people.read"
+
+  import EhosWeb.GitHubAccountComponents, only: [person_github: 1, person_accounts: 2]
 
   alias Ehos.Accounts
   alias Ehos.Accounts.Person
@@ -119,6 +122,9 @@ defmodule EhosWeb.PeopleLive do
         resendable?={@resendable?}
         binder?={@binder?}
       />
+
+      <%!-- D-222: the accounts the person linked, for a people manager, whom alone this page opens. --%>
+      <.person_github :if={@editing && @github_accounts} accounts={@github_accounts} />
 
       <.reading_requests
         :if={is_nil(@editing) and @manager? and @reading != []}
@@ -355,6 +361,7 @@ defmodule EhosWeb.PeopleLive do
      |> assign(:invitation_link, nil)
      |> assign(:confirming, nil)
      |> assign(:resendable?, false)
+     |> assign(:github_accounts, nil)
      |> assign(:inviting?, false)
      |> assign(query: "", count: 0, reading: [], places: %{})
      # D-163: a password reset is mailed only, so it is offered only with mail.
@@ -398,6 +405,7 @@ defmodule EhosWeb.PeopleLive do
         {:noreply,
          socket
          |> assign(editing: person, page_title: person.name || person.email)
+         |> assign(:github_accounts, person_accounts(socket.assigns.current_scope, person.id))
          |> assign(:resendable?, Accounts.invited_through_application?(person))
          |> assign(:name_form, name_form(person))}
 

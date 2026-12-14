@@ -234,6 +234,7 @@ states, notices and empty sentences that the section shows today. The rebuild ke
 | `terminals` | `/people/settings` | Account › Sign-ins, the card "Terminals" (Account-Sign-ins). | signed in at, how long a sign-in lasts, no terminals |
 | `people` | `/people` | People, a table card with search (People). | invited, joined, disabled for a people manager, the mail is off with the link shown once, the column "Roles in" with the places where the reader manages role bindings, for whoever manages them |
 | `sign-in` | `/people` | The page of a person, the card "Sign-in" (Person). | invited, joined, disabled, invited by an application, no mail, your own page without the card |
+| `person-github` | `/people` | The page of a person, the card "GitHub", for a people manager, at `?edit=` and at `/bindings/:principal` (Person). | the GitHub accounts linked to the person, how each was proved, no GitHub accounts |
 | `reading-requests` | `/people` | The page of an environment, the card "Agreements", the row "Read the people" (Environment). | asks, agreed, agreed and no longer asked |
 | `applications` | `/applications` | Applications, a table card (Applications). | kind (application or utility service), no applications, the upload errors, the reasons the manifest is refused |
 | `where-it-runs` | `/applications/:name` | Application › Overview, the card "Where it runs", the first 5 environments (Application). | the image in force, nothing deployed, the state, when an ephemeral environment expires, all environments, no environments |

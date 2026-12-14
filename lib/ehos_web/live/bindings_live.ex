@@ -11,6 +11,9 @@ defmodule EhosWeb.BindingsLive do
   application role only in one environment, as the version in force there declares it (D-32); an
   agent never beyond its owner. `Ehos.RoleBindings` decides each role, and the page says
   why it refused.
+
+  The page of a person also shows a people manager the GitHub accounts the person linked, as their
+  name and sign-in does (D-222).
   """
 
   use EhosWeb, :live_view
@@ -18,6 +21,7 @@ defmodule EhosWeb.BindingsLive do
 
   import EhosWeb.BindingComponents
   import EhosWeb.CapabilityComponents
+  import EhosWeb.GitHubAccountComponents, only: [person_github: 1, person_accounts: 2]
 
   alias Ehos.Applications
   alias Ehos.Authority
@@ -122,6 +126,10 @@ defmodule EhosWeb.BindingsLive do
             </:col>
           </.table>
         </.table_card>
+
+        <%!-- D-222: the accounts a person linked, for a people manager, as on their name and
+             sign-in. --%>
+        <.person_github :if={@github_accounts} accounts={@github_accounts} />
       <% else %>
         <.object_header title="Role bindings" />
 
@@ -410,6 +418,7 @@ defmodule EhosWeb.BindingsLive do
           |> assign(principal: principal, binding?: binding?)
           |> assign(:people_manager?, people_manager?(socket))
           |> assign(:people_reader?, people_reader?(socket))
+          |> assign(:github_accounts, github_accounts(socket, principal))
           |> assign(:page_title, title(binding?, principal))
           |> assign(:back, back(principal))
           |> assign(:bind_form, bind_form(%{}))
@@ -679,6 +688,12 @@ defmodule EhosWeb.BindingsLive do
     held = Authority.held(socket.assigns.current_scope.person)
     EhosWeb.Authorize.permits?(held, EhosWeb.PeopleLive.__authorize__())
   end
+
+  # The accounts the API gives a people manager, of a person only; nil for anyone else.
+  defp github_accounts(socket, %{kind: :person, id: id}),
+    do: person_accounts(socket.assigns.current_scope, id)
+
+  defp github_accounts(_socket, _principal), do: nil
 
   # The binder removed their own last binding that manages bindings: the page is no longer theirs.
   defp left(socket), do: push_navigate(socket, to: ~p"/")
