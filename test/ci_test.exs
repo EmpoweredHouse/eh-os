@@ -642,6 +642,10 @@ defmodule Ehos.CITest do
 
     given = for {name, job} <- jobs, Map.has_key?(job, "secrets"), do: name
     assert Enum.sort(given) == ~w(open tag)
+
+    # Each job calls its own stage, so the key goes to `open` and `tag` alone.
+    for stage <- ~w(open merged tag),
+        do: assert(jobs[stage]["uses"] =~ "/.github/workflows/ehos-release-#{stage}.yml@")
     assert on["workflow_dispatch"]["inputs"]["component"]["default"] == "ehos"
 
     # `refresh` is the stage `open` again, on the open release pull request of the component.
@@ -663,6 +667,14 @@ defmodule Ehos.CITest do
             ),
           uniq: true,
           do: {workflow, commit, tag}
+
+    # Every call of an ehos-tools workflow has the pinned form, so none escapes the list.
+    calls =
+      for file <- Path.wildcard(".github/workflows/*.yml"),
+          [call] <- Regex.scan(~r/uses: EmpoweredHouse\/ehos-tools\/.*/, File.read!(file)),
+          do: call
+
+    assert length(Enum.uniq(calls)) == length(pins)
 
     assert [{_, commit, tag} | _] = pins
     assert commit =~ ~r/\A[0-9a-f]{40}\z/

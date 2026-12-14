@@ -72,6 +72,17 @@ defmodule Ehos.ChangelogWorkflowTest do
     assert output =~ ".changes/unreleased/Added-2.yaml"
   end
 
+  test "a fragment the change changes fails when its project no longer matches its name",
+       %{tmp_dir: dir} do
+    GitCheckout.commit!(dir, %{
+      ".changes/unreleased/ehos-Added-1.yaml" =>
+        String.replace(fragment("An older line"), "project: ehos", "project: ehosctl")
+    })
+
+    assert {output, 1} = fragment_step(dir)
+    assert output =~ ".changes/unreleased/ehos-Added-1.yaml"
+  end
+
   test "a fragment the change adds fails when its name is not a .yaml file", %{tmp_dir: dir} do
     GitCheckout.commit!(dir, %{".changes/unreleased/ehos-Added-2.yml" => fragment("A new line")})
 

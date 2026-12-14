@@ -148,7 +148,7 @@ checks, and CI runs the cluster tests on it.
    - List the files that the pull request changes: `gh pr diff <number> --name-only`.
    - List the fragments of the component on `main`: the files in `.changes/unreleased/` whose
      `project:` line names one of the component's `changie_projects` in
-     `.github/ehos-release.json`, whatever their name. In eh-os, run
+     `.github/ehos-release.json`. In eh-os, run
      `grep -l '^project: ehos$' .changes/unreleased/*` on `main`.
    - Each of these fragments must also be in the list of the pull request.
 
