@@ -74,7 +74,7 @@ defmodule EhosWeb.ServiceAgreementLiveTest do
 
   test "a person who may deploy the service agrees on its tab, and withdraws", c do
     {:ok, view, _html} =
-      live(c.conn, ~p"/applications/#{c.service}?#{[environment: c.target.name]}")
+      live(c.conn, ~p"/applications/#{c.service}/environments/#{c.target.name}")
 
     assert has_element?(view, "#service-caller-#{c.caller}", "asks, not agreed")
 
@@ -94,7 +94,7 @@ defmodule EhosWeb.ServiceAgreementLiveTest do
     other = environment_fixture()
 
     {:ok, view, _html} =
-      live(c.conn, ~p"/applications/#{c.service}?#{[environment: other.name]}")
+      live(c.conn, ~p"/applications/#{c.service}/environments/#{other.name}")
 
     assert has_element?(view, "#service-callers-empty #no-service-callers", "No callers")
     refute has_element?(view, "#service-callers-list")
@@ -102,7 +102,7 @@ defmodule EhosWeb.ServiceAgreementLiveTest do
 
   test "the calling application's tab shows the service, its state and the variable", c do
     {:ok, view, _html} =
-      live(c.conn, ~p"/applications/#{c.caller}?#{[environment: c.target.name]}")
+      live(c.conn, ~p"/applications/#{c.caller}/environments/#{c.target.name}")
 
     variable = "EHOS_SERVICE_" <> String.replace(String.upcase(c.service), "-", "_") <> "_URL"
 
@@ -123,7 +123,7 @@ defmodule EhosWeb.ServiceAgreementLiveTest do
     conn = log_in_person(build_conn(), reader)
 
     {:ok, view, _html} =
-      live(conn, ~p"/applications/#{c.service}?#{[environment: c.target.name]}")
+      live(conn, ~p"/applications/#{c.service}/environments/#{c.target.name}")
 
     assert has_element?(view, "#service-caller-#{c.caller}")
     refute has_element?(view, "#agree-caller-#{c.caller}")

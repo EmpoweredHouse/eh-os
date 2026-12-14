@@ -37,14 +37,14 @@ defmodule EhosWeb.InstallationFrameTest do
   } do
     pages = [
       {~p"/installation", "overview"},
-      {~p"/installation?tab=mail", "mail"},
-      {~p"/environments", "environments"},
-      {~p"/templates", "templates"},
-      {~p"/resources", "resources"},
-      {~p"/installation/domain", "domains"},
-      {~p"/assistant-clients", "assistant-clients"},
-      {~p"/logs", "logs"},
-      {~p"/audit", "audit"}
+      {~p"/installation/mail", "mail"},
+      {~p"/installation/environments", "environments"},
+      {~p"/installation/templates", "templates"},
+      {~p"/installation/resources", "resources"},
+      {~p"/installation/domains", "domains"},
+      {~p"/installation/assistant-clients", "assistant-clients"},
+      {~p"/installation/logs", "logs"},
+      {~p"/installation/audit", "audit"}
     ]
 
     for {path, active} <- pages do
@@ -64,8 +64,8 @@ defmodule EhosWeb.InstallationFrameTest do
     resource = resource_fixture()
 
     pages = [
-      {~p"/environments/#{environment.name}", "environments", environment.name},
-      {~p"/resources/#{resource.name}", "resources", resource.name}
+      {~p"/installation/environments/#{environment.name}", "environments", environment.name},
+      {~p"/installation/resources/#{resource.name}", "resources", resource.name}
     ]
 
     for {path, active, name} <- pages do
@@ -80,40 +80,53 @@ defmodule EhosWeb.InstallationFrameTest do
   end
 
   test "the domains of every application are a page under the tab Domains", %{conn: conn} do
-    {:ok, view, _html} = live(conn, ~p"/domains")
+    {:ok, view, _html} = live(conn, ~p"/installation/domains/applications")
 
     assert has_element?(view, "#object-header h1", "Domains of applications")
-    assert has_element?(view, ~s(#object-path a[href="/installation/domain"]), "Domains")
+    assert has_element?(view, ~s(#object-path a[href="/installation/domains"]), "Domains")
     assert has_element?(view, "#object-tab-domains[aria-current=page]")
 
-    {:ok, view, _html} = live(conn, ~p"/installation/domain")
-    assert has_element?(view, ~s(#domains-link[href="/domains"]))
+    {:ok, view, _html} = live(conn, ~p"/installation/domains")
+    assert has_element?(view, ~s(#domains-link[href="/installation/domains/applications"]))
   end
 
-  test "Overview and Mail patch the same page", %{conn: conn} do
+  test "Overview and Mail are pages of their own, each at its address", %{conn: conn} do
     {:ok, view, _html} = live(conn, ~p"/installation")
+    # The overview's reads end before it is left, so none dies holding the test's connection.
+    render_async(view)
 
-    view |> element("#object-tab-mail") |> render_click()
+    {:ok, mail, _html} =
+      view |> element("#object-tab-mail") |> render_click() |> follow_redirect(conn)
 
-    assert_patch(view, ~p"/installation?tab=mail")
-    assert has_element?(view, "#mail-requests")
-    assert has_element?(view, "#installation-overview.hidden #node-use")
+    assert has_element?(mail, "#object-tab-mail[aria-current=page]")
+    assert has_element?(mail, "#mail-requests")
+    refute has_element?(mail, "#node-use")
 
-    view |> element("#object-tab-overview") |> render_click()
+    {:ok, overview, _html} =
+      mail |> element("#object-tab-overview") |> render_click() |> follow_redirect(conn)
 
-    assert_patch(view, ~p"/installation")
-    refute has_element?(view, "#mail-requests")
+    assert has_element?(overview, "#node-use")
+    refute has_element?(overview, "#mail-requests")
   end
 
-  test "Mail is not a tab for a platform viewer, who sees the overview at its address", %{
+  test "an earlier ?tab=mail that a navigation brings goes on to Mail", %{conn: conn} do
+    {:ok, view, _html} = live(conn, ~p"/installation")
+    render_async(view)
+
+    assert {:error, {:live_redirect, %{to: "/installation/mail"}}} =
+             render_patch(view, "/installation?tab=mail")
+  end
+
+  test "Mail is not a tab for a platform viewer, whom its address sends to the overview", %{
     conn: conn
   } do
-    {:ok, view, _html} =
-      conn |> log_in_person(platform_viewer_fixture()) |> live(~p"/installation?tab=mail")
+    conn = log_in_person(conn, platform_viewer_fixture())
 
+    assert {:error, {:live_redirect, %{to: "/installation"}}} = live(conn, ~p"/installation/mail")
+
+    {:ok, view, _html} = live(conn, ~p"/installation")
     refute has_element?(view, "#object-tab-mail")
     refute has_element?(view, "#mail-requests")
-    assert has_element?(view, "#object-tab-overview[aria-current=page]")
   end
 
   defp mock_environment_statuses(statuses),

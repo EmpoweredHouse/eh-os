@@ -43,7 +43,7 @@ defmodule EhosWeb.AgreementController do
   alias Ehos.People.Agreements, as: People
   alias Ehos.SignIn.Agreements, as: SignIn
   alias EhosWeb.ApplicationLive
-  alias EhosWeb.InstallationLive
+  alias EhosWeb.InstallationMailLive
   alias EhosWeb.PeopleLive
 
   @doc "Each application whose pages ask for the application there, or are agreed to."
@@ -156,7 +156,7 @@ defmodule EhosWeb.AgreementController do
         json(conn, %{requests: Enum.map(requests, &mail_request/1)})
 
       {:error, :forbidden} ->
-        refuse(conn, :forbidden, :forbidden, InstallationLive.mail_refusal(:forbidden))
+        refuse(conn, :forbidden, :forbidden, InstallationMailLive.mail_refusal(:forbidden))
     end
   end
 
@@ -192,7 +192,7 @@ defmodule EhosWeb.AgreementController do
         })
 
       {:error, reason} ->
-        refused(conn, reason, InstallationLive.mail_refusal(reason))
+        refused(conn, reason, InstallationMailLive.mail_refusal(reason))
     end
   end
 

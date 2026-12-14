@@ -10,7 +10,7 @@ defmodule EhosWeb.NavigationTest do
   @moduletag evidence: "D-31"
 
   defp settings(conn, person) do
-    {:ok, view, _html} = conn |> log_in_person(person) |> live(~p"/people/settings")
+    {:ok, view, _html} = conn |> log_in_person(person) |> live(~p"/account/profile")
     view
   end
 
@@ -58,7 +58,12 @@ defmodule EhosWeb.NavigationTest do
 
       refute has_element?(view, "#nav-installation")
 
-      for path <- [~p"/environments", ~p"/resources", ~p"/installation", ~p"/audit"] do
+      for path <- [
+            ~p"/installation/environments",
+            ~p"/installation/resources",
+            ~p"/installation",
+            ~p"/installation/audit"
+          ] do
         assert {:error, {:redirect, %{to: "/"}}} = conn |> log_in_person(user) |> live(path)
       end
     end
@@ -146,17 +151,19 @@ defmodule EhosWeb.NavigationTest do
       assert active.("/applicationsx") == []
       assert active.("/people") == ["nav-people"]
       assert active.("/installation") == ["nav-installation"]
-      assert active.("/installation/domain") == ["nav-installation"]
-      assert active.("/audit") == ["nav-installation"]
-      assert active.("/environments/staging") == ["nav-installation"]
-      assert active.("/resources/pg-1") == ["nav-installation"]
-      assert active.("/logs") == ["nav-installation"]
-      assert active.("/credentials") == ["account-credentials"]
-      assert active.("/me") == ["account-roles"]
-      assert active.("/me/activity") == ["account-activity"]
-      assert active.("/people/settings") == ["account-profile"]
-      assert active.("/github-accounts") == ["account-profile"]
-      assert active.("/system/settings") == ["account-profile"]
+      assert active.("/installation/domains") == ["nav-installation"]
+      assert active.("/installation/audit") == ["nav-installation"]
+      assert active.("/installation/environments/staging") == ["nav-installation"]
+      assert active.("/installation/resources/pg-1") == ["nav-installation"]
+      assert active.("/installation/logs") == ["nav-installation"]
+      assert active.("/account/credentials") == ["account-credentials"]
+      assert active.("/account/roles") == ["account-roles"]
+      assert active.("/account/activity") == ["account-activity"]
+      assert active.("/account/profile") == ["account-profile"]
+      assert active.("/account/profile/github") == ["account-profile"]
+      assert active.("/account/profile/theme") == ["account-profile"]
+      # D-230: Sign-ins has an address of its own, so it, not Profile, owns its page (#2370).
+      assert active.("/account/sign-ins") == ["account-sign-ins"]
     end
 
     @tag evidence: "D-42"
@@ -169,7 +176,8 @@ defmodule EhosWeb.NavigationTest do
 
     @tag evidence: "D-42"
     test "is marked in the account box on a page of the account", %{conn: conn} do
-      {:ok, view, _html} = conn |> log_in_person(person_fixture()) |> live(~p"/credentials")
+      {:ok, view, _html} =
+        conn |> log_in_person(person_fixture()) |> live(~p"/account/credentials")
 
       assert ids(view, "#account [aria-current=page]") == ["account-open"]
       refute has_element?(view, "#navigation [aria-current]")
@@ -181,7 +189,7 @@ defmodule EhosWeb.NavigationTest do
       conn = log_in_person(conn, administrator())
 
       for path <-
-            ~w(/me /people/settings /system/settings /me/activity) do
+            ~w(/account/roles /account/profile /account/profile/theme /account/activity) do
         {:ok, view, _html} = live(conn, path)
         assert ids(view, "#account [aria-current=page]") == ["account-open"], path
       end
@@ -202,7 +210,7 @@ defmodule EhosWeb.NavigationTest do
 
       # The account shows its tabs itself; the menu does not repeat them.
       assert account_menu(view) == ~w(account-open log-out)
-      assert has_element?(view, ~s(#account-open[href="/me"]), "Account")
+      assert has_element?(view, ~s(#account-open[href="/account/roles"]), "Account")
       assert has_element?(view, ~s(#account #log-out[data-method="delete"]))
     end
 
@@ -216,7 +224,7 @@ defmodule EhosWeb.NavigationTest do
 
       refute has_element?(view, "#navigation")
       assert account_menu(view) == ~w(account-open log-out)
-      assert has_element?(view, ~s(#account-open[href="/people/settings"]))
+      assert has_element?(view, ~s(#account-open[href="/account/profile"]))
       assert has_element?(view, "#account #log-out")
     end
 

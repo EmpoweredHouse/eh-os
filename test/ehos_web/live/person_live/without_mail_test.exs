@@ -54,7 +54,7 @@ defmodule EhosWeb.PersonLive.WithoutMailTest do
 
     test "an email change is refused, since it would need a mailed confirmation", %{conn: conn} do
       forget_sent_email()
-      {:ok, lv, _html} = live(conn, ~p"/people/settings")
+      {:ok, lv, _html} = live(conn, ~p"/account/profile")
 
       assert has_element?(lv, "#email_change_needs_mail")
       assert has_element?(lv, "#email_form button[disabled]")

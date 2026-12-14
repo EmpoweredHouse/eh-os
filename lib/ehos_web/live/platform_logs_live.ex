@@ -1,7 +1,7 @@
 defmodule EhosWeb.PlatformLogsLive do
   @moduledoc """
-  The installation's tab Logs (D-223), at `/logs`. It shows EHOS's own logs (D-93, D-102): its
-  governance plane's, its operator's and the rest of `ehos-system`'s, for whoever holds
+  The installation's tab Logs (D-223), at `/installation/logs`. It shows EHOS's own logs (D-93,
+  D-102): its governance plane's, its operator's and the rest of `ehos-system`'s, for whoever holds
   `ehos.platform_telemetry.read` at the whole platform. The page is `EhosWeb.LogsPage`'s, which
   reads as the API does.
   """
@@ -61,7 +61,7 @@ defmodule EhosWeb.PlatformLogsLive do
     query =
       filters |> LogsPage.filters() |> Map.reject(fn {_key, value} -> value in [nil, ""] end)
 
-    {:noreply, push_patch(socket, to: ~p"/logs?#{query}")}
+    {:noreply, push_patch(socket, to: ~p"/installation/logs?#{query}")}
   end
 
   def handle_event("older", _params, socket), do: {:noreply, LogsPage.older(socket)}

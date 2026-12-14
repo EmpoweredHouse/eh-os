@@ -24,7 +24,7 @@ defmodule EhosWeb.PersonSessionControllerTest do
       conn = get(conn, ~p"/")
       response = html_response(conn, 200)
       assert response =~ person.email
-      assert response =~ ~p"/people/settings"
+      assert response =~ ~p"/account/profile"
       assert response =~ ~p"/people/log-out"
     end
 
@@ -90,7 +90,7 @@ defmodule EhosWeb.PersonSessionControllerTest do
       conn = get(conn, ~p"/")
       response = html_response(conn, 200)
       assert response =~ person.email
-      assert response =~ ~p"/people/settings"
+      assert response =~ ~p"/account/profile"
       assert response =~ ~p"/people/log-out"
     end
 
@@ -116,7 +116,7 @@ defmodule EhosWeb.PersonSessionControllerTest do
       conn = get(conn, ~p"/")
       response = html_response(conn, 200)
       assert response =~ person.email
-      assert response =~ ~p"/people/settings"
+      assert response =~ ~p"/account/profile"
       assert response =~ ~p"/people/log-out"
     end
 

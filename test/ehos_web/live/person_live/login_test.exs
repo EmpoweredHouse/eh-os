@@ -258,7 +258,7 @@ defmodule EhosWeb.PersonLive.LoginTest do
       conn =
         conn
         |> log_in_person(person_fixture())
-        |> put_session(:person_return_to, ~p"/people/settings")
+        |> put_session(:person_return_to, ~p"/account/profile")
 
       {:ok, lv, _html} = live(conn, ~p"/people/reauthenticate")
 

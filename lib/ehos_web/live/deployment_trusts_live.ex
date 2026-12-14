@@ -1,7 +1,7 @@
 defmodule EhosWeb.DeploymentTrustsLive do
   @moduledoc """
   Lists, sets and removes an application's trusts of GitHub repositories (D-110), at
-  `/applications/:name/deployment-trusts`: which repositories' GitHub Actions may deploy its
+  `/applications/:name/settings`: which repositories' GitHub Actions may deploy its
   candidates to its ephemeral environments, on behalf of the person whose GitHub account started
   the run, and for which refs. Without a GitHub App, the page warns that no one can link
   the account that starts a run (D-222).
@@ -68,7 +68,7 @@ defmodule EhosWeb.DeploymentTrustsLive do
           <.button
             variant="primary"
             id="new-trust-button"
-            patch={~p"/applications/#{@application.name}/deployment-trusts?new"}
+            patch={~p"/applications/#{@application.name}/settings?new"}
           >
             Trust a repository
           </.button>
@@ -199,7 +199,7 @@ defmodule EhosWeb.DeploymentTrustsLive do
           <.button id="trust" type="submit" variant="primary">Trust repository</.button>
           <.link
             id="back-to-trusts"
-            patch={~p"/applications/#{@application.name}/deployment-trusts"}
+            patch={~p"/applications/#{@application.name}/settings"}
             class="text-sm underline"
           >
             Cancel
@@ -238,7 +238,7 @@ defmodule EhosWeb.DeploymentTrustsLive do
       new? ->
         {:noreply,
          push_patch(socket,
-           to: ~p"/applications/#{socket.assigns.application.name}/deployment-trusts"
+           to: ~p"/applications/#{socket.assigns.application.name}/settings"
          )}
 
       true ->
@@ -264,7 +264,7 @@ defmodule EhosWeb.DeploymentTrustsLive do
         {:noreply,
          socket
          |> put_flash(:info, "You trusted the repository #{trust.repository}.")
-         |> push_patch(to: ~p"/applications/#{application.name}/deployment-trusts")}
+         |> push_patch(to: ~p"/applications/#{application.name}/settings")}
 
       {:error, %Ecto.Changeset{} = changeset} ->
         {:noreply,
@@ -277,7 +277,7 @@ defmodule EhosWeb.DeploymentTrustsLive do
         {:noreply,
          socket
          |> put_flash(:error, said(:forbidden, :trust))
-         |> push_patch(to: ~p"/applications/#{application.name}/deployment-trusts")}
+         |> push_patch(to: ~p"/applications/#{application.name}/settings")}
 
       # The form stays, for the reason to be read beside it; the list is read when it is shown.
       {:error, reason} ->

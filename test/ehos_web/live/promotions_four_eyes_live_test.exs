@@ -67,7 +67,7 @@ defmodule EhosWeb.PromotionsFourEyesLiveTest do
     {:ok, view, _html} =
       build_conn()
       |> log_in_person(c.administrator)
-      |> live(~p"/applications/ledger/promotions/#{c.promotion.id}")
+      |> live(~p"/applications/ledger/releases/#{c.promotion.id}")
 
     assert has_element?(view, "#promotion-review")
     assert has_element?(view, "#four-eyes-off")
@@ -75,7 +75,7 @@ defmodule EhosWeb.PromotionsFourEyesLiveTest do
 
   test "the list says four eyes is off, from its overview", c do
     {:ok, view, _html} =
-      build_conn() |> log_in_person(c.administrator) |> live(~p"/applications/ledger/promotions")
+      build_conn() |> log_in_person(c.administrator) |> live(~p"/applications/ledger/releases")
 
     assert has_element?(view, "#four-eyes-off")
   end

@@ -32,7 +32,7 @@ defmodule Ehos.DeploymentIdentities.GitHubLink do
   @authorize_url "https://github.com/login/oauth/authorize"
   # The GitHub App's one callback URL, which its manifest names (D-222, "The GitHub App").
   @callback_path "/github-accounts/callback"
-  @accounts_path "/github-accounts"
+  @accounts_path "/account/profile/github"
   @attempt_seconds 600
   # How long a person's repeated refused takes of one attempt go unrecorded after their first: the
   # attempt's time and the hour `GitHubAccounts` keeps it past its expiry. A row kept longer, for

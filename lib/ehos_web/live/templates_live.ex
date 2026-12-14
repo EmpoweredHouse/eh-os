@@ -6,17 +6,17 @@ defmodule EhosWeb.TemplatesLive do
   defaults on it, and which hold role entries or a standing people agreement there (D-161), or
   service entries (D-188).
 
-  `/templates`, the installation's tab Templates (D-223), lists them; `/templates/new` opens the
-  form that creates one, with its resources, in the head of the list; `/templates/:name` is one
-  template, a page under the tab, read and changed in place, section by section.
-  `/templates/:name/edit`, its old address, leads there.
+  `/installation/templates`, the installation's tab Templates (D-223), lists them;
+  `/installation/templates/new` opens the form that creates one, with its resources, in the head of
+  the list; `/installation/templates/:name` is one template, a page under the tab, read and changed
+  in place, section by section. `/installation/templates/:name/edit`, its old address, leads there.
 
   Whoever may see the environments may see the templates. Changing them needs
   `ehos.environment.manage` on the whole platform: the forms and actions are shown only to its
-  holders, `/templates/new` sends anyone else back to the list, and `Ehos.Environments.Templates`
-  checks it again. Only resources serving non-production are offered, and the decision refuses
-  any other. Which applications keep secret defaults on a template is shown as the
-  secrets' own permission lets each be seen; which hold role entries or a standing people
+  holders, `/installation/templates/new` sends anyone else back to the list, and
+  `Ehos.Environments.Templates` checks it again. Only resources serving non-production are offered,
+  and the decision refuses any other. Which applications keep secret defaults on a template is shown
+  as the secrets' own permission lets each be seen; which hold role entries or a standing people
   agreement, to whoever may see something they hold there, and how many others do.
   """
 
@@ -48,7 +48,7 @@ defmodule EhosWeb.TemplatesLive do
         object={@object}
         active="templates"
         title={@template.name}
-        path={[{"Templates", ~p"/templates"}]}
+        path={[{"Templates", ~p"/installation/templates"}]}
         switcher={switcher(@siblings, @template)}
       >
         <:actions :if={
@@ -356,7 +356,7 @@ defmodule EhosWeb.TemplatesLive do
           </.docs_link>
         </:description>
         <:actions :if={@manage?}>
-          <.button variant="primary" id="new-template" patch={~p"/templates/new"}>
+          <.button variant="primary" id="new-template" patch={~p"/installation/templates/new"}>
             New environment template
           </.button>
         </:actions>
@@ -419,7 +419,7 @@ defmodule EhosWeb.TemplatesLive do
               <.button variant="primary" id="create-template" phx-disable-with="Creating...">
                 Create environment template
               </.button>
-              <.button id="cancel-template" patch={~p"/templates"}>Cancel</.button>
+              <.button id="cancel-template" patch={~p"/installation/templates"}>Cancel</.button>
             </div>
           </.form>
         </:form>
@@ -433,7 +433,9 @@ defmodule EhosWeb.TemplatesLive do
           id="template-list"
           rows={@streams.templates}
           align="middle"
-          row_link={fn {_id, template} -> {:navigate, ~p"/templates/#{template.name}"} end}
+          row_link={
+            fn {_id, template} -> {:navigate, ~p"/installation/templates/#{template.name}"} end
+          }
           row_label={fn {_id, template} -> template.name end}
         >
           <:col :let={{id, template}} label="Name">
@@ -533,11 +535,12 @@ defmodule EhosWeb.TemplatesLive do
 
       # Its old address, which links and bookmarks may still hold.
       :edit ->
-        {:noreply, push_navigate(socket, to: ~p"/templates/#{params["name"]}", replace: true)}
+        {:noreply,
+         push_navigate(socket, to: ~p"/installation/templates/#{params["name"]}", replace: true)}
 
       # Creating one needs ehos.environment.manage: someone who may only see them is shown the list.
       :new when not socket.assigns.manage? ->
-        {:noreply, push_navigate(socket, to: ~p"/templates")}
+        {:noreply, push_navigate(socket, to: ~p"/installation/templates")}
 
       :new ->
         {:noreply,
@@ -572,7 +575,7 @@ defmodule EhosWeb.TemplatesLive do
         {:noreply,
          socket
          |> put_bindings(template, chosen(params))
-         |> push_navigate(to: ~p"/templates/#{template.name}")}
+         |> push_navigate(to: ~p"/installation/templates/#{template.name}")}
 
       {:error, %Ecto.Changeset{} = changeset} ->
         {:noreply,
@@ -602,7 +605,7 @@ defmodule EhosWeb.TemplatesLive do
           {:noreply,
            socket
            |> put_flash(:info, "You removed the environment template #{removed.name}.")
-           |> push_navigate(to: ~p"/templates")}
+           |> push_navigate(to: ~p"/installation/templates")}
 
         result ->
           said(result, socket, &"You removed the environment template #{&1.name}.")
@@ -874,7 +877,9 @@ defmodule EhosWeb.TemplatesLive do
   defp load_page(%{assigns: %{live_action: :show, template: %Template{name: name}}} = socket) do
     case Templates.get_template_by_name(name) do
       nil ->
-        socket |> put_flash(:error, refusal(:not_found)) |> push_navigate(to: ~p"/templates")
+        socket
+        |> put_flash(:error, refusal(:not_found))
+        |> push_navigate(to: ~p"/installation/templates")
 
       template ->
         socket
@@ -912,13 +917,13 @@ defmodule EhosWeb.TemplatesLive do
            do: %{
              id: sibling.name,
              label: sibling.name,
-             to: ~p"/templates/#{sibling.name}",
+             to: ~p"/installation/templates/#{sibling.name}",
              state: sibling.default && "Default"
            }
          )}
       ],
       current: template.name,
-      all: {"All environment templates", ~p"/templates"}
+      all: {"All environment templates", ~p"/installation/templates"}
     }
   end
 
@@ -979,9 +984,7 @@ defmodule EhosWeb.TemplatesLive do
   # The Previews tab of an application, where its defaults on each environment template are set.
   # #2386: the application's Previews tab on this environment template.
   defp previews_link(application, template),
-    do:
-      {:navigate,
-       ~p"/applications/#{application.name}?#{[tab: "template-defaults", template: template.name]}"}
+    do: {:navigate, ~p"/applications/#{application.name}/previews?#{[template: template.name]}"}
 
   defp field_name(:seed_profile), do: "seed profile"
   defp field_name(field), do: Atom.to_string(field)

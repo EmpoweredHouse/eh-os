@@ -62,7 +62,8 @@ defmodule EhosWeb.ApplicationDeploymentsLiveTest do
   end
 
   test "opens to a deployer who may not register, at the overview", c do
-    {:ok, view, _html} = live(operator(c.conn), ~p"/applications/ledger")
+    conn = operator(c.conn)
+    {:ok, view, _html} = live(conn, ~p"/applications/ledger")
 
     refute has_element?(view, "#object-tab-access")
     refute has_element?(view, "#versions-tab")
@@ -75,7 +76,11 @@ defmodule EhosWeb.ApplicationDeploymentsLiveTest do
     assert has_element?(view, "#where-it-runs-#{first.name} + #where-it-runs-#{second.name}")
     assert has_element?(view, "#where-it-runs-#{first.name}", "ephemeral")
 
-    render_patch(view, ~p"/applications/ledger?environment=#{c.target.name}")
+    {:ok, view, _html} =
+      view
+      |> element("#where-it-runs-#{c.target.name} a")
+      |> render_click()
+      |> follow_redirect(conn, ~p"/applications/ledger/environments/#{c.target.name}")
 
     assert has_element?(view, "#in-force-image", @image)
     assert has_element?(view, "#in-force-manifest", c.in_force.manifest_digest)
@@ -95,7 +100,7 @@ defmodule EhosWeb.ApplicationDeploymentsLiveTest do
     {:ok, last} = Deployments.deploy(c.admin, c.target, @image, v2())
 
     {:ok, view, _html} =
-      live(operator(c.conn), ~p"/applications/ledger?environment=#{c.target.name}")
+      live(operator(c.conn), ~p"/applications/ledger/environments/#{c.target.name}")
 
     assert has_element?(view, "#in-force-image", @image)
     first = "#deployment-#{c.in_force.id}-next"
@@ -114,7 +119,7 @@ defmodule EhosWeb.ApplicationDeploymentsLiveTest do
 
   test "says why the card Before is empty where nothing else was deployed", c do
     {:ok, view, _html} =
-      live(operator(c.conn), ~p"/applications/ledger?environment=#{c.target.name}")
+      live(operator(c.conn), ~p"/applications/ledger/environments/#{c.target.name}")
 
     assert has_element?(view, "#before #deployment-#{c.failed.id}")
     refute has_element?(view, "#before-empty")
@@ -122,7 +127,7 @@ defmodule EhosWeb.ApplicationDeploymentsLiveTest do
     other = environment_fixture()
 
     {:ok, view, _html} =
-      live(operator(c.conn), ~p"/applications/ledger?environment=#{other.name}")
+      live(operator(c.conn), ~p"/applications/ledger/environments/#{other.name}")
 
     assert has_element?(view, "#no-deployment")
     assert has_element?(view, "#before-empty #no-past-deployments", "No other deployments")
@@ -135,7 +140,7 @@ defmodule EhosWeb.ApplicationDeploymentsLiveTest do
     production = environment_fixture(%{type: "production"})
 
     {:ok, view, _html} =
-      live(operator(c.conn), ~p"/applications/ledger?environment=#{production.name}")
+      live(operator(c.conn), ~p"/applications/ledger/environments/#{production.name}")
 
     refute has_element?(view, "#deploy")
 
@@ -150,14 +155,14 @@ defmodule EhosWeb.ApplicationDeploymentsLiveTest do
 
     assert has_element?(view, "#in-force-explained", "puts the roles of the candidate in force")
     refute has_element?(view, "#production-promotions")
-    assert has_element?(view, "#object-tab-releases[href='/applications/ledger/promotions']")
+    assert has_element?(view, "#object-tab-releases[href='/applications/ledger/releases']")
     assert has_element?(view, "#before-explained", "refused before they ran")
   end
 
   # D-65: the deployment in force moved, by the poller, while its tab was open.
   test "reads the open tab again when one of the application's deployments there moves", c do
     {:ok, view, _html} =
-      live(operator(c.conn), ~p"/applications/ledger?environment=#{c.target.name}")
+      live(operator(c.conn), ~p"/applications/ledger/environments/#{c.target.name}")
 
     assert has_element?(view, "#in-force-state", "activating")
 
@@ -175,7 +180,7 @@ defmodule EhosWeb.ApplicationDeploymentsLiveTest do
 
   test "shows a refusal from the record, with why", c do
     {:ok, view, _html} =
-      live(operator(c.conn), ~p"/applications/ledger?environment=#{c.staging.name}")
+      live(operator(c.conn), ~p"/applications/ledger/environments/#{c.staging.name}")
 
     refusal = Repo.get_by!(Event, action: "deployment.deploy", outcome: :refused)
 
@@ -201,7 +206,8 @@ defmodule EhosWeb.ApplicationDeploymentsLiveTest do
     kind = environment_fixture(%{name: "#{staging.name}-kind"})
     builds = environment_fixture(%{name: "builds"})
 
-    {:ok, view, _html} = live(operator(c.conn), ~p"/applications/ledger")
+    conn = operator(c.conn)
+    {:ok, view, _html} = live(conn, ~p"/applications/ledger")
 
     ids =
       view
@@ -211,7 +217,7 @@ defmodule EhosWeb.ApplicationDeploymentsLiveTest do
       |> LazyHTML.attribute("id")
 
     assert ids -- Enum.uniq(ids) == []
-    render_patch(view, ~p"/applications/ledger?tab=environments")
+    {:ok, view, _html} = live(conn, ~p"/applications/ledger/environments")
     assert has_element?(view, "#application-environments-#{kind.name}")
     assert has_element?(view, "#application-environments-#{builds.name}")
     assert has_element?(view, "#object-tab-builds")
@@ -228,27 +234,34 @@ defmodule EhosWeb.ApplicationDeploymentsLiveTest do
            )
 
     # On an environment's page, the switcher puts production apart from the ephemeral ones.
-    render_patch(view, ~p"/applications/ledger?environment=#{staging.name}")
+    {:ok, view, _html} = live(conn, ~p"/applications/ledger/environments/#{staging.name}")
     assert has_element?(view, "#object-switcher-#{production.name}")
     assert has_element?(view, "#object-switcher-#{staging.name}[aria-current='page']")
   end
 
   test "keeps the versions for a holder of ehos.application.register, and the tabs beside them",
        c do
-    {:ok, view, _html} =
-      live(log_in_person(c.conn, c.admin.person), ~p"/applications/ledger?tab=roles")
+    conn = log_in_person(c.conn, c.admin.person)
+    {:ok, view, _html} = live(conn, ~p"/applications/ledger/access")
 
     assert has_element?(view, "#object-tab-access[aria-current='page']")
     assert has_element?(view, "#versions-tab")
     refute has_element?(view, "#deployments")
 
-    render_patch(view, ~p"/applications/ledger?tab=environments")
+    {:ok, view, _html} =
+      view
+      |> element("#object-tab-environments")
+      |> render_click()
+      |> follow_redirect(conn, ~p"/applications/ledger/environments")
 
-    view
-    |> element("#application-environments-#{c.target.name} a[href*='environment=']")
-    |> render_click()
+    path = ~p"/applications/ledger/environments/#{c.target.name}"
 
-    assert_patch(view, ~p"/applications/ledger?environment=#{c.target.name}")
+    {:ok, view, _html} =
+      view
+      |> element("#application-environments-#{c.target.name} a[href='#{path}']")
+      |> render_click()
+      |> follow_redirect(conn, path)
+
     assert has_element?(view, "#in-force-image", @image)
     refute has_element?(view, "#versions-tab")
   end
@@ -265,7 +278,7 @@ defmodule EhosWeb.ApplicationDeploymentsLiveTest do
     {:ok, view, _html} =
       live(
         log_in_person(c.conn, bound),
-        ~p"/applications/ledger?environment=#{c.target.name}"
+        ~p"/applications/ledger/environments/#{c.target.name}"
       )
 
     assert has_element?(view, "#object-tab-access")
@@ -276,7 +289,7 @@ defmodule EhosWeb.ApplicationDeploymentsLiveTest do
 
   test "sends back someone who may see no deployment of it there", c do
     assert {:error, {:live_redirect, %{to: "/applications/ledger", flash: flash}}} =
-             live(operator(c.conn), ~p"/applications/ledger?environment=elsewhere")
+             live(operator(c.conn), ~p"/applications/ledger/environments/elsewhere")
 
     assert flash["error"] =~ "cannot see ledger in elsewhere"
   end
@@ -312,7 +325,7 @@ defmodule EhosWeb.ApplicationDeploymentsLiveTest do
     {:ok, _} = Deployments.deploy(c.admin, c.target, @image, with_api)
 
     {:ok, view, _html} =
-      live(operator(c.conn), ~p"/applications/ledger?environment=#{c.target.name}")
+      live(operator(c.conn), ~p"/applications/ledger/environments/#{c.target.name}")
 
     # The manifest's canonical form orders its entries.
     for host <- ["ledger", "ledger-api"],
@@ -333,7 +346,7 @@ defmodule EhosWeb.ApplicationDeploymentsLiveTest do
     {:ok, _} = Deployments.deploy(c.admin, c.target, @image, private)
 
     {:ok, view, _html} =
-      live(operator(c.conn), ~p"/applications/ledger?environment=#{c.target.name}")
+      live(operator(c.conn), ~p"/applications/ledger/environments/#{c.target.name}")
 
     assert has_element?(view, "#no-address")
     refute has_element?(view, "#in-force-address-0")

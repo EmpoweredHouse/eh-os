@@ -32,7 +32,7 @@ defmodule EhosWeb.MyAssistantsLiveTest do
       unreached = environment_fixture()
       bind_role(person, "ehos.data_reader", {:application, c.application_id, staging.id})
 
-      {:ok, lv, _html} = c.conn |> log_in_person(person) |> live(~p"/me/assistants")
+      {:ok, lv, _html} = c.conn |> log_in_person(person) |> live(~p"/account/assistants")
 
       assert has_element?(lv, "#mcp-address_root_text", Credentials.assistant_root())
 
@@ -58,7 +58,7 @@ defmodule EhosWeb.MyAssistantsLiveTest do
         bind_role(person, "ehos.data_reader", {:application, c.application_id, named.id})
       end
 
-      {:ok, lv, _html} = c.conn |> log_in_person(person) |> live(~p"/me/assistants")
+      {:ok, lv, _html} = c.conn |> log_in_person(person) |> live(~p"/account/assistants")
 
       assert has_element?(lv, "#mcp-address_root_text", Credentials.assistant_root())
 
@@ -70,7 +70,8 @@ defmodule EhosWeb.MyAssistantsLiveTest do
     test "says when the installation runs no MCP server", c do
       stub(SettingsMock, :mcp_server?, fn -> false end)
 
-      {:ok, lv, _html} = c.conn |> log_in_person(person_fixture()) |> live(~p"/me/assistants")
+      {:ok, lv, _html} =
+        c.conn |> log_in_person(person_fixture()) |> live(~p"/account/assistants")
 
       assert has_element?(lv, "#no-mcp-server")
       refute has_element?(lv, "#mcp-addresses-list")
@@ -78,9 +79,9 @@ defmodule EhosWeb.MyAssistantsLiveTest do
     end
 
     test "is a tab of the account", c do
-      {:ok, lv, _html} = c.conn |> log_in_person(person_fixture()) |> live(~p"/me/activity")
+      {:ok, lv, _html} = c.conn |> log_in_person(person_fixture()) |> live(~p"/account/activity")
 
-      assert has_element?(lv, ~s(#object-tabs #object-tab-assistants[href="/me/assistants"]))
+      assert has_element?(lv, ~s(#object-tabs #object-tab-assistants[href="/account/assistants"]))
     end
   end
 
@@ -96,7 +97,8 @@ defmodule EhosWeb.MyAssistantsLiveTest do
 
       other = listed_client_fixture(url: unique_url("assistant.example"))
 
-      {:ok, lv, _html} = c.conn |> log_in_person(person_fixture()) |> live(~p"/me/assistants")
+      {:ok, lv, _html} =
+        c.conn |> log_in_person(person_fixture()) |> live(~p"/account/assistants")
 
       assert has_element?(lv, "#assistant-claude", "Add custom connector")
       assert has_element?(lv, "#assistant-chatgpt", "Add custom MCP server")
@@ -116,15 +118,16 @@ defmodule EhosWeb.MyAssistantsLiveTest do
 
     test "with no listed assistant, says an administrator allows one, linked for an administrator",
          c do
-      {:ok, lv, _html} = c.conn |> log_in_person(person_fixture()) |> live(~p"/me/assistants")
+      {:ok, lv, _html} =
+        c.conn |> log_in_person(person_fixture()) |> live(~p"/account/assistants")
 
       assert has_element?(lv, "#no-listed-assistants")
       refute has_element?(lv, "#assistant-clients-link")
 
       {:ok, lv, _html} =
-        c.conn |> log_in_person(c.administrator) |> live(~p"/me/assistants")
+        c.conn |> log_in_person(c.administrator) |> live(~p"/account/assistants")
 
-      assert has_element?(lv, ~s(#assistant-clients-link[href="/assistant-clients"]))
+      assert has_element?(lv, ~s(#assistant-clients-link[href="/installation/assistant-clients"]))
     end
   end
 end

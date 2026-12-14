@@ -159,7 +159,7 @@ defmodule EhosWeb.PageControllerTest do
 
       assert count(
                document,
-               ~s(#{row} a[href="/applications/office?environment=#{staging.name}"])
+               ~s(#{row} a[href="/applications/office/environments/#{staging.name}"])
              ) == 1
 
       deployment!(administrator, version, staging, :active)
@@ -228,7 +228,9 @@ defmodule EhosWeb.PageControllerTest do
                "The ephemeral environment #{ending.name} of office ends in 5 hours"
 
       assert text(document, row) =~ "Ends soon"
-      assert text(document, ~s(#{row} a[href="/environments/#{ending.name}"])) == "Extend"
+
+      assert text(document, ~s(#{row} a[href="/installation/environments/#{ending.name}"])) ==
+               "Extend"
     end
 
     test "says how a person gets an application when they hold no role in one", %{conn: conn} do

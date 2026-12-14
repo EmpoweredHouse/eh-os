@@ -1,9 +1,9 @@
 defmodule EhosWeb.ApplicationLive.ServiceAgreements do
   @moduledoc """
-  Shows service agreements on an environment's tab of an application's page (D-175): on a utility
-  service's, the applications that ask to call it there, with "Agree" and "Withdraw" for whoever may
-  deploy it there; on an application's, the utility services it asks to call there, and whether it
-  may. Both show the hosts outside the installation that the service's version in force there
+  Shows service agreements on the page of an environment of an application
+  (`EhosWeb.ApplicationEnvironmentLive`, D-175): on a utility service's, the applications that ask
+  to call it there, with "Agree" and "Withdraw" for whoever may deploy it there; on an
+  application's, the utility services it asks to call there, and whether it may. Both show the hosts outside the installation that the service's version in force there
   names, and the application's side, which agrees to them; on an application's, with "Agree" and
   "Withdraw" for that side for whoever may approve its releases there. The sentences of a decision
   and of its refusal are here, and the API says them too (`EhosWeb.ServiceAgreementController`).
@@ -105,7 +105,7 @@ defmodule EhosWeb.ApplicationLive.ServiceAgreements do
         <:col :let={request} label="Utility service">
           <.link
             :if={request.service_id}
-            navigate={~p"/applications/#{request.service}?#{[environment: @environment.name]}"}
+            navigate={~p"/applications/#{request.service}/environments/#{@environment.name}"}
             class="font-mono underline"
           >
             {request.service}

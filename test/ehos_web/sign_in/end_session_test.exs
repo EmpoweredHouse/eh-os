@@ -151,7 +151,7 @@ defmodule EhosWeb.SignIn.EndSessionTest do
     do: get(browser, "/oauth/end_session?" <> URI.encode_query(params))
 
   defp signed_in_to_console?(browser),
-    do: browser |> get(~p"/people/settings") |> Map.get(:status) == 200
+    do: browser |> get(~p"/account/profile") |> Map.get(:status) == 200
 
   defp log_in_with_token(conn, token), do: init_test_session(conn, %{person_token: token})
 

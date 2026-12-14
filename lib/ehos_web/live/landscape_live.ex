@@ -177,7 +177,7 @@ defmodule EhosWeb.LandscapeLive do
         <%!-- D-137: how many are left out for this reader, and never which. --%>
         <p :if={@landscape.hidden_applications > 0} id="landscape-hidden">
           {hidden(@landscape.hidden_applications)}
-          <.link id="landscape-hidden-roles" navigate={~p"/me"}>My roles</.link>
+          <.link id="landscape-hidden-roles" navigate={~p"/account/roles"}>My roles</.link>
           lists the roles that you hold.
         </p>
       </section>

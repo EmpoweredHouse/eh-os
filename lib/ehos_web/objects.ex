@@ -108,26 +108,27 @@ defmodule EhosWeb.Objects do
   defp definitions(:installation) do
     [
       {"overview", "Overview", [{EhosWeb.InstallationLive, ~p"/installation"}]},
-      {"environments", "Environments", [{EhosWeb.EnvironmentsLive, ~p"/environments"}]},
-      {"templates", "Templates", [{EhosWeb.TemplatesLive, ~p"/templates"}]},
-      {"resources", "Resources", [{EhosWeb.ResourcesLive, ~p"/resources"}]},
+      {"environments", "Environments",
+       [{EhosWeb.EnvironmentsLive, ~p"/installation/environments"}]},
+      {"templates", "Templates", [{EhosWeb.TemplatesLive, ~p"/installation/templates"}]},
+      {"resources", "Resources", [{EhosWeb.ResourcesLive, ~p"/installation/resources"}]},
       # The records of the installation, and the domains of every application for a domain
       # manager.
       {"domains", "Domains",
        [
-         {EhosWeb.InstallationDomainLive, ~p"/installation/domain"},
-         {EhosWeb.DomainsLive, ~p"/domains"}
+         {EhosWeb.InstallationDomainLive, ~p"/installation/domains"},
+         {EhosWeb.DomainsLive, ~p"/installation/domains/applications"}
        ]},
       {"assistant-clients", "AI assistant clients",
-       [{EhosWeb.AssistantClientsLive, ~p"/assistant-clients"}]},
+       [{EhosWeb.AssistantClientsLive, ~p"/installation/assistant-clients"}]},
       # The page shows the requests to send mail only to whoever manages mail.
       {"mail", "Mail",
        [
-         {{:all, [EhosWeb.InstallationLive, {"ehos.mail.manage", :platform}]},
-          ~p"/installation?#{[tab: "mail"]}"}
+         {{:all, [EhosWeb.InstallationMailLive, {"ehos.mail.manage", :platform}]},
+          ~p"/installation/mail"}
        ]},
-      {"logs", "Logs", [{EhosWeb.PlatformLogsLive, ~p"/logs"}]},
-      {"audit", "Audit", [{EhosWeb.AuditLive, ~p"/audit"}]}
+      {"logs", "Logs", [{EhosWeb.PlatformLogsLive, ~p"/installation/logs"}]},
+      {"audit", "Audit", [{EhosWeb.AuditLive, ~p"/installation/audit"}]}
     ]
   end
 
@@ -136,23 +137,23 @@ defmodule EhosWeb.Objects do
   # the console's people have (D-222). The other tabs are pages of the console (D-131).
   defp definitions(:account) do
     [
-      {"roles", "Roles", [{:console, ~p"/me"}]},
+      {"roles", "Roles", [{:console, ~p"/account/roles"}]},
       {"profile", "Profile",
        [
-         {:signed_in, ~p"/people/settings"},
-         {:signed_in, ~p"/system/settings"},
-         {:console, ~p"/github-accounts"}
+         {:signed_in, ~p"/account/profile"},
+         {:signed_in, ~p"/account/profile/theme"},
+         {:console, ~p"/account/profile/github"}
        ]},
-      {"sign-ins", "Sign-ins", [{:signed_in, ~p"/people/settings?tab=sign-ins"}]},
-      {"assistants", "AI assistants", [{:console, ~p"/me/assistants"}]},
-      {"credentials", "Credentials", [{:console, ~p"/credentials"}]},
-      {"data-sessions", "Data sessions", [{:console, ~p"/me/sessions"}]},
-      {"activity", "Activity", [{:console, ~p"/me/activity"}]}
+      {"sign-ins", "Sign-ins", [{:signed_in, ~p"/account/sign-ins"}]},
+      {"assistants", "AI assistants", [{:console, ~p"/account/assistants"}]},
+      {"credentials", "Credentials", [{:console, ~p"/account/credentials"}]},
+      {"data-sessions", "Data sessions", [{:console, ~p"/account/data-sessions"}]},
+      {"activity", "Activity", [{:console, ~p"/account/activity"}]}
     ]
   end
 
-  # The tabs of an application link to the pages of today, most of them a tab of
-  # `EhosWeb.ApplicationLive`; the page shows each part to whom it lets in.
+  # The tabs of an application, each a LiveView of its own (D-230); the page shows each part to
+  # whom it lets in.
   defp definitions(:application, %Application{name: name}) do
     page = ~p"/applications/#{name}"
 
@@ -161,37 +162,36 @@ defmodule EhosWeb.Objects do
       # D-146: the builds, and the deployment of an image by hand for whoever may deploy.
       {"builds", "Builds",
        [
-         {EhosWeb.ApplicationLive, ~p"/applications/#{name}?tab=builds"},
-         {within(EhosWeb.DeployLive), ~p"/deploy?application=#{name}"}
+         {EhosWeb.ApplicationBuildsLive, ~p"/applications/#{name}/builds"},
+         {within(EhosWeb.DeployLive), ~p"/applications/#{name}/builds/deploy"}
        ]},
-      {"releases", "Releases", [{EhosWeb.PromotionsLive, ~p"/applications/#{name}/promotions"}]},
+      {"releases", "Releases", [{EhosWeb.PromotionsLive, ~p"/applications/#{name}/releases"}]},
       {"environments", "Environments",
-       [{EhosWeb.ApplicationLive, ~p"/applications/#{name}?tab=environments"}]},
+       [{EhosWeb.ApplicationEnvironmentsLive, ~p"/applications/#{name}/environments"}]},
       {"previews", "Previews",
        [
-         {{:all, [EhosWeb.ApplicationLive, {:applies, &previews?/2}]},
-          ~p"/applications/#{name}?tab=template-defaults"}
+         {{:all, [EhosWeb.ApplicationPreviewsLive, {:applies, &previews?/2}]},
+          ~p"/applications/#{name}/previews"}
        ]},
       # The roles and their versions, and the role bindings for whoever manages them.
       {"access", "Access",
        [
-         {{"ehos.application.register", :within_application},
-          ~p"/applications/#{name}?tab=roles"},
+         {{"ehos.application.register", :within_application}, ~p"/applications/#{name}/access"},
          {within(EhosWeb.BindingsLive), ~p"/bindings"}
        ]},
-      {"domains", "Domains", [{EhosWeb.DomainsLive, ~p"/domains"}]},
+      {"domains", "Domains", [{EhosWeb.DomainsLive, ~p"/installation/domains/applications"}]},
       # D-103: the secrets of an environment, for whoever manages or deploys there.
       {"secrets", "Secrets",
        [
          {{:all,
            [
-             EhosWeb.ApplicationLive,
+             EhosWeb.ApplicationSecretsLive,
              {["ehos.secret.manage", "ehos.application.deploy"], :within_application}
-           ]}, ~p"/applications/#{name}?tab=secrets"}
+           ]}, ~p"/applications/#{name}/secrets"}
        ]},
       {"logs", "Logs", [{EhosWeb.LogsLive, ~p"/applications/#{name}/logs"}]},
       {"settings", "Settings",
-       [{EhosWeb.DeploymentTrustsLive, ~p"/applications/#{name}/deployment-trusts"}]}
+       [{EhosWeb.DeploymentTrustsLive, ~p"/applications/#{name}/settings"}]}
     ]
   end
 
@@ -202,7 +202,7 @@ defmodule EhosWeb.Objects do
     {:all, [page, {capability, :within_application}]}
   end
 
-  # What `EhosWeb.ApplicationLive` asks before it shows the tab of the environment templates.
+  # What `EhosWeb.ApplicationPreviewsLive` asks before it shows the tab of the environment templates.
   defp previews?(scope, application) do
     Secrets.manageable?(scope, application, :application) or
       TemplateEntries.settable?(scope, application) or

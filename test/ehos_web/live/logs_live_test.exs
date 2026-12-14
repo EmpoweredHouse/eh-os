@@ -203,7 +203,7 @@ defmodule EhosWeb.LogsLiveTest do
     {:ok, view, _html} =
       c.conn
       |> log_in_person(c.reader)
-      |> live(~p"/applications/#{c.application.name}?#{[environment: c.staging.name]}")
+      |> live(~p"/applications/#{c.application.name}/environments/#{c.staging.name}")
 
     assert has_element?(view, "#environment-logs[href='#{logs(c, c.staging)}']")
   end
@@ -251,7 +251,8 @@ defmodule EhosWeb.LogsLiveTest do
         end
       )
 
-      {:ok, view, _html} = c.conn |> log_in_person(c.administrator) |> live(~p"/logs")
+      {:ok, view, _html} =
+        c.conn |> log_in_person(c.administrator) |> live(~p"/installation/logs")
 
       view |> form("#log-filters", filters: %{grep: "ehos"}) |> render_submit()
       path = assert_patch(view)
@@ -267,7 +268,9 @@ defmodule EhosWeb.LogsLiveTest do
 
     test "are read at the whole platform, under Installation in the menu", c do
       stub_log_store([line("2026-10-13T10:00:00Z", "operator up", "ehos-operator-1")])
-      {:ok, view, _html} = c.conn |> log_in_person(c.administrator) |> live(~p"/logs")
+
+      {:ok, view, _html} =
+        c.conn |> log_in_person(c.administrator) |> live(~p"/installation/logs")
 
       assert has_element?(view, "#nav-installation[aria-current=page]")
       assert has_element?(view, "#object-tab-logs[aria-current=page]")
@@ -277,7 +280,8 @@ defmodule EhosWeb.LogsLiveTest do
     end
 
     test "are closed to someone bound on an application only", c do
-      assert {:error, {:redirect, _to}} = c.conn |> log_in_person(c.reader) |> live(~p"/logs")
+      assert {:error, {:redirect, _to}} =
+               c.conn |> log_in_person(c.reader) |> live(~p"/installation/logs")
     end
   end
 

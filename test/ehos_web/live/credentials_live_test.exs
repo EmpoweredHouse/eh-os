@@ -28,7 +28,7 @@ defmodule EhosWeb.CredentialsLiveTest do
   end
 
   defp open(conn, person) do
-    {:ok, view, _html} = conn |> log_in_person(person) |> live(~p"/credentials")
+    {:ok, view, _html} = conn |> log_in_person(person) |> live(~p"/account/credentials")
     view
   end
 

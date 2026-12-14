@@ -1,10 +1,10 @@
 defmodule EhosWeb.DomainsLive do
   @moduledoc """
-  A page under the installation's tab Domains (D-223), at `/domains`: the domains of the
-  company's own mapped to applications (D-155): each
-  mapping with what it is mapped to, its state, who added it and when, and a form that maps a
-  domain to the public entry of an application in a production environment. Each mapping links to
-  its page (`EhosWeb.DomainLive`), which shows the DNS record to make.
+  A page under the installation's tab Domains (D-223), at `/installation/domains/applications`: the
+  domains of the company's own mapped to applications (D-155): each mapping with what it is mapped
+  to, its state, who added it and when, and a form that maps a domain to the public entry of an
+  application in a production environment. Each mapping links to its page (`EhosWeb.DomainLive`),
+  which shows the DNS record to make.
 
   It needs `ehos.domain.manage` at the platform. `GET` and `POST /api/v1/domains` do the same, from
   the same functions (`Ehos.Domains`), which check and record each decision.

@@ -333,9 +333,9 @@ defmodule Ehos.Release do
 
       $ bin/ehos eval 'Ehos.Release.create_environment("production", "production")'
 
-  The console does the same on `/environments`; this is for an installer before anyone can sign
-  in. It runs where the server does, in the governance pod, since it writes to the cluster as the
-  server's service account (D-55, D-58).
+  The console does the same on `/installation/environments`; this is for an installer before anyone
+  can sign in. It runs where the server does, in the governance pod, since it writes to the cluster
+  as the server's service account (D-55, D-58).
 
   An ephemeral environment made here belongs to no application, and expires (D-133): after the
   installation's default, or after `hours`, within its maximum. Whoever holds

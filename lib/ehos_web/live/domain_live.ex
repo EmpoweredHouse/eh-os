@@ -39,7 +39,13 @@ defmodule EhosWeb.DomainLive do
             @mapping.mapped_at,
             "%Y-%m-%d"
           )}.
-          <.link id="back-to-domains" navigate={~p"/domains"} class="underline">All domains</.link>
+          <.link
+            id="back-to-domains"
+            navigate={~p"/installation/domains/applications"}
+            class="underline"
+          >
+            All domains
+          </.link>
         </:subtitle>
         <:actions>
           <.button
@@ -228,7 +234,7 @@ defmodule EhosWeb.DomainLive do
   end
 
   defp back(:forbidden), do: ~p"/"
-  defp back(:not_found), do: ~p"/domains"
+  defp back(:not_found), do: ~p"/installation/domains/applications"
 
   @impl true
   def handle_params(params, _uri, socket) do
@@ -250,7 +256,7 @@ defmodule EhosWeb.DomainLive do
            :info,
            "You removed the mapping of #{mapping.name}. Delete its CNAME record at your DNS provider."
          )
-         |> push_navigate(to: ~p"/domains")}
+         |> push_navigate(to: ~p"/installation/domains/applications")}
 
       {:error, reason} ->
         {:noreply, put_flash(socket, :error, DomainsLive.refusal(reason))}

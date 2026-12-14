@@ -2,7 +2,7 @@ defmodule EhosWeb.PromotionsLive do
   @moduledoc """
   Lists an application's candidates and asks for, reviews and decides their promotions to
   production (D-105), at
-  `/applications/:name/promotions`, for whoever holds `ehos.application.deploy`,
+  `/applications/:name/releases`, for whoever holds `ehos.application.deploy`,
   `ehos.application.register` or `ehos.release.approve` within the application, as
   `Ehos.Promotions.overview/3` reads them.
 
@@ -14,7 +14,7 @@ defmodule EhosWeb.PromotionsLive do
   while someone else's request waits there is refused until the person says, on a notice that
   names it, that theirs replaces that one.
 
-  A promotion is reviewed on a page of its own, `/applications/:name/promotions/:id`, and
+  A promotion is reviewed on a page of its own, `/applications/:name/releases/:id`, and
   the list only lists; the address it had below the list, `?promotion=<id>`, patches there, so
   links in mail and bookmarks keep leading to it. Its review shows what its approval binds to (the candidate's image
   and manifest digests, and the authority it puts in force against the version in force now), why
@@ -71,7 +71,7 @@ defmodule EhosWeb.PromotionsLive do
         <.link
           :if={@live_action == :show}
           id="back-to-promotions"
-          patch={~p"/applications/#{@application.name}/promotions"}
+          patch={~p"/applications/#{@application.name}/releases"}
           class="underline"
         >
           Back to the promotions of {@application.name}
@@ -302,7 +302,7 @@ defmodule EhosWeb.PromotionsLive do
     [
       {"Applications", ~p"/applications"},
       {application.name, ~p"/applications/#{application.name}"},
-      {"Releases", ~p"/applications/#{application.name}/promotions"}
+      {"Releases", ~p"/applications/#{application.name}/releases"}
     ]
   end
 
@@ -1075,7 +1075,7 @@ defmodule EhosWeb.PromotionsLive do
           |> put_flash(:error, @no_such)
 
         # #764: a page with nothing to show leads back to the list, which says why.
-        {:noreply, push_patch(socket, to: ~p"/applications/#{application.name}/promotions")}
+        {:noreply, push_patch(socket, to: ~p"/applications/#{application.name}/releases")}
     end
   end
 
@@ -1129,8 +1129,7 @@ defmodule EhosWeb.PromotionsLive do
           })
 
         if socket.assigns.live_action == :show,
-          do:
-            {:noreply, push_patch(socket, to: ~p"/applications/#{application.name}/promotions")},
+          do: {:noreply, push_patch(socket, to: ~p"/applications/#{application.name}/releases")},
           else: {:noreply, load(socket)}
 
       # D-132: refused for the readers it breaks alone, it may be asked for as a break on purpose.
@@ -1303,7 +1302,7 @@ defmodule EhosWeb.PromotionsLive do
     do:
       socket
       |> assign(:reason_form, reason_form())
-      |> push_patch(to: ~p"/applications/#{socket.assigns.application.name}/promotions")
+      |> push_patch(to: ~p"/applications/#{socket.assigns.application.name}/releases")
 
   defp left(socket, id, refusing?, _review), do: left_refusal(socket, id, refusing?)
 
@@ -1409,10 +1408,10 @@ defmodule EhosWeb.PromotionsLive do
        |> load()}
 
   defp review_path(application, id),
-    do: ~p"/applications/#{application.name}/promotions/#{id}"
+    do: ~p"/applications/#{application.name}/releases/#{id}"
 
   defp review_path(application, id, refuse: true),
-    do: ~p"/applications/#{application.name}/promotions/#{id}?#{[refuse: true]}"
+    do: ~p"/applications/#{application.name}/releases/#{id}?#{[refuse: true]}"
 
   defp said(:would_be_refused),
     do: "Production does not accept this candidate. Ask again to see the reasons."

@@ -1,9 +1,10 @@
 defmodule EhosWeb.ApplicationLive.Secrets do
   @moduledoc """
-  Shows and sets the secrets on an application's page (`EhosWeb.ApplicationLive`): those of an
-  environment, on its tab, and those for the ephemeral environments made from each environment
-  template, on a tab of their own (D-99, D-103); each set on a form of its own, which never keeps
-  a value; and what the page and EHOS's API say of a refused change.
+  Shows and sets the secrets of an application (D-99, D-103): those of an environment, on the tab
+  Secrets (`EhosWeb.ApplicationSecretsLive`), and those for the ephemeral environments made from
+  each environment template, on the tab Previews (`EhosWeb.ApplicationPreviewsLive`); each set on
+  a form of its own, which never keeps a value; and what the page and EHOS's API say of a refused
+  change.
   """
 
   use EhosWeb, :html
@@ -44,7 +45,7 @@ defmodule EhosWeb.ApplicationLive.Secrets do
           id="new-secret"
           class="btn btn-secondary btn-sm"
           patch={
-            ~p"/applications/#{@application.name}?#{[tab: "secrets", environment: @environment.name, set: "secret"]}"
+            ~p"/applications/#{@application.name}/secrets?#{[environment: @environment.name, set: "secret"]}"
           }
         >
           Set a secret
@@ -100,9 +101,7 @@ defmodule EhosWeb.ApplicationLive.Secrets do
           <.button variant="primary" id="set-secret" type="submit">Set secret</.button>
           <.link
             id="back-to-secrets"
-            patch={
-              ~p"/applications/#{@application.name}?#{[tab: "secrets", environment: @environment.name]}"
-            }
+            patch={~p"/applications/#{@application.name}/secrets?#{[environment: @environment.name]}"}
             class="text-sm underline"
           >
             Cancel
@@ -140,7 +139,7 @@ defmodule EhosWeb.ApplicationLive.Secrets do
           id="new-default"
           class="btn btn-secondary btn-sm"
           patch={
-            ~p"/applications/#{@application.name}?#{[tab: "template-defaults", template: @template, set: "default"]}"
+            ~p"/applications/#{@application.name}/previews?#{[template: @template, set: "default"]}"
           }
         >
           Set a secret

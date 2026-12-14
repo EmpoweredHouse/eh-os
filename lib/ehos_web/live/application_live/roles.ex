@@ -1,6 +1,6 @@
 defmodule EhosWeb.ApplicationLive.Roles do
   @moduledoc """
-  Shows the tab Access of an application's page (`EhosWeb.ApplicationLive`): for each
+  Shows the tab Access of an application (`EhosWeb.ApplicationAccessLive`): for each
   environment, the version of the manifest in force there, how it came there, and whether the
   deployment in force carries it; then each version, newest first, with what changed from the one
   before it and its roles.
@@ -188,7 +188,7 @@ defmodule EhosWeb.ApplicationLive.Roles do
           version in force.
         <% %{how: :deployment, deployment: %{} = deployment} = put -> %>
           With <.link
-            patch={~p"/applications/#{@application.name}?#{[environment: @row.environment.name]}"}
+            navigate={~p"/applications/#{@application.name}/environments/#{@row.environment.name}"}
             class="underline"
           >
             deployment {String.slice(deployment.id, 0, 8)}
@@ -227,7 +227,7 @@ defmodule EhosWeb.ApplicationLive.Roles do
       <.badge :if={not @match?} kind={:error}>other version</.badge>
       <span class="mt-1 block text-xs text-fg-tertiary">
         <.link
-          patch={~p"/applications/#{@application.name}?#{[environment: @row.environment.name]}"}
+          navigate={~p"/applications/#{@application.name}/environments/#{@row.environment.name}"}
           class="underline"
         >
           Deployment {String.slice(@row.deployed.id, 0, 8)}

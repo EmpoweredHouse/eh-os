@@ -285,7 +285,7 @@ defmodule EhosWeb.LandscapeLiveTest do
     assert hidden =~ "You cannot see 1 application that runs here"
     assert hidden =~ "for a role on it."
     refute hidden =~ "role on them"
-    assert has_element?(view, "#landscape-hidden #landscape-hidden-roles[href='/me']")
+    assert has_element?(view, "#landscape-hidden #landscape-hidden-roles[href='/account/roles']")
   end
 
   test "says how many it leaves out beside the one box nothing describes it draws for its reader",
@@ -403,7 +403,10 @@ defmodule EhosWeb.LandscapeLiveTest do
 
   test "is offered on the environment's page and on the application's tab there", c do
     {:ok, environment, _html} =
-      live(log_in_person(c.conn, c.administrator), ~p"/environments/#{c.target.name}")
+      live(
+        log_in_person(c.conn, c.administrator),
+        ~p"/installation/environments/#{c.target.name}"
+      )
 
     assert has_element?(
              environment,
@@ -413,7 +416,7 @@ defmodule EhosWeb.LandscapeLiveTest do
     {:ok, application, _html} =
       live(
         log_in_person(c.conn, c.administrator),
-        ~p"/applications/ledger?environment=#{c.target.name}"
+        ~p"/applications/ledger/environments/#{c.target.name}"
       )
 
     at_ledger = ~p"/landscape?#{[environment: c.target.name, application: "ledger"]}"
@@ -428,7 +431,7 @@ defmodule EhosWeb.LandscapeLiveTest do
     {:ok, application, _html} =
       live(
         log_in_person(c.conn, c.administrator),
-        ~p"/applications/nodocs?environment=#{c.target.name}"
+        ~p"/applications/nodocs/environments/#{c.target.name}"
       )
 
     note = application |> element("#environment-landscape-undescribed") |> render()
@@ -443,7 +446,7 @@ defmodule EhosWeb.LandscapeLiveTest do
     {:ok, application, _html} =
       live(
         log_in_person(c.conn, c.administrator),
-        ~p"/applications/pending?environment=#{c.target.name}"
+        ~p"/applications/pending/environments/#{c.target.name}"
       )
 
     assert has_element?(application, "#environment-landscape")
@@ -457,7 +460,7 @@ defmodule EhosWeb.LandscapeLiveTest do
     {:ok, application, _html} =
       live(
         log_in_person(c.conn, c.administrator),
-        ~p"/applications/twice?environment=#{c.target.name}"
+        ~p"/applications/twice/environments/#{c.target.name}"
       )
 
     assert has_element?(application, "#environment-landscape")
@@ -470,7 +473,7 @@ defmodule EhosWeb.LandscapeLiveTest do
     {:ok, application, _html} =
       live(
         log_in_person(c.conn, c.administrator),
-        ~p"/applications/unread?environment=#{c.target.name}"
+        ~p"/applications/unread/environments/#{c.target.name}"
       )
 
     note = application |> element("#environment-landscape-undescribed") |> render()
@@ -503,7 +506,9 @@ defmodule EhosWeb.LandscapeLiveTest do
       {:application, c.ledger.application_id, elsewhere.id}
     )
 
-    {:ok, view, _html} = live(log_in_person(c.conn, operator), ~p"/environments/#{c.target.name}")
+    {:ok, view, _html} =
+      live(log_in_person(c.conn, operator), ~p"/installation/environments/#{c.target.name}")
+
     refute has_element?(view, "#environment-landscape")
   end
 end

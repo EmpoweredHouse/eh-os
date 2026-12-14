@@ -102,7 +102,7 @@ defmodule EhosWeb.Home do
         label: "Failed deployment",
         what: "The deployment of #{application} failed in #{environment}",
         detail: "Failed #{Format.at(deployment.updated_at)}. It stays here until one succeeds.",
-        to: ~p"/applications/#{application}?#{[environment: environment]}",
+        to: ~p"/applications/#{application}/environments/#{environment}",
         action: "Open"
       }
     end
@@ -120,7 +120,7 @@ defmodule EhosWeb.Home do
           "The ephemeral environment #{environment.name} of #{environment.application.name} " <>
             "ends in #{time_left(DateTime.diff(environment.expires_at, now))}",
         detail: "It ends #{Format.at(environment.expires_at)}. Extend it to keep it.",
-        to: ~p"/environments/#{environment.name}",
+        to: ~p"/installation/environments/#{environment.name}",
         action: "Extend"
       }
     end
@@ -142,7 +142,7 @@ defmodule EhosWeb.Home do
         detail:
           "Asked #{Format.at(promotion.inserted_at)}. " <>
             "Tried in #{promotion.candidate.environment.name}.",
-        to: ~p"/applications/#{promotion.application.name}/promotions/#{promotion.id}"
+        to: ~p"/applications/#{promotion.application.name}/releases/#{promotion.id}"
       }
     end
   end

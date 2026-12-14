@@ -16,6 +16,7 @@ defmodule EhosWeb.ApplicationSecretsLiveTest do
   alias Ehos.Deployments
   alias Ehos.Environments.Templates
   alias Ehos.Repo
+  alias EhosWeb.ApplicationLive.Tabs
 
   # An environment's page reads its state from the cluster when it opens.
   setup do: mock_environment_status_not_found()
@@ -46,7 +47,7 @@ defmodule EhosWeb.ApplicationSecretsLiveTest do
     {:ok, view, _html} =
       live(
         log_in_person(c.conn, c.administrator),
-        ~p"/applications/office?tab=secrets&environment=staging"
+        ~p"/applications/office/secrets?environment=staging"
       )
 
     assert has_element?(view, "#no-secrets")
@@ -64,7 +65,7 @@ defmodule EhosWeb.ApplicationSecretsLiveTest do
       |> form("#secret-form", secret: %{name: "smtp_password", value: @value})
       |> render_submit()
 
-    assert_patch(view, ~p"/applications/office?#{[tab: "secrets", environment: "staging"]}")
+    assert_patch(view, ~p"/applications/office/secrets?#{[environment: "staging"]}")
     refute html =~ @value
     assert render(view) =~ "You set the secret smtp_password in staging, version 1."
     assert has_element?(view, "#secret-smtp_password", c.administrator.email)
@@ -96,7 +97,7 @@ defmodule EhosWeb.ApplicationSecretsLiveTest do
     {:ok, view, html} =
       live(
         log_in_person(c.conn, operator),
-        ~p"/applications/office?tab=secrets&environment=staging"
+        ~p"/applications/office/secrets?environment=staging"
       )
 
     assert has_element?(view, "#secret-smtp_password")
@@ -105,19 +106,21 @@ defmodule EhosWeb.ApplicationSecretsLiveTest do
     refute html =~ @value
 
     # The form's address takes them to the tab's (#688), which is gathered once (#699).
-    assert {:error,
-            {:live_redirect, %{to: "/applications/office?tab=secrets&environment=staging"}}} =
+    assert {:error, {:live_redirect, %{to: "/applications/office/secrets?environment=staging"}}} =
              live(
                log_in_person(c.conn, operator),
-               ~p"/applications/office?#{[environment: "staging", set: "secret"]}"
+               ~p"/applications/office/secrets?#{[environment: "staging", set: "secret"]}"
              )
 
     {_html, read} =
       Ehos.Queries.made_by(view.pid, fn ->
-        render_patch(view, ~p"/applications/office?#{[environment: "staging", set: "secret"]}")
+        render_patch(
+          view,
+          ~p"/applications/office/secrets?#{[environment: "staging", set: "secret"]}"
+        )
       end)
 
-    assert_patch(view, ~p"/applications/office?#{[tab: "secrets", environment: "staging"]}")
+    assert_patch(view, ~p"/applications/office/secrets?#{[environment: "staging"]}")
     assert Enum.count(read, &(&1 == "secrets")) == 1
   end
 
@@ -147,7 +150,7 @@ defmodule EhosWeb.ApplicationSecretsLiveTest do
     {:ok, view, _html} =
       live(
         log_in_person(c.conn, c.administrator),
-        ~p"/applications/office?#{[environment: "staging", set: "secret"]}"
+        ~p"/applications/office/secrets?#{[environment: "staging", set: "secret"]}"
       )
 
     view
@@ -176,7 +179,7 @@ defmodule EhosWeb.ApplicationSecretsLiveTest do
     {:ok, view, _html} =
       live(
         log_in_person(c.conn, c.administrator),
-        ~p"/applications/office?#{[environment: "staging", set: "secret"]}"
+        ~p"/applications/office/secrets?#{[environment: "staging", set: "secret"]}"
       )
 
     mock_session_exiting()
@@ -204,7 +207,7 @@ defmodule EhosWeb.ApplicationSecretsLiveTest do
     {:ok, view, _html} =
       live(
         log_in_person(c.conn, c.administrator),
-        ~p"/applications/office?tab=secrets&environment=staging"
+        ~p"/applications/office/secrets?environment=staging"
       )
 
     socket = %Phoenix.LiveView.Socket{assigns: %{__changed__: %{}, flash: %{}}}
@@ -212,14 +215,14 @@ defmodule EhosWeb.ApplicationSecretsLiveTest do
     log =
       ExUnit.CaptureLog.capture_log(fn ->
         assert {:noreply, raised} =
-                 EhosWeb.ApplicationLive.guard_secret_event(socket, fn ->
+                 Tabs.guard_secret_event(socket, fn ->
                    raise ArgumentError, "rendering failed for #{@value}"
                  end)
 
         assert raised.assigns.flash["error"] =~ "Check the list before you set the value again"
 
         assert {:noreply, _exited} =
-                 EhosWeb.ApplicationLive.guard_secret_event(socket, fn ->
+                 Tabs.guard_secret_event(socket, fn ->
                    exit({:boom, @value})
                  end)
       end)
@@ -252,11 +255,16 @@ defmodule EhosWeb.ApplicationSecretsLiveTest do
 
     made_from(sandbox, Repo.preload(other, :application).application)
 
-    {:ok, view, _html} = live(log_in_person(c.conn, c.administrator), ~p"/applications/office")
+    conn = log_in_person(c.conn, c.administrator)
+    {:ok, view, _html} = live(conn, ~p"/applications/office")
     refute has_element?(view, "#template-defaults")
 
-    view |> element("#object-tab-previews") |> render_click()
-    assert_patch(view, ~p"/applications/office?#{[tab: "template-defaults"]}")
+    {:ok, view, _html} =
+      view
+      |> element("#object-tab-previews")
+      |> render_click()
+      |> follow_redirect(conn, ~p"/applications/office/previews")
+
     assert has_element?(view, "#no-defaults-sandbox")
     # #2386: the tab shows the template with the most previews of the application, and counts
     # only the application's own.
@@ -278,7 +286,7 @@ defmodule EhosWeb.ApplicationSecretsLiveTest do
 
     assert_patch(
       view,
-      ~p"/applications/office?#{[tab: "template-defaults", template: "sandbox"]}"
+      ~p"/applications/office/previews?#{[template: "sandbox"]}"
     )
 
     refute html =~ @value
@@ -307,13 +315,13 @@ defmodule EhosWeb.ApplicationSecretsLiveTest do
     {:ok, view, _html} =
       live(
         log_in_person(c.conn, c.administrator),
-        ~p"/applications/office?#{[tab: "template-defaults"]}"
+        ~p"/applications/office/previews"
       )
 
     assert has_element?(view, "#template-switch-sandbox[aria-current=page]")
 
     view |> element("#template-switch-#{review}") |> render_click()
-    assert_patch(view, ~p"/applications/office?#{[tab: "template-defaults", template: review]}")
+    assert_patch(view, ~p"/applications/office/previews?#{[template: review]}")
     assert has_element?(view, "#previews-explained", review)
     assert has_element?(view, "#no-defaults-#{review}")
 
@@ -324,7 +332,7 @@ defmodule EhosWeb.ApplicationSecretsLiveTest do
     |> form("#default-form", default: %{name: "smtp_password", value: @value})
     |> render_submit()
 
-    assert_patch(view, ~p"/applications/office?#{[tab: "template-defaults", template: review]}")
+    assert_patch(view, ~p"/applications/office/previews?#{[template: review]}")
     assert has_element?(view, "#default-#{review}-smtp_password")
     refute has_element?(view, "#default-sandbox-smtp_password")
 
@@ -332,7 +340,7 @@ defmodule EhosWeb.ApplicationSecretsLiveTest do
     {:ok, view, _html} =
       live(
         log_in_person(c.conn, c.administrator),
-        ~p"/applications/office?#{[tab: "template-defaults", template: "removed-long-ago"]}"
+        ~p"/applications/office/previews?#{[template: "removed-long-ago"]}"
       )
 
     assert has_element?(view, "#template-switch-sandbox[aria-current=page]")
@@ -342,7 +350,7 @@ defmodule EhosWeb.ApplicationSecretsLiveTest do
     {:ok, view, _html} =
       live(
         log_in_person(c.conn, c.administrator),
-        ~p"/applications/office?#{[tab: "secrets", environment: "staging"]}"
+        ~p"/applications/office/secrets?#{[environment: "staging"]}"
       )
 
     render_submit(view, "set_secret", %{
@@ -358,7 +366,7 @@ defmodule EhosWeb.ApplicationSecretsLiveTest do
     {:ok, view, _html} =
       live(
         log_in_person(c.conn, c.administrator),
-        ~p"/applications/office?#{[tab: "secrets", environment: "staging"]}"
+        ~p"/applications/office/secrets?#{[environment: "staging"]}"
       )
 
     apply_unknown_migration()
@@ -378,7 +386,7 @@ defmodule EhosWeb.ApplicationSecretsLiveTest do
     {:ok, view, _html} =
       live(
         log_in_person(c.conn, c.administrator),
-        ~p"/applications/office?#{[tab: "template-defaults", set: "default"]}"
+        ~p"/applications/office/previews?#{[set: "default"]}"
       )
 
     view
@@ -398,12 +406,12 @@ defmodule EhosWeb.ApplicationSecretsLiveTest do
     {:ok, view, _html} =
       live(
         log_in_person(c.conn, c.administrator),
-        ~p"/applications/office?#{[tab: "template-defaults", set: "default"]}"
+        ~p"/applications/office/previews?#{[set: "default"]}"
       )
 
     view |> element("#back-to-defaults") |> render_click()
 
-    assert_patch(view, ~p"/applications/office?#{[tab: "template-defaults"]}")
+    assert_patch(view, ~p"/applications/office/previews")
     assert has_element?(view, "#template-defaults")
   end
 
@@ -413,7 +421,7 @@ defmodule EhosWeb.ApplicationSecretsLiveTest do
     {:ok, view, _html} =
       live(
         log_in_person(c.conn, c.administrator),
-        ~p"/applications/office?#{[environment: "staging", set: "secret"]}"
+        ~p"/applications/office/secrets?#{[environment: "staging", set: "secret"]}"
       )
 
     mock_write_taking_the_role()
@@ -422,9 +430,9 @@ defmodule EhosWeb.ApplicationSecretsLiveTest do
     |> form("#secret-form", secret: %{name: "smtp_password", value: @value})
     |> render_submit()
 
-    assert_patch(view, ~p"/applications/office")
-    assert has_element?(view, "#flash-error", "can no longer see")
-    refute render(view) =~ @value
+    assert {"/applications/office", flash} = assert_redirect(view)
+    assert flash["error"] =~ "can no longer see"
+    refute inspect(flash) =~ @value
   end
 
   # #699: a secret refused to someone no longer managing them leaves its form, and its address.
@@ -433,7 +441,7 @@ defmodule EhosWeb.ApplicationSecretsLiveTest do
     {:ok, view, _html} =
       live(
         log_in_person(c.conn, c.administrator),
-        ~p"/applications/office?#{[environment: "staging", set: "secret"]}"
+        ~p"/applications/office/secrets?#{[environment: "staging", set: "secret"]}"
       )
 
     Ehos.Repo.delete_all(Ehos.Authority.RoleBinding)
@@ -448,7 +456,7 @@ defmodule EhosWeb.ApplicationSecretsLiveTest do
       end)
 
     assert Enum.count(read, &(&1 == "secrets")) == 1
-    assert_patch(view, ~p"/applications/office?#{[tab: "secrets", environment: "staging"]}")
+    assert_patch(view, ~p"/applications/office/secrets?#{[environment: "staging"]}")
     assert has_element?(view, "#flash-error", "a role that grants ehos.secret.manage")
     refute has_element?(view, "#secret-form")
     refute render(view) =~ @value
@@ -464,7 +472,7 @@ defmodule EhosWeb.ApplicationSecretsLiveTest do
     {:ok, view, _html} =
       live(
         log_in_person(c.conn, c.administrator),
-        ~p"/applications/office?#{[tab: "template-defaults", set: "default"]}"
+        ~p"/applications/office/previews?#{[set: "default"]}"
       )
 
     Ehos.Repo.delete_all(Ehos.Authority.RoleBinding)
@@ -481,7 +489,7 @@ defmodule EhosWeb.ApplicationSecretsLiveTest do
     # application, so the tab stays with its service entries (D-188), and no secret default.
     assert_patch(
       view,
-      ~p"/applications/office?#{[tab: "template-defaults", template: "sandbox"]}"
+      ~p"/applications/office/previews?#{[template: "sandbox"]}"
     )
 
     refute has_element?(view, "#default-form")
@@ -493,7 +501,7 @@ defmodule EhosWeb.ApplicationSecretsLiveTest do
     {:ok, view, _html} =
       live(
         log_in_person(c.conn, c.administrator),
-        ~p"/applications/office?#{[environment: "staging", set: "secret"]}"
+        ~p"/applications/office/secrets?#{[environment: "staging", set: "secret"]}"
       )
 
     Ehos.Repo.delete_all(Ehos.Authority.RoleBinding)
@@ -502,8 +510,9 @@ defmodule EhosWeb.ApplicationSecretsLiveTest do
     |> form("#secret-form", secret: %{name: "DATABASE_URL", value: @value})
     |> render_submit()
 
-    assert has_element?(view, "#flash-error", "can no longer see")
-    refute render(view) =~ @value
+    assert {"/applications/office", flash} = assert_redirect(view)
+    assert flash["error"] =~ "can no longer see"
+    refute inspect(flash) =~ @value
   end
 
   # #2386: the form's address, for someone it is not offered to, is the tab's on the same template.
@@ -518,12 +527,12 @@ defmodule EhosWeb.ApplicationSecretsLiveTest do
     operator = person_fixture()
     bind_role(operator, "ehos.platform_operator", {:application, c.application.id})
 
-    tab = ~p"/applications/office?#{[tab: "template-defaults", template: review]}"
+    tab = ~p"/applications/office/previews?#{[template: review]}"
 
     assert {:error, {:live_redirect, %{to: ^tab}}} =
              live(
                log_in_person(c.conn, operator),
-               ~p"/applications/office?#{[tab: "template-defaults", template: review, set: "default"]}"
+               ~p"/applications/office/previews?#{[template: review, set: "default"]}"
              )
   end
 
@@ -540,11 +549,17 @@ defmodule EhosWeb.ApplicationSecretsLiveTest do
 
     bind_role(manager, "ehos.platform_operator", {:application, c.application.id})
 
-    {:ok, view, _html} = live(log_in_person(c.conn, manager), ~p"/applications/office")
+    conn = log_in_person(c.conn, manager)
+    {:ok, view, _html} = live(conn, ~p"/applications/office")
     assert has_element?(view, "#object-tab-previews")
 
     Repo.delete!(binding)
-    view |> element("#object-tab-previews") |> render_click()
+
+    {:ok, view, _html} =
+      view
+      |> element("#object-tab-previews")
+      |> render_click()
+      |> follow_redirect(conn, ~p"/applications/office/previews")
 
     # A platform operator for the application may deploy it, so the tab stays with its service
     # entries (D-188), and no secret default.

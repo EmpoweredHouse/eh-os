@@ -59,7 +59,7 @@ defmodule EhosWeb.UtilityServiceLiveTest do
     {:ok, view, _html} = live(conn, ~p"/applications?new")
     upload(view, "ehos.yaml", ehos_yaml(name))
 
-    assert assert_redirect(view, "/applications/#{name}?tab=roles")["info"] =~
+    assert assert_redirect(view, "/applications/#{name}/access")["info"] =~
              "EHOS recorded the version sha256:"
 
     assert %{kind: :service} = Applications.get_application_by_name(name)
@@ -89,7 +89,7 @@ defmodule EhosWeb.UtilityServiceLiveTest do
     {:ok, view, _html} = live(conn, ~p"/applications?new")
     upload(view, "manifest.json", escaped)
 
-    assert assert_redirect(view, "/applications/#{name}?tab=roles")["info"] =~
+    assert assert_redirect(view, "/applications/#{name}/access")["info"] =~
              "EHOS recorded the version sha256:"
   end
 
@@ -105,21 +105,21 @@ defmodule EhosWeb.UtilityServiceLiveTest do
 
     for path <- [
           ~p"/applications/#{name}",
-          ~p"/applications/#{name}?tab=builds",
-          ~p"/applications/#{name}?tab=roles",
-          ~p"/applications/#{name}?tab=template-defaults",
-          ~p"/applications/#{name}?environment=#{environment.name}",
-          ~p"/applications/#{name}/promotions",
-          ~p"/applications/#{name}/deployment-trusts",
+          ~p"/applications/#{name}/builds",
+          ~p"/applications/#{name}/access",
+          ~p"/applications/#{name}/previews",
+          ~p"/applications/#{name}/environments/#{environment.name}",
+          ~p"/applications/#{name}/releases",
+          ~p"/applications/#{name}/settings",
           ~p"/bindings",
-          ~p"/me",
+          ~p"/account/roles",
           ~p"/landscape?environment=#{environment.name}",
-          ~p"/deploy?application=#{name}&environment=#{environment.name}"
+          ~p"/applications/#{name}/builds/deploy?environment=#{environment.name}"
         ] do
       assert {:ok, _view, _html} = live(conn, path), path
     end
 
-    {:ok, view, _html} = live(conn, ~p"/applications/#{name}?tab=roles")
+    {:ok, view, _html} = live(conn, ~p"/applications/#{name}/access")
     assert view |> element("#application-kind") |> render() =~ "Utility service"
     assert has_element?(view, "#object-tab-access[aria-current='page']")
     assert has_element?(view, "#roles-explained", "no person gets a role of it")
@@ -150,7 +150,7 @@ defmodule EhosWeb.UtilityServiceLiveTest do
         registered_at: DateTime.utc_now()
       })
 
-    {:ok, view, _html} = live(conn, ~p"/applications/#{name}?tab=builds")
+    {:ok, view, _html} = live(conn, ~p"/applications/#{name}/builds")
 
     assert has_element?(
              view,

@@ -569,7 +569,7 @@ defmodule EhosWeb.EnvironmentComponents do
       >
         <:col :let={held} label="Name">
           <.link
-            navigate={~p"/environments/#{held.environment.name}"}
+            navigate={~p"/installation/environments/#{held.environment.name}"}
             class="whitespace-nowrap font-mono underline"
           >
             {held.environment.name}
@@ -722,7 +722,7 @@ defmodule EhosWeb.EnvironmentComponents do
       variant="danger"
       id={@id}
       class={@class}
-      navigate={~p"/environments/#{@name}" <> "#environment-removal"}
+      navigate={~p"/installation/environments/#{@name}" <> "#environment-removal"}
     >
       Remove
     </.button>

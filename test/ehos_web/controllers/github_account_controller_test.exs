@@ -159,7 +159,7 @@ defmodule EhosWeb.GitHubAccountControllerTest do
       assert %{"attempt" => %{"id" => id, "expires_at" => expires_at}, "url" => url} =
                json_response(conn, 201)
 
-      assert url == url(~p"/github-accounts?attempt=#{id}")
+      assert url == url(~p"/account/profile/github?attempt=#{id}")
 
       conn = build_conn() |> as(c.grace) |> get("/api/v1/me/github-accounts/attempts/#{id}")
 

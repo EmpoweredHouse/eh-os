@@ -74,7 +74,7 @@ defmodule EhosWeb.MyRolesLive do
             :if={not @creating_agent?}
             id="new-agent"
             class="btn btn-secondary btn-sm"
-            patch={~p"/me?new"}
+            patch={~p"/account/roles?new"}
           >
             New agent
           </.button>
@@ -86,7 +86,9 @@ defmodule EhosWeb.MyRolesLive do
               <.button variant="primary" id="create-agent" phx-disable-with="Creating...">
                 Create agent
               </.button>
-              <.link id="back-to-my-roles" patch={~p"/me"} class="text-sm underline">Cancel</.link>
+              <.link id="back-to-my-roles" patch={~p"/account/roles"} class="text-sm underline">
+                Cancel
+              </.link>
             </div>
           </.form>
         </:form>
@@ -181,7 +183,7 @@ defmodule EhosWeb.MyRolesLive do
            :info,
            "You created the agent #{agent.name}. It holds no role until a person who manages role bindings gives it one."
          )
-         |> push_patch(to: ~p"/me")}
+         |> push_patch(to: ~p"/account/roles")}
 
       {:error, %Ecto.Changeset{} = changeset} ->
         {:noreply, assign(socket, :agent_form, to_form(%{changeset | action: :insert}))}

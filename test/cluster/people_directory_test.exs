@@ -322,11 +322,19 @@ defmodule Ehos.Cluster.PeopleDirectoryTest do
         other -> flunk("the console's home answered #{inspect(status(other))}")
       end
 
-    assert String.contains?(home, ~s|href="/me"|), "the console shows no navigation"
-    refute String.contains?(home, ~s|href="/environments"|), "the console links Environments"
-    refute String.contains?(home, ~s|href="/resources"|), "the console links Resources"
+    assert String.contains?(home, ~s|href="/account/roles"|), "the console shows no navigation"
 
-    for path <- ["/environments", "/environments/#{@environment}", "/resources"] do
+    refute String.contains?(home, ~s|href="/installation/environments"|),
+           "the console links Environments"
+
+    refute String.contains?(home, ~s|href="/installation/resources"|),
+           "the console links Resources"
+
+    for path <- [
+          "/installation/environments",
+          "/installation/environments/#{@environment}",
+          "/installation/resources"
+        ] do
       case browse(path, session) do
         {:ok, %Req.Response{status: 302} = refused} ->
           assert Req.Response.get_header(refused, "location") == ["/"], path

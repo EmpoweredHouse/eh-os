@@ -215,10 +215,10 @@ defmodule EhosWeb.SourceComponents do
 
   # The build's row in its application's Builds tab, filtered by the ref GitHub's token named.
   defp builds_path(application, %{ref: ref, id: id}) when is_binary(ref),
-    do: ~p"/applications/#{application}?#{[tab: "builds", ref: ref]}" <> "#build-#{id}"
+    do: ~p"/applications/#{application}/builds?#{[ref: ref]}" <> "#build-#{id}"
 
   defp builds_path(application, %{id: id}),
-    do: ~p"/applications/#{application}?#{[tab: "builds"]}" <> "#build-#{id}"
+    do: ~p"/applications/#{application}/builds" <> "#build-#{id}"
 
   # What the token named first; what was stated only for a build no run registered.
   defp build_line(%{run_id: run_id} = build) when is_integer(run_id),

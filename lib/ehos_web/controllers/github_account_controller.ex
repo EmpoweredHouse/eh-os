@@ -81,7 +81,7 @@ defmodule EhosWeb.GitHubAccountController do
             revoke_failed: false,
             expires_at: started.expires_at
           },
-          url: url(~p"/github-accounts?attempt=#{started.id}")
+          url: url(~p"/account/profile/github?attempt=#{started.id}")
         })
 
       {:error, reason} ->

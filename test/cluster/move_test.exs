@@ -332,7 +332,7 @@ defmodule Ehos.Cluster.MoveTest do
       )
 
     assert logged_in.status == 302, "logging in at #{host} answered #{logged_in.status}"
-    {:ok, settings} = at(host, "/people/settings", cacertfile: cacertfile, jar: jar)
+    {:ok, settings} = at(host, "/account/profile", cacertfile: cacertfile, jar: jar)
     settings.status
   end
 end

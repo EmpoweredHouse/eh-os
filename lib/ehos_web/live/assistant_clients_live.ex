@@ -1,10 +1,10 @@
 defmodule EhosWeb.AssistantClientsLive do
   @moduledoc """
-  The installation's tab AI assistant clients (D-223), at `/assistant-clients`. It shows the AI
-  assistants' clients the installation lists (D-214): the AI
-  assistants EHOS knows, each listed with one action while the chart names its host (D-219); each
-  listed URL, whether it is a program on the person's computer, who listed it and when; a form that
-  lists any other URL, and a button that removes one and ends its sign-ins.
+  The installation's tab AI assistant clients (D-223), at `/installation/assistant-clients`. It
+  shows the AI assistants' clients the installation lists (D-214): the AI assistants EHOS knows,
+  each listed with one action while the chart names its host (D-219); each listed URL, whether it is
+  a program on the person's computer, who listed it and when; a form that lists any other URL, and a
+  button that removes one and ends its sign-ins.
 
   It needs `ehos.assistant_client.manage` at the platform. `GET`, `POST` and `DELETE
   /api/v1/assistant-clients` do the same, from the same functions (`Ehos.SignIn.AssistantClients`),

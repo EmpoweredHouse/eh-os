@@ -92,7 +92,7 @@ defmodule EhosWeb.ApplicationFrameLiveTest do
       # The places of the environments, the first 5, each a link to its page.
       assert has_element?(
                view,
-               "#where-it-runs a[href='/applications/ledger?environment=#{c.target.name}']"
+               "#where-it-runs a[href='/applications/ledger/environments/#{c.target.name}']"
              )
 
       assert has_element?(view, "#where-it-runs-#{c.target.name}-runs", "sha256:aaaaaaaaaaaa")
@@ -102,7 +102,7 @@ defmodule EhosWeb.ApplicationFrameLiveTest do
     end
 
     test "shows every environment on its tab Environments", %{conn: conn} = c do
-      {:ok, view, _html} = live(conn, ~p"/applications/ledger?tab=environments")
+      {:ok, view, _html} = live(conn, ~p"/applications/ledger/environments")
 
       assert active(view, "environments")
       assert has_element?(view, "#application-environments-#{c.target.name}")
@@ -112,15 +112,15 @@ defmodule EhosWeb.ApplicationFrameLiveTest do
 
     test "shows the builds on its tab Builds, with a deployment by hand in the foot",
          %{conn: conn} do
-      {:ok, view, _html} = live(conn, ~p"/applications/ledger?tab=builds")
+      {:ok, view, _html} = live(conn, ~p"/applications/ledger/builds")
 
       assert active(view, "builds")
       assert has_element?(view, "#builds-empty")
-      assert has_element?(view, "#builds-foot a[href='/deploy?application=ledger']")
+      assert has_element?(view, "#builds-foot a[href='/applications/ledger/builds/deploy']")
     end
 
     test "shows the roles and their versions on its tab Access", %{conn: conn} = c do
-      {:ok, view, _html} = live(conn, ~p"/applications/ledger?tab=roles")
+      {:ok, view, _html} = live(conn, ~p"/applications/ledger/access")
 
       assert active(view, "access")
       assert has_element?(view, "#roles-in-force #environments-#{c.target.id}")
@@ -129,21 +129,21 @@ defmodule EhosWeb.ApplicationFrameLiveTest do
     end
 
     test "shows the secrets of one environment on its tab Secrets", %{conn: conn} = c do
-      {:ok, view, _html} = live(conn, ~p"/applications/ledger?tab=secrets")
+      {:ok, view, _html} = live(conn, ~p"/applications/ledger/secrets")
 
       assert active(view, "secrets")
       assert has_element?(view, "#secrets")
 
       assert has_element?(
                view,
-               "#secrets-environment-#{c.target.name}[href='/applications/ledger?tab=secrets&environment=#{c.target.name}']"
+               "#secrets-environment-#{c.target.name}[href='/applications/ledger/secrets?environment=#{c.target.name}']"
              )
 
       refute has_element?(view, "#in-force")
     end
 
     test "shows what environment templates give previews on its tab Previews", %{conn: conn} do
-      {:ok, view, _html} = live(conn, ~p"/applications/ledger?tab=template-defaults")
+      {:ok, view, _html} = live(conn, ~p"/applications/ledger/previews")
 
       assert active(view, "previews")
       assert has_element?(view, "#previews-head #no-templates")
@@ -157,7 +157,7 @@ defmodule EhosWeb.ApplicationFrameLiveTest do
         {:ok, %{@ready | delivery: [@taking, %{@taking | application: "payroll"}]}}
       end)
 
-      {:ok, view, _html} = live(conn, ~p"/applications/ledger?environment=#{c.target.name}")
+      {:ok, view, _html} = live(conn, ~p"/applications/ledger/environments/#{c.target.name}")
       render_async(view)
 
       assert active(view, "environments")
@@ -165,12 +165,12 @@ defmodule EhosWeb.ApplicationFrameLiveTest do
 
       assert has_element?(
                view,
-               "#object-switcher-#{c.other.name}[href='/applications/ledger?environment=#{c.other.name}']"
+               "#object-switcher-#{c.other.name}[href='/applications/ledger/environments/#{c.other.name}']"
              )
 
       assert has_element?(
                view,
-               "#object-switcher-all[href='/applications/ledger?tab=environments']"
+               "#object-switcher-all[href='/applications/ledger/environments']"
              )
 
       assert has_element?(view, "#object-path a[href='/applications/ledger']", "ledger")
@@ -194,7 +194,7 @@ defmodule EhosWeb.ApplicationFrameLiveTest do
       assert has_element?(view, "#where-it-runs-#{c.target.name}")
       refute has_element?(view, "#where-it-runs-#{c.other.name}")
 
-      render_patch(view, ~p"/applications/ledger?tab=environments")
+      {:ok, view, _html} = live(conn, ~p"/applications/ledger/environments")
       assert has_element?(view, "#application-environments-#{c.target.name}")
       refute has_element?(view, "#application-environments-#{c.other.name}")
 
@@ -202,7 +202,7 @@ defmodule EhosWeb.ApplicationFrameLiveTest do
       assert has_element?(view, "#object-tab-builds")
       assert has_element?(view, "#object-tab-access")
 
-      {:ok, view, _html} = live(conn, ~p"/deploy?application=ledger")
+      {:ok, view, _html} = live(conn, ~p"/applications/ledger/builds/deploy")
       assert has_element?(view, "#object-header h1", "ledger")
     end
 
@@ -220,11 +220,12 @@ defmodule EhosWeb.ApplicationFrameLiveTest do
       bind_role(reader, "ehos.registrar", {:application, ledger.id})
       bind_role(reader, "ehos.application_administrator", {:application, payroll.id})
 
-      {:ok, view, _html} = live(log_in_person(c.conn, reader), ~p"/applications/ledger?tab=roles")
+      conn = log_in_person(c.conn, reader)
+      {:ok, view, _html} = live(conn, ~p"/applications/ledger/access")
       assert has_element?(view, "#object-tab-access")
       refute has_element?(view, "#access-role-bindings")
 
-      render_patch(view, ~p"/applications/ledger?tab=builds")
+      {:ok, view, _html} = live(conn, ~p"/applications/ledger/builds")
       refute has_element?(view, "#deploy-by-hand")
     end
 
@@ -242,12 +243,12 @@ defmodule EhosWeb.ApplicationFrameLiveTest do
       bind_role(deployer, "ehos.application_administrator", {:application, payroll.id})
       conn = log_in_person(conn, deployer)
 
-      {:ok, view, _html} = live(conn, ~p"/deploy?application=payroll")
+      {:ok, view, _html} = live(conn, ~p"/applications/payroll/builds/deploy")
       assert has_element?(view, "#object-header h1", "payroll")
 
       # The page says nothing of whether an application of the other name exists.
       for name <- ["ledger", "nothing-of-that-name"] do
-        {:ok, view, _html} = live(conn, ~p"/deploy?application=#{name}")
+        {:ok, view, _html} = live(conn, ~p"/applications/#{name}/builds/deploy")
         refute has_element?(view, "#object-header")
       end
     end
@@ -281,7 +282,7 @@ defmodule EhosWeb.ApplicationFrameLiveTest do
         {:ok, [request.id]}
       end)
 
-      {:ok, view, _html} = live(conn, ~p"/applications/ledger?environment=#{c.target.name}")
+      {:ok, view, _html} = live(conn, ~p"/applications/ledger/environments/#{c.target.name}")
       render_async(view)
 
       assert has_element?(view, "#environment-parked-3", "event-5")
@@ -312,7 +313,7 @@ defmodule EhosWeb.ApplicationFrameLiveTest do
       binding = bind_role(registrar, "ehos.application_administrator", {:application, ledger.id})
 
       {:ok, view, _html} =
-        live(log_in_person(c.conn, registrar), ~p"/applications/ledger?tab=roles")
+        live(log_in_person(c.conn, registrar), ~p"/applications/ledger/access")
 
       assert has_element?(view, "#environments #environments-#{c.target.id}")
       refute has_element?(view, "#no-environments")
@@ -336,7 +337,7 @@ defmodule EhosWeb.ApplicationFrameLiveTest do
         end
       end)
 
-      {:ok, view, _html} = live(conn, ~p"/applications/ledger?environment=#{c.target.name}")
+      {:ok, view, _html} = live(conn, ~p"/applications/ledger/environments/#{c.target.name}")
       target = c.target.name
       assert_receive {:reading, ^target, first}
 
@@ -352,7 +353,7 @@ defmodule EhosWeb.ApplicationFrameLiveTest do
 
       # A read of another environment stops the one before, so one runs at a time.
       watched = Process.monitor(first)
-      render_patch(view, ~p"/applications/ledger?environment=#{c.other.name}")
+      render_patch(view, ~p"/applications/ledger/environments/#{c.other.name}")
       other = c.other.name
       assert_receive {:reading, ^other, second}
       assert_receive {:DOWN, ^watched, :process, ^first, {:shutdown, :cancel}}
@@ -368,7 +369,7 @@ defmodule EhosWeb.ApplicationFrameLiveTest do
         {:ok, @ready}
       end)
 
-      {:ok, view, _html} = live(conn, ~p"/applications/ledger?environment=#{c.target.name}")
+      {:ok, view, _html} = live(conn, ~p"/applications/ledger/environments/#{c.target.name}")
       target = c.target.name
       assert_receive {:reading, ^target}
       render_async(view)
@@ -396,16 +397,15 @@ defmodule EhosWeb.ApplicationFrameLiveTest do
         end
       end)
 
-      {:ok, view, _html} = live(conn, ~p"/applications/ledger?environment=#{c.target.name}")
+      {:ok, view, _html} = live(conn, ~p"/applications/ledger/environments/#{c.target.name}")
       target = c.target.name
       assert_receive {:reading, ^target, first}
-
-      # The read of the first environment lands while the secrets of another are open.
-      render_patch(view, ~p"/applications/ledger?tab=secrets&environment=#{c.other.name}")
       send(first, :go)
       render_async(view)
+      assert has_element?(view, "#environment-delivery")
 
-      render_patch(view, ~p"/applications/ledger?environment=#{c.other.name}")
+      # Another environment's page starts from no queue, until its own read answers.
+      render_patch(view, ~p"/applications/ledger/environments/#{c.other.name}")
       other = c.other.name
       assert_receive {:reading, ^other, second}
       refute has_element?(view, "#environment-delivery")
@@ -415,7 +415,7 @@ defmodule EhosWeb.ApplicationFrameLiveTest do
 
   describe "the application's other pages" do
     test "Releases, Logs and Settings are its tabs", %{conn: conn} = c do
-      {:ok, view, _html} = live(conn, ~p"/applications/ledger/promotions")
+      {:ok, view, _html} = live(conn, ~p"/applications/ledger/releases")
       assert has_element?(view, "#object-header h1", "ledger")
       assert active(view, "releases")
       assert has_element?(view, "#promotions")
@@ -424,7 +424,7 @@ defmodule EhosWeb.ApplicationFrameLiveTest do
       {:ok, view, _html} = live(conn, ~p"/applications/ledger/logs?environment=#{c.target.name}")
       assert active(view, "logs")
 
-      {:ok, view, _html} = live(conn, ~p"/applications/ledger/deployment-trusts")
+      {:ok, view, _html} = live(conn, ~p"/applications/ledger/settings")
       assert active(view, "settings")
       assert has_element?(view, "#trusts")
     end
@@ -439,7 +439,7 @@ defmodule EhosWeb.ApplicationFrameLiveTest do
     end
 
     test "deploying a build of an application is under its tab Builds", %{conn: conn} do
-      {:ok, view, _html} = live(conn, ~p"/deploy?application=ledger")
+      {:ok, view, _html} = live(conn, ~p"/applications/ledger/builds/deploy")
 
       assert has_element?(view, "#object-header h1", "ledger")
       assert active(view, "builds")

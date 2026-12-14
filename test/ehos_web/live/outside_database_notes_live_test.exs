@@ -55,10 +55,12 @@ defmodule EhosWeb.OutsideDatabaseNotesLiveTest do
   test "an environment's resources say what a database outside means, before and after", c do
     conn = log_in_person(c.conn, c.administrator)
 
-    {:ok, view, _html} = live(conn, ~p"/environments/#{c.environment.name}")
+    {:ok, view, _html} = live(conn, ~p"/installation/environments/#{c.environment.name}")
     assert has_element?(view, "#environment-outside-notice", c.outside.name)
 
-    {:ok, view, _html} = live(conn, ~p"/environments/#{c.environment.name}?set=default")
+    {:ok, view, _html} =
+      live(conn, ~p"/installation/environments/#{c.environment.name}?set=default")
+
     assert has_element?(view, "#resource-outside-notice", "EHOS opens no data session")
 
     assert has_element?(
@@ -73,7 +75,9 @@ defmodule EhosWeb.OutsideDatabaseNotesLiveTest do
       Templates.create(c.admin, %{"name" => "t-#{System.unique_integer([:positive])}"})
 
     {:ok, view, _html} =
-      c.conn |> log_in_person(c.administrator) |> live(~p"/templates/#{template.name}")
+      c.conn
+      |> log_in_person(c.administrator)
+      |> live(~p"/installation/templates/#{template.name}")
 
     assert has_element?(view, "#template-outside-notice", c.outside.name)
     assert has_element?(view, "#template-bind-resource option", "outside the installation")
@@ -115,7 +119,7 @@ defmodule EhosWeb.OutsideDatabaseNotesLiveTest do
     {:ok, view, _html} =
       c.conn
       |> log_in_person(c.administrator)
-      |> live(~p"/applications/#{c.application.name}?environment=#{c.environment.name}")
+      |> live(~p"/applications/#{c.application.name}/environments/#{c.environment.name}")
 
     schema = Ehos.Resources.schema_name(c.application.name, c.environment.name)
     assert has_element?(view, "#data-sessions-outside", "#{schema}_read")

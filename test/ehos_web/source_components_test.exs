@@ -35,7 +35,7 @@ defmodule EhosWeb.SourceComponentsTest do
     assert LazyHTML.text(link) =~ "pull request #3 · cccccccccccc"
 
     assert LazyHTML.attribute(link, "href") == [
-             "/applications/ledger?tab=builds&ref=refs%2Fpull%2F3%2Fmerge" <>
+             "/applications/ledger/builds?ref=refs%2Fpull%2F3%2Fmerge" <>
                "#build-0b6f1c1e-0000-4000-8000-000000000001"
            ]
   end

@@ -1,6 +1,6 @@
 defmodule EhosWeb.ApplicationLive.Builds do
   @moduledoc """
-  Shows the Builds tab of an application's page (`EhosWeb.ApplicationLive`, D-146): the builds its
+  Shows the tab Builds of an application (`EhosWeb.ApplicationBuildsLive`, D-146): the builds its
   CI registered, newest first, filtered by a ref; where each runs (D-156); and, for each, "Deploy
   to an ephemeral environment" or the removal of the ephemeral environments it runs in, with what
   the tab reads to offer them.
@@ -78,7 +78,7 @@ defmodule EhosWeb.ApplicationLive.Builds do
       <:foot :if={@by_hand?}>
         <.link
           id="deploy-by-hand"
-          navigate={~p"/deploy?#{[application: @application.name]}"}
+          navigate={~p"/applications/#{@application.name}/builds/deploy"}
           class="underline"
         >
           Deploy an image by hand
@@ -104,7 +104,7 @@ defmodule EhosWeb.ApplicationLive.Builds do
           <span id={"build-running-#{build.id}"} class="block">
             <.link
               :for={name <- Map.get(@running, build.id, [])}
-              patch={~p"/applications/#{@application.name}?#{[environment: name]}"}
+              navigate={~p"/applications/#{@application.name}/environments/#{name}"}
               class="block font-mono underline"
             >
               {name}
@@ -125,7 +125,7 @@ defmodule EhosWeb.ApplicationLive.Builds do
               <.link
                 :if={@targets != :none}
                 id={"deploy-build-#{build.id}"}
-                navigate={~p"/deploy?#{[application: @application.name, build: build.id]}"}
+                navigate={~p"/applications/#{@application.name}/builds/deploy?#{[build: build.id]}"}
                 class="btn btn-secondary whitespace-nowrap"
               >
                 Deploy to an ephemeral environment
@@ -172,7 +172,7 @@ defmodule EhosWeb.ApplicationLive.Builds do
         <:col :let={build} label="Runs in">
           <.link
             :for={name <- Map.get(@running, build.id, [])}
-            patch={~p"/applications/#{@application.name}?#{[environment: name]}"}
+            navigate={~p"/applications/#{@application.name}/environments/#{name}"}
             class="block font-mono underline"
           >
             {name}
@@ -185,7 +185,7 @@ defmodule EhosWeb.ApplicationLive.Builds do
       <:foot :if={length(@builds) > 5}>
         <.link
           id="latest-builds-all"
-          patch={~p"/applications/#{@application.name}?#{[tab: "builds"]}"}
+          navigate={~p"/applications/#{@application.name}/builds"}
           class="underline"
         >
           Show all builds

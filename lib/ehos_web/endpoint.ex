@@ -134,6 +134,8 @@ defmodule EhosWeb.Endpoint do
 
   plug Plug.MethodOverride
   plug Plug.Head
+  # D-230: an earlier address of a console page sends the browser to its page, before the router.
+  plug EhosWeb.Plugs.EarlierAddresses
   plug :session
   plug EhosWeb.Router
 

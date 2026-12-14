@@ -12,6 +12,7 @@ defmodule EhosWeb.ApplicationReadsLiveTest do
 
   alias Ehos.Applications
   alias Ehos.Builds.Build
+  alias Ehos.Deployments.Deployment
   alias Ehos.Repo
 
   # What the page of an environment reads besides its secrets: its deployments and their events,
@@ -38,7 +39,7 @@ defmodule EhosWeb.ApplicationReadsLiveTest do
 
   test "the overview reads the deployments in force once, and 6 builds to show 5", c do
     for run_id <- 1..8, do: build!(c, run_id)
-    {:ok, view, _html} = live(c.conn, ~p"/applications/office?tab=environments")
+    {:ok, view, _html} = live(c.conn, ~p"/applications/office")
 
     {_html, read} =
       Ehos.Queries.answered_by(view.pid, fn -> render_patch(view, ~p"/applications/office") end)
@@ -50,11 +51,11 @@ defmodule EhosWeb.ApplicationReadsLiveTest do
   end
 
   test "the tab Secrets reads the environment's secrets, and nothing else of its page", c do
-    {:ok, view, _html} = live(c.conn, ~p"/applications/office?environment=staging")
+    {:ok, view, _html} = live(c.conn, ~p"/applications/office/secrets")
 
     {_html, read} =
       Ehos.Queries.made_by(view.pid, fn ->
-        render_patch(view, ~p"/applications/office?#{[tab: "secrets", environment: "staging"]}")
+        render_patch(view, ~p"/applications/office/secrets?#{[environment: "staging"]}")
       end)
 
     assert has_element?(view, "#no-secrets")
@@ -70,6 +71,36 @@ defmodule EhosWeb.ApplicationReadsLiveTest do
 
     assert has_element?(view, "#object-tab-previews")
     refute "environment_templates" in read
+  end
+
+  # A deployment moved where the reader may not see reads nothing again on the Overview and
+  # Environments, which show only the environments the reader could see when they opened.
+  test "a move in an environment the reader may not see reads nothing again", c do
+    staging = Ehos.Environments.get_environment_by_name("staging")
+    production = environment_fixture(%{name: "production-#{System.unique_integer([:positive])}"})
+    reader = person_fixture()
+    bind_role(reader, "ehos.registrar", {:application, c.application.id, staging.id})
+    conn = log_in_person(build_conn(), reader)
+
+    for tab <- ["", "/environments"] do
+      {:ok, view, _html} = live(conn, "/applications/office" <> tab)
+
+      {_html, unseen} =
+        moved(view, %Deployment{application_id: c.application.id, environment_id: production.id})
+
+      {_html, seen} =
+        moved(view, %Deployment{application_id: c.application.id, environment_id: staging.id})
+
+      assert unseen == [], "#{tab} read #{inspect(unseen)} for a move it does not show"
+      assert seen != [], "#{tab} read nothing for a move it shows"
+    end
+  end
+
+  defp moved(view, deployment) do
+    Ehos.Queries.made_by(view.pid, fn ->
+      send(view.pid, {Ehos.Deployments, :moved, deployment})
+      render(view)
+    end)
   end
 
   defp build!(c, run_id) do

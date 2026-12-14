@@ -63,7 +63,7 @@ defmodule Ehos.Cluster.GovernanceStoppedTest do
     end)
 
     for {method, path} <- [
-          {:get, "/environments"},
+          {:get, "/installation/environments"},
           {:post, "/api/v1/deployments?environment=#{environment()}"},
           {:get, "/.well-known/jwks.json"},
           {:post, "/oauth/token"},

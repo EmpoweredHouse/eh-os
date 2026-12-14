@@ -64,6 +64,7 @@ defmodule EhosWeb.DeployLive do
   alias EhosWeb.EnvironmentsLive
   alias EhosWeb.Forms
   alias EhosWeb.Objects
+  alias EhosWeb.Plugs.EarlierAddresses
 
   # The choice of a new ephemeral environment: no environment's name holds a colon.
   @new ":new"
@@ -512,11 +513,22 @@ defmodule EhosWeb.DeployLive do
   end
 
   @impl true
-  def mount(%{"application" => name, "build" => id} = params, session, socket)
-      when is_binary(name) and is_binary(id) do
+  # D-230: the deploy page of an application names it in its path, and an earlier address that
+  # named it in the query, reached by a navigation inside the console, goes on to that path.
+  def mount(%{"name" => name} = params, session, socket),
+    do: open(params |> Map.delete("name") |> Map.put("application", name), session, socket)
+
+  def mount(%{"application" => name} = params, _session, socket)
+      when is_binary(name) and name != "",
+      do: {:ok, push_navigate(socket, to: EarlierAddresses.new_address(["deploy"], params))}
+
+  def mount(params, session, socket), do: open(params, session, socket)
+
+  defp open(%{"application" => name, "build" => id} = params, session, socket)
+       when is_binary(name) and is_binary(id) do
     case Builds.get(socket.assigns.current_scope, name, id) do
       {:ok, build} ->
-        {:ok, socket} = mount(Map.drop(params, ["application", "build"]), session, socket)
+        {:ok, socket} = open(Map.drop(params, ["application", "build"]), session, socket)
 
         # D-146: a build is deployed to its application's own ephemeral environments; production
         # is reached by promotion.
@@ -570,7 +582,7 @@ defmodule EhosWeb.DeployLive do
     end
   end
 
-  def mount(params, _session, socket) do
+  defp open(params, _session, socket) do
     scope = socket.assigns.current_scope
     named = application_name(params)
     application = named && Applications.get_application_by_name(named)
@@ -1248,7 +1260,7 @@ defmodule EhosWeb.DeployLive do
        :error,
        "The build no longer exists, so EHOS did not deploy it. Choose another build."
      )
-     |> push_navigate(to: ~p"/applications/#{name}?#{[tab: "builds"]}")}
+     |> push_navigate(to: ~p"/applications/#{name}/builds")}
   end
 
   defp deployed({:error, :not_found}, %{assigns: %{build: {name, _build}}} = socket, preview),
@@ -1275,7 +1287,7 @@ defmodule EhosWeb.DeployLive do
   end
 
   defp tab(preview),
-    do: ~p"/applications/#{preview.application}?#{[environment: preview.environment.name]}"
+    do: ~p"/applications/#{preview.application}/environments/#{preview.environment.name}"
 
   @doc """
   The sentence for a deployment to the environment named `environment` refused for `reason`: the
