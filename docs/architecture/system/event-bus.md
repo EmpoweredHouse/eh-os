@@ -24,9 +24,9 @@ ephemeral environment waits for it, and a production one is ready without it
 environment's account, the operator makes a stream for each application that publishes there and a
 durable consumer for each engine consumer granted a name, from the environment's deployments, and
 deletes those no longer in force. A durable consumer starts when its grant came in force, which
-the governance plane keeps and writes into the subscriber's deployment, and the consumer keeps
-that time. When a later grant replaces the one that made it, the operator purges its parked
-copies and makes it again, so that a subscriber gets every event published while its grant was in
+the governance plane keeps and writes into the subscriber's deployment. The time it writes is never
+earlier than one the deployment carried before, and the consumer keeps it. When a later grant
+replaces the one that made it, the operator purges its parked copies and makes it again, so that a subscriber gets every event published while its grant was in
 force and none from outside it, once a pass has made the consumer again
 ([D-226](../../adr/0226-the-governance-plane-writes-since-when-each-grant-of-a-subscription-is-in-force-and-the-operator-starts-a-durable-consumer-there-and-makes-again-one-an-earlier-grant-made.md),
 [`Ehos.Deployments.Granting`](../../../lib/ehos/deployments/granting.ex)). A stream the server lost is made again, and the environment's

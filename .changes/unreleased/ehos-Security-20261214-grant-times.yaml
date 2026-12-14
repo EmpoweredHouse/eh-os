@@ -1,6 +1,6 @@
 project: ehos
 kind: Security
-body: A durable consumer now starts when its grant came in force, which EHOS keeps for each engine consumer and writes into the subscriber's deployment. A release no longer restarts the wait of a consumer the operator has not made yet, and a consumer made late still gets every event published since its grant. If a grant is revoked and given again while the operator does not run, the operator makes the consumer again and drops its parked messages, so the subscriber gets no event published while it had no grant. Grants held when EHOS is upgraded are in force from the upgrade. A deployment written by an older EHOS gets its consumers as before.
+body: A durable consumer now starts when its grant came in force, which EHOS keeps for each engine consumer and writes into the subscriber's deployment. A release no longer restarts the wait of a consumer the operator has not made yet, and a consumer made late still gets every event published since its grant. If a grant is revoked and given again while the operator does not run, the operator's next pass makes the consumer again and drops its parked messages. After that pass, the subscriber gets no event published while it had no grant. Until that pass, the subscriber can still read them. Grants held when EHOS is upgraded are in force from the upgrade. A deployment written by an older EHOS gets its consumers as before.
 time: 2026-12-14T00:08:56.773209+01:00
 custom:
     Breaking: "No"
