@@ -85,7 +85,13 @@ defmodule Ehos.Deployments.GrantTimesTest do
     first = deploy(c, [c.books])
     given = grants(first)[{c.event, c.books}]
 
-    other = Repo.one!(from v in Applications.ManifestVersion, limit: 1, select: v.id)
+    other =
+      Repo.one!(
+        from v in Applications.ManifestVersion,
+          where: v.id != ^first.manifest_version_id,
+          limit: 1,
+          select: v.id
+      )
 
     {1, _} =
       Repo.update_all(
