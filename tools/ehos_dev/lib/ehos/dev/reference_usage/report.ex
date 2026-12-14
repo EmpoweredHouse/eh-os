@@ -1,0 +1,315 @@
+defmodule Ehos.Dev.ReferenceUsage.Report do
+  @moduledoc """
+  Turns the samples `Ehos.Dev.ReferenceUsage` took into what one run of it found, adds that run to
+  `priv/reference_usage.json`, and prints it as a table.
+
+  Per workload: the most working set and anonymous memory any one of its pods held, its start
+  included; its mean CPU per pod over the samples; the mean CPU of its pods' first minute, for a
+  pod started while the samples ran; the CPUs its pods were allowed; and the seconds each of its
+  pods took to become ready in EHOS's upgrade. For the node and for k3s: the most working set and
+  anonymous memory, the mean CPU, and the highest mean CPU of any minute. Then the node's memory
+  per phase of the scenario, and how much more the node held with one more ephemeral environment.
+
+  Memory is given in MiB, rounded up; CPU in millicores, rounded.
+  """
+
+  alias Ehos.Dev.ReferenceUsage.Cgroup
+  alias Ehos.Dev.ReferenceUsage.Pods
+
+  @schema "ehos.reference_usage/v1"
+  # A pod's start, and the window of the node's highest mean CPU.
+  @minute_ms 60_000
+  @mib 1_048_576
+
+  @typedoc """
+  One sample: when it was taken, in which phase of the scenario, what the cgroups held, and the
+  pods by UID as they were listed then.
+  """
+  @type sample :: %{
+          at: DateTime.t(),
+          phase: String.t(),
+          readings: Cgroup.readings(),
+          pods: %{String.t() => Pods.pod()}
+        }
+
+  @doc "The schema the file names, which changes when its shape does."
+  @spec schema() :: String.t()
+  def schema, do: @schema
+
+  @doc """
+  What the samples, oldest first, say: `"pods"`, `"node"`, `"k3s"` and `"phases"`, as the file
+  holds them. `upgrade` names the phase in which EHOS was upgraded: a pod made in it says how many
+  seconds it took to become ready.
+  """
+  @spec summarize([sample()], String.t()) :: map()
+  def summarize([_first, _second | _rest] = samples, upgrade) do
+    %{
+      "pods" => pods(samples, upgrade),
+      "node" => cgroup(samples, & &1.readings.node),
+      "k3s" => cgroup(samples, & &1.readings.k3s),
+      "phases" => phases(samples)
+    }
+  end
+
+  @doc """
+  How much more the node held with one more ephemeral environment: its mean working set over the
+  last minute of the phase `with`, once the environment was ready, less that over the last minute
+  of the phase `without`, before it was made, in MiB; and the most working set the pods of the
+  environment's namespace held together. `nil` for a figure the samples cannot give.
+  """
+  @spec ephemeral([sample()], String.t(), String.t(), String.t()) :: map()
+  def ephemeral(samples, without, with, namespace) do
+    before = last_minute_mean(samples, without)
+    after_ = last_minute_mean(samples, with)
+
+    pods_peak =
+      samples
+      |> Enum.map(fn sample ->
+        for {uid, %{namespace: ^namespace}} <- sample.pods,
+            reading = sample.readings.pods[uid],
+            reading != nil,
+            reduce: 0,
+            do: (sum -> sum + reading.working_set)
+      end)
+      |> Enum.max(fn -> 0 end)
+
+    %{
+      "namespace" => namespace,
+      "node_increase_mib" => if(before && after_, do: mib(max(after_ - before, 0))),
+      "pods_peak_working_set_mib" => mib(pods_peak)
+    }
+  end
+
+  defp last_minute_mean(samples, phase) do
+    case Enum.filter(samples, &(&1.phase == phase)) do
+      [] ->
+        nil
+
+      in_phase ->
+        last = List.last(in_phase).at
+
+        in_phase
+        |> Enum.filter(&(DateTime.diff(last, &1.at, :millisecond) <= @minute_ms))
+        |> Enum.map(& &1.readings.node.working_set)
+        |> then(&div(Enum.sum(&1), length(&1)))
+    end
+  end
+
+  # Per workload, its pods' samples: each pod's peak is a pod's, and the table names the workload.
+  defp pods(samples, upgrade) do
+    samples
+    |> Enum.flat_map(fn sample ->
+      for {uid, reading} <- sample.readings.pods,
+          pod = sample.pods[uid],
+          pod != nil,
+          do: {{pod.namespace, pod.workload}, uid, sample, reading}
+    end)
+    |> Enum.group_by(&elem(&1, 0), &Tuple.delete_at(&1, 0))
+    |> Enum.map(fn {{namespace, workload}, seen} ->
+      workload(namespace, workload, seen, samples, upgrade)
+    end)
+    |> Enum.sort_by(&{&1["namespace"], &1["workload"]})
+  end
+
+  defp workload(namespace, workload, seen, samples, upgrade) do
+    by_pod = Enum.group_by(seen, &elem(&1, 0), &Tuple.delete_at(&1, 0))
+    readings = Enum.map(seen, &elem(&1, 2))
+    last = List.last(samples)
+
+    %{
+      "namespace" => namespace,
+      "workload" => workload,
+      "replicas" => max(Enum.count(seen, fn {_uid, sample, _r} -> sample.at == last.at end), 1),
+      "pods_seen" => map_size(by_pod),
+      "peak_working_set_mib" => readings |> Enum.map(& &1.working_set) |> Enum.max() |> mib(),
+      "peak_anon_mib" => readings |> Enum.map(& &1.anon) |> Enum.max() |> mib(),
+      "mean_cpu_millicores" => mean_cpu(Map.values(by_pod)),
+      "start_cpu_millicores" => start_cpu(by_pod, hd(samples)),
+      "allowed_cpus" => readings |> Enum.map(& &1.cpus) |> Enum.uniq() |> Enum.sort(),
+      "ready_seconds" => ready_seconds(by_pod, upgrade)
+    }
+  end
+
+  # Each pod's CPU between two of its samples, over the time between them, all pods together: one
+  # pod's mean.
+  defp mean_cpu(pods_samples) do
+    {usec, ms} =
+      for pod_samples <- pods_samples,
+          [{s1, r1}, {s2, r2}] <- Enum.chunk_every(pod_samples, 2, 1, :discard),
+          reduce: {0, 0} do
+        {usec, ms} ->
+          {usec + max(r2.cpu_usec - r1.cpu_usec, 0),
+           ms + DateTime.diff(s2.at, s1.at, :millisecond)}
+      end
+
+    if ms > 0, do: round(usec / ms)
+  end
+
+  # A pod made after the first sample: the CPU it used from its making until its last sample within
+  # its first minute, over that time. The most of any such pod, or `nil` when none was.
+  defp start_cpu(by_pod, first) do
+    by_pod
+    |> Enum.flat_map(fn {uid, pod_samples} ->
+      with {sample, _reading} <- hd(pod_samples),
+           false <- Map.has_key?(first.readings.pods, uid),
+           %{created: %DateTime{} = created} <- sample.pods[uid],
+           [_ | _] = within <-
+             Enum.filter(pod_samples, fn {s, _r} ->
+               DateTime.diff(s.at, created, :millisecond) in 1..@minute_ms
+             end) do
+        {s, r} = List.last(within)
+        [round(r.cpu_usec / DateTime.diff(s.at, created, :millisecond))]
+      else
+        _other -> []
+      end
+    end)
+    |> Enum.max(fn -> nil end)
+  end
+
+  # The pods made in the upgrade's phase, and the seconds from each one's making to its readiness,
+  # as it was last listed.
+  defp ready_seconds(by_pod, upgrade) do
+    for {uid, pod_samples} <- by_pod,
+        {first_sample, _reading} = hd(pod_samples),
+        first_sample.phase == upgrade,
+        {last_sample, _reading} = List.last(pod_samples),
+        %{created: %DateTime{} = created, ready: %DateTime{} = ready} <- [last_sample.pods[uid]],
+        do: DateTime.diff(ready, created, :second)
+  end
+
+  defp cgroup(samples, reading_of) do
+    timed = for sample <- samples, reading = reading_of.(sample), do: {sample.at, reading}
+
+    case timed do
+      [] ->
+        nil
+
+      _seen ->
+        %{
+          "peak_working_set_mib" =>
+            timed |> Enum.map(&elem(&1, 1).working_set) |> Enum.max() |> mib(),
+          "peak_anon_mib" => timed |> Enum.map(&elem(&1, 1).anon) |> Enum.max() |> mib(),
+          "mean_cpu_millicores" => rate(hd(timed), List.last(timed)),
+          "peak_minute_cpu_millicores" => peak_minute(timed)
+        }
+    end
+  end
+
+  defp rate({at1, r1}, {at2, r2}) do
+    ms = DateTime.diff(at2, at1, :millisecond)
+    if ms > 0, do: round(max(r2.cpu_usec - r1.cpu_usec, 0) / ms)
+  end
+
+  # The highest mean CPU over any minute: from each sample to the first one a minute or more later.
+  defp peak_minute([{first, _} | _] = timed) do
+    timed
+    |> Enum.with_index()
+    |> Enum.flat_map(fn {{at, _} = start, index} ->
+      case Enum.find(Enum.drop(timed, index + 1), fn {later, _} ->
+             DateTime.diff(later, at, :millisecond) >= @minute_ms
+           end) do
+        nil -> []
+        finish -> [rate(start, finish)]
+      end
+    end)
+    |> Enum.max(fn -> rate({first, elem(hd(timed), 1)}, List.last(timed)) end)
+  end
+
+  defp phases(samples) do
+    samples
+    |> Enum.chunk_by(& &1.phase)
+    |> Enum.map(fn [first | _] = in_phase ->
+      last = List.last(in_phase)
+      node = Enum.map(in_phase, & &1.readings.node)
+
+      %{
+        "name" => first.phase,
+        "started_at" => DateTime.to_iso8601(first.at),
+        "ended_at" => DateTime.to_iso8601(last.at),
+        "node_peak_working_set_mib" => node |> Enum.map(& &1.working_set) |> Enum.max() |> mib(),
+        "node_mean_cpu_millicores" =>
+          rate({first.at, first.readings.node}, {last.at, last.readings.node})
+      }
+    end)
+  end
+
+  @doc "Bytes in MiB, rounded up."
+  @spec mib(non_neg_integer()) :: non_neg_integer()
+  def mib(bytes), do: div(bytes + @mib - 1, @mib)
+
+  @doc """
+  The file with `run` added as its next run: `existing` is the file as it was, decoded, or `nil`
+  for a new one. A file of another schema is refused rather than mixed.
+  """
+  @spec add_run(map() | nil, map()) :: {:ok, map()} | {:error, String.t()}
+  def add_run(nil, run), do: add_run(%{"schema" => @schema, "runs" => []}, run)
+
+  def add_run(%{"schema" => @schema, "runs" => runs} = file, run) when is_list(runs),
+    do: {:ok, %{file | "runs" => runs ++ [Map.put(run, "number", length(runs) + 1)]}}
+
+  def add_run(_file, _run),
+    do: {:error, "the file is not of the schema #{@schema}; move it away, or pass --new"}
+
+  @doc "A run as a table a person reads: each workload, then the node, k3s and the environment."
+  @spec table(map()) :: String.t()
+  def table(run) do
+    header = ["pod", "replicas", "peak MiB", "anon MiB", "mean m", "start m", "CPUs", "ready s"]
+
+    rows =
+      for pod <- run["pods"] do
+        [
+          "#{pod["namespace"]}/#{pod["workload"]}",
+          pod["replicas"],
+          pod["peak_working_set_mib"],
+          pod["peak_anon_mib"],
+          pod["mean_cpu_millicores"],
+          pod["start_cpu_millicores"],
+          Enum.join(pod["allowed_cpus"], ","),
+          pod["ready_seconds"] |> Enum.max(fn -> nil end)
+        ]
+      end ++
+        for name <- ["node", "k3s"], cgroup = run[name], cgroup != nil do
+          [
+            name,
+            "",
+            cgroup["peak_working_set_mib"],
+            cgroup["peak_anon_mib"],
+            cgroup["mean_cpu_millicores"],
+            "peak minute #{cgroup["peak_minute_cpu_millicores"]}",
+            "",
+            ""
+          ]
+        end
+
+    columns(header, rows) <> ephemeral_line(run["ephemeral"])
+  end
+
+  defp ephemeral_line(%{"node_increase_mib" => increase, "pods_peak_working_set_mib" => pods}),
+    do:
+      "\nOne more ephemeral environment: the node held #{increase} MiB more; its pods #{pods} MiB."
+
+  defp ephemeral_line(_none), do: ""
+
+  defp columns(header, rows) do
+    cells = Enum.map([header | rows], fn row -> Enum.map(row, &cell/1) end)
+
+    widths =
+      cells
+      |> Enum.zip_with(& &1)
+      |> Enum.map(fn column -> column |> Enum.map(&String.length/1) |> Enum.max() end)
+
+    Enum.map_join(cells, "\n", fn row ->
+      row
+      |> Enum.zip(widths)
+      |> Enum.with_index()
+      |> Enum.map_join("  ", fn
+        {{text, width}, 0} -> String.pad_trailing(text, width)
+        {{text, width}, _index} -> String.pad_leading(text, width)
+      end)
+      |> String.trim_trailing()
+    end)
+  end
+
+  defp cell(nil), do: "-"
+  defp cell(value), do: to_string(value)
+end
