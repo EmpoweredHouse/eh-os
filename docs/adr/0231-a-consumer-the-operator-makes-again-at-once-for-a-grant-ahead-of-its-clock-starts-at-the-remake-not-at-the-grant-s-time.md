@@ -28,7 +28,7 @@ published between the real grant and that time."
 
 The cluster test of D-228 showed that this consequence is wrong for the consumer made again
 ([#2475](https://github.com/EmpoweredHouse/eh-os/issues/2475), comment of 14 December 2026; the
-test corrected in [#2503](https://github.com/EmpoweredHouse/eh-os/pull/2503), commit 2e993f5b7).
+test corrected in [#2503](https://github.com/EmpoweredHouse/eh-os/pull/2503), commit 28836bd79).
 NATS reads a consumer's start time when it makes the consumer, to choose the first message: the
 first one the stream took at or after that time. A time ahead of every message chooses the next
 message published. NATS does not hold back a later message whose time is before the start time.
@@ -40,7 +40,9 @@ revocation deletes the consumer, since no grant names it
 ([`streams.ex`](../../lib/ehos/operator/nats/streams.ex), `stream_pruned`). A new grant ahead whose
 consumer is not in place is refused and not made, as D-228 says, until the operator's clock is
 within 1 minute of the grant. So the remake covers a revocation and a new grant that both fall
-between two passes of the environment, about 30 seconds apart, or while the operator does not run.
+between two passes that list the stream: two passes of the environment, about 30 seconds apart,
+or more while the operator does not run, or its passes do not list the stream because NATS is
+slow or does not answer.
 In the other case D-228's consequence is about right: the subscriber loses close to the whole
 skew.
 
@@ -96,7 +98,7 @@ This amends D-228's consequences. Its decision outcome holds as written.
 - Bad, because the subscriber still loses the events between the grant and the remake that it did
   not fetch, about one pass, longer while the operator does not run or NATS does not answer. A
   consumer of a grant that is not ahead gets them. Mitigation: the pass's result says that the
-  time is ahead until real time reaches it.
+  time is ahead until real time is within 1 minute of it.
 - Bad, because when a pass saw the revocation, the old consumer is gone, and a new grant ahead
   makes no consumer until the operator's clock is within 1 minute of the grant. The subscriber
   loses what was published from the real grant until then: close to the whole skew. A remake whose
@@ -105,6 +107,10 @@ This amends D-228's consequences. Its decision outcome holds as written.
 - Bad, because a request to deliver a parked copy of the consumer made again waits until the time
   is no longer ahead ([#2529](https://github.com/EmpoweredHouse/eh-os/issues/2529) asks parking to
   read a time ahead).
+- Bad, because while the time is ahead, every message after the remake comes before the grant's
+  time. If a pass does not know when NATS made the consumer, parking takes a message the subscriber
+  failed too many times for one of the earlier grant, and drops it without counting it as lost
+  ([#2531](https://github.com/EmpoweredHouse/eh-os/issues/2531)).
 - Bad, because the start depends on how NATS chooses a consumer's first message. If a release of
   NATS held back messages before the start time, the consumer would get nothing until the clocks
   reach the grant's time. Mitigation: the cluster test fails then.
@@ -148,9 +154,9 @@ This amends D-228's consequences. Its decision outcome holds as written.
 
 - Good, because the consumer would also get what was published between the grant and the remake,
   when the margin covers the pass.
-- Bad, because the remake runs only when the revocation fell between two passes, so it is shorter
-  than a pass. A margin long enough to cover the pass covers the revocation too, and gives the
-  subscriber its events, against D-41.
+- Bad, because the remake runs only when no pass listed the stream during the revocation, often
+  a revocation shorter than a pass. A margin long enough to cover the pass covers at least part of
+  the revocation, and gives the subscriber its events, against D-41.
 - Bad, because the operator's clock is not the NATS server's either.
 
 ### Start the remade consumer at the API server's time of the write
