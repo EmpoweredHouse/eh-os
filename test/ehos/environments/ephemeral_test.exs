@@ -607,6 +607,9 @@ defmodule Ehos.Environments.EphemeralTest do
 
       assert {:ok, extended} = Environments.extend(c.deployer, environment, 72 * 3600)
       assert DateTime.diff(extended.expires_at, environment.expires_at) >= 71 * 3600
+      # #2369: its life is counted from the extension, which Home reads.
+      assert DateTime.diff(DateTime.utc_now(), extended.extended_at) in 0..5
+      assert environment.extended_at == nil
       assert {:ok, _again} = Environments.extend(c.deployer, extended, nil)
 
       assert [%Event{outcome: :allowed} = first, %Event{outcome: :allowed}] =

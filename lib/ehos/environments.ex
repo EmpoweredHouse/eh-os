@@ -144,12 +144,12 @@ defmodule Ehos.Environments do
     Audit.decide(scope, "environment.extend", entry, fn ->
       with %Environment{} = locked <- lock_current(environment.id, :update),
            :ok <- may_extend(scope, locked),
-           {:ok, expires_at} <-
-             Ephemeral.expires_at(
-               DateTime.truncate(Ehos.Clock.current().utc_now(), :second),
-               expires_in
-             ) do
-        extended = locked |> Ecto.Changeset.change(expires_at: expires_at) |> Repo.update!()
+           now = DateTime.truncate(Ehos.Clock.current().utc_now(), :second),
+           {:ok, expires_at} <- Ephemeral.expires_at(now, expires_in) do
+        extended =
+          locked
+          |> Ecto.Changeset.change(expires_at: expires_at, extended_at: now)
+          |> Repo.update!()
 
         {:ok, extended,
          details: %{
@@ -203,6 +203,36 @@ defmodule Ehos.Environments do
     do: may_extend(scope, environment) == :ok
 
   def extend?(_scope, _environment), do: false
+
+  @doc """
+  The ephemeral environments of the applications `application_ids` in the last quarter of their
+  life, which `scope` may extend (`extend?/2`), the soonest to end first, each with its
+  application, for Home (#2369). Their
+  life runs from their creation or their last extension to `expires_at`; one already past it is
+  left out.
+  """
+  @spec ending_soon(Scope.t() | nil, [Ecto.UUID.t()]) :: [Environment.t()]
+  def ending_soon(_scope, []), do: []
+
+  def ending_soon(scope, application_ids) do
+    now = Ehos.Clock.current().utc_now()
+
+    from(e in current(),
+      where:
+        e.type == :ephemeral and e.application_id in ^application_ids and
+          not is_nil(e.expires_at) and e.expires_at > ^now,
+      order_by: [asc: e.expires_at, asc: e.name],
+      preload: :application
+    )
+    |> Repo.all()
+    |> Enum.filter(&(last_quarter?(&1, now) and extend?(scope, &1)))
+  end
+
+  defp last_quarter?(%Environment{expires_at: ends} = environment, now) do
+    from = environment.extended_at || environment.inserted_at
+    life = DateTime.diff(ends, from)
+    DateTime.compare(now, DateTime.add(ends, -div(life, 4))) != :lt
+  end
 
   @doc """
   Whether `scope` may remove `environment` (D-100), as `Ehos.EnvironmentLifecycle.remove/3` asks

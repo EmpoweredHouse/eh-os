@@ -40,6 +40,8 @@ defmodule Ehos.Environments.Environment do
     belongs_to :template, Ehos.Environments.Template
     belongs_to :created_by, Ehos.Authority.Principal
     field :expires_at, :utc_datetime
+    # #2369: when a person last extended it; nil until then, its life counted from `inserted_at`.
+    field :extended_at, :utc_datetime
     # D-98: the quota and limits an ephemeral environment got when it was made, from its template
     # over the chart's. D-143: any other's own, set through EHOS, merged over the chart's; nil for
     # the chart's alone.
