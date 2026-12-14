@@ -2,7 +2,7 @@ defmodule Ehos.Audit.PlansTest do
   # The audit record, narrowed to a place or to its refusals, finds its page through an index made
   # for it. Walking back through the whole record by time took 0.2 to 0.7 seconds a page at 5
   # million rows when the rows that match were few or old (#2493, where the measurements are).
-  use Ehos.DataCase, async: true, group: :audit_statistics
+  use Ehos.DataCase, async: true
 
   import Ehos.AccountsFixtures
   import Ehos.AuthorityFixtures
@@ -16,14 +16,17 @@ defmodule Ehos.Audit.PlansTest do
 
   @rows 20_000
 
-  # The table gets statistics of its own, as Ehos.Repo.PruneTest's do: on a table the planner
-  # thinks empty, every plan is a sequential scan. The rows come in time order, as a record's do,
-  # across 40 applications, since a generic plan expects each application's share of the rows.
+  # The table gets statistics of its own: on a table the planner thinks empty, every plan is a
+  # sequential scan. The rows come in time order, as a record's do, across 40 applications, since a
+  # generic plan expects each application's share of the rows.
   setup do
     administrator = person_fixture()
     bind_role(administrator, "ehos.administrator")
+    reader = person_fixture()
     [retired | busy] = applications!(40)
+    bind_role(reader, "ehos.application_administrator", {:application, retired.id})
     [production, gone] = for _ <- 1..2, do: environment_fixture()
+    fresh_record!()
     start = DateTime.add(DateTime.utc_now(), -730 * 86_400, :second)
 
     rows =
@@ -57,9 +60,6 @@ defmodule Ehos.Audit.PlansTest do
     for chunk <- Enum.chunk_every(rows, 5_000), do: Repo.insert_all(Event, chunk)
     Repo.query!("ANALYZE audit_events")
 
-    reader = person_fixture()
-    bind_role(reader, "ehos.application_administrator", {:application, retired.id})
-
     %{
       platform: Scope.for_person(administrator),
       reader: Scope.for_person(reader),
@@ -74,7 +74,8 @@ defmodule Ehos.Audit.PlansTest do
     %{rows: [[predicate]]} =
       Repo.query!(
         "SELECT pg_get_expr(indpred, indrelid) FROM pg_index " <>
-          "WHERE indexrelid = 'audit_events_application_id_occurred_at_id_index'::regclass"
+          "WHERE indexrelid = to_regclass(current_schema() || " <>
+          "'.audit_events_application_id_occurred_at_id_index')"
       )
 
     assert predicate == "(application_id IS NOT NULL)"
@@ -108,6 +109,28 @@ defmodule Ehos.Audit.PlansTest do
       assert plan(c.reader, [outcome: :refused], @mode) =~
                "using audit_events_application_refused_index on audit_events"
     end
+  end
+
+  # #2511: the plans are read on a table that holds the test's rows only, with every index the
+  # migrations built on audit_events, under its own name. On audit_events itself, every test that
+  # wrote to it and rolled back left its rows dead in its pages, which ANALYZE counts outside any
+  # transaction: 82,000 pages for 20,000 rows on a test database after a few runs, and plans that
+  # changed with them. A temporary table of the same name is read first, by this test's transaction
+  # only, and goes with it.
+  defp fresh_record! do
+    %{rows: indexes} =
+      Repo.query!(
+        "SELECT indexdef FROM pg_indexes " <>
+          "WHERE schemaname = current_schema() AND tablename = 'audit_events'"
+      )
+
+    Repo.query!("CREATE TEMPORARY TABLE audit_events (LIKE audit_events INCLUDING DEFAULTS)")
+
+    for [index] <- indexes,
+        do:
+          Repo.query!(
+            String.replace(index, ~r/ ON \S+\.audit_events /, " ON pg_temp.audit_events ")
+          )
   end
 
   defp applications!(count) do
@@ -151,8 +174,10 @@ defmodule Ehos.Audit.PlansTest do
     Enum.map_join(plan, "\n", &hd/1)
   end
 
-  # EXECUTE takes its values in its own text: the ids the query compares, and the page's limit.
+  # EXECUTE takes its values in its own text: the ids the query compares, each place's as an array,
+  # and the page's limit.
   defp literal(<<_::128>> = uuid), do: "'#{Ecto.UUID.load!(uuid)}'"
+  defp literal([<<_::128>> = uuid]), do: "'{#{Ecto.UUID.load!(uuid)}}'"
   defp literal(limit) when is_integer(limit), do: Integer.to_string(limit)
 
   defp statement(fun) do

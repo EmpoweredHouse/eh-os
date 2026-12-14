@@ -684,17 +684,18 @@ defmodule Ehos.Audit do
 
       held ->
         within = Enum.reduce(held, dynamic(false), &dynamic([e], ^&2 or ^inside(&1)))
+        place = Keyword.get(opts, :where)
 
         {:ok,
          Repo.all(
            from(e in Event,
              where: ^within,
-             order_by: [desc: e.occurred_at, desc: e.id],
+             order_by: ^page_order(place || only_place(held)),
              limit: ^Keyword.get(opts, :limit, 200),
              preload: [:application, :environment]
            )
            |> older_than(Keyword.get(opts, :before))
-           |> placed_in(Keyword.get(opts, :where))
+           |> placed_in(place)
            |> decided(Keyword.get(opts, :outcome))
          )
          |> labelled(labels)}
@@ -779,13 +780,28 @@ defmodule Ehos.Audit do
     )
   end
 
+  # #2511: a page of one place is ordered by its place first, which only the place's own index
+  # gives: (application_id, occurred_at, id) or (environment_id, occurred_at, id). Ordered by time
+  # alone, the planner may walk back through the whole record by time instead, as it assumes the
+  # place's rows are spread evenly through it: a retired application with a tenth of the record's
+  # rows, all old, read 900,000 rows of a million for its page, in 0.3 seconds. The place is
+  # compared with `= ANY`, never with `=`: PostgreSQL drops an ordering by a column `=` fixes, and
+  # the time index serves the page again.
+  defp page_order({:application, _id}), do: [desc: :application_id] ++ page_order(nil)
+  defp page_order({:environment, _id}), do: [desc: :environment_id] ++ page_order(nil)
+  defp page_order(nil), do: [desc: :occurred_at, desc: :id]
+
+  # A reader of one application reads one place, as `where:` names one.
+  defp only_place([{:application, _id} = place]), do: place
+  defp only_place(_held), do: nil
+
   defp placed_in(query, nil), do: query
 
   defp placed_in(query, {:application, application_id}),
-    do: where(query, [e], e.application_id == ^application_id)
+    do: where(query, [e], e.application_id in ^[application_id])
 
   defp placed_in(query, {:environment, environment_id}),
-    do: where(query, [e], e.environment_id == ^environment_id)
+    do: where(query, [e], e.environment_id in ^[environment_id])
 
   defp decided(query, nil), do: query
 
@@ -830,13 +846,14 @@ defmodule Ehos.Audit do
 
   defp inside(:platform), do: dynamic(true)
 
+  # `in`, not `==`, as placed_in/2 says why: a scope's place may be the page's.
   defp inside({:application, application_id}),
-    do: dynamic([e], e.application_id == ^application_id)
+    do: dynamic([e], e.application_id in ^[application_id])
 
   defp inside({:application, application_id, environment_id}),
     do:
       dynamic(
         [e],
-        e.application_id == ^application_id and e.environment_id == ^environment_id
+        e.application_id in ^[application_id] and e.environment_id in ^[environment_id]
       )
 end
