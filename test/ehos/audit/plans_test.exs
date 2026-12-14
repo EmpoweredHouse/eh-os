@@ -119,8 +119,18 @@ defmodule Ehos.Audit.PlansTest do
          c do
       plan = plan(c.of_two, [], @mode)
 
+      # A plan the helper turns off is still chosen when no other serves, so each of the two places
+      # is read backwards through its index, and nothing sorts or scans the table.
       assert plan =~ "Merge Append"
-      assert plan =~ "using audit_events_application_id_occurred_at_id_index on audit_events"
+
+      assert length(
+               Regex.scan(
+                 ~r/Index Scan Backward using audit_events_application_id_occurred_at_id_index /,
+                 plan
+               )
+             ) == 2
+
+      refute plan =~ ~r/(^|->  )(Incremental )?Sort$|Seq Scan|Bitmap/m
       refute plan =~ "audit_events_occurred_at_index"
     end
   end
