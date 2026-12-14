@@ -113,10 +113,7 @@ defmodule Ehos.DeploymentIdentities.GitHubAccountsTest do
     ada = Scope.for_person(person_fixture())
     _other = link!(ada, System.unique_integer([:positive]))
 
-    assert {:ok, [%GitHubAccount{id: id}]} =
-             GitHubAccounts.list(c.admin, person: c.grace.person.id)
-
-    assert id == link.id
+    assert GitHubAccounts.list(c.admin, person: c.grace.person.id) == {:ok, [link]}
     assert GitHubAccounts.list(c.admin, person: Ecto.UUID.generate()) == {:ok, []}
     assert GitHubAccounts.list(c.grace, person: c.grace.person.id) == {:error, :forbidden}
   end

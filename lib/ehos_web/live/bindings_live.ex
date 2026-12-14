@@ -21,11 +21,10 @@ defmodule EhosWeb.BindingsLive do
 
   import EhosWeb.BindingComponents
   import EhosWeb.CapabilityComponents
-  import EhosWeb.GitHubAccountComponents, only: [person_github: 1]
+  import EhosWeb.GitHubAccountComponents, only: [person_github: 1, person_accounts: 2]
 
   alias Ehos.Applications
   alias Ehos.Authority
-  alias Ehos.DeploymentIdentities.GitHubAccounts
   alias Ehos.Environments
   alias Ehos.RoleBindings
   alias EhosWeb.ApplicationLive.Format
@@ -691,12 +690,8 @@ defmodule EhosWeb.BindingsLive do
   end
 
   # The accounts the API gives a people manager, of a person only; nil for anyone else.
-  defp github_accounts(socket, %{kind: :person, id: id}) do
-    case GitHubAccounts.list(socket.assigns.current_scope, person: id) do
-      {:ok, accounts} -> accounts
-      {:error, :forbidden} -> nil
-    end
-  end
+  defp github_accounts(socket, %{kind: :person, id: id}),
+    do: person_accounts(socket.assigns.current_scope, id)
 
   defp github_accounts(_socket, _principal), do: nil
 

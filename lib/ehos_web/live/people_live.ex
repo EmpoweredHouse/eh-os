@@ -21,12 +21,11 @@ defmodule EhosWeb.PeopleLive do
   use EhosWeb, :live_view
   use EhosWeb.Authorize, "ehos.people.read"
 
-  import EhosWeb.GitHubAccountComponents, only: [person_github: 1]
+  import EhosWeb.GitHubAccountComponents, only: [person_github: 1, person_accounts: 2]
 
   alias Ehos.Accounts
   alias Ehos.Accounts.Person
   alias Ehos.Authority
-  alias Ehos.DeploymentIdentities.GitHubAccounts
   alias Ehos.People
   alias Ehos.People.Agreements
   alias Ehos.SignIn.Terminals
@@ -397,7 +396,7 @@ defmodule EhosWeb.PeopleLive do
         {:noreply,
          socket
          |> assign(editing: person, page_title: person.name || person.email)
-         |> assign(:github_accounts, github_accounts(socket, person.id))
+         |> assign(:github_accounts, person_accounts(socket.assigns.current_scope, person.id))
          |> assign(:resendable?, Accounts.invited_through_application?(person))
          |> assign(:name_form, name_form(person))}
 
@@ -435,14 +434,6 @@ defmodule EhosWeb.PeopleLive do
     socket
     |> assign(query: query, count: length(shown))
     |> stream(:people, shown, reset: true)
-  end
-
-  # The accounts the API gives a people manager, of this person only; nil for anyone else.
-  defp github_accounts(socket, person_id) do
-    case GitHubAccounts.list(socket.assigns.current_scope, person: person_id) do
-      {:ok, accounts} -> accounts
-      {:error, :forbidden} -> nil
-    end
   end
 
   defp view(%{"new" => _}, true), do: :inviting

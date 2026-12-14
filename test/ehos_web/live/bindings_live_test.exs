@@ -888,8 +888,41 @@ defmodule EhosWeb.BindingsLiveTest do
 
       developer = person_fixture()
       bind_role(developer, "ehos.application_administrator", {:application, c.app})
+      view = open_principal(c.conn, developer, grace)
 
-      refute has_element?(open_principal(c.conn, developer, grace), "#person-github")
+      assert has_element?(view, "#principal-scopes")
+      refute has_element?(view, "#person-github")
+    end
+
+    @tag evidence: "D-222"
+    test "the GitHub accounts go once the viewer no longer manages people", c do
+      grace = person_fixture()
+      bind_role(grace, "office.accountant", {:application, c.app, c.staging.id})
+      github_account!(grace, "grace-gh")
+      viewer = person_fixture()
+      administrator = bind_role(viewer, "ehos.administrator")
+      bind_role(viewer, "ehos.application_administrator", {:application, c.app})
+
+      view = open_principal(c.conn, viewer, grace)
+      assert has_element?(view, "#person-github")
+
+      Repo.delete!(administrator)
+      render_patch(view, ~p"/bindings/#{grace.id}")
+
+      assert has_element?(view, "#principal-scopes")
+      refute has_element?(view, "#person-github")
+    end
+
+    @tag evidence: "D-222"
+    test "an agent's page has no GitHub accounts", c do
+      owner = person_fixture()
+      {:ok, agent} = Ehos.Agents.create_agent(Scope.for_person(owner), "month-closer")
+      bind_role(agent, "office.accountant", {:application, c.app, c.staging.id})
+
+      view = open_principal(c.conn, c.administrator, agent)
+
+      assert has_element?(view, "#principal-scopes")
+      refute has_element?(view, "#person-github")
     end
 
     test "says why the list of roles is empty", c do

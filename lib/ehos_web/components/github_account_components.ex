@@ -7,6 +7,9 @@ defmodule EhosWeb.GitHubAccountComponents do
 
   use EhosWeb, :html
 
+  alias Ehos.Accounts.Scope
+  alias Ehos.DeploymentIdentities.{GitHubAccount, GitHubAccounts}
+
   @doc """
   The card "GitHub" of a person's page, `person-github`: the accounts linked to the person, as
   `Ehos.DeploymentIdentities.GitHubAccounts.list/2` gives them to a people manager.
@@ -45,6 +48,20 @@ defmodule EhosWeb.GitHubAccountComponents do
       </.table>
     </.table_card>
     """
+  end
+
+  @doc """
+  The GitHub accounts linked to the person `person_id`, as the API gives them to a people manager
+  (`Ehos.DeploymentIdentities.GitHubAccounts.list/2`), for `person_github/1`; `nil` for anyone
+  else, who is not shown the card. Asked on each patch, so a capability taken while the page is
+  open hides it.
+  """
+  @spec person_accounts(Scope.t() | nil, Ecto.UUID.t()) :: [GitHubAccount.t()] | nil
+  def person_accounts(scope, person_id) do
+    case GitHubAccounts.list(scope, person: person_id) do
+      {:ok, accounts} -> accounts
+      {:error, :forbidden} -> nil
+    end
   end
 
   @doc "How a linked GitHub account was proved to be its person's, as the console says it."
