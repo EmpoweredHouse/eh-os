@@ -642,26 +642,60 @@ defmodule Ehos.CITest do
 
     given = for {name, job} <- jobs, Map.has_key?(job, "secrets"), do: name
     assert Enum.sort(given) == ~w(open tag)
+
+    # Each job calls its own stage, so the key goes to `open` and `tag` alone.
+    for stage <- ~w(open merged tag),
+        do:
+          assert(
+            String.starts_with?(
+              jobs[stage]["uses"],
+              "EmpoweredHouse/ehos-tools/.github/workflows/ehos-release-#{stage}.yml@"
+            )
+          )
+
     assert on["workflow_dispatch"]["inputs"]["component"]["default"] == "ehos"
+
+    # `refresh` is the stage `open` again, on the open release pull request of the component.
+    assert on["workflow_dispatch"]["inputs"]["action"]["options"] == ~w(open refresh tag)
+    assert jobs["open"]["with"]["refresh"] == "${{ inputs.action == 'refresh' }}"
   end
 
-  # D-205: eh-os pins ehos-tools' release workflows by the commit a protected `ehos_release` tag
-  # names, the same for both, and the release checks the pins again.
-  test "the release and pins workflows are pinned by the commit an ehos_release tag names" do
+  # D-205: eh-os pins ehos-tools' release workflows, the three stages of a release and the check
+  # of the pins, by the commit a protected `ehos_release` tag names, the same for all four: a stage
+  # of an older release can refuse a release that the newer ones accept. The release checks the
+  # pins again.
+  test "the release stages and the pins workflow are pinned by the commit an ehos_release tag names" do
     pins =
-      for file <- Path.wildcard(".github/workflows/*.yml"),
+      for file <- Path.wildcard(".github/**/*.{yml,yaml}"),
           [_, workflow, commit, tag] <-
             Regex.scan(
-              ~r/uses: EmpoweredHouse\/ehos-tools\/\.github\/workflows\/(ehos-(?:release|pins)\.yml)@(\S+) # (\S+)/,
+              ~r/uses: EmpoweredHouse\/ehos-tools\/\.github\/workflows\/(ehos-[a-z-]+\.yml)@(\S+) # (\S+)/,
               File.read!(file)
             ),
           uniq: true,
           do: {workflow, commit, tag}
 
+    # Every call of ehos-tools, however it is spelled, has the pinned form, so none escapes the
+    # list.
+    unpinned =
+      for file <- Path.wildcard(".github/**/*.{yml,yaml}"),
+          [call] <- Regex.scan(~r/uses:\s*['"]?empoweredhouse\/ehos-tools\/.*/i, File.read!(file)),
+          not (call =~
+                 ~r/\Auses: EmpoweredHouse\/ehos-tools\/\.github\/workflows\/ehos-[a-z-]+\.yml@\S+ # \S+\s*\z/),
+          do: {file, call}
+
+    assert unpinned == []
+
     assert [{_, commit, tag} | _] = pins
     assert commit =~ ~r/\A[0-9a-f]{40}\z/
     assert tag =~ ~r/\Aehos_release-v\d+\.\d+\.\d+\z/
-    assert Enum.sort(pins) == [{"ehos-pins.yml", commit, tag}, {"ehos-release.yml", commit, tag}]
+
+    assert Enum.sort(pins) ==
+             for(
+               workflow <-
+                 ~w(ehos-pins.yml ehos-release-merged.yml ehos-release-open.yml ehos-release-tag.yml),
+               do: {workflow, commit, tag}
+             )
 
     # The pins are checked on every pull request that is ready.
     assert jobs()["pins"]["if"] ==
