@@ -228,7 +228,8 @@ defmodule EhosWeb.PeopleLive do
           If you reset the password of this person, EHOS sends them a link that sets a new one.
           Their password works until they use the link.
         <% end %>
-        <%= if @mail? and not joined?(@person) and not @resendable? do %>
+        <%= if @mail? and not joined?(@person) and not @resendable? and
+                 not Person.disabled?(@person) do %>
           This person has not joined yet. If you send the invitation again, EHOS sends them a new
           link that works for {Accounts.invitation_validity_in_days()} days. The link they have
           works until it expires.
@@ -592,11 +593,8 @@ defmodule EhosWeb.PeopleLive do
   def handle_event("reset_password", %{"id" => id}, socket) do
     scope = socket.assigns.current_scope
 
-    with {:ok, person} <- Accounts.person_to_manage(scope, "person.password_reset", id),
-         {:ok, person} <-
-           Accounts.reset_person_password(scope, person, &url(~p"/people/log-in/#{&1}")) do
-      {:noreply, put_flash(socket, :info, reset_sent(person))}
-    else
+    case Accounts.person_to_manage(scope, "person.password_reset", id) do
+      {:ok, person} -> reset(socket, person)
       {:error, reason} -> {:noreply, put_flash(socket, :error, reset_refusal(reason))}
     end
   end
@@ -671,6 +669,20 @@ defmodule EhosWeb.PeopleLive do
 
       {:error, reason} ->
         {:noreply, invite_refused(socket, reason, %{"email" => email, "name" => name})}
+    end
+  end
+
+  # The refusal names what the button said, a new password or the invitation again (#2519); the page
+  # shows the person as the reset read them, so a person who joined meanwhile gets the joined button.
+  defp reset(socket, person) do
+    scope = socket.assigns.current_scope
+
+    case Accounts.reset_person_password(scope, person, &url(~p"/people/log-in/#{&1}")) do
+      {:ok, person} ->
+        {:noreply, socket |> show_person(person) |> put_flash(:info, reset_sent(person))}
+
+      {:error, reason} ->
+        {:noreply, put_flash(socket, :error, reset_refusal(reason, person))}
     end
   end
 
@@ -815,6 +827,22 @@ defmodule EhosWeb.PeopleLive do
     do: "EHOS did not send the link. The email server did not take it. Reset the password again."
 
   def reset_refusal(:not_found), do: "That person no longer exists."
+
+  @doc """
+  What the console says when a people manager's reset of `person` is refused: for someone who has
+  not joined, whose button sends the invitation again (#2519), in those words; otherwise as
+  `reset_refusal/1`.
+  """
+  @spec reset_refusal(atom(), Person.t()) :: String.t()
+  def reset_refusal(:too_many_links, %Person{confirmed_at: nil}),
+    do:
+      "EHOS did not send the invitation again. People managers sent it 3 times in the last " <>
+        "hour. Try again later."
+
+  def reset_refusal(:not_mailed, %Person{confirmed_at: nil}),
+    do: "EHOS did not send the link. The email server did not take it. Send the invitation again."
+
+  def reset_refusal(reason, %Person{}), do: reset_refusal(reason)
 
   @doc """
   What the console says once EHOS sent the person their link (D-163). The API answers the person,
