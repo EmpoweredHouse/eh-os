@@ -9,7 +9,7 @@ defmodule Ehos.Operator.BindingTest do
   doctest Binding
 
   # D-224: what adds a directory before the release's lib/ in the code server's path.
-  @code_path_variables ~r/\A(ERL_.*|ELIXIR_ERL_OPTIONS|RELEASE_(VM_ARGS|BOOT_SCRIPT|BOOT_SCRIPT_CLEAN|SYS_CONFIG))\z/
+  @code_path_variables ~r/\A(ERL_.*|ELIXIR_ERL_OPTIONS|RELEASE_.*)\z/
 
   @binding %Binding{
     application: "ledger",
@@ -355,6 +355,7 @@ defmodule Ehos.Operator.BindingTest do
           ] do
         [container] = job["spec"]["template"]["spec"]["containers"]
 
+        refute Map.has_key?(job["spec"]["template"]["spec"], "initContainers")
         assert container["securityContext"]["readOnlyRootFilesystem"] == true
         assert Map.take(container, ["workingDir", "envFrom"]) == %{}
         refute Enum.any?(container["env"], &(&1["name"] =~ @code_path_variables))

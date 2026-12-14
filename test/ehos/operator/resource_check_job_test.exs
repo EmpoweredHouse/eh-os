@@ -79,6 +79,7 @@ defmodule Ehos.Operator.ResourceCheckJobTest do
     job = ResourceCheckJob.job("billing-db", "uid-1", @entry, 3, @started, settings())
     [container] = job["spec"]["template"]["spec"]["containers"]
 
+    refute Map.has_key?(job["spec"]["template"]["spec"], "initContainers")
     assert container["securityContext"]["readOnlyRootFilesystem"] == true
     assert Map.take(container, ["workingDir", "envFrom"]) == %{}
     refute Enum.any?(container["volumeMounts"], &(&1["mountPath"] =~ ~r{\A/app(/|\z)}))
