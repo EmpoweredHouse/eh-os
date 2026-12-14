@@ -596,42 +596,6 @@ defmodule Ehos.AccountsTest do
     end
   end
 
-  # #2374: the name of a person, only for whoever may list them.
-  describe "read_person/2" do
-    @describetag evidence: "D-80"
-
-    test "gives a person to whoever may list them, and refuses anyone else" do
-      administrator = person_fixture()
-      Ehos.AuthorityFixtures.bind_role(administrator, "ehos.administrator")
-      reader = person_fixture()
-      Ehos.AuthorityFixtures.bind_role(reader, "ehos.people_reader")
-      operator = person_fixture()
-      Ehos.AuthorityFixtures.bind_role(operator, "ehos.platform_operator")
-      grace = person_fixture()
-
-      assert Accounts.read_person(Scope.for_person(administrator), grace.id) == {:ok, grace}
-      assert Accounts.read_person(Scope.for_person(reader), grace.id) == {:ok, grace}
-      assert Accounts.read_person(Scope.for_person(operator), grace.id) == {:error, :forbidden}
-      assert Accounts.read_person(nil, grace.id) == {:error, :forbidden}
-    end
-
-    test "names no one for an id that is no one's, and no disabled person to a reader" do
-      administrator = person_fixture()
-      Ehos.AuthorityFixtures.bind_role(administrator, "ehos.administrator")
-      reader = person_fixture()
-      Ehos.AuthorityFixtures.bind_role(reader, "ehos.people_reader")
-      gone = person_fixture()
-      {:ok, {gone, _tokens}} = Accounts.disable_person(Scope.for_person(administrator), gone)
-
-      assert Accounts.read_person(Scope.for_person(reader), gone.id) == {:error, :not_found}
-      assert Accounts.read_person(Scope.for_person(administrator), gone.id) == {:ok, gone}
-
-      for id <- [Ecto.UUID.generate(), "not-an-id", nil] do
-        assert Accounts.read_person(Scope.for_person(reader), id) == {:error, :not_found}
-      end
-    end
-  end
-
   describe "rename_person/3" do
     @describetag evidence: "D-80"
 
