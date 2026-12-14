@@ -48,10 +48,13 @@ defmodule EhosWeb.PageController do
       |> EhosWeb.Navigation.mark_active(conn.request_path)
 
     scope = conn.assigns.current_scope
+    for_you = EhosWeb.Home.for_you(scope)
 
     render(conn, :home,
       navigation: navigation,
-      for_you: EhosWeb.Home.for_you(scope),
+      for_you: for_you,
+      decisions: Enum.filter(for_you, &(&1.kind == :decision)),
+      failures: Enum.filter(for_you, &(&1.kind == :failure)),
       your_applications: EhosWeb.Home.your_applications(scope, held),
       applications?: EhosWeb.Authorize.permits?(held, EhosWeb.ApplicationsLive.__authorize__()),
       approver?: EhosWeb.Authorize.permits?(held, EhosWeb.WaitingPromotionsLive.__authorize__())

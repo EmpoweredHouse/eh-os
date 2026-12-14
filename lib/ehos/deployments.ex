@@ -1902,6 +1902,16 @@ defmodule Ehos.Deployments do
   defdelegate deployed(scope, environment), to: Reads
 
   @doc """
+  The deployments of the applications `application_ids` that failed and still say what is there,
+  for Home (#2365): in each environment not removed, the latest deployment that is no longer on
+  its way, when it failed in the last 7 days. A later deployment that is active there hides it; one
+  still pending or activating does not yet. Only those `scope` may read (`reads_history?/3`), newest
+  failure first, with the application and the environment.
+  """
+  @spec failed_lately(Scope.t() | nil, [Ecto.UUID.t()]) :: [Deployment.t()]
+  defdelegate failed_lately(scope, application_ids), to: Reads
+
+  @doc """
   The events of `environment` (D-206, D-216), of the applications `scope` may see there
   (`deployed/2`), from one read of the operator's report: `taken`, how each takes the events it
   subscribes to, in the order the operator recorded them, and `parked`, what is parked for them;

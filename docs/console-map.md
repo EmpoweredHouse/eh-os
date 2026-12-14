@@ -223,7 +223,7 @@ states, notices and empty sentences that the section shows today. The rebuild ke
 | `account` | `/` | The account box at the bottom of the menu, with its menu and "Sign out" (Notices). | signed in as, Account, sign out |
 | `client-error` | `/` | The notices on every page (Notices). | the console cannot reach the server, reconnecting |
 | `server-error` | `/` | The notices on every page (Notices). | something went wrong, reconnecting |
-| `for-you` | `/` | Home, the card "For you": the first 5 rows, and "Show all" to the full list (Main, Main-1, Main-0). | promotions that wait, agreements to hosts that wait, nothing waits |
+| `for-you` | `/` | Home, the card "For you": the first 5 decisions, then the failed deployments, and "Show all decisions" to the full list (Main, Main-1, Main-0). | promotions that wait, agreements to hosts that wait, a deployment that failed in one of your applications until a later one succeeds there or for 7 days, nothing waits |
 | `your-applications` | `/` | Home, the card "Your applications" (Main, Main-1, Main-0). | your roles in each application and where, a link to the page of the application when you may open it, no roles, all applications |
 | `no-console` | `/` | The page of a person without the console (No-console). | your applications, no applications, account settings, sign out |
 | `no-console-applications` | `/` | The page of a person without the console, the card "Applications" (No-console). | the applications, no applications |

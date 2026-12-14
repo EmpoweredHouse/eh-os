@@ -8,31 +8,43 @@
     </p>
 
     <.table_card id="for-you" title="For you" count={length(@for_you)}>
-      <:description>The promotions and agreements that wait for your decision.</:description>
+      <:description>
+        The promotions and agreements that wait for your decision, and the deployments that failed
+        in your applications.
+      </:description>
       <:empty>
         Nothing waits for you. A promotion or an agreement to hosts shows here when it waits for
-        your decision.
+        your decision. A deployment shows here when it fails in one of your applications.
       </:empty>
-      <%!-- The page in full also holds the agreements already given, to withdraw them. --%>
+      <%!-- The page in full holds the decisions, and the agreements already given, to withdraw
+      them. A failure stays in the card until a later deployment succeeds, for 7 days at most. --%>
       <:foot :if={@approver?}>
         <.link id="for-you-all" navigate={~p"/promotions"} class="text-fg-secondary hover:text-fg">
-          {if length(@for_you) > 5,
-            do: "Show all (#{length(@for_you)})",
+          {if length(@decisions) > 5,
+            do: "Show all decisions (#{length(@decisions)})",
             else: "All decisions, the agreements you gave too"}
         </.link>
       </:foot>
-      <.table id="for-you-table" rows={Enum.take(@for_you, 5)} row_id={& &1.id} align="middle">
+      <.table
+        id="for-you-table"
+        rows={Enum.take(@decisions, 5) ++ @failures}
+        row_id={& &1.id}
+        align="middle"
+      >
         <:col :let={waiting} label="What">
           <span class="text-fg">{waiting.what}</span>
           <span class="block text-[12.5px] text-fg-tertiary">{waiting.detail}</span>
         </:col>
-        <:col :let={_waiting} label="Kind">
-          <EhosDesign.Components.badge variant={:neutral} inline>
-            Decision
+        <:col :let={waiting} label="Kind">
+          <EhosDesign.Components.badge
+            variant={if(waiting.kind == :failure, do: :error, else: :neutral)}
+            inline
+          >
+            {if waiting.kind == :failure, do: "Failed deployment", else: "Decision"}
           </EhosDesign.Components.badge>
         </:col>
         <:col :let={waiting} label="">
-          <.button id={"review-#{waiting.id}"} navigate={waiting.to}>Review</.button>
+          <.button id={"review-#{waiting.id}"} navigate={waiting.to}>{waiting.action}</.button>
         </:col>
       </.table>
     </.table_card>

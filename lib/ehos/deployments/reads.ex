@@ -29,6 +29,9 @@ defmodule Ehos.Deployments.Reads do
   # How many deployments, and how many refusals, an application's page shows in an environment.
   @history_limit 50
 
+  # #2365: how long a failed deployment stays on Home when no later one succeeds there.
+  @failed_days 7
+
   @doc "The database's clock: the one that writes a deployment's and an audit event's time."
   @spec database_now() :: DateTime.t()
   def database_now do
@@ -168,6 +171,49 @@ defmodule Ehos.Deployments.Reads do
 
   defp held(scope),
     do: Enum.flat_map([@deploy, @register], &Authority.scopes(Scope.principal(scope), &1))
+
+  @spec failed_lately(Scope.t() | nil, [Ecto.UUID.t()]) :: [Deployment.t()]
+  def failed_lately(_scope, []), do: []
+
+  def failed_lately(scope, application_ids) do
+    case held(scope) do
+      [] ->
+        []
+
+      held ->
+        query =
+          from d in Deployment,
+            join: s in subquery(latest_settled(application_ids)),
+            on: s.id == d.id,
+            join: e in assoc(d, :environment),
+            where:
+              s.state == :failed and is_nil(e.removed_at) and
+                d.updated_at > ago(@failed_days, "day"),
+            order_by: [desc: d.updated_at],
+            preload: [:application, environment: e]
+
+        query
+        |> Repo.all()
+        |> Enum.filter(
+          &Enum.any?(
+            held,
+            fn at ->
+              Authority.contains?(at, {:application, &1.application_id, &1.environment_id})
+            end
+          )
+        )
+    end
+  end
+
+  # The latest deployment of each application in each environment that is no longer on its way,
+  # so that one which is pending or activating does not yet hide the failure before it.
+  defp latest_settled(application_ids) do
+    from d in Deployment,
+      where: d.application_id in ^application_ids and d.state not in [:pending, :activating],
+      distinct: [d.application_id, d.environment_id],
+      order_by: [d.application_id, d.environment_id, desc: d.inserted_at],
+      select: %{id: d.id, state: d.state}
+  end
 
   @spec history(Scope.t() | nil, Application.t(), Environment.t(), [{:limit, pos_integer()}]) ::
           {:ok, Ehos.Deployments.history()} | {:error, :forbidden}

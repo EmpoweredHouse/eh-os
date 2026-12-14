@@ -110,6 +110,37 @@ defmodule EhosWeb.PageControllerTest do
       assert text(document, "#your-applications-office") =~ staging.name
     end
 
+    test "shows a deployment that failed in the person's application until one succeeds there", %{
+      conn: conn
+    } do
+      administrator = person_fixture()
+      bind_role(administrator, "ehos.administrator")
+      version = submit_manifest!(administrator)
+      staging = environment_fixture(%{name: "staging-#{System.unique_integer([:positive])}"})
+      owner = person_fixture()
+      bind_role(owner, "ehos.application_administrator", {:application, version.application_id})
+      failed = deployment!(administrator, version, staging, :failed)
+
+      document = conn |> log_in_person(owner) |> get(~p"/") |> html_response(200) |> document()
+
+      row = "#for-you-failure-#{failed.id}"
+      assert text(document, row) =~ "The deployment of office failed in #{staging.name}"
+      assert text(document, row) =~ "Failed deployment"
+
+      assert count(
+               document,
+               ~s(#{row} a[href="/applications/office?environment=#{staging.name}"])
+             ) == 1
+
+      deployment!(administrator, version, staging, :active)
+
+      document =
+        build_conn() |> log_in_person(owner) |> get(~p"/") |> html_response(200) |> document()
+
+      assert count(document, row) == 0
+      assert text(document, "#for-you-empty") =~ "Nothing waits for you."
+    end
+
     test "says how a person gets an application when they hold no role in one", %{conn: conn} do
       document =
         conn |> log_in_person(person_fixture()) |> get(~p"/") |> html_response(200) |> document()
@@ -158,4 +189,20 @@ defmodule EhosWeb.PageControllerTest do
     do: document |> LazyHTML.query(selector) |> LazyHTML.text() |> String.trim()
 
   defp count(document, selector), do: document |> LazyHTML.query(selector) |> Enum.count()
+
+  defp deployment!(administrator, version, environment, state) do
+    Ehos.Repo.insert!(%Ehos.Deployments.Deployment{
+      application_id: version.application_id,
+      environment_id: environment.id,
+      manifest_version_id: version.id,
+      image: "registry.example/office@sha256:" <> String.duplicate("ab", 32),
+      image_digest: "sha256:" <> String.duplicate("ab", 32),
+      manifest_digest: "sha256:" <> String.duplicate("0", 64),
+      authority_digest: "sha256:" <> String.duplicate("0", 64),
+      names: [],
+      object: "office-#{environment.name}",
+      state: state,
+      deployed_by_id: administrator.id
+    })
+  end
 end
