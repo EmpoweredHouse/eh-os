@@ -47,7 +47,7 @@ defmodule EhosWeb.ConsoleAccessTest do
 
   test "every console page is in the console's session" do
     assert length(@console_pages) > 25
-    assert "/people/settings" not in @console_pages
+    assert "/account/profile" not in @console_pages
   end
 
   test "EHOS's API refuses their credential, recorded", %{conn: conn} do
@@ -76,7 +76,7 @@ defmodule EhosWeb.ConsoleAccessTest do
   test "a Credentials page left open since issues nothing once the console is closed",
        %{conn: conn} do
     person = person_fixture()
-    {:ok, view, _html} = conn |> log_in_person(person) |> live(~p"/credentials")
+    {:ok, view, _html} = conn |> log_in_person(person) |> live(~p"/account/credentials")
 
     Repo.delete_all(
       from b in Ehos.Authority.RoleBinding,
@@ -129,14 +129,14 @@ defmodule EhosWeb.ConsoleAccessTest do
     assert document |> LazyHTML.query("#no-console #no-applications") |> Enum.any?()
 
     assert document |> LazyHTML.query("#account-settings") |> LazyHTML.attribute("href") ==
-             ["/people/settings"]
+             ["/account/profile"]
 
     refute page =~ "ehos.console.use"
   end
 
   test "their settings stay theirs", %{conn: conn} do
     {:ok, view, _html} =
-      conn |> log_in_person(person_fixture(), member: false) |> live(~p"/people/settings")
+      conn |> log_in_person(person_fixture(), member: false) |> live(~p"/account/profile")
 
     refute has_element?(view, "#sidebar")
     assert has_element?(view, "#your-applications")
@@ -146,13 +146,14 @@ defmodule EhosWeb.ConsoleAccessTest do
     reader = person_fixture()
     bind_role(reader, "ehos.people_reader")
 
-    assert {:ok, _view, _html} = conn |> log_in_person(reader, member: false) |> live(~p"/me")
+    assert {:ok, _view, _html} =
+             conn |> log_in_person(reader, member: false) |> live(~p"/account/roles")
   end
 
   test "ehos.member opens the console, and only one's own access", %{conn: conn} do
-    {:ok, view, _html} = conn |> log_in_person(person_fixture()) |> live(~p"/me")
+    {:ok, view, _html} = conn |> log_in_person(person_fixture()) |> live(~p"/account/roles")
 
-    assert has_element?(view, ~s(#account #account-open[href="/me"]))
+    assert has_element?(view, ~s(#account #account-open[href="/account/roles"]))
     refute has_element?(view, "#nav-installation")
   end
 end

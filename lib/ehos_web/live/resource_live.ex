@@ -1,10 +1,10 @@
 defmodule EhosWeb.ResourceLive do
   @moduledoc """
-  A page under the installation's tab Resources (D-223), at `/resources/:name`, with a switcher to
-  the other resources. It shows one resource (D-54): where it is, its version and class, and the
-  environments and applications bound to it. For a database outside the installation (D-170), also
-  what EHOS does not take on there, what the last check found, line by line, and each schema's two
-  groups: their members, as the check last read them, only to a person who holds
+  A page under the installation's tab Resources (D-223), at `/installation/resources/:name`, with a
+  switcher to the other resources. It shows one resource (D-54): where it is, its version and class,
+  and the environments and applications bound to it. For a database outside the installation
+  (D-170), also what EHOS does not take on there, what the last check found, line by line, and each
+  schema's two groups: their members, as the check last read them, only to a person who holds
   `ehos.resource.manage` (`Ehos.Resources.show/2` leaves them out for anyone else).
 
   Whoever may see the Resources page may see it. The page has no button that asks for a check: the
@@ -31,7 +31,7 @@ defmodule EhosWeb.ResourceLive do
         object={@object}
         active="resources"
         title={@resource.name}
-        path={[{"Resources", ~p"/resources"}]}
+        path={[{"Resources", ~p"/installation/resources"}]}
         switcher={switcher(@siblings, @resource)}
       />
 
@@ -158,7 +158,10 @@ defmodule EhosWeb.ResourceLive do
           </:empty>
           <.table id="resource-binding-list" rows={@streams.bindings}>
             <:col :let={{_id, binding}} label="Environment">
-              <.link navigate={~p"/environments/#{binding.environment.name}"} class="font-mono">
+              <.link
+                navigate={~p"/installation/environments/#{binding.environment.name}"}
+                class="font-mono"
+              >
                 {binding.environment.name}
               </.link>
             </:col>
@@ -196,7 +199,7 @@ defmodule EhosWeb.ResourceLive do
         {:ok,
          socket
          |> put_flash(:error, "That resource is not registered.")
-         |> push_navigate(to: ~p"/resources")}
+         |> push_navigate(to: ~p"/installation/resources")}
     end
   end
 
@@ -212,9 +215,17 @@ defmodule EhosWeb.ResourceLive do
           items != [],
           do: {label, items}
 
-    %{sections: sections, current: resource.name, all: {"All resources", ~p"/resources"}}
+    %{
+      sections: sections,
+      current: resource.name,
+      all: {"All resources", ~p"/installation/resources"}
+    }
   end
 
   defp item(resource),
-    do: %{id: resource.name, label: resource.name, to: ~p"/resources/#{resource.name}"}
+    do: %{
+      id: resource.name,
+      label: resource.name,
+      to: ~p"/installation/resources/#{resource.name}"
+    }
 end

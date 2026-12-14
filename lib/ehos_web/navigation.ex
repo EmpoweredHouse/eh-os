@@ -104,7 +104,7 @@ defmodule EhosWeb.Navigation do
   @doc """
   Marks the link that owns `path` as active, and no other: the link of an address it owns
   `:exact`, or of one under an address it owns `:nested`. `/applications/x` is Applications',
-  and a person's own `/people/settings` is not People's.
+  and a person's own `/account/profile` is not People's.
   """
   @spec mark_active([link()], String.t()) :: [link()]
   def mark_active(links, path) do

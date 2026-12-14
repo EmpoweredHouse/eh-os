@@ -28,7 +28,7 @@ defmodule EhosWeb.AuditLiveTest do
 
     [allowed, refused] = Repo.all(Event) |> Enum.sort_by(& &1.occurred_at, DateTime)
 
-    {:ok, view, _html} = c.conn |> log_in_person(c.administrator) |> live(~p"/audit")
+    {:ok, view, _html} = c.conn |> log_in_person(c.administrator) |> live(~p"/installation/audit")
 
     assert has_element?(view, "#audit-events-#{allowed.id} .outcome-allowed")
     assert has_element?(view, "#audit-events-#{allowed.id}", c.administrator.email)
@@ -39,11 +39,11 @@ defmodule EhosWeb.AuditLiveTest do
   test "says nothing is recorded only when no row is", c do
     empty = "#audit-events-empty #no-audit-events"
 
-    {:ok, view, _html} = c.conn |> log_in_person(c.administrator) |> live(~p"/audit")
+    {:ok, view, _html} = c.conn |> log_in_person(c.administrator) |> live(~p"/installation/audit")
     assert has_element?(view, empty)
 
     {:ok, _agent} = Ehos.Agents.create_agent(c.admin, "month-closer")
-    {:ok, view, _html} = c.conn |> log_in_person(c.administrator) |> live(~p"/audit")
+    {:ok, view, _html} = c.conn |> log_in_person(c.administrator) |> live(~p"/installation/audit")
     refute has_element?(view, empty)
   end
 
@@ -52,7 +52,7 @@ defmodule EhosWeb.AuditLiveTest do
     event = Repo.get_by!(Event, action: "agent.create")
     row = "#audit-events-#{event.id}"
 
-    {:ok, view, _html} = c.conn |> log_in_person(c.administrator) |> live(~p"/audit")
+    {:ok, view, _html} = c.conn |> log_in_person(c.administrator) |> live(~p"/installation/audit")
 
     assert has_element?(view, "#{row}-toggle[aria-controls='audit-events-#{event.id}-details']")
     assert has_element?(view, "#{row}-details[hidden] .details")
@@ -68,7 +68,7 @@ defmodule EhosWeb.AuditLiveTest do
     {:error, :forbidden} = Ehos.Agents.create_agent(nil, "a platform row")
     platform = Repo.get_by!(Event, action: "agent.create")
 
-    {:ok, view, _html} = c.conn |> log_in_person(reader) |> live(~p"/audit")
+    {:ok, view, _html} = c.conn |> log_in_person(reader) |> live(~p"/installation/audit")
 
     assert has_element?(view, "#audit-events-#{submitted.id}")
     refute has_element?(view, "#audit-events-#{platform.id}")
@@ -77,7 +77,8 @@ defmodule EhosWeb.AuditLiveTest do
   test "someone who does not read the record is sent away, and that is recorded", c do
     person = person_fixture()
 
-    assert {:error, {:redirect, %{to: "/"}}} = c.conn |> log_in_person(person) |> live(~p"/audit")
+    assert {:error, {:redirect, %{to: "/"}}} =
+             c.conn |> log_in_person(person) |> live(~p"/installation/audit")
 
     assert %Event{outcome: :refused, capability: "ehos.audit.read", actor_id: actor} =
              Repo.get_by!(Event, action: "page.open")
@@ -114,7 +115,9 @@ defmodule EhosWeb.AuditLiveTest do
       refused = record!(c.office, nil, :refused)
       allowed = record!(c.office, nil, :allowed)
       elsewhere = record!(c.other, nil, :refused)
-      {:ok, view, _html} = c.conn |> log_in_person(c.administrator) |> live(~p"/audit")
+
+      {:ok, view, _html} =
+        c.conn |> log_in_person(c.administrator) |> live(~p"/installation/audit")
 
       view
       |> form("#audit-filters", %{where: "application:#{c.office.name}", outcome: "refused"})
@@ -122,7 +125,7 @@ defmodule EhosWeb.AuditLiveTest do
 
       assert_patch(
         view,
-        ~p"/audit?#{[where: "application:#{c.office.name}", outcome: "refused"]}"
+        ~p"/installation/audit?#{[where: "application:#{c.office.name}", outcome: "refused"]}"
       )
 
       assert has_element?(view, "#audit-events-#{refused.id}")
@@ -146,7 +149,7 @@ defmodule EhosWeb.AuditLiveTest do
       {:ok, view, _html} =
         c.conn
         |> log_in_person(c.administrator)
-        |> live(~p"/audit?#{[where: "environment:#{c.environment.name}"]}")
+        |> live(~p"/installation/audit?#{[where: "environment:#{c.environment.name}"]}")
 
       assert has_element?(view, "#audit-events-#{inside.id}")
       refute has_element?(view, "#audit-events-#{outside.id}")
@@ -160,7 +163,7 @@ defmodule EhosWeb.AuditLiveTest do
       {:ok, view, _html} =
         c.conn
         |> log_in_person(reader)
-        |> live(~p"/audit?#{[where: "application:#{c.other.name}"]}")
+        |> live(~p"/installation/audit?#{[where: "application:#{c.other.name}"]}")
 
       assert has_element?(view, "#where-select option[value='application:#{c.office.name}']")
       refute has_element?(view, "#where-select option[value='application:#{c.other.name}']")
@@ -172,7 +175,9 @@ defmodule EhosWeb.AuditLiveTest do
       {:ok, view, _html} =
         c.conn
         |> log_in_person(c.administrator)
-        |> live(~p"/audit?#{[where: "application:#{c.other.name}", outcome: "refused"]}")
+        |> live(
+          ~p"/installation/audit?#{[where: "application:#{c.other.name}", outcome: "refused"]}"
+        )
 
       assert has_element?(view, "#audit-events-empty #no-audit-events", "No decisions match.")
 
@@ -184,7 +189,9 @@ defmodule EhosWeb.AuditLiveTest do
     end
 
     test "say older rows remain only when more match than the page shows", c do
-      address = ~p"/audit?#{[where: "application:#{c.office.name}", outcome: "refused"]}"
+      address =
+        ~p"/installation/audit?#{[where: "application:#{c.office.name}", outcome: "refused"]}"
+
       many!(c.office, 200)
 
       {:ok, view, _html} = c.conn |> log_in_person(c.administrator) |> live(address)
@@ -211,7 +218,7 @@ defmodule EhosWeb.AuditLiveTest do
       binding =
         bind_role(reader, "ehos.application_administrator", {:application, c.office.id})
 
-      {:ok, view, _html} = c.conn |> log_in_person(reader) |> live(~p"/audit")
+      {:ok, view, _html} = c.conn |> log_in_person(reader) |> live(~p"/installation/audit")
       Repo.delete!(binding)
 
       view |> form("#audit-filters", %{outcome: "refused"}) |> render_change()

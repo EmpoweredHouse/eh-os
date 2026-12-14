@@ -68,7 +68,7 @@ defmodule EhosWeb.ApplicationServiceEntriesLiveTest do
     do:
       live(
         log_in_person(c.conn, person),
-        ~p"/applications/#{application}?#{[tab: "template-defaults"]}"
+        ~p"/applications/#{application}/previews"
       )
 
   defp render_text(element),
@@ -405,7 +405,7 @@ defmodule EhosWeb.ApplicationServiceEntriesLiveTest do
       {:ok, view, _html} =
         live(
           log_in_person(c.conn, c.admin.person),
-          ~p"/applications/#{c.caller}?#{[environment: preview.name]}"
+          ~p"/applications/#{c.caller}/environments/#{preview.name}"
         )
 
       assert has_element?(view, "#service-from-template-#{c.service}", c.template.name)
@@ -427,7 +427,10 @@ defmodule EhosWeb.ApplicationServiceEntriesLiveTest do
       :ok = entry_set(c)
 
       {:ok, view, _html} =
-        live(log_in_person(c.conn, c.admin.person), ~p"/templates/#{c.template.name}")
+        live(
+          log_in_person(c.conn, c.admin.person),
+          ~p"/installation/templates/#{c.template.name}"
+        )
 
       assert view |> element("#template-service-entries-#{c.caller}") |> render_text() == "1"
     end
@@ -439,11 +442,13 @@ defmodule EhosWeb.ApplicationServiceEntriesLiveTest do
       bind_role(other, "ehos.application_administrator", {:application, another.id})
 
       {:ok, view, _html} =
-        live(log_in_person(c.conn, c.deployer), ~p"/templates/#{c.template.name}")
+        live(log_in_person(c.conn, c.deployer), ~p"/installation/templates/#{c.template.name}")
 
       assert view |> element("#template-service-entries-#{c.caller}") |> render_text() == "1"
 
-      {:ok, view, _html} = live(log_in_person(c.conn, other), ~p"/templates/#{c.template.name}")
+      {:ok, view, _html} =
+        live(log_in_person(c.conn, other), ~p"/installation/templates/#{c.template.name}")
+
       refute has_element?(view, "#template-service-entries-#{c.caller}")
       assert has_element?(view, "#template-entries-others")
     end

@@ -44,7 +44,7 @@ defmodule EhosWeb.ApplicationTemplateEntriesLiveTest do
     do:
       live(
         log_in_person(c.conn, person),
-        ~p"/applications/#{c.application}?tab=template-defaults"
+        ~p"/applications/#{c.application}/previews"
       )
 
   defp add_entry(view, c, person \\ nil) do
@@ -175,10 +175,12 @@ defmodule EhosWeb.ApplicationTemplateEntriesLiveTest do
     Ehos.Repo.delete_all(Ehos.Authority.RoleBinding)
     bind_role(c.binder, "ehos.registrar", {:application, c.application_id})
 
-    add_entry(view, c)
+    {:ok, view, _html} =
+      view
+      |> add_entry(c)
+      |> follow_redirect(log_in_person(c.conn, c.binder), ~p"/applications/#{c.application}")
 
     assert has_element?(view, "#flash-error", "It needs ehos.role_binding.manage over")
-    assert_patch(view, ~p"/applications/#{c.application}")
     refute has_element?(view, "#object-tab-previews")
     refute has_element?(view, "#template-entries")
   end
@@ -188,10 +190,16 @@ defmodule EhosWeb.ApplicationTemplateEntriesLiveTest do
     deployer = person_fixture()
     bind_role(deployer, "ehos.platform_operator")
 
-    {:ok, view, _html} = live(log_in_person(c.conn, deployer), ~p"/applications/#{c.application}")
+    conn = log_in_person(c.conn, deployer)
+    {:ok, view, _html} = live(conn, ~p"/applications/#{c.application}")
     assert has_element?(view, "#object-tab-previews")
 
-    render_patch(view, ~p"/applications/#{c.application}?tab=template-defaults")
+    {:ok, view, _html} =
+      view
+      |> element("#object-tab-previews")
+      |> render_click()
+      |> follow_redirect(conn, ~p"/applications/#{c.application}/previews")
+
     assert has_element?(view, "#service-entries")
     refute has_element?(view, "#template-entries")
     refute has_element?(view, "#service-entry-form")
@@ -201,15 +209,17 @@ defmodule EhosWeb.ApplicationTemplateEntriesLiveTest do
     registrar = person_fixture()
     bind_role(registrar, "ehos.registrar", {:application, c.application_id})
 
-    {:ok, view, _html} =
-      live(log_in_person(c.conn, registrar), ~p"/applications/#{c.application}")
+    conn = log_in_person(c.conn, registrar)
+    {:ok, view, _html} = live(conn, ~p"/applications/#{c.application}")
 
     refute has_element?(view, "#object-tab-previews")
 
-    render_patch(view, ~p"/applications/#{c.application}?tab=template-defaults")
-    assert_patch(view, ~p"/applications/#{c.application}")
-    refute has_element?(view, "#template-entries")
-    refute has_element?(view, "#service-entries")
+    # D-230: the tab's address sends them to the Overview, with no refusal recorded.
+    assert {:error, {:live_redirect, %{to: overview}}} =
+             live(conn, ~p"/applications/#{c.application}/previews")
+
+    assert overview == ~p"/applications/#{c.application}"
+    assert Ehos.Repo.get_by(Ehos.Audit.Event, action: "page.open") == nil
   end
 
   test "the environment template's page shows each reader what they may set, and counts the rest",
@@ -233,12 +243,12 @@ defmodule EhosWeb.ApplicationTemplateEntriesLiveTest do
 
     # A people manager who manages every role binding sees both.
     {:ok, view, _html} =
-      live(log_in_person(c.conn, c.administrator), ~p"/templates/#{c.template}")
+      live(log_in_person(c.conn, c.administrator), ~p"/installation/templates/#{c.template}")
 
     assert has_element?(
              view,
              # #2386: the link opens the Previews tab on this environment template.
-             "#template-entries-app-#{c.application} a[href*='tab=template-defaults'][href*='template=#{c.template}']",
+             "#template-entries-app-#{c.application} a[href='/applications/#{c.application}/previews?template=#{c.template}']",
              c.application
            )
 
@@ -246,7 +256,9 @@ defmodule EhosWeb.ApplicationTemplateEntriesLiveTest do
     assert text(view, agreed) == "Yes"
 
     # Whoever manages the application's role bindings sees the count, not the agreement.
-    {:ok, view, _html} = live(log_in_person(c.conn, c.binder), ~p"/templates/#{c.template}")
+    {:ok, view, _html} =
+      live(log_in_person(c.conn, c.binder), ~p"/installation/templates/#{c.template}")
+
     assert text(view, count) == "2"
     assert text(view, agreed) == ""
     refute has_element?(view, "#template-entries-others")
@@ -259,7 +271,8 @@ defmodule EhosWeb.ApplicationTemplateEntriesLiveTest do
 
     bind_role(other, "ehos.application_administrator", {:application, other_app.application_id})
 
-    {:ok, view, _html} = live(log_in_person(c.conn, other), ~p"/templates/#{c.template}")
+    {:ok, view, _html} =
+      live(log_in_person(c.conn, other), ~p"/installation/templates/#{c.template}")
 
     refute has_element?(view, "#template-entry-applications")
 
@@ -277,7 +290,8 @@ defmodule EhosWeb.ApplicationTemplateEntriesLiveTest do
     {:ok, _agreement} =
       TemplateEntries.agree_people(Scope.for_person(c.administrator), c.application, c.template)
 
-    {:ok, view, _html} = live(log_in_person(c.conn, c.binder), ~p"/templates/#{c.template}")
+    {:ok, view, _html} =
+      live(log_in_person(c.conn, c.binder), ~p"/installation/templates/#{c.template}")
 
     refute has_element?(view, "#template-entries-app-#{c.application}")
 

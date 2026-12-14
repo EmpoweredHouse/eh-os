@@ -1,8 +1,8 @@
 defmodule EhosWeb.EnvironmentLive do
   @moduledoc """
-  A page under the installation's tab Environments (D-223), at `/environments/:name`, with a
-  switcher to the other environments. It shows one environment: its type, its namespace, what the
-  operator reported about it, and its removal (D-55, D-58).
+  A page under the installation's tab Environments (D-223), at `/installation/environments/:name`,
+  with a switcher to the other environments. It shows one environment: its type, its namespace, what
+  the operator reported about it, and its removal (D-55, D-58).
 
   Open to whoever holds a platform capability at any scope, as the list is; the operator's
   message, which can quote the API server, only to those who manage environments. Removing needs
@@ -55,7 +55,7 @@ defmodule EhosWeb.EnvironmentLive do
         object={@object}
         active="environments"
         title={@environment.name}
-        path={[{"Environments", ~p"/environments"}]}
+        path={[{"Environments", ~p"/installation/environments"}]}
         switcher={switcher(@siblings, @environment)}
       >
         <:actions :if={@landscape?}>
@@ -165,7 +165,7 @@ defmodule EhosWeb.EnvironmentLive do
           <.table id="deployed" rows={@streams.deployed}>
             <:col :let={{_id, row}} label="Application">
               <.link navigate={
-                ~p"/applications/#{row.application.name}?#{[environment: @environment.name]}"
+                ~p"/applications/#{row.application.name}/environments/#{@environment.name}"
               }>
                 {row.application.name}
               </.link>
@@ -242,7 +242,7 @@ defmodule EhosWeb.EnvironmentLive do
               <.button
                 id="new-default-resource"
                 class="btn btn-secondary btn-sm"
-                patch={~p"/environments/#{@environment.name}?#{[set: "default"]}"}
+                patch={~p"/installation/environments/#{@environment.name}?#{[set: "default"]}"}
               >
                 {if(@default, do: "Change default resource", else: "Set default resource")}
               </.button>
@@ -305,7 +305,7 @@ defmodule EhosWeb.EnvironmentLive do
               <.button
                 id="new-application-resource"
                 class="btn btn-secondary btn-sm"
-                patch={~p"/environments/#{@environment.name}?#{[set: "application"]}"}
+                patch={~p"/installation/environments/#{@environment.name}?#{[set: "application"]}"}
               >
                 Give an application a resource
               </.button>
@@ -410,14 +410,18 @@ defmodule EhosWeb.EnvironmentLive do
         {type |> Atom.to_string() |> String.capitalize(),
          for(
            sibling <- environments,
-           do: %{id: sibling.name, label: sibling.name, to: ~p"/environments/#{sibling.name}"}
+           do: %{
+             id: sibling.name,
+             label: sibling.name,
+             to: ~p"/installation/environments/#{sibling.name}"
+           }
          )}
       end)
 
     %{
       sections: sections,
       current: environment.name,
-      all: {"All environments", ~p"/environments"}
+      all: {"All environments", ~p"/installation/environments"}
     }
   end
 
@@ -476,7 +480,7 @@ defmodule EhosWeb.EnvironmentLive do
         The list shows only resources that serve {EhosWeb.ResourcesLive.serves(@serves)}.
         <.link
           id="back-to-environment"
-          patch={~p"/environments/#{@environment.name}"}
+          patch={~p"/installation/environments/#{@environment.name}"}
           class="underline"
         >
           Back to {@environment.name}
@@ -564,7 +568,7 @@ defmodule EhosWeb.EnvironmentLive do
         {:ok,
          socket
          |> put_flash(:error, "No environment has the name #{name}.")
-         |> push_navigate(to: ~p"/environments")}
+         |> push_navigate(to: ~p"/installation/environments")}
 
       environment ->
         environment = preloaded(environment)
@@ -735,7 +739,7 @@ defmodule EhosWeb.EnvironmentLive do
            :info,
            "You removed the environment #{environment.name}. The operator now deletes its namespace."
          )
-         |> push_navigate(to: ~p"/environments")}
+         |> push_navigate(to: ~p"/installation/environments")}
 
       # The name typed is said wrong under its field, and kept to correct.
       {:error, :confirmation_required} ->
@@ -815,7 +819,7 @@ defmodule EhosWeb.EnvironmentLive do
         {:noreply,
          socket
          |> put_flash(:error, EnvironmentsLive.refusal(:not_found))
-         |> push_navigate(to: ~p"/environments")}
+         |> push_navigate(to: ~p"/installation/environments")}
 
       {:error, %Ecto.Changeset{} = changeset} ->
         {:noreply, quota_refused(socket, changeset)}
@@ -944,14 +948,14 @@ defmodule EhosWeb.EnvironmentLive do
         {:noreply,
          socket
          |> put_flash(:info, "#{done} #{resource.name}.")
-         |> push_patch(to: ~p"/environments/#{socket.assigns.environment.name}")}
+         |> push_patch(to: ~p"/installation/environments/#{socket.assigns.environment.name}")}
 
       # The environment removed meanwhile, or the resource: its page is no longer there.
       {:error, :not_found} ->
         {:noreply,
          socket
          |> put_flash(:error, ResourcesLive.refusal(:not_found))
-         |> push_navigate(to: ~p"/environments")}
+         |> push_navigate(to: ~p"/installation/environments")}
 
       # The form stays, with the reason under the resource, while it may still change what it
       # sets: not once the capability is gone, nor once the default is used.
@@ -1014,7 +1018,7 @@ defmodule EhosWeb.EnvironmentLive do
   defp to_page_as_read(socket) do
     socket
     |> assign(:bindings_read?, true)
-    |> push_patch(to: ~p"/environments/#{socket.assigns.environment.name}")
+    |> push_patch(to: ~p"/installation/environments/#{socket.assigns.environment.name}")
   end
 
   defp bindings_once(%{assigns: %{bindings_read?: true}} = socket),

@@ -65,7 +65,7 @@ defmodule EhosWeb.WaitingPromotionsLive do
           id="waiting-promotions-table"
           rows={@waiting}
           row_id={&"waiting-#{&1.id}"}
-          row_link={&{:navigate, ~p"/applications/#{&1.application.name}/promotions/#{&1.id}"}}
+          row_link={&{:navigate, ~p"/applications/#{&1.application.name}/releases/#{&1.id}"}}
           row_label={&"Promotion of #{&1.application.name} to #{&1.environment.name}"}
         >
           <:col :let={promotion} label="Application">{promotion.application.name}</:col>

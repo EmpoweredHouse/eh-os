@@ -24,7 +24,7 @@ defmodule EhosWeb.InstallationComponents do
         object={@object}
         active="resources"
         title={@resource.name}
-        path={[{"Resources", ~p"/resources"}]}
+        path={[{"Resources", ~p"/installation/resources"}]}
         switcher={@switcher}
       />
   """

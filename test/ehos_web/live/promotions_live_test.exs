@@ -83,7 +83,7 @@ defmodule EhosWeb.PromotionsLiveTest do
 
   defp promoted(c, conn) do
     {:ok, view, _html} =
-      conn |> log_in_person(c.developer) |> live(~p"/applications/ledger/promotions")
+      conn |> log_in_person(c.developer) |> live(~p"/applications/ledger/releases")
 
     assert has_element?(view, "#candidate-#{c.candidate.id}")
 
@@ -129,7 +129,7 @@ defmodule EhosWeb.PromotionsLiveTest do
     {:ok, view, _html} =
       build_conn()
       |> log_in_person(Keyword.get(opts, :as, c.owner))
-      |> live(~p"/applications/ledger/promotions/#{promotion.id}?#{query}")
+      |> live(~p"/applications/ledger/releases/#{promotion.id}?#{query}")
 
     view
   end
@@ -280,7 +280,7 @@ defmodule EhosWeb.PromotionsLiveTest do
   describe "the way to production" do
     defp way(c) do
       {:ok, view, _html} =
-        build_conn() |> log_in_person(c.owner) |> live(~p"/applications/ledger/promotions")
+        build_conn() |> log_in_person(c.owner) |> live(~p"/applications/ledger/releases")
 
       view
     end
@@ -315,7 +315,7 @@ defmodule EhosWeb.PromotionsLiveTest do
       {:ok, _approved} = Promotions.approve(Scope.for_person(c.owner), promotion.id)
 
       {:ok, view, _html} =
-        build_conn() |> log_in_person(c.administrator) |> live(~p"/applications/ledger?tab=roles")
+        build_conn() |> log_in_person(c.administrator) |> live(~p"/applications/ledger/access")
 
       row = ~s(#environments-#{c.production.id} .put-in-force[data-how="deployment"])
       assert has_element?(view, row, "from a promotion by #{c.owner.email}")
@@ -360,11 +360,11 @@ defmodule EhosWeb.PromotionsLiveTest do
       {:ok, tab, _html} =
         build_conn()
         |> log_in_person(c.developer)
-        |> live(~p"/applications/ledger?environment=#{c.production.name}")
+        |> live(~p"/applications/ledger/environments/#{c.production.name}")
 
       assert has_element?(
                tab,
-               "#in-force-promotion[href='/applications/ledger/promotions/#{promotion.id}']"
+               "#in-force-promotion[href='/applications/ledger/releases/#{promotion.id}']"
              )
     end
 
@@ -392,11 +392,11 @@ defmodule EhosWeb.PromotionsLiveTest do
       {:ok, tab, _html} =
         build_conn()
         |> log_in_person(c.developer)
-        |> live(~p"/applications/ledger?environment=#{c.production.name}")
+        |> live(~p"/applications/ledger/environments/#{c.production.name}")
 
       assert has_element?(
                tab,
-               "#in-force-promotion[href='/applications/ledger/promotions/#{promotion.id}']"
+               "#in-force-promotion[href='/applications/ledger/releases/#{promotion.id}']"
              )
     end
 
@@ -422,11 +422,11 @@ defmodule EhosWeb.PromotionsLiveTest do
       {:ok, tab, _html} =
         build_conn()
         |> log_in_person(c.developer)
-        |> live(~p"/applications/ledger?environment=#{c.production.name}")
+        |> live(~p"/applications/ledger/environments/#{c.production.name}")
 
       assert has_element?(
                tab,
-               "#in-force-promotion[href='/applications/ledger/promotions/#{approved.id}']"
+               "#in-force-promotion[href='/applications/ledger/releases/#{approved.id}']"
              )
     end
 
@@ -506,7 +506,7 @@ defmodule EhosWeb.PromotionsLiveTest do
       )
 
       {:ok, view, _html} =
-        build_conn() |> log_in_person(tester) |> live(~p"/applications/ledger/promotions")
+        build_conn() |> log_in_person(tester) |> live(~p"/applications/ledger/releases")
 
       assert at?(view, c, "approved")
       refute reached?(view, c, "in_production")
@@ -517,7 +517,7 @@ defmodule EhosWeb.PromotionsLiveTest do
       later_candidate(c)
 
       {:ok, view, _html} =
-        build_conn() |> log_in_person(tester) |> live(~p"/applications/ledger/promotions")
+        build_conn() |> log_in_person(tester) |> live(~p"/applications/ledger/releases")
 
       assert at?(view, c, "candidate")
     end
@@ -727,7 +727,7 @@ defmodule EhosWeb.PromotionsLiveTest do
     # #764: what waits links the promotion's own page.
     assert has_element?(
              view,
-             "#waiting-#{promotion.id} a[href='/applications/ledger/promotions/#{promotion.id}']"
+             "#waiting-#{promotion.id} a[href='/applications/ledger/releases/#{promotion.id}']"
            )
 
     view = reviewed(c, promotion)
@@ -762,22 +762,22 @@ defmodule EhosWeb.PromotionsLiveTest do
   # no review.
   test "asking for a promotion opens its page, and the list only lists", c do
     {:ok, view, _html} =
-      c.conn |> log_in_person(c.developer) |> live(~p"/applications/ledger/promotions")
+      c.conn |> log_in_person(c.developer) |> live(~p"/applications/ledger/releases")
 
     view |> element("#promote-#{c.candidate.id}-#{c.production.name}") |> render_click()
     promotion = Repo.one!(from p in Promotion, where: p.state == :requested)
 
-    assert_patch(view, ~p"/applications/ledger/promotions/#{promotion.id}")
+    assert_patch(view, ~p"/applications/ledger/releases/#{promotion.id}")
     assert has_element?(view, "#promotion-review")
     refute has_element?(view, "#candidates")
     refute has_element?(view, "#promotions")
 
     view |> element("#back-to-promotions") |> render_click()
-    assert_patch(view, ~p"/applications/ledger/promotions")
+    assert_patch(view, ~p"/applications/ledger/releases")
 
     assert has_element?(
              view,
-             ~s(#promotion-#{promotion.id}-open[href="/applications/ledger/promotions/#{promotion.id}"])
+             ~s(#promotion-#{promotion.id}-open[href="/applications/ledger/releases/#{promotion.id}"])
            )
 
     refute has_element?(view, "#promotion-review")
@@ -804,10 +804,10 @@ defmodule EhosWeb.PromotionsLiveTest do
     promotion = promoted(c, c.conn)
 
     {:ok, view, _html} =
-      build_conn() |> log_in_person(c.owner) |> live(~p"/applications/ledger/promotions")
+      build_conn() |> log_in_person(c.owner) |> live(~p"/applications/ledger/releases")
 
-    render_patch(view, ~p"/applications/ledger/promotions?#{[promotion: promotion.id]}")
-    assert_patch(view, ~p"/applications/ledger/promotions/#{promotion.id}")
+    render_patch(view, ~p"/applications/ledger/releases?#{[promotion: promotion.id]}")
+    assert_patch(view, ~p"/applications/ledger/releases/#{promotion.id}")
     assert has_element?(view, "#promotion-review")
   end
 
@@ -828,7 +828,7 @@ defmodule EhosWeb.PromotionsLiveTest do
     Repo.update_all(from(d in Deployment, where: d.id == ^c.candidate.id), set: [source: run])
 
     {:ok, view, _html} =
-      c.conn |> log_in_person(c.developer) |> live(~p"/applications/ledger/promotions")
+      c.conn |> log_in_person(c.developer) |> live(~p"/applications/ledger/releases")
 
     candidate = "#candidate-source-#{c.candidate.id}[data-kind=github_run]"
     assert has_element?(view, candidate, "From GitHub's token")
@@ -879,7 +879,7 @@ defmodule EhosWeb.PromotionsLiveTest do
     Repo.update_all(from(d in Deployment, where: d.id == ^c.candidate.id), set: [source: stated])
 
     {:ok, view, _html} =
-      c.conn |> log_in_person(c.developer) |> live(~p"/applications/ledger/promotions")
+      c.conn |> log_in_person(c.developer) |> live(~p"/applications/ledger/releases")
 
     candidate = "#candidate-source-#{c.candidate.id}[data-kind=stated]"
     assert has_element?(view, candidate, "Stated by ada@example.com")
@@ -893,17 +893,17 @@ defmodule EhosWeb.PromotionsLiveTest do
     conn = build_conn() |> log_in_person(c.owner)
 
     assert {:error, {:live_redirect, %{to: to}}} =
-             live(conn, ~p"/applications/ledger/promotions?#{[promotion: promotion.id]}")
+             live(conn, ~p"/applications/ledger/releases?#{[promotion: promotion.id]}")
 
-    assert to == ~p"/applications/ledger/promotions/#{promotion.id}"
+    assert to == ~p"/applications/ledger/releases/#{promotion.id}"
 
     assert {:error, {:live_redirect, %{to: to}}} =
              live(
                conn,
-               ~p"/applications/ledger/promotions?#{[promotion: promotion.id, refuse: true]}"
+               ~p"/applications/ledger/releases?#{[promotion: promotion.id, refuse: true]}"
              )
 
-    assert to == ~p"/applications/ledger/promotions/#{promotion.id}?#{[refuse: true]}"
+    assert to == ~p"/applications/ledger/releases/#{promotion.id}?#{[refuse: true]}"
 
     {:ok, view, _html} = live(conn, to)
     assert has_element?(view, "#refuse-form")
@@ -917,7 +917,7 @@ defmodule EhosWeb.PromotionsLiveTest do
 
     view = reviewed(c, approved)
     refute has_element?(view, "#self-approved")
-    render_patch(view, ~p"/applications/ledger/promotions")
+    render_patch(view, ~p"/applications/ledger/releases")
     refute has_element?(view, "#self-approved-#{promotion.id}")
 
     # As Ehos.Promotions records one made while four eyes is off (promotions_four_eyes_test.exs).
@@ -927,7 +927,7 @@ defmodule EhosWeb.PromotionsLiveTest do
 
     view = reviewed(c, approved)
     assert has_element?(view, "#self-approved", "No second person approved it")
-    render_patch(view, ~p"/applications/ledger/promotions")
+    render_patch(view, ~p"/applications/ledger/releases")
     assert has_element?(view, "#self-approved-#{promotion.id}", "self-approved")
   end
 
@@ -955,7 +955,7 @@ defmodule EhosWeb.PromotionsLiveTest do
   # #711: only `refuse=true` opens the form; any other value is the review's address.
   test "an address with another value of refuse is the review's", c do
     promotion = promoted(c, c.conn)
-    review = ~p"/applications/ledger/promotions/#{promotion.id}"
+    review = ~p"/applications/ledger/releases/#{promotion.id}"
 
     view = reviewed(c, promotion)
 
@@ -969,7 +969,7 @@ defmodule EhosWeb.PromotionsLiveTest do
   # #710, as #688 for forms: the refusal's address, for someone who may not refuse, is the review's.
   test "the refusal's address takes someone who may not refuse to the review", c do
     promotion = promoted(c, c.conn)
-    review = ~p"/applications/ledger/promotions/#{promotion.id}"
+    review = ~p"/applications/ledger/releases/#{promotion.id}"
 
     view = reviewed(c, promotion, as: c.developer)
     refute has_element?(view, "#refuse-promotion")
@@ -979,7 +979,7 @@ defmodule EhosWeb.PromotionsLiveTest do
       Ehos.Queries.made_by(view.pid, fn ->
         render_patch(
           view,
-          ~p"/applications/ledger/promotions/#{promotion.id}?#{[refuse: true]}"
+          ~p"/applications/ledger/releases/#{promotion.id}?#{[refuse: true]}"
         )
       end)
 
@@ -1008,7 +1008,7 @@ defmodule EhosWeb.PromotionsLiveTest do
     assert %Promotion{state: :approved} = Repo.reload!(promotion)
     refute has_element?(view, "#refuse-form")
     # #711: and its address with it.
-    assert_patch(view, ~p"/applications/ledger/promotions/#{promotion.id}")
+    assert_patch(view, ~p"/applications/ledger/releases/#{promotion.id}")
   end
 
   # #730: a decision that did not decide leaves the promotion waiting, and the form open with what
@@ -1057,7 +1057,7 @@ defmodule EhosWeb.PromotionsLiveTest do
     render_click(view, "approve", %{"id" => theirs.id})
 
     assert Repo.reload!(theirs).state == :requested
-    assert_patch(view, ~p"/applications/ledger/promotions/#{theirs.id}")
+    assert_patch(view, ~p"/applications/ledger/releases/#{theirs.id}")
     refute has_element?(view, "#refuse-form")
   end
 
@@ -1083,7 +1083,7 @@ defmodule EhosWeb.PromotionsLiveTest do
     render_click(view, "approve", %{"id" => promotion.id})
 
     # #764: its page, with nothing to show, leads to the list, which says why.
-    assert_patch(view, ~p"/applications/ledger/promotions")
+    assert_patch(view, ~p"/applications/ledger/releases")
     assert has_element?(view, "#flash-error", ~r/\.\s+EHOS cannot show this promotion/)
     refute has_element?(view, "#promotion-review")
     refute has_element?(view, "#refuse-form")
@@ -1113,7 +1113,7 @@ defmodule EhosWeb.PromotionsLiveTest do
 
     render_click(view, "approve", %{"id" => promotion.id})
 
-    assert_patch(view, ~p"/applications/ledger/promotions")
+    assert_patch(view, ~p"/applications/ledger/releases")
     assert has_element?(view, "#flash-error", "No such application")
     refute has_element?(view, "#flash-error", "EHOS cannot show this promotion")
   end
@@ -1141,12 +1141,12 @@ defmodule EhosWeb.PromotionsLiveTest do
 
     assert_patch(
       view,
-      ~p"/applications/ledger/promotions/#{promotion.id}?#{[refuse: true]}"
+      ~p"/applications/ledger/releases/#{promotion.id}?#{[refuse: true]}"
     )
 
     refute has_element?(view, "#review-actions")
     view |> element("#refuse-cancel") |> render_click()
-    assert_patch(view, ~p"/applications/ledger/promotions/#{promotion.id}")
+    assert_patch(view, ~p"/applications/ledger/releases/#{promotion.id}")
     assert has_element?(view, "#review-actions")
 
     view |> element("#refuse-promotion") |> render_click()
@@ -1171,14 +1171,14 @@ defmodule EhosWeb.PromotionsLiveTest do
     reason = "not before the audit, " <> String.duplicate("and the auditor's notes ", 40)
     view |> form("#refuse-form", refusal: %{reason: reason}) |> render_submit()
     assert %Promotion{state: :refused, reason: ^reason} = Repo.reload!(promotion)
-    assert_patch(view, ~p"/applications/ledger/promotions/#{promotion.id}")
+    assert_patch(view, ~p"/applications/ledger/releases/#{promotion.id}")
     refute has_element?(view, "#refuse-form")
 
     # #758: a long reason is cut to two lines in the list, and whole in the review.
     assert has_element?(view, "#review-reason", "not before the audit")
-    render_patch(view, ~p"/applications/ledger/promotions")
+    render_patch(view, ~p"/applications/ledger/releases")
     assert has_element?(view, "#reason-#{promotion.id}.line-clamp-2")
-    render_patch(view, ~p"/applications/ledger/promotions/#{promotion.id}")
+    render_patch(view, ~p"/applications/ledger/releases/#{promotion.id}")
 
     # #689: a refused one changed nothing, and needs no one's register right.
     assert has_element?(view, "#not-applied[data-state=refused]")
@@ -1235,19 +1235,19 @@ defmodule EhosWeb.PromotionsLiveTest do
 
     # #764: its page leads to the list, which says why; at its refusal's address too (#730).
     for path <- [
-          ~p"/applications/ledger/promotions/#{id}",
-          ~p"/applications/ledger/promotions/#{id}?#{[refuse: true]}"
+          ~p"/applications/ledger/releases/#{id}",
+          ~p"/applications/ledger/releases/#{id}?#{[refuse: true]}"
         ] do
-      assert {:error, {:live_redirect, %{to: "/applications/ledger/promotions", flash: flash}}} =
+      assert {:error, {:live_redirect, %{to: "/applications/ledger/releases", flash: flash}}} =
                live(conn, path)
 
       assert flash["error"] =~ "EHOS cannot show this promotion"
     end
 
     # Patched to from the list, the same.
-    {:ok, view, _html} = live(conn, ~p"/applications/ledger/promotions")
-    render_patch(view, ~p"/applications/ledger/promotions/#{id}?#{[refuse: true]}")
-    assert_patch(view, ~p"/applications/ledger/promotions")
+    {:ok, view, _html} = live(conn, ~p"/applications/ledger/releases")
+    render_patch(view, ~p"/applications/ledger/releases/#{id}?#{[refuse: true]}")
+    assert_patch(view, ~p"/applications/ledger/releases")
     refute has_element?(view, "#promotion-review")
     refute has_element?(view, "#refuse-form")
     assert has_element?(view, "#flash-error", "EHOS cannot show this promotion")
@@ -1259,7 +1259,7 @@ defmodule EhosWeb.PromotionsLiveTest do
     )
 
     {:ok, view, _html} =
-      c.conn |> log_in_person(c.developer) |> live(~p"/applications/ledger/promotions")
+      c.conn |> log_in_person(c.developer) |> live(~p"/applications/ledger/releases")
 
     assert has_element?(view, "#no-candidates")
     # #760: each section says what it lists, whether or not it lists anything.
@@ -1278,7 +1278,7 @@ defmodule EhosWeb.PromotionsLiveTest do
     {:ok, view, _html} =
       build_conn()
       |> log_in_person(c.developer)
-      |> live(~p"/applications/ledger/promotions/#{promotion.id}")
+      |> live(~p"/applications/ledger/releases/#{promotion.id}")
 
     assert has_element?(view, "#candidate-gone")
     assert has_element?(view, "#withdraw-explained", "nobody can ask for its promotion again")
@@ -1299,7 +1299,7 @@ defmodule EhosWeb.PromotionsLiveTest do
     Repo.delete_all(from b in Ehos.Resources.Binding, where: b.environment_id == ^c.production.id)
 
     {:ok, view, _html} =
-      c.conn |> log_in_person(c.developer) |> live(~p"/applications/ledger/promotions")
+      c.conn |> log_in_person(c.developer) |> live(~p"/applications/ledger/releases")
 
     html =
       view |> element("#promote-#{c.candidate.id}-#{c.production.name}") |> render_click()
@@ -1322,7 +1322,7 @@ defmodule EhosWeb.PromotionsLiveTest do
     )
 
     {:ok, view, _html} =
-      build_conn() |> log_in_person(approver) |> live(~p"/applications/ledger/promotions")
+      build_conn() |> log_in_person(approver) |> live(~p"/applications/ledger/releases")
 
     refute has_element?(view, "#promote-#{c.candidate.id}-#{c.production.name}")
 
@@ -1349,7 +1349,7 @@ defmodule EhosWeb.PromotionsLiveTest do
     Repo.update_all(from(d in Deployment, where: d.id == ^next.id), set: [state: :active])
 
     {:ok, view, _html} =
-      build_conn() |> log_in_person(colleague) |> live(~p"/applications/ledger/promotions")
+      build_conn() |> log_in_person(colleague) |> live(~p"/applications/ledger/releases")
 
     view |> element("#promote-#{next.id}-#{c.production.name}") |> render_click()
 
@@ -1362,9 +1362,9 @@ defmodule EhosWeb.PromotionsLiveTest do
     assert has_element?(view, "#replace-request")
 
     # #730: a review that cannot be read takes the notice with it.
-    render_patch(view, ~p"/applications/ledger/promotions/#{Ecto.UUID.generate()}")
+    render_patch(view, ~p"/applications/ledger/releases/#{Ecto.UUID.generate()}")
     refute has_element?(view, "#replace-request")
-    render_patch(view, ~p"/applications/ledger/promotions")
+    render_patch(view, ~p"/applications/ledger/releases")
     view |> element("#promote-#{next.id}-#{c.production.name}") |> render_click()
 
     view |> element("#replace") |> render_click()
@@ -1381,7 +1381,7 @@ defmodule EhosWeb.PromotionsLiveTest do
     {:ok, view, _html} =
       build_conn()
       |> log_in_person(colleague)
-      |> live(~p"/applications/ledger/promotions/#{theirs.id}")
+      |> live(~p"/applications/ledger/releases/#{theirs.id}")
 
     assert has_element?(
              view,
@@ -1395,7 +1395,7 @@ defmodule EhosWeb.PromotionsLiveTest do
   # #805: decisions made elsewhere reach an open list and an open promotion's page.
   test "the list shows a promotion someone else asks for while it is open", c do
     {:ok, view, _html} =
-      build_conn() |> log_in_person(c.owner) |> live(~p"/applications/ledger/promotions")
+      build_conn() |> log_in_person(c.owner) |> live(~p"/applications/ledger/releases")
 
     assert has_element?(view, "#no-promotions")
 
@@ -1421,7 +1421,7 @@ defmodule EhosWeb.PromotionsLiveTest do
 
     {:ok, _withdrawn} = Promotions.withdraw(Scope.for_person(c.developer), promotion.id)
 
-    assert_patch(view, ~p"/applications/ledger/promotions/#{promotion.id}")
+    assert_patch(view, ~p"/applications/ledger/releases/#{promotion.id}")
     refute has_element?(view, "#refuse-form")
     assert has_element?(view, "#review-reason[data-state=withdrawn]")
   end
@@ -1431,7 +1431,7 @@ defmodule EhosWeb.PromotionsLiveTest do
     mock_delete_environment()
 
     {:ok, view, _html} =
-      build_conn() |> log_in_person(c.owner) |> live(~p"/applications/ledger/promotions")
+      build_conn() |> log_in_person(c.owner) |> live(~p"/applications/ledger/releases")
 
     assert has_element?(view, "#promotion-#{promotion.id}", "requested")
 
@@ -1485,14 +1485,14 @@ defmodule EhosWeb.PromotionsLiveTest do
     {:ok, view, _html} =
       build_conn()
       |> log_in_person(colleague)
-      |> live(~p"/applications/ledger/promotions/#{theirs.id}")
+      |> live(~p"/applications/ledger/releases/#{theirs.id}")
 
     render_click(view, "request", %{
       "candidate" => c.candidate.id,
       "environment" => c.production.name
     })
 
-    assert_patch(view, ~p"/applications/ledger/promotions")
+    assert_patch(view, ~p"/applications/ledger/releases")
     assert has_element?(view, "#replace-request")
     assert has_element?(view, "#replacing-review-#{theirs.id}", c.developer.email)
 
@@ -1511,7 +1511,7 @@ defmodule EhosWeb.PromotionsLiveTest do
     )
 
     {:ok, view, _html} =
-      build_conn() |> log_in_person(c.developer) |> live(~p"/applications/ledger/promotions")
+      build_conn() |> log_in_person(c.developer) |> live(~p"/applications/ledger/releases")
 
     assert has_element?(view, "#waiting-#{c.candidate.id}-#{c.production.name}")
     assert has_element?(view, "#promote-#{c.candidate.id}-#{c.production.name}")
@@ -1552,7 +1552,7 @@ defmodule EhosWeb.PromotionsLiveTest do
     assert LazyHTML.text(row) =~ "Tried in #{c.ephemeral.name}."
 
     assert row
-           |> LazyHTML.query("a[href='/applications/ledger/promotions/#{promotion.id}']")
+           |> LazyHTML.query("a[href='/applications/ledger/releases/#{promotion.id}']")
            |> Enum.count() == 1
 
     # Nothing else waits, so the foot leads to the page in full by what else it holds.
@@ -1562,7 +1562,7 @@ defmodule EhosWeb.PromotionsLiveTest do
 
   test "the owner, who may not deploy, is offered no promotion of a candidate", c do
     {:ok, view, _html} =
-      c.conn |> log_in_person(c.owner) |> live(~p"/applications/ledger/promotions")
+      c.conn |> log_in_person(c.owner) |> live(~p"/applications/ledger/releases")
 
     assert has_element?(view, "#candidate-#{c.candidate.id}")
     refute has_element?(view, "#promote-#{c.candidate.id}-#{c.production.name}")
@@ -1572,7 +1572,7 @@ defmodule EhosWeb.PromotionsLiveTest do
     stranger = person_fixture()
 
     assert {:error, {:redirect, _}} =
-             c.conn |> log_in_person(stranger) |> live(~p"/applications/ledger/promotions")
+             c.conn |> log_in_person(stranger) |> live(~p"/applications/ledger/releases")
 
     assert {:error, {:redirect, _}} =
              build_conn() |> log_in_person(stranger) |> live(~p"/promotions")
@@ -1580,7 +1580,7 @@ defmodule EhosWeb.PromotionsLiveTest do
 
   test "the application's page links to its promotions", c do
     {:ok, view, _html} = c.conn |> log_in_person(c.developer) |> live(~p"/applications/ledger")
-    assert has_element?(view, "#object-tab-releases[href='/applications/ledger/promotions']")
+    assert has_element?(view, "#object-tab-releases[href='/applications/ledger/releases']")
   end
 
   # D-143: the approver reads what the candidate's containers ask for; whether production has room

@@ -68,7 +68,7 @@ defmodule EhosWeb.SignInAgreementLiveTest do
 
   defp tab(c, person) do
     {:ok, view, _html} =
-      live(log_in_person(c.conn, person), ~p"/applications/tax?environment=#{c.target.name}")
+      live(log_in_person(c.conn, person), ~p"/applications/tax/environments/#{c.target.name}")
 
     view
   end
@@ -186,8 +186,9 @@ defmodule EhosWeb.SignInAgreementLiveTest do
         manifest("ledger", %{"applications" => ["tax"]})
       )
 
-    assert has_element?(view, "#flash-error", "can no longer see tax")
-    refute has_element?(view, "#sign-in-requests")
+    # D-230: the page goes to the Overview, a LiveView of its own, which says why.
+    assert {"/applications/tax", flash} = assert_redirect(view)
+    assert flash["error"] =~ "can no longer see tax"
   end
 
   describe "the application's tab" do
@@ -239,8 +240,9 @@ defmodule EhosWeb.SignInAgreementLiveTest do
       )
 
       render_click(view, "agree", %{"client" => "ledger"})
-      # Refused; and the tab, read again, is no longer theirs.
-      assert has_element?(view, "#flash-error", "can no longer see tax")
+      # Refused; and the page, read again, is no longer theirs.
+      assert {"/applications/tax", flash} = assert_redirect(view)
+      assert flash["error"] =~ "can no longer see tax"
       assert Repo.get_by(Event, action: "sign_in.agree", outcome: :refused, reason: "forbidden")
     end
 

@@ -1,8 +1,8 @@
 defmodule EhosWeb.PersonLive.Settings do
   @moduledoc """
-  Shows two tabs of a person's account (D-223): Profile, where they change their name, email
-  address and password, and Sign-ins, where they sign out a terminal or end an AI assistant's
-  sign-in. `?tab=sign-ins` opens Sign-ins. It opens only in sudo mode, a recent log-in.
+  Shows the tab Profile of a person's account (D-223, D-230), at `/account/profile`, where they
+  change their name, email address and password. It opens only in sudo mode, a recent log-in.
+  The tab Sign-ins is `EhosWeb.MySignInsLive`.
   """
   use EhosWeb, :live_view
 
@@ -15,9 +15,6 @@ defmodule EhosWeb.PersonLive.Settings do
   alias Ehos.Mailer
   alias EhosWeb.Objects
   alias EhosWeb.PersonLive.Settings.Profile
-  alias EhosWeb.PersonLive.Settings.SignIns
-
-  @tabs ~w(profile sign-ins)
 
   @impl true
   def render(assigns) do
@@ -29,7 +26,7 @@ defmodule EhosWeb.PersonLive.Settings do
       current_scope={if(@console?, do: @current_scope)}
       navigation={@navigation}
       log_in={@console?}
-      theme_toggle={@tab != "profile"}
+      theme_toggle={false}
     >
       <p :if={!@console?} class="flex gap-5 text-sm">
         <.link id="your-applications" navigate={~p"/"} class="underline">Your applications</.link>
@@ -37,24 +34,15 @@ defmodule EhosWeb.PersonLive.Settings do
           Sign out
         </.link>
       </p>
-      <.account_frame object={@object} email={@current_email} active={@tab} />
+      <.account_frame object={@object} email={@current_email} active="profile" />
 
       <Profile.profile
-        :if={@tab == "profile"}
         name_form={@name_form}
         email_form={@email_form}
         password_form={@password_form}
         current_email={@current_email}
         mail_enabled?={@mail_enabled?}
         trigger_submit={@trigger_submit}
-        console?={@console?}
-      />
-      <SignIns.sign_ins
-        :if={@tab == "sign-ins"}
-        terminals={@streams.terminals}
-        terminal_count={@terminal_count}
-        assistant_sign_ins={@streams.assistant_sign_ins}
-        assistant_count={@assistant_count}
         console?={@console?}
       />
     </Layouts.app>
@@ -83,7 +71,7 @@ defmodule EhosWeb.PersonLive.Settings do
           )
       end
 
-    {:ok, push_navigate(socket, to: ~p"/people/settings")}
+    {:ok, push_navigate(socket, to: ~p"/account/profile")}
   end
 
   def mount(_params, _session, socket) do
@@ -95,47 +83,18 @@ defmodule EhosWeb.PersonLive.Settings do
 
     socket =
       socket
-      |> update(:object, &patch_tabs/1)
-      |> assign(:tab, "profile")
+      |> assign(:page_title, "Profile")
       |> assign(:current_email, person.email)
       |> assign(:name_form, to_form(Accounts.Person.name_changeset(person, %{})))
       |> assign(:email_form, to_form(email_changeset))
       |> assign(:password_form, to_form(password_changeset))
       |> assign(:trigger_submit, false)
       |> assign(:mail_enabled?, Mailer.enabled?())
-      |> assign(terminal_count: 0, assistant_count: 0)
-      |> stream(:terminals, [])
-      |> stream(:assistant_sign_ins, [])
 
     {:ok, socket}
   end
 
-  # Profile and Sign-ins are tabs of this page, so a tab moves between them without a new page.
-  defp patch_tabs(object) do
-    tabs = for tab <- object.tabs, do: Map.put(tab, :patch, tab.id in @tabs)
-    %{object | tabs: tabs}
-  end
-
-  # The sign-ins are read each time their tab is shown: LiveView drops a stream's rows after a
-  # render, so the rows read for a tab not shown would be gone once the tab is.
   @impl true
-  def handle_params(%{"tab" => "sign-ins"}, _uri, socket),
-    do: {:noreply, socket |> assign(tab: "sign-ins", page_title: "Sign-ins") |> SignIns.read()}
-
-  def handle_params(_params, _uri, socket),
-    do: {:noreply, assign(socket, tab: "profile", page_title: "Profile")}
-
-  @impl true
-  def handle_event("sign_out_terminal", %{"id" => id}, socket) when is_binary(id),
-    do: {:noreply, SignIns.sign_out_terminal(socket, id)}
-
-  def handle_event("sign_out_terminal", _params, socket), do: {:noreply, socket}
-
-  def handle_event("end_assistant_sign_in", %{"id" => id}, socket) when is_binary(id),
-    do: {:noreply, SignIns.end_assistant_sign_in(socket, id)}
-
-  def handle_event("end_assistant_sign_in", _params, socket), do: {:noreply, socket}
-
   def handle_event("validate_email", params, socket) do
     %{"person" => person_params} = params
 
@@ -218,7 +177,7 @@ defmodule EhosWeb.PersonLive.Settings do
     case Accounts.request_email_change(
            scope,
            person_params,
-           &url(~p"/people/settings/confirm-email/#{&1}")
+           &url(~p"/account/profile/confirm-email/#{&1}")
          ) do
       {:ok, _person} ->
         info = "EHOS sent a link to the new address. Open the link to confirm the change."

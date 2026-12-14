@@ -22,6 +22,23 @@ defmodule EhosWeb.ObjectHooksTest do
   defp tabs({:cont, socket}),
     do: for(tab <- socket.assigns.object.tabs, do: {tab.id, tab.to})
 
+  # D-230: each page of a tab is under its object's address and the tab's segment; Overview is the
+  # object's address itself.
+  defp assert_under({:cont, socket}, root, others \\ []) do
+    for tab <- socket.assigns.object.tabs,
+        path <- [URI.parse(tab.to).path | tab.paths],
+        path not in others do
+      if tab.id == "overview" do
+        assert path == root
+      else
+        under = "#{root}/#{tab.id}"
+
+        assert path == under or String.starts_with?(path, under <> "/"),
+               "#{path} is not under #{under}"
+      end
+    end
+  end
+
   describe "the installation" do
     test "an operator sees each tab, each linked to the page that shows it now" do
       operator = person_fixture()
@@ -33,12 +50,12 @@ defmodule EhosWeb.ObjectHooksTest do
 
       assert tabs(result) == [
                {"overview", "/installation"},
-               {"environments", "/environments"},
-               {"templates", "/templates"},
-               {"resources", "/resources"},
-               {"domains", "/installation/domain"},
-               {"logs", "/logs"},
-               {"audit", "/audit"}
+               {"environments", "/installation/environments"},
+               {"templates", "/installation/templates"},
+               {"resources", "/installation/resources"},
+               {"domains", "/installation/domains"},
+               {"logs", "/installation/logs"},
+               {"audit", "/installation/audit"}
              ]
     end
 
@@ -48,10 +65,10 @@ defmodule EhosWeb.ObjectHooksTest do
 
       assert tabs(mount(:installation, registrar)) == [
                {"overview", "/installation"},
-               {"environments", "/environments"},
-               {"templates", "/templates"},
-               {"resources", "/resources"},
-               {"domains", "/installation/domain"}
+               {"environments", "/installation/environments"},
+               {"templates", "/installation/templates"},
+               {"resources", "/installation/resources"},
+               {"domains", "/installation/domains"}
              ]
     end
 
@@ -60,8 +77,15 @@ defmodule EhosWeb.ObjectHooksTest do
       bind_role(administrator, "ehos.administrator")
       tabs = tabs(mount(:installation, administrator))
 
-      assert {"assistant-clients", "/assistant-clients"} in tabs
-      assert {"mail", "/installation?tab=mail"} in tabs
+      assert {"assistant-clients", "/installation/assistant-clients"} in tabs
+      assert {"mail", "/installation/mail"} in tabs
+    end
+
+    @tag evidence: "D-230"
+    test "each of its pages is under /installation and its tab's segment" do
+      administrator = person_fixture()
+      bind_role(administrator, "ehos.administrator")
+      assert_under(mount(:installation, administrator), "/installation")
     end
 
     @tag evidence: "#2343"
@@ -77,7 +101,7 @@ defmodule EhosWeb.ObjectHooksTest do
         end)
 
       assert Enum.count(sources, &(&1 == "role_bindings")) == 1
-      assert {"roles", "/me"} in tabs({:cont, socket})
+      assert {"roles", "/account/roles"} in tabs({:cont, socket})
     end
 
     test "someone who may open none of its tabs is sent home, and the refusal is recorded" do
@@ -106,6 +130,16 @@ defmodule EhosWeb.ObjectHooksTest do
                ~w(overview builds releases environments previews access domains secrets logs settings)
 
       assert {"logs", "/applications/office/logs"} in tabs(result)
+    end
+
+    # Domains and the role bindings of Access link to the pages of another object, where they are.
+    @tag evidence: "D-230"
+    test "each of its pages is under the application and its tab's segment", c do
+      assert_under(
+        mount(:application, c.administrator, %{"name" => "office"}),
+        "/applications/office",
+        ["/installation/domains/applications", "/bindings"]
+      )
     end
 
     test "someone who reads only its logs sees the tab Logs alone", %{version: version} do
@@ -141,22 +175,29 @@ defmodule EhosWeb.ObjectHooksTest do
       assert socket.assigns.object.title == person.email
 
       assert tabs(result) == [
-               {"roles", "/me"},
-               {"profile", "/people/settings"},
-               {"sign-ins", "/people/settings?tab=sign-ins"},
-               {"assistants", "/me/assistants"},
-               {"credentials", "/credentials"},
-               {"data-sessions", "/me/sessions"},
-               {"activity", "/me/activity"}
+               {"roles", "/account/roles"},
+               {"profile", "/account/profile"},
+               {"sign-ins", "/account/sign-ins"},
+               {"assistants", "/account/assistants"},
+               {"credentials", "/account/credentials"},
+               {"data-sessions", "/account/data-sessions"},
+               {"activity", "/account/activity"}
              ]
     end
 
     @tag evidence: "D-131"
     test "someone who may not open the console sees only its settings" do
       assert tabs(mount(:account, person_fixture())) == [
-               {"profile", "/people/settings"},
-               {"sign-ins", "/people/settings?tab=sign-ins"}
+               {"profile", "/account/profile"},
+               {"sign-ins", "/account/sign-ins"}
              ]
+    end
+
+    @tag evidence: "D-230"
+    test "each of its pages is under /account and its tab's segment" do
+      administrator = person_fixture()
+      bind_role(administrator, "ehos.administrator")
+      assert_under(mount(:account, administrator), "/account")
     end
 
     test "someone signed out is sent to sign in" do

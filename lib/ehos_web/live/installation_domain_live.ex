@@ -1,6 +1,6 @@
 defmodule EhosWeb.InstallationDomainLive do
   @moduledoc """
-  The installation's tab Domains (D-223), at `/installation/domain`, with a link to the domains of
+  The installation's tab Domains (D-223), at `/installation/domains`, with a link to the domains of
   every application for whoever maps them. It shows the company's DNS records for the
   installation's domain (D-158, D-162): each record with
   its value and a button that copies it, what it is for, and
@@ -44,7 +44,9 @@ defmodule EhosWeb.InstallationDomainLive do
       <.installation_frame object={@object} active="domains">
         <:actions :if={@maps_domains?}>
           <%!-- D-155 (#1371): the domains of the company mapped to applications. --%>
-          <.button id="domains-link" navigate={~p"/domains"}>Domains of applications</.button>
+          <.button id="domains-link" navigate={~p"/installation/domains/applications"}>
+            Domains of applications
+          </.button>
         </:actions>
       </.installation_frame>
 
@@ -381,7 +383,7 @@ defmodule EhosWeb.InstallationDomainLive do
 
   @impl true
   def handle_event("provider", %{"provider" => param}, socket) when is_binary(param),
-    do: {:noreply, push_patch(socket, to: ~p"/installation/domain?#{[provider: param]}")}
+    do: {:noreply, push_patch(socket, to: ~p"/installation/domains?#{[provider: param]}")}
 
   # D-39: a crafted event without its provider changes nothing.
   def handle_event("provider", _params, socket), do: {:noreply, socket}

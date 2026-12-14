@@ -255,7 +255,7 @@ defmodule EhosWeb.DeploymentGraphLiveTest do
       {:ok, view, _html} =
         live(
           log_in_person(c.conn, c.administrator),
-          ~p"/applications/ledger?#{[environment: c.target.name]}"
+          ~p"/applications/ledger/environments/#{c.target.name}"
         )
 
       assert hrefs(view, "#in-force-graph") == [
@@ -269,7 +269,7 @@ defmodule EhosWeb.DeploymentGraphLiveTest do
       {:ok, view, _html} =
         live(
           log_in_person(c.conn, c.administrator),
-          ~p"/applications/ledger?#{[environment: c.target.name]}"
+          ~p"/applications/ledger/environments/#{c.target.name}"
         )
 
       refute has_element?(view, "#in-force-graph")

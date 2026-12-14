@@ -213,7 +213,7 @@ defmodule EhosWeb.SignInController do
 
       iex> EhosWeb.SignInController.returning_client("/oauth/authorize/continue?client_id=a%2Fb&state=s")
       "a/b"
-      iex> EhosWeb.SignInController.returning_client("/people/settings")
+      iex> EhosWeb.SignInController.returning_client("/account/profile")
       nil
       iex> EhosWeb.SignInController.returning_client("/oauth/authorize/continue?state=s")
       nil

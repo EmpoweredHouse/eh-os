@@ -122,7 +122,7 @@ defmodule Ehos.Promotions.WaitingMail do
   """
   @spec review_url(String.t(), Ecto.UUID.t(), String.t()) :: String.t()
   def review_url(name, id, console \\ console()),
-    do: "#{console}/applications/#{name}/promotions/#{id}"
+    do: "#{console}/applications/#{name}/releases/#{id}"
 
   defp console, do: Ehos.Installation.description().console
 end

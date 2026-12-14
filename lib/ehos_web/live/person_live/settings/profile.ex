@@ -117,7 +117,11 @@ defmodule EhosWeb.PersonLive.Settings.Profile do
         title="GitHub"
         about="A run of GitHub Actions in a trusted repository deploys for the person whose GitHub account starts it."
       >
-        <.link id="github-accounts-link" navigate={~p"/github-accounts"} class="text-sm underline">
+        <.link
+          id="github-accounts-link"
+          navigate={~p"/account/profile/github"}
+          class="text-sm underline"
+        >
           Your GitHub accounts
         </.link>
       </.row>

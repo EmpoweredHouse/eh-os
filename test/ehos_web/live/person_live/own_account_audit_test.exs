@@ -26,7 +26,7 @@ defmodule EhosWeb.PersonLive.OwnAccountAuditTest do
       person: person
     } do
       new_email = unique_person_email()
-      {:ok, lv, _html} = live(conn, ~p"/people/settings")
+      {:ok, lv, _html} = live(conn, ~p"/account/profile")
 
       lv |> form("#email_form", %{"person" => %{"email" => new_email}}) |> render_submit()
 
@@ -38,7 +38,7 @@ defmodule EhosWeb.PersonLive.OwnAccountAuditTest do
     end
 
     test "is recorded when refused, naming the fields refused", %{conn: conn, person: person} do
-      {:ok, lv, _html} = live(conn, ~p"/people/settings")
+      {:ok, lv, _html} = live(conn, ~p"/account/profile")
 
       lv |> form("#email_form", %{"person" => %{"email" => person.email}}) |> render_submit()
 
@@ -59,7 +59,7 @@ defmodule EhosWeb.PersonLive.OwnAccountAuditTest do
     end
 
     test "is recorded when the address changes", %{conn: conn, person: person, token: token} do
-      {:error, _redirect} = live(conn, ~p"/people/settings/confirm-email/#{token}")
+      {:error, _redirect} = live(conn, ~p"/account/profile/confirm-email/#{token}")
 
       assert [%Event{outcome: :allowed, actor_id: actor, subject_id: subject}] =
                events("person.email_change")
@@ -72,14 +72,14 @@ defmodule EhosWeb.PersonLive.OwnAccountAuditTest do
       person: person,
       token: token
     } do
-      {:error, _redirect} = live(conn, ~p"/people/settings/confirm-email/oops")
+      {:error, _redirect} = live(conn, ~p"/account/profile/confirm-email/oops")
 
       {1, nil} =
         Repo.update_all(from(t in PersonToken, where: like(t.context, "change:%")),
           set: [inserted_at: ~U[2020-01-01 00:00:00Z]]
         )
 
-      {:error, _redirect} = live(conn, ~p"/people/settings/confirm-email/#{token}")
+      {:error, _redirect} = live(conn, ~p"/account/profile/confirm-email/#{token}")
 
       assert [%Event{} = invalid, %Event{} = expired] = events("person.email_change")
 
@@ -101,7 +101,7 @@ defmodule EhosWeb.PersonLive.OwnAccountAuditTest do
       _taken = person_fixture(%{email: email})
 
       {:error, {:live_redirect, %{flash: flash}}} =
-        live(conn, ~p"/people/settings/confirm-email/#{token}")
+        live(conn, ~p"/account/profile/confirm-email/#{token}")
 
       assert flash["error"] ==
                "EHOS did not change your email address. Another person uses that address now."
@@ -126,7 +126,7 @@ defmodule EhosWeb.PersonLive.OwnAccountAuditTest do
           }
         })
 
-      assert redirected_to(conn) == ~p"/people/settings"
+      assert redirected_to(conn) == ~p"/account/profile"
 
       assert [%Event{outcome: :allowed, actor_id: actor, subject_id: subject}] =
                events("person.password_change")
@@ -151,7 +151,7 @@ defmodule EhosWeb.PersonLive.OwnAccountAuditTest do
               })
           })
 
-        assert redirected_to(conn) == ~p"/people/settings"
+        assert redirected_to(conn) == ~p"/account/profile"
       end
 
       assert [%Event{outcome: :allowed}, %Event{outcome: :allowed}, %Event{outcome: :allowed}] =
@@ -203,7 +203,7 @@ defmodule EhosWeb.PersonLive.OwnAccountAuditTest do
     test "is refused when the form sends no fields at all", %{conn: conn} do
       conn = post(conn, ~p"/people/update-password", %{"person" => "x"})
 
-      assert redirected_to(conn) == ~p"/people/settings"
+      assert redirected_to(conn) == ~p"/account/profile"
       assert [%Event{outcome: :refused, reason: "invalid"}] = events("person.password_change")
     end
 
@@ -217,7 +217,7 @@ defmodule EhosWeb.PersonLive.OwnAccountAuditTest do
           }
         })
 
-      assert redirected_to(conn) == ~p"/people/settings"
+      assert redirected_to(conn) == ~p"/account/profile"
 
       assert Phoenix.Flash.get(conn.assigns.flash, :error) ==
                "EHOS did not change your password. Enter the new password again."

@@ -38,7 +38,7 @@ defmodule EhosWeb.ApplicationReadsLiveTest do
 
   test "the overview reads the deployments in force once, and 6 builds to show 5", c do
     for run_id <- 1..8, do: build!(c, run_id)
-    {:ok, view, _html} = live(c.conn, ~p"/applications/office?tab=environments")
+    {:ok, view, _html} = live(c.conn, ~p"/applications/office")
 
     {_html, read} =
       Ehos.Queries.answered_by(view.pid, fn -> render_patch(view, ~p"/applications/office") end)
@@ -50,11 +50,11 @@ defmodule EhosWeb.ApplicationReadsLiveTest do
   end
 
   test "the tab Secrets reads the environment's secrets, and nothing else of its page", c do
-    {:ok, view, _html} = live(c.conn, ~p"/applications/office?environment=staging")
+    {:ok, view, _html} = live(c.conn, ~p"/applications/office/secrets")
 
     {_html, read} =
       Ehos.Queries.made_by(view.pid, fn ->
-        render_patch(view, ~p"/applications/office?#{[tab: "secrets", environment: "staging"]}")
+        render_patch(view, ~p"/applications/office/secrets?#{[environment: "staging"]}")
       end)
 
     assert has_element?(view, "#no-secrets")

@@ -124,7 +124,7 @@ defmodule EhosWeb.ApplicationBuildsLiveTest do
         "committed_at" => "2026-10-27T09:12:00Z"
       })
 
-    {:ok, view, _html} = live(c.conn, ~p"/applications/ledger?#{[tab: "builds"]}")
+    {:ok, view, _html} = live(c.conn, ~p"/applications/ledger/builds")
 
     assert has_element?(view, "#object-tab-builds")
     # The list reads the newest builds only, and says how many at most (#2376).
@@ -156,7 +156,7 @@ defmodule EhosWeb.ApplicationBuildsLiveTest do
     build =
       build!(c, %{}, %{"title" => "Try a fix", "commit" => @commit, "ref" => "refs/pull/3/merge"})
 
-    {:ok, view, _html} = live(c.conn, ~p"/applications/ledger?#{[tab: "builds"]}")
+    {:ok, view, _html} = live(c.conn, ~p"/applications/ledger/builds")
 
     assert has_element?(
              view,
@@ -171,10 +171,10 @@ defmodule EhosWeb.ApplicationBuildsLiveTest do
     main = build!(c, run(41))
     pull = build!(c, run(42, "refs/pull/7/merge"))
 
-    {:ok, view, _html} = live(c.conn, ~p"/applications/ledger?#{[tab: "builds"]}")
+    {:ok, view, _html} = live(c.conn, ~p"/applications/ledger/builds")
 
     view |> element("#builds-filter") |> render_change(%{"ref" => "refs/pull/7/merge"})
-    assert_patch(view, ~p"/applications/ledger?#{[tab: "builds", ref: "refs/pull/7/merge"]}")
+    assert_patch(view, ~p"/applications/ledger/builds?#{[ref: "refs/pull/7/merge"]}")
 
     assert has_element?(view, "#build-#{pull.id}")
     refute has_element?(view, "#build-#{main.id}")
@@ -189,7 +189,7 @@ defmodule EhosWeb.ApplicationBuildsLiveTest do
 
     # A ref no build has: the filter is there, so the empty state points to it.
     {:ok, view, _html} =
-      live(c.conn, ~p"/applications/ledger?#{[tab: "builds", ref: "refs/heads/gone"]}")
+      live(c.conn, ~p"/applications/ledger/builds?#{[ref: "refs/heads/gone"]}")
 
     assert has_element?(view, "#builds-filter")
     assert has_element?(view, "#no-builds", "Select another ref, or All refs.")
@@ -200,14 +200,15 @@ defmodule EhosWeb.ApplicationBuildsLiveTest do
     production = environment_fixture(%{type: "production"})
     elsewhere = environment_fixture()
 
-    {:ok, view, _html} = live(c.conn, ~p"/applications/ledger?#{[tab: "builds"]}")
+    {:ok, view, _html} = live(c.conn, ~p"/applications/ledger/builds")
 
     assert has_element?(
              view,
-             "#deploy-build-#{build.id}[href='/deploy?application=ledger&build=#{build.id}']"
+             "#deploy-build-#{build.id}[href='/applications/ledger/builds/deploy?build=#{build.id}']"
            )
 
-    {:ok, deploy, _html} = live(c.conn, ~p"/deploy?#{[application: "ledger", build: build.id]}")
+    {:ok, deploy, _html} =
+      live(c.conn, ~p"/applications/#{"ledger"}/builds/deploy?#{[build: build.id]}")
 
     # The build in place of the image and the manifest, and only the application's own
     # ephemeral environments to choose from.
@@ -227,7 +228,7 @@ defmodule EhosWeb.ApplicationBuildsLiveTest do
     refute Repo.exists?(Deployment)
 
     deploy |> element("#confirm-deploy") |> render_click()
-    assert_redirect(deploy, ~p"/applications/ledger?#{[environment: c.try.name]}")
+    assert_redirect(deploy, ~p"/applications/ledger/environments/#{c.try.name}")
 
     assert %Deployment{build_id: build_id} =
              Repo.one!(from d in Deployment, where: d.environment_id == ^c.try.id)
@@ -250,7 +251,8 @@ defmodule EhosWeb.ApplicationBuildsLiveTest do
     kept = Assistants.keep(c.application.id, %{document: document, digest: "sha256:opens"})
     build = build!(c, run(44), %{}, assistant_document_id: kept)
 
-    {:ok, deploy, _html} = live(c.conn, ~p"/deploy?#{[application: "ledger", build: build.id]}")
+    {:ok, deploy, _html} =
+      live(c.conn, ~p"/applications/#{"ledger"}/builds/deploy?#{[build: build.id]}")
 
     deploy
     |> form("#deploy-form", %{"deployment" => %{"environment" => c.try.name}})
@@ -288,7 +290,9 @@ defmodule EhosWeb.ApplicationBuildsLiveTest do
       })
 
     build = build!(c, run(45), %{}, assistant_document_id: kept)
-    {:ok, deploy, _html} = live(c.conn, ~p"/deploy?#{[application: "ledger", build: build.id]}")
+
+    {:ok, deploy, _html} =
+      live(c.conn, ~p"/applications/#{"ledger"}/builds/deploy?#{[build: build.id]}")
 
     deploy
     |> form("#deploy-form", %{"deployment" => %{"environment" => c.try.name}})
@@ -321,7 +325,9 @@ defmodule EhosWeb.ApplicationBuildsLiveTest do
       })
 
     build = build!(c, run(46), %{}, assistant_document_id: kept)
-    {:ok, deploy, _html} = live(c.conn, ~p"/deploy?#{[application: "ledger", build: build.id]}")
+
+    {:ok, deploy, _html} =
+      live(c.conn, ~p"/applications/#{"ledger"}/builds/deploy?#{[build: build.id]}")
 
     deploy
     |> form("#deploy-form", %{"deployment" => %{"environment" => c.try.name}})
@@ -339,7 +345,9 @@ defmodule EhosWeb.ApplicationBuildsLiveTest do
   test "removes no environment made since under the name of the one it showed", c do
     mock_delete_environment()
     build = build!(c, run(43))
-    {:ok, deploy, _html} = live(c.conn, ~p"/deploy?#{[application: "ledger", build: build.id]}")
+
+    {:ok, deploy, _html} =
+      live(c.conn, ~p"/applications/#{"ledger"}/builds/deploy?#{[build: build.id]}")
 
     deploy
     |> form("#deploy-form", %{"deployment" => %{"environment" => c.try.name}})
@@ -347,7 +355,7 @@ defmodule EhosWeb.ApplicationBuildsLiveTest do
 
     deploy |> element("#confirm-deploy") |> render_click()
 
-    {:ok, view, _html} = live(c.conn, ~p"/applications/ledger?#{[tab: "builds"]}")
+    {:ok, view, _html} = live(c.conn, ~p"/applications/ledger/builds")
     view |> element("#remove-build-#{build.id}-#{c.try.name}") |> render_click()
 
     # Meanwhile it is removed, and another of its name made.
@@ -378,7 +386,9 @@ defmodule EhosWeb.ApplicationBuildsLiveTest do
        c do
     mock_delete_environment()
     build = build!(c, run(41))
-    {:ok, deploy, _html} = live(c.conn, ~p"/deploy?#{[application: "ledger", build: build.id]}")
+
+    {:ok, deploy, _html} =
+      live(c.conn, ~p"/applications/#{"ledger"}/builds/deploy?#{[build: build.id]}")
 
     deploy
     |> form("#deploy-form", %{"deployment" => %{"environment" => c.try.name}})
@@ -387,7 +397,7 @@ defmodule EhosWeb.ApplicationBuildsLiveTest do
     deploy |> element("#confirm-deploy") |> render_click()
     other = build!(c, run(42))
 
-    {:ok, view, _html} = live(c.conn, ~p"/applications/ledger?#{[tab: "builds"]}")
+    {:ok, view, _html} = live(c.conn, ~p"/applications/ledger/builds")
     remove = "#remove-build-#{build.id}-#{c.try.name}"
 
     assert has_element?(view, "#build-running-#{build.id}", c.try.name)
@@ -431,7 +441,7 @@ defmodule EhosWeb.ApplicationBuildsLiveTest do
     view |> form("#remove-#{c.try.name}", remove: %{confirm: c.try.name}) |> render_submit()
 
     {path, flash} = assert_redirect(view)
-    assert path == ~p"/applications/ledger?#{[tab: "builds"]}"
+    assert path == ~p"/applications/ledger/builds"
     assert flash["info"] =~ "You removed the environment #{c.try.name}."
     assert Ehos.Environments.get_environment_by_name(c.try.name) == nil
   end
@@ -441,7 +451,9 @@ defmodule EhosWeb.ApplicationBuildsLiveTest do
   test "offers Deploy again for a build whose environment was removed elsewhere", c do
     mock_delete_environment()
     build = build!(c, run(41))
-    {:ok, deploy, _html} = live(c.conn, ~p"/deploy?#{[application: "ledger", build: build.id]}")
+
+    {:ok, deploy, _html} =
+      live(c.conn, ~p"/applications/#{"ledger"}/builds/deploy?#{[build: build.id]}")
 
     deploy
     |> form("#deploy-form", %{"deployment" => %{"environment" => c.try.name}})
@@ -449,7 +461,7 @@ defmodule EhosWeb.ApplicationBuildsLiveTest do
 
     deploy |> element("#confirm-deploy") |> render_click()
 
-    {:ok, view, _html} = live(c.conn, ~p"/applications/ledger?#{[tab: "builds"]}")
+    {:ok, view, _html} = live(c.conn, ~p"/applications/ledger/builds")
     view |> element("#remove-build-#{build.id}-#{c.try.name}") |> render_click()
 
     {:ok, _removed} =
@@ -466,7 +478,9 @@ defmodule EhosWeb.ApplicationBuildsLiveTest do
   test "goes back to the builds when the build is removed between its preview and its deployment",
        c do
     build = build!(c, run(41))
-    {:ok, deploy, _html} = live(c.conn, ~p"/deploy?#{[application: "ledger", build: build.id]}")
+
+    {:ok, deploy, _html} =
+      live(c.conn, ~p"/applications/#{"ledger"}/builds/deploy?#{[build: build.id]}")
 
     deploy
     |> form("#deploy-form", %{"deployment" => %{"environment" => c.try.name}})
@@ -483,7 +497,7 @@ defmodule EhosWeb.ApplicationBuildsLiveTest do
     deploy |> element("#confirm-deploy") |> render_click()
 
     {path, flash} = assert_redirect(deploy)
-    assert path == ~p"/applications/ledger?#{[tab: "builds"]}"
+    assert path == ~p"/applications/ledger/builds"
     assert flash["error"] =~ "The build no longer exists"
     refute Repo.exists?(Deployment)
   end
@@ -495,7 +509,7 @@ defmodule EhosWeb.ApplicationBuildsLiveTest do
     {:ok, deploy, _html} =
       live(
         c.conn,
-        ~p"/deploy?#{[application: "ledger", build: build.id, environment: production.name]}"
+        ~p"/applications/#{"ledger"}/builds/deploy?#{[build: build.id, environment: production.name]}"
       )
 
     # The production the address named is not chosen; the stated commits are not shown here.
@@ -514,7 +528,8 @@ defmodule EhosWeb.ApplicationBuildsLiveTest do
       set: [removed_at: DateTime.utc_now(:second)]
     )
 
-    {:ok, deploy, _html} = live(c.conn, ~p"/deploy?#{[application: "ledger", build: build.id]}")
+    {:ok, deploy, _html} =
+      live(c.conn, ~p"/applications/#{"ledger"}/builds/deploy?#{[build: build.id]}")
 
     # D-156: whoever may make one of ledger's is offered a new one, chosen first.
     assert has_element?(deploy, "#deploy-form option[value=':new'][selected]")
@@ -534,7 +549,7 @@ defmodule EhosWeb.ApplicationBuildsLiveTest do
     {:ok, deploy, _html} =
       live(
         log_in_person(build_conn(), deployer),
-        ~p"/deploy?#{[application: "ledger", build: build.id]}"
+        ~p"/applications/#{"ledger"}/builds/deploy?#{[build: build.id]}"
       )
 
     assert has_element?(
@@ -556,12 +571,12 @@ defmodule EhosWeb.ApplicationBuildsLiveTest do
       |> Repo.update!()
 
     assert {:error, {:redirect, %{to: "/deploy", flash: %{"error" => error}}}} =
-             live(c.conn, ~p"/deploy?#{[application: "ledger", build: theirs.id]}")
+             live(c.conn, ~p"/applications/#{"ledger"}/builds/deploy?#{[build: theirs.id]}")
 
     assert error == "The build does not exist, or you cannot read the builds of this application."
 
     assert {:error, {:redirect, %{to: "/deploy"}}} =
-             live(c.conn, ~p"/deploy?#{[application: "ledger", build: "not-an-id"]}")
+             live(c.conn, ~p"/applications/#{"ledger"}/builds/deploy?#{[build: "not-an-id"]}")
   end
 
   test "offers no deployment to someone who may deploy in none of its ephemeral environments",
@@ -576,7 +591,7 @@ defmodule EhosWeb.ApplicationBuildsLiveTest do
     )
 
     {:ok, view, _html} =
-      live(log_in_person(build_conn(), reader), ~p"/applications/ledger?#{[tab: "builds"]}")
+      live(log_in_person(build_conn(), reader), ~p"/applications/ledger/builds")
 
     assert has_element?(view, "#build-#{build.id}")
     refute has_element?(view, "#deploy-build-#{build.id}")
@@ -586,7 +601,7 @@ defmodule EhosWeb.ApplicationBuildsLiveTest do
     override = "refs/heads/\u202Emain"
     build = build!(c, run(41, override), %{"title" => "Fix 👩\u200D💻 tools"})
 
-    {:ok, view, _html} = live(c.conn, ~p"/applications/ledger?#{[tab: "builds"]}")
+    {:ok, view, _html} = live(c.conn, ~p"/applications/ledger/builds")
 
     assert has_element?(view, "#build-source-#{build.id}", "<U+202E>main")
     assert has_element?(view, "#builds-filter option", "refs/heads/<U+202E>main")
@@ -600,19 +615,19 @@ defmodule EhosWeb.ApplicationBuildsLiveTest do
   test "shows a variation selector after a ref as its code point (D-220)", c do
     build = build!(c, run(41, "refs/heads/main\uFE00"), %{})
 
-    {:ok, view, _html} = live(c.conn, ~p"/applications/ledger?#{[tab: "builds"]}")
+    {:ok, view, _html} = live(c.conn, ~p"/applications/ledger/builds")
 
     assert has_element?(view, "#build-source-#{build.id}", "main<U+FE00>")
     refute view |> element("#builds-list") |> render() =~ "\uFE00"
   end
 
   test "says there is no build yet, and none of a ref, with its format characters shown", c do
-    {:ok, view, _html} = live(c.conn, ~p"/applications/ledger?#{[tab: "builds"]}")
+    {:ok, view, _html} = live(c.conn, ~p"/applications/ledger/builds")
     assert has_element?(view, "#no-builds", "A build shows here when the pipeline of ledger, or")
     refute has_element?(view, "#builds-filter")
 
     {:ok, view, _html} =
-      live(c.conn, ~p"/applications/ledger?#{[tab: "builds", ref: "refs/heads/\u202Emain"]}")
+      live(c.conn, ~p"/applications/ledger/builds?#{[ref: "refs/heads/\u202Emain"]}")
 
     assert has_element?(view, "#no-builds", "No builds from refs/heads/<U+202E>main")
     # With no build at all, there is no filter to point to.

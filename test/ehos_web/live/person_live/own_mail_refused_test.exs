@@ -26,7 +26,7 @@ defmodule EhosWeb.PersonLive.OwnMailRefusedTest do
     conn: conn,
     person: person
   } do
-    {:ok, lv, _html} = conn |> log_in_person(person) |> live(~p"/people/settings")
+    {:ok, lv, _html} = conn |> log_in_person(person) |> live(~p"/account/profile")
 
     {html, _log} =
       with_log(fn ->

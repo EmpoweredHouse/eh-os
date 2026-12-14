@@ -25,7 +25,7 @@ defmodule EhosWeb.AssistantClientsLiveTest do
   end
 
   test "lists a URL from the form and removes it", c do
-    {:ok, view, _html} = live(c.conn, ~p"/assistant-clients")
+    {:ok, view, _html} = live(c.conn, ~p"/installation/assistant-clients")
 
     assert has_element?(view, "#assistant-client-hosts", "claude.ai")
     assert has_element?(view, "#no-assistant-clients")
@@ -47,7 +47,7 @@ defmodule EhosWeb.AssistantClientsLiveTest do
 
   @tag evidence: "D-219"
   test "allows a known AI assistant with one action, and says which host the chart lacks", c do
-    {:ok, view, _html} = live(c.conn, ~p"/assistant-clients")
+    {:ok, view, _html} = live(c.conn, ~p"/installation/assistant-clients")
 
     assert has_element?(view, "#known-assistant-state-claude", "Not allowed")
     assert has_element?(view, "#allow-known-assistant-chatgpt[disabled]")
@@ -85,7 +85,7 @@ defmodule EhosWeb.AssistantClientsLiveTest do
         "url" => "https://claude.ai/oauth/claude-code-client-metadata"
       })
 
-    {:ok, view, _html} = live(c.conn, ~p"/assistant-clients")
+    {:ok, view, _html} = live(c.conn, ~p"/installation/assistant-clients")
 
     refute has_element?(view, "#allow-known-assistant-claude-code")
 
@@ -107,7 +107,7 @@ defmodule EhosWeb.AssistantClientsLiveTest do
   end
 
   test "says a refused URL under its field", c do
-    {:ok, view, _html} = live(c.conn, ~p"/assistant-clients")
+    {:ok, view, _html} = live(c.conn, ~p"/installation/assistant-clients")
 
     html =
       view
@@ -122,7 +122,11 @@ defmodule EhosWeb.AssistantClientsLiveTest do
 
   test "the installation has the tab only for a person who manages clients", c do
     {:ok, view, _html} = live(c.conn, ~p"/installation")
-    assert has_element?(view, "#object-tab-assistant-clients[href='/assistant-clients']")
+
+    assert has_element?(
+             view,
+             "#object-tab-assistant-clients[href='/installation/assistant-clients']"
+           )
 
     {:ok, view, _html} =
       build_conn() |> log_in_person(platform_viewer_fixture()) |> live(~p"/installation")
@@ -131,6 +135,6 @@ defmodule EhosWeb.AssistantClientsLiveTest do
 
     someone = log_in_person(build_conn(), person_fixture())
 
-    assert {:error, {:redirect, %{to: "/"}}} = live(someone, ~p"/assistant-clients")
+    assert {:error, {:redirect, %{to: "/"}}} = live(someone, ~p"/installation/assistant-clients")
   end
 end

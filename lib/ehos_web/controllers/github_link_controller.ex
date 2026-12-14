@@ -53,7 +53,7 @@ defmodule EhosWeb.GitHubLinkController do
       {:error, reason} ->
         conn
         |> put_flash(:error, GitHubAccountsLive.link_refusal(reason))
-        |> redirect(to: ~p"/github-accounts")
+        |> redirect(to: ~p"/account/profile/github")
     end
   end
 
@@ -79,11 +79,11 @@ defmodule EhosWeb.GitHubLinkController do
     case GitHubAccounts.finish(params["state"], answer(params), verifier, session(conn)) do
       {:ok, %{account: account, grant_left: grant_left}} ->
         message = "You linked the GitHub account #{account.login}."
-        told(conn, :info, message, grant_left, ~p"/github-accounts")
+        told(conn, :info, message, grant_left, ~p"/account/profile/github")
 
       {:error, :not_signed_in, grant_left} ->
         conn
-        |> put_session(:person_return_to, ~p"/github-accounts")
+        |> put_session(:person_return_to, ~p"/account/profile/github")
         |> told(
           :error,
           "Sign in, then link your GitHub account again.",
@@ -97,7 +97,7 @@ defmodule EhosWeb.GitHubLinkController do
           :error,
           GitHubAccountsLive.link_refusal(reason),
           grant_left,
-          ~p"/github-accounts"
+          ~p"/account/profile/github"
         )
     end
   end
@@ -116,8 +116,8 @@ defmodule EhosWeb.GitHubLinkController do
   defp answer(%{"code" => code}) when is_binary(code), do: {:code, code}
   defp answer(params), do: {:error, params["error"]}
 
-  defp page(nil), do: ~p"/github-accounts"
-  defp page(attempt), do: ~p"/github-accounts?attempt=#{attempt}"
+  defp page(nil), do: ~p"/account/profile/github"
+  defp page(attempt), do: ~p"/account/profile/github?attempt=#{attempt}"
 
   defp session(conn), do: get_session(conn, :person_token)
 

@@ -1,8 +1,8 @@
 defmodule EhosWeb.ApplicationLive.Format do
   @moduledoc """
-  Writes a time, an image, a kind of workload or a list of environments for the parts of an application's page
-  (`EhosWeb.ApplicationLive`): a version's, a deployment's, a build's, a secret's, an agreement's;
-  and for the list of applications (`EhosWeb.ApplicationsLive`).
+  Writes a time, an image, a kind of workload or a list of environments for the parts of an
+  application's tabs: a version's, a deployment's, a build's, a secret's, an agreement's; and for
+  the list of applications (`EhosWeb.ApplicationsLive`).
   """
 
   @doc "A time as the page writes it, to the minute, in UTC."

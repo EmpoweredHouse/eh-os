@@ -1,6 +1,6 @@
 defmodule EhosWeb.PersonLive.Settings.SignIns do
   @moduledoc """
-  Shows the Sign-ins tab of a person's account (`EhosWeb.PersonLive.Settings`, D-223): the
+  Shows the Sign-ins tab of a person's account (`EhosWeb.MySignInsLive`, D-223): the
   terminals they signed in with `ehosctl login` (D-89) and, for a person who may open the console,
   their sign-ins from AI assistants (D-214). The person signs out a terminal or ends a sign-in
   here, as EHOS's API does (`EhosWeb.MeController`).

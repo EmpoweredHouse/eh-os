@@ -1,8 +1,8 @@
 defmodule EhosWeb.EnvironmentsLive do
   @moduledoc """
-  The installation's tab Environments (D-223), at `/environments`. It lists every environment, with
-  its type and what the operator reported about it, and, at `?new` in the head of the list,
-  creates one (D-55, D-58), with its default resource for a database.
+  The installation's tab Environments (D-223), at `/installation/environments`. It lists every
+  environment, with its type and what the operator reported about it, and, at `?new` in the head of
+  the list, creates one (D-55, D-58), with its default resource for a database.
 
   Whoever holds a platform capability at any scope may see the environments, since their
   bindings, credentials and deployments name them; nobody else does. Creating a production
@@ -51,7 +51,7 @@ defmodule EhosWeb.EnvironmentsLive do
           </.docs_link>
         </:description>
         <:actions :if={@types != []}>
-          <.button variant="primary" id="new-environment" patch={~p"/environments?new"}>
+          <.button variant="primary" id="new-environment" patch={~p"/installation/environments?new"}>
             New environment
           </.button>
         </:actions>
@@ -146,7 +146,9 @@ defmodule EhosWeb.EnvironmentsLive do
               <.button variant="primary" id="create-environment" phx-disable-with="Creating...">
                 Create environment
               </.button>
-              <.button id="back-to-environments" patch={~p"/environments"}>Cancel</.button>
+              <.button id="back-to-environments" patch={~p"/installation/environments"}>
+                Cancel
+              </.button>
             </div>
           </.form>
         </:form>
@@ -159,7 +161,9 @@ defmodule EhosWeb.EnvironmentsLive do
           id="environment-list"
           rows={@streams.environments}
           align="middle"
-          row_link={fn {_id, row} -> {:navigate, ~p"/environments/#{row.environment.name}"} end}
+          row_link={
+            fn {_id, row} -> {:navigate, ~p"/installation/environments/#{row.environment.name}"} end
+          }
           row_label={fn {_id, row} -> row.environment.name end}
         >
           <:col :let={{_id, row}} label="Name">
@@ -275,7 +279,7 @@ defmodule EhosWeb.EnvironmentsLive do
   # Back to the list with what is offered just read, which the patch, in the same message, does not
   # read again.
   defp to_list_as_offered(socket),
-    do: socket |> assign(:offered_read?, true) |> push_patch(to: ~p"/environments")
+    do: socket |> assign(:offered_read?, true) |> push_patch(to: ~p"/installation/environments")
 
   defp offered_unless_read(%{assigns: %{offered_read?: true}} = socket),
     do: assign(socket, :offered_read?, false)
@@ -360,7 +364,7 @@ defmodule EhosWeb.EnvironmentsLive do
          socket
          |> put_flash(:info, created(socket, environment, chosen(params)))
          |> checking(environment.name)
-         |> push_patch(to: ~p"/environments")}
+         |> push_patch(to: ~p"/installation/environments")}
 
       {:error, %Ecto.Changeset{} = changeset} ->
         {:noreply, assign(socket, :form, to_form(Map.put(changeset, :action, :insert)))}
@@ -380,7 +384,7 @@ defmodule EhosWeb.EnvironmentsLive do
         {:noreply,
          socket
          |> put_flash(:error, refusal(:forbidden))
-         |> push_patch(to: ~p"/environments?new")}
+         |> push_patch(to: ~p"/installation/environments?new")}
 
       # D-156: what holds the count, listed under the form.
       {:error, {code, at_count} = reason}

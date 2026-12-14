@@ -593,9 +593,11 @@ defmodule EhosWeb.Router do
         {EhosWeb.PersonAuth, :require_authenticated},
         EhosWeb.Navigation
       ] do
-      live "/people/settings", PersonLive.Settings, :edit
-      live "/people/settings/confirm-email/:token", PersonLive.Settings, :confirm_email
-      live "/system/settings", SystemSettingsLive, :index
+      # D-230: the account's pages under /account; these open in sudo mode, but its theme.
+      live "/account/profile", PersonLive.Settings, :edit
+      live "/account/profile/confirm-email/:token", PersonLive.Settings, :confirm_email
+      live "/account/sign-ins", MySignInsLive, :index
+      live "/account/profile/theme", SystemSettingsLive, :index
     end
 
     # D-131: the console, for whoever holds `ehos.console.use`.
@@ -609,52 +611,65 @@ defmodule EhosWeb.Router do
       # Console pages: each names the capability it needs (EhosWeb.Authorize, D-31).
       live "/people", PeopleLive, :index
       live "/applications", ApplicationsLive, :index
+      # D-230: each page of an object is under its object, and each tab under its id.
       live "/applications/:name", ApplicationLive, :show
-      live "/applications/:name/logs", LogsLive, :index
+      live "/applications/:name/builds", ApplicationBuildsLive, :index
+      live "/applications/:name/builds/deploy", DeployLive, :new
       # D-105 (#515): its candidates and their promotions, reviewed and approved there.
-      live "/applications/:name/promotions", PromotionsLive, :index
-      live "/applications/:name/promotions/:id", PromotionsLive, :show
+      live "/applications/:name/releases", PromotionsLive, :index
+      live "/applications/:name/releases/:id", PromotionsLive, :show
+      live "/applications/:name/environments", ApplicationEnvironmentsLive, :index
+      live "/applications/:name/environments/:environment", ApplicationEnvironmentLive, :show
+      live "/applications/:name/previews", ApplicationPreviewsLive, :index
+      live "/applications/:name/access", ApplicationAccessLive, :index
+      live "/applications/:name/secrets", ApplicationSecretsLive, :index
+      live "/applications/:name/logs", LogsLive, :index
       # D-110 (#530): the repositories whose GitHub Actions may deploy its candidates.
-      live "/applications/:name/deployment-trusts", DeploymentTrustsLive, :index
+      live "/applications/:name/settings", DeploymentTrustsLive, :index
       # D-134 (#890): a deployment's domain, from the graph documents it carried.
       live "/applications/:name/deployments/:id/graph", DeploymentGraphLive, :show
+
+      live "/installation", InstallationLive, :index
+      live "/installation/mail", InstallationMailLive, :index
+      live "/installation/environments", EnvironmentsLive, :index
+      live "/installation/environments/:name", EnvironmentLive, :show
+      live "/installation/templates", TemplatesLive, :index
+      live "/installation/templates/new", TemplatesLive, :new
+      live "/installation/templates/:name", TemplatesLive, :show
+      live "/installation/templates/:name/edit", TemplatesLive, :edit
+      live "/installation/resources", ResourcesLive, :index
+      # D-170 (#1712): one resource, with what the check of a database outside found.
+      live "/installation/resources/:name", ResourceLive, :show
+      # D-158, D-162 (#1282): the company's DNS records for the installation's domain.
+      live "/installation/domains", InstallationDomainLive, :index
+      # D-155 (#1371): the domains of the company mapped to applications.
+      live "/installation/domains/applications", DomainsLive, :index
+      # D-214 (#2159): the AI assistants' clients the installation lists.
+      live "/installation/assistant-clients", AssistantClientsLive, :index
+      live "/installation/logs", PlatformLogsLive, :index
+      live "/installation/audit", AuditLive, :index
+
+      live "/account/roles", MyRolesLive, :index
+      # D-110, D-222: one's GitHub accounts.
+      live "/account/profile/github", GitHubAccountsLive, :index
+      # D-214, D-215 (#2195): the MCP server's addresses, how to add one, and one's assistant
+      # sign-ins; one's own, so no capability beyond the console's.
+      live "/account/assistants", MyAssistantsLive, :index
+      live "/account/credentials", CredentialsLive, :index
+      live "/account/data-sessions", MyDataSessionsLive, :index
+      live "/account/activity", MyActivityLive, :index
+
+      # D-230: the pages that draw the frame of no object keep their address.
       live "/promotions", WaitingPromotionsLive, :index
       live "/deploy", DeployLive, :new
-      live "/environments", EnvironmentsLive, :index
-      live "/environments/:name", EnvironmentLive, :show
       # D-123 (#799): its applications as one system, for whoever may see one of them there; the
       # page of the menu (#1079), to which the environment's own address leads.
       live "/landscape", LandscapeLive, :index
       live "/environments/:name/landscape", LandscapeLive, :show
-      live "/templates", TemplatesLive, :index
-      live "/templates/new", TemplatesLive, :new
-      live "/templates/:name", TemplatesLive, :show
-      live "/templates/:name/edit", TemplatesLive, :edit
-      live "/resources", ResourcesLive, :index
-      # D-170 (#1712): one resource, with what the check of a database outside found.
-      live "/resources/:name", ResourceLive, :show
-      live "/installation", InstallationLive, :index
-      # D-158, D-162 (#1282): the company's DNS records for the installation's domain.
-      live "/installation/domain", InstallationDomainLive, :index
-      # D-155 (#1371): the domains of the company mapped to applications.
-      live "/domains", DomainsLive, :index
       live "/domains/:name", DomainLive, :show
-      # D-214 (#2159): the AI assistants' clients the installation lists.
-      live "/assistant-clients", AssistantClientsLive, :index
       live "/bindings", BindingsLive, :index
       live "/bindings/:principal", BindingsLive, :principal
-      live "/me", MyRolesLive, :index
-      live "/me/activity", MyActivityLive, :index
-      # D-214, D-215 (#2195): the MCP server's addresses, how to add one, and one's assistant
-      # sign-ins; one's own, so no capability beyond the console's.
-      live "/me/assistants", MyAssistantsLive, :index
-      live "/me/sessions", MyDataSessionsLive, :index
-      # D-110, D-222: one's GitHub accounts.
-      live "/github-accounts", GitHubAccountsLive, :index
-      live "/credentials", CredentialsLive, :index
       live "/ehos-yaml", EhosYamlLive, :index
-      live "/audit", AuditLive, :index
-      live "/logs", PlatformLogsLive, :index
     end
 
     post "/people/update-password", PersonSessionController, :update_password

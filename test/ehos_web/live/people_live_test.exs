@@ -304,7 +304,7 @@ defmodule EhosWeb.PeopleLiveTest do
       view |> edit(person) |> element("#disable-#{person.id}") |> render_click()
 
       assert {:error, {:redirect, %{to: "/people/log-in"}}} =
-               live(signed_in, ~p"/people/settings")
+               live(signed_in, ~p"/account/profile")
     end
 
     test "re-enabling lets them sign in again", %{conn: conn} do

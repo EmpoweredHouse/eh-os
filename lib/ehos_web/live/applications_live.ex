@@ -218,7 +218,7 @@ defmodule EhosWeb.ApplicationsLive do
          socket
          |> put_flash(:info, submitted(outcome, application, version))
          # The version it recorded is on the Roles tab, not the Builds tab the page opens on.
-         |> push_navigate(to: ~p"/applications/#{application.name}?#{[tab: "roles"]}")}
+         |> push_navigate(to: ~p"/applications/#{application.name}/access")}
 
       {:error, :forbidden} ->
         {:noreply, assign(socket, :refusals, [refusal(:forbidden)])}

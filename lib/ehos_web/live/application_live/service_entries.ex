@@ -1,12 +1,13 @@
 defmodule EhosWeb.ApplicationLive.ServiceEntries do
   @moduledoc """
-  The service entries of environment templates on an application's environment templates' tab
-  (`EhosWeb.ApplicationLive`, D-188, D-190). On a utility service's page, the entries that name the
-  service, for a person who may deploy it, with "Add service entry" and "Remove service entry". On
-  any other application's page, the entries that copy services into its previews, read-only, for a
-  person who may deploy it or approve its releases. The application's side agrees to an entry's
-  hosts on the page of promotions waiting for that person (`EhosWeb.WaitingPromotionsLive`). Each
-  change is decided by `Ehos.TemplateEntries`, and refused there as EHOS's API refuses it.
+  The service entries of environment templates on the tab Previews of an application
+  (`EhosWeb.ApplicationPreviewsLive`, D-188, D-190). On a utility service's page, the entries that
+  name the service, for a person who may deploy it, with "Add service entry" and "Remove service
+  entry". On any other application's page, the entries that copy services into its previews,
+  read-only, for a person who may deploy it or approve its releases. The application's side agrees
+  to an entry's hosts on the page of promotions waiting for that person
+  (`EhosWeb.WaitingPromotionsLive`). Each change is decided by `Ehos.TemplateEntries`, and refused
+  there as EHOS's API refuses it.
   """
 
   use EhosWeb, :html

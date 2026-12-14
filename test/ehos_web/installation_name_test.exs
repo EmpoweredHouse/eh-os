@@ -36,7 +36,7 @@ defmodule EhosWeb.InstallationNameTest do
 
   test "the console names the installation beside its pages, by host when it has no name",
        %{conn: conn} do
-    {:ok, view, _html} = conn |> log_in_person(person_fixture()) |> live(~p"/me")
+    {:ok, view, _html} = conn |> log_in_person(person_fixture()) |> live(~p"/account/roles")
 
     assert has_element?(view, "#sidebar #installation-name", "ehos.test")
     assert page_title(view) == "ehos.test · My roles · EHOS"

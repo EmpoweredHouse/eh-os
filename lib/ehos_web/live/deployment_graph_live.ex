@@ -41,7 +41,7 @@ defmodule EhosWeb.DeploymentGraphLive do
           {"Applications", ~p"/applications"},
           {@application.name, ~p"/applications/#{@application.name}"},
           {@environment.name,
-           ~p"/applications/#{@application.name}?#{[environment: @environment.name]}"}
+           ~p"/applications/#{@application.name}/environments/#{@environment.name}"}
         ]}
       />
       <p id="graph-explained" class="-mt-3 text-sm text-fg-secondary">

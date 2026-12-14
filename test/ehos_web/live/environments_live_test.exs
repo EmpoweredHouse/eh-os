@@ -46,7 +46,7 @@ defmodule EhosWeb.EnvironmentsLiveTest do
     %{conn: log_in_person(conn, operator), operator: operator}
   end
 
-  describe "/environments" do
+  describe "/installation/environments" do
     test "lists every environment with its type and what the operator reported", %{conn: conn} do
       ready = environment_fixture(%{name: "production-eu", type: "production"})
       failing = environment_fixture(%{name: "review-3"})
@@ -77,10 +77,14 @@ defmodule EhosWeb.EnvironmentsLiveTest do
          }}
       )
 
-      {:ok, view, _html} = live(conn, ~p"/environments")
+      {:ok, view, _html} = live(conn, ~p"/installation/environments")
       render_async(view)
 
-      assert has_element?(view, "#environments a[href='/environments/production-eu']")
+      assert has_element?(
+               view,
+               "#environments a[href='/installation/environments/production-eu']"
+             )
+
       assert has_element?(view, "#environments-#{ready.id}-state", "ready")
       assert has_element?(view, "#environments-#{failing.id}-state", "not ready")
       assert has_element?(view, "#environments-#{absent.id}-state", "not in the cluster")
@@ -93,7 +97,7 @@ defmodule EhosWeb.EnvironmentsLiveTest do
     } do
       environment_fixture(%{name: "review-5"})
       mock_environment_statuses({:ok, %{}})
-      {:ok, view, _html} = live(conn, ~p"/environments")
+      {:ok, view, _html} = live(conn, ~p"/installation/environments")
 
       render_submit(view, "remove_environment", %{
         "name" => "review-5",
@@ -108,7 +112,11 @@ defmodule EhosWeb.EnvironmentsLiveTest do
       environment = environment_fixture()
 
       # The first render, before the socket connects, asks the cluster nothing.
-      document = conn |> get(~p"/environments") |> html_response(200) |> LazyHTML.from_document()
+      document =
+        conn
+        |> get(~p"/installation/environments")
+        |> html_response(200)
+        |> LazyHTML.from_document()
 
       assert document
              |> LazyHTML.query("#environments-#{environment.id}-state")
@@ -119,7 +127,7 @@ defmodule EhosWeb.EnvironmentsLiveTest do
       environment = environment_fixture()
       mock_environment_statuses({:error, :timeout})
 
-      {:ok, view, _html} = live(conn, ~p"/environments")
+      {:ok, view, _html} = live(conn, ~p"/installation/environments")
       render_async(view)
 
       assert has_element?(view, "#cluster-unknown")
@@ -129,7 +137,7 @@ defmodule EhosWeb.EnvironmentsLiveTest do
     test "reads the operator's reports again while it is open", %{conn: conn} do
       environment = environment_fixture()
       mock_environment_statuses({:ok, %{}})
-      {:ok, view, _html} = live(conn, ~p"/environments")
+      {:ok, view, _html} = live(conn, ~p"/installation/environments")
       render_async(view)
       assert has_element?(view, "#environments-#{environment.id}-state", "not in the cluster")
 
@@ -146,7 +154,7 @@ defmodule EhosWeb.EnvironmentsLiveTest do
       mock_environment_status_not_found()
       mock_apply_environment_ok()
 
-      {:ok, view, _html} = live(conn, ~p"/environments")
+      {:ok, view, _html} = live(conn, ~p"/installation/environments")
 
       # The list opens the form in the head of its card, and closes it once it creates.
       for name <- ["production-eu", "production-us"] do
@@ -157,12 +165,16 @@ defmodule EhosWeb.EnvironmentsLiveTest do
         |> form("#environment-form", environment: %{name: name, type: "production"})
         |> render_submit()
 
-        assert_patch(view, ~p"/environments")
+        assert_patch(view, ~p"/installation/environments")
 
         assert Environments.get_environment_by_name(name).type == :production
       end
 
-      assert has_element?(view, "#environments a[href='/environments/production-us']")
+      assert has_element?(
+               view,
+               "#environments a[href='/installation/environments/production-us']"
+             )
+
       assert has_element?(view, "#flash-info", "The operator now makes its namespace.")
     end
 
@@ -171,19 +183,19 @@ defmodule EhosWeb.EnvironmentsLiveTest do
       mock_environment_statuses({:ok, %{}})
       environment = environment_fixture(%{name: "production-eu", type: "production"})
 
-      {:ok, view, _html} = live(conn, ~p"/environments?new")
+      {:ok, view, _html} = live(conn, ~p"/installation/environments?new")
       render_async(view)
       assert has_element?(view, "#environment-form")
 
       view |> element("#back-to-environments") |> render_click()
 
-      assert_patch(view, ~p"/environments")
+      assert_patch(view, ~p"/installation/environments")
       assert has_element?(view, "#environments-#{environment.id}-state")
     end
 
     test "opens the form afresh after it was left", %{conn: conn} do
       mock_environment_statuses({:ok, %{}})
-      {:ok, view, _html} = live(conn, ~p"/environments?new")
+      {:ok, view, _html} = live(conn, ~p"/installation/environments?new")
 
       view
       |> form("#environment-form", environment: %{name: "Prod", type: "production"})
@@ -207,7 +219,7 @@ defmodule EhosWeb.EnvironmentsLiveTest do
       mock_environment_status_not_found()
       mock_apply_environment_ok()
 
-      {:ok, view, _html} = live(conn, ~p"/environments?new")
+      {:ok, view, _html} = live(conn, ~p"/installation/environments?new")
       render_async(view)
 
       view
@@ -222,7 +234,7 @@ defmodule EhosWeb.EnvironmentsLiveTest do
 
     test "shows what is wrong with a name before anything is created", %{conn: conn} do
       mock_environment_statuses({:ok, %{}})
-      {:ok, view, _html} = live(conn, ~p"/environments?new")
+      {:ok, view, _html} = live(conn, ~p"/installation/environments?new")
 
       view
       |> form("#environment-form", environment: %{name: "Prod", type: "production"})
@@ -244,7 +256,7 @@ defmodule EhosWeb.EnvironmentsLiveTest do
       mock_environment_statuses({:ok, %{}})
       mock_environment_status({:error, :timeout})
 
-      {:ok, view, _html} = live(conn, ~p"/environments?new")
+      {:ok, view, _html} = live(conn, ~p"/installation/environments?new")
 
       view
       |> form("#environment-form", environment: %{name: "uat", type: "production"})
@@ -269,7 +281,7 @@ defmodule EhosWeb.EnvironmentsLiveTest do
         schema: "ehos_#{application.name}_p"
       })
 
-      {:ok, view, _html} = live(conn, ~p"/environments?new")
+      {:ok, view, _html} = live(conn, ~p"/installation/environments?new")
 
       view
       |> form("#environment-form",
@@ -303,7 +315,7 @@ defmodule EhosWeb.EnvironmentsLiveTest do
         {:application, version.application_id, environment.id}
       )
 
-      {:ok, view, _html} = live(log_in_person(conn, person), ~p"/environments")
+      {:ok, view, _html} = live(log_in_person(conn, person), ~p"/installation/environments")
       refute has_element?(view, "#new-environment")
 
       binding =
@@ -313,7 +325,7 @@ defmodule EhosWeb.EnvironmentsLiveTest do
           {:application, version.application_id}
         )
 
-      render_patch(view, ~p"/environments")
+      render_patch(view, ~p"/installation/environments")
       view |> element("#new-environment") |> render_click()
       assert has_element?(view, "#environment-form option[value=ephemeral]")
       assert has_element?(view, "#environment-form option[value=office]")
@@ -326,15 +338,15 @@ defmodule EhosWeb.EnvironmentsLiveTest do
       )
       |> render_submit()
 
-      assert_patch(view, ~p"/environments")
+      assert_patch(view, ~p"/installation/environments")
       assert has_element?(view, "#flash-error", "ehos.application.deploy")
       refute has_element?(view, "#environment-form")
       refute has_element?(view, "#new-environment")
       assert Environments.get_environment_by_name("office-try") == nil
 
       # The form's address, shown again, is the list's.
-      render_patch(view, ~p"/environments?new")
-      assert_patch(view, ~p"/environments")
+      render_patch(view, ~p"/installation/environments?new")
+      assert_patch(view, ~p"/installation/environments")
       refute has_element?(view, "#environment-form")
     end
 
@@ -352,7 +364,7 @@ defmodule EhosWeb.EnvironmentsLiveTest do
       {:ok, _template} =
         Templates.create(Scope.for_person(admin), %{"name" => template})
 
-      {:ok, view, _html} = live(conn, ~p"/environments?new")
+      {:ok, view, _html} = live(conn, ~p"/installation/environments?new")
       render_change(view, "validate", %{"environment" => %{"type" => "ephemeral"}})
       assert has_element?(view, "#environment-template-entries[checked]")
 
@@ -370,7 +382,7 @@ defmodule EhosWeb.EnvironmentsLiveTest do
 
       assert Environments.get_environment_by_name("office-bare").template_entries == false
 
-      {:ok, view, _html} = live(conn, ~p"/environments?new")
+      {:ok, view, _html} = live(conn, ~p"/installation/environments?new")
       render_change(view, "validate", %{"environment" => %{"type" => "ephemeral"}})
 
       view
@@ -397,7 +409,7 @@ defmodule EhosWeb.EnvironmentsLiveTest do
       manage = bind_role(person, "ehos.platform_operator")
       bind_role(person, "ehos.application_administrator", {:application, version.application_id})
 
-      {:ok, view, _html} = live(log_in_person(conn, person), ~p"/environments?new")
+      {:ok, view, _html} = live(log_in_person(conn, person), ~p"/installation/environments?new")
       assert has_element?(view, "#environment-form option[value=production]")
 
       Ehos.Repo.delete!(manage)
@@ -406,7 +418,7 @@ defmodule EhosWeb.EnvironmentsLiveTest do
       |> form("#environment-form", environment: %{name: "production-x", type: "production"})
       |> render_submit()
 
-      assert_patch(view, ~p"/environments?new")
+      assert_patch(view, ~p"/installation/environments?new")
       assert has_element?(view, "#flash-error", "ehos.environment.manage")
       refute has_element?(view, "#environment-form option[value=production]")
       assert has_element?(view, "#environment-application")
@@ -427,16 +439,16 @@ defmodule EhosWeb.EnvironmentsLiveTest do
         {:application, version.application_id, environment.id}
       )
 
-      {:ok, view, _html} = live(log_in_person(conn, person), ~p"/environments")
+      {:ok, view, _html} = live(log_in_person(conn, person), ~p"/installation/environments")
       refute has_element?(view, "#new-environment")
 
       # The form's address takes them to the list's (#688).
-      assert {:error, {:live_redirect, %{to: "/environments"}}} =
-               live(log_in_person(conn, person), ~p"/environments?new")
+      assert {:error, {:live_redirect, %{to: "/installation/environments"}}} =
+               live(log_in_person(conn, person), ~p"/installation/environments?new")
     end
   end
 
-  describe "/environments/:name" do
+  describe "/installation/environments/:name" do
     test "reads the cluster again only once the read before it answered", %{conn: conn} do
       environment = environment_fixture()
       test = self()
@@ -453,7 +465,7 @@ defmodule EhosWeb.EnvironmentsLiveTest do
       {:ok, view, _html} =
         live(
           log_in_person(conn, platform_viewer_fixture()),
-          ~p"/environments/#{environment.name}"
+          ~p"/installation/environments/#{environment.name}"
         )
 
       assert_receive {:reading, first}
@@ -491,7 +503,7 @@ defmodule EhosWeb.EnvironmentsLiveTest do
       })
 
       {:ok, view, _html} =
-        live(log_in_person(conn, person), ~p"/environments/#{environment.name}")
+        live(log_in_person(conn, person), ~p"/installation/environments/#{environment.name}")
 
       render_async(view)
 
@@ -514,7 +526,7 @@ defmodule EhosWeb.EnvironmentsLiveTest do
       {:ok, view, _html} =
         live(
           log_in_person(conn, platform_viewer_fixture()),
-          ~p"/environments/#{environment.name}"
+          ~p"/installation/environments/#{environment.name}"
         )
 
       assert_receive {:reading, _first}
@@ -561,7 +573,7 @@ defmodule EhosWeb.EnvironmentsLiveTest do
          }}
       )
 
-      {:ok, view, _html} = live(conn, ~p"/environments/production")
+      {:ok, view, _html} = live(conn, ~p"/installation/environments/production")
       render_async(view)
 
       assert has_element?(view, "#environment-namespace", "ehos-env-production")
@@ -570,7 +582,10 @@ defmodule EhosWeb.EnvironmentsLiveTest do
 
       # The message can quote the API server: only those who manage environments see it.
       {:ok, view, _html} =
-        live(log_in_person(conn, platform_viewer_fixture()), ~p"/environments/production")
+        live(
+          log_in_person(conn, platform_viewer_fixture()),
+          ~p"/installation/environments/production"
+        )
 
       render_async(view)
       assert has_element?(view, "#environment-state", "not ready")
@@ -582,7 +597,7 @@ defmodule EhosWeb.EnvironmentsLiveTest do
 
       mock_environment_status({:ok, %{@ready | deleting: true, delivery: []}})
 
-      {:ok, view, _html} = live(conn, ~p"/environments/review-5")
+      {:ok, view, _html} = live(conn, ~p"/installation/environments/review-5")
       render_async(view)
       assert has_element?(view, "#environment-state", "removing")
 
@@ -602,7 +617,7 @@ defmodule EhosWeb.EnvironmentsLiveTest do
       mock_environment_status({:ok, @ready})
       mock_delete_environment_once("review-6")
 
-      {:ok, view, _html} = live(conn, ~p"/environments/review-6")
+      {:ok, view, _html} = live(conn, ~p"/installation/environments/review-6")
       assert has_element?(view, "#environment-removal-explained", "deletes the namespace")
 
       # D-100: not without its name.
@@ -618,7 +633,7 @@ defmodule EhosWeb.EnvironmentsLiveTest do
 
       view |> form("#remove-environment", remove: %{confirm: "review-6"}) |> render_submit()
 
-      assert assert_redirect(view, "/environments")["info"] =~
+      assert assert_redirect(view, "/installation/environments")["info"] =~
                "You removed the environment review-6"
 
       assert Environments.get_environment_by_name("review-6") == nil
@@ -639,7 +654,7 @@ defmodule EhosWeb.EnvironmentsLiveTest do
 
       mock_environment_status({:ok, @ready})
 
-      {:ok, view, _html} = live(conn, ~p"/environments/review-9")
+      {:ok, view, _html} = live(conn, ~p"/installation/environments/review-9")
 
       view |> form("#remove-environment", remove: %{confirm: "review-9"}) |> render_submit()
 
@@ -657,7 +672,10 @@ defmodule EhosWeb.EnvironmentsLiveTest do
       mock_environment_status({:ok, @ready})
 
       {:ok, view, _html} =
-        live(log_in_person(conn, platform_viewer_fixture()), ~p"/environments/review-10")
+        live(
+          log_in_person(conn, platform_viewer_fixture()),
+          ~p"/installation/environments/review-10"
+        )
 
       refute has_element?(view, "#remove-environment")
     end
@@ -692,18 +710,18 @@ defmodule EhosWeb.EnvironmentsLiveTest do
           |> Jason.encode!()
         )
 
-      {:ok, view, _html} = live(conn, ~p"/environments/#{environment.name}")
+      {:ok, view, _html} = live(conn, ~p"/installation/environments/#{environment.name}")
       assert has_element?(view, "#deployed-ledger8", image)
 
       assert has_element?(
                view,
-               "#deployed-ledger8 a[href='/applications/ledger8?environment=#{environment.name}']"
+               "#deployed-ledger8 a[href='/applications/ledger8/environments/#{environment.name}']"
              )
 
       {:ok, view, _html} =
         live(
           log_in_person(conn, platform_viewer_fixture()),
-          ~p"/environments/#{environment.name}"
+          ~p"/installation/environments/#{environment.name}"
         )
 
       refute has_element?(view, "#deployed-ledger8")
@@ -757,7 +775,7 @@ defmodule EhosWeb.EnvironmentsLiveTest do
       mock_environment_status({:ok, %{@ready | delivery: [taking, blocked, idle, hidden]}})
 
       # #2371: the page reads the status in a task; the rows show once it answers.
-      {:ok, view, _html} = live(conn, ~p"/environments/#{environment.name}")
+      {:ok, view, _html} = live(conn, ~p"/installation/environments/#{environment.name}")
       render_async(view)
       row = "#environment-delivery-list [id^='environment-delivery-ledger8-']"
 
@@ -781,7 +799,7 @@ defmodule EhosWeb.EnvironmentsLiveTest do
       {:ok, view, _html} =
         live(
           log_in_person(conn, platform_viewer_fixture()),
-          ~p"/environments/#{environment.name}"
+          ~p"/installation/environments/#{environment.name}"
         )
 
       render_async(view)
@@ -872,7 +890,7 @@ defmodule EhosWeb.EnvironmentsLiveTest do
       )
 
       {:ok, view, _html} =
-        live(log_in_person(conn, bound), ~p"/environments/#{environment.name}")
+        live(log_in_person(conn, bound), ~p"/installation/environments/#{environment.name}")
 
       # The operator's report is read in a task once the page is connected.
       render_async(view)
@@ -958,7 +976,7 @@ defmodule EhosWeb.EnvironmentsLiveTest do
         :ok
       end)
 
-      {:ok, view, _html} = live(conn, ~p"/environments/#{environment.name}")
+      {:ok, view, _html} = live(conn, ~p"/installation/environments/#{environment.name}")
       render_async(view)
 
       assert has_element?(view, "#environment-parked-3", "event-5")
@@ -985,7 +1003,7 @@ defmodule EhosWeb.EnvironmentsLiveTest do
       {:ok, view, _html} =
         live(
           log_in_person(conn, platform_viewer_fixture()),
-          ~p"/environments/#{environment.name}"
+          ~p"/installation/environments/#{environment.name}"
         )
 
       render_async(view)
@@ -1077,7 +1095,7 @@ defmodule EhosWeb.EnvironmentsLiveTest do
         {:error, :conflict}
       end)
 
-      {:ok, view, _html} = live(conn, ~p"/environments/#{environment.name}")
+      {:ok, view, _html} = live(conn, ~p"/installation/environments/#{environment.name}")
       render_async(view)
 
       assert has_element?(view, "#environment-parked-4-requested")
@@ -1134,7 +1152,7 @@ defmodule EhosWeb.EnvironmentsLiveTest do
           |> Jason.encode!()
         )
 
-      {:ok, view, _html} = live(conn, ~p"/environments/#{environment.name}")
+      {:ok, view, _html} = live(conn, ~p"/installation/environments/#{environment.name}")
       assert has_element?(view, "#deployed-ledger8-state", "activating")
 
       status = %{
@@ -1153,8 +1171,8 @@ defmodule EhosWeb.EnvironmentsLiveTest do
     end
 
     test "sends an unknown or removed environment back to the list", %{conn: conn} do
-      assert {:error, {:live_redirect, %{to: "/environments", flash: flash}}} =
-               live(conn, ~p"/environments/nowhere")
+      assert {:error, {:live_redirect, %{to: "/installation/environments", flash: flash}}} =
+               live(conn, ~p"/installation/environments/nowhere")
 
       assert flash["error"] =~ "No environment has the name nowhere."
     end

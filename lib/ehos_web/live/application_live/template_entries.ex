@@ -1,13 +1,13 @@
 defmodule EhosWeb.ApplicationLive.TemplateEntries do
   @moduledoc """
-  What each environment template holds for the application, on its environment templates' tab
-  (`EhosWeb.ApplicationLive`, D-161): the role entries, for a holder of `ehos.role_binding.manage`
-  over the application, with "Add role entry" and "Remove role entry"; and the standing people
-  agreement, for a holder of `ehos.people.manage` at the whole platform, with "Give" and
-  "Withdraw". Each change is decided by `Ehos.TemplateEntries`, and refused there as EHOS's API
-  refuses it.
+  What each environment template holds for the application, on its tab Previews
+  (`EhosWeb.ApplicationPreviewsLive`, D-161): the role entries, for a holder of
+  `ehos.role_binding.manage` over the application, with "Add role entry" and "Remove role entry";
+  and the standing people agreement, for a holder of `ehos.people.manage` at the whole platform,
+  with "Give" and "Withdraw". Each change is decided by `Ehos.TemplateEntries`, and refused there
+  as EHOS's API refuses it.
 
-  The page reads nothing of it at mount; whether the tab is the reader's (`entries_settable?`),
+  The tab reads nothing of it at mount; whether the tab is the reader's (`entries_settable?`),
   what the templates hold, and the people and roles the form offers, are read when the tab is
   shown and after each change.
   """

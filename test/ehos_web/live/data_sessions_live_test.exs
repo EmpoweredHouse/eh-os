@@ -163,7 +163,7 @@ defmodule EhosWeb.DataSessionsLiveTest do
       own = insert_session(c, reader)
       others = insert_session(c, reader(c))
 
-      {:ok, view, _html} = c.conn |> log_in_person(reader) |> live(~p"/me/sessions")
+      {:ok, view, _html} = c.conn |> log_in_person(reader) |> live(~p"/account/data-sessions")
 
       assert has_element?(view, "#data-session-#{own.id}", c.application.name)
       assert has_element?(view, "#data-session-#{own.id}", c.environment.name)
@@ -185,7 +185,7 @@ defmodule EhosWeb.DataSessionsLiveTest do
       # One open session per person there: another person's asked its own end.
       asked = insert_session(c, reader(c))
 
-      {:ok, view, _html} = c.conn |> log_in_person(reader) |> live(~p"/me/sessions")
+      {:ok, view, _html} = c.conn |> log_in_person(reader) |> live(~p"/account/data-sessions")
 
       assert has_element?(
                view,
@@ -204,7 +204,7 @@ defmodule EhosWeb.DataSessionsLiveTest do
       stranger = person_fixture()
       session = insert_session(c, reader(c))
 
-      {:ok, view, _html} = c.conn |> log_in_person(stranger) |> live(~p"/me/sessions")
+      {:ok, view, _html} = c.conn |> log_in_person(stranger) |> live(~p"/account/data-sessions")
 
       assert has_element?(view, "#no-my-data-sessions")
 
@@ -220,7 +220,7 @@ defmodule EhosWeb.DataSessionsLiveTest do
     {:ok, view, _html} =
       c.conn
       |> log_in_person(person)
-      |> live(~p"/applications/#{c.application.name}?environment=#{c.environment.name}")
+      |> live(~p"/applications/#{c.application.name}/environments/#{c.environment.name}")
 
     view
   end

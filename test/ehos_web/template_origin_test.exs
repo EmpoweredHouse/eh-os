@@ -75,7 +75,7 @@ defmodule EhosWeb.TemplateOriginTest do
     {:ok, view, _html} = live(log_in_person(c.conn, c.administrator), ~p"/bindings/#{c.ada.id}")
     assert has_element?(view, ".from-template[data-template='#{c.template}']", said)
 
-    {:ok, view, _html} = live(log_in_person(c.conn, c.ada), ~p"/me")
+    {:ok, view, _html} = live(log_in_person(c.conn, c.ada), ~p"/account/roles")
     assert has_element?(view, ".from-template[data-template='#{c.template}']", said)
   end
 
@@ -100,7 +100,7 @@ defmodule EhosWeb.TemplateOriginTest do
     {:ok, view, _html} =
       live(
         log_in_person(c.conn, c.administrator),
-        ~p"/applications/office?#{[environment: c.environment.name]}"
+        ~p"/applications/office/environments/#{c.environment.name}"
       )
 
     assert has_element?(

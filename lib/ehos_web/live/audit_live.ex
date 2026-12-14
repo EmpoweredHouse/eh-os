@@ -1,9 +1,9 @@
 defmodule EhosWeb.AuditLive do
   @moduledoc """
-  The installation's tab Audit (D-223), at `/audit`. It shows the audit record (D-39): the newest
-  decisions the platform made, allowed and refused, inside the scopes where the viewer holds
-  `ehos.audit.read`. Someone who holds it at the platform sees every row; someone who holds it for
-  one application sees that application's.
+  The installation's tab Audit (D-223), at `/installation/audit`. It shows the audit record (D-39):
+  the newest decisions the platform made, allowed and refused, inside the scopes where the viewer
+  holds `ehos.audit.read`. Someone who holds it at the platform sees every row; someone who holds it
+  for one application sees that application's.
 
   Two selects in the head of the card narrow the rows to a place, an application or an
   environment, and to a decision. Both are in the address: `?where=application:<name>` or
@@ -144,7 +144,7 @@ defmodule EhosWeb.AuditLive do
           is_binary(value) and value != "",
           do: {key, value}
 
-    {:noreply, push_patch(socket, to: ~p"/audit?#{query}")}
+    {:noreply, push_patch(socket, to: ~p"/installation/audit?#{query}")}
   end
 
   defp outcomes, do: @outcomes

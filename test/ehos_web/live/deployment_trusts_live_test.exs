@@ -33,7 +33,7 @@ defmodule EhosWeb.DeploymentTrustsLiveTest do
     %{administrator: administrator, application: application}
   end
 
-  defp path(application), do: ~p"/applications/#{application.name}/deployment-trusts"
+  defp path(application), do: ~p"/applications/#{application.name}/settings"
 
   # D-222 (#2349): no run deploys until the installation has a GitHub App to link the accounts
   # that start them, so trusting a repository says so first.

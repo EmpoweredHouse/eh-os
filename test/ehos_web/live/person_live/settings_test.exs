@@ -16,7 +16,7 @@ defmodule EhosWeb.PersonLive.SettingsTest do
       {:ok, _lv, html} =
         conn
         |> log_in_person(person_fixture())
-        |> live(~p"/people/settings")
+        |> live(~p"/account/profile")
 
       assert html =~ "Change email"
       assert html =~ "Save password"
@@ -29,7 +29,7 @@ defmodule EhosWeb.PersonLive.SettingsTest do
       issued = terminal_sign_in_fixture(person)
 
       {:ok, lv, _html} =
-        conn |> log_in_person(person) |> live(~p"/people/settings?tab=sign-ins")
+        conn |> log_in_person(person) |> live(~p"/account/sign-ins")
 
       assert has_element?(lv, "#terminals-#{issued.family_id}")
       assert has_element?(lv, "#terminals-explained", "7 days")
@@ -48,7 +48,7 @@ defmodule EhosWeb.PersonLive.SettingsTest do
       issued = assistant_sign_in_fixture(person, staging, ago: 86_000, ttl: 3600)
 
       {:ok, lv, _html} =
-        conn |> log_in_person(person) |> live(~p"/people/settings?tab=sign-ins")
+        conn |> log_in_person(person) |> live(~p"/account/sign-ins")
 
       assert has_element?(lv, "#assistant-name-#{issued.family_id}", "MCP Inspector")
       assert has_element?(lv, "#assistant_sign_ins-#{issued.family_id}", staging.name)
@@ -77,7 +77,7 @@ defmodule EhosWeb.PersonLive.SettingsTest do
       )
 
       {:ok, lv, _html} =
-        conn |> log_in_person(person) |> live(~p"/people/settings?tab=sign-ins")
+        conn |> log_in_person(person) |> live(~p"/account/sign-ins")
 
       row = "#assistant_sign_ins-#{issued.family_id}"
 
@@ -98,14 +98,14 @@ defmodule EhosWeb.PersonLive.SettingsTest do
 
       conn = log_in_person(conn, person)
       Ehos.Repo.delete_all(where(Ehos.Authority.RoleBinding, principal_id: ^person.id))
-      {:ok, lv, _html} = live(conn, ~p"/people/settings?tab=sign-ins")
+      {:ok, lv, _html} = live(conn, ~p"/account/sign-ins")
 
       assert has_element?(lv, "#assistant-sign-ins-ended-by-password")
       refute has_element?(lv, "#assistant-sign-ins")
     end
 
     test "redirects if person is not logged in", %{conn: conn} do
-      assert {:error, redirect} = live(conn, ~p"/people/settings")
+      assert {:error, redirect} = live(conn, ~p"/account/profile")
 
       assert {:redirect, %{to: path, flash: flash}} = redirect
       assert path == ~p"/people/log-in"
@@ -120,7 +120,7 @@ defmodule EhosWeb.PersonLive.SettingsTest do
 
       {:ok, conn} =
         conn
-        |> live(~p"/people/settings")
+        |> live(~p"/account/profile")
         |> follow_redirect(conn, ~p"/people/reauthenticate")
 
       assert conn.resp_body =~ "You must re-authenticate to access this page."
@@ -140,7 +140,7 @@ defmodule EhosWeb.PersonLive.SettingsTest do
       conn: conn,
       person: person
     } do
-      {:ok, lv, _html} = live(conn, ~p"/people/settings")
+      {:ok, lv, _html} = live(conn, ~p"/account/profile")
 
       lv |> form("#name_form", person: %{name: "Ada Lovelace"}) |> render_submit()
       assert Accounts.get_person!(person.id).name == "Ada Lovelace"
@@ -160,7 +160,7 @@ defmodule EhosWeb.PersonLive.SettingsTest do
     test "updates the person email", %{conn: conn, person: person} do
       new_email = unique_person_email()
 
-      {:ok, lv, _html} = live(conn, ~p"/people/settings")
+      {:ok, lv, _html} = live(conn, ~p"/account/profile")
 
       result =
         lv
@@ -174,7 +174,7 @@ defmodule EhosWeb.PersonLive.SettingsTest do
     end
 
     test "renders errors with invalid data (phx-change)", %{conn: conn} do
-      {:ok, lv, _html} = live(conn, ~p"/people/settings")
+      {:ok, lv, _html} = live(conn, ~p"/account/profile")
 
       result =
         lv
@@ -189,7 +189,7 @@ defmodule EhosWeb.PersonLive.SettingsTest do
     end
 
     test "renders errors with invalid data (phx-submit)", %{conn: conn, person: person} do
-      {:ok, lv, _html} = live(conn, ~p"/people/settings")
+      {:ok, lv, _html} = live(conn, ~p"/account/profile")
 
       result =
         lv
@@ -212,7 +212,7 @@ defmodule EhosWeb.PersonLive.SettingsTest do
     test "updates the person password", %{conn: conn, person: person} do
       new_password = valid_person_password()
 
-      {:ok, lv, _html} = live(conn, ~p"/people/settings")
+      {:ok, lv, _html} = live(conn, ~p"/account/profile")
 
       form =
         form(lv, "#password_form", %{
@@ -227,7 +227,7 @@ defmodule EhosWeb.PersonLive.SettingsTest do
 
       new_password_conn = follow_trigger_action(form, conn)
 
-      assert redirected_to(new_password_conn) == ~p"/people/settings"
+      assert redirected_to(new_password_conn) == ~p"/account/profile"
 
       assert get_session(new_password_conn, :person_token) != get_session(conn, :person_token)
 
@@ -238,7 +238,7 @@ defmodule EhosWeb.PersonLive.SettingsTest do
     end
 
     test "renders errors with invalid data (phx-change)", %{conn: conn} do
-      {:ok, lv, _html} = live(conn, ~p"/people/settings")
+      {:ok, lv, _html} = live(conn, ~p"/account/profile")
 
       result =
         lv
@@ -256,7 +256,7 @@ defmodule EhosWeb.PersonLive.SettingsTest do
     end
 
     test "renders errors with invalid data (phx-submit)", %{conn: conn} do
-      {:ok, lv, _html} = live(conn, ~p"/people/settings")
+      {:ok, lv, _html} = live(conn, ~p"/account/profile")
 
       result =
         lv
@@ -290,19 +290,19 @@ defmodule EhosWeb.PersonLive.SettingsTest do
       token: token,
       email: email
     } do
-      {:error, redirect} = live(conn, ~p"/people/settings/confirm-email/#{token}")
+      {:error, redirect} = live(conn, ~p"/account/profile/confirm-email/#{token}")
 
       assert {:live_redirect, %{to: path, flash: flash}} = redirect
-      assert path == ~p"/people/settings"
+      assert path == ~p"/account/profile"
       assert %{"info" => message} = flash
       assert message == "You changed your email address."
       refute Accounts.get_person_by_email(person.email)
       assert Accounts.get_person_by_email(email)
 
       # use confirm token again
-      {:error, redirect} = live(conn, ~p"/people/settings/confirm-email/#{token}")
+      {:error, redirect} = live(conn, ~p"/account/profile/confirm-email/#{token}")
       assert {:live_redirect, %{to: path, flash: flash}} = redirect
-      assert path == ~p"/people/settings"
+      assert path == ~p"/account/profile"
       assert %{"error" => message} = flash
 
       assert message ==
@@ -310,9 +310,9 @@ defmodule EhosWeb.PersonLive.SettingsTest do
     end
 
     test "does not update email with invalid token", %{conn: conn, person: person} do
-      {:error, redirect} = live(conn, ~p"/people/settings/confirm-email/oops")
+      {:error, redirect} = live(conn, ~p"/account/profile/confirm-email/oops")
       assert {:live_redirect, %{to: path, flash: flash}} = redirect
-      assert path == ~p"/people/settings"
+      assert path == ~p"/account/profile"
       assert %{"error" => message} = flash
 
       assert message ==
@@ -323,7 +323,7 @@ defmodule EhosWeb.PersonLive.SettingsTest do
 
     test "redirects if person is not logged in", %{token: token} do
       conn = build_conn()
-      {:error, redirect} = live(conn, ~p"/people/settings/confirm-email/#{token}")
+      {:error, redirect} = live(conn, ~p"/account/profile/confirm-email/#{token}")
       assert {:redirect, %{to: path, flash: flash}} = redirect
       assert path == ~p"/people/log-in"
       assert %{"error" => message} = flash

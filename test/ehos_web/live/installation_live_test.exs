@@ -54,7 +54,7 @@ defmodule EhosWeb.InstallationLiveTest do
 
     assert has_element?(
              view,
-             ~s(#environment_#{production.name}-open[href="/environments/#{production.name}"])
+             ~s(#environment_#{production.name}-open[href="/installation/environments/#{production.name}"])
            )
 
     assert has_element?(
@@ -70,22 +70,6 @@ defmodule EhosWeb.InstallationLiveTest do
     assert has_element?(view, "#node-use-explained", "what it can give to pods")
     assert has_element?(view, "#application-use-explained", "in each environment")
     assert has_element?(view, "#environment-use-explained", "against the quota")
-  end
-
-  test "keeps the nodes it shows after a visit to the tab Mail", %{conn: conn} do
-    administrator = person_fixture()
-    bind_role(administrator, "ehos.administrator")
-    mock_list(%{nodes: [node_object()], node_metrics: [node_metrics()]})
-
-    {:ok, view, _html} = live(log_in_person(conn, administrator), ~p"/installation")
-    render_async(view)
-    assert has_element?(view, "#node_k3d-ehos-server-0_cpu")
-
-    view |> element("#object-tab-mail") |> render_click()
-    view |> element("#object-tab-overview") |> render_click()
-
-    assert_patch(view, ~p"/installation")
-    assert has_element?(view, "#node_k3d-ehos-server-0_cpu", "299m CPU of 14 CPU")
   end
 
   test "says which EHOS runs, from which commit, and when it was installed", %{conn: conn} do

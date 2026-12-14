@@ -1,11 +1,10 @@
 defmodule EhosWeb.ResourcesLive do
   @moduledoc """
-  The installation's tab Resources (D-223), at `/resources`. It shows the register of data
-  resources (D-54) and sets a resource's class: each resource the
-  chart lists, its kind, where it is, its PostgreSQL version, whether it serves production
-  environments or non-production ones (D-57), and for a database outside the installation the
-  state of its last check and when it ran (D-170). Each name leads to the resource's page,
-  `EhosWeb.ResourceLive`.
+  The installation's tab Resources (D-223), at `/installation/resources`. It shows the register of
+  data resources (D-54) and sets a resource's class: each resource the chart lists, its kind, where
+  it is, its PostgreSQL version, whether it serves production environments or non-production ones
+  (D-57), and for a database outside the installation the state of its last check and when it ran
+  (D-170). Each name leads to the resource's page, `EhosWeb.ResourceLive`.
 
   Whoever holds a platform capability at any scope may see it, as the environments, whose pages
   name the resources they bind. Setting a resource's class needs `ehos.resource.manage` on
@@ -69,7 +68,7 @@ defmodule EhosWeb.ResourcesLive do
               >
                 Set class
               </.button>
-              <.button id="back-to-resources" patch={~p"/resources"}>Cancel</.button>
+              <.button id="back-to-resources" patch={~p"/installation/resources"}>Cancel</.button>
             </div>
           </.form>
         </:form>
@@ -84,7 +83,9 @@ defmodule EhosWeb.ResourcesLive do
           id="resource-list"
           rows={@streams.resources}
           align="middle"
-          row_link={fn {_id, resource} -> {:navigate, ~p"/resources/#{resource.name}"} end}
+          row_link={
+            fn {_id, resource} -> {:navigate, ~p"/installation/resources/#{resource.name}"} end
+          }
           row_label={fn {_id, resource} -> resource.name end}
         >
           <:col :let={{id, resource}} label="Name">
@@ -118,7 +119,7 @@ defmodule EhosWeb.ResourcesLive do
               :if={is_nil(resource.serves) and @manage?}
               id={"#{id}-classify"}
               class="btn btn-secondary btn-sm"
-              patch={~p"/resources?#{[classify: resource.name]}"}
+              patch={~p"/installation/resources?#{[classify: resource.name]}"}
             >
               Set class
             </.button>
@@ -160,10 +161,15 @@ defmodule EhosWeb.ResourcesLive do
       |> assign(:classify_form, classify_form(%{"serves" => "non_production"}))
 
     cond do
-      classifying -> {:noreply, load(socket)}
+      classifying ->
+        {:noreply, load(socket)}
+
       # #688: a class form not offered, to this person or for this resource, is the list.
-      Map.has_key?(params, "classify") -> {:noreply, push_patch(socket, to: ~p"/resources")}
-      true -> {:noreply, load(socket)}
+      Map.has_key?(params, "classify") ->
+        {:noreply, push_patch(socket, to: ~p"/installation/resources")}
+
+      true ->
+        {:noreply, load(socket)}
     end
   end
 
@@ -192,7 +198,7 @@ defmodule EhosWeb.ResourcesLive do
            :info,
            "You set the class of #{classified.name}: it serves #{serves(classified.serves)}."
          )
-         |> push_patch(to: ~p"/resources")}
+         |> push_patch(to: ~p"/installation/resources")}
 
       # A class set meanwhile, or a capability gone, leaves nothing to set here: the list says
       # what it is.
@@ -201,7 +207,7 @@ defmodule EhosWeb.ResourcesLive do
          socket
          |> put_flash(:error, refusal(reason))
          |> assign(:manage?, Resources.manage?(socket.assigns.current_scope))
-         |> push_patch(to: ~p"/resources")}
+         |> push_patch(to: ~p"/installation/resources")}
 
       # A class that is neither is said under the choice while the form is shown.
       {:error, :invalid} ->

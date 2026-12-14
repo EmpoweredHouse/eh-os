@@ -1,7 +1,7 @@
 defmodule EhosWeb.ApplicationLive.Previews do
   @moduledoc """
-  The frame of an application's Previews tab (`EhosWeb.ApplicationLive`, `?tab=template-defaults`):
-  the environment template the tab shows, chosen from a segmented control that counts the previews
+  The frame of the tab Previews of an application (`EhosWeb.ApplicationPreviewsLive`): the
+  environment template the tab shows, chosen from a segmented control that counts the previews
   made from each; one sentence on what the tab sets; and, under the cards of
   `EhosWeb.ApplicationLive.Secrets`, `EhosWeb.ApplicationLive.TemplateEntries` and
   `EhosWeb.ApplicationLive.ServiceEntries`, when a preview gets what they set, and when not.
@@ -58,7 +58,7 @@ defmodule EhosWeb.ApplicationLive.Previews do
         <.link
           :if={@shown && @shown.previews > 0}
           id="template-previews"
-          patch={~p"/applications/#{@application.name}?#{[tab: "environments"]}"}
+          navigate={~p"/applications/#{@application.name}/environments"}
           class="text-sm underline"
         >
           See the {previews_said(@shown.previews)}
@@ -187,8 +187,8 @@ defmodule EhosWeb.ApplicationLive.Previews do
   @spec template_path(map(), [map()], String.t() | nil) :: String.t()
   def template_path(application, templates, name) do
     if is_nil(name) or name == default(templates),
-      do: ~p"/applications/#{application.name}?#{[tab: "template-defaults"]}",
-      else: ~p"/applications/#{application.name}?#{[tab: "template-defaults", template: name]}"
+      do: ~p"/applications/#{application.name}/previews",
+      else: ~p"/applications/#{application.name}/previews?#{[template: name]}"
   end
 
   defp previews_said(1), do: "1 preview"

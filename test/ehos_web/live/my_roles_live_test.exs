@@ -26,7 +26,7 @@ defmodule EhosWeb.MyRolesLiveTest do
     binding =
       bind_role(grace, "office3.accountant", {:application, version.application_id, staging.id})
 
-    {:ok, view, _html} = conn |> log_in_person(grace) |> live(~p"/me")
+    {:ok, view, _html} = conn |> log_in_person(grace) |> live(~p"/account/roles")
 
     assert has_element?(view, "#my-bindings-#{binding.id}", "office3 in staging")
     # An application's role does not open the application's page, so it is not linked.
@@ -48,7 +48,7 @@ defmodule EhosWeb.MyRolesLiveTest do
         {:application, version.application_id, staging.id}
       )
 
-    {:ok, view, _html} = conn |> log_in_person(linus) |> live(~p"/me")
+    {:ok, view, _html} = conn |> log_in_person(linus) |> live(~p"/account/roles")
 
     assert has_element?(view, "#my-bindings-#{binding.id} a[href='/applications/office3']")
   end
@@ -80,7 +80,7 @@ defmodule EhosWeb.MyRolesLiveTest do
         environment_id: live.id
       })
 
-    {:ok, view, _html} = conn |> log_in_person(grace) |> live(~p"/me")
+    {:ok, view, _html} = conn |> log_in_person(grace) |> live(~p"/account/roles")
 
     assert has_element?(
              view,
@@ -101,7 +101,7 @@ defmodule EhosWeb.MyRolesLiveTest do
 
   # D-131: what an invitation binds, and nothing else.
   test "someone invited and bound nothing more sees ehos.member alone", %{conn: conn} do
-    {:ok, view, _html} = conn |> log_in_person(person_fixture()) |> live(~p"/me")
+    {:ok, view, _html} = conn |> log_in_person(person_fixture()) |> live(~p"/account/roles")
 
     assert view |> element("#my-bindings") |> render() =~ "ehos.member"
     assert has_element?(view, "#agents-empty #no-agents")
@@ -110,7 +110,7 @@ defmodule EhosWeb.MyRolesLiveTest do
 
   test "creates an agent of one's own, and refuses the same name twice", %{conn: conn} do
     grace = person_fixture()
-    {:ok, view, _html} = conn |> log_in_person(grace) |> live(~p"/me")
+    {:ok, view, _html} = conn |> log_in_person(grace) |> live(~p"/account/roles")
 
     # The form opens under the head of the card of the agents, and the lists stay.
     view |> element("#new-agent") |> render_click()
@@ -119,13 +119,13 @@ defmodule EhosWeb.MyRolesLiveTest do
 
     # Left without creating, the form closes.
     view |> element("#back-to-my-roles") |> render_click()
-    assert_patch(view, ~p"/me")
+    assert_patch(view, ~p"/account/roles")
     refute has_element?(view, "#agent-form")
 
     view |> element("#new-agent") |> render_click()
     view |> form("#agent-form", agent: %{name: "month-closer"}) |> render_submit()
 
-    assert_patch(view, ~p"/me")
+    assert_patch(view, ~p"/account/roles")
     [agent] = Agents.list_agents(Scope.for_person(grace))
     assert agent.owner_id == grace.id
     assert has_element?(view, "#my-agents-#{agent.id}", "month-closer")
@@ -141,7 +141,7 @@ defmodule EhosWeb.MyRolesLiveTest do
     grace = person_fixture()
     scope = Scope.for_person(grace)
     for n <- 1..Agents.max_agents(), do: {:ok, _} = Agents.create_agent(scope, "a#{n}")
-    {:ok, view, _html} = conn |> log_in_person(grace) |> live(~p"/me?new")
+    {:ok, view, _html} = conn |> log_in_person(grace) |> live(~p"/account/roles?new")
 
     html = view |> form("#agent-form", agent: %{name: "one more"}) |> render_submit()
     assert html =~ EhosWeb.MyRolesLive.refusal(:too_many_agents)
@@ -152,7 +152,7 @@ defmodule EhosWeb.MyRolesLiveTest do
   @tag evidence: "D-39"
   test "refuses, and records, a name that is not a string", %{conn: conn} do
     grace = person_fixture()
-    {:ok, view, _html} = conn |> log_in_person(grace) |> live(~p"/me")
+    {:ok, view, _html} = conn |> log_in_person(grace) |> live(~p"/account/roles")
 
     for params <- [%{"agent" => %{"name" => ["x"]}}, %{"agent" => "x"}, %{}] do
       render_submit(view, "create_agent", params)
@@ -168,7 +168,7 @@ defmodule EhosWeb.MyRolesLiveTest do
   test "a crafted name of any length is kept in the record only as far as an id would go",
        %{conn: conn} do
     grace = person_fixture()
-    {:ok, view, _html} = conn |> log_in_person(grace) |> live(~p"/me")
+    {:ok, view, _html} = conn |> log_in_person(grace) |> live(~p"/account/roles")
 
     # Far past the 80 code points a name may have, and within what the console's socket accepts.
     render_hook(view, "create_agent", %{"agent" => %{"name" => String.duplicate("n", 100_000)}})
@@ -182,7 +182,7 @@ defmodule EhosWeb.MyRolesLiveTest do
   end
 
   test "someone signed out is asked to sign in first", %{conn: conn} do
-    assert {:error, {:redirect, %{to: "/people/log-in"}}} = live(conn, ~p"/me")
+    assert {:error, {:redirect, %{to: "/people/log-in"}}} = live(conn, ~p"/account/roles")
   end
 
   describe "the applications a person can open" do
@@ -237,7 +237,7 @@ defmodule EhosWeb.MyRolesLiveTest do
           {:application, signing.application_id, without_pages.id}
         )
 
-      {:ok, view, _html} = c.conn |> log_in_person(person) |> live(~p"/me")
+      {:ok, view, _html} = c.conn |> log_in_person(person) |> live(~p"/account/roles")
 
       address = Ehos.Deployments.web_address("ledger", with_pages.name)
       assert view |> element("#open-#{a.id}") |> render() =~ ~s(href="#{address}")
@@ -280,7 +280,7 @@ defmodule EhosWeb.MyRolesLiveTest do
         ]
       )
 
-      {:ok, view, _html} = c.conn |> log_in_person(person) |> live(~p"/me")
+      {:ok, view, _html} = c.conn |> log_in_person(person) |> live(~p"/account/roles")
 
       assert view |> element("#open-#{a.id}") |> render() =~
                ~s(href="https://ledger.client.example")
@@ -294,7 +294,7 @@ defmodule EhosWeb.MyRolesLiveTest do
       agents = bind_role(agent, "ledger.clerk", scope)
       platform = bind_role(person, "ehos.application_administrator", scope)
 
-      {:ok, view, _html} = c.conn |> log_in_person(person) |> live(~p"/me")
+      {:ok, view, _html} = c.conn |> log_in_person(person) |> live(~p"/account/roles")
       refute has_element?(view, "#open-#{agents.id}")
       refute has_element?(view, "#open-#{platform.id}")
 
@@ -304,7 +304,7 @@ defmodule EhosWeb.MyRolesLiveTest do
       )
 
       own = bind_role(person, "ledger.clerk", scope)
-      {:ok, view, _html} = c.conn |> log_in_person(person) |> live(~p"/me")
+      {:ok, view, _html} = c.conn |> log_in_person(person) |> live(~p"/account/roles")
       refute has_element?(view, "#open-#{own.id}")
     end
   end

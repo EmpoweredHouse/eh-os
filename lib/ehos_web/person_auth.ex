@@ -483,7 +483,7 @@ defmodule EhosWeb.PersonAuth do
   @spec signed_in_path(Plug.Conn.t()) :: String.t()
   # the person was already logged in, redirect to settings
   def signed_in_path(%Plug.Conn{assigns: %{current_scope: %Scope{person: %Accounts.Person{}}}}) do
-    ~p"/people/settings"
+    ~p"/account/profile"
   end
 
   def signed_in_path(_), do: ~p"/"

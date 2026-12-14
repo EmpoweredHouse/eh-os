@@ -59,7 +59,7 @@ defmodule EhosWeb.EnvironmentQuotaLiveTest do
 
   test "sets, changes and clears the quota and limits, beside the installation's and the ceiling",
        %{conn: conn, production: production} do
-    {:ok, view, _html} = live(conn, ~p"/environments/#{production.name}")
+    {:ok, view, _html} = live(conn, ~p"/installation/environments/#{production.name}")
 
     assert has_element?(view, "#environment-quota-table-row-requests-memory", "4Gi")
     assert has_element?(view, "#environment-quota-table-requests-memory")
@@ -96,7 +96,7 @@ defmodule EhosWeb.EnvironmentQuotaLiveTest do
     conn: conn,
     production: production
   } do
-    {:ok, view, _html} = live(conn, ~p"/environments/#{production.name}")
+    {:ok, view, _html} = live(conn, ~p"/installation/environments/#{production.name}")
 
     view
     |> form("#environment-quota-form", %{
@@ -119,7 +119,7 @@ defmodule EhosWeb.EnvironmentQuotaLiveTest do
     conn: conn,
     production: production
   } do
-    {:ok, view, _html} = live(conn, ~p"/environments/#{production.name}")
+    {:ok, view, _html} = live(conn, ~p"/installation/environments/#{production.name}")
 
     view
     |> form("#environment-quota-form", %{
@@ -142,7 +142,7 @@ defmodule EhosWeb.EnvironmentQuotaLiveTest do
     conn: conn,
     production: production
   } do
-    {:ok, view, _html} = live(conn, ~p"/environments/#{production.name}")
+    {:ok, view, _html} = live(conn, ~p"/installation/environments/#{production.name}")
 
     view
     |> form("#environment-quota-form", %{
@@ -161,7 +161,7 @@ defmodule EhosWeb.EnvironmentQuotaLiveTest do
     conn: conn,
     production: production
   } do
-    {:ok, view, _html} = live(conn, ~p"/environments/#{production.name}")
+    {:ok, view, _html} = live(conn, ~p"/installation/environments/#{production.name}")
 
     log =
       capture_log(fn ->
@@ -186,7 +186,7 @@ defmodule EhosWeb.EnvironmentQuotaLiveTest do
       {:ok, Map.put(@ready, :clamped, "pods 30 is held to the ceiling's 20")}
     )
 
-    {:ok, view, _html} = live(conn, ~p"/environments/#{production.name}")
+    {:ok, view, _html} = live(conn, ~p"/installation/environments/#{production.name}")
     render_async(view)
 
     assert has_element?(view, "#environment-quota-clamped", "pods 30 is held to the ceiling's 20")
@@ -194,7 +194,7 @@ defmodule EhosWeb.EnvironmentQuotaLiveTest do
 
   test "is not offered for an ephemeral environment", %{conn: conn} do
     ephemeral = environment_fixture()
-    {:ok, view, _html} = live(conn, ~p"/environments/#{ephemeral.name}")
+    {:ok, view, _html} = live(conn, ~p"/installation/environments/#{ephemeral.name}")
     refute has_element?(view, "#environment-quota")
   end
 
@@ -206,7 +206,7 @@ defmodule EhosWeb.EnvironmentQuotaLiveTest do
     bind_role(reader, "ehos.application_administrator")
     conn = log_in_person(conn, reader)
 
-    {:ok, view, _html} = live(conn, ~p"/environments/#{production.name}")
+    {:ok, view, _html} = live(conn, ~p"/installation/environments/#{production.name}")
 
     assert has_element?(view, "#environment-quota-table-requests-memory-text")
     refute has_element?(view, "#environment-quota-button")

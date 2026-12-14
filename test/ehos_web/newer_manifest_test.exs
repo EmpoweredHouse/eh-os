@@ -34,7 +34,7 @@ defmodule EhosWeb.NewerManifestTest do
   test "a page that shows it answers 503 and says an upgrade is under way", %{conn: conn} do
     # The Roles tab reads the manifest's roles (#1222: the page's own address shows the builds).
     {503, _headers, body} =
-      assert_error_sent 503, fn -> get(conn, ~p"/applications/office?#{[tab: "roles"]}") end
+      assert_error_sent 503, fn -> get(conn, ~p"/applications/office/access") end
 
     assert body =~ "newer than this EHOS"
     assert body =~ "try again once the upgrade has finished"

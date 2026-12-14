@@ -32,7 +32,7 @@ defmodule EhosWeb.GitHubAccountsLiveTest do
   test "a person sees their link and removes it", c do
     link = github_account_fixture(c.grace, login: "grace-gh")
 
-    {:ok, view, _html} = live(log_in_person(c.conn, c.grace), ~p"/github-accounts")
+    {:ok, view, _html} = live(log_in_person(c.conn, c.grace), ~p"/account/profile/github")
 
     assert has_element?(view, "#mine", "grace-gh")
     view |> element("#remove-#{link.id}") |> render_click()
@@ -44,7 +44,7 @@ defmodule EhosWeb.GitHubAccountsLiveTest do
   test "another person's link is not theirs to remove", c do
     link = github_account_fixture(c.administrator, login: "admin-gh")
 
-    {:ok, view, _html} = live(log_in_person(c.conn, c.grace), ~p"/github-accounts")
+    {:ok, view, _html} = live(log_in_person(c.conn, c.grace), ~p"/account/profile/github")
     render_hook(view, "remove", %{"id" => link.id})
 
     assert has_element?(view, "#flash-error", "You cannot remove this GitHub account.")
@@ -53,8 +53,8 @@ defmodule EhosWeb.GitHubAccountsLiveTest do
 
   # #1094, D-223: anyone with the console reaches it from the row GitHub of Account › Profile.
   test "Account › Profile leads to it", c do
-    {:ok, view, _html} = live(log_in_person(c.conn, c.grace), ~p"/people/settings")
-    assert has_element?(view, "#github-accounts-link[href='/github-accounts']")
+    {:ok, view, _html} = live(log_in_person(c.conn, c.grace), ~p"/account/profile")
+    assert has_element?(view, "#github-accounts-link[href='/account/profile/github']")
   end
 
   describe "linking an account (D-222)" do
@@ -63,7 +63,7 @@ defmodule EhosWeb.GitHubAccountsLiveTest do
     test "names the person signed in, in the frame of their account, beside the button", c do
       mock_app()
 
-      {:ok, view, _html} = live(log_in_person(c.conn, c.grace), ~p"/github-accounts")
+      {:ok, view, _html} = live(log_in_person(c.conn, c.grace), ~p"/account/profile/github")
 
       assert has_element?(view, "#object-header", c.grace.email)
       assert has_element?(view, "#object-tab-profile[aria-current='page']")
@@ -78,7 +78,7 @@ defmodule EhosWeb.GitHubAccountsLiveTest do
     test "without a GitHub App, says who turns it on and shows no button", c do
       stub(GitHubAppMock, :app, fn -> :none end)
 
-      {:ok, view, _html} = live(log_in_person(c.conn, c.grace), ~p"/github-accounts")
+      {:ok, view, _html} = live(log_in_person(c.conn, c.grace), ~p"/account/profile/github")
 
       assert has_element?(view, "#no-github-app", "ehosctl upgrade --github-app")
       refute has_element?(view, "#link-form")
@@ -89,7 +89,7 @@ defmodule EhosWeb.GitHubAccountsLiveTest do
       conn = log_in_person(c.conn, c.grace)
       {:ok, started} = GitHubAccounts.start(Scope.for_person(c.grace), session: nil)
 
-      {:ok, view, _html} = live(conn, ~p"/github-accounts?attempt=#{started.id}")
+      {:ok, view, _html} = live(conn, ~p"/account/profile/github?attempt=#{started.id}")
 
       assert has_element?(view, "#attempt", "ehosctl")
       assert has_element?(view, "#link-form input[name='attempt'][value='#{started.id}']")
@@ -102,7 +102,7 @@ defmodule EhosWeb.GitHubAccountsLiveTest do
       conn = log_in_person(c.conn, c.grace)
       {:ok, started} = GitHubAccounts.start(Scope.for_person(c.grace), session: nil)
 
-      html = conn |> get(~p"/github-accounts?attempt=#{started.id}") |> html_response(200)
+      html = conn |> get(~p"/account/profile/github?attempt=#{started.id}") |> html_response(200)
 
       assert html
              |> LazyHTML.from_document()
@@ -115,7 +115,7 @@ defmodule EhosWeb.GitHubAccountsLiveTest do
       conn = log_in_person(c.conn, c.grace)
 
       for attempt <- ["", "not-an-id", "aaaaaaaaaaaaaaaa"] do
-        {:ok, view, _html} = live(conn, ~p"/github-accounts?attempt=#{attempt}")
+        {:ok, view, _html} = live(conn, ~p"/account/profile/github?attempt=#{attempt}")
 
         refute has_element?(view, "#attempt-refused")
         refute has_element?(view, "#link-form input[name='attempt']")
@@ -130,8 +130,8 @@ defmodule EhosWeb.GitHubAccountsLiveTest do
       {:ok, started} = GitHubAccounts.start(Scope.for_person(c.administrator), session: nil)
       conn = log_in_person(c.conn, c.grace)
 
-      {:ok, _view, _html} = live(conn, ~p"/github-accounts?attempt=#{started.id}")
-      {:ok, view, _html} = live(conn, ~p"/github-accounts?attempt=#{started.id}")
+      {:ok, _view, _html} = live(conn, ~p"/account/profile/github?attempt=#{started.id}")
+      {:ok, view, _html} = live(conn, ~p"/account/profile/github?attempt=#{started.id}")
 
       assert has_element?(view, "#attempt-refused", "does not belong")
       refute has_element?(view, "#link-form input[name='attempt']")
@@ -157,7 +157,7 @@ defmodule EhosWeb.GitHubAccountsLiveTest do
         ]
       )
 
-      {:ok, view, _html} = live(conn, ~p"/github-accounts?attempt=#{started.id}")
+      {:ok, view, _html} = live(conn, ~p"/account/profile/github?attempt=#{started.id}")
 
       assert has_element?(view, "#attempt-linked")
       assert has_element?(view, "#attempt-advice", "Authorized GitHub Apps")
@@ -173,10 +173,10 @@ defmodule EhosWeb.GitHubAccountsLiveTest do
         set: [outcome: :github_unavailable, revoke_failed: true]
       )
 
-      {:ok, view, _html} = live(conn, ~p"/github-accounts")
+      {:ok, view, _html} = live(conn, ~p"/account/profile/github")
       assert has_element?(view, "#notices", "Authorized GitHub Apps")
 
-      {:ok, view, _html} = live(conn, ~p"/github-accounts")
+      {:ok, view, _html} = live(conn, ~p"/account/profile/github")
       refute has_element?(view, "#notices")
     end
 
@@ -192,7 +192,7 @@ defmodule EhosWeb.GitHubAccountsLiveTest do
 
       newest = List.last(links)
 
-      {:ok, view, _html} = live(log_in_person(c.conn, c.grace), ~p"/github-accounts")
+      {:ok, view, _html} = live(log_in_person(c.conn, c.grace), ~p"/account/profile/github")
 
       assert has_element?(view, "#remove-#{newest.id}")
       refute has_element?(view, "#remove-#{oldest.id}")

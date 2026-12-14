@@ -203,7 +203,9 @@ defmodule EhosWeb.GrantAPITest do
                "granted by #{context.grace.email} through #{context.application.name}, under the rule of"
              )
 
-      {:ok, mine, _html} = build_conn() |> log_in_person(representative) |> live(~p"/me")
+      {:ok, mine, _html} =
+        build_conn() |> log_in_person(representative) |> live(~p"/account/roles")
+
       assert has_element?(mine, "#my-bindings-#{context.granted} .granted")
 
       {:ok, other, _html} =

@@ -61,7 +61,7 @@ defmodule EhosWeb.GitHubLinkControllerTest do
       conn = post(conn, ~p"/github-accounts/link")
 
       assert redirected_to(conn) == ~p"/people/reauthenticate"
-      assert get_session(conn, :person_return_to) == ~p"/github-accounts"
+      assert get_session(conn, :person_return_to) == ~p"/account/profile/github"
       assert get_session(conn, :github_link_verifier) == nil
       assert attempts(c.ada) == []
     end
@@ -71,7 +71,7 @@ defmodule EhosWeb.GitHubLinkControllerTest do
 
       conn = post(c.conn, ~p"/github-accounts/link")
 
-      assert redirected_to(conn) == ~p"/github-accounts"
+      assert redirected_to(conn) == ~p"/account/profile/github"
       assert Phoenix.Flash.get(conn.assigns.flash, :error) =~ "ehosctl upgrade --github-app"
       assert attempts(c.ada) == []
     end
@@ -100,7 +100,9 @@ defmodule EhosWeb.GitHubLinkControllerTest do
       conn = post(conn, ~p"/github-accounts/link", %{"attempt" => started.id})
 
       assert redirected_to(conn) == ~p"/people/reauthenticate"
-      assert get_session(conn, :person_return_to) == ~p"/github-accounts?attempt=#{started.id}"
+
+      assert get_session(conn, :person_return_to) ==
+               ~p"/account/profile/github?attempt=#{started.id}"
     end
 
     test "takes an attempt that is not an id for no attempt, and keeps no such value", c do
@@ -110,7 +112,7 @@ defmodule EhosWeb.GitHubLinkControllerTest do
       conn = post(conn, ~p"/github-accounts/link", %{"attempt" => String.duplicate("a", 5000)})
 
       assert redirected_to(conn) == ~p"/people/reauthenticate"
-      assert get_session(conn, :person_return_to) == ~p"/github-accounts"
+      assert get_session(conn, :person_return_to) == ~p"/account/profile/github"
     end
 
     test "is not reached without a sign-in" do
@@ -134,7 +136,7 @@ defmodule EhosWeb.GitHubLinkControllerTest do
         |> recycle()
         |> get(~p"/github-accounts/callback", %{"code" => @code, "state" => state})
 
-      assert redirected_to(conn) == ~p"/github-accounts"
+      assert redirected_to(conn) == ~p"/account/profile/github"
       assert get_session(conn, :github_link_verifier) == nil
 
       assert Phoenix.Flash.get(conn.assigns.flash, :info) ==
@@ -164,7 +166,7 @@ defmodule EhosWeb.GitHubLinkControllerTest do
           "return_to" => "https://elsewhere.example"
         })
 
-      assert redirected_to(conn) == ~p"/github-accounts"
+      assert redirected_to(conn) == ~p"/account/profile/github"
 
       assert Phoenix.Flash.get(conn.assigns.flash, :info) ==
                "You linked the GitHub account ada-dev. " <> GitHubAccountsLive.revoke_advice()
@@ -183,7 +185,7 @@ defmodule EhosWeb.GitHubLinkControllerTest do
         |> recycle()
         |> get(~p"/github-accounts/callback", %{"code" => @code, "state" => "not-a-state"})
 
-      assert redirected_to(conn) == ~p"/github-accounts"
+      assert redirected_to(conn) == ~p"/account/profile/github"
 
       assert Phoenix.Flash.get(conn.assigns.flash, :error) ==
                GitHubAccountsLive.link_refusal(:not_yours) <>
@@ -221,7 +223,7 @@ defmodule EhosWeb.GitHubLinkControllerTest do
         |> get(~p"/github-accounts/callback", %{"code" => @code, "state" => state})
 
       assert redirected_to(conn) == ~p"/people/log-in"
-      assert get_session(conn, :person_return_to) == ~p"/github-accounts"
+      assert get_session(conn, :person_return_to) == ~p"/account/profile/github"
       assert [%GitHubLinkAttempt{outcome: :not_yours, revoke_failed: true}] = attempts(c.ada)
       assert refusals(c.ada) == []
     end

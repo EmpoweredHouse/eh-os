@@ -74,7 +74,7 @@ defmodule EhosWeb.MyAssistantsLive do
               <.link
                 :if={@manages_clients?}
                 id="assistant-clients-link"
-                navigate={~p"/assistant-clients"}
+                navigate={~p"/installation/assistant-clients"}
                 class="underline"
               >
                 Allow an AI assistant
@@ -109,7 +109,7 @@ defmodule EhosWeb.MyAssistantsLive do
         <p id="assistant-sign-ins-moved" class="text-sm">
           Your roles still apply. EHOS asks again at each sign-in. The tab
           <.link
-            navigate={~p"/people/settings?tab=sign-ins"}
+            navigate={~p"/account/sign-ins"}
             class="underline"
           >
             Sign-ins

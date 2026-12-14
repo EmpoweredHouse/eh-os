@@ -53,10 +53,10 @@ defmodule EhosWeb.ApplicationLiveTest do
         |> Jason.encode!()
       )
 
-    {:ok, view, _html} = live(conn, ~p"/applications/registry-user?tab=roles")
+    {:ok, view, _html} = live(conn, ~p"/applications/registry-user/access")
     assert has_element?(view, "#versions-#{ledger.id}", "registry.example.org:443")
 
-    {:ok, view, _html} = live(conn, ~p"/applications/office?tab=roles")
+    {:ok, view, _html} = live(conn, ~p"/applications/office/access")
     refute has_element?(view, "#versions-#{version.id}", ".example.org")
   end
 
@@ -65,7 +65,7 @@ defmodule EhosWeb.ApplicationLiveTest do
     version: version,
     environment: environment
   } do
-    {:ok, view, _html} = live(conn, ~p"/applications/office?tab=roles")
+    {:ok, view, _html} = live(conn, ~p"/applications/office/access")
 
     assert has_element?(view, "#environments-#{environment.id}", "none")
     assert has_element?(view, "#versions-#{version.id} [title='#{version.digest}']")
@@ -88,18 +88,22 @@ defmodule EhosWeb.ApplicationLiveTest do
     assert has_element?(view, capability <> ~s( .capability-kind[data-kind="command"]))
   end
 
-  # A tab's content is not rendered while another is open, so what was streamed to it then is gone.
-  test "shows the versions again when they are come back to from an environment", %{
+  # D-230: each tab is a LiveView of its own, which its link opens and which reads its own lists.
+  test "opens the versions from an environment's page by the tab Access", %{
     conn: conn,
     version: version,
     environment: environment
   } do
     {:ok, view, _html} =
-      live(conn, ~p"/applications/office?#{[environment: environment.name]}")
+      live(conn, ~p"/applications/office/environments/#{environment.name}")
 
     refute has_element?(view, "#versions-#{version.id}")
 
-    view |> element("#object-tab-access") |> render_click()
+    {:ok, view, _html} =
+      view
+      |> element("#object-tab-access")
+      |> render_click()
+      |> follow_redirect(conn, ~p"/applications/office/access")
 
     assert has_element?(view, "#versions-#{version.id}")
     assert has_element?(view, "#environments-#{environment.id}")
@@ -169,7 +173,7 @@ defmodule EhosWeb.ApplicationLiveTest do
       production: production
     } do
       {:ok, view, _html} =
-        build_conn() |> log_in_person(staging_admin) |> live(~p"/applications/office?tab=roles")
+        build_conn() |> log_in_person(staging_admin) |> live(~p"/applications/office/access")
 
       assert has_element?(view, "#environments-#{staging.id}")
       refute has_element?(view, "#environments-#{production.id}")

@@ -1,9 +1,10 @@
 defmodule EhosWeb.ApplicationLive.Environment do
   @moduledoc """
-  Shows an environment's tab of an application's page (`EhosWeb.ApplicationLive`): its logs and
-  its landscape, the deployment in force and those before it (D-52, D-53), and the agreements the
-  application's deployment there asks for: other applications' sign-in, the company's people and
-  mail. The tab's secrets are `EhosWeb.ApplicationLive.Secrets`'.
+  Shows the page of an environment of an application (`EhosWeb.ApplicationEnvironmentLive`): its
+  logs and its landscape, the deployment in force and those before it (D-52, D-53), and the
+  agreements the application's deployment there asks for: other applications' sign-in, the
+  company's people and mail. Its secrets are on the tab Secrets
+  (`EhosWeb.ApplicationLive.Secrets`).
   """
 
   use EhosWeb, :html
@@ -117,7 +118,7 @@ defmodule EhosWeb.ApplicationLive.Environment do
       <.table id={"#{@id}-list"} rows={@rows} row_id={&"#{@id}-#{&1.environment.name}"}>
         <:col :let={row} label="Environment">
           <.link
-            patch={~p"/applications/#{@application.name}?#{[environment: row.environment.name]}"}
+            navigate={~p"/applications/#{@application.name}/environments/#{row.environment.name}"}
             class="font-mono underline"
           >
             {row.environment.name}
@@ -150,7 +151,7 @@ defmodule EhosWeb.ApplicationLive.Environment do
       <:foot :if={@limit && length(@places) > @limit}>
         <.link
           id={"#{@id}-all"}
-          patch={~p"/applications/#{@application.name}?#{[tab: "environments"]}"}
+          navigate={~p"/applications/#{@application.name}/environments"}
           class="underline"
         >
           All environments ({length(@places)})
@@ -255,7 +256,7 @@ defmodule EhosWeb.ApplicationLive.Environment do
             <.link
               id="in-force-promotion"
               navigate={
-                ~p"/applications/#{@application.name}/promotions/#{@history.in_force.deployment.promotion.id}"
+                ~p"/applications/#{@application.name}/releases/#{@history.in_force.deployment.promotion.id}"
               }
               class="text-accent-ink"
             >
@@ -343,7 +344,7 @@ defmodule EhosWeb.ApplicationLive.Environment do
                 :if={past.deployment.promotion}
                 id={"#{id}-promotion"}
                 navigate={
-                  ~p"/applications/#{@application.name}/promotions/#{past.deployment.promotion.id}"
+                  ~p"/applications/#{@application.name}/releases/#{past.deployment.promotion.id}"
                 }
                 class="mt-1 block text-accent-ink"
               >
