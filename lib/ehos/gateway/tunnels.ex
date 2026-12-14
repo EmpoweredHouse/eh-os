@@ -5,9 +5,10 @@ defmodule Ehos.Gateway.Tunnels do
   The replica holds at most `max_tunnels` tunnels. Each place is a unique key of the registry,
   `{:place, n}` for `n` below the bound, so two processes never hold one place, and a process
   that ends gives its place back. An upgrade reserves a place with `reserve/3` before it asks the
-  governance plane to resolve the tunnel; the tunnel's process, the same process once Bandit has
-  sent the `101`, marks it open with its session with `register/3`. A check lists the open
-  tunnels and closes a session's; a place that is only reserved is neither.
+  governance plane to resolve the tunnel, and marks it open with its session with `register/3`
+  once it is resolved, before it connects to the instance; the same process is the tunnel's once
+  Bandit has sent the `101`. A check lists the open tunnels and closes a session's; a place that
+  is only reserved is neither.
   """
 
   @doc "The registry's child specification, under `name`, this module's unless given."

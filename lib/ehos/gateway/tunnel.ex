@@ -19,7 +19,7 @@ defmodule Ehos.Gateway.Tunnel do
 
   require Logger
 
-  alias Ehos.Gateway.{Checker, Tunnels}
+  alias Ehos.Gateway.Checker
   alias EhosTunnel.Protocol
 
   # How long a tunnel whose instance closed waits for the check's answer: the governance plane
@@ -38,7 +38,6 @@ defmodule Ehos.Gateway.Tunnel do
 
   @impl true
   def init(state) do
-    :ok = Tunnels.register(Map.get(state, :tunnels, Tunnels), state.tunnel, state.session)
     :ok = :inet.setopts(state.socket, active: :once)
     Process.send_after(self(), :tick, Protocol.ping_interval())
     Process.send_after(self(), {:session_ended, "expired"}, until(state.expires_at))
