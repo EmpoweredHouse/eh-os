@@ -8,7 +8,7 @@ defmodule Ehos.Promotions.Review do
 
   import Ehos.Promotions.Lookup,
     only: [
-      assistant_moved?: 2,
+      assistant_moved?: 1,
       at: 1,
       parsed: 1,
       promotion: 1,
@@ -157,14 +157,15 @@ defmodule Ehos.Promotions.Review do
   # D-214: each capability whose exposure, confirmation or guidance it changes for an assistant
   # against production's document in force, what it opens that production hides, which needs the
   # right to register as a change of authority does, as its approval counts it (#2052), and whether
-  # that document is no longer the one its approval is bound to (#2053), each document read once
+  # production's documents are no longer the ones its approval is bound to, as the approval decides
+  # it (#2053, #2490), each document read once
   # (#2154). Once decided, nil, nothing and no: production's document is then its own.
   # #2246: of what it opens, what only an earlier deployment that may be in force again hides is
   # named apart, since the list of changes compares with the newest alone.
   defp assistants_side(promotion, environment, true = _requested?) do
     side = Deployments.assistant_review(promotion.candidate, environment.id)
     earlier = side.opened -- Applications.opened_in(side.changes)
-    {side.changes, side.opened, earlier, assistant_moved?(promotion, side.in_force)}
+    {side.changes, side.opened, earlier, assistant_moved?(promotion)}
   end
 
   defp assistants_side(_promotion, _environment, false = _requested?), do: {nil, [], [], false}
