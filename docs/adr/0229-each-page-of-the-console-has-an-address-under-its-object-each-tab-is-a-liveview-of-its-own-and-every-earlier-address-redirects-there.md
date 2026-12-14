@@ -219,8 +219,11 @@ it. Home's links to an ephemeral environment open the page under the application
 - A new test of the router asserts that each route of a LiveView with `EhosWeb.ObjectHooks`, or
   that draws an application's frame through `EhosWeb.Objects.application_object/3`, starts with
   the address of its object.
-- A new test of the plug requests each earlier address of its table, with and without a query,
-  and asserts `302` and the new address. It asserts that a `POST` and `/github-accounts/callback`
+- A new test of the plug requests each earlier address of its table, and asserts `302` and the
+  new address. An earlier path alone is requested with and without a query. An earlier address
+  that a query names, such as `/applications/:name?tab=builds` or `/deploy?application=:name`, is
+  requested with that query, and the same path without it is not redirected: `/deploy` without an
+  application keeps its address. The test asserts that a `POST` and `/github-accounts/callback`
   pass, and fails on a `live` route of the router that an earlier path matches without a query.
 - A new test fails on a console address in `lib/` that carries `tab=`, or that is built from a
   string.
