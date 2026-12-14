@@ -2287,15 +2287,17 @@ defmodule Ehos.Operator.Nats.StreamsTest do
              ]
     end
 
-    # #2476: the consumer's grant is in force from 11:30. Copy 3 is of a message published at 11:00,
-    # under a grant revoked since; copy 4 of one published at 11:45.
+    # #2476: the consumer's grant is in force from 11:30, and NATS made the consumer in place at
+    # 11:10. Copy 3, which NATS kept at 11:00, is of a message published at 10:50, under a grant
+    # revoked since; copy 4 of one published at 11:45.
     test "delivers again no copy of a message published before its consumer's grant", c do
       account =
         stub_parking(c,
           parked: [
-            published_copy(3, c.ledger, "2026-11-28T11:00:00Z"),
+            published_copy(3, c.ledger, "2026-11-28T10:50:00Z"),
             published_copy(4, c.ledger, "2026-11-28T11:45:00Z")
-          ]
+          ],
+          consumer_info: %{{"billing", c.ledger} => %{"created" => "2026-11-28T11:10:00Z"}}
         )
 
       environment =
@@ -2318,6 +2320,36 @@ defmodule Ehos.Operator.Nats.StreamsTest do
 
       again = "#{@invoices}.again.#{c.ledger}"
       assert [%{seq: 5}, %{subject: ^again}] = FakeJetStream.messages(account, "billing")
+    end
+
+    # #2476: NATS answers no creation time of the consumer, so a copy from before its grant waits.
+    test "delivers again no copy from before its grant while it does not know the consumer's",
+         c do
+      account =
+        stub_parking(c, parked: [published_copy(3, c.ledger, "2026-11-28T10:50:00Z")])
+
+      deployments = granted_deployments(%{@ledger => "2026-11-28T11:30:00Z"})
+
+      assert {:ok, %{parking: %{status: %{"waiting" => [%{"reason" => reason}]}}}} =
+               parked(c, requested(c, "deliver", 3), deployments)
+
+      assert reason =~ "does not know yet"
+      assert [%{seq: 3}] = FakeJetStream.messages(account, "EHOS_PARKED")
+    end
+
+    # #2476: a grant more than 1 minute ahead of the operator's clock: its time is refused, and a
+    # copy waits whenever its message was published.
+    test "delivers again no copy while it refuses the grant's time", c do
+      account =
+        stub_parking(c, parked: [published_copy(3, c.ledger, "2026-11-28T12:30:00Z")])
+
+      deployments = granted_deployments(%{@ledger => "2026-11-28T12:01:01Z"})
+
+      assert {:ok, %{parking: %{status: %{"waiting" => [%{"reason" => reason}]}}}} =
+               parked(c, requested(c, "deliver", 3), deployments)
+
+      assert reason =~ "does not know yet"
+      assert [%{seq: 3}] = FakeJetStream.messages(account, "EHOS_PARKED")
     end
 
     # #2476: NATS made the consumer in place at 10:00, before its grant of 11:30 had a time: copy 3,

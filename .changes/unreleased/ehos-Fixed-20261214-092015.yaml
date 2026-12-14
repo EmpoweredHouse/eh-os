@@ -1,6 +1,6 @@
 project: ehos
 kind: Fixed
-body: If the cluster's definition of EhosDeployment does not know a field that the governance plane writes, as after a rollback of the chart, the governance plane no longer writes the deployment again every 5 seconds. It writes a warning to its log one time, which says to install the chart of this version.
+body: If the cluster's definition of EhosDeployment does not know a field that the governance plane writes, as after a rollback of the chart, the governance plane no longer writes the deployment again every 5 seconds. It writes a warning to its log once for each deployment and each spec it writes.
 time: 2026-12-14T09:20:15.782564+01:00
 custom:
     Breaking: "No"

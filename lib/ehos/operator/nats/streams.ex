@@ -30,8 +30,9 @@ defmodule Ehos.Operator.Nats.Streams do
   metadata. One whose metadata names an earlier time was made by a grant revoked since: the pass
   purges its parked copies and makes it again, at its grant's time, as soon as it lists the
   consumer, before it makes any (#2474). A time the operator cannot read, ahead of its clock by
-  more than 1 minute, or earlier than the metadata's is refused, and the consumer kept as it is. One made before grants had times is kept, and gets the time in its
-  metadata. What follows holds for a grant without its time, from a governance plane before D-226.
+  more than 1 minute, or earlier than the metadata's is refused, and the consumer kept as it is.
+  One made before grants had times is kept, and gets the time in its metadata. What follows holds
+  for a grant without its time, from a governance plane before D-226.
 
   A consumer takes every message of a stream that the operator had not recorded, or made in the
   pass, since nothing there is older than the grants that wait for it. On a stream already there, it
