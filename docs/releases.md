@@ -70,7 +70,10 @@ request adds a changelog fragment, and a release writes the fragments into `CHAN
   Such a change can be a route, a command, a chart value, the schema of a document, or the public
   API of a library. Run `changie new` at the root of the repository. It asks for the package, the
   kind of change, the line, whether the change breaks something, and the issue. It writes a file
-  in `.changes/unreleased/`.
+  in `.changes/unreleased/`. The name of the file starts with the package and a hyphen, as in
+  `ehos-Fixed-20261214-093000.yaml`. If you write a fragment by hand, give it such a name, with the
+  extension `.yaml`. A release does not open while a fragment of its component has another name.
+  In eh-os, the Changelog check fails a pull request that adds such a fragment.
 - **A pull request with no fragment says why**, on a line of its description:
   `No changelog: <why>`. CI's Changelog check fails it otherwise. A fragment that the pull request
   changes, and does not add, holds the line of another change, so it does not count.
@@ -113,8 +116,10 @@ changes that are not released yet. The fragments in `.changes/unreleased/` hold 
 ## Make a release
 
 The release workflow makes a release in one pull request. The maintainer starts it, and an
-administrator merges it. The workflow is `ehos-release.yml` of ehos-tools. Each repository calls it
-from its own `release-pull-request.yml`, and runs its own costly checks between two of its stages.
+administrator merges it. The workflow has three stages: `ehos-release-open.yml`,
+`ehos-release-merged.yml` and `ehos-release-tag.yml` of ehos-tools. Each repository calls them from
+its own `release-pull-request.yml`, at one commit of ehos-tools. It runs its own costly checks
+between `merged` and `tag`.
 The workflow acts as the release App of the repository. The rulesets of the repository let only
 that App push a release branch, and only that App and the administrators create a release tag.
 
@@ -143,14 +148,18 @@ checks, and CI runs the cluster tests on it.
    - List the files that the pull request changes: `gh pr diff <number> --name-only`.
    - List the fragments of the component on `main`: the files in `.changes/unreleased/` whose
      `project:` line names one of the component's `changie_projects` in
-     `.github/ehos-release.json`, whatever their name. In eh-os, run
+     `.github/ehos-release.json`. In eh-os, run
      `grep -l '^project: ehos$' .changes/unreleased/*` on `main`.
    - Each of these fragments must also be in the list of the pull request.
 
    If a fragment of the component is not in the list, do not merge. The workflow refuses a merge
-   commit that keeps a fragment of the component, and the version gets no tag. Close the pull
-   request, delete its branch, and start the release again. If `main` changes before you merge,
-   compare again.
+   commit that keeps a fragment of the component, and the version gets no tag. Refresh the pull
+   request: run
+   `gh workflow run release-pull-request.yml -f action=refresh -f component=<component>`. The
+   workflow computes the release again on the current `main`, and pushes it to the same branch.
+   If the refresh fails because the fragments now give a higher version, close the pull request,
+   delete its branch, and start the release again. If `main` changes before you merge, compare
+   again.
 4. **The workflow checks the merge commit again.** Then it runs the costly checks of the repository
    on it, one time and with no cache. In eh-os, these checks are every tier of the cluster tests.
 5. **The workflow tags the merge commit** `<tag prefix>X.Y.Z`, as the App. The tag is annotated,
