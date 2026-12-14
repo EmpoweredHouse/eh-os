@@ -1,0 +1,7 @@
+project: ehos
+kind: Fixed
+body: In the console, the menu that opens from the title of a page stays open when the page updates. An example is the list of the other environments on the page of an environment. Before, each update of the page closed the menu.
+time: 2026-12-14T23:30:00.000000+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/eh-os#2322
