@@ -174,7 +174,8 @@ Whatever carries the events has to meet what ehos_contract already asks of a bus
     deployment says. If the governance plane's table holds an earlier time than the deployment
     carries, as after a restore from a backup, the later time stays while the deployment carries
     it. A consumer made after that on a stream already there starts at the later time, and misses
-    the events published between the two times. A compromised governance plane can already grant itself any event
+    the events published between the two times. A compromised governance plane can already grant
+    itself any event
     ([the governance plane's trust boundary](../cross-cutting/governance-plane-trust.md)).
   - A deployment that carries no grants' times, written by a governance plane before them or with
     a chart that drops them, gets its consumers as before: a consumer starts 5 minutes before the
