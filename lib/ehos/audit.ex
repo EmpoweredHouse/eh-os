@@ -684,18 +684,19 @@ defmodule Ehos.Audit do
 
       held ->
         within = Enum.reduce(held, dynamic(false), &dynamic([e], ^&2 or ^inside(&1)))
-        place = Keyword.get(opts, :where)
+        where = Keyword.get(opts, :where)
+        place = page_place(where, held)
 
         {:ok,
          Repo.all(
            from(e in Event,
              where: ^within,
-             order_by: ^page_order(place || only_place(held)),
+             order_by: ^page_order(place),
              limit: ^Keyword.get(opts, :limit, 200),
              preload: [:application, :environment]
            )
-           |> older_than(Keyword.get(opts, :before))
-           |> placed_in(place)
+           |> older_than(Keyword.get(opts, :before), place)
+           |> placed_in(where)
            |> decided(Keyword.get(opts, :outcome))
          )
          |> labelled(labels)}
@@ -776,7 +777,7 @@ defmodule Ehos.Audit do
         order_by: [desc: e.occurred_at, desc: e.id],
         limit: ^limit
       )
-      |> older_than(before)
+      |> older_than(before, nil)
     )
   end
 
@@ -786,14 +787,23 @@ defmodule Ehos.Audit do
   # place's rows are spread evenly through it: a retired application with a tenth of the record's
   # rows, all old, read 900,000 rows of a million for its page, in 0.3 seconds. The place is
   # compared with `= ANY`, never with `=`: PostgreSQL drops an ordering by a column `=` fixes, and
-  # the time index serves the page again.
+  # the time index serves the page again. A later page's cursor names the place too, so the place's
+  # index seeks it, and the time index cannot.
   defp page_order({:application, _id}), do: [desc: :application_id] ++ page_order(nil)
   defp page_order({:environment, _id}), do: [desc: :environment_id] ++ page_order(nil)
   defp page_order(nil), do: [desc: :occurred_at, desc: :id]
 
-  # A reader of one application reads one place, as `where:` names one.
-  defp only_place([{:application, _id} = place]), do: place
-  defp only_place(_held), do: nil
+  # The page's one place, the narrowest that every row of it shares: the environment that `where:`
+  # names or a reader's only scope is in, else the application that `where:` names or a reader's
+  # only scope is. A reader of one environment whose `where:` names the application gets the
+  # environment, since the scope fixes the application with `=`.
+  defp page_place({:environment, _id} = place, _held), do: place
+
+  defp page_place(_where, [{:application, _id, environment_id}]),
+    do: {:environment, environment_id}
+
+  defp page_place(nil, [{:application, _id} = place]), do: place
+  defp page_place(where, _held), do: where
 
   defp placed_in(query, nil), do: query
 
@@ -810,15 +820,48 @@ defmodule Ehos.Audit do
   defp decided(query, :refused), do: where(query, [e], e.outcome == :refused)
   defp decided(query, :allowed), do: where(query, [e], e.outcome == :allowed)
 
-  defp older_than(query, nil), do: query
+  defp older_than(query, nil, _place), do: query
 
   # PostgreSQL seeks the index on the time with the row comparison's first column itself.
-  defp older_than(query, {occurred_at, id}),
+  defp older_than(query, {occurred_at, id}, nil),
     do:
       where(
         query,
         [e],
         fragment("(?, ?) < (?, ?)", e.occurred_at, e.id, ^occurred_at, type(^id, Ecto.UUID))
+      )
+
+  # The same comparison for every row of the place, which page_order/1 says why it names.
+  defp older_than(query, {occurred_at, id}, {:application, application_id}),
+    do:
+      where(
+        query,
+        [e],
+        fragment(
+          "(?, ?, ?) < (?, ?, ?)",
+          e.application_id,
+          e.occurred_at,
+          e.id,
+          type(^application_id, Ecto.UUID),
+          ^occurred_at,
+          type(^id, Ecto.UUID)
+        )
+      )
+
+  defp older_than(query, {occurred_at, id}, {:environment, environment_id}),
+    do:
+      where(
+        query,
+        [e],
+        fragment(
+          "(?, ?, ?) < (?, ?, ?)",
+          e.environment_id,
+          e.occurred_at,
+          e.id,
+          type(^environment_id, Ecto.UUID),
+          ^occurred_at,
+          type(^id, Ecto.UUID)
+        )
       )
 
   defp labelled(events, labels) do
@@ -850,10 +893,12 @@ defmodule Ehos.Audit do
   defp inside({:application, application_id}),
     do: dynamic([e], e.application_id in ^[application_id])
 
+  # The environment is the page's place (page_place/2); the application is fixed with `=`, so
+  # (application_id, environment_id, occurred_at) gives the place's order too.
   defp inside({:application, application_id, environment_id}),
     do:
       dynamic(
         [e],
-        e.application_id in ^[application_id] and e.environment_id in ^[environment_id]
+        e.application_id == ^application_id and e.environment_id in ^[environment_id]
       )
 end

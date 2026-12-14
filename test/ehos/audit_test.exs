@@ -816,6 +816,43 @@ defmodule Ehos.AuditTest do
              ) == [in_office.id]
     end
 
+    test "a place's later page holds its next rows, for a filter and for a reader of the place",
+         c do
+      environment_reader = person_fixture()
+
+      bind_role(
+        environment_reader,
+        "ehos.application_administrator",
+        {:application, c.office.id, c.environment.id}
+      )
+
+      [first, second, elsewhere, third, fourth] =
+        record!([
+          {c.office, c.environment, :allowed},
+          {c.office, c.environment, :refused},
+          {c.other, c.environment, :allowed},
+          {c.office, c.environment, :allowed},
+          {c.office, c.environment, :allowed}
+        ])
+
+      cursor = {third.occurred_at, third.id}
+
+      for {scope, where} <- [
+            {c.admin, {:application, c.office.name}},
+            {c.admin, {:environment, c.environment.name}},
+            {Scope.for_person(environment_reader), nil}
+          ] do
+        assert ids(Principals.list_audit_events(scope, where: where, limit: 2)) ==
+                 [fourth.id, third.id]
+
+        assert ids(Principals.list_audit_events(scope, where: where, limit: 2, before: cursor)) ==
+                 if(where == {:environment, c.environment.name},
+                   do: [elsewhere.id, second.id],
+                   else: [second.id, first.id]
+                 )
+      end
+    end
+
     test "inside the scopes the reader holds, to a place outside them shows nothing", c do
       reader = person_fixture()
       bind_role(reader, "ehos.application_administrator", {:application, c.office.id})

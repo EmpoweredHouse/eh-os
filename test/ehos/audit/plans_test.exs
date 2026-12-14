@@ -26,6 +26,14 @@ defmodule Ehos.Audit.PlansTest do
     [retired | busy] = applications!(40)
     bind_role(reader, "ehos.application_administrator", {:application, retired.id})
     [production, gone] = for _ <- 1..2, do: environment_fixture()
+    environment_reader = person_fixture()
+
+    bind_role(
+      environment_reader,
+      "ehos.application_administrator",
+      {:application, retired.id, gone.id}
+    )
+
     fresh_record!()
     start = DateTime.add(DateTime.utc_now(), -730 * 86_400, :second)
 
@@ -37,7 +45,7 @@ defmodule Ehos.Audit.PlansTest do
 
         {application, environment} =
           cond do
-            n <= 2_000 -> {retired, nil}
+            n <= 2_000 -> {retired, if(rem(n, 2) == 0, do: gone)}
             n <= 4_000 -> {Enum.at(busy, rem(n, 39)), gone}
             rem(n, 3) == 0 -> {nil, nil}
             rem(n, 5) == 0 -> {Enum.at(busy, rem(n, 39)), production}
@@ -63,6 +71,9 @@ defmodule Ehos.Audit.PlansTest do
     %{
       platform: Scope.for_person(administrator),
       reader: Scope.for_person(reader),
+      environment_reader: Scope.for_person(environment_reader),
+      # A row halfway through the retired places' rows, where a later page starts.
+      before: rows |> Enum.at(999) |> then(&{&1.occurred_at, &1.id}),
       retired: retired,
       gone: gone
     }
@@ -81,6 +92,11 @@ defmodule Ehos.Audit.PlansTest do
     assert predicate == "(application_id IS NOT NULL)"
   end
 
+  # A reader bound in one environment reads it through either index that gives its rows in order:
+  # the environment's own, the application fixed by a filter, or the one by application and
+  # environment, both fixed. Either is right; the walk back by time is not.
+  @environment_index ~r/using audit_events_(environment_id_occurred_at_id|application_id_environment_id_occurred_at)_index on audit_events/
+
   for mode <- [:generic, :custom] do
     @mode mode
 
@@ -93,6 +109,34 @@ defmodule Ehos.Audit.PlansTest do
          c do
       assert plan(c.reader, [], @mode) =~
                "using audit_events_application_id_occurred_at_id_index on audit_events"
+    end
+
+    test "the page of the reader of a retired application's environment is read through its index (#{mode} plan)",
+         c do
+      assert plan(c.environment_reader, [], @mode) =~
+               @environment_index
+    end
+
+    test "a later page of a retired application is read through its index (#{mode} plan)", c do
+      assert plan(c.platform, [where: {:application, c.retired.id}, before: c.before], @mode) =~
+               "using audit_events_application_id_occurred_at_id_index on audit_events"
+    end
+
+    test "a later page of the reader of a retired application is read through its index (#{mode} plan)",
+         c do
+      assert plan(c.reader, [before: c.before], @mode) =~
+               "using audit_events_application_id_occurred_at_id_index on audit_events"
+    end
+
+    test "a later page of a retired environment is read through its index (#{mode} plan)", c do
+      assert plan(c.platform, [where: {:environment, c.gone.id}, before: c.before], @mode) =~
+               "using audit_events_environment_id_occurred_at_id_index on audit_events"
+    end
+
+    test "a later page of the reader of a retired application's environment is read through its index (#{mode} plan)",
+         c do
+      assert plan(c.environment_reader, [before: c.before], @mode) =~
+               @environment_index
     end
 
     test "a retired environment's page is read through its index (#{mode} plan)", c do
@@ -175,9 +219,10 @@ defmodule Ehos.Audit.PlansTest do
   end
 
   # EXECUTE takes its values in its own text: the ids the query compares, each place's as an array,
-  # and the page's limit.
+  # a later page's cursor, and the page's limit.
   defp literal(<<_::128>> = uuid), do: "'#{Ecto.UUID.load!(uuid)}'"
   defp literal([<<_::128>> = uuid]), do: "'{#{Ecto.UUID.load!(uuid)}}'"
+  defp literal(%DateTime{} = at), do: "'#{DateTime.to_iso8601(at)}'"
   defp literal(limit) when is_integer(limit), do: Integer.to_string(limit)
 
   defp statement(fun) do
