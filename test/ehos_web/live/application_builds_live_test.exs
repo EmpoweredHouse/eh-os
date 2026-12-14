@@ -304,6 +304,37 @@ defmodule EhosWeb.ApplicationBuildsLiveTest do
     refute Repo.exists?(from d in Deployment, where: d.build_id == ^build.id)
   end
 
+  # #2466: the document in force is the preview's again, but the deployment that closed the
+  # capability is in force again if the newer one fails.
+  test "asks for a new preview when a deployment decided after it carries another document", c do
+    flag = [{"ledger.flag_entry", "command"}]
+    admin = Scope.for_person(c.administrator)
+    v2 = File.read!(@v2)
+    bytes = AssistantFixtures.bytes(flag)
+
+    {:ok, _in_force} = Deployments.deploy(admin, c.try, @image, v2, assistant: bytes)
+
+    kept =
+      Assistants.keep(c.application.id, %{
+        document: AssistantFixtures.document(flag),
+        digest: "sha256:flag"
+      })
+
+    build = build!(c, run(46), %{}, assistant_document_id: kept)
+    {:ok, deploy, _html} = live(c.conn, ~p"/deploy?#{[application: "ledger", build: build.id]}")
+
+    deploy
+    |> form("#deploy-form", %{"deployment" => %{"environment" => c.try.name}})
+    |> render_submit()
+
+    {:ok, _closed} = Deployments.deploy(admin, c.try, @image, v2, [])
+    {:ok, _opened_again} = Deployments.deploy(admin, c.try, @image, v2, assistant: bytes)
+    deploy |> element("#confirm-deploy") |> render_click()
+
+    assert has_element?(deploy, "#deploy-refused", "assistant document in force")
+    refute Repo.exists?(from d in Deployment, where: d.build_id == ^build.id)
+  end
+
   # #1255: a name is free again once its environment is removed; the tab removes the one it showed.
   test "removes no environment made since under the name of the one it showed", c do
     mock_delete_environment()

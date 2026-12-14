@@ -112,8 +112,9 @@ defmodule Ehos.Deployments do
     itself, its document and who submitted it, are for holders of `ehos.application.register`,
     which a deployer need not be. `authority` is `"unchanged"` when the version in force has the
     manifest's authority digest, `"changed"` otherwise, and when none is in force;
-  - `assistant_in_force`, the id of the assistant document in force there, or nil (D-214), which
-    a confirmation gives `deploy/5` back as `in_force` is;
+  - `assistant_in_force`, the id of the assistant document in force there, or nil (D-214), and
+    `in_force_deployment`, the id of the deployment that carried it, or nil, which a confirmation
+    gives `deploy/5` back as `in_force` is;
   - `diff`, what the authority adds and takes away there, as `Ehos.Applications.diff/2` says it,
     with `capabilities_opened`, what the assistant document opens that the deployment in force
     hides;
@@ -159,6 +160,7 @@ defmodule Ehos.Deployments do
           authority_digest: String.t(),
           in_force: String.t() | nil,
           assistant_in_force: Ecto.UUID.t() | nil,
+          in_force_deployment: Ecto.UUID.t() | nil,
           authority: String.t(),
           diff: map(),
           assistant_read: boolean(),
@@ -320,7 +322,9 @@ defmodule Ehos.Deployments do
   is deployed is what the person confirmed. With `assistant_in_force:`, the id of the assistant
   document in force there that the preview compared with, or nil for none, it is refused the same
   way when another is in force by then (D-214, #2259): what the preview said the deployment opens
-  to an assistant is what it opens.
+  to an assistant is what it opens. With `in_force_deployment:` too, the id of the deployment in
+  force that the preview read, or nil for none, it is also refused when a deployment decided since
+  that may be in force carries another document (#2466).
 
   With `credential_jti:`, the credential a pipeline called with, whose exchange names the run the
   deployment came from; with `stated:`, what a person states of it (`stated_source/2`). The
@@ -571,6 +575,7 @@ defmodule Ehos.Deployments do
     case Keyword.split(opts, [
            :in_force,
            :assistant_in_force,
+           :in_force_deployment,
            :credential_jti,
            :stated,
            :documents,
@@ -1239,7 +1244,9 @@ defmodule Ehos.Deployments do
   its deployer. `approver` is the one who must also hold `ehos.application.register` there when
   the manifest's authority is not the one in force (D-52). `shown` is what production was when the
   promotion was requested: `in_force:`, the digest of the version in force then, or nil, and
-  `assistant_in_force:`, the id of the assistant document in force then, or nil (D-214). Another in force by now refuses it as `:changed`. `candidate` is the deployment promoted: the one decided keeps no graph document of
+  `assistant_in_force:`, the id of the assistant document in force then, or nil (D-214), and
+  `in_force_deployment:`, the id of the deployment in force then, or nil. Another document in force
+  by now, or one that a deployment decided since carries, refuses it as `:changed`. `candidate` is the deployment promoted: the one decided keeps no graph document of
   its own, and names the candidate's and the versions it skipped (D-123). `check`, when given, is
   run once the environment's lock is held, after every other check: `:ok`, or `{:ok, details}`
   merged into the decision's, lets the deployment be decided, and anything else is returned as its
@@ -1254,7 +1261,11 @@ defmodule Ehos.Deployments do
           Environment.t(),
           String.t(),
           Manifest.parsed(),
-          [in_force: String.t() | nil, assistant_in_force: Ecto.UUID.t() | nil],
+          [
+            in_force: String.t() | nil,
+            assistant_in_force: Ecto.UUID.t() | nil,
+            in_force_deployment: Ecto.UUID.t() | nil
+          ],
           Deployment.t(),
           (Environment.t() -> :ok | {:ok, map()} | {:error, term()} | {:error, term(), keyword()})
           | nil
@@ -1277,7 +1288,8 @@ defmodule Ehos.Deployments do
           parsed,
           [
             in_force: Keyword.fetch!(shown, :in_force),
-            assistant_in_force: Keyword.fetch!(shown, :assistant_in_force)
+            assistant_in_force: Keyword.fetch!(shown, :assistant_in_force),
+            in_force_deployment: Keyword.fetch!(shown, :in_force_deployment)
           ] ++
             [approver: approver, carried_from: candidate, check: check]
         )
@@ -1526,15 +1538,30 @@ defmodule Ehos.Deployments do
 
   # D-214 (#2053, #2259): a promotion's approval, and a deployment a person confirms, are bound to
   # the assistant document their review or preview compared with, as they are to the version in
-  # force.
+  # force. With the deployment that carried it (#2466), also to the documents that may be in
+  # force: each one decided since must carry the same document, or what the review or preview said
+  # is opened may not be what is.
   defp assistant_as_shown(application, environment, opts) do
     with {:ok, shown} <- Keyword.fetch(opts, :assistant_in_force),
-         now when now != shown <-
-           application && Reads.assistant_document_id_in_force(application.id, environment.id) do
+         true <- application != nil,
+         false <- assistant_unchanged?(application, environment, shown, opts) do
       {:error, :changed, details: %{"assistant_document_changed" => true}}
     else
       _same_or_unasked -> :ok
     end
+  end
+
+  defp assistant_unchanged?(application, environment, shown, opts) do
+    Reads.assistant_document_id_in_force(application.id, environment.id) == shown and
+      case Keyword.fetch(opts, :in_force_deployment) do
+        {:ok, deployment_id} ->
+          application.id
+          |> Reads.assistant_documents_since(environment.id, deployment_id)
+          |> Enum.all?(&(&1 == shown))
+
+        :error ->
+          true
+      end
   end
 
   # FM-28: a need the environment cannot bind refuses the deployment before anything is written.

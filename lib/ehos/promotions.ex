@@ -696,7 +696,11 @@ defmodule Ehos.Promotions do
   # What the promotion's review showed of production, which its approval is bound to: the version
   # in force when it was asked for, and its assistant document (D-214).
   defp shown(promotion),
-    do: [in_force: promotion.in_force_digest, assistant_in_force: assistant_shown(promotion)]
+    do: [
+      in_force: promotion.in_force_digest,
+      assistant_in_force: assistant_shown(promotion),
+      in_force_deployment: promotion.in_force_deployment_id
+    ]
 
   # Run by the deployment's decision under the environment's lock and the application's row, so it
   # sees every deployment decided there before it, and every service agreement for a utility

@@ -56,6 +56,14 @@ defmodule Ehos.Assistants.KeepingTest do
         deployment.environment_id
       )
 
+  # What a confirmation gives back of the preview it confirms.
+  defp shown(preview),
+    do: [
+      in_force: preview.in_force,
+      assistant_in_force: preview.assistant_in_force,
+      in_force_deployment: preview.in_force_deployment
+    ]
+
   defp refused,
     do:
       Repo.all(from e in Event, where: e.action == "deployment.deploy" and e.outcome == :refused)
@@ -261,7 +269,7 @@ defmodule Ehos.Assistants.KeepingTest do
 
       # Another deployment of the same manifest closes the capability.
       assert {:ok, _closed} = deploy(c, c.admin, [])
-      shown = [in_force: preview.in_force, assistant_in_force: preview.assistant_in_force]
+      shown = shown(preview)
 
       assert deploy(c, c.admin, [assistant: bytes([@flag])] ++ shown) == {:error, :changed}
 
@@ -283,7 +291,7 @@ defmodule Ehos.Assistants.KeepingTest do
       assert again.assistant_in_force == nil
       assert again.diff.capabilities_opened == ["ledger.flag_entry"]
 
-      shown = [in_force: again.in_force, assistant_in_force: again.assistant_in_force]
+      shown = shown(again)
       assert {:ok, %Deployment{}} = deploy(c, c.admin, [assistant: bytes([@flag])] ++ shown)
     end
 
@@ -319,15 +327,46 @@ defmodule Ehos.Assistants.KeepingTest do
       assert Process.get(id) == :decided
       assert preview.diff.capabilities_opened == []
 
-      shown = [in_force: preview.in_force, assistant_in_force: preview.assistant_in_force]
+      shown = shown(preview)
       assert deploy(c, c.admin, [assistant: bytes([@flag])] ++ shown) == {:error, :changed}
       assert [%Event{details: %{"assistant_document_changed" => true}}] = refused()
+    end
+
+    # #2466: the document in force is the one the preview read again, but a deployment decided
+    # between them, in force again if the newer one fails, hides what the preview said is not opened.
+    test "is refused when a deployment decided since carries another document", c do
+      assert {:ok, opened} = deploy(c, c.admin, assistant: bytes([@flag]))
+      assert {:ok, preview} = preview(c, c.admin, bytes([@flag]))
+      assert preview.diff.capabilities_opened == []
+      assert preview.in_force_deployment == opened.id
+
+      assert {:ok, _closed} = deploy(c, c.admin, [])
+      assert {:ok, _again} = deploy(c, c.admin, assistant: bytes([@flag]))
+
+      assert Deployments.assistant_document_id_in_force(opened.application_id, c.target.id) ==
+               preview.assistant_in_force
+
+      assert deploy(c, c.admin, [assistant: bytes([@flag])] ++ shown(preview)) ==
+               {:error, :changed}
+
+      assert [%Event{details: %{"assistant_document_changed" => true}}] = refused()
+    end
+
+    # #2466: a deployment decided since with the same document hides nothing the preview did not
+    # compare with.
+    test "is deployed when each deployment decided since carries the same document", c do
+      assert {:ok, _opened} = deploy(c, c.admin, assistant: bytes([@flag]))
+      assert {:ok, preview} = preview(c, c.admin, bytes([@flag]))
+      assert {:ok, _same} = deploy(c, c.admin, assistant: bytes([@flag]))
+
+      assert {:ok, %Deployment{}} =
+               deploy(c, c.operator, [assistant: bytes([@flag])] ++ shown(preview))
     end
 
     test "is deployed when neither the version nor the assistant document changed", c do
       assert {:ok, _opened} = deploy(c, c.admin, assistant: bytes([@flag]))
       assert {:ok, preview} = preview(c, c.admin, bytes([@flag]))
-      shown = [in_force: preview.in_force, assistant_in_force: preview.assistant_in_force]
+      shown = shown(preview)
 
       assert {:ok, %Deployment{}} = deploy(c, c.operator, [assistant: bytes([@flag])] ++ shown)
     end
