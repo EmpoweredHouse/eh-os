@@ -106,6 +106,18 @@ defmodule Ehos.DeploymentIdentities.GitHubAccountsTest do
     assert GitHubAccounts.list(c.grace) == {:error, :forbidden}
   end
 
+  # #2368: the card "GitHub" on a person's page.
+  @tag evidence: "D-222"
+  test "a people manager lists one person's links, and no one else does", c do
+    link = link!(c.grace, c.actor_id)
+    ada = Scope.for_person(person_fixture())
+    _other = link!(ada, System.unique_integer([:positive]))
+
+    assert GitHubAccounts.list(c.admin, person: c.grace.person.id) == {:ok, [link]}
+    assert GitHubAccounts.list(c.admin, person: Ecto.UUID.generate()) == {:ok, []}
+    assert GitHubAccounts.list(c.grace, person: c.grace.person.id) == {:error, :forbidden}
+  end
+
   test "a removed account no longer deploys, and only its person or a people manager removes it",
        c do
     link = link!(c.grace, c.actor_id)

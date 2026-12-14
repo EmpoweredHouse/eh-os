@@ -18,6 +18,7 @@ defmodule EhosWeb.GitHubAccountsLive do
   use EhosWeb, :live_view
 
   import EhosWeb.AccountComponents
+  import EhosWeb.GitHubAccountComponents, only: [proof: 1]
 
   alias Ehos.DeploymentIdentities.GitHubAccounts
 
@@ -222,9 +223,6 @@ defmodule EhosWeb.GitHubAccountsLive do
 
     socket |> stream(:mine, accounts) |> assign(:before, next)
   end
-
-  defp proof(:github_sign_in), do: "signed in with GitHub"
-  defp proof(:run_claim), do: "claimed"
 
   defp notice_sentence(%{outcome: :linked}), do: "EHOS linked your GitHub account."
   defp notice_sentence(_notice), do: "EHOS did not link your GitHub account."

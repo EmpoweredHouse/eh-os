@@ -78,7 +78,7 @@ words, starting with "None:".
 | DELETE | /api/v1/applications/:name/environments/:environment/services/:service | `ehosctl services withdraw-hosts` (EmpoweredHouse/ehos-tools#934, in no ehosctl release yet) |
 | GET | /api/v1/applications/:name/versions/:digest/review | `ehosctl apps review` |
 | POST | /api/v1/applications/manifests | `ehosctl apps register`; given a utility service's `ehos.yaml`, it writes the manifest itself and sends that (EmpoweredHouse/ehos-tools#917, in no ehosctl release yet) |
-| GET | /api/v1/audit | `ehosctl audit` |
+| GET | /api/v1/audit | `ehosctl audit`; `where` and `outcome` from `--app`, `--env` and `--outcome` (EmpoweredHouse/ehos-tools#1617, in no ehosctl release yet) |
 | POST | /api/v1/deployments | `ehosctl deploy`; with the application's graph documents, its domains', contracts' and process modules' (D-134), EmpoweredHouse/ehos-tools#361; `ehosctl deploy --build` names a build and `--bundle` sends a bundle's files (D-146), EmpoweredHouse/ehos-tools#498; `ehosctl deploy --build --create-env` first makes the ephemeral environment it deploys to when there is none, as the deploy page does (D-156, ehosctl 0.36.0, EmpoweredHouse/ehos-tools#780) |
 | POST | /api/v1/deployments/preview | `ehosctl deploy --preview` |
 | POST | /api/v1/ehos-yaml/check | `ehosctl verify` |

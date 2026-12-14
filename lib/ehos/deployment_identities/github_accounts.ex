@@ -174,18 +174,23 @@ defmodule Ehos.DeploymentIdentities.GitHubAccounts do
 
   @doc """
   Every GitHub account linked to a person, not removed, the newest first, for a holder of
-  `ehos.people.manage`; refused for anyone else.
+  `ehos.people.manage`; refused for anyone else. `person:` gives only the accounts of that person,
+  as the person's page in the console shows them.
   """
-  @spec list(Scope.t() | nil) :: {:ok, [GitHubAccount.t()]} | {:error, :forbidden}
-  def list(scope) do
+  @spec list(Scope.t() | nil, person: Ecto.UUID.t()) ::
+          {:ok, [GitHubAccount.t()]} | {:error, :forbidden}
+  def list(scope, opts \\ []) do
     if manager?(scope),
       do:
         {:ok,
-         Repo.all(
-           from g in GitHubAccount, where: is_nil(g.removed_at), order_by: [desc: g.linked_at]
-         )},
+         from(g in GitHubAccount, where: is_nil(g.removed_at), order_by: [desc: g.linked_at])
+         |> of_person(Keyword.get(opts, :person))
+         |> Repo.all()},
       else: {:error, :forbidden}
   end
+
+  defp of_person(query, nil), do: query
+  defp of_person(query, person_id), do: where(query, [g], g.person_id == ^person_id)
 
   @doc """
   Removes the GitHub account `id`: by its person, or by a people manager. Its runs are no longer
