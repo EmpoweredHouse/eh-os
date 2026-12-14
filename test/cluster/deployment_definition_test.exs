@@ -277,8 +277,9 @@ defmodule Ehos.Cluster.DeploymentDefinitionTest do
     assert refused(replaced(granted.([{books, "2026-12-13T09:59:59Z"}]), dir), "moved earlier") =~
              "never moves earlier"
 
+    # The pattern and the length both hold a time to whole seconds; either refuses a fraction.
     assert refused(replaced(granted.([{books, "2026-12-13T10:00:00.5Z"}]), dir), "a fraction") =~
-             "should match"
+             "spec.subscribes[0].granted[0].since"
 
     for times <- [
           [{books, "2026-12-13T10:00:00Z"}, {audit, "2026-12-13T08:00:00Z"}],
