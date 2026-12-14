@@ -276,6 +276,25 @@ defmodule Ehos.FakeJetStream do
     end
   end
 
+  # Each consumer as NATS lists it, with its configuration and, from `:consumer_info`, when NATS
+  # made it.
+  defp handle(["$JS", "API", "CONSUMER", "LIST", stream], body, state) do
+    case state.streams[stream] do
+      nil ->
+        gone_infos(gone(state)[stream], body, state)
+
+      %{consumers: consumers} ->
+        infos =
+          for {name, config} <- consumers do
+            answered = Map.get(state.opts[:consumer_info] || %{}, {stream, name}, %{})
+            answered = if is_map(answered), do: answered, else: %{}
+            Map.merge(Map.take(answered, ["created"]), %{"name" => name, "config" => config})
+          end
+
+        page(infos, "consumers", body, state)
+    end
+  end
+
   # As NATS answers it, with the configuration it holds; D-226: one that keeps no metadata, as a
   # server before 2.10, drops it.
   defp handle(["$JS", "API", "CONSUMER", "CREATE", stream, name], body, state) do
@@ -431,7 +450,7 @@ defmodule Ehos.FakeJetStream do
   defp page(names, key, body, state) do
     %{"offset" => offset} = Jason.decode!(body)
     size = state.opts[:page] || 1024
-    names = Enum.sort(names)
+    names = Enum.sort_by(names, &if(is_map(&1), do: &1["name"], else: &1))
 
     {json(%{
        key => Enum.slice(names, offset, size),
@@ -445,6 +464,11 @@ defmodule Ehos.FakeJetStream do
   # A stream gone before its consumers are listed is not found.
   defp gone_consumers(:not_found, _body, state), do: {not_found("stream"), state}
   defp gone_consumers(names, body, state), do: page(names, "consumers", body, state)
+
+  defp gone_infos(:not_found, _body, state), do: {not_found("stream"), state}
+
+  defp gone_infos(names, body, state),
+    do: page(Enum.map(names || [], &%{"name" => &1, "config" => %{}}), "consumers", body, state)
 
   defp write(state, write), do: %{state | writes: [write | state.writes]}
 

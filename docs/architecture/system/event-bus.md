@@ -156,10 +156,11 @@ Whatever carries the events has to meet what ehos_contract already asks of a bus
     governance plane wrote ([D-226](../../adr/0226-the-governance-plane-writes-since-when-each-grant-of-a-subscription-is-in-force-and-the-operator-starts-a-durable-consumer-there-and-makes-again-one-an-earlier-grant-made.md)).
   - Until a pass makes a consumer again, the subscriber can fetch from the consumer in place,
     with what was published while its grant was revoked. The workload and its bus proxy get the
-    grant from the deployment's own controller, and the environment's pass decides from what it
-    read of the consumer: one that pass did not reach, as while NATS is slow or does not answer,
-    waits for a later pass. A time the operator refuses keeps the consumer as it is, with what it
-    holds.
+    grant from the deployment's own controller. The environment's pass decides from what NATS
+    lists of each stream's consumers, before it makes any: a stream the pass does not list, as
+    while NATS is slow or does not answer, waits for a later pass. A consumer whose new grant is
+    more than 1 minute ahead of the operator's clock is deleted until the clock reaches it. A time
+    the operator cannot read keeps the consumer as it is, with what it holds.
   - A consumer made again loses the messages it had not acknowledged, and its parked copies. The
     governance plane takes a new time when the version in force before did not last carry the
     grant, as after an older governance plane put versions in force. It does not see a

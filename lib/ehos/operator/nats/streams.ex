@@ -28,9 +28,10 @@ defmodule Ehos.Operator.Nats.Streams do
   D-226: a consumer whose grant has its time, which the governance plane writes beside its engine
   consumer, starts there, or at every message of a stream the pass made, and keeps that time in its
   metadata. One whose metadata names an earlier time was made by a grant revoked since: the pass
-  purges its parked copies and makes it again, at its grant's time. A time the operator cannot
-  read, ahead of its clock by more than 1 minute, or earlier than the metadata's is refused, and
-  the consumer kept as it is. One made before grants had times is kept, and gets the time in its
+  purges its parked copies and makes it again, at its grant's time, as soon as it lists the
+  consumer, before it makes any (#2474). A time the operator cannot read, or earlier than the
+  metadata's, is refused, and the consumer kept as it is. A later one ahead of its clock by more
+  than 1 minute is refused too, and the consumer an earlier grant made is deleted until then. One made before grants had times is kept, and gets the time in its
   metadata. What follows holds for a grant without its time, from a governance plane before D-226.
 
   A consumer takes every message of a stream that the operator had not recorded, or made in the
@@ -300,10 +301,10 @@ defmodule Ehos.Operator.Nats.Streams do
         {:refused, unread_grant(name, since)}
 
       true ->
-        {:refused,
+        {:ahead, whole_second(elem(DateTime.from_iso8601(since), 1)),
          "The grant of the durable consumer #{name} starts at #{since}, more than 1 minute " <>
-           "after the clock of the operator, so the operator neither makes nor changes the " <>
-           "consumer. Make the clocks of the governance plane and the operator agree."}
+           "after the clock of the operator, so the operator does not make the consumer yet. " <>
+           "Make the clocks of the governance plane and the operator agree."}
     end
   end
 
@@ -382,6 +383,8 @@ defmodule Ehos.Operator.Nats.Streams do
         # D-226: the consumers that get their grant's time in their metadata, by name.
         tagged: %{},
         purged: [],
+        # D-226 (#2474): what NATS listed of each consumer in place, by name.
+        listed: %{},
         late?: false,
         halted: false,
         delivery: [],
@@ -394,9 +397,9 @@ defmodule Ehos.Operator.Nats.Streams do
       |> step(&streams_deleted(&1, connection, wanted, environment))
       |> first_steps(connection, wanted, {settings, now})
       |> step(&parking_put(&1, connection, wanted, settings))
+      |> step(&consumers_regranted(&1, connection, wanted))
       |> step(&consumers_made(&1, connection, {wanted, recorded}, now))
       |> delivery_read(connection, wanted, {now, delivery_within})
-      |> after_refusal(&consumers_regranted(&1, connection, wanted))
       |> after_refusal(&consumers_updated(&1, connection))
       |> after_refusal(&parked(&1, connection, environment, wanted, now))
       |> remembered(wanted, floors)
@@ -771,11 +774,15 @@ defmodule Ehos.Operator.Nats.Streams do
   defp stream_pruned(pass, connection, wanted, stream) do
     names = for %{stream: ^stream, name: name} <- wanted.consumers, do: name
 
-    case JetStream.consumer_names(connection, stream) do
-      {:ok, held} ->
+    case JetStream.consumers(connection, stream) do
+      {:ok, infos} ->
+        held = for %{"name" => name} <- infos, do: name
+
         {deleted, pass} =
           attempt(held -- names, pass, &JetStream.delete_consumer(connection, stream, &1))
 
+        listed = for %{"name" => name} = info <- infos, name in names, into: %{}, do: {name, info}
+        pass = %{pass | listed: Map.merge(pass.listed, listed)}
         put_in(pass.consumers[stream], held -- deleted)
 
       # Every later request fails the same way: the pass stops.
@@ -905,19 +912,21 @@ defmodule Ehos.Operator.Nats.Streams do
   # made by an operator whose metadata NATS did not keep, and is neither written nor deleted. A
   # remake goes on past a refusal, and stops at a request NATS does not answer, or with the pass's
   # time.
+  # #2474: decided from what NATS listed of each consumer once the pass pruned its stream, before
+  # any is made, so that no read of how consumers take their messages holds it back. A stream the
+  # pass did not list waits, as its consumers do.
   defp consumers_regranted(pass, connection, wanted) do
-    by_name = Map.new(wanted.consumers, &{&1.name, &1})
-    created = Enum.map(pass.created, & &1.name)
-
     {remakes, pass} =
-      Enum.reduce(pass.delivery, {[], pass}, fn facts, {remakes, pass} ->
-        consumer = Map.fetch!(by_name, facts.name)
-        config = facts.consumer["config"] || %{}
+      wanted.consumers
+      |> Enum.filter(&is_map_key(pass.listed, &1.name))
+      |> Enum.reduce({[], pass}, fn consumer, {remakes, pass} ->
+        config = pass.listed[consumer.name]["config"] || %{}
 
-        case regranted(consumer, config, facts.name in created) do
+        case regranted(consumer, config) do
           :kept -> {remakes, pass}
           :tagged -> {remakes, put_in(pass.tagged[consumer.name], consumer.since)}
-          :remade -> {[consumer | remakes], pass}
+          :remade -> {[{:remade, consumer} | remakes], pass}
+          {:withdrawn, message} -> {[{:withdrawn, consumer} | remakes], refused(pass, message)}
           {:refused, message} -> {remakes, refused(pass, message)}
         end
       end)
@@ -927,12 +936,26 @@ defmodule Ehos.Operator.Nats.Streams do
     |> Enum.reduce_while(pass, &consumer_remade(&1, &2, connection))
   end
 
-  defp regranted(%{since: nil}, _config, _created?), do: :kept
-  defp regranted(%{since: {:refused, message}}, _config, _created?), do: {:refused, message}
-  # NATS answered its metadata when the pass made it (`JetStream.create_consumer/3`).
-  defp regranted(_consumer, _config, true), do: :kept
+  defp regranted(%{since: nil}, _config), do: :kept
+  defp regranted(%{since: {:refused, message}}, _config), do: {:refused, message}
 
-  defp regranted(%{since: since, name: name}, config, false) do
+  # #2474: a grant ahead of the operator's clock that replaced the one that made the consumer: the
+  # consumer is deleted, and made once the clock reaches the grant. Any other is kept as it is.
+  defp regranted(%{since: {:ahead, at, message}, name: name}, config) do
+    with held when is_binary(held) <- get_in(config, ["metadata", @granted_key]),
+         {:ok, made, _offset} <- DateTime.from_iso8601(held),
+         true <- DateTime.before?(made, at) do
+      {:withdrawn,
+       "The grant of the durable consumer #{name} replaced the one that made it, and starts " <>
+         "more than 1 minute after the clock of the operator: the operator deletes the " <>
+         "consumer, and makes it once its clock reaches the grant. Make the clocks of the " <>
+         "governance plane and the operator agree."}
+    else
+      _kept -> {:refused, message}
+    end
+  end
+
+  defp regranted(%{since: since, name: name}, config) do
     held = get_in(config, ["metadata", @granted_key])
 
     case held && DateTime.from_iso8601(held) do
@@ -970,7 +993,7 @@ defmodule Ehos.Operator.Nats.Streams do
 
   # D-226: what the operator remembered of the consumer is forgotten, and its parked copies purged,
   # before it is deleted and made again: none from before the revocation is delivered again.
-  defp consumer_remade(consumer, pass, connection) do
+  defp consumer_remade({action, consumer}, pass, connection) do
     if past?(pass.deadline) do
       {:halt, late(pass)}
     else
@@ -978,7 +1001,8 @@ defmodule Ehos.Operator.Nats.Streams do
 
       case parked_purged(connection, consumer, pass) do
         :ok ->
-          consumer_replaced(consumer, %{pass | purged: [consumer.name | pass.purged]}, connection)
+          pass = %{pass | purged: [consumer.name | pass.purged]}
+          consumer_replaced(action, consumer, pass, connection)
 
         {:error, message} ->
           remake_refused(pass, message)
@@ -986,7 +1010,14 @@ defmodule Ehos.Operator.Nats.Streams do
     end
   end
 
-  defp consumer_replaced(consumer, pass, connection) do
+  defp consumer_replaced(:withdrawn, consumer, pass, connection) do
+    case JetStream.delete_consumer(connection, consumer.stream, consumer.name) do
+      :ok -> {:cont, %{pass | absent: [consumer.name | pass.absent]}}
+      {:error, message} -> remake_refused(pass, message)
+    end
+  end
+
+  defp consumer_replaced(:remade, consumer, pass, connection) do
     others = Enum.reject(pass.delivery, &(&1.name == consumer.name))
 
     with {:kept, :ok} <-
@@ -1058,10 +1089,15 @@ defmodule Ehos.Operator.Nats.Streams do
     if parking.late?, do: late(pass), else: pass
   end
 
-  # D-226: when NATS made each consumer in place that the pass read, which tells an advisory of the
-  # consumer from one of an older consumer of the same name.
+  # D-226: when NATS made each consumer in place, which tells an advisory of the consumer from one
+  # of an older consumer of the same name: as the pass listed it (#2474), or read it after. What
+  # the pass listed of a consumer it then made again is of the older one.
   defp created_at(pass) do
-    for %{name: name, consumer: %{"created" => created}} <- pass.delivery,
+    made = Enum.map(pass.created, & &1.name)
+    listed = for {name, info} <- pass.listed, name not in made, do: {name, info}
+    read = for %{name: name, consumer: info} <- pass.delivery, do: {name, info}
+
+    for {name, %{"created" => created}} <- listed ++ read,
         {:ok, at, _offset} <- [DateTime.from_iso8601(created)],
         into: %{},
         do: {name, at}
@@ -1112,6 +1148,13 @@ defmodule Ehos.Operator.Nats.Streams do
     pass
   end
 
+  defp refused_since?({:refused, _message}), do: true
+  defp refused_since?({:ahead, _at, _message}), do: true
+  defp refused_since?(_since), do: false
+
+  defp refusal({:refused, message}), do: message
+  defp refusal({:ahead, _at, message}), do: message
+
   # Once NATS refuses a consumer, as at the account's limit, the rest wait for the next pass.
   defp consumers_made(pass, connection, {wanted, recorded}, now) do
     present = present(pass, wanted)
@@ -1124,12 +1167,9 @@ defmodule Ehos.Operator.Nats.Streams do
         consumer.stream in present and listed?(pass, consumer.stream) and
           consumer.name not in held_consumers(pass, consumer.stream)
       end)
-      |> Enum.split_with(&match?({:refused, _message}, &1.since))
+      |> Enum.split_with(&refused_since?(&1.since))
 
-    pass =
-      Enum.reduce(unmade, pass, fn %{since: {:refused, message}}, pass ->
-        refused(pass, message)
-      end)
+    pass = Enum.reduce(unmade, pass, &refused(&2, refusal(&1.since)))
 
     pass = forgotten(pass, Enum.map(missing, & &1.name))
 
@@ -1142,7 +1182,7 @@ defmodule Ehos.Operator.Nats.Streams do
       )
 
     # The one NATS refused was tried; none was when the pass's time ran out.
-    pass = %{pass | created: created}
+    pass = %{pass | created: pass.created ++ created}
     not_tried = length(missing) - length(created) - if(pass.late?, do: 0, else: 1)
 
     if pass.halted and not_tried > 0,

@@ -495,7 +495,7 @@ defmodule Ehos.Operator.Nats.StreamsTest do
     account =
       FakeJetStream.stub(
         %{"billing" => {stream("billing"), []}, "shop" => {stream("shop"), []}},
-        unanswered: "$JS.API.CONSUMER.NAMES"
+        unanswered: "$JS.API.CONSUMER.LIST"
       )
 
     mock_keys_and_ca(c.keys)
@@ -989,7 +989,7 @@ defmodule Ehos.Operator.Nats.StreamsTest do
 
     account =
       FakeJetStream.stub(Map.new(publishers, &{&1, {old.(&1), []}}),
-        slow: {"$JS.API.CONSUMER.NAMES.", 150}
+        slow: {"$JS.API.CONSUMER.LIST.", 150}
       )
 
     deployments = for p <- publishers, do: deployment(p, publishes: ["#{p}.thing_done.v1"])
@@ -1025,7 +1025,7 @@ defmodule Ehos.Operator.Nats.StreamsTest do
     account =
       FakeJetStream.stub(
         Map.new(Enum.zip(publishers, names), fn {p, name} -> {p, {stream(p), [name]}} end),
-        slow: {"$JS.API.CONSUMER.NAMES.", 900}
+        slow: {"$JS.API.CONSUMER.LIST.", 900}
       )
 
     deployments =
@@ -1353,8 +1353,10 @@ defmodule Ehos.Operator.Nats.StreamsTest do
       refute Enum.any?(FakeJetStream.writes(account), &match?({:update_consumer, _, _}, &1))
     end
 
-    # The operator's clock is at 12:00:00: a minute ahead is taken, a second more is not.
-    test "refuses a grant's time more than 1 minute ahead of its clock", c do
+    # The operator's clock is at 12:00:00: a minute ahead is taken, a second more is not. #2474:
+    # the consumer in place was made by a grant of 11:00, which the one ahead replaced.
+    test "deletes a consumer an earlier grant made when its grant is more than 1 minute ahead of its clock",
+         c do
       held = granted_consumer(@ledger, "2026-11-28T11:00:00Z")
       account = FakeJetStream.stub(%{"billing" => {stream("billing"), [{c.ledger, held}]}})
       mock_keys_and_ca(c.keys)
@@ -1368,10 +1370,51 @@ defmodule Ehos.Operator.Nats.StreamsTest do
       assert {:ok, %{refused: [refused]}} =
                Streams.ensure(@conn, environment(["billing"]), deployments, c.settings, @now)
 
-      assert refused =~ "more than 1 minute after the clock of the operator"
+      assert refused =~ "the operator deletes the consumer, and makes it once its clock reaches"
 
       assert writes(account) == [
+               {:delete_consumer, "billing", c.ledger},
                {:create_consumer, "billing", granted_consumer(@audit, "2026-11-28T12:01:00Z")}
+             ]
+    end
+
+    test "keeps a consumer its own grant made when that grant is more than 1 minute ahead", c do
+      held = granted_consumer(@ledger, "2026-11-28T12:01:01Z")
+      account = FakeJetStream.stub(%{"billing" => {stream("billing"), [{c.ledger, held}]}})
+      mock_keys_and_ca(c.keys)
+      deployments = granted_deployments(%{@ledger => "2026-11-28T12:01:01Z"})
+
+      assert {:ok, %{refused: [refused]}} =
+               Streams.ensure(@conn, environment(["billing"]), deployments, c.settings, @now)
+
+      assert refused =~ "does not make the consumer yet"
+      assert writes(account) == []
+    end
+
+    # #2474: NATS does not answer what the consumer takes; the pass made it again before it asked.
+    test "makes again a consumer an earlier grant made before it reads how consumers take their messages",
+         c do
+      held = granted_consumer(@ledger, "2026-11-28T10:00:00Z")
+
+      account =
+        FakeJetStream.stub(%{"billing" => {stream("billing"), [{c.ledger, held}]}},
+          unanswered: "$JS.API.CONSUMER.INFO"
+        )
+
+      mock_keys_and_ca(c.keys)
+
+      assert {:ok, _result} =
+               Streams.ensure(
+                 @conn,
+                 environment(["billing"]),
+                 granted_deployments(%{@ledger => "2026-11-28T11:30:00Z"}),
+                 c.settings,
+                 @now
+               )
+
+      assert writes(account) == [
+               {:delete_consumer, "billing", c.ledger},
+               {:create_consumer, "billing", granted_consumer(@ledger, "2026-11-28T11:30:00Z")}
              ]
     end
 
@@ -2497,7 +2540,7 @@ defmodule Ehos.Operator.Nats.StreamsTest do
 
       stub_parking(c,
         consumers: [{payroll, consumer("payroll", @books, :recent)}],
-        refuse: "$JS.API.CONSUMER.NAMES.billing"
+        refuse: "$JS.API.CONSUMER.LIST.billing"
       )
 
       assert {:ok, _result} = parked(c, environment(["billing"]), with_payroll(c), floors)
@@ -2616,7 +2659,7 @@ defmodule Ehos.Operator.Nats.StreamsTest do
       account =
         stub_parking(c,
           parking: [advisory(1, c.ledger, 5)],
-          refuse: "$JS.API.CONSUMER.NAMES.billing"
+          refuse: "$JS.API.CONSUMER.LIST.billing"
         )
 
       assert {:ok, %{parking: %{status: %{"readTo" => 1}}}} =
@@ -3127,7 +3170,7 @@ defmodule Ehos.Operator.Nats.StreamsTest do
         stub_parking(c,
           parked: [copy(3, c.ledger)],
           parking: [advisory(1, c.ledger, 5)],
-          refuse: "$JS.API.CONSUMER.NAMES.billing"
+          refuse: "$JS.API.CONSUMER.LIST.billing"
         )
 
       environment =
