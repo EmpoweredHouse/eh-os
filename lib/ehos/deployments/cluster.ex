@@ -207,6 +207,63 @@ defmodule Ehos.Deployments.Cluster do
     Map.put(spec, "subscribes", events)
   end
 
+  @doc """
+  `spec` with, beside each engine consumer of its subscriptions that `grants` has, since when its
+  grant is in force (D-226): `subscribes[].granted[]`, each `consumer` and `since`, sorted by the
+  consumer. `grants` is `Ehos.Applications.grants_in_force/1`'s for the deployment. A time is in
+  whole seconds, in UTC, rounded up, so that the consumer never starts before its grant, and the
+  later of the grant's and the one `carried`, the spec the object carries now, gives the consumer:
+  the definition refuses a write that moves it earlier. An event with no time has no `granted`.
+  """
+  @spec put_granted(map(), %{{String.t(), String.t()} => DateTime.t()}, map() | nil) :: map()
+  def put_granted(%{"subscribes" => [_ | _] = subscribes} = spec, grants, carried) do
+    held = carried_times(carried)
+
+    events =
+      for %{"name" => event, "consumers" => consumers} = subscription <- subscribes do
+        granted =
+          for consumer <- Enum.sort(consumers),
+              at = grants[{event, consumer}],
+              do: %{"consumer" => consumer, "since" => since(at, held[{event, consumer}])}
+
+        if granted == [],
+          do: Map.delete(subscription, "granted"),
+          else: Map.put(subscription, "granted", granted)
+      end
+
+    Map.put(spec, "subscribes", events)
+  end
+
+  def put_granted(spec, _grants, _carried), do: spec
+
+  # The times the object carries, by event and engine consumer; one it cannot read is none.
+  defp carried_times(%{"subscribes" => subscribes}) when is_list(subscribes) do
+    for %{"name" => event, "granted" => granted} <- subscribes,
+        is_list(granted),
+        %{"consumer" => consumer, "since" => since} <- granted,
+        is_binary(since),
+        {:ok, at, _offset} <- [DateTime.from_iso8601(since)],
+        into: %{},
+        do: {{event, consumer}, at}
+  end
+
+  defp carried_times(_carried), do: %{}
+
+  defp since(at, held) do
+    at = whole_second(at)
+    at = if held && DateTime.after?(held, at), do: whole_second(held), else: at
+    DateTime.to_iso8601(at)
+  end
+
+  defp whole_second(at) do
+    at = DateTime.shift_zone!(at, "Etc/UTC")
+
+    case at.microsecond do
+      {0, _precision} -> DateTime.truncate(at, :second)
+      _fraction -> at |> DateTime.truncate(:second) |> DateTime.add(1)
+    end
+  end
+
   # D-175: the utility services the workload asks for, by name, sorted. The operator reads none of
   # them: it gives the address of those a service agreement lets it call, which the governance
   # plane adds as `calls` when it writes the object (`Ehos.Deployments.Calling`).

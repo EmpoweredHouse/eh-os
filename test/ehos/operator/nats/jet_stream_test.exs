@@ -114,6 +114,26 @@ defmodule Ehos.Operator.Nats.JetStreamTest do
     refute JetStream.too_large?(JetStream.unanswered(:refused))
   end
 
+  # D-226: NATS writes its own keys, `_nats.*`, into a consumer's metadata again at each change;
+  # only the operator's keys must be kept as given.
+  test "refuses a consumer NATS changed without the operator's metadata, whatever it writes of its own" do
+    given = %{"_nats.ver" => "2.10.0", "ehos_granted" => "2026-11-28T11:30:00Z"}
+    config = %{"durable_name" => "ledger", "metadata" => given}
+    newer = %{"_nats.ver" => "2.11.0", "_nats.level" => "1"}
+
+    mock_requests([
+      {"$JS.API.CONSUMER.CREATE.billing.ledger", nil,
+       %{"config" => %{"metadata" => Map.put(newer, "ehos_granted", "2026-11-28T11:30:00Z")}}},
+      {"$JS.API.CONSUMER.CREATE.billing.ledger", nil, %{"config" => %{"metadata" => newer}}}
+    ])
+
+    assert JetStream.update_consumer(self(), "billing", config) == :ok
+
+    assert JetStream.update_consumer(self(), "billing", config) ==
+             {:error,
+              "NATS changed the consumer ledger of billing without its metadata: NATS 2.10 or later keeps it"}
+  end
+
   # #2123: a reader that needs no count of each subject asks for none, so NATS counts none.
   test "reads a stream with no subjects filter when none is given" do
     info = %{"config" => %{"max_age" => 1}, "state" => %{"first_seq" => 1, "messages" => 3}}

@@ -2,8 +2,9 @@ defmodule Ehos.Cluster.NatsStreamsTest do
   # D-206 (#1954): the operator makes an environment's streams and durable consumers on the chart's
   # NATS server from what its deployments carry, removes a consumer whose grant is dropped, and
   # makes a stream the server lost again, recording whose it was. #2107: it records how each
-  # consumer takes its messages, here three that no one fetches. What the account holds is read
-  # as a user of it, from the operator's own container.
+  # consumer takes its messages, here three that no one fetches. D-226 (#2413): a consumer whose
+  # grant was revoked and given again while no pass ran gets nothing published in between. What
+  # the account holds is read as a user of it, from the operator's own container.
   #
   # Async: its environment and deployments are its own, written to the cluster rather than made
   # through the governance plane, and EHOS's image stands in for both applications: only their
@@ -19,6 +20,7 @@ defmodule Ehos.Cluster.NatsStreamsTest do
 
   @invoices "billing.invoice_issued.v1"
   @ledger "office.ledger:inbox:invoices"
+  @clinic "clinic.records:inbox:invoices"
 
   # Run in the operator's container with `bin/ehos eval`, as the operator: as a user of the account
   # of the environment whose uid is ENVIRONMENT_UID, it prints each stream of the applications with
@@ -97,6 +99,30 @@ defmodule Ehos.Cluster.NatsStreamsTest do
   end
 
   IO.puts("NATS_PUBLISHED 3")
+  """
+
+  # Run in the operator's container as `@account` is: what the durable consumer CONSUMER_NAME of
+  # billing's stream has not delivered, and the grant's time its metadata names.
+  @consumer """
+  {:ok, _apps} = Application.ensure_all_started(:gnat)
+  {:ok, conn} = Ehos.Cluster.Client.current().connect(:service_account)
+  namespace = System.fetch_env!("BONNY_POD_NAMESPACE")
+  {:ok, settings} = Ehos.Operator.Nats.Settings.from_env(System.get_env())
+  {:ok, keys} = Ehos.Operator.Nats.Keys.read(conn, namespace)
+  {:ok, ca} = Ehos.Operator.Nats.ca(conn, namespace)
+  account = Ehos.Operator.Nats.Keys.account(keys, "ENVIRONMENT_UID")
+  alias Ehos.Operator.Nats.JetStream
+
+  JetStream.as_account(settings, ca, account, DateTime.utc_now(), "cluster-test", fn connection ->
+    case JetStream.consumer_info(connection, "billing", "CONSUMER_NAME") do
+      {:ok, %{"num_pending" => pending} = info} ->
+        granted = get_in(info, ["config", "metadata", "ehos_granted"])
+        IO.puts("NATS_CONSUMER \#{pending} \#{granted}")
+
+      other ->
+        IO.puts("NATS_CONSUMER \#{inspect(other)}")
+    end
+  end)
   """
 
   setup_all do
@@ -207,6 +233,117 @@ defmodule Ehos.Cluster.NatsStreamsTest do
       lost = held == "NATS_STREAMS billing=" && recorded(c.environment, "eventsStreamsLost")
       {is_binary(lost) and lost =~ ~s("stream":"billing"), {held, lost}}
     end)
+  end
+
+  # D-226 (#2413): the operator sees the grant revoked and given again in one write, as it does
+  # when it was stopped while both happened. The consumer the earlier grant made holds the three
+  # messages published before the later grant; the operator makes it again, at the later grant's
+  # time, and it holds only what is published after.
+  @tag evidence: "D-226"
+  test "a consumer whose grant was revoked and given again while no pass ran gets nothing published in between",
+       c do
+    environment = "cluster-test-regrant-#{System.unique_integer([:positive])}"
+    c = %{c | environment: environment}
+    consumer = Streams.consumer_name("clinic", @invoices, @clinic)
+
+    kubectl!(
+      ["--as", c.governance, "-n", namespace(), "apply", "-f"] ++
+        [write!(environment(environment), c.dir)]
+    )
+
+    on_exit(fn ->
+      for application <- ["billing", "clinic"] do
+        kubectl(
+          ["-n", namespace(), "delete", "ehosdeployment", "#{application}-#{environment}"] ++
+            ["--ignore-not-found", "--wait=false"]
+        )
+      end
+
+      kubectl(["-n", namespace(), "delete", "ehosenvironment", environment, "--wait=false"])
+    end)
+
+    await_seen("#{environment}'s account was not made", c, fn ->
+      account = condition(environment, "EventsAccount")
+      {account == "True", account}
+    end)
+
+    uid = uid(environment)
+    first = granted_now(-60)
+
+    apply_events = fn application, events ->
+      kubectl!(
+        ["--as", c.governance, "-n", namespace(), "apply", "-f"] ++
+          [write!(deployment(application, environment, c.image, events), c.dir)]
+      )
+    end
+
+    apply_events.("billing", %{
+      "publishes" => [%{"name" => @invoices, "fields" => ["invoice_id"]}]
+    })
+
+    apply_events.("clinic", clinic_granted(first))
+
+    await_seen("clinic's consumer was not made from its grant", c, fn ->
+      seen = consumer_seen(uid, consumer)
+      {seen == "NATS_CONSUMER 0 #{first}", seen}
+    end)
+
+    assert uid |> publish() |> last_line() == "NATS_PUBLISHED 3"
+
+    await_seen("clinic's consumer did not hold the three messages", c, fn ->
+      seen = consumer_seen(uid, consumer)
+      {seen == "NATS_CONSUMER 3 #{first}", seen}
+    end)
+
+    # After the three were published, by the clocks of this machine and the server alike.
+    Process.sleep(2_000)
+    again = granted_now(1)
+    apply_events.("clinic", clinic_granted(again))
+
+    await_seen("clinic's consumer was not made again from its later grant", c, fn ->
+      seen = consumer_seen(uid, consumer)
+      {seen == "NATS_CONSUMER 0 #{again}", seen}
+    end)
+
+    # Once the later grant's time has passed, what is published reaches it.
+    Process.sleep(2_000)
+    assert uid |> publish() |> last_line() == "NATS_PUBLISHED 3"
+
+    await_seen("clinic's consumer did not hold what was published after its grant", c, fn ->
+      seen = consumer_seen(uid, consumer)
+      {seen == "NATS_CONSUMER 3 #{again}", seen}
+    end)
+  end
+
+  # Now, `seconds` later, in whole seconds, as the governance plane writes a grant's time.
+  defp granted_now(seconds),
+    do:
+      DateTime.utc_now()
+      |> DateTime.add(seconds + 1)
+      |> DateTime.truncate(:second)
+      |> DateTime.to_iso8601()
+
+  defp clinic_granted(since),
+    do: %{
+      "subscribes" => [
+        %{
+          "name" => @invoices,
+          "consumers" => [@clinic],
+          "granted" => [%{"consumer" => @clinic, "since" => since}]
+        }
+      ]
+    }
+
+  defp consumer_seen(uid, consumer) do
+    script =
+      @consumer
+      |> String.replace("ENVIRONMENT_UID", uid)
+      |> String.replace("CONSUMER_NAME", consumer)
+
+    case operator_read(script) do
+      {:ok, stdout} -> last_line(stdout)
+      :slow -> :slow
+    end
   end
 
   # Waits 180 s for `look` to answer `{true, seen}`, and fails with what it saw last: the account's

@@ -162,6 +162,11 @@ application, without anything in EHOS saying so
    any parked message, or deliver it again, in any environment; a workload it deploys already
    publishes as any application
    ([D-216](../../adr/0216-a-message-a-subscriber-does-not-take-after-ten-deliveries-is-parked-in-its-environment-where-a-person-sees-it-and-delivers-it-again-or-drops-it.md)).
+   It decides from when a new durable consumer reads, back to its stream's maximum age, and has
+   the operator make a consumer again, dropping what it had not acknowledged, by writing a later
+   grant's time; admission refuses a write that moves a consumer's time earlier, and the operator
+   makes none again for an earlier time
+   ([D-226](../../adr/0226-the-governance-plane-writes-since-when-each-grant-of-a-subscription-is-in-force-and-the-operator-starts-a-durable-consumer-there-and-makes-again-one-an-earlier-grant-made.md)).
 7. **Mail from EHOS's address.** Where mail is set up, it holds the mail server's password, and
    sends mail as EHOS to anyone.
 8. **A few ways to send it out**: the mail relay's port, open to every public address unless the

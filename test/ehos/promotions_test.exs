@@ -762,6 +762,11 @@ defmodule Ehos.PromotionsTest do
       assert {:ok, %Promotion{state: :approved}} = Promotions.approve(c.owner, c.promotion.id)
       assert_receive {:written, written}, 5_000
 
+      # D-226: and each engine consumer its grant's time, which Ehos.Deployments.GrantTimesTest holds.
+      [%{"granted" => granted} = subscription] = written["subscribes"]
+      assert Enum.map(granted, & &1["consumer"]) == subscription["consumers"]
+      written = %{written | "subscribes" => [Map.delete(subscription, "granted")]}
+
       assert Map.take(written, ["publishes", "subscribes"]) == %{
                "publishes" => [%{"name" => "ledger.entry_recorded.v1", "fields" => ["entry_id"]}],
                "subscribes" => [
