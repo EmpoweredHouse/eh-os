@@ -107,7 +107,7 @@ defmodule EhosWeb.Home do
   defp ending(scope, application_ids) do
     now = Ehos.Clock.current().utc_now()
 
-    for environment <- Environments.ending_soon(scope, application_ids) do
+    for environment <- Environments.ending_soon(scope, application_ids, now) do
       %{
         id: "for-you-ending-#{environment.id}",
         kind: :ending,
@@ -122,7 +122,7 @@ defmodule EhosWeb.Home do
     end
   end
 
-  # The time left, rounded down, in the largest unit that is at least 1: "5 hours", "2 days".
+  # The time left, rounded down: minutes under an hour, hours under 2 days, then days.
   defp time_left(seconds) when seconds >= 2 * 86_400, do: count(div(seconds, 86_400), "day")
   defp time_left(seconds) when seconds >= 3_600, do: count(div(seconds, 3_600), "hour")
   defp time_left(seconds), do: count(max(div(seconds, 60), 1), "minute")

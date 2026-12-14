@@ -206,17 +206,14 @@ defmodule Ehos.Environments do
 
   @doc """
   The ephemeral environments of the applications `application_ids` in the last quarter of their
-  life, which `scope` may extend (`extend?/2`), the soonest to end first, each with its
-  application, for Home (#2369). Their
-  life runs from their creation or their last extension to `expires_at`; one already past it is
-  left out.
+  life at `now`, which `scope` may extend (`extend?/2`), the soonest to end first, each with its
+  application, for Home (#2369). Their life runs from their creation or their last extension to
+  `expires_at`; one already past it is left out.
   """
-  @spec ending_soon(Scope.t() | nil, [Ecto.UUID.t()]) :: [Environment.t()]
-  def ending_soon(_scope, []), do: []
+  @spec ending_soon(Scope.t() | nil, [Ecto.UUID.t()], DateTime.t()) :: [Environment.t()]
+  def ending_soon(_scope, [], _now), do: []
 
-  def ending_soon(scope, application_ids) do
-    now = Ehos.Clock.current().utc_now()
-
+  def ending_soon(scope, application_ids, now) do
     from(e in current(),
       where:
         e.type == :ephemeral and e.application_id in ^application_ids and
@@ -225,7 +222,23 @@ defmodule Ehos.Environments do
       preload: :application
     )
     |> Repo.all()
-    |> Enum.filter(&(last_quarter?(&1, now) and extend?(scope, &1)))
+    |> Enum.filter(&last_quarter?(&1, now))
+    |> extendable(scope)
+  end
+
+  # `extend?/2` for each environment, with the capability asked once per application rather than
+  # once per environment: only `reached/2` depends on the environment itself.
+  defp extendable(environments, scope) do
+    deploys =
+      for %Environment{application_id: id} <- Enum.uniq_by(environments, & &1.application_id),
+          deploys(scope, id) == :ok,
+          into: MapSet.new(),
+          do: id
+
+    Enum.filter(
+      environments,
+      &(MapSet.member?(deploys, &1.application_id) and reached(scope, &1) == :ok)
+    )
   end
 
   defp last_quarter?(%Environment{expires_at: ends} = environment, now) do

@@ -14,8 +14,6 @@ defmodule Ehos.Environments.EndingSoonTest do
   @now ~U[2026-12-14 12:00:00Z]
 
   setup do
-    Hammox.stub(Ehos.ClockMock, :utc_now, fn -> @now end)
-
     application = Repo.insert!(%Application{name: "end#{System.unique_integer([:positive])}"})
     template = Repo.insert!(%Template{name: "end#{System.unique_integer([:positive])}"})
     deployer = person_fixture()
@@ -29,7 +27,7 @@ defmodule Ehos.Environments.EndingSoonTest do
     later = ephemeral!(c, at(-75), at(25))
     sooner = ephemeral!(c, at(-90), at(10))
 
-    listed = Environments.ending_soon(c.scope, [c.application.id])
+    listed = Environments.ending_soon(c.scope, [c.application.id], @now)
 
     assert Enum.map(listed, & &1.name) == [sooner.name, later.name]
     assert Enum.map(listed, & &1.application.name) == [c.application.name, c.application.name]
@@ -38,28 +36,28 @@ defmodule Ehos.Environments.EndingSoonTest do
   test "leaves out an environment before the last quarter of its life", c do
     ephemeral!(c, at(-74), at(26))
 
-    assert Environments.ending_soon(c.scope, [c.application.id]) == []
+    assert Environments.ending_soon(c.scope, [c.application.id], @now) == []
   end
 
   test "counts the life from the last extension", c do
     # Made 90 hours ago, but extended 10 hours ago for 20 hours: half of that life is left.
     ephemeral!(c, at(-90), at(10), extended_at: at(-10))
 
-    assert Environments.ending_soon(c.scope, [c.application.id]) == []
+    assert Environments.ending_soon(c.scope, [c.application.id], @now) == []
   end
 
   test "leaves out an environment already past its end, and one removed", c do
     ephemeral!(c, at(-100), at(-1))
     ephemeral!(c, at(-90), at(10), removed_at: at(-1))
 
-    assert Environments.ending_soon(c.scope, [c.application.id]) == []
+    assert Environments.ending_soon(c.scope, [c.application.id], @now) == []
   end
 
   test "lists only the environments of the applications asked for", c do
     ephemeral!(c, at(-90), at(10))
 
-    assert Environments.ending_soon(c.scope, []) == []
-    assert Environments.ending_soon(c.scope, [Ecto.UUID.generate()]) == []
+    assert Environments.ending_soon(c.scope, [], @now) == []
+    assert Environments.ending_soon(c.scope, [Ecto.UUID.generate()], @now) == []
   end
 
   test "lists nothing to a person who may not extend the environment", c do
@@ -67,8 +65,8 @@ defmodule Ehos.Environments.EndingSoonTest do
     log_reader = person_fixture()
     bind_role(log_reader, "ehos.log_reader", {:application, c.application.id})
 
-    assert Environments.ending_soon(Scope.for_person(log_reader), [c.application.id]) == []
-    assert Environments.ending_soon(nil, [c.application.id]) == []
+    assert Environments.ending_soon(Scope.for_person(log_reader), [c.application.id], @now) == []
+    assert Environments.ending_soon(nil, [c.application.id], @now) == []
   end
 
   defp at(hours), do: DateTime.add(@now, hours, :hour)
