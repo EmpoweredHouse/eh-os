@@ -161,7 +161,10 @@ Whatever carries the events has to meet what ehos_contract already asks of a bus
     while NATS is slow or does not answer, waits for a later pass. A time the operator refuses
     keeps the consumer as it is, with what it holds, but for one an earlier grant made: when the
     new grant is more than 1 minute ahead of the operator's clock, the pass makes that consumer
-    again at once, starting at the new grant's time, and still refuses the time
+    again at once, starting at the new grant's time, and still refuses the time. NATS reads that
+    time only when it makes the consumer, to choose its first message: while the time is ahead,
+    that is the next message published, so the remake, not the grant's time, is where the
+    consumer starts, and the consumer and its parked copies take what is published after it
     ([D-228](../../adr/0228-a-grant-takes-a-new-time-later-than-its-last-whenever-its-version-in-force-may-have-broken-it-and-the-operator-makes-again-at-once-a-consumer-whose-new-grant-is-ahead-of-its-clock.md)).
   - A consumer made again loses the messages it had not acknowledged, and its parked copies. The
     database counts each change of a version in force, whoever writes it, and a grant keeps its
