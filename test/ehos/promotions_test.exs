@@ -1783,23 +1783,39 @@ defmodule Ehos.PromotionsTest do
         |> Repo.insert!()
       end
 
+      # #2490: the review, the waiting list and a new request say so before the approval does.
+      assert {:ok, %{assistants_changed: true} = review} =
+               Promotions.review(c.owner, promotion.id)
+
+      refute review.approvable?
+
+      assert {:ok, %{waiting: [%{promotion: %{id: id}, stale: true}]}} =
+               Promotions.overview(c.owner, "ledger")
+
+      assert id == promotion.id
+
       assert {:error, :changed} = Promotions.approve(c.owner, promotion.id)
       assert state(promotion) == :requested
 
       assert [%Event{details: %{"assistant_document_changed" => true}}] =
                events("promotion.approve", :refused)
+
+      assert {:ok, again} = request(c, nil, Repo.get!(Deployment, promotion.candidate_id))
+      refute again.id == promotion.id
     end
 
     # #2053: a version in force with no deployment pending, starting or active then is no document,
     # and one in force since moved it.
-    test "binds a request made while no deployment ran in production to no document" do
+    test "binds a request made while no deployment ran in production to no document", c do
       asked = %Promotion{
-        in_force_deployment_id: nil,
-        in_force_digest: "sha256:" <> String.duplicate("c", 64)
+        application_id: c.application.id,
+        environment_id: c.production.id,
+        in_force_deployment_id: nil
       }
 
-      assert Lookup.assistant_moved?(asked, Ecto.UUID.generate())
-      refute Lookup.assistant_moved?(asked, nil)
+      refute Lookup.assistant_moved?(asked)
+      in_production(c, opening(c, [{"ledger.flag_entry", "command"}]))
+      assert Lookup.assistant_moved?(asked)
     end
 
     test "is not read without the deployment in force when it was asked for" do
