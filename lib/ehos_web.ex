@@ -80,7 +80,8 @@ defmodule EhosWeb do
 
   @doc """
   What `use EhosWeb, :html` puts in a module of function components: `EhosWeb.CoreComponents`,
-  Gettext, `~p` and the aliases templates use.
+  the frame and the table card of `EhosDesign.Components`, Gettext, `~p` and the aliases
+  templates use.
   """
   @spec html() :: Macro.t()
   def html do
@@ -105,6 +106,8 @@ defmodule EhosWeb do
       import Phoenix.HTML
       # Core UI components
       import EhosWeb.CoreComponents
+      # D-86: the frame of an object's page and the table card, from the design system.
+      import EhosDesign.Components, only: [object_header: 1, object_tabs: 1, table_card: 1]
 
       # Common modules used in templates
       alias EhosWeb.Layouts
