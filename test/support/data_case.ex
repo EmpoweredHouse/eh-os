@@ -111,11 +111,16 @@ defmodule Ehos.DataCase do
   end
 
   # D-100: creating an environment asks whether a deployment object still names its name, and a
-  # teardown deletes deployments' objects. A test that cares expects them itself; this answers the
-  # rest as an empty cluster would.
+  # teardown deletes deployments' objects. D-226: a write of a subscriber's deployment reads the
+  # grants' times its object carries. A test that cares expects them itself; this answers the rest
+  # as an empty cluster would.
   defp deployments_cluster_stub do
     Hammox.stub(Ehos.Deployments.ClusterMock, :deployment_objects, fn -> {:ok, %{}} end)
     Hammox.stub(Ehos.Deployments.ClusterMock, :delete_deployment, fn _name -> :ok end)
+
+    Hammox.stub(Ehos.Deployments.ClusterMock, :deployment_spec, fn _name ->
+      {:error, :not_found}
+    end)
   end
 
   @doc """

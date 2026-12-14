@@ -1148,9 +1148,8 @@ defmodule Ehos.Operator.Nats.StreamsTest do
            ]
   end
 
-  # #2413, D-226 (proposed): a release raises the deployment's generation and keeps the grant; the
-  # consumer that waits starts from the time its grant came in force, which the spec carries.
-  @tag :known_defect
+  # #2413, D-226: a release raises the deployment's generation and keeps the grant; the consumer
+  # that waits starts from the time its grant came in force, which the spec carries.
   test "makes a consumer late from its grant's time after a release", c do
     ledger = Streams.consumer_name("office", @invoices, @ledger)
     account = FakeJetStream.stub(%{"billing" => {stream("billing"), []}})
@@ -1187,9 +1186,8 @@ defmodule Ehos.Operator.Nats.StreamsTest do
            ]
   end
 
-  # #2413, D-226 (proposed): the grant was revoked and given again while no pass ran, so the
-  # consumer in place was made under the earlier grant and holds what was published between.
-  @tag :known_defect
+  # #2413, D-226: the grant was revoked and given again while no pass ran, so the consumer in
+  # place was made under the earlier grant and holds what was published between.
   test "makes again a consumer an earlier grant made, from its grant's time", c do
     ledger = Streams.consumer_name("office", @invoices, @ledger)
 
@@ -1221,8 +1219,8 @@ defmodule Ehos.Operator.Nats.StreamsTest do
            ]
   end
 
-  # D-226 (proposed): a consumer its grant made is kept, whatever its start; an operator that makes
-  # every consumer with a grant's time again fails here.
+  # D-226: a consumer its grant made is kept, whatever its start; an operator that makes every
+  # consumer with a grant's time again fails here.
   test "keeps a consumer whose metadata names its grant's time", c do
     ledger = Streams.consumer_name("office", @invoices, @ledger)
 
@@ -1248,9 +1246,8 @@ defmodule Ehos.Operator.Nats.StreamsTest do
     assert writes(account) == []
   end
 
-  # #2413, D-226 (proposed): a consumer made before grants had times is kept, and gets its grant's
-  # time, so that a later grant can tell it apart.
-  @tag :known_defect
+  # #2413, D-226: a consumer made before grants had times is kept, and gets its grant's time, so
+  # that a later grant can tell it apart.
   test "writes its grant's time into a consumer made before grants had times", c do
     ledger = Streams.consumer_name("office", @invoices, @ledger)
     held = Map.put(consumer("office", @ledger, :recent), "opt_start_time", "2026-11-27T09:00:00Z")
@@ -1274,6 +1271,357 @@ defmodule Ehos.Operator.Nats.StreamsTest do
              {:update_consumer, "billing",
               Map.put(held, "metadata", %{"ehos_granted" => "2026-11-28T11:50:00Z"})}
            ]
+  end
+
+  describe "a consumer's grant's time (D-226)" do
+    setup do
+      %{
+        ledger: Streams.consumer_name("office", @invoices, @ledger),
+        audit: Streams.consumer_name("office", @invoices, @audit)
+      }
+    end
+
+    test "keeps a consumer whose grant names a time before its metadata's, and says so", c do
+      held = granted_consumer(@ledger, "2026-11-28T11:50:00Z")
+      account = FakeJetStream.stub(%{"billing" => {stream("billing"), [{c.ledger, held}]}})
+      mock_keys_and_ca(c.keys)
+
+      assert {:ok, %{refused: [refused]}} =
+               Streams.ensure(
+                 @conn,
+                 environment(["billing"]),
+                 granted_deployments(%{@ledger => "2026-11-28T11:40:00Z"}),
+                 c.settings,
+                 @now
+               )
+
+      assert refused =~ "before the grant that made the consumer"
+      assert writes(account) == []
+      refute Enum.any?(FakeJetStream.writes(account), &match?({:update_consumer, _, _}, &1))
+    end
+
+    test "keeps a consumer whose metadata names its grant's time written another way", c do
+      held = granted_consumer(@ledger, "2026-11-28T12:50:00+01:00")
+      account = FakeJetStream.stub(%{"billing" => {stream("billing"), [{c.ledger, held}]}})
+      mock_keys_and_ca(c.keys)
+
+      assert {:ok, %{refused: []}} =
+               Streams.ensure(
+                 @conn,
+                 environment(["billing"]),
+                 granted_deployments(%{@ledger => "2026-11-28T11:50:00.000000Z"}),
+                 c.settings,
+                 @now
+               )
+
+      assert writes(account) == []
+      refute Enum.any?(FakeJetStream.writes(account), &match?({:update_consumer, _, _}, &1))
+    end
+
+    test "refuses a grant's time it cannot read, and makes no consumer of it", c do
+      account = FakeJetStream.stub(%{"billing" => {stream("billing"), []}})
+      mock_keys_and_ca(c.keys)
+
+      deployments =
+        granted_deployments(%{@ledger => "yesterday", @audit => "2026-11-28T11:50:00Z"})
+
+      assert {:ok, %{refused: [refused]}} =
+               Streams.ensure(@conn, environment(["billing"]), deployments, c.settings, @now)
+
+      assert refused =~ "cannot read the time of the grant of the durable consumer #{c.ledger}"
+
+      assert [{:create_consumer, "billing", %{"durable_name" => audit}}] = writes(account)
+      assert audit == c.audit
+    end
+
+    test "keeps a consumer whose metadata it cannot read, and says so", c do
+      held = granted_consumer(@ledger, "not a time")
+      account = FakeJetStream.stub(%{"billing" => {stream("billing"), [{c.ledger, held}]}})
+      mock_keys_and_ca(c.keys)
+
+      assert {:ok, %{refused: [refused]}} =
+               Streams.ensure(
+                 @conn,
+                 environment(["billing"]),
+                 granted_deployments(%{@ledger => "2026-11-28T11:50:00Z"}),
+                 c.settings,
+                 @now
+               )
+
+      assert refused =~ "cannot read the time of the grant that made the durable consumer"
+      assert writes(account) == []
+      refute Enum.any?(FakeJetStream.writes(account), &match?({:update_consumer, _, _}, &1))
+    end
+
+    # The operator's clock is at 12:00:00: a minute ahead is taken, a second more is not.
+    test "refuses a grant's time more than 1 minute ahead of its clock", c do
+      held = granted_consumer(@ledger, "2026-11-28T11:00:00Z")
+      account = FakeJetStream.stub(%{"billing" => {stream("billing"), [{c.ledger, held}]}})
+      mock_keys_and_ca(c.keys)
+
+      deployments =
+        granted_deployments(%{
+          @ledger => "2026-11-28T12:01:01Z",
+          @audit => "2026-11-28T12:01:00Z"
+        })
+
+      assert {:ok, %{refused: [refused]}} =
+               Streams.ensure(@conn, environment(["billing"]), deployments, c.settings, @now)
+
+      assert refused =~ "more than 1 minute after the clock of the operator"
+
+      assert writes(account) == [
+               {:create_consumer, "billing", granted_consumer(@audit, "2026-11-28T12:01:00Z")}
+             ]
+    end
+
+    test "refuses a consumer NATS answers without its metadata, and does not delete it again",
+         c do
+      account = FakeJetStream.stub(%{"billing" => {stream("billing"), []}}, no_metadata: true)
+      mock_keys_and_ca(c.keys)
+      mock_keys_and_ca(c.keys)
+      deployments = granted_deployments(%{@ledger => "2026-11-28T11:50:00Z"})
+
+      assert {:ok, %{refused: [made]}} =
+               Streams.ensure(@conn, environment(["billing"]), deployments, c.settings, @now)
+
+      assert made =~ "without its metadata"
+      first = FakeJetStream.writes(account)
+
+      assert {:ok, %{refused: [kept]}} =
+               Streams.ensure(@conn, environment(["billing"]), deployments, c.settings, @now)
+
+      assert kept =~ "NATS kept no metadata of the durable consumer #{c.ledger}"
+      assert FakeJetStream.writes(account) == first
+    end
+
+    # The stream took message 5 at 11:00, under the grant revoked since, and the old consumer did
+    # not take it by 12:00:30, after the pass began; the consumer's grant is in force again from
+    # 11:30.
+    test "purges a consumer's parked copies when it makes it again, and parks none from before its grant",
+         c do
+      [parking, parked] = Parking.configs(1_073_741_824)
+      held = granted_consumer(@ledger, "2026-11-28T10:00:00Z")
+
+      account =
+        FakeJetStream.stub(
+          %{
+            "billing" => {stream("billing"), [{c.ledger, held}]},
+            "EHOS_PARKING" => {parking, []},
+            "EHOS_PARKED" => {parked, []}
+          },
+          messages: %{
+            "billing" => [{5, @invoices, "{}", [{"Nats-Msg-Id", "event-5"}]}],
+            "EHOS_PARKING" => [advisory(1, c.ledger, 5, "2026-11-28T12:00:30Z")],
+            "EHOS_PARKED" => [copy(3, c.ledger)]
+          }
+        )
+
+      mock_keys_and_ca(c.keys)
+
+      assert {:ok, %{refused: [], parking: %{parked: [], status: status}}} =
+               Streams.ensure(
+                 @conn,
+                 environment(["billing"]),
+                 granted_deployments(%{@ledger => "2026-11-28T11:30:00Z"}),
+                 c.settings,
+                 @now
+               )
+
+      assert %{"readTo" => 1, "count" => 0, "messages" => [], "lost" => []} = status
+      assert FakeJetStream.messages(account, "EHOS_PARKED") == []
+
+      assert writes(account) == [
+               {:purge_stream, "EHOS_PARKED", "$EHOS.PARKED.billing.#{c.ledger}"},
+               {:delete_consumer, "billing", c.ledger},
+               {:create_consumer, "billing", granted_consumer(@ledger, "2026-11-28T11:30:00Z")}
+             ]
+    end
+
+    # The consumer NATS holds was made on 1 November, before grants had times, and its grant's
+    # time is the one the upgrade wrote: it took message 5 itself, and did not take it by 11:40.
+    test "parks a message from before its grant's time that the consumer it holds did not take",
+         c do
+      [parking, parked] = Parking.configs(1_073_741_824)
+
+      FakeJetStream.stub(
+        %{
+          "billing" =>
+            {stream("billing"), [{c.ledger, granted_consumer(@ledger, "2026-11-28T11:30:00Z")}]},
+          "EHOS_PARKING" => {parking, []},
+          "EHOS_PARKED" => {parked, []}
+        },
+        messages: %{
+          "billing" => [{5, @invoices, "{}", [{"Nats-Msg-Id", "event-5"}]}],
+          "EHOS_PARKING" => [advisory(1, c.ledger, 5, "2026-11-28T11:40:00Z")]
+        },
+        consumer_info: %{{"billing", c.ledger} => %{"created" => "2026-11-01T09:00:00Z"}}
+      )
+
+      mock_keys_and_ca(c.keys)
+
+      assert {:ok, %{refused: [], parking: %{parked: [%{"id" => "event-5"}]}}} =
+               Streams.ensure(
+                 @conn,
+                 environment(["billing"]),
+                 granted_deployments(%{@ledger => "2026-11-28T11:30:00Z"}),
+                 c.settings,
+                 @now
+               )
+    end
+
+    # NATS did not say when it made the consumer it holds: a message from before its grant's time
+    # may be of a revoked grant, and is not parked.
+    test "parks no message from before its grant's time for a consumer NATS gave no creation time of",
+         c do
+      [parking, parked] = Parking.configs(1_073_741_824)
+
+      account =
+        FakeJetStream.stub(
+          %{
+            "billing" =>
+              {stream("billing"), [{c.ledger, granted_consumer(@ledger, "2026-11-28T11:30:00Z")}]},
+            "EHOS_PARKING" => {parking, []},
+            "EHOS_PARKED" => {parked, []}
+          },
+          messages: %{
+            "billing" => [{5, @invoices, "{}", [{"Nats-Msg-Id", "event-5"}]}],
+            "EHOS_PARKING" => [advisory(1, c.ledger, 5, "2026-11-28T11:40:00Z")]
+          }
+        )
+
+      mock_keys_and_ca(c.keys)
+
+      assert {:ok, %{refused: [], parking: %{parked: [], status: status}}} =
+               Streams.ensure(
+                 @conn,
+                 environment(["billing"]),
+                 granted_deployments(%{@ledger => "2026-11-28T11:30:00Z"}),
+                 c.settings,
+                 @now
+               )
+
+      assert %{"readTo" => 1, "lost" => []} = status
+      assert FakeJetStream.messages(account, "EHOS_PARKED") == []
+    end
+
+    # The purge took copy 3 from between copies of another consumer, NATS then refused to delete
+    # the consumer, and the pass parked message 5, of 11:00, under the grant of 10:30: the status
+    # lists that copy, not the one purged.
+    test "lists no copy it purged, also when NATS refuses to delete the consumer", c do
+      [parking, parked] = Parking.configs(1_073_741_824)
+
+      FakeJetStream.stub(
+        %{
+          "billing" =>
+            {stream("billing"),
+             [
+               {c.ledger, granted_consumer(@ledger, "2026-11-28T10:00:00Z")},
+               {c.audit, granted_consumer(@audit, "2026-11-28T10:00:00Z")}
+             ]},
+          "EHOS_PARKING" => {parking, []},
+          "EHOS_PARKED" => {parked, []}
+        },
+        messages: %{
+          "billing" => [{5, @invoices, "{}", [{"Nats-Msg-Id", "event-5"}]}],
+          "EHOS_PARKING" => [advisory(1, c.ledger, 5, "2026-11-28T11:40:00Z")],
+          "EHOS_PARKED" => [copy(2, c.audit), copy(3, c.ledger), copy(4, c.audit)]
+        },
+        refuse: "$JS.API.CONSUMER.DELETE.billing.#{c.ledger}"
+      )
+
+      mock_keys_and_ca(c.keys)
+
+      listed =
+        for {seq, consumer} <- [{2, c.audit}, {3, c.ledger}, {4, c.audit}],
+            do: %{"sequence" => seq, "consumer" => consumer, "id" => "event-5"}
+
+      environment =
+        put_in(environment(["billing"]), ["status", "eventsParked"], %{"messages" => listed})
+
+      deployments =
+        granted_deployments(%{
+          @ledger => "2026-11-28T10:30:00Z",
+          @audit => "2026-11-28T10:00:00Z"
+        })
+
+      assert {:ok, %{refused: [_refused], parking: %{status: status}}} =
+               Streams.ensure(@conn, environment, deployments, c.settings, @now)
+
+      assert Enum.map(status["messages"], &{&1["sequence"], &1["consumer"]}) ==
+               [{2, c.audit}, {4, c.audit}, {5, c.ledger}]
+    end
+
+    test "makes again the other consumers when NATS refuses to make one again", c do
+      held = [
+        {c.ledger, granted_consumer(@ledger, "2026-11-28T10:00:00Z")},
+        {c.audit, granted_consumer(@audit, "2026-11-28T10:00:00Z")}
+      ]
+
+      account =
+        FakeJetStream.stub(%{"billing" => {stream("billing"), held}},
+          refuse: "$JS.API.CONSUMER.DELETE.billing.#{c.audit}"
+        )
+
+      mock_keys_and_ca(c.keys)
+
+      deployments =
+        granted_deployments(%{
+          @ledger => "2026-11-28T11:30:00Z",
+          @audit => "2026-11-28T11:30:00Z"
+        })
+
+      assert {:ok, %{refused: [refused]}} =
+               Streams.ensure(@conn, environment(["billing"]), deployments, c.settings, @now)
+
+      assert refused =~ "NATS did not delete the consumer #{c.audit}"
+
+      assert writes(account) == [
+               {:delete_consumer, "billing", c.ledger},
+               {:create_consumer, "billing", granted_consumer(@ledger, "2026-11-28T11:30:00Z")}
+             ]
+    end
+
+    # A pass whose write of the status failed made the stream and did not record it.
+    test "gives a consumer on a stream it holds and did not record its grant's time", c do
+      account = FakeJetStream.stub(%{"billing" => {stream("billing"), []}})
+      mock_keys_and_ca(c.keys)
+
+      assert {:ok, %{refused: []}} =
+               Streams.ensure(
+                 @conn,
+                 environment([]),
+                 granted_deployments(%{@ledger => "2026-11-28T11:40:00Z"}),
+                 c.settings,
+                 @now
+               )
+
+      assert writes(account) == [
+               {:create_consumer, "billing", granted_consumer(@ledger, "2026-11-28T11:40:00Z")}
+             ]
+    end
+
+    test "gives a consumer on a stream it makes every message, and its grant's time", c do
+      account = FakeJetStream.stub(%{})
+      mock_keys_and_ca(c.keys)
+
+      assert {:ok, %{refused: []}} =
+               Streams.ensure(
+                 @conn,
+                 environment([]),
+                 granted_deployments(%{@ledger => "2026-11-28T11:40:00Z"}),
+                 c.settings,
+                 @now
+               )
+
+      assert writes(account) == [
+               {:create_stream, stream("billing")},
+               {:create_consumer, "billing",
+                Map.put(consumer("office", @ledger, "all"), "metadata", %{
+                  "ehos_granted" => "2026-11-28T11:40:00Z"
+                })}
+             ]
+    end
   end
 
   test "makes a consumer late from minutes before the time recorded for the same write", c do
@@ -3291,8 +3639,7 @@ defmodule Ehos.Operator.Nats.StreamsTest do
     %{"metadata" => metadata, "spec" => spec}
   end
 
-  # D-226 (proposed): since when each engine consumer's grant is in force, as the governance plane
-  # writes it.
+  # D-226: since when each engine consumer's grant is in force, as the governance plane writes it.
   defp granted(opts, consumers) do
     case opts[:granted] do
       nil ->
@@ -3301,6 +3648,26 @@ defmodule Ehos.Operator.Nats.StreamsTest do
       times ->
         for consumer <- consumers, do: %{"consumer" => consumer, "since" => times[consumer]}
     end
+  end
+
+  # D-226: the publisher, and office subscribing with each engine consumer of `granted`, whose
+  # grant is in force since its time.
+  defp granted_deployments(granted) do
+    [
+      deployment("billing", publishes: [@invoices]),
+      deployment("office",
+        subscribes: %{@invoices => granted |> Map.keys() |> Enum.sort()},
+        granted: granted
+      )
+    ]
+  end
+
+  # A consumer started at `since`, whose metadata names `since` as its grant's time.
+  defp granted_consumer(engine_consumer, since) do
+    "office"
+    |> consumer(engine_consumer, :recent)
+    |> Map.put("opt_start_time", since)
+    |> Map.put("metadata", %{"ehos_granted" => since})
   end
 
   defp maybe_put(map, _key, nil), do: map

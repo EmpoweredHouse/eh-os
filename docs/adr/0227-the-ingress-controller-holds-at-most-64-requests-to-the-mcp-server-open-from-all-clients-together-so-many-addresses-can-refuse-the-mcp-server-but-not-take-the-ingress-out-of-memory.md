@@ -5,7 +5,7 @@ decision-makers: [Emil]
 consulted: []
 ---
 
-# D-225 · The ingress controller holds at most 64 requests to the MCP server open from all clients together, so many addresses can refuse the MCP server but not take the ingress out of memory
+# D-227 · The ingress controller holds at most 64 requests to the MCP server open from all clients together, so many addresses can refuse the MCP server but not take the ingress out of memory
 
 ## Context and problem statement
 

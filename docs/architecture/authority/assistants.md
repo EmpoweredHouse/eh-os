@@ -4,7 +4,7 @@
 
 **Maturity:** [Built](https://github.com/EmpoweredHouse/eh-os/releases/tag/v0.39.0) ([what it means](../glossary.md#how-real-a-part-is))
 
-**Records:** [D-214](../../adr/0214-a-person-reaches-applications-from-an-ai-assistant-through-one-mcp-server-ehos-runs-signed-in-as-themselves-with-a-fixed-set-of-tools-over-what-each-application-opens-to-assistants.md), [D-215](../../adr/0215-an-assistant-connects-to-one-environment-at-an-address-of-its-own-production-at-the-root-of-the-mcp-server-s-host.md), [D-217](../../adr/0217-ehos-keeps-the-redirect-uris-of-an-ai-assistant-s-client-document-that-it-allows-and-refuses-a-document-with-none-left.md), [D-219](../../adr/0219-ehos-knows-claude-ai-claude-code-and-chatgpt-whose-hosts-the-chart-names-by-default-and-an-assistant-s-client-may-prove-itself-with-a-key-its-document-names.md), [D-225](../../adr/0225-the-ingress-controller-holds-at-most-64-requests-to-the-mcp-server-open-from-all-clients-together-so-many-addresses-can-refuse-the-mcp-server-but-not-take-the-ingress-out-of-memory.md)
+**Records:** [D-214](../../adr/0214-a-person-reaches-applications-from-an-ai-assistant-through-one-mcp-server-ehos-runs-signed-in-as-themselves-with-a-fixed-set-of-tools-over-what-each-application-opens-to-assistants.md), [D-215](../../adr/0215-an-assistant-connects-to-one-environment-at-an-address-of-its-own-production-at-the-root-of-the-mcp-server-s-host.md), [D-217](../../adr/0217-ehos-keeps-the-redirect-uris-of-an-ai-assistant-s-client-document-that-it-allows-and-refuses-a-document-with-none-left.md), [D-219](../../adr/0219-ehos-knows-claude-ai-claude-code-and-chatgpt-whose-hosts-the-chart-names-by-default-and-an-assistant-s-client-may-prove-itself-with-a-key-its-document-names.md), [D-227](../../adr/0227-the-ingress-controller-holds-at-most-64-requests-to-the-mcp-server-open-from-all-clients-together-so-many-addresses-can-refuse-the-mcp-server-but-not-take-the-ingress-out-of-memory.md)
 
 <!-- /generated -->
 
@@ -220,7 +220,7 @@ server answers reads and sends commands.
   addresses and also the console, EHOS's API and the data gateway's, and the ingress controller limits each client
   address, or an IPv6 client's whole /64, before the server reads a token. Each replica of it also holds at most 64 requests to the server open from all
   clients together, by a key it sets on each request itself, so many addresses can refuse the server to everyone but cannot take the ingress
-  controller, and the console and the applications with it, out of memory ([D-225](../../adr/0225-the-ingress-controller-holds-at-most-64-requests-to-the-mcp-server-open-from-all-clients-together-so-many-addresses-can-refuse-the-mcp-server-but-not-take-the-ingress-out-of-memory.md);
+  controller, and the console and the applications with it, out of memory ([D-227](../../adr/0227-the-ingress-controller-holds-at-most-64-requests-to-the-mcp-server-open-from-all-clients-together-so-many-addresses-can-refuse-the-mcp-server-but-not-take-the-ingress-out-of-memory.md);
   [`deploy/charts/ehos/templates/mcp.yaml`](../../../deploy/charts/ehos/templates/mcp.yaml),
   [`mcp_test.yaml`](../../../deploy/charts/ehos/tests/mcp_test.yaml)).
 - The MCP server takes an assistant token for the address it was sent to, under the read scope,

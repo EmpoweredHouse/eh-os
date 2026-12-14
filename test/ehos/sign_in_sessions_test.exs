@@ -2,8 +2,10 @@ defmodule Ehos.SignInSessionsTest do
   # D-64, D-89: what ends a sign-in, asked of the context that keeps its rows. Ending sessions keeps
   # each as ended once, whatever the list's repeats; ending a person's sign-ins at one client cuts
   # off their codes not yet exchanged and revokes their refresh families, and leaves another client's.
-  use Ehos.DataCase, async: true
+  # Its plan tests write the sign-in tables' statistics, as Ehos.Repo.PruneTest's do.
+  use Ehos.DataCase, async: true, group: :sign_in_statistics
 
+  alias Ehos.SignIn.CodeStore
   alias Ehos.SignInSessions
   alias Ehos.SignInSessions.{Code, EndedSession, RefreshToken, RevokedFamily}
 
@@ -103,6 +105,61 @@ defmodule Ehos.SignInSessionsTest do
         ],
         {delete, flag} = SignInSessions.cut_off_queries(criteria),
         {kind, query} <- [delete_all: delete, update_all: flag] do
+      {sql, params} = Repo.to_sql(kind, query)
+
+      plan =
+        Repo.query!("EXPLAIN (GENERIC_PLAN, COSTS OFF) " <> sql, params).rows
+        |> Enum.map_join("\n", &hd/1)
+
+      assert plan =~ index
+      refute plan =~ "Seq Scan"
+    end
+  end
+
+  # D-64: attesto revokes a family's access tokens by the family its redemption issued, and a
+  # password change revokes a person's refresh families by subject. Neither may read its table
+  # whole: a redeemed code stays while its family has a token.
+  test "a family's codes, and a person's refresh tokens, are found by an index" do
+    now = DateTime.truncate(DateTime.utc_now(), :second)
+
+    {codes, tokens} =
+      for n <- 1..20_000, reduce: {[], []} do
+        {codes, tokens} ->
+          code = %{
+            code_hash: "family-plan-#{System.unique_integer([:positive])}",
+            consumed_meta: %{"family_id" => "family-#{n}", "subject" => "person-#{n}"},
+            expires_at: 4_102_444_800
+          }
+
+          token = %{
+            token_hash: "subject-plan-#{System.unique_integer([:positive])}",
+            family_id: "family-#{n}",
+            generation: 0,
+            data: %{"client_id" => "https://assistant.example/#{n}", "subject" => "person-#{n}"},
+            expires_at: 4_102_444_800,
+            consumed: false,
+            issued_at: now
+          }
+
+          {[code | codes], [token | tokens]}
+      end
+
+    for chunk <- Enum.chunk_every(codes, 5_000), do: Repo.insert_all(Code, chunk)
+    for chunk <- Enum.chunk_every(tokens, 5_000), do: Repo.insert_all(RefreshToken, chunk)
+    Repo.query!("ANALYZE sign_in_codes")
+    Repo.query!("ANALYZE sign_in_refresh_tokens")
+
+    revoked =
+      from(c in CodeStore.family_codes("family-1"), update: [set: [access_token_revoked: true]])
+
+    for {kind, query, index} <- [
+          {:update_all, revoked, "sign_in_codes_family_index"},
+          {:all, SignInSessions.subject_families("person-1", :listed),
+           "sign_in_refresh_tokens_subject_index"},
+          # By the client's index or the subject's: either reads a few rows.
+          {:all, SignInSessions.subject_families("person-1", "https://assistant.example/1"),
+           ~r/sign_in_refresh_tokens_(client|subject)_index/}
+        ] do
       {sql, params} = Repo.to_sql(kind, query)
 
       plan =

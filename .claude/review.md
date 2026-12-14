@@ -104,11 +104,12 @@ session does not know.
 - **A change to a procedure** changes how work is planned or looked back on, the procedures of
   `ehos-core`. It moves the `ref` in `.claude/settings.json`, or changes `CONTRIBUTING.md`,
   "Where the work is recorded", "From a step to `main`" or "What leaves eh-os", which `plan` and
-  `retro` read as this repository's part. Until the benchmark
-  that ehos-tools' T-33 describes is merged, "How it was tested" has the line
-  `No benchmark exists yet.` Until the benchmark holds cases for them, the two reviews and the user
-  alone judge a change to `retro` or `plan`, or to this repository's part of them. The same line
-  says so.
+  `retro` read as this repository's part. ehos-tools' benchmark, `packages/bench` (its T-55),
+  holds cases for `pre-pr-review` alone, not for `plan` or `retro`. A `ref` move that changes
+  `pre-pr-review` links the benchmark's result in the ehos-tools pull request that changed it.
+  Until the benchmark holds cases for `plan` and `retro`, the two reviews and the user alone
+  judge a change to `retro` or `plan`, or to this repository's part of them, and "How it was
+  tested" has a line that says so.
 
 This repository has no `review section` check (#1162). Fill in "Review" all the same.
 
