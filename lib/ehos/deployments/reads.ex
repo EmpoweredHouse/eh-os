@@ -192,16 +192,11 @@ defmodule Ehos.Deployments.Reads do
             order_by: [desc: d.updated_at],
             preload: [:application, environment: e]
 
+        # D-98: a utility service's copy in another application's preview is none of the
+        # service's environments, as the history the row leads to says.
         query
         |> Repo.all()
-        |> Enum.filter(
-          &Enum.any?(
-            held,
-            fn at ->
-              Authority.contains?(at, {:application, &1.application_id, &1.environment_id})
-            end
-          )
-        )
+        |> Enum.filter(&visible?(held, &1.environment, &1.application_id))
     end
   end
 

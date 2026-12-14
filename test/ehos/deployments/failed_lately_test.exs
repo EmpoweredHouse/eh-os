@@ -86,6 +86,23 @@ defmodule Ehos.Deployments.FailedLatelyTest do
     assert Deployments.failed_lately(nil, [c.application_id]) == []
   end
 
+  test "lists nothing of a copy of the application in another application's preview", c do
+    preview =
+      Repo.insert!(%Ehos.Environments.Environment{
+        name: "other-pr-#{System.unique_integer([:positive])}",
+        type: :ephemeral,
+        expires_at: DateTime.add(DateTime.utc_now(:second), 1, :day),
+        template_id: Repo.insert!(%Ehos.Environments.Template{name: unique_name()}).id,
+        application_id: Repo.insert!(%Ehos.Applications.Application{name: unique_name()}).id
+      })
+
+    deployment(%{c | staging: preview}, :failed)
+
+    assert Deployments.failed_lately(c.scope, [c.application_id]) == []
+  end
+
+  defp unique_name, do: "other#{System.unique_integer([:positive])}"
+
   defp ids(deployments), do: Enum.map(deployments, & &1.id)
 
   defp deployment(c, state, attrs \\ []) do
