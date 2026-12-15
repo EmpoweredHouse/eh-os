@@ -494,7 +494,8 @@ defmodule Ehos.Dev.ServerCheck do
         kubeconfig: Path.join(ctx.dir, "kubeconfig"),
         runner: ctx.runner,
         progress: ctx.progress,
-        clock: Keyword.fetch!(ctx.server_opts, :clock)
+        clock: Keyword.fetch!(ctx.server_opts, :clock),
+        server_command: "ehosctl server"
       }
 
       {:ok, "EHOS #{version} answers at https://#{host}",

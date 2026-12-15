@@ -740,6 +740,58 @@ application answers at the domain, EHOS first moves it back to its own address, 
 waits for the next deployment. When the mapping is gone from the list, delete the CNAME record at
 your DNS provider.
 
+### How many connections the server accepts
+
+The ingress controller limits the connections that clients keep open, so that it stays within its
+memory. An `ehosctl` of 0.72.0 or later sets these limits at each install and upgrade:
+
+| Port | Connections from one client address | Connections from all addresses together |
+| --- | --- | --- |
+| 443 (HTTPS) | 64 | 280 |
+| 80 (HTTP) | 16 | 64 |
+
+A browser tab with the console keeps about 2 connections open, so the server serves about 100 to
+150 people at once. The ingress controller closes a connection past a limit at once, and writes
+the client's address in its log. `ehosctl server status` shows how many connections it refused in
+the last hour, and the last address. A refusal from `127.0.0.1` means that all addresses together
+held the most.
+
+If clients reach EHOS through one address, list that address:
+
+- a proxy or a load balancer in front of the server that hides the clients' addresses;
+- an office whose people reach the internet through one address.
+
+```bash
+ehosctl install --ingress-uncapped 203.0.113.7 --ingress-uncapped 198.51.100.0/24
+```
+
+`ehosctl upgrade` takes the same options. Each `--ingress-uncapped` takes an IPv4 address or a
+range. EHOS keeps the list at later installs and upgrades. A new `--ingress-uncapped` replaces the
+whole list, and `--no-ingress-uncapped` removes it. `ehosctl` refuses a range wider than /8, and a
+range that holds the addresses of the cluster's pods. On a cluster that does not say the ranges
+of its pods, it refuses every address. An address on the list is outside both limits. Its clients can take the ingress
+controller past its memory, so list only an address that you control.
+
+The limits do not stop an attack from many addresses. While the connections of all addresses
+together are at their limit, the ingress controller refuses every new client, also the people who
+use EHOS. Only protection in front of the server stops such an attack: the cloud provider's
+protection, or a service of its own.
+
+The limits hold between reloads of the ingress controller's configuration. The ingress controller
+reloads when a route or its pods change, for example when an application deploys. After a reload
+it counts again from zero, while the connections that were open stay open (#2533).
+
+To check the limits on your server, keep 70 connections open to port 443 from this computer for
+1 minute, with the server's address in place of `<address>`:
+
+```bash
+bash -c 'for i in $(seq 1 70); do exec {fd}<>/dev/tcp/<address>/443; done; sleep 60'
+```
+
+While it runs, `ehosctl server status` shows the refusals and the address of this computer. On a
+cluster that `ehosctl server` did not make, read them in the log of the ingress controller:
+`kubectl -n ehos-ingress logs -l app.kubernetes.io/name=traefik | grep 'max number of connections'`.
+
 ## 4 · Invite the first person
 
 Open the console once, and trust its CA or click through the warning of the browser as step 3
