@@ -55,7 +55,13 @@ defmodule Ehos.Audit.PlansTest do
       for n <- 1..@rows do
         # The retired application and environment acted in the oldest 20% of the record only, and
         # every refusal is there too: the reads that walked back through the whole record by time.
-        refused? = n <= 4_000 and rem(n, 33) == 0
+        # The retired application, and the first busy one, also have refusals outside the
+        # environment a reader of theirs is bound in: there the index of an application's refusals
+        # costs more than the one by application and environment, not the same (#2510).
+        refused? =
+          n <= 4_000 and
+            (rem(n, 33) == 0 or (n <= 2_000 and rem(n, 6) == 3) or
+               (n > 2_000 and rem(n, 39) == 0))
 
         {application, environment} =
           cond do
@@ -175,6 +181,19 @@ defmodule Ehos.Audit.PlansTest do
     test "a later page of the refusals of the reader of a retired application's environment starts at its cursor (#{mode} plan)",
          c do
       plan = plan(c.environment_reader, [outcome: :refused, before: c.before], @mode)
+
+      assert plan =~ "using audit_events_application_environment_refused_index on audit_events"
+      assert plan =~ @cursor_sought
+    end
+
+    test "a later page of the refusals of a retired application narrowed to its environment starts at its cursor (#{mode} plan)",
+         c do
+      plan =
+        plan(
+          c.reader,
+          [where: {:environment, c.gone.id}, outcome: :refused, before: c.before],
+          @mode
+        )
 
       assert plan =~ "using audit_events_application_environment_refused_index on audit_events"
       assert plan =~ @cursor_sought

@@ -855,9 +855,9 @@ defmodule Ehos.Audit do
     do: if(merged?(held), do: nil, else: one_place(narrowest(where, held), outcome))
 
   # Refusals by environment have no index in that order: their page stays in time order. A reader
-  # who has the application and the environment fixed reads them in that order through the index
-  # of refusals by both (#2510). A `where:` of an environment alone has no such index: a plan walks
-  # the refusals' index with the environment as a filter, or reads all of the environment's
+  # who has the application and the environment fixed reads them in time order through the index
+  # of refusals by both (#2510). A `where:` of an environment alone has no such index: a plan
+  # walks the refusals' index with the environment as a filter, or reads all of the environment's
   # refusals through the index by both, skipping over the applications, and sorts them.
   defp one_place({:environment, _id}, :refused), do: nil
   defp one_place(place, _outcome), do: place
