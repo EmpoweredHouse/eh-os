@@ -106,6 +106,9 @@ shows, is:
 | Monitoring | each application's health, logs and the metrics the console shows, alerts on them, and the retention of the log store and the external destination for logs and traces that [D-93](0093-every-workload-s-logs-and-traces-go-to-a-collector-ehos-runs-are-kept-per-application-and-environment-and-are-read-through-ehos.md) lets every installation set | one view over all applications |
 | Many applications | any number, each from its own repositories, the plumbing two applications need to cooperate (D-20), and the refusal of a promotion that would break another application's subscription ([D-132](0132-a-promotion-is-refused-when-it-would-stop-publishing-a-name-another-application-in-that-environment-subscribes-to-read-from-the-graph-documents-its-deployments-carry.md)) | consistency across applications, impact analysis of a change |
 
+An EE agreement also includes support from EmpoweredHouse. Support is not a name in a license's
+`features`, and CE has the community's help.
+
 The record of sign-in through the company's identity provider decides first whether sign-in with
 OIDC through one identity provider moves to CE, while SAML, SCIM, groups bound to roles and a
 required sign-in through the provider stay in EE. Many self-hosted products give basic OIDC sign-in
