@@ -1233,6 +1233,83 @@ defmodule Ehos.Dev.ClusterTest do
     end
   end
 
+  # #2551: k3d can give a node that starts again another address than the chart's policies name.
+  describe "start/1" do
+    test "starts the cluster, and installs nothing when the API server kept its address" do
+      calls = mock_programs_recording(exists: true)
+
+      assert start() == {:ok, "The cluster ehos is running. EHOS is at https://ehos.localhost"}
+      assert {"k3d", ["cluster", "start", "ehos"]} in calls.()
+      refute Enum.any?(calls.(), &match?({"helm", ["upgrade" | _]}, &1))
+    end
+
+    test "installs the chart again with the image that runs when the API server moved" do
+      calls = mock_programs_recording(exists: true, api_address: "192.168.107.2")
+
+      assert start(progress: progress_to(self())) == running(ca_file())
+
+      assert [ehos] =
+               for({"helm", ["upgrade", "--install", "ehos" | args]} <- calls.(), do: args)
+
+      assert Enum.any?(ehos, &String.contains?(&1, @digest))
+      refute Enum.any?(calls.(), &match?({"docker", ["build" | _]}, &1))
+
+      assert_received {:progress,
+                       {:step, "The API server is now at 192.168.107.2/32, which EHOS's" <> _}}
+    end
+
+    test "waits for the API server, whatever k3d said, and says what k3d said if it never answers" do
+      stub(ClockMock, :sleep, fn 2_000 -> :ok end)
+      refused = {"The connection to the server was refused\n", 1}
+      started = {"FATA failed to read a log line\n", 1}
+
+      mock_programs_recording(exists: true, started: started, ready: [refused, refused])
+      assert {:ok, "The cluster ehos is running" <> _} = start(clock: ClockMock)
+
+      mock_programs_recording(exists: true, started: started, ready: List.duplicate(refused, 90))
+
+      assert start(clock: ClockMock) ==
+               {:error,
+                "The API server of ehos did not answer within 180 seconds. k3d said:\n" <>
+                  "FATA failed to read a log line\n"}
+    end
+
+    test "installs nothing again when EHOS runs an image from elsewhere" do
+      calls =
+        mock_programs_recording(
+          exists: true,
+          api_address: "192.168.107.2",
+          running_image: "ghcr.io/empoweredhouse/ehos@#{@digest}"
+        )
+
+      assert {:error, "EHOS runs an image that is not from the cluster's registry." <> _} =
+               start()
+
+      refute Enum.any?(calls.(), &match?({"helm", ["upgrade" | _]}, &1))
+    end
+
+    test "starts nothing when there is no cluster" do
+      calls = mock_programs_recording(exists: false)
+
+      assert start() == {:error, "There is no cluster ehos. Run `mix ehos.cluster up`"}
+      refute Enum.any?(calls.(), &match?({"k3d", ["cluster", "start" | _]}, &1))
+    end
+  end
+
+  defp start(opts \\ []) do
+    Cluster.start(
+      Keyword.merge(
+        [
+          runner: CommandRunnerMock,
+          ca_file: ca_file(),
+          values_file: values_file(),
+          outside_database_dir: outside_dir()
+        ],
+        opts
+      )
+    )
+  end
+
   defp deploy(opts \\ []) do
     Cluster.deploy(
       Keyword.merge(
@@ -1288,6 +1365,17 @@ defmodule Ehos.Dev.ClusterTest do
     Process.put({__MODULE__, :outside_running}, Keyword.get(opts, :outside_running, false))
     # #1976: the chart's version the NATS server's claim template carries, "" when none.
     Process.put({__MODULE__, :nats_version}, Keyword.get(opts, :nats_version, ""))
+    # #2551: what `start` reads: the API server's answers to /readyz, one a call, then success;
+    # its address now; the address the chart's policies name; the image governance runs.
+    Process.put({__MODULE__, :ready}, Keyword.get(opts, :ready, []))
+
+    Process.put({__MODULE__, :start}, %{
+      started: Keyword.get(opts, :started, {"", 0}),
+      api_address: Keyword.get(opts, :api_address, "192.168.107.3"),
+      pinned: Keyword.get(opts, :pinned, "192.168.107.3/32"),
+      running_image:
+        Keyword.get(opts, :running_image, "k3d-ehos-registry.localhost:5111/ehos@#{@digest}")
+    })
 
     # Commands answered the same whatever came before.
     fixed = %{
@@ -1333,11 +1421,67 @@ defmodule Ehos.Dev.ClusterTest do
           {"", 0}
 
         true ->
-          answer(program, args, state.exists, push_output, Keyword.get(opts, :installed, false))
+          other_answer(program, args, state.exists, push_output, opts)
       end
     end)
 
     fn -> agent |> Agent.get(& &1.calls) |> Enum.reverse() end
+  end
+
+  defp other_answer(program, args, exists?, push_output, opts) do
+    start_answer(program, args, exists?) ||
+      answer(program, args, exists?, push_output, Keyword.get(opts, :installed, false))
+  end
+
+  # What `start` asks that nothing else does, or `nil`.
+  defp start_answer("k3d", ["cluster", "list", "--output", "json"], exists?),
+    do: {Jason.encode!(if exists?, do: [%{"name" => "ehos"}], else: []), 0}
+
+  defp start_answer("k3d", ["cluster", "start", "ehos"], _exists?),
+    do: Process.get({__MODULE__, :start}).started
+
+  defp start_answer("kubectl", [_, _, "get", "--raw", "/readyz"], _exists?), do: ready()
+
+  defp start_answer("kubectl", [_, _, "-n", "default", "get", "endpointslice" | _], _exists?) do
+    address = Process.get({__MODULE__, :start}).api_address
+
+    {Jason.encode!(%{
+       "endpoints" => [%{"addresses" => [address]}],
+       "ports" => [%{"port" => 6443}]
+     }), 0}
+  end
+
+  defp start_answer("kubectl", [_, _, "get", "networkpolicy" | _], _exists?),
+    do: {Jason.encode!(%{"items" => [api_policy(Process.get({__MODULE__, :start}).pinned)]}), 0}
+
+  defp start_answer("kubectl", [_, _, "-n", _, "get", "deployment", "ehos-governance" | _], _),
+    do: {Process.get({__MODULE__, :start}).running_image, 0}
+
+  defp start_answer(_program, _args, _exists?), do: nil
+
+  # The next of the `:ready` answers to /readyz, then success.
+  defp ready do
+    case Process.get({__MODULE__, :ready}) do
+      [answer | rest] ->
+        Process.put({__MODULE__, :ready}, rest)
+        answer
+
+      [] ->
+        {"ok", 0}
+    end
+  end
+
+  # A policy of the chart that lets its pods reach the API server at `cidr`, and DNS anywhere.
+  defp api_policy(cidr) do
+    %{
+      "metadata" => %{"name" => "ehos-data-to-dns-and-api", "namespace" => "ehos-data"},
+      "spec" => %{
+        "egress" => [
+          %{"to" => [%{"ipBlock" => %{"cidr" => "0.0.0.0/0"}}], "ports" => [%{"port" => 53}]},
+          %{"to" => [%{"ipBlock" => %{"cidr" => cidr}}], "ports" => [%{"port" => 6443}]}
+        ]
+      }
+    }
   end
 
   # What `k3d cluster create` answers: the next of the `:create` answers, then success, after

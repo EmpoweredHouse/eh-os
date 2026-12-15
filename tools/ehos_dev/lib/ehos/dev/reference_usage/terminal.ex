@@ -19,6 +19,8 @@ defmodule Ehos.Dev.ReferenceUsage.Terminal do
 
   @opened_seconds 60
   @login_ms 120_000
+  # The longest any command of the scenario may take; a deployment waits for its rollout.
+  @run_ms 900_000
 
   @typedoc "A person's terminal: the binary, its directory, where its browser writes, its env."
   @type t :: %{
@@ -70,18 +72,59 @@ defmodule Ehos.Dev.ReferenceUsage.Terminal do
     }
   end
 
-  @doc "Runs `ehosctl` with `args`: its exit status and what it printed, stdout and stderr."
-  @spec run(t(), [String.t()]) :: {non_neg_integer(), String.t()}
-  # sobelow_skip ["CI.System"]
-  def run(terminal, args) do
-    {output, status} =
-      System.cmd(terminal.binary, args,
-        env: terminal.env,
-        cd: terminal.dir,
-        stderr_to_stdout: true
-      )
+  @doc """
+  Runs `ehosctl` with `args`: its exit status and what it printed, stdout and stderr. Raises, after
+  it stops it, when it is still running after `timeout` milliseconds, 15 minutes by default.
+  """
+  @spec run(t(), [String.t()], pos_integer()) :: {non_neg_integer(), String.t()}
+  def run(terminal, args, timeout \\ @run_ms) do
+    port = open(terminal, args)
+    {:os_pid, os_pid} = Port.info(port, :os_pid)
+    deadline = System.monotonic_time(:millisecond) + timeout
 
-    {status, output}
+    case gather(port, [], deadline) do
+      {:exited, status, output} ->
+        {status, output}
+
+      :timeout ->
+        stop(port, os_pid, "-KILL")
+
+        raise "ehosctl #{Enum.join(Enum.take(args, 2), " ")} did not end within " <>
+                "#{div(timeout, 1000)} s"
+    end
+  end
+
+  defp gather(port, output, deadline) do
+    left = max(deadline - System.monotonic_time(:millisecond), 0)
+
+    receive do
+      {^port, {:data, data}} -> gather(port, [output | data], deadline)
+      {^port, {:exit_status, status}} -> {:exited, status, IO.iodata_to_binary(output)}
+    after
+      left -> :timeout
+    end
+  end
+
+  # Stops the program of `port` and its own programs, and takes what the port still sends out of
+  # the caller's mailbox.
+  # sobelow_skip ["CI.System"]
+  defp stop(port, os_pid, signal) do
+    if Port.info(port) do
+      pid = Integer.to_string(os_pid)
+      _ = System.cmd("pkill", [signal, "-P", pid], stderr_to_stdout: true)
+      _ = System.cmd("kill", [signal, pid], stderr_to_stdout: true)
+      Port.close(port)
+    end
+
+    flush(port)
+  end
+
+  defp flush(port) do
+    receive do
+      {^port, _message} -> flush(port)
+    after
+      0 -> :ok
+    end
   end
 
   @doc """
@@ -140,12 +183,7 @@ defmodule Ehos.Dev.ReferenceUsage.Terminal do
         {status, _output} -> raise "ehosctl login exited #{status}"
       end
     after
-      if Port.info(port) do
-        pid = Integer.to_string(os_pid)
-        _ = System.cmd("pkill", ["-TERM", "-P", pid], stderr_to_stdout: true)
-        _ = System.cmd("kill", ["-TERM", pid], stderr_to_stdout: true)
-        Port.close(port)
-      end
+      stop(port, os_pid, "-TERM")
     end
   end
 

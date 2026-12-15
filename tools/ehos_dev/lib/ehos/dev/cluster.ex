@@ -26,6 +26,9 @@ defmodule Ehos.Dev.Cluster do
       everything is ready and the console's certificate is issued. When `ehos-system` holds the
       Secret `ehos-pull-credential`, which the developer creates, the chart gives it to environments
       as their pull credential;
+    * `start/1` starts a stopped cluster again. When the API server came back at another address
+      than the chart's network policies name, as k3d can give it, it installs the chart again with
+      the image that runs, so EHOS's pods reach the API server again;
     * `down/1` deletes the cluster and its registry, once `:confirm` agrees;
     * `status/1` shows EHOS's pods.
 
@@ -77,6 +80,10 @@ defmodule Ehos.Dev.Cluster do
   # D-62: the installation's CA and its Secret, kept in cert-manager's namespace
   # (EhosPlatform.Install).
   @cert_manager_namespace "cert-manager"
+
+  # How long `start/1` waits for the API server: 90 tries, 2 seconds apart.
+  @api_attempts 90
+  @api_wait 2_000
 
   @enforce_keys [:name, :https_port, :registry, :registry_port]
   defstruct @enforce_keys ++ [k3s: nil]
@@ -444,12 +451,18 @@ defmodule Ehos.Dev.Cluster do
   def deploy(opts \\ []) do
     {cluster, runner, progress} = setup(opts)
 
+    with :ok <- require_cluster(cluster, runner),
+         {:ok, digest} <- build_ehos(cluster, runner, progress) do
+      install(cluster, runner, progress, digest, opts)
+    end
+  end
+
+  # The chart, with the image `digest` from the cluster's registry.
+  defp install(cluster, runner, progress, digest, opts) do
     ca_file = Keyword.get_lazy(opts, :ca_file, &ca_file/0)
 
-    with :ok <- require_cluster(cluster, runner),
-         {:ok, digest} <- build_ehos(cluster, runner, progress),
-         # D-59: the chart gives environments the CA's certificate, so it is read first.
-         :ok <- write_ca_certificate(cluster, runner, ca_file),
+    # D-59: the chart gives environments the CA's certificate, so it is read first.
+    with :ok <- write_ca_certificate(cluster, runner, ca_file),
          target = target(cluster, runner, progress),
          # A cluster that cannot say stops the deploy, rather than leaving environments without
          # the credential (ehos-tools#174).
@@ -532,6 +545,171 @@ defmodule Ehos.Dev.Cluster do
   def require_cluster(opts) do
     {cluster, runner, _progress} = setup(opts)
     require_cluster(cluster, runner)
+  end
+
+  @doc """
+  Starts the stopped cluster again and waits until its API server answers.
+
+  The chart's network policies name the API server's addresses as the chart read them when it was
+  installed. k3d can give the node another address when it starts: then EHOS's pods cannot reach
+  the API server, and its databases do not come back. In that case the chart is installed again,
+  with the checkout's chart and the EHOS image that runs, which reads the new address; no image is
+  built. Same options as `up/1`.
+  """
+  @spec start(keyword()) :: result()
+  def start(opts \\ []) do
+    {cluster, runner, progress} = setup(opts)
+    clock = Keyword.get(opts, :clock, ClockImpl)
+
+    with :present <- presence(cluster, runner),
+         progress.({:step, "Starting the cluster #{cluster.name}"}),
+         started = runner.run("k3d", ["cluster", "start", cluster.name]),
+         :ok <- api_ready(cluster, runner, clock, started, @api_attempts),
+         {:ok, api} <- api_endpoints(cluster, runner),
+         {:ok, pinned} <- pinned_addresses(cluster, runner, api.ports) do
+      mend(cluster, runner, progress, MapSet.subset?(pinned, api.addresses), api, opts)
+    else
+      :absent -> {:error, "There is no cluster #{cluster.name}. Run `mix ehos.cluster up`"}
+      {:error, _message} = error -> error
+    end
+  end
+
+  defp mend(cluster, _runner, _progress, true = _policies_current, _api, _opts),
+    do: {:ok, "The cluster #{cluster.name} is running. EHOS is at #{url(cluster)}"}
+
+  defp mend(cluster, runner, progress, false, api, opts) do
+    progress.(
+      {:step,
+       "The API server is now at #{Enum.join(api.addresses, ", ")}, which EHOS's network " <>
+         "policies do not name. Installing the chart again with the image that runs"}
+    )
+
+    with {:ok, digest} <- running_digest(cluster, runner),
+         do: install(cluster, runner, progress, digest, opts)
+  end
+
+  # k3d can say it failed while the node still comes up, so the API server decides.
+  defp api_ready(cluster, runner, clock, started, attempts) do
+    case runner.run("kubectl", ["--context", context(cluster), "get", "--raw", "/readyz"]) do
+      {_output, 0} ->
+        :ok
+
+      _not_yet when attempts > 1 ->
+        :ok = clock.sleep(@api_wait)
+        api_ready(cluster, runner, clock, started, attempts - 1)
+
+      _never ->
+        {:error,
+         "The API server of #{cluster.name} did not answer within " <>
+           "#{div(@api_attempts * @api_wait, 1000)} seconds. k3d said:\n" <> said(started)}
+    end
+  end
+
+  defp said({output, _status}) when is_binary(output), do: output
+  defp said({:error, :not_found}), do: "`k3d` is not installed"
+
+  # The API server's addresses, as the chart writes them in a policy, and its ports.
+  defp api_endpoints(cluster, runner) do
+    args = ["--context", context(cluster), "-n", "default", "get", "endpointslice", "kubernetes"]
+
+    with {:ok, slice} <- kubectl_json(runner, args ++ ["--output", "json"]) do
+      addresses =
+        for endpoint <- slice["endpoints"] || [],
+            address <- endpoint["addresses"] || [],
+            into: MapSet.new(),
+            do: if(String.contains?(address, ":"), do: address <> "/128", else: address <> "/32")
+
+      ports = for port <- slice["ports"] || [], into: MapSet.new(), do: port["port"]
+      {:ok, %{addresses: addresses, ports: ports}}
+    end
+  end
+
+  @doc """
+  The addresses the chart's network policies let a pod reach the API server at: each `ipBlock` of
+  an egress rule to one of `ports`, except one that admits any address.
+
+      iex> Ehos.Dev.Cluster.pinned(%{"items" => [%{"spec" => %{"egress" => [
+      ...>   %{"to" => [%{"ipBlock" => %{"cidr" => "192.168.107.3/32"}}], "ports" => [%{"port" => 6443}]},
+      ...>   %{"to" => [%{"ipBlock" => %{"cidr" => "0.0.0.0/0"}}], "ports" => [%{"port" => 6443}]},
+      ...>   %{"to" => [%{"ipBlock" => %{"cidr" => "10.0.0.0/8"}}], "ports" => [%{"port" => 53}]}
+      ...> ]}}]}, MapSet.new([6443]))
+      MapSet.new(["192.168.107.3/32"])
+  """
+  @spec pinned(map(), MapSet.t(pos_integer())) :: MapSet.t(String.t())
+  def pinned(policies, ports) do
+    for policy <- policies["items"] || [],
+        rule <- get_in(policy, ["spec", "egress"]) || [],
+        Enum.any?(rule["ports"] || [], &MapSet.member?(ports, &1["port"])),
+        to <- rule["to"] || [],
+        cidr = get_in(to, ["ipBlock", "cidr"]),
+        is_binary(cidr) and not String.ends_with?(cidr, "/0"),
+        into: MapSet.new(),
+        do: cidr
+  end
+
+  defp pinned_addresses(cluster, runner, ports) do
+    args = [
+      "--context",
+      context(cluster),
+      "get",
+      "networkpolicy",
+      "--all-namespaces",
+      "--selector",
+      "app.kubernetes.io/part-of=ehos,app.kubernetes.io/managed-by=Helm",
+      "--output",
+      "json"
+    ]
+
+    with {:ok, policies} <- kubectl_json(runner, args), do: {:ok, pinned(policies, ports)}
+  end
+
+  # The digest of the EHOS image governance runs, when it is one from the cluster's registry.
+  defp running_digest(cluster, runner) do
+    args =
+      Install.kubectl_args(target(cluster, runner, &Install.quiet/1), [
+        "-n",
+        @namespace,
+        "get",
+        "deployment",
+        "ehos-governance",
+        "--output",
+        ~S|jsonpath={.spec.template.spec.containers[?(@.name=="governance")].image}|
+      ])
+
+    repository = "#{cluster.registry}:#{cluster.registry_port}/ehos@"
+
+    case runner.run("kubectl", args) do
+      {output, 0} -> registry_digest(output, repository)
+      result -> failure("kubectl", result)
+    end
+  end
+
+  defp registry_digest(image, repository) do
+    case Regex.run(~r/#{Regex.escape(repository)}(sha256:[0-9a-f]{64})/, image,
+           capture: :all_but_first
+         ) do
+      [digest] ->
+        {:ok, digest}
+
+      nil ->
+        {:error,
+         "EHOS runs an image that is not from the cluster's registry. Run " <>
+           "`mix ehos.cluster deploy` to install the chart again with an image built here"}
+    end
+  end
+
+  defp kubectl_json(runner, args) do
+    case runner.run("kubectl", args) do
+      {output, 0} -> object(output)
+      result -> failure("kubectl", result)
+    end
+  end
+
+  defp object(output) do
+    case Jason.decode(output) do
+      {:ok, %{} = decoded} -> {:ok, decoded}
+      _other -> {:error, "kubectl answered something other than JSON:\n" <> output}
+    end
   end
 
   @doc """

@@ -9,6 +9,7 @@ defmodule Ehos.Dev.ReferenceUsage.Report do
   pods took to become ready in EHOS's upgrade. For the node and for k3s: the most working set and
   anonymous memory, the mean CPU, and the highest mean CPU of any minute. Then the node's memory
   per phase of the scenario, and how much more the node held with one more ephemeral environment.
+  The node's figures include the sampler's own `docker exec`, whose mean CPU is given beside them.
 
   Memory is given in MiB, rounded up; CPU in millicores, rounded.
   """
@@ -37,8 +38,8 @@ defmodule Ehos.Dev.ReferenceUsage.Report do
   def schema, do: @schema
 
   @doc """
-  What the samples, oldest first, say: `"pods"`, `"node"`, `"k3s"` and `"phases"`, as the file
-  holds them. `upgrade` names the phase in which EHOS was upgraded: a pod made in it says how many
+  What the samples, oldest first, say: `"pods"`, `"node"`, `"k3s"`, `"sampler"` and `"phases"`, as
+  the file holds them. `upgrade` names the phase in which EHOS was upgraded: a pod made in it says how many
   seconds it took to become ready.
   """
   @spec summarize([sample()], String.t()) :: map()
@@ -47,8 +48,19 @@ defmodule Ehos.Dev.ReferenceUsage.Report do
       "pods" => pods(samples, upgrade),
       "node" => cgroup(samples, & &1.readings.node),
       "k3s" => cgroup(samples, & &1.readings.k3s),
+      "sampler" => sampler(samples),
       "phases" => phases(samples)
     }
+  end
+
+  # The mean CPU the samples' own reading used in the node, from the first sample to the last: each
+  # sample after the first says what it cost. `nil` when no sample says it.
+  defp sampler([first | later]) do
+    costs = for %{readings: %{sampler_cpu_usec: usec}} <- later, is_integer(usec), do: usec
+    ms = DateTime.diff(List.last(later).at, first.at, :millisecond)
+
+    if costs != [] and ms > 0,
+      do: %{"mean_cpu_millicores" => round(Enum.sum(costs) / ms)}
   end
 
   @doc """
@@ -347,8 +359,17 @@ defmodule Ehos.Dev.ReferenceUsage.Report do
           ]
         end
 
-    columns(header, rows) <> ephemeral_line(run["ephemeral"]) <> requests_line(run["requests"])
+    columns(header, rows) <>
+      sampler_line(run["sampler"]) <>
+      ephemeral_line(run["ephemeral"]) <> requests_line(run["requests"])
   end
+
+  defp sampler_line(%{"mean_cpu_millicores" => cpu}),
+    do:
+      "\nThe node's CPU includes the sampler's own reading of the cgroups: " <>
+        "#{cpu} millicores on average."
+
+  defp sampler_line(_none), do: ""
 
   defp requests_line(requests) when is_map(requests) and map_size(requests) > 0 do
     "\nRequests, failed of sent, by phase:" <>

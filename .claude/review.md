@@ -530,3 +530,7 @@ Look for these on purpose; each one has already happened here.
   first credential so: a failed sign-in would have left its k3d cluster, which holds port 443, and
   the run's signed-in token stores on disk. Make the value in the caller, and catch exits where the
   cleanup must run.
+- A test of a Mix task that uses a word as its example of an unknown command runs the real
+  command once a change adds that word, with the real programs and no mock. `mix ehos.cluster`'s
+  usage test named `start` as unknown, so the change that added `start` started the developer's
+  stopped k3d cluster (#2551). When a change adds a command, search the task's tests for its name.

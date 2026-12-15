@@ -15,6 +15,7 @@ defmodule Ehos.Dev.ReferenceUsageTest do
   alias Ehos.Dev.ReferenceUsage.Report
   alias Ehos.Dev.ReferenceUsage.Sampler
   alias Ehos.Dev.ReferenceUsage.Scenario
+  alias Ehos.Dev.ReferenceUsage.Terminal
   alias Ehos.Dev.ReferenceUsage.Traffic
   alias Mix.Tasks.Ehos.ReferenceUsage, as: ReferenceUsageTask
 
@@ -95,29 +96,54 @@ defmodule Ehos.Dev.ReferenceUsageTest do
                {:error, "the node's container shows no cgroup v2 at /sys/fs/cgroup"}
     end
 
-    test "reads through docker exec into the node's container, and says why it could not" do
-      expect(CommandRunnerMock, :run, fn "docker",
-                                         [
-                                           "exec",
-                                           "k3d-ehos-reference-server-0",
-                                           "sh",
-                                           "-c",
-                                           script
-                                         ] ->
+    test "reads through docker exec into the node's container, in time, and says why it could not" do
+      expect(CommandRunnerMock, :run_bounded, fn "docker",
+                                                 [
+                                                   "exec",
+                                                   "k3d-ehos-reference-server-0",
+                                                   "sh",
+                                                   "-c",
+                                                   script
+                                                 ],
+                                                 15_000 ->
         assert script =~ "cpuset.cpus.effective"
+        assert script =~ "times"
         {block("/sys/fs/cgroup", 30, 10, 5, 1, "0-1"), 0}
       end)
 
       assert {:ok, %{node: %{working_set: 25}}} =
-               Cgroup.read(CommandRunnerMock, "k3d-ehos-reference-server-0")
+               Cgroup.read(CommandRunnerMock, "k3d-ehos-reference-server-0", 15_000)
 
-      expect(CommandRunnerMock, :run, fn "docker", _args -> {"Error: No such container\n", 1} end)
+      expect(CommandRunnerMock, :run_bounded, fn "docker", _args, _timeout ->
+        {"Error: No such container\n", 1}
+      end)
 
-      assert Cgroup.read(CommandRunnerMock, "gone") ==
+      assert Cgroup.read(CommandRunnerMock, "gone", 15_000) ==
                {:error, "reading the node's cgroups failed (1):\nError: No such container\n"}
 
-      expect(CommandRunnerMock, :run, fn "docker", _args -> {:error, :not_found} end)
-      assert Cgroup.read(CommandRunnerMock, "gone") == {:error, "`docker` is not installed"}
+      expect(CommandRunnerMock, :run_bounded, fn "docker", _args, _timeout ->
+        {:error, :not_found}
+      end)
+
+      assert Cgroup.read(CommandRunnerMock, "gone", 15_000) ==
+               {:error, "`docker` is not installed"}
+
+      expect(CommandRunnerMock, :run_bounded, fn "docker", _args, _timeout ->
+        {:error, :timeout}
+      end)
+
+      assert Cgroup.read(CommandRunnerMock, "hung", 15_000) ==
+               {:error, "reading the node's cgroups took more than 15000 ms"}
+    end
+
+    test "reads the CPU the reading itself used, when its shell printed it" do
+      node = block("/sys/fs/cgroup", 30, 10, 5, 1, "0-1")
+
+      assert {:ok, %{sampler_cpu_usec: 45_000}} =
+               Cgroup.parse(node <> "== sampler\n0m0.010s 0m0.020s\n0m0.005s 0m0.010s\n")
+
+      assert {:ok, %{sampler_cpu_usec: nil}} = Cgroup.parse(node)
+      assert {:ok, %{sampler_cpu_usec: nil}} = Cgroup.parse(node <> "== sampler\nsh: times\n")
     end
   end
 
@@ -145,11 +171,13 @@ defmodule Ehos.Dev.ReferenceUsageTest do
           ]
         })
 
-      stub(CommandRunnerMock, :run, fn "kubectl", ["--context", "k3d-ehos-reference" | _rest] ->
+      stub(CommandRunnerMock, :run_bounded, fn "kubectl",
+                                               ["--context", "k3d-ehos-reference" | _rest],
+                                               15_000 ->
         {"Warning: something deprecated\n" <> json, 0}
       end)
 
-      assert {:ok, pods} = Pods.list(CommandRunnerMock, "k3d-ehos-reference")
+      assert {:ok, pods} = Pods.list(CommandRunnerMock, "k3d-ehos-reference", 15_000)
 
       assert pods[@governance] == %{
                namespace: "ehos-system",
@@ -163,18 +191,29 @@ defmodule Ehos.Dev.ReferenceUsageTest do
     end
 
     test "says when kubectl answers something else" do
-      stub(CommandRunnerMock, :run, fn "kubectl", _args -> {"The connection was refused\n", 1} end)
+      stub(CommandRunnerMock, :run_bounded, fn "kubectl", _args, _timeout ->
+        {"The connection was refused\n", 1}
+      end)
 
-      assert Pods.list(CommandRunnerMock, "k3d-ehos-reference") ==
+      assert Pods.list(CommandRunnerMock, "k3d-ehos-reference", 15_000) ==
                {:error, "listing the pods failed (1):\nThe connection was refused\n"}
 
       assert Pods.parse("not json") ==
                {:error, "kubectl listed the pods in a form this does not read"}
 
-      stub(CommandRunnerMock, :run, fn "kubectl", _args -> {:error, :not_found} end)
+      stub(CommandRunnerMock, :run_bounded, fn "kubectl", _args, _timeout ->
+        {:error, :not_found}
+      end)
 
-      assert Pods.list(CommandRunnerMock, "k3d-ehos-reference") ==
+      assert Pods.list(CommandRunnerMock, "k3d-ehos-reference", 15_000) ==
                {:error, "`kubectl` is not installed"}
+
+      stub(CommandRunnerMock, :run_bounded, fn "kubectl", _args, _timeout ->
+        {:error, :timeout}
+      end)
+
+      assert Pods.list(CommandRunnerMock, "k3d-ehos-reference", 15_000) ==
+               {:error, "listing the pods took more than 15000 ms"}
     end
 
     test "leaves out the making and readiness of a pod that says neither" do
@@ -287,6 +326,8 @@ defmodule Ehos.Dev.ReferenceUsageTest do
              }
 
       assert summary["k3s"] == nil
+      # Three readings after the first, 70 ms of CPU each, over 70 s.
+      assert summary["sampler"] == %{"mean_cpu_millicores" => 3}
 
       assert [
                %{
@@ -373,6 +414,7 @@ defmodule Ehos.Dev.ReferenceUsageTest do
         "peak_minute_cpu_millicores" => 208
       },
       "k3s" => nil,
+      "sampler" => %{"mean_cpu_millicores" => 3},
       "ephemeral" => %{"node_increase_mib" => 350, "pods_peak_working_set_mib" => 260}
     }
 
@@ -380,6 +422,10 @@ defmodule Ehos.Dev.ReferenceUsageTest do
     assert table =~ ~r/^pod\s+replicas\s+peak MiB/
     assert table =~ ~r/ehos-system\/ehos-governance\s+1\s+180\s+160\s+93\s+800\s+2\s+32/
     assert table =~ ~r/node\s+2400\s+1200\s+200\s+peak minute 208/
+
+    assert table =~
+             "The node's CPU includes the sampler's own reading of the cgroups: " <>
+               "3 millicores on average."
 
     assert table =~
              "One more ephemeral environment: the node held 350 MiB more; its pods 260 MiB."
@@ -714,11 +760,11 @@ defmodule Ehos.Dev.ReferenceUsageTest do
     stub(ClockMock, :sleep, fn _ms -> :ok end)
     stub(ClockMock, :utc_now, fn -> ~U[2026-12-15 10:00:00Z] end)
 
-    stub(CommandRunnerMock, :run, fn
-      "docker", ["exec", "node", "sh", "-c", _script] ->
+    stub(CommandRunnerMock, :run_bounded, fn
+      "docker", ["exec", "node", "sh", "-c", _script], 15_000 ->
         {block("/sys/fs/cgroup", 30, 10, 5, 1, "0-1"), 0}
 
-      "kubectl", ["--context", "k3d-ehos-reference" | _rest] ->
+      "kubectl", ["--context", "k3d-ehos-reference" | _rest], 15_000 ->
         {~s({"items": []}), 0}
     end)
 
@@ -738,17 +784,13 @@ defmodule Ehos.Dev.ReferenceUsageTest do
     assert Enum.all?(samples, &(&1.readings.node.working_set == 25))
   end
 
-  test "misses a sample that takes longer than its time limit" do
+  test "misses a sample whose program its runner killed for its time limit" do
     stub(ClockMock, :sleep, fn _ms -> :ok end)
     stub(ClockMock, :utc_now, fn -> ~U[2026-12-15 10:00:00Z] end)
 
-    stub(CommandRunnerMock, :run, fn
-      "docker", _args ->
-        Process.sleep(200)
-        {block("/sys/fs/cgroup", 30, 10, 5, 1, "0-1"), 0}
-
-      "kubectl", _args ->
-        {~s({"items": []}), 0}
+    stub(CommandRunnerMock, :run_bounded, fn
+      "docker", _args, 20 -> {block("/sys/fs/cgroup", 30, 10, 5, 1, "0-1"), 0}
+      "kubectl", _args, 20 -> {:error, :timeout}
     end)
 
     sampler =
@@ -759,7 +801,6 @@ defmodule Ehos.Dev.ReferenceUsageTest do
         timeout: 20
       )
 
-    Process.sleep(100)
     assert {[], missed} = Sampler.stop(sampler)
     assert missed > 0
   end
@@ -767,7 +808,10 @@ defmodule Ehos.Dev.ReferenceUsageTest do
   test "counts a sample it could not take as missed, and runs until it is stopped" do
     stub(ClockMock, :sleep, fn _ms -> :ok end)
     stub(ClockMock, :utc_now, fn -> ~U[2026-12-15 10:00:00Z] end)
-    stub(CommandRunnerMock, :run, fn "docker", _args -> {"No such container: node\n", 1} end)
+
+    stub(CommandRunnerMock, :run_bounded, fn "docker", _args, _timeout ->
+      {"No such container: node\n", 1}
+    end)
 
     sampler =
       Sampler.start("node", "k3d-ehos-reference", "warm",
@@ -791,7 +835,12 @@ defmodule Ehos.Dev.ReferenceUsageTest do
           %{
             "name" => "governance",
             "image" => "ehos@sha256:a",
+            "args" => ["start"],
+            "ports" => [%{"containerPort" => 4000}],
+            "livenessProbe" => %{},
             "readinessProbe" => %{},
+            "startupProbe" => %{},
+            "resources" => %{"limits" => %{"memory" => "512Mi"}},
             "env" => [%{"name" => "X"}]
           },
           %{"name" => "sidecar"}
@@ -799,25 +848,57 @@ defmodule Ehos.Dev.ReferenceUsageTest do
       }
     }
 
-    job = Scenario.setup_job("ehos-reference-setup-1", template, "IO.puts(1)")
+    assert Scenario.setup_job("ehos-reference-setup-1", template, "IO.puts(1)") == %{
+             "apiVersion" => "batch/v1",
+             "kind" => "Job",
+             "metadata" => %{"name" => "ehos-reference-setup-1", "namespace" => "ehos-system"},
+             "spec" => %{
+               "backoffLimit" => 0,
+               "ttlSecondsAfterFinished" => 600,
+               "template" => %{
+                 "metadata" => %{"labels" => %{"app.kubernetes.io/name" => "ehos-governance"}},
+                 "spec" => %{
+                   "serviceAccountName" => "ehos-governance",
+                   "restartPolicy" => "Never",
+                   "containers" => [
+                     %{
+                       "name" => "governance",
+                       "image" => "ehos@sha256:a",
+                       "env" => [%{"name" => "X"}],
+                       "command" => ["/app/bin/ehos", "eval", "IO.puts(1)"],
+                       "readinessProbe" => %{"tcpSocket" => %{"port" => 1}, "periodSeconds" => 60},
+                       "resources" => %{
+                         "requests" => %{"cpu" => "100m", "memory" => "512Mi"},
+                         "limits" => %{"memory" => "1Gi"}
+                       }
+                     }
+                   ]
+                 }
+               }
+             }
+           }
+  end
 
-    assert job["kind"] == "Job"
-    assert job["spec"]["backoffLimit"] == 0
-    assert job["spec"]["template"]["metadata"]["labels"] == template["metadata"]["labels"]
-    spec = job["spec"]["template"]["spec"]
-    assert spec["restartPolicy"] == "Never"
-    assert spec["serviceAccountName"] == "ehos-governance"
-    refute Map.has_key?(spec, "initContainers")
+  describe "a person's terminal" do
+    test "runs ehosctl and gives its exit status and all it printed", %{tmp_dir: dir} do
+      terminal = terminal(dir, ~s(printf 'out\\n'; printf 'err\\n' >&2; exit 3))
 
-    assert [
-             %{"name" => "governance", "image" => "ehos@sha256:a", "env" => [%{"name" => "X"}]} =
-               container
-           ] = spec["containers"]
+      assert Terminal.run(terminal, ["version"]) == {3, "out\nerr\n"}
+    end
 
-    assert container["command"] == ["/app/bin/ehos", "eval", "IO.puts(1)"]
-    refute Map.has_key?(container, "livenessProbe")
-    assert container["readinessProbe"] == %{"tcpSocket" => %{"port" => 1}, "periodSeconds" => 60}
-    assert container["resources"]["limits"] == %{"memory" => "1Gi"}
+    test "stops an ehosctl that runs past its time limit, and says so", %{tmp_dir: dir} do
+      pid_file = Path.join(dir, "pid")
+      terminal = terminal(dir, ~s(echo $$ > "#{pid_file}"; exec sleep 30))
+
+      assert_raise RuntimeError, "ehosctl deploy ledger did not end within 1 s", fn ->
+        Terminal.run(terminal, ["deploy", "ledger", "--env", "x"], 1_000)
+      end
+
+      pid = pid_file |> File.read!() |> String.trim()
+      {state, _status} = System.cmd("ps", ["-p", pid, "-o", "stat="])
+      assert String.trim(state) in ["", "Z"]
+      refute_received {_port, {:data, _}}
+    end
   end
 
   test "finds what ehosctl printed, wherever its JSON holds it" do
@@ -876,6 +957,13 @@ defmodule Ehos.Dev.ReferenceUsageTest do
     assert length(routes) > 30
   end
 
+  defp terminal(dir, body) do
+    binary = Path.join(dir, "ehosctl")
+    File.write!(binary, "#!/bin/sh\n" <> body <> "\n")
+    File.chmod!(binary, 0o700)
+    Terminal.new(Path.join(dir, "terminals"), "person", binary, Path.join(dir, "ca.crt"))
+  end
+
   defp block(path, current, anon, inactive, usec, cpus) do
     """
     == #{path}
@@ -923,7 +1011,12 @@ defmodule Ehos.Dev.ReferenceUsageTest do
     %{
       at: at,
       phase: phase,
-      readings: %{node: node, k3s: nil, pods: Map.new(pods, fn {uid, {_pod, r}} -> {uid, r} end)},
+      readings: %{
+        node: node,
+        k3s: nil,
+        pods: Map.new(pods, fn {uid, {_pod, r}} -> {uid, r} end),
+        sampler_cpu_usec: 70_000
+      },
       pods: Map.new(pods, fn {uid, {pod, _r}} -> {uid, pod} end)
     }
   end
