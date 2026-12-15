@@ -35,25 +35,13 @@ defmodule EhosWeb.SourceComponents do
       </span>
       <span :if={@source["commit"]} class="block">
         {if pull_request?(@source["ref"]), do: "test-merge commit", else: "commit"}
-        <%= if url = commit_url(@source) do %>
-          <a
-            href={url}
-            title={@source["commit"]}
-            class="font-mono underline"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            {short(@source["commit"])}
-          </a>
-        <% else %>
-          <span class="font-mono break-all">{visible(@source["commit"])}</span>
-        <% end %>
+        <.commit_link repository={@source["repository"]} commit={@source["commit"]} />
       </span>
-      <span :if={url = run_url(@source)} class="block">
-        deployed by
-        <a href={url} class="underline" target="_blank" rel="noopener noreferrer">
-          run {@source["run_id"]}{if @source["run_attempt"], do: ", attempt #{@source["run_attempt"]}"}
-        </a>
+      <span
+        :if={url = run_url(@source["repository"], @source["run_id"], @source["run_attempt"])}
+        class="block"
+      >
+        deployed by <.run_link href={url} run={@source["run_id"]} attempt={@source["run_attempt"]} />
       </span>
     </span>
     """
@@ -135,35 +123,13 @@ defmodule EhosWeb.SourceComponents do
         </span>
         <span :if={@build.commit} class="block">
           {if pull_request?(@build.ref), do: "test-merge commit", else: "commit"}
-          <%= if url = commit_url(%{"repository" => @build.repository, "commit" => @build.commit}) do %>
-            <a
-              href={url}
-              title={@build.commit}
-              class="font-mono underline"
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              {short(@build.commit)}
-            </a>
-          <% else %>
-            <span class="font-mono break-all">{visible(@build.commit)}</span>
-          <% end %>
+          <.commit_link repository={@build.repository} commit={@build.commit} />
         </span>
         <span
-          :if={
-            url =
-              run_url(%{
-                "repository" => @build.repository,
-                "run_id" => @build.run_id,
-                "run_attempt" => @build.run_attempt
-              })
-          }
+          :if={url = run_url(@build.repository, @build.run_id, @build.run_attempt)}
           class="block"
         >
-          built by
-          <a href={url} class="underline" target="_blank" rel="noopener noreferrer">
-            run {@build.run_id}{if @build.run_attempt, do: ", attempt #{@build.run_attempt}"}
-          </a>
+          built by <.run_link href={url} run={@build.run_id} attempt={@build.run_attempt} />
         </span>
       <% end %>
       <.stated id={"#{@id}-stated"} build={@build} />
@@ -206,27 +172,11 @@ defmodule EhosWeb.SourceComponents do
           {if pull_request?(@build.ref), do: "Test-merge commit", else: "Commit"}
         </dt>
         <dd :if={@build.commit}>
-          <%= if url = commit_url(%{"repository" => @build.repository, "commit" => @build.commit}) do %>
-            <a
-              href={url}
-              title={@build.commit}
-              class="font-mono underline"
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              {short(@build.commit)}
-            </a>
-          <% else %>
-            <span class="font-mono break-all">{visible(@build.commit)}</span>
-          <% end %>
+          <.commit_link repository={@build.repository} commit={@build.commit} />
         </dd>
-        <%= if url = run_url(%{"repository" => @build.repository, "run_id" => @build.run_id, "run_attempt" => @build.run_attempt}) do %>
+        <%= if url = run_url(@build.repository, @build.run_id, @build.run_attempt) do %>
           <dt class="text-fg-tertiary">Built by</dt>
-          <dd>
-            <a href={url} class="underline" target="_blank" rel="noopener noreferrer">
-              run {@build.run_id}{if @build.run_attempt, do: ", attempt #{@build.run_attempt}"}
-            </a>
-          </dd>
+          <dd><.run_link href={url} run={@build.run_id} attempt={@build.run_attempt} /></dd>
         <% end %>
       </.details_column>
       <%!-- Each stated value isolated, so its direction cannot reorder EHOS's words beside it. --%>
@@ -525,8 +475,45 @@ defmodule EhosWeb.SourceComponents do
 
   defp pull_request_url(_repository, _ref), do: nil
 
-  defp commit_url(%{"repository" => repository, "commit" => commit})
-       when is_binary(repository) and is_binary(commit) do
+  attr :repository, :any, required: true
+  attr :commit, :any, required: true
+
+  # A commit GitHub's token named: linked to it on GitHub, short, when the repository and the
+  # commit make a GitHub address; otherwise in full, as text.
+  defp commit_link(assigns) do
+    assigns = assign(assigns, :url, commit_url(assigns.repository, assigns.commit))
+
+    ~H"""
+    <%= if @url do %>
+      <a
+        href={@url}
+        title={@commit}
+        class="font-mono underline"
+        target="_blank"
+        rel="noopener noreferrer"
+      >
+        {short(@commit)}
+      </a>
+    <% else %>
+      <span class="font-mono break-all">{visible(@commit)}</span>
+    <% end %>
+    """
+  end
+
+  attr :href, :string, required: true, doc: "the run's address, as `run_url/3` gives it"
+  attr :run, :integer, required: true
+  attr :attempt, :any, default: nil
+
+  # A run of GitHub Actions the token named, linked to it on GitHub.
+  defp run_link(assigns) do
+    ~H"""
+    <a href={@href} class="underline" target="_blank" rel="noopener noreferrer">
+      run {@run}{if @attempt, do: ", attempt #{@attempt}"}
+    </a>
+    """
+  end
+
+  defp commit_url(repository, commit) when is_binary(repository) and is_binary(commit) do
     with {:ok, path} <- repository_path(repository),
          true <- commit =~ ~r/\A(?:[0-9a-f]{40}|[0-9a-f]{64})\z/ do
       "#{@github}/#{path}/commit/#{commit}"
@@ -535,12 +522,12 @@ defmodule EhosWeb.SourceComponents do
     end
   end
 
-  defp commit_url(_source), do: nil
+  defp commit_url(_repository, _commit), do: nil
 
-  defp run_url(%{"repository" => repository, "run_id" => run_id} = source)
+  defp run_url(repository, run_id, run_attempt)
        when is_binary(repository) and is_integer(run_id) do
     attempt =
-      case source["run_attempt"] do
+      case run_attempt do
         attempt when is_integer(attempt) -> "/attempts/#{attempt}"
         _none -> ""
       end
@@ -551,7 +538,7 @@ defmodule EhosWeb.SourceComponents do
     end
   end
 
-  defp run_url(_source), do: nil
+  defp run_url(_repository, _run_id, _run_attempt), do: nil
 
   defp repository_path(repository) do
     case String.split(repository, "/") do
