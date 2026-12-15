@@ -283,6 +283,28 @@ defmodule Ehos.ClusterCaseTest do
       end
     end
 
+    test "cuts out an unquoted conninfo's password that holds a backslash" do
+      assert ClusterCase.redacted(~S(PGPASSWORD=\topsecret psql password=ab\cd x)) ==
+               "PGPASSWORD=[password] psql password=[password] x"
+    end
+
+    test "cuts out an authority's password that holds a quote or a backslash, plain or escaped" do
+      authority = fn value -> "authority: " <> inspect(value) end
+      text = authority.(~S(u:KQ"\ZX@h:1)) <> ", " <> authority.(~S(u:KQ"\ZX/x@h:1))
+
+      for depth <- 0..2 do
+        line =
+          Enum.reduce(1..depth//1, text, fn _depth, text ->
+            Jason.encode!(%{"message" => text})
+          end)
+
+        redacted = ClusterCase.redacted(line)
+
+        refute redacted =~ ~r/KQ|ZX/, "depth #{depth}"
+        assert redacted =~ ":[password]@h:1", "depth #{depth}"
+      end
+    end
+
     test "cuts out a binary password alone and keeps a line after a `<<` left open" do
       text = "password: <<1, 2, 255>> ok\npassword: <<1, 2\nreason: timeout>> tail"
 

@@ -1217,17 +1217,18 @@ defmodule Ehos.ClusterCase do
       "\\1[password]"
     )
     |> String.replace(
-      ~r/(password=)(?:(\\+)"(?:[^"\\]++|\\++(?!")|(?!(?:\2\2\\\\)*+\2")\\++")*+(?:\2\2\\\\)*+\2"|'(?:[^'\\]++|\\.)*+'|"(?:[^"\\]++|\\.)*+"|[^\s&;"'\\]++)/i,
+      ~r/(password=)(?:(\\+)"(?:[^"\\]++|\\++(?!")|(?!(?:\2\2\\\\)*+\2")\\++")*+(?:\2\2\\\\)*+\2"|'(?:[^'\\]++|\\.)*+'|"(?:[^"\\]++|\\.)*+"|[^\s&;"']++)/i,
       "\\1[password]"
     )
-    |> String.replace(~r/(authority:\s*\\*"[^":@\\]*:)[^"]*@/, "\\1[password]@")
+    # An inspected `URI`'s authority, plain or escaped as the keyword above: the password runs to
+    # the last `@` before the closing quote.
+    |> String.replace(
+      ~r/(authority:\s*(\\*)"[^":@]*:)(?:[^"\\]|\\++(?!")|(?!(?:\2\2\\\\)*+\2")\\++")*@/,
+      "\\1[password]@"
+    )
     # An authority whose password holds `/`, `?` or `#` ends there, so its `@` is in the path.
     |> String.replace(
-      ~r/(authority:\s*"[^":@]*:)(?![0-9]*")(?:[^"\\@]++|\\.)*+"/,
-      "\\1[password]\""
-    )
-    |> String.replace(
-      ~r/(authority:\s*(\\+)"[^":@\\]*:)(?![0-9]*\\+")[^"\\@]*+\2"/,
+      ~r/(authority:\s*(\\*)"[^":@]*:)(?![0-9]*\2")(?:[^"\\@]++|\\++(?!")|(?!(?:\2\2\\\\)*+\2")\\++")*+(?:\2\2\\\\)*+\2"/,
       "\\1[password]\\2\""
     )
     # `Binding.new_password/0`'s 43 characters of base64url, in a crash report's arguments, also
