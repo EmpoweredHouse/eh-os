@@ -817,19 +817,33 @@ value, under `--reuse-values` from before it existed, holds. "true" or "".
 {{- end -}}
 
 {{/*
-The images a pod in an environment may run, as an RE2 pattern: one of the allowed prefixes, then a
-repository, then a digest, never a tag (D-55, docs/architecture/operation/operator-and-cluster-objects.md).
+The registry prefixes an environment runs images from, as a JSON list: the policy's pattern, the
+policy's message and the governance plane's `EHOS_IMAGES_ALLOWED` are all made from it, so EHOS
+refuses what the policy would (D-55, D-237). Each is checked here, before it reaches an expression.
 */}}
-{{- define "ehos.allowedImagesPattern" -}}
+{{- define "ehos.allowedImagePrefixes" -}}
 {{- $prefixes := list -}}
 {{- range (required "environments.allowedImagePrefixes is required: the registries a pod in an environment may pull from (D-55)" (.Values.environments | default dict).allowedImagePrefixes) -}}
 {{- if not (regexMatch "^[a-z0-9]([a-z0-9._-]*[a-z0-9])?(:[0-9]+)?(/[a-z0-9._-]+)*/$" .) -}}
 {{- fail (printf "environments.allowedImagePrefixes: %q must be a registry, with an optional port and path, ending in a slash" .) -}}
 {{- end -}}
-{{- $prefixes = append $prefixes (regexQuoteMeta .) -}}
+{{- $prefixes = append $prefixes . -}}
 {{- end -}}
 {{- if not $prefixes -}}
 {{- fail "environments.allowedImagePrefixes is empty: no pod could run in an environment (D-55)" -}}
+{{- end -}}
+{{- $prefixes | uniq | toJson -}}
+{{- end -}}
+
+{{/*
+The images a pod in an environment may run, as an RE2 pattern: one of the allowed prefixes, then a
+repository, then a digest, never a tag (D-55, docs/architecture/operation/operator-and-cluster-objects.md).
+`Ehos.Images` makes the same pattern from `EHOS_IMAGES_ALLOWED`.
+*/}}
+{{- define "ehos.allowedImagesPattern" -}}
+{{- $prefixes := list -}}
+{{- range (include "ehos.allowedImagePrefixes" . | fromJsonArray) -}}
+{{- $prefixes = append $prefixes (regexQuoteMeta .) -}}
 {{- end -}}
 {{- $pattern := printf "^(%s)[^@]+@sha256:[a-f0-9]{64}$" (join "|" $prefixes) -}}
 {{- /* D-54: a binding's grants Job runs EHOS's own image in the environment, by this pattern. */ -}}

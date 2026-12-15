@@ -100,6 +100,10 @@ pool, as after `helm upgrade --reuse-values` from a release before it. */}}
 - name: EHOS_DOMAINS_ALLOWED
   value: {{ include "ehos.allowedDomains" . | quote }}
 {{- end }}
+{{- /* D-237: the prefixes an environment runs images from, which the governance plane checks an
+image against before it registers a build or decides a deployment. Always set. */}}
+- name: EHOS_IMAGES_ALLOWED
+  value: {{ include "ehos.allowedImagePrefixes" . | quote }}
 {{- /* D-98: how long ephemeral environments live, and how many there may be. */}}
 - name: EHOS_EPHEMERAL
   value: {{ include "ehos.ephemeralSettings" . | quote }}
