@@ -186,6 +186,16 @@ defmodule Ehos.Deployments.FactsTest do
     assert length(four) == length(one)
   end
 
+  test "reads which environments are production only for a person bound in one of them", c do
+    {_facts, whole} = Ehos.Queries.made(fn -> Deployments.facts(c.scope, [c.application.id]) end)
+    deployer = bound!(c, c.production)
+    {_facts, bound} = Ehos.Queries.made(fn -> Deployments.facts(deployer, [c.application.id]) end)
+
+    assert {Enum.count(whole, &(&1 == "environments")),
+            Enum.count(bound, &(&1 == "environments"))} ==
+             {1, 2}
+  end
+
   defp bound!(c, environment) do
     person = person_fixture()
 
