@@ -4,9 +4,9 @@ defmodule Ehos.Domains do
   (D-155): who maps one, what is refused, the DNS record the company makes, the DNS check, and
   how a mapping reaches the cluster and moves on from there.
 
-  - `list/1` and `get/2` are what the console's Domains pages and `GET /api/v1/domains` show, from
+  - `list/2` and `get/2` are what the console's Domains pages and `GET /api/v1/domains` show, from
     the same functions;
-  - `choices/1` lists what a domain may be mapped to, for the console's form;
+  - `choices/2` lists what a domain may be mapped to, for the console's form;
   - `map/2` makes a mapping, `remove/2` removes one, each a decision in the audit record, allowed
     or refused;
   - `check_due/1` checks the mappings whose DNS check is due, and `advance/0` moves on those the
@@ -59,6 +59,8 @@ defmodule Ehos.Domains do
   require Logger
 
   @manage "ehos.domain.manage"
+  # What a mapping's reading names.
+  @shown [:application, :environment]
 
   # D-155: a mapping's first DNS check comes a minute after it is made; the backoff after it is
   # Ehos.Domains.Progress.waited/2's.
@@ -145,19 +147,33 @@ defmodule Ehos.Domains do
 
   @doc """
   Every mapping, by domain, for `scope`, who must hold `ehos.domain.manage` at the platform; a
-  refusal is recorded as `domain.read`.
+  refusal is recorded as `domain.read`. With `application: name`, only the mappings to that
+  application, and none when EHOS has no application of that name.
   """
-  @spec list(Scope.t() | nil) :: {:ok, [reading()]} | {:error, :forbidden}
-  def list(scope) do
+  @spec list(Scope.t() | nil, [{:application, String.t()}]) ::
+          {:ok, [reading()]} | {:error, :forbidden}
+  def list(scope, opts \\ []) do
     with :ok <- may_read(scope) do
-      mappings =
-        Repo.all(from m in Mapping, order_by: m.name, preload: [:application, :environment])
-
-      {:ok, readings(mappings)}
+      {:ok, readings(mappings(opts[:application]))}
     end
   end
 
-  @doc "The mapping of the domain `name`, for `scope`, as `list/1`."
+  defp mappings(nil), do: Repo.all(from m in Mapping, order_by: m.name, preload: ^@shown)
+
+  # An application named and unknown has no mappings.
+  defp mappings(name) do
+    case Applications.get_application_by_name(name) do
+      %Application{id: id} ->
+        Repo.all(
+          from m in Mapping, where: m.application_id == ^id, order_by: m.name, preload: ^@shown
+        )
+
+      nil ->
+        []
+    end
+  end
+
+  @doc "The mapping of the domain `name`, for `scope`, as `list/2`."
   @spec get(Scope.t() | nil, term()) :: {:ok, reading()} | {:error, :forbidden | :not_found}
   def get(scope, name) do
     with :ok <- may_read(scope),
@@ -186,13 +202,15 @@ defmodule Ehos.Domains do
   defp by_name(name), do: Repo.get_by(Mapping, name: name)
 
   @doc """
-  What a domain may be mapped to, for `scope`, as `list/1`: each application's public entries in
-  each production environment, from its deployment in force there.
+  What a domain may be mapped to, for `scope`, as `list/2`: each application's public entries in
+  each production environment, from its deployment in force there. With `application: name`,
+  only that application's.
   """
-  @spec choices(Scope.t() | nil) :: {:ok, [choice()]} | {:error, :forbidden}
-  def choices(scope) do
+  @spec choices(Scope.t() | nil, [{:application, String.t()}]) ::
+          {:ok, [choice()]} | {:error, :forbidden}
+  def choices(scope, opts \\ []) do
     with :ok <- may_read(scope) do
-      choices = Deployments.public_entries_in_production()
+      choices = in_production(opts[:application])
       naming = choices |> Enum.map(& &1.environment.id) |> Deployments.naming_in_sign_in()
 
       {:ok,
@@ -204,6 +222,15 @@ defmodule Ehos.Domains do
            named_by: Map.get(naming, {choice.environment.id, choice.application.name}, [])
          }
        end}
+    end
+  end
+
+  defp in_production(nil), do: Deployments.public_entries_in_production()
+
+  defp in_production(name) do
+    case Applications.get_application_by_name(name) do
+      %Application{id: id} -> Deployments.public_entries_in_production(application_id: id)
+      nil -> []
     end
   end
 
@@ -252,10 +279,12 @@ defmodule Ehos.Domains do
   given) of the application `"application"` in the production environment `"environment"`, each
   by name, from `params`. The mapping waits for DNS; its first check is a minute on.
 
-  Refused, and recorded, as `t:refusal/0` lists.
+  Refused, and recorded, as `t:refusal/0` lists. With `application: name`, as an application's
+  page asks, a target of another application is refused as `:not_found`.
   """
-  @spec map(Scope.t() | nil, map()) :: {:ok, reading()} | {:error, refusal()}
-  def map(scope, params) when is_map(params) do
+  @spec map(Scope.t() | nil, map(), [{:application, String.t()}]) ::
+          {:ok, reading()} | {:error, refusal()}
+  def map(scope, params, opts \\ []) when is_map(params) do
     asked = asked(params)
     # The refusals that need no row, and the apex question, come before the decision's
     # transaction, which holds the environment's and the application's rows: the name servers can
@@ -267,7 +296,7 @@ defmodule Ehos.Domains do
       scope,
       "domain.map",
       [capability: @manage, scope: :platform, details: asked],
-      fn -> mapped(scope, params, named, apex?) end
+      fn -> mapped(scope, params, named, apex?, opts[:application]) end
     )
   end
 
@@ -279,9 +308,10 @@ defmodule Ehos.Domains do
          do: {:ok, name}
   end
 
-  defp mapped(scope, params, named, apex?) do
+  defp mapped(scope, params, named, apex?, only) do
     with {:ok, name} <- named,
          :ok <- if(apex?, do: {:error, :apex}, else: :ok),
+         :ok <- of_only(params["application"], only),
          {:ok, application, environment} <- target(params),
          {:ok, entry} <- public_entry(application, environment, params["entry"] || "web"),
          :ok <- free(name, application, environment, entry),
@@ -290,6 +320,12 @@ defmodule Ehos.Domains do
       {:ok, reading, details: details(reading)}
     end
   end
+
+  # An application's page maps to that application alone, refused before any row of another one is
+  # read or locked. Names compare exactly, as `target/1` looks them up.
+  defp of_only(_name, nil), do: :ok
+  defp of_only(name, name), do: :ok
+  defp of_only(_name, _only), do: {:error, :not_found}
 
   # What a refusal records of the request: each field cut as any text a caller gives is (D-46).
   defp asked(params) do
