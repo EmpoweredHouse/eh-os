@@ -366,18 +366,23 @@ defmodule Ehos.ClusterCase do
   """
   @spec await_environment_ready(String.t(), pos_integer()) :: map()
   def await_environment_ready(name, seconds \\ 60) do
-    Enum.find_value(1..seconds, fn attempt ->
+    Enum.reduce_while(1..seconds, nil, fn attempt, _last ->
       if attempt > 1, do: Process.sleep(1_000)
 
       case environment_ready(name) do
-        {:ok, %{"status" => "True"} = condition} -> condition
-        _not_yet -> nil
+        {:ok, %{"status" => "True"} = condition} -> {:halt, {:ready, condition}}
+        last -> {:cont, last}
       end
-    end) ||
-      ExUnit.Assertions.flunk(
-        "#{name} was not Ready within #{seconds} s; its Ready condition: " <>
-          inspect(environment_ready(name))
-      )
+    end)
+    |> ready_or_flunk(name, seconds)
+  end
+
+  defp ready_or_flunk({:ready, condition}, _name, _seconds), do: condition
+
+  defp ready_or_flunk(last, name, seconds) do
+    ExUnit.Assertions.flunk(
+      "#{name} was not Ready within #{seconds} s; its Ready condition: #{inspect(last)}"
+    )
   end
 
   # kubectl merges its warnings into the output: the condition is its last line, nil while the
@@ -393,7 +398,7 @@ defmodule Ehos.ClusterCase do
            ~S'jsonpath={.status.conditions[?(@.type=="Ready")]}'
          ]) do
       {output, 0} -> {:ok, condition(last_line(output))}
-      {output, status} -> {:error, "kubectl exited #{status}: #{last_line(output)}"}
+      {output, status} -> {:error, redacted("kubectl exited #{status}: #{last_line(output)}")}
     end
   end
 
