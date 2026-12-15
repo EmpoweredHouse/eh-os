@@ -21,14 +21,22 @@ defmodule EhosWeb.DomainController do
   alias Ehos.Domains
   alias EhosWeb.DomainsLive
 
-  @doc "`GET /api/v1/domains`: the domains mapped to applications."
+  @doc """
+  `GET /api/v1/domains`: the domains mapped to applications; with `?application=<name>`, only the
+  domains of that application.
+  """
   @spec index(Plug.Conn.t(), map()) :: Plug.Conn.t()
-  def index(conn, _params) do
-    case Domains.list(conn.assigns.current_scope) do
+  def index(conn, params) do
+    case Domains.list(conn.assigns.current_scope, of_application(params)) do
       {:ok, mappings} -> json(conn, %{domains: Enum.map(mappings, &mapping/1)})
       {:error, reason} -> refused(conn, reason)
     end
   end
+
+  defp of_application(%{"application" => name}) when is_binary(name) and name != "",
+    do: [application: name]
+
+  defp of_application(_params), do: []
 
   @doc "`GET /api/v1/domains/:name`: one domain, with what it maps to."
   @spec show(Plug.Conn.t(), map()) :: Plug.Conn.t()

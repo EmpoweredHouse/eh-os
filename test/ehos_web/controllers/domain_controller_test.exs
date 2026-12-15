@@ -82,6 +82,31 @@ defmodule EhosWeb.DomainControllerTest do
            }
   end
 
+  test "lists only the domains of the application that ?application= names", c do
+    other = deployed!(c.administrator, c.production)
+
+    for {application, domain} <- [
+          {c.application.name, c.domain},
+          {other.name, "#{other.name}.client.example"}
+        ] do
+      body = %{"domain" => domain, "application" => application, "environment" => c.production.name}
+      c.conn |> as(c.administrator) |> post(~p"/api/v1/domains", body) |> json_response(201)
+    end
+
+    assert %{"domains" => [%{"name" => name, "application" => application}]} =
+             c.conn
+             |> as(c.administrator)
+             |> get(~p"/api/v1/domains?application=#{c.application.name}")
+             |> json_response(200)
+
+    assert {name, application} == {c.domain, c.application.name}
+
+    assert c.conn
+           |> as(c.administrator)
+           |> get(~p"/api/v1/domains?application=nothing")
+           |> json_response(200) == %{"domains" => []}
+  end
+
   test "answers a refusal with its code and the console's sentence", c do
     body = %{
       "domain" => "ledger.other.example",

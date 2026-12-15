@@ -308,7 +308,7 @@ defmodule Ehos.DomainsTest do
     end
   end
 
-  describe "list/1, get/2 and choices/1" do
+  describe "list/2, get/2 and choices/2" do
     test "list each mapping, and what a domain may be mapped to", c do
       zone()
       {:ok, mapping} = Domains.map(c.admin, params(c))
@@ -326,6 +326,29 @@ defmodule Ehos.DomainsTest do
                entries: ["web"],
                named_by: []
              } in choices
+    end
+
+    test "list only the mappings and choices of one application when it is named", c do
+      zone()
+      other = deployed!(c.administrator, c.production)
+      {:ok, mapping} = Domains.map(c.admin, params(c))
+
+      {:ok, _other} =
+        Domains.map(c.admin, params(c, %{"domain" => "#{other.name}.client.example", "application" => other.name}))
+
+      assert Domains.list(c.admin, application: c.application.name) == {:ok, [mapping]}
+      assert Domains.list(c.admin, application: "nothing") == {:ok, []}
+
+      assert Domains.choices(c.admin, application: c.application.name) ==
+               {:ok,
+                [
+                  %{
+                    application: c.application.name,
+                    environment: c.production.name,
+                    entries: ["web"],
+                    named_by: []
+                  }
+                ]}
     end
 
     @tag evidence: "FM-21"

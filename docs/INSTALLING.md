@@ -698,9 +698,9 @@ installation administrator lists the domains of the company that EHOS may map.
    If EHOS runs the newest release already, `upgrade` changes nothing, and prints the `install`
    command that applies the domains. Run that command.
 
-2. In the console, open **Installation**, then **Domains**. This needs the role
-   `ehos.administrator`.
-3. Type the domain, choose the application and its production environment, and select **Map
+2. In the console, open the application, then **Domains**. This needs the role
+   `ehos.administrator`. The domains of all applications are under **Installation**, then **Domains**.
+3. Select **Map a domain**, type the domain, choose the production environment, and select **Map
    domain**. Or map it with `ehosctl`. The name of the application is the name that
    `ehosctl apps` shows, such as `ledger`.
 

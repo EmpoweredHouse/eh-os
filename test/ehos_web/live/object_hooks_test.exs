@@ -132,13 +132,13 @@ defmodule EhosWeb.ObjectHooksTest do
       assert {"logs", "/applications/office/logs"} in tabs(result)
     end
 
-    # Domains and the role bindings of Access link to the pages of another object, where they are.
+    # The role bindings of Access link to the page of no object, where it is.
     @tag evidence: "D-230"
     test "each of its pages is under the application and its tab's segment", c do
       assert_under(
         mount(:application, c.administrator, %{"name" => "office"}),
         "/applications/office",
-        ["/installation/domains/applications", "/bindings"]
+        ["/bindings"]
       )
     end
 

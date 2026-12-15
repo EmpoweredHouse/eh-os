@@ -48,6 +48,7 @@ earlier address sends the browser to the new one (D-230).
 | `/applications/:name/environments/:environment` | `EhosWeb.ApplicationEnvironmentLive` | The page of an environment of the application, under Application › Environments, with a switcher in its header (Environment). |
 | `/applications/:name/previews` | `EhosWeb.ApplicationPreviewsLive` | Application › Previews (Previews). |
 | `/applications/:name/access` | `EhosWeb.ApplicationAccessLive` | Application › Access, the roles and their versions (Access). |
+| `/applications/:name/domains` | `EhosWeb.ApplicationDomainsLive` | Application › Domains, the card "Domains" with the domains of this application only (Domains). |
 | `/applications/:name/secrets` | `EhosWeb.ApplicationSecretsLive` | Application › Secrets. `?environment=` picks the environment of the secrets (Secrets). |
 | `/applications/:name/logs` | `EhosWeb.LogsLive` | Application › Logs (Logs). |
 | `/applications/:name/releases` | `EhosWeb.PromotionsLive` | Application › Releases (Releases). |
@@ -69,8 +70,8 @@ earlier address sends the browser to the new one (D-230).
 | `/installation` | `EhosWeb.InstallationLive` | Installation › Overview (Installation). |
 | `/installation/mail` | `EhosWeb.InstallationMailLive` | Installation › Mail (Inst-Mail). |
 | `/installation/domains` | `EhosWeb.InstallationDomainLive` | Installation › Domains, the card "DNS records of the installation" (Inst-Domains). |
-| `/installation/domains/applications` | `EhosWeb.DomainsLive` | The page "Domains of applications" under Installation › Domains, which links to it, with the domains of all applications (Inst-Domains). Application › Domains links to it too (Domains). |
-| `/domains/:name` | `EhosWeb.DomainLive` | Application › Domains, the row of the domain with its DNS record (Domains). |
+| `/installation/domains/applications` | `EhosWeb.DomainsLive` | The page "Domains of applications" under Installation › Domains, which links to it, with the domains of all applications (Inst-Domains). |
+| `/domains/:name` | `EhosWeb.DomainLive` | The row of a domain on Application › Domains or on the domains of all applications, opened, with its DNS record (Domains). |
 | `/installation/assistant-clients` | `EhosWeb.AssistantClientsLive` | Installation › AI assistant clients (Inst-Assistants). |
 | `/bindings` | `EhosWeb.BindingsLive` | Application › Access for the role bindings in an application (Access, Access-0). The page of a person lists the role bindings of that person (Person). |
 | `/bindings/:principal` | `EhosWeb.BindingsLive` | The page of a person, its card "Roles", with People in its path (Person). For an agent, the page of the agent (Principal). `/people?edit=` holds the name and the card "Sign-in" of the same person. |
@@ -146,8 +147,8 @@ or `JS.push`. The module is the one whose code sends the event.
 | `trust` | `EhosWeb.DeploymentTrustsLive` | Trusts a repository to deploy. | Application › Settings, "Trust a repository" (Settings). |
 | `untrust` | `EhosWeb.DeploymentTrustsLive` | Stops the trust in a repository. | Application › Settings, the row of the repository (Settings). |
 | `remove` | `EhosWeb.DomainLive` | Removes a domain of an application. | Application › Domains, the row of the domain (Domains). |
-| `draft` | `EhosWeb.DomainsLive` | Checks the domain while a person types it. | Application › Domains, "Map a domain" (Domains). |
-| `map` | `EhosWeb.DomainsLive` | Maps a domain to an application in an environment. | Application › Domains, "Map a domain" (Domains). |
+| `draft` | `EhosWeb.DomainsLive.Mappings` | Checks the domain while a person types it. | "Map a domain" on Application › Domains and on the domains of all applications (Domains, Inst-Domains). |
+| `map` | `EhosWeb.DomainsLive.Mappings` | Maps a domain to an application in an environment. | "Map a domain" on Application › Domains and on the domains of all applications (Domains, Inst-Domains). |
 | `typed` | `EhosWeb.EhosYamlLive` | Keeps the text that a person pastes. | Check an ehos.yaml (EhosYaml). |
 | `check` | `EhosWeb.EhosYamlLive` | Checks the pasted ehos.yaml. | Check an ehos.yaml (EhosYaml). |
 | `validate-upload` | `EhosWeb.EhosYamlLive` | Checks the chosen file before the upload. | Check an ehos.yaml (EhosYaml). |
@@ -316,8 +317,8 @@ states, notices and empty sentences that the section shows today. The rebuild ke
 | `records` | `/installation/domains` | Installation › Domains, the card "DNS records of the installation" (Inst-Domains). | correct, missing, another value, a CNAME, not checked, the provider as a select in the card, no public certificates, values unknown, the zone is not known yet, who asked the last check, the check failed |
 | `problems` | `/installation/domains` | Installation › Domains, "Records to remove", shown only when some exist (Inst-Domains). | the records to remove |
 | `addresses` | `/installation/domains` | Installation › Domains, the addresses without a certificate, shown only when some exist (Inst-Domains). | filled, no addresses |
-| `map-domain` | `/installation/domains/applications` | "Map a domain" in the head of the card "Domains of applications" (Inst-Domains, Domains). | the allowed parent domains, the entry, named by, mapping blocked, none allowed, values unknown |
-| `mappings` | `/installation/domains/applications` | The card "Domains of applications", under Installation › Domains (Inst-Domains). Application › Domains links to it (Domains). | waiting, issuing, switching, active, failed with the reason, lost, removing, no mapped domains |
+| `map-domain` | `/installation/domains/applications` | "Map a domain" in the head of the card "Domains of applications", and of the card "Domains" on Application › Domains, which offers only the environments of the application (Inst-Domains, Domains). | the allowed parent domains, the entry, named by, mapping blocked, none allowed, values unknown |
+| `mappings` | `/installation/domains/applications` | The card "Domains of applications", under Installation › Domains (Inst-Domains), and the card "Domains" on Application › Domains, with the domains of the application only (Domains). | waiting, issuing, switching, active, failed with the reason, lost, removing, no mapped domains |
 | `state` | `/domains/:name` | Application › Domains, the row of the domain, opened (Domains). | the state with its sentence, the last check, the advice, the next check |
 | `record` | `/domains/:name` | Application › Domains, the DNS record of the domain, opened (Domains). | the record type, the steps for each provider, Cloudflare CAA and DNS only |
 | `known-assistants` | `/installation/assistant-clients` | Installation › AI assistant clients, the card of clients, its rows of the known clients (Inst-Assistants). | allowed, not allowed, the host is not named, listed as the other kind |

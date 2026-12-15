@@ -4,9 +4,9 @@ defmodule Ehos.Domains do
   (D-155): who maps one, what is refused, the DNS record the company makes, the DNS check, and
   how a mapping reaches the cluster and moves on from there.
 
-  - `list/1` and `get/2` are what the console's Domains pages and `GET /api/v1/domains` show, from
+  - `list/2` and `get/2` are what the console's Domains pages and `GET /api/v1/domains` show, from
     the same functions;
-  - `choices/1` lists what a domain may be mapped to, for the console's form;
+  - `choices/2` lists what a domain may be mapped to, for the console's form;
   - `map/2` makes a mapping, `remove/2` removes one, each a decision in the audit record, allowed
     or refused;
   - `check_due/1` checks the mappings whose DNS check is due, and `advance/0` moves on those the
@@ -145,19 +145,29 @@ defmodule Ehos.Domains do
 
   @doc """
   Every mapping, by domain, for `scope`, who must hold `ehos.domain.manage` at the platform; a
-  refusal is recorded as `domain.read`.
+  refusal is recorded as `domain.read`. With `application: name`, only the mappings to that
+  application, and none when EHOS has no application of that name.
   """
-  @spec list(Scope.t() | nil) :: {:ok, [reading()]} | {:error, :forbidden}
-  def list(scope) do
+  @spec list(Scope.t() | nil, [{:application, String.t()}]) ::
+          {:ok, [reading()]} | {:error, :forbidden}
+  def list(scope, opts \\ []) do
     with :ok <- may_read(scope) do
       mappings =
-        Repo.all(from m in Mapping, order_by: m.name, preload: [:application, :environment])
+        Mapping
+        |> of_application(opts[:application])
+        |> then(&from(m in &1, order_by: m.name, preload: [:application, :environment]))
+        |> Repo.all()
 
       {:ok, readings(mappings)}
     end
   end
 
-  @doc "The mapping of the domain `name`, for `scope`, as `list/1`."
+  defp of_application(query, nil), do: query
+
+  defp of_application(query, name),
+    do: from(m in query, join: a in assoc(m, :application), where: a.name == ^name)
+
+  @doc "The mapping of the domain `name`, for `scope`, as `list/2`."
   @spec get(Scope.t() | nil, term()) :: {:ok, reading()} | {:error, :forbidden | :not_found}
   def get(scope, name) do
     with :ok <- may_read(scope),
@@ -186,13 +196,20 @@ defmodule Ehos.Domains do
   defp by_name(name), do: Repo.get_by(Mapping, name: name)
 
   @doc """
-  What a domain may be mapped to, for `scope`, as `list/1`: each application's public entries in
-  each production environment, from its deployment in force there.
+  What a domain may be mapped to, for `scope`, as `list/2`: each application's public entries in
+  each production environment, from its deployment in force there. With `application: name`,
+  only that application's.
   """
-  @spec choices(Scope.t() | nil) :: {:ok, [choice()]} | {:error, :forbidden}
-  def choices(scope) do
+  @spec choices(Scope.t() | nil, [{:application, String.t()}]) ::
+          {:ok, [choice()]} | {:error, :forbidden}
+  def choices(scope, opts \\ []) do
     with :ok <- may_read(scope) do
-      choices = Deployments.public_entries_in_production()
+      choices =
+        Enum.filter(
+          Deployments.public_entries_in_production(),
+          &(is_nil(opts[:application]) or &1.application.name == opts[:application])
+        )
+
       naming = choices |> Enum.map(& &1.environment.id) |> Deployments.naming_in_sign_in()
 
       {:ok,
