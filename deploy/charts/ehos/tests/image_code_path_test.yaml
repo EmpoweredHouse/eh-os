@@ -21,11 +21,13 @@ tests:
   # working directory and in $ERL_LIBS before the release's lib/; ERL_AFLAGS, ERL_FLAGS,
   # ERL_ZFLAGS and ELIXIR_ERL_OPTIONS can add a directory with -pa, and the release's script takes
   # its version's directory, arguments and boot script from RELEASE_VSN, RELEASE_VM_ARGS and
-  # RELEASE_BOOT_SCRIPT. The roles run in /app/bin, which root owns, on a read-only root
-  # filesystem: a `workingDir` the role can write, such as /tmp, one of those variables, or a volume
-  # mounted over /app would let a file with a module's name load in its place. The same names are
-  # held in `upgrade_check_test.yaml` and in the operator's tests (`binding_test.exs`,
-  # `provision_job_test.exs`): change them together. The egress proxy runs the image as Squid
+  # RELEASE_BOOT_SCRIPT. The boot evaluates `.erlang` from $HOME and $XDG_CONFIG_HOME, and
+  # LD_PRELOAD or LD_LIBRARY_PATH loads a native library into the VM. The roles run in /app/bin,
+  # which root owns, on a read-only root filesystem: a `workingDir` the role can write, such as
+  # /tmp, one of those variables, or a volume mounted over /app would let a file the role can write
+  # load in place of EHOS's code. The same names are held in `upgrade_check_test.yaml`, in the
+  # operator's tests (`binding_test.exs`, `provision_job_test.exs`), in `test/dockerfile_test.exs`
+  # and in CI's Image job: change them together. The egress proxy runs the image as Squid
   # (D-135), which loads no Erlang module, and is not listed here.
   - it: runs each role of EHOS's image in the release's own directory, read-only, with no code path of its own
     documentSelector:
@@ -41,9 +43,9 @@ tests:
       - notExists:
           path: spec.template.spec.initContainers[*].workingDir
       - notExists:
-          path: spec.template.spec.containers[*].env[?(@.name =~ /^(ERL_.*|ELIXIR_ERL_OPTIONS|RELEASE_.*)$/)]
+          path: spec.template.spec.containers[*].env[?(@.name =~ /^(ERL_.*|ELIXIR_ERL_OPTIONS|RELEASE_.*|LD_.*|HOME|XDG_CONFIG_HOME)$/)]
       - notExists:
-          path: spec.template.spec.initContainers[*].env[?(@.name =~ /^(ERL_.*|ELIXIR_ERL_OPTIONS|RELEASE_.*)$/)]
+          path: spec.template.spec.initContainers[*].env[?(@.name =~ /^(ERL_.*|ELIXIR_ERL_OPTIONS|RELEASE_.*|LD_.*|HOME|XDG_CONFIG_HOME)$/)]
       # A ConfigMap or a Secret could carry one of those variables where no test reads it.
       - notExists:
           path: spec.template.spec.containers[*].envFrom

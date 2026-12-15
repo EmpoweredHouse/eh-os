@@ -4,18 +4,22 @@ defmodule Ehos.DockerfileTest do
   # WORKDIR, so that directory must be one the image's user, 65534, cannot write, and no variable or
   # VM flag may add a directory to the code path. This reads the Dockerfile and the release's
   # scripts as text, so a change to them fails before an image is built. CI's Image job checks the
-  # built image for the same, and is the full guard: it also sees the modes a builder stage gives
-  # the files it copies, what a base image sets, and the forms this test refuses to read.
+  # built image for the same, and is the full guard for the image: it also sees the modes a builder
+  # stage gives the files it copies, what a base image sets, and the Dockerfile forms this test
+  # refuses to read. For rel/env.sh.eex, CI sees only what it adds to the code path of an `eval`:
+  # this test is the only guard for the rest, such as HOME, LD_* or a setting for `start` alone.
   use ExUnit.Case, async: true
 
   @moduletag evidence: "D-224"
 
   # The variables that add to the code path or the VM's flags (ERL_*, ELIXIR_ERL_OPTIONS), that the
-  # release's script takes its version, boot script and arguments from (RELEASE_*), or that name
-  # where the boot reads `.erlang`, which it evaluates (HOME, XDG_CONFIG_HOME).
-  @code_path_variables ~r/^(ERL_\w*|RELEASE_\w*|ELIXIR_ERL_OPTIONS|HOME|XDG_CONFIG_HOME)$/
+  # release's script takes its version, boot script and arguments from (RELEASE_*), that name
+  # where the boot reads `.erlang`, which it evaluates (HOME, XDG_CONFIG_HOME), or that make the
+  # loader load a native library into the VM (LD_*).
+  @code_path_variables ~r/^(ERL_\w*|RELEASE_\w*|ELIXIR_ERL_OPTIONS|LD_\w*|HOME|XDG_CONFIG_HOME)$/
 
-  # What rel/env.sh.eex sets today. None of them adds a directory to the code path.
+  # What rel/env.sh.eex sets today, and the only of those names it may use. None of them adds a
+  # directory to the code path.
   @release_settings ~w(RELEASE_MODE RELEASE_DISTRIBUTION RELEASE_TMP ERL_CRASH_DUMP)
 
   # The VM flags that add a directory to the code path or read a boot script, a configuration or
@@ -43,6 +47,18 @@ defmodule Ehos.DockerfileTest do
       assert dockerfile_refusals(final_stage("", "")) == [
                "the final stage's WORKDIR is none, not /app"
              ]
+    end
+
+    test "when it names the image's user before its working directory, which may then be made with that owner" do
+      for workdirs <- [
+            ~s(USER 65534:65534\nWORKDIR "/app"),
+            ~s(WORKDIR /srv\nUSER 65534\nWORKDIR "/app"),
+            ~s(WORKDIR "/app"\nUSER 65534\nWORKDIR /app/cache\nWORKDIR "/app")
+          ] do
+        assert dockerfile_refusals("FROM debian AS final\n" <> workdirs) == [
+                 "the final stage sets USER before its WORKDIR, which may make /app or a directory in it with that owner"
+               ]
+      end
     end
 
     test "when it gives /app to the image's user with chown" do
@@ -73,7 +89,9 @@ defmodule Ehos.DockerfileTest do
       ENV LANG=C ERL_LIBS="/tmp/lib" ELIXIR_ERL_OPTIONS="-pa /tmp"
       ENV "RELEASE_BOOT_SCRIPT_CLEAN"=../../tmp/boot HOME=/tmp
       ENV RELEASE_VSN ../../tmp/release
+      ENV "ERL_ZFLAGS" -pa /tmp
       ENV ERL_AFLAGS -kernel inet_dist_use_interface={127,0,0,1}
+      ENV LD_PRELOAD=/tmp/lib.so
       """
 
       assert dockerfile_refusals(final_stage(env)) == [
@@ -82,7 +100,9 @@ defmodule Ehos.DockerfileTest do
                "the final stage sets RELEASE_BOOT_SCRIPT_CLEAN",
                "the final stage sets HOME",
                "the final stage sets RELEASE_VSN",
-               "the final stage sets ERL_AFLAGS"
+               "the final stage sets ERL_ZFLAGS",
+               "the final stage sets ERL_AFLAGS",
+               "the final stage sets LD_PRELOAD"
              ]
     end
 
@@ -96,6 +116,78 @@ defmodule Ehos.DockerfileTest do
 
       assert dockerfile_refusals(dockerfile) == [
                "the final stage starts from the stage base, which this test does not read"
+             ]
+    end
+
+    test "when it starts from another stage named through an ARG, or in another case" do
+      dockerfile = """
+      ARG BASE=Base
+      FROM debian AS base
+      FROM ${BASE} AS final
+      WORKDIR "/app"
+      """
+
+      assert dockerfile_refusals(dockerfile) == [
+               "the final stage starts from the stage Base, which this test does not read"
+             ]
+    end
+
+    test "when it starts from another stage named by one of several names that an ARG declares" do
+      dockerfile = """
+      ARG BASE=base OTHER=1
+      FROM debian AS base
+      FROM ${BASE} AS final
+      WORKDIR "/app"
+      """
+
+      assert dockerfile_refusals(dockerfile) == [
+               "the final stage starts from the stage base, which this test does not read"
+             ]
+    end
+
+    test "when it starts from another stage named through a quoted ARG, or a quoted FROM" do
+      for {arg, from} <- [
+            {~s(ARG BASE="base"), "FROM ${BASE} AS final"},
+            {"", ~s(FROM "base" AS final)}
+          ] do
+        dockerfile = """
+        #{arg}
+        FROM debian AS base
+        #{from}
+        WORKDIR "/app"
+        """
+
+        assert dockerfile_refusals(dockerfile) == [
+                 "the final stage starts from the stage base, which this test does not read"
+               ]
+      end
+    end
+
+    test "when it starts from an ARG whose value holds an escape or a quote inside it" do
+      for arg <- [~S(ARG BASE=ba\se), ~s(ARG BASE=ba"se")] do
+        dockerfile = """
+        #{arg}
+        FROM debian AS base
+        FROM ${BASE} AS final
+        WORKDIR "/app"
+        """
+
+        assert dockerfile_refusals(dockerfile) == [
+                 "the final stage starts from ${BASE}, which this test cannot read"
+               ]
+      end
+    end
+
+    test "when it starts from an ARG with no default, which a build can name a stage with" do
+      dockerfile = """
+      ARG BASE
+      FROM debian AS base
+      FROM $BASE AS final
+      WORKDIR "/app"
+      """
+
+      assert dockerfile_refusals(dockerfile) == [
+               "the final stage starts from $BASE, which this test cannot read"
              ]
     end
 
@@ -128,18 +220,27 @@ defmodule Ehos.DockerfileTest do
   end
 
   describe "a change to the release's scripts is refused" do
-    test "when env.sh sets a variable that changes the code path or the release's boot" do
+    test "when env.sh names a variable that changes the code path or the release's boot, in any form" do
       env_sh = """
       export RELEASE_MODE="${RELEASE_MODE:-interactive}"
       # export ERL_LIBS=/commented
       export ELIXIR_ERL_OPTIONS="-pa /tmp"
         RELEASE_VSN=../../tmp/release
+      export A=1 ERL_LIBS=/tmp/lib
+      : "${ERL_AFLAGS:=-pa /tmp}"
+      LD_LIBRARY_PATH+=:/tmp
+      case $RELEASE_COMMAND in start*) export HOME=/tmp ;; esac
       export ERL_CRASH_DUMP=/tmp/erl_crash.dump
       """
 
       assert env_sh_refusals(env_sh) == [
-               "rel/env.sh.eex sets ELIXIR_ERL_OPTIONS",
-               "rel/env.sh.eex sets RELEASE_VSN"
+               "rel/env.sh.eex names ELIXIR_ERL_OPTIONS",
+               "rel/env.sh.eex names RELEASE_VSN",
+               "rel/env.sh.eex names ERL_LIBS",
+               "rel/env.sh.eex names ERL_AFLAGS",
+               "rel/env.sh.eex names LD_LIBRARY_PATH",
+               "rel/env.sh.eex names RELEASE_COMMAND",
+               "rel/env.sh.eex names HOME"
              ]
     end
 
@@ -165,7 +266,7 @@ defmodule Ehos.DockerfileTest do
 
     escape(dockerfile) ++
       parent(instructions, stage) ++
-      heredocs(stage) ++ workdir(stage) ++ owners(stage) ++ variables(stage)
+      heredocs(stage) ++ workdir(stage) ++ user(stage) ++ owners(stage) ++ variables(stage)
   end
 
   # A parser directive at the top; a line further down is a comment, but refusing it too is safe.
@@ -175,13 +276,61 @@ defmodule Ehos.DockerfileTest do
       else: []
   end
 
+  # A stage's name is matched in any case, and the image may be an ARG declared before the first
+  # FROM, whose default this resolves; a build may still pass another value, which CI's Image job
+  # sees.
   defp parent(instructions, [{"FROM", from} | _final]) do
-    stages = for {"FROM", args} <- instructions, [_, name] <- [stage_name(args)], do: name
-    image = from |> String.split() |> Enum.reject(&String.starts_with?(&1, "--")) |> hd()
+    stages =
+      for {"FROM", args} <- instructions,
+          [_, name] <- [stage_name(args)],
+          do: String.downcase(name)
 
-    if image in stages,
-      do: ["the final stage starts from the stage #{image}, which this test does not read"],
-      else: []
+    written = from |> String.split() |> Enum.reject(&String.starts_with?(&1, "--")) |> hd()
+    image = written |> strip_quotes() |> expand(global_args(instructions))
+
+    cond do
+      image =~ ~r/[$"'\\]/ ->
+        ["the final stage starts from #{written}, which this test cannot read"]
+
+      String.downcase(image) in stages ->
+        ["the final stage starts from the stage #{image}, which this test does not read"]
+
+      true ->
+        []
+    end
+  end
+
+  defp global_args(instructions) do
+    instructions
+    |> Enum.take_while(&(not match?({"FROM", _}, &1)))
+    |> Enum.reduce(%{}, fn
+      {"ARG", arg}, args -> Enum.reduce(arg_values(arg), args, &put_arg/2)
+      _instruction, args -> args
+    end)
+  end
+
+  # One ARG may declare several names, each with a default or not. An escaped character is read as
+  # BuildKit reads it by no rule here, so such an ARG declares nothing, and a FROM that names it is
+  # refused as unread.
+  defp arg_values(arg) do
+    if arg =~ "\\",
+      do: [],
+      else: Regex.scan(~r/(\w+)(?:=("[^"]*"|'[^']*'|\S*))?/, arg, capture: :all_but_first)
+  end
+
+  defp put_arg([name, value], args),
+    do: Map.put(args, name, expand(strip_quotes(value), args))
+
+  defp put_arg([_name], args), do: args
+
+  # One pair of quotes around a word, as BuildKit removes them; quotes inside it stay, and the
+  # callers refuse a word that still holds one.
+  defp strip_quotes(word), do: Regex.replace(~r/\A(["'])(.*)\1\z/s, word, "\\2")
+
+  defp expand(text, args) do
+    Regex.replace(~r/\$\{(\w+)\}|\$(\w+)/, text, fn whole, braced, bare ->
+      Map.get(args, braced <> bare, whole)
+    end)
   end
 
   defp stage_name(from), do: Regex.run(~r/\sAS\s+(\S+)/i, from) || []
@@ -198,6 +347,22 @@ defmodule Ehos.DockerfileTest do
       {"WORKDIR", dir} -> ["the final stage's WORKDIR is #{String.trim(dir, ~s("))}, not /app"]
       nil -> ["the final stage's WORKDIR is none, not /app"]
     end
+  end
+
+  # BuildKit makes a WORKDIR's directory, and its parents, with the owner of the USER set before
+  # it: a USER before any WORKDIR up to the last one may make /app with that owner.
+  defp user(stage) do
+    before_last_workdir =
+      stage
+      |> Enum.reverse()
+      |> Enum.drop_while(&(not match?({"WORKDIR", _}, &1)))
+      |> Enum.drop(1)
+
+    if Enum.any?(before_last_workdir, &match?({"USER", _}, &1)),
+      do: [
+        "the final stage sets USER before its WORKDIR, which may make /app or a directory in it with that owner"
+      ],
+      else: []
   end
 
   defp owners(stage) do
@@ -230,16 +395,20 @@ defmodule Ehos.DockerfileTest do
 
     if String.contains?(first, "="),
       do: List.flatten(Regex.scan(~r/(?:^|\s)["']?(\w+)["']?=/, args, capture: :all_but_first)),
-      else: [String.trim(first, ~s("'))]
+      else: [strip_quotes(first)]
   end
 
   # env.sh is sourced by the release's script, so an assignment there changes the script's own
-  # variables, exported or not.
+  # variables, exported or not, and a shell has many forms of one (`export A=1 B=2`, `${B:=x}`,
+  # `B+=x`) and of a condition on one (`case $RELEASE_COMMAND`). So any use of such a name outside a
+  # comment is refused, save the settings it holds today.
   defp env_sh_refusals(env_sh) do
-    for [name] <- Regex.scan(~r/^\s*(?:export\s+)?(\w+)=/m, env_sh, capture: :all_but_first),
+    code = String.replace(env_sh, ~r/^\s*#.*$/m, "")
+
+    for [name] <- Regex.scan(~r/\b[A-Z_][A-Z0-9_]*\b/, code) |> Enum.uniq(),
         name =~ @code_path_variables,
         name not in @release_settings,
-        do: "rel/env.sh.eex sets #{name}"
+        do: "rel/env.sh.eex names #{name}"
   end
 
   # A line may hold several flags, and a flag's value may be on the next line.

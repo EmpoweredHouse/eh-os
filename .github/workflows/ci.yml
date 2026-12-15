@@ -553,16 +553,17 @@ jobs:
           if docker run --rm --entrypoint sh ehos:ci -c 'touch /app/bin/ehos'; then exit 1; fi
 
           # D-224: the code server looks for a module in the working directory first, and the Jobs
-          # that run `/app/bin/ehos eval …` run in the image's. It is /app: root owns all of it, no
-          # other user may write it, and its user can write none of it nor /. The image sets no
-          # variable that adds to the code path, that the release's script boots from, or that names
-          # where `.erlang` is read; and the release's code path, expanded, is under /app alone.
+          # that run `/app/bin/ehos eval …` run in the image's. It is /app: root owns all of it, only
+          # root may write it, whatever group a pod adds, and its user can write none of it nor /.
+          # The image sets no variable that adds to the code path, that the release's script boots
+          # from, that names where `.erlang` is read, or that makes the loader load a native library
+          # (LD_*); and the release's code path, expanded, is under /app alone.
           # test/dockerfile_test.exs holds the same in the Dockerfile's and rel/'s text.
           test "$(docker image inspect -f '{{.Config.WorkingDir}}' ehos:ci)" = /app
           env=$(docker image inspect -f '{{range .Config.Env}}{{println .}}{{end}}' ehos:ci)
-          if grep -E '^(ERL_[^=]*|ELIXIR_ERL_OPTIONS|RELEASE_[^=]*|HOME|XDG_CONFIG_HOME)=' <<<"$env"; then exit 1; fi
+          if grep -E '^(ERL_[^=]*|ELIXIR_ERL_OPTIONS|RELEASE_[^=]*|LD_[^=]*|HOME|XDG_CONFIG_HOME)=' <<<"$env"; then exit 1; fi
           docker run --rm --entrypoint find ehos:ci / -maxdepth 0 -writable -print >code-path.log
-          docker run --rm --entrypoint find ehos:ci /app '(' '!' -user 0 -o -perm /002 -o -writable ')' -print >>code-path.log
+          docker run --rm --entrypoint find ehos:ci /app '(' '!' -user 0 -o -perm /022 -o -writable ')' -print >>code-path.log
           path=$(docker run --rm "${run[@]}" -e EHOS_ROLE=operator ehos:ci /app/bin/ehos eval 'Enum.each(:code.get_path(), &IO.puts(Path.expand(&1)))')
           grep -q '^/app/lib/' <<<"$path" || {
             echo "$path"

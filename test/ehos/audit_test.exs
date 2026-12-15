@@ -910,6 +910,45 @@ defmodule Ehos.AuditTest do
              ) == [refused_in_other.id, refused_in_office.id]
     end
 
+    test "for a reader of two places narrows each place to the place a filter names", c do
+      reader = person_fixture()
+      bind_role(reader, "ehos.application_administrator", {:application, c.office.id})
+
+      bind_role(
+        reader,
+        "ehos.application_administrator",
+        {:application, c.other.id, c.environment.id}
+      )
+
+      [office_there, office_alone, other_there, _other_alone] =
+        record!([
+          {c.office, c.environment, :allowed},
+          {c.office, nil, :allowed},
+          {c.other, c.environment, :allowed},
+          {c.other, nil, :allowed}
+        ])
+
+      scope = Scope.for_person(reader)
+
+      assert ids(Principals.list_audit_events(scope, where: {:environment, c.environment.name})) ==
+               [other_there.id, office_there.id]
+
+      assert ids(Principals.list_audit_events(scope, where: {:application, c.other.name})) ==
+               [other_there.id]
+
+      # The application's own setup left older rows of its own.
+      assert ids(
+               Principals.list_audit_events(scope, where: {:application, c.office.name}, limit: 2)
+             ) ==
+               [office_alone.id, office_there.id]
+
+      # Another environment: the application narrowed to it holds no row, the other place none.
+      assert Principals.list_audit_events(scope,
+               where: {:environment, environment_fixture().name}
+             ) ==
+               {:ok, []}
+    end
+
     test "for a reader who holds a row in two places lists it once, and pages on", c do
       reader = person_fixture()
       bind_role(reader, "ehos.application_administrator", {:application, c.office.id})
