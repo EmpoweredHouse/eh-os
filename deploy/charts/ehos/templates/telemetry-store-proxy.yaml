@@ -1,7 +1,10 @@
 {{- /*
-The store's proxy (D-232): vmauth, the only way to the store. The collector's credential reaches the
-OTLP insert path and nothing else; the governance plane's server's reaches the query and the tail
-and nothing else. Any other path, or a request without one of the two, ends here. The passwords come
+The stores' proxy (D-232, D-233): vmauth, the only way to the applications' store and to EHOS's
+own. The collector's credential reaches the OTLP insert path and nothing else; the governance
+plane's server's reaches the query and the tail and nothing else. vmauth matches a header's name in
+any case and its value whole, and takes the first route that matches, so a request with two tenants
+reaches EHOS's store as tenant 2. Any other path, any other tenant, or a request without one of the
+two credentials, ends here. The passwords come
 from the store's Secret through the environment, so the ConfigMap holds none.
 */ -}}
 {{- if and (include "ehos.telemetryEnabled" .) .Values.telemetry.store.enabled }}
@@ -17,24 +20,37 @@ replica and 100 reads beside them, so tails never starve a reading. The collecto
 the two exporters of each of 50 nodes, 10 requests each.
 */ -}}
 {{- $governanceRequests := add (mul 200 (int .Values.governance.replicas)) 100 -}}
+{{- $platform := include "ehos.telemetryPlatformStoreBackendUrl" . -}}
 {{- $config := printf `# D-232: each user reaches its own paths, matched whole after vmauth cleans them. vmauth would
 # pass the client's Authorization header on to the store, so each route removes it.
+# D-233: each route also chooses the store by the request's tenant, EHOS's own (2) or the
+# applications' (1), and sets the tenant it forwards. A request with any other tenant has no route.
 users:
   - username: collector
     password: "%%{EHOS_COLLECTOR_PASSWORD}"
     max_concurrent_requests: 1000
     url_map:
       - src_paths: ["/insert/opentelemetry/v1/logs"]
-        url_prefix: %q
-        headers: ["Authorization:"]
+        src_headers: ["AccountID: 2"]
+        url_prefix: %[1]q
+        headers: ["Authorization:", "AccountID: 2", "ProjectID: 0"]
+      - src_paths: ["/insert/opentelemetry/v1/logs"]
+        src_headers: ["AccountID: 1"]
+        url_prefix: %[2]q
+        headers: ["Authorization:", "AccountID: 1", "ProjectID: 0"]
   - username: governance
     password: "%%{EHOS_GOVERNANCE_PASSWORD}"
-    max_concurrent_requests: %d
+    max_concurrent_requests: %[3]d
     url_map:
       - src_paths: ["/select/logsql/query", "/select/logsql/tail"]
-        url_prefix: %q
-        headers: ["Authorization:"]
-` $backend $governanceRequests $backend -}}
+        src_headers: ["AccountID: 2"]
+        url_prefix: %[1]q
+        headers: ["Authorization:", "AccountID: 2", "ProjectID: 0"]
+      - src_paths: ["/select/logsql/query", "/select/logsql/tail"]
+        src_headers: ["AccountID: 1"]
+        url_prefix: %[2]q
+        headers: ["Authorization:", "AccountID: 1", "ProjectID: 0"]
+` $platform $backend $governanceRequests -}}
 apiVersion: v1
 kind: ConfigMap
 metadata:
@@ -141,7 +157,7 @@ spec:
       targetPort: http
 ---
 # D-232: the collector and the governance plane's server reach the proxy, which tells them apart by
-# their credentials; the proxy reaches DNS and the store, and nothing else.
+# their credentials; the proxy reaches DNS and the two stores (D-233), and nothing else.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -172,6 +188,9 @@ spec:
         - podSelector:
             matchLabels:
               {{- include "ehos.selectorLabels" (dict "context" . "component" "telemetry-store") | nindent 14 }}
+        - podSelector:
+            matchLabels:
+              {{- include "ehos.selectorLabels" (dict "context" . "component" "telemetry-platform-store") | nindent 14 }}
       ports:
         - port: 9428
           protocol: TCP

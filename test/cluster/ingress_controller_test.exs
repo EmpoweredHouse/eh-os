@@ -32,6 +32,7 @@ defmodule Ehos.Cluster.IngressControllerTest do
             {"cnpg.io/cluster=ehos-governance-db,cnpg.io/instanceRole=primary", 5432},
             {"app.kubernetes.io/component=openbao", 8200},
             {"app.kubernetes.io/component=telemetry-store", 9428},
+            {"app.kubernetes.io/component=telemetry-platform-store", 9428},
             {"app.kubernetes.io/component=telemetry-store-proxy", 8427}
           ] do
         output =

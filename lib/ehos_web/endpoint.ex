@@ -32,12 +32,14 @@ defmodule EhosWeb.Endpoint do
   # WebSocket message measured, a list of empty objects and deep nesting, need about 1,750,000
   # words: the bound is twice that, and a long-poll request of 8 MB that needs more closes its
   # socket.
+  # D-233: nor does a socket's connection, for the same reason as a request's.
   socket "/live", Phoenix.LiveView.Socket,
     websocket: [
       connect_info: [session: {__MODULE__, :session_options, []}],
-      max_frame_size: 262_144
+      max_frame_size: 262_144,
+      log: :debug
     ],
-    longpoll: [connect_info: [session: {__MODULE__, :session_options, []}]],
+    longpoll: [connect_info: [session: {__MODULE__, :session_options, []}], log: :debug],
     max_parse_heap_size: 4_000_000
 
   # Serve at "/" the static files from "priv/static" directory.
@@ -82,7 +84,10 @@ defmodule EhosWeb.Endpoint do
     cookie_key: "request_logger"
 
   plug Plug.RequestId
-  plug Plug.Telemetry, event_prefix: [:phoenix, :endpoint]
+  # D-233: a request, signed in or not, writes no line at :info. Anyone who reaches the console
+  # would otherwise decide how much EHOS writes to its own logs, where OpenBao's audit shares the
+  # store's limit. What EHOS logs itself about a request, a refusal or a failure, is not changed.
+  plug Plug.Telemetry, event_prefix: [:phoenix, :endpoint], log: :debug
 
   # A manifest, a document to check, and the manifest a deployment carries are read as they were
   # sent, before the parsers decode them (D-38, D-51, D-52).

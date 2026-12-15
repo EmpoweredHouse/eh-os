@@ -1,0 +1,25 @@
+{{- /*
+EHOS's own store (D-233): a second VictoriaLogs, which keeps tenant 2 alone, EHOS's namespace and
+OpenBao's audit among it. The proxy sends it that tenant and no other, so the applications' lines
+never reach it. It drops its oldest days by the size of its own data, `maxSize`, and by its age:
+never by what the applications' store or the node's disk holds. On k3s a volume is a directory on
+the node's disk with no size enforced (D-94), so the limit is what keeps it within its volume. The
+rest is the first store's: the proxy alone reaches it, its administrative
+paths take the key in the stores' Secret, and it reaches nothing.
+*/ -}}
+{{- if and (include "ehos.telemetryEnabled" .) .Values.telemetry.store.enabled }}
+{{- $platform := required "telemetry.store.platform is required (`helm upgrade --reuse-values` from a release before D-233 leaves it unset: pass the chart's values)" .Values.telemetry.store.platform -}}
+{{- $image := include "ehos.pinnedImage" (dict "name" "telemetry.store.imageName" "image" .Values.telemetry.store.imageName) -}}
+{{- $bytes := include "ehos.telemetryStoreBytes" (dict "name" "telemetry.store.platform.maxSize" "value" $platform.maxSize) -}}
+{{- $retention := include "ehos.telemetryStoreRetention" (dict "name" "telemetry.store.platform.retention" "value" $platform.retention) -}}
+{{ include "ehos.telemetryStoreObjects" (dict
+  "context" .
+  "name" (include "ehos.telemetryPlatformStore" .)
+  "component" "telemetry-platform-store"
+  "image" $image
+  "retention" $retention
+  "maxBytes" $bytes
+  "storageSize" $platform.storageSize
+  "storageClass" $platform.storageClass
+  "resources" $platform.resources) }}
+{{- end }}

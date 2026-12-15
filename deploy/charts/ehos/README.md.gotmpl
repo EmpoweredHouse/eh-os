@@ -301,17 +301,64 @@ A person who manages resources then selects **Start again without data** on the 
 environment, or runs `ehosctl env start-without-data`. The next deployment of a new version
 makes the schema again, empty, and runs its migrations there.
 
+## EHOS's own logs in a store of their own
+
+The chart keeps logs in two stores. The applications' store keeps the lines of every application.
+EHOS's own store keeps the lines of EHOS's namespace, OpenBao's audit among them. The collector
+sends each line with its tenant, and the proxy in front of the stores sends it to the store of
+that tenant (D-233). So an application that writes a lot cannot push EHOS's lines out of their
+store.
+
+Each store drops its oldest days when its own data passes its limit, and always keeps its last
+two days:
+
+- The applications' store drops days past `telemetry.store.maxSize`, 8Gi by default.
+- EHOS's own store drops days past `telemetry.store.platform.maxSize`, 4Gi by default.
+
+Each limit counts the store's own data, not the disk. On k3s the size of a volume is not enforced,
+so the limit is what keeps a store within its volume. Keep each limit below the size of its volume.
+If the storage class cannot make a volume larger, raise the limit only where the node's disk has
+room.
+
+Both stores keep their volume on the node's disk. If that disk becomes full, both stores stop
+accepting new lines until there is space again. EHOS's lines that a store already keeps stay.
+
+The console writes no line for each request or connection to EHOS's logs, so a person who sends
+many requests cannot fill EHOS's store either.
+
+### Upgrade to two stores
+
+EHOS's own store starts empty, and the console reads EHOS's logs from it after the upgrade.
+EHOS's lines from before the upgrade stay in the applications' store, which keeps them until its
+retention or its limit drops them, 7 days at most by default. The console, `ehosctl` and the API
+do not show them. To read them until then, forward a port to the applications' store and query
+EHOS's tenant:
+
+```bash
+kubectl -n ehos-system port-forward service/<release>-telemetry-store 9428:9428
+curl -s -H 'AccountID: 2' -H 'ProjectID: 0' http://127.0.0.1:9428/select/logsql/query \
+  --data-urlencode 'query=_time:7d openbao' --data-urlencode 'limit=100'
+```
+
+A person who can forward a port in `ehos-system` already holds the stores' credentials.
+
+The applications' store now counts its own data, not the disk. If it keeps more than
+`telemetry.store.maxSize` when you upgrade, it drops its oldest days, except the last two, within a
+minute. If your values set `telemetry.store.maxDiskUsagePercent`, replace it with
+`telemetry.store.maxSize`: the upgrade stops and says so otherwise. If you upgrade with
+`helm upgrade --reuse-values`, pass this chart's values instead: the upgrade stops and says so
+otherwise.
+
 ## The log store's credentials
 
-The log store keeps every log line the collector sends, OpenBao's audit among them. A proxy,
-vmauth, stands in front of it, and nothing else reaches the store (D-232). The proxy knows two
-clients by their passwords:
+A proxy, vmauth, stands in front of the two log stores, and nothing else reaches them (D-232). The
+proxy knows two clients by their passwords:
 
 - The collector, as `collector`, may only send lines to the store.
 - The governance plane, as `governance`, may only query lines and follow them.
 
-The store's paths that take a day out of every query, merge, flush or delete need a key that only
-the store reads. No other pod holds it.
+The stores' paths that take a day out of every query, merge, flush or delete need a key that only
+the stores read. No other pod holds it.
 
 The Secret `<release>-telemetry-store` holds the three, or the Secret you name in
 `telemetry.store.existingSecret`:
@@ -320,10 +367,10 @@ The Secret `<release>-telemetry-store` holds the three, or the Secret you name i
 | --- | --- |
 | `collector-password` | The collector and the proxy |
 | `governance-password` | The governance plane's server and the proxy |
-| `admin-key` | The store alone |
+| `admin-key` | The two stores alone |
 
 Each value is at least 16 letters and digits. The proxy puts the passwords into its configuration
-as text, and an empty `admin-key` would open the store's administrative paths.
+as text, and an empty `admin-key` would open the stores' administrative paths.
 
 ### Upgrade from one password
 
@@ -350,7 +397,7 @@ holds after that, as in an outage of the store.
 ### Change a credential
 
 1. Change the key in the Secret.
-2. Restart the pods that read it. The store reads a changed `admin-key` within seconds, and the
+2. Restart the pods that read it. The stores read a changed `admin-key` within seconds, and the
    governance plane reads its password on each query. The proxy and the
    collector read the passwords when they start:
 

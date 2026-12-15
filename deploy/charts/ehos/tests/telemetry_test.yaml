@@ -1,7 +1,8 @@
-suite: logs, the collector and the store (D-93, D-94, D-232)
+suite: logs, the collector and the stores (D-93, D-94, D-232, D-233)
 templates:
   - templates/telemetry-collector.yaml
   - templates/telemetry-store.yaml
+  - templates/telemetry-platform-store.yaml
   - templates/telemetry-store-proxy.yaml
   - templates/governance.yaml
 release:
@@ -559,15 +560,6 @@ tests:
       - failedTemplate:
           errorPattern: "telemetry.store.imageName must be pinned by digest"
 
-  # D-94: a soft limit needs its margin.
-  - it: refuses a disk limit with no margin before a full disk
-    set:
-      telemetry.store.maxDiskUsagePercent: 99
-    template: templates/telemetry-store.yaml
-    asserts:
-      - failedTemplate:
-          errorPattern: "telemetry.store.maxDiskUsagePercent must be between 1 and 95"
-
   # VictoriaLogs stops at start on a retention under a day (#428).
   - it: refuses a retention VictoriaLogs would not start with
     set:
@@ -701,7 +693,7 @@ tests:
           errorPattern: "telemetry.store.existingSecret \"my-store-credentials\" needs a key \"collector-password\" of at least 16 letters and digits"
 
   # D-232: no -httpAuth, so each administrative path takes the key only the store mounts.
-  - it: runs the store with its retention, its disk limit and a key on each administrative path
+  - it: runs the store with its retention, a limit on its own data and a key on each administrative path
     template: templates/telemetry-store.yaml
     documentSelector:
       path: kind
@@ -712,7 +704,7 @@ tests:
           value:
             - -storageDataPath=/data
             - -retentionPeriod=7d
-            - -retention.maxDiskUsagePercent=80
+            - -retention.maxDiskSpaceUsageBytes=8589934592
             - -httpListenAddr=:9428
             - -partitionManageAuthKey=file:///etc/victorialogs/admin-key
             - -forceMergeAuthKey=file:///etc/victorialogs/admin-key
@@ -929,7 +921,8 @@ tests:
           value: []
 
   # D-232: each credential reaches its own paths, matched whole, and the store never sees it.
-  - it: lets the collector's credential only insert and the governance plane's only query and tail
+  # D-233: each tenant reaches its own store, and no other tenant reaches one.
+  - it: lets the collector's credential only insert and the governance plane's only query and tail, each tenant in its own store
     template: templates/telemetry-store-proxy.yaml
     documentSelector:
       path: kind
@@ -940,21 +933,33 @@ tests:
           value: |
             # D-232: each user reaches its own paths, matched whole after vmauth cleans them. vmauth would
             # pass the client's Authorization header on to the store, so each route removes it.
+            # D-233: each route also chooses the store by the request's tenant, EHOS's own (2) or the
+            # applications' (1), and sets the tenant it forwards. A request with any other tenant has no route.
             users:
               - username: collector
                 password: "%{EHOS_COLLECTOR_PASSWORD}"
                 max_concurrent_requests: 1000
                 url_map:
                   - src_paths: ["/insert/opentelemetry/v1/logs"]
+                    src_headers: ["AccountID: 2"]
+                    url_prefix: "http://ehos-telemetry-platform-store.ehos-system.svc.cluster.local:9428"
+                    headers: ["Authorization:", "AccountID: 2", "ProjectID: 0"]
+                  - src_paths: ["/insert/opentelemetry/v1/logs"]
+                    src_headers: ["AccountID: 1"]
                     url_prefix: "http://ehos-telemetry-store.ehos-system.svc.cluster.local:9428"
-                    headers: ["Authorization:"]
+                    headers: ["Authorization:", "AccountID: 1", "ProjectID: 0"]
               - username: governance
                 password: "%{EHOS_GOVERNANCE_PASSWORD}"
                 max_concurrent_requests: 300
                 url_map:
                   - src_paths: ["/select/logsql/query", "/select/logsql/tail"]
+                    src_headers: ["AccountID: 2"]
+                    url_prefix: "http://ehos-telemetry-platform-store.ehos-system.svc.cluster.local:9428"
+                    headers: ["Authorization:", "AccountID: 2", "ProjectID: 0"]
+                  - src_paths: ["/select/logsql/query", "/select/logsql/tail"]
+                    src_headers: ["AccountID: 1"]
                     url_prefix: "http://ehos-telemetry-store.ehos-system.svc.cluster.local:9428"
-                    headers: ["Authorization:"]
+                    headers: ["Authorization:", "AccountID: 1", "ProjectID: 0"]
 
   - it: gives the proxy the two passwords from the Secret and no token, as a non-root user
     template: templates/telemetry-store-proxy.yaml
@@ -1008,7 +1013,7 @@ tests:
 
   # D-232: the collector and the governance plane's server reach the proxy's port and not its
   # own paths; the proxy reaches DNS and the store, nothing else.
-  - it: admits only the collector and the governance plane to the proxy, and lets it reach only the store
+  - it: admits only the collector and the governance plane to the proxy, and lets it reach only the two stores
     template: templates/telemetry-store-proxy.yaml
     documentSelector:
       path: kind
@@ -1040,6 +1045,11 @@ tests:
                     app.kubernetes.io/name: ehos
                     app.kubernetes.io/instance: ehos
                     app.kubernetes.io/component: telemetry-store
+              - podSelector:
+                  matchLabels:
+                    app.kubernetes.io/name: ehos
+                    app.kubernetes.io/instance: ehos
+                    app.kubernetes.io/component: telemetry-platform-store
             ports:
               - port: 9428
                 protocol: TCP
@@ -1143,3 +1153,217 @@ tests:
             value: /etc/ehos/telemetry-store/password
       - notExists:
           path: spec.template.spec.volumes[?(@.name == "telemetry-store")]
+
+  # D-233: EHOS's own lines are kept in a store of their own, which drops its days by its own size,
+  # never by what the applications' store or the node's disk holds.
+  - it: runs the platform store with its own retention, a limit in bytes from its volume and a key on each administrative path
+    template: templates/telemetry-platform-store.yaml
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - equal:
+          path: metadata.name
+          value: ehos-telemetry-platform-store
+      - equal:
+          path: spec.template.spec.containers[0].args
+          value:
+            - -storageDataPath=/data
+            - -retentionPeriod=7d
+            - -retention.maxDiskSpaceUsageBytes=4294967296
+            - -httpListenAddr=:9428
+            - -partitionManageAuthKey=file:///etc/victorialogs/admin-key
+            - -forceMergeAuthKey=file:///etc/victorialogs/admin-key
+            - -forceFlushAuthKey=file:///etc/victorialogs/admin-key
+            - -logNewStreamsAuthKey=file:///etc/victorialogs/admin-key
+            - -deleteAuthKey=file:///etc/victorialogs/admin-key
+            - -pprofAuthKey=file:///etc/victorialogs/admin-key
+            - -internalinsert.disable
+            - -internalselect.disable
+      - equal:
+          path: spec.template.spec.volumes
+          value:
+            - name: data
+              persistentVolumeClaim:
+                claimName: ehos-telemetry-platform-store
+            - name: admin-key
+              secret:
+                secretName: ehos-telemetry-store
+                items:
+                  - key: admin-key
+                    path: admin-key
+      - equal:
+          path: spec.strategy.type
+          value: Recreate
+      - equal:
+          path: spec.template.spec.automountServiceAccountToken
+          value: false
+      - equal:
+          path: spec.template.spec.securityContext.runAsNonRoot
+          value: true
+      - equal:
+          path: spec.template.spec.containers[0].securityContext.readOnlyRootFilesystem
+          value: true
+      - equal:
+          path: spec.template.spec.containers[0].resources.limits.memory
+          value: 512Mi
+      - equal:
+          path: spec.template.spec.priorityClassName
+          value: ehos-platform
+      - matchRegex:
+          path: spec.template.spec.containers[0].image
+          pattern: "^docker\\.io/victoriametrics/victoria-logs:v[0-9.]+@sha256:[a-f0-9]{64}$"
+
+  - it: takes the platform store's limit and retention as given, apart from its volume
+    template: templates/telemetry-platform-store.yaml
+    documentSelector:
+      path: kind
+      value: Deployment
+    set:
+      telemetry.store.platform.maxSize: 512Mi
+      telemetry.store.platform.retention: 30d
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].args
+          content: -retention.maxDiskSpaceUsageBytes=536870912
+      - contains:
+          path: spec.template.spec.containers[0].args
+          content: -retentionPeriod=30d
+
+  - it: refuses a platform store's limit it cannot turn into bytes
+    template: templates/telemetry-platform-store.yaml
+    set:
+      telemetry.store.platform.maxSize: 4G
+    asserts:
+      - failedTemplate:
+          errorPattern: "telemetry.store.platform.maxSize must be a whole number of Mi, Gi or Ti, such as 4Gi, not \"4G\""
+
+  # D-233: the applications' store counts its own data too, not the node's disk.
+  - it: takes the applications' store's limit as a size of its own data
+    template: templates/telemetry-store.yaml
+    documentSelector:
+      path: kind
+      value: Deployment
+    set:
+      telemetry.store.maxSize: 2Ti
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].args
+          content: -retention.maxDiskSpaceUsageBytes=2199023255552
+
+  - it: refuses the share of the disk the applications' store took before, and says what replaced it
+    template: templates/telemetry-store.yaml
+    set:
+      telemetry.store.maxDiskUsagePercent: 80
+    asserts:
+      - failedTemplate:
+          errorPattern: "telemetry.store.maxDiskUsagePercent is replaced by telemetry.store.maxSize"
+
+  - it: says how to upgrade when the applications' store's limit is missing
+    template: templates/telemetry-store.yaml
+    set:
+      telemetry.store.maxSize: null
+    asserts:
+      - failedTemplate:
+          errorPattern: "telemetry.store.maxSize is required \\(`helm upgrade --reuse-values` from a release before D-233"
+
+  - it: refuses a platform store's retention under a day
+    template: templates/telemetry-platform-store.yaml
+    set:
+      telemetry.store.platform.retention: 12h
+    asserts:
+      - failedTemplate:
+          errorPattern: "telemetry.store.platform.retention must be at least a day"
+
+  # `helm upgrade --reuse-values` from before D-233 keeps the old values, which have no platform store.
+  - it: says how to upgrade when the platform store's values are missing
+    template: templates/telemetry-platform-store.yaml
+    set:
+      telemetry.store.platform: null
+    asserts:
+      - failedTemplate:
+          errorPattern: "telemetry.store.platform is required \\(`helm upgrade --reuse-values` from a release before D-233"
+
+  - it: keeps the platform store's volume when the release is uninstalled
+    template: templates/telemetry-platform-store.yaml
+    documentSelector:
+      path: kind
+      value: PersistentVolumeClaim
+    set:
+      telemetry.store.platform.storageClass: fast
+    asserts:
+      - equal:
+          path: metadata.annotations["helm.sh/resource-policy"]
+          value: keep
+      - equal:
+          path: spec.resources.requests.storage
+          value: 5Gi
+      - equal:
+          path: spec.storageClassName
+          value: fast
+
+  - it: reads the platform store's key from the Secret named for the stores' credentials
+    template: templates/telemetry-platform-store.yaml
+    documentSelector:
+      path: kind
+      value: Deployment
+    set:
+      telemetry.store.existingSecret: my-store-credentials
+    asserts:
+      - equal:
+          path: spec.template.spec.volumes[?(@.name == "admin-key")].secret.secretName
+          value: my-store-credentials
+
+  # D-233: as the first store, only the proxy reaches the platform store, and it reaches nothing.
+  - it: admits only the proxy to the platform store, and lets it reach nothing
+    template: templates/telemetry-platform-store.yaml
+    documentSelector:
+      path: kind
+      value: NetworkPolicy
+    asserts:
+      - equal:
+          path: spec.podSelector.matchLabels
+          value:
+            app.kubernetes.io/name: ehos
+            app.kubernetes.io/instance: ehos
+            app.kubernetes.io/component: telemetry-platform-store
+      - equal:
+          path: spec.ingress
+          value:
+            - from:
+                - podSelector:
+                    matchLabels:
+                      app.kubernetes.io/name: ehos
+                      app.kubernetes.io/instance: ehos
+                      app.kubernetes.io/component: telemetry-store-proxy
+              ports:
+                - port: 9428
+                  protocol: TCP
+      - equal:
+          path: spec.egress
+          value: []
+
+  - it: serves the platform store on its port to its own pods
+    template: templates/telemetry-platform-store.yaml
+    documentSelector:
+      path: kind
+      value: Service
+    asserts:
+      - equal:
+          path: spec.selector
+          value:
+            app.kubernetes.io/name: ehos
+            app.kubernetes.io/instance: ehos
+            app.kubernetes.io/component: telemetry-platform-store
+      - equal:
+          path: spec.ports[0].port
+          value: 9428
+
+  - it: installs no platform store when the installation keeps no logs itself
+    template: templates/telemetry-platform-store.yaml
+    set:
+      telemetry.store.enabled: false
+      telemetry.destination.endpoint: https://otel.example.com
+    asserts:
+      - hasDocuments:
+          count: 0
