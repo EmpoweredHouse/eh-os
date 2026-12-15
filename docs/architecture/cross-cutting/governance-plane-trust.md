@@ -18,7 +18,7 @@ plane under someone else's control is not contained
 ([D-104](../../adr/0104-a-compromised-governance-plane-reaches-a-secret-s-value-by-deploying-a-workload-that-is-given-it-and-no-interface-of-ehos-returns-one.md)).
 This page states both halves, and what would contain it, which is only an idea.
 
-![The governance plane writes EHOS's objects, writes secrets' values to OpenBao without reading them, signs every credential, reads and adds to the logs, and adds to its own audit record; the operator reads the objects and the values and makes each workload, held by admission; numbered connectors for what a compromised governance plane reaches through each](../img/trust.svg)
+![The governance plane writes EHOS's objects, writes secrets' values to OpenBao without reading them, signs every credential, reads the logs, and adds to its own audit record; the operator reads the objects and the values and makes each workload, held by admission; numbered connectors for what a compromised governance plane reaches through each](../img/trust.svg)
 
 ## What it holds
 
@@ -213,7 +213,7 @@ So the rules that hold every deployment hold what it has the operator make: whic
 privileges, and, once a pod's rules are in place, reaching what on the network. They do not hold
 which application or environment a workload is deployed as, production included, which commands
 its migrations run, or how many workloads it makes; nor what the governance plane signs, records,
-writes to OpenBao or adds to the logs.
+or writes to OpenBao, nor what its workloads write to the logs.
 
 ## Others who reach as far
 

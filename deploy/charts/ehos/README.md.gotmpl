@@ -339,8 +339,9 @@ kubectl -n ehos-system patch secret <your-secret> --type merge -p "{\"stringData
 ```
 
 Helm then finds the keys. If one is missing, empty, or not letters and digits, the upgrade stops
-and names it. A tool that renders the chart without the cluster cannot check the Secret: the pods
-then wait for the missing key.
+and names it. A tool that renders the chart without the cluster cannot check the Secret. Then the
+new pods of the store, the proxy, the collector and the governance plane wait for the missing key,
+and the console reads no logs until the key is there.
 
 During the upgrade, a collector or a server on the old version reaches neither the store nor the
 proxy until its pod is replaced. The collector retries for a while, and drops the lines it still
@@ -349,13 +350,13 @@ holds after that, as in an outage of the store.
 ### Change a credential
 
 1. Change the key in the Secret.
-2. Restart the pods that read it. The store reads a changed `admin-key` within seconds. The proxy,
-   the collector and the governance plane read the passwords when they start:
+2. Restart the pods that read it. The store reads a changed `admin-key` within seconds, and the
+   governance plane reads its password on each query, within about a minute. The proxy and the
+   collector read the passwords when they start:
 
    ```bash
    kubectl -n ehos-system rollout restart deployment/<release>-telemetry-store-proxy
    kubectl -n ehos-system rollout restart daemonset/<release>-telemetry-collector
-   kubectl -n ehos-system rollout restart deployment/<release>-governance
    ```
 
 ## What it installs

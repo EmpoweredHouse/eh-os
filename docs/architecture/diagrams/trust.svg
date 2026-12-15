@@ -1,5 +1,5 @@
 <!-- title: What a compromised governance plane reaches, and what holds it back -->
-<!-- desc: In EHOS's namespace the governance plane writes EHOS's objects and secrets' values, adds to its own audit record, reads every log and adds lines to it, and signs a credential for any person. The operator reads the objects and the values and makes each workload, which is given its application's secrets and database. Admission policies hold what any workload may be, whoever asked for it; images signed with a key the governance plane does not hold are only an idea. -->
+<!-- desc: In EHOS's namespace the governance plane writes EHOS's objects and secrets' values, adds to its own audit record, reads every log, and signs a credential for any person. The operator reads the objects and the values and makes each workload, which is given its application's secrets and database. Admission policies hold what any workload may be, whoever asked for it; images signed with a key the governance plane does not hold are only an idea. -->
 <!-- words: governance plane, operator, workload, secret, credential, audit record, application, environment -->
 <!-- technical: Kubernetes, OpenBao, VictoriaLogs, Admission policies, Signed images -->
 <!-- verbs: writes, reads, adds, signs, makes, holds -->
@@ -51,10 +51,10 @@
   <text class="badget" x="282" y="220" text-anchor="middle">3</text>
   <text class="lbl" x="294" y="220">ADDS</text>
 
-  <rect class="mask" x="272" y="322" width="120" height="14" rx="2"/>
+  <rect class="mask" x="272" y="322" width="64" height="14" rx="2"/>
   <circle class="badge" cx="282" cy="329" r="6"/>
   <text class="badget" x="282" y="332" text-anchor="middle">4</text>
-  <text class="lbl" x="294" y="332">READS, ADDS</text>
+  <text class="lbl" x="294" y="332">READS</text>
 
   <rect class="mask" x="568" y="338" width="64" height="14" rx="2"/>
   <circle class="badge" cx="578" cy="345" r="6"/>
@@ -151,7 +151,7 @@
   <text class="keyt" x="60" y="720">It adds rows, under any person's name.</text>
   <circle class="badge" cx="46" cy="740" r="6"/>
   <text class="badget" x="46" y="743" text-anchor="middle">4</text>
-  <text class="keyt" x="60" y="744">It reads every log, and adds lines to any.</text>
+  <text class="keyt" x="60" y="744">It reads every log; its credential writes none.</text>
   <circle class="badge" cx="46" cy="764" r="6"/>
   <text class="badget" x="46" y="767" text-anchor="middle">5</text>
   <text class="keyt" x="60" y="768">It signs a credential for any person.</text>
