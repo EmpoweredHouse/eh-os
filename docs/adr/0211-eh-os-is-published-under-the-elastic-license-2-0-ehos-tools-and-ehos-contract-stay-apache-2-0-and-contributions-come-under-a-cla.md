@@ -88,8 +88,10 @@ With it:
   on faircode.io is a separate step the founders take.
 - **A licensing FAQ, `docs/licensing.md`, answers in EHOS's own words, about EHOS's own cases, the
   questions the license leaves to its reader**, as Elastic publishes one for its products: what a
-  company may do with CE, what needs an Enterprise license, what anyone may do for clients and what
-  counts as providing EHOS as a service, what a contributor may change, and what the CLA grants. The
+  company may do with CE, what needs an Enterprise license, what the editions promise
+  ([D-212](0212-an-installation-runs-without-a-license-turns-on-enterprise-features-from-a-signed-license-checked-offline-and-renews-it-with-a-weekly-report.md)),
+  what anyone may do for clients and what counts as providing EHOS as a service, what a contributor
+  may change, and what the CLA grants. The
   README links it, and it links the page that documents `Ehos.Licensing`. It explains the license
   and does not change it: where the two differ, the license wins, and the FAQ says so. A lawyer
   reads it before it is published.
@@ -213,9 +215,10 @@ With it:
 ### Confirmation
 
 - The repository has a `LICENSE` file with the text of ELv2, and the README names it, says that
-  EHOS is fair-code with a link to faircode.io, and links `docs/licensing.md`, which says that
-  where it and the license differ, the license wins; the pull request that adds it records the
-  lawyer's review, including of what counts as operating EHOS for others.
+  EHOS is fair-code with a link to faircode.io, and links `docs/licensing.md`, which states the two
+  promises of the editions and says that where it and the license differ, the license wins; the
+  pull request that adds it records the lawyer's review, including of what counts as operating
+  EHOS for others.
 - A pull request from an author with no signed CLA has a failing CLA check.
 - `TRADEMARKS.md` exists at the root of eh-os and the README of eh-os links it; the READMEs of
   ehos-tools and ehos_contract link the public copy on `empowered.house`, not eh-os.
