@@ -765,7 +765,12 @@ defmodule Ehos.Deployments.Reads do
       |> Enum.filter(&visible.(&1.application_id, &1))
       |> Enum.frequencies_by(& &1.application_id)
 
-    production_ids = Environments.production_ids()
+    # Only a scope bound in one environment needs to know which are production.
+    production_ids =
+      if Enum.any?(held, &match?({:application, _, _}, &1)),
+        do: Environments.production_ids(),
+        else: []
+
     ephemeral_ids = Enum.group_by(ephemeral, & &1.application_id, & &1.id)
     last_deployed = last_deployed(held, readable)
     readable = MapSet.new(readable)
