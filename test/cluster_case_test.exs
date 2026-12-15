@@ -186,6 +186,19 @@ defmodule Ehos.ClusterCaseTest do
       assert redacted =~ ~s(authority: "ledger:[password]@shared-rw:5432")
     end
 
+    test "cuts out a password that a JSON log line holds, its quotes escaped" do
+      crash = %{"password" => "c2VjcmV0", "user" => "app"}
+      line = Jason.encode!(%{"message" => "#{inspect(crash)} password: \"abc\" left"})
+
+      redacted = ClusterCase.redacted(line)
+
+      for secret <- ["c2VjcmV0", "abc"], do: refute(redacted =~ secret)
+
+      assert redacted ==
+               ~S({"message":"%{\"password\" => \"[password]\", \"user\" => \"app\"} ) <>
+                 ~S(password: \"[password]\" left"})
+    end
+
     test "cuts out a password with a URL's reserved characters from Ecto's message about the URL" do
       for {url, password} <- [
             {"ecto://u:p@ss@h:1/d", "p@ss"},

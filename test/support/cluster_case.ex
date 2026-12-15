@@ -1187,10 +1187,10 @@ defmodule Ehos.ClusterCase do
   @doc """
   `text` with each credential a cluster test can meet cut out, for a failure message or a log line
   a test prints: a JWT, a NATS seed (an NKey seed of any kind), a PostgreSQL role's SCRAM verifier,
-  and a password in a URL, a keyword (`password: "…"`, `"password":"…"`, `password=…`) or an
-  inspected `URI` (`userinfo` and `authority`). CI's log keeps what a test prints, so a test
-  prints no credential, also when a script or a crash report holds one. A JWT goes first: a seed's
-  pattern inside one would leave the rest of the token.
+  and a password in a URL, a keyword (`password: "…"`, `"password":"…"`, `password=…`, also with
+  its quotes escaped in a JSON log line) or an inspected `URI` (`userinfo` and `authority`). CI's
+  log keeps what a test prints, so a test prints no credential, also when a script or a crash report
+  holds one. A JWT goes first: a seed's pattern inside one would leave the rest of the token.
   """
   @spec redacted(String.t()) :: String.t()
   def redacted(text) do
@@ -1201,6 +1201,11 @@ defmodule Ehos.ClusterCase do
     |> String.replace(~r{(://[^:/@\s"]*:)[^\s"]*@}, "\\1[password]@")
     |> String.replace(
       ~r/((?:password|userinfo)"?\s*(?::|=>)\s*")(?:[^"\\]++|\\.)*+/i,
+      "\\1[password]"
+    )
+    # The same in a JSON log line, its quotes escaped: the value ends at the next `\"`.
+    |> String.replace(
+      ~r/((?:password|userinfo)(?:\\")?\s*(?::|=>)\s*\\")(?:[^"\\]++|\\(?!")[^"])*+/i,
       "\\1[password]"
     )
     |> String.replace(
