@@ -369,5 +369,83 @@ defmodule Ehos.ClusterCaseTest do
       for secret <- ["pw4", "a b", "ab,cd", "sec1"], do: refute(redacted =~ secret)
       assert redacted =~ ~s(authority: "h:5432")
     end
+
+    test "cuts out a secret key base, and a password or a key as a Secret's data holds it" do
+      password = Binding.new_password()
+      key = 64 |> :crypto.strong_rand_bytes() |> Base.url_encode64(padding: false)
+      path = "/home/runner/work/EmpoweredHouse/eh-os/test/support/cluster_case"
+      digest = "sha256:" <> String.duplicate("0f", 32)
+
+      text =
+        "SECRET_KEY_BASE=#{key} data: #{Base.encode64(password)}, X=#{Base.encode64(key)} " <>
+          "#{path} #{digest}"
+
+      assert ClusterCase.redacted(text) ==
+               "SECRET_KEY_BASE=[password] data: [password], X=[password] #{path} #{digest}"
+    end
+
+    test "cuts out a password after an escaped `\\b` or `\\f`, or a terminal's colour" do
+      password = Binding.new_password()
+      text = ~S(\b) <> password <> ~S( \f) <> password <> " \e[0m" <> password
+
+      assert ClusterCase.redacted(text) == ~S(\b[password] \f[password] ) <> "\e[0m[password]"
+      assert ClusterCase.redacted(inspect(text)) == inspect(ClusterCase.redacted(text))
+
+      assert ClusterCase.redacted(Jason.encode!(%{"m" => "\e[1;31m" <> password})) ==
+               Jason.encode!(%{"m" => "\e[1;31m[password]"})
+
+      assert ClusterCase.redacted("\e[38;5;196m" <> password) == "\e[38;5;196m[password]"
+    end
+
+    test "cuts out a keyword in Erlang's form, in single quotes, or under another name" do
+      text =
+        ~s({password,"KQ"} {password,<<"ZX">>} password: 'KQ' passwd=KQ client_secret: "ZX" ) <>
+          ~s(token=KQ "access_token":"ZX" secret_key_base: "KQ" password: [1, 200, 3] ) <>
+          ~s(secretName: "ehos-role-x" tokenReviews)
+
+      assert ClusterCase.redacted(text) ==
+               ~s({password,"[password]"} {password,<<"[password]">>} password: '[password]' ) <>
+                 ~s(passwd=[password] client_secret: "[password]" token=[password] ) <>
+                 ~s("access_token":"[password]" secret_key_base: "[password]" ) <>
+                 ~s(password: [password] secretName: "ehos-role-x" tokenReviews)
+
+      json = ~s({"metadata":{"kind":"Secret","path":"/x.ex"},"secret":{"name":"ehos-tls"}})
+      assert ClusterCase.redacted(json) == json
+
+      names =
+        ~s({"managingRoleSecret":"db-role","serverTLSSecret":"pg-tls","secret":"ehos-tls"} ) <>
+          inspect(%{managing_role_secret: "db-role"})
+
+      assert ClusterCase.redacted(names) == names
+
+      tuples = ~s({:password, "KQ"} {client_secret,"ZX"} {"token", "KQ"} "password" => 'ZX')
+
+      for text <- [~s({"token", "KQ"} {"password", [1, 2]}), ~S(password: 'a\'KQ' x)] do
+        assert ClusterCase.redacted(Jason.encode!(%{"m" => text})) ==
+                 Jason.encode!(%{"m" => ClusterCase.redacted(text)})
+      end
+
+      assert ClusterCase.redacted(tuples) ==
+               ~s({:password, "[password]"} {client_secret,"[password]"} ) <>
+                 ~s({"token", "[password]"} "password" => '[password]')
+    end
+
+    test "cuts out a conninfo's password to the next space, also left open in a JSON line" do
+      assert ClusterCase.redacted("password=&KQ;ZX x") == "password=[password] x"
+      assert ClusterCase.redacted(~s(password="KQ ZX\nnext)) == "password=[password]\nnext"
+      assert ClusterCase.redacted(~s(password="KQ\nZX" x)) == ~s(password=[password] x)
+
+      assert ClusterCase.redacted(Jason.encode!(%{"message" => ~s(password="KQ ZX)})) ==
+               ~s({"message":"password=[password]"})
+    end
+
+    test "cuts out a single-quoted conninfo's password with an escaped quote, plain or in JSON" do
+      text = ~S(password='a\'KQ' x)
+
+      assert ClusterCase.redacted(text) == "password=[password] x"
+
+      assert ClusterCase.redacted(Jason.encode!(%{"m" => text})) ==
+               Jason.encode!(%{"m" => "password=[password] x"})
+    end
   end
 end
