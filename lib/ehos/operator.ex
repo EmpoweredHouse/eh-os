@@ -26,7 +26,7 @@ defmodule Ehos.Operator do
 
   Where the environments' settings name a log collector, the tree also runs
   `Ehos.Operator.CollectorLosses`, which says in the operator's log how many lines the collectors
-  dropped (D-235).
+  dropped (D-238).
   """
 
   use Boundary, top_level?: true, deps: [Ehos.Cluster]
@@ -81,7 +81,7 @@ defmodule Ehos.Operator do
     end
   end
 
-  # D-235: where the installation collects logs, the warnings of the lines its collectors dropped.
+  # D-238: where the installation collects logs, the warnings of the lines its collectors dropped.
   defp collector_losses(%{telemetry: %{} = collector}, conn),
     do: [{Ehos.Operator.CollectorLosses, conn: conn, collector: collector}]
 

@@ -1,6 +1,6 @@
 defmodule Ehos.Operator.CollectorMetrics do
   @moduledoc """
-  Reads a log collector's own metrics, in Prometheus' text format, from its pod (D-235), for
+  Reads a log collector's own metrics, in Prometheus' text format, from its pod (D-238), for
   `Ehos.Operator.CollectorLosses`.
 
   A behaviour so its caller can be tested without a collector (`Ehos.Operator.CollectorMetricsMock`,
@@ -33,7 +33,7 @@ defmodule Ehos.Operator.CollectorMetricsImpl do
 
   @behaviour Ehos.Operator.CollectorMetrics
 
-  # The port deploy/charts/ehos/files/telemetry/collector.yaml serves the metrics on (D-235).
+  # The port deploy/charts/ehos/files/telemetry/collector.yaml serves the metrics on (D-238).
   @port 8888
   @connect_timeout 2_000
   @receive_timeout 5_000

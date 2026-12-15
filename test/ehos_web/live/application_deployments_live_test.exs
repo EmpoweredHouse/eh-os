@@ -69,7 +69,7 @@ defmodule EhosWeb.ApplicationDeploymentsLiveTest do
     refute has_element?(view, "#versions-tab")
     # D-223: the overview first, with where it runs and the latest builds.
     assert has_element?(view, "#object-tab-overview[aria-current='page']")
-    assert has_element?(view, "#object-tab-builds")
+    assert has_element?(view, "#object-tab-promotions")
     assert has_element?(view, "#latest-builds")
     # The environments are in the order of their names, each saying what kind it is.
     [first, second] = Enum.sort_by([c.target, c.staging], & &1.name)
@@ -155,7 +155,7 @@ defmodule EhosWeb.ApplicationDeploymentsLiveTest do
 
     assert has_element?(view, "#in-force-explained", "puts the roles of the candidate in force")
     refute has_element?(view, "#production-promotions")
-    assert has_element?(view, "#object-tab-releases[href='/applications/ledger/releases']")
+    assert has_element?(view, "#object-tab-promotions[href='/applications/ledger/promotions']")
     assert has_element?(view, "#before-explained", "refused before they ran")
   end
 
@@ -220,7 +220,7 @@ defmodule EhosWeb.ApplicationDeploymentsLiveTest do
     {:ok, view, _html} = live(conn, ~p"/applications/ledger/environments")
     assert has_element?(view, "#application-environments-#{kind.name}")
     assert has_element?(view, "#application-environments-#{builds.name}")
-    assert has_element?(view, "#object-tab-builds")
+    assert has_element?(view, "#object-tab-promotions")
 
     # Production first; the ephemeral environments after it, each saying when it expires.
     rows = "#application-environments-list > tr"

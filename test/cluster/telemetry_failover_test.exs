@@ -11,7 +11,7 @@ defmodule Ehos.Cluster.TelemetryFailoverTest do
   # the collector are back, ready, before the next.
   #
   # With the store stopped 10 minutes and the collector killed meanwhile, a line the collector had
-  # read reaches the store after, from its queue on the node's disk (D-235), and the operator reads
+  # read reaches the store after, from its queue on the node's disk (D-238), and the operator reads
   # the collector's own metrics through the network rules.
   #
   # Each line is one no other test writes, from a pod the test makes in ehos-system, asked for in
@@ -29,7 +29,7 @@ defmodule Ehos.Cluster.TelemetryFailoverTest do
   # EHOS's tenant (D-94).
   @platform "2"
   @collector_pods "app.kubernetes.io/component=telemetry-collector"
-  # How long the second test keeps the store stopped (D-235's confirmation).
+  # How long the second test keeps the store stopped (D-238's confirmation).
   @outage :timer.minutes(10)
 
   setup_all do
@@ -178,7 +178,7 @@ defmodule Ehos.Cluster.TelemetryFailoverTest do
         kubectl!(["rollout", "status", "--timeout=2m" | store])
       end
 
-    # At least once: a line sent just before the stop can be sent again (D-235).
+    # At least once: a line sent just before the stop can be sent again (D-238).
     try do
       assert [_ | _] = await_lines(marker, 120)
     rescue

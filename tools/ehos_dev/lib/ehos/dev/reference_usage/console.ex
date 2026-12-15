@@ -24,9 +24,8 @@ defmodule Ehos.Dev.ReferenceUsage.Console do
   @pages [
     "/applications",
     "/applications/ledger",
-    "/applications/ledger/builds",
-    "/applications/ledger/builds/deploy",
-    "/applications/ledger/releases",
+    "/applications/ledger/promotions",
+    "/applications/ledger/promotions/deploy",
     "/applications/ledger/environments",
     "/applications/ledger/environments/production",
     "/applications/ledger/previews",

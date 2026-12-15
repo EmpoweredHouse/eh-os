@@ -5,7 +5,7 @@ decision-makers: [Emil]
 consulted: [D-93, D-96, D-225, the comments on #450]
 ---
 
-# D-235 · The log collector keeps the lines it has not sent in a queue on the node's disk, bounded in bytes, and a line a full queue drops is counted and logged by the operator
+# D-238 · The log collector keeps the lines it has not sent in a queue on the node's disk, bounded in bytes, and a line a full queue drops is counted and logged by the operator
 
 Amends [D-96](0096-the-log-collector-keeps-its-read-offsets-in-a-directory-on-the-node-handed-to-it-by-a-step-that-may-only-chown.md):
 its consequence that lines still in the collector's batch or its exporters' queues are lost when it

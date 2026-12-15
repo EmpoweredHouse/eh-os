@@ -79,7 +79,7 @@ tests:
           path: spec.egress
           count: 2
 
-  # D-235: it reads each collector's counts of the lines it dropped, and writes them in its own log.
+  # D-238: it reads each collector's counts of the lines it dropped, and writes them in its own log.
   - it: lets the operator reach the collectors' metrics while logs are collected
     set:
       secrets.enabled: false

@@ -1,7 +1,7 @@
 defmodule Ehos.Operator.CollectorLosses do
   @moduledoc """
   Says in the operator's log, which is one of EHOS's own, how many log lines each log collector
-  dropped (D-235). A collector keeps the lines it has not sent in a queue on its node's disk; a full
+  dropped (D-238). A collector keeps the lines it has not sent in a queue on its node's disk; a full
   queue drops new lines, and a destination can refuse a line for good. The collector counts both,
   per exporter, in its own metrics, which this reads every minute from each collector's pod. When
   a count has grown since the last reading, or is above zero for a collector not read before, this
@@ -210,7 +210,7 @@ defmodule Ehos.Operator.CollectorLosses do
         Logger.warning(
           "The log collector #{who(pod)} dropped #{total - earlier} log lines for #{exporter}, " <>
             "#{total} since it started: its queue on the node was full, or the destination " <>
-            "refused them (D-235)."
+            "refused them (D-238)."
         )
 
         now
@@ -221,7 +221,7 @@ defmodule Ehos.Operator.CollectorLosses do
       total > 0 and now - last >= @repeat ->
         Logger.warning(
           "The log collector #{who(pod)} has dropped #{total} log lines for #{exporter} " <>
-            "since it started (D-235)."
+            "since it started (D-238)."
         )
 
         now
@@ -238,7 +238,7 @@ defmodule Ehos.Operator.CollectorLosses do
       for {exporter, total} <- Enum.sort(before.counts), total > 0 do
         Logger.warning(
           "The log collector #{who(pod)} started again: before, it had dropped #{total} log " <>
-            "lines for #{exporter} by its last reading (D-235)."
+            "lines for #{exporter} by its last reading (D-238)."
         )
       end
 

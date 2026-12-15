@@ -15,7 +15,7 @@ bottom of the menu opens the account. Three objects have one row of tabs each:
 
 | Object | Tabs |
 | --- | --- |
-| An application | Overview, Builds, Releases, Environments, Previews, Access, Domains, Secrets, Logs, Settings |
+| An application | Overview, Promotions, Environments, Previews, Access, Domains, Secrets, Logs, Settings |
 | The installation | Overview, Environments, Templates, Resources, Domains, AI assistant clients, Mail, Logs, Audit |
 | The account | Roles, Profile, Sign-ins, AI assistants, Credentials, Data sessions, Activity |
 
@@ -42,20 +42,19 @@ earlier address sends the browser to the new one (D-230).
 | `/people` | `EhosWeb.PeopleLive` | People, with search (People). `?edit=` becomes the page of a person (Person), and `?new` the form "Invite" in the head of the card. |
 | `/applications` | `EhosWeb.ApplicationsLive` | Applications, with "Register an application" in the head of the card (Applications). |
 | `/applications/:name` | `EhosWeb.ApplicationLive` | Application › Overview, with the tabs of the application (Application). |
-| `/applications/:name/builds` | `EhosWeb.ApplicationBuildsLive` | Application › Builds (Builds). |
-| `/applications/:name/builds/deploy` | `EhosWeb.DeployLive` | Application › Builds, "Try in a preview", which opens in its place (Builds, Builds-refused). |
+| `/applications/:name/promotions` | `EhosWeb.PromotionsLive` | Application › Promotions: the versions, each with its step and its menu "Actions", and the latest promotions (Builds, Releases). |
+| `/applications/:name/promotions/deploy` | `EhosWeb.DeployLive` | Application › Promotions, "Try in a preview", which opens in its place (Builds, Builds-refused). |
 | `/applications/:name/environments` | `EhosWeb.ApplicationEnvironmentsLive` | Application › Environments (Environments). |
 | `/applications/:name/environments/:environment` | `EhosWeb.ApplicationEnvironmentLive` | The page of an environment of the application, under Application › Environments, with a switcher in its header (Environment). |
 | `/applications/:name/previews` | `EhosWeb.ApplicationPreviewsLive` | Application › Previews (Previews). |
 | `/applications/:name/access` | `EhosWeb.ApplicationAccessLive` | Application › Access, the roles and their versions (Access). |
 | `/applications/:name/secrets` | `EhosWeb.ApplicationSecretsLive` | Application › Secrets. `?environment=` picks the environment of the secrets (Secrets). |
 | `/applications/:name/logs` | `EhosWeb.LogsLive` | Application › Logs (Logs). |
-| `/applications/:name/releases` | `EhosWeb.PromotionsLive` | Application › Releases (Releases). |
-| `/applications/:name/releases/:id` | `EhosWeb.PromotionsLive` | The page of a promotion, from Application › Releases and from Home › For you (Promotion, Promotion-open, Promotion-blocked, Promotion-decided). |
+| `/applications/:name/promotions/:id` | `EhosWeb.PromotionsLive` | The page of a promotion, from Application › Promotions and from Home › For you (Promotion, Promotion-open, Promotion-blocked, Promotion-decided). |
 | `/applications/:name/settings` | `EhosWeb.DeploymentTrustsLive` | Application › Settings, the card "Trusted repositories" (Settings). |
 | `/applications/:name/deployments/:id/graph` | `EhosWeb.DeploymentGraphLive` | The page "Contracts of" a domain. The page of an environment and the panel of the map link to it (Domain). |
 | `/promotions` | `EhosWeb.WaitingPromotionsLive` | Home › For you, the full list with the agreements already given, from the foot of For you on Home. Each agreement that waits opens a review page (Agreement, Agreement-preview). |
-| `/deploy` | `EhosWeb.DeployLive` | "Deploy an image by hand", from the foot of the card of Application › Builds, for a person who names no application first. |
+| `/deploy` | `EhosWeb.DeployLive` | "Deploy an image by hand", from the foot of the card of Application › Promotions, for a person who names no application first. |
 | `/installation/environments` | `EhosWeb.EnvironmentsLive` | Installation › Environments (Platform-Environments). `?new` opens the form "New environment" in the head of the card. The ephemeral environments of one application also show on Application › Environments (Environments). |
 | `/installation/environments/:name` | `EhosWeb.EnvironmentLive` | The page of a shared environment, under Installation › Environments, with a switcher (Platform-Environment). |
 | `/landscape` | `EhosWeb.LandscapeLive` | The map of production, from the page of an environment, with no link in the menu (Landscape). |
@@ -103,10 +102,11 @@ or `JS.push`. The module is the one whose code sends the event.
 | `end_data_session` | `EhosWeb.DataSessionComponents` | Ends a data session. | The page of an environment, the card "Data sessions" (Environment). Account › Data sessions (Account-Data). |
 | `parked` | `EhosWeb.EnvironmentComponents` | Delivers a parked message again, or drops it. | The card "Parked messages" on the page of an environment and of a shared environment (Environment, Platform-Environment). |
 | `shown` | `EhosWeb.EnvironmentComponents` | Tells the page whether the browser shows its tab: when the page opens, after a reconnect, and when it changes. A page in a hidden tab reads nothing from the cluster. | Sent by the browser, not by a person, on the page of an environment and of a shared environment (Environment, Platform-Environment). |
-| `choose_removal` | `EhosWeb.EnvironmentComponents` | Opens the typed removal of an ephemeral environment. | Application › Builds, the row of a build that runs in a preview. Application › Environments, the row of a preview (Builds, Environments). |
+| `choose_removal` | `EhosWeb.EnvironmentComponents` | Opens the typed removal of an ephemeral environment. | Application › Environments, the row of a preview (Environments). |
+| `choose_removal` | `EhosWeb.ApplicationLive.Versions` | Opens the typed removal of an ephemeral environment. | Application › Promotions, the menu "Actions" of the row of a build that runs in a preview (Builds). |
 | `remove_environment` | `EhosWeb.EnvironmentComponents` | Removes an ephemeral environment after its name is typed. | The same typed removal. |
 | `cancel_removal` | `EhosWeb.EnvironmentComponents` | Closes the typed removal. | The same typed removal. |
-| `filter_builds` | `EhosWeb.ApplicationLive.Builds` | Shows the builds of one ref. | Application › Builds, the branch select in the head of the card (Builds). |
+| `filter_builds` | `EhosWeb.ApplicationLive.Versions` | Shows the builds of one ref. | Application › Promotions, the branch select in the head of the card (Builds). |
 | `filter_audit` | `EhosWeb.AuditLive` | Shows the decisions in one place, or the refusals only. | Installation › Audit, the place and the decision as selects in the head of the card (Audit). |
 | `agree` | `EhosWeb.ApplicationLive.Environment` | Agrees that another application signs people in with this one. | The page of an environment, the card "Agreements" (Environment). |
 | `withdraw` | `EhosWeb.ApplicationLive.Environment` | Withdraws that sign-in agreement. | The page of an environment, the card "Agreements" (Environment). |
@@ -136,12 +136,12 @@ or `JS.push`. The module is the one whose code sends the event.
 | `unbind` | `EhosWeb.BindingsLive` | Takes a role binding away. | The row of a role binding on Application › Access and on the page of a person (Access, Person). |
 | `search` | `EhosWeb.BindingsLive` | Shows only the people and agents whose name holds the text typed. | The list of role bindings, the search in the head of the card, past 8 rows (Access). |
 | `issue` | `EhosWeb.CredentialsLive` | Issues a credential. | Account › Credentials, "Issue" (Account-Credentials). |
-| `validate` | `EhosWeb.DeployLive` | Checks the form of a deployment while a person fills it. | Application › Builds, "Try in a preview" (Builds). |
-| `preview` | `EhosWeb.DeployLive` | Shows what a deployment changes before it starts. | Application › Builds, "Try in a preview", the comparison (Builds, Builds-refused). |
-| `validate-upload` | `EhosWeb.DeployLive` | Checks a manifest file for a deployment by hand. | Application › Builds, "Deploy an image by hand" in the foot of the card. |
-| `preview-upload` | `EhosWeb.DeployLive` | Shows what a deployment by hand changes. | Application › Builds, "Deploy an image by hand". |
-| `deploy` | `EhosWeb.DeployLive` | Starts the deployment. | Application › Builds, "Try in a preview", "Deploy" (Builds). |
-| `cancel` | `EhosWeb.DeployLive` | Goes back from the comparison to the form. | Application › Builds, "Try in a preview" (Builds). |
+| `validate` | `EhosWeb.DeployLive` | Checks the form of a deployment while a person fills it. | Application › Promotions, "Try in a preview" (Builds). |
+| `preview` | `EhosWeb.DeployLive` | Shows what a deployment changes before it starts. | Application › Promotions, "Try in a preview", the comparison (Builds, Builds-refused). |
+| `validate-upload` | `EhosWeb.DeployLive` | Checks a manifest file for a deployment by hand. | Application › Promotions, "Deploy an image by hand" in the foot of the card. |
+| `preview-upload` | `EhosWeb.DeployLive` | Shows what a deployment by hand changes. | Application › Promotions, "Deploy an image by hand". |
+| `deploy` | `EhosWeb.DeployLive` | Starts the deployment. | Application › Promotions, "Try in a preview", "Deploy" (Builds). |
+| `cancel` | `EhosWeb.DeployLive` | Goes back from the comparison to the form. | Application › Promotions, "Try in a preview" (Builds). |
 | `validate` | `EhosWeb.DeploymentTrustsLive` | Checks the form of a trusted repository. | Application › Settings, "Trust a repository" (Settings). |
 | `trust` | `EhosWeb.DeploymentTrustsLive` | Trusts a repository to deploy. | Application › Settings, "Trust a repository" (Settings). |
 | `untrust` | `EhosWeb.DeploymentTrustsLive` | Stops the trust in a repository. | Application › Settings, the row of the repository (Settings). |
@@ -198,9 +198,10 @@ or `JS.push`. The module is the one whose code sends the event.
 | `validate_password` | `EhosWeb.PersonLive.Settings.Profile` | Checks a new password while you type it. | Account › Profile, the row "Password" (Account-Profile). |
 | `update_password` | `EhosWeb.PersonLive.Settings.Profile` | Changes your password. | Account › Profile, the row "Password" (Account-Profile). |
 | `sign_out_terminal` | `EhosWeb.PersonLive.Settings.SignIns` | Signs out one terminal. | Account › Sign-ins, "Sign out" on the row of the terminal (Account-Sign-ins). |
-| `request` | `EhosWeb.PromotionsLive` | Asks to promote a candidate to production. | "Promote" on the row of a preview, on Application › Overview and Application › Environments (Application, Environments). |
+| `request` | `EhosWeb.PromotionsLive` | Asks to promote a candidate to production, again in place of the request of another person, or to break readers on purpose. | The notices above the versions on Application › Promotions (Releases). |
+| `request` | `EhosWeb.ApplicationLive.Versions` | Asks to promote a candidate to production. | "Promote <ephemeral environment> to <environment>" in the menu "Actions" of the row of a candidate, on Application › Promotions (Releases). |
 | `approve` | `EhosWeb.PromotionsLive` | Approves a promotion. | The page of a promotion, "Your decision" (Promotion). |
-| `withdraw` | `EhosWeb.PromotionsLive` | Withdraws a promotion, for the person who asked. | The page of a promotion, "Withdraw request" (Promotion), and Application › Releases, the row that waits (Releases). |
+| `withdraw` | `EhosWeb.PromotionsLive` | Withdraws a promotion, for the person who asked. | The page of a promotion, "Withdraw request" (Promotion), and Application › Promotions, the row that waits (Releases). |
 | `refuse` | `EhosWeb.PromotionsLive` | Refuses a promotion, with the reason. | The page of a promotion, "Refuse" (Promotion). |
 | `assistants_all` | `EhosWeb.PromotionsLive` | Shows each change for AI assistants, not the first ones only. | The page of a promotion, "Changes for AI assistants" (Promotion-open). |
 | `classify` | `EhosWeb.ResourcesLive` | Says which kind of database a resource serves. | Installation › Resources, the row of the resource (Resources). |
@@ -250,7 +251,7 @@ states, notices and empty sentences that the section shows today. The rebuild ke
 | `where-it-runs` | `/applications/:name` | Application › Overview, the card "Where it runs", the first 5 environments (Application). | the image in force, nothing deployed, the state, when an ephemeral environment expires, all environments, no environments |
 | `latest-builds` | `/applications/:name` | Application › Overview, the card "Latest builds", for a reader of the builds (Application). | the 5 latest builds, show all, no builds |
 | `application-environments` | `/applications/:name/environments` | Application › Environments, a table card: production first, then the ephemeral environments (Application). | the image in force, nothing deployed, the state, when an ephemeral environment expires, no environments |
-| `builds` | `/applications/:name/builds` | Application › Builds (Builds). | the 50 newest, the ref filter, no builds, no builds from that ref, removing, the OpenAPI document of a utility service, by email, the short image |
+| `builds` | `/applications/:name/promotions` | Application › Promotions, the versions (Builds). | the 50 newest and each build that runs as a candidate, a candidate by hand, deploying, candidate, promotion asked for, approved and deploying, in production, the ref filter, no builds, no builds from that ref, removing, the OpenAPI document of a utility service, by email, the details of a version: what GitHub's token named and the short image |
 | `roles-in-force` | `/applications/:name/access` | Application › Access, the card "Roles and their versions" (Access-Roles). | the version in force in each environment, how it came there, activated by hand, no environments |
 | `all-versions` | `/applications/:name/access` | Application › Access, the card "Roles and their versions" (Access-Roles). | latest, in force, deployed, how it arrived, what changed, the roles and hosts of a version, no versions |
 | `in-force` | `/applications/:name/environments/:environment` | The page of an environment, the card of the deployment in force (Environment). | image, manifest, source, state, waits for a database outside the installation, contracts, promotion, addresses, no address, no deployment |
@@ -269,10 +270,9 @@ states, notices and empty sentences that the section shows today. The rebuild ke
 | `service-entries` | `/applications/:name/previews` | Application › Previews, the card "Utility services" of the environment template shown; on a utility service, the card of its copies in other applications' previews, with "Add a service entry" in its head (Previews-12). | the source, the hosts, the side, copies in the previews of other applications, no environment templates, no production |
 | `log-lines` | `/applications/:name/logs` | Application › Logs, the card of logs, with "Follow logs" in its head and the filters under it (Logs). | the text filter, the deployment filter, following with each new line at the top, refused, no lines, older |
 | `log-lines` | `/installation/logs` | Installation › Logs, the same card of logs (Inst-Logs). | the part of EHOS as the filter, following with each new line at the top, refused, no lines, older |
-| `way` | `/applications/:name/releases` | Application › Overview, the line from the previews to production (Application). | the steps to production, shown only when production exists |
-| `candidates` | `/applications/:name/releases` | The rows of previews on Application › Overview and Application › Environments, with "Promote" (Application, Environments). | no candidates, replaces the request of another person, breaks readers on purpose with a reason |
-| `promotions` | `/applications/:name/releases` | Application › Releases (Releases). | waiting, approved, refused with the reason, withdrawn, self-approved, four eyes off, no promotions |
-| `promotion-review` | `/applications/:name/releases/:id` | The page of a promotion (Promotion, Promotion-open, Promotion-blocked, Promotion-decided). | each blocking state, try it, the comparison is missing, the same commit, the mail relay, the grants changed, the AI assistants opened earlier, cannot see production, decided |
+| `production` | `/applications/:name/promotions` | Application › Promotions, one sentence for each production environment (Releases). | what it runs, nothing runs, a promotion waits, shown only to a person who acts there |
+| `promotions` | `/applications/:name/promotions` | Application › Promotions, the latest promotions (Releases). | waiting, approved, refused with the reason, withdrawn, self-approved, four eyes off, no promotions |
+| `promotion-review` | `/applications/:name/promotions/:id` | The page of a promotion (Promotion, Promotion-open, Promotion-blocked, Promotion-decided). | each blocking state, try it, the comparison is missing, the same commit, the mail relay, the grants changed, the AI assistants opened earlier, cannot see production, decided |
 | `trusts` | `/applications/:name/settings` | Application › Settings, the card "Trusted repositories" (Settings). | GitHub environments, the workflow, protected refs only, the warnings, you cannot see the trusts, no trusts |
 | `new-trust` | `/applications/:name/settings` | Application › Settings, "Trust a repository" in the head of the card (Settings). | the warnings for pull requests, tags and branches |
 | `graph-deployment` | `/applications/:name/deployments/:id/graph` | The page "Contracts of" a domain, the graph (Domain). | a later deployment is active, several domains, not carried, no contracts |
@@ -280,11 +280,11 @@ states, notices and empty sentences that the section shows today. The rebuild ke
 | `waiting-promotions` | `/promotions` | Home › For you, the rows of promotions that wait (Main, Main-1, Main-0). | waiting for you, nothing waits |
 | `service-sides` | `/promotions` | Home › For you, a row for each agreement to hosts that waits (Agreement). | asks, agreed, withdrawn |
 | `entry-sides` | `/promotions` | Home › For you, a row for each copy in previews that waits (Agreement-preview). | asks, agreed, withdrawn, removed |
-| `deploy-preview` | `/deploy` | Application › Builds, "Try in a preview", the comparison line (Builds). | what changes, withdraws a promotion, new application, the roles do not change, a register is needed, the grants changed, people, mail, compute, utility services |
-| `deploy-refused` | `/deploy` | Application › Builds, a build that EHOS refuses (Builds-refused). | the reasons of the refusal |
-| `deploy-sign-in` | `/deploy` | Application › Builds, "Try in a preview", the sign-in clients (Builds). | the clients that sign in, a client added |
-| `deploy-refusals` | `/deploy` | Application › Builds, a build that EHOS refuses, what it needs (Builds-refused). | the needs table, the limit is reached |
-| `at-count` | `/deploy` | Application › Builds, "Try in a preview", when the limit of previews is reached (Builds-refused). | the maximum, the previews that count, removable here or on their own page |
+| `deploy-preview` | `/deploy` | Application › Promotions, "Try in a preview", the comparison line (Builds). | what changes, withdraws a promotion, new application, the roles do not change, a register is needed, the grants changed, people, mail, compute, utility services |
+| `deploy-refused` | `/deploy` | Application › Promotions, a build that EHOS refuses (Builds-refused). | the reasons of the refusal |
+| `deploy-sign-in` | `/deploy` | Application › Promotions, "Try in a preview", the sign-in clients (Builds). | the clients that sign in, a client added |
+| `deploy-refusals` | `/deploy` | Application › Promotions, a build that EHOS refuses, what it needs (Builds-refused). | the needs table, the limit is reached |
+| `at-count` | `/deploy` | Application › Promotions, "Try in a preview", when the limit of previews is reached (Builds-refused). | the maximum, the previews that count, removable here or on their own page |
 | `environments` | `/installation/environments` | Installation › Environments, a table card (Platform-Environments). | name, type, belongs to, expires, state, cannot read the cluster, removing, no environments |
 | `at-count` | `/installation/environments` | Installation › Environments, under the card, when the limit of previews is reached (Platform-Environments). | the maximum, the previews that count |
 | `environment-deployments` | `/installation/environments/:name` | The page of a shared environment, the card "Deployed here" (Platform-Environment). | the state of each deployment, no deployments that you can see |

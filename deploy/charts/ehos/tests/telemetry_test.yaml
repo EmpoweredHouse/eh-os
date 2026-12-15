@@ -95,7 +95,7 @@ tests:
               ports:
                 - port: 4318
                   protocol: TCP
-            # D-235: the operator reads each collector's counts of the lines it dropped.
+            # D-238: the operator reads each collector's counts of the lines it dropped.
             - from:
                 - podSelector:
                     matchLabels:
@@ -515,7 +515,7 @@ tests:
           path: kind
           value: DaemonSet
 
-  # D-235: the lines the collector has not sent wait in a queue on the node's disk, which outlives a
+  # D-238: the lines the collector has not sent wait in a queue on the node's disk, which outlives a
   # restart, behind a hand-off that answers at once, so a full queue drops that exporter's lines and
   # stops nothing else.
   - it: keeps every exporter's queue on the node's disk, retried with no time limit, behind a hand-off with no timer
@@ -596,7 +596,7 @@ tests:
       - failedTemplate:
           errorPattern: "telemetry.collector.queue.diskSize must be at least 256Mi"
 
-  # D-235: the collector's own counts, of what it dropped among them, on its pod's address, which
+  # D-238: the collector's own counts, of what it dropped among them, on its pod's address, which
   # the network rule opens to the operator alone.
   - it: serves the collector's metrics on port 8888 of its pod
     template: templates/telemetry-collector.yaml
@@ -616,7 +616,7 @@ tests:
           path: kind
           value: DaemonSet
 
-  # D-235: a large queue is compacted at start, before the collector answers its probes.
+  # D-238: a large queue is compacted at start, before the collector answers its probes.
   - it: gives the collector five minutes to start before its liveness counts
     template: templates/telemetry-collector.yaml
     documentSelector:

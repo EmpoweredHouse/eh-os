@@ -12,7 +12,7 @@ extensions:
     compaction:
       on_start: true
       directory: /var/lib/otelcol
-  # D-235: the requests the exporters have not sent, in a directory of their own beside the
+  # D-238: the requests the exporters have not sent, in a directory of their own beside the
   # offsets, so a restarted collector sends them on. Each write is on the disk before the queue
   # takes it, so a power cut loses none. A database a power cut left unreadable is set aside and
   # made again empty, which loses what it held, rather than stop collection on the node.
@@ -218,7 +218,7 @@ processors:
         statements: *redact
       - context: scope
         statements: *scope
-  # D-235: hands each request on to the exporters at once and answers the pipeline first, so a full
+  # D-238: hands each request on to the exporters at once and answers the pipeline first, so a full
   # queue drops that exporter's request, which it counts, and stops neither file_log nor another
   # exporter. No timer and no size: it batches nothing, and holds a request only until its queue
   # took it. The exporters batch after the disk.
@@ -240,10 +240,10 @@ exporters:
   otlp_http/applications:
     logs_endpoint: {{ printf "%s/insert/opentelemetry/v1/logs" .storeUrl | quote }}
     auth: {authenticator: basicauth/store}
-    # D-235: on the node's disk, bounded in bytes by telemetry.collector.queue.diskSize. A request
+    # D-238: on the node's disk, bounded in bytes by telemetry.collector.queue.diskSize. A request
     # leaves it once the batch that holds it was sent.
     # Batches are measured in bytes, at most 4 MiB, and at most two are sent at once, so a replay
-    # holds about 10 MiB for each queue, within the collector's memory (D-235). A record larger than
+    # holds about 10 MiB for each queue, within the collector's memory (D-238). A record larger than
     # a batch is dropped by the queue, and not counted.
     sending_queue: &queue
       storage: file_storage/queue
@@ -301,7 +301,7 @@ service:
   telemetry:
     logs:
       level: warn
-    # D-235: its own counts, of the lines its exporters dropped among them, on its pod's address,
+    # D-238: its own counts, of the lines its exporters dropped among them, on its pod's address,
     # which only the operator may reach. The operator writes a drop in EHOS's own logs.
     metrics:
       level: normal

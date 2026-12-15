@@ -60,8 +60,8 @@ defmodule Ehos.Mcp.ApplicationsImpl do
   @max_body 262_144
 
   @impl true
-  def query(settings, address, capability, pairs, credential) do
-    called(settings, credential,
+  def query(_settings, address, capability, pairs, credential) do
+    called(credential,
       method: :get,
       url: address <> "/api/queries/" <> path(capability),
       params: pairs
@@ -69,10 +69,10 @@ defmodule Ehos.Mcp.ApplicationsImpl do
   end
 
   @impl true
-  def command(settings, address, kind, capability, input, key, credential) do
+  def command(_settings, address, kind, capability, input, key, credential) do
     route = if kind == :record, do: "/api/records/", else: "/api/commands/"
 
-    called(settings, credential,
+    called(credential,
       method: :post,
       url: address <> route <> path(capability),
       json: input,
@@ -82,15 +82,23 @@ defmodule Ehos.Mcp.ApplicationsImpl do
 
   defp path(capability), do: URI.encode(capability, &URI.char_unreserved?/1)
 
-  defp called(settings, credential, request) do
+  # D-229: every pod reaches the ingress controller as one address, which it holds to 64
+  # connections, so a call keeps no connection open: a pod holds at most its 8 calls' connections.
+  defp called(credential, request) do
     options =
-      request ++
+      Keyword.update(
+        request,
+        :headers,
+        [{"connection", "close"}],
+        &[{"connection", "close"} | &1]
+      ) ++
         [
           auth: {:bearer, credential},
           receive_timeout: @timeout,
           # The whole call, its status line and headers included.
           request_timeout: @deadline,
-          connect_options: [timeout: @timeout, transport_opts: transport(settings)],
+          # The role's own pool, which holds the CA (`Ehos.Mcp.applications_pool/1`).
+          finch: [name: Ehos.Mcp.ApplicationsPool],
           redirect: false,
           retry: false,
           decode_body: false,
@@ -105,9 +113,6 @@ defmodule Ehos.Mcp.ApplicationsImpl do
     # Finch raises, rather than answers, when no connection of the pool frees up in time.
     _no_connection in RuntimeError -> {:error, :unavailable}
   end
-
-  defp transport(%{applications_ca: nil}), do: []
-  defp transport(%{applications_ca: file}), do: [cacertfile: file]
 
   # Stops reading past the bound, so an application cannot fill the role's memory.
   defp bounded({:data, data}, {request, response}) do

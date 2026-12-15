@@ -92,7 +92,7 @@ defmodule Ehos.OperatorTest do
       assert opts == [conn: manager[:conn], settings: nats, namespace: Ehos.Cluster.namespace()]
     end
 
-    # D-235: where logs are collected, it says how many lines the collectors dropped.
+    # D-238: where logs are collected, it says how many lines the collectors dropped.
     test "reads the log collectors' drops when the environments' settings name a collector", %{
       tmp_dir: dir
     } do

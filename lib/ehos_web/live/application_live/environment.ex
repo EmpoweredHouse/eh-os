@@ -191,8 +191,8 @@ defmodule EhosWeb.ApplicationLive.Environment do
           <%= if @environment.type == :production do %>
             <%!-- D-105: production is reached only by promoting a candidate. --%>
             In production, only a promotion deploys a new image. First, a person deploys the image
-            to an ephemeral environment. Then a person approves the promotion on the page
-            Candidates and promotions, linked above. The promotion also puts the roles of the
+            to an ephemeral environment. Then a person approves the promotion on the
+            application's tab Promotions. The promotion also puts the roles of the
             candidate in force.
           <% end %>
         </:description>
@@ -256,7 +256,7 @@ defmodule EhosWeb.ApplicationLive.Environment do
             <.link
               id="in-force-promotion"
               navigate={
-                ~p"/applications/#{@application.name}/releases/#{@history.in_force.deployment.promotion.id}"
+                ~p"/applications/#{@application.name}/promotions/#{@history.in_force.deployment.promotion.id}"
               }
               class="text-accent-ink"
             >
@@ -344,7 +344,7 @@ defmodule EhosWeb.ApplicationLive.Environment do
                 :if={past.deployment.promotion}
                 id={"#{id}-promotion"}
                 navigate={
-                  ~p"/applications/#{@application.name}/releases/#{past.deployment.promotion.id}"
+                  ~p"/applications/#{@application.name}/promotions/#{past.deployment.promotion.id}"
                 }
                 class="mt-1 block text-accent-ink"
               >

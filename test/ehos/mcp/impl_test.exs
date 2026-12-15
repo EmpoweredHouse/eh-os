@@ -144,6 +144,7 @@ defmodule Ehos.Mcp.ImplTest do
     }
 
     start_supervised!(Ehos.Mcp.governance_pool(settings))
+    start_supervised!(Ehos.Mcp.applications_pool(settings))
     %{address: "https://localhost:#{port}", settings: settings}
   end
 
@@ -185,6 +186,36 @@ defmodule Ehos.Mcp.ImplTest do
   test "answers :unavailable when the listener is not there", c do
     assert GovernanceImpl.view(%{c.settings | governance: "https://localhost:1"}, "ok") ==
              {:error, :unavailable}
+  end
+
+  # D-229: every pod reaches Traefik as one address, held to 64 connections, so a call closes its
+  # connection to the application: a pod holds only the connections of the calls under way.
+  test "opens a connection for each call to an application, and keeps none", c do
+    test = self()
+    ref = make_ref()
+
+    :telemetry.attach(
+      ref,
+      [:finch, :connect, :start],
+      fn _event, _measurements, meta, _config -> send(test, {:connected, meta.host}) end,
+      nil
+    )
+
+    on_exit(fn -> :telemetry.detach(ref) end)
+
+    for _call <- 1..2 do
+      assert {:ok, 403, _refused} =
+               ApplicationsImpl.query(
+                 c.settings,
+                 c.address,
+                 "billing.forbidden",
+                 [],
+                 "the-credential"
+               )
+    end
+
+    assert_received {:connected, "localhost"}
+    assert_received {:connected, "localhost"}
   end
 
   test "runs a query with its arguments in the query string and the credential", c do

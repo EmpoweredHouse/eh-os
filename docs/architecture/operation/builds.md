@@ -33,8 +33,9 @@ and a manifest someone paired
   a deployment identity four, so no one holds many bodies in memory at once
   ([builds-api.md](../../builds-api.md)).
 - **Read by whoever reads the application's promotions**, newest first, by ref, on the
-  application's Builds tab, which leads to the deploy page for a build: its preview there, then
-  its deployment. A person chooses there which build runs in an ephemeral environment: the tab
+  application's Promotions tab, one row for each build with its step on the way to production
+  ([D-235](../../adr/0235-an-application-s-builds-and-releases-are-one-tab-promotions-a-list-of-versions-each-with-its-step-and-the-one-action-for-it.md)),
+  which leads to the deploy page for a build: its preview there, then its deployment. A person chooses there which build runs in an ephemeral environment: the tab
   shows where each build runs, and the deploy page can make the environment first
   ([D-156](../../adr/0156-a-person-chooses-which-build-runs-in-an-ephemeral-environment-and-the-template-previews-a-pull-request-only-when-its-repository-turns-previews-on.md)).
 - **Shown wherever a version is listed.** A candidate, a promotion's review, "In force" and

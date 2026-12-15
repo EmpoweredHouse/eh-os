@@ -812,7 +812,7 @@ telemetry:
         ephemeral-storage: 128Mi
     queue:
       # -- The most of each node's disk the collector's queues take together, in `Mi` or `Gi`, at
-      # least 256Mi (D-235). A queue holds the lines the store or the destination has not taken yet,
+      # least 256Mi (D-238). A queue holds the lines the store or the destination has not taken yet,
       # in `/var/lib/ehos` on the node, which `ephemeral-storage` does not count; once it is full,
       # its new lines are dropped, and the operator's log says how many. Each queue gets an even
       # share, halved for the storage's own room, with one share left for a compaction: one queue

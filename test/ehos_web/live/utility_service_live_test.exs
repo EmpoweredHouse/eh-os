@@ -105,16 +105,16 @@ defmodule EhosWeb.UtilityServiceLiveTest do
 
     for path <- [
           ~p"/applications/#{name}",
-          ~p"/applications/#{name}/builds",
+          ~p"/applications/#{name}/promotions",
           ~p"/applications/#{name}/access",
           ~p"/applications/#{name}/previews",
           ~p"/applications/#{name}/environments/#{environment.name}",
-          ~p"/applications/#{name}/releases",
+          ~p"/applications/#{name}/promotions",
           ~p"/applications/#{name}/settings",
           ~p"/bindings",
           ~p"/account/roles",
           ~p"/landscape?environment=#{environment.name}",
-          ~p"/applications/#{name}/builds/deploy?environment=#{environment.name}"
+          ~p"/applications/#{name}/promotions/deploy?environment=#{environment.name}"
         ] do
       assert {:ok, _view, _html} = live(conn, path), path
     end
@@ -150,7 +150,7 @@ defmodule EhosWeb.UtilityServiceLiveTest do
         registered_at: DateTime.utc_now()
       })
 
-    {:ok, view, _html} = live(conn, ~p"/applications/#{name}/builds")
+    {:ok, view, _html} = live(conn, ~p"/applications/#{name}/promotions")
 
     assert has_element?(
              view,

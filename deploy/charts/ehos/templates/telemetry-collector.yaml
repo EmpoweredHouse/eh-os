@@ -31,7 +31,7 @@ and writes nothing to the cluster.
 {{- end -}}
 {{- end }}
 {{- /*
-D-235: the most of each node's disk the queues take together. Each queue gets an even share, halved
+D-238: the most of each node's disk the queues take together. Each queue gets an even share, halved
 for the room its storage's pages take beyond the bytes it counts, with one share more for a
 compaction, which copies one queue while it runs: a queue for each tenant of the store, and one
 for each signal the destination takes, logs and traces.
@@ -189,10 +189,10 @@ spec:
           ports:
             - name: otlp-http
               containerPort: 4318
-            # D-235: its own metrics, for the operator.
+            # D-238: its own metrics, for the operator.
             - name: metrics
               containerPort: 8888
-          # D-235: a queue on the node is compacted at start, before the collector answers; it has
+          # D-238: a queue on the node is compacted at start, before the collector answers; it has
           # up to five minutes for that before its liveness counts.
           startupProbe:
             httpGet:
@@ -283,7 +283,7 @@ spec:
 ---
 # Only the environments' workloads reach the collector, on its OTLP port: a namespace the operator
 # made as an environment, whose labels only the operator sets (D-55, #454). Only the operator
-# reaches its metrics (D-235). The collector reaches
+# reaches its metrics (D-238). The collector reaches
 # DNS, the Kubernetes API, the store and its destination, and nothing else (#431).
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
@@ -309,7 +309,7 @@ spec:
       ports:
         - port: 4318
           protocol: TCP
-    # D-235: the operator reads each collector's counts of the lines it dropped.
+    # D-238: the operator reads each collector's counts of the lines it dropped.
     - from:
         - podSelector:
             matchLabels:
