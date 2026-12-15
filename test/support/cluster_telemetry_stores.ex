@@ -35,7 +35,11 @@ defmodule Ehos.ClusterTelemetryStores do
           retry: false
         )
 
-      body |> Jason.decode!() |> Map.fetch!("hits") |> String.to_integer()
+      # One row, `{"hits":"0"}` when nothing matches; an empty answer is read as none too.
+      case String.split(body, "\n", trim: true) do
+        [json] -> json |> Jason.decode!() |> Map.fetch!("hits") |> String.to_integer()
+        [] -> 0
+      end
     end)
   end
 

@@ -346,7 +346,9 @@ A person who can forward a port in `ehos-system` already holds the stores' crede
 The applications' store now counts its own data, not the disk. If it keeps more than
 `telemetry.store.maxSize` when you upgrade, it drops its oldest days, except the last two, within a
 minute. If your values set `telemetry.store.maxDiskUsagePercent`, replace it with
-`telemetry.store.maxSize`: the upgrade stops and says so otherwise. If you upgrade with
+`telemetry.store.maxSize`: the upgrade stops and says so otherwise. If your values set
+`telemetry.store.storageSize` to 8Gi or less, set `telemetry.store.maxSize` below it: the upgrade
+stops and says so otherwise. If you upgrade with
 `helm upgrade --reuse-values`, pass this chart's values instead: the upgrade stops and says so
 otherwise.
 

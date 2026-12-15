@@ -84,6 +84,7 @@ defmodule EhosWeb.Endpoint do
     cookie_key: "request_logger"
 
   plug Plug.RequestId
+
   # D-233: a well-formed request, signed in or not, writes no line at :info. Anyone who reaches the
   # console would otherwise decide how much EHOS writes to its own logs, where OpenBao's audit
   # shares the store's limit. What Bandit, Phoenix and EHOS log about a malformed or refused
