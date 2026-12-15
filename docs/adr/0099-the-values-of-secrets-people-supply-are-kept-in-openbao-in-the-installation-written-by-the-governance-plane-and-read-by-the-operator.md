@@ -7,6 +7,15 @@ consulted: [OpenBao 2.7.1's changelog and documentation; openbao-helm 0.30.3; th
 
 # D-99 · The values of the secrets people supply are kept in OpenBao in the installation, unsealed with a key the chart keeps; the governance plane only writes them, the operator only reads them and puts the versions a deployment resolved into a Secret in its namespace
 
+*Amended by [D-213](0213-an-application-signs-with-a-key-that-ehos-keeps-in-openbao-s-transit-engine-and-never-gives-it.md) (accepted, 15 December 2026, not built yet):* OpenBao also holds
+signing keys in its transit engine, which an application asks to sign and never reads. A running
+workload that declares a signing key reaches OpenBao, against driver 2, through a service account of
+its own and a network rule that admits only pods with the signing label. `ehos-admin` mounts the
+transit engine, writes one static policy and one Kubernetes auth role for those service accounts,
+and imports a key made outside OpenBao. The operator's role gains `create` and `update` on
+`transit/keys/+`, for an `ed25519` key that cannot be exported, and nothing on a key's
+configuration, export, backup or rotation; it still writes no policy and no role.
+
 *Amended by [D-171](0171-a-person-s-database-session-gets-a-role-that-is-made-as-its-binding-s-roles-are-a-member-of-its-schema-s-read-or-write-group-with-a-password-only-the-person-s-client-knows-and-openbao-makes-none.md) (accepted, 12 November 2026):* OpenBao holds the values of secrets and nothing else: the `database` and `ehos-operator` mounts, and what D-116 and D-167 added to the three policies, are taken out before they are released.
 
 *Amended by [D-167](0167-the-operator-keeps-each-instance-s-managing-role-password-in-openbao-before-it-makes-the-role-and-writes-openbao-s-connection-again-from-it-never-changing-it.md) (accepted, 12 November 2026):* OpenBao also mounts `ehos-operator`, a KV version 2 mount of the operator's own, where it creates and reads each instance's managing role's password and never replaces one; the installation administrator may write there and never reads.
