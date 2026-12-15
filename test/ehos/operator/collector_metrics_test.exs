@@ -1,5 +1,5 @@
 defmodule Ehos.Operator.CollectorMetricsTest do
-  # D-234: the operator reads a log collector's metrics from its pod, bounded in time and size.
+  # D-235: the operator reads a log collector's metrics from its pod, bounded in time and size.
   use ExUnit.Case, async: true
 
   alias Ehos.Operator.CollectorMetricsImpl

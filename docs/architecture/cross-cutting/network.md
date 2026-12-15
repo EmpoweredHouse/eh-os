@@ -102,7 +102,7 @@ short:
   [the threat model](threat-model.md)).
 - **The operator opens no port.** It connects directly only to DNS, the Kubernetes API and OpenBao.
   Where logs are collected, it also reads each log collector's metrics, which only the operator
-  reaches ([D-234](../../adr/0234-the-log-collector-keeps-the-lines-it-has-not-sent-in-a-queue-on-the-node-s-disk-bounded-in-bytes-and-a-line-a-full-queue-drops-is-counted-and-logged-by-the-operator.md)).
+  reaches ([D-235](../../adr/0235-the-log-collector-keeps-the-lines-it-has-not-sent-in-a-queue-on-the-node-s-disk-bounded-in-bytes-and-a-line-a-full-queue-drops-is-counted-and-logged-by-the-operator.md)).
   Where the chart was rendered without the cluster, its rule also admits the API server's port on
   any address, and so do the governance plane's and the log collector's. Admission holds every network rule that it
   writes in an environment to the peers that EHOS names

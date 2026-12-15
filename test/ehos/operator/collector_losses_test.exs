@@ -1,5 +1,5 @@
 defmodule Ehos.Operator.CollectorLossesTest do
-  # D-234: the operator says in its own log how many lines each log collector dropped, from the
+  # D-235: the operator says in its own log how many lines each log collector dropped, from the
   # collector's own counters. That a real collector serves these counters under these names is
   # CI's Cluster job's (test/cluster/telemetry_failover_test.exs).
   use ExUnit.Case, async: true
