@@ -40,8 +40,8 @@ The founders set the terms. EHOS runs without a license and asks to be registere
 license easily, at any time after installing, and moves from no license to CE and from CE to EE
 without reinstalling. Each registered installation reports to EmpoweredHouse once a week, by
 default; an administrator can cut the report to what renewing the license needs, and the console
-shows what was sent. A license is checked without EmpoweredHouse's server, so that the server's load and its outages never stop an
-installation. The protection is not meant to stop a determined person: EHOS's code is public, and
+shows what was sent. A license is checked without EmpoweredHouse's server, so that the server's
+load and its outages never stop an installation. The protection is not meant to stop a determined person: EHOS's code is public, and
 the license, not the code, forbids changing it (D-211).
 
 Today EHOS has no notion of a license, of an installation's identity outside itself, or of a call
