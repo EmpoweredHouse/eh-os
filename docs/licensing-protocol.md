@@ -26,11 +26,13 @@ does not answer, the licenses that the installation holds stay in force.
 | --- | --- |
 | Address of the license server | `https://get-license.empowered.house`, a setting of the chart |
 | Transport | HTTPS through the egress proxy of the governance plane. The installation verifies the certificate against the public CAs and follows no redirect. |
+| Bounds of a call | The installation waits at most 10 seconds for an answer, and reads at most 1 MiB of it. |
 | Signatures | JWTs (RFC 7519) signed with Ed25519 (`alg` `Ed25519`, RFC 9864) |
 | Identifier of the installation | The RFC 7638 thumbprint of the public key of the installation: SHA-256, base64url |
 | Identifier of a signing key (`kid`) | The RFC 7638 thumbprint of the public key |
 | Registration | The OAuth 2.0 device authorization grant (RFC 8628) |
 | Time | Seconds since 1 January 1970 UTC |
+| Clock skew | An `iat` may be ahead of the clock of the receiver by at most 60 seconds. |
 
 The address of the license server is the same string in three places:
 
@@ -47,6 +49,12 @@ The administrator of the installation starts the registration. The installation 
 and shows the code and the address to the administrator. The administrator opens the address,
 signs in, enters the code, compares the identifier of the installation, and chooses CE. The
 installation polls until it receives the license.
+
+The page of the license server shows the identifier of the installation, and asks the
+administrator to confirm it before it gives a license. The license server takes the name of the
+company (`org`) from the account of the administrator, not from the installation. So a code that a
+stranger sends does not give a license in the name of another company, unless its administrator
+confirms the identifier.
 
 ### The assertion of the installation
 
@@ -70,8 +78,18 @@ private key. The assertion follows RFC 7523, and carries the public key of the i
 | `jti` | A new unique value for each request |
 | `cnf.jwk` | The public key of the installation, with no private part |
 
-The license server checks that the thumbprint of `cnf.jwk` is `iss`, `sub` and `client_id`. It
-refuses an assertion whose `jti` it received before.
+The license server refuses the request unless each of these is true:
+
+- The header has `typ` `ehos-registration+jwt` and `alg` `Ed25519`, and carries no key.
+- The signature holds with `cnf.jwk`, under `Ed25519` only.
+- The RFC 7638 thumbprint of `cnf.jwk` is `iss`, `sub`, `client_id` and the `kid` of the header.
+- `aud` is the address of the license server.
+- `iat` is at most 60 seconds ahead of its clock, `exp` is not passed, and `exp` is at most
+  300 seconds after `iat`.
+- It did not receive the `jti` before. It keeps each `jti` until the `exp` of its assertion.
+
+The signature proves that the installation holds the private key. Without it, a person who knows
+the public key of an installation could register its identifier.
 
 ### Ask for a code
 
@@ -132,7 +150,8 @@ reports.
 ## Send a report
 
 The installation sends a report at the interval that the `report` claim of its license in force
-sets. If an administrator turns the full report off, the installation sends the minimal report.
+sets. If `report` is `none`, the installation sends no report. If an administrator turns the full
+report off, the installation sends the minimal report.
 
 `POST /api/v1/reports`, with the header `content-type: application/jwt`. The body is the report: a
 JWT in compact form, which the installation signs with its private key. The License page shows
@@ -155,10 +174,19 @@ these bytes, and the license server keeps their SHA-256.
 | `applications` | full | The number of applications |
 | `utility_services` | full | The number of utility services |
 | `environments` | full | The number of environments |
-| `features_in_use` | full | The names of the Enterprise features in use, from the list of the release |
+| `features_in_use` | full | The features in use that the license in force names, as names from the list of the release |
 
-A report has no other claims. The license server checks the signature with the key that it learned
-at registration.
+A report has no other claims.
+
+The license server refuses the report unless each of these is true:
+
+- The header has `typ` `ehos-report+jwt` and `alg` `Ed25519`, and carries no key.
+- `iss` is an installation that registered, and the `kid` of the header is `iss`.
+- The signature holds with the key that the license server learned at registration, under
+  `Ed25519` only.
+- `aud` is the address of the license server.
+- `iat` is at most 300 seconds before its clock, and at most 60 seconds ahead of it.
+- It did not receive the `jti` before. It keeps each `jti` for 300 seconds after its `iat`.
 
 Examples: [07, the full report](../test/support/fixtures/licensing/protocol/07-report-nothing-new.json)
 and [08, the minimal report](../test/support/fixtures/licensing/protocol/08-report-minimal.json).
@@ -177,12 +205,14 @@ is empty.
 The license server does not sign the answer. The installation trusts it because it comes over the
 verified connection of the report, and because a revocation can only turn a feature off.
 
-When the installation receives an answer, it does these steps:
+When the installation receives an answer, it does these steps in this order:
 
-1. It checks each license, and keeps each license that passes the checks.
+1. It checks each statement. It keeps the `kid` of each statement that passes the checks as
+   revoked, and deletes each license that the revoked key signed.
 2. It deletes each revoked license, and keeps its `jti`. It keeps an EE `jti` until 1 day after
    `exp`, and a CE `jti` with no end.
-3. It checks each statement, and refuses each license that the revoked key signed.
+3. It checks each license against the revoked keys and `jti`s, and keeps each license that passes
+   the checks.
 
 | Case | The answer | Example |
 | --- | --- | --- |
@@ -200,6 +230,9 @@ license server keeps nothing from a refused report.
 | --- | --- | --- | --- |
 | `invalid_audience` | The `aud` of the report is not the address of this license server. | It records the refusal. An administrator checks the address in the setting of the chart. | [12](../test/support/fixtures/licensing/protocol/12-report-refused-audience.json) |
 | `replayed_report` | The license server received a report with this `jti` before. | It sends a new report with a new `jti`. | [13](../test/support/fixtures/licensing/protocol/13-report-refused-replay.json) |
+| `stale_report` | The `iat` of the report is more than 300 seconds old, or more than 60 seconds ahead. | It records the refusal. An administrator checks the clock of the installation. | [14](../test/support/fixtures/licensing/protocol/14-report-refused-stale.json) |
+| `invalid_signature` | The signature does not hold with the key of the installation, or the header is not correct. | It records the refusal. An administrator registers the installation again. | [15](../test/support/fixtures/licensing/protocol/15-report-refused-signature.json) |
+| `unknown_installation` | No installation registered with this identifier. | It records the refusal. An administrator registers the installation again. | none |
 
 ## The license
 
@@ -233,11 +266,17 @@ The installation refuses a license if one of these is true:
 - The signature does not hold.
 - `iss` is not the address of the license server, or `sub` is not the identifier of the
   installation.
-- `iat` is ahead of the clock of the installation by more than a small skew.
-- `edition` is `ce` and `features` is not empty, or the license has an `exp`.
-- `edition` is `ee` and `exp` is missing, not after `nbf`, or not ahead of the clock.
+- `iat` is ahead of the clock of the installation by more than 60 seconds.
+- `edition` is `ce`, and `features` is not empty.
+- `edition` is `ce`, and the license has an `exp`.
+- `edition` is `ee`, and `exp` is missing, not after `nbf`, or not ahead of the clock.
 - `report` is not from 1 to 30 and not `none`.
 - The `jti` is revoked.
+
+A license that passes the checks is not in force before its `nbf`. Of the EE licenses whose `nbf`
+has passed and whose `exp` has not, the one with the latest `iat` is in force. If two have the same
+`iat`, the one whose `jti` sorts last is in force. If no EE license is in force, the CE license with
+the latest `iat` is in force.
 
 ## The statement that a key is revoked
 
@@ -257,9 +296,17 @@ a statement with the standby key. The statement says that the old key is revoked
 | `jti` | The identifier of the statement |
 | `revoked_kid` | The identifier of the revoked key |
 
-The installation accepts a statement when its signature holds with a key that the release carries.
-That key must not be revoked, and must not be the key that the statement revokes. The installation
-accepts a statement only in the answer to a report, and keeps the revoked `kid` with no end.
+The installation accepts a statement only if each of these is true:
+
+- The header has `typ` `ehos-key-revocation+jwt` and `alg` `Ed25519`, and carries no key.
+- The `kid` of the header is a key that the release carries as the standby key.
+- The standby key is not revoked, and is not the key that `revoked_kid` names.
+- The signature holds with the standby key.
+- `iss` is the address of the license server.
+- The statement came in the answer to a report.
+
+The installation keeps the revoked `kid` with no end. Only the standby key can sign a statement,
+so a person who holds a leaked signing key cannot revoke the standby key.
 
 The same answer carries each license of the installation that did not end, signed again by the
 standby key. Each license keeps its claims, `jti` and `iat` included. Only the `kid` and the
