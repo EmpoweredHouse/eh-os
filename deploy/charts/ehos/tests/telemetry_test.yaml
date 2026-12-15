@@ -476,7 +476,7 @@ tests:
           pattern: "include_file_path: true\\s+operators:\\s+(#[^\\n]*\\s+)*- type: container\\s+max_log_size: 1MiB"
       - matchRegex:
           path: data["config.yaml"]
-          pattern: "otlp_http/applications:\\s+logs_endpoint: \"http://ehos-telemetry-store-proxy\\.ehos-system\\.svc\\.cluster\\.local:8427/insert/opentelemetry/v1/logs\"\\s+auth: \\{authenticator: basicauth/store\\}\\s+(#[^\\n]*\\s+)*sending_queue: &queue\\s+storage: file_storage/queue\\s+sizer: bytes\\s+queue_size: 357913941\\s+(#[^\\n]*\\s+)*batch:\\s+flush_timeout: 200ms\\s+sizer: items\\s+min_size: 1024\\s+max_size: 2048\\s+(#[^\\n]*\\s+)*retry_on_failure: &retry\\s+enabled: true\\s+max_elapsed_time: 0s\\s+headers:\\s+AccountID: \"1\"\\s+ProjectID: \"0\"\\s+VL-Stream-Fields: ehos\\.application,ehos\\.environment"
+          pattern: "otlp_http/applications:\\s+logs_endpoint: \"http://ehos-telemetry-store-proxy\\.ehos-system\\.svc\\.cluster\\.local:8427/insert/opentelemetry/v1/logs\"\\s+auth: \\{authenticator: basicauth/store\\}\\s+(#[^\\n]*\\s+)*sending_queue: &queue\\s+storage: file_storage/queue\\s+sizer: bytes\\s+queue_size: 357913941\\s+num_consumers: 2\\s+(#[^\\n]*\\s+)*batch:\\s+flush_timeout: 200ms\\s+sizer: bytes\\s+min_size: 524288\\s+max_size: 4194304\\s+(#[^\\n]*\\s+)*retry_on_failure: &retry\\s+enabled: true\\s+max_elapsed_time: 0s\\s+headers:\\s+AccountID: \"1\"\\s+ProjectID: \"0\"\\s+VL-Stream-Fields: ehos\\.application,ehos\\.environment"
       - matchRegex:
           path: data["config.yaml"]
           pattern: "otlp_http/platform:\\s+logs_endpoint: [^\\n]+\\s+auth: \\{authenticator: basicauth/store\\}\\s+sending_queue: \\*queue\\s+retry_on_failure: \\*retry\\s+headers:\\s+AccountID: \"2\""
@@ -492,7 +492,7 @@ tests:
     asserts:
       - matchRegex:
           path: data["config.yaml"]
-          pattern: "otlp_http/destination:\\s+endpoint: \"https://otlp\\.example\\.com\"\\s+sending_queue:\\s+storage: file_storage/queue\\s+sizer: bytes\\s+queue_size: 214748364\\s+batch:\\s+flush_timeout: 200ms\\s+sizer: items\\s+min_size: 1024\\s+max_size: 2048\\s+retry_on_failure:\\s+enabled: true\\s+max_elapsed_time: 0s\\s+headers:\\s+Authorization: \\$\\{file:/etc/otelcol/destination/authorization\\}"
+          pattern: "otlp_http/destination:\\s+endpoint: \"https://otlp\\.example\\.com\"\\s+sending_queue:\\s+storage: file_storage/queue\\s+sizer: bytes\\s+queue_size: 214748364\\s+num_consumers: 2\\s+batch:\\s+flush_timeout: 200ms\\s+sizer: bytes\\s+min_size: 524288\\s+max_size: 4194304\\s+retry_on_failure:\\s+enabled: true\\s+max_elapsed_time: 0s\\s+headers:\\s+Authorization: \\$\\{file:/etc/otelcol/destination/authorization\\}"
         documentSelector:
           path: kind
           value: ConfigMap
@@ -546,7 +546,7 @@ tests:
       # of 2Gi with room for the storage's pages and one compaction: 2Gi / (2 × 5).
       - matchRegex:
           path: data["config.yaml"]
-          pattern: "queue_size: 214748364\\s+(#[^\\n]*\\s+)*batch:[\\s\\S]*queue_size: 214748364\\s+batch:"
+          pattern: "queue_size: 214748364\\s+num_consumers: 2\\s+(#[^\\n]*\\s+)*batch:[\\s\\S]*queue_size: 214748364\\s+num_consumers: 2\\s+batch:"
       - notMatchRegex:
           path: data["config.yaml"]
           pattern: "queue_size: 20\\b"

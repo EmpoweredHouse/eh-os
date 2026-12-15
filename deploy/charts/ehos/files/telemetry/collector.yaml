@@ -242,15 +242,18 @@ exporters:
     auth: {authenticator: basicauth/store}
     # D-235: on the node's disk, bounded in bytes by telemetry.collector.queue.diskSize. A request
     # leaves it once the batch that holds it was sent.
+    # Batches are measured in bytes, and at most two are sent at once, so what a replay holds in
+    # memory stays far below the collector's limit whatever the lines' size.
     sending_queue: &queue
       storage: file_storage/queue
       sizer: bytes
       queue_size: {{ .queueBytes }}
+      num_consumers: 2
       batch:
         flush_timeout: 200ms
-        sizer: items
-        min_size: 1024
-        max_size: 2048
+        sizer: bytes
+        min_size: 524288
+        max_size: 4194304
     # A store that is down backs up the queue, with no time limit; only a request it refuses for
     # good is dropped, and counted.
     retry_on_failure: &retry
@@ -277,11 +280,12 @@ exporters:
       storage: file_storage/queue
       sizer: bytes
       queue_size: {{ .queueBytes }}
+      num_consumers: 2
       batch:
         flush_timeout: 200ms
-        sizer: items
-        min_size: 1024
-        max_size: 2048
+        sizer: bytes
+        min_size: 524288
+        max_size: 4194304
     retry_on_failure:
       enabled: true
       max_elapsed_time: 0s
