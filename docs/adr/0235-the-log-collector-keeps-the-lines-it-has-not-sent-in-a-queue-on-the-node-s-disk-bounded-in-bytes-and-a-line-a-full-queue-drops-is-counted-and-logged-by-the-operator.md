@@ -112,7 +112,8 @@ Option A is the only one that puts a running total in EHOS's own logs without a 
   is set aside and made again empty, as the offsets are, rather than stop collection on the node.
   The collector has five minutes to start, a compaction included, before its liveness probe counts.
   Requests are measured in bytes (`sizer: bytes`). The exporters batch inside the queue, after the
-  disk.
+  disk, in batches of at most 4 MiB, two sent at once, so a replay of large lines holds a few tens
+  of MiB in memory, far below the collector's limit.
 - **The retry.** Each exporter retries with no time limit (`max_elapsed_time: 0`). A request the
   store or the receiver refuses for good is dropped and counted.
 - **The bound.** `telemetry.collector.queue.diskSize`, 2Gi by default, is the most of the node's
@@ -121,7 +122,10 @@ Option A is the only one that puts a running total in EHOS's own logs without a 
   bytes it counts, and the one more queue is the room a compaction takes while it copies one. The
   queues are one for each tenant of the store and one for each signal the destination takes, logs
   and traces; a later exporter, such as D-225's receiver for evidence, adds its own. The chart
-  refuses a size that is not in `Mi` or `Gi`, and one under 256Mi.
+  refuses a size that is not in `Mi` or `Gi`, and one under 256Mi. A lower `diskSize` bounds new
+  lines only: a queue that already holds more keeps its lines until they are sent. To free the
+  disk sooner, stop the collector on the node and remove its queue's directory, which loses the
+  lines in it.
 - **The hand-off.** `batch/handoff`, with no timer and no size, sends each request on at once and
   answers the pipeline before the exporters do. A full queue makes it drop that request for that
   exporter alone, which the exporter counts. Each pipeline that sends to the exporters has one.
@@ -189,7 +193,11 @@ Option A is the only one that puts a running total in EHOS's own logs without a 
   total since it started, so a reader can tell.
 - Bad, because the operator now reaches every collector on port 8888, and the collector serves
   its metrics there: how many lines it read, sent and dropped, by exporter, and its process's
-  memory. No line's content. Nothing else in the cluster may connect to that port.
+  memory. No line's content. Of the cluster's pods, no other may connect to that port; the node,
+  and a pod on its network, can.
+- Bad, because a destination that takes a request but refuses some of its lines, an OTLP partial
+  success, is not counted: the exporter logs a warning with the number of lines refused and takes
+  the request as sent.
 - Bad, because lines wait longer on the node's disk. D-225 accepts that a person with root on a
   node can change the lines not yet sent; a queue that holds an outage of days makes that window
   days long.

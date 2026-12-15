@@ -189,7 +189,8 @@ What reaches the server from the internet, and what leaves it, is on
   every network rule it writes there to the peers EHOS names, never an address, keeps the
   namespace's deny-by-default, and runs no pod there until it exists ([D-136](../../adr/0136-admission-holds-the-network-rules-the-operator-writes-in-an-environment-to-the-peers-ehos-names-and-runs-no-pod-there-without-its-deny-by-default.md),
   `test/cluster/environment_network_test.exs`). It also reads each log collector's own metrics,
-  the counts of lines the collector dropped, which only the operator reaches ([D-235](../../adr/0235-the-log-collector-keeps-the-lines-it-has-not-sent-in-a-queue-on-the-node-s-disk-bounded-in-bytes-and-a-line-a-full-queue-drops-is-counted-and-logged-by-the-operator.md),
+  the counts of lines the collector dropped. Of the cluster's pods, only the operator reaches them;
+  the node, and a pod on its network, reach them too ([D-235](../../adr/0235-the-log-collector-keeps-the-lines-it-has-not-sent-in-a-queue-on-the-node-s-disk-bounded-in-bytes-and-a-line-a-full-queue-drops-is-counted-and-logged-by-the-operator.md),
   [`telemetry-collector.yaml`](../../../deploy/charts/ehos/templates/telemetry-collector.yaml),
   `test/cluster/telemetry_failover_test.exs`). It can still publish such a pod at an address and
   serve what it read to whoever asks ([#915](https://github.com/EmpoweredHouse/eh-os/issues/915)). Whoever ran code in it still has other ways out: DNS,
