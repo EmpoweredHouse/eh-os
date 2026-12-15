@@ -172,6 +172,108 @@ defmodule EhosWeb.SourceComponents do
   end
 
   attr :id, :string, required: true
+
+  attr :build, :map,
+    required: true,
+    doc: "an `Ehos.Builds.Build`, its `registered_by_person` loaded"
+
+  slot :inner_block, doc: "more about the build, such as its image, in a column of its own"
+
+  @doc """
+  A build in full, where a row opens to show it (D-146): what GitHub's token named of its run, and
+  what the run or the person stated of its commit, each a column of labelled fields, never
+  linked when stated. The inner block, when given, is a third column.
+  """
+  @spec build_details(map()) :: Phoenix.LiveView.Rendered.t()
+  def build_details(assigns) do
+    # The commits stated before it are a promotion's to list, not a build's to show.
+    assigns = assign(assigns, :stated, Map.delete(assigns.build.stated || %{}, "commits"))
+
+    ~H"""
+    <div
+      id={@id}
+      class="grid gap-x-8 gap-y-5 rounded-md border border-line-faint bg-surface-2 p-4 text-[13px] md:grid-cols-3"
+      data-kind="build"
+    >
+      <div :if={@build.run_id}>
+        <h3 class={details_heading()}>From GitHub's token</h3>
+        <dl class={details_list()}>
+          <dt class="text-fg-tertiary">Repository</dt>
+          <dd class="font-mono [overflow-wrap:anywhere]">{visible(@build.repository)}</dd>
+          <dt :if={@build.ref} class="text-fg-tertiary">Ref</dt>
+          <dd :if={@build.ref} class="[overflow-wrap:anywhere]">
+            <.ref_part repository={@build.repository} ref={@build.ref} after?={false} />
+          </dd>
+          <dt :if={@build.commit} class="text-fg-tertiary">
+            {if pull_request?(@build.ref), do: "Test-merge commit", else: "Commit"}
+          </dt>
+          <dd :if={@build.commit}>
+            <%= if url = commit_url(%{"repository" => @build.repository, "commit" => @build.commit}) do %>
+              <a
+                href={url}
+                title={@build.commit}
+                class="font-mono underline"
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                {short(@build.commit)}
+              </a>
+            <% else %>
+              <span class="font-mono break-all">{visible(@build.commit)}</span>
+            <% end %>
+          </dd>
+          <%= if url = run_url(%{"repository" => @build.repository, "run_id" => @build.run_id, "run_attempt" => @build.run_attempt}) do %>
+            <dt class="text-fg-tertiary">Built by</dt>
+            <dd>
+              <a href={url} class="underline" target="_blank" rel="noopener noreferrer">
+                run {@build.run_id}{if @build.run_attempt, do: ", attempt #{@build.run_attempt}"}
+              </a>
+            </dd>
+          <% end %>
+        </dl>
+      </div>
+      <div :if={@stated != %{}} id={"#{@id}-stated"} data-kind="stated">
+        <h3 class={details_heading()}>{stater(@build)}</h3>
+        <%!-- Each stated value isolated, so its direction cannot reorder EHOS's words beside it. --%>
+        <dl class={details_list()}>
+          <dt :if={@stated["title"]} class="text-fg-tertiary">Title</dt>
+          <dd :if={@stated["title"]} class="[overflow-wrap:anywhere]">
+            <bdi>{@stated["title"]}</bdi>
+          </dd>
+          <dt :if={@stated["author"] || @stated["committed_at"]} class="text-fg-tertiary">
+            Committed
+          </dt>
+          <dd :if={@stated["author"] || @stated["committed_at"]}>
+            <bdi :if={@stated["author"]}>{@stated["author"]}</bdi><span :if={
+              @stated["author"] && @stated["committed_at"]
+            }>, </span><span :if={@stated["committed_at"]}>{committed(@stated["committed_at"])}</span>
+          </dd>
+          <dt :if={@stated["pull_request"]} class="text-fg-tertiary">Pull request</dt>
+          <dd :if={@stated["pull_request"]} class="[overflow-wrap:anywhere]">
+            {pull_request(@stated["pull_request"])}<span :if={@stated["pull_request"]["title"]}>:
+              <bdi>{@stated["pull_request"]["title"]}</bdi></span>
+          </dd>
+          <dt :if={@stated["ref"]} class="text-fg-tertiary">Ref</dt>
+          <dd :if={@stated["ref"]} class="font-mono [overflow-wrap:anywhere]">{@stated["ref"]}</dd>
+          <dt :if={@stated["commit"]} class="text-fg-tertiary">Commit</dt>
+          <dd :if={@stated["commit"]} class="font-mono break-all">{@stated["commit"]}</dd>
+        </dl>
+      </div>
+      <div :if={@inner_block != []}>{render_slot(@inner_block)}</div>
+    </div>
+    """
+  end
+
+  @doc "The heading of a column of `build_details/1`, for a column a caller adds."
+  @spec details_heading() :: String.t()
+  def details_heading,
+    do: "font-mono text-[10px] uppercase tracking-[0.07em] text-fg-tertiary"
+
+  @doc "The labelled fields of a column of `build_details/1`, for a column a caller adds."
+  @spec details_list() :: String.t()
+  def details_list, do: "mt-2 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-fg"
+
+  attr :id, :string, required: true
   attr :build, :map, required: true, doc: "an `Ehos.Builds.Build`"
   attr :application, :string, default: nil, doc: "the name of the build's application, or nil"
 
@@ -371,6 +473,7 @@ defmodule EhosWeb.SourceComponents do
 
   attr :repository, :any, required: true
   attr :ref, :any, required: true
+  attr :after?, :boolean, default: true, doc: "whether it follows the repository on its line"
 
   # The ref GitHub's token named, after its repository: a pull request's linked to it on GitHub,
   # from the repository and the number the token named, as a commit is; any other as text.
@@ -379,7 +482,7 @@ defmodule EhosWeb.SourceComponents do
 
     ~H"""
     <span :if={ref(@ref)}>
-      ·
+      <span :if={@after?}>·</span>
       <%= if @url do %>
         <a href={@url} class="underline" target="_blank" rel="noopener noreferrer">
           {visible(ref(@ref))}
