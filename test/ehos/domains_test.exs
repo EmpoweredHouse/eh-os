@@ -334,7 +334,10 @@ defmodule Ehos.DomainsTest do
       {:ok, mapping} = Domains.map(c.admin, params(c))
 
       {:ok, _other} =
-        Domains.map(c.admin, params(c, %{"domain" => "#{other.name}.client.example", "application" => other.name}))
+        Domains.map(
+          c.admin,
+          params(c, %{"domain" => "#{other.name}.client.example", "application" => other.name})
+        )
 
       assert Domains.list(c.admin, application: c.application.name) == {:ok, [mapping]}
       assert Domains.list(c.admin, application: "nothing") == {:ok, []}

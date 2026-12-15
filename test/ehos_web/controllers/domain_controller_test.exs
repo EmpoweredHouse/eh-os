@@ -89,7 +89,12 @@ defmodule EhosWeb.DomainControllerTest do
           {c.application.name, c.domain},
           {other.name, "#{other.name}.client.example"}
         ] do
-      body = %{"domain" => domain, "application" => application, "environment" => c.production.name}
+      body = %{
+        "domain" => domain,
+        "application" => application,
+        "environment" => c.production.name
+      }
+
       c.conn |> as(c.administrator) |> post(~p"/api/v1/domains", body) |> json_response(201)
     end
 
