@@ -46,7 +46,8 @@ records, and EHOS's operator makes what was decided real in the cluster.
   and no installation keeps the cluster's audit log that would show them
   ([#561](https://github.com/EmpoweredHouse/eh-os/issues/561)).
 - **A compromised operator** reads every secret and every application's database password, and so reaches every
-  application's data, production's included. **The installation administrator**, with the
+  application's data, production's included. Once [D-213](adr/0213-an-application-signs-with-a-key-that-ehos-keeps-in-openbao-s-transit-engine-and-never-gives-it.md) is built, it and a
+  compromised governance plane can also sign as any application that declares a signing key. **The installation administrator**, with the
   cluster's own access, reaches everything.
 - **Inside the installation, some traffic is plain HTTP**: from the ingress controller to each
   workload and to the console, from workloads to the log collector, and to the log store and its proxy

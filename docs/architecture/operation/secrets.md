@@ -27,7 +27,9 @@ access:
 
 OpenBao is also to keep an application's signing keys in its transit engine, which the application
 asks to sign with and never reads; the operator makes such a key and cannot export it ([D-213](../../adr/0213-an-application-signs-with-a-key-that-ehos-keeps-in-openbao-s-transit-engine-and-never-gives-it.md),
-decided and not built yet). Apart from those keys, OpenBao keeps these values and nothing else: a
+decided and not built yet). A compromised operator or governance plane, the installation
+administrator and whoever holds a snapshot with its seal key can still sign as any application.
+Apart from those keys, OpenBao keeps these values and nothing else: a
 person's database session needs nothing of it
 ([D-171](../../adr/0171-a-person-s-database-session-gets-a-role-that-is-made-as-its-binding-s-roles-are-a-member-of-its-schema-s-read-or-write-group-with-a-password-only-the-person-s-client-knows-and-openbao-makes-none.md)). The policies are in
 [`_openbao_config.tpl`](../../../deploy/charts/ehos/templates/_openbao_config.tpl): the
@@ -36,7 +38,8 @@ OpenBao mounts no store but `ehos`. An installation administrator who ran an ear
 a release, may still hold its `database` and `ehos-operator` stores
 ([#1558](https://github.com/EmpoweredHouse/eh-os/issues/1558) says how to remove them).
 
-A network rule lets only those two reach OpenBao. EHOS's database keeps each secret's name, where it
+A network rule lets only those two reach OpenBao today; once D-213 is built, also the pods of an
+application that declares a signing key. EHOS's database keeps each secret's name, where it
 is set and its versions, never a value, and a deployment carries the names and versions it was
 given, never a value. No page and no call of EHOS returns a value ([D-104](../../adr/0104-a-compromised-governance-plane-reaches-a-secret-s-value-by-deploying-a-workload-that-is-given-it-and-no-interface-of-ehos-returns-one.md)).
 
