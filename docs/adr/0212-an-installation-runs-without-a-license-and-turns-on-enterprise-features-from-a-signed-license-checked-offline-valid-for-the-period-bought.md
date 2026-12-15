@@ -80,7 +80,7 @@ from the governance plane to EmpoweredHouse.
 
 Chosen option: **"A signed license checked offline, valid for the period bought, with a report as
 often as the license says"**, because it is the only option where EmpoweredHouse's server is never
-on the path of anything an installation does, and still learns, every few days, which
+on the path of anything an installation does, and still learns, as often as each license says, which
 installations run and on which edition.
 
 ### Features, not a count
@@ -144,20 +144,19 @@ and says why.
 
 | State | How it is reached | What it allows | Report |
 | --- | --- | --- | --- |
-| Unregistered | a new installation | everything CE has; the console and `ehosctl` ask to register | none |
-| CE | registration at `get-license.empowered.house` | everything CE has | as the license says |
-| CE lapsed | a CE license whose `exp` passed | the same as unregistered, and the request to register is shown again | still tried |
-| EE | an agreement with EmpoweredHouse | everything CE has, and the features the license names | as the license says |
-| EE lapsed | an EE license whose `exp` passed | everything CE has; each feature keeps what narrows and protects, and stops what widens, as the paragraph below says | still tried |
+| Unregistered | a new installation, or one whose CE license was revoked | everything CE has; the console and `ehosctl` ask to register | none |
+| CE | registration at `get-license.empowered.house`, or a purchase of EE, which also gives a CE license | everything CE has | as the CE license says |
+| EE | a purchase at `get-license.empowered.house`, or an agreement with EmpoweredHouse | everything CE has, and the features the EE license names | as the EE license says |
+| EE lapsed | the `exp` of the last EE license passed | everything CE has; each feature keeps what narrows and protects, and stops what widens, as the paragraph below says | as the CE license says |
 
 Registration takes nothing away: CE and unregistered allow the same, and registration only removes
 the request to register. EE has no trial license for an installation a company runs: anyone can try
-EHOS's CE in full. Whether EmpoweredHouse's sandbox shows EE is D-211's open question. An
-installation that was registered keeps trying its call, so that it gets its next license on its own
-after an outage, until the chart's setting for an installation with no internet access turns the
-call off.
+EHOS's CE in full. Whether EmpoweredHouse's sandbox shows EE is D-211's open question. A CE
+license has no end, so an installation registers once and stays registered; it keeps its call, as
+its license says, so that it gets a license bought ahead on its own, until the chart's setting for
+an installation with no internet access turns the call off.
 
-When a license lapses, an Enterprise feature keeps doing everything that narrows access or
+When an EE license lapses, an Enterprise feature keeps doing everything that narrows access or
 protects the installation, and stops only what widens access or adds something new:
 
 - Access a feature granted before the lapse holds until it ends or is removed: a group already
@@ -175,7 +174,7 @@ protects the installation, and stops only what widens access or adds something n
   feature configured requires an approval, approving a pending grant widens access and waits too, so
   no grant is made in that area until a license returns or the restriction is turned off.
 
-No application stops running or deploying, and the console says that the license has lapsed. Each
+No application stops running or deploying, and the console says that the EE license has lapsed. Each
 feature's own record applies this rule to it, for example whether a person the company's identity
 provider never signed in before may sign in after a lapse.
 
@@ -190,29 +189,35 @@ provider never signed in before may sign in after a lapse.
   identifier), `org` (the company's name), `edition` (`ce` or `ee`), `features` (a list of names,
   empty in a CE license, and in an EE license until a record names the first feature), `report` (the
   days between two reports, from 1 to 30, or `none`), `jti` (the license's identifier), `iat`, and
-  `nbf` and `exp` (from when and until when it holds). A license whose `edition` is `ce` and whose
+  `nbf` and `exp` (from when and until when it holds; a CE license has no `exp`, and an EE license
+  without one is refused). A license whose `edition` is `ce` and whose
   `features` is not empty is refused. An installation ignores a name in `features` that its release
   does not know, so a license can name a feature before every installation runs the release that has
   it. It compares each name, as a string, with its release's list once the signature holds. A
   feature's name is never reused or renamed, so a license never turns on in a later release
   something other than what it was signed for.
+- Registration gives a CE license with no `exp` and with `report` 7. Its `sub` binds it to the
+  installation: it holds for as long as the installation runs, and a copy turns nothing on in
+  another installation, whose identifier differs. A purchase of EE also gives a CE license to an
+  installation that has none, so an installation that leaves EE keeps CE with no step.
 - A person who buys EE on `get-license.empowered.house` chooses 1, 3, 6 or 12 months, and gets
-  `report` 7. Registration gives a CE license for 12 months, with `report` 7, and each report brings
-  a new one, so a CE installation that reports stays registered. `get-license.empowered.house`
-  issues no CE license to an installation that holds an EE license whose `exp` has not passed,
-  including one bought ahead.
+  `report` 7. The EE license holds over the CE license until its `exp`.
 - A person of EmpoweredHouse can issue any license on `get-license.empowered.house`: they choose
   its edition, its features, its `nbf` and `exp` from a date picker, and its `report` from 1 to 30
   days or `none`, and write the reason, such as an agreement or a non-profit's terms, which the
   server keeps with the license. Only EmpoweredHouse issues `none`. A license with `report` `none`
-  makes no call: it holds until its `exp`, which may be ten years or more for a company that allows
-  no call to EmpoweredHouse.
-- An installation keeps every license it receives until its `exp` passes. The license in force is,
-  of those whose `nbf` has passed, the one with the latest `iat`, and of two with the same `iat`,
-  the one whose `jti` sorts last; the order in which the installation received them never counts.
-  A license bought before the current one ends starts when the current one ends, so the
+  makes no call. An EE license with `none` may hold ten years or more, for a company that allows no
+  call to EmpoweredHouse; the CE license issued with it has `none` too, so the installation makes
+  no call after the EE license ends.
+- An installation keeps its CE license, and every EE license it receives until that license's
+  `exp` passes. The license in force is, of the EE licenses whose `nbf` has passed and whose `exp`
+  has not, the one with the latest `iat`, and of two with the same `iat`, the one whose `jti` sorts
+  last; with no such EE license, the CE license is in force. Of two CE licenses, the one with the
+  latest `iat` holds, so EmpoweredHouse can issue a new one to change its `report`. The order in
+  which the installation received licenses never counts.
+- An EE license bought before the current one ends starts when the current one ends, so the
   installation holds it before then, and the change needs no call at that moment; a change that
-  starts at once, such as from CE to EE or a new feature, has the latest `iat` and takes over.
+  starts at once, such as a move to EE or a new feature, has the latest `iat` and takes over.
 - When EmpoweredHouse replaces a license with a narrower one, or ends it early, such as after a
   refund, `get-license.empowered.house` revokes the old license by its `jti` in the same step. A
   change issued while the installation holds a license bought ahead is issued again for that later
@@ -238,8 +243,9 @@ provider never signed in before may sign in after a lapse.
   the header carries no key of its own (`jwk`, `jku`, `x5u`), and a license whose header does is
   refused; a license whose `edition` is `ce` names no features; the signature holds; `iss` is
   `get-license.empowered.house`; `sub` is its own identifier; `iat` is not ahead of its clock by
-  more than a small skew; `exp` is later than `nbf` and ahead of its clock; `report` is from 1 to
-  30 or `none`; neither its `kid` nor its `jti` is revoked.
+  more than a small skew; an EE license has an `exp`, later than `nbf` and ahead of its clock; a CE
+  license has none; `report` is from 1 to 30 or `none`; neither its `kid` nor its `jti` is
+  revoked.
 
 ### The installation's identity
 
@@ -277,8 +283,8 @@ from two places.
 - Every `report` days of the license in force, at a time chosen at random when the installation
   registers, a registered installation sends `get-license.empowered.house` its signed report, and
   receives every license the server holds for it that has not ended, and the revocations. A failed
-  report is retried with a capped, growing delay, with jitter; a license holds until its `exp`
-  whatever the report does.
+  report is retried with a capped, growing delay, with jitter; whatever the report does, a CE
+  license holds and an EE license holds until its `exp`.
 - The report holds: the installation's identifier, the license's identifier, the version of EHOS,
   the number of applications, of utility services and of environments, and which of the features
   the current license names are in use, as names from the release's list and nothing else. It
@@ -338,9 +344,11 @@ EHOS, made with `ehosctl init`, in a repository of its own.
 
 - Good, because nothing in CE rewards putting more into one application or one domain, so the
   editions never push a team toward the design EHOS exists to prevent.
-- Good, because an outage of `get-license.empowered.house` changes nothing: a license holds until
-  its `exp` whatever the report does, and a license bought ahead is held before the current one
-  ends.
+- Good, because an outage of `get-license.empowered.house` changes nothing: a CE license never
+  ends, an EE license holds until its `exp` whatever the report does, and an EE license bought
+  ahead is held before the current one ends.
+- Good, because a company registers once: leaving EE, or never renewing it, leaves CE in force with
+  no step and no file.
 - Good, because moving between editions needs no action in the installation beyond a click.
 - Good, because EmpoweredHouse learns which companies run EHOS, how many applications each has and
   which features they use, which is the list it offers EE to.
@@ -358,17 +366,21 @@ EHOS, made with `ehosctl init`, in a repository of its own.
 - Bad, because where the line runs in each area is a judgement, and a line drawn too low leaves CE
   unsafe and is read as charging for safety. Mitigation: the line keeps in CE every control that
   protects one team, and each feature's record argues its line.
-- Bad, because the governance plane now calls a host outside the installation every few days, 7 by
-  default. Mitigation: the call is documented, holds no data about the company's people, and of its
-  applications only counts, goes through the egress proxy, can be turned off, and a failed call
-  blocks nothing.
+- Bad, because the governance plane now calls a host outside the installation as often as its
+  license says, every 7 days by default. Mitigation: the call is documented, holds no data about the
+  company's people, and of its applications only counts, goes through the egress proxy, can be
+  turned off, and a failed call blocks nothing.
 - Bad, because anyone who controls an installation can change the code or the report. Accepted
   (D-211): the license forbids it, and the server flags what does not fit.
 - Bad, because an installation that stops reporting never learns that a key was revoked, and trusts
   a leaked signing key for as long as it runs that release. Mitigation: every installation that
   reports receives the revocation, and every release carries it.
-- Bad, because a license holds until its `exp`: an installation that blocks its report keeps what
-  it bought, and a license with `report` `none` cannot be taken back before its `exp` from an
+- Bad, because a CE license never ends, so a copy of an installation's database stays registered.
+  Accepted: CE turns on no feature, so a copy gains only the absence of the request to register;
+  the server flags one identifier reporting from two places, and can revoke the CE license by its
+  `jti`.
+- Bad, because an EE license holds until its `exp`: an installation that blocks its report keeps
+  what it bought, and a license with `report` `none` cannot be taken back before its `exp` from an
   installation that does not upgrade, so a refund, or a non-profit that stops being one, does not
   end it. Accepted: a license lasts at most what was bought or agreed, EmpoweredHouse issues
   `none` only when an agreement asks for it and keeps the reason with it, the agreement and ELv2
@@ -388,18 +400,22 @@ EHOS, made with `ehosctl init`, in a repository of its own.
 
 Tests to write with the code (none exists yet):
 
-- A license with a valid signature, the installation's `sub` and a future `exp` turns on the
-  features it names; a changed claim, another `sub` or `iss`, a missing `typ`, a past `exp`, an
-  `exp` before `nbf`, a `report` outside 1 to 30 that is not `none`, an `iat` ahead of the clock,
+- An EE license with a valid signature, the installation's `sub` and a future `exp` turns on the
+  features it names, and a CE license with no `exp` holds with no end; a changed claim, another
+  `sub` or `iss`, a missing `typ`, a past `exp`, an EE license with no `exp`, a CE license with one,
+  an `exp` before `nbf`, a `report` outside 1 to 30 that is not `none`, an `iat` ahead of the clock,
   an unknown or revoked `kid`, a revoked `jti`, an `alg` other than `Ed25519`, a key in the header,
   or `edition` `ce` with features is treated as no license.
-- A license whose `nbf` is the current license's `exp` takes over at that moment with no call; a
-  license with a later `iat` whose `nbf` has passed takes over at once; a license whose `nbf` is
-  ahead turns nothing on; an older, wider license installed after a narrower one turns nothing on;
-  and the order in which licenses arrive does not change which one is in force.
-- `get-license.empowered.house` issues no CE license at a report while the installation holds an
-  EE license that has not ended; replacing a license with a narrower one revokes the old `jti`; and
-  a change issued while a license bought ahead is held is issued again for that later period.
+- An EE license whose `nbf` is the current one's `exp` takes over at that moment with no call; an
+  EE license with a later `iat` whose `nbf` has passed takes over at once; one whose `nbf` is ahead
+  turns nothing on; an older, wider EE license installed after a narrower one turns nothing on; and
+  the order in which licenses arrive does not change which one is in force.
+- When the last EE license's `exp` passes, the CE license is in force, every Enterprise feature
+  lapses as above, and the installation reports as the CE license says; a CE license issued with
+  an EE license that has `report` `none` has `none` too.
+- A purchase of EE gives a CE license to an installation that has none; replacing a license with a
+  narrower one revokes the old `jti`; and a change issued while a license bought ahead is held is
+  issued again for that later period.
 - With no license, any number of applications registers and deploys, and every Enterprise feature
   answers that it is off; a name in `features` that the release does not know turns nothing on.
 - With a lapsed EE license, every application keeps deploying; a deprovisioned person loses
@@ -415,7 +431,8 @@ Tests to write with the code (none exists yet):
 - Registering an application, deploying it and serving it make no call to the license server: the
   test runs with the license server unreachable, as [P-7](../TESTING.md#a1-the-nine-properties) does with the governance
   plane stopped.
-- An unregistered installation sends no report; a lapsed CE installation keeps sending it.
+- An unregistered installation sends no report; an installation whose EE license lapsed keeps
+  sending it, as its CE license says.
 - The report's body has exactly the fields this record lists, and the call has a bounded timeout
   and response size.
 - A new installation sends the full report. With the report off, the body has only the
@@ -424,8 +441,8 @@ Tests to write with the code (none exists yet):
   off or on, and each change is in the audit log.
 - The License page and `ehosctl license show` show the body of the last call, byte for byte the one
   sent.
-- A license with `report` 3 reports every 3 days; one with `none` makes no call; a license with
-  `report` `none` and an `exp` ten years after `iat` is accepted.
+- A license with `report` 3 reports every 3 days; one with `none` makes no call; an
+  EE license with `report` `none` and an `exp` ten years after `iat` is accepted.
 - The chart refuses an address that is not `https`; the call fails on an untrusted certificate, a
   wrong name and a redirect; the server refuses a report whose `aud` is not its own.
 
@@ -438,7 +455,7 @@ Tests to write with the code (none exists yet):
 - Good, because EmpoweredHouse gets a report without making it a condition of running.
 - Good, because a company that allows no call can still have EE, with a license EmpoweredHouse
   issues for the term of its agreement.
-- Bad, because an installation that stops reporting keeps its license until its `exp`.
+- Bad, because an installation that stops reporting keeps its EE license until its `exp`.
 
 ### A license checked online at start and before each use of an Enterprise feature
 
@@ -470,10 +487,11 @@ the editions apart by features only.
 
 The research on how 30 open-core and source-available companies split their editions, read on
 2026-12-05, is in [open-core-editions.md](../research/open-core-editions.md). On 2026-12-15 the
-founders went through the changes it proposed. They added the promises of the editions, a license
-valid for the period bought, a report every 1 to 30 days that a license sets and an administrator
-can reduce to the minimum, and the queue of licenses that keeps an installation licensed from one
-period to the next.
+founders went through the changes it proposed. They added the promises of the editions, a CE
+license that an installation gets once and that never ends, an EE license valid for the period
+bought that holds over it, a report every 1 to 30 days that a license sets and an administrator can
+reduce to the minimum, and the queue of EE licenses that keeps an installation on EE from one period
+to the next.
 
 Revisit when the first Enterprise feature is built, if installations with no internet access become
 common, if CE installations at large companies show that the line runs too high, or if the companies
