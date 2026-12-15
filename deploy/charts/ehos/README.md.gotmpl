@@ -323,8 +323,9 @@ room.
 Both stores keep their volume on the node's disk. If that disk becomes full, both stores stop
 accepting new lines until there is space again. EHOS's lines that a store already keeps stay.
 
-The console writes no line for each request or connection to EHOS's logs, so a person who sends
-many requests cannot fill EHOS's store either.
+The console writes no line to EHOS's logs for each well-formed request or connection. A malformed
+or refused request still writes a warning or an error, so a person who sends many of them still adds
+to EHOS's store.
 
 ### Upgrade to two stores
 

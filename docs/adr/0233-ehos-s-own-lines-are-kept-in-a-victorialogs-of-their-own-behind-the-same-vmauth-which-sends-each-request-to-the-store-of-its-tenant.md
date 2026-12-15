@@ -19,8 +19,8 @@ them. When the store grows past its limit, it drops its oldest days, for all lin
 attacker who breaks in can wait two days, make one application write a lot, and the lines of the
 break-in are gone. After this decision, EHOS's own lines go to a second store, with a volume and a
 limit of its own. The proxy in front of the stores sends each line to the store of its tenant. The
-console also stops writing a line for each request. The applications and strangers on the internet
-then cannot push EHOS's lines out of their store.
+console also stops writing a line for each ordinary request. The applications then cannot push
+EHOS's lines out, and strangers cannot with ordinary requests.
 
 ## Context and problem statement
 
@@ -120,8 +120,8 @@ change nothing: they send the tenant they send today, and vmauth sends it to its
 
 ### Consequences
 
-- Good, because a flood from any number of workloads, or of requests to the console, no longer
-  drops a day of EHOS's lines or of OpenBao's audit: the platform store drops its days only by its
+- Good, because a flood from any number of workloads, or of well-formed requests to the console, no
+  longer drops a day of EHOS's lines or of OpenBao's audit: the platform store drops its days only by its
   own size or its age.
 - Good, because the collector's and the governance plane's credentials reach no more than before,
   and neither reaches a tenant other than `1` and `2` any longer.
@@ -142,6 +142,12 @@ change nothing: they send the tenant they send today, and vmauth sends it to its
   memory limit read every pod's files before the lines are split by tenant, so a flood can delay
   EHOS's lines. Mitigation: the kubelet rotates each container's file by its own output, so EHOS's
   files are not rotated by a flood; steps 1.3 and 1.4 bound the rest.
+- Bad, because a stranger can still make EHOS write to tenant `2`: a malformed request, a refused
+  socket or join, and a refused input each log a warning or an error, from Bandit, Phoenix or EHOS,
+  with no rate limit. So do vmauth's and the stores' own warnings when the applications' store fails,
+  and EHOS's line for each call to a deprecated API path. Mitigation: the plan's step 1.4 limits
+  what one pod writes;
+  [#2560](https://github.com/EmpoweredHouse/eh-os/issues/2560) bounds these lines at their source.
 - Bad, because an installation whose applications' store holds more than 8 GiB drops its oldest
   application days at the upgrade.
 - Bad, because the console's logs no longer show each request. Mitigation: the plan's step 2.1
@@ -170,11 +176,12 @@ change nothing: they send the tenant they send today, and vmauth sends it to its
     the applications', and the reverse for an application's; a request naming another `ProjectID`,
     or both tenants, reads EHOS's tenant; tenants `0` and `3`, and none, are refused for both
     credentials; D-232's refusals of each path are made with a tenant a route has; requests to the
-    console from anyone write no line to EHOS's tenant; the collector reaches neither store itself.
+    console from anyone, well-formed, write no line to EHOS's tenant; the collector reaches neither store itself.
   - `test/cluster/telemetry_flood_test.exs`: one workload's flood lands in the applications' store
-    alone, and EHOS's lines from before and during it are read through the API; with the
-    applications' store at 1 MiB, its days older than its last two are dropped while EHOS's line of
-    the same day stays in the platform store. With one store, as before, that line is dropped.
+    alone, and EHOS's lines from before and during it are read through the API.
+  - `test/cluster/telemetry_eviction_test.exs`, in the failover tier, since it upgrades the release:
+    with the applications' store at 1 MiB, its days older than its last two are dropped while
+    EHOS's line of the same day stays in the platform store.
   - `test/cluster/governance_egress_test.exs` and `ingress_controller_test.exs`: neither the
     governance plane nor the ingress controller reaches either store.
   - `test/cluster/telemetry_failover_test.exs` (FM-10) stops the platform store, which now holds the

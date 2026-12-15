@@ -38,8 +38,8 @@ fewer when a store reaches its own limit in bytes. Each keeps one tenant
   plane, the operator, OpenBao and EHOS's database among them.
 
 A store drops its oldest days when its own data passes its limit, so the applications' lines never
-push EHOS's lines out. The console writes no line of its own for each request or connection, so
-requests to it do not fill the platform store either.
+push EHOS's lines out. The console writes no line for each well-formed request or connection, so
+such requests do not fill the platform store either.
 
 The database instances that hold applications' data, and the cluster's own components, are not
 collected. Traces are kept only by the destination the installation binds, when it binds one; the log store
@@ -78,7 +78,9 @@ credential it was opened with expires ([D-97](../../adr/0097-the-api-follows-log
 - **A line is pushed out by volume within its own store.** A workload that logs a lot pushes the
   oldest days of the other applications out. Whatever writes to EHOS's tenant, a compromised
   governance plane or a pod of EHOS's looping on an error, pushes out EHOS's older lines and
-  OpenBao's audit ([D-233](../../adr/0233-ehos-s-own-lines-are-kept-in-a-victorialogs-of-their-own-behind-the-same-vmauth-which-sends-each-request-to-the-store-of-its-tenant.md)).
+  OpenBao's audit. A stranger's malformed or refused requests to the console each still write a
+  line there ([#2560](https://github.com/EmpoweredHouse/eh-os/issues/2560),
+  [D-233](../../adr/0233-ehos-s-own-lines-are-kept-in-a-victorialogs-of-their-own-behind-the-same-vmauth-which-sends-each-request-to-the-store-of-its-tenant.md)).
 - **The stores share the node's disk.** A flood that fills it turns both stores read-only: new lines
   are lost while it is full, though the lines kept stay
   ([D-233](../../adr/0233-ehos-s-own-lines-are-kept-in-a-victorialogs-of-their-own-behind-the-same-vmauth-which-sends-each-request-to-the-store-of-its-tenant.md)).

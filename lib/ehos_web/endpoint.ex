@@ -84,9 +84,10 @@ defmodule EhosWeb.Endpoint do
     cookie_key: "request_logger"
 
   plug Plug.RequestId
-  # D-233: a request, signed in or not, writes no line at :info. Anyone who reaches the console
-  # would otherwise decide how much EHOS writes to its own logs, where OpenBao's audit shares the
-  # store's limit. What EHOS logs itself about a request, a refusal or a failure, is not changed.
+  # D-233: a well-formed request, signed in or not, writes no line at :info. Anyone who reaches the
+  # console would otherwise decide how much EHOS writes to its own logs, where OpenBao's audit
+  # shares the store's limit. What Bandit, Phoenix and EHOS log about a malformed or refused
+  # request, or a failure, is not changed (#2560).
   plug Plug.Telemetry, event_prefix: [:phoenix, :endpoint], log: :debug
 
   # A manifest, a document to check, and the manifest a deployment carries are read as they were

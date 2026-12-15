@@ -1088,7 +1088,7 @@ defmodule Ehos.Cluster.TelemetryTest do
 
   # The proxy refuses a path `user`'s credential does not reach as a route it does not have. A
   # failure says what the proxy answered, and never the credential.
-  defp assert_refused(port, method, path, user, opts \\ []) do
+  defp assert_refused(port, method, path, user, opts) do
     %Req.Response{status: status, body: body} =
       Req.request!(
         method: method,
