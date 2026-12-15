@@ -52,6 +52,7 @@ from the governance plane to EmpoweredHouse.
   from running or deploying.
 - The editions never reward a worse design: nothing in CE gets cheaper by putting more into one
   application or one domain.
+- A company that runs CE never loses a feature or meets a new limit in a later release.
 - CE is complete and safe for one team: it keeps the baseline authorization and observability that
   [the vision](../VISION.md#open-source-and-commercial-boundary) puts in the open part.
 - Getting a license and moving to another edition is a few clicks in the console, or one command
@@ -105,6 +106,21 @@ around it. EHOS is self-hosted: a company keeps its data on its own servers, so 
 only costs the company its own storage, such as how long logs are kept, is a feature to pay
 for. A control that only an Enterprise feature can turn on would leave CE unsafe and make
 its users pay for safety; a record that draws the line there says why.
+
+### What the editions promise
+
+EmpoweredHouse makes two promises for an installation of CE that a company runs itself, which
+`docs/licensing.md` publishes
+([D-211](0211-eh-os-is-published-under-the-elastic-license-2-0-ehos-tools-and-ehos-contract-stay-apache-2-0-and-contributions-come-under-a-cla.md)):
+
+- CE has no limit on a count: of applications, domains, environments, repositories, people or
+  utility services.
+- A feature that is in CE never moves to EE. A feature may move from EE to CE; the record of the
+  feature says so.
+
+The promises do not bind a service that EmpoweredHouse hosts, if one is built: such a service may
+limit use. A record that would break either promise is a new decision that supersedes this one,
+and says why.
 
 ### The states of an installation
 
