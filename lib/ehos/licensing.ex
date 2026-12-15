@@ -1,0 +1,165 @@
+defmodule Ehos.Licensing do
+  @moduledoc """
+  An installation's licenses (D-212): its identity, the licenses it holds, which one is in force,
+  and whether an Enterprise feature is on. Every Enterprise feature asks `enabled?/1` before it
+  widens access or adds something, and nothing else decides it.
+
+  - `show/1` and `install/2` are what the console's License page and EHOS's API do, each needing
+    `ehos.license.manage`, which only `ehos.administrator` holds, at the platform. Installing is a
+    decision in the audit record, allowed or refused; reading is recorded only when refused.
+  - A license is checked with no network call, by every rule of D-212, against the keys and the
+    revocations the release carries (`Ehos.Licensing.Release`) and those the installation keeps.
+  - `enabled?/1` asks the node's process (`Ehos.Licensing.Node`), which holds the licenses in
+    memory: no database read and no signature check while memory says on.
+  """
+
+  use Boundary,
+    deps: [Ehos.Accounts, Ehos.Audit, Ehos.Authority, Ehos.Clock, Ehos.Repo],
+    exports: [Keys, License, Node, Queue, Release, Store]
+
+  alias Ehos.Accounts.Scope
+  alias Ehos.Audit
+  alias Ehos.Authority
+  alias Ehos.Clock
+  alias Ehos.Licensing.{License, Node, Queue, Release, Store}
+
+  @manage "ehos.license.manage"
+
+  @typedoc "A license as the console and EHOS's API show it; the times are UTC."
+  @type license_reading :: %{
+          jti: String.t(),
+          edition: :ce | :ee,
+          org: String.t(),
+          features: [String.t()],
+          report: 1..30 | :none,
+          issued_at: DateTime.t(),
+          not_before: DateTime.t(),
+          expires_at: DateTime.t() | nil,
+          in_force: boolean()
+        }
+
+  @typedoc """
+  The installation's licenses as the License page shows them: its identifier, its state
+  (`t:Ehos.Licensing.Queue.state/0`), the license in force, every license it holds, the latest
+  `iat` first, and the features this release knows.
+  """
+  @type reading :: %{
+          identifier: String.t(),
+          state: Queue.state(),
+          in_force: license_reading() | nil,
+          licenses: [license_reading()],
+          known_features: [String.t()]
+        }
+
+  @typedoc """
+  Why installing a license was refused; each is recorded: `:forbidden`, the caller does not hold
+  `ehos.license.manage` at the platform; or a rule of the check (`t:Ehos.Licensing.License.refusal/0`).
+  """
+  @type refusal :: :forbidden | License.refusal()
+
+  @doc "Whether the Enterprise feature `feature` is on, from this node's memory and the clock."
+  @spec enabled?(String.t()) :: boolean()
+  def enabled?(feature), do: Node.enabled?(feature)
+
+  @doc "The installation's identifier: its public key's RFC 7638 thumbprint."
+  @spec identifier() :: String.t()
+  def identifier, do: Store.identity().kid
+
+  @doc "The installation's licenses, for `scope`."
+  @spec show(Scope.t() | nil) :: {:ok, reading()} | {:error, :forbidden}
+  def show(scope) do
+    if allowed?(scope) do
+      {:ok, reading(Clock.unix_now())}
+    else
+      _ = Audit.refused(scope, "license.read", :missing_capability, capability: @manage)
+      {:error, :forbidden}
+    end
+  end
+
+  @doc """
+  Installs, as a decision of `scope`, the license `token`, after checking it by every rule of
+  D-212. The licenses it makes unneeded are dropped. A license held already is installed again
+  with no change.
+  """
+  @spec install(Scope.t() | nil, term()) :: {:ok, license_reading()} | {:error, refusal()}
+  def install(scope, token) do
+    Audit.decide(
+      scope,
+      "license.install",
+      [capability: @manage, scope: :platform],
+      fn ->
+        # D-47: first, before the capability is checked.
+        :ok = Authority.lock_bindings(:shared)
+
+        with :ok <- allowed(scope),
+             now = Clock.unix_now(),
+             {:ok, license} <- License.verify(token, context(now, 0)) do
+          held = Queue.held([license | verified(now)], now)
+          :ok = Store.put(license, held, scope.person.id)
+          in_force = Queue.in_force(held, now)
+
+          {:ok, license_reading(license, in_force),
+           details: %{"jti" => license.jti, "edition" => Atom.to_string(license.edition)}}
+        end
+      end
+    )
+  end
+
+  defp reading(now) do
+    licenses = verified(now)
+    in_force = Queue.in_force(licenses, now)
+
+    %{
+      identifier: identifier(),
+      state: Queue.state(licenses, now),
+      in_force: in_force && license_reading(in_force, in_force),
+      licenses:
+        licenses
+        |> Enum.sort_by(&{&1.iat, &1.jti}, :desc)
+        |> Enum.map(&license_reading(&1, in_force)),
+      known_features: Release.current().features()
+    }
+  end
+
+  # The licenses stored, each checked again, as a node loads them.
+  defp verified(now) do
+    context = context(now, Queue.margin())
+
+    Store.licenses()
+    |> Enum.flat_map(fn stored ->
+      case License.verify(stored.token, context) do
+        {:ok, license} -> [license]
+        {:error, _reason} -> []
+      end
+    end)
+    |> Queue.held(now)
+  end
+
+  defp context(now, margin) do
+    Release.current().keys()
+    |> Node.context(identifier(), Store.revocations(), now)
+    |> Map.put(:margin, margin)
+  end
+
+  defp license_reading(license, in_force) do
+    %{
+      jti: license.jti,
+      edition: license.edition,
+      org: license.org,
+      features: license.features,
+      report: license.report,
+      issued_at: DateTime.from_unix!(license.iat),
+      not_before: DateTime.from_unix!(license.nbf),
+      expires_at: license.exp && DateTime.from_unix!(license.exp),
+      in_force: in_force != nil and in_force.jti == license.jti
+    }
+  end
+
+  @doc "Whether `scope` holds `ehos.license.manage` at the platform, for a page's link."
+  @spec manages?(Scope.t() | nil) :: boolean()
+  def manages?(scope), do: allowed?(scope)
+
+  defp allowed(scope), do: if(allowed?(scope), do: :ok, else: {:error, :forbidden})
+
+  defp allowed?(scope), do: Authority.allowed?(scope && scope.person, @manage, :platform)
+end

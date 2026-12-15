@@ -1,0 +1,183 @@
+defmodule Ehos.Licensing.LicenseTest do
+  # D-212 (#2589): the check of a license with no network call, rule by rule.
+  use ExUnit.Case, async: true
+
+  import Ehos.LicensingFixtures
+
+  alias Ehos.Licensing.License
+
+  @moduletag evidence: "D-212"
+
+  @sub "installation-identifier"
+  @now 1_800_000_000
+  @day 86_400
+
+  setup do
+    key = signing_key()
+    %{key: key, context: context(key)}
+  end
+
+  test "an EE license with a valid signature, the installation's sub and a future exp holds", c do
+    claims = ee_claims(@sub, @now, features: ["sso", "sso"])
+    token = sign(c.key, claims)
+
+    assert License.verify(token, c.context) ==
+             {:ok,
+              %License{
+                jti: claims["jti"],
+                edition: :ee,
+                org: "Kestrow",
+                features: ["sso"],
+                report: 7,
+                iat: @now,
+                nbf: @now,
+                exp: @now + 30 * @day,
+                kid: JOSE.JWK.thumbprint(c.key),
+                token: token
+              }}
+  end
+
+  test "a CE license with no exp holds with no end", c do
+    claims = claims(@sub, @now)
+    token = sign(c.key, claims)
+
+    assert {:ok, %License{edition: :ce, exp: nil, features: []}} =
+             License.verify(token, %{c.context | now: @now + 100 * 365 * @day})
+  end
+
+  test "an EE license with report none and an exp ten years after iat is accepted", c do
+    claims = Map.put(ee_claims(@sub, @now, exp: @now + 3653 * @day), "report", "none")
+
+    assert {:ok, %License{report: :none}} = License.verify(sign(c.key, claims), c.context)
+  end
+
+  describe "is no license" do
+    test "with a changed claim", c do
+      [header, _payload, signature] = String.split(sign(c.key, claims(@sub, @now)), ".")
+      changed = Base.url_encode64(Jason.encode!(ee_claims(@sub, @now)), padding: false)
+
+      assert License.verify(Enum.join([header, changed, signature], "."), c.context) ==
+               {:error, :signature}
+    end
+
+    test "for another installation or from another issuer", c do
+      assert refused(c, claims(@sub, @now, %{"sub" => "another"})) == {:error, :sub}
+
+      assert refused(c, claims(@sub, @now, %{"iss" => "get-license.example"})) ==
+               {:error, :iss}
+    end
+
+    test "with no typ, an alg other than Ed25519, or a key in its header", c do
+      claims = claims(@sub, @now)
+
+      assert License.verify(sign(c.key, claims, %{"typ" => :drop}), c.context) == {:error, :typ}
+
+      assert License.verify(forged(c.key, claims, %{"alg" => "EdDSA"}), c.context) ==
+               {:error, :alg}
+
+      assert License.verify(forged(c.key, claims, %{"alg" => "none"}), c.context) ==
+               {:error, :alg}
+
+      {_modules, public} = c.key |> JOSE.JWK.to_public() |> JOSE.JWK.to_map()
+
+      for field <- [%{"jwk" => public}, %{"jku" => "https://k.example"}, %{"x5u" => "https://x"}] do
+        assert License.verify(sign(c.key, claims, field), c.context) == {:error, :key_in_header}
+      end
+    end
+
+    test "signed with an unknown or a revoked key", c do
+      claims = claims(@sub, @now)
+
+      assert License.verify(sign(signing_key(), claims), c.context) == {:error, :kid_unknown}
+
+      revoked = %{c.context | revoked_kids: MapSet.new([JOSE.JWK.thumbprint(c.key)])}
+      assert License.verify(sign(c.key, claims), revoked) == {:error, :kid_revoked}
+    end
+
+    test "with a kid it does not sign for", c do
+      other = signing_key()
+      context = %{c.context | keys: Map.put(c.context.keys, JOSE.JWK.thumbprint(other), other)}
+
+      token = sign(c.key, claims(@sub, @now), %{"kid" => JOSE.JWK.thumbprint(other)})
+
+      assert License.verify(token, context) == {:error, :signature}
+    end
+
+    test "when its jti is revoked", c do
+      claims = claims(@sub, @now)
+
+      assert License.verify(sign(c.key, claims), %{
+               c.context
+               | revoked_jtis: MapSet.new([claims["jti"]])
+             }) == {:error, :jti_revoked}
+    end
+
+    test "as an EE license with a past exp, with no exp, or with an exp before nbf", c do
+      assert refused(c, ee_claims(@sub, @now, nbf: @now - 10 * @day, exp: @now)) ==
+               {:error, :expired}
+
+      assert refused(c, Map.delete(ee_claims(@sub, @now), "exp")) == {:error, :exp}
+
+      assert refused(c, ee_claims(@sub, @now, nbf: @now + @day, exp: @now + @day)) ==
+               {:error, :exp}
+    end
+
+    test "as a CE license with an exp or with features", c do
+      assert refused(c, claims(@sub, @now, %{"exp" => @now + @day})) == {:error, :exp}
+      assert refused(c, claims(@sub, @now, %{"features" => ["sso"]})) == {:error, :features}
+    end
+
+    test "with a report outside 1 to 30 that is not none", c do
+      for report <- [0, 31, "7", "never", nil] do
+        assert refused(c, claims(@sub, @now, %{"report" => report})) == {:error, :report}
+      end
+    end
+
+    test "issued ahead of the clock by more than five minutes", c do
+      assert {:ok, _license} = License.verify(sign(c.key, claims(@sub, @now + 300)), c.context)
+      assert refused(c, claims(@sub, @now + 301)) == {:error, :iat}
+    end
+
+    test "with an unknown edition, or a claim missing", c do
+      assert refused(c, claims(@sub, @now, %{"edition" => "enterprise"})) == {:error, :edition}
+
+      for claim <- ["org", "jti", "iat", "nbf"] do
+        assert refused(c, claims(@sub, @now, %{claim => :drop})) == {:error, :claims}
+      end
+    end
+
+    test "when it is not a token", c do
+      for token <- ["", "a.b.c", "not a token", 42, String.duplicate("a", 16_001)] do
+        assert License.verify(token, c.context) == {:error, :malformed}
+      end
+    end
+  end
+
+  test "an EE license whose exp passed less than a day ago is still held when loaded again", c do
+    token = sign(c.key, ee_claims(@sub, @now - 30 * @day, exp: @now - @day + 1))
+
+    assert {:ok, %License{}} = License.verify(token, %{c.context | margin: @day})
+    assert License.verify(token, c.context) == {:error, :expired}
+  end
+
+  defp refused(c, claims), do: License.verify(sign(c.key, claims), c.context)
+
+  # A token with a header JOSE would not sign with an Ed25519 key: the check refuses its header
+  # before it reads the signature.
+  defp forged(key, claims, header) do
+    header = Map.merge(%{"typ" => "ehos-license+jwt", "kid" => JOSE.JWK.thumbprint(key)}, header)
+    encode = &Base.url_encode64(Jason.encode!(&1), padding: false)
+    encode.(header) <> "." <> encode.(claims) <> ".c2lnbmF0dXJl"
+  end
+
+  defp context(key) do
+    %{
+      keys: %{JOSE.JWK.thumbprint(key) => JOSE.JWK.to_public(key)},
+      revoked_kids: MapSet.new(),
+      revoked_jtis: MapSet.new(),
+      sub: @sub,
+      now: @now,
+      margin: 0
+    }
+  end
+end

@@ -1,0 +1,205 @@
+defmodule Ehos.LicensingTest do
+  # D-212 (#2589): an installation's identity and licenses, installed by an administrator from a
+  # file and read back, each decision recorded.
+  use Ehos.DataCase, async: true, group: :licensing
+
+  import Ehos.AccountsFixtures
+  import Ehos.AuthorityFixtures
+  import Ehos.LicensingFixtures
+  import Hammox
+
+  alias Ehos.Accounts.Scope
+  alias Ehos.Audit.Event
+  alias Ehos.Licensing
+  alias Ehos.Licensing.{ReleaseMock, Store, StoredLicense}
+
+  @moduletag evidence: "D-212"
+
+  @day 86_400
+
+  setup :verify_on_exit!
+
+  setup do
+    key = signing_key()
+    stub(ReleaseMock, :keys, fn -> trusted([key]) end)
+    stub(ReleaseMock, :features, fn -> ["sso"] end)
+
+    admin = person_fixture()
+    bind_role(admin, "ehos.administrator")
+
+    %{key: key, admin: Scope.for_person(admin), sub: Licensing.identifier(), now: now()}
+  end
+
+  test "the installation's identifier is the thumbprint of a key pair kept in the database" do
+    identity = Store.identity()
+
+    assert Licensing.identifier() == identity.kid
+    assert JOSE.JWK.thumbprint(identity.jwk) == identity.kid
+    assert Store.identity() == identity
+  end
+
+  test "a new installation is unregistered, and every Enterprise feature is off", c do
+    assert {:ok, reading} = Licensing.show(c.admin)
+
+    assert reading == %{
+             identifier: c.sub,
+             state: :unregistered,
+             in_force: nil,
+             licenses: [],
+             known_features: ["sso"]
+           }
+
+    refute Licensing.enabled?("sso")
+  end
+
+  test "an administrator installs a CE license, then an EE license, each recorded", c do
+    ce = claims(c.sub, c.now)
+    assert {:ok, %{edition: :ce, in_force: true}} = Licensing.install(c.admin, sign(c.key, ce))
+
+    ee = ee_claims(c.sub, c.now, features: ["sso", "unknown-feature"])
+    assert {:ok, installed} = Licensing.install(c.admin, sign(c.key, ee))
+
+    assert installed == %{
+             jti: ee["jti"],
+             edition: :ee,
+             org: "Kestrow",
+             features: ["sso", "unknown-feature"],
+             report: 7,
+             issued_at: DateTime.from_unix!(c.now),
+             not_before: DateTime.from_unix!(c.now),
+             expires_at: DateTime.from_unix!(c.now + 30 * @day),
+             in_force: true
+           }
+
+    assert {:ok, %{state: :ee, in_force: ^installed, licenses: licenses}} =
+             Licensing.show(c.admin)
+
+    assert licenses |> Enum.map(&{&1.jti, &1.in_force}) |> Enum.sort() ==
+             Enum.sort([{ce["jti"], false}, {ee["jti"], true}])
+
+    assert Repo.all(
+             from e in Event,
+               where: e.action == "license.install",
+               select: {e.outcome, e.details}
+           )
+           |> Enum.sort() ==
+             Enum.sort([
+               {:allowed, %{"jti" => ce["jti"], "edition" => "ce"}},
+               {:allowed, %{"jti" => ee["jti"], "edition" => "ee"}}
+             ])
+  end
+
+  test "a license installed again changes nothing", c do
+    token = sign(c.key, claims(c.sub, c.now))
+
+    assert {:ok, reading} = Licensing.install(c.admin, token)
+    version = Store.version()
+    assert Licensing.install(c.admin, token) == {:ok, reading}
+    assert [%StoredLicense{}] = Store.licenses()
+    assert Store.version() == version + 1
+  end
+
+  test "every write raises the version", c do
+    version = Store.version()
+    assert {:ok, _reading} = Licensing.install(c.admin, sign(c.key, claims(c.sub, c.now)))
+    assert Store.version() == version + 1
+
+    :ok = Store.revoke(:kid, "some-kid")
+    assert Store.version() == version + 2
+  end
+
+  test "a license that fails the check is not installed, and the refusal is recorded", c do
+    token = sign(c.key, claims("another-installation", c.now))
+
+    assert Licensing.install(c.admin, token) == {:error, :sub}
+    assert Licensing.install(c.admin, "not a license") == {:error, :malformed}
+
+    assert Licensing.install(c.admin, sign(signing_key(), claims(c.sub, c.now))) ==
+             {:error, :kid_unknown}
+
+    assert Store.licenses() == []
+
+    assert Repo.all(
+             from e in Event,
+               where: e.action == "license.install",
+               select: e.reason
+           )
+           |> Enum.sort() == ["kid_unknown", "malformed", "sub"]
+  end
+
+  test "a revoked jti stays refused, and its license is dropped", c do
+    claims = ee_claims(c.sub, c.now)
+    token = sign(c.key, claims)
+    assert {:ok, _reading} = Licensing.install(c.admin, token)
+
+    :ok = Store.revoke(:jti, claims["jti"], claims["exp"])
+
+    assert {:ok, %{state: :unregistered, licenses: []}} = Licensing.show(c.admin)
+    assert Licensing.install(c.admin, token) == {:error, :jti_revoked}
+  end
+
+  test "a license signed with a revoked key is no longer held", c do
+    assert {:ok, _reading} = Licensing.install(c.admin, sign(c.key, claims(c.sub, c.now)))
+
+    :ok = Store.revoke(:kid, JOSE.JWK.thumbprint(c.key))
+
+    assert {:ok, %{state: :unregistered, licenses: []}} = Licensing.show(c.admin)
+  end
+
+  test "a release that revokes a key or a license refuses it", c do
+    claims = claims(c.sub, c.now)
+    keys = trusted([c.key])
+    stub(ReleaseMock, :keys, fn -> %{keys | revoked_jtis: %{claims["jti"] => c.now}} end)
+
+    assert Licensing.install(c.admin, sign(c.key, claims)) == {:error, :jti_revoked}
+
+    stub(ReleaseMock, :keys, fn ->
+      %{keys | revoked_kids: MapSet.new([JOSE.JWK.thumbprint(c.key)])}
+    end)
+
+    assert Licensing.install(c.admin, sign(c.key, claims)) == {:error, :kid_revoked}
+  end
+
+  test "an EE license covered by a later one is dropped as the later one is installed", c do
+    covered = ee_claims(c.sub, c.now, iat: c.now - 10)
+    cover = ee_claims(c.sub, c.now, exp: c.now + 60 * @day)
+
+    assert {:ok, _reading} = Licensing.install(c.admin, sign(c.key, covered))
+    assert {:ok, _reading} = Licensing.install(c.admin, sign(c.key, cover))
+
+    assert Enum.map(Store.licenses(), & &1.jti) == [cover["jti"]]
+  end
+
+  test "an EE license whose exp passed less than a day ago, by a clock that jumped, is still held",
+       c do
+    claims = ee_claims(c.sub, c.now - 30 * @day, exp: c.now + 60)
+    assert {:ok, _reading} = Licensing.install(c.admin, sign(c.key, claims))
+
+    later = c.now + @day - 60
+    stub(Ehos.ClockMock, :utc_now, fn -> DateTime.from_unix!(later) end)
+
+    assert {:ok, %{state: :ee_lapsed, in_force: nil, licenses: [%{jti: jti}]}} =
+             Licensing.show(c.admin)
+
+    assert jti == claims["jti"]
+  end
+
+  test "a person without ehos.license.manage may neither read nor install, recorded", c do
+    scope = Scope.for_person(person_fixture())
+
+    assert Licensing.show(scope) == {:error, :forbidden}
+    assert Licensing.install(scope, sign(c.key, claims(c.sub, c.now))) == {:error, :forbidden}
+    refute Licensing.manages?(scope)
+    assert Licensing.manages?(c.admin)
+    assert Store.licenses() == []
+
+    assert Repo.all(
+             from e in Event,
+               where: like(e.action, "license.%") and e.outcome == :refused,
+               select: {e.action, e.reason},
+               order_by: e.action
+           ) == [{"license.install", "forbidden"}, {"license.read", "missing_capability"}]
+  end
+
+  defp now, do: DateTime.to_unix(DateTime.utc_now())
+end
