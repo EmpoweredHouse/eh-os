@@ -28,7 +28,7 @@ A step with no issue yet gets one from the "Stage step" template when it starts.
 | Step | State | Issue and pull requests |
 | --- | --- | --- |
 | 0 · The decision | ☑ | D-225, in [#2457](https://github.com/EmpoweredHouse/eh-os/pull/2457) |
-| 1.1 · The log store's credentials split | ☐ | [#560](https://github.com/EmpoweredHouse/eh-os/issues/560) |
+| 1.1 · The log store's credentials split | ◐ | [#560](https://github.com/EmpoweredHouse/eh-os/issues/560) |
 | 1.2 · EHOS's own lines on a store of their own | ☐ | [#2443](https://github.com/EmpoweredHouse/eh-os/issues/2443) |
 | 1.3 · The collector's queue on the node's disk | ☐ | [#450](https://github.com/EmpoweredHouse/eh-os/issues/450) |
 | 1.4 · A limit per workload in the collector | ☐ | [#458](https://github.com/EmpoweredHouse/eh-os/issues/458) |
@@ -43,9 +43,9 @@ A step with no issue yet gets one from the "Stage step" template when it starts.
 | 3.4 · The console, `ehosctl` and the guide | ☐ | — |
 | 4 · The closing test, the run on Kestrow, the architecture | ☐ | [#2450](https://github.com/EmpoweredHouse/eh-os/issues/2450) |
 
-**Current:** the plan is written. No step has started.
+**Current:** step 1.1 has started (15 December 2026): vmauth in front of the store, and the record that amends D-94.
 
-**Next:** the user chooses which step of phase 1 or 2 starts first.
+**Next:** step 1.2 waits for step 1.1, since both change the store's template.
 
 Phases 1 and 2 can run beside each other. Inside each, the steps are independent, except where
 two touch the same file: 1.1 and 1.2 both change the store's template, and 1.3 and 1.4 the
