@@ -379,9 +379,15 @@ defmodule Ehos.ClusterCase do
 
   defp ready_or_flunk({:ready, condition}, _name, _seconds), do: condition
 
+  # The operator writes the condition: its last lines say why it did not.
   defp ready_or_flunk(last, name, seconds) do
+    operator = ["-n", namespace(), "logs", "deploy/ehos-operator", "-c", "operator", "--tail=40"]
+
     ExUnit.Assertions.flunk(
-      "#{name} was not Ready within #{seconds} s; its Ready condition: #{inspect(last)}"
+      redacted(
+        "#{name} was not Ready within #{seconds} s; its Ready condition: #{inspect(last)}\n" <>
+          "EHOS's operator's last 40 lines:\n" <> settling_log(operator, fn _line -> true end)
+      )
     )
   end
 
