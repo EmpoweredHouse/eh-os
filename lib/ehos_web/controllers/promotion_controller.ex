@@ -35,7 +35,7 @@ defmodule EhosWeb.PromotionController do
   | 403 | The caller does not hold what the decision needs there (`needs` says which), or is not a person |
   | 404 | No such application, environment, candidate or promotion |
   | 409 | `not_a_candidate`, `not_production`, `already_requested` (with `waiting`), `would_be_refused` (with `refusals`), `not_requested`, `candidate_gone`, `self_approval`, `requester_cannot_deploy`, `readers_not_held`, `changed`, or a refusal of production's deployment as `POST /api/v1/deployments` names it (`conflict` for one it does not name) |
-  | 422 | `invalid`: a parameter is missing, `replace` is not a promotion's id, a refusal's reason or `break` is not text of 1 to 1024 characters, or the candidate's manifest is refused, with its reasons |
+  | 422 | `invalid`: a parameter is missing, `replace` is not a promotion's id, a refusal's reason or `break` is not text of 1 to 1024 characters, or the candidate's manifest is refused, with its reasons; `image_not_allowed`: the candidate's image is outside the prefixes the installation runs images from |
   | 503 | `secrets_unavailable`: the secret store did not answer, and the manifest declares secrets |
 
   A refusal answers `{"error", "message"}`, `docs/refusals.md`'s code and its sentence; every
@@ -343,6 +343,10 @@ defmodule EhosWeb.PromotionController do
         "#{capitalised(Promotions.summary(:invalid_break_reason))}.",
         %{fields: %{"break" => ["is text of 1 to 1024 characters"]}}
       )
+
+  # D-237: at the request or the approval, with the prefixes the installation allows now.
+  defp refused(conn, :image_not_allowed),
+    do: refuse(conn, :unprocessable_entity, :image_not_allowed, Ehos.Installation.image_refusal())
 
   defp refused(conn, :secrets_unavailable),
     do:

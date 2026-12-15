@@ -13,6 +13,8 @@ defmodule Ehos.InstallationTest do
   alias Ehos.Audit.Event
   alias Ehos.Installation
 
+  @digest String.duplicate("a", 64)
+
   @moduletag evidence: "D-90"
   @moduletag :capture_log
 
@@ -278,7 +280,39 @@ defmodule Ehos.InstallationTest do
   describe "from_env!/1" do
     test "reads the DNS records and four eyes; the description is Ehos.Console's" do
       assert Installation.from_env!(%{}) ==
-               [domain_records: :off, allowed_domains: [], four_eyes: false]
+               [
+                 domain_records: :off,
+                 allowed_domains: [],
+                 allowed_image_prefixes: nil,
+                 four_eyes: false
+               ]
+    end
+
+    @tag evidence: "D-237"
+    test "reads the prefixes an environment runs images from, once each" do
+      env = %{
+        "EHOS_IMAGES_ALLOWED" =>
+          ~s(["ghcr.io/empoweredhouse/","r.example:5000/x/","ghcr.io/empoweredhouse/"])
+      }
+
+      assert Installation.from_env!(env)[:allowed_image_prefixes] ==
+               ["ghcr.io/empoweredhouse/", "r.example:5000/x/"]
+    end
+
+    @tag evidence: "D-237"
+    test "refuses image prefixes the chart would not take, an empty list and not a list" do
+      for json <- [
+            ~s(["ghcr.io/empoweredhouse"]),
+            ~s(["GHCR.io/"]),
+            ~s(["ghcr.io/x'/"]),
+            "[]",
+            ~s("ghcr.io/"),
+            "{"
+          ] do
+        assert_raise ArgumentError, ~r/EHOS_IMAGES_ALLOWED/, fn ->
+          Installation.from_env!(%{"EHOS_IMAGES_ALLOWED" => json})
+        end
+      end
     end
 
     test "reads the domains a person may map, once each" do
@@ -293,6 +327,43 @@ defmodule Ehos.InstallationTest do
           Installation.from_env!(%{"EHOS_DOMAINS_ALLOWED" => json})
         end
       end
+    end
+  end
+
+  describe "image_allowed/1" do
+    @tag evidence: "D-237"
+    test "allows an image under a prefix the installation allows" do
+      stub(Ehos.Installation.SettingsMock, :allowed_image_prefixes, fn ->
+        ["ghcr.io/empoweredhouse/"]
+      end)
+
+      assert Installation.image_allowed("ghcr.io/empoweredhouse/ledger@sha256:" <> @digest) == :ok
+    end
+
+    @tag evidence: "D-237"
+    test "refuses an image under no prefix the installation allows, with the prefixes" do
+      stub(Ehos.Installation.SettingsMock, :allowed_image_prefixes, fn ->
+        ["ghcr.io/empoweredhouse/"]
+      end)
+
+      assert Installation.image_allowed("ghcr.io/client-org/demo@sha256:" <> @digest) ==
+               {:error, :image_not_allowed,
+                details: %{"allowed_prefixes" => ["ghcr.io/empoweredhouse/"]}}
+
+      assert Installation.image_refusal() ==
+               "This installation runs only images under ghcr.io/empoweredhouse/. Push the " <>
+                 "image under one of them, or ask an operator to add its prefix with " <>
+                 "`ehosctl upgrade --allowed-image-prefix <prefix>`."
+    end
+
+    @tag evidence: "D-237"
+    test "checks no prefix when the governance plane was started without them, and says so" do
+      stub(Ehos.Installation.SettingsMock, :allowed_image_prefixes, fn -> nil end)
+
+      assert Installation.image_allowed("quay.io/anyone/anything@sha256:" <> @digest) == :ok
+
+      assert ExUnit.CaptureLog.capture_log(fn -> :ok = Installation.log_unchecked_images() end) =~
+               "EHOS_IMAGES_ALLOWED is not set"
     end
   end
 

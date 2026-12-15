@@ -277,7 +277,9 @@ defmodule Ehos.Promotions do
          :ok <- allowed(scope, @deploy, at),
          :ok <- production(environment),
          {:ok, _candidate} <- candidate(application, candidate.id, :unlocked),
-         do: :ok
+         # D-237: a prefix removed since the candidate was deployed, before anyone approves it;
+         # its approval checks again (Ehos.Deployments.decide_promoted/8).
+         do: Installation.image_allowed(candidate.image)
   end
 
   defp may_approve(scope, at) do

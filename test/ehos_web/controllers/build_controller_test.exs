@@ -328,6 +328,28 @@ defmodule EhosWeb.BuildControllerTest do
       assert %{"error" => "invalid_image"} = json_response(conn, 422)
     end
 
+    @tag evidence: "D-237"
+    test "is refused, and recorded, for an image the installation does not run, naming why", c do
+      Hammox.stub(Ehos.Installation.SettingsMock, :allowed_image_prefixes, fn ->
+        ["ghcr.io/empoweredhouse/"]
+      end)
+
+      image = "ghcr.io/client-org/demo@sha256:" <> String.duplicate("a", 64)
+      conn = register(credential(c), parts(image: image))
+
+      assert json_response(conn, 422) == %{
+               "error" => "image_not_allowed",
+               "message" =>
+                 "This installation runs only images under ghcr.io/empoweredhouse/. Push the " <>
+                   "image under one of them, or ask an operator to add its prefix with " <>
+                   "`ehosctl upgrade --allowed-image-prefix <prefix>`."
+             }
+
+      assert [%{reason: "image_not_allowed", details: details}] = events(:refused)
+      assert details["image"] == image
+      assert details["allowed_prefixes"] == ["ghcr.io/empoweredhouse/"]
+    end
+
     test "is refused for a bundle.json outside its schema", c do
       conn = register(credential(c), parts(index: ~s({"schema": "ehos.bundle/v1"})))
       assert %{"reasons" => reasons} = json_response(conn, 422)

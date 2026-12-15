@@ -51,6 +51,7 @@ defmodule Ehos.Builds do
       Ehos.Authority,
       Ehos.Bundle,
       Ehos.Clock,
+      Ehos.Installation,
       Ehos.Landscape,
       Ehos.RateLimit,
       Ehos.Repo,
@@ -69,6 +70,7 @@ defmodule Ehos.Builds do
   alias Ehos.Authority
   alias Ehos.Builds.{Build, Source, Stated}
   alias Ehos.Bundle
+  alias Ehos.Installation
   alias Ehos.Landscape
   alias Ehos.Repo
 
@@ -101,6 +103,7 @@ defmodule Ehos.Builds do
           :not_found
           | :forbidden
           | :invalid_image
+          | :image_not_allowed
           | :already_registered
           | [String.t(), ...]
 
@@ -186,7 +189,8 @@ defmodule Ehos.Builds do
 
   Returns `{:ok, build, :created}`, `{:ok, build, :existing}` for a run attempt registered before
   with the same bundle, or a refusal: the reasons a part is refused for, `:invalid_image`,
-  `:already_registered`, or `:forbidden` for a pipeline's credential whose exchange is not found.
+  `:image_not_allowed` for an image outside the prefixes an environment runs images from
+  (`Ehos.Installation.image_allowed/1`), `:already_registered`, or `:forbidden` for a pipeline's credential whose exchange is not found.
   """
   @spec register(Scope.t(), Application.t(), parts(), keyword()) ::
           {:ok, Build.t(), :created | :existing} | {:error, refusal()}
@@ -195,6 +199,8 @@ defmodule Ehos.Builds do
     by = if match?(%Scope{deployment_identity: %{}}, scope), do: :pipeline, else: :person
 
     with {:ok, image, stated} <- build_part(parts.build, by, now),
+         # D-237: an image no environment would run is refused now, not by the cluster later.
+         :ok <- image_allowed(image),
          {:ok, token} <- token(by, scope, Keyword.get(opts, :credential_jti)),
          {:ok, index} <- index(parts.bundle),
          :ok <- files(index, parts.manifest, parts.graph),
@@ -222,7 +228,11 @@ defmodule Ehos.Builds do
 
       decide(scope, application, Map.merge(build, token), graph, assistant)
     else
-      {:error, refusal} -> refused(scope, application, refusal, %{})
+      {:error, :image_not_allowed, details} ->
+        refused(scope, application, :image_not_allowed, details)
+
+      {:error, refusal} ->
+        refused(scope, application, refusal, %{})
     end
   end
 
@@ -250,6 +260,14 @@ defmodule Ehos.Builds do
 
   defp image(image) do
     if Ehos.Cluster.pinned?(image), do: {:ok, image}, else: {:error, :invalid_image}
+  end
+
+  # The image with the prefixes refused, for the record.
+  defp image_allowed(image) do
+    case Installation.image_allowed(image) do
+      :ok -> :ok
+      {:error, reason, details: details} -> {:error, reason, Map.put(details, "image", image)}
+    end
   end
 
   defp stated(fields, by, now) do

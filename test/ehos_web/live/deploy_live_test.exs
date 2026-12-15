@@ -149,6 +149,23 @@ defmodule EhosWeb.DeployLiveTest do
     end
   end
 
+  # D-237: before the confirm, as the deployment would be refused.
+  @tag evidence: "D-237"
+  test "refuses in the preview an image the installation does not run, naming why", c do
+    stub(Ehos.Installation.SettingsMock, :allowed_image_prefixes, fn -> ["quay.io/acme/"] end)
+    {:ok, view, _html} = live(c.conn, ~p"/deploy")
+
+    preview(view, c.target, %{image: @image, manifest: v2()})
+
+    refute has_element?(view, "#deploy-preview")
+
+    assert has_element?(
+             view,
+             "#deploy-form",
+             "This installation runs only images under quay.io/acme/."
+           )
+  end
+
   test "previews the deployment, then deploys what it showed", c do
     mock_apply_application_ok()
     mock_apply_deployment_ok()

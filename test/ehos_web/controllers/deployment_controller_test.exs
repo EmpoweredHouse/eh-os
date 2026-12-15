@@ -159,6 +159,23 @@ defmodule EhosWeb.DeploymentControllerTest do
              json_response(conn, 422)
   end
 
+  @tag evidence: "D-237"
+  test "is 422 for an image the installation does not run, naming the prefixes", c do
+    Hammox.stub(Ehos.Installation.SettingsMock, :allowed_image_prefixes, fn ->
+      ["quay.io/acme/"]
+    end)
+
+    conn = deploy(c.conn, c.administrator, %{environment: c.target.name, image: @image})
+
+    assert json_response(conn, 422) == %{
+             "error" => "image_not_allowed",
+             "message" =>
+               "This installation runs only images under quay.io/acme/. Push the image under " <>
+                 "one of them, or ask an operator to add its prefix with " <>
+                 "`ehosctl upgrade --allowed-image-prefix <prefix>`."
+           }
+  end
+
   test "is 422 for an image by tag, or a manifest refused, with its reasons", c do
     by_tag = deploy(c.conn, c.administrator, %{environment: c.target.name, image: "x:1"})
 

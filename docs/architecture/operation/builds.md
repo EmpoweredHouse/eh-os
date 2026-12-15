@@ -24,11 +24,12 @@ and a manifest someone paired
   run read from its checkout: kept as stated, their form checked, never their truth, so none of
   them can read as another value or as a label. A person may register a build too, every name of it
   stated by them.
-- **Only an image the installation runs.** Once [D-237](../../adr/0237-ehos-refuses-an-image-the-installation-would-not-run-narrows-a-pipeline-s-image-to-its-own-repository-and-the-chart-allows-the-images-of-the-organization-that-owns-the-github-app.md) is built (accepted, not built yet),
-  a build whose image the installation's registries would not admit is refused when it is
-  registered, naming them; and a pipeline's image on GitHub's registry must be of the repository
-  GitHub's token names, so one repository's pipeline registers no other's image. Today a build is
-  checked for its digest alone, and the cluster refuses its pods when it is deployed.
+- **Only an image the installation runs.** A build whose image the installation's registries would
+  not admit is refused when it is registered, naming them, by the same pattern the chart writes
+  into the image policy ([D-237](../../adr/0237-ehos-refuses-an-image-the-installation-would-not-run-narrows-a-pipeline-s-image-to-its-own-repository-and-the-chart-allows-the-images-of-the-organization-that-owns-the-github-app.md), `Ehos.Images`, `test/ehos/images_test.exs`). A pipeline's image on GitHub's
+  registry is not yet held to the repository GitHub's token names, so one repository's pipeline can
+  still register another's image under an allowed prefix; that narrowing is
+  [planned](../../plans/images-an-environment-runs.md).
 - **Registered by the pipeline, one per run attempt.** `POST /api/v1/applications/:name/builds`
   is the one route a pipeline's credential reaches beyond its application's ephemeral environments;
   registering reaches no environment. The same run attempt registering again gets the build it

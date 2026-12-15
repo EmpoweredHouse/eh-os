@@ -27,6 +27,7 @@ defmodule Ehos.Deployments do
       Ehos.Credentials,
       Ehos.DataAccess,
       Ehos.Environments,
+      Ehos.Installation,
       Ehos.Landscape,
       Ehos.Mailer,
       Ehos.Principals,
@@ -77,6 +78,7 @@ defmodule Ehos.Deployments do
 
   alias Ehos.Environments
   alias Ehos.Environments.Environment
+  alias Ehos.Installation
   alias Ehos.Landscape
   alias Ehos.Repo
   alias Ehos.Resources
@@ -251,6 +253,7 @@ defmodule Ehos.Deployments do
           :forbidden
           | :not_found
           | :invalid_image
+          | :image_not_allowed
           | :promotion_required
           | [String.t()]
           | :unbound
@@ -941,6 +944,10 @@ defmodule Ehos.Deployments do
          known = Applications.lock_application({:name, name}),
          at = Checks.authority_scope(known, environment),
          :ok <- allowed(scope, @deploy, at),
+         # D-237: an image the installation's environments would not run, whether deployed or
+         # promoted, whose approval comes here without deploy/5's checks. After the capability,
+         # as what the installation allows is told only to who may deploy there.
+         :ok <- Installation.image_allowed(image),
          :ok <- Checks.its_own(environment, known),
          # D-175: a registered workload never changes its kind. After the capability, so the
          # refusal tells only a person who may deploy the application there what it was

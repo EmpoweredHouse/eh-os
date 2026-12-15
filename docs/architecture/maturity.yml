@@ -308,7 +308,7 @@ concepts:
     title: A deployment and its lifecycle
     badge: built
     interim: true
-    records: [D-52, D-55, D-65, D-67, D-100, D-105, D-143, D-146, D-185]
+    records: [D-52, D-55, D-65, D-67, D-100, D-105, D-143, D-146, D-185, D-237]
     stages: [5]
     pulls: [484, 527, 1007, 1063]
     gaps: [G-5]

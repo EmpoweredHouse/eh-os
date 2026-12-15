@@ -137,11 +137,13 @@ admission checks its addresses and its own permission there, not the other objec
 an environment runs only an image pinned by digest from a registry the installation allows, and only
 the operator and Kubernetes' own controllers set the labels that say which application and
 environment a pod belongs to.
-The registries allowed are the operator's alone, set with the chart; once
-[D-237](../../adr/0237-ehos-refuses-an-image-the-installation-would-not-run-narrows-a-pipeline-s-image-to-its-own-repository-and-the-chart-allows-the-images-of-the-organization-that-owns-the-github-app.md) is built (accepted, not built yet), they also hold the GitHub organization the
-operator named as the owner of the installation's GitHub App, and the governance plane refuses a
-deployment whose image they do not admit before it decides it, so the cluster's refusal is no
-longer the first a developer hears of.
+The registries allowed are the operator's alone, set with the chart. The chart gives the same list
+to the governance plane, which refuses a build, a deployment or a promotion whose image they do not
+admit before it decides it, so the cluster's refusal is no longer the first a developer hears of
+([D-237](../../adr/0237-ehos-refuses-an-image-the-installation-would-not-run-narrows-a-pipeline-s-image-to-its-own-repository-and-the-chart-allows-the-images-of-the-organization-that-owns-the-github-app.md), `EHOS_IMAGES_ALLOWED`, `Ehos.Installation.image_allowed/1`). That check
+only narrows: the governance plane never widens what admission allows. The organization the
+operator names as the owner of the installation's GitHub App is not yet among the registries
+allowed; it is [planned](../../plans/images-an-environment-runs.md).
 
 ## The network
 
