@@ -42,6 +42,7 @@ from one of three repositories: eh-os, ehos-tools and ehos_contract.
 | [Installation and upgrade](platform/installation-and-upgrade.md) | Built |
 | [`ehosctl` and its two planes](platform/ehosctl-planes.md) | Built |
 | [The application template](platform/application-template.md) | Built |
+| [Editions and licenses](platform/editions-and-licenses.md) | Decided |
 
 <!-- /generated -->
 

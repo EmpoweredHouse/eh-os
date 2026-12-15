@@ -121,7 +121,7 @@ pipeline writes every document, which `ehosctl graph` reads
   draws a domain in an application's own dashboard, so the two pictures never differ; and as a
   document through EHOS's API, for `ehosctl`.
 - **Which edition.** The landscape shows what applications declare and reasons about none of it, so
-  it is the registry's, in the open edition ([D-20](../../ADR.md#d-20)).
+  it is the registry's, in Community ([D-20](../../ADR.md#d-20)).
 
 ## What it will not show or protect against
 
