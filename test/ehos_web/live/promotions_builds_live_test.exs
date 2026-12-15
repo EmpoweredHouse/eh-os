@@ -165,7 +165,8 @@ defmodule EhosWeb.PromotionsBuildsLiveTest do
              "Stated by #{c.administrator.email}"
            )
 
-    refute has_element?(view, "#build-source-#{build.id} a")
+    refute has_element?(view, "#build-source-#{build.id}-token")
+    refute has_element?(view, "#build-source-#{build.id}-stated a")
   end
 
   test "filters the builds by a ref GitHub's token named", c do

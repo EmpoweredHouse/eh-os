@@ -1,6 +1,6 @@
 project: ehos
 kind: Changed
-body: 'On the tab Promotions of an application, "Details" under a version opens across the whole row. It shows three columns of named fields: what GitHub''s token named of the run, what the run or the person stated of the commit, and the image in full.'
+body: 'On the tab Promotions of an application, "Details" under a version opens across the whole row. It shows up to three columns of named fields. They hold what GitHub''s token named of the run, what the run or the person stated of the commit, and the image in full.'
 time: 2026-12-15T23:30:00.000000+01:00
 custom:
     Breaking: "No"

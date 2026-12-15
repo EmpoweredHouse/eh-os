@@ -292,8 +292,7 @@ defmodule EhosWeb.ApplicationLive.Versions do
 
     ~H"""
     <.build_details id={"build-source-#{@build.id}"} build={@build}>
-      <h3 class={details_heading()}>Image</h3>
-      <dl class={details_list()}>
+      <.details_column heading="Image">
         <dt class="text-fg-tertiary">Reference</dt>
         <dd class="font-mono text-xs break-all">{visible(@build.image)}</dd>
         <%!-- D-175: a utility service's description of its API, as it came, never rendered. --%>
@@ -308,7 +307,7 @@ defmodule EhosWeb.ApplicationLive.Versions do
             Download {@build.openapi_path}
           </a>
         </dd>
-      </dl>
+      </.details_column>
     </.build_details>
     """
   end
