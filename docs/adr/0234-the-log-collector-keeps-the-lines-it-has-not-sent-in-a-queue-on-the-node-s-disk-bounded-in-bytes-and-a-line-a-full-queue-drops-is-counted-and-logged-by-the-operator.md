@@ -1,7 +1,7 @@
 ---
-status: proposed
+status: accepted
 date: 2026-12-15
-decision-makers: []
+decision-makers: [Emil]
 consulted: [D-93, D-96, D-225, the comments on #450]
 ---
 

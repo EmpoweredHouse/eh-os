@@ -182,15 +182,16 @@ What reaches the server from the internet, and what leaves it, is on
   every address the installation serves publicly.
 - **A moment unconfined.** A new pod's rules are in place a moment after it starts ([G-23](../../ADR.md#g-23)).
 - **The operator connects directly only to what it uses**: DNS, the cluster's API, which it
-  watches and writes, OpenBao, which it reads, and, where events run, the NATS server, which it
-  administers; nothing reaches it, as it opens no port
+  watches and writes, OpenBao, which it reads, where events run, the NATS server, which it
+  administers, and, where logs are collected, the log collectors' metrics, which it reads; nothing reaches it, as it opens no port
   ([`operator-network.yaml`](../../../deploy/charts/ehos/templates/operator-network.yaml),
   `test/cluster/operator_network_test.exs`). Nor from a pod it makes in an environment: admission holds
   every network rule it writes there to the peers EHOS names, never an address, keeps the
   namespace's deny-by-default, and runs no pod there until it exists ([D-136](../../adr/0136-admission-holds-the-network-rules-the-operator-writes-in-an-environment-to-the-peers-ehos-names-and-runs-no-pod-there-without-its-deny-by-default.md),
-  `test/cluster/environment_network_test.exs`). A planned design adds one path out: the operator
-  would read each log collector's own metrics, the counts of lines it dropped, and only the operator
-  would reach them ([D-234](../../adr/0234-the-log-collector-keeps-the-lines-it-has-not-sent-in-a-queue-on-the-node-s-disk-bounded-in-bytes-and-a-line-a-full-queue-drops-is-counted-and-logged-by-the-operator.md), proposed). It can still publish such a pod at an address and
+  `test/cluster/environment_network_test.exs`). It also reads each log collector's own metrics,
+  the counts of lines the collector dropped, which only the operator reaches ([D-234](../../adr/0234-the-log-collector-keeps-the-lines-it-has-not-sent-in-a-queue-on-the-node-s-disk-bounded-in-bytes-and-a-line-a-full-queue-drops-is-counted-and-logged-by-the-operator.md),
+  [`telemetry-collector.yaml`](../../../deploy/charts/ehos/templates/telemetry-collector.yaml),
+  `test/cluster/telemetry_failover_test.exs`). It can still publish such a pod at an address and
   serve what it read to whoever asks ([#915](https://github.com/EmpoweredHouse/eh-os/issues/915)). Whoever ran code in it still has other ways out: DNS,
   which answers by asking outside, from its pods and from any it makes; the log collector, which
   exports to the destination the installation names; a new pod's first moment, below; and the API
