@@ -284,5 +284,11 @@ The same day they settled who pays: anyone may earn from work around EHOS, such 
 installing, training and advising, and only providing EHOS itself to others as a service needs an
 agreement.
 
+On 2026-12-15 the founders weighed a promise, published in `docs/licensing.md`, that no later
+release of eh-os comes under a license that allows less than ELv2. It would lower contributors' fear
+that the CLA lets EmpoweredHouse tighten the license, as HashiCorp and Redis did with theirs. They
+did not make it, to keep the freedom to change the license later; the promise can be added at any
+time, and taking it back once published cannot.
+
 Revisit if a paid feature needs code that Community installations must not run, or if the CLA keeps
-contributors away.
+contributors away; the promise above is the first answer to weigh then.
