@@ -388,8 +388,8 @@ source does not say.
   SCIM and an SLA.
 - [sso.tax](https://sso.tax/) lists Appsmith with one of the largest increases for SSO.
 - A co-founder describes the split as developer features against features for managers
-  ([podcast](https://buzzsprout.com/2055750/12489145-open-source-developer-retention-community-over-revenue-w-appsmith-founder-nikhil-nandagopal);
-  wording unverified).
+  (The Hacking Open Source Business podcast, season 1, episode 21, whose page is gone; wording
+  unverified).
 
 #### Budibase
 
@@ -434,7 +434,7 @@ source does not say.
   The [Business Edition](https://www.portainer.io/features) adds fine-grained RBAC, LDAP and OAuth,
   activity logs and fleet policies. It is [priced per node](https://www.portainer.io/pricing) and
   free for 3 nodes. A reduction of the free tier from 5 to 3 nodes in 2024 caused a
-  [backlash](https://reddit.birdcat.cafe/r/selfhosted/comments/1dvxrji/portainer_5_nodes_ee_no_longer_free)
+  [backlash](https://github.com/portainer/portainer/discussions/11827)
   **(secondary)**.
 - **Coolify** is [Apache-2.0](https://github.com/coollabsio/coolify) with no gated feature. It sells
   a [hosted control plane](https://coolify.io/pricing/).
@@ -459,7 +459,7 @@ The companies that publish a rule draw the line by who buys, not by how much wor
   founded by GitLab's co-founder, gives the same rule. It names access controls, audit logs and
   compliance as features for the paid edition. It also says to
   [split by feature, not by codebase](https://opencoreventures.com/insights/open-core-split-should-be-based-on-features-not-on-code-base/),
-  and never to [move a free feature into a paid tier](https://handbook.opencoreventures.com/open-core-pricing/).
+  and to resist the urge to [move a feature from the open-source version into the licensed one](https://handbook.opencoreventures.com/startup-manual/fundamentals/buyer-based-open-core/).
 - PostHog reserves security, permission and compliance features for its enterprise tier.
 - Elastic says that the businesses that can pay should pay.
 
