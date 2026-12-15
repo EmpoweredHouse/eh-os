@@ -69,6 +69,9 @@ defmodule Ehos.Dev.ReferenceUsage.Console do
   @spec pages() :: [String.t()]
   def pages, do: @pages
 
+  @typedoc "The pages a person opened, and how many of them failed."
+  @type counts :: %{pages: non_neg_integer(), failed: non_neg_integer()}
+
   @doc """
   Starts a person in the console, linked to the caller: `email` and `password` sign them in at
   `host`, through `browser`, and they open the next page every `dwell` milliseconds, from the
@@ -78,45 +81,74 @@ defmodule Ehos.Dev.ReferenceUsage.Console do
           pid()
   def start(browser, host, email, password, dwell, offset) do
     spawn_link(fn ->
-      state = %{
-        browser: browser,
-        host: host,
-        email: email,
-        password: password,
-        jar: nil,
-        socket: nil,
-        dwell: dwell
-      }
-
-      loop(state, @pages |> Stream.cycle() |> Stream.drop(offset), nil, 0)
+      state = person(browser, host, email, password, dwell)
+      loop(state, offset, nil, %{pages: 0, failed: 0})
     end)
   end
 
-  @doc "Stops a person, and returns how many pages were not answered 200."
-  @spec stop(pid()) :: non_neg_integer()
+  @doc "Stops a person, and returns the pages they opened and how many of them failed."
+  @spec stop(pid()) :: counts()
   def stop(pid) do
     ref = Process.monitor(pid)
     send(pid, {:stop, self()})
 
     receive do
-      {:stopped, ^pid, failed} ->
+      {:stopped, ^pid, counts} ->
         Process.demonitor(ref, [:flush])
-        failed
+        counts
 
       {:DOWN, ^ref, :process, ^pid, reason} ->
         raise "a person in the console stopped: #{inspect(reason)}"
     end
   end
 
+  @doc """
+  Opens every page once, in the caller, as the person `email`, each for `dwell` milliseconds, and
+  returns the pages opened and how many of them failed.
+  """
+  @spec walk(Browser.t(), String.t(), String.t(), String.t(), pos_integer()) :: counts()
+  def walk(browser, host, email, password, dwell) do
+    state = person(browser, host, email, password, dwell)
+
+    {state, _joined, counts} =
+      Enum.reduce(@pages, {state, nil, %{pages: 0, failed: 0}}, fn path,
+                                                                   {state, joined, counts} ->
+        {state, joined, counts} = visit(state, path, joined, counts)
+
+        case waited(state, System.monotonic_time(:millisecond) + dwell) do
+          {:next, state} -> {state, joined, counts}
+          {:lost, state} -> {state, nil, %{counts | failed: counts.failed + 1}}
+        end
+      end)
+
+    _ = disconnected(state)
+    counts
+  end
+
+  defp person(browser, host, email, password, dwell) do
+    %{
+      browser: browser,
+      host: host,
+      email: email,
+      password: password,
+      jar: nil,
+      socket: nil,
+      dwell: dwell
+    }
+  end
+
   # Dialyzer reads `Mint.WebSocket.new/4` with the headers of an upgrade as never answering
   # `{:ok, conn, websocket}`, as test/support/cluster_pages.ex says, so it finds no return from
   # the socket on, and the functions after it never called.
   @dialyzer {:nowarn_function,
+             walk: 5,
              loop: 4,
+             visit: 4,
              connected: 1,
+             signed_in: 1,
              disconnected: 1,
              waited: 2,
-             open: 4,
+             open: 3,
              view: 1,
              wait: 2,
              heartbeat: 1,
@@ -127,33 +159,63 @@ defmodule Ehos.Dev.ReferenceUsage.Console do
              websocket!: 1}
 
   # A page that fails, or a socket that closes, as while EHOS restarts in an upgrade, is counted,
-  # and the person signs in again and opens a new socket for the next page.
-  defp loop(state, pages, joined, failed) do
-    [path] = Enum.take(pages, 1)
-
-    {state, joined, failed} =
-      try do
-        open(connected(state), path, joined, failed)
-      rescue
-        _exception -> {disconnected(state), nil, failed + 1}
-      end
-
+  # and the person opens a new socket for the next page.
+  defp loop(state, index, joined, counts) do
+    path = Enum.at(@pages, rem(index, length(@pages)))
+    {state, joined, counts} = visit(state, path, joined, counts)
     deadline = System.monotonic_time(:millisecond) + state.dwell
 
     case waited(state, deadline) do
       {:stop, from, state} ->
         _ = disconnected(state)
-        send(from, {:stopped, self(), failed})
+        send(from, {:stopped, self(), counts})
 
       {:next, state} ->
-        loop(state, Stream.drop(pages, 1), joined, failed)
+        loop(state, index + 1, joined, counts)
 
       {:lost, state} ->
-        loop(state, Stream.drop(pages, 1), nil, failed + 1)
+        loop(state, index + 1, nil, %{counts | failed: counts.failed + 1})
     end
   end
 
+  # One page, opened on a socket that is connected first: a failure at either step is counted, and
+  # leaves no socket open.
+  defp visit(state, path, joined, counts) do
+    counts = %{counts | pages: counts.pages + 1}
+
+    with {:ok, state} <- attempt(state, fn -> connected(state) end),
+         {:ok, {state, joined, :ok}} <- attempt(state, fn -> open(state, path, joined) end) do
+      {state, joined, counts}
+    else
+      {:ok, {state, joined, :error}} -> {state, joined, %{counts | failed: counts.failed + 1}}
+      {:error, state} -> {disconnected(state), nil, %{counts | failed: counts.failed + 1}}
+    end
+  end
+
+  # `fun`'s result, or the state with no socket when it raised or exited (a library's call that
+  # timed out exits): a person's failure never ends the person.
+  defp attempt(state, fun) do
+    {:ok, fun.()}
+  rescue
+    _exception -> {:error, state}
+  catch
+    :exit, _reason -> {:error, state}
+  end
+
+  # A socket with the session the person holds, as a browser opens one again; a person with no
+  # session, or one EHOS no longer knows, signs in with their password first.
+  defp connected(%{socket: nil, jar: nil} = state), do: connected(signed_in(state))
+
   defp connected(%{socket: nil} = state) do
+    %{state | socket: connect!(state.browser, state.host, state.jar)}
+  rescue
+    _exception ->
+      state |> signed_in() |> then(&%{&1 | socket: connect!(&1.browser, &1.host, &1.jar)})
+  end
+
+  defp connected(state), do: state
+
+  defp signed_in(state) do
     {jar, _answer} =
       Browser.log_in!(
         state.browser,
@@ -163,10 +225,8 @@ defmodule Ehos.Dev.ReferenceUsage.Console do
         state.password
       )
 
-    %{state | jar: jar, socket: connect!(state.browser, state.host, jar)}
+    %{state | jar: jar}
   end
-
-  defp connected(state), do: state
 
   defp disconnected(%{socket: nil} = state), do: state
 
@@ -187,10 +247,12 @@ defmodule Ehos.Dev.ReferenceUsage.Console do
     wait(state, deadline)
   rescue
     _exception -> {:lost, disconnected(state)}
+  catch
+    :exit, _reason -> {:lost, disconnected(state)}
   end
 
   # The page rendered as HTML, then joined on the socket, the page before it left.
-  defp open(state, path, joined, failed) do
+  defp open(state, path, joined) do
     {jar, page} = Browser.navigate!(state.browser, state.jar, "https://#{state.host}#{path}")
     state = %{state | jar: jar}
 
@@ -206,9 +268,9 @@ defmodule Ehos.Dev.ReferenceUsage.Console do
         "static" => view.static
       }
 
-      {push(state, topic, "phx_join", payload), topic, failed}
+      {push(state, topic, "phx_join", payload), topic, :ok}
     else
-      _other -> {state, joined, failed + 1}
+      _other -> {state, joined, :error}
     end
   end
 

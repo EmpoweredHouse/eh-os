@@ -6,7 +6,7 @@ defmodule Mix.Tasks.Ehos.ReferenceUsage do
   installs EHOS on it from this checkout's chart with the chart's defaults, deploys ehos-ledger to
   production, runs a fixed scenario, and samples every pod's memory and CPU from its cgroup every 5
   seconds (`Ehos.Dev.ReferenceUsage`). Then it deletes the cluster, adds the run to
-  `tools/ehos_dev/priv/reference_usage.json`, and prints a table (#952).
+  `tools/ehos_dev/priv/reference_usage.json`, and prints a table.
 
       $ GHCR_USERNAME=… GHCR_TOKEN=… mix ehos.reference_usage
       $ mix ehos.reference_usage --memory 8g --steady 600
@@ -32,7 +32,7 @@ defmodule Mix.Tasks.Ehos.ReferenceUsage do
 
   It needs port 443 on 127.0.0.1, which the local cluster of `mix ehos.cluster` takes: stop that
   one first with `k3d cluster stop ehos`, and start it again afterwards. It needs Docker with cgroup
-  v2, `gh` signed in to read ehos-ledger's CI, and `GHCR_USERNAME` and `GHCR_TOKEN`, a classic token
+  v2, and `GHCR_USERNAME` and `GHCR_TOKEN`, a classic token
   with `read:packages`, for ehos-ledger's private images. It takes about 40 minutes.
   """
 
@@ -65,9 +65,16 @@ defmodule Mix.Tasks.Ehos.ReferenceUsage do
     end
   end
 
+  # The people the setup makes: the operator and two more.
+  @people 3
+
   defp measure(parsed) do
     cpus = Keyword.get(parsed, :cpus, 2)
-    if cpus < 1, do: usage()
+
+    if Enum.any?(parsed, fn {_name, value} -> is_integer(value) and value < 1 end) or
+         Keyword.get(parsed, :console_users, @people) > @people,
+       do: usage()
+
     # Only what the scenario sends with: eh-os's own application, which a task from eh-os's root
     # would start with `app.start`, is not measured here.
     for app <- [:req, :postgrex, :mint_web_socket],
@@ -90,26 +97,29 @@ defmodule Mix.Tasks.Ehos.ReferenceUsage do
              Keyword.get(parsed, :new, false)
            ) do
       Mix.shell().info(Report.table(written))
-      cpus_seen(written, cpus)
+      checked(written, cpus)
     else
       {:error, reason} -> Mix.raise(reason)
     end
   end
 
-  # Every pod must have seen the node's CPUs, or the run measured another server than it says.
-  defp cpus_seen(run, cpus) do
-    case for(
-           pod <- run["pods"],
-           pod["allowed_cpus"] != [cpus],
-           do: "#{pod["namespace"]}/#{pod["workload"]}"
-         ) do
-      [] ->
-        Mix.shell().info("\nRun #{run["number"]}: every pod was allowed #{cpus} CPUs.")
+  # Every pod must have seen the node's CPUs, or the run measured another server than it says; and
+  # the traffic must have reached what it names (`Report.refused_sources/1`).
+  defp checked(run, cpus) do
+    other_cpus =
+      for pod <- run["pods"],
+          pod["allowed_cpus"] != [cpus],
+          do: "#{pod["namespace"]}/#{pod["workload"]} was allowed other than #{cpus} CPUs"
 
-      others ->
+    case other_cpus ++ Report.refused_sources(run) do
+      [] ->
+        Mix.shell().info(
+          "\nRun #{run["number"]}: every pod was allowed #{cpus} CPUs, and the traffic ran."
+        )
+
+      wrong ->
         Mix.raise(
-          "Run #{run["number"]} is written, but these pods were allowed other than #{cpus} CPUs: " <>
-            Enum.join(others, ", ")
+          "Run #{run["number"]} is written, but does not hold:\n  " <> Enum.join(wrong, "\n  ")
         )
     end
   end
@@ -118,7 +128,7 @@ defmodule Mix.Tasks.Ehos.ReferenceUsage do
   defp usage do
     Mix.raise(
       "Usage: mix ehos.reference_usage [--cpus N] [--memory 6g] [--steady SECONDS] " <>
-        "[--console-users N] [--dwell SECONDS] [--ledger-rps N] [--sql-per-second N] " <>
+        "[--console-users 1-3] [--dwell SECONDS] [--ledger-rps N] [--sql-per-second N] " <>
         "[--mcp-every SECONDS] [--new] [--output FILE] [--keep]"
     )
   end

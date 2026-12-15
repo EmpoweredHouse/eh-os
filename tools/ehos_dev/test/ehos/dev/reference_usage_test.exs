@@ -7,6 +7,7 @@ defmodule Ehos.Dev.ReferenceUsageTest do
   alias Ehos.Dev.Cluster
   alias Ehos.Dev.CommandRunnerMock
   alias Ehos.Dev.Ehosctl
+  alias Ehos.Dev.EnvironmentMock
   alias Ehos.Dev.ReferenceUsage
   alias Ehos.Dev.ReferenceUsage.Cgroup
   alias Ehos.Dev.ReferenceUsage.Console
@@ -20,6 +21,7 @@ defmodule Ehos.Dev.ReferenceUsageTest do
   doctest Cgroup
   doctest Pods
   doctest ReferenceUsage
+  doctest Report
   doctest Traffic
 
   @moduletag :tmp_dir
@@ -27,6 +29,14 @@ defmodule Ehos.Dev.ReferenceUsageTest do
   setup :verify_on_exit!
 
   @mib 1_048_576
+
+  defp pulls do
+    stub(EnvironmentMock, :get, fn
+      "GHCR_USERNAME" -> "someone"
+      "GHCR_TOKEN" -> "a-token"
+    end)
+  end
+
   @governance "11111111-2222-3333-4444-555555555555"
   @governance_new "66666666-7777-8888-9999-000000000000"
   @shared "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"
@@ -418,21 +428,43 @@ defmodule Ehos.Dev.ReferenceUsageTest do
     end
 
     test "is refused while one of its name exists, or while port 443 is taken" do
+      pulls()
       stub(CommandRunnerMock, :run, fn "k3d", ["cluster", "get", "ehos-reference"] -> {"", 0} end)
 
       assert {:error, "The cluster ehos-reference exists" <> _} =
-               ReferenceUsage.preflight(CommandRunnerMock, fn _port -> true end)
+               ReferenceUsage.preflight(CommandRunnerMock, fn _port -> true end, EnvironmentMock)
 
       stub(CommandRunnerMock, :run, fn "k3d", ["cluster", "get", "ehos-reference"] ->
         {"no nodes found\n", 1}
       end)
 
-      assert ReferenceUsage.preflight(CommandRunnerMock, fn _port -> true end) == :ok
+      assert ReferenceUsage.preflight(CommandRunnerMock, fn _port -> true end, EnvironmentMock) ==
+               :ok
 
       assert {:error, "Port 443 on 127.0.0.1 is in use" <> rest} =
-               ReferenceUsage.preflight(CommandRunnerMock, &(&1 != 443))
+               ReferenceUsage.preflight(CommandRunnerMock, &(&1 != 443), EnvironmentMock)
 
       assert rest =~ "k3d cluster stop ehos"
+    end
+
+    test "is refused before anything is made without the pull credential of ledger's images" do
+      stub(EnvironmentMock, :get, fn
+        "GHCR_USERNAME" -> "someone"
+        "GHCR_TOKEN" -> ""
+      end)
+
+      assert {:error, "ehos-ledger's images are private on GHCR" <> _} =
+               ReferenceUsage.preflight(CommandRunnerMock, fn _port -> true end, EnvironmentMock)
+    end
+
+    test "records its release's values without the cluster's CA certificate" do
+      stub(CommandRunnerMock, :run, fn "helm", _args ->
+        {~s({"environments":{"caCertificate":"-----BEGIN CERTIFICATE-----","imagePullSecret":"p"}}),
+         0}
+      end)
+
+      assert ReferenceUsage.values(CommandRunnerMock) ==
+               {:ok, %{"environments" => %{"imagePullSecret" => "p"}}}
     end
 
     test "says the values its release was installed with" do
@@ -458,8 +490,14 @@ defmodule Ehos.Dev.ReferenceUsageTest do
         {"no nodes found\n", 1}
       end)
 
+      pulls()
+
       assert {:error, "Port 443 on 127.0.0.1 is in use" <> _} =
-               ReferenceUsage.measure(runner: CommandRunnerMock, port_free?: &(&1 != 443))
+               ReferenceUsage.measure(
+                 runner: CommandRunnerMock,
+                 environment: EnvironmentMock,
+                 port_free?: &(&1 != 443)
+               )
     end
 
     test "deletes the cluster when the scenario fails, unless it is kept" do
@@ -477,7 +515,14 @@ defmodule Ehos.Dev.ReferenceUsageTest do
           {"no Docker\n", 1}
       end)
 
-      opts = [runner: CommandRunnerMock, clock: ClockMock, port_free?: fn _port -> true end]
+      pulls()
+
+      opts = [
+        runner: CommandRunnerMock,
+        clock: ClockMock,
+        environment: EnvironmentMock,
+        port_free?: fn _port -> true end
+      ]
 
       assert {:error, "`k3d` failed with exit status 1:\nno Docker\n"} =
                ReferenceUsage.measure(opts)
@@ -486,6 +531,29 @@ defmodule Ehos.Dev.ReferenceUsageTest do
 
       assert {:error, _reason} = ReferenceUsage.measure([keep: true] ++ opts)
       refute_received :deleted
+    end
+
+    test "says when the cluster could not be deleted, with what k3d printed" do
+      pulls()
+      test = self()
+
+      stub(CommandRunnerMock, :run, fn
+        "k3d", ["cluster", "get", "ehos-reference"] -> {"no nodes found\n", 1}
+        "k3d", ["cluster", "create" | _] -> {"no Docker\n", 1}
+        "k3d", ["cluster", "delete", "ehos-reference"] -> {"the daemon went away\n", 1}
+      end)
+
+      assert {:error, _reason} =
+               ReferenceUsage.measure(
+                 runner: CommandRunnerMock,
+                 clock: ClockMock,
+                 environment: EnvironmentMock,
+                 port_free?: fn _port -> true end,
+                 progress: &send(test, &1)
+               )
+
+      assert_received {:warning, "The cluster ehos-reference is still there", reason}
+      assert reason =~ "the daemon went away"
     end
 
     test "says what to install when a program is missing" do
@@ -536,13 +604,81 @@ defmodule Ehos.Dev.ReferenceUsageTest do
     end
   end
 
-  test "the task refuses options it does not know" do
-    assert_raise Mix.Error, ~r/Usage: mix ehos.reference_usage/, fn ->
-      ReferenceUsageTask.run(["--cpu", "2"])
+  test "the task refuses options it does not know, a rate below 1, and more people than it makes" do
+    for args <- [
+          ["--cpu", "2"],
+          ["--cpus", "0"],
+          ["--mcp-every", "0"],
+          ["--dwell", "0"],
+          ["--ledger-rps", "0"],
+          ["--console-users", "4"]
+        ] do
+      assert_raise Mix.Error, ~r/Usage: mix ehos.reference_usage/, fn ->
+        ReferenceUsageTask.run(args)
+      end
+    end
+  end
+
+  test "gives the mean seconds between samples, as their own times say" do
+    samples =
+      for seconds <- [0, 6, 12, 19],
+          do: %{at: DateTime.add(~U[2026-12-15 10:00:00Z], seconds), phase: "steady"}
+
+    assert Report.mean_interval_seconds(samples) == 6.3
+    assert Report.mean_interval_seconds(Enum.take(samples, 1)) == nil
+  end
+
+  test "prints what each source sent and how many failed, under the table" do
+    table =
+      Report.table(%{
+        "pods" => [],
+        "requests" => %{"ledger" => %{"sent" => 1500, "failed" => 3}}
+      })
+
+    assert table =~ "Requests (failed of sent): ledger 3/1500"
+  end
+
+  describe "the setup" do
+    test "gives the people it printed" do
+      logs =
+        "Starting\n" <>
+          ~s(REFERENCE_USAGE {"operator":{"email":"o@reference.test","password":"p1"},) <>
+          ~s("console":[{"email":"c@reference.test","password":"p2"}]}\n)
+
+      assert Scenario.people!(logs) == %{
+               operator: %{email: "o@reference.test", password: "p1"},
+               console: [%{email: "c@reference.test", password: "p2"}]
+             }
     end
 
-    assert_raise Mix.Error, ~r/Usage: mix ehos.reference_usage/, fn ->
-      ReferenceUsageTask.run(["--cpus", "0"])
+    test "refuses any other line without showing it, since it holds the passwords" do
+      for line <- [
+            ~s(REFERENCE_USAGE {"operator":{"email":"o@reference.test","password":"secret-1"}}),
+            ~s(REFERENCE_USAGE {"people":[{"password":"secret-1"}]}),
+            ~s(REFERENCE_USAGE {"operator":{"password":"secret-1"},"console":[]}),
+            ~s(REFERENCE_USAGE {"operator":{"email":"o@reference.test","password":"p"},) <>
+              ~s("console":[{"email":"c@reference.test"},{"password":"secret-1"}]}),
+            ~s(REFERENCE_USAGE not json secret-1),
+            "nothing"
+          ] do
+        error = assert_raise RuntimeError, fn -> Scenario.people!(line) end
+        assert error.message == "the setup printed no people"
+      end
+    end
+
+    test "is done when its Job succeeded, and says why when it failed" do
+      assert Scenario.job_state(%{"status" => %{"succeeded" => 1}}) == :succeeded
+      assert Scenario.job_state(%{"status" => %{"active" => 1}}) == :running
+      assert Scenario.job_state(%{}) == :running
+
+      assert Scenario.job_state(%{
+               "status" => %{
+                 "failed" => 1,
+                 "conditions" => [
+                   %{"reason" => "BackoffLimitExceeded", "message" => "Job has reached the limit"}
+                 ]
+               }
+             }) == {:failed, "BackoffLimitExceeded: Job has reached the limit"}
     end
   end
 
@@ -585,6 +721,32 @@ defmodule Ehos.Dev.ReferenceUsageTest do
     assert [_ | _] = samples
     assert List.last(samples).phase == "steady"
     assert Enum.all?(samples, &(&1.readings.node.working_set == 25))
+  end
+
+  test "misses a sample that takes longer than its time limit" do
+    stub(ClockMock, :sleep, fn _ms -> :ok end)
+    stub(ClockMock, :utc_now, fn -> ~U[2026-12-15 10:00:00Z] end)
+
+    stub(CommandRunnerMock, :run, fn
+      "docker", _args ->
+        Process.sleep(200)
+        {block("/sys/fs/cgroup", 30, 10, 5, 1, "0-1"), 0}
+
+      "kubectl", _args ->
+        {~s({"items": []}), 0}
+    end)
+
+    sampler =
+      Sampler.start("node", "k3d-ehos-reference", "warm",
+        runner: CommandRunnerMock,
+        clock: ClockMock,
+        interval: 1,
+        timeout: 20
+      )
+
+    Process.sleep(100)
+    assert {[], missed} = Sampler.stop(sampler)
+    assert missed > 0
   end
 
   test "counts a sample it could not take as missed, and runs until it is stopped" do

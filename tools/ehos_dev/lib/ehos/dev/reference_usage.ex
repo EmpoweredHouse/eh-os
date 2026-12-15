@@ -1,7 +1,7 @@
 defmodule Ehos.Dev.ReferenceUsage do
   @moduledoc """
   Measures what a reference installation of EHOS uses, so the chart's requests and limits and the
-  smallest server come from a measurement (#952).
+  smallest server come from a measurement.
 
   `measure/1` makes a k3d cluster of its own, `ehos-reference`, beside none other on port 443: one
   node, pinned to a number of CPUs with a cpuset, so that a pod without a CPU limit sees that many,
@@ -17,6 +17,7 @@ defmodule Ehos.Dev.ReferenceUsage do
 
   alias Ehos.Dev.Cluster
   alias Ehos.Dev.Ehosctl
+  alias Ehos.Dev.EnvironmentImpl
   alias Ehos.Dev.ReferenceUsage.Report
   alias Ehos.Dev.ReferenceUsage.Scenario
   alias EhosPlatform.ClockImpl
@@ -105,12 +106,24 @@ defmodule Ehos.Dev.ReferenceUsage do
     }
 
   @doc """
-  Checks that the measurement can start: no cluster of its name, and ports 443 and its registry's
-  free on 127.0.0.1. `port_free?` is `Ehos.Dev.Cluster.port_free?/1` unless a test gives another.
+  Checks that the measurement can start: `GHCR_USERNAME` and `GHCR_TOKEN` in `environment`, an
+  `Ehos.Dev.Environment`, no cluster of its name, and ports 443 and its registry's free on
+  127.0.0.1. `port_free?` is `Ehos.Dev.Cluster.port_free?/1` unless a test gives another.
   """
-  @spec preflight(module(), (pos_integer() -> boolean())) :: :ok | {:error, String.t()}
-  def preflight(runner, port_free?) do
-    with :ok <- no_cluster(runner), do: ports_free(Enum.reject([443, @registry_port], port_free?))
+  @spec preflight(module(), (pos_integer() -> boolean()), module()) :: :ok | {:error, String.t()}
+  def preflight(runner, port_free?, environment) do
+    with :ok <- pull_credential(environment),
+         :ok <- no_cluster(runner),
+         do: ports_free(Enum.reject([443, @registry_port], port_free?))
+  end
+
+  defp pull_credential(environment) do
+    if Enum.all?(["GHCR_USERNAME", "GHCR_TOKEN"], &(environment.get(&1) not in [nil, ""])),
+      do: :ok,
+      else:
+        {:error,
+         "ehos-ledger's images are private on GHCR: set GHCR_USERNAME and GHCR_TOKEN to your " <>
+           "GitHub user and a classic token with read:packages (docs/DEVELOPMENT.md)"}
   end
 
   defp ports_free([]), do: :ok
@@ -228,8 +241,9 @@ defmodule Ehos.Dev.ReferenceUsage do
   end
 
   @doc """
-  The values EHOS's release was installed with, as `helm get values` gives them: the chart's
-  defaults are not among them, so they say what the run changed.
+  The values EHOS's release was installed with, as `helm get values` gives them, without the
+  cluster's CA certificate: the chart's defaults are not among them, so they say what the run
+  changed.
   """
   @spec values(module()) :: {:ok, map()} | {:error, String.t()}
   def values(runner) do
@@ -241,7 +255,16 @@ defmodule Ehos.Dev.ReferenceUsage do
     end
   end
 
-  defp decoded_values({:ok, values}) when is_map(values), do: {:ok, values}
+  # The cluster's CA certificate is a value the installer sets, which says nothing of the run.
+  defp decoded_values({:ok, values}) when is_map(values) do
+    case values do
+      %{"environments" => %{} = environments} ->
+        {:ok, %{values | "environments" => Map.delete(environments, "caCertificate")}}
+
+      _other ->
+        {:ok, values}
+    end
+  end
 
   defp decoded_values(_other),
     do: {:error, "helm gave the release's values in a form this does not read"}
@@ -270,29 +293,43 @@ defmodule Ehos.Dev.ReferenceUsage do
     * `:cpus` (2) and `:memory` (`"6g"`) — the node's CPUs and memory;
     * `:traffic` — `Ehos.Dev.ReferenceUsage.Traffic.traffic/1`'s options;
     * `:keep` — keep the cluster afterwards, for a look at it, rather than delete it;
-    * `:runner`, `:clock`, `:progress` and `:port_free?` — for tests.
+    * `:runner`, `:clock`, `:environment`, `:progress` and `:port_free?` — for tests.
   """
   @spec measure(keyword()) :: {:ok, run()} | {:error, String.t()}
   def measure(opts) do
     runner = Keyword.get(opts, :runner, CommandRunnerImpl)
     clock = Keyword.get(opts, :clock, ClockImpl)
     progress = Keyword.get(opts, :progress, fn _event -> :ok end)
+    environment = Keyword.get(opts, :environment, EnvironmentImpl)
     port_free? = Keyword.get(opts, :port_free?, &Cluster.port_free?/1)
     cpus = Keyword.get(opts, :cpus, 2)
     memory = Keyword.get(opts, :memory, "6g")
 
-    with :ok <- preflight(runner, port_free?) do
+    with :ok <- preflight(runner, port_free?, environment) do
+      ctx = %{
+        runner: runner,
+        clock: clock,
+        environment: environment,
+        progress: progress,
+        cpus: cpus,
+        memory: memory
+      }
+
       try do
-        Scenario.run(
-          %{runner: runner, clock: clock, progress: progress, cpus: cpus, memory: memory},
-          Keyword.get(opts, :traffic, [])
-        )
+        Scenario.run(ctx, Keyword.get(opts, :traffic, []))
       after
-        unless opts[:keep] do
-          progress.({:step, "Deleting the cluster #{@name}"})
-          delete(runner)
-        end
+        unless opts[:keep], do: deleted(runner, progress)
       end
+    end
+  end
+
+  # A cluster that could not be deleted is said, with what k3d printed: it holds port 443.
+  defp deleted(runner, progress) do
+    progress.({:step, "Deleting the cluster #{@name}"})
+
+    case delete(runner) do
+      :ok -> :ok
+      {:error, reason} -> progress.({:warning, "The cluster #{@name} is still there", reason})
     end
   end
 

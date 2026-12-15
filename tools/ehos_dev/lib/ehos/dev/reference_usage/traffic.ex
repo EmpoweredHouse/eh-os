@@ -36,13 +36,23 @@ defmodule Ehos.Dev.ReferenceUsage.Traffic do
   @spec traffic(keyword()) :: keyword()
   def traffic(opts), do: Keyword.merge(@defaults, Keyword.take(opts, Keyword.keys(@defaults)))
 
-  @typedoc "The sources that run, by name."
+  @typedoc "The sources that run, and what renews their tokens, by name."
   @type t :: %{atom() => pid() | [pid()]}
+
+  @typedoc "The requests a source sent, and how many of them failed."
+  @type counts :: %{sent: non_neg_integer(), failed: non_neg_integer()}
+
+  # Ledger's credential and the assistant's token live ten minutes (D-33): each is renewed well
+  # before.
+  @renew_ms 300_000
 
   @doc """
   Starts every source. `people` are the console's people, `{email, password}` each, as many as
-  `:console_users` asks, `ledger` a credential for ledger in production, `sql` the data session's
-  connection options for Postgrex, and `mcp` an assistant's token for production.
+  `:console_users` asks; `ledger` makes a credential for ledger in production; `sql` opens the
+  data session's tunnel and answers its port and Postgrex's connection options (`tunnel!/1`); and
+  `mcp` holds the assistant's `:sign_in`, which makes its token, its `:tools` and its
+  `:environment`. A credential and a token are made again every 5 minutes, and a tunnel that ends,
+  as a deployment ends a data session (D-116), is opened again.
   """
   @spec start(Browser.t(), String.t(), keyword(), map()) :: t()
   def start(browser, host, rates, %{people: people, ledger: ledger, sql: sql, mcp: mcp}) do
@@ -54,24 +64,86 @@ defmodule Ehos.Dev.ReferenceUsage.Traffic do
         Console.start(browser, host, email, password, rates[:dwell] * 1000, index * 7)
       end)
 
+    {credential, ledger_renewal} = held(ledger)
+    {token, mcp_renewal} = held(mcp.sign_in)
+    assistant = %{token: token, tools: mcp.tools, environment: mcp.environment}
+
     %{
       console: users,
       ledger:
-        every(div(1000, max(rates[:ledger_rps], 1)), fn n ->
-          ledger_request(browser, host, ledger, n)
+        every(div(1000, rates[:ledger_rps]), fn n ->
+          ledger_request(browser, host, Agent.get(credential, & &1), n)
         end),
-      sql: sql_session(sql, div(1000, max(rates[:sql_per_second], 1))),
-      mcp: every(rates[:mcp_every] * 1000, fn n -> mcp_call(browser, host, mcp, n) end)
+      sql: sql_session(sql, div(1000, rates[:sql_per_second])),
+      mcp: every(rates[:mcp_every] * 1000, fn n -> mcp_call(browser, host, assistant, n) end),
+      ledger_credential: ledger_renewal,
+      mcp_token: mcp_renewal,
+      holders: [credential, token]
     }
   end
 
-  @doc "Stops every source, and returns how many of each one's requests failed."
-  @spec stop(t()) :: %{atom() => non_neg_integer()}
+  @doc """
+  Stops every source, and returns what each one sent and how many failed; `:ledger_credential`
+  and `:mcp_token` count their renewals.
+  """
+  @spec stop(t()) :: %{atom() => counts()}
   def stop(sources) do
-    Map.new(sources, fn
-      {:console, users} -> {:console, users |> Enum.map(&Console.stop/1) |> Enum.sum()}
-      {name, pid} -> {name, stop_loop(pid)}
-    end)
+    {holders, sources} = Map.pop(sources, :holders, [])
+
+    counts =
+      Map.new(sources, fn
+        {:console, users} ->
+          {:console,
+           users
+           |> Enum.map(&Console.stop/1)
+           |> Enum.reduce(%{sent: 0, failed: 0}, fn person, total ->
+             %{sent: total.sent + person.pages, failed: total.failed + person.failed}
+           end)}
+
+        {name, pid} ->
+          {name, stop_loop(pid)}
+      end)
+
+    Enum.each(holders, &Agent.stop/1)
+    counts
+  end
+
+  @doc """
+  Ends whatever of `sources` still runs, its tunnel included, without counting: for a run that
+  failed. Sources already stopped are skipped.
+  """
+  @spec halt(t() | nil) :: :ok
+  def halt(nil), do: :ok
+
+  def halt(sources) do
+    _ =
+      try do
+        stop(sources)
+      rescue
+        _exception -> :ok
+      catch
+        :exit, _reason -> :ok
+      end
+
+    :ok
+  end
+
+  # A value `make` returns, held by an Agent and made again every @renew_ms; a making that fails
+  # keeps the value before and is counted.
+  defp held(make) do
+    {:ok, agent} = Agent.start_link(make)
+
+    renewal =
+      every(@renew_ms, fn
+        0 ->
+          :ok
+
+        _n ->
+          value = make.()
+          Agent.update(agent, fn _old -> value end)
+      end)
+
+    {agent, renewal}
   end
 
   # `fun` called with a count every `ms` milliseconds, its time included, until `stop_loop/1`;
@@ -86,16 +158,20 @@ defmodule Ehos.Dev.ReferenceUsage.Traffic do
     wait = max(ms - (System.monotonic_time(:millisecond) - started), 0)
 
     receive do
-      {:stop, from} -> send(from, {:stopped, self(), failed})
+      {:stop, from} -> send(from, {:stopped, self(), %{sent: n + 1, failed: failed}})
     after
       wait -> loop(ms, fun, n + 1, failed)
     end
   end
 
+  # A call that raised or exited, as a library's call that timed out exits, is a failure: it never
+  # ends the source.
   defp safely(fun, n) do
     fun.(n)
   rescue
     _exception -> :error
+  catch
+    :exit, _reason -> :error
   end
 
   defp stop_loop(pid) do
@@ -103,12 +179,14 @@ defmodule Ehos.Dev.ReferenceUsage.Traffic do
     send(pid, {:stop, self()})
 
     receive do
-      {:stopped, ^pid, failed} ->
+      {:stopped, ^pid, counts} ->
         Process.demonitor(ref, [:flush])
-        failed
+        counts
 
       {:DOWN, ^ref, :process, ^pid, reason} ->
         raise "a source of traffic stopped: #{inspect(reason)}"
+    after
+      30_000 -> raise "a source of traffic did not stop within 30 seconds"
     end
   end
 
@@ -131,19 +209,77 @@ defmodule Ehos.Dev.ReferenceUsage.Traffic do
   end
 
   # The data session: a Postgrex connection to the tunnel `ehosctl db tunnel` holds open, with a
-  # query each `ms` milliseconds.
-  defp sql_session(options, ms) do
-    spawn_link(fn ->
-      {:ok, conn} = Postgrex.start_link(options)
-      loop(ms, fn _n -> query(conn) end, 0, 0)
-    end)
+  # query each `ms` milliseconds. The source owns the tunnel: one that ends is opened again at the
+  # next query, and `stop_loop/1` closes it.
+  defp sql_session(open, ms) do
+    spawn_link(fn -> sql_loop(open, ms, nil, 0, 0) end)
   end
 
-  defp query(conn) do
-    case Postgrex.query(conn, "SELECT count(*) FROM information_schema.tables", []) do
-      {:ok, _result} -> :ok
-      {:error, _error} -> :error
+  defp sql_loop(open, ms, session, n, failed) do
+    deadline = System.monotonic_time(:millisecond) + ms
+    {session, answer} = sql_query(open, session)
+    failed = if answer == :ok, do: failed, else: failed + 1
+    sql_wait(open, ms, session, n + 1, failed, deadline)
+  end
+
+  defp sql_wait(open, ms, session, n, failed, deadline) do
+    tunnel = session && session.port
+
+    receive do
+      {:stop, from} ->
+        _ = closed(session)
+        send(from, {:stopped, self(), %{sent: n, failed: failed}})
+
+      {^tunnel, {:exit_status, _status}} ->
+        sql_wait(open, ms, closed(session), n, failed, deadline)
+
+      {_port, {:data, _data}} ->
+        sql_wait(open, ms, session, n, failed, deadline)
+    after
+      max(deadline - System.monotonic_time(:millisecond), 0) ->
+        sql_loop(open, ms, session, n, failed)
     end
+  end
+
+  defp sql_query(open, nil) do
+    case safely(fn _n -> opened(open) end, 0) do
+      %{} = session -> sql_query(open, session)
+      :error -> {nil, :error}
+    end
+  end
+
+  defp sql_query(_open, session) do
+    {session,
+     safely(
+       fn _n ->
+         case Postgrex.query(session.conn, "SELECT count(*) FROM information_schema.tables", []) do
+           {:ok, _result} -> :ok
+           {:error, _error} -> :error
+         end
+       end,
+       0
+     )}
+  end
+
+  defp opened(open) do
+    {port, options} = open.()
+    {:ok, conn} = Postgrex.start_link(options)
+    %{port: port, conn: conn}
+  end
+
+  defp closed(nil), do: nil
+
+  defp closed(session) do
+    _ = close_tunnel(session.port)
+
+    _ =
+      try do
+        GenServer.stop(session.conn, :normal, 5_000)
+      catch
+        :exit, _reason -> :ok
+      end
+
+    nil
   end
 
   @doc """
@@ -406,7 +542,9 @@ defmodule Ehos.Dev.ReferenceUsage.Traffic do
     end
   end
 
-  # One of the assistant's calls: in turn, every tool the server lists.
-  defp mcp_call(browser, host, %{token: token, tools: tools, environment: environment}, n),
-    do: mcp_tool(browser, host, token, environment, Enum.at(tools, rem(n, length(tools))))
+  # One of the assistant's calls: in turn, every tool the server lists, with the token held now.
+  defp mcp_call(browser, host, %{token: token, tools: tools, environment: environment}, n) do
+    tool = Enum.at(tools, rem(n, length(tools)))
+    mcp_tool(browser, host, Agent.get(token, & &1), environment, tool)
+  end
 end

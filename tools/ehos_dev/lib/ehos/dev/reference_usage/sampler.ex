@@ -22,14 +22,23 @@ defmodule Ehos.Dev.ReferenceUsage.Sampler do
   Starts sampling the node container `container` of the cluster `context`, in the phase `phase`.
 
   Options: `:runner`, an `EhosPlatform.CommandRunner`; `:clock`, an `EhosPlatform.Clock`;
-  `:interval`, the milliseconds between two samples, 5 000 by default.
+  `:interval`, the milliseconds between two samples, 5 000 by default; `:timeout`, the milliseconds
+  a sample may take before it is missed, 30 000 by default.
   """
   @spec start(String.t(), String.t(), String.t(), keyword()) :: t()
   def start(container, context, phase, opts) do
     runner = Keyword.fetch!(opts, :runner)
     clock = Keyword.fetch!(opts, :clock)
     interval = Keyword.get(opts, :interval, 5_000)
-    config = %{runner: runner, clock: clock, container: container, context: context}
+    timeout = Keyword.get(opts, :timeout, 30_000)
+
+    config = %{
+      runner: runner,
+      clock: clock,
+      container: container,
+      context: context,
+      timeout: timeout
+    }
 
     %__MODULE__{
       task: Task.async(fn -> loop(config, interval, phase, [], 0) end)
@@ -79,14 +88,21 @@ defmodule Ehos.Dev.ReferenceUsage.Sampler do
     end
   end
 
+  # A sample that takes longer than `config.timeout` is missed, rather than holding the next one:
+  # `docker exec` and `kubectl` have no time limit of their own.
   defp take(config, phase, samples, missed) do
     at = config.clock.utc_now()
 
-    with {:ok, readings} <- Cgroup.read(config.runner, config.container),
-         {:ok, pods} <- Pods.list(config.runner, config.context) do
-      {[%{at: at, phase: phase, readings: readings, pods: pods} | samples], missed}
-    else
-      {:error, _reason} -> {samples, missed + 1}
+    reading =
+      Task.async(fn ->
+        with {:ok, readings} <- Cgroup.read(config.runner, config.container),
+             {:ok, pods} <- Pods.list(config.runner, config.context),
+             do: {:ok, %{at: at, phase: phase, readings: readings, pods: pods}}
+      end)
+
+    case Task.yield(reading, config.timeout) || Task.shutdown(reading, :brutal_kill) do
+      {:ok, {:ok, sample}} -> {[sample | samples], missed}
+      _missed -> {samples, missed + 1}
     end
   end
 end

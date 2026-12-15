@@ -1,7 +1,7 @@
 defmodule Ehos.Dev.ReferenceUsage.Scenario do
   @moduledoc """
   Builds the reference installation of `Ehos.Dev.ReferenceUsage` on its new cluster and runs the
-  scenario on it while the node is sampled (#952, decisions 2, 3 and 9).
+  scenario on it while the node is sampled.
 
   The installation: EHOS from this checkout's chart with its defaults, every feature on, and
   ehos-ledger in production from its own manifest, as its CI published it. Two of ledger's images
@@ -39,17 +39,15 @@ defmodule Ehos.Dev.ReferenceUsage.Scenario do
   alias EhosPlatform.TmpDir
 
   @namespace "ehos-system"
-  @ledger_repository "EmpoweredHouse/ehos-ledger"
   # ehos-ledger's CI on main: 1d5e1f8 (run 45009525244), before its migration of 24 November, and
-  # 402f902 (run 49025585827), the newest, which adds it. Each run published the artifact
-  # `ehos-deployment`: the image by digest and the manifest from the repository's own ehos.yaml.
-  @ledger_runs [
+  # 402f902 (run 49025585827), which adds it. Each run published the artifact `ehos-deployment`:
+  # the image by digest, pinned here, and the manifest from the repository's own ehos.yaml, kept in
+  # priv/reference_usage/ledger/, since GitHub deletes an artifact after 90 days.
+  @ledger_images [
     older:
-      {45_009_525_244,
-       "ghcr.io/empoweredhouse/ehos-ledger@sha256:42f5fa6319bfd86678ecc49b3fcd3401ae00153776e418fd2b492bb4dff85397"},
+      "ghcr.io/empoweredhouse/ehos-ledger@sha256:42f5fa6319bfd86678ecc49b3fcd3401ae00153776e418fd2b492bb4dff85397",
     newer:
-      {49_025_585_827,
-       "ghcr.io/empoweredhouse/ehos-ledger@sha256:fe3caffc20835cb2ca71a3e1b89b13d2fd0be88c0b44badad939786d3a14a00c"}
+      "ghcr.io/empoweredhouse/ehos-ledger@sha256:fe3caffc20835cb2ca71a3e1b89b13d2fd0be88c0b44badad939786d3a14a00c"
   ]
   @settle_ms 90_000
 
@@ -60,7 +58,7 @@ defmodule Ehos.Dev.ReferenceUsage.Scenario do
 
   @doc "The images of ledger the scenario deploys, the older first."
   @spec ledger_images() :: [String.t()]
-  def ledger_images, do: for({_name, {_run, image}} <- @ledger_runs, do: image)
+  def ledger_images, do: Keyword.values(@ledger_images)
 
   @doc """
   Builds the installation, runs the scenario, and returns the run as the file holds it. `ctx` has
@@ -101,7 +99,7 @@ defmodule Ehos.Dev.ReferenceUsage.Scenario do
     ok!(Install.prerequisites(target))
     ok!(Install.certificate_authority(target))
     ok!(Install.name_in_cluster(target))
-    {username, token} = ghcr!()
+    {username, token} = ghcr!(ctx.environment)
     ok!(Install.write_pull_credential(target, "ghcr.io", username, token))
 
     commit = git_head(ctx.runner)
@@ -113,7 +111,7 @@ defmodule Ehos.Dev.ReferenceUsage.Scenario do
     step(ctx, "Installing EHOS with the chart's defaults")
     ok!(Install.chart(target, chart_options(first, ca_file, values_file)))
 
-    ledger = ledger!(ctx.runner, dir)
+    ledger = ledger()
     host = Cluster.host()
     browser = Browser.new(ca_file)
     people = setup!(ctx, target)
@@ -135,10 +133,12 @@ defmodule Ehos.Dev.ReferenceUsage.Scenario do
     deploy_to_production!(operator, ledger.older, @assistant_environment)
     access!(operator, people.operator.email)
 
-    credential = credential!(operator)
-    {tunnel, sql} = Traffic.tunnel!(operator)
+    # Each source that runs ehosctl beside the scenario has a terminal of its own, so no two
+    # programs renew one sign-in at once.
+    ledger_terminal = signed_in!(dir, "ledger", binary, ca_file, browser, people.operator)
+    sql_terminal = signed_in!(dir, "sql", binary, ca_file, browser, people.operator)
 
-    mcp_token =
+    sign_in = fn ->
       Traffic.mcp_sign_in!(
         browser,
         host,
@@ -146,7 +146,9 @@ defmodule Ehos.Dev.ReferenceUsage.Scenario do
         people.operator.password,
         @assistant_environment
       )
+    end
 
+    mcp_token = sign_in.()
     tools = Traffic.mcp_tools!(browser, host, mcp_token, @assistant_environment)
 
     sampler =
@@ -157,7 +159,7 @@ defmodule Ehos.Dev.ReferenceUsage.Scenario do
 
     try do
       step(ctx, "Warming every page of the console and every tool of the MCP server")
-      warm!(browser, host, people, mcp_token, tools)
+      warmed = warm(browser, host, people, mcp_token, tools)
 
       Sampler.phase(sampler, "steady")
       step(ctx, "Running the traffic for #{rates[:steady]} seconds")
@@ -170,25 +172,32 @@ defmodule Ehos.Dev.ReferenceUsage.Scenario do
       sources =
         Traffic.start(browser, host, rates, %{
           people: console,
-          ledger: credential,
-          sql: sql,
-          mcp: %{token: mcp_token, tools: tools, environment: @assistant_environment}
+          ledger: fn -> credential!(ledger_terminal) end,
+          sql: fn -> Traffic.tunnel!(sql_terminal) end,
+          mcp: %{sign_in: sign_in, tools: tools, environment: @assistant_environment}
         })
 
-      :ok = ctx.clock.sleep(rates[:steady] * 1000)
+      requests =
+        try do
+          :ok = ctx.clock.sleep(rates[:steady] * 1000)
 
-      Sampler.phase(sampler, "rollout")
-      step(ctx, "Rolling ledger's newer image out to production")
-      deploy_to_production!(operator, ledger.newer, "candidate-2")
-      remove_environment!(operator, "candidate-2")
+          Sampler.phase(sampler, "rollout")
+          step(ctx, "Rolling ledger's newer image out to production")
+          deploy_to_production!(operator, ledger.newer, "candidate-2")
+          remove_environment!(operator, "candidate-2")
 
-      Sampler.phase(sampler, "upgrade")
-      step(ctx, "Upgrading EHOS to another build, which starts every pod of its image again")
-      ok!(Install.chart(target, chart_options(second, ca_file, values_file)))
+          Sampler.phase(sampler, "upgrade")
+          step(ctx, "Upgrading EHOS to another build, which starts every pod of its image again")
+          ok!(Install.chart(target, chart_options(second, ca_file, values_file)))
+          rolled_out!(ctx.runner)
 
-      Sampler.phase(sampler, "settle")
-      failed = Traffic.stop(sources)
-      :ok = Traffic.close_tunnel(tunnel)
+          Sampler.phase(sampler, "settle")
+          Traffic.stop(sources)
+        after
+          # A run that failed leaves no source, and no tunnel, behind.
+          Traffic.halt(sources)
+        end
+
       step(ctx, "Letting the installation settle for #{div(@settle_ms, 1000)} seconds")
       :ok = ctx.clock.sleep(@settle_ms)
 
@@ -200,7 +209,7 @@ defmodule Ehos.Dev.ReferenceUsage.Scenario do
       {samples, missed} = Sampler.stop(sampler)
 
       value!(ReferenceUsage.values(ctx.runner))
-      |> run_map(samples, missed, failed, rates, ctx, %{
+      |> run_map(samples, missed, Map.merge(warmed, requests), rates, ctx, %{
         "ehos" => %{"installed" => first, "upgraded_to" => second},
         "ledger" => ledger_images()
       })
@@ -210,7 +219,7 @@ defmodule Ehos.Dev.ReferenceUsage.Scenario do
     end
   end
 
-  defp run_map(values, samples, missed, failed, rates, ctx, images) do
+  defp run_map(values, samples, missed, requests, rates, ctx, images) do
     summary = Report.summarize(samples, "upgrade")
 
     summary
@@ -220,8 +229,11 @@ defmodule Ehos.Dev.ReferenceUsage.Scenario do
       "node_limits" => %{"cpus" => ctx.cpus, "memory" => ctx.memory},
       "values" => values,
       "traffic" => Map.new(rates, fn {k, v} -> {Atom.to_string(k), v} end),
-      "failed_requests" => Map.new(failed, fn {k, v} -> {Atom.to_string(k), v} end),
-      "interval_seconds" => 5,
+      "requests" =>
+        Map.new(requests, fn {k, %{sent: sent, failed: failed}} ->
+          {Atom.to_string(k), %{"sent" => sent, "failed" => failed}}
+        end),
+      "interval_seconds" => Report.mean_interval_seconds(samples),
       "samples" => length(samples),
       "missed_samples" => missed,
       "ephemeral" =>
@@ -296,43 +308,17 @@ defmodule Ehos.Dev.ReferenceUsage.Scenario do
     end
   end
 
-  defp ghcr! do
-    case {System.get_env("GHCR_USERNAME", ""), System.get_env("GHCR_TOKEN", "")} do
-      {username, token} when username != "" and token != "" ->
-        {username, token}
+  # Read where it is used, never held in `ctx`: an error that shows a function's arguments shows
+  # no token. `Ehos.Dev.ReferenceUsage.preflight/3` checked both are there.
+  defp ghcr!(environment), do: {environment.get("GHCR_USERNAME"), environment.get("GHCR_TOKEN")}
 
-      _missing ->
-        raise "ehos-ledger's images are private on GHCR: set GHCR_USERNAME and GHCR_TOKEN to your " <>
-                "GitHub user and a classic token with read:packages alone (docs/DEVELOPMENT.md)"
-    end
-  end
+  # Each of ledger's two versions: its pinned image and its kept manifest.
+  defp ledger do
+    Map.new(@ledger_images, fn {name, image} ->
+      manifest =
+        Application.app_dir(:ehos_dev, "priv/reference_usage/ledger/#{name}.manifest.json")
 
-  # Each of ledger's two runs' artifact, from GitHub, its image checked against the one pinned here.
-  # sobelow_skip ["Traversal.FileModule"]
-  defp ledger!(runner, dir) do
-    Map.new(@ledger_runs, fn {name, {run, image}} ->
-      into = Path.join(dir, "ledger-#{name}")
-
-      ok!(
-        ReferenceUsage.run(runner, "gh", [
-          "run",
-          "download",
-          Integer.to_string(run),
-          "-R",
-          @ledger_repository,
-          "-n",
-          "ehos-deployment",
-          "-D",
-          into
-        ])
-      )
-
-      published = into |> Path.join("image") |> File.read!() |> String.trim()
-
-      if published != image,
-        do: raise("ehos-ledger's run #{run} published #{published}, not the image pinned here")
-
-      {name, %{image: image, manifest: Path.join(into, "ehos.manifest.json")}}
+      {name, %{image: image, manifest: manifest}}
     end)
   end
 
@@ -360,23 +346,8 @@ defmodule Ehos.Dev.ReferenceUsage.Scenario do
     try do
       ok!(apply_manifest(ctx.runner, manifest))
 
-      ok!(
-        Install.kubectl(target, [
-          "-n",
-          @namespace,
-          "wait",
-          "--for=condition=complete",
-          "job/#{job}",
-          "--timeout=5m"
-        ])
-      )
-
-      logs = value!(output(ctx.runner, ["-n", @namespace, "logs", "job/#{job}"]))
-
-      case Regex.run(~r/^REFERENCE_USAGE (\{.*\})$/m, logs, capture: :all_but_first) do
-        [printed] -> printed |> Jason.decode!(keys: :atoms) |> people()
-        nil -> raise "the setup printed no people"
-      end
+      :ok = finished!(ctx, job, 150)
+      people!(value!(output(ctx.runner, ["-n", @namespace, "logs", "job/#{job}"])))
     after
       Install.kubectl(target, [
         "-n",
@@ -390,8 +361,62 @@ defmodule Ehos.Dev.ReferenceUsage.Scenario do
     end
   end
 
-  defp people(%{operator: operator, console: console}),
-    do: %{operator: operator, console: console}
+  # The Job, read every 2 seconds `tries` times, until it succeeded; one that failed says its
+  # conditions, never its log, which holds the passwords.
+  defp finished!(ctx, job, tries) do
+    case job_state(value!(json(ctx.runner, ["-n", @namespace, "get", "job", job, "-o", "json"]))) do
+      :succeeded ->
+        :ok
+
+      {:failed, why} ->
+        raise "the setup failed: #{why}"
+
+      :running when tries > 1 ->
+        :ok = ctx.clock.sleep(2_000)
+        finished!(ctx, job, tries - 1)
+
+      :running ->
+        raise "the setup did not end within 5 minutes"
+    end
+  end
+
+  @doc false
+  # Whether the setup's Job succeeded, failed, with its conditions' reasons and messages, or still
+  # runs. Public for its test.
+  @spec job_state(map()) :: :succeeded | {:failed, String.t()} | :running
+  def job_state(%{"status" => %{"succeeded" => succeeded}}) when succeeded > 0, do: :succeeded
+
+  def job_state(%{"status" => %{"failed" => failed} = status}) when failed > 0 do
+    {:failed,
+     Enum.map_join(status["conditions"] || [], "; ", fn condition ->
+       "#{condition["reason"]}: #{condition["message"]}"
+     end)}
+  end
+
+  def job_state(_job), do: :running
+
+  @doc false
+  # The people the setup printed on its line, by string keys; any other output raises without
+  # showing it, since it holds the passwords. Public for its test.
+  @spec people!(String.t()) :: %{operator: map(), console: [map()]}
+  def people!(logs) do
+    with [printed] <- Regex.run(~r/^REFERENCE_USAGE (\{.*\})$/m, logs, capture: :all_but_first),
+         {:ok, %{"operator" => operator, "console" => console}} when is_list(console) <-
+           Jason.decode(printed),
+         %{} = operator <- person(operator),
+         console = Enum.map(console, &person/1),
+         false <- nil in console do
+      %{operator: operator, console: console}
+    else
+      _other -> raise "the setup printed no people"
+    end
+  end
+
+  defp person(%{"email" => email, "password" => password})
+       when is_binary(email) and is_binary(password),
+       do: %{email: email, password: password}
+
+  defp person(_other), do: nil
 
   @doc false
   # The Job that runs the setup: governance's pod template, its labels kept so the network
@@ -624,12 +649,67 @@ defmodule Ehos.Dev.ReferenceUsage.Scenario do
 
   # Every page of the console opened once by the operator, a second apart, and every tool of the
   # MCP server called once.
-  defp warm!(browser, host, people, token, tools) do
-    pid = Console.start(browser, host, people.operator.email, people.operator.password, 1_000, 0)
-    Process.sleep(length(Console.pages()) * 1_000 + 2_000)
-    _failed = Console.stop(pid)
+  # Every page once, each held a second, and every tool once: what each opened, and what failed.
+  defp warm(browser, host, people, token, tools) do
+    pages =
+      Console.walk(browser, host, people.operator.email, people.operator.password, 1_000)
 
-    for tool <- tools, do: Traffic.mcp_tool(browser, host, token, @assistant_environment, tool)
+    called =
+      for tool <- tools, do: Traffic.mcp_tool(browser, host, token, @assistant_environment, tool)
+
+    %{
+      warm_console: %{sent: pages.pages, failed: pages.failed},
+      warm_mcp: %{sent: length(called), failed: Enum.count(called, &(&1 != :ok))}
+    }
+  end
+
+  defp signed_in!(dir, name, binary, ca_file, browser, person) do
+    terminal = Terminal.new(dir, name, binary, ca_file)
+
+    :ok =
+      Terminal.login!(
+        terminal,
+        browser,
+        Cluster.url(ReferenceUsage.cluster()),
+        person.email,
+        person.password
+      )
+
+    terminal
+  end
+
+  # `helm upgrade --wait` can return while a pod of the old build still stops: the upgrade's phase
+  # lasts until every Deployment and StatefulSet of EHOS has rolled out.
+  defp rolled_out!(runner) do
+    for namespace <- [@namespace, "ehos-data"], kind <- ["deployment", "statefulset"] do
+      names =
+        value!(
+          output(runner, [
+            "-n",
+            namespace,
+            "get",
+            kind,
+            "-o",
+            "jsonpath={.items[*].metadata.name}"
+          ])
+        )
+
+      _statuses =
+        for name <- String.split(names) do
+          _status =
+            value!(
+              output(runner, [
+                "-n",
+                namespace,
+                "rollout",
+                "status",
+                "#{kind}/#{name}",
+                "--timeout=5m"
+              ])
+            )
+        end
+    end
+
     :ok
   end
 

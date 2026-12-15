@@ -251,6 +251,54 @@ defmodule Ehos.Dev.ReferenceUsage.Report do
   def add_run(_file, _run),
     do: {:error, "the file is not of the schema #{@schema}; move it away, or pass --new"}
 
+  @doc """
+  The mean seconds between two samples, one decimal, as the samples' own times give it: a sample
+  takes its own time beside the interval it waits.
+  """
+  @spec mean_interval_seconds([sample()]) :: float() | nil
+  def mean_interval_seconds([first, _second | _rest] = samples) do
+    last = List.last(samples)
+    Float.round(DateTime.diff(last.at, first.at, :millisecond) / 1000 / (length(samples) - 1), 1)
+  end
+
+  def mean_interval_seconds(_samples), do: nil
+
+  # The share of a source's requests that may fail before its run measured something else than
+  # the traffic it names. The console's people are left out: the upgrade restarts governance, and
+  # every page open then fails.
+  @failure_limits %{
+    "ledger" => 0.05,
+    "sql" => 0.05,
+    "mcp" => 0.05,
+    "warm_console" => 0,
+    "warm_mcp" => 0,
+    "ledger_credential" => 0,
+    "mcp_token" => 0
+  }
+
+  @doc """
+  The sources of `run` whose requests failed more than they may, each as a line that says how
+  many failed: the warm-up and a renewal may not fail at all, ledger, the data session and the
+  assistant 5% of their requests. The console's people are never refused, since the upgrade
+  restarts governance under them.
+
+      iex> Ehos.Dev.ReferenceUsage.Report.refused_sources(%{"requests" => %{
+      ...>   "ledger" => %{"sent" => 1000, "failed" => 60},
+      ...>   "sql" => %{"sent" => 300, "failed" => 9},
+      ...>   "warm_console" => %{"sent" => 43, "failed" => 1},
+      ...>   "console" => %{"sent" => 90, "failed" => 80}
+      ...> }})
+      ["ledger: 60 of 1000 requests failed", "warm_console: 1 of 43 requests failed"]
+  """
+  @spec refused_sources(map()) :: [String.t()]
+  def refused_sources(run) do
+    for {name, %{"sent" => sent, "failed" => failed}} <- Enum.sort(run["requests"] || %{}),
+        limit = @failure_limits[name],
+        limit != nil,
+        failed > limit * sent,
+        do: "#{name}: #{failed} of #{sent} requests failed"
+  end
+
   @doc "A run as a table a person reads: each workload, then the node, k3s and the environment."
   @spec table(map()) :: String.t()
   def table(run) do
@@ -282,8 +330,17 @@ defmodule Ehos.Dev.ReferenceUsage.Report do
           ]
         end
 
-    columns(header, rows) <> ephemeral_line(run["ephemeral"])
+    columns(header, rows) <> ephemeral_line(run["ephemeral"]) <> requests_line(run["requests"])
   end
+
+  defp requests_line(requests) when is_map(requests) and map_size(requests) > 0 do
+    "\nRequests (failed of sent): " <>
+      Enum.map_join(Enum.sort(requests), ", ", fn {name, counts} ->
+        "#{name} #{counts["failed"]}/#{counts["sent"]}"
+      end)
+  end
+
+  defp requests_line(_none), do: ""
 
   defp ephemeral_line(%{"node_increase_mib" => increase, "pods_peak_working_set_mib" => pods}),
     do:
