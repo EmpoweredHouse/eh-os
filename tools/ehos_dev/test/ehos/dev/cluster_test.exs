@@ -1278,7 +1278,7 @@ defmodule Ehos.Dev.ClusterTest do
 
       assert start(clock: ClockMock) ==
                {:error,
-                "The API server of ehos did not answer within 180 seconds. k3d said:\n" <>
+                "The API server of ehos did not answer after 90 attempts. k3d said:\n" <>
                   "FATA failed to read a log line\n"}
     end
 
@@ -1322,7 +1322,27 @@ defmodule Ehos.Dev.ClusterTest do
       assert start(clock: ClockMock) ==
                {:error,
                 "The kubernetes Service of ehos names 192.168.107.3/32, not the node's " <>
-                  "192.168.107.2/32, after 180 seconds"}
+                  "192.168.107.2/32, after 90 attempts"}
+
+      mock_programs_recording(exists: true, node_address: "192.168.107.2", slices: [[]])
+
+      assert start(clock: ClockMock) ==
+               {:error,
+                "The kubernetes Service of ehos names no address, not the node's " <>
+                  "192.168.107.2/32, after 90 attempts"}
+    end
+
+    test "reads only an address from Docker, and installs nothing when the policies admit any" do
+      calls =
+        mock_programs_recording(
+          exists: true,
+          node_address: "WARNING: a config file 192.168.107.2",
+          slices: [["192.168.107.2"]],
+          pinned: "0.0.0.0/0"
+        )
+
+      assert start() == {:ok, "The cluster ehos is running. EHOS is at https://ehos.localhost"}
+      refute Enum.any?(calls.(), &match?({"helm", ["upgrade" | _]}, &1))
     end
 
     test "starts nothing when there is no cluster" do
@@ -1486,7 +1506,11 @@ defmodule Ehos.Dev.ClusterTest do
   defp start_answer("docker", ["inspect", "--format", _format, "k3d-ehos-server-0"], _exists?),
     do: {Process.get({__MODULE__, :start}).node_address <> " \n", 0}
 
-  defp start_answer("kubectl", [_, _, "-n", "default", "get", "endpointslice" | _], _exists?) do
+  defp start_answer(
+         "kubectl",
+         [_, _, "--request-timeout=5s", "-n", "default", "get", "endpointslice" | _],
+         _
+       ) do
     {Jason.encode!(%{
        "endpoints" => [%{"addresses" => next_slice()}],
        "ports" => [%{"port" => 6443}]
@@ -1494,7 +1518,7 @@ defmodule Ehos.Dev.ClusterTest do
   end
 
   # kubectl's warnings come before its JSON, in the same output.
-  defp start_answer("kubectl", [_, _, "get", "networkpolicy" | _], _exists?) do
+  defp start_answer("kubectl", [_, _, "--request-timeout=5s", "get", "networkpolicy" | _], _) do
     policies = %{"items" => [api_policy(Process.get({__MODULE__, :start}).pinned)]}
     {"Warning: a resource list could not be read\n" <> Jason.encode!(policies), 0}
   end

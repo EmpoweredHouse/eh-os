@@ -17,7 +17,7 @@ defmodule Mix.Tasks.Ehos.ClusterTest do
           ["status", "--yes"]
         ] do
       # Through command/2, which runs nothing, so a word that becomes a command starts nothing.
-      {options, args} = OptionParser.parse!(args, strict: [from_release: :string, yes: :boolean])
+      {options, args} = OptionParser.parse!(args, strict: Cluster.switches())
       error = assert_raise Mix.Error, fn -> Cluster.command(args, options) end
 
       assert error.message ==

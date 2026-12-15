@@ -51,13 +51,18 @@ defmodule Mix.Tasks.Ehos.Cluster do
 
   @impl Mix.Task
   def run(args) do
-    {options, args} = OptionParser.parse!(args, strict: [from_release: :string, yes: :boolean])
+    {options, args} = OptionParser.parse!(args, strict: switches())
 
     {{module, command}, options} = command(args, options)
     progress = &Progress.print/1
 
     outcome(apply(module, command, [[progress: progress] ++ options]))
   end
+
+  # The switches the task takes. Public for its test.
+  @doc false
+  @spec switches() :: keyword()
+  def switches, do: [from_release: :string, yes: :boolean]
 
   # A failed program's error is an `EhosPlatform.Failure`, which `Mix.raise/1` takes as its text.
   # Public for its test.

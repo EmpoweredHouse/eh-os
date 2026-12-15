@@ -596,16 +596,21 @@ defmodule Ehos.Dev.Cluster do
   defp admitted?(addresses, pinned),
     do: MapSet.size(pinned) == 0 or MapSet.subset?(addresses, pinned)
 
-  # The addresses Docker gave the node's container, as `api_endpoints/2` writes them.
+  # The address Docker gave the node's container on the cluster's own network, as
+  # `api_endpoints/2` writes it. Docker's warnings share the output, so only an address counts.
   defp node_addresses(cluster, runner) do
     server = "k3d-#{cluster.name}-server-0"
-    format = "{{range .NetworkSettings.Networks}}{{.IPAddress}} {{end}}"
+
+    format =
+      ~s|{{with index .NetworkSettings.Networks "k3d-#{cluster.name}"}}{{.IPAddress}}{{end}}|
 
     case runner.run("docker", ["inspect", "--format", format, server]) do
-      {output, 0} -> listed(String.split(output), server)
+      {output, 0} -> listed(Enum.filter(String.split(output), &address?/1), server)
       result -> failure("docker", result)
     end
   end
+
+  defp address?(word), do: match?({:ok, _}, :inet.parse_address(String.to_charlist(word)))
 
   defp listed([], server), do: {:error, "Docker gives the container #{server} no address"}
   defp listed(addresses, _server), do: {:ok, MapSet.new(addresses, &cidr/1)}
@@ -617,7 +622,7 @@ defmodule Ehos.Dev.Cluster do
   # answers, and until then the Service can still name the old one.
   defp settled(cluster, runner, clock, node, attempts) do
     case api_endpoints(cluster, runner) do
-      {:ok, %{addresses: ^node} = api} ->
+      {:ok, %{addresses: addresses} = api} when addresses != %MapSet{} and addresses == node ->
         {:ok, api}
 
       {:ok, _old} when attempts > 1 ->
@@ -626,9 +631,8 @@ defmodule Ehos.Dev.Cluster do
 
       {:ok, api} ->
         {:error,
-         "The kubernetes Service of #{cluster.name} names #{Enum.join(api.addresses, ", ")}, " <>
-           "not the node's #{Enum.join(node, ", ")}, after " <>
-           "#{div(@api_attempts * @api_wait, 1000)} seconds"}
+         "The kubernetes Service of #{cluster.name} names #{named(api.addresses)}, not the " <>
+           "node's #{named(node)}, after #{@api_attempts} attempts"}
 
       {:error, _message} = error ->
         error
@@ -649,9 +653,13 @@ defmodule Ehos.Dev.Cluster do
 
       _never ->
         {:error,
-         "The API server of #{cluster.name} did not answer within " <>
-           "#{div(@api_attempts * @api_wait, 1000)} seconds. k3d said:\n" <> said(started)}
+         "The API server of #{cluster.name} did not answer after #{@api_attempts} attempts. " <>
+           "k3d said:\n" <> said(started)}
     end
+  end
+
+  defp named(addresses) do
+    if Enum.empty?(addresses), do: "no address", else: Enum.join(addresses, ", ")
   end
 
   defp said({output, _status}) when is_binary(output), do: output
@@ -659,7 +667,16 @@ defmodule Ehos.Dev.Cluster do
 
   # The API server's addresses, as the chart writes them in a policy, and its ports.
   defp api_endpoints(cluster, runner) do
-    args = ["--context", context(cluster), "-n", "default", "get", "endpointslice", "kubernetes"]
+    args = [
+      "--context",
+      context(cluster),
+      "--request-timeout=5s",
+      "-n",
+      "default",
+      "get",
+      "endpointslice",
+      "kubernetes"
+    ]
 
     with {:ok, slice} <- kubectl_json(runner, args ++ ["--output", "json"]) do
       addresses =
@@ -700,6 +717,7 @@ defmodule Ehos.Dev.Cluster do
     args = [
       "--context",
       context(cluster),
+      "--request-timeout=5s",
       "get",
       "networkpolicy",
       "--all-namespaces",
