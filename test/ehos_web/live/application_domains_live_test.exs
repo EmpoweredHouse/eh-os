@@ -67,12 +67,22 @@ defmodule EhosWeb.ApplicationDomainsLiveTest do
     assert application == c.application.name
   end
 
-  test "offers no environment of another application", c do
+  test "offers no environment of another application, and refuses one sent all the same", c do
     other = deployed!(c.administrator, production_fixture())
+    {:ok, all, _html} = live(c.conn, ~p"/installation/domains/applications")
+    assert has_element?(all, ~s(#mapping_target option[value^="#{other.name}/"]))
 
     {:ok, view, _html} = live(c.conn, ~p"/applications/#{c.application.name}/domains")
 
     refute has_element?(view, ~s(#mapping_target option[value^="#{other.name}/"]))
+
+    html =
+      render_submit(view, "map", %{
+        "mapping" => %{"domain" => c.domain, "target" => "#{other.name}/#{c.production.name}"}
+      })
+
+    assert html =~ "EHOS does not know this application, environment or domain."
+    assert Domains.list(c.admin) == {:ok, []}
   end
 
   @tag evidence: "FM-21"
