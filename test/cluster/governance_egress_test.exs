@@ -60,11 +60,14 @@ defmodule Ehos.Cluster.GovernanceEgressTest do
       assert connect(node, 10_250) == "blocked"
     end
 
-    # D-232: the store checks no password of its own, so its proxy alone reaches it.
-    test "not the log store itself, nor its proxy's own port" do
-      store = pod_ip!(namespace(), "app.kubernetes.io/component=telemetry-store")
+    # D-232, D-233: the stores check no password of their own, so their proxy alone reaches them.
+    test "not the log stores themselves, nor their proxy's own port" do
+      for component <- ["telemetry-store", "telemetry-platform-store"] do
+        store = pod_ip!(namespace(), "app.kubernetes.io/component=#{component}")
+        assert connect(store, 9428) == "blocked", "the governance plane reached #{component}"
+      end
+
       proxy = pod_ip!(namespace(), "app.kubernetes.io/component=telemetry-store-proxy")
-      assert connect(store, 9428) == "blocked"
       assert connect(proxy, 8426) == "blocked"
     end
 

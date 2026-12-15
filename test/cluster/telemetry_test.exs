@@ -5,7 +5,8 @@ defmodule Ehos.Cluster.TelemetryTest do
   # stopped, EHOS keeps answering (FM-10): telemetry_failover_test.exs.
   #
   # Each test writes a line no other test writes, from a pod it makes, and asks the store for it
-  # through a port forward to its proxy, with the governance plane's password (D-232).
+  # through a port forward to its proxy, with the governance plane's password (D-232). The proxy
+  # sends EHOS's tenant to a store of its own and the applications' to the other (D-233).
   #
   # Not async, though FM-10's stop has moved out and no test here scales or restarts a part of
   # EHOS: several tests deploy ledger again to the shared environment `production`
@@ -15,6 +16,7 @@ defmodule Ehos.Cluster.TelemetryTest do
   @moduletag timeout: :timer.minutes(10)
 
   @store "ehos-telemetry-store"
+  @platform_store "ehos-telemetry-platform-store"
   @proxy "ehos-telemetry-store-proxy"
   @deployments "test/support/cluster/deployments.exs"
   @reads "test/support/cluster/telemetry_reads.exs"
@@ -29,7 +31,18 @@ defmodule Ehos.Cluster.TelemetryTest do
   # operator's: a pod's labels count only there (#428).
   setup_all do
     kubectl!(["rollout", "status", "--timeout=2m" | @collector])
-    kubectl!(["-n", namespace(), "rollout", "status", "deployment/#{@store}", "--timeout=2m"])
+
+    for store <- [@store, @platform_store],
+        do:
+          kubectl!([
+            "-n",
+            namespace(),
+            "rollout",
+            "status",
+            "deployment/#{store}",
+            "--timeout=2m"
+          ])
+
     kubectl!(["-n", namespace(), "rollout", "status", "deployment/#{@proxy}", "--timeout=2m"])
 
     environment = "cluster-test-telemetry-#{System.unique_integer([:positive])}"
@@ -180,6 +193,67 @@ defmodule Ehos.Cluster.TelemetryTest do
         do: assert(lines(tenant, dropped) == [])
   end
 
+  # D-233: EHOS's lines, OpenBao's audit among them, are kept in a store of their own, which the
+  # applications' lines never reach, so they cannot push EHOS's out of it.
+  @tag :tmp_dir
+  test "EHOS's lines and an application's are kept in stores of their own", %{
+    tmp_dir: dir,
+    env_namespace: env_namespace
+  } do
+    platform = marker()
+    application = marker()
+    writer!(namespace(), ~s(echo "#{platform}"), %{}, dir)
+    writer!(env_namespace, ~s(echo "#{application}"), operator_labels("telemetry-test"), dir)
+
+    assert [_line] = await_lines(@platform, platform)
+    assert [_line] = await_lines(@applications, application)
+
+    # The proxy sets the tenant it forwards: another ProjectID is read as 0, and a request naming
+    # both tenants reaches EHOS's store as EHOS's tenant.
+    assert [_line] = query([{"accountid", @platform}, {"projectid", "7"}], ~s("#{platform}"))
+
+    assert [_line] =
+             query([{"accountid", @applications}, {"accountid", @platform}], ~s("#{platform}"))
+
+    assert stored(@platform_store, @platform, platform) == 1
+    assert stored(@store, @platform, platform) == 0
+    assert stored(@store, @applications, application) == 1
+    assert stored(@platform_store, @applications, application) == 0
+  end
+
+  # D-233: the proxy sends tenant 1 and tenant 2 to their stores, and no other tenant anywhere.
+  test "the store's proxy refuses a tenant other than the applications' and EHOS's" do
+    with_proxy(fn port ->
+      for tenant <- [[{"accountid", "3"}, {"projectid", "0"}], [{"accountid", @default}], []] do
+        assert_refused(port, :get, "/select/logsql/query", "governance",
+          params: [query: "*"],
+          headers: tenant
+        )
+
+        assert_refused(port, :post, "/insert/opentelemetry/v1/logs", "collector",
+          headers: [{"content-type", "application/x-protobuf"} | tenant]
+        )
+      end
+    end)
+  end
+
+  # D-233: a stranger decides how many requests reach the console, so a request writes no line to
+  # EHOS's own logs, which OpenBao's audit shares the store's limit with. A line EHOS wrote after
+  # the requests, read by the same collector from the same node's files, shows they were read.
+  @tag :tmp_dir
+  test "a request to the console from anyone writes nothing to EHOS's logs", %{tmp_dir: dir} do
+    requested = marker()
+
+    for path <- ["/no-such-page-#{requested}", "/people/log-in/#{requested}"],
+        do: get(path)
+
+    after_requests = marker()
+    writer!(namespace(), ~s(sleep 5; echo "#{after_requests}"), %{}, dir)
+    assert [_line] = await_lines(@platform, after_requests)
+
+    assert lines(@platform, requested) == []
+  end
+
   test "the store's proxy refuses a query without a password, or with a wrong one" do
     with_proxy(fn port ->
       for auth <- [nil, {:basic, "governance:wrong"}] do
@@ -197,11 +271,27 @@ defmodule Ehos.Cluster.TelemetryTest do
   # take a day out of every query; the proxy refuses before the store sees the request.
   test "the governance plane's credential only reads" do
     with_proxy(fn port ->
-      assert_refused(port, :post, "/insert/opentelemetry/v1/logs", "governance")
-      assert_refused(port, :post, "/insert/jsonline", "governance")
-      assert_refused(port, :post, "/internal/partition/detach", "governance", name: today())
-      assert_refused(port, :post, "/internal/force_merge", "governance")
-      assert_refused(port, :get, "/select/logsql/../../internal/partition/list", "governance")
+      # With each tenant a route has (D-233), so that the path alone is refused.
+      for tenant <- [@applications, @platform] do
+        headers = [{"accountid", tenant}, {"projectid", "0"}]
+
+        assert_refused(port, :post, "/insert/opentelemetry/v1/logs", "governance",
+          headers: headers
+        )
+
+        assert_refused(port, :post, "/insert/jsonline", "governance", headers: headers)
+
+        assert_refused(port, :post, "/internal/partition/detach", "governance",
+          params: [name: today()],
+          headers: headers
+        )
+
+        assert_refused(port, :post, "/internal/force_merge", "governance", headers: headers)
+
+        assert_refused(port, :get, "/select/logsql/../../internal/partition/list", "governance",
+          headers: headers
+        )
+      end
 
       assert %Req.Response{status: 200} =
                Req.get!("http://127.0.0.1:#{port}/select/logsql/query",
@@ -216,9 +306,21 @@ defmodule Ehos.Cluster.TelemetryTest do
   # D-232: a compromised collector cannot read what any tenant holds, nor reach another path.
   test "the collector's credential only writes" do
     with_proxy(fn port ->
-      assert_refused(port, :get, "/select/logsql/query", "collector", query: "*")
-      assert_refused(port, :get, "/select/logsql/tail", "collector", query: "*")
-      assert_refused(port, :post, "/internal/partition/detach", "collector", name: today())
+      for tenant <- [@applications, @platform] do
+        headers = [{"accountid", tenant}, {"projectid", "0"}]
+
+        for path <- ["/select/logsql/query", "/select/logsql/tail"],
+            do:
+              assert_refused(port, :get, path, "collector",
+                params: [query: "*"],
+                headers: headers
+              )
+
+        assert_refused(port, :post, "/internal/partition/detach", "collector",
+          params: [name: today()],
+          headers: headers
+        )
+      end
 
       # An empty export: the store takes it and keeps nothing.
       assert %Req.Response{status: 200} =
@@ -294,22 +396,25 @@ defmodule Ehos.Cluster.TelemetryTest do
     assert output =~ "dns-ok"
     assert output =~ "blocked"
 
-    # D-232: the store checks no password of its own, so the collector reaches only its proxy.
-    store = pod_ip!(namespace(), "app.kubernetes.io/component=telemetry-store")
+    # D-232, D-233: the stores check no password of their own, so the collector reaches only their
+    # proxy.
+    for component <- ["telemetry-store", "telemetry-platform-store"] do
+      store = pod_ip!(namespace(), "app.kubernetes.io/component=#{component}")
 
-    output =
-      probe(namespace(), store, 9428, dir, collector,
-        until_blocked: true,
-        owner: %{
-          "apiVersion" => "v1",
-          "kind" => "ConfigMap",
-          "name" => owner,
-          "uid" => uid,
-          "controller" => true
-        }
-      )
+      output =
+        probe(namespace(), store, 9428, dir, collector,
+          until_blocked: true,
+          owner: %{
+            "apiVersion" => "v1",
+            "kind" => "ConfigMap",
+            "name" => owner,
+            "uid" => uid,
+            "controller" => true
+          }
+        )
 
-    assert output =~ "blocked", "the collector reached the store itself"
+      assert output =~ "blocked", "the collector reached #{component} itself"
+    end
   end
 
   @collector_host "ehos-telemetry-collector.ehos-system.svc.cluster.local"
@@ -917,8 +1022,28 @@ defmodule Ehos.Cluster.TelemetryTest do
   # sends no tenant headers, as a query that forgets them would.
   defp lines(tenant, marker), do: query(tenant, ~s("#{marker}"))
 
+  # The proxy forwards no request without a tenant (D-233): `@default` is asked of each store
+  # itself, with no headers.
+  defp query(@default, logsql) do
+    for store <- [@store, @platform_store] do
+      with_store(store, fn port ->
+        %Req.Response{status: 200, body: body} =
+          Req.get!("http://127.0.0.1:#{port}/select/logsql/query",
+            params: [query: logsql, limit: 10],
+            decode_body: false,
+            retry: false
+          )
+
+        decode_lines(body)
+      end)
+    end
+    |> Enum.concat()
+  end
+
+  # `tenant`, or the headers to send as they are.
   defp query(tenant, logsql) do
-    headers = if tenant == @default, do: [], else: [{"accountid", tenant}, {"projectid", "0"}]
+    headers =
+      if is_list(tenant), do: tenant, else: [{"accountid", tenant}, {"projectid", "0"}]
 
     with_proxy(fn port ->
       %Req.Response{status: 200, body: body} =
@@ -930,22 +1055,46 @@ defmodule Ehos.Cluster.TelemetryTest do
           retry: false
         )
 
-      body |> String.split("\n", trim: true) |> Enum.map(&Jason.decode!/1)
+      decode_lines(body)
     end)
   end
 
-  defp with_store(fun), do: with_port_forward(namespace(), "service/#{@store}", 9428, fun)
+  # How many lines holding `marker` as a whole word `store` itself keeps in `tenant`, asked past the
+  # proxy (D-233).
+  defp stored(store, tenant, marker) do
+    with_store(store, fn port ->
+      %Req.Response{status: 200, body: body} =
+        Req.get!("http://127.0.0.1:#{port}/select/logsql/query",
+          params: [query: ~s["#{marker}" | stats count() hits]],
+          headers: [{"accountid", tenant}, {"projectid", "0"}],
+          decode_body: false,
+          retry: false
+        )
+
+      case decode_lines(body) do
+        [%{"hits" => hits}] -> String.to_integer(hits)
+        [] -> 0
+      end
+    end)
+  end
+
+  defp decode_lines(body),
+    do: body |> String.split("\n", trim: true) |> Enum.map(&Jason.decode!/1)
+
+  defp with_store(store \\ @store, fun),
+    do: with_port_forward(namespace(), "service/#{store}", 9428, fun)
 
   defp with_proxy(fun), do: with_port_forward(namespace(), "service/#{@proxy}", 8427, fun)
 
   # The proxy refuses a path `user`'s credential does not reach as a route it does not have. A
   # failure says what the proxy answered, and never the credential.
-  defp assert_refused(port, method, path, user, params \\ []) do
+  defp assert_refused(port, method, path, user, opts) do
     %Req.Response{status: status, body: body} =
       Req.request!(
         method: method,
         url: "http://127.0.0.1:#{port}#{path}",
-        params: params,
+        params: Keyword.get(opts, :params, []),
+        headers: Keyword.get(opts, :headers, []),
         auth: credential(user),
         decode_body: false,
         retry: false

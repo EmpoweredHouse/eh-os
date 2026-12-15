@@ -17,7 +17,12 @@ defmodule Ehos.Cluster.TelemetrySoakTest do
     @moduletag skip: "set EHOS_TELEMETRY_SOAK to a duration, such as 10m or 24h, to run it"
   end
 
-  @components ["telemetry-collector", "telemetry-store", "telemetry-store-proxy"]
+  @components [
+    "telemetry-collector",
+    "telemetry-store",
+    "telemetry-platform-store",
+    "telemetry-store-proxy"
+  ]
 
   # EHOS_TELEMETRY_SOAK in milliseconds, or nil when it is no duration.
   @total (case Regex.run(~r/\A([1-9][0-9]*)([smh])\z/, @soak || "") do
