@@ -194,6 +194,10 @@ defmodule Ehos.Deployments.FactsTest do
     assert {Enum.count(whole, &(&1 == "environments")),
             Enum.count(bound, &(&1 == "environments"))} ==
              {1, 2}
+
+    # The read answers the environments asked for, not every production environment.
+    environment_fixture(%{name: unique("prod"), type: "production"})
+    assert Ehos.Environments.production_ids([c.production.id]) == [c.production.id]
   end
 
   defp bound!(c, environment) do
