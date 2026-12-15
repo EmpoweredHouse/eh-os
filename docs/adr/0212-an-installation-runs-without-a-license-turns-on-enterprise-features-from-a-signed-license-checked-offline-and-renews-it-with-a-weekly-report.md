@@ -107,6 +107,10 @@ only costs the company its own storage, such as how long logs are kept, is a fea
 for. A control that only an Enterprise feature can turn on would leave CE unsafe and make
 its users pay for safety; a record that draws the line there says why.
 
+Where a feature's record cannot tell on which side a feature belongs, and the feature does not
+protect one team, the feature starts in EE. A later record can move it to CE, and the promise
+below forbids the opposite move.
+
 ### What the editions promise
 
 EmpoweredHouse makes two promises for an installation of CE that a company runs itself, which
