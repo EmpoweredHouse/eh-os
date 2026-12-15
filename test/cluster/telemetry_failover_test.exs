@@ -166,8 +166,9 @@ defmodule Ehos.Cluster.TelemetryFailoverTest do
         )
 
         kubectl!(["rollout", "status", "--timeout=2m" | @collector])
-        # The new collector found the queue on the node, still waiting for the store.
-        assert_queued(node, "--- before it was stopped:\n" <> stopped_lines)
+        # The new collector found the queue on the node, still waiting for the store. It started
+        # while the store was down, and a store that is down makes it drop nothing: its lines wait.
+        assert assert_queued(node, "--- before it was stopped:\n" <> stopped_lines) == 0
 
         Process.sleep(max(@outage - (System.monotonic_time(:millisecond) - stopped), 0))
         node
@@ -187,7 +188,7 @@ defmodule Ehos.Cluster.TelemetryFailoverTest do
   end
 
   defp assert_queued(node, earlier \\ "") do
-    bytes =
+    {bytes, dropped} =
       try do
         queued(node)
       rescue
@@ -196,6 +197,8 @@ defmodule Ehos.Cluster.TelemetryFailoverTest do
 
     if bytes <= 0,
       do: flunk("the collector's queue is empty\n" <> earlier <> collector_lines(node))
+
+    dropped
   end
 
   # What a failure prints: the last lines of the collector on `node`, or why kubectl could not
@@ -214,11 +217,11 @@ defmodule Ehos.Cluster.TelemetryFailoverTest do
     end
   end
 
-  # The bytes the platform exporter of the collector on `node` holds in its queue, from the
-  # collector's own metrics, read from the operator's pod as the operator reads them: through the
-  # network rules that let only the operator reach them. The counters of dropped lines show there
-  # once they count one; that their names and labels are the ones the operator reads is the unit
-  # test's, from a sample in the form these metrics take (test/ehos/operator/collector_losses_test.exs).
+  # The bytes the platform exporter of the collector on `node` holds in its queue, and the lines it
+  # dropped since it started, from the collector's own metrics, read from the operator's pod as the
+  # operator reads them: through the network rules that let only the operator reach them. That the
+  # counters' names and labels are the ones the operator reads is the unit test's, from a sample in
+  # the form these metrics take (test/ehos/operator/collector_losses_test.exs).
   defp queued(node) do
     address =
       kubectl!(
@@ -238,19 +241,15 @@ defmodule Ehos.Cluster.TelemetryFailoverTest do
       end
       """)
 
-    # The same `exporter` label the operator's reading keys its counts by.
-    assert [[_line, _labels, value]] =
+    assert [[_line, value]] =
              Regex.scan(
-               ~r/^otelcol_exporter_queue_size\{([^}]*exporter="otlp_http\/platform"[^}]*)\}\s+(\S+)/m,
+               ~r/^otelcol_exporter_queue_size\{(?:[^}]*exporter="otlp_http\/platform"[^}]*)\}\s+(\S+)/m,
                text
              )
 
-    # A store that is down drops nothing: its lines wait in the queue. The counters of dropped
-    # lines show only once they count one, so none is a count of zero.
-    assert Map.get(CollectorLosses.counts(text), "otlp_http/platform", 0) == 0
-
+    # The counters of dropped lines show only once they count one, so none is a count of zero.
     {bytes, ""} = Float.parse(value)
-    bytes
+    {bytes, Map.get(CollectorLosses.counts(text), "otlp_http/platform", 0)}
   end
 
   defp marker, do: "telemetry-test-#{System.unique_integer([:positive])}-#{System.os_time()}"
