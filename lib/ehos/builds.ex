@@ -51,6 +51,7 @@ defmodule Ehos.Builds do
       Ehos.Authority,
       Ehos.Bundle,
       Ehos.Clock,
+      Ehos.Images,
       Ehos.Installation,
       Ehos.Landscape,
       Ehos.RateLimit,
@@ -70,6 +71,7 @@ defmodule Ehos.Builds do
   alias Ehos.Authority
   alias Ehos.Builds.{Build, Source, Stated}
   alias Ehos.Bundle
+  alias Ehos.Images
   alias Ehos.Installation
   alias Ehos.Landscape
   alias Ehos.Repo
@@ -104,6 +106,7 @@ defmodule Ehos.Builds do
           | :forbidden
           | :invalid_image
           | :image_not_allowed
+          | {:image_not_allowed, String.t()}
           | :already_registered
           | [String.t(), ...]
 
@@ -190,7 +193,9 @@ defmodule Ehos.Builds do
   Returns `{:ok, build, :created}`, `{:ok, build, :existing}` for a run attempt registered before
   with the same bundle, or a refusal: the reasons a part is refused for, `:invalid_image`,
   `:image_not_allowed` for an image outside the prefixes an environment runs images from
-  (`Ehos.Installation.image_allowed/1`), `:already_registered`, or `:forbidden` for a pipeline's
+  (`Ehos.Installation.image_allowed/1`), `{:image_not_allowed, path}` for a pipeline's image on
+  `ghcr.io` outside `path`, its repository's (`Ehos.Images.within_repository?/2`),
+  `:already_registered`, or `:forbidden` for a pipeline's
   credential whose exchange is not found.
   """
   @spec register(Scope.t(), Application.t(), parts(), keyword()) ::
@@ -203,6 +208,8 @@ defmodule Ehos.Builds do
          # D-237: an image no environment would run is refused now, not by the cluster later.
          :ok <- image_allowed(image),
          {:ok, token} <- token(by, scope, Keyword.get(opts, :credential_jti)),
+         # D-237: a pipeline's image on ghcr.io is its own repository's, as GitHub's token names it.
+         :ok <- within_repository(image, token),
          {:ok, index} <- index(parts.bundle),
          :ok <- files(index, parts.manifest, parts.graph),
          {:ok, openapi} <- openapi_part(index, Map.get(parts, :openapi)),
@@ -229,6 +236,10 @@ defmodule Ehos.Builds do
 
       decide(scope, application, Map.merge(build, token), graph, assistant)
     else
+      {:error, :image_not_allowed, details: %{"allowed_repository" => path} = details} ->
+        {:error, :image_not_allowed} = refused(scope, application, :image_not_allowed, details)
+        {:error, {:image_not_allowed, path}}
+
       {:error, :image_not_allowed, details: details} ->
         refused(scope, application, :image_not_allowed, details)
 
@@ -272,6 +283,18 @@ defmodule Ehos.Builds do
       {:error, reason, details: details} ->
         {:error, reason, details: Map.put(details, "image", image)}
     end
+  end
+
+  # A person's build has no token, and is not narrowed: nothing GitHub signed names its repository.
+  defp within_repository(_image, token) when map_size(token) == 0, do: :ok
+
+  defp within_repository(image, %{repository: repository}) when is_binary(repository) do
+    path = Images.repository_path(repository)
+
+    if Images.within_repository?(image, path),
+      do: :ok,
+      else:
+        {:error, :image_not_allowed, details: %{"image" => image, "allowed_repository" => path}}
   end
 
   defp stated(fields, by, now) do

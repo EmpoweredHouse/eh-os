@@ -464,6 +464,79 @@ defmodule EhosWeb.BuildControllerTest do
     end
   end
 
+  # D-237, outcome 3: a pipeline of EmpoweredHouse/ledger registers only the images of its own
+  # repository on ghcr.io, by the repository GitHub's token named, lowercased.
+  describe "a pipeline's image" do
+    @digest "@sha256:" <> String.duplicate("a", 64)
+
+    # Each registration a run of its own, so none is the attempt registered before.
+    defp run(c, image),
+      do:
+        c
+        |> credential(Map.put(@main, "run_id", "#{System.unique_integer([:positive])}"))
+        |> register(parts(image: image))
+
+    @tag evidence: "D-237"
+    test "is registered under the path of its repository, or under that path after a slash", c do
+      for image <- ["ghcr.io/empoweredhouse/ledger", "ghcr.io/empoweredhouse/ledger/worker"] do
+        assert %{"build" => %{"image" => image_kept}} =
+                 json_response(run(c, image <> @digest), 201)
+
+        assert image_kept == image <> @digest
+      end
+    end
+
+    @tag evidence: "D-237"
+    test "is refused, and recorded, outside the path of its repository, naming that path", c do
+      for image <- [
+            "ghcr.io/empoweredhouse/ledger-x",
+            "ghcr.io/empoweredhouse/ledgerx",
+            "ghcr.io/empoweredhouse/other"
+          ] do
+        assert json_response(run(c, image <> @digest), 422) == %{
+                 "error" => "image_not_allowed",
+                 "message" =>
+                   "This pipeline can register or deploy only images under " <>
+                     "ghcr.io/empoweredhouse/ledger, the path of the repository it runs in. " <>
+                     "Push the image under that path, or ask a person who can deploy the " <>
+                     "application to deploy it."
+               }
+      end
+
+      assert Repo.all(Build) == []
+
+      assert for(e <- events(:refused), do: {e.reason, Map.delete(e.details, "on_behalf_of")}) ==
+               for(
+                 image <- [
+                   "ghcr.io/empoweredhouse/ledger-x",
+                   "ghcr.io/empoweredhouse/ledgerx",
+                   "ghcr.io/empoweredhouse/other"
+                 ],
+                 do:
+                   {"image_not_allowed",
+                    %{
+                      "application" => "ledger",
+                      "image" => image <> @digest,
+                      "allowed_repository" => "ghcr.io/empoweredhouse/ledger"
+                    }}
+               )
+    end
+
+    @tag evidence: "D-237"
+    test "on another registry the installation allows is not narrowed", c do
+      image = "registry.example.com/team/other" <> @digest
+      assert %{"build" => %{"image" => ^image}} = json_response(run(c, image), 201)
+    end
+
+    @tag evidence: "D-237"
+    test "of a person is not narrowed", c do
+      image = "ghcr.io/empoweredhouse/other" <> @digest
+      conn = register(person_credential(c.grace), parts(image: image))
+
+      assert %{"build" => %{"image" => ^image}} = json_response(conn, 201)
+    end
+  end
+
   describe "a person" do
     test "registers a build with no token's fields, as stated by them", c do
       stated = %{"commit" => String.duplicate("e", 40), "ref" => "refs/heads/main"}

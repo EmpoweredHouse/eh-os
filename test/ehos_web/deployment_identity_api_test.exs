@@ -315,6 +315,124 @@ defmodule EhosWeb.DeploymentIdentityAPITest do
     end
   end
 
+  # D-237, outcome 3: a pipeline of EmpoweredHouse/ledger deploys only the images of its own
+  # repository on ghcr.io, by the repository GitHub's token named, lowercased.
+  describe "the image it deploys" do
+    @digest "@sha256:" <> String.duplicate("a", 64)
+
+    defp deploy_image(c, environment, image) do
+      build_conn()
+      |> as(c.credential)
+      |> post(
+        "/api/v1/deployments?" <> URI.encode_query(%{environment: environment, image: image}),
+        File.read!(@v2)
+      )
+    end
+
+    defp deploy_refusals(environment),
+      do:
+        Repo.all(
+          from e in Event,
+            where:
+              e.action == "deployment.deploy" and e.outcome == :refused and
+                fragment("?->>'environment' = ?", e.details, ^environment),
+            select: {e.reason, e.details},
+            order_by: fragment("?->>'image'", e.details)
+        )
+        |> Enum.map(fn {reason, details} -> {reason, Map.delete(details, "on_behalf_of")} end)
+
+    @tag evidence: "D-237"
+    test "is deployed under the path of its repository, or under that path after a slash", c do
+      {conn, name} = ephemeral(c)
+      json_response(conn, 201)
+
+      for image <- ["ghcr.io/empoweredhouse/ledger", "ghcr.io/empoweredhouse/ledger/worker"] do
+        assert %{"deployment" => id} = json_response(deploy_image(c, name, image <> @digest), 201)
+        assert Repo.get!(Deployment, id).image == image <> @digest
+      end
+    end
+
+    @tag evidence: "D-237"
+    test "is refused, and recorded, outside the path of its repository, naming that path", c do
+      {conn, name} = ephemeral(c)
+      json_response(conn, 201)
+
+      images = [
+        "ghcr.io/empoweredhouse/ledger-x",
+        "ghcr.io/empoweredhouse/ledgerx",
+        "ghcr.io/empoweredhouse/other"
+      ]
+
+      for image <- images do
+        assert json_response(deploy_image(c, name, image <> @digest), 422) == %{
+                 "error" => "image_not_allowed",
+                 "message" =>
+                   "This pipeline can register or deploy only images under " <>
+                     "ghcr.io/empoweredhouse/ledger, the path of the repository it runs in. " <>
+                     "Push the image under that path, or ask a person who can deploy the " <>
+                     "application to deploy it."
+               }
+      end
+
+      assert Repo.all(Deployment) == []
+
+      assert deploy_refusals(name) ==
+               for(
+                 image <- images,
+                 do:
+                   {"image_not_allowed",
+                    %{
+                      "environment" => name,
+                      "image" => image <> @digest,
+                      "allowed_repository" => "ghcr.io/empoweredhouse/ledger"
+                    }}
+               )
+    end
+
+    @tag evidence: "D-237"
+    test "on another registry the installation allows is not narrowed", c do
+      {conn, name} = ephemeral(c)
+      json_response(conn, 201)
+      image = "registry.example.com/team/other" <> @digest
+
+      assert %{"deployment" => id} = json_response(deploy_image(c, name, image), 201)
+      assert Repo.get!(Deployment, id).image == image
+    end
+
+    @tag evidence: "D-237"
+    test "from a build a person registered is narrowed too", c do
+      {conn, name} = ephemeral(c)
+      json_response(conn, 201)
+      image = "ghcr.io/empoweredhouse/other" <> @digest
+
+      build =
+        Repo.insert!(%Build{
+          application_id: c.application.id,
+          image: image,
+          image_digest: "sha256:" <> String.duplicate("a", 64),
+          manifest: File.read!(@v2),
+          manifest_digest: "sha256:" <> String.duplicate("d", 64),
+          bundle_digest: String.duplicate("e", 64),
+          graph_skipped_versions: [],
+          stated: %{},
+          registered_by_id: c.grace.id,
+          registered_at: DateTime.utc_now()
+        })
+
+      {:ok, set} = Landscape.read("ledger", [ledger_graph()])
+      :ok = Landscape.keep_for_build(build.id, build.application_id, set)
+      query = %{environment: name, application: c.application.name, build: build.id}
+
+      conn =
+        build_conn()
+        |> as(c.credential)
+        |> post("/api/v1/deployments?" <> URI.encode_query(query), "")
+
+      assert %{"error" => "image_not_allowed"} = json_response(conn, 422)
+      assert Repo.all(Deployment) == []
+    end
+  end
+
   describe "everywhere else" do
     test "it is refused with 403, and the refusal names the identity and the person", c do
       for path <- [

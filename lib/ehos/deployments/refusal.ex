@@ -71,6 +71,10 @@ defmodule Ehos.Deployments.Refusal do
   def sentence(:image_not_allowed, %{"allowed_prefixes" => [_ | _] = prefixes}, _about),
     do: "the installation runs only images under #{Enum.join(prefixes, ", ")}"
 
+  # D-237: a pipeline's image, outside the path of the repository it runs in.
+  def sentence(:image_not_allowed, %{"allowed_repository" => path}, _about),
+    do: "the pipeline can deploy only images under #{path}, the path of its repository"
+
   def sentence(:not_its_environment, _details, about),
     do: "#{about["environment"]} is an ephemeral environment of another application"
 
@@ -110,6 +114,10 @@ defmodule Ehos.Deployments.Refusal do
 
   @spec summary(Ehos.Deployments.refusal()) :: String.t()
   def summary(reason) when is_map_key(@summaries, reason), do: @summaries[reason]
+
+  def summary({:image_not_allowed, path}),
+    do: "the pipeline can deploy only images under #{path}, the path of its repository"
+
   def summary(reasons) when is_list(reasons), do: "the manifest is refused"
   def summary(%Ecto.Changeset{}), do: "the deployment could not be recorded"
   def summary(reason), do: "the deployment was refused (#{inspect(reason)})"
