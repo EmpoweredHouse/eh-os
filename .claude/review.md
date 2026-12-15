@@ -509,3 +509,10 @@ Look for these on purpose; each one has already happened here.
   and one address could refuse everyone (#2279). Check, in Traefik's documentation for the pinned
   version, that each such middleware groups as its comment claims, and that the chart test
   compares the whole middleware.
+- An `after` that cleans up runs only when the process lives on. A linked process that ends with an
+  error ends its caller too, unless the caller traps exits, and that passes every `after` and
+  `rescue`. Two common cases are a value made in the process's init, as `Agent.start_link(fun)`
+  does, and an exit from a pool's timeout outside a `catch :exit`. #952's measuring task made its
+  first credential so: a failed sign-in would have left its k3d cluster, which holds port 443, and
+  the run's signed-in token stores on disk. Make the value in the caller, and catch exits where the
+  cleanup must run.

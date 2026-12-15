@@ -19,6 +19,8 @@ defmodule Ehos.Dev.ReferenceUsage.Console do
   # Every LiveView of the console a person reaches (lib/ehos_web/router.ex), with the application
   # `ledger` and the environment `production` where a page names them. The test of this module
   # holds it to the router.
+  # Each page at the address it is drawn at: one that sends the browser on (an old address, a
+  # page that picks its first environment) answers 302, and is counted as failed.
   @pages [
     "/applications",
     "/applications/ledger",
@@ -30,7 +32,7 @@ defmodule Ehos.Dev.ReferenceUsage.Console do
     "/applications/ledger/previews",
     "/applications/ledger/access",
     "/applications/ledger/secrets",
-    "/applications/ledger/logs",
+    "/applications/ledger/logs?environment=production",
     "/applications/ledger/settings",
     "/people",
     "/installation",
@@ -40,7 +42,6 @@ defmodule Ehos.Dev.ReferenceUsage.Console do
     "/installation/templates",
     "/installation/templates/new",
     "/installation/templates/sandbox",
-    "/installation/templates/sandbox/edit",
     "/installation/resources",
     "/installation/resources/shared",
     "/installation/domains",
@@ -51,7 +52,7 @@ defmodule Ehos.Dev.ReferenceUsage.Console do
     "/promotions",
     "/deploy",
     "/landscape",
-    "/environments/production/landscape",
+    "/landscape?environment=production",
     "/bindings",
     "/ehos-yaml",
     "/account/profile",

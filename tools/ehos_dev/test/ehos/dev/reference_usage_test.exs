@@ -856,7 +856,11 @@ defmodule Ehos.Dev.ReferenceUsageTest do
       "/bindings/:principal"
     ]
 
-    for route <- routes -- unknown do
+    # An address that only sends the browser on to a page the list opens.
+    sent_on = ["/installation/templates/:name/edit", "/environments/:name/landscape"]
+    paths = Enum.map(Console.pages(), &(&1 |> URI.parse() |> Map.fetch!(:path)))
+
+    for route <- routes -- (unknown ++ sent_on) do
       pattern =
         route
         |> String.split("/")
@@ -865,7 +869,7 @@ defmodule Ehos.Dev.ReferenceUsageTest do
           &if(String.starts_with?(&1, ":"), do: "[^/]+", else: Regex.escape(&1))
         )
 
-      assert Enum.any?(Console.pages(), &Regex.match?(~r/\A#{pattern}\z/, &1)),
+      assert Enum.any?(paths, &Regex.match?(~r/\A#{pattern}\z/, &1)),
              "no page opens #{route}"
     end
 
