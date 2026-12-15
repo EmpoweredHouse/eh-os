@@ -38,8 +38,9 @@ monitoring many applications, and the reasoning across applications that D-20 na
 
 The founders set the terms. EHOS runs without a license and asks to be registered. A person gets a
 license easily, at any time after installing, and moves from no license to CE and from CE to EE
-without reinstalling. Each registered installation reports to EmpoweredHouse once a week. A license
-is checked without EmpoweredHouse's server, so that the server's load and its outages never stop an
+without reinstalling. Each registered installation reports to EmpoweredHouse once a week, by
+default; an administrator can cut the report to what renewing the license needs, and the console
+shows what was sent. A license is checked without EmpoweredHouse's server, so that the server's load and its outages never stop an
 installation. The protection is not meant to stop a determined person: EHOS's code is public, and
 the license, not the code, forbids changing it (D-211).
 
@@ -63,7 +64,8 @@ from the governance plane to EmpoweredHouse.
 - The code prevents using an Enterprise feature by accident. Deliberate circumvention is a matter
   for the license and the agreement, not for the code (D-211).
 - What an installation sends to EmpoweredHouse is documented, carries no data about the company's
-  people, and says of its applications only how many there are.
+  people, and says of its applications only how many there are. The console shows each body sent,
+  and an administrator can cut it to what renewing the license needs.
 
 ## Considered options
 
@@ -142,8 +144,9 @@ and says why.
 Registration takes nothing away: CE and unregistered allow the same, and registration only removes
 the request to register. EE has no trial license for an installation a company runs: anyone can try
 EHOS's CE in full. Whether EmpoweredHouse's sandbox shows EE is D-211's open question. An
-installation that was registered keeps trying its report until the chart's setting turns the report
-off, so that it renews on its own after an outage.
+installation that was registered keeps trying its weekly call, so that it renews on its own after
+an outage, until the chart's setting for an installation with no internet access turns the call
+off.
 
 When a license lapses, an Enterprise feature keeps doing everything that narrows access or
 protects the installation, and stops only what widens access or adds something new:
@@ -232,9 +235,10 @@ from two places.
   the installation's key, the person uploads it at `get-license.empowered.house` and downloads the
   license, then uploads that in the console or with `ehosctl license install <file>`.
 - Only a person bound to `ehos.administrator` for the whole platform may register, refresh or
-  install a license, and each is an audit action. Every action of the License page has its route in
-  EHOS's API and its command in `ehosctl` (`show`, `register`, `refresh`, `install`), with its row
-  in [ehosctl.md](../ehosctl.md), in the same change that adds it.
+  install a license, or turn the report off or on, and each is an audit action. Every action of the
+  License page has its route in EHOS's API and its command in `ehosctl` (`show`, `register`,
+  `refresh`, `install`, `report`), with its row in [ehosctl.md](../ehosctl.md), in the same change
+  that adds it.
 
 ### The weekly report
 
@@ -247,6 +251,14 @@ from two places.
   the current license names are in use, as names from the release's list and nothing else. It
   holds no name of an application, no data of an application and
   nothing about the company's people.
+- The report is on by default. A person bound to `ehos.administrator` for the whole platform can
+  turn it off, and on again, on the console's License page or with `ehosctl license report off`
+  (`on`), and each change is an audit action. With the report off, the weekly call carries only
+  what renewing the license needs: the installation's identifier, the license's identifier and the
+  version of EHOS. The license renews as before, so turning the report off takes nothing away.
+- The License page says that the installation reports to `get-license.empowered.house`, whether
+  the full report or only what renewal needs is sent, when the last call was made and how it ended,
+  and shows the body of the last call exactly as it was sent. `ehosctl license show` shows the same.
 - `get-license.empowered.house` links each report to the person who registered and their company,
   and sees the address it came from, so it processes personal data under the GDPR. It publishes
   what it keeps, why and for how long before anyone registers, and keeps only an installation's
@@ -260,7 +272,7 @@ from two places.
   against the public CAs, and follows no redirect. A report's `aud` is the address it is sent to,
   and `get-license.empowered.house` refuses one whose `aud` is not its own, so a report sent
   elsewhere cannot be replayed to it. The address is a setting of the chart, and an installation
-  with no internet access can turn the report off.
+  with no internet access turns the call off and renews its license offline.
 
 ### What the code does not try
 
@@ -356,6 +368,12 @@ Tests to write with the code (none exists yet):
 - An unregistered installation sends no report; a lapsed CE installation keeps sending it.
 - The report's body has exactly the fields this record lists, and the call has a bounded timeout
   and response size.
+- A new installation sends the full report. With the report off, the body has only the
+  installation's identifier, the license's identifier and the version of EHOS, and the license
+  still renews. Only an administrator for the whole platform can turn the report off or on, and each
+  change is in the audit log.
+- The License page and `ehosctl license show` show the body of the last call, byte for byte the one
+  sent.
 - The chart refuses an address that is not `https`; the call fails on an untrusted certificate, a
   wrong name and a redirect; the server refuses a report whose `aud` is not its own.
 
