@@ -1,8 +1,8 @@
 {
   "schema": "ehos.reference_usage/v1",
-  "about": "Three runs of mix ehos.reference_usage, each on a new k3d cluster. The derived values are the higher of runs 1 and 2, per pod and for the node; run 3 is the check and is not used for them. check_above lists each value of run 3 above runs 1 and 2, for every field it derives. A pod with one_sample true was seen in one sample only, mostly after it ended (a short Job): its values are not its peak, and a request for it comes from another source. A pod's name drops the hash that a Job or a DaemonSet adds. A run that a later mix ehos.reference_usage adds is not in the derived values.",
+  "about": "Three runs of mix ehos.reference_usage, each on a new k3d cluster. The derived values are the higher of runs 1 and 2, per pod and for the node; run 3 is the check and is not used for them. check_above lists each value of run 3 above runs 1 and 2, for each memory and CPU field. A pod with one_sample true was seen in one sample only, mostly after it ended (a short Job): its values are not its peak, and a request for it comes from another source. A pod's name drops the hash that a Job or a DaemonSet adds. A run that a later mix ehos.reference_usage adds is not in the derived values.",
   "discarded": [
-    "A run before run 1, from 16:40 to 16:53 UTC on 15 December 2026, is not here: another k3d cluster on the same Docker host ran from 16:42:15 to 16:43:40 UTC, in its steady traffic, and shared its CPUs and memory. Its node's peak minute was 1095 millicores, against 512 to 571 in the runs here."
+    "A run before run 1, from 16:40 to 16:53 UTC on 15 December 2026, is not here: another k3d cluster on the same Docker host ran from 16:42:15 to 16:43:40 UTC, in its steady traffic, and shared its CPUs and memory."
   ],
   "derived_from_runs": [
     1,
