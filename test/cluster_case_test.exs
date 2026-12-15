@@ -292,6 +292,9 @@ defmodule Ehos.ClusterCaseTest do
       assert ClusterCase.redacted(line) ==
                ~S({"message":"dsn: \"host=h password=[password]\" and [::1]:5432"})
 
+      assert ClusterCase.redacted("password=ab\\cd\\ psql password=\\ x password=q\\") ==
+               "password=[password] psql password=[password] x password=[password]"
+
       ipv6 = ~s(authority: "[::1]:5432")
       assert ClusterCase.redacted(ipv6) == ipv6
 
