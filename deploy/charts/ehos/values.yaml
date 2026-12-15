@@ -837,12 +837,28 @@ telemetry:
         cpu: "1"
         memory: 512Mi
         ephemeral-storage: 128Mi
-    # -- A Secret in ehos-system whose key `password`, letters and digits only, the collector writes
-    # with and the governance plane reads with. Empty generates one on install and reads it back on
-    # upgrade, which a render without the cluster (`helm template`, Argo CD) cannot do. The store
-    # reads a changed password within seconds; the collector reads it when it starts, so restart
-    # it after a change (`kubectl -n ehos-system rollout restart daemonset/<release>-telemetry-collector`).
+    # -- A Secret in ehos-system with three keys, each letters and digits only (D-232):
+    # `collector-password`, with which the collector writes, `governance-password`, with which the
+    # governance plane reads, and `admin-key`, which only the store reads. Empty generates one on
+    # install and reads it back on upgrade, which a render without the cluster (`helm template`,
+    # Argo CD) cannot do. After a change, restart the pods that read it: the README's "The log
+    # store's credentials" says which.
     existingSecret: ""
+    proxy:
+      # -- vmauth, the only way to the store (D-232), pinned by digest: v1.158.0. The collector's
+      # credential reaches only the insert path, and the governance plane's only the query and the tail.
+      imageName: docker.io/victoriametrics/vmauth:v1.158.0@sha256:40858d99ad669061db5ef48863f78d13e02edce45c53dcad0e4101ca8a7b3661
+      # -- Requests and limits of the proxy's container. It keeps nothing: each line written and read
+      # passes through it.
+      resources:
+        requests:
+          cpu: 10m
+          memory: 32Mi
+          ephemeral-storage: 16Mi
+        limits:
+          cpu: 500m
+          memory: 128Mi
+          ephemeral-storage: 64Mi
   destination:
     # -- An OTLP/HTTP endpoint that also receives every log line, and the traces workloads send:
     # https, such as `https://otlp.example.com`, or http to a Service in the cluster
