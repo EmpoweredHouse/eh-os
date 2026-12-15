@@ -38,11 +38,11 @@ monitoring many applications, and the reasoning across applications that D-20 na
 
 The founders set the terms. EHOS runs without a license and asks to be registered. A person gets a
 license easily, at any time after installing, and moves from no license to CE and from CE to EE
-without reinstalling. Each registered installation reports to EmpoweredHouse once a week, by
-default; an administrator can cut the report to what renewing the license needs, and the console
-shows what was sent. A license is checked without EmpoweredHouse's server, so that the server's
-load and its outages never stop an installation. The protection is not meant to stop a determined
-person: EHOS's code is public, and the license, not the code, forbids changing it (D-211).
+without reinstalling. Each registered installation reports to EmpoweredHouse as often as its license
+says, every 7 days by default; an administrator can cut the report to its minimum, and the console
+shows what was sent. A license is checked without EmpoweredHouse's server, so that the server's load
+and its outages never stop an installation. The protection is not meant to stop a determined person:
+EHOS's code is public, and the license, not the code, forbids changing it (D-211).
 
 Today EHOS has no notion of a license, of an installation's identity outside itself, or of a call
 from the governance plane to EmpoweredHouse.
@@ -65,11 +65,12 @@ from the governance plane to EmpoweredHouse.
   for the license and the agreement, not for the code (D-211).
 - What an installation sends to EmpoweredHouse is documented, carries no data about the company's
   people, and says of its applications only how many there are. The console shows each body sent,
-  and an administrator can cut it to what renewing the license needs.
+  and an administrator can cut it to its minimum.
 
 ## Considered options
 
-1. A signed license checked offline, valid for 30 days and renewed by a weekly report
+1. A signed license checked offline, valid for the period bought, with a report as often as the
+   license says
 2. A license checked online against EmpoweredHouse's server at start and before each use of an
    Enterprise feature
 3. A signed license checked offline, valid for a year, with no report
@@ -77,10 +78,10 @@ from the governance plane to EmpoweredHouse.
 
 ## Decision outcome
 
-Chosen option: **"A signed license checked offline, valid for 30 days and renewed by a weekly
-report"**, because it is the only option where EmpoweredHouse's server is never on the path of
-anything an installation does, and still learns, every week, which installations run and on which
-edition.
+Chosen option: **"A signed license checked offline, valid for the period bought, with a report as
+often as the license says"**, because it is the only option where EmpoweredHouse's server is never
+on the path of anything an installation does, and still learns, every few days, which
+installations run and on which edition.
 
 ### Features, not a count
 
@@ -144,17 +145,17 @@ and says why.
 | State | How it is reached | What it allows | Report |
 | --- | --- | --- | --- |
 | Unregistered | a new installation | everything CE has; the console and `ehosctl` ask to register | none |
-| CE | registration at `get-license.empowered.house` | everything CE has | weekly |
-| CE lapsed | a CE license whose `exp` passed | the same as unregistered, and the request to register is shown again | weekly, still tried |
-| EE | an agreement with EmpoweredHouse | everything CE has, and the features the license names | weekly |
-| EE lapsed | an EE license whose `exp` passed | everything CE has; each feature keeps what narrows and protects, and stops what widens, as the paragraph below says | weekly, still tried |
+| CE | registration at `get-license.empowered.house` | everything CE has | as the license says |
+| CE lapsed | a CE license whose `exp` passed | the same as unregistered, and the request to register is shown again | still tried |
+| EE | an agreement with EmpoweredHouse | everything CE has, and the features the license names | as the license says |
+| EE lapsed | an EE license whose `exp` passed | everything CE has; each feature keeps what narrows and protects, and stops what widens, as the paragraph below says | still tried |
 
 Registration takes nothing away: CE and unregistered allow the same, and registration only removes
 the request to register. EE has no trial license for an installation a company runs: anyone can try
 EHOS's CE in full. Whether EmpoweredHouse's sandbox shows EE is D-211's open question. An
-installation that was registered keeps trying its weekly call, so that it renews on its own after
-an outage, until the chart's setting for an installation with no internet access turns the call
-off.
+installation that was registered keeps trying its call, so that it gets its next license on its own
+after an outage, until the chart's setting for an installation with no internet access turns the
+call off.
 
 When a license lapses, an Enterprise feature keeps doing everything that narrows access or
 protects the installation, and stops only what widens access or adds something new:
@@ -187,23 +188,28 @@ provider never signed in before may sign in after a lapse.
   ([D-213](0213-an-application-signs-with-a-key-that-ehos-keeps-in-openbao-s-transit-engine-and-never-gives-it.md)).
 - Its header's `typ` is `ehos-license+jwt`. Its claims: `iss`, `sub` (the installation's
   identifier), `org` (the company's name), `edition` (`ce` or `ee`), `features` (a list of names,
-  empty in a CE license, and in an EE license until a record names the first feature), `report`
-  (`weekly`, `minimal` or `none`, as "The weekly report" says), `jti` (the license's identifier),
-  `iat` and `exp`. A license whose `edition` is `ce` and whose `features` is not empty is refused.
-  An installation ignores a name in `features` that its release does not know, so a license can name
-  a feature before every installation runs the release that has it. It compares each name, as a
-  string, with its release's list once the signature holds. A feature's name is never reused or
-  renamed, so a license never turns on in a later release something other than what it was signed
-  for.
-- `exp` is 30 days after `iat`, and `report` is `weekly`. These are the defaults
-  `get-license.empowered.house` issues, and the ones registration gives.
-- A person of EmpoweredHouse can issue a special license on `get-license.empowered.house`: they
-  choose its edition, its features, its `report` and its `exp`, and write the reason, such as an
-  agreement or a non-profit's terms, which the server keeps with the license. A license with
-  `report` `minimal` or `weekly` lasts at most 366 days. A license with `report` `none` makes no
-  call and so never renews: it lasts as long as its agreement, which may be a year for an
-  installation with no internet access, or ten years or more for a company that allows no call to
-  EmpoweredHouse.
+  empty in a CE license, and in an EE license until a record names the first feature), `report` (the
+  days between two reports, from 1 to 30, or `none`), `jti` (the license's identifier), `iat`, and
+  `nbf` and `exp` (from when and until when it holds). A license whose `edition` is `ce` and whose
+  `features` is not empty is refused. An installation ignores a name in `features` that its release
+  does not know, so a license can name a feature before every installation runs the release that has
+  it. It compares each name, as a string, with its release's list once the signature holds. A
+  feature's name is never reused or renamed, so a license never turns on in a later release
+  something other than what it was signed for.
+- A person who buys EE on `get-license.empowered.house` chooses 1, 3, 6 or 12 months, and gets
+  `report` 7. Registration gives a CE license for 12 months, with `report` 7, and each report brings
+  a new one, so a CE installation that reports stays registered.
+- A person of EmpoweredHouse can issue any license on `get-license.empowered.house`: they choose
+  its edition, its features, its `nbf` and `exp` from a date picker, and its `report` from 1 to 30
+  days or `none`, and write the reason, such as an agreement or a non-profit's terms, which the
+  server keeps with the license. Only EmpoweredHouse issues `none`. A license with `report` `none`
+  makes no call: it holds until its `exp`, which may be ten years or more for a company that allows
+  no call to EmpoweredHouse.
+- An installation keeps every license it receives until its `exp` passes. The license in force is,
+  of those whose `nbf` has passed, the one issued last. A license bought before the current one ends
+  starts when the current one ends, so the installation holds it before then, and the change needs
+  no call at that moment; a change that starts at once, such as from CE to EE or a new feature, is
+  issued last and takes over.
 - Each release of eh-os carries the public keys that may sign a license, each under its `kid`, the
   JWK thumbprint of that public key (RFC 7638, SHA-256, base64url): two keys never share a `kid`,
   and a key's `kid` never changes, while a rotated or imported version, being another key, has its
@@ -211,33 +217,32 @@ provider never signed in before may sign in after a lapse.
   every supported release carries, and a standby key that EmpoweredHouse keeps outside any
   installation. A new key version is signed with only once no supported release lacks it.
 - A lost or leaked signing key is replaced by the standby one without a release: `ehos-admin`
-  imports it into OpenBao at the application's standby path (D-213),
-  `get-license.empowered.house` signs with it once its public key is shown to match the standby
-  `kid`, and the next release carries a new standby key, which `ehos-admin` later imports as a new
-  version of the standby key. When the key was leaked, the renewal also brings a statement, signed
-  with the standby key, that the old `kid` is revoked; the installation keeps it and refuses that
-  `kid` from then on.
-- Each release of eh-os also carries the `kid`s and the license `jti`s that EmpoweredHouse has
-  revoked, and an installation refuses a key or a license its release lists. This is how a license
-  that never renews is taken back: when the installation upgrades.
+  imports it into OpenBao at the application's standby path (D-213), `get-license.empowered.house`
+  signs with it once its public key is shown to match the standby `kid`, and the next release
+  carries a new standby key, which `ehos-admin` later imports as a new version of the standby key.
+  When the key was leaked, the next report also brings a statement, signed with the standby key,
+  that the old `kid` is revoked; the installation keeps it and refuses that `kid` from then on.
+- EmpoweredHouse can revoke a license by its `jti`. The answer to a report carries the revoked
+  licenses of that installation, and each release of eh-os carries every revoked `kid` and `jti`; an
+  installation refuses a key or a license either lists. A license with `report` `none` is taken back
+  only when the installation upgrades.
 - The governance plane checks a license with no network call: the header's `typ` is
   `ehos-license+jwt`, its `alg` is `Ed25519` and its `kid` one the release carries and not revoked;
   the header carries no key of its own (`jwk`, `jku`, `x5u`), and a license whose header does is
-  refused; a license whose `edition` is `ce` names no features; the signature holds; `iss` is `get-license.empowered.house`; `sub` is its own
-  identifier; `iat` is not ahead of its clock by more than a small skew; `exp` is ahead of its
-  clock, and at most 366 days after `iat` unless `report` is `none`; neither its `kid` nor its `jti` is
-  one the release lists as revoked. A license whose `iat` is older than the one it holds is not
-  installed.
+  refused; a license whose `edition` is `ce` names no features; the signature holds; `iss` is
+  `get-license.empowered.house`; `sub` is its own identifier; `iat` is not ahead of its clock by
+  more than a small skew; `exp` is later than `nbf` and ahead of its clock; `report` is from 1 to
+  30 or `none`; neither its `kid` nor its `jti` is revoked.
 
 ### The installation's identity
 
 At its first start the governance plane makes an Ed25519 key pair for the installation and keeps
 it in its database. The identifier of the installation is the thumbprint of the public key
 ([RFC 7638](https://www.rfc-editor.org/rfc/rfc7638), SHA-256, base64url). The private key signs
-what the installation sends `get-license.empowered.house`: its weekly report, and its request for a
+what the installation sends `get-license.empowered.house`: its report, and its request for a
 license. Each carries `iat`, `aud` and a `jti`, and the server refuses one that is old or seen
 before. Whoever holds a copy of the private key, or of the governance database, can report and
-renew that one installation's license from elsewhere; the server flags one identifier reporting
+get the licenses of that one installation from elsewhere; the server flags one identifier reporting
 from two places.
 
 ### Getting and changing a license
@@ -249,7 +254,7 @@ from two places.
   the installation's identifier the page shows with the console's, and chooses CE. The governance
   plane polls, then receives and keeps the license. Nobody copies a file.
 - **Moving to EE, or back**, changes nothing in the installation: EmpoweredHouse changes the
-  license at `get-license.empowered.house`, and the next weekly report, or "Check now" in the
+  license at `get-license.empowered.house`, and the next report, or "Check now" in the
   console (`ehosctl license refresh`), brings it.
 - **Offline**, for an installation with no internet access: the console gives a request signed with
   the installation's key, the person uploads it at `get-license.empowered.house` and downloads the
@@ -260,28 +265,28 @@ from two places.
   `refresh`, `install`, `report`), with its row in [ehosctl.md](../ehosctl.md), in the same change
   that adds it.
 
-### The weekly report
+### The report
 
-- Once a week, at a time chosen at random when the installation registers, a registered
-  installation sends `get-license.empowered.house` its signed report, and receives its license again
-  with a new `exp`. A failed report is retried with a capped, growing delay, with jitter; the
-  license's 30 days absorb weeks of outage.
+- Every `report` days of the license in force, at a time chosen at random when the installation
+  registers, a registered installation sends `get-license.empowered.house` its signed report, and
+  receives every license the server holds for it that has not ended, and the revocations. A failed
+  report is retried with a capped, growing delay, with jitter; a license holds until its `exp`
+  whatever the report does.
 - The report holds: the installation's identifier, the license's identifier, the version of EHOS,
   the number of applications, of utility services and of environments, and which of the features
   the current license names are in use, as names from the release's list and nothing else. It
   holds no name of an application, no data of an application and
   nothing about the company's people.
-- The license's `report` sets the most an installation sends. With `weekly`, the full report;
-  with `minimal`, only what renewing the license needs; with `none`, nothing, and the License page
-  says that the license allows no call. An administrator of the installation can send less than the
-  license allows, never more.
+- The license's `report` sets how often the installation reports. With `none`, it makes no call,
+  and the License page says that the license allows none. An administrator of the installation can
+  cut what is sent, never send more often.
 - The report is on by default. A person bound to `ehos.administrator` for the whole platform can
   turn it off, and on again, on the console's License page or with `ehosctl license report off`
-  (`on`), and each change is an audit action. With the report off, the weekly call carries only
-  what renewing the license needs: the installation's identifier, the license's identifier and the
-  version of EHOS. The license renews as before, so turning the report off takes nothing away.
+  (`on`), and each change is an audit action. With the report off, the call carries only its
+  minimum: the installation's identifier, the license's identifier and the version of EHOS. It
+  still brings licenses and revocations, so turning the report off takes nothing away.
 - The License page says that the installation reports to `get-license.empowered.house`, whether
-  the full report or only what renewal needs is sent, when the last call was made and how it ended,
+  the full report or only its minimum is sent, when the last call was made and how it ended,
   and shows the body of the last call exactly as it was sent. `ehosctl license show` shows the same.
 - `get-license.empowered.house` links each report to the person who registered and their company,
   and sees the address it came from, so it processes personal data under the GDPR. It publishes
@@ -296,7 +301,7 @@ from two places.
   against the public CAs, and follows no redirect. A report's `aud` is the address it is sent to,
   and `get-license.empowered.house` refuses one whose `aud` is not its own, so a report sent
   elsewhere cannot be replayed to it. The address is a setting of the chart, and an installation
-  with no internet access turns the call off and renews its license offline.
+  with no internet access turns the call off and installs its licenses offline.
 
 ### What the code does not try
 
@@ -304,19 +309,19 @@ EHOS does not obfuscate the license check, pin the license server's certificate,
 code was changed. A person who controls the server can change the code or the report; ELv2 forbids
 it (D-211), and the report cannot turn a feature on, since the license, not the report, names the
 features and only EmpoweredHouse can sign one. `get-license.empowered.house` flags what does not
-fit: a report that names a feature in use that its license does not name, one identifier reporting from two places,
-a version that was never released. EmpoweredHouse answers a flag with a conversation, and an EE
-agreement may give it the right to audit an installation.
+fit: a report that names a feature in use that its license does not name, one identifier reporting
+from two places, a version that was never released. EmpoweredHouse answers a flag with a
+conversation, and an EE agreement may give it the right to audit an installation.
 
 ### Where the code is
 
 All of it is in one module, `Ehos.Licensing`, the function ELv2 protects: checking a license,
 answering whether a feature is on, the installation's identity and the report. Every Enterprise
 feature asks `Ehos.Licensing` before it widens access or adds something, and nothing else decides
-it; what narrows access never asks. The license is verified once, when it is installed or renewed
+it; what narrows access never asks. The license is verified once, when it is installed
 and when the governance plane starts, and the features it turns on are kept in memory on every
 node, so that a question is a lookup and a comparison of `exp` with the clock, with no database
-read and no signature check. A node that installs or renews a license, or receives a revocation,
+read and no signature check. A node that installs a license, or receives a revocation,
 tells every other node, which verifies the license again from the database; every node also does
 so every hour, in case a message was lost.
 `get-license.empowered.house` is an application EmpoweredHouse runs on its own installation of
@@ -326,9 +331,9 @@ EHOS, made with `ehosctl init`, in a repository of its own.
 
 - Good, because nothing in CE rewards putting more into one application or one domain, so the
   editions never push a team toward the design EHOS exists to prevent.
-- Good, because an outage of `get-license.empowered.house` changes nothing for 30 days, and after
-  that stops only what an Enterprise feature adds; with a weekly report, that is four missed
-  reports in a row.
+- Good, because an outage of `get-license.empowered.house` changes nothing: a license holds until
+  its `exp` whatever the report does, and a license bought ahead is held before the current one
+  ends.
 - Good, because moving between editions needs no action in the installation beyond a click.
 - Good, because EmpoweredHouse learns which companies run EHOS, how many applications each has and
   which features they use, which is the list it offers EE to.
@@ -346,21 +351,22 @@ EHOS, made with `ehosctl init`, in a repository of its own.
 - Bad, because where the line runs in each area is a judgement, and a line drawn too low leaves CE
   unsafe and is read as charging for safety. Mitigation: the line keeps in CE every control that
   protects one team, and each feature's record argues its line.
-- Bad, because the governance plane now calls a host outside the installation once a week.
-  Mitigation: the call is documented, holds no data about the company's people, and of its
+- Bad, because the governance plane now calls a host outside the installation every few days, 7 by
+  default. Mitigation: the call is documented, holds no data about the company's people, and of its
   applications only counts, goes through the egress proxy, can be turned off, and a failed call
   blocks nothing.
 - Bad, because anyone who controls an installation can change the code or the report. Accepted
   (D-211): the license forbids it, and the server flags what does not fit.
-- Bad, because an installation that stops renewing never learns that a key was revoked, and trusts
-  a leaked signing key for as long as it runs that release. Mitigation: a license that can renew
-  lasts at most 366 days by the check itself, every installation that renews receives the
-  revocation, and every release carries it.
-- Bad, because a license with `report` `none` cannot be taken back before its `exp` from an
-  installation that does not upgrade, and a company that stops paying, or a non-profit that stops
-  being one, keeps it. Accepted: EmpoweredHouse issues one only when an agreement asks for it,
-  keeps the reason with it, and the agreement and ELv2 (D-211), not the code, bind the company;
-  the next release the installation runs refuses a revoked license.
+- Bad, because an installation that stops reporting never learns that a key was revoked, and trusts
+  a leaked signing key for as long as it runs that release. Mitigation: every installation that
+  reports receives the revocation, and every release carries it.
+- Bad, because a license holds until its `exp`: an installation that blocks its report keeps what
+  it bought, and a license with `report` `none` cannot be taken back before its `exp` from an
+  installation that does not upgrade, so a refund, or a non-profit that stops being one, does not
+  end it. Accepted: a license lasts at most what was bought or agreed, EmpoweredHouse issues
+  `none` only when an agreement asks for it and keeps the reason with it, the agreement and ELv2
+  (D-211), not the code, bind the company, and the next release the installation runs refuses a
+  revoked license.
 - Bad, because registration collects a person's email and a company's name, and every report is
   linked to them, including which Enterprise features, such as sign-in through an identity
   provider, a company uses. Mitigation: the GDPR notice above, and only the latest list kept.
@@ -377,10 +383,12 @@ Tests to write with the code (none exists yet):
 
 - A license with a valid signature, the installation's `sub` and a future `exp` turns on the
   features it names; a changed claim, another `sub` or `iss`, a missing `typ`, a past `exp`, an
-  `exp` more than 366 days after `iat` with a `report` other than `none`, an `iat` ahead of the
-  clock, an unknown or revoked `kid`, a `jti` the release lists as revoked, an
-  `alg` other than `Ed25519`, a key in the header, or `edition` `ce` with features is treated as
-  no license, and a license older than the one held is not installed.
+  `exp` before `nbf`, a `report` outside 1 to 30 that is not `none`, an `iat` ahead of the clock,
+  an unknown or revoked `kid`, a revoked `jti`, an `alg` other than `Ed25519`, a key in the header,
+  or `edition` `ce` with features is treated as no license.
+- A license whose `nbf` is the current license's `exp` takes over at that moment with no call; a
+  license issued later whose `nbf` has passed takes over at once; a license whose `nbf` is ahead
+  turns nothing on.
 - With no license, any number of applications registers and deploys, and every Enterprise feature
   answers that it is off; a name in `features` that the release does not know turns nothing on.
 - With a lapsed EE license, every application keeps deploying; a deprovisioned person loses
@@ -400,25 +408,26 @@ Tests to write with the code (none exists yet):
 - The report's body has exactly the fields this record lists, and the call has a bounded timeout
   and response size.
 - A new installation sends the full report. With the report off, the body has only the
-  installation's identifier, the license's identifier and the version of EHOS, and the license
-  still renews. Only an administrator for the whole platform can turn the report off or on, and each
-  change is in the audit log.
+  installation's identifier, the license's identifier and the version of EHOS, and the answer still
+  brings licenses and revocations. Only an administrator for the whole platform can turn the report
+  off or on, and each change is in the audit log.
 - The License page and `ehosctl license show` show the body of the last call, byte for byte the one
   sent.
-- A license with `report` `minimal` never sends the full report, even when an administrator turns
-  the report on; one with `none` makes no call; a license with `report` `none` and an `exp` ten
-  years after `iat` is accepted.
+- A license with `report` 3 reports every 3 days; one with `none` makes no call; a license with
+  `report` `none` and an `exp` ten years after `iat` is accepted.
 - The chart refuses an address that is not `https`; the call fails on an untrusted certificate, a
   wrong name and a redirect; the server refuses a report whose `aud` is not its own.
 
 ## Pros and cons of the options
 
-### A signed license checked offline, valid for 30 days and renewed by a weekly report
+### A signed license checked offline, valid for the period bought, with a report as often as the license says
 
 - Good, because the server is never on the path of what an installation does.
-- Good, because a change of edition reaches the installation on its own within a week.
-- Good, because EmpoweredHouse gets a weekly report without making it a condition of running.
-- Bad, because an installation that stops reporting keeps an EE license for up to 30 days.
+- Good, because a change of edition reaches the installation on its own at its next report.
+- Good, because EmpoweredHouse gets a report without making it a condition of running.
+- Good, because a company that allows no call can still have EE, with a license EmpoweredHouse
+  issues for the term of its agreement.
+- Bad, because an installation that stops reporting keeps its license until its `exp`.
 
 ### A license checked online at start and before each use of an Enterprise feature
 
