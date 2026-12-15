@@ -16,7 +16,7 @@ bottom of the menu opens the account. Three objects have one row of tabs each:
 | Object | Tabs |
 | --- | --- |
 | An application | Overview, Promotions, Environments, Previews, Access, Domains, Secrets, Logs, Settings |
-| The installation | Overview, Environments, Templates, Resources, Domains, AI assistant clients, Mail, Logs, Audit |
+| The installation | Overview, Environments, Templates, Resources, Domains, AI assistant clients, License, Mail, Logs, Audit |
 | The account | Roles, Profile, Sign-ins, AI assistants, Credentials, Data sessions, Activity |
 
 A place is written as a path: `Application › Secrets` is the Secrets tab of an application. A
@@ -72,6 +72,7 @@ earlier address sends the browser to the new one (D-230).
 | `/installation/domains/applications` | `EhosWeb.DomainsLive` | The page "Domains of applications" under Installation › Domains, which links to it, with the domains of all applications (Inst-Domains). |
 | `/domains/:name` | `EhosWeb.DomainLive` | The row of a domain on Application › Domains or on the domains of all applications, opened, with its DNS record (Domains). |
 | `/installation/assistant-clients` | `EhosWeb.AssistantClientsLive` | Installation › AI assistant clients (Inst-Assistants). |
+| `/installation/license` | `EhosWeb.LicenseLive` | Installation › License. |
 | `/bindings` | `EhosWeb.BindingsLive` | Application › Access for the role bindings in an application (Access, Access-0). The page of a person lists the role bindings of that person (Person). |
 | `/bindings/:principal` | `EhosWeb.BindingsLive` | The page of a person, its card "Roles", with People in its path (Person). For an agent, the page of the agent (Principal). `/people?edit=` holds the name and the card "Sign-in" of the same person. |
 | `/account/roles` | `EhosWeb.MyRolesLive` | Account › Roles, with your agents (Account-Roles). |
@@ -132,6 +133,8 @@ or `JS.push`. The module is the one whose code sends the event.
 | `draft` | `EhosWeb.AssistantClientsLive` | Checks the form of another client while a person types. | Installation › AI assistant clients, "List another client" (Inst-Assistants). |
 | `add` | `EhosWeb.AssistantClientsLive` | Lists another AI assistant client by its address. | Installation › AI assistant clients, "List another client" (Inst-Assistants). |
 | `remove` | `EhosWeb.AssistantClientsLive` | Removes a listed client. | Installation › AI assistant clients, the row of the client (Inst-Assistants). |
+| `validate` | `EhosWeb.LicenseLive` | Shows the license file a person chose. | Installation › License, "Install a license". |
+| `install` | `EhosWeb.LicenseLive` | Checks the license file and installs the license. | Installation › License, "Install a license". |
 | `draft` | `EhosWeb.BindingsLive` | Updates the roles offered while a person fills the form. | The form "Give a role" on Application › Access and on the page of a person (Access, Person). |
 | `bind` | `EhosWeb.BindingsLive` | Gives a role, or extends a role binding that ends. | "Give a role", and "Extend" on the row of a role binding (Access, Person). |
 | `unbind` | `EhosWeb.BindingsLive` | Takes a role binding away. | The row of a role binding on Application › Access and on the page of a person (Access, Person). |
@@ -325,6 +328,9 @@ states, notices and empty sentences that the section shows today. The rebuild ke
 | `known-assistants` | `/installation/assistant-clients` | Installation › AI assistant clients, the card of clients, its rows of the known clients (Inst-Assistants). | allowed, not allowed, the host is not named, listed as the other kind |
 | `add-assistant-client` | `/installation/assistant-clients` | Installation › AI assistant clients, "List another client" in the head of the card (Inst-Assistants). | the allowed hosts, the warning about a program on the computer |
 | `assistant-clients` | `/installation/assistant-clients` | Installation › AI assistant clients, the card of clients, its rows of the clients listed by address (Inst-Assistants). | listed, no AI assistant clients |
+| `license` | `/installation/license` | Installation › License, the identifier of the installation, its state and the license in force. | unregistered, Community, Enterprise, Enterprise ended |
+| `licenses` | `/installation/license` | Installation › License, the card of the licenses that the installation holds. | licenses, no licenses |
+| `install-license-form-section` | `/installation/license` | Installation › License, "Install a license" in the head of the card. | a file chosen, refused |
 | `principals` | `/bindings` | Application › Access, a table card with a column "Role" (Access, Access-0). | the role bindings of each person and agent, no one |
 | `principal-scopes` | `/bindings/:principal` | The page of a person or an agent, the card "Roles" (Person, Principal). | ends, granted by, from an environment template, the reason, role gone, beyond its owner, ended, extend, bound already, no role bindings, you cannot bind a role to them |
 | `bind-form` | `/bindings/:principal` | "Give a role" in the head of the card "Roles" (Person, Access). | included already, the duration and the reason for data roles in production, a database outside the installation |

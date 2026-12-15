@@ -121,6 +121,7 @@ defmodule EhosWeb.Objects do
        ]},
       {"assistant-clients", "AI assistant clients",
        [{EhosWeb.AssistantClientsLive, ~p"/installation/assistant-clients"}]},
+      {"license", "License", [{EhosWeb.LicenseLive, ~p"/installation/license"}]},
       # The page shows the requests to send mail only to whoever manages mail.
       {"mail", "Mail",
        [
