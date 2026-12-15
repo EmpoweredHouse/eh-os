@@ -604,14 +604,16 @@ defmodule Ehos.Dev.ReferenceUsageTest do
     end
   end
 
-  test "the task refuses options it does not know, a rate below 1, and more people than it makes" do
+  test "the task refuses options it does not know, a rate below 1 or above 1000, and more people than it makes" do
     for args <- [
           ["--cpu", "2"],
           ["--cpus", "0"],
           ["--mcp-every", "0"],
           ["--dwell", "0"],
           ["--ledger-rps", "0"],
-          ["--console-users", "4"]
+          ["--console-users", "4"],
+          ["--ledger-rps", "1001"],
+          ["--sql-per-second", "1001"]
         ] do
       assert_raise Mix.Error, ~r/Usage: mix ehos.reference_usage/, fn ->
         ReferenceUsageTask.run(args)

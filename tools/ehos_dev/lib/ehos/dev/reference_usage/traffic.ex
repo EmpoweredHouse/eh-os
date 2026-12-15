@@ -46,6 +46,11 @@ defmodule Ehos.Dev.ReferenceUsage.Traffic do
   # before.
   @renew_ms 300_000
 
+  # A source stops between two requests: past a request's 30 seconds, and past a tunnel's 120
+  # seconds to open again.
+  @stop_ms 150_000
+  @reopen_ms 10_000
+
   @doc """
   Starts every source. `people` are the console's people, `{email, password}` each, as many as
   `:console_users` asks; `ledger` makes a credential for ledger in production; `sql` opens the
@@ -116,22 +121,33 @@ defmodule Ehos.Dev.ReferenceUsage.Traffic do
   def halt(nil), do: :ok
 
   def halt(sources) do
-    _ =
-      try do
-        stop(sources)
-      rescue
-        _exception -> :ok
-      catch
-        :exit, _reason -> :ok
-      end
+    {holders, sources} = Map.pop(sources, :holders, [])
+    {sql, sources} = Map.pop(sources, :sql)
+    {people, sources} = Map.pop(sources, :console, [])
 
+    # Each on its own, the data session first, so one that does not stop leaves no tunnel open.
+    loops = [sql | Map.values(sources)]
+    Enum.each(loops, &ignored(fn -> stop_loop(&1) end))
+    Enum.each(people, &ignored(fn -> Console.stop(&1) end))
+    Enum.each(holders, &ignored(fn -> Agent.stop(&1) end))
+  end
+
+  defp ignored(fun) do
+    _ = fun.()
     :ok
+  rescue
+    _exception -> :ok
+  catch
+    :exit, _reason -> :ok
   end
 
   # A value `make` returns, held by an Agent and made again every @renew_ms; a making that fails
   # keeps the value before and is counted.
+  # The first value is made in the caller: one that raises there is the run's error, where inside
+  # the Agent it would end the caller through the link, past every `after` that cleans up.
   defp held(make) do
-    {:ok, agent} = Agent.start_link(make)
+    first = make.()
+    {:ok, agent} = Agent.start_link(fn -> first end)
 
     renewal =
       every(@renew_ms, fn
@@ -186,7 +202,7 @@ defmodule Ehos.Dev.ReferenceUsage.Traffic do
       {:DOWN, ^ref, :process, ^pid, reason} ->
         raise "a source of traffic stopped: #{inspect(reason)}"
     after
-      30_000 -> raise "a source of traffic did not stop within 30 seconds"
+      @stop_ms -> raise "a source of traffic did not stop within #{div(@stop_ms, 1000)} seconds"
     end
   end
 
@@ -223,7 +239,7 @@ defmodule Ehos.Dev.ReferenceUsage.Traffic do
   end
 
   defp sql_wait(open, ms, session, n, failed, deadline) do
-    tunnel = session && session.port
+    tunnel = if is_map(session), do: session.port
 
     receive do
       {:stop, from} ->
@@ -233,6 +249,9 @@ defmodule Ehos.Dev.ReferenceUsage.Traffic do
       {^tunnel, {:exit_status, _status}} ->
         sql_wait(open, ms, closed(session), n, failed, deadline)
 
+      {_closed, {:exit_status, _status}} ->
+        sql_wait(open, ms, session, n, failed, deadline)
+
       {_port, {:data, _data}} ->
         sql_wait(open, ms, session, n, failed, deadline)
     after
@@ -241,11 +260,19 @@ defmodule Ehos.Dev.ReferenceUsage.Traffic do
     end
   end
 
+  # A tunnel that could not be opened is tried again 10 seconds later, not at every query: a
+  # refusal would otherwise start ehosctl, and ask EHOS for a session, each second.
   defp sql_query(open, nil) do
     case safely(fn _n -> opened(open) end, 0) do
       %{} = session -> sql_query(open, session)
-      :error -> {nil, :error}
+      :error -> {{:closed_until, System.monotonic_time(:millisecond) + @reopen_ms}, :error}
     end
+  end
+
+  defp sql_query(open, {:closed_until, at} = closed) do
+    if System.monotonic_time(:millisecond) >= at,
+      do: sql_query(open, nil),
+      else: {closed, :error}
   end
 
   defp sql_query(_open, session) do
@@ -263,11 +290,18 @@ defmodule Ehos.Dev.ReferenceUsage.Traffic do
 
   defp opened(open) do
     {port, options} = open.()
-    {:ok, conn} = Postgrex.start_link(options)
-    %{port: port, conn: conn}
+
+    case Postgrex.start_link(options) do
+      {:ok, conn} ->
+        %{port: port, conn: conn}
+
+      _error ->
+        _ = close_tunnel(port)
+        :error
+    end
   end
 
-  defp closed(nil), do: nil
+  defp closed(session) when not is_map(session), do: nil
 
   defp closed(session) do
     _ = close_tunnel(session.port)
@@ -303,7 +337,13 @@ defmodule Ehos.Dev.ReferenceUsage.Traffic do
         cd: String.to_charlist(terminal.dir)
       ])
 
-    {port, connection!(port, "")}
+    try do
+      {port, connection!(port, "")}
+    rescue
+      exception ->
+        _ = close_tunnel(port)
+        reraise exception, __STACKTRACE__
+    end
   end
 
   @doc "Ends the tunnel `tunnel!/1` opened, and its data session with it."

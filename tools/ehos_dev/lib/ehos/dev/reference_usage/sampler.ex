@@ -90,6 +90,8 @@ defmodule Ehos.Dev.ReferenceUsage.Sampler do
 
   # A sample that takes longer than `config.timeout` is missed, rather than holding the next one:
   # `docker exec` and `kubectl` have no time limit of their own.
+  # The program of a sample that is killed so is not: a `docker exec` that hangs stays, once for
+  # each sample missed, until the cluster is deleted.
   defp take(config, phase, samples, missed) do
     at = config.clock.utc_now()
 

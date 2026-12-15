@@ -116,8 +116,9 @@ defmodule Ehos.Dev.ReferenceUsage.Console do
         {state, joined, counts} = visit(state, path, joined, counts)
 
         case waited(state, System.monotonic_time(:millisecond) + dwell) do
-          {:next, state} -> {state, joined, counts}
           {:lost, state} -> {state, nil, %{counts | failed: counts.failed + 1}}
+          {_next_or_stop, state} -> {state, joined, counts}
+          {:stop, _from, state} -> {state, joined, counts}
         end
       end)
 

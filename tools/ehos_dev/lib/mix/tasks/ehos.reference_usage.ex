@@ -71,8 +71,10 @@ defmodule Mix.Tasks.Ehos.ReferenceUsage do
   defp measure(parsed) do
     cpus = Keyword.get(parsed, :cpus, 2)
 
+    # A rate past 1 000 a second would leave a source no time to wait between two requests.
     if Enum.any?(parsed, fn {_name, value} -> is_integer(value) and value < 1 end) or
-         Keyword.get(parsed, :console_users, @people) > @people,
+         Keyword.get(parsed, :console_users, @people) > @people or
+         Enum.any?([:ledger_rps, :sql_per_second], &(Keyword.get(parsed, &1, 1) > 1000)),
        do: usage()
 
     # Only what the scenario sends with: eh-os's own application, which a task from eh-os's root
@@ -90,6 +92,7 @@ defmodule Mix.Tasks.Ehos.ReferenceUsage do
       )
 
     with {:ok, run} <- result,
+         run = Map.put(run, "refused", wrong(run, cpus)),
          {:ok, written} <-
            ReferenceUsage.write(
              Keyword.get_lazy(parsed, :output, &ReferenceUsage.file/0),
@@ -104,25 +107,29 @@ defmodule Mix.Tasks.Ehos.ReferenceUsage do
   end
 
   # Every pod must have seen the node's CPUs, or the run measured another server than it says; and
-  # the traffic must have reached what it names (`Report.refused_sources/1`).
-  defp checked(run, cpus) do
+  # the traffic must have reached what it names (`Report.refused_sources/1`). What does not hold is
+  # written in the run as `refused`, so a reader of the file sees it too.
+  defp wrong(run, cpus) do
     other_cpus =
       for pod <- run["pods"],
           pod["allowed_cpus"] != [cpus],
           do: "#{pod["namespace"]}/#{pod["workload"]} was allowed other than #{cpus} CPUs"
 
-    case other_cpus ++ Report.refused_sources(run) do
-      [] ->
-        Mix.shell().info(
-          "\nRun #{run["number"]}: every pod was allowed #{cpus} CPUs, and the traffic ran."
-        )
-
-      wrong ->
-        Mix.raise(
-          "Run #{run["number"]} is written, but does not hold:\n  " <> Enum.join(wrong, "\n  ")
-        )
-    end
+    other_cpus ++ Report.refused_sources(run)
   end
+
+  defp checked(%{"refused" => []} = run, cpus),
+    do:
+      Mix.shell().info(
+        "\nRun #{run["number"]}: every pod was allowed #{cpus} CPUs, and the traffic ran."
+      )
+
+  defp checked(run, _cpus),
+    do:
+      Mix.raise(
+        "Run #{run["number"]} is written, marked refused, since it does not hold:\n  " <>
+          Enum.join(run["refused"], "\n  ")
+      )
 
   @spec usage() :: no_return()
   defp usage do
