@@ -364,6 +364,10 @@ defmodule Ehos.InstallationTest do
 
       assert ExUnit.CaptureLog.capture_log(fn -> :ok = Installation.log_unchecked_images() end) =~
                "EHOS_IMAGES_ALLOWED is not set"
+
+      assert Installation.image_refusal() ==
+               "This installation does not run images under the prefix of the image. Ask an " <>
+                 "operator to add its prefix with `ehosctl upgrade --allowed-image-prefix <prefix>`."
     end
   end
 

@@ -375,8 +375,11 @@ defmodule Ehos.PromotionsTest do
       assert [%Event{reason: "image_not_allowed", details: details}] =
                events("promotion.request", :refused)
 
-      assert details["allowed_prefixes"] == ["quay.io/acme/"]
-      assert details["image"] == c.candidate.image
+      assert Map.take(details, ["image", "candidate_id", "allowed_prefixes"]) == %{
+               "image" => c.candidate.image,
+               "candidate_id" => c.candidate.id,
+               "allowed_prefixes" => ["quay.io/acme/"]
+             }
     end
 
     test "is refused when production's deployment would be, saying why (FM-28)", c do
@@ -596,7 +599,10 @@ defmodule Ehos.PromotionsTest do
       assert [%Event{reason: "image_not_allowed", details: details}] =
                events("promotion.approve", :refused)
 
-      assert details["allowed_prefixes"] == ["quay.io/acme/"]
+      assert Map.take(details, ["promotion_id", "allowed_prefixes"]) == %{
+               "promotion_id" => c.promotion.id,
+               "allowed_prefixes" => ["quay.io/acme/"]
+             }
     end
 
     test "is refused when production can no longer bind what it needs, and stays requested", c do

@@ -380,16 +380,30 @@ defmodule Ehos.DeploymentDecisionsTest do
 
       assert [event] = events(:refused)
       assert event.reason == "image_not_allowed"
-      assert event.details["image"] == image
-      assert event.details["allowed_prefixes"] == ["ghcr.io/empoweredhouse/"]
+
+      assert Map.take(event.details, ["image", "environment", "allowed_prefixes"]) == %{
+               "image" => image,
+               "environment" => c.target.name,
+               "allowed_prefixes" => ["ghcr.io/empoweredhouse/"]
+             }
+
       assert deployments() == []
 
-      assert Deployments.summary(:image_not_allowed) =~ "ehosctl upgrade --allowed-image-prefix"
+      assert Deployments.summary(:image_not_allowed) ==
+               "the installation does not run images under the prefix of the image; an " <>
+                 "operator adds a prefix with `ehosctl upgrade --allowed-image-prefix`"
+    end
 
-      # An image under an allowed prefix is deployed as before.
+    @tag evidence: "D-237"
+    test "of an image under a prefix the installation allows, as before", c do
+      stub(Ehos.Installation.SettingsMock, :allowed_image_prefixes, fn ->
+        ["ghcr.io/empoweredhouse/"]
+      end)
+
       mock_apply_application_reported()
       mock_apply_deployment_reported()
-      assert {:ok, %Deployment{}} = deploy(c.admin, c.target, v2())
+
+      assert {:ok, %Deployment{image: @image}} = deploy(c.admin, c.target, v2())
     end
 
     test "for a deployer who may not register, when the manifest puts another authority in force",

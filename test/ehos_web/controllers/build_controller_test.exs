@@ -346,8 +346,12 @@ defmodule EhosWeb.BuildControllerTest do
              }
 
       assert [%{reason: "image_not_allowed", details: details}] = events(:refused)
-      assert details["image"] == image
-      assert details["allowed_prefixes"] == ["ghcr.io/empoweredhouse/"]
+
+      assert Map.delete(details, "on_behalf_of") == %{
+               "application" => "ledger",
+               "image" => image,
+               "allowed_prefixes" => ["ghcr.io/empoweredhouse/"]
+             }
     end
 
     test "is refused for a bundle.json outside its schema", c do

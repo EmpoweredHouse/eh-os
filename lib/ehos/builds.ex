@@ -190,7 +190,8 @@ defmodule Ehos.Builds do
   Returns `{:ok, build, :created}`, `{:ok, build, :existing}` for a run attempt registered before
   with the same bundle, or a refusal: the reasons a part is refused for, `:invalid_image`,
   `:image_not_allowed` for an image outside the prefixes an environment runs images from
-  (`Ehos.Installation.image_allowed/1`), `:already_registered`, or `:forbidden` for a pipeline's credential whose exchange is not found.
+  (`Ehos.Installation.image_allowed/1`), `:already_registered`, or `:forbidden` for a pipeline's
+  credential whose exchange is not found.
   """
   @spec register(Scope.t(), Application.t(), parts(), keyword()) ::
           {:ok, Build.t(), :created | :existing} | {:error, refusal()}
@@ -228,7 +229,7 @@ defmodule Ehos.Builds do
 
       decide(scope, application, Map.merge(build, token), graph, assistant)
     else
-      {:error, :image_not_allowed, details} ->
+      {:error, :image_not_allowed, details: details} ->
         refused(scope, application, :image_not_allowed, details)
 
       {:error, refusal} ->
@@ -265,8 +266,11 @@ defmodule Ehos.Builds do
   # The image with the prefixes refused, for the record.
   defp image_allowed(image) do
     case Installation.image_allowed(image) do
-      :ok -> :ok
-      {:error, reason, details: details} -> {:error, reason, Map.put(details, "image", image)}
+      :ok ->
+        :ok
+
+      {:error, reason, details: details} ->
+        {:error, reason, details: Map.put(details, "image", image)}
     end
   end
 

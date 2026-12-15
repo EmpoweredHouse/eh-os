@@ -285,11 +285,11 @@ defmodule Ehos.Installation do
   (`Ehos.Installation.Domain.values_from_env/1`); `allowed_domains:` from `EHOS_DOMAINS_ALLOWED`,
   a JSON list of the domains a person may map (D-155), empty when it is unset;
   `allowed_image_prefixes:` from `EHOS_IMAGES_ALLOWED`, a JSON list of the registry prefixes an
-  environment runs images from (D-237), each as the chart checks it, `nil` when it is unset; and `four_eyes:`
-  from `EHOS_PROMOTION_FOUR_EYES`, `"true"` or `"false"`, and off when it is unset (D-128). Raises
-  `ArgumentError` on values that are not the records', domains that are not lowercase A-labels of
-  at least two labels, prefixes that are not registry prefixes, or four eyes that are neither, so a mistyped value is never taken for
-  another. What the installer said the installation is, `EHOS_INSTALLATION`, is
+  environment runs images from (D-237), each as the chart checks it, `nil` when it is unset; and
+  `four_eyes:` from `EHOS_PROMOTION_FOUR_EYES`, `"true"` or `"false"`, and off when it is unset
+  (D-128). Raises `ArgumentError` on values that are not the records', domains that are not
+  lowercase A-labels of at least two labels, prefixes that are not registry prefixes, or four eyes
+  that are neither, so a mistyped value is never taken for another. What the installer said the installation is, `EHOS_INSTALLATION`, is
   `Ehos.Console.from_env!/1`'s.
 
       iex> Ehos.Installation.from_env!(%{})
@@ -350,13 +350,17 @@ defmodule Ehos.Installation do
   defp allowed_image_prefixes!(json) do
     case Jason.decode(json) do
       {:ok, [_ | _] = prefixes} ->
-        if Enum.all?(prefixes, &(is_binary(&1) and Regex.match?(@image_prefix, &1))),
-          do: Enum.uniq(prefixes),
-          else: raise(ArgumentError, "EHOS_IMAGES_ALLOWED: a prefix is not a registry prefix")
+        image_prefixes!(prefixes)
 
       _other ->
         raise ArgumentError, "EHOS_IMAGES_ALLOWED: not a JSON list of registry prefixes"
     end
+  end
+
+  defp image_prefixes!(prefixes) do
+    if Enum.all?(prefixes, &(is_binary(&1) and Regex.match?(@image_prefix, &1))),
+      do: Enum.uniq(prefixes),
+      else: raise(ArgumentError, "EHOS_IMAGES_ALLOWED: a prefix is not a registry prefix")
   end
 
   @doc """
