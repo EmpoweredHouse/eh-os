@@ -23,6 +23,7 @@ defmodule EhosWeb.PromotionsBuildsLiveTest do
   alias Ehos.Environments.{Environment, Templates}
   alias Ehos.Landscape
   alias Ehos.Repo
+  alias EhosWeb.ApplicationLive.Format
 
   # An environment's page reads its state from the cluster when it opens.
   setup do: mock_environment_status_not_found()
@@ -768,7 +769,7 @@ defmodule EhosWeb.PromotionsBuildsLiveTest do
 
       {:ok, view, _html} = live(c.conn, ~p"/applications/ledger/promotions")
       assert has_element?(view, "#in-production-build-#{build.id}-#{production.name}")
-      assert has_element?(view, "#production-#{production.name}", short_image(@image))
+      assert has_element?(view, "#production-#{production.name}", Format.short_image(@image))
 
       tester = person_fixture()
 
@@ -785,8 +786,6 @@ defmodule EhosWeb.PromotionsBuildsLiveTest do
       assert has_element?(view, "#production-#{production.name}", "EHOS shows the state of")
     end
   end
-
-  defp short_image(image), do: EhosWeb.ApplicationLive.Format.short_image(image)
 
   defp mock_delete_environment,
     do: stub(Ehos.Environments.ClusterMock, :delete_environment, fn _name -> :ok end)
