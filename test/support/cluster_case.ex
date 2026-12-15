@@ -1213,11 +1213,11 @@ defmodule Ehos.ClusterCase do
       "\\1[password]"
     )
     |> String.replace(
-      ~r/((?:password|userinfo)(?:\\*")?\s*(?::|=>)\s*)<<[^>]*>>/i,
+      ~r/((?:password|userinfo)(?:\\*")?\s*(?::|=>)\s*)<<[\d,\s.]*+>>/i,
       "\\1[password]"
     )
     |> String.replace(
-      ~r/(password=)(?:(\\+)"(?:[^"\\]++|\\++(?!")|(?!(?:\2\2\\\\)*+\2")\\++")*+\2"|'(?:[^'\\]++|\\.)*+'|"(?:[^"\\]++|\\.)*+"|[^\s&;"'\\]++)/i,
+      ~r/(password=)(?:(\\+)"(?:[^"\\]++|\\++(?!")|(?!(?:\2\2\\\\)*+\2")\\++")*+(?:\2\2\\\\)*+\2"|'(?:[^'\\]++|\\.)*+'|"(?:[^"\\]++|\\.)*+"|[^\s&;"'\\]++)/i,
       "\\1[password]"
     )
     |> String.replace(~r/(authority:\s*\\*"[^":@\\]*:)[^"]*@/, "\\1[password]@")
@@ -1230,10 +1230,11 @@ defmodule Ehos.ClusterCase do
       ~r/(authority:\s*(\\+)"[^":@\\]*:)(?![0-9]*\\+")[^"\\@]*+\2"/,
       "\\1[password]\\2\""
     )
-    # `Binding.new_password/0`'s 43 characters of base64url, in a crash report's arguments: a name in
-    # Kubernetes, which has no capital, stays.
+    # `Binding.new_password/0`'s 43 characters of base64url, in a crash report's arguments, also
+    # after an escaped `\n`, `\t` or `\r`: a name in Kubernetes, which has no capital, stays, but any
+    # other 32 bytes in base64url go too, such as a signing key's `kid` or a hashed address.
     |> String.replace(
-      ~r/(?<![\w-])(?=[\w-]*[A-Z])(?=[\w-]*[a-z])[\w-]{43}(?![\w-])/,
+      ~r/(?:(?<![\w-])|(?<=\\[ntr]))(?=[\w-]*[A-Z])(?=[\w-]*[a-z])[\w-]{43}(?![\w-])/,
       "[password]"
     )
   end
