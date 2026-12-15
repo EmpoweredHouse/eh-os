@@ -638,7 +638,9 @@ defmodule Ehos.Dev.ReferenceUsageTest do
            ] = spec["containers"]
 
     assert container["command"] == ["/app/bin/ehos", "eval", "IO.puts(1)"]
-    refute Map.has_key?(container, "readinessProbe")
+    refute Map.has_key?(container, "livenessProbe")
+    assert container["readinessProbe"] == %{"tcpSocket" => %{"port" => 1}, "periodSeconds" => 60}
+    assert container["resources"]["limits"] == %{"memory" => "1Gi"}
   end
 
   test "finds what ehosctl printed, wherever its JSON holds it" do

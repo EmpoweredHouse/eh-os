@@ -393,7 +393,9 @@ defmodule Ehos.Dev.ReferenceUsage.Scenario do
   @doc false
   # The Job that runs the setup: governance's pod template, its labels kept so the network
   # policies that admit governance to its database admit it, with governance's container alone,
-  # running `bin/ehos eval` with the script, and no probe. Public for its test.
+  # running `bin/ehos eval` with the script. Its own memory limit keeps the eval's VM out of every
+  # running pod's, and a readiness probe on a port nothing opens keeps it out of governance's
+  # Service, which selects the same labels. Public for its test.
   @spec setup_job(String.t(), map(), String.t()) :: map()
   def setup_job(name, template, script) do
     container =
@@ -401,6 +403,11 @@ defmodule Ehos.Dev.ReferenceUsage.Scenario do
       |> Enum.find(&(&1["name"] == "governance"))
       |> Map.drop(["livenessProbe", "readinessProbe", "startupProbe", "ports", "args"])
       |> Map.put("command", ["/app/bin/ehos", "eval", script])
+      |> Map.put("readinessProbe", %{"tcpSocket" => %{"port" => 1}, "periodSeconds" => 60})
+      |> Map.put("resources", %{
+        "requests" => %{"cpu" => "100m", "memory" => "512Mi"},
+        "limits" => %{"memory" => "1Gi"}
+      })
 
     spec =
       template["spec"]
