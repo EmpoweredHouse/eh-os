@@ -1,0 +1,376 @@
+defmodule Ehos.LicensingProtocolExamplesTest do
+  # D-212 and the licensing plan's decision 5 (#2588): the examples that eh-os and the license
+  # server both test against are well formed, and every signed token in them holds.
+  use ExUnit.Case, async: true
+
+  alias Ehos.LicensingProtocolExamples, as: Examples
+
+  @license_typ "ehos-license+jwt"
+  @statement_typ "ehos-key-revocation+jwt"
+  @report_typ "ehos-report+jwt"
+  @assertion_typ "ehos-registration+jwt"
+
+  @report_minimum ~w(iss aud iat jti license version)
+  @report_full @report_minimum ++ ~w(applications utility_services environments features_in_use)
+
+  # The `iat` of a license may be ahead of the installation's clock by this much (D-212).
+  @skew 60
+
+  setup_all do
+    files =
+      Examples.dir()
+      |> Path.join("*.json")
+      |> Path.wildcard()
+      |> Enum.reject(&(Path.basename(&1) == "test_keys.json"))
+      |> Map.new(fn path -> {Path.basename(path), path |> File.read!() |> Jason.decode!()} end)
+
+    %{files: files}
+  end
+
+  describe "the files" do
+    test "are exactly the examples the module builds, byte for byte", %{files: files} do
+      built = Examples.examples()
+
+      assert Map.keys(files) |> Enum.sort() == Map.keys(built) |> Enum.sort()
+
+      for {file, example} <- built do
+        assert File.read!(Path.join(Examples.dir(), file)) == Examples.encode(example),
+               "#{file} differs from Ehos.LicensingProtocolExamples; write the examples again"
+      end
+    end
+
+    test "each names itself, says what it shows, and holds one request and its answer", %{
+      files: files
+    } do
+      for {file, example} <- files do
+        assert example["name"] <> ".json" == file
+        assert is_binary(example["description"]) and example["description"] != ""
+        assert is_integer(example["time"])
+        assert example["request"]["method"] == "POST"
+
+        assert example["request"]["path"] in ~w(/oauth/device_authorization /oauth/token /api/v1/reports)
+
+        assert is_map(example["request"]["headers"])
+        assert example["response"]["status"] in [200, 400]
+        assert example["response"]["headers"]["content-type"] == "application/json"
+        assert is_map(example["response"]["body"])
+      end
+    end
+
+    test "decode every token they carry, and nothing else", %{files: files} do
+      for {file, example} <- files do
+        tokens = tokens(example)
+        pointers = Enum.map(example["decoded"], & &1["at"])
+
+        assert Enum.sort(pointers) == Enum.sort(Map.keys(tokens)), file
+
+        for %{"at" => at, "header" => header, "claims" => claims} <- example["decoded"] do
+          token = Map.fetch!(tokens, at)
+          assert JOSE.JWS.peek_protected(token) |> Jason.decode!() == header, "#{file} #{at}"
+          assert JOSE.JWS.peek_payload(token) |> Jason.decode!() == claims, "#{file} #{at}"
+        end
+      end
+    end
+
+    test "hold no private key that priv/ also holds" do
+      private_halves = for {_role, map} <- test_keys(), do: map["d"]
+
+      for path <- Path.wildcard("priv/**/*"), File.regular?(path), half <- private_halves do
+        refute File.read!(path) =~ half, "#{path} holds a private test key"
+      end
+    end
+  end
+
+  describe "the test keys" do
+    test "are Ed25519 keys whose kid is the RFC 7638 thumbprint of the key" do
+      for {role, map} <- test_keys() do
+        assert map["kty"] == "OKP" and map["crv"] == "Ed25519", role
+        assert map["kid"] == Examples.kid(role), role
+      end
+    end
+  end
+
+  describe "registration" do
+    test "the device authorization answer has RFC 8628's fields", %{files: files} do
+      body = files["01-device-authorization.json"]["response"]["body"]
+
+      assert is_binary(body["device_code"])
+      assert body["user_code"] =~ ~r/\A[BCDFGHJKLMNPQRSTVWXZ]{4}-[BCDFGHJKLMNPQRSTVWXZ]{4}\z/
+      assert body["verification_uri"] == Examples.server() <> "/register"
+      assert String.starts_with?(body["verification_uri_complete"], body["verification_uri"])
+      assert body["expires_in"] > 0
+      assert body["interval"] > 0
+    end
+
+    test "every poll uses the device code of the answer, and the errors are RFC 8628's", %{
+      files: files
+    } do
+      device_code = files["01-device-authorization.json"]["response"]["body"]["device_code"]
+
+      errors =
+        for {_file, %{"request" => %{"path" => "/oauth/token"} = request} = example} <- files,
+            example["response"]["status"] == 400 do
+          assert request["form"]["grant_type"] == "urn:ietf:params:oauth:grant-type:device_code"
+          assert request["form"]["device_code"] == device_code
+          assert example["response"]["headers"]["cache-control"] == "no-store"
+          example["response"]["body"]["error"]
+        end
+
+      assert Enum.sort(errors) ==
+               Enum.sort(~w(authorization_pending slow_down access_denied expired_token))
+    end
+
+    test "every assertion is signed by the key it carries, whose thumbprint is the client", %{
+      files: files
+    } do
+      for {file, %{"request" => %{"form" => form}} = example} <- files do
+        assertion = form["client_assertion"]
+
+        assert form["client_assertion_type"] ==
+                 "urn:ietf:params:oauth:client-assertion-type:jwt-bearer"
+
+        {header, claims} = verified!(assertion, JOSE.JWK.from_map(cnf_key(assertion)))
+        installation = form["client_id"]
+
+        assert header["typ"] == @assertion_typ, file
+        assert header["kid"] == installation, file
+        assert JOSE.JWK.thumbprint(JOSE.JWK.from_map(claims["cnf"]["jwk"])) == installation, file
+        refute Map.has_key?(claims["cnf"]["jwk"], "d"), file
+        assert claims["iss"] == installation and claims["sub"] == installation, file
+        assert claims["aud"] == Examples.server(), file
+        assert claims["iat"] == example["time"], file
+        assert claims["exp"] > claims["iat"] and claims["exp"] - claims["iat"] <= 300, file
+      end
+    end
+
+    test "every assertion has a jti of its own", %{files: files} do
+      jtis =
+        for {_file, %{"request" => %{"form" => form}}} <- files,
+            do:
+              JOSE.JWS.peek_payload(form["client_assertion"]) |> Jason.decode!() |> Map.get("jti")
+
+      assert Enum.uniq(jtis) == jtis
+    end
+
+    test "success gives the CE license as the access token", %{files: files} do
+      body = files["06-token-success.json"]["response"]["body"]
+
+      assert body["token_type"] == "N_A"
+
+      assert license!(body["access_token"], "license_server", files["06-token-success.json"])[
+               "edition"
+             ] == "ce"
+    end
+  end
+
+  describe "the report" do
+    test "is signed by the installation's key and has exactly D-212's fields", %{files: files} do
+      for {file, %{"request" => %{"path" => "/api/v1/reports", "body" => body}} = example} <-
+            files do
+        {header, claims} = verified!(body, JOSE.JWK.from_map(Examples.public("installation")))
+
+        assert header["typ"] == @report_typ, file
+        assert header["kid"] == Examples.kid("installation"), file
+        assert claims["iss"] == Examples.kid("installation"), file
+        assert claims["iat"] <= example["time"], file
+
+        assert Enum.sort(Map.keys(claims)) in [
+                 Enum.sort(@report_minimum),
+                 Enum.sort(@report_full)
+               ],
+               file
+      end
+    end
+
+    test "is addressed to the server, except in the refusal that shows the other address", %{
+      files: files
+    } do
+      for {file, %{"request" => %{"path" => "/api/v1/reports", "body" => body}}} <- files do
+        aud = JOSE.JWS.peek_payload(body) |> Jason.decode!() |> Map.get("aud")
+
+        if file == "12-report-refused-audience.json",
+          do: assert(aud != Examples.server()),
+          else: assert(aud == Examples.server(), file)
+      end
+    end
+
+    test "the minimal report carries only the installation, the license and the version", %{
+      files: files
+    } do
+      claims =
+        JOSE.JWS.peek_payload(files["08-report-minimal.json"]["request"]["body"])
+        |> Jason.decode!()
+
+      assert Enum.sort(Map.keys(claims)) == Enum.sort(@report_minimum)
+    end
+
+    test "a replay is the same bytes as a report the server answered", %{files: files} do
+      assert files["13-report-refused-replay.json"]["request"]["body"] ==
+               files["07-report-nothing-new.json"]["request"]["body"]
+
+      assert files["13-report-refused-replay.json"]["response"]["body"]["error"] ==
+               "replayed_report"
+    end
+
+    test "a refusal says why, with an error code and a description", %{files: files} do
+      for {file,
+           %{
+             "request" => %{"path" => "/api/v1/reports"},
+             "response" => %{"status" => 400} = response
+           }} <-
+            files do
+        assert response["body"]["error"] in ~w(invalid_audience replayed_report), file
+        assert is_binary(response["body"]["error_description"]), file
+      end
+    end
+  end
+
+  describe "the answers to a report" do
+    test "carry licenses that pass every check of D-212, for the installation that reported", %{
+      files: files
+    } do
+      for {file,
+           %{"response" => %{"status" => 200, "body" => %{"licenses" => licenses}}} = example} <-
+            files,
+          token <- licenses do
+        signer = if file == "11-report-revoked-key.json", do: "standby", else: "license_server"
+        assert %{"sub" => sub} = license!(token, signer, example), file
+        assert sub == Examples.kid("installation")
+      end
+    end
+
+    test "always list licenses, revoked licenses and revoked keys", %{files: files} do
+      for {file,
+           %{
+             "request" => %{"path" => "/api/v1/reports"},
+             "response" => %{"status" => 200, "body" => body}
+           }} <-
+            files do
+        assert Enum.sort(Map.keys(body)) == ~w(licenses revoked_keys revoked_licenses), file
+      end
+    end
+
+    test "a new license is an EE license that holds after the CE one", %{files: files} do
+      example = files["09-report-new-license.json"]
+
+      [ce, ee] =
+        Enum.map(
+          example["response"]["body"]["licenses"],
+          &license!(&1, "license_server", example)
+        )
+
+      assert ce["edition"] == "ce"
+      assert ee["edition"] == "ee"
+      assert ee["iat"] > ce["iat"]
+      assert ee["nbf"] <= example["time"] and ee["exp"] > example["time"]
+    end
+
+    test "a revoked license names a license the installation holds, with its exp", %{files: files} do
+      held = files["09-report-new-license.json"]["response"]["body"]["licenses"]
+      ee = held |> Enum.map(&peek/1) |> Enum.find(&(&1["edition"] == "ee"))
+
+      assert files["10-report-revoked-license.json"]["response"]["body"]["revoked_licenses"] == [
+               %{"jti" => ee["jti"], "exp" => ee["exp"]}
+             ]
+
+      refute Enum.any?(
+               files["10-report-revoked-license.json"]["response"]["body"]["licenses"],
+               &(peek(&1)["jti"] == ee["jti"])
+             )
+    end
+
+    test "a revoked key comes as a statement the standby key signed, with every license signed again",
+         %{files: files} do
+      example = files["11-report-revoked-key.json"]
+      [statement] = example["response"]["body"]["revoked_keys"]
+
+      {header, claims} = verified!(statement, JOSE.JWK.from_map(Examples.public("standby")))
+
+      assert header["typ"] == @statement_typ
+      assert header["kid"] == Examples.kid("standby")
+      assert claims["revoked_kid"] == Examples.kid("license_server")
+      assert claims["revoked_kid"] != header["kid"]
+      assert claims["iss"] == Examples.server()
+      assert claims["iat"] <= example["time"]
+      assert is_binary(claims["jti"])
+
+      before =
+        files["09-report-new-license.json"]["response"]["body"]["licenses"] |> Enum.map(&peek/1)
+
+      again =
+        example["response"]["body"]["licenses"] |> Enum.map(&license!(&1, "standby", example))
+
+      assert again == before
+    end
+  end
+
+  ## Helpers
+
+  defp test_keys do
+    Examples.dir() |> Path.join("test_keys.json") |> File.read!() |> Jason.decode!()
+  end
+
+  defp peek(token), do: token |> JOSE.JWS.peek_payload() |> Jason.decode!()
+
+  defp cnf_key(token), do: peek(token)["cnf"]["jwk"]
+
+  # The signature holds under Ed25519 only, and the header carries no key of its own.
+  defp verified!(token, jwk) do
+    assert {true, payload, _jws} = JOSE.JWS.verify_strict(jwk, ["Ed25519"], token)
+    header = token |> JOSE.JWS.peek_protected() |> Jason.decode!()
+
+    assert header["alg"] == "Ed25519"
+    refute Enum.any?(~w(jwk jku x5u x5c), &Map.has_key?(header, &1))
+
+    {header, Jason.decode!(payload)}
+  end
+
+  # D-212, "The governance plane checks a license with no network call", at the example's time.
+  defp license!(token, role, example) do
+    {header, claims} = verified!(token, JOSE.JWK.from_map(Examples.public(role)))
+    now = example["time"]
+
+    assert header["typ"] == @license_typ
+    assert header["kid"] == Examples.kid(role)
+    assert claims["iss"] == Examples.server()
+    assert is_binary(claims["sub"]) and is_binary(claims["org"]) and is_binary(claims["jti"])
+    assert claims["iat"] <= now + @skew
+    assert claims["report"] == "none" or claims["report"] in 1..30
+    assert is_list(claims["features"])
+
+    case claims["edition"] do
+      "ce" ->
+        assert claims["features"] == []
+        refute Map.has_key?(claims, "exp")
+
+      "ee" ->
+        assert is_integer(claims["exp"]) and claims["exp"] > claims["nbf"]
+        assert claims["exp"] > now
+    end
+
+    claims
+  end
+
+  # Every compact JWS in an example, by its JSON pointer.
+  defp tokens(example), do: tokens(example, "") |> Map.new()
+
+  defp tokens(map, at) when is_map(map),
+    do:
+      Enum.flat_map(map, fn {key, value} ->
+        if(key == "decoded", do: [], else: tokens(value, "#{at}/#{key}"))
+      end)
+
+  defp tokens(list, at) when is_list(list),
+    do:
+      list
+      |> Enum.with_index()
+      |> Enum.flat_map(fn {value, index} -> tokens(value, "#{at}/#{index}") end)
+
+  defp tokens(value, at) when is_binary(value) do
+    if value =~ ~r/\A[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\z/,
+      do: [{at, value}],
+      else: []
+  end
+
+  defp tokens(_value, _at), do: []
+end

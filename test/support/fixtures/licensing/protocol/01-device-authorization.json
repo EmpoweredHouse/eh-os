@@ -1,0 +1,58 @@
+{
+  "decoded": [
+    {
+      "at": "/request/form/client_assertion",
+      "claims": {
+        "aud": "https://get-license.empowered.house",
+        "cnf": {
+          "jwk": {
+            "crv": "Ed25519",
+            "kty": "OKP",
+            "x": "kIEZh8doT4AxyQOIqj1e5hDVgQgY0zT0nL5AuZkz2Q0"
+          }
+        },
+        "exp": 1797415260,
+        "iat": 1797415200,
+        "iss": "U1N5wnnq_67m9UrZKyDsczrM9GydWm-qomyEa_Bh7s8",
+        "jti": "8c1c6f0e-5d2b-4b8e-9a7d-0e3f2a1b4c01",
+        "sub": "U1N5wnnq_67m9UrZKyDsczrM9GydWm-qomyEa_Bh7s8"
+      },
+      "header": {
+        "alg": "Ed25519",
+        "kid": "U1N5wnnq_67m9UrZKyDsczrM9GydWm-qomyEa_Bh7s8",
+        "typ": "ehos-registration+jwt"
+      }
+    }
+  ],
+  "description": "The installation asks for a code to show the administrator. It proves that it holds its key with a signed assertion that carries the public key.",
+  "name": "01-device-authorization",
+  "request": {
+    "form": {
+      "client_assertion": "eyJhbGciOiJFZDI1NTE5Iiwia2lkIjoiVTFONXdubnFfNjdtOVVyWkt5RHNjenJNOUd5ZFdtLXFvbXlFYV9CaDdzOCIsInR5cCI6ImVob3MtcmVnaXN0cmF0aW9uK2p3dCJ9.eyJhdWQiOiJodHRwczovL2dldC1saWNlbnNlLmVtcG93ZXJlZC5ob3VzZSIsImNuZiI6eyJqd2siOnsiY3J2IjoiRWQyNTUxOSIsImt0eSI6Ik9LUCIsIngiOiJrSUVaaDhkb1Q0QXh5UU9JcWoxZTVoRFZnUWdZMHpUMG5MNUF1Wmt6MlEwIn19LCJleHAiOjE3OTc0MTUyNjAsImlhdCI6MTc5NzQxNTIwMCwiaXNzIjoiVTFONXdubnFfNjdtOVVyWkt5RHNjenJNOUd5ZFdtLXFvbXlFYV9CaDdzOCIsImp0aSI6IjhjMWM2ZjBlLTVkMmItNGI4ZS05YTdkLTBlM2YyYTFiNGMwMSIsInN1YiI6IlUxTjV3bm5xXzY3bTlVclpLeURzY3pyTTlHeWRXbS1xb215RWFfQmg3czgifQ.m0e_9qGPyEg-0Atjl62x4EglINg7_2_PcIhHOOggs9L0eRGmUh7MMote1532D1vgc63WRvSTA_bjPH2tEuqvBQ",
+      "client_assertion_type": "urn:ietf:params:oauth:client-assertion-type:jwt-bearer",
+      "client_id": "U1N5wnnq_67m9UrZKyDsczrM9GydWm-qomyEa_Bh7s8",
+      "scope": "license"
+    },
+    "headers": {
+      "accept": "application/json",
+      "content-type": "application/x-www-form-urlencoded"
+    },
+    "method": "POST",
+    "path": "/oauth/device_authorization"
+  },
+  "response": {
+    "body": {
+      "device_code": "GmRhmhcxhwAzkoEqiMEg_DnyEysNkuNhszIySk9eS",
+      "expires_in": 900,
+      "interval": 5,
+      "user_code": "KQTR-WMZB",
+      "verification_uri": "https://get-license.empowered.house/register",
+      "verification_uri_complete": "https://get-license.empowered.house/register?code=KQTR-WMZB"
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "status": 200
+  },
+  "time": 1797415200
+}
