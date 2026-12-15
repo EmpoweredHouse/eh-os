@@ -152,6 +152,12 @@ Look for these on purpose; each one has already happened here.
   provisioning never made that role, so the teardown never ended. For each destructive step there,
   ask which earlier check proves the data is the binding's and dropped with it, and whether the
   role a Job signs in as is there.
+- A test that reads a file as text, to guard what a tool builds from it, reads each form as that
+  tool does, or refuses it as unread. #2542's first fix read `ARG BASE="base"` with
+  `String.trim(value, ~s("'))`, which removes the whole string `"'` and not each quote: the value
+  kept its quotes, matched no stage, and `FROM ${BASE}` passed, though BuildKit starts from that
+  stage. For each form the guard reads, try it quoted, escaped, in another case and split over
+  lines, and check that the test either reads it as the tool does or refuses it.
 - A text that says what a database role can run counts what PostgreSQL runs for it. #1075's first
   record said a data session runs nothing as the schema's owner: a `SECURITY DEFINER` trigger
   function, a foreign key's action and a rule run as the owner on its write, and `EXECUTE` on a
