@@ -1,6 +1,6 @@
 project: ehos
 kind: Changed
-body: 'The tabs Builds and Releases of an application are now one tab, Promotions. Each row is one build, or one image a person deployed by hand, with its step on the way to production and the action for that step: deploy it to an ephemeral environment, remove the environment, promote the candidate, open the review of its promotion, or see that production runs it. One sentence for each production environment replaces the diagram of 5 steps. The earlier addresses `/applications/<name>/builds` and `/applications/<name>/releases` open the new tab, so bookmarks and links in mail keep working.'
+body: 'The tabs Builds and Releases of an application are now one tab, Promotions. Each row is one build, or one image a person deployed by hand, with its step on the way to production. The menu Actions of the row holds what you may do there: deploy it to an ephemeral environment, remove the environment, or promote the candidate. "Details" under a version shows where it came from. One sentence for each production environment replaces the diagram of 5 steps: it names the version that runs there, when it was deployed and who deployed it. The sentence about a tab of an application is now under the row of tabs, so the tabs stay in one place when you move from one tab to the next. The earlier addresses `/applications/<name>/builds` and `/applications/<name>/releases` open the new tab, so bookmarks and links in mail keep working.'
 time: 2026-12-15T16:00:00.000000+01:00
 custom:
     Breaking: "No"

@@ -74,7 +74,8 @@ defmodule EhosWeb.PromotionsLive do
         }
         path={promotions_path(@live_action, @application)}
       />
-      <p id="promotions-page-explained" class="-mt-3 text-sm text-fg-secondary">
+      <.object_tabs tabs={@object.tabs} active="promotions" />
+      <p id="promotions-page-explained" class="text-sm text-fg-secondary">
         A promotion moves a version of {@application.name} to production. People try the version
         in an ephemeral environment first. A person with the process owner role or the
         administrator role then approves or refuses the promotion.
@@ -88,7 +89,6 @@ defmodule EhosWeb.PromotionsLive do
           Back to the promotions of {@application.name}
         </.link>
       </p>
-      <.object_tabs tabs={@object.tabs} active="promotions" />
 
       <.notice :if={not @four_eyes} id="four-eyes-off">
         Four eyes is off on this installation. The person who deployed a candidate or asked for

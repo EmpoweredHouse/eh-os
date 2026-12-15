@@ -63,7 +63,8 @@ defmodule EhosWeb.ApplicationLive.Frame do
         <.environment_links application={@application} environment={@environment} logs?={@logs?} />
       </:actions>
     </.object_header>
-    <p id="application-kind" class="-mt-3 text-sm text-fg-secondary">
+    <.object_tabs tabs={@tabs} active={@active} />
+    <p id="application-kind" class="text-sm text-fg-secondary">
       <%= if @environment do %>
         {environment_kind(@environment, @application)}
       <% else %>
@@ -77,7 +78,6 @@ defmodule EhosWeb.ApplicationLive.Frame do
         </.docs_link>
       <% end %>
     </p>
-    <.object_tabs tabs={@tabs} active={@active} />
     """
   end
 

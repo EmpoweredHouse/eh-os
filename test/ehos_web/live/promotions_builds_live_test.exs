@@ -404,6 +404,8 @@ defmodule EhosWeb.PromotionsBuildsLiveTest do
     assert has_element?(view, "#build-running-#{build.id}", c.try.name)
     refute has_element?(view, "#deploy-build-#{build.id}")
     assert has_element?(view, remove, "Remove #{c.try.name}")
+    # Each action of a row is in its one menu.
+    assert has_element?(view, "#actions-build-#{build.id}-menu[popover] #{remove}")
     # A build that runs nowhere is still deployed from here.
     assert has_element?(view, "#deploy-build-#{other.id}")
 
@@ -596,6 +598,8 @@ defmodule EhosWeb.PromotionsBuildsLiveTest do
 
     assert has_element?(view, "#build-#{build.id}")
     refute has_element?(view, "#deploy-build-#{build.id}")
+    # A row with nothing the reader may do there has no menu of actions.
+    refute has_element?(view, "#actions-build-#{build.id}")
   end
 
   test "shows a ref's format characters as code points, and a stated joiner as written", c do
@@ -769,12 +773,16 @@ defmodule EhosWeb.PromotionsBuildsLiveTest do
 
       {:ok, view, _html} = live(c.conn, ~p"/applications/ledger/promotions")
       assert has_element?(view, "#in-production-build-#{build.id}-#{production.name}")
-      assert has_element?(view, "#production-#{production.name} a[href='#build-#{build.id}']")
+
+      assert has_element?(
+               view,
+               "#production-#{production.name} a[href='/applications/ledger/promotions#build-#{build.id}']"
+             )
 
       assert has_element?(
                view,
                "#production-#{production.name}",
-               "deployed by #{c.administrator.email}"
+               "by #{c.administrator.email}."
              )
 
       tester = person_fixture()

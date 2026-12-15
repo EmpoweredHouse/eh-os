@@ -12,7 +12,7 @@ defmodule EhosWeb.ApplicationLive.Versions do
   use EhosWeb, :html
 
   import EhosWeb.ApplicationLive.Format
-  import EhosWeb.EnvironmentComponents, only: [remove_button: 1, removal: 1]
+  import EhosWeb.EnvironmentComponents, only: [removal: 1]
   import EhosWeb.SourceComponents
 
   alias Ehos.Builds
@@ -238,7 +238,10 @@ defmodule EhosWeb.ApplicationLive.Versions do
             by {row.build.registered_by_person.email}
           </span>
         </:col>
-        <:action :let={row}>
+        <:action
+          :let={row}
+          :if={@targets != :none or @promotable != [] or MapSet.size(@removable) > 0}
+        >
           <.actions
             application={@application}
             row={row}
@@ -412,41 +415,124 @@ defmodule EhosWeb.ApplicationLive.Versions do
   # environment the reader may remove (#1221), or "Deploy" for a build that runs in none of those.
   # The deploy page asks where, and previews it first.
   defp actions(assigns) do
+    %{row: row, overview: overview} = assigns
+
+    promotions =
+      for {:candidate, _name, candidate} <- row.lines,
+          environment <- overview.production,
+          waiting <- [waiting_for(overview, candidate.deployment.id, environment.id)],
+          environment in assigns.promotable and (is_nil(waiting) or waiting.stale),
+          do: {candidate, environment}
+
+    removals = for name <- line_names(row), MapSet.member?(assigns.removable, name), do: name
+    deploy? = assigns.targets != :none and row.build != nil and removals == []
+
+    assigns =
+      assign(assigns,
+        menu: "actions-#{row.id}",
+        promotions: promotions,
+        removals: removals,
+        deploy?: deploy?
+      )
+
     ~H"""
-    <div class="flex flex-col items-end gap-2">
-      <%= for {:candidate, _name, candidate} <- @row.lines,
-            environment <- @overview.production,
-            waiting <- [waiting_for(@overview, candidate.deployment.id, environment.id)],
-            environment in @promotable and (is_nil(waiting) or waiting.stale) do %>
-        <.button
-          id={"promote-#{candidate.deployment.id}-#{environment.name}"}
-          phx-click="request"
-          phx-value-candidate={candidate.deployment.id}
-          phx-value-environment={environment.name}
-          class="btn btn-secondary whitespace-nowrap"
-        >
-          Promote to {environment.name}
-        </.button>
-      <% end %>
-      <%= for name <- line_names(@row), MapSet.member?(@removable, name) do %>
-        <.remove_button
-          id={"remove-#{@row.id}-#{name}"}
-          name={name}
-          label={"Remove #{name}"}
-          class="whitespace-nowrap"
-        />
-      <% end %>
-      <.link
-        :if={(@targets != :none and @row.build) && not removable?(@row, @removable)}
-        id={"deploy-build-#{@row.build.id}"}
-        navigate={~p"/applications/#{@application.name}/promotions/deploy?#{[build: @row.build.id]}"}
+    <div
+      :if={@promotions != [] or @removals != [] or @deploy?}
+      id={"#{@menu}-place"}
+      phx-hook=".RowMenu"
+      class="flex justify-end"
+    >
+      <button
+        type="button"
+        id={@menu}
+        popovertarget={"#{@menu}-menu"}
         class="btn btn-secondary whitespace-nowrap"
       >
-        Deploy build
-      </.link>
+        Actions <.icon name="hero-chevron-down" class="size-3.5" />
+      </button>
+      <div
+        id={"#{@menu}-menu"}
+        popover
+        class="fixed inset-auto m-0 min-w-44 rounded-md border border-line-soft bg-surface-2 p-1.25 text-left"
+      >
+        <%= for {candidate, environment} <- @promotions do %>
+          <button
+            type="button"
+            id={"promote-#{candidate.deployment.id}-#{environment.name}"}
+            popovertarget={"#{@menu}-menu"}
+            popovertargetaction="hide"
+            phx-click="request"
+            phx-value-candidate={candidate.deployment.id}
+            phx-value-environment={environment.name}
+            class={item_class()}
+          >
+            <.icon name="hero-arrow-up-circle" class="size-4" /> Promote to {environment.name}
+          </button>
+        <% end %>
+        <.link
+          :if={@deploy?}
+          id={"deploy-build-#{@row.build.id}"}
+          navigate={
+            ~p"/applications/#{@application.name}/promotions/deploy?#{[build: @row.build.id]}"
+          }
+          class={item_class()}
+        >
+          <.icon name="hero-rocket-launch" class="size-4" /> Deploy build
+        </.link>
+        <%= for name <- @removals do %>
+          <button
+            type="button"
+            id={"remove-#{@row.id}-#{name}"}
+            popovertarget={"#{@menu}-menu"}
+            popovertargetaction="hide"
+            phx-click="choose_removal"
+            phx-value-name={name}
+            class={[item_class(), "text-error-ink! hover:bg-error-soft!"]}
+          >
+            <.icon name="hero-trash" class="size-4" /> Remove {name}
+          </button>
+        <% end %>
+      </div>
+      <script :type={Phoenix.LiveView.ColocatedHook} name=".RowMenu">
+        // A row's menu opens in the page's top layer, out of the table that would clip it. The
+        // console's policy refuses inline styles, so no anchor positioning: it is placed under
+        // its button each time it opens, and again when the page changes it while open. A scroll
+        // closes it, since it would stay where it was.
+        export default {
+          mounted() {
+            this.menu = this.el.querySelector("[popover]")
+            this.button = this.el.querySelector("button[popovertarget]")
+            this.close = () => this.menu.hidePopover()
+            this.menu.addEventListener("beforetoggle", (event) => {
+              if (event.newState === "open") {
+                this.place()
+                window.addEventListener("scroll", this.close, {capture: true, once: true})
+              } else {
+                window.removeEventListener("scroll", this.close, {capture: true})
+              }
+            })
+          },
+          updated() {
+            if (this.menu.matches(":popover-open")) this.place()
+          },
+          destroyed() {
+            window.removeEventListener("scroll", this.close, {capture: true})
+          },
+          place() {
+            const button = this.button.getBoundingClientRect()
+            this.menu.style.top = `${button.bottom + 4}px`
+            this.menu.style.right = `${document.documentElement.clientWidth - button.right}px`
+          }
+        }
+      </script>
     </div>
     """
   end
+
+  defp item_class,
+    do:
+      "flex w-full items-center gap-2.5 whitespace-nowrap rounded-sm px-2.25 py-2 text-[13px] " <>
+        "text-fg-secondary transition-colors duration-200 hover:bg-surface-3 hover:text-fg"
 
   defp line_names(row), do: Enum.map(row.lines, &elem(&1, 1))
 
@@ -472,7 +558,7 @@ defmodule EhosWeb.ApplicationLive.Versions do
             {environment.name} runs no version of {@application.name}.
           <% %{running: running} = step -> %>
             <span class="text-fg-secondary">{environment.name} runs</span>
-            <.running running={running} by={step.running_by} />
+            <.running application={@application} running={running} by={step.running_by} />
         <% end %>
         <%= case waiting_to(@overview, environment.id) do %>
           <% nil -> %>
@@ -490,25 +576,36 @@ defmodule EhosWeb.ApplicationLive.Versions do
     """
   end
 
+  attr :application, :map, required: true
   attr :running, :map, required: true
   attr :by, :string, default: nil
 
   # What a production environment runs: the title its run stated, linked to its row, with its
-  # branch and commit; or the image, deployed by hand; then since when, and who deployed it.
+  # branch and commit; or the image, deployed by hand; then when it was last deployed there, and by
+  # whom, which a rotation there also is.
   defp running(%{running: %{build: %{} = build}} = assigns) do
     assigns = assign(assigns, :build, build)
 
     ~H"""
-    <a href={"#build-#{@build.id}"} class="text-fg underline">{build_title(@build)}</a>
+    <%!-- To its row with no ref chosen, where every build that runs in production is listed. --%>
+    <.link
+      patch={~p"/applications/#{@application.name}/promotions" <> "#build-#{@build.id}"}
+      class="text-fg underline"
+    >
+      {build_title(@build)}
+    </.link>
     <span class="font-mono text-xs text-fg-tertiary">({build_line(@build)})</span>
-    <.since running={@running} by={@by} />
+    <.since
+      running={@running}
+      by={@by}
+    />
     """
   end
 
   defp running(assigns) do
     ~H"""
-    the image <span class="font-mono text-xs">{short(@running.image_digest)}</span>, deployed by
-    hand<.since running={@running} by={@by} />
+    the image <span class="font-mono text-xs">{short(@running.image_digest)}</span>, which a
+    person deployed by hand<.since running={@running} by={@by} />
     """
   end
 
@@ -518,7 +615,7 @@ defmodule EhosWeb.ApplicationLive.Versions do
   defp since(assigns) do
     ~H"""
     <span class="text-fg-secondary">
-      since {at(@running.inserted_at)}<span :if={@by}>, deployed by {@by}</span>.
+      , deployed there {at(@running.inserted_at)}<span :if={@by}> by {@by}</span>.
     </span>
     """
   end
@@ -527,9 +624,6 @@ defmodule EhosWeb.ApplicationLive.Versions do
   defp step_id(%{deployment: %{id: id}}), do: "candidate-step-#{id}"
 
   # Whether the reader may remove an ephemeral environment the row's build runs in.
-  defp removable?(row, removable),
-    do: Enum.any?(row.lines, &MapSet.member?(removable, elem(&1, 1)))
-
   defp triple({:deploying, name}), do: {:deploying, name, nil}
   defp triple(line), do: line
 

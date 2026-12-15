@@ -223,13 +223,9 @@ defmodule Ehos.Promotions.Overview do
           order_by: e.name
       )
 
-    labels =
-      candidates
-      |> Enum.map(& &1.deployed_by_id)
-      |> Enum.concat(Enum.flat_map(promotions, &[&1.requested_by_id, &1.decided_by_id]))
-      |> Enum.concat(Enum.map(waiting, & &1.requested_by_id))
-      |> Enum.reject(&is_nil/1)
-      |> Principals.labels()
+    way = way(scope, application, production, candidates)
+
+    labels = labels(candidates, way, promotions, waiting)
 
     %{
       candidates:
@@ -251,7 +247,7 @@ defmodule Ehos.Promotions.Overview do
           }
         end,
       waiting: Enum.map(waiting, &waiting_one(application, &1, labels)),
-      way: way(scope, application, production, candidates),
+      way: Map.new(way, fn {id, step} -> {id, running_by(step, labels)} end),
       four_eyes: Promotions.four_eyes?()
     }
   end
@@ -336,8 +332,7 @@ defmodule Ehos.Promotions.Overview do
   defp production_side(true = _known?, running, latest),
     do: %{running: running, running_by: nil, starting: starting_there(latest)}
 
-  # D-235: the build of each version production's side names, and who deployed what runs, read once
-  # for every environment.
+  # D-235: the build of each version production's side names, read once for every environment.
   defp with_builds(way) do
     steps = Map.values(way)
     running = shown_builds(for %{running: %Deployment{} = running} <- steps, do: running)
@@ -345,24 +340,33 @@ defmodule Ehos.Promotions.Overview do
     candidates =
       shown_builds(for %{starting: %Promotion{candidate: candidate}} <- steps, do: candidate)
 
-    by =
-      running
-      |> Map.values()
-      |> Enum.map(& &1.deployed_by_id)
-      |> Enum.reject(&is_nil/1)
-      |> Principals.labels()
-
     Map.new(way, fn {id, step} ->
       {id,
        %{
          step
          | running: step.running && running[step.running.id],
-           running_by: step.running && label(by, step.running.deployed_by_id),
            starting:
              step.starting && %{step.starting | candidate: candidates[step.starting.candidate.id]}
        }}
     end)
   end
+
+  # Who each candidate, promotion and request names, and who deployed what production runs (D-235),
+  # read at once.
+  defp labels(candidates, way, promotions, waiting) do
+    candidates
+    |> Enum.map(& &1.deployed_by_id)
+    |> Enum.concat(for %{running: %Deployment{deployed_by_id: id}} <- Map.values(way), do: id)
+    |> Enum.concat(Enum.flat_map(promotions, &[&1.requested_by_id, &1.decided_by_id]))
+    |> Enum.concat(Enum.map(waiting, & &1.requested_by_id))
+    |> Enum.reject(&is_nil/1)
+    |> Principals.labels()
+  end
+
+  defp running_by(%{running: %Deployment{deployed_by_id: id}} = step, labels),
+    do: %{step | running_by: label(labels, id)}
+
+  defp running_by(step, _labels), do: step
 
   defp shown_builds(deployments),
     do: deployments |> Repo.preload(build: Builds.shown()) |> Map.new(&{&1.id, &1})

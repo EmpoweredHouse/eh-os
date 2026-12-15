@@ -42,7 +42,7 @@ earlier address sends the browser to the new one (D-230).
 | `/people` | `EhosWeb.PeopleLive` | People, with search (People). `?edit=` becomes the page of a person (Person), and `?new` the form "Invite" in the head of the card. |
 | `/applications` | `EhosWeb.ApplicationsLive` | Applications, with "Register an application" in the head of the card (Applications). |
 | `/applications/:name` | `EhosWeb.ApplicationLive` | Application › Overview, with the tabs of the application (Application). |
-| `/applications/:name/promotions` | `EhosWeb.PromotionsLive` | Application › Promotions: the versions, each with its step and its action, and the latest promotions (Builds, Releases). |
+| `/applications/:name/promotions` | `EhosWeb.PromotionsLive` | Application › Promotions: the versions, each with its step and its menu "Actions", and the latest promotions (Builds, Releases). |
 | `/applications/:name/promotions/deploy` | `EhosWeb.DeployLive` | Application › Promotions, "Try in a preview", which opens in its place (Builds, Builds-refused). |
 | `/applications/:name/environments` | `EhosWeb.ApplicationEnvironmentsLive` | Application › Environments (Environments). |
 | `/applications/:name/environments/:environment` | `EhosWeb.ApplicationEnvironmentLive` | The page of an environment of the application, under Application › Environments, with a switcher in its header (Environment). |
@@ -102,7 +102,8 @@ or `JS.push`. The module is the one whose code sends the event.
 | `end_data_session` | `EhosWeb.DataSessionComponents` | Ends a data session. | The page of an environment, the card "Data sessions" (Environment). Account › Data sessions (Account-Data). |
 | `parked` | `EhosWeb.EnvironmentComponents` | Delivers a parked message again, or drops it. | The card "Parked messages" on the page of an environment and of a shared environment (Environment, Platform-Environment). |
 | `shown` | `EhosWeb.EnvironmentComponents` | Tells the page whether the browser shows its tab: when the page opens, after a reconnect, and when it changes. A page in a hidden tab reads nothing from the cluster. | Sent by the browser, not by a person, on the page of an environment and of a shared environment (Environment, Platform-Environment). |
-| `choose_removal` | `EhosWeb.EnvironmentComponents` | Opens the typed removal of an ephemeral environment. | Application › Promotions, the row of a build that runs in a preview. Application › Environments, the row of a preview (Builds, Environments). |
+| `choose_removal` | `EhosWeb.EnvironmentComponents` | Opens the typed removal of an ephemeral environment. | Application › Environments, the row of a preview (Environments). |
+| `choose_removal` | `EhosWeb.ApplicationLive.Versions` | Opens the typed removal of an ephemeral environment. | Application › Promotions, the menu "Actions" of the row of a build that runs in a preview (Builds). |
 | `remove_environment` | `EhosWeb.EnvironmentComponents` | Removes an ephemeral environment after its name is typed. | The same typed removal. |
 | `cancel_removal` | `EhosWeb.EnvironmentComponents` | Closes the typed removal. | The same typed removal. |
 | `filter_builds` | `EhosWeb.ApplicationLive.Versions` | Shows the builds of one ref. | Application › Promotions, the branch select in the head of the card (Builds). |
@@ -198,7 +199,7 @@ or `JS.push`. The module is the one whose code sends the event.
 | `update_password` | `EhosWeb.PersonLive.Settings.Profile` | Changes your password. | Account › Profile, the row "Password" (Account-Profile). |
 | `sign_out_terminal` | `EhosWeb.PersonLive.Settings.SignIns` | Signs out one terminal. | Account › Sign-ins, "Sign out" on the row of the terminal (Account-Sign-ins). |
 | `request` | `EhosWeb.PromotionsLive` | Asks to promote a candidate to production, again in place of the request of another person, or to break readers on purpose. | The notices above the versions on Application › Promotions (Releases). |
-| `request` | `EhosWeb.ApplicationLive.Versions` | Asks to promote a candidate to production. | "Promote to <environment>" on the line of a candidate, on Application › Promotions (Releases). |
+| `request` | `EhosWeb.ApplicationLive.Versions` | Asks to promote a candidate to production. | "Promote to <environment>" in the menu "Actions" of the row of a candidate, on Application › Promotions (Releases). |
 | `approve` | `EhosWeb.PromotionsLive` | Approves a promotion. | The page of a promotion, "Your decision" (Promotion). |
 | `withdraw` | `EhosWeb.PromotionsLive` | Withdraws a promotion, for the person who asked. | The page of a promotion, "Withdraw request" (Promotion), and Application › Promotions, the row that waits (Releases). |
 | `refuse` | `EhosWeb.PromotionsLive` | Refuses a promotion, with the reason. | The page of a promotion, "Refuse" (Promotion). |
@@ -250,7 +251,7 @@ states, notices and empty sentences that the section shows today. The rebuild ke
 | `where-it-runs` | `/applications/:name` | Application › Overview, the card "Where it runs", the first 5 environments (Application). | the image in force, nothing deployed, the state, when an ephemeral environment expires, all environments, no environments |
 | `latest-builds` | `/applications/:name` | Application › Overview, the card "Latest builds", for a reader of the builds (Application). | the 5 latest builds, show all, no builds |
 | `application-environments` | `/applications/:name/environments` | Application › Environments, a table card: production first, then the ephemeral environments (Application). | the image in force, nothing deployed, the state, when an ephemeral environment expires, no environments |
-| `builds` | `/applications/:name/promotions` | Application › Promotions, the versions (Builds). | the 50 newest and each build that runs as a candidate, a candidate by hand, deploying, candidate, promotion asked for, approved and deploying, in production, the ref filter, no builds, no builds from that ref, removing, the OpenAPI document of a utility service, by email, the short image |
+| `builds` | `/applications/:name/promotions` | Application › Promotions, the versions (Builds). | the 50 newest and each build that runs as a candidate, a candidate by hand, deploying, candidate, promotion asked for, approved and deploying, in production, the ref filter, no builds, no builds from that ref, removing, the OpenAPI document of a utility service, by email, the details of a version: what GitHub's token named and the short image |
 | `roles-in-force` | `/applications/:name/access` | Application › Access, the card "Roles and their versions" (Access-Roles). | the version in force in each environment, how it came there, activated by hand, no environments |
 | `all-versions` | `/applications/:name/access` | Application › Access, the card "Roles and their versions" (Access-Roles). | latest, in force, deployed, how it arrived, what changed, the roles and hosts of a version, no versions |
 | `in-force` | `/applications/:name/environments/:environment` | The page of an environment, the card of the deployment in force (Environment). | image, manifest, source, state, waits for a database outside the installation, contracts, promotion, addresses, no address, no deployment |
