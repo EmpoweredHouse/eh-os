@@ -14,8 +14,9 @@ Under this decision, EHOS runs fully without a license and asks to be registered
 a free license that never ends and works only on that installation. A company that pays gets a
 second license for the months it bought. It turns on paid features, such as sign-in through the
 company's identity provider. EHOS checks both without a network call, so an outage at EmpoweredHouse
-never stops it. The installation sends a short report every few days, which an administrator can
-reduce and see in full. The free edition has no limit on applications and never loses a feature.
+never stops it. The installation sends a short report every 7 days by default, which an
+administrator can reduce and see in full. The free edition has no limit on applications and never
+loses a feature.
 
 ## Context and problem statement
 

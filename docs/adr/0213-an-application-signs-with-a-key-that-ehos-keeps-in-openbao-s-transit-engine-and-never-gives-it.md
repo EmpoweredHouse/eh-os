@@ -7,6 +7,18 @@ consulted: [D-212, D-99, D-171, D-56, D-98, D-104, D-115, D-118, D-136, D-164]
 
 # D-213 · An application signs with a key that EHOS keeps in OpenBao's transit engine and never gives it
 
+## In short
+
+An application that signs documents, receipts or licenses needs a private key. Today EHOS gives such
+a key only as a value at start, so the key sits in the application's memory. A bug, or a person who
+can read its pod, can copy it. The license server of EmpoweredHouse is the first such application:
+whoever copies its key can sign a paid license for any installation. Under this decision, EHOS keeps
+the key in OpenBao, which each installation runs. The application asks OpenBao to sign, and it never
+sees the key. No other application, and no other environment of the same application, can use the
+key. A leaked key then needs a break into OpenBao, not into the application.
+
+## Context and problem statement
+
 Amends [D-99](0099-the-values-of-secrets-people-supply-are-kept-in-openbao-in-the-installation-written-by-the-governance-plane-and-read-by-the-operator.md)
 on four points: OpenBao holds signing keys besides the values of secrets, which D-99's amendment by
 [D-171](0171-a-person-s-database-session-gets-a-role-that-is-made-as-its-binding-s-roles-are-a-member-of-its-schema-s-read-or-write-group-with-a-password-only-the-person-s-client-knows-and-openbao-makes-none.md)
@@ -17,8 +29,6 @@ on one point: the peers a network rule the operator writes may name gain OpenBao
 rule that selects pods that sign. Changes two rows of the
 [threat model](../architecture/cross-cutting/threat-model.md): "A workload to EHOS's database,
 OpenBao…" and "A workload to the cluster's API, the node and the metadata service".
-
-## Context and problem statement
 
 `get-license.empowered.house` signs every EHOS license
 ([D-212](0212-an-installation-runs-without-a-license-and-turns-on-enterprise-features-from-a-signed-license-checked-offline-valid-for-the-period-bought.md)).
