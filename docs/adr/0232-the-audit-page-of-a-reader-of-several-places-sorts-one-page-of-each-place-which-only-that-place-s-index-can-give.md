@@ -1,7 +1,7 @@
 ---
-status: proposed
+status: accepted
 date: 2026-12-15
-decision-makers: []
+decision-makers: [Emil]
 consulted: []
 ---
 
@@ -155,4 +155,4 @@ Revisit when people report slow audit pages who read the record in many places, 
 PostgreSQL can use the order of an index whose first column `= ANY` fixes to one value. Nothing
 records today how many places a reader holds.
 
-The red team's report, one round on this record before it was proposed, is on #2517.
+The red team's report, one round on this record before it was proposed, is [on #2517](https://github.com/EmpoweredHouse/eh-os/issues/2517#issuecomment-7741650230).
