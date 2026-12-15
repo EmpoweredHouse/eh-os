@@ -271,7 +271,8 @@ defmodule Ehos.Builds do
 
     if Images.within_repository?(build.image, path),
       do: :ok,
-      else: {:error, :image_not_allowed, details: %{"allowed_repository" => path}}
+      # Recorded as image_not_allowed (Audit.decide/5); the caller is answered with the path.
+      else: {:error, {:image_not_allowed, path}, details: %{"allowed_repository" => path}}
   end
 
   defp within_repository(%Scope{deployment_identity: nil}, _build), do: :ok
@@ -457,7 +458,6 @@ defmodule Ehos.Builds do
     end)
     |> case do
       {:ok, {kept, created_or_existing}} -> {:ok, kept, created_or_existing}
-      {:error, :image_not_allowed} -> {:error, image_refusal(scope, build)}
       {:error, _refusal} = refused -> refused
     end
   end
@@ -466,15 +466,6 @@ defmodule Ehos.Builds do
   defp image_allowed(scope, build) do
     with :ok <- Installation.image_allowed(build.image),
          do: within_repository(scope, build)
-  end
-
-  # What a refused image is answered with, as image_allowed/2 refused it: the repository's path
-  # when that, and not the installation's prefixes, refused it.
-  defp image_refusal(scope, build) do
-    case image_allowed(scope, build) do
-      {:error, _reason, details: %{"allowed_repository" => path}} -> {:image_not_allowed, path}
-      _prefixes -> :image_not_allowed
-    end
   end
 
   defp registered(application, build, graph, assistant) do
@@ -493,8 +484,9 @@ defmodule Ehos.Builds do
   end
 
   # D-237: an image no environment would run is refused now, not by the cluster later. A run
-  # attempt that registered its build before its prefix was taken away still gets its receipt,
-  # as a retry after a lost answer does, and the refusal is recorded with the run's fields.
+  # attempt that registered its build before its prefix was taken away, or before EHOS narrowed a
+  # pipeline to its repository, still gets its receipt, as a retry after a lost answer does, and
+  # the refusal is recorded with the run's fields.
   defp kept_or(%{run_id: run_id} = build, refused) when not is_nil(run_id) do
     if Repo.exists?(kept_query(build)), do: existing(build), else: refused
   end
