@@ -229,6 +229,11 @@ Look for these on purpose; each one has already happened here.
   row before it is trusted. Turn off only the plans that are a fair choice at the test's size and
   not at production's (a sequential or bitmap scan). A test with sorts off passes a walk back by
   time, which sorts what it finds: it hid #2511's defect, and still hides #2517's.
+- A plan test that names one of two indexes passes when their costs tie: the planner keeps the one
+  it considered first, which follows the order `fresh_record!/0` reads them from the catalog. Twenty
+  runs on one database cannot show it. #2510's first plan tests failed 5 of 35 once the index was
+  built again in another order. Give the fixture rows that make the named index strictly cheaper,
+  and run the file once after the index is dropped and built again.
 - A read that must use an index made for it is checked at each shape the read takes. A column
   compared with `=` is dropped from the order, so the page's place is compared with `= ANY`. A
   later page must seek its cursor in an index condition, not filter it. #2511's first two review
