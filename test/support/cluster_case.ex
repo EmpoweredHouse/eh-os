@@ -1213,7 +1213,7 @@ defmodule Ehos.ClusterCase do
       "\\1[password]"
     )
     |> String.replace(
-      ~r/((?:password|userinfo)(?:\\*")?\s*(?::|=>)\s*)<<[\d,\s.]*+>>/i,
+      ~r/((?:password|userinfo)(?:\\*")?\s*(?::|=>)\s*)<<(?:[\d,\s.]++|\\[ntr])*+>>/i,
       "\\1[password]"
     )
     |> String.replace(

@@ -288,6 +288,11 @@ defmodule Ehos.ClusterCaseTest do
 
       assert ClusterCase.redacted(text) ==
                "password: [password] ok\npassword: <<1, 2\nreason: timeout>> tail"
+
+      wrapped = inspect(%{password: :binary.copy(<<255>>, 32)}, pretty: true, width: 40)
+      line = Jason.encode!(%{"message" => wrapped})
+
+      assert ClusterCase.redacted(line) == ~S({"message":"%{\n  password: [password]\n}"})
     end
 
     test "cuts out a password with a URL's reserved characters from Ecto's message about the URL" do
