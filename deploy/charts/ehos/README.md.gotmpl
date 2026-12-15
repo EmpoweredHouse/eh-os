@@ -351,13 +351,17 @@ holds after that, as in an outage of the store.
 
 1. Change the key in the Secret.
 2. Restart the pods that read it. The store reads a changed `admin-key` within seconds, and the
-   governance plane reads its password on each query, within about a minute. The proxy and the
+   governance plane reads its password on each query. The proxy and the
    collector read the passwords when they start:
 
    ```bash
    kubectl -n ehos-system rollout restart deployment/<release>-telemetry-store-proxy
    kubectl -n ehos-system rollout restart daemonset/<release>-telemetry-collector
    ```
+
+The kubelet brings a changed Secret into the governance plane's pods within 1 or 2 minutes. Until
+the governance plane and the proxy both have the new `governance-password`, the console reads no
+logs.
 
 ## What it installs
 
