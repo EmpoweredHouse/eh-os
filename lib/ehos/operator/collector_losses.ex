@@ -41,10 +41,10 @@ defmodule Ehos.Operator.CollectorLosses do
   @type counts :: %{String.t() => non_neg_integer()}
 
   @typedoc """
-  What a collector's last reading found: its counts, and when, in monotonic milliseconds, its
-  totals were last said.
+  What a collector's last reading found: its counts, and when, in monotonic milliseconds, each
+  exporter's total was last said.
   """
-  @type seen :: %{counts: counts(), said: integer()}
+  @type seen :: %{counts: counts(), said: %{String.t() => integer()}}
 
   @typedoc """
   What a reading needs and what it found: the connection to the Kubernetes API, the collectors'
@@ -184,58 +184,51 @@ defmodule Ehos.Operator.CollectorLosses do
     end
   end
 
-  # Says each count that grew, or every total above zero once @repeat has passed since they were
-  # last said, and answers what the next reading compares with. A count that went down is a
-  # collector that started again in the same pod: the last totals of its run before are said once,
-  # and its counts are compared with none.
+  # Says each count that grew, and each total above zero once @repeat has passed since that
+  # exporter's total was last said, and answers what the next reading compares with. Each exporter
+  # keeps its own time, so one that keeps growing does not hold back another's repeat. A count that
+  # went down is a collector that started again in the same pod: the last totals of its run before
+  # are said once, and its counts are compared with none.
   defp report(pod, before, counts, now) do
     before = restarted(pod, before, counts)
+    earlier = if before, do: before.counts, else: %{}
+    said = if before, do: before.said, else: %{}
 
-    cond do
-      say_growth(pod, before, counts) ->
-        %{counts: counts, said: now}
+    said =
+      Map.new(Enum.sort(counts), fn {exporter, total} ->
+        last = Map.get(said, exporter)
+        {exporter, say(pod, exporter, total, Map.get(earlier, exporter, 0), last, now)}
+      end)
 
-      repeat?(before, counts, now) ->
-        say_totals(pod, counts)
-        %{counts: counts, said: now}
-
-      true ->
-        %{counts: counts, said: if(before, do: before.said, else: now)}
-    end
+    %{counts: counts, said: said}
   end
 
-  # Says each count that grew since `before`, and answers whether one did.
-  defp say_growth(pod, before, counts) do
-    earlier = if before, do: before.counts, else: %{}
-
-    grown =
-      for {exporter, total} <- Enum.sort(counts),
-          dropped = total - Map.get(earlier, exporter, 0),
-          dropped > 0 do
+  # When the exporter's total was last said, once this reading has said what it must.
+  defp say(pod, exporter, total, earlier, last, now) do
+    cond do
+      total > earlier ->
         Logger.warning(
-          "The log collector #{who(pod)} dropped #{dropped} log lines for #{exporter}, " <>
+          "The log collector #{who(pod)} dropped #{total - earlier} log lines for #{exporter}, " <>
             "#{total} since it started: its queue on the node was full, or the destination " <>
             "refused them (D-235)."
         )
-      end
 
-    grown != []
-  end
+        now
 
-  defp repeat?(nil, _counts, _now), do: false
+      is_nil(last) ->
+        now
 
-  defp repeat?(before, counts, now),
-    do: now - before.said >= @repeat and Enum.any?(counts, &above_zero?/1)
+      total > 0 and now - last >= @repeat ->
+        Logger.warning(
+          "The log collector #{who(pod)} has dropped #{total} log lines for #{exporter} " <>
+            "since it started (D-235)."
+        )
 
-  defp say_totals(pod, counts) do
-    for {exporter, total} <- Enum.sort(counts), total > 0 do
-      Logger.warning(
-        "The log collector #{who(pod)} has dropped #{total} log lines for #{exporter} " <>
-          "since it started (D-235)."
-      )
+        now
+
+      true ->
+        last
     end
-
-    :ok
   end
 
   defp restarted(_pod, nil, _counts), do: nil
@@ -254,8 +247,6 @@ defmodule Ehos.Operator.CollectorLosses do
       before
     end
   end
-
-  defp above_zero?({_exporter, total}), do: total > 0
 
   defp who(pod) do
     "#{get_in(pod, ["metadata", "name"])} on node #{node_name(pod)}"

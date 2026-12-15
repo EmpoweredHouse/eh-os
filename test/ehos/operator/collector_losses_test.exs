@@ -112,6 +112,23 @@ defmodule Ehos.Operator.CollectorLossesTest do
                  "lines for otlp_http/platform since it started"
     end
 
+    test "says one exporter's total again on the hour while another's keeps growing" do
+      mock_pods([pod("a")], 3)
+
+      mock_metrics_in_turn([
+        metrics(%{"otlp_http/platform" => {4, 0}, "otlp_http/destination" => {1, 0}}),
+        metrics(%{"otlp_http/platform" => {4, 0}, "otlp_http/destination" => {2, 0}}),
+        metrics(%{"otlp_http/platform" => {4, 0}, "otlp_http/destination" => {3, 0}})
+      ])
+
+      state = capture_quietly(fn -> CollectorLosses.read(state(), 0) end)
+      state = capture_quietly(fn -> CollectorLosses.read(state, @hour - 1) end)
+      log = capture_log(fn -> CollectorLosses.read(state, @hour) end)
+
+      assert log =~ "has dropped 4 log lines for otlp_http/platform since it started"
+      assert log =~ "dropped 1 log lines for otlp_http/destination, 3 since it started"
+    end
+
     test "takes a count that went down as a collector started again, and says the last total of the run before" do
       mock_pods([pod("a")], 2)
 
