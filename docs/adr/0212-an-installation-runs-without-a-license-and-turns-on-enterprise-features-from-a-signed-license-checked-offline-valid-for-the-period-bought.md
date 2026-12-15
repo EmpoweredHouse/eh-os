@@ -389,9 +389,14 @@ EHOS, made with `ehosctl init`, in a repository of its own.
   turned off, and a failed call blocks nothing.
 - Bad, because anyone who controls an installation can change the code or the report. Accepted
   (D-211): the license forbids it, and the server flags what does not fit.
-- Bad, because an installation that stops reporting never learns that a key was revoked, and trusts
-  a leaked signing key for as long as it runs that release. Mitigation: every installation that
-  reports receives the revocation, and every release carries it.
+- Bad, because the check puts no upper bound on how long an EE license lasts, so whoever holds a
+  leaked signing key can sign an EE license for any period, with `report` `none`. An installation
+  that installs it, or that stops reporting, never learns that the key was revoked, and trusts the
+  license for as long as it runs that release. Accepted: a bound would refuse the long agreements
+  EmpoweredHouse makes on purpose, and would end such a license only later. Mitigation: OpenBao
+  keeps the signing key and never gives it out (D-213), the standby key replaces a leaked one
+  without a release, every installation that reports receives the revocation, and every release
+  carries it.
 - Bad, because a CE license never ends, so a copy of an installation's database stays registered.
   Accepted: CE turns on no feature, so a copy gains only the absence of the request to register;
   the server flags one identifier reporting from two places, and can revoke the CE license by its
