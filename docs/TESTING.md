@@ -178,7 +178,7 @@ From [Part 5](architecture/operation.md).
 
 | ID | Failure | Asserted behaviour |
 | --- | --- | --- |
-| FM-30 | One client address, or several together, open as many connections to the ingress controller as they can ([D-229](adr/0229-the-ingress-controller-holds-at-most-64-https-connections-from-one-client-address-and-280-from-all-together-so-no-number-of-addresses-can-take-it-out-of-memory.md)) | Each address gets 64 connections on port 443 and 16 on port 80, and all addresses together 280 on port 443; the ingress controller closes the next connection at once and logs its address, stays within its memory and does not restart, and serves a new address once the connections close (`test/cluster/ingress_bounds_test.exs`, in the load tier) |
+| FM-30 | One client address, or several together, open as many connections to the ingress controller as they can ([D-229](adr/0229-the-ingress-controller-holds-at-most-64-https-connections-from-one-client-address-and-280-from-all-together-so-no-number-of-addresses-can-take-it-out-of-memory.md)) | Each address gets 64 connections on port 443 and 16 on port 80, and all addresses together 280 on port 443; the ingress controller closes the next connection at once and logs its address, stays within its memory and does not restart, and serves a new address once the connections close (`test/cluster/ingress_bounds_test.exs`, in the load tier). The test's connections carry no request: the cost of full connections is D-229's measurement |
 
 ### A.3 Testing the checkers
 

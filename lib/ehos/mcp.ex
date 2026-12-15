@@ -52,10 +52,8 @@ defmodule Ehos.Mcp do
   # served for real with `mix ehos.mcp.memory`, take up to about 140 MiB beside the role's caches:
   # about 420 MiB in all on a node with 32 CPUs, and 488 MiB with the page cache (#2292).
   @connections 8
-  # D-229: every pod reaches the ingress controller as one address, which it holds to 64
-  # connections. Each application's pool is closed once unused for this long, so a pod holds about
-  # the 8 connections its 8 requests use, rather than every connection it ever opened.
-  @applications_idle 5_000
+  # Waited for to connect to an application (`Ehos.Mcp.ApplicationsImpl`).
+  @applications_connect 15_000
   @retry_wait 100
   @retries 50
   @idle 2_000
@@ -164,25 +162,27 @@ defmodule Ehos.Mcp do
   @doc """
   The connections to applications (`Ehos.Mcp.ApplicationsImpl`), at their public addresses: a pool
   for each application, of at most #{@connections} connections, as many as the role serves requests
-  at once, certified by the CA the settings name where they name one. A pool unused for `idle`
-  milliseconds (#{@applications_idle} by default) is closed with its connections (D-229).
+  at once, certified by the CA the settings name where they name one. Each call closes its
+  connection (D-229), so the pool holds none between calls.
   """
-  @spec applications_pool(Settings.t(), pos_integer()) :: Supervisor.child_spec()
-  def applications_pool(%Settings{} = settings, idle \\ @applications_idle) do
-    transport = if ca = settings.applications_ca, do: [cacertfile: ca], else: []
-
+  @spec applications_pool(Settings.t()) :: Supervisor.child_spec()
+  def applications_pool(%Settings{} = settings) do
     {Finch,
      name: Ehos.Mcp.ApplicationsPool,
      pools: %{
        default: [
          size: @connections,
          count: 1,
-         pool_max_idle_time: idle,
-         conn_opts: [transport_opts: [timeout: 15_000] ++ transport]
+         conn_opts: [
+           transport_opts: [timeout: @applications_connect] ++ applications_ca(settings)
+         ]
        ]
      }}
-    |> Supervisor.child_spec(id: Ehos.Mcp.ApplicationsPool)
+    |> Supervisor.child_spec([])
   end
+
+  defp applications_ca(%Settings{applications_ca: nil}), do: []
+  defp applications_ca(%Settings{applications_ca: file}), do: [cacertfile: file]
 
   @doc """
   The key every replica shares to encrypt what a call carries over to the next one (phantom_mcp's

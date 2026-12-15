@@ -1,5 +1,5 @@
 defmodule Ehos.Cluster.IngressBoundsTest do
-  # D-229 (#2470): the ingress controller holds at most 64 connections on port 443 from one client
+  # D-229 (#2470), FM-30: the ingress controller holds at most 64 connections on port 443 from one client
   # address and 280 from all together, and 16 and 64 on port 80; a connection past a bound is
   # closed at once and logged with the address, and the ingress controller stays within its memory.
   #
@@ -38,21 +38,21 @@ defmodule Ehos.Cluster.IngressBoundsTest do
         "jsonpath={.spec.clusterIP}"
       ])
 
-    %{ns: ns, service: String.trim(service)}
+    %{ns: ns, service: String.trim(service), since: DateTime.utc_now() |> DateTime.to_iso8601()}
   end
 
   test "one address holds 64 connections on port 443 and 16 on port 80, and is logged past them",
-       %{ns: ns, service: service, tmp_dir: dir} do
+       %{ns: ns, service: service, since: since, tmp_dir: dir} do
     secure = hold(ns, service, 443, 65, dir)
-    assert {secure.held, secure.refused} == {64, 1}
-    assert refused_in_log?(secure.address)
+    assert {secure.held, secure.refused} == {64, 1}, state(since)
+    assert refused_in_log?(secure.address, since), state(since)
 
     plain = hold(ns, service, 80, 17, dir)
-    assert {plain.held, plain.refused} == {16, 1}
+    assert {plain.held, plain.refused} == {16, 1}, state(since)
   end
 
   test "all addresses together hold 280 connections on port 443, within Traefik's memory",
-       %{ns: ns, service: service, tmp_dir: dir} do
+       %{ns: ns, service: service, since: since, tmp_dir: dir} do
     restarts = restarts()
     # The five pods open their connections at the same second, so all are held at once.
     start = System.os_time(:second) + 30
@@ -63,15 +63,20 @@ defmodule Ehos.Cluster.IngressBoundsTest do
       |> Task.await_many(:timer.minutes(3))
 
     held = pods |> Enum.map(& &1.held) |> Enum.sum()
+    refused = pods |> Enum.map(& &1.refused) |> Enum.sum()
 
     # Other connections to port 443 that the cluster holds, such as a test's pool from this
     # machine, count towards the 280 too, so the pods get at most 280 and at least 280 less the
     # bound of one address.
-    assert held in (280 - 64)..280, "the five pods held #{held} connections together"
-    assert refused_in_log?("127.0.0.1")
+    assert held + refused == 320
+
+    assert held in (280 - 64)..280,
+           "the five pods held #{held} connections together\n" <> state(since)
+
+    assert refused_in_log?("127.0.0.1", since), state(since)
 
     assert peak() < @go_limit, "Traefik's memory peaked at #{div(peak(), 1024 * 1024)} MiB"
-    assert restarts() == restarts
+    assert restarts() == restarts, state(since)
 
     # Once they closed, a new address is served.
     assert %{held: 1, refused: 0} = hold(ns, service, 443, 1, dir)
@@ -110,15 +115,33 @@ defmodule Ehos.Cluster.IngressBoundsTest do
     end
   end
 
-  defp refused_in_log?(address) do
-    "max number of connections reached for #{address}" in refusals()
+  defp refused_in_log?(address, since) do
+    "max number of connections reached for #{address}" in refusals(since)
   end
 
-  defp refusals do
-    ["-n", "ehos-ingress", "logs", "-l", @traefik, "--since=10m", "--tail=-1"]
+  defp refusals(since) do
+    ["-n", "ehos-ingress", "logs", "-l", @traefik, "--since-time=#{since}", "--tail=-1"]
     |> kubectl_stdout!()
     |> String.split("\n")
     |> Enum.flat_map(&(Regex.run(~r/max number of connections reached for [0-9.]+/, &1) || []))
+  end
+
+  # What a failure shows: the ports Traefik's Service sends to, which name the bounds' entrypoints
+  # once they are installed, and its last refusals since the test began.
+  defp state(since) do
+    ports =
+      kubectl_stdout!([
+        "-n",
+        "ehos-ingress",
+        "get",
+        "service",
+        "traefik",
+        "-o",
+        "jsonpath={range .spec.ports[*]}{.port}->{.targetPort} {end}"
+      ])
+
+    last = since |> refusals() |> Enum.take(-20) |> Enum.join("\n")
+    "Traefik's Service: #{String.trim(ports)}\nIts last refusals:\n#{last}"
   end
 
   defp traefik_pod do

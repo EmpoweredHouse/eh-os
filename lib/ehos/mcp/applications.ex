@@ -60,8 +60,8 @@ defmodule Ehos.Mcp.ApplicationsImpl do
   @max_body 262_144
 
   @impl true
-  def query(settings, address, capability, pairs, credential) do
-    called(settings, credential,
+  def query(_settings, address, capability, pairs, credential) do
+    called(credential,
       method: :get,
       url: address <> "/api/queries/" <> path(capability),
       params: pairs
@@ -69,10 +69,10 @@ defmodule Ehos.Mcp.ApplicationsImpl do
   end
 
   @impl true
-  def command(settings, address, kind, capability, input, key, credential) do
+  def command(_settings, address, kind, capability, input, key, credential) do
     route = if kind == :record, do: "/api/records/", else: "/api/commands/"
 
-    called(settings, credential,
+    called(credential,
       method: :post,
       url: address <> route <> path(capability),
       json: input,
@@ -82,15 +82,22 @@ defmodule Ehos.Mcp.ApplicationsImpl do
 
   defp path(capability), do: URI.encode(capability, &URI.char_unreserved?/1)
 
-  defp called(_settings, credential, request) do
+  # D-229: every pod reaches the ingress controller as one address, which it holds to 64
+  # connections, so a call keeps no connection open: a pod holds at most its 8 calls' connections.
+  defp called(credential, request) do
     options =
-      request ++
+      Keyword.update(
+        request,
+        :headers,
+        [{"connection", "close"}],
+        &[{"connection", "close"} | &1]
+      ) ++
         [
           auth: {:bearer, credential},
           receive_timeout: @timeout,
           # The whole call, its status line and headers included.
           request_timeout: @deadline,
-          # The role's own pool, which holds the CA and closes once unused (`Ehos.Mcp.applications_pool/2`).
+          # The role's own pool, which holds the CA (`Ehos.Mcp.applications_pool/1`).
           finch: [name: Ehos.Mcp.ApplicationsPool],
           redirect: false,
           retry: false,

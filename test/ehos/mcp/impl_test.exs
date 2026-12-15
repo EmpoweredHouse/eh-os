@@ -94,7 +94,7 @@ defmodule Ehos.Mcp.ImplTest do
     end
   end
 
-  setup %{tmp_dir: dir} = c do
+  setup %{tmp_dir: dir} do
     san = {:Extension, {2, 5, 29, 17}, false, [{:dNSName, ~c"localhost"}]}
 
     data =
@@ -144,7 +144,7 @@ defmodule Ehos.Mcp.ImplTest do
     }
 
     start_supervised!(Ehos.Mcp.governance_pool(settings))
-    start_supervised!(Ehos.Mcp.applications_pool(settings, Map.get(c, :pool_idle, 5_000)))
+    start_supervised!(Ehos.Mcp.applications_pool(settings))
     %{address: "https://localhost:#{port}", settings: settings}
   end
 
@@ -188,33 +188,34 @@ defmodule Ehos.Mcp.ImplTest do
              {:error, :unavailable}
   end
 
-  # D-229: every pod reaches Traefik as one address, held to 64 connections, so the pool to an
-  # application closes once it is unused rather than keep its connections for good.
-  @tag pool_idle: 200
-  test "closes the connections to an application once they are unused", c do
+  # D-229: every pod reaches Traefik as one address, held to 64 connections, so a call closes its
+  # connection to the application: a pod holds only the connections of the calls under way.
+  test "opens a connection for each call to an application, and keeps none", c do
     test = self()
     ref = make_ref()
 
     :telemetry.attach(
       ref,
-      [:finch, :pool_max_idle_time_exceeded],
-      fn _event, _measurements, meta, _config -> send(test, {:closed, meta.host, meta.port}) end,
+      [:finch, :connect, :start],
+      fn _event, _measurements, meta, _config -> send(test, {:connected, meta.host}) end,
       nil
     )
 
     on_exit(fn -> :telemetry.detach(ref) end)
 
-    assert {:ok, 403, _refused} =
-             ApplicationsImpl.query(
-               c.settings,
-               c.address,
-               "billing.forbidden",
-               [],
-               "the-credential"
-             )
+    for _call <- 1..2 do
+      assert {:ok, 403, _refused} =
+               ApplicationsImpl.query(
+                 c.settings,
+                 c.address,
+                 "billing.forbidden",
+                 [],
+                 "the-credential"
+               )
+    end
 
-    %URI{host: host, port: port} = URI.parse(c.address)
-    assert_receive {:closed, ^host, ^port}, 2_000
+    assert_received {:connected, "localhost"}
+    assert_received {:connected, "localhost"}
   end
 
   test "runs a query with its arguments in the query string and the credential", c do

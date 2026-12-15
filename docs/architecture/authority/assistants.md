@@ -56,9 +56,9 @@ defines the words of this page.
    capabilities the application opens, and to queries under read-only consent.
 4. The MCP server sends the call to the application's own route. The engine decides the call and
    records it, with the client the call came through. The MCP server reaches the application at its public
-   address, through the ingress controller's bounds of [D-229](../../adr/0229-the-ingress-controller-holds-at-most-64-https-connections-from-one-client-address-and-280-from-all-together-so-no-number-of-addresses-can-take-it-out-of-memory.md) like any pod, so it closes its
-   connections to an application after 5 seconds unused
-   ([`lib/ehos/mcp.ex`](../../../lib/ehos/mcp.ex), [`impl_test.exs`](../../../test/ehos/mcp/impl_test.exs)).
+   address, through the ingress controller's bounds of [D-229](../../adr/0229-the-ingress-controller-holds-at-most-64-https-connections-from-one-client-address-and-280-from-all-together-so-no-number-of-addresses-can-take-it-out-of-memory.md) like any pod, so each call closes its
+   connection, and a pod holds at most the connections of its 8 calls under way
+   ([`lib/ehos/mcp/applications.ex`](../../../lib/ehos/mcp/applications.ex), [`impl_test.exs`](../../../test/ehos/mcp/impl_test.exs)).
 
 The model sees at most 25 tools: 5 tools that search, describe, query, explain and issue commands
 by name, and at most 20 capabilities as tools of their own. The number of applications does not
