@@ -347,11 +347,32 @@ defmodule EhosWeb.BuildControllerTest do
 
       assert [%{reason: "image_not_allowed", details: details}] = events(:refused)
 
+      # The run's fields, as an allowed build's, so the record names which run sent the image.
       assert Map.delete(details, "on_behalf_of") == %{
                "application" => "ledger",
                "image" => image,
-               "allowed_prefixes" => ["ghcr.io/empoweredhouse/"]
+               "allowed_prefixes" => ["ghcr.io/empoweredhouse/"],
+               "repository" => "EmpoweredHouse/ledger",
+               "ref" => "refs/heads/main",
+               "commit" => String.duplicate("c", 40),
+               "run_id" => 51_001,
+               "run_attempt" => 1
              }
+
+      assert Repo.all(Build) == []
+    end
+
+    @tag evidence: "D-237"
+    test "a run attempt registered before its prefix was taken away still gets its build", c do
+      credential = credential(c)
+      %{"build" => %{"id" => id}} = credential |> register(parts()) |> json_response(201)
+
+      Hammox.stub(Ehos.Installation.SettingsMock, :allowed_image_prefixes, fn ->
+        ["quay.io/acme/"]
+      end)
+
+      assert %{"build" => %{"id" => ^id}} = credential |> register(parts()) |> json_response(200)
+      assert Repo.aggregate(Build, :count) == 1
     end
 
     test "is refused for a bundle.json outside its schema", c do
