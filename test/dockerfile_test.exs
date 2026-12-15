@@ -1,62 +1,120 @@
 defmodule Ehos.DockerfileTest do
   # D-224: the release loads a module at its first call, and the code server looks in the working
   # directory before the release's lib/. The Jobs that run `/app/bin/ehos eval …` run in the image's
-  # WORKDIR, so that directory must be one the image's user, 65534, cannot write, and no variable
-  # may add a directory to the code path or a flag to the VM. This reads the Dockerfile as text
-  # until the job that builds the image checks the image itself (#2485).
+  # WORKDIR, so that directory must be one the image's user, 65534, cannot write, and no variable or
+  # VM flag may add a directory to the code path. This reads the Dockerfile and the release's
+  # scripts as text, so a change to them fails before an image is built. CI's Image job checks the
+  # built image for the same, and is the full guard: it also sees the modes a builder stage gives
+  # the files it copies, what a base image sets, and the forms this test refuses to read.
   use ExUnit.Case, async: true
 
   @moduletag evidence: "D-224"
 
-  @dockerfile "Dockerfile"
+  # The variables that add to the code path or the VM's flags (ERL_*, ELIXIR_ERL_OPTIONS), that the
+  # release's script takes its version, boot script and arguments from (RELEASE_*), or that name
+  # where the boot reads `.erlang`, which it evaluates (HOME, XDG_CONFIG_HOME).
+  @code_path_variables ~r/^(ERL_\w*|RELEASE_\w*|ELIXIR_ERL_OPTIONS|HOME|XDG_CONFIG_HOME)$/
 
-  test "the image runs in /app, which only root can change, and no variable changes how the VM starts" do
-    assert refusals(File.read!(@dockerfile)) == []
+  # What rel/env.sh.eex sets today. None of them adds a directory to the code path.
+  @release_settings ~w(RELEASE_MODE RELEASE_DISTRIBUTION RELEASE_TMP ERL_CRASH_DUMP)
+
+  # The VM flags that add a directory to the code path or read a boot script, a configuration or
+  # more flags from a file.
+  @code_path_flags ~w(-pa -pz -path -boot -config -args_file -env)
+
+  test "the image runs in /app, which its user cannot change, and sets no variable that changes the code path" do
+    assert dockerfile_refusals(File.read!("Dockerfile")) == []
+  end
+
+  test "the release's own scripts add nothing to the code path" do
+    assert env_sh_refusals(File.read!("rel/env.sh.eex")) == []
+    assert vm_args_refusals(File.read!("rel/vm.args.eex")) == []
+    assert vm_args_refusals(File.read!("rel/remote.vm.args.eex")) == []
   end
 
   describe "a change to the final stage is refused" do
     test "when it moves the working directory away from /app" do
-      assert refusals(final_stage("", ~s(WORKDIR "/tmp"))) == [
+      assert dockerfile_refusals(final_stage("", ~s(WORKDIR "/tmp"))) == [
                "the final stage's WORKDIR is /tmp, not /app"
              ]
     end
 
     test "when it sets no working directory" do
-      assert refusals(final_stage("", "")) == ["the final stage's WORKDIR is none, not /app"]
+      assert dockerfile_refusals(final_stage("", "")) == [
+               "the final stage's WORKDIR is none, not /app"
+             ]
     end
 
     test "when it gives /app to the image's user with chown" do
-      assert refusals(final_stage("RUN chown -R 65534:65534 /app")) == [
+      assert dockerfile_refusals(final_stage("RUN chown -R 65534:65534 /app")) == [
                "the final stage changes an owner or a mode: RUN chown -R 65534:65534 /app"
              ]
     end
 
-    test "when it makes /app writable with chmod" do
-      assert refusals(final_stage("RUN mkdir -p /app \\\n  && chmod 0777 /app")) == [
-               "the final stage changes an owner or a mode: RUN mkdir -p /app && chmod 0777 /app"
+    test "when it makes a directory writable, on a continued line or as it makes it" do
+      run = "RUN mkdir -p /app/a \\\n  && chmod 0777 /app/a \\\n  && mkdir -m 0777 /app/b"
+
+      assert dockerfile_refusals(final_stage(run)) == [
+               "the final stage changes an owner or a mode: " <>
+                 "RUN mkdir -p /app/a && chmod 0777 /app/a && mkdir -m 0777 /app/b"
              ]
     end
 
     test "when it copies the release in with an owner" do
       copy = "COPY --chown=65534:65534 --from=builder /app/_build/prod/rel/ehos ./"
 
-      assert refusals(final_stage(copy)) == [
+      assert dockerfile_refusals(final_stage(copy)) == [
                "the final stage changes an owner or a mode: #{copy}"
              ]
     end
 
-    test "when it sets a variable that changes the code path or the VM's flags" do
-      env = ~s(ENV LANG=C ERL_LIBS="/tmp/lib" ELIXIR_ERL_OPTIONS="-pa /tmp")
+    test "when it sets a variable that changes the code path, the release's boot or where .erlang is read" do
+      env = """
+      ENV LANG=C ERL_LIBS="/tmp/lib" ELIXIR_ERL_OPTIONS="-pa /tmp"
+      ENV "RELEASE_BOOT_SCRIPT_CLEAN"=../../tmp/boot HOME=/tmp
+      ENV RELEASE_VSN ../../tmp/release
+      ENV ERL_AFLAGS -kernel inet_dist_use_interface={127,0,0,1}
+      """
 
-      assert refusals(final_stage(env <> "\nENV RELEASE_VM_ARGS /tmp/vm.args")) == [
+      assert dockerfile_refusals(final_stage(env)) == [
                "the final stage sets ERL_LIBS",
                "the final stage sets ELIXIR_ERL_OPTIONS",
-               "the final stage sets RELEASE_VM_ARGS"
+               "the final stage sets RELEASE_BOOT_SCRIPT_CLEAN",
+               "the final stage sets HOME",
+               "the final stage sets RELEASE_VSN",
+               "the final stage sets ERL_AFLAGS"
+             ]
+    end
+
+    test "when it starts from another stage of the file, whose variables and modes it inherits" do
+      dockerfile = """
+      FROM debian AS base
+      ENV ERL_LIBS=/tmp/lib
+      FROM base AS final
+      WORKDIR "/app"
+      """
+
+      assert dockerfile_refusals(dockerfile) == [
+               "the final stage starts from the stage base, which this test does not read"
+             ]
+    end
+
+    test "when it runs a heredoc, which this test does not read" do
+      run = "RUN <<EOF\nchown -R 65534 /app\nEOF"
+
+      assert dockerfile_refusals(final_stage(run)) == [
+               "the final stage has a heredoc, which this test does not read: RUN <<EOF"
+             ]
+    end
+
+    test "when the Dockerfile changes its escape character, which this test does not read" do
+      assert dockerfile_refusals("# escape=`\n" <> final_stage("")) == [
+               "the Dockerfile sets its escape character, which this test does not read"
              ]
     end
   end
 
-  test "a builder stage may own and set what it likes, since its files reach the image only through a copy" do
+  test "a builder stage's working directory, variables and owners do not reach the image" do
     dockerfile = """
     FROM debian AS builder
     WORKDIR /build
@@ -66,14 +124,71 @@ defmodule Ehos.DockerfileTest do
     WORKDIR "/app"
     """
 
-    assert refusals(dockerfile) == []
+    assert dockerfile_refusals(dockerfile) == []
   end
 
-  # What the final stage, the last FROM, does that would let the image's user replace EHOS's code.
-  defp refusals(dockerfile) do
-    stage = dockerfile |> instructions() |> final()
+  describe "a change to the release's scripts is refused" do
+    test "when env.sh sets a variable that changes the code path or the release's boot" do
+      env_sh = """
+      export RELEASE_MODE="${RELEASE_MODE:-interactive}"
+      # export ERL_LIBS=/commented
+      export ELIXIR_ERL_OPTIONS="-pa /tmp"
+        RELEASE_VSN=../../tmp/release
+      export ERL_CRASH_DUMP=/tmp/erl_crash.dump
+      """
 
-    workdir(stage) ++ owners(stage) ++ variables(stage)
+      assert env_sh_refusals(env_sh) == [
+               "rel/env.sh.eex sets ELIXIR_ERL_OPTIONS",
+               "rel/env.sh.eex sets RELEASE_VSN"
+             ]
+    end
+
+    test "when vm.args adds a directory to the code path or reads one of its files" do
+      vm_args = """
+      ## -pa /commented
+      +S 4
+      -pa /tmp
+      -env ERL_LIBS /tmp/lib
+      """
+
+      assert vm_args_refusals(vm_args) == [
+               "vm.args sets -pa /tmp",
+               "vm.args sets -env ERL_LIBS /tmp/lib"
+             ]
+    end
+  end
+
+  defp dockerfile_refusals(dockerfile) do
+    instructions = instructions(dockerfile)
+    stage = final(instructions)
+
+    escape(dockerfile) ++
+      parent(instructions, stage) ++
+      heredocs(stage) ++ workdir(stage) ++ owners(stage) ++ variables(stage)
+  end
+
+  # A parser directive at the top; a line further down is a comment, but refusing it too is safe.
+  defp escape(dockerfile) do
+    if dockerfile =~ ~r/^#\s*escape\s*=/im,
+      do: ["the Dockerfile sets its escape character, which this test does not read"],
+      else: []
+  end
+
+  defp parent(instructions, [{"FROM", from} | _final]) do
+    stages = for {"FROM", args} <- instructions, [_, name] <- [stage_name(args)], do: name
+    image = from |> String.split() |> Enum.reject(&String.starts_with?(&1, "--")) |> hd()
+
+    if image in stages,
+      do: ["the final stage starts from the stage #{image}, which this test does not read"],
+      else: []
+  end
+
+  defp stage_name(from), do: Regex.run(~r/\sAS\s+(\S+)/i, from) || []
+
+  defp heredocs(stage) do
+    for {keyword, args} <- stage,
+        args =~ ~r/<<-?["']?[A-Za-z_]/,
+        do: "the final stage has a heredoc, which this test does not read: #{keyword} #{args}"
   end
 
   defp workdir(stage) do
@@ -90,7 +205,8 @@ defmodule Ehos.DockerfileTest do
         do: "the final stage changes an owner or a mode: #{keyword} #{args}"
   end
 
-  defp changes_owner_or_mode?("RUN", args), do: args =~ ~r/\b(chown|chmod)\b/
+  defp changes_owner_or_mode?("RUN", args),
+    do: args =~ ~r/\b(chown|chgrp|chmod|setfacl|umask)\b|\bmkdir\b[^&;|]*\s-m/
 
   defp changes_owner_or_mode?(copy, args) when copy in ["COPY", "ADD"],
     do: args =~ ~r/--ch(own|mod)\b/
@@ -100,22 +216,35 @@ defmodule Ehos.DockerfileTest do
   defp variables(stage) do
     for {"ENV", args} <- stage,
         name <- env_names(args),
-        vm_setting?(name),
+        name =~ @code_path_variables,
         do: "the final stage sets #{name}"
   end
 
-  # `ENV NAME=value …` sets each NAME; the older `ENV NAME value` sets one.
+  # `ENV NAME=value …` sets each NAME, quoted or not; the older `ENV NAME value` sets one, and its
+  # value may hold an `=` of its own.
   defp env_names(args) do
-    case Regex.scan(~r/(?:^|\s)([A-Za-z_][A-Za-z0-9_]*)=/, args, capture: :all_but_first) do
-      [] -> args |> String.split(" ", parts: 2) |> Enum.take(1)
-      names -> List.flatten(names)
-    end
+    [first | _value] = String.split(args, ~r/\s+/, parts: 2)
+
+    if String.contains?(first, "="),
+      do: List.flatten(Regex.scan(~r/(?:^|\s)["']?(\w+)["']?=/, args, capture: :all_but_first)),
+      else: [String.trim(first, ~s("'))]
   end
 
-  defp vm_setting?(name),
-    do:
-      String.starts_with?(name, "ERL_") or
-        name in ~w(ELIXIR_ERL_OPTIONS RELEASE_VM_ARGS RELEASE_BOOT_SCRIPT)
+  # env.sh is sourced by the release's script, so an assignment there changes the script's own
+  # variables, exported or not.
+  defp env_sh_refusals(env_sh) do
+    for [name] <- Regex.scan(~r/^\s*(?:export\s+)?(\w+)=/m, env_sh, capture: :all_but_first),
+        name =~ @code_path_variables,
+        name not in @release_settings,
+        do: "rel/env.sh.eex sets #{name}"
+  end
+
+  defp vm_args_refusals(vm_args) do
+    for line <- vm_args |> String.split("\n") |> Enum.map(&String.trim/1),
+        [flag | _rest] <- [String.split(line)],
+        flag in @code_path_flags,
+        do: "vm.args sets #{line}"
+  end
 
   # Each instruction as {keyword, arguments}, its continued lines joined and comments dropped.
   defp instructions(dockerfile) do
@@ -132,6 +261,7 @@ defmodule Ehos.DockerfileTest do
     end)
   end
 
+  # The instructions from the last FROM on, that FROM first.
   defp final(instructions) do
     instructions
     |> Enum.chunk_while([], &chunk_stage/2, &{:cont, Enum.reverse(&1), []})

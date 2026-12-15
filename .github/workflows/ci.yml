@@ -553,15 +553,21 @@ jobs:
           if docker run --rm --entrypoint sh ehos:ci -c 'touch /app/bin/ehos'; then exit 1; fi
 
           # D-224: the code server looks for a module in the working directory first, and the Jobs
-          # that run `/app/bin/ehos eval …` run in the image's. It is /app, root owns all of it and
-          # its user can write none of it, and no variable adds to the code path or the VM's flags.
-          # test/dockerfile_test.exs holds the same in the Dockerfile's text.
+          # that run `/app/bin/ehos eval …` run in the image's. It is /app: root owns all of it, and
+          # its user can write none of it nor /. The image sets no variable that adds to the code
+          # path, that the release's script boots from, or that names where `.erlang` is read; and
+          # the release's own code path is /app's and the working directory's alone.
+          # test/dockerfile_test.exs holds the same in the Dockerfile's and rel/'s text.
           test "$(docker image inspect -f '{{.Config.WorkingDir}}' ehos:ci)" = /app
-          if docker image inspect -f '{{range .Config.Env}}{{println .}}{{end}}' ehos:ci |
-            grep -E '^(ERL_[^=]*|ELIXIR_ERL_OPTIONS|RELEASE_VM_ARGS|RELEASE_BOOT_SCRIPT)='; then exit 1; fi
-          docker run --rm --entrypoint find ehos:ci /app '(' '!' -user 0 -o -writable ')' -print >writable.log
-          test ! -s writable.log || {
-            cat writable.log
+          env=$(docker image inspect -f '{{range .Config.Env}}{{println .}}{{end}}' ehos:ci)
+          if grep -E '^(ERL_[^=]*|ELIXIR_ERL_OPTIONS|RELEASE_[^=]*|HOME|XDG_CONFIG_HOME)=' <<<"$env"; then exit 1; fi
+          docker run --rm --entrypoint find ehos:ci / -maxdepth 0 -writable -print >code-path.log
+          docker run --rm --entrypoint find ehos:ci /app '(' '!' -user 0 -o -writable ')' -print >>code-path.log
+          path=$(docker run --rm "${run[@]}" -e EHOS_ROLE=operator ehos:ci /app/bin/ehos eval 'Enum.each(:code.get_path(), &IO.puts/1)')
+          grep -q '^/app/lib/' <<<"$path"
+          grep -v -e '^\.$' -e '^/app/' <<<"$path" >>code-path.log || true
+          test ! -s code-path.log || {
+            cat code-path.log
             exit 1
           }
 
