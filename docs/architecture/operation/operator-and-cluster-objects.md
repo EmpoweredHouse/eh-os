@@ -188,7 +188,9 @@ What reaches the server from the internet, and what leaves it, is on
   `test/cluster/operator_network_test.exs`). Nor from a pod it makes in an environment: admission holds
   every network rule it writes there to the peers EHOS names, never an address, keeps the
   namespace's deny-by-default, and runs no pod there until it exists ([D-136](../../adr/0136-admission-holds-the-network-rules-the-operator-writes-in-an-environment-to-the-peers-ehos-names-and-runs-no-pod-there-without-its-deny-by-default.md),
-  `test/cluster/environment_network_test.exs`). It can still publish such a pod at an address and
+  `test/cluster/environment_network_test.exs`). A planned design adds one path out: the operator
+  would read each log collector's own metrics, the counts of lines it dropped, and only the operator
+  would reach them ([D-234](../../adr/0234-the-log-collector-keeps-the-lines-it-has-not-sent-in-a-queue-on-the-node-s-disk-bounded-in-bytes-and-a-line-a-full-queue-drops-is-counted-and-logged-by-the-operator.md), proposed). It can still publish such a pod at an address and
   serve what it read to whoever asks ([#915](https://github.com/EmpoweredHouse/eh-os/issues/915)). Whoever ran code in it still has other ways out: DNS,
   which answers by asking outside, from its pods and from any it makes; the log collector, which
   exports to the destination the installation names; a new pod's first moment, below; and the API

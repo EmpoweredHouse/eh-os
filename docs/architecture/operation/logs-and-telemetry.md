@@ -25,6 +25,10 @@ what an application writes beyond known shapes is the application's to keep out.
 
 Nothing a workload does waits for the collector. Lines in flight are lost when it restarts, or
 when the store is down longer than it retries ([#450](https://github.com/EmpoweredHouse/eh-os/issues/450)).
+A planned design keeps the lines the collector has not sent in a queue on the node's disk, bounded
+in size. The queue outlives a restart and an outage of any length. A line that a full queue drops, or
+that its destination refuses, is then counted, and the operator writes the count to EHOS's own
+logs. The design is a proposed record, [D-234](../../adr/0234-the-log-collector-keeps-the-lines-it-has-not-sent-in-a-queue-on-the-node-s-disk-bounded-in-bytes-and-a-line-a-full-queue-drops-is-counted-and-logged-by-the-operator.md).
 
 ## Kept
 
