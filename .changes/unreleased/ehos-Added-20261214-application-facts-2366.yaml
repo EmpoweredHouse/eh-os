@@ -1,6 +1,6 @@
 project: ehos
 kind: Added
-body: The list of applications and Home's **Your applications** show, for each application, what runs in production, how many previews are open and when it was last deployed. Each counts only the environments where you may read its deployments.
+body: The list of applications and Home's **Your applications** show, for each application, what runs in production, how many previews are open and when it was last deployed. Each counts only the environments where you may read its deployments. If you may read no production environment of the application, its production shows "—". If you may read none of its previews, its previews show "—".
 time: 2026-12-14T14:00:00.000000+01:00
 custom:
     Breaking: "No"
