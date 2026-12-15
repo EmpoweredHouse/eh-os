@@ -785,6 +785,9 @@ defmodule EhosWeb.PromotionsBuildsLiveTest do
                "by #{c.administrator.email}."
              )
 
+      # No space before the comma that follows the build's line.
+      assert has_element?(view, "#production-#{production.name}", "), deployed there ")
+
       tester = person_fixture()
 
       bind_role(

@@ -142,9 +142,9 @@ Use the component before writing markup: it already follows the rules.
   requester's. A reader learns what will happen before it does, not from the flash after (#758).
 - **What belongs to the page sits above its tabs**, once; a tab holds only what is the tab's. A
   second way to the same place, in a tab, is left out (#758).
-- **A tab's own sentence sits under the row of tabs**, at the top of what the tab shows. Above the
-  tabs is only what every tab of the object shares. The row of tabs then stays in one place when a
-  person moves to another tab.
+- **A sentence about a tab sits under the row of tabs**, at the top of what the tab shows. Above
+  the tabs are only the path, the title and the actions of the object. The row of tabs then stays
+  in one place when a person moves to another tab.
 - **A table** sits in a panel. Its column heads are mono uppercase labels in tertiary text, its rows
   are separated by faint hairlines and brighten on hover, and actions sit at the right end of a row.
   A row whose actions differ from row to row, such as a version's, puts them in one menu,

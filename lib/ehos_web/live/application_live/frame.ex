@@ -1,7 +1,7 @@
 defmodule EhosWeb.ApplicationLive.Frame do
   @moduledoc """
-  The frame of each tab of an application (D-223, D-230): its header, one sentence on what the
-  application is, and its one row of tabs, from the `@object` that
+  The frame of each tab of an application (D-223, D-230): its header, its one row of tabs, and one
+  sentence on what the application is, under the tabs, from the `@object` that
   `on_mount {EhosWeb.ObjectHooks, :application}` assigns. The page of one environment has the
   environment's name as its title, the path to it above, and a switcher to the others.
   """
@@ -33,8 +33,8 @@ defmodule EhosWeb.ApplicationLive.Frame do
   attr :logs?, :boolean, default: false, doc: "whether the reader may read the environment's logs"
 
   @doc """
-  The header of an application's tab, the sentence `#application-kind`, and the tabs the reader
-  may open. A tab whose right the page read again since it opened leaves with that right.
+  The header of an application's tab, the tabs the reader may open, and under them the sentence
+  `#application-kind`. A tab whose right the page read again since it opened leaves with that right.
 
   ## Examples
 

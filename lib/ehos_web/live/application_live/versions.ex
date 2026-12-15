@@ -494,10 +494,10 @@ defmodule EhosWeb.ApplicationLive.Versions do
         <% end %>
       </div>
       <script :type={Phoenix.LiveView.ColocatedHook} name=".RowMenu">
-        // A row's menu opens in the page's top layer, out of the table that would clip it. The
-        // console's policy refuses inline styles, so no anchor positioning: it is placed under
+        // A row's menu opens in the page's top layer, out of the table that would clip it. CSS
+        // anchor positioning is not in every browser the console supports, so it is placed under
         // its button each time it opens, and again when the page changes it while open. A scroll
-        // closes it, since it would stay where it was.
+        // or a resize closes it, since it would stay where it was.
         export default {
           mounted() {
             this.menu = this.el.querySelector("[popover]")
@@ -507,8 +507,10 @@ defmodule EhosWeb.ApplicationLive.Versions do
               if (event.newState === "open") {
                 this.place()
                 window.addEventListener("scroll", this.close, {capture: true, once: true})
+                window.addEventListener("resize", this.close, {once: true})
               } else {
                 window.removeEventListener("scroll", this.close, {capture: true})
+                window.removeEventListener("resize", this.close)
               }
             })
           },
@@ -517,6 +519,7 @@ defmodule EhosWeb.ApplicationLive.Versions do
           },
           destroyed() {
             window.removeEventListener("scroll", this.close, {capture: true})
+            window.removeEventListener("resize", this.close)
           },
           place() {
             const button = this.button.getBoundingClientRect()
@@ -594,18 +597,15 @@ defmodule EhosWeb.ApplicationLive.Versions do
     >
       {build_title(@build)}
     </.link>
-    <span class="font-mono text-xs text-fg-tertiary">({build_line(@build)})</span>
-    <.since
-      running={@running}
-      by={@by}
-    />
+    <%!-- Unformatted, so no space comes before the comma of `since/1`. --%>
+    <span phx-no-format><span class="font-mono text-xs text-fg-tertiary">({build_line(@build)})</span><.since running={@running} by={@by} /></span>
     """
   end
 
   defp running(assigns) do
     ~H"""
     the image <span class="font-mono text-xs">{short(@running.image_digest)}</span>, which a
-    person deployed by hand<.since running={@running} by={@by} />
+    person deployed by <span phx-no-format>hand<.since running={@running} by={@by} /></span>
     """
   end
 
@@ -614,9 +614,7 @@ defmodule EhosWeb.ApplicationLive.Versions do
 
   defp since(assigns) do
     ~H"""
-    <span class="text-fg-secondary">
-      , deployed there {at(@running.inserted_at)}<span :if={@by}> by {@by}</span>.
-    </span>
+    <span class="text-fg-secondary" phx-no-format>, deployed there {at(@running.inserted_at)}<span :if={@by}> by {@by}</span>.</span>
     """
   end
 
