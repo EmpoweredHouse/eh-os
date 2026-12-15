@@ -359,6 +359,63 @@ defmodule Ehos.ClusterCase do
   end
 
   @doc """
+  Waits until the operator says that the `EhosEnvironment` `name` is `Ready: True`, which it does
+  only once everything it makes for the environment is in place, its network rules among them, and
+  returns that condition. Fails the test after `seconds` with the last condition read, or
+  kubectl's error.
+  """
+  @spec await_environment_ready(String.t(), pos_integer()) :: map()
+  def await_environment_ready(name, seconds \\ 60) do
+    Enum.reduce_while(1..seconds, nil, fn attempt, _last ->
+      if attempt > 1, do: Process.sleep(1_000)
+
+      case environment_ready(name) do
+        {:ok, %{"status" => "True"} = condition} -> {:halt, {:ready, condition}}
+        last -> {:cont, last}
+      end
+    end)
+    |> ready_or_flunk(name, seconds)
+  end
+
+  defp ready_or_flunk({:ready, condition}, _name, _seconds), do: condition
+
+  # The operator writes the condition: its last lines say why it did not.
+  defp ready_or_flunk(last, name, seconds) do
+    operator = ["-n", namespace(), "logs", "deploy/ehos-operator", "-c", "operator", "--tail=40"]
+
+    ExUnit.Assertions.flunk(
+      redacted(
+        "#{name} was not Ready within #{seconds} s; its Ready condition: #{inspect(last)}\n" <>
+          "EHOS's operator's last 40 lines:\n" <> settling_log(operator, fn _line -> true end)
+      )
+    )
+  end
+
+  # kubectl merges its warnings into the output: the condition is its last line, nil while the
+  # environment has none.
+  defp environment_ready(name) do
+    case kubectl([
+           "-n",
+           namespace(),
+           "get",
+           "ehosenvironment",
+           name,
+           "-o",
+           ~S'jsonpath={.status.conditions[?(@.type=="Ready")]}'
+         ]) do
+      {output, 0} -> {:ok, condition(last_line(output))}
+      {output, status} -> {:error, redacted("kubectl exited #{status}: #{last_line(output)}")}
+    end
+  end
+
+  defp condition(json) do
+    case Jason.decode(json) do
+      {:ok, %{} = condition} -> condition
+      _none -> nil
+    end
+  end
+
+  @doc """
   Waits until the operator holds its rights in the environment's namespace `managed`, and fails the
   test after 90 s.
 
@@ -1130,10 +1187,10 @@ defmodule Ehos.ClusterCase do
   @doc """
   `text` with each credential a cluster test can meet cut out, for a failure message or a log line
   a test prints: a JWT, a NATS seed (an NKey seed of any kind), a PostgreSQL role's SCRAM verifier,
-  and a password in a URL, a keyword (`password: "…"`, `"password":"…"`, `password=…`) or an
-  inspected `URI` (`userinfo` and `authority`). CI's log keeps what a test prints, so a test
-  prints no credential, also when a script or a crash report holds one. A JWT goes first: a seed's
-  pattern inside one would leave the rest of the token.
+  and a password in a URL, a keyword (`password: "…"`, `"password":"…"`, `password=…`, also with
+  its quotes escaped in a JSON log line) or an inspected `URI` (`userinfo` and `authority`). CI's
+  log keeps what a test prints, so a test prints no credential, also when a script or a crash report
+  holds one. A JWT goes first: a seed's pattern inside one would leave the rest of the token.
   """
   @spec redacted(String.t()) :: String.t()
   def redacted(text) do
@@ -1146,15 +1203,25 @@ defmodule Ehos.ClusterCase do
       ~r/((?:password|userinfo)"?\s*(?::|=>)\s*")(?:[^"\\]++|\\.)*+/i,
       "\\1[password]"
     )
+    # The same in a JSON log line, its quotes escaped: the value ends at the next `\"`, and a
+    # quote inside it is `\\\"`.
     |> String.replace(
-      ~r/(password=)(?:'(?:[^'\\]++|\\.)*+'|"(?:[^"\\]++|\\.)*+"|[^\s&;"']++)/i,
+      ~r/((?:password|userinfo)(?:\\")?\s*(?::|=>)\s*\\")(?:[^"\\]++|\\\\(?:\\.|[^"\\])|\\[^"\\])*+/i,
       "\\1[password]"
     )
-    |> String.replace(~r/(authority:\s*"[^":@]*:)[^"]*@/, "\\1[password]@")
+    |> String.replace(
+      ~r/(password=)(?:\\"(?:[^"\\]++|\\\\(?:\\.|[^"\\])|\\[^"\\])*+\\"|'(?:[^'\\]++|\\.)*+'|"(?:[^"\\]++|\\.)*+"|[^\s&;"'\\]++)/i,
+      "\\1[password]"
+    )
+    |> String.replace(~r/(authority:\s*\\?"[^":@\\]*:)[^"]*@/, "\\1[password]@")
     # An authority whose password holds `/`, `?` or `#` ends there, so its `@` is in the path.
     |> String.replace(
       ~r/(authority:\s*"[^":@]*:)(?![0-9]*")(?:[^"\\@]++|\\.)*+"/,
       "\\1[password]\""
+    )
+    |> String.replace(
+      ~r/(authority:\s*\\"[^":@\\]*:)(?![0-9]*\\")[^"\\@]*+\\"/,
+      "\\1[password]\\\\\""
     )
   end
 
