@@ -154,8 +154,8 @@ and says why.
 
 | State | How it is reached | What it allows | Report |
 | --- | --- | --- | --- |
-| Unregistered | a new installation, or one whose CE license was revoked | everything CE has; the console and `ehosctl` ask to register | none |
-| CE | registration at `get-license.empowered.house`, or a purchase of EE, which also gives a CE license | everything CE has | as the CE license says |
+| Unregistered | a new installation, or one whose CE license EmpoweredHouse revoked | everything CE has; the console and `ehosctl` ask to register | none |
+| CE | registration at `get-license.empowered.house` | everything CE has | as the CE license says |
 | EE | a purchase at `get-license.empowered.house`, or an agreement with EmpoweredHouse | everything CE has, and the features the EE license names | as the EE license says |
 | EE lapsed | the `exp` of the last EE license passed | everything CE has; each feature keeps what narrows and protects, and stops what widens, as the paragraph below says | as the CE license says |
 
@@ -208,8 +208,9 @@ provider never signed in before may sign in after a lapse.
   something other than what it was signed for.
 - Registration gives a CE license with no `exp` and with `report` 7. Its `sub` binds it to the
   installation: it holds for as long as the installation runs, and a copy turns nothing on in
-  another installation, whose identifier differs. A purchase of EE also gives a CE license to an
-  installation that has none, so an installation that leaves EE keeps CE with no step.
+  another installation, whose identifier differs. Every EE license, bought or agreed, also gives a
+  CE license to an installation that has none, so an installation that leaves EE keeps CE with no
+  step.
 - A person who buys EE on `get-license.empowered.house` chooses 1, 3, 6 or 12 months, and gets
   `report` 7. The EE license holds over the CE license until its `exp`.
 - A person of EmpoweredHouse can issue any license on `get-license.empowered.house`: they choose
@@ -217,8 +218,9 @@ provider never signed in before may sign in after a lapse.
   days or `none`, and write the reason, such as an agreement or a non-profit's terms, which the
   server keeps with the license. Only EmpoweredHouse issues `none`. A license with `report` `none`
   makes no call. An EE license with `none` may hold ten years or more, for a company that allows no
-  call to EmpoweredHouse; the CE license issued with it has `none` too, so the installation makes
-  no call after the EE license ends.
+  call to EmpoweredHouse. Such a license always comes with a new CE license with `none`, whatever
+  CE license the installation holds; its later `iat` makes it the CE license that holds, so the
+  installation makes no call after the EE license ends.
 - An installation keeps its CE license, and every EE license it receives until that license's
   `exp` passes. The license in force is, of the EE licenses whose `nbf` has passed and whose `exp`
   has not, the one with the latest `iat`, and of two with the same `iat`, the one whose `jti` sorts
@@ -227,7 +229,7 @@ provider never signed in before may sign in after a lapse.
   which the installation received licenses never counts.
 - The installation drops an EE license once one with a later `iat` covers its whole period, and
   drops an EE license whose `exp` passed only after a day's margin, so a clock that jumps ahead by
-  mistake does not delete licenses the installation cannot get back offline.
+  up to a day does not delete licenses the installation cannot get back offline.
 - An EE license bought before the current one ends starts when the current one ends, so the
   installation holds it before then, and the change needs no call at that moment; a change that
   starts at once, such as a move to EE or a new feature, has the latest `iat` and takes over.
@@ -247,13 +249,18 @@ provider never signed in before may sign in after a lapse.
   carries a new standby key, which `ehos-admin` later imports as a new version of the standby key.
   When the key was leaked, the next report also brings a statement, signed with the standby key,
   that the old `kid` is revoked; the installation keeps it and refuses that `kid` from then on.
+  Before it revokes the `kid`, `get-license.empowered.house` signs again, with the standby key,
+  every license of that `kid` that has not ended, every CE license included, and the answer that
+  brings the revocation brings them, so a registered installation stays registered.
 - EmpoweredHouse can revoke a license by its `jti`. The answer to a report carries the revoked
   licenses of that installation, and each release of eh-os carries every revoked `kid`, and every
-  revoked `jti` whose license has not ended; an installation refuses a key or a license either
-  lists. The installation deletes a revoked license and keeps its `jti` until that license's `exp`,
-  or for good for a CE license, so a later answer that omits it does not bring the license back. The
-  answer comes over the verified connection of the report, and a license it revokes can only turn
-  something off. A license with `report` `none` is taken back only when the installation upgrades.
+  revoked `jti` of an EE license that has not ended; an installation refuses a key or a license
+  either lists. A revoked CE license travels only in the answers to that installation, since it
+  turns nothing off, and so releases do not grow with it. The installation deletes a revoked license
+  and keeps its `jti` until a day after that license's `exp`, or for good for a CE license, so a
+  later answer that omits it does not bring the license back. The answer comes over the verified
+  connection of the report, and a license it revokes can only turn something off. A license with
+  `report` `none` is taken back only when the installation upgrades.
 - The governance plane checks a license with no network call: the header's `typ` is
   `ehos-license+jwt`, its `alg` is `Ed25519` and its `kid` one the release carries and not revoked;
   the header carries no key of its own (`jwk`, `jku`, `x5u`), and a license whose header does is
@@ -398,9 +405,9 @@ EHOS, made with `ehosctl init`, in a repository of its own.
   without a release, every installation that reports receives the revocation, and every release
   carries it.
 - Bad, because a CE license never ends, so a copy of an installation's database stays registered.
-  Accepted: CE turns on no feature, so a copy gains only the absence of the request to register;
-  the server flags one identifier reporting from two places, and can revoke the CE license by its
-  `jti`.
+  Accepted: CE turns on no feature, so a copy gains only the absence of the request to register. The
+  server flags one identifier reporting from two places; revoking that CE license unregisters the
+  copy and the original alike, and the original then registers again.
 - Bad, because an EE license holds until its `exp`: an installation that blocks its report keeps
   what it bought, and a license with `report` `none` cannot be taken back before its `exp` from an
   installation that does not upgrade, so a refund, or a non-profit that stops being one, does not
@@ -433,11 +440,12 @@ Tests to write with the code (none exists yet):
   turns nothing on; an older, wider EE license installed after a narrower one turns nothing on; and
   the order in which licenses arrive does not change which one is in force.
 - When the last EE license's `exp` passes, the CE license is in force, every Enterprise feature
-  lapses as above, and the installation reports as the CE license says; a CE license issued with
-  an EE license that has `report` `none` has `none` too.
-- A purchase of EE gives a CE license to an installation that has none; replacing a license with a
-  narrower one revokes the old `jti`; and a change issued while a license bought ahead is held is
-  issued again for that later period.
+  lapses as above, and the installation reports as the CE license says; after an EE license with
+  `report` `none` ends, an installation that held a CE license with `report` 7 before it makes no
+  call.
+- An EE license, bought or agreed, gives a CE license to an installation that has none; replacing a
+  license with a narrower one revokes the old `jti`; and a change issued while a license bought
+  ahead is held is issued again for that later period.
 - With no license, any number of applications registers and deploys, and every Enterprise feature
   answers that it is off; a name in `features` that the release does not know turns nothing on.
 - With a lapsed EE license, every application keeps deploying; a deprovisioned person loses
@@ -447,6 +455,8 @@ Tests to write with the code (none exists yet):
   own record adds its case.
 - CE's alerts, D-93's log retention and its external destination for logs and traces work the same
   with no license, with a lapsed one and with a valid one.
+- After a `kid` is revoked, the next report leaves a CE installation registered, with its license
+  signed again by the standby key; a release lists no revoked `jti` of a CE license.
 - After a license is installed, or a `kid` revoked, on one node of the governance plane, another
   node answers with the new set of features.
 - Asking whether a feature is on reads no database and checks no signature.
@@ -465,8 +475,9 @@ Tests to write with the code (none exists yet):
   sent.
 - A person without `ehos.administrator` for the whole platform cannot read the License page or run
   `ehosctl license show`.
-- A revoked `jti` stays refused after a later answer that omits it, until its license's `exp`; an
-  EE license whose `exp` passed less than a day ago, by a clock that jumped ahead, is still held.
+- A revoked `jti` stays refused after a later answer that omits it, until a day after its license's
+  `exp`; an EE license whose `exp` passed less than a day ago, by a clock that jumped ahead, is
+  still held.
 - A license with `report` 3 reports every 3 days; one with `none` makes no call; an
   EE license with `report` `none` and an `exp` ten years after `iat` is accepted.
 - The chart refuses an address that is not `https`; the call fails on an untrusted certificate, a

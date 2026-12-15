@@ -579,7 +579,7 @@ sourced thesis). Keygen argues the opposite in
 The pattern: the strongest reaction comes when a popular open-source project becomes
 source-available, and a large company has a reason to pay for a fork. Products that start under a
 source-available licence, such as n8n, got criticism of the label "open source", not a fork.
-Airbyte moved early, a year after launch, while it had few outside contributors, and met no fork.
+Airbyte moved early, a year after launch, and met no fork.
 
 ### Count limits, removed features and telemetry
 
