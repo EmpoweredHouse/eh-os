@@ -552,6 +552,19 @@ jobs:
           # The user that runs the release cannot change it, even without a read-only filesystem.
           if docker run --rm --entrypoint sh ehos:ci -c 'touch /app/bin/ehos'; then exit 1; fi
 
+          # D-224: the code server looks for a module in the working directory first, and the Jobs
+          # that run `/app/bin/ehos eval …` run in the image's. It is /app, root owns all of it and
+          # its user can write none of it, and no variable adds to the code path or the VM's flags.
+          # test/dockerfile_test.exs holds the same in the Dockerfile's text.
+          test "$(docker image inspect -f '{{.Config.WorkingDir}}' ehos:ci)" = /app
+          if docker image inspect -f '{{range .Config.Env}}{{println .}}{{end}}' ehos:ci |
+            grep -E '^(ERL_[^=]*|ELIXIR_ERL_OPTIONS|RELEASE_VM_ARGS|RELEASE_BOOT_SCRIPT)='; then exit 1; fi
+          docker run --rm --entrypoint find ehos:ci /app '(' '!' -user 0 -o -writable ')' -print >writable.log
+          test ! -s writable.log || {
+            cat writable.log
+            exit 1
+          }
+
       - name: Show the logs of every container started
         if: always()
         run: |
