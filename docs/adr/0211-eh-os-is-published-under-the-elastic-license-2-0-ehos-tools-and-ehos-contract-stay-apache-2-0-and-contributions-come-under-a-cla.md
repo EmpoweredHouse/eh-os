@@ -7,12 +7,22 @@ consulted: [D-20, D-212, "https://faircode.io/"]
 
 # D-211 · eh-os is published under the Elastic License 2.0, ehos-tools and ehos_contract stay Apache-2.0, and contributions come under a CLA
 
+## In short
+
+EHOS has no license today, so nobody may legally run, change or contribute to its code. Under this
+decision, the platform is published under the Elastic License 2.0. Anyone may read it, run it,
+change it and build a business around it. Nobody may sell it as a hosted service without an
+agreement, or remove the check that keeps paid features off. The developer tools and the contract
+library stay under a fully open license. A person who contributes code signs an agreement once,
+which lets EmpoweredHouse sell the paid edition. A plain-language page answers what a company may
+do, and a trademark policy keeps a changed copy from using the EHOS name.
+
+## Context and problem statement
+
 Amends [D-20](../ADR.md#d-20) on two points: Enterprise is not a fork of Community, and Community
 is source-available under ELv2, not open. Both editions are one build from one repository, and a
 license tells them apart
 ([D-212](0212-an-installation-runs-without-a-license-and-turns-on-enterprise-features-from-a-signed-license-checked-offline-valid-for-the-period-bought.md)).
-
-## Context and problem statement
 
 eh-os has no license file. [README.md](../../README.md) and the
 [open-source and commercial boundary](../VISION.md#open-source-and-commercial-boundary) say that no
@@ -179,9 +189,9 @@ With it:
 - Good, because ELv2 is published, short and already used by Elastic and Airbyte, so a legal
   department meets a license it has reviewed before.
 - Good, because eh-os starts under ELv2. Projects that moved from an open-source license to a
-  source-available one met a fork under a foundation, as HashiCorp, Elastic and Redis did; projects
-  that started source-available, as Airbyte and n8n did, met criticism of the words "open source"
-  but no fork ([research](../research/open-core-editions.md)).
+  source-available one met a fork under a foundation, as HashiCorp, Elastic and Redis did; n8n,
+  which started source-available, met criticism of the words "open source" but no fork
+  ([research](../research/open-core-editions.md)).
 - Good, because a software house or a legal department reads the answer to "is this a managed
   service?" in the FAQ, not only in ELv2's general words.
 - Good, because a company can try EHOS in a sandbox without installing anything.

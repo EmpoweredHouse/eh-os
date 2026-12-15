@@ -21,7 +21,8 @@ current direction of EHOS.
 ## Summary
 
 1. **The line runs by buyer, not by feature size.** Features that one engineer needs are free.
-   Features that a manager, a security team or an auditor needs are paid. GitLab publishes this rule.
+   Features that a manager, a security team or an auditor needs are paid. GitLab publishes this
+   rule.
    OCV, Appsmith and PostHog state the same rule in their own words.
 2. **Nearly everyone charges for:** SAML, SCIM, sync of identity-provider groups to roles, custom
    roles, audit logs that can be searched or streamed, long retention, compliance features,
@@ -37,8 +38,9 @@ current direction of EHOS.
 6. **Moving a free feature to the paid edition causes the second strongest reaction** (Mattermost,
    Lens, Planka, Cal.com, Retool).
 7. **A change of licence from open source to source-available led to a fork** under a foundation
-   for HashiCorp, Elastic and Redis. A product that starts as source-available, as Airbyte and n8n
-   did, did not get such a fork.
+   for HashiCorp, Elastic and Redis. A product that starts as source-available, as n8n did, did
+   not get such a fork. Airbyte moved its core from MIT to ELv2 a year after launch, and met no fork
+   either.
 8. **The common enforcement is a signed licence file that the product checks offline,** with a
    usage report to the vendor and a gentle fall-back when the licence expires.
 9. **Several of the closest products stopped selling a self-hosted licence** (PostHog, Airbyte,
@@ -464,8 +466,8 @@ The companies that publish a rule draw the line by who buys, not by how much wor
 A second group sells the same code and charges for support, a certified build and a lifecycle:
 Red Hat (Keycloak, OpenShift), SUSE (Rancher), Chef
 ([Adam Jacob](https://medium.com/@adamhjk/goodbye-open-core-good-riddance-to-bad-rubbish-ae3355316494)),
-Coolify and Temporal. A third group sells only a hosted service: Sentry, Supabase, PostHog, Temporal,
-Plausible and, now, Airbyte.
+Coolify and Temporal. A third group sells only a hosted service: Sentry, Supabase, PostHog,
+Temporal, Plausible and, now, Airbyte.
 
 ### What nearly everyone puts in the paid edition
 
@@ -576,7 +578,8 @@ sourced thesis). Keygen argues the opposite in
 
 The pattern: the strongest reaction comes when a popular open-source project becomes
 source-available, and a large company has a reason to pay for a fork. Products that start under a
-source-available licence (Airbyte, n8n) got criticism of the label "open source", not a fork.
+source-available licence, such as n8n, got criticism of the label "open source", not a fork.
+Airbyte moved early, a year after launch, while it had few outside contributors, and met no fork.
 
 ### Count limits, removed features and telemetry
 
@@ -588,8 +591,11 @@ source-available licence (Airbyte, n8n) got criticism of the label "open source"
 
 ## What this means for EHOS
 
-The current direction is: one build, a signed Ed25519 licence checked offline, renewed by a weekly
-report, no count limit in CE, and a difference by features only.
+The direction on 5 December 2026 was: one build, a signed Ed25519 licence checked offline, renewed
+by a weekly report, no count limit in CE, and a difference by features only. On 15 December the
+founders replaced the weekly renewal: a CE licence that never ends, an EE licence for the period
+bought, and a report as often as the licence says. The table below keeps the direction of
+5 December.
 
 | Direction for EHOS | What the evidence says | Assessment |
 | --- | --- | --- |
@@ -608,7 +614,7 @@ report, no count limit in CE, and a difference by features only.
 | One build, a licence unlocks EE | GitLab, Grafana, Mattermost, Elastic do the same | Supported |
 | Signed licence, checked offline | The common pattern (Grafana, Mattermost, Elastic, Vault, Keygen with Ed25519) | Supported |
 | Weekly report renews the licence | GitLab syncs daily, Vault reports by default, n8n renews online. GitLab and Directus met protests about telemetry | Supported, with care. Send only counts, publish its content, give an offline path such as GitLab's monthly export, and degrade gently |
-| ELv2 for eh-os | Elastic and Airbyte use it. n8n's licence comes from it. Budibase's BSL has the same anti-circumvention clause. Products that start source-available got no fork | Supported. Call it source-available, not open source, as n8n does |
+| ELv2 for eh-os | Elastic and Airbyte use it. n8n's licence comes from it. Budibase's BSL has the same anti-circumvention clause. n8n, which started source-available, got no fork | Supported. Call it source-available, not open source, as n8n does |
 | CLA | Plausible requires one. A CLA allows a later change of licence, which the community fears after HashiCorp and Redis | Acceptable. A public promise about the licence lowers the fear |
 
 Further points that the evidence raises:

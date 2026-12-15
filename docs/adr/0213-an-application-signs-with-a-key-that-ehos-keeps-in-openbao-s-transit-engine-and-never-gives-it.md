@@ -146,9 +146,10 @@ release of eh-os carries under a `kid`
   key, by a label admission holds; a login needs that application's own service account.
 - Bad, because signing becomes a network call to OpenBao, so a running workload that signs needs
   OpenBao, which D-99's driver 2 kept every workload from needing; and OpenBao has one replica:
-  while it is down, no application can sign. Accepted for a license, which is signed once a week per
-  installation and whose 30 days absorb an outage; an application that signs on a user's request
-  has to say what it does meanwhile.
+  while it is down, no application can sign. Accepted for a license, which is signed when a person
+  registers or buys, or EmpoweredHouse issues one, and which an installation holds through an
+  outage, since a CE license never ends and an EE license holds until its `exp`; an application
+  that signs on a user's request has to say what it does meanwhile.
 - Bad, because losing OpenBao's volume with no snapshot loses the key for good. Mitigation: D-212
   has every release carry a standby key kept outside the installation, which existed outside
   OpenBao before it was imported, so the driver that no workload holds the key does not hold for

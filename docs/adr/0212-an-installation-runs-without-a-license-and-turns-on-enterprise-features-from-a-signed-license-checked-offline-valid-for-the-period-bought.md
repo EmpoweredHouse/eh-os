@@ -7,17 +7,27 @@ consulted: [D-20, D-211, D-213, D-31, D-33, D-64, D-93, D-125, D-132, D-203, "RF
 
 # D-212 · An installation runs without a license, and turns on Enterprise features from a signed license checked offline, valid for the period bought
 
-Amends [D-20](../ADR.md#d-20) on one point: Community has no limit on the number of applications,
-and what tells the editions apart is the list of features a license names. D-20's line through
-cross-application consistency stays. D-20's "many repositories" leaves Enterprise: an application
-keeps its contracts in its own repository, so a limit on repositories would be a limit on
-applications. Which areas Enterprise holds beyond D-20's list, each
+## In short
+
+EHOS cannot tell a free installation from a paid one, and EmpoweredHouse does not know who runs it.
+Under this decision, EHOS runs fully without a license and asks to be registered. Registration gives
+a free license that never ends and works only on that installation. A company that pays gets a
+second license for the months it bought. It turns on paid features, such as sign-in through the
+company's identity provider. EHOS checks both without a network call, so an outage at EmpoweredHouse
+never stops it. The installation sends a short report every few days, which an administrator can
+reduce and see in full. The free edition has no limit on applications and never loses a feature.
+
+## Context and problem statement
+
+Amends [D-20](../ADR.md#d-20) on two points. First, Community has no limit on the number of
+applications, and what tells the editions apart is the list of features a license names. Second,
+D-20's "many repositories" leaves Enterprise: an application keeps its contracts in its own
+repository, so a limit on repositories would be a limit on applications. D-20's line through
+cross-application consistency stays. Which areas Enterprise holds beyond D-20's list, each
 feature's own record decides. That Enterprise is not a fork, and that Community is source-available
 rather than open, is
 [D-211](0211-eh-os-is-published-under-the-elastic-license-2-0-ehos-tools-and-ehos-contract-stay-apache-2-0-and-contributions-come-under-a-cla.md)'s
 amendment.
-
-## Context and problem statement
 
 [D-20](../ADR.md#d-20) set two editions. Community (CE) is open and complete for one application,
 with the plumbing two applications need to cooperate and the registry of what exists. Enterprise
@@ -86,7 +96,7 @@ installations run and on which edition.
 ### Features, not a count
 
 A license names the Enterprise features an installation may use. It sets no limit on applications,
-domains, environments, people or utility services: CE runs any number of each.
+domains, environments, repositories, people or utility services: CE runs any number of each.
 
 A limit on the number of applications, or of main domains, was weighed and rejected. It would make
 the second application, the moment D-20 warned about, the moment a team pays, and it would push
@@ -215,6 +225,9 @@ provider never signed in before may sign in after a lapse.
   last; with no such EE license, the CE license is in force. Of two CE licenses, the one with the
   latest `iat` holds, so EmpoweredHouse can issue a new one to change its `report`. The order in
   which the installation received licenses never counts.
+- The installation drops an EE license once one with a later `iat` covers its whole period, and
+  drops an EE license whose `exp` passed only after a day's margin, so a clock that jumps ahead by
+  mistake does not delete licenses the installation cannot get back offline.
 - An EE license bought before the current one ends starts when the current one ends, so the
   installation holds it before then, and the change needs no call at that moment; a change that
   starts at once, such as a move to EE or a new feature, has the latest `iat` and takes over.
@@ -235,9 +248,12 @@ provider never signed in before may sign in after a lapse.
   When the key was leaked, the next report also brings a statement, signed with the standby key,
   that the old `kid` is revoked; the installation keeps it and refuses that `kid` from then on.
 - EmpoweredHouse can revoke a license by its `jti`. The answer to a report carries the revoked
-  licenses of that installation, and each release of eh-os carries every revoked `kid` and `jti`; an
-  installation refuses a key or a license either lists. A license with `report` `none` is taken back
-  only when the installation upgrades.
+  licenses of that installation, and each release of eh-os carries every revoked `kid`, and every
+  revoked `jti` whose license has not ended; an installation refuses a key or a license either
+  lists. The installation deletes a revoked license and keeps its `jti` until that license's `exp`,
+  or for good for a CE license, so a later answer that omits it does not bring the license back. The
+  answer comes over the verified connection of the report, and a license it revokes can only turn
+  something off. A license with `report` `none` is taken back only when the installation upgrades.
 - The governance plane checks a license with no network call: the header's `typ` is
   `ehos-license+jwt`, its `alg` is `Ed25519` and its `kid` one the release carries and not revoked;
   the header carries no key of its own (`jwk`, `jku`, `x5u`), and a license whose header does is
@@ -273,10 +289,11 @@ from two places.
   the installation's key, the person uploads it at `get-license.empowered.house` and downloads the
   license, then uploads that in the console or with `ehosctl license install <file>`.
 - Only a person bound to `ehos.administrator` for the whole platform may register, refresh or
-  install a license, or turn the report off or on, and each is an audit action. Every action of the
-  License page has its route in EHOS's API and its command in `ehosctl` (`show`, `register`,
-  `refresh`, `install`, `report`), with its row in [ehosctl.md](../ehosctl.md), in the same change
-  that adds it.
+  install a license, or turn the report off or on, and each is an audit action. Only the same person
+  may read the License page and `ehosctl license show`, since the report lists which Enterprise
+  features a company uses. Every action of the License page has its route in EHOS's API and its
+  command in `ehosctl` (`show`, `register`, `refresh`, `install`, `report`), with its row in
+  [ehosctl.md](../ehosctl.md), in the same change that adds it.
 
 ### The report
 
@@ -441,6 +458,10 @@ Tests to write with the code (none exists yet):
   off or on, and each change is in the audit log.
 - The License page and `ehosctl license show` show the body of the last call, byte for byte the one
   sent.
+- A person without `ehos.administrator` for the whole platform cannot read the License page or run
+  `ehosctl license show`.
+- A revoked `jti` stays refused after a later answer that omits it, until its license's `exp`; an
+  EE license whose `exp` passed less than a day ago, by a clock that jumped ahead, is still held.
 - A license with `report` 3 reports every 3 days; one with `none` makes no call; an
   EE license with `report` `none` and an `exp` ten years after `iat` is accepted.
 - The chart refuses an address that is not `https`; the call fails on an untrusted certificate, a
