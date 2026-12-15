@@ -126,51 +126,89 @@ defmodule Ehos.Cluster.TelemetryFailoverTest do
     marker = marker()
     stopped = System.monotonic_time(:millisecond)
 
+    node =
+      try do
+        kubectl!(["scale", "--replicas=0" | store])
+
+        kubectl!(
+          ["-n", namespace(), "wait", "--for=delete", "pod"] ++
+            ["-l", "app.kubernetes.io/component=telemetry-store", "--timeout=2m"]
+        )
+
+        pod = writer!(~s(echo "#{marker}"), %{"telemetry-test" => "queued"}, dir)
+
+        await("the writer did not write", 30, fn ->
+          kubectl(["-n", namespace(), "logs", pod]) |> elem(0) =~ marker
+        end)
+
+        node =
+          kubectl!(["-n", namespace(), "get", "pod", pod, "-o", "jsonpath={.spec.nodeName}"])
+          |> last_line()
+
+        # The collector reads a file every 200 ms and hands each line to its queue at once; this
+        # leaves it time on a busy node. The queue holds every line of EHOS's own from the node
+        # while the store is down, so this shows the queue fills, not that it holds the marker:
+        # the line reaching the store at the end shows that.
+        Process.sleep(15_000)
+        assert_queued(node)
+
+        # Its file goes with the pod: from here, only the collector's queue holds the line.
+        kubectl!(["-n", namespace(), "delete", "pod", pod, "--wait=true", "--timeout=1m"])
+
+        # Its pod deleted at once: the kubelet stops it with its shortest grace, and what it had
+        # queued is on the node's disk. A crash with the queue's file half written is not tried.
+        kubectl!(
+          ["-n", namespace(), "delete", "pod", "-l", @collector_pods] ++
+            ["--grace-period=0", "--force"]
+        )
+
+        kubectl!(["rollout", "status", "--timeout=2m" | @collector])
+        # The new collector found the queue on the node, still waiting for the store.
+        assert_queued(node)
+
+        Process.sleep(max(@outage - (System.monotonic_time(:millisecond) - stopped), 0))
+        node
+      after
+        scaled = kubectl(["scale", "--replicas=1" | store])
+        assert {_output, 0} = scaled
+        kubectl!(["rollout", "status", "--timeout=2m" | store])
+      end
+
+    # At least once: a line sent just before the stop can be sent again (D-234).
     try do
-      kubectl!(["scale", "--replicas=0" | store])
-
-      kubectl!(
-        ["-n", namespace(), "wait", "--for=delete", "pod"] ++
-          ["-l", "app.kubernetes.io/component=telemetry-store", "--timeout=2m"]
-      )
-
-      pod = writer!(~s(echo "#{marker}"), %{"telemetry-test" => "queued"}, dir)
-
-      await("the writer did not write", 30, fn ->
-        kubectl(["-n", namespace(), "logs", pod]) |> elem(0) =~ marker
-      end)
-
-      node =
-        kubectl!(["-n", namespace(), "get", "pod", pod, "-o", "jsonpath={.spec.nodeName}"])
-        |> last_line()
-
-      # The collector reads a file every 200 ms and hands each line to its queue at once; this
-      # leaves it time on a busy node.
-      Process.sleep(15_000)
-      assert queued(node) > 0
-
-      # Its file goes with the pod: from here, only the collector's queue holds the line.
-      kubectl!(["-n", namespace(), "delete", "pod", pod, "--wait=true", "--timeout=1m"])
-
-      # Killed, with no time to hand anything over: what it had queued is on the node's disk.
-      kubectl!(
-        ["-n", namespace(), "delete", "pod", "-l", @collector_pods] ++
-          ["--grace-period=0", "--force"]
-      )
-
-      kubectl!(["rollout", "status", "--timeout=2m" | @collector])
-      # The new collector found the queue on the node, still waiting for the store.
-      assert queued(node) > 0
-
-      Process.sleep(max(@outage - (System.monotonic_time(:millisecond) - stopped), 0))
-    after
-      scaled = kubectl(["scale", "--replicas=1" | store])
-      assert {_output, 0} = scaled
-      kubectl!(["rollout", "status", "--timeout=2m" | store])
+      assert [_ | _] = await_lines(marker, 120)
+    rescue
+      error in ExUnit.AssertionError ->
+        flunk(Exception.message(error) <> "\n" <> collector_state(node))
     end
+  end
 
-    # At least once: a line sent just before the kill can be sent again (D-234).
-    assert [_ | _] = await_lines(marker, 120)
+  defp assert_queued(node) do
+    bytes = queued(node)
+    assert bytes > 0, "the collector's queue is empty\n" <> collector_state(node)
+  end
+
+  # What a failure prints: the last lines of the collector on `node`, of its run before too. Its
+  # lines hold no credential: the chart's collector logs none.
+  defp collector_state(node) do
+    pod =
+      kubectl!(
+        ["-n", namespace(), "get", "pods", "-l", @collector_pods] ++
+          ["--field-selector", "spec.nodeName=#{node}"] ++
+          ["-o", "jsonpath={.items[0].metadata.name}"]
+      )
+      |> last_line()
+
+    for previous <- [false, true], into: "" do
+      {output, _status} =
+        kubectl(
+          ["-n", namespace(), "logs", pod, "--tail=50"] ++
+            if(previous, do: ["--previous"], else: [])
+        )
+
+      "--- the collector #{pod}#{if previous, do: ", its run before"}:\n" <>
+        redacted(output) <> "\n"
+    end
   end
 
   # The bytes the platform exporter of the collector on `node` holds in its queue, from the

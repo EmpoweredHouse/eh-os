@@ -209,9 +209,10 @@ Option A is the only one that puts a running total in EHOS's own logs without a 
   rules that let only the operator reach it (`operator_network_test.yaml` too); the refusals of a
   malformed and a too small `diskSize`.
 - [FM-10](../TESTING.md#outages) on the local cluster (`test/cluster/telemetry_failover_test.exs`):
-  with the store down for 10 minutes and the collector killed meanwhile, a line the collector read
-  before the kill, from a pod deleted since, reaches the store. Before the kill and after it, the
-  collector's queue for EHOS's own lines holds bytes.
+  with the store down for 10 minutes and the collector's pod deleted at once meanwhile, a line the
+  collector read before, from a pod deleted since, reaches the store. Before the stop and after it,
+  the collector's queue for EHOS's own lines holds bytes. A crash that leaves the queue's file half
+  written is not tried.
 - The same cluster test reads a real collector's metrics from the operator's pod, through the
   network rules, and finds the platform exporter's queue under the `exporter` label the operator
   keys its counts by. The two counters of dropped lines show only once they count one, which the
