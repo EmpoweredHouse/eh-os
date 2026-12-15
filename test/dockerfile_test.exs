@@ -4,8 +4,10 @@ defmodule Ehos.DockerfileTest do
   # WORKDIR, so that directory must be one the image's user, 65534, cannot write, and no variable or
   # VM flag may add a directory to the code path. This reads the Dockerfile and the release's
   # scripts as text, so a change to them fails before an image is built. CI's Image job checks the
-  # built image for the same, and is the full guard: it also sees the modes a builder stage gives
-  # the files it copies, what a base image sets, and the forms this test refuses to read.
+  # built image for the same, and is the full guard for the image: it also sees the modes a builder
+  # stage gives the files it copies, what a base image sets, and the Dockerfile forms this test
+  # refuses to read. A variable that rel/env.sh.eex sets at run time is not in the image's
+  # configuration, so for env.sh this test is the only guard.
   use ExUnit.Case, async: true
 
   @moduletag evidence: "D-224"
@@ -48,15 +50,15 @@ defmodule Ehos.DockerfileTest do
     end
 
     test "when it names the image's user before its working directory, which is then made with that owner" do
-      dockerfile = """
-      FROM debian AS final
-      USER 65534:65534
-      WORKDIR "/app"
-      """
-
-      assert dockerfile_refusals(dockerfile) == [
-               "the final stage sets USER before its first WORKDIR, which makes /app with that owner"
-             ]
+      for workdirs <- [
+            ~s(USER 65534:65534\nWORKDIR "/app"),
+            ~s(WORKDIR /srv\nUSER 65534\nWORKDIR "/app"),
+            ~s(WORKDIR "/app"\nUSER 65534\nWORKDIR /app/cache\nWORKDIR "/app")
+          ] do
+        assert dockerfile_refusals("FROM debian AS final\n" <> workdirs) == [
+                 "the final stage sets USER before its WORKDIR, which makes /app with that owner"
+               ]
+      end
     end
 
     test "when it gives /app to the image's user with chown" do
@@ -125,6 +127,19 @@ defmodule Ehos.DockerfileTest do
 
       assert dockerfile_refusals(dockerfile) == [
                "the final stage starts from the stage Base, which this test does not read"
+             ]
+    end
+
+    test "when it starts from another stage named by one of several names that an ARG declares" do
+      dockerfile = """
+      ARG BASE=base OTHER=1
+      FROM debian AS base
+      FROM ${BASE} AS final
+      WORKDIR "/app"
+      """
+
+      assert dockerfile_refusals(dockerfile) == [
+               "the final stage starts from the stage base, which this test does not read"
              ]
     end
 
@@ -254,15 +269,19 @@ defmodule Ehos.DockerfileTest do
     instructions
     |> Enum.take_while(&(not match?({"FROM", _}, &1)))
     |> Enum.reduce(%{}, fn
-      {"ARG", arg}, args -> put_arg(args, String.split(arg, "=", parts: 2))
+      {"ARG", arg}, args -> Enum.reduce(arg_values(arg), args, &put_arg/2)
       _instruction, args -> args
     end)
   end
 
-  defp put_arg(args, [name, value]),
+  # One ARG may declare several names, each with a default or not.
+  defp arg_values(arg),
+    do: Regex.scan(~r/(\w+)(?:=("[^"]*"|'[^']*'|\S*))?/, arg, capture: :all_but_first)
+
+  defp put_arg([name, value], args),
     do: Map.put(args, name, expand(String.trim(value, ~s("')), args))
 
-  defp put_arg(args, [_name]), do: args
+  defp put_arg([_name], args), do: args
 
   defp expand(text, args) do
     Regex.replace(~r/\$\{(\w+)\}|\$(\w+)/, text, fn whole, braced, bare ->
@@ -286,18 +305,17 @@ defmodule Ehos.DockerfileTest do
     end
   end
 
-  # BuildKit makes a WORKDIR's directory with the owner of the USER set before it. A stage with no
-  # WORKDIR is refused by `workdir/1`.
+  # BuildKit makes a WORKDIR's directory, and its parents, with the owner of the USER set before
+  # it: a USER before any WORKDIR up to the last one may make /app with that owner.
   defp user(stage) do
-    case Enum.split_while(stage, &(not match?({"WORKDIR", _}, &1))) do
-      {before, [_workdir | _rest]} -> user_before_workdir(before)
-      {_stage, []} -> []
-    end
-  end
+    before_last_workdir =
+      stage
+      |> Enum.reverse()
+      |> Enum.drop_while(&(not match?({"WORKDIR", _}, &1)))
+      |> Enum.drop(1)
 
-  defp user_before_workdir(before) do
-    if Enum.any?(before, &match?({"USER", _}, &1)),
-      do: ["the final stage sets USER before its first WORKDIR, which makes /app with that owner"],
+    if Enum.any?(before_last_workdir, &match?({"USER", _}, &1)),
+      do: ["the final stage sets USER before its WORKDIR, which makes /app with that owner"],
       else: []
   end
 

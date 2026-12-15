@@ -10,7 +10,7 @@ defmodule Ehos.Operator.BindingTest do
 
   # D-224: what adds a directory before the release's lib/ in the code server's path, names where
   # the boot reads `.erlang`, or loads a native library. The chart's `image_code_path_test.yaml`
-  # holds the same names: change them together.
+  # lists every other place that holds the same names: change them together.
   @code_path_variables ~r/\A(ERL_.*|ELIXIR_ERL_OPTIONS|RELEASE_.*|LD_.*|HOME|XDG_CONFIG_HOME)\z/
 
   @binding %Binding{
