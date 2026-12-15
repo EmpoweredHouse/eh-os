@@ -272,7 +272,7 @@ Option A is the only one that puts a running total in EHOS's own logs without a 
 
 Decided under [#450](https://github.com/EmpoweredHouse/eh-os/issues/450), step 1.3 of the plan
 [logs and audit as evidence](../plans/logs-and-audit-as-evidence.md). The red team's report is on
-[the issue](https://github.com/EmpoweredHouse/eh-os/issues/450).
+[the issue](https://github.com/EmpoweredHouse/eh-os/issues/450#issuecomment-7738262413).
 
 Revisit when:
 
