@@ -129,6 +129,24 @@ defmodule Ehos.Operator.CollectorLossesTest do
       assert log =~ "dropped 1 log lines for otlp_http/destination, 3 since it started"
     end
 
+    test "takes a container that restarted as a collector started again, even when its count grew past the last" do
+      restarted = put_in(pod("a"), ["status", "containerStatuses"], [%{"restartCount" => 1}])
+      expect(KubeMock, :list, fn @conn, "v1", "Pod", @namespace, @labels -> {:ok, [pod("a")]} end)
+
+      expect(KubeMock, :list, fn @conn, "v1", "Pod", @namespace, @labels -> {:ok, [restarted]} end)
+
+      mock_metrics_in_turn([
+        metrics(%{"otlp_http/platform" => {9, 0}}),
+        metrics(%{"otlp_http/platform" => {12, 0}})
+      ])
+
+      state = capture_quietly(fn -> CollectorLosses.read(state(), 0) end)
+      log = capture_log(fn -> CollectorLosses.read(state, 60_000) end)
+
+      assert log =~ "started again: before, it had dropped 9 log lines for otlp_http/platform"
+      assert log =~ "dropped 12 log lines for otlp_http/platform, 12 since it started"
+    end
+
     test "takes a count that went down as a collector started again, and says the last total of the run before" do
       mock_pods([pod("a")], 2)
 

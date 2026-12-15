@@ -6,8 +6,9 @@ defmodule Ehos.Operator.CollectorLosses do
   per exporter, in its own metrics, which this reads every minute from each collector's pod. When
   a count has grown since the last reading, or is above zero for a collector not read before, this
   writes a warning with the node, the exporter, the lines dropped since the last reading and the
-  lines dropped since that collector started. A count that went down is a collector that started
-  again in the same pod, and counts from zero.
+  lines dropped since that collector started. A collector that started again in the same pod counts
+  from zero: a pod whose containers' restart count changed, or whose count went down, is read as a
+  new run.
 
   While a collector's count is above zero, this says its totals again every hour, so a total
   written while EHOS's own lines could not leave reaches the store and the receiver once they can.
@@ -41,10 +42,14 @@ defmodule Ehos.Operator.CollectorLosses do
   @type counts :: %{String.t() => non_neg_integer()}
 
   @typedoc """
-  What a collector's last reading found: its counts, and when, in monotonic milliseconds, each
-  exporter's total was last said.
+  What a collector's last reading found: its counts, when, in monotonic milliseconds, each
+  exporter's total was last said, and how many times the pod's containers had restarted.
   """
-  @type seen :: %{counts: counts(), said: %{String.t() => integer()}}
+  @type seen :: %{
+          counts: counts(),
+          said: %{String.t() => integer()},
+          restarts: non_neg_integer()
+        }
 
   @typedoc """
   What a reading needs and what it found: the connection to the Kubernetes API, the collectors'
@@ -186,9 +191,11 @@ defmodule Ehos.Operator.CollectorLosses do
 
   # Says each count that grew, and each total above zero once @repeat has passed since that
   # exporter's total was last said, and answers what the next reading compares with. Each exporter
-  # keeps its own time, so one that keeps growing does not hold back another's repeat. A count that
-  # went down is a collector that started again in the same pod: the last totals of its run before
-  # are said once, and its counts are compared with none.
+  # keeps its own time, so one that keeps growing does not hold back another's repeat. A pod whose
+  # containers' restart count changed, or whose count went down, holds a collector that started
+  # again: the last totals of its run before are said once, and its counts are compared with none.
+  # The restart count is read with the pod, before its metrics: a run that starts between the two
+  # is found at the next reading.
   defp report(pod, before, counts, now) do
     before = restarted(pod, before, counts)
     earlier = if before, do: before.counts, else: %{}
@@ -200,7 +207,7 @@ defmodule Ehos.Operator.CollectorLosses do
         {exporter, say(pod, exporter, total, Map.get(earlier, exporter, 0), last, now)}
       end)
 
-    %{counts: counts, said: said}
+    %{counts: counts, said: said, restarts: restarts(pod)}
   end
 
   # When the exporter's total was last said, once this reading has said what it must.
@@ -234,7 +241,8 @@ defmodule Ehos.Operator.CollectorLosses do
   defp restarted(_pod, nil, _counts), do: nil
 
   defp restarted(pod, before, counts) do
-    if Enum.any?(before.counts, fn {exporter, total} -> total > Map.get(counts, exporter, 0) end) do
+    if before.restarts != restarts(pod) or
+         Enum.any?(before.counts, fn {exporter, total} -> total > Map.get(counts, exporter, 0) end) do
       for {exporter, total} <- Enum.sort(before.counts), total > 0 do
         Logger.warning(
           "The log collector #{who(pod)} started again: before, it had dropped #{total} log " <>
@@ -246,6 +254,12 @@ defmodule Ehos.Operator.CollectorLosses do
     else
       before
     end
+  end
+
+  defp restarts(pod) do
+    (get_in(pod, ["status", "containerStatuses"]) || [])
+    |> Enum.map(&(&1["restartCount"] || 0))
+    |> Enum.sum()
   end
 
   defp who(pod) do
