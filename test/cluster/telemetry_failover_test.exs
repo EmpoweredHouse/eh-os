@@ -168,7 +168,7 @@ defmodule Ehos.Cluster.TelemetryFailoverTest do
         kubectl!(["rollout", "status", "--timeout=2m" | @collector])
         # The new collector found the queue on the node, still waiting for the store. It started
         # while the store was down, and a store that is down makes it drop nothing: its lines wait.
-        assert assert_queued(node, "--- before it was stopped:\n" <> stopped_lines) == 0
+        assert_queued(node, "--- before it was stopped:\n" <> stopped_lines, :none)
 
         Process.sleep(max(@outage - (System.monotonic_time(:millisecond) - stopped), 0))
         node
@@ -187,7 +187,8 @@ defmodule Ehos.Cluster.TelemetryFailoverTest do
     end
   end
 
-  defp assert_queued(node, earlier \\ "") do
+  # With `drops: :none`, the collector must also have dropped no line since it started.
+  defp assert_queued(node, earlier \\ "", drops \\ :any) do
     {bytes, dropped} =
       try do
         queued(node)
@@ -198,7 +199,8 @@ defmodule Ehos.Cluster.TelemetryFailoverTest do
     if bytes <= 0,
       do: flunk("the collector's queue is empty\n" <> earlier <> collector_lines(node))
 
-    dropped
+    if drops == :none and dropped != 0,
+      do: flunk("the collector dropped #{dropped} lines\n" <> earlier <> collector_lines(node))
   end
 
   # What a failure prints: the last lines of the collector on `node`, or why kubectl could not
