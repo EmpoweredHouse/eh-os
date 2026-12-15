@@ -1,5 +1,5 @@
 ---
-status: proposed
+status: accepted
 date: 2026-12-05
 decision-makers: [Emil]
 consulted: [D-20, D-211, D-213, D-31, D-33, D-64, D-93, D-125, D-132, D-203, "RFC 7519", "RFC 7638", "RFC 8628", "RFC 9864"]

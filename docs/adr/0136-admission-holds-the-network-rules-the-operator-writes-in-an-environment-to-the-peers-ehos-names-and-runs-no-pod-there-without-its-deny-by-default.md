@@ -7,6 +7,10 @@ consulted: ["#910", "#912", D-55, D-93, D-104, D-115, D-125, D-135, "Kubernetes 
 
 # D-136 · Admission holds the network rules the operator writes in an environment to the peers EHOS names, and runs no pod there without its deny-by-default
 
+*Amended by [D-213](0213-an-application-signs-with-a-key-that-ehos-keeps-in-openbao-s-transit-engine-and-never-gives-it.md) (accepted, 15 December 2026, not built yet):* the peers a network rule the
+operator writes may name gain OpenBao's pods, only for a rule that selects the pods of an
+application that declares a signing key, told by a label that admission holds.
+
 *Amended by [D-170](0170-a-postgresql-database-outside-the-installation-is-a-resource-the-chart-lists-provisioned-by-a-job-as-a-managing-role-that-is-no-superuser-and-reached-only-at-the-address-ranges-the-chart-names.md) (accepted, 16 November 2026, not built yet):* a rule in an environment may hold an `ipBlock` for the IPv4 ranges the chart lists for a resource outside the installation, on its port, and for nothing else. Once that is built, the first consequence below has one more exception: a pod of an environment opens a connection to a listed range, on that port, and reaches whatever else answers there. Admission holds the rule to the chart's list and not to the environments bound to the resource, so a compromised operator can open a listed range in any environment, and no other address outside.
 
 ## Context and problem statement

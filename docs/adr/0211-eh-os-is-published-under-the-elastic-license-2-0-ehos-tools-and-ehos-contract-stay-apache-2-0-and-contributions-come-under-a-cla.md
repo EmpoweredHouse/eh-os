@@ -1,5 +1,5 @@
 ---
-status: proposed
+status: accepted
 date: 2026-12-05
 decision-makers: [Emil]
 consulted: [D-20, D-212, "https://faircode.io/"]

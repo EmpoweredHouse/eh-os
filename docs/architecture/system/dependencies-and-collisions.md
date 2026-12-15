@@ -19,9 +19,9 @@ checks. At a promotion,
 that environment subscribes to, read from the graph documents deployments carry and from the
 subscriptions in force there ([D-41](../../adr/0041-integration-events-publish-consumes-and-inbox.md)), unless someone who may approve both sides breaks it on
 purpose. D-20 draws the line between EHOS's two editions here:
-the registry of what exists, what one application needs, and that guard at a promotion are in the
-open one; reasoning across applications beyond it, a field a reader uses and the impact of a change
-before it is promoted, is in the one for an organization ([D-20](../../ADR.md#d-20)).
+the registry of what exists, what one application needs, and that guard at a promotion are in
+Community; reasoning across applications beyond it, a field a reader uses and the impact of a change
+before it is promoted, is in Enterprise ([D-20](../../ADR.md#d-20)).
 
 What runs today: EHOS checks names, addresses and the names of capabilities and roles when a
 deployment is decided, and again when a promotion is approved. At a promotion it also checks the
