@@ -1339,9 +1339,19 @@ true
 {{- include "ehos.name" (dict "context" . "component" "telemetry-store") -}}
 {{- end -}}
 
-{{/* The store's address inside the cluster, for the collector and the governance plane. */}}
-{{- define "ehos.telemetryStoreUrl" -}}
+{{/* D-232: the proxy in front of the store, which the collector and the governance plane reach. */}}
+{{- define "ehos.telemetryStoreProxy" -}}
+{{- include "ehos.name" (dict "context" . "component" "telemetry-store-proxy") -}}
+{{- end -}}
+
+{{/* The store's own address, which only the proxy reaches. */}}
+{{- define "ehos.telemetryStoreBackendUrl" -}}
 {{- printf "http://%s.%s.svc.cluster.local:9428" (include "ehos.telemetryStore" .) (include "ehos.namespace" .) -}}
+{{- end -}}
+
+{{/* The store's address for the collector and the governance plane: the proxy's (D-232). */}}
+{{- define "ehos.telemetryStoreUrl" -}}
+{{- printf "http://%s.%s.svc.cluster.local:8427" (include "ehos.telemetryStoreProxy" .) (include "ehos.namespace" .) -}}
 {{- end -}}
 
 {{/* #464: whether the governance plane reads logs, which only a store the chart runs keeps. */}}
@@ -1351,7 +1361,10 @@ true
 {{- end -}}
 {{- end -}}
 
-{{/* The Secret holding the store's password: the one named, or the one the chart generates. */}}
+{{/*
+The Secret holding the store's credentials (D-232): the one named, or the one the chart generates.
+`collector-password` inserts, `governance-password` selects, and `admin-key` is the store's alone.
+*/}}
 {{- define "ehos.telemetryStoreSecret" -}}
 {{- .Values.telemetry.store.existingSecret | default (include "ehos.telemetryStore" .) -}}
 {{- end -}}

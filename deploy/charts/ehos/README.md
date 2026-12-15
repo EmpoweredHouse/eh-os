@@ -41,11 +41,12 @@ governance data unencrypted.
 
 Four secrets are generated on first install and read back from the cluster on every upgrade: the key
 that signs sessions, the password of the database role the server connects as (D-39), the keys that
-sign credentials (D-33), and the log store's password (D-94). Tools that render the chart without
+sign credentials (D-33), and the log store's credentials (D-232). Tools that render the chart without
 the cluster, such as `helm template` or Argo CD, cannot read them back and would generate new ones
 on each render. A new session key logs everyone out, a new password is applied to the role while the
 server still holds the old one, a new signing key makes every credential issued so far fail to
-verify, and a new store password stops the collector's writes until its pods restart. With such a
+verify, and new store credentials stop the collector's writes and the console's reads of the logs
+until their pods restart. With such a
 tool, create the secrets yourself and name them in `governance.secretKeyBase.existingSecret`,
 `governance.database.cloudnativepg.runtimeRoleSecret`, `governance.signingKeys.existingSecret` and
 `telemetry.store.existingSecret`. The same tools cannot read the Kubernetes API server's address,
@@ -298,6 +299,68 @@ A person who manages resources then selects **Start again without data** on the 
 environment, or runs `ehosctl env start-without-data`. The next deployment of a new version
 makes the schema again, empty, and runs its migrations there.
 
+## The log store's credentials
+
+The log store keeps every log line the collector sends, OpenBao's audit among them. A proxy,
+vmauth, stands in front of it, and nothing else reaches the store (D-232). The proxy knows two
+clients by their passwords:
+
+- The collector, as `collector`, may only send lines to the store.
+- The governance plane, as `governance`, may only query lines and follow them.
+
+The store's paths that take a day out of every query, merge, flush or delete need a key that only
+the store reads. No other pod holds it.
+
+The Secret `<release>-telemetry-store` holds the three, or the Secret you name in
+`telemetry.store.existingSecret`:
+
+| Key | Who reads it |
+| --- | --- |
+| `collector-password` | The collector and the proxy |
+| `governance-password` | The governance plane's server and the proxy |
+| `admin-key` | The store alone |
+
+Each value is at least 16 letters and digits. The proxy puts the passwords into its configuration
+as text, and an empty `admin-key` would open the store's administrative paths.
+
+### Upgrade from one password
+
+Before the proxy, the Secret held one `password`, which the collector and the governance plane
+shared. If the chart generated the Secret, the upgrade replaces that password with the three keys
+and needs no step from you. If you named the Secret, add the three keys to it before you upgrade:
+
+```bash
+kubectl -n ehos-system patch secret <your-secret> --type merge -p "{\"stringData\": {
+  \"collector-password\": \"$(openssl rand -hex 24)\",
+  \"governance-password\": \"$(openssl rand -hex 24)\",
+  \"admin-key\": \"$(openssl rand -hex 24)\"}}"
+```
+
+Helm then finds the keys. If one is missing, empty, or not letters and digits, the upgrade stops
+and names it. A tool that renders the chart without the cluster cannot check the Secret. Then the
+new pods of the store, the proxy, the collector and the governance plane wait for the missing key,
+and the console reads no logs until the key is there.
+
+During the upgrade, a collector or a server on the old version reaches neither the store nor the
+proxy until its pod is replaced. The collector retries for a while, and drops the lines it still
+holds after that, as in an outage of the store.
+
+### Change a credential
+
+1. Change the key in the Secret.
+2. Restart the pods that read it. The store reads a changed `admin-key` within seconds, and the
+   governance plane reads its password on each query. The proxy and the
+   collector read the passwords when they start:
+
+   ```bash
+   kubectl -n ehos-system rollout restart deployment/<release>-telemetry-store-proxy
+   kubectl -n ehos-system rollout restart daemonset/<release>-telemetry-collector
+   ```
+
+The kubelet brings a changed Secret into the governance plane's pods within 1 or 2 minutes. Until
+the governance plane and the proxy both have the new `governance-password`, the console reads no
+logs.
+
 ## What it installs
 
 - The definitions of EHOS's cluster objects, kept when the release is uninstalled.
@@ -373,7 +436,8 @@ log store's; the data CA's certificate and key; the secrets the chart generated 
 three `PriorityClass`es, `<release>-platform`, `-production` and `-ephemeral`, which the kept
 databases and every environment's workloads name, and which Kubernetes would refuse to make again
 without them (D-143). Everything
-else goes: the governance plane, the operator, OpenBao's and the log store's servers, the collector,
+else goes: the governance plane, the operator, OpenBao's and the log store's servers, the log
+store's proxy, the collector,
 the issuers that sign the instances' certificates, the trust-manager `Bundle`s that copy the CAs
 into every environment, the console's routes and Certificate, the admission policies and the
 roles. An application's pod keeps running but cannot start again until a reinstall, since the CA
@@ -565,7 +629,7 @@ Kubernetes: `>=1.33.0-0`
 | secrets.seal.existingSecret | string | `""` | A Secret in ehos-system whose key `current` holds the 32 bytes that unseal OpenBao (`openssl rand -out current 32`), and during a rotation `previous` the key before it. Empty generates one on install, kept on uninstall and read back on upgrade, which a render without the cluster (`helm template`, Argo CD) cannot do. Keep a copy apart from OpenBao's backups: neither is any use without the other. |
 | secrets.seal.previousKeyId | string | `""` | The id of the key in `previous`, while a rotation is under way; empty when there is none. |
 | secrets.storageSize | string | `"1Gi"` | The size of OpenBao's volume, and its storage class; empty uses the cluster's default. The volume is kept when the release is uninstalled. |
-| telemetry | object | `{"collector":{"goMemLimit":"200MiB","imageName":"docker.io/otel/opentelemetry-collector-contrib:0.162.0@sha256:39923a8e431bd1f57be82411999d389fcfe40857492e4365456d97a4c1f74be6","resources":{"limits":{"cpu":"500m","ephemeral-storage":"128Mi","memory":"256Mi"},"requests":{"cpu":"50m","ephemeral-storage":"16Mi","memory":"64Mi"}},"stateOwnerImageName":"docker.io/library/busybox:1.38.0-musl@sha256:ea2b9914a16a4ac1981994af97b318f7c7d4db76b580c56177f08bf76f4a0be8"},"destination":{"endpoint":"","secretName":""},"enabled":true,"store":{"enabled":true,"existingSecret":"","imageName":"docker.io/victoriametrics/victoria-logs:v1.53.0@sha256:251121fa882af99b95ba0c230a4a2f412ea602d2698c64a96c58dc9842bb755d","maxDiskUsagePercent":80,"resources":{"limits":{"cpu":"1","ephemeral-storage":"128Mi","memory":"512Mi"},"requests":{"cpu":"50m","ephemeral-storage":"16Mi","memory":"64Mi"}},"retention":"7d","storageClass":"","storageSize":"10Gi"}}` | Logs (D-93, D-94): a collector on every node reads what EHOS's own workloads and the applications it deploys write to standard output, and VictoriaLogs in the installation keeps it. A line is attributed to its application and environment from the pod that wrote it, never from what the workload says, and a pod that is neither EHOS's nor the operator's is dropped. |
+| telemetry | object | `{"collector":{"goMemLimit":"200MiB","imageName":"docker.io/otel/opentelemetry-collector-contrib:0.162.0@sha256:39923a8e431bd1f57be82411999d389fcfe40857492e4365456d97a4c1f74be6","resources":{"limits":{"cpu":"500m","ephemeral-storage":"128Mi","memory":"256Mi"},"requests":{"cpu":"50m","ephemeral-storage":"16Mi","memory":"64Mi"}},"stateOwnerImageName":"docker.io/library/busybox:1.38.0-musl@sha256:ea2b9914a16a4ac1981994af97b318f7c7d4db76b580c56177f08bf76f4a0be8"},"destination":{"endpoint":"","secretName":""},"enabled":true,"store":{"enabled":true,"existingSecret":"","imageName":"docker.io/victoriametrics/victoria-logs:v1.53.0@sha256:251121fa882af99b95ba0c230a4a2f412ea602d2698c64a96c58dc9842bb755d","maxDiskUsagePercent":80,"proxy":{"imageName":"docker.io/victoriametrics/vmauth:v1.158.0@sha256:40858d99ad669061db5ef48863f78d13e02edce45c53dcad0e4101ca8a7b3661","resources":{"limits":{"cpu":"500m","ephemeral-storage":"64Mi","memory":"128Mi"},"requests":{"cpu":"10m","ephemeral-storage":"16Mi","memory":"32Mi"}}},"resources":{"limits":{"cpu":"1","ephemeral-storage":"128Mi","memory":"512Mi"},"requests":{"cpu":"50m","ephemeral-storage":"16Mi","memory":"64Mi"}},"retention":"7d","storageClass":"","storageSize":"10Gi"}}` | Logs (D-93, D-94): a collector on every node reads what EHOS's own workloads and the applications it deploys write to standard output, and VictoriaLogs in the installation keeps it. A line is attributed to its application and environment from the pod that wrote it, never from what the workload says, and a pod that is neither EHOS's nor the operator's is dropped. |
 | telemetry.collector.goMemLimit | string | `"200MiB"` | Go's soft memory limit, below `resources.limits.memory`, so the garbage collector works before the container is killed. |
 | telemetry.collector.imageName | string | `"docker.io/otel/opentelemetry-collector-contrib:0.162.0@sha256:39923a8e431bd1f57be82411999d389fcfe40857492e4365456d97a4c1f74be6"` | The OpenTelemetry Collector, contrib distribution, pinned by digest: 0.162.0. |
 | telemetry.collector.resources | object | `{"limits":{"cpu":"500m","ephemeral-storage":"128Mi","memory":"256Mi"},"requests":{"cpu":"50m","ephemeral-storage":"16Mi","memory":"64Mi"}}` | Requests and limits of the collector's container. Its memory limiter refuses new data at 80% of the memory limit, so a burst loses logs, never the node's memory. It writes to the node's disk only its own logs, which `ephemeral-storage` bounds (#586). |
@@ -574,9 +638,11 @@ Kubernetes: `>=1.33.0-0`
 | telemetry.destination.secretName | string | `""` | A Secret in ehos-system whose key `authorization` is sent as the destination's `Authorization` header. Empty sends none. |
 | telemetry.enabled | bool | `true` | Collect logs. |
 | telemetry.store.enabled | bool | `true` | Keep the logs in VictoriaLogs in the installation, where EHOS reads them. With `false`, they go only to `destination`, which must then be set. |
-| telemetry.store.existingSecret | string | `""` | A Secret in ehos-system whose key `password`, letters and digits only, the collector writes with and the governance plane reads with. Empty generates one on install and reads it back on upgrade, which a render without the cluster (`helm template`, Argo CD) cannot do. The store reads a changed password within seconds; the collector reads it when it starts, so restart it after a change (`kubectl -n ehos-system rollout restart daemonset/<release>-telemetry-collector`). |
+| telemetry.store.existingSecret | string | `""` | A Secret in ehos-system with three keys, each letters and digits only (D-232): `collector-password`, with which the collector writes, `governance-password`, with which the governance plane reads, and `admin-key`, which only the store reads. Empty generates one on install and reads it back on upgrade, which a render without the cluster (`helm template`, Argo CD) cannot do. After a change, restart the pods that read it: the README's "The log store's credentials" says which. |
 | telemetry.store.imageName | string | `"docker.io/victoriametrics/victoria-logs:v1.53.0@sha256:251121fa882af99b95ba0c230a4a2f412ea602d2698c64a96c58dc9842bb755d"` | VictoriaLogs, pinned by digest: v1.53.0. |
 | telemetry.store.maxDiskUsagePercent | int | `80` | Past this percentage of the filesystem holding the store's data, the oldest days are dropped. On k3s that filesystem is the node's disk. The limit is soft (D-94): it is checked periodically and the last two days are always kept, so the rest is the margin. |
+| telemetry.store.proxy.imageName | string | `"docker.io/victoriametrics/vmauth:v1.158.0@sha256:40858d99ad669061db5ef48863f78d13e02edce45c53dcad0e4101ca8a7b3661"` | vmauth, the only way to the store (D-232), pinned by digest: v1.158.0. The collector's credential reaches only the insert path, and the governance plane's only the query and the tail. |
+| telemetry.store.proxy.resources | object | `{"limits":{"cpu":"500m","ephemeral-storage":"64Mi","memory":"128Mi"},"requests":{"cpu":"10m","ephemeral-storage":"16Mi","memory":"32Mi"}}` | Requests and limits of the proxy's container. It keeps nothing: each line written and read passes through it. |
 | telemetry.store.resources | object | `{"limits":{"cpu":"1","ephemeral-storage":"128Mi","memory":"512Mi"},"requests":{"cpu":"50m","ephemeral-storage":"16Mi","memory":"64Mi"}}` | Requests and limits of the store's container. Its data is on its volume; `ephemeral-storage` bounds what else it writes to the node's disk, its own logs (#586). |
 | telemetry.store.retention | string | `"7d"` | How long logs are kept, at least a day: `7d`, `4w`, `48h`. |
 | telemetry.store.storageSize | string | `"10Gi"` | The size of the store's volume, and its storage class; empty uses the cluster's default. The volume is kept when the release is uninstalled. |
