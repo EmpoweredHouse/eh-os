@@ -307,7 +307,8 @@ defmodule Ehos.Telemetry.StoreImpl do
   # sobelow_skip ["Traversal.FileModule"]
   defp credentials do
     password = store().password_file |> File.read!() |> String.trim()
-    Base.encode64("ehos:" <> password)
+    # D-232: the store's proxy knows the governance plane by this name, and lets it only select.
+    Base.encode64("governance:" <> password)
   end
 
   defp store, do: Settings.current().store()

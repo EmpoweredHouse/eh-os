@@ -1,0 +1,178 @@
+{{- /*
+The store's proxy (D-232): vmauth, the only way to the store. The collector's credential reaches the
+OTLP insert path and nothing else; the governance plane's server's reaches the query and the tail
+and nothing else. Any other path, or a request without one of the two, ends here. The passwords come
+from the store's Secret through the environment, so the ConfigMap holds none.
+*/ -}}
+{{- if and (include "ehos.telemetryEnabled" .) .Values.telemetry.store.enabled }}
+{{- $name := include "ehos.telemetryStoreProxy" . -}}
+{{- $namespace := include "ehos.namespace" . -}}
+{{- $proxy := required "telemetry.store.proxy is required (`helm upgrade --reuse-values` from a release before D-232 leaves it unset: pass the chart's values)" .Values.telemetry.store.proxy -}}
+{{- $image := include "ehos.pinnedImage" (dict "name" "telemetry.store.proxy.imageName" "image" $proxy.imageName) -}}
+{{- $backend := include "ehos.telemetryStoreBackendUrl" . -}}
+{{- /*
+A live tail holds a request for up to an hour (D-97), and each server follows at most 200
+(Ehos.Telemetry.FollowerSupervisor): the governance plane's user has room for every tail of every
+replica and 100 reads beside them, so tails never starve a reading. The collectors' user has room for
+the two exporters of each of 50 nodes, 10 requests each.
+*/ -}}
+{{- $governanceRequests := add (mul 200 (int .Values.governance.replicas)) 100 -}}
+{{- $config := printf `# D-232: each user reaches its own paths, matched whole after vmauth cleans them. vmauth would
+# pass the client's Authorization header on to the store, so each route removes it.
+users:
+  - username: collector
+    password: "%%{EHOS_COLLECTOR_PASSWORD}"
+    max_concurrent_requests: 1000
+    url_map:
+      - src_paths: ["/insert/opentelemetry/v1/logs"]
+        url_prefix: %q
+        headers: ["Authorization:"]
+  - username: governance
+    password: "%%{EHOS_GOVERNANCE_PASSWORD}"
+    max_concurrent_requests: %d
+    url_map:
+      - src_paths: ["/select/logsql/query", "/select/logsql/tail"]
+        url_prefix: %q
+        headers: ["Authorization:"]
+` $backend $governanceRequests $backend -}}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ $name }}
+  namespace: {{ $namespace }}
+  labels:
+    {{- include "ehos.labels" . | nindent 4 }}
+    app.kubernetes.io/component: telemetry-store-proxy
+data:
+  auth.yml: |
+    {{- $config | nindent 4 }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}
+  namespace: {{ $namespace }}
+  labels:
+    {{- include "ehos.labels" . | nindent 4 }}
+    app.kubernetes.io/component: telemetry-store-proxy
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      {{- include "ehos.selectorLabels" (dict "context" . "component" "telemetry-store-proxy") | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "ehos.labels" . | nindent 8 }}
+        app.kubernetes.io/component: telemetry-store-proxy
+      annotations:
+        # vmauth reads its configuration when it starts: a changed one restarts it.
+        checksum/config: {{ $config | sha256sum }}
+    spec:
+      automountServiceAccountToken: false
+      priorityClassName: {{ include "ehos.priorityClass" (dict "context" $ "for" "platform") }}
+      securityContext:
+        {{- include "ehos.podSecurityContext" . | nindent 8 }}
+      containers:
+        - name: proxy
+          image: {{ $image }}
+          imagePullPolicy: IfNotPresent
+          args:
+            - -auth.config=/etc/vmauth/auth.yml
+            - -httpListenAddr=:8427
+            # /health, /metrics and the rest of vmauth's own paths answer on a port of their own,
+            # which no network rule opens to a pod.
+            - -httpInternalListenAddr=:8426
+            # Room for the governance plane's user and the collectors of every node.
+            - -maxConcurrentRequests={{ add $governanceRequests 1000 }}
+          env:
+            - name: EHOS_COLLECTOR_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "ehos.telemetryStoreSecret" . }}
+                  key: collector-password
+            - name: EHOS_GOVERNANCE_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "ehos.telemetryStoreSecret" . }}
+                  key: governance-password
+          ports:
+            - name: http
+              containerPort: 8427
+            - name: internal
+              containerPort: 8426
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: internal
+            timeoutSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: internal
+            timeoutSeconds: 5
+          resources:
+            {{- toYaml $proxy.resources | nindent 12 }}
+          securityContext:
+            {{- include "ehos.containerSecurityContext" . | nindent 12 }}
+          volumeMounts:
+            - name: configuration
+              mountPath: /etc/vmauth
+              readOnly: true
+      volumes:
+        - name: configuration
+          configMap:
+            name: {{ $name }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}
+  namespace: {{ $namespace }}
+  labels:
+    {{- include "ehos.labels" . | nindent 4 }}
+    app.kubernetes.io/component: telemetry-store-proxy
+spec:
+  selector:
+    {{- include "ehos.selectorLabels" (dict "context" . "component" "telemetry-store-proxy") | nindent 4 }}
+  ports:
+    - name: http
+      port: 8427
+      targetPort: http
+---
+# D-232: the collector and the governance plane's server reach the proxy, which tells them apart by
+# their credentials; the proxy reaches DNS and the store, and nothing else.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ $name }}
+  namespace: {{ $namespace }}
+  labels:
+    {{- include "ehos.labels" . | nindent 4 }}
+    app.kubernetes.io/component: telemetry-store-proxy
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "ehos.selectorLabels" (dict "context" . "component" "telemetry-store-proxy") | nindent 6 }}
+  policyTypes: ["Ingress", "Egress"]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              {{- include "ehos.selectorLabels" (dict "context" . "component" "telemetry-collector") | nindent 14 }}
+        - podSelector:
+            matchLabels:
+              {{- include "ehos.selectorLabels" (dict "context" . "component" "governance") | nindent 14 }}
+      ports:
+        - port: 8427
+          protocol: TCP
+  egress:
+    {{- include "ehos.dnsEgress" $ | nindent 4 }}
+    - to:
+        - podSelector:
+            matchLabels:
+              {{- include "ehos.selectorLabels" (dict "context" . "component" "telemetry-store") | nindent 14 }}
+      ports:
+        - port: 9428
+          protocol: TCP
+{{- end }}

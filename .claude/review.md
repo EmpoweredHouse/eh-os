@@ -152,6 +152,12 @@ Look for these on purpose; each one has already happened here.
   provisioning never made that role, so the teardown never ended. For each destructive step there,
   ask which earlier check proves the data is the binding's and dropped with it, and whether the
   role a Job signs in as is there.
+- A test that reads a file as text, to guard what a tool builds from it, reads each form as that
+  tool does, or refuses it as unread. #2542's first fix read `ARG BASE="base"` with
+  `String.trim(value, ~s("'))`, which removes the whole string `"'` and not each quote: the value
+  kept its quotes, matched no stage, and `FROM ${BASE}` passed, though BuildKit starts from that
+  stage. For each form the guard reads, try it quoted, escaped, in another case and split over
+  lines, and check that the test either reads it as the tool does or refuses it.
 - A text that says what a database role can run counts what PostgreSQL runs for it. #1075's first
   record said a data session runs nothing as the schema's owner: a `SECURITY DEFINER` trigger
   function, a foreign key's action and a rule run as the owner on its write, and `EXECUTE` on a
@@ -514,3 +520,10 @@ Look for these on purpose; each one has already happened here.
   and one address could refuse everyone (#2279). Check, in Traefik's documentation for the pinned
   version, that each such middleware groups as its comment claims, and that the chart test
   compares the whole middleware.
+- An `after` that cleans up runs only when the process lives on. A linked process that ends with an
+  error ends its caller too, unless the caller traps exits, and that passes every `after` and
+  `rescue`. Two common cases are a value made in the process's init, as `Agent.start_link(fun)`
+  does, and an exit from a pool's timeout outside a `catch :exit`. #952's measuring task made its
+  first credential so: a failed sign-in would have left its k3d cluster, which holds port 443, and
+  the run's signed-in token stores on disk. Make the value in the caller, and catch exits where the
+  cleanup must run.

@@ -307,7 +307,7 @@ spec:
               readOnly: true
             {{- end }}
             {{- if include "ehos.telemetryReadable" . }}
-            # #464: the password the store asks of whoever reads it (D-94).
+            # #464: the governance plane's password, with which the store's proxy lets it select (D-232).
             - name: telemetry-store
               mountPath: /etc/ehos/telemetry-store
               readOnly: true
@@ -384,7 +384,7 @@ spec:
             secretName: {{ include "ehos.telemetryStoreSecret" . }}
             defaultMode: 288
             items:
-              - key: password
+              - key: governance-password
                 path: password
         {{- end }}
         {{- if include "ehos.secretsEnabled" . }}

@@ -179,8 +179,9 @@ It holds the keys that sign every credential, so it can speak to any application
 can deploy a workload that is given a secret's value or a database, and read them back through
 the logs it queries, though no interface of EHOS returns a value. EHOS's own record is written by
 the governance plane, so it cannot be trusted for what a compromised one did. OpenBao's audit names
-each path the operator reads, but its lines reach EHOS's logs, where the governance plane can add
-lines of its own ([#560](https://github.com/EmpoweredHouse/eh-os/issues/560)).
+each path the operator reads. Its lines reach EHOS's logs, which the governance plane's credential cannot write
+([D-232](adr/0232-vmauth-in-front-of-the-log-store-lets-the-collector-only-write-and-the-governance-plane-only-read-and-no-pod-holds-the-key-that-detaches-a-day.md)), but a workload it deploys can fill the disk and push the oldest out
+([#2443](https://github.com/EmpoweredHouse/eh-os/issues/2443)).
 [The governance plane's trust boundary](architecture/cross-cutting/governance-plane-trust.md) says
 what it reaches and what holds it back.
 

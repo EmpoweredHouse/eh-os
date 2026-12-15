@@ -5,7 +5,7 @@ defmodule Ehos.Cluster.TelemetryTest do
   # stopped, EHOS keeps answering (FM-10): telemetry_failover_test.exs.
   #
   # Each test writes a line no other test writes, from a pod it makes, and asks the store for it
-  # through a port forward, with the password the chart generated.
+  # through a port forward to its proxy, with the governance plane's password (D-232).
   #
   # Not async, though FM-10's stop has moved out and no test here scales or restarts a part of
   # EHOS: several tests deploy ledger again to the shared environment `production`
@@ -15,6 +15,7 @@ defmodule Ehos.Cluster.TelemetryTest do
   @moduletag timeout: :timer.minutes(10)
 
   @store "ehos-telemetry-store"
+  @proxy "ehos-telemetry-store-proxy"
   @deployments "test/support/cluster/deployments.exs"
   @reads "test/support/cluster/telemetry_reads.exs"
   @collector ["-n", "ehos-system", "daemonset/ehos-telemetry-collector"]
@@ -29,6 +30,7 @@ defmodule Ehos.Cluster.TelemetryTest do
   setup_all do
     kubectl!(["rollout", "status", "--timeout=2m" | @collector])
     kubectl!(["-n", namespace(), "rollout", "status", "deployment/#{@store}", "--timeout=2m"])
+    kubectl!(["-n", namespace(), "rollout", "status", "deployment/#{@proxy}", "--timeout=2m"])
 
     environment = "cluster-test-telemetry-#{System.unique_integer([:positive])}"
     dir = Path.join(System.tmp_dir!(), environment)
@@ -178,17 +180,83 @@ defmodule Ehos.Cluster.TelemetryTest do
         do: assert(lines(tenant, dropped) == [])
   end
 
-  test "the store refuses a query without its password" do
-    with_store(fn port ->
-      assert %Req.Response{status: 401} =
+  test "the store's proxy refuses a query without a password, or with a wrong one" do
+    with_proxy(fn port ->
+      for auth <- [nil, {:basic, "governance:wrong"}] do
+        assert %Req.Response{status: 401} =
+                 Req.get!("http://127.0.0.1:#{port}/select/logsql/query",
+                   params: [query: "*"],
+                   auth: auth,
+                   retry: false
+                 )
+      end
+    end)
+  end
+
+  # D-232: a compromised governance plane can neither add lines, OpenBao's audit among them, nor
+  # take a day out of every query; the proxy refuses before the store sees the request.
+  test "the governance plane's credential only reads" do
+    with_proxy(fn port ->
+      assert_refused(port, :post, "/insert/opentelemetry/v1/logs", "governance")
+      assert_refused(port, :post, "/insert/jsonline", "governance")
+      assert_refused(port, :post, "/internal/partition/detach", "governance", name: today())
+      assert_refused(port, :post, "/internal/force_merge", "governance")
+      assert_refused(port, :get, "/select/logsql/../../internal/partition/list", "governance")
+
+      assert %Req.Response{status: 200} =
                Req.get!("http://127.0.0.1:#{port}/select/logsql/query",
-                 params: [query: "*"],
+                 params: [query: "*", limit: 1],
+                 headers: [{"accountid", @platform}, {"projectid", "0"}],
+                 auth: credential("governance"),
                  retry: false
                )
     end)
   end
 
-  # #431: the collector reaches DNS, the API server, the store and its destination, nothing else.
+  # D-232: a compromised collector cannot read what any tenant holds, nor reach another path.
+  test "the collector's credential only writes" do
+    with_proxy(fn port ->
+      assert_refused(port, :get, "/select/logsql/query", "collector", query: "*")
+      assert_refused(port, :get, "/select/logsql/tail", "collector", query: "*")
+      assert_refused(port, :post, "/internal/partition/detach", "collector", name: today())
+
+      # An empty export: the store takes it and keeps nothing.
+      assert %Req.Response{status: 200} =
+               Req.post!("http://127.0.0.1:#{port}/insert/opentelemetry/v1/logs",
+                 body: "",
+                 headers: [
+                   {"content-type", "application/x-protobuf"},
+                   {"accountid", @platform},
+                   {"projectid", "0"}
+                 ],
+                 auth: credential("collector"),
+                 retry: false
+               )
+    end)
+  end
+
+  # D-232: the store checks no password of its own, so its administrative paths take a key that
+  # no pod but the store holds. A port forward passes the network rule, which the key does not
+  # need. Listing the partitions changes nothing and takes the key that detaches one, so a 200 with
+  # the key shows the key is set: an empty one would let every request through.
+  test "the store refuses its administrative paths without its key" do
+    with_store(fn port ->
+      for path <- ["/internal/partition/list", "/internal/force_merge", "/internal/force_flush"] do
+        assert %Req.Response{status: 401} =
+                 Req.post!("http://127.0.0.1:#{port}#{path}", retry: false),
+               path
+      end
+
+      assert %Req.Response{status: 200} =
+               Req.post!("http://127.0.0.1:#{port}/internal/partition/list",
+                 params: [authKey: password("admin-key")],
+                 retry: false
+               )
+    end)
+  end
+
+  # #431: the collector reaches DNS, the API server, the store's proxy and its destination, nothing
+  # else.
   # A pod beside it in ehos-system reaches the ingress controller, which no rule of its own closes
   # (the governance plane admits only Traefik, #778); one carrying the collector's labels does not.
   @tag :tmp_dir
@@ -225,6 +293,23 @@ defmodule Ehos.Cluster.TelemetryTest do
 
     assert output =~ "dns-ok"
     assert output =~ "blocked"
+
+    # D-232: the store checks no password of its own, so the collector reaches only its proxy.
+    store = pod_ip!(namespace(), "app.kubernetes.io/component=telemetry-store")
+
+    output =
+      probe(namespace(), store, 9428, dir, collector,
+        until_blocked: true,
+        owner: %{
+          "apiVersion" => "v1",
+          "kind" => "ConfigMap",
+          "name" => owner,
+          "uid" => uid,
+          "controller" => true
+        }
+      )
+
+    assert output =~ "blocked", "the collector reached the store itself"
   end
 
   @collector_host "ehos-telemetry-collector.ehos-system.svc.cluster.local"
@@ -835,12 +920,12 @@ defmodule Ehos.Cluster.TelemetryTest do
   defp query(tenant, logsql) do
     headers = if tenant == @default, do: [], else: [{"accountid", tenant}, {"projectid", "0"}]
 
-    with_store(fn port ->
+    with_proxy(fn port ->
       %Req.Response{status: 200, body: body} =
         Req.get!("http://127.0.0.1:#{port}/select/logsql/query",
           params: [query: logsql, limit: 10],
           headers: headers,
-          auth: {:basic, "ehos:" <> password()},
+          auth: credential("governance"),
           decode_body: false,
           retry: false
         )
@@ -851,8 +936,32 @@ defmodule Ehos.Cluster.TelemetryTest do
 
   defp with_store(fun), do: with_port_forward(namespace(), "service/#{@store}", 9428, fun)
 
-  defp password do
-    kubectl!(["-n", namespace(), "get", "secret", @store, "-o", "jsonpath={.data.password}"])
+  defp with_proxy(fun), do: with_port_forward(namespace(), "service/#{@proxy}", 8427, fun)
+
+  # The proxy refuses a path `user`'s credential does not reach as a route it does not have. A
+  # failure says what the proxy answered, and never the credential.
+  defp assert_refused(port, method, path, user, params \\ []) do
+    %Req.Response{status: status, body: body} =
+      Req.request!(
+        method: method,
+        url: "http://127.0.0.1:#{port}#{path}",
+        params: params,
+        auth: credential(user),
+        decode_body: false,
+        retry: false
+      )
+
+    assert status == 400 and body =~ "missing route",
+           "the proxy answered #{user} on #{path} with #{status}: #{String.slice(body, 0, 200)}"
+  end
+
+  # The Basic Auth of `user`, `governance` or `collector`, with its password from the Secret.
+  defp credential(user), do: {:basic, "#{user}:" <> password("#{user}-password")}
+
+  defp today, do: Calendar.strftime(Date.utc_today(), "%Y%m%d")
+
+  defp password(key) do
+    kubectl!(["-n", namespace(), "get", "secret", @store, "-o", "jsonpath={.data.#{key}}"])
     |> last_line()
     |> Base.decode64!()
   end
