@@ -716,9 +716,8 @@ defmodule Ehos.Audit do
   # place's index. The rows of several places ORed have no index order, so the record was walked
   # back by time until the page was full: 0.1 to 0.2 seconds at 5 million rows for a reader of two
   # quiet applications (#2507). Each place gives its own newest page instead, and PostgreSQL merges
-  # the pages in order, reading about one page and a row of each place: under 1 ms for 2 places and
-  # for 60, at 200 and at 500 rows a page. The pages are whole rows: their ids read back from the
-  # table by IN were joined to the whole record, 0.5 seconds for 60 places at 500 rows a page.
+  # the pages in order. The pages are whole rows: their ids read back from the table by IN were
+  # joined to the whole record, 0.5 seconds for 60 places at 500 rows a page (#2509).
   defp newest(held, limit, read) do
     if merged?(held),
       do: subquery(places(held, limit, read)),
@@ -731,25 +730,66 @@ defmodule Ehos.Audit do
 
   defp merged?(held), do: match?([_, _ | _], held) and :platform not in held
 
+  # D-234: each place's page is ordered by its place first, as a page of one place is (#2511), and
+  # PostgreSQL sorts each page by time before it merges them. Ordered by time alone, a place whose
+  # rows are old walked back through the record by time: 0.1 to 0.2 seconds for 2 places at 1 and
+  # 5 million rows, up to 1.8 seconds for 60 places. Sorted, a first page costs about one page a
+  # place, read through the place's index: about 1 ms for 2 places, 5 to 40 ms for 60. D-234 names
+  # what this does not bound: a place the planner counts as small is read whole, and a later page.
+  #
   # UNION ALL, as no two of the places hold the same row once a place another holds is left out:
-  # `Authority.scopes/2` names each place once.
-  # A union's first query gives the whole union its ORDER BY and LIMIT, so it is one that finds
-  # nothing, and each place is a query of its own after it, in time order: the merge needs no sort.
+  # `Authority.scopes/2` names each place once. `where:` narrows the places themselves, so no part
+  # compares its place's column twice: a second `=` on it would let the index on the time serve the
+  # part again. A union's first query gives the whole union its ORDER BY and LIMIT, so it is one
+  # that finds nothing, and each place is a query of its own after it.
   defp places(held, limit, read) do
     held
     |> Enum.reject(fn place ->
       Enum.any?(held, &(&1 != place and Authority.contains?(&1, place)))
     end)
+    |> Enum.map(&narrowed_to(&1, read.where))
+    |> Enum.reject(&is_nil/1)
+    |> Enum.uniq()
     |> Enum.reduce(from(e in Event, where: false), fn place, union ->
-      own =
-        from(e in narrowed(inside(place, read.place), read),
-          order_by: [desc: e.occurred_at, desc: e.id],
-          limit: ^limit
-        )
-
-      union_all(union, ^own)
+      union_all(union, ^place_page(place, limit, read))
     end)
   end
+
+  # The part of `place` that `where:` names, or nil when the two share no row.
+  defp narrowed_to(place, nil), do: place
+  defp narrowed_to({:application, id} = place, {:application, id}), do: place
+  defp narrowed_to({:application, id, _environment_id} = place, {:application, id}), do: place
+
+  defp narrowed_to({:application, id}, {:environment, environment_id}),
+    do: {:application, id, environment_id}
+
+  defp narrowed_to({:application, _id, environment_id} = place, {:environment, environment_id}),
+    do: place
+
+  defp narrowed_to(_place, _where), do: nil
+
+  # Both columns of a place in an environment with `= ANY`, ordered application first: only the
+  # index by application and environment gives that order, not the environment's, which reads the
+  # rows of every application there.
+  defp place_page({:application, application_id}, limit, read),
+    do:
+      from(e in Event,
+        where: e.application_id in ^[application_id],
+        order_by: ^page_order({:application, application_id}),
+        limit: ^limit
+      )
+      |> read_from(read)
+
+  defp place_page({:application, application_id, environment_id}, limit, read),
+    do:
+      from(e in Event,
+        where: e.application_id in ^[application_id] and e.environment_id in ^[environment_id],
+        order_by: [desc: :application_id, desc: :environment_id, desc: :occurred_at, desc: :id],
+        limit: ^limit
+      )
+      |> read_from(read)
+
+  defp read_from(query, read), do: query |> older_than(read.before) |> decided(read.outcome)
 
   defp narrowed(within, read) do
     from(e in Event, where: ^within)
@@ -849,8 +889,8 @@ defmodule Ehos.Audit do
   defp page_order({:environment, _id}), do: [desc: :environment_id] ++ page_order(nil)
   defp page_order(nil), do: [desc: :occurred_at, desc: :id]
 
-  # The page's one place. The page of several places is merged from a page of each, in time order,
-  # and has none.
+  # The page's one place. The page of several places is merged from a page of each, sorted by
+  # time, and has none.
   defp page_place(where, held, outcome),
     do: if(merged?(held), do: nil, else: one_place(narrowest(where, held), outcome))
 
