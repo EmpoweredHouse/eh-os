@@ -1,11 +1,13 @@
 ---
-status: accepted
+status: superseded by D-236
 date: 2026-11-29
 decision-makers: [Emil]
 consulted: [D-212, D-99, D-171, D-56, D-98, D-104, D-115, D-118, D-136, D-164]
 ---
 
 # D-213 · An application signs with a key that EHOS keeps in OpenBao's transit engine and never gives it
+
+Superseded by [D-236](0236-the-license-server-signs-with-a-key-that-is-a-secret-of-its-production-environment-and-its-standby-key-stays-offline.md): the license server's key is a secret of its production environment.
 
 ## In short
 

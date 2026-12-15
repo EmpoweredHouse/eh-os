@@ -4,7 +4,7 @@
 
 **Maturity:** [Decided](../../ADR.md#d-20) ([what it means](../glossary.md#how-real-a-part-is))
 
-**Records:** [D-20](../../ADR.md#d-20), [D-212](../../adr/0212-an-installation-runs-without-a-license-and-turns-on-enterprise-features-from-a-signed-license-checked-offline-valid-for-the-period-bought.md), [D-213](../../adr/0213-an-application-signs-with-a-key-that-ehos-keeps-in-openbao-s-transit-engine-and-never-gives-it.md)
+**Records:** [D-20](../../ADR.md#d-20), [D-212](../../adr/0212-an-installation-runs-without-a-license-and-turns-on-enterprise-features-from-a-signed-license-checked-offline-valid-for-the-period-bought.md)
 
 <!-- /generated -->
 
@@ -32,9 +32,9 @@ forbids removing the check that keeps a feature off ([D-211](../../adr/0211-eh-o
   through the egress proxy, unless its license allows no report; the answer brings new licenses and
   revocations. An administrator of the platform can cut the report to its minimum and sees the body
   sent. An unregistered installation sends nothing.
-- **The signing key.** EmpoweredHouse's license server signs with a key that its installation of
-  EHOS keeps in OpenBao and never gives the application ([D-213](../../adr/0213-an-application-signs-with-a-key-that-ehos-keeps-in-openbao-s-transit-engine-and-never-gives-it.md),
-  [what a workload is given at start](../application/given-at-start.md)).
+- **The signing key.** Planned: EmpoweredHouse's license server signs with a key that is a
+  [secret](../operation/secrets.md) of its production environment, and a standby key stays offline
+  ([D-236](../../adr/0236-the-license-server-signs-with-a-key-that-is-a-secret-of-its-production-environment-and-its-standby-key-stays-offline.md), proposed).
 
 ## What runs today
 
@@ -51,11 +51,5 @@ license is checked and no report is sent. No Enterprise feature exists yet, so n
 - **A leaked signing key** can sign an Enterprise license for any period, with no report. An
   installation that installs one, or stops reporting, trusts it until it runs a release that carries
   the revocation.
-- **The signing key is safe from the license server, not from its installation.** On
-  EmpoweredHouse's installation, a compromised governance plane or operator, the installation
-  administrator and whoever holds an OpenBao snapshot with its seal key can sign; a token it was
-  given before still signs until it expires, a short time after the application is removed; and the
-  standby key existed outside OpenBao until it was imported
-  ([D-213](../../adr/0213-an-application-signs-with-a-key-that-ehos-keeps-in-openbao-s-transit-engine-and-never-gives-it.md)).
 - **A copy of an installation's database** stays registered as the original. Revoking its license
   unregisters the copy and the original alike, and the original registers again.

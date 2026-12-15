@@ -35,14 +35,14 @@ wrote the plan briefs it and checks its result.
 | Phase | State | Issue and pull requests |
 | --- | --- | --- |
 | 0 · eh-os under the Elastic License 2.0 | ☐ | [#2578](https://github.com/EmpoweredHouse/eh-os/issues/2578), waits for the lawyer |
-| 1 · The license server's key is a secret: the record that replaces D-213 | ☐ | — |
+| 1 · The license server's key is a secret: the record that replaces D-213 | ◐ | [#2587](https://github.com/EmpoweredHouse/eh-os/issues/2587) |
 | 2 · The core in eh-os, with no network | ☐ | — |
 | 3 · The protocol's examples | ☐ | — |
 | 4 · The license server in `ehos_license` | ☐ | — |
 | 5 · eh-os online: registration and the report | ☐ | — |
 | 6 · Live, and the run on Kestrow | ☐ | — |
 
-**Current:** the plan is written (16 December 2026). No phase has started.
+**Current:** phase 1 started on 16 December 2026 ([#2587](https://github.com/EmpoweredHouse/eh-os/issues/2587)).
 
 **Next:** phases 1, 2 and 3 can start, each in a session of its own. Phase 0 starts when the lawyer
 answers on #2578.
