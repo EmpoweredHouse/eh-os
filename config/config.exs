@@ -53,6 +53,7 @@ config :ehos, Ehos.Resources.Cluster, impl: Ehos.Resources.ClusterImpl
 config :ehos, Ehos.Deployments.Cluster, impl: Ehos.Deployments.ClusterImpl
 config :ehos, Ehos.DataAccess.Cluster, impl: Ehos.DataAccess.ClusterImpl
 config :ehos, Ehos.Operator.Kube, impl: Ehos.Operator.KubeImpl
+config :ehos, Ehos.Operator.CollectorMetrics, impl: Ehos.Operator.CollectorMetricsImpl
 config :ehos, Ehos.Operator.Nats.Connector, impl: Ehos.Operator.Nats.ConnectorImpl
 config :ehos, Ehos.BusProxy.Nats, impl: Ehos.BusProxy.NatsImpl
 config :ehos, Ehos.Cluster.Client, impl: Ehos.Cluster.ClientImpl

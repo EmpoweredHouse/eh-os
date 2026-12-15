@@ -1,0 +1,50 @@
+defmodule Ehos.Operator.CollectorMetricsTest do
+  # D-234: the operator reads a log collector's metrics from its pod, bounded in time and size.
+  use ExUnit.Case, async: true
+
+  alias Ehos.Operator.CollectorMetricsImpl
+
+  test "reads the metrics the collector serves on its pod's address" do
+    Req.Test.stub(__MODULE__, fn conn ->
+      assert conn.host == "10.0.0.1"
+      assert conn.port == 8888
+      assert conn.request_path == "/metrics"
+      Plug.Conn.send_resp(conn, 200, "otelcol_process_uptime_seconds_total 3\n")
+    end)
+
+    assert CollectorMetricsImpl.read("10.0.0.1", plug: {Req.Test, __MODULE__}) ==
+             {:ok, "otelcol_process_uptime_seconds_total 3\n"}
+  end
+
+  test "puts an IPv6 address in brackets" do
+    Req.Test.stub(__MODULE__, fn conn ->
+      assert conn.host == "fd00::1"
+      Plug.Conn.send_resp(conn, 200, "")
+    end)
+
+    assert {:ok, ""} = CollectorMetricsImpl.read("fd00::1", plug: {Req.Test, __MODULE__})
+  end
+
+  test "says what a collector answered when it is not the metrics" do
+    Req.Test.stub(__MODULE__, &Plug.Conn.send_resp(&1, 503, "starting"))
+
+    assert CollectorMetricsImpl.read("10.0.0.1", plug: {Req.Test, __MODULE__}) ==
+             {:error, "it answered 503"}
+  end
+
+  test "refuses metrics larger than 1 MiB" do
+    Req.Test.stub(__MODULE__, &Plug.Conn.send_resp(&1, 200, String.duplicate("x", 1_048_577)))
+
+    assert CollectorMetricsImpl.read("10.0.0.1", plug: {Req.Test, __MODULE__}) ==
+             {:error, "its metrics are larger than 1 MiB"}
+  end
+
+  test "says why when the collector does not answer" do
+    Req.Test.stub(__MODULE__, &Req.Test.transport_error(&1, :econnrefused))
+
+    assert {:error, message} =
+             CollectorMetricsImpl.read("10.0.0.1", plug: {Req.Test, __MODULE__})
+
+    assert message =~ "connection refused"
+  end
+end
