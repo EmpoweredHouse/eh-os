@@ -197,19 +197,17 @@ defmodule Ehos.Cluster.TelemetryTest do
   # take a day out of every query; the proxy refuses before the store sees the request.
   test "the governance plane's credential only reads" do
     with_proxy(fn port ->
-      auth = {:basic, "governance:" <> password("governance-password")}
-
-      assert refused?(port, :post, "/insert/opentelemetry/v1/logs", auth)
-      assert refused?(port, :post, "/insert/jsonline", auth)
-      assert refused?(port, :post, "/internal/partition/detach", auth, name: today())
-      assert refused?(port, :post, "/internal/force_merge", auth)
-      assert refused?(port, :get, "/select/logsql/../../internal/partition/list", auth)
+      assert_refused(port, :post, "/insert/opentelemetry/v1/logs", "governance")
+      assert_refused(port, :post, "/insert/jsonline", "governance")
+      assert_refused(port, :post, "/internal/partition/detach", "governance", name: today())
+      assert_refused(port, :post, "/internal/force_merge", "governance")
+      assert_refused(port, :get, "/select/logsql/../../internal/partition/list", "governance")
 
       assert %Req.Response{status: 200} =
                Req.get!("http://127.0.0.1:#{port}/select/logsql/query",
                  params: [query: "*", limit: 1],
                  headers: [{"accountid", @platform}, {"projectid", "0"}],
-                 auth: auth,
+                 auth: credential("governance"),
                  retry: false
                )
     end)
@@ -218,11 +216,9 @@ defmodule Ehos.Cluster.TelemetryTest do
   # D-232: a compromised collector cannot read what any tenant holds, nor reach another path.
   test "the collector's credential only writes" do
     with_proxy(fn port ->
-      auth = {:basic, "collector:" <> password("collector-password")}
-
-      assert refused?(port, :get, "/select/logsql/query", auth, query: "*")
-      assert refused?(port, :get, "/select/logsql/tail", auth, query: "*")
-      assert refused?(port, :post, "/internal/partition/detach", auth, name: today())
+      assert_refused(port, :get, "/select/logsql/query", "collector", query: "*")
+      assert_refused(port, :get, "/select/logsql/tail", "collector", query: "*")
+      assert_refused(port, :post, "/internal/partition/detach", "collector", name: today())
 
       # An empty export: the store takes it and keeps nothing.
       assert %Req.Response{status: 200} =
@@ -233,7 +229,7 @@ defmodule Ehos.Cluster.TelemetryTest do
                    {"accountid", @platform},
                    {"projectid", "0"}
                  ],
-                 auth: auth,
+                 auth: credential("collector"),
                  retry: false
                )
     end)
@@ -929,7 +925,7 @@ defmodule Ehos.Cluster.TelemetryTest do
         Req.get!("http://127.0.0.1:#{port}/select/logsql/query",
           params: [query: logsql, limit: 10],
           headers: headers,
-          auth: {:basic, "governance:" <> password("governance-password")},
+          auth: credential("governance"),
           decode_body: false,
           retry: false
         )
@@ -942,20 +938,25 @@ defmodule Ehos.Cluster.TelemetryTest do
 
   defp with_proxy(fun), do: with_port_forward(namespace(), "service/#{@proxy}", 8427, fun)
 
-  # The proxy refuses a path a credential does not reach as a route it does not have.
-  defp refused?(port, method, path, auth, params \\ []) do
+  # The proxy refuses a path `user`'s credential does not reach as a route it does not have. A
+  # failure says what the proxy answered, and never the credential.
+  defp assert_refused(port, method, path, user, params \\ []) do
     %Req.Response{status: status, body: body} =
       Req.request!(
         method: method,
         url: "http://127.0.0.1:#{port}#{path}",
         params: params,
-        auth: auth,
+        auth: credential(user),
         decode_body: false,
         retry: false
       )
 
-    status == 400 and body =~ "missing route"
+    assert status == 400 and body =~ "missing route",
+           "the proxy answered #{user} on #{path} with #{status}: #{String.slice(body, 0, 200)}"
   end
+
+  # The Basic Auth of `user`, `governance` or `collector`, with its password from the Secret.
+  defp credential(user), do: {:basic, "#{user}:" <> password("#{user}-password")}
 
   defp today, do: Calendar.strftime(Date.utc_today(), "%Y%m%d")
 
