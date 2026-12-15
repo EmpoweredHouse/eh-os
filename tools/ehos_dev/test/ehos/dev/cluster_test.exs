@@ -1244,9 +1244,17 @@ defmodule Ehos.Dev.ClusterTest do
     end
 
     test "installs the chart again with the image that runs when the API server moved" do
-      calls = mock_programs_recording(exists: true, api_address: "192.168.107.2")
+      stub(ClockMock, :sleep, fn 2_000 -> :ok end)
 
-      assert start(progress: progress_to(self())) == running(ca_file())
+      # The Service names the old address beside the new one, then the new one alone.
+      calls =
+        mock_programs_recording(
+          exists: true,
+          node_address: "192.168.107.2",
+          slices: [["192.168.107.3", "192.168.107.2"], ["192.168.107.2"]]
+        )
+
+      assert start(progress: progress_to(self()), clock: ClockMock) == running(ca_file())
 
       assert [ehos] =
                for({"helm", ["upgrade", "--install", "ehos" | args]} <- calls.(), do: args)
@@ -1275,17 +1283,46 @@ defmodule Ehos.Dev.ClusterTest do
     end
 
     test "installs nothing again when EHOS runs an image from elsewhere" do
+      for image <- [
+            "ghcr.io/empoweredhouse/ehos@#{@digest}",
+            "other.io/k3d-ehos-registry.localhost:5111/ehos@#{@digest}"
+          ] do
+        calls =
+          mock_programs_recording(
+            exists: true,
+            node_address: "192.168.107.2",
+            slices: [["192.168.107.2"]],
+            running_image: image
+          )
+
+        assert {:error, "EHOS runs an image that is not from the cluster's registry." <> _} =
+                 start()
+
+        refute Enum.any?(calls.(), &match?({"helm", ["upgrade" | _]}, &1))
+      end
+    end
+
+    test "installs nothing again on a cluster that deploy refuses" do
       calls =
         mock_programs_recording(
           exists: true,
-          api_address: "192.168.107.2",
-          running_image: "ghcr.io/empoweredhouse/ehos@#{@digest}"
+          published: [8080],
+          node_address: "192.168.107.2",
+          slices: [["192.168.107.2"]]
         )
 
-      assert {:error, "EHOS runs an image that is not from the cluster's registry." <> _} =
-               start()
-
+      assert {:error, "The cluster ehos does not publish port 443" <> _} = start()
       refute Enum.any?(calls.(), &match?({"helm", ["upgrade" | _]}, &1))
+    end
+
+    test "says when the Service never names the node's address" do
+      stub(ClockMock, :sleep, fn 2_000 -> :ok end)
+      mock_programs_recording(exists: true, node_address: "192.168.107.2")
+
+      assert start(clock: ClockMock) ==
+               {:error,
+                "The kubernetes Service of ehos names 192.168.107.3/32, not the node's " <>
+                  "192.168.107.2/32, after 180 seconds"}
     end
 
     test "starts nothing when there is no cluster" do
@@ -1369,9 +1406,12 @@ defmodule Ehos.Dev.ClusterTest do
     # its address now; the address the chart's policies name; the image governance runs.
     Process.put({__MODULE__, :ready}, Keyword.get(opts, :ready, []))
 
+    # The addresses the `kubernetes` Service names, one list a call until the last.
+    Process.put({__MODULE__, :slices}, Keyword.get(opts, :slices, [["192.168.107.3"]]))
+
     Process.put({__MODULE__, :start}, %{
       started: Keyword.get(opts, :started, {"", 0}),
-      api_address: Keyword.get(opts, :api_address, "192.168.107.3"),
+      node_address: Keyword.get(opts, :node_address, "192.168.107.3"),
       pinned: Keyword.get(opts, :pinned, "192.168.107.3/32"),
       running_image:
         Keyword.get(opts, :running_image, "k3d-ehos-registry.localhost:5111/ehos@#{@digest}")
@@ -1440,24 +1480,41 @@ defmodule Ehos.Dev.ClusterTest do
   defp start_answer("k3d", ["cluster", "start", "ehos"], _exists?),
     do: Process.get({__MODULE__, :start}).started
 
-  defp start_answer("kubectl", [_, _, "get", "--raw", "/readyz"], _exists?), do: ready()
+  defp start_answer("kubectl", [_, _, "--request-timeout=5s", "get", "--raw", "/readyz"], _),
+    do: ready()
+
+  defp start_answer("docker", ["inspect", "--format", _format, "k3d-ehos-server-0"], _exists?),
+    do: {Process.get({__MODULE__, :start}).node_address <> " \n", 0}
 
   defp start_answer("kubectl", [_, _, "-n", "default", "get", "endpointslice" | _], _exists?) do
-    address = Process.get({__MODULE__, :start}).api_address
-
     {Jason.encode!(%{
-       "endpoints" => [%{"addresses" => [address]}],
+       "endpoints" => [%{"addresses" => next_slice()}],
        "ports" => [%{"port" => 6443}]
      }), 0}
   end
 
-  defp start_answer("kubectl", [_, _, "get", "networkpolicy" | _], _exists?),
-    do: {Jason.encode!(%{"items" => [api_policy(Process.get({__MODULE__, :start}).pinned)]}), 0}
+  # kubectl's warnings come before its JSON, in the same output.
+  defp start_answer("kubectl", [_, _, "get", "networkpolicy" | _], _exists?) do
+    policies = %{"items" => [api_policy(Process.get({__MODULE__, :start}).pinned)]}
+    {"Warning: a resource list could not be read\n" <> Jason.encode!(policies), 0}
+  end
 
   defp start_answer("kubectl", [_, _, "-n", _, "get", "deployment", "ehos-governance" | _], _),
     do: {Process.get({__MODULE__, :start}).running_image, 0}
 
   defp start_answer(_program, _args, _exists?), do: nil
+
+  # The next of the `:slices`, the last one for every call after it.
+  defp next_slice do
+    case Process.get({__MODULE__, :slices}) do
+      [last] ->
+        last
+
+      [next | rest] ->
+        Process.put({__MODULE__, :slices}, rest)
+        next
+    end
+  end
 
   # The next of the `:ready` answers to /readyz, then success.
   defp ready do

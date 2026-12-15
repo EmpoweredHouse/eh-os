@@ -552,9 +552,10 @@ defmodule Ehos.Dev.Cluster do
 
   The chart's network policies name the API server's addresses as the chart read them when it was
   installed. k3d can give the node another address when it starts: then EHOS's pods cannot reach
-  the API server, and its databases do not come back. In that case the chart is installed again,
-  with the checkout's chart and the EHOS image that runs, which reads the new address; no image is
-  built. Same options as `up/1`.
+  the API server, and its databases do not come back. Once the `kubernetes` Service names the
+  node's address, if a policy does not admit it, the chart is installed again, after the checks
+  `deploy/1` makes, with the checkout's chart and the EHOS image that runs, which reads the new
+  address; no image is built. Same options as `up/1`.
   """
   @spec start(keyword()) :: result()
   def start(opts \\ []) do
@@ -565,9 +566,10 @@ defmodule Ehos.Dev.Cluster do
          progress.({:step, "Starting the cluster #{cluster.name}"}),
          started = runner.run("k3d", ["cluster", "start", cluster.name]),
          :ok <- api_ready(cluster, runner, clock, started, @api_attempts),
-         {:ok, api} <- api_endpoints(cluster, runner),
+         {:ok, node} <- node_addresses(cluster, runner),
+         {:ok, api} <- settled(cluster, runner, clock, node, @api_attempts),
          {:ok, pinned} <- pinned_addresses(cluster, runner, api.ports) do
-      mend(cluster, runner, progress, MapSet.subset?(pinned, api.addresses), api, opts)
+      mend(cluster, runner, progress, admitted?(api.addresses, pinned), api, opts)
     else
       :absent -> {:error, "There is no cluster #{cluster.name}. Run `mix ehos.cluster up`"}
       {:error, _message} = error -> error
@@ -584,13 +586,60 @@ defmodule Ehos.Dev.Cluster do
          "policies do not name. Installing the chart again with the image that runs"}
     )
 
-    with {:ok, digest} <- running_digest(cluster, runner),
+    with :ok <- require_cluster(cluster, runner),
+         {:ok, digest} <- running_digest(cluster, runner),
          do: install(cluster, runner, progress, digest, opts)
+  end
+
+  # Whether the policies admit every address the Service sends to. A chart that read no address
+  # admits any (`pinned/2` leaves that out).
+  defp admitted?(addresses, pinned),
+    do: MapSet.size(pinned) == 0 or MapSet.subset?(addresses, pinned)
+
+  # The addresses Docker gave the node's container, as `api_endpoints/2` writes them.
+  defp node_addresses(cluster, runner) do
+    server = "k3d-#{cluster.name}-server-0"
+    format = "{{range .NetworkSettings.Networks}}{{.IPAddress}} {{end}}"
+
+    case runner.run("docker", ["inspect", "--format", format, server]) do
+      {output, 0} -> listed(String.split(output), server)
+      result -> failure("docker", result)
+    end
+  end
+
+  defp listed([], server), do: {:error, "Docker gives the container #{server} no address"}
+  defp listed(addresses, _server), do: {:ok, MapSet.new(addresses, &cidr/1)}
+
+  defp cidr(address),
+    do: if(String.contains?(address, ":"), do: address <> "/128", else: address <> "/32")
+
+  # The API server writes its new address into the `kubernetes` Service some time after it
+  # answers, and until then the Service can still name the old one.
+  defp settled(cluster, runner, clock, node, attempts) do
+    case api_endpoints(cluster, runner) do
+      {:ok, %{addresses: ^node} = api} ->
+        {:ok, api}
+
+      {:ok, _old} when attempts > 1 ->
+        :ok = clock.sleep(@api_wait)
+        settled(cluster, runner, clock, node, attempts - 1)
+
+      {:ok, api} ->
+        {:error,
+         "The kubernetes Service of #{cluster.name} names #{Enum.join(api.addresses, ", ")}, " <>
+           "not the node's #{Enum.join(node, ", ")}, after " <>
+           "#{div(@api_attempts * @api_wait, 1000)} seconds"}
+
+      {:error, _message} = error ->
+        error
+    end
   end
 
   # k3d can say it failed while the node still comes up, so the API server decides.
   defp api_ready(cluster, runner, clock, started, attempts) do
-    case runner.run("kubectl", ["--context", context(cluster), "get", "--raw", "/readyz"]) do
+    args = ["--context", context(cluster), "--request-timeout=5s", "get", "--raw", "/readyz"]
+
+    case runner.run("kubectl", args) do
       {_output, 0} ->
         :ok
 
@@ -617,7 +666,7 @@ defmodule Ehos.Dev.Cluster do
         for endpoint <- slice["endpoints"] || [],
             address <- endpoint["addresses"] || [],
             into: MapSet.new(),
-            do: if(String.contains?(address, ":"), do: address <> "/128", else: address <> "/32")
+            do: cidr(address)
 
       ports = for port <- slice["ports"] || [], into: MapSet.new(), do: port["port"]
       {:ok, %{addresses: addresses, ports: ports}}
@@ -685,10 +734,10 @@ defmodule Ehos.Dev.Cluster do
   end
 
   defp registry_digest(image, repository) do
-    case Regex.run(~r/#{Regex.escape(repository)}(sha256:[0-9a-f]{64})/, image,
-           capture: :all_but_first
-         ) do
-      [digest] ->
+    pattern = ~r/\A#{Regex.escape(repository)}(sha256:[0-9a-f]{64})\z/
+
+    case Enum.find_value(String.split(image, "\n"), &Regex.run(pattern, String.trim(&1))) do
+      [_image, digest] ->
         {:ok, digest}
 
       nil ->
@@ -705,10 +754,20 @@ defmodule Ehos.Dev.Cluster do
     end
   end
 
+  # kubectl's warnings share the output, before the JSON.
   defp object(output) do
-    case Jason.decode(output) do
-      {:ok, %{} = decoded} -> {:ok, decoded}
-      _other -> {:error, "kubectl answered something other than JSON:\n" <> output}
+    json =
+      output
+      |> String.split("\n")
+      |> Enum.drop_while(&(not String.starts_with?(&1, "{")))
+      |> Enum.join("\n")
+
+    case Jason.decode(json) do
+      {:ok, %{} = decoded} ->
+        {:ok, decoded}
+
+      _other ->
+        {:error, "kubectl answered something other than JSON:\n" <> String.slice(output, 0, 2000)}
     end
   end
 
