@@ -899,15 +899,19 @@ defmodule EhosWeb.PromotionsLive do
   end
 
   # A deployment's move or a decision changes no build and no ref: only what the overview reads, and
-  # where each build runs, is read again; a promotion's page reads its review instead.
+  # where each build runs, is read again; a build registered meanwhile shows on the list's next read.
+  # A reader who lost the right is sent away before the overview records a refusal for each event
+  # (D-145). A promotion's page reads its review instead.
   defp again(%{assigns: %{live_action: :show}} = socket), do: socket
 
   defp again(socket) do
     %{current_scope: scope, application: application} = socket.assigns
 
-    case Promotions.overview(scope, application.name) do
-      {:ok, overview} -> socket |> loaded(overview) |> versions_read()
-      {:error, _reason} -> sent_away(socket)
+    with true <- Builds.readable?(scope, application),
+         {:ok, overview} <- Promotions.overview(scope, application.name) do
+      socket |> loaded(overview) |> versions_read()
+    else
+      _refused -> sent_away(socket)
     end
   end
 
@@ -920,7 +924,7 @@ defmodule EhosWeb.PromotionsLive do
     |> push_navigate(to: ~p"/")
   end
 
-  # D-235: the rows, from the builds just read, and what the tab offers for each.
+  # D-235: the rows, from the builds the list last read, and what the tab offers for each.
   defp versions_read(socket) do
     socket =
       socket
@@ -1315,7 +1319,7 @@ defmodule EhosWeb.PromotionsLive do
 
   # Back to the review, which its address reads again (#710).
   defp back_to_review(socket, id),
-    do: socket |> again() |> push_patch(to: review_path(socket.assigns.application, id))
+    do: push_patch(socket, to: review_path(socket.assigns.application, id))
 
   # After a decision, what it said and its review read again. One that did not decide leaves the
   # promotion waiting, so a refusal's form open on it stays, with what was written and at its

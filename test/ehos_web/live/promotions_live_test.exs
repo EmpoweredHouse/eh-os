@@ -1116,6 +1116,27 @@ defmodule EhosWeb.PromotionsLiveTest do
     assert_redirect(view, ~p"/")
   end
 
+  # D-235: a move read again for someone whose bindings went sends them away before the overview
+  # records a refusal for each move (D-145).
+  test "a move seen by someone who may no longer read the promotions sends them away, unrecorded",
+       c do
+    {:ok, view, _html} =
+      build_conn() |> log_in_person(c.developer) |> live(~p"/applications/ledger/promotions")
+
+    Repo.delete_all(
+      from b in Ehos.Authority.RoleBinding, where: b.principal_id == ^c.developer.id
+    )
+
+    send(view.pid, {Deployments, :moved, nil})
+
+    assert_redirect(view, ~p"/")
+
+    assert Repo.all(
+             from e in Ehos.Audit.Event,
+               where: e.action == "promotion.read" and e.outcome == :refused
+           ) == []
+  end
+
   # #730: one that found no such promotion says it once.
   test "a decision on a promotion that is gone says so once", c do
     promotion = promoted(c, c.conn)
