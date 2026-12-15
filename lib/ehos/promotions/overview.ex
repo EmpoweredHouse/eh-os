@@ -330,12 +330,14 @@ defmodule Ehos.Promotions.Overview do
 
   # D-235: what runs there, and the approved promotion starting there, told only to someone who
   # acts there.
-  defp production_side(false = _known?, _running, _latest), do: %{running: nil, starting: nil}
+  defp production_side(false = _known?, _running, _latest),
+    do: %{running: nil, running_by: nil, starting: nil}
 
   defp production_side(true = _known?, running, latest),
-    do: %{running: running, starting: starting_there(latest)}
+    do: %{running: running, running_by: nil, starting: starting_there(latest)}
 
-  # D-235: the build of each version production's side names, read once for every environment.
+  # D-235: the build of each version production's side names, and who deployed what runs, read once
+  # for every environment.
   defp with_builds(way) do
     steps = Map.values(way)
     running = shown_builds(for %{running: %Deployment{} = running} <- steps, do: running)
@@ -343,11 +345,19 @@ defmodule Ehos.Promotions.Overview do
     candidates =
       shown_builds(for %{starting: %Promotion{candidate: candidate}} <- steps, do: candidate)
 
+    by =
+      running
+      |> Map.values()
+      |> Enum.map(& &1.deployed_by_id)
+      |> Enum.reject(&is_nil/1)
+      |> Principals.labels()
+
     Map.new(way, fn {id, step} ->
       {id,
        %{
          step
          | running: step.running && running[step.running.id],
+           running_by: step.running && label(by, step.running.deployed_by_id),
            starting:
              step.starting && %{step.starting | candidate: candidates[step.starting.candidate.id]}
        }}

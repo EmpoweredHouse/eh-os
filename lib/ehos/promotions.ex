@@ -969,7 +969,8 @@ defmodule Ehos.Promotions do
   production's version (D-105); to anyone else `known` is false, and an approved promotion is
   shown approved until a candidate decided after its own is the next attempt.
 
-  To someone who acts there, `running` is the deployment active there, with its build, and
+  To someone who acts there, `running` is the deployment active there, with its build,
+  `running_by` the label of who deployed it, and
   `starting` the approved promotion whose deployment there is still pending or activating, with
   its candidate (D-235); to anyone else both are nil.
   """
@@ -978,6 +979,7 @@ defmodule Ehos.Promotions do
           in_production: boolean(),
           known: boolean(),
           running: Deployment.t() | nil,
+          running_by: String.t() | nil,
           starting: Promotion.t() | nil
         }
 

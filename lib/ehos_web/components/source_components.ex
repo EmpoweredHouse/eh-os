@@ -208,6 +208,30 @@ defmodule EhosWeb.SourceComponents do
     """
   end
 
+  attr :id, :string, required: true
+  attr :build, :map, required: true, doc: "an `Ehos.Builds.Build`"
+
+  @doc """
+  A build in two short lines, for a list of versions: the title its run or registrant stated, as
+  text, and under it the line `build_link/1` shows; or that line alone when nothing was stated.
+  What `build/1` shows in full belongs under the row.
+  """
+  @spec build_summary(map()) :: Phoenix.LiveView.Rendered.t()
+  def build_summary(assigns) do
+    assigns =
+      assign(assigns,
+        line: build_line(assigns.build),
+        title: stated_title(assigns.build.stated || %{})
+      )
+
+    ~H"""
+    <span id={@id} class="block" data-kind="build">
+      <span :if={@title} class="block text-fg [overflow-wrap:anywhere]">{visible(@title)}</span>
+      <span class="block font-mono text-xs text-fg-tertiary">{@line}</span>
+    </span>
+    """
+  end
+
   # The commit's title, or else its pull request's, as `stated/1` shows them.
   defp stated_title(%{"title" => title}) when is_binary(title), do: title
   defp stated_title(%{"pull_request" => %{"title" => title}}) when is_binary(title), do: title
@@ -220,15 +244,31 @@ defmodule EhosWeb.SourceComponents do
   defp builds_path(application, %{id: id}),
     do: ~p"/applications/#{application}/promotions" <> "#build-#{id}"
 
-  # What the token named first; what was stated only for a build no run registered.
-  defp build_line(%{run_id: run_id} = build) when is_integer(run_id),
+  @doc """
+  What a build is called in a sentence: the title its run or registrant stated, as text, or else
+  its line, as `build_line/1` gives it.
+  """
+  @spec build_title(map()) :: String.t()
+  def build_title(build) do
+    case stated_title(build.stated || %{}) do
+      nil -> build_line(build)
+      title -> visible(title)
+    end
+  end
+
+  @doc """
+  A build in one short line: the ref GitHub's token named and its commit; or, for a build no run
+  registered, what was stated of them.
+  """
+  @spec build_line(map()) :: String.t()
+  def build_line(%{run_id: run_id} = build) when is_integer(run_id),
     do:
       line(
         [build.ref && visible(ref(build.ref)), build.commit && visible(short(build.commit))],
         build
       )
 
-  defp build_line(%{stated: stated} = build) do
+  def build_line(%{stated: stated} = build) do
     stated = stated || %{}
 
     line(

@@ -24,7 +24,6 @@ defmodule EhosWeb.PromotionsBuildsLiveTest do
   alias Ehos.Environments.{Environment, Templates}
   alias Ehos.Landscape
   alias Ehos.Repo
-  alias EhosWeb.ApplicationLive.Format
 
   # An environment's page reads its state from the cluster when it opens.
   setup do: mock_environment_status_not_found()
@@ -132,7 +131,7 @@ defmodule EhosWeb.PromotionsBuildsLiveTest do
     # The list reads the newest builds only, and says how many at most (#2376).
     assert has_element?(view, "#builds-explained", "shows the 50 newest builds")
     page = view |> render() |> LazyHTML.from_document()
-    ids = page |> LazyHTML.query("#builds-list tr[id^='build-']") |> LazyHTML.attribute("id")
+    ids = page |> LazyHTML.query("#builds-list > tbody[id^='build-']") |> LazyHTML.attribute("id")
     assert ids == ["build-#{newer.id}", "build-#{older.id}"]
 
     source = "#build-source-#{newer.id}"
@@ -687,8 +686,8 @@ defmodule EhosWeb.PromotionsBuildsLiveTest do
       {:ok, view, _html} = live(c.conn, ~p"/applications/ledger/promotions")
 
       page = view |> render() |> LazyHTML.from_document()
-      assert page |> LazyHTML.query("#builds-list tr#build-#{build.id}") |> Enum.count() == 1
-      assert page |> LazyHTML.query("#builds-list tr") |> Enum.count() == 51
+      assert page |> LazyHTML.query("#builds-list > tbody#build-#{build.id}") |> Enum.count() == 1
+      assert page |> LazyHTML.query("#builds-list > tbody[id^='build-']") |> Enum.count() == 51
       assert has_element?(view, "#build-running-#{build.id}", "Candidate in")
       assert has_element?(view, "#remove-build-#{build.id}-#{c.try.name}")
       assert has_element?(view, "#remove-build-#{build.id}-#{other.name}")
@@ -770,7 +769,13 @@ defmodule EhosWeb.PromotionsBuildsLiveTest do
 
       {:ok, view, _html} = live(c.conn, ~p"/applications/ledger/promotions")
       assert has_element?(view, "#in-production-build-#{build.id}-#{production.name}")
-      assert has_element?(view, "#production-#{production.name}", Format.short_image(@image))
+      assert has_element?(view, "#production-#{production.name} a[href='#build-#{build.id}']")
+
+      assert has_element?(
+               view,
+               "#production-#{production.name}",
+               "deployed by #{c.administrator.email}"
+             )
 
       tester = person_fixture()
 

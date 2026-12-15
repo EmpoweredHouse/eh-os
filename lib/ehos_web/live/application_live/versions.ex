@@ -219,15 +219,13 @@ defmodule EhosWeb.ApplicationLive.Versions do
       </:foot>
       <.table id="builds-list" rows={@rows} row_id={& &1.id} align="middle">
         <:col :let={row} label="Version">
-          <.version application={@application} row={row} />
+          <.version row={row} />
         </:col>
         <:col :let={row} label="Step">
           <.step
             application={@application}
             row={row}
-            removable={@removable}
             overview={@overview}
-            promotable={@promotable}
             review_path={@review_path}
           />
         </:col>
@@ -240,52 +238,75 @@ defmodule EhosWeb.ApplicationLive.Versions do
             by {row.build.registered_by_person.email}
           </span>
         </:col>
-        <%!-- The decision is made on the deploy page, which asks where and previews it first. A
-             build that runs in an ephemeral environment the reader may remove offers that instead
-             (#1221). --%>
-        <:action :let={row} :if={@targets != :none}>
-          <.link
-            :if={row.build && not removable?(row, @removable)}
-            id={"deploy-build-#{row.build.id}"}
-            navigate={
-              ~p"/applications/#{@application.name}/promotions/deploy?#{[build: row.build.id]}"
-            }
-            class="btn btn-secondary whitespace-nowrap"
-          >
-            Deploy to an ephemeral environment
-          </.link>
+        <:action :let={row}>
+          <.actions
+            application={@application}
+            row={row}
+            targets={@targets}
+            removable={@removable}
+            overview={@overview}
+            promotable={@promotable}
+          />
         </:action>
+        <:detail :let={row}>
+          <.details application={@application} row={row} />
+        </:detail>
       </.table>
     </.table_card>
+    """
+  end
+
+  attr :row, :map, required: true
+
+  # What the version is, in two short lines, and the control that opens the rest under the row.
+  defp version(%{row: %{build: %{} = build}} = assigns) do
+    assigns = assign(assigns, :build, build)
+
+    ~H"""
+    <.build_summary id={"build-summary-#{@build.id}"} build={@build} />
+    <.detail_toggle for={@row.id}>
+      <span class="text-xs">Details</span>
+    </.detail_toggle>
+    """
+  end
+
+  defp version(assigns) do
+    ~H"""
+    <span class="block font-mono text-xs">{short(@row.deployment.image_digest)}</span>
+    <span class="block text-xs text-fg-tertiary">Deployed by hand, with no build</span>
+    <.detail_toggle for={@row.id}>
+      <span class="text-xs">Details</span>
+    </.detail_toggle>
     """
   end
 
   attr :application, :map, required: true
   attr :row, :map, required: true
 
-  defp version(%{row: %{build: %{} = build}} = assigns) do
+  # What a version says of itself in full: what GitHub's token named, what was stated, its image.
+  defp details(%{row: %{build: %{} = build}} = assigns) do
     assigns = assign(assigns, :build, build)
 
     ~H"""
-    <.build id={"build-source-#{@build.id}"} build={@build} />
-    <span class="block font-mono text-xs text-fg-tertiary">{short_image(@build.image)}</span>
-    <%!-- D-175: a utility service's description of its API, as it came, never rendered. --%>
-    <a
-      :if={@build.openapi_path}
-      id={"build-openapi-#{@build.id}"}
-      href={~p"/applications/#{@application.name}/builds/#{@build.id}/openapi"}
-      download
-      class="block text-xs underline"
-    >
-      Download {@build.openapi_path}
-    </a>
+    <div class="space-y-1">
+      <.build id={"build-source-#{@build.id}"} build={@build} />
+      <span class="block font-mono text-xs text-fg-tertiary">{short_image(@build.image)}</span>
+      <%!-- D-175: a utility service's description of its API, as it came, never rendered. --%>
+      <a
+        :if={@build.openapi_path}
+        id={"build-openapi-#{@build.id}"}
+        href={~p"/applications/#{@application.name}/builds/#{@build.id}/openapi"}
+        download
+        class="block text-xs underline"
+      >
+        Download {@build.openapi_path}
+      </a>
+    </div>
     """
   end
 
-  defp version(assigns) do
+  defp details(assigns) do
     ~H"""
-    <span class="font-mono text-xs">{short(@row.deployment.image_digest)}</span>
-    <span class="block text-xs text-fg-secondary">Deployed by hand, with no build</span>
     <.origin
       id={"candidate-source-#{@row.deployment.id}"}
       deployment={@row.deployment}
@@ -296,22 +317,22 @@ defmodule EhosWeb.ApplicationLive.Versions do
 
   attr :application, :map, required: true
   attr :row, :map, required: true
-  attr :removable, :any, required: true
   attr :overview, :map, required: true
-  attr :promotable, :list, required: true
   attr :review_path, :any, required: true
 
+  # Where the version is on the way to production: text and links only; what the reader can do
+  # about it is at the end of the row.
   defp step(assigns) do
     ~H"""
     <%!-- D-156: where it runs, so a person sees what holds each ephemeral environment. --%>
-    <div id={step_id(@row)} class="space-y-3">
+    <div id={step_id(@row)} class="space-y-2">
       <span
         :if={@row.lines == [] and @row.production == []}
         class="block text-fg-tertiary"
       >
         Registered
       </span>
-      <div :for={{kind, name, _} = line <- Enum.map(@row.lines, &triple/1)} class="space-y-1">
+      <div :for={{kind, name, _} = line <- Enum.map(@row.lines, &triple/1)} class="space-y-0.5">
         <span class="block">
           {if(kind == :deploying, do: "Deploying to", else: "Candidate in")}
           <.link
@@ -325,14 +346,7 @@ defmodule EhosWeb.ApplicationLive.Versions do
           :if={kind == :candidate}
           candidate={elem(line, 2)}
           overview={@overview}
-          promotable={@promotable}
           review_path={@review_path}
-        />
-        <.remove_button
-          :if={MapSet.member?(@removable, name)}
-          id={"remove-#{@row.id}-#{name}"}
-          name={name}
-          label={"Remove #{name}"}
         />
       </div>
       <%= for mark <- @row.production do %>
@@ -357,11 +371,10 @@ defmodule EhosWeb.ApplicationLive.Versions do
 
   attr :candidate, :map, required: true
   attr :overview, :map, required: true
-  attr :promotable, :list, required: true
   attr :review_path, :any, required: true
 
   # A candidate's address, to try it, and for each production environment the review of the
-  # promotion that waits for it, or "Promote" where the reader may deploy (D-105).
+  # promotion that waits for it (D-105).
   defp candidate(assigns) do
     ~H"""
     <.link
@@ -369,35 +382,73 @@ defmodule EhosWeb.ApplicationLive.Versions do
       href={address}
       target="_blank"
       rel="noopener noreferrer"
-      class="block underline [overflow-wrap:anywhere]"
+      class="block text-xs underline [overflow-wrap:anywhere]"
     >
       {String.replace_prefix(address, "https://", "")}
     </.link>
-    <span class="flex flex-wrap items-center gap-2">
-      <%= for environment <- @overview.production,
-            waiting <- [waiting_for(@overview, @candidate.deployment.id, environment.id)] do %>
-        <.link
-          :if={waiting}
-          id={"waiting-#{@candidate.deployment.id}-#{environment.name}"}
-          patch={@review_path.(waiting.promotion.id)}
-          class="underline"
-        >
-          Review its promotion to {environment.name}
-        </.link>
+    <%= for environment <- @overview.production,
+          waiting <- [waiting_for(@overview, @candidate.deployment.id, environment.id)],
+          waiting do %>
+      <.link
+        id={"waiting-#{@candidate.deployment.id}-#{environment.name}"}
+        patch={@review_path.(waiting.promotion.id)}
+        class="block underline"
+      >
+        Review its promotion to {environment.name}
+      </.link>
+    <% end %>
+    """
+  end
+
+  attr :application, :map, required: true
+  attr :row, :map, required: true
+  attr :targets, :any, required: true
+  attr :removable, :any, required: true
+  attr :overview, :map, required: true
+  attr :promotable, :list, required: true
+
+  # The actions for the version's step, at the end of the row, one under another: "Promote" where
+  # the reader may deploy to production and no request waits (D-105), "Remove" for an ephemeral
+  # environment the reader may remove (#1221), or "Deploy" for a build that runs in none of those.
+  # The deploy page asks where, and previews it first.
+  defp actions(assigns) do
+    ~H"""
+    <div class="flex flex-col items-end gap-2">
+      <%= for {:candidate, _name, candidate} <- @row.lines,
+            environment <- @overview.production,
+            waiting <- [waiting_for(@overview, candidate.deployment.id, environment.id)],
+            environment in @promotable and (is_nil(waiting) or waiting.stale) do %>
         <.button
-          :if={environment in @promotable and (is_nil(waiting) or waiting.stale)}
-          id={"promote-#{@candidate.deployment.id}-#{environment.name}"}
+          id={"promote-#{candidate.deployment.id}-#{environment.name}"}
           phx-click="request"
-          phx-value-candidate={@candidate.deployment.id}
+          phx-value-candidate={candidate.deployment.id}
           phx-value-environment={environment.name}
           class="btn btn-secondary whitespace-nowrap"
         >
           Promote to {environment.name}
         </.button>
       <% end %>
-    </span>
+      <%= for name <- line_names(@row), MapSet.member?(@removable, name) do %>
+        <.remove_button
+          id={"remove-#{@row.id}-#{name}"}
+          name={name}
+          label={"Remove #{name}"}
+          class="whitespace-nowrap"
+        />
+      <% end %>
+      <.link
+        :if={(@targets != :none and @row.build) && not removable?(@row, @removable)}
+        id={"deploy-build-#{@row.build.id}"}
+        navigate={~p"/applications/#{@application.name}/promotions/deploy?#{[build: @row.build.id]}"}
+        class="btn btn-secondary whitespace-nowrap"
+      >
+        Deploy build
+      </.link>
+    </div>
     """
   end
+
+  defp line_names(row), do: Enum.map(row.lines, &elem(&1, 1))
 
   attr :application, :map, required: true
   attr :overview, :map, required: true
@@ -419,8 +470,9 @@ defmodule EhosWeb.ApplicationLive.Versions do
             or approve there.
           <% %{running: nil} -> %>
             {environment.name} runs no version of {@application.name}.
-          <% %{running: running} -> %>
-            {environment.name} runs {running_label(running)}.
+          <% %{running: running} = step -> %>
+            <span class="text-fg-secondary">{environment.name} runs</span>
+            <.running running={running} by={step.running_by} />
         <% end %>
         <%= case waiting_to(@overview, environment.id) do %>
           <% nil -> %>
@@ -438,8 +490,38 @@ defmodule EhosWeb.ApplicationLive.Versions do
     """
   end
 
-  defp running_label(%{build: %{} = build}), do: "the build #{short_image(build.image)}"
-  defp running_label(running), do: "the image #{short(running.image_digest)}"
+  attr :running, :map, required: true
+  attr :by, :string, default: nil
+
+  # What a production environment runs: the title its run stated, linked to its row, with its
+  # branch and commit; or the image, deployed by hand; then since when, and who deployed it.
+  defp running(%{running: %{build: %{} = build}} = assigns) do
+    assigns = assign(assigns, :build, build)
+
+    ~H"""
+    <a href={"#build-#{@build.id}"} class="text-fg underline">{build_title(@build)}</a>
+    <span class="font-mono text-xs text-fg-tertiary">({build_line(@build)})</span>
+    <.since running={@running} by={@by} />
+    """
+  end
+
+  defp running(assigns) do
+    ~H"""
+    the image <span class="font-mono text-xs">{short(@running.image_digest)}</span>, deployed by
+    hand<.since running={@running} by={@by} />
+    """
+  end
+
+  attr :running, :map, required: true
+  attr :by, :string, default: nil
+
+  defp since(assigns) do
+    ~H"""
+    <span class="text-fg-secondary">
+      since {at(@running.inserted_at)}<span :if={@by}>, deployed by {@by}</span>.
+    </span>
+    """
+  end
 
   defp step_id(%{build: %{id: id}}), do: "build-running-#{id}"
   defp step_id(%{deployment: %{id: id}}), do: "candidate-step-#{id}"
