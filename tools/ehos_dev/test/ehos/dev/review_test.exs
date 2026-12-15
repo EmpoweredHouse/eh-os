@@ -113,7 +113,7 @@ defmodule Ehos.Dev.ReviewTest do
     end
 
     test "refuses to open a pull request from an unreviewed commit", %{repo: repo} do
-      assert {:error, message} = Review.gate(hook(repo, "gh pr create --fill"))
+      assert {:error, message} = Review.gate(hook(repo, "gh pr create --fill"), project: repo)
       assert message =~ "has not been reviewed"
     end
 
@@ -133,6 +133,82 @@ defmodule Ehos.Dev.ReviewTest do
 
       assert Review.gate(~s({"tool_input": {"command": "gh pr create"}})) ==
                {:error, "the hook's input has no `cwd` or command"}
+    end
+  end
+
+  describe "gate/2 in a checkout of another repository" do
+    # git runs for real; the other repository's gate is what the test says it answers.
+    setup %{tmp_dir: tmp_dir} do
+      mock_programs_run_for_real()
+      tools = Path.join(tmp_dir, "tools")
+      File.mkdir_p!(tools)
+      git!(tools, ["init", "--quiet", "--initial-branch=main"])
+      commit!(tools, "first")
+      %{tools: tools}
+    end
+
+    test "opens a pull request that the other repository's own gate lets through", %{
+      repo: repo,
+      tools: tools
+    } do
+      gate_in!(tools)
+      input = hook(repo, "cd #{tools} && gh pr create --fill")
+      review = Path.join(tools, "packages/review")
+
+      expect(CommandRunnerMock, :run_env, fn "sh", ["-c", script], env ->
+        assert script =~ "mix review gate"
+        assert {"EHOS_GATE_DIR", review} in env
+        assert {"EHOS_HOOK_INPUT", input} in env
+        assert {"MIX_ENV", nil} in env
+        {"", 0}
+      end)
+
+      assert Review.gate(input, runner: CommandRunnerMock, project: repo) == :ok
+    end
+
+    test "refuses with the other gate's words when it refuses, even if eh-os's mark is there",
+         %{repo: repo, tools: tools} do
+      gate_in!(tools)
+      {:ok, _message} = Review.record(dir: tools)
+
+      expect(CommandRunnerMock, :run_env, fn "sh", _args, _env ->
+        {"0123456789ab has not been reviewed.\n", 2}
+      end)
+
+      assert Review.gate(hook(tools, "gh pr create --fill"),
+               runner: CommandRunnerMock,
+               project: repo
+             ) == {:error, "0123456789ab has not been reviewed."}
+    end
+
+    test "refuses when the other gate fails to run, and shows why", %{repo: repo, tools: tools} do
+      gate_in!(tools)
+
+      expect(CommandRunnerMock, :run_env, fn "sh", _args, _env -> {"** (Mix) no deps\n", 1} end)
+
+      assert {:error, message} =
+               Review.gate(hook(tools, "gh pr create --fill"),
+                 runner: CommandRunnerMock,
+                 project: repo
+               )
+
+      assert message =~ "failed to run"
+      assert message =~ "** (Mix) no deps"
+    end
+
+    test "refuses a repository that has no gate it knows, though eh-os's mark is there", %{
+      repo: repo,
+      tools: tools
+    } do
+      {:ok, _message} = Review.record(dir: tools)
+
+      assert {:error, message} =
+               Review.gate(hook(tools, "gh pr create --fill"),
+                 runner: CommandRunnerMock,
+                 project: repo
+               )
+
+      assert message =~ "another repository"
     end
   end
 
@@ -270,6 +346,14 @@ defmodule Ehos.Dev.ReviewTest do
 
     git!(repo, ["add", ".claude"])
     commit!(repo, "pins a marketplace")
+  end
+
+  defp gate_in!(repo) do
+    review = Path.join([repo, "packages", "review"])
+    File.mkdir_p!(review)
+    File.write!(Path.join(review, "mix.exs"), "")
+    git!(repo, ["add", "packages"])
+    commit!(repo, "a review gate")
   end
 
   defp hook(cwd, command),

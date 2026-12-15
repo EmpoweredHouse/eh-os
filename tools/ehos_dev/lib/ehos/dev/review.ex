@@ -23,6 +23,9 @@ defmodule Ehos.Dev.Review do
   alias EhosPlatform.CommandRunnerImpl
 
   @marks "ehos-review"
+  # Where another EHOS repository keeps its own review gate, `mix review gate`: ehos-tools does.
+  @other_gate "packages/review"
+  @delegate ~s(cd "$EHOS_GATE_DIR" && printf '%s' "$EHOS_HOOK_INPUT" | mix review gate)
   # Marks older than this are removed when a new one is recorded: their commits were long since
   # sent, amended or rebased away.
   @mark_lifetime_days 90
@@ -92,6 +95,12 @@ defmodule Ehos.Dev.Review do
   cannot understand is refused rather than let through: the hook exists to stop unreviewed pull
   requests, not to guess.
 
+  A working tree of another repository than the session's project, such as an ehos-tools
+  worktree an eh-os session works in, carries that repository's marks, not eh-os's. The gate
+  hands it to that repository's own gate, `mix review gate` in its `packages/review`, with the
+  same input, as its own hook would: that gate reads its own marks and its own rules, and its
+  refusal is this gate's. A repository with no such gate is refused.
+
   Same options as `record/1`, except `:dir`, which comes from the input, and:
 
     * `:project` — the session's project, whose pins are read. Defaults to the eh-os checkout,
@@ -101,15 +110,69 @@ defmodule Ehos.Dev.Review do
   def gate(json, opts \\ []) do
     with {:ok, input} <- decode(json),
          {:ok, command} <- command(input) do
-      if command =~ "gh pr create", do: check_hook_dir(input, opts), else: :ok
+      if command =~ "gh pr create", do: check_hook_dir(json, input, opts), else: :ok
     end
   end
 
-  defp check_hook_dir(input, opts) do
+  defp check_hook_dir(json, input, opts) do
     with {:ok, dir} <- hook_dir(input),
-         :ok <- check(Keyword.put(opts, :dir, dir)),
-         {:ok, _notes} <- plugins(project_options(opts)) do
-      :ok
+         {:ok, _notes} <- plugins(project_options(opts)),
+         {:ok, repository} <- repository(dir, opts) do
+      check_tree(repository, dir, json, opts)
+    end
+  end
+
+  defp check_tree(:project, dir, _json, opts), do: check(Keyword.put(opts, :dir, dir))
+
+  defp check_tree({:other, top}, _dir, json, opts) do
+    review = Path.join(top, @other_gate)
+
+    if File.regular?(Path.join(review, "mix.exs")) do
+      delegate(review, json, opts)
+    else
+      {:error,
+       "#{top} is a checkout of another repository than this session's, and it has no " <>
+         "review gate this gate knows (`mix review gate` in #{@other_gate}, as in " <>
+         "ehos-tools). Open the pull request from a session started in that repository."}
+    end
+  end
+
+  # The working tree belongs to the session's project when both share git's common directory, as
+  # every worktree of one repository does.
+  defp repository(dir, opts) do
+    {runner, project} = options(project_options(opts))
+
+    with {:ok, ours} <- common_dir(runner, project),
+         {:ok, theirs} <- common_dir(runner, dir),
+         {:ok, top} <- top(runner, dir) do
+      {:ok, if(ours == theirs, do: :project, else: {:other, top})}
+    end
+  end
+
+  # The other gate reads the hook's input from standard input, as its own hook gives it. The input
+  # travels in the environment, never on the command line, and this run's Mix variables are taken
+  # out, so that the other project builds as its own hook would build it.
+  defp delegate(review, json, opts) do
+    {runner, _dir} = options(opts)
+
+    env =
+      [{"EHOS_GATE_DIR", review}, {"EHOS_HOOK_INPUT", json}] ++
+        Enum.map(~w(MIX_ENV MIX_EXS MIX_BUILD_PATH MIX_DEPS_PATH MIX_TARGET), &{&1, nil})
+
+    case runner.run_env("sh", ["-c", @delegate], env) do
+      {:error, :not_found} ->
+        {:error, "`sh` is not installed"}
+
+      {_output, 0} ->
+        :ok
+
+      {output, 2} ->
+        {:error, String.trim(output)}
+
+      {output, _status} ->
+        {:error,
+         "the review gate in #{review} (`mix review gate`) failed to run, so the pull " <>
+           "request is refused. Fix this error and try again:\n" <> String.trim(output)}
     end
   end
 
@@ -207,11 +270,13 @@ defmodule Ehos.Dev.Review do
   end
 
   defp mark(runner, dir, commit) do
-    with {:ok, git_dir} <-
-           git(runner, dir, ["rev-parse", "--path-format=absolute", "--git-common-dir"]) do
+    with {:ok, git_dir} <- common_dir(runner, dir) do
       {:ok, Path.join([git_dir, @marks, commit])}
     end
   end
+
+  defp common_dir(runner, dir),
+    do: git(runner, dir, ["rev-parse", "--path-format=absolute", "--git-common-dir"])
 
   defp clean({:ok, ""}), do: {:ok, ""}
 
