@@ -209,6 +209,8 @@ defmodule Ehos.Operator.CollectorLosses do
           "since it started (D-234)."
       )
     end
+
+    :ok
   end
 
   defp restarted(_pod, nil, _counts), do: nil
