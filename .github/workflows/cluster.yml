@@ -519,12 +519,12 @@ jobs:
       #
       # The step below writes the Secret docs/DEVELOPMENT.md has a developer create, from stdin, so
       # the token is in no command's arguments, its encoded forms masked before the cluster came
-      # up, and first asks the registry whether the token may pull, which says in seconds what a
-      # stuck rollout would say in minutes. It evaluates no `mix.exs`, but that is no boundary: the
-      # token exists from the job's first step, and once in the cluster the operator copies it
-      # into every environment. The pull request's code and the dependencies it locks may read
-      # it: whoever may push a branch here, or publishes a dependency it locks, may pull those
-      # packages until the job ends.
+      # up and the form the cluster holds masked here, and first asks the registry whether the
+      # token may pull, which says in seconds what a stuck rollout would say in minutes. It
+      # evaluates no `mix.exs`, but that is no boundary: the token exists from the job's first
+      # step, and once in the cluster the operator copies it into every environment. The pull
+      # request's code and the dependencies it locks may read it: whoever may push a branch here,
+      # or publishes a dependency it locks, may pull those packages until the job ends.
       - name: Give the cluster the pull credential for ghcr.io
         env:
           ACTOR: ${{ github.actor }}
@@ -532,9 +532,13 @@ jobs:
         run: |
           set -euo pipefail
           auth=$(printf '%s:%s' "$ACTOR" "$TOKEN" | base64 -w0)
+          # Read as JSON: a jsonpath that fails makes kubectl print the whole Secret.
           held=$(kubectl --context k3d-ehos -n ehos-system get secret ehos-pull-credential \
-            --output=jsonpath='{.data.\.dockerconfigjson}')
-          [ -n "$held" ]
+            --output=json | jq --raw-output '.data[".dockerconfigjson"] // empty')
+          if [ -z "$held" ]; then
+            echo "::error::ehos-system holds no .dockerconfigjson in ehos-pull-credential after mix ehos.cluster up"
+            exit 1
+          fi
           echo "::add-mask::$held"
           for package in ehos-ledger acme-dns; do
             pulls=false
