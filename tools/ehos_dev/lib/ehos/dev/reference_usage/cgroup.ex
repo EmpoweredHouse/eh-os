@@ -67,7 +67,8 @@ defmodule Ehos.Dev.ReferenceUsage.Cgroup do
 
   @doc """
   Reads the node container `container` through `runner`, an `EhosPlatform.CommandRunner`. A
-  `docker exec` still running after `timeout` milliseconds is killed.
+  `docker` still running after `timeout` milliseconds is killed; a shell it already started in the
+  node can stay there.
   """
   @spec read(module(), String.t(), pos_integer()) :: {:ok, readings()} | {:error, String.t()}
   def read(runner, container, timeout) do

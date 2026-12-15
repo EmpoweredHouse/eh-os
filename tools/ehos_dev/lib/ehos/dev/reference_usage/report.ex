@@ -54,7 +54,8 @@ defmodule Ehos.Dev.ReferenceUsage.Report do
   end
 
   # The mean CPU the samples' own reading used in the node, from the first sample to the last: each
-  # sample after the first says what it cost. `nil` when no sample says it.
+  # sample after the first says what it cost. A missed sample's reading is not counted, so a run
+  # with missed samples gives less than it cost. `nil` when no sample says it.
   defp sampler([first | later]) do
     costs = for %{readings: %{sampler_cpu_usec: usec}} <- later, is_integer(usec), do: usec
     ms = DateTime.diff(List.last(later).at, first.at, :millisecond)

@@ -16,7 +16,9 @@ defmodule Mix.Tasks.Ehos.ClusterTest do
           ["up", "--yes"],
           ["status", "--yes"]
         ] do
-      error = assert_raise Mix.Error, fn -> Cluster.run(args) end
+      # Through command/2, which runs nothing, so a word that becomes a command starts nothing.
+      {options, args} = OptionParser.parse!(args, strict: [from_release: :string, yes: :boolean])
+      error = assert_raise Mix.Error, fn -> Cluster.command(args, options) end
 
       assert error.message ==
                "Usage: mix ehos.cluster up [--from-release newest|VERSION] | deploy | status | " <>
