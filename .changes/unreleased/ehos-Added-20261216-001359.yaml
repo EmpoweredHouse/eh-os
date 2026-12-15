@@ -1,6 +1,6 @@
 project: ehos
 kind: Added
-body: 'The chart value `governance.github.app.owner` names the GitHub organization that owns the installation''s GitHub App: images under `ghcr.io/<owner>/` then run in every environment, and EHOS accepts them. A value that is not an organization''s name fails the install.'
+body: 'The chart value `governance.github.app.owner` names the GitHub organization that owns the installation''s GitHub App: images under `ghcr.io/<owner>/` then run in every environment, and EHOS accepts them. A value that is not a GitHub login fails the install. The chart cannot tell an organization from a person''s account: give an organization.'
 time: 2026-12-16T00:13:59.263848+01:00
 custom:
     Breaking: "No"
