@@ -239,15 +239,15 @@ defmodule Ehos.Cluster.TelemetryFailoverTest do
       """)
 
     # The same `exporter` label the operator's reading keys its counts by.
-    assert [[_line, labels, value]] =
+    assert [[_line, _labels, value]] =
              Regex.scan(
                ~r/^otelcol_exporter_queue_size\{([^}]*exporter="otlp_http\/platform"[^}]*)\}\s+(\S+)/m,
                text
              )
 
-    assert CollectorLosses.counts(
-             "otelcol_exporter_enqueue_failed_log_records_total{#{labels}} 0\n"
-           ) == %{"otlp_http/platform" => 0}
+    # A store that is down drops nothing: its lines wait in the queue. The counters of dropped
+    # lines show only once they count one, so none is a count of zero.
+    assert Map.get(CollectorLosses.counts(text), "otlp_http/platform", 0) == 0
 
     {bytes, ""} = Float.parse(value)
     bytes
