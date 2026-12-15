@@ -172,6 +172,20 @@ defmodule Ehos.Audit.PlansTest do
                "using audit_events_application_environment_refused_index on audit_events"
     end
 
+    test "a later page of the refusals of the reader of a retired application's environment starts at its cursor (#{mode} plan)",
+         c do
+      plan = plan(c.environment_reader, [outcome: :refused, before: c.before], @mode)
+
+      assert plan =~ "using audit_events_application_environment_refused_index on audit_events"
+      assert plan =~ @cursor_sought
+    end
+
+    test "the refusals of a retired application narrowed to its environment are read through their index (#{mode} plan)",
+         c do
+      assert plan(c.reader, [where: {:environment, c.gone.id}, outcome: :refused], @mode) =~
+               "using audit_events_application_environment_refused_index on audit_events"
+    end
+
     test "the refusals of the reader of an environment that has none are read through their index (#{mode} plan)",
          c do
       assert plan(c.quiet_reader, [outcome: :refused], @mode) =~
