@@ -399,6 +399,26 @@ defmodule EhosWeb.DeploymentIdentityAPITest do
       assert Repo.get!(Deployment, id).image == image
     end
 
+    # A credential whose exchange is not found names no repository to narrow to, and deploys
+    # nothing, as a registration with it registers nothing.
+    @tag evidence: "D-237"
+    test "is refused, and recorded, when the credential's exchange is not found", c do
+      {conn, name} = ephemeral(c)
+      json_response(conn, 201)
+      identity = %{Repo.get!(DeploymentIdentity, c.trust.id) | on_behalf_of: c.grace}
+
+      assert Ehos.Deployments.deploy(
+               Scope.deployment_identity(identity, c.grace),
+               Repo.get_by!(Environment, name: name),
+               "ghcr.io/empoweredhouse/ledger" <> @digest,
+               File.read!(@v2),
+               credential_jti: Ecto.UUID.generate()
+             ) == {:error, :forbidden}
+
+      assert Repo.all(Deployment) == []
+      assert deploy_refusals(name) == [{"forbidden", %{"environment" => name}}]
+    end
+
     @tag evidence: "D-237"
     test "from a build a person registered is narrowed too", c do
       {conn, name} = ephemeral(c)
