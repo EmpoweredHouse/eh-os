@@ -20,7 +20,7 @@ defmodule Ehos.DockerfileTest do
 
   # The VM flags that add a directory to the code path or read a boot script, a configuration or
   # more flags from a file.
-  @code_path_flags ~w(-pa -pz -path -boot -config -args_file -env)
+  @code_path_flags ~w(-pa -pz -path -boot -boot_var -code_path_choice -config -args_file -env)
 
   test "the image runs in /app, which its user cannot change, and sets no variable that changes the code path" do
     assert dockerfile_refusals(File.read!("Dockerfile")) == []
@@ -52,11 +52,11 @@ defmodule Ehos.DockerfileTest do
     end
 
     test "when it makes a directory writable, on a continued line or as it makes it" do
-      run = "RUN mkdir -p /app/a \\\n  && chmod 0777 /app/a \\\n  && mkdir -m 0777 /app/b"
+      run = "RUN mkdir -p /app/a \\\n  && chmod 0777 /app/a \\\n  && mkdir -pm 0777 /app/b"
 
       assert dockerfile_refusals(final_stage(run)) == [
                "the final stage changes an owner or a mode: " <>
-                 "RUN mkdir -p /app/a && chmod 0777 /app/a && mkdir -m 0777 /app/b"
+                 "RUN mkdir -p /app/a && chmod 0777 /app/a && mkdir -pm 0777 /app/b"
              ]
     end
 
@@ -146,14 +146,15 @@ defmodule Ehos.DockerfileTest do
     test "when vm.args adds a directory to the code path or reads one of its files" do
       vm_args = """
       ## -pa /commented
-      +S 4
-      -pa /tmp
+      +S 4 -pa /tmp
       -env ERL_LIBS /tmp/lib
+      -boot_var RELEASE_LIB /tmp
       """
 
       assert vm_args_refusals(vm_args) == [
-               "vm.args sets -pa /tmp",
-               "vm.args sets -env ERL_LIBS /tmp/lib"
+               "vm.args sets -pa",
+               "vm.args sets -env",
+               "vm.args sets -boot_var"
              ]
     end
   end
@@ -206,7 +207,9 @@ defmodule Ehos.DockerfileTest do
   end
 
   defp changes_owner_or_mode?("RUN", args),
-    do: args =~ ~r/\b(chown|chgrp|chmod|setfacl|umask)\b|\bmkdir\b[^&;|]*\s-m/
+    do:
+      args =~
+        ~r/\b(chown|chgrp|chmod|setfacl|umask)\b|\bmkdir\b[^&;|]*\s(-\w*m|--mode)|\binstall\b[^&;|]*\s-\w*[mog]\b/
 
   defp changes_owner_or_mode?(copy, args) when copy in ["COPY", "ADD"],
     do: args =~ ~r/--ch(own|mod)\b/
@@ -239,11 +242,11 @@ defmodule Ehos.DockerfileTest do
         do: "rel/env.sh.eex sets #{name}"
   end
 
+  # A line may hold several flags, and a flag's value may be on the next line.
   defp vm_args_refusals(vm_args) do
-    for line <- vm_args |> String.split("\n") |> Enum.map(&String.trim/1),
-        [flag | _rest] <- [String.split(line)],
-        flag in @code_path_flags,
-        do: "vm.args sets #{line}"
+    for token <- vm_args |> String.replace(~r/#.*$/m, "") |> String.split(),
+        token in @code_path_flags,
+        do: "vm.args sets #{token}"
   end
 
   # Each instruction as {keyword, arguments}, its continued lines joined and comments dropped.
