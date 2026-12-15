@@ -55,7 +55,7 @@ defmodule EhosWeb.ApplicationsLive do
               manifest from it. Then trust the repository on its Trusted repositories page, so that
               its pipeline can register builds. If EHOS has the application, a new manifest adds a
               version, and EHOS deploys nothing. After that, each build of the application brings its manifest. To
-              deploy a build, use the Builds tab on the page of the application.
+              deploy a build, use the Promotions tab on the page of the application.
             </p>
             <div class="fieldset">
               <label for={@uploads.manifest.ref} class="label mb-1">
@@ -217,7 +217,7 @@ defmodule EhosWeb.ApplicationsLive do
         {:noreply,
          socket
          |> put_flash(:info, submitted(outcome, application, version))
-         # The version it recorded is on the Roles tab, not the Builds tab the page opens on.
+         # The version it recorded is on the Access tab, not on the tab the page opens on.
          |> push_navigate(to: ~p"/applications/#{application.name}/access")}
 
       {:error, :forbidden} ->

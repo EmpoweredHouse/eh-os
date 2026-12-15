@@ -11,13 +11,14 @@ defmodule Ehos.Cluster.TelemetryFailoverTest do
   # the collector are back, ready, before the next.
   #
   # Each line is one no other test writes, from a pod the test makes in ehos-system, asked for in
-  # EHOS's tenant (D-94) through a port forward to the store itself, which checks no password
-  # (D-232).
+  # EHOS's tenant (D-94) through a port forward to the store that keeps it (D-233), which checks no
+  # password (D-232).
   use Ehos.ClusterCase, async: false, tier: :cluster_failover
 
   @moduletag timeout: :timer.minutes(10)
 
-  @store "ehos-telemetry-store"
+  # The store of EHOS's own lines, which the test stops (D-233).
+  @store "ehos-telemetry-platform-store"
   @collector ["-n", "ehos-system", "daemonset/ehos-telemetry-collector"]
   # EHOS's tenant (D-94).
   @platform "2"
@@ -51,7 +52,7 @@ defmodule Ehos.Cluster.TelemetryFailoverTest do
           ]
       )
 
-      for component <- ["telemetry-store", "telemetry-collector"] do
+      for component <- ["telemetry-platform-store", "telemetry-collector"] do
         kubectl!([
           "-n",
           namespace(),

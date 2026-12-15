@@ -613,15 +613,17 @@ defmodule EhosWeb.Router do
       live "/applications", ApplicationsLive, :index
       # D-230: each page of an object is under its object, and each tab under its id.
       live "/applications/:name", ApplicationLive, :show
-      live "/applications/:name/builds", ApplicationBuildsLive, :index
-      live "/applications/:name/builds/deploy", DeployLive, :new
-      # D-105 (#515): its candidates and their promotions, reviewed and approved there.
-      live "/applications/:name/releases", PromotionsLive, :index
-      live "/applications/:name/releases/:id", PromotionsLive, :show
+      # D-235: its versions, each with its step on the way to production, and their promotions,
+      # reviewed and approved there (D-105). The deploy page is declared before a promotion's id.
+      live "/applications/:name/promotions", PromotionsLive, :index
+      live "/applications/:name/promotions/deploy", DeployLive, :new
+      live "/applications/:name/promotions/:id", PromotionsLive, :show
       live "/applications/:name/environments", ApplicationEnvironmentsLive, :index
       live "/applications/:name/environments/:environment", ApplicationEnvironmentLive, :show
       live "/applications/:name/previews", ApplicationPreviewsLive, :index
       live "/applications/:name/access", ApplicationAccessLive, :index
+      # D-155: the domains of the company mapped to this application.
+      live "/applications/:name/domains", ApplicationDomainsLive, :index
       live "/applications/:name/secrets", ApplicationSecretsLive, :index
       live "/applications/:name/logs", LogsLive, :index
       # D-110 (#530): the repositories whose GitHub Actions may deploy its candidates.

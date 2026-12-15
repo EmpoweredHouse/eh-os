@@ -142,7 +142,7 @@ defmodule EhosWeb.Home do
         detail:
           "Asked #{Format.at(promotion.inserted_at)}. " <>
             "Tried in #{promotion.candidate.environment.name}.",
-        to: ~p"/applications/#{promotion.application.name}/releases/#{promotion.id}"
+        to: ~p"/applications/#{promotion.application.name}/promotions/#{promotion.id}"
       }
     end
   end

@@ -44,7 +44,8 @@ defmodule EhosWeb.DeploymentGraphLive do
            ~p"/applications/#{@application.name}/environments/#{@environment.name}"}
         ]}
       />
-      <p id="graph-explained" class="-mt-3 text-sm text-fg-secondary">
+      <.object_tabs :if={@object} tabs={@object.tabs} active="environments" />
+      <p id="graph-explained" class="text-sm text-fg-secondary">
         The contracts and process modules that this deployment to
         <.link navigate={
           ~p"/landscape?#{[environment: @environment.name, application: @application.name]}"
@@ -58,7 +59,6 @@ defmodule EhosWeb.DeploymentGraphLive do
           The landscape of applications
         </.docs_link>
       </p>
-      <.object_tabs :if={@object} tabs={@object.tabs} active="environments" />
 
       <section id="graph-deployment" class="mb-6 space-y-2 text-sm">
         <p id="graph-deployment-shown">

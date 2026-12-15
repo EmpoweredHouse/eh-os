@@ -13,12 +13,23 @@ defmodule Ehos.Mcp.ChildrenTest do
     max_credentials: 3
   }
 
-  test "starts its two caches, the registry of open requests, its rate limit's counter, its count of checks, its probes and its listener" do
-    assert [views, credentials, _pool, in_flight, counter, checks, _probes, listener] =
+  test "starts its two caches, its pools to EHOS and to applications, the registry of open requests, its rate limit's counter, its count of checks, its probes and its listener" do
+    assert [
+             views,
+             credentials,
+             _pool,
+             applications,
+             in_flight,
+             counter,
+             checks,
+             _probes,
+             listener
+           ] =
              Ehos.Mcp.children(settings: @settings)
 
     assert views.id == Ehos.Mcp.Views
     assert credentials.id == Ehos.Mcp.Credentials
+    assert applications.id == Ehos.Mcp.ApplicationsPool
     assert in_flight.id == Ehos.Mcp.InFlight
     assert counter == {Ehos.RateLimit.Counter, clean_period: :timer.minutes(1)}
     assert checks.start == {Registry, :start_link, [[keys: :duplicate, name: Ehos.Mcp.Checks]]}
@@ -28,14 +39,24 @@ defmodule Ehos.Mcp.ChildrenTest do
   end
 
   test "the listener takes the rate limit's start options" do
-    [_views, _credentials, _pool, _in_flight, _counter, _checks, _probes, listener] =
+    [_views, _credentials, _pool, _applications, _in_flight, _counter, _checks, _probes, listener] =
       Ehos.Mcp.children(settings: @settings, rate: [calls: 5, commands: 2])
 
     assert endpoint(listener)[:rate] == [calls: 5, commands: 2]
   end
 
   test "the listener holds at most 8 connections at once, each over HTTP/1.1, closes one after 2 seconds without a request, and keeps the next in line for 5 seconds" do
-    [_views, _credentials, _pool, _in_flight, _counter, _checks, _probes, {Bandit, listener}] =
+    [
+      _views,
+      _credentials,
+      _pool,
+      _applications,
+      _in_flight,
+      _counter,
+      _checks,
+      _probes,
+      {Bandit, listener}
+    ] =
       Ehos.Mcp.children(settings: @settings)
 
     assert listener[:thousand_island_options] ==

@@ -251,4 +251,38 @@ defmodule EhosWeb.EndpointTest do
   end
 
   defp mock_force_ssl, do: Hammox.stub(EhosWeb.SettingsMock, :force_ssl?, fn -> true end)
+
+  # D-233: anyone who reaches the console would otherwise decide how much EHOS writes to its own
+  # logs at :info, which OpenBao's audit shares a limit with in the store.
+  describe "what a request writes to EHOS's logs" do
+    test "a request is logged at :debug", %{conn: conn} do
+      handler = "endpoint-test-#{System.unique_integer([:positive])}"
+      test = self()
+
+      :ok =
+        :telemetry.attach(
+          handler,
+          [:phoenix, :endpoint, :stop],
+          fn _event, _measurements, metadata, _config ->
+            send(test, {:logged_at, metadata.conn.request_path, metadata.options[:log]})
+          end,
+          nil
+        )
+
+      on_exit(fn -> :telemetry.detach(handler) end)
+
+      path = "/no-such-page-#{System.unique_integer([:positive])}"
+      _conn = get(conn, path)
+
+      assert_receive {:logged_at, ^path, :debug}
+    end
+
+    test "a socket's connection is set to log at :debug, over each transport" do
+      [{"/live", Phoenix.LiveView.Socket, options}] =
+        Enum.filter(Endpoint.__sockets__(), &match?({"/live", _module, _options}, &1))
+
+      assert options[:websocket][:log] == :debug
+      assert options[:longpoll][:log] == :debug
+    end
+  end
 end

@@ -1198,12 +1198,18 @@ defmodule Ehos.Deployments do
   @doc """
   The public entries of each application's deployment in force in each production environment
   not removed, sorted by the application's and the environment's name; an application with no
-  public entry there is left out. What a domain may be mapped to (D-155).
+  public entry there is left out. What a domain may be mapped to (D-155). With
+  `application_id: id`, only that application's.
   """
-  @spec public_entries_in_production() :: [
+  @spec public_entries_in_production([{:application_id, Ecto.UUID.t()}]) :: [
           %{application: Application.t(), environment: Environment.t(), entries: [String.t()]}
         ]
-  def public_entries_in_production, do: Reads.public_entries_in_production(:all)
+  def public_entries_in_production(opts \\ [])
+
+  def public_entries_in_production(application_id: id),
+    do: Reads.public_entries_in_production({:application, id})
+
+  def public_entries_in_production([]), do: Reads.public_entries_in_production(:all)
 
   @doc """
   The public entries of the deployment in force of the application `application_id` in the

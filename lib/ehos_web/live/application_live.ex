@@ -94,7 +94,7 @@ defmodule EhosWeb.ApplicationLive do
      |> read_latest_builds(in_force)}
   end
 
-  # The Overview shows 5 builds, and links the Builds tab when there are more: 6 tell it.
+  # The Overview shows 5 builds, and links the Promotions tab when there are more: 6 tell it.
   defp read_latest_builds(%{assigns: %{builds?: true}} = socket, in_force) do
     %{current_scope: scope, application: application} = socket.assigns
 

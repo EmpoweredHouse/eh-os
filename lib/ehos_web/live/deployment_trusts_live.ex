@@ -32,7 +32,8 @@ defmodule EhosWeb.DeploymentTrustsLive do
     ~H"""
     <Layouts.app flash={@flash} current_scope={@current_scope} navigation={@navigation}>
       <.object_header title={@application.name} path={[{"Applications", ~p"/applications"}]} />
-      <p id="trusts-explained-page" class="-mt-3 text-sm text-fg-secondary">
+      <.object_tabs tabs={@object.tabs} active="settings" />
+      <p id="trusts-explained-page" class="text-sm text-fg-secondary">
         A run of GitHub Actions in a trusted repository can deploy candidates of {@application.name} to its ephemeral environments. The run needs no stored secret. It deploys on behalf of the
         person whose GitHub account started it. A run cannot deploy to production or approve a
         promotion.
@@ -40,7 +41,6 @@ defmodule EhosWeb.DeploymentTrustsLive do
           A deployment's own identity
         </.docs_link>
       </p>
-      <.object_tabs tabs={@object.tabs} active="settings" />
 
       <p :if={not @app?} id="no-github-app" class="text-sm">
         This installation has no GitHub App, so no person can link a GitHub account. EHOS refuses

@@ -9,6 +9,10 @@ defmodule Ehos.Telemetry.Store do
   sent. Nobody writes to the store's default tenant, `0:0`, so a request without them finds
   nothing.
 
+  The address is the stores' proxy (D-232). It sends the applications' tenant to their store and
+  EHOS's own to a store of its own, which the applications' lines never reach (D-233), and refuses
+  any other tenant: a reading names its tenant, never a store.
+
   A reply is bounded: the store is given a few seconds, at most 4 MiB of lines is read, and every
   field of a line is cut at 16 KiB. A reply cut short says so, so the reader can go on from its
   last line.
