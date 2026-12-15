@@ -899,6 +899,16 @@ defmodule Ehos.Dev.ReferenceUsageTest do
       assert String.trim(state) in ["", "Z"]
       refute_received {_port, {:data, _}}
     end
+
+    test "says it stopped an ehosctl whose own program it stopped too", %{tmp_dir: dir} do
+      terminal = terminal(dir, "sleep 30 & wait")
+
+      assert_raise RuntimeError, "ehosctl env create did not end within 1 s", fn ->
+        Terminal.run(terminal, ["env", "create", "x"], 1_000)
+      end
+
+      refute_received {_port, _message}
+    end
   end
 
   test "finds what ehosctl printed, wherever its JSON holds it" do

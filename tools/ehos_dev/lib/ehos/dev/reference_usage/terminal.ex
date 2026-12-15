@@ -79,7 +79,6 @@ defmodule Ehos.Dev.ReferenceUsage.Terminal do
   @spec run(t(), [String.t()], pos_integer()) :: {non_neg_integer(), String.t()}
   def run(terminal, args, timeout \\ @run_ms) do
     port = open(terminal, args)
-    {:os_pid, os_pid} = Port.info(port, :os_pid)
     deadline = System.monotonic_time(:millisecond) + timeout
 
     case gather(port, [], deadline) do
@@ -87,7 +86,7 @@ defmodule Ehos.Dev.ReferenceUsage.Terminal do
         {status, output}
 
       :timeout ->
-        stop(port, os_pid, "-KILL")
+        stop(port, "-KILL")
 
         raise "ehosctl #{Enum.join(Enum.take(args, 2), " ")} did not end within " <>
                 "#{div(timeout, 1000)} s"
@@ -106,17 +105,23 @@ defmodule Ehos.Dev.ReferenceUsage.Terminal do
   end
 
   # Stops the program of `port` and its own programs, and takes what the port still sends out of
-  # the caller's mailbox.
+  # the caller's mailbox. The program can end by itself while it is stopped, which closes the port.
   # sobelow_skip ["CI.System"]
-  defp stop(port, os_pid, signal) do
-    if Port.info(port) do
+  defp stop(port, signal) do
+    with {:os_pid, os_pid} <- Port.info(port, :os_pid) do
       pid = Integer.to_string(os_pid)
       _ = System.cmd("pkill", [signal, "-P", pid], stderr_to_stdout: true)
       _ = System.cmd("kill", [signal, pid], stderr_to_stdout: true)
-      Port.close(port)
+      close(port)
     end
 
     flush(port)
+  end
+
+  defp close(port) do
+    Port.close(port)
+  rescue
+    ArgumentError -> :ok
   end
 
   defp flush(port) do
@@ -172,7 +177,6 @@ defmodule Ehos.Dev.ReferenceUsage.Terminal do
   @spec login!(t(), Browser.t(), String.t(), String.t(), String.t()) :: :ok
   def login!(terminal, browser, url, email, password) do
     port = open(terminal, ["login", url, "--json"])
-    {:os_pid, os_pid} = Port.info(port, :os_pid)
 
     try do
       authorize = opened!(terminal, port)
@@ -183,7 +187,7 @@ defmodule Ehos.Dev.ReferenceUsage.Terminal do
         {status, _output} -> raise "ehosctl login exited #{status}"
       end
     after
-      stop(port, os_pid, "-TERM")
+      stop(port, "-TERM")
     end
   end
 
