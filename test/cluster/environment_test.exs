@@ -37,7 +37,7 @@ defmodule Ehos.Cluster.EnvironmentTest do
 
   test "is realised as its namespace, restricted, with its binding, quota, limits and network rules",
        %{name: name, env_namespace: ns} do
-    ready = await_ready(name)
+    ready = await_environment_ready(name)
 
     assert ready["status"] == "True"
     assert ready["reason"] == "Realised"
@@ -128,7 +128,7 @@ defmodule Ehos.Cluster.EnvironmentTest do
       end)
     end
 
-    await_ready(within)
+    await_environment_ready(within)
     hard = get!(["-n", "ehos-env-#{within}", "resourcequota", "ehos-environment"])["spec"]["hard"]
 
     # #586: the disk is bounded by the ceiling's, which the spec leaves out, as the governance plane
@@ -155,7 +155,7 @@ defmodule Ehos.Cluster.EnvironmentTest do
       end)
 
     assert clamped["message"] =~ "pods 99 is held to the ceiling's 20"
-    await_ready(above)
+    await_environment_ready(above)
 
     assert get!(["-n", "ehos-env-#{above}", "resourcequota", "ehos-environment"])["spec"]["hard"][
              "pods"
@@ -183,7 +183,7 @@ defmodule Ehos.Cluster.EnvironmentTest do
       kubectl(["-n", namespace(), "delete", "ehosenvironment", production, "--wait=false"])
     end)
 
-    await_ready(production)
+    await_environment_ready(production)
 
     hard =
       get!(["-n", "ehos-env-#{production}", "resourcequota", "ehos-environment"])["spec"]["hard"]
@@ -223,7 +223,7 @@ defmodule Ehos.Cluster.EnvironmentTest do
     name: name,
     env_namespace: ns
   } do
-    await_ready(name)
+    await_environment_ready(name)
 
     kubectl!(["-n", namespace(), "delete", "ehosenvironment", name, "--wait=false"])
 
@@ -266,7 +266,7 @@ defmodule Ehos.Cluster.EnvironmentTest do
     env_namespace: ns,
     tmp_dir: dir
   } do
-    await_ready(name)
+    await_environment_ready(name)
 
     # The positive control: the same probe, from a namespace with no network rules.
     elsewhere = "cluster-test-probe-#{System.unique_integer([:positive])}"
@@ -296,7 +296,7 @@ defmodule Ehos.Cluster.EnvironmentTest do
       release!(~s[Ehos.Release.create_environment("#{name}", "ephemeral")])
 
     assert output =~ "Created the ephemeral environment #{name}, expiring at "
-    assert await_ready(name)["status"] == "True"
+    assert await_environment_ready(name)["status"] == "True"
 
     remove!(name)
   end
@@ -320,7 +320,7 @@ defmodule Ehos.Cluster.EnvironmentTest do
       """)
 
     assert output =~ "Created the ephemeral environment #{name}, expiring at "
-    assert await_ready(name)["status"] == "True"
+    assert await_environment_ready(name)["status"] == "True"
 
     remove!(name)
   end
@@ -356,14 +356,6 @@ defmodule Ehos.Cluster.EnvironmentTest do
       "eval",
       code
     ])
-  end
-
-  defp await_ready(name) do
-    await("#{name} was not Ready", 60, fn ->
-      status = get!(["-n", namespace(), "ehosenvironment", name])["status"] || %{}
-
-      Enum.find(status["conditions"] || [], &(&1["type"] == "Ready" and &1["status"] == "True"))
-    end)
   end
 
   defp get!(args), do: kubectl!(["get" | args] ++ ["-o", "json"]) |> json()

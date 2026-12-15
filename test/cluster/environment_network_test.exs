@@ -30,11 +30,7 @@ defmodule Ehos.Cluster.EnvironmentNetworkTest do
     # The operator writes the rules one by one and says Ready once every one is in place
     # (`Ehos.Operator.EnvironmentController`): the first alone may be read with the others still
     # to come (#2498).
-    Enum.find_value(1..60, fn attempt ->
-      if attempt > 1, do: Process.sleep(1_000)
-      match?(%{"status" => "True"}, ready(name))
-    end) ||
-      flunk("#{name} was not Ready within 60 s; its Ready condition: #{inspect(ready(name))}")
+    await_environment_ready(name)
 
     %{managed: managed, operator: service_account("operator")}
   end
@@ -224,25 +220,6 @@ defmodule Ehos.Cluster.EnvironmentNetworkTest do
 
     refute status == 0
     assert output =~ "ValidatingAdmissionPolicy 'ehos-environment-isolated'"
-  end
-
-  # The environment's Ready condition, nil while it has none.
-  defp ready(name) do
-    {output, _status} =
-      kubectl([
-        "-n",
-        namespace(),
-        "get",
-        "ehosenvironment",
-        name,
-        "-o",
-        ~S'jsonpath={.status.conditions[?(@.type=="Ready")]}'
-      ])
-
-    case Jason.decode(last_line(output)) do
-      {:ok, condition} when is_map(condition) -> condition
-      _none -> nil
-    end
   end
 
   # A rule selecting every pod, admitting out only to `peers`; nil for a rule with no peer at all.

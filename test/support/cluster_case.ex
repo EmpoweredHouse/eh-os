@@ -359,6 +359,52 @@ defmodule Ehos.ClusterCase do
   end
 
   @doc """
+  Waits until the operator says that the `EhosEnvironment` `name` is `Ready: True`, which it does
+  only once everything it makes for the environment is in place, its network rules among them, and
+  returns that condition. Fails the test after `seconds` with the last condition read, or
+  kubectl's error.
+  """
+  @spec await_environment_ready(String.t(), pos_integer()) :: map()
+  def await_environment_ready(name, seconds \\ 60) do
+    Enum.find_value(1..seconds, fn attempt ->
+      if attempt > 1, do: Process.sleep(1_000)
+
+      case environment_ready(name) do
+        {:ok, %{"status" => "True"} = condition} -> condition
+        _not_yet -> nil
+      end
+    end) ||
+      ExUnit.Assertions.flunk(
+        "#{name} was not Ready within #{seconds} s; its Ready condition: " <>
+          inspect(environment_ready(name))
+      )
+  end
+
+  # kubectl merges its warnings into the output: the condition is its last line, nil while the
+  # environment has none.
+  defp environment_ready(name) do
+    case kubectl([
+           "-n",
+           namespace(),
+           "get",
+           "ehosenvironment",
+           name,
+           "-o",
+           ~S'jsonpath={.status.conditions[?(@.type=="Ready")]}'
+         ]) do
+      {output, 0} -> {:ok, condition(last_line(output))}
+      {output, status} -> {:error, "kubectl exited #{status}: #{last_line(output)}"}
+    end
+  end
+
+  defp condition(json) do
+    case Jason.decode(json) do
+      {:ok, %{} = condition} -> condition
+      _none -> nil
+    end
+  end
+
+  @doc """
   Waits until the operator holds its rights in the environment's namespace `managed`, and fails the
   test after 90 s.
 
