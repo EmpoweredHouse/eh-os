@@ -323,9 +323,9 @@ defmodule Ehos.Domains do
 
   # An application's page maps to that application alone, refused before any row of another one is
   # read or locked. Names compare exactly, as `target/1` looks them up.
-  defp of_only(_application, nil), do: :ok
+  defp of_only(_name, nil), do: :ok
   defp of_only(name, name), do: :ok
-  defp of_only(_application, _only), do: {:error, :not_found}
+  defp of_only(_name, _only), do: {:error, :not_found}
 
   # What a refusal records of the request: each field cut as any text a caller gives is (D-46).
   defp asked(params) do

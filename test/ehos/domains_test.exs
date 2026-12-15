@@ -111,7 +111,10 @@ defmodule Ehos.DomainsTest do
                application: c.application.name
              ) == {:error, :not_found}
 
-      assert [%Event{reason: "not_found"}, %Event{outcome: :refused, reason: "not_found"}] =
+      assert [
+               %Event{outcome: :refused, reason: "not_found"},
+               %Event{outcome: :refused, reason: "not_found"}
+             ] =
                events("domain.map")
 
       refute Repo.exists?(Mapping)
