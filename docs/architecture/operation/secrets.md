@@ -28,7 +28,8 @@ access:
 OpenBao is also to keep an application's signing keys in its transit engine, which the application
 asks to sign with and never reads; the operator makes such a key and cannot export it ([D-213](../../adr/0213-an-application-signs-with-a-key-that-ehos-keeps-in-openbao-s-transit-engine-and-never-gives-it.md),
 decided and not built yet). A compromised operator or governance plane, the installation
-administrator and whoever holds a snapshot with its seal key can still sign as any application.
+administrator and whoever holds a snapshot with its seal key can still sign as any application
+that declares a signing key.
 Apart from those keys, OpenBao keeps these values and nothing else: a
 person's database session needs nothing of it
 ([D-171](../../adr/0171-a-person-s-database-session-gets-a-role-that-is-made-as-its-binding-s-roles-are-a-member-of-its-schema-s-read-or-write-group-with-a-password-only-the-person-s-client-knows-and-openbao-makes-none.md)). The policies are in

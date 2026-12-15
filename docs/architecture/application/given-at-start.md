@@ -39,8 +39,8 @@ OpenBao's certificate and the paths of its key and its standby key, never the ke
 container mounts a token whose audience is OpenBao's alone: it asks OpenBao to sign. Another
 application's pods, another environment and the init containers are refused the key. A compromised
 governance plane or operator, the installation administrator and whoever holds an OpenBao snapshot
-with its seal key can still sign as the application, and a token signs for up to 15 minutes after
-the application is removed ([D-213](../../adr/0213-an-application-signs-with-a-key-that-ehos-keeps-in-openbao-s-transit-engine-and-never-gives-it.md)). This is decided and not built yet.
+with its seal key can still sign as the application, and a token it was given before still signs
+until it expires, a short time after the application is removed ([D-213](../../adr/0213-an-application-signs-with-a-key-that-ehos-keeps-in-openbao-s-transit-engine-and-never-gives-it.md)). This is decided and not built yet.
 
 ## Who else can read it
 

@@ -48,13 +48,14 @@ license is checked and no report is sent. No Enterprise feature exists yet, so n
 - **An Enterprise license holds until it ends.** An installation that blocks its report keeps what
   it bought, and a license that allows no report cannot be taken back before it ends from an
   installation that does not upgrade, so a refund does not end it.
-- **A leaked signing key** can sign an Enterprise license for any period that allows no report. An
+- **A leaked signing key** can sign an Enterprise license for any period, with no report. An
   installation that installs one, or stops reporting, trusts it until it runs a release that carries
   the revocation.
 - **The signing key is safe from the license server, not from its installation.** On
   EmpoweredHouse's installation, a compromised governance plane or operator, the installation
-  administrator and whoever holds an OpenBao snapshot with its seal key can sign; a token signs for
-  up to 15 minutes after the application is removed; and the standby key existed outside OpenBao
-  until it was imported ([D-213](../../adr/0213-an-application-signs-with-a-key-that-ehos-keeps-in-openbao-s-transit-engine-and-never-gives-it.md)).
+  administrator and whoever holds an OpenBao snapshot with its seal key can sign; a token it was
+  given before still signs until it expires, a short time after the application is removed; and the
+  standby key existed outside OpenBao until it was imported
+  ([D-213](../../adr/0213-an-application-signs-with-a-key-that-ehos-keeps-in-openbao-s-transit-engine-and-never-gives-it.md)).
 - **A copy of an installation's database** stays registered as the original. Revoking its license
   unregisters the copy and the original alike, and the original registers again.
