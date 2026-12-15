@@ -24,6 +24,10 @@ exclude = [
   # OVHcloud's pages, which D-127 cites, answer GitHub's runners now and then with a temporary
   # redirect to themselves that never ends, while they answer 200 elsewhere (#1049).
   "^https://(docs|www)\\.ovhcloud\\.com/",
+  # Medium answers automated clients with 403, and Business Wire breaks HTTP/2 with lychee, while
+  # both pages open in a browser; the research on open-core editions cites one page of each.
+  "^https://medium\\.com/",
+  "^https://www\\.businesswire\\.com/",
   # www.erlang.org answers with a certificate for *.netlify.app, which lychee cannot verify; once it
   # answers with its own again, this line leaves (#2396).
   "^https://www\\.erlang\\.org/",

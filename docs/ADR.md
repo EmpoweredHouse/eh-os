@@ -718,6 +718,16 @@ names and readers it breaks, is in Community. A specification diff field by fiel
 impact analysis before a change is promoted, and a view across applications of what changes would
 break stay in Enterprise; "conflict classes" in the table above means those.
 
+*Amended by [D-211](adr/0211-eh-os-is-published-under-the-elastic-license-2-0-ehos-tools-and-ehos-contract-stay-apache-2-0-and-contributions-come-under-a-cla.md) and [D-212](adr/0212-an-installation-runs-without-a-license-and-turns-on-enterprise-features-from-a-signed-license-checked-offline-valid-for-the-period-bought.md) (accepted, 15 December 2026, not built
+yet):* Enterprise is not a fork of Community: both are one build from one repository, published
+under the Elastic License 2.0, so Community is source-available rather than open. Community has no
+limit on the number of applications, and what tells the editions apart is the list of features a
+signed license names. "Many repositories" left Enterprise, since an application keeps its contracts
+in its own repository. The line through cross-application consistency stays; which areas
+Enterprise holds beyond this list, each feature's own record decides. ELv2 allows redistribution,
+so the consequence below that Enterprise needs a licence forbidding it no longer holds: the license
+key function and the trademark protect Enterprise.
+
 Three things the line implies:
 
 - **The plumbing is free; the assurance is paid.** The naive split puts anything involving two

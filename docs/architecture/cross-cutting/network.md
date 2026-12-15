@@ -107,6 +107,8 @@ short:
   any address, and so do the governance plane's and the log collector's. Admission holds every network rule that it
   writes in an environment to the peers that EHOS names
   ([D-136](../../adr/0136-admission-holds-the-network-rules-the-operator-writes-in-an-environment-to-the-peers-ehos-names-and-runs-no-pod-there-without-its-deny-by-default.md)).
+  Decided and not built: those peers include OpenBao's pods, for a rule that selects the pods of an
+  application that declares a signing key ([D-213](../../adr/0213-an-application-signs-with-a-key-that-ehos-keeps-in-openbao-s-transit-engine-and-never-gives-it.md)).
 - **The governance plane** admits, of the cluster's pods, only those with the ingress controller's
   labels in its namespace, on the console's two listeners. The rule names pods by their labels, so
   another pod there with the same labels reaches them too. The node, and a pod on its network, also

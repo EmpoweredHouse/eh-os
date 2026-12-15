@@ -105,4 +105,6 @@ Establish a baseline for each pilot and agree on targets with the company. Evalu
 
 Proposed direction: open contracts, SDK, reference runtime, conformance tests, baseline authorization and observability, and example apps. Enterprise differentiation can include fleet management, supported identity integrations, policy administration at scale, deployment automation, long-term support and operational commitments.
 
-Do not create a second incompatible architecture. Enterprise modules use the same versioned contracts. Licensing, pricing, trademark and redistribution terms remain explicit founder decisions; no license is selected by this specification.
+The editions are told apart by the features a signed license names, never by a count of applications, and Community never loses a feature ([D-212](adr/0212-an-installation-runs-without-a-license-and-turns-on-enterprise-features-from-a-signed-license-checked-offline-valid-for-the-period-bought.md)).
+
+Do not create a second incompatible architecture. Enterprise modules use the same versioned contracts. eh-os is published under the Elastic License 2.0 ([D-211](adr/0211-eh-os-is-published-under-the-elastic-license-2-0-ehos-tools-and-ehos-contract-stay-apache-2-0-and-contributions-come-under-a-cla.md)); pricing and trademark terms remain founder decisions.

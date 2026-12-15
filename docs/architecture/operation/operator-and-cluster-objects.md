@@ -182,8 +182,10 @@ What reaches the server from the internet, and what leaves it, is on
   every address the installation serves publicly.
 - **A moment unconfined.** A new pod's rules are in place a moment after it starts ([G-23](../../ADR.md#g-23)).
 - **The operator connects directly only to what it uses**: DNS, the cluster's API, which it
-  watches and writes, OpenBao, which it reads, where events run, the NATS server, which it
-  administers, and, where logs are collected, the log collectors' metrics, which it reads; nothing reaches it, as it opens no port
+  watches and writes, OpenBao, which it reads and where it is to make applications' signing keys
+  ([D-213](../../adr/0213-an-application-signs-with-a-key-that-ehos-keeps-in-openbao-s-transit-engine-and-never-gives-it.md), decided and not built), where events run, the NATS server, which it
+  administers, and, where logs are collected, the log collectors' metrics, which it reads; nothing
+  reaches it, as it opens no port
   ([`operator-network.yaml`](../../../deploy/charts/ehos/templates/operator-network.yaml),
   `test/cluster/operator_network_test.exs`). Nor from a pod it makes in an environment: admission holds
   every network rule it writes there to the peers EHOS names, never an address, keeps the
@@ -230,7 +232,8 @@ What reaches the server from the internet, and what leaves it, is on
   ([#561](https://github.com/EmpoweredHouse/eh-os/issues/561)).
 - **A compromised operator** reads every secret and every application's database password, in OpenBao and in
   every environment's namespace, and so reads, changes or drops every application's data,
-  production's included. It can remove every environment's namespace. Admission holds the network
+  production's included. Once D-213 is built, it can also sign as any application that declares a
+  signing key, by giving a pod that application's signing service account. It can remove every environment's namespace. Admission holds the network
   rules it writes in an environment, so no pod it makes there connects outside with that data
   ([D-136](../../adr/0136-admission-holds-the-network-rules-the-operator-writes-in-an-environment-to-the-peers-ehos-names-and-runs-no-pod-there-without-its-deny-by-default.md)), though it can publish one at an address
   ([#915](https://github.com/EmpoweredHouse/eh-os/issues/915)); it does not check what its
