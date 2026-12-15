@@ -31,6 +31,7 @@ defmodule EhosWeb.ApplicationEnvironmentsLive do
         active="environments"
         builds?={@builds? or @by_hand?}
         previews?={@previews?}
+        sentence="This page lists the environments you can see, and what runs in each."
       />
 
       <.places
