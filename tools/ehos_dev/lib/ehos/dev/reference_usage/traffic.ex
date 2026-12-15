@@ -288,9 +288,20 @@ defmodule Ehos.Dev.ReferenceUsage.Traffic do
         {"request", request}
       ])
 
-    {_jar, back} = continued!(browser, jar, Browser.location!(answered, host), host)
-    code = code!(Browser.location!(back, host), state)
+    code = code!(callback!(browser, jar, Browser.location!(answered, host), host), state)
     exchanged!(browser, host, code, verifier)
+  end
+
+  # Where EHOS sends the browser back to the assistant, at its callback on the assistant's own
+  # computer: read, never opened. EHOS may send it there at once, or through its continue page.
+  defp callback!(browser, jar, location, host) do
+    if String.starts_with?(location, McpInspector.redirect_uri()) do
+      location
+    else
+      {_jar, page} = Browser.navigate!(browser, jar, location)
+      if page.status != 200, do: raise("EHOS's continue page answered #{page.status}")
+      Browser.refresh!(page, host, "EHOS's continue page")
+    end
   end
 
   defp continued!(browser, jar, continue, host) do

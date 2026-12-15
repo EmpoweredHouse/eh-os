@@ -473,8 +473,12 @@ defmodule Ehos.Dev.ReferenceUsage.Scenario do
     :ok
   end
 
-  # D-105: a candidate in an ephemeral environment, promoted to production, approved there.
+  # D-105: a candidate in an ephemeral environment, promoted to production, approved there. The
+  # version's manifest is registered first: an ephemeral environment belongs to an application
+  # EHOS knows.
   defp deploy_to_production!(operator, version, candidate_env) do
+    _ = Terminal.json!(operator, ["apps", "register", version.manifest])
+
     _ =
       Terminal.json!(operator, [
         "env",
