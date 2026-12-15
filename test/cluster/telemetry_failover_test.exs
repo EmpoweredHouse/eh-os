@@ -157,6 +157,9 @@ defmodule Ehos.Cluster.TelemetryFailoverTest do
 
         # Its pod deleted at once: the kubelet stops it with its shortest grace, and what it had
         # queued is on the node's disk. A crash with the queue's file half written is not tried.
+        # Its last lines go with it, so they are kept for a failure after.
+        stopped_lines = collector_lines(node)
+
         kubectl!(
           ["-n", namespace(), "delete", "pod", "-l", @collector_pods] ++
             ["--grace-period=0", "--force"]
@@ -164,7 +167,7 @@ defmodule Ehos.Cluster.TelemetryFailoverTest do
 
         kubectl!(["rollout", "status", "--timeout=2m" | @collector])
         # The new collector found the queue on the node, still waiting for the store.
-        assert_queued(node)
+        assert_queued(node, "--- before it was stopped:\n" <> stopped_lines)
 
         Process.sleep(max(@outage - (System.monotonic_time(:millisecond) - stopped), 0))
         node
@@ -179,35 +182,35 @@ defmodule Ehos.Cluster.TelemetryFailoverTest do
       assert [_ | _] = await_lines(marker, 120)
     rescue
       error in ExUnit.AssertionError ->
-        flunk(Exception.message(error) <> "\n" <> collector_state(node))
+        flunk(Exception.message(error) <> "\n" <> collector_lines(node))
     end
   end
 
-  defp assert_queued(node) do
-    bytes = queued(node)
-    assert bytes > 0, "the collector's queue is empty\n" <> collector_state(node)
+  defp assert_queued(node, earlier \\ "") do
+    bytes =
+      try do
+        queued(node)
+      rescue
+        error -> flunk(Exception.message(error) <> "\n" <> earlier <> collector_lines(node))
+      end
+
+    if bytes <= 0,
+      do: flunk("the collector's queue is empty\n" <> earlier <> collector_lines(node))
   end
 
-  # What a failure prints: the last lines of the collector on `node`, of its run before too. Its
-  # lines hold no credential: the chart's collector logs none.
-  defp collector_state(node) do
-    pod =
-      kubectl!(
+  # What a failure prints: the last lines of the collector on `node`, or why kubectl could not
+  # give them. Its lines hold no credential: the chart's collector logs none.
+  defp collector_lines(node) do
+    {pods, _status} =
+      kubectl(
         ["-n", namespace(), "get", "pods", "-l", @collector_pods] ++
           ["--field-selector", "spec.nodeName=#{node}"] ++
-          ["-o", "jsonpath={.items[0].metadata.name}"]
+          ["-o", "jsonpath={.items[*].metadata.name}"]
       )
-      |> last_line()
 
-    for previous <- [false, true], into: "" do
-      {output, _status} =
-        kubectl(
-          ["-n", namespace(), "logs", pod, "--tail=50"] ++
-            if(previous, do: ["--previous"], else: [])
-        )
-
-      "--- the collector #{pod}#{if previous, do: ", its run before"}:\n" <>
-        redacted(output) <> "\n"
+    for pod <- pods |> last_line() |> String.split(), into: "" do
+      {output, _status} = kubectl(["-n", namespace(), "logs", pod, "--tail=50"])
+      "--- the collector #{pod}:\n" <> redacted(output) <> "\n"
     end
   end
 
