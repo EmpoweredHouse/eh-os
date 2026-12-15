@@ -117,7 +117,7 @@ defmodule Ehos.Deployments.FactsTest do
            }
   end
 
-  test "says nothing runs in a production environment where the person bound sees none", c do
+  test "says nothing is deployed to a person bound in a production environment with none", c do
     deployer = bound!(c, c.production)
 
     assert Deployments.facts(deployer, [c.application.id]) == %{
@@ -131,8 +131,9 @@ defmodule Ehos.Deployments.FactsTest do
     removed |> Ecto.Changeset.change(removed_at: DateTime.utc_now(:second)) |> Repo.update!()
     deployment!(c, c.production, :active, "1")
 
-    assert %{in_production: nil, previews: nil} =
-             Deployments.facts(deployer, [c.application.id])[c.application.id]
+    assert Deployments.facts(deployer, [c.application.id]) == %{
+             c.application.id => %{in_production: nil, previews: nil, last_deployed_at: nil}
+           }
   end
 
   test "counts a removed environment in the last deployment, not a copy in another's preview",
