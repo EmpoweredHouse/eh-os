@@ -20,7 +20,7 @@ defmodule Ehos.LicensingProtocolExamplesTest do
 
   # D-212's "small skew": how far ahead of the receiver's clock an `iat` may be.
   @skew 60
-  # How old a report or an assertion may be when the server receives it.
+  # How old a report may be when the server receives it, and how long an assertion lives.
   @max_age 300
 
   setup_all do
@@ -79,12 +79,13 @@ defmodule Ehos.LicensingProtocolExamplesTest do
       end
     end
 
-    test "hold test keys that nothing outside test/ names, so no release trusts them" do
+    test "hold test keys that no file a release or the chart is built from names" do
       names = for {_role, map} <- test_keys(), field <- ~w(kid x d), do: map[field]
 
-      for dir <- ~w(priv config lib rel deploy),
-          path <- Path.wildcard("#{dir}/**/*"),
-          File.regular?(path),
+      {tracked, 0} =
+        System.cmd("git", ["ls-files", "--", "priv", "config", "lib", "rel", "deploy"])
+
+      for path <- String.split(tracked, "\n", trim: true),
           contents = File.read!(path),
           name <- names do
         refute String.contains?(contents, name),
@@ -212,7 +213,7 @@ defmodule Ehos.LicensingProtocolExamplesTest do
         age = example["time"] - peek(body)["iat"]
 
         if file == "14-report-refused-stale.json",
-          do: assert(age > @max_age),
+          do: assert(age > @max_age and example["response"]["body"]["error"] == "stale_report"),
           else: assert(age >= -@skew and age <= @max_age, file)
       end
     end
@@ -248,6 +249,7 @@ defmodule Ehos.LicensingProtocolExamplesTest do
       jwk = JOSE.JWK.from_map(Examples.public("installation"))
 
       assert {false, _payload, _jws} = JOSE.JWS.verify_strict(jwk, ["Ed25519"], body)
+      verified!(body, JOSE.JWK.from_map(Examples.public("standby")))
       assert peek(body)["iss"] == Examples.kid("installation")
 
       assert files["15-report-refused-signature.json"]["response"]["body"]["error"] ==

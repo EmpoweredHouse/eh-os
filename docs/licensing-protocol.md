@@ -231,7 +231,7 @@ license server keeps nothing from a refused report.
 | `invalid_audience` | The `aud` of the report is not the address of this license server. | It records the refusal. An administrator checks the address in the setting of the chart. | [12](../test/support/fixtures/licensing/protocol/12-report-refused-audience.json) |
 | `replayed_report` | The license server received a report with this `jti` before. | It sends a new report with a new `jti`. | [13](../test/support/fixtures/licensing/protocol/13-report-refused-replay.json) |
 | `stale_report` | The `iat` of the report is more than 300 seconds old, or more than 60 seconds ahead. | It records the refusal. An administrator checks the clock of the installation. | [14](../test/support/fixtures/licensing/protocol/14-report-refused-stale.json) |
-| `invalid_signature` | The signature does not hold with the key of the installation, or the header is not correct. | It records the refusal. An administrator registers the installation again. | [15](../test/support/fixtures/licensing/protocol/15-report-refused-signature.json) |
+| `invalid_signature` | The signature does not hold with the key of the installation, or the header is not correct. | It records the refusal, and the License page shows it. | [15](../test/support/fixtures/licensing/protocol/15-report-refused-signature.json) |
 | `unknown_installation` | No installation registered with this identifier. | It records the refusal. An administrator registers the installation again. | none |
 
 ## The license
@@ -276,7 +276,7 @@ The installation refuses a license if one of these is true:
 A license that passes the checks is not in force before its `nbf`. Of the EE licenses whose `nbf`
 has passed and whose `exp` has not, the one with the latest `iat` is in force. If two have the same
 `iat`, the one whose `jti` sorts last is in force. If no EE license is in force, the CE license with
-the latest `iat` is in force.
+the latest `iat` whose `nbf` has passed is in force.
 
 ## The statement that a key is revoked
 

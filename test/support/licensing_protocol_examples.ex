@@ -14,8 +14,8 @@ defmodule Ehos.LicensingProtocolExamples do
   signatures are deterministic, so the same keys and claims give the same bytes.
 
   The keys are test keys: they live in test support only, and no release trusts them, which
-  `Ehos.LicensingProtocolExamplesTest` holds by looking for their `kid`s and public halves outside
-  `test/`.
+  `Ehos.LicensingProtocolExamplesTest` holds by looking for them in the tracked files a release or
+  the chart is built from.
   """
 
   @dir Path.expand("fixtures/licensing/protocol", __DIR__)
