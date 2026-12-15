@@ -5,7 +5,7 @@ decision-makers: [Emil]
 consulted: [D-20, D-211, D-213, D-31, D-33, D-64, D-93, D-125, D-132, D-203, "RFC 7519", "RFC 7638", "RFC 8628", "RFC 9864"]
 ---
 
-# D-212 · An installation runs without a license, turns on Enterprise features from a signed license checked offline, and renews it with a weekly report
+# D-212 · An installation runs without a license, and turns on Enterprise features from a signed license checked offline, valid for the period bought
 
 Amends [D-20](../ADR.md#d-20) on one point: Community has no limit on the number of applications,
 and what tells the editions apart is the list of features a license names. D-20's line through

@@ -656,5 +656,5 @@ Further points that the evidence raises:
 
 - [EmpoweredHouse/eh-os#1970](https://github.com/EmpoweredHouse/eh-os/pull/1970): the proposed
   records D-211 (eh-os under ELv2, ehos-tools and ehos_contract under Apache-2.0, a CLA) and D-212
-  (the signed licence checked offline, renewed by a weekly report).
+  (the signed licence checked offline, valid for the period bought).
 - D-20 in [`docs/ADR.md`](../ADR.md): the first split of the editions.

@@ -10,7 +10,7 @@ consulted: [D-20, D-212, "https://faircode.io/"]
 Amends [D-20](../ADR.md#d-20) on two points: Enterprise is not a fork of Community, and Community
 is source-available under ELv2, not open. Both editions are one build from one repository, and a
 license tells them apart
-([D-212](0212-an-installation-runs-without-a-license-turns-on-enterprise-features-from-a-signed-license-checked-offline-and-renews-it-with-a-weekly-report.md)).
+([D-212](0212-an-installation-runs-without-a-license-and-turns-on-enterprise-features-from-a-signed-license-checked-offline-valid-for-the-period-bought.md)).
 
 ## Context and problem statement
 
@@ -25,7 +25,7 @@ Enterprise, which adds the reasoning across applications, SSO/SAML and many repo
 of Community. The founders now want both editions in one repository, with no limit on the number
 of applications in either, and Enterprise turning on, through a license, the features Community
 does not have
-([D-212](0212-an-installation-runs-without-a-license-turns-on-enterprise-features-from-a-signed-license-checked-offline-and-renews-it-with-a-weekly-report.md)).
+([D-212](0212-an-installation-runs-without-a-license-and-turns-on-enterprise-features-from-a-signed-license-checked-offline-valid-for-the-period-bought.md)).
 They want a community that reads, improves and contributes to the code, including software houses
 and others that build applications on EHOS, install it and train people in it, and earn from that
 work. Such work spreads EHOS, and a client of it that grows buys Enterprise. They do not want
@@ -89,14 +89,14 @@ With it:
 - **A licensing FAQ, `docs/licensing.md`, answers in EHOS's own words, about EHOS's own cases, the
   questions the license leaves to its reader**, as Elastic publishes one for its products: what a
   company may do with CE, what needs an Enterprise license, what the editions promise
-  ([D-212](0212-an-installation-runs-without-a-license-turns-on-enterprise-features-from-a-signed-license-checked-offline-and-renews-it-with-a-weekly-report.md)),
+  ([D-212](0212-an-installation-runs-without-a-license-and-turns-on-enterprise-features-from-a-signed-license-checked-offline-valid-for-the-period-bought.md)),
   what anyone may do for clients and what counts as providing EHOS as a service, what a contributor
   may change, and what the CLA grants. The
   README links it, and it links the page that documents `Ehos.Licensing`. It explains the license
   and does not change it: where the two differ, the license wins, and the FAQ says so. A lawyer
   reads it before it is published.
 - **The function the license key protects** is one module, `Ehos.Licensing`, and what it reads,
-  writes and enforces is documented in one page ([D-212](0212-an-installation-runs-without-a-license-turns-on-enterprise-features-from-a-signed-license-checked-offline-and-renews-it-with-a-weekly-report.md)).
+  writes and enforces is documented in one page ([D-212](0212-an-installation-runs-without-a-license-and-turns-on-enterprise-features-from-a-signed-license-checked-offline-valid-for-the-period-bought.md)).
   A change elsewhere that does not bypass it is one ELv2 allows. A change that weakens it, in that
   module or around it, is one ELv2 forbids. A pull request that improves it is welcome.
 - **No separate Enterprise license or `ee/` directory.** With ELv2 one mechanism, the license,
