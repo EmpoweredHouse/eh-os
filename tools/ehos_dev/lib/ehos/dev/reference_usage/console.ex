@@ -31,6 +31,7 @@ defmodule Ehos.Dev.ReferenceUsage.Console do
     "/applications/ledger/environments/production",
     "/applications/ledger/previews",
     "/applications/ledger/access",
+    "/applications/ledger/domains",
     "/applications/ledger/secrets",
     "/applications/ledger/logs?environment=production",
     "/applications/ledger/settings",
