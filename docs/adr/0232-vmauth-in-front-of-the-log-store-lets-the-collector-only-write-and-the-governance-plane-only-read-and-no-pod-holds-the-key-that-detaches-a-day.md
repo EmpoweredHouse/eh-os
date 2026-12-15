@@ -223,8 +223,8 @@ partition paths at VictoriaLogs v1.53.0 is the 13 December 2026 comment there. v
 was read in `app/vmauth/main.go`, `auth_config.go` and `target_url.go` at v1.158.0: a client's
 headers forwarded unless a `headers` entry replaces them, `%{ENV}` placeholders, anchored and
 cleaned `src_paths`, `-httpInternalListenAddr`, and a limit of concurrent requests per user. Both
-were tried in containers on 15 December 2026, outside the cluster. The red team's report is on
-#560.
+were tried in containers on 15 December 2026, outside the cluster. The red team's report is a
+comment on [#560](https://github.com/EmpoweredHouse/eh-os/issues/560).
 
 Revisit if VictoriaLogs gains per-path or per-tenant credentials of its own, which would make the
 proxy unnecessary, when a backup of the store is decided, or when TLS inside the installation is
