@@ -406,17 +406,28 @@ defmodule EhosWeb.DeploymentIdentityAPITest do
       {conn, name} = ephemeral(c)
       json_response(conn, 201)
       identity = %{Repo.get!(DeploymentIdentity, c.trust.id) | on_behalf_of: c.grace}
+      scope = Scope.deployment_identity(identity, c.grace)
+      environment = Repo.get_by!(Environment, name: name)
+      image = "ghcr.io/empoweredhouse/ledger" <> @digest
+      deploy = &Ehos.Deployments.deploy(scope, environment, image, File.read!(@v2), &1)
 
-      assert Ehos.Deployments.deploy(
-               Scope.deployment_identity(identity, c.grace),
-               Repo.get_by!(Environment, name: name),
-               "ghcr.io/empoweredhouse/ledger" <> @digest,
-               File.read!(@v2),
-               credential_jti: Ecto.UUID.generate()
-             ) == {:error, :forbidden}
-
+      assert deploy.(credential_jti: Ecto.UUID.generate()) == {:error, :forbidden}
       assert Repo.all(Deployment) == []
       assert deploy_refusals(name) == [{"forbidden", %{"environment" => name}}]
+
+      # The same scope, with a credential whose exchange is found, deploys there: the refusal
+      # above was the exchange's, not the scope's reach.
+      jti = Ecto.UUID.generate()
+
+      Repo.insert!(%Event{
+        via: :api,
+        action: "deployment_identity.exchange",
+        outcome: :allowed,
+        subject_id: c.trust.id,
+        details: %{"credential_jti" => jti, "repository" => "EmpoweredHouse/ledger"}
+      })
+
+      assert {:ok, %Deployment{}} = deploy.(credential_jti: jti)
     end
 
     @tag evidence: "D-237"
