@@ -19,7 +19,9 @@ paths take the key in the stores' Secret, and it reaches nothing.
   "image" $image
   "retention" $retention
   "maxBytes" $bytes
+  "maxSizeName" "telemetry.store.platform.maxSize"
   "storageSize" $platform.storageSize
+  "storageSizeName" "telemetry.store.platform.storageSize"
   "storageClass" $platform.storageClass
   "resources" $platform.resources) }}
 {{- end }}

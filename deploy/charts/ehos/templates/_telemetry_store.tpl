@@ -1,11 +1,12 @@
 {{- /*
 A size of a store's data, a whole number of Mi, Gi or Ti, in bytes (D-233), or a failure that names
-`name`, the value it came from. Given, in a dict: `name` and `value`.
+`name`, the value it came from. Given, in a dict: `name` and `value`. At most six digits, so the
+product stays well inside an int64: a size that overflowed would turn the limit off.
 */ -}}
 {{- define "ehos.telemetryStoreBytes" -}}
 {{- $size := toString .value -}}
-{{- if not (regexMatch "^[1-9][0-9]*(Mi|Gi|Ti)$" $size) -}}
-{{- fail (printf "%s must be a whole number of Mi, Gi or Ti, such as 4Gi, not %q" .name $size) -}}
+{{- if not (regexMatch "^[1-9][0-9]{0,5}(Mi|Gi|Ti)$" $size) -}}
+{{- fail (printf "%s must be a whole number of Mi, Gi or Ti, at most six digits, such as 4Gi, not %q" .name $size) -}}
 {{- end -}}
 {{- $units := dict "Mi" 1048576 "Gi" 1073741824 "Ti" 1099511627776 -}}
 {{- mul (atoi (regexFind "^[0-9]+" $size)) (index $units (regexFind "[MGT]i$" $size)) -}}
@@ -25,11 +26,21 @@ dict: `name` and `value`.
 {{- /*
 A VictoriaLogs store (D-94, D-232, D-233): its volume, its Deployment, its Service and its network
 rule, the same for the applications' store and EHOS's own. Given, in a dict: `context`, the root;
-`name` and `component`; `image`; `retention`; `maxBytes`, past which its oldest days are dropped; `storageSize`, `storageClass` and `resources`. Its volume outlives an uninstall, so a reinstall
-keeps the logs.
+`name` and `component`; `image`; `retention`; `maxBytes`, past which its oldest days are dropped,
+and `maxSizeName`, the value it came from; `storageSize`, `storageSizeName`, `storageClass` and
+`resources`. Its volume outlives an uninstall, so a reinstall keeps the logs. A limit at or past the
+volume's size is refused where the size is one the limit's units can say: on a storage class that
+enforces the size, the volume would fill first, and the store would turn read-only.
 */ -}}
 {{- define "ehos.telemetryStoreObjects" -}}
 {{- $root := .context -}}
+{{- $storageSize := toString .storageSize -}}
+{{- if regexMatch "^[1-9][0-9]{0,5}(Mi|Gi|Ti)$" $storageSize -}}
+{{- $storageBytes := include "ehos.telemetryStoreBytes" (dict "name" .storageSizeName "value" $storageSize) -}}
+{{- if ge (atoi .maxBytes) (atoi $storageBytes) -}}
+{{- fail (printf "%s must be less than %s, %s: a full volume turns the store read-only before it drops a day" .maxSizeName .storageSizeName $storageSize) -}}
+{{- end -}}
+{{- end -}}
 {{- $namespace := include "ehos.namespace" $root -}}
 apiVersion: v1
 kind: PersistentVolumeClaim

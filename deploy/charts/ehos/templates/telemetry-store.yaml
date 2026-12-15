@@ -58,7 +58,9 @@ data:
   "image" $image
   "retention" $retention
   "maxBytes" $bytes
+  "maxSizeName" "telemetry.store.maxSize"
   "storageSize" $store.storageSize
+  "storageSizeName" "telemetry.store.storageSize"
   "storageClass" $store.storageClass
   "resources" $store.resources) }}
 {{- end }}

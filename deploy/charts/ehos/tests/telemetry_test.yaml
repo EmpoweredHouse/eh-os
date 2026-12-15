@@ -1236,7 +1236,44 @@ tests:
       telemetry.store.platform.maxSize: 4G
     asserts:
       - failedTemplate:
-          errorPattern: "telemetry.store.platform.maxSize must be a whole number of Mi, Gi or Ti, such as 4Gi, not \"4G\""
+          errorPattern: "telemetry.store.platform.maxSize must be a whole number of Mi, Gi or Ti, at most six digits, such as 4Gi, not \"4G\""
+
+  # A size past an int64 would render a negative limit, which VictoriaLogs takes as no limit.
+  - it: refuses a limit too large to count in bytes
+    template: templates/telemetry-store.yaml
+    set:
+      telemetry.store.maxSize: 99999999999999999999Gi
+    asserts:
+      - failedTemplate:
+          errorPattern: "telemetry.store.maxSize must be a whole number of Mi, Gi or Ti, at most six digits"
+
+  - it: refuses a platform store's limit at its volume's size
+    template: templates/telemetry-platform-store.yaml
+    set:
+      telemetry.store.platform.maxSize: 5Gi
+    asserts:
+      - failedTemplate:
+          errorPattern: "telemetry.store.platform.maxSize must be less than telemetry.store.platform.storageSize, 5Gi"
+
+  - it: refuses an applications' store's limit past its volume's size
+    template: templates/telemetry-store.yaml
+    set:
+      telemetry.store.storageSize: 5Gi
+    asserts:
+      - failedTemplate:
+          errorPattern: "telemetry.store.maxSize must be less than telemetry.store.storageSize, 5Gi"
+
+  - it: leaves a volume's size in other units to the person who sets it
+    template: templates/telemetry-store.yaml
+    documentSelector:
+      path: kind
+      value: Deployment
+    set:
+      telemetry.store.storageSize: 10G
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].args
+          content: -retention.maxDiskSpaceUsageBytes=8589934592
 
   # D-233: the applications' store counts its own data too, not the node's disk.
   - it: takes the applications' store's limit as a size of its own data
@@ -1246,6 +1283,7 @@ tests:
       value: Deployment
     set:
       telemetry.store.maxSize: 2Ti
+      telemetry.store.storageSize: 3Ti
     asserts:
       - contains:
           path: spec.template.spec.containers[0].args
