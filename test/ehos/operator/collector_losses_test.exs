@@ -40,6 +40,16 @@ defmodule Ehos.Operator.CollectorLossesTest do
       assert CollectorLosses.counts(text) == %{"otlp_http/destination" => 1_500_002}
     end
 
+    test "leaves out an exporter's name that is not one the collector's configuration can write" do
+      text = """
+      otelcol_exporter_enqueue_failed_log_records_total{exporter="otlp_http/platform\\nThe operator says"} 3
+      otelcol_exporter_enqueue_failed_log_records_total{exporter="#{String.duplicate("a", 65)}"} 3
+      otelcol_exporter_enqueue_failed_log_records_total{exporter="otlp_http/platform"} 2
+      """
+
+      assert CollectorLosses.counts(text) == %{"otlp_http/platform" => 2}
+    end
+
     test "leaves out the spans, the other counters and a line with no exporter" do
       text = """
       otelcol_exporter_enqueue_failed_spans_total{exporter="otlp_http/destination"} 9
@@ -134,6 +144,24 @@ defmodule Ehos.Operator.CollectorLossesTest do
       assert capture_log(fn -> CollectorLosses.read(state, 120_000) end) == ""
     end
 
+    test "keeps the count of a collector whose reading outlasts its bound, and says nothing of it" do
+      mock_pods([pod("a")], 2)
+      text = metrics(%{"otlp_http/platform" => {3, 0}})
+      mock_metrics(%{"10.0.0.1" => text})
+      state = capture_quietly(fn -> CollectorLosses.read(state(), 0) end)
+
+      expect(CollectorMetricsMock, :read, fn "10.0.0.1" ->
+        Process.sleep(1_000)
+        {:ok, metrics(%{"otlp_http/platform" => {9, 0}})}
+      end)
+
+      {state_after, log} =
+        with_log(fn -> CollectorLosses.read(%{state | reading_timeout: 50}, 60_000) end)
+
+      assert state_after.seen == state.seen
+      refute log =~ "dropped"
+    end
+
     test "forgets a collector whose pod is gone, and skips a pod with no address yet" do
       mock_pods([pod("a")])
       mock_metrics(%{"10.0.0.1" => metrics(%{"otlp_http/platform" => {1, 0}})})
@@ -198,6 +226,7 @@ defmodule Ehos.Operator.CollectorLossesTest do
       namespace: @namespace,
       labels: @labels,
       interval: 60_000,
+      reading_timeout: 15_000,
       leader: :leader,
       seen: %{}
     }

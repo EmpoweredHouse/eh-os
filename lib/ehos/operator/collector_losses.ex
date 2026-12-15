@@ -27,15 +27,15 @@ defmodule Ehos.Operator.CollectorLosses do
   # The collector's own counters of the log records its exporters dropped: refused by a full
   # queue, and refused for good by the destination after the retries.
   @dropped ~r/^otelcol_exporter_(?:enqueue|send)_failed_log_records(?:_total)?\{([^}]*)\}\s+(\S+)/m
-  @exporter ~r/(?:^|,)exporter="((?:[^"\\]|\\.)*)"/
+  # An exporter's name as the collector's configuration writes it, `type/name`: anything else,
+  # a newline among it, does not reach the operator's log.
+  @exporter ~r/(?:^|,)exporter="([\w.\/-]{1,64})"/
 
   # How often totals above zero are said again.
   @repeat :timer.hours(1)
 
-  # Collectors read side by side, and how long one reading may take: longer than the reader's own
-  # bound on an answer, Ehos.Operator.CollectorMetricsImpl's 10 seconds.
+  # How many collectors are read side by side.
   @readers 16
-  @reading_timeout 15_000
 
   @typedoc "Each exporter's count of dropped log records, by the exporter's name."
   @type counts :: %{String.t() => non_neg_integer()}
@@ -55,6 +55,7 @@ defmodule Ehos.Operator.CollectorLosses do
           namespace: String.t(),
           labels: %{String.t() => String.t()},
           interval: pos_integer(),
+          reading_timeout: pos_integer(),
           leader: atom(),
           seen: %{String.t() => seen()}
         }
@@ -66,6 +67,9 @@ defmodule Ehos.Operator.CollectorLosses do
     * `:collector` — where the collectors run, the chart's `telemetry` peer of the environments'
       settings (`Ehos.Operator.Environment`), with its `"namespace"` and `"podLabels"`, required;
     * `:interval` — milliseconds between readings; defaults to a minute;
+    * `:reading_timeout` — milliseconds one collector's reading may take before it is dropped and
+      its count kept; defaults to 15 seconds, longer than the reader's own bound on an answer,
+      `Ehos.Operator.CollectorMetricsImpl`'s 10 seconds;
     * `:leader` — the name of the process that runs only on the replica that leads; defaults to
       `Ehos.Operator.Manager`, bonny's supervisor of the controllers;
     * `:name` — defaults to the module.
@@ -99,13 +103,13 @@ defmodule Ehos.Operator.CollectorLosses do
   def read(state, now) do
     case Kube.current().list(state.conn, "v1", "Pod", state.namespace, state.labels) do
       {:ok, pods} ->
-        # Side by side, so collectors that do not answer cannot make a reading outlast the
-        # interval; a reading that does not end is dropped, and its collector's count kept.
+        # Side by side, so a few collectors that do not answer do not hold up the others; a
+        # reading that does not end in time is dropped, and its collector's count kept.
         seen =
           pods
           |> Task.async_stream(&read_pod(&1, state.seen, now),
             max_concurrency: @readers,
-            timeout: @reading_timeout,
+            timeout: state.reading_timeout,
             on_timeout: :kill_task
           )
           |> Enum.zip_with(pods, &read_or_kept(&1, &2, state.seen))
@@ -129,6 +133,7 @@ defmodule Ehos.Operator.CollectorLosses do
       namespace: Map.fetch!(collector, "namespace"),
       labels: Map.fetch!(collector, "podLabels"),
       interval: Keyword.get(opts, :interval, :timer.minutes(1)),
+      reading_timeout: Keyword.get(opts, :reading_timeout, :timer.seconds(15)),
       leader: Keyword.get(opts, :leader, Ehos.Operator.Manager),
       seen: %{}
     }
