@@ -164,18 +164,48 @@ defmodule Ehos.Dev.ReviewTest do
       input = hook(repo, "cd #{worktree} && gh pr create --fill")
       main_gate = Path.join(git!(tools, ["rev-parse", "--show-toplevel"]), "packages/review")
 
-      expect(CommandRunnerMock, :run_bounded, fn "env", args, 90_000 ->
+      test = self()
+
+      expect(CommandRunnerMock, :run_bounded, fn "env", args, 60_000 ->
         assert ["-u", "MIX_ENV" | _rest] = args
 
-        assert ["sh", "-c", _script, "sh", ^main_gate, file] =
+        assert ["sh", "-c", script, "sh", ^main_gate, file] =
                  Enum.drop_while(args, &(&1 != "sh"))
 
+        # `exec`, so that a timeout kills `mix` itself rather than the shell that waits for it.
+        assert script =~ "exec mix review gate"
         assert File.read!(file) == input
         assert Bitwise.band(File.stat!(file).mode, 0o777) == 0o600
+        send(test, {:input, file})
         {"", 0}
       end)
 
       assert Review.gate(input, runner: CommandRunnerMock, project: repo) == :ok
+      assert_received {:input, file}
+      refute File.exists?(file)
+    end
+
+    test "refuses an ehos-tools worktree whose main working tree is bare", %{
+      repo: repo,
+      tmp_dir: tmp_dir
+    } do
+      bare = Path.join(tmp_dir, "bare.git")
+      System.cmd("git", ["init", "--quiet", "--bare", "--initial-branch=main", bare])
+      git!(bare, ["remote", "add", "origin", "git@github.com:EmpoweredHouse/ehos-tools.git"])
+      seed = Path.join(tmp_dir, "seed")
+      git!(tmp_dir, ["clone", "--quiet", bare, seed])
+      commit!(seed, "first")
+      git!(seed, ["push", "--quiet", "origin", "main"])
+      worktree = Path.join(tmp_dir, "bare-worktree")
+      git!(bare, ["worktree", "add", "--quiet", worktree, "main"])
+
+      assert {:error, message} =
+               Review.gate(hook(worktree, "gh pr create --fill"),
+                 runner: CommandRunnerMock,
+                 project: repo
+               )
+
+      assert message =~ "is a bare repository"
     end
 
     test "refuses with ehos-tools' gate's words when it refuses, even if eh-os's mark is there",
@@ -223,7 +253,7 @@ defmodule Ehos.Dev.ReviewTest do
                  project: repo
                )
 
-      assert message =~ "did not answer within 90 seconds"
+      assert message =~ "did not answer within 60 seconds"
 
       assert message =~
                Path.join(git!(tools, ["rev-parse", "--show-toplevel"]), "packages/review")
@@ -234,16 +264,23 @@ defmodule Ehos.Dev.ReviewTest do
       tools: tools,
       worktree: worktree
     } do
-      git!(tools, ["remote", "set-url", "origin", "https://github.com/someone/ehos-tools.git"])
       {:ok, _message} = Review.record(dir: worktree)
 
-      assert {:error, message} =
-               Review.gate(hook(worktree, "gh pr create --fill"),
-                 runner: CommandRunnerMock,
-                 project: repo
-               )
+      for origin <- [
+            "https://github.com/someone/ehos-tools.git",
+            "https://evil.example/EmpoweredHouse/ehos-tools.git",
+            "/elsewhere/EmpoweredHouse/ehos-tools"
+          ] do
+        git!(tools, ["remote", "set-url", "origin", origin])
 
-      assert message =~ "not of EmpoweredHouse/ehos-tools"
+        assert {:error, message} =
+                 Review.gate(hook(worktree, "gh pr create --fill"),
+                   runner: CommandRunnerMock,
+                   project: repo
+                 )
+
+        assert message =~ "not of EmpoweredHouse/ehos-tools", origin
+      end
     end
 
     test "checks a second worktree of the session's project against eh-os's own marks", %{

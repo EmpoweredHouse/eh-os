@@ -26,17 +26,23 @@ defmodule Ehos.Dev.Review do
   # Where ehos-tools keeps its own review gate, `mix review gate`, and the remote its checkouts
   # come from: the one other repository whose gate this gate hands a checkout to.
   @other_gate "packages/review"
-  @other_origin ~r{[/:]EmpoweredHouse/ehos-tools(\.git)?$}
+  @other_origin ~r{\A(?:https://github\.com/|git@github\.com:|ssh://git@github\.com/)EmpoweredHouse/ehos-tools(?:\.git)?\z}
   # A shell, because the other gate reads the hook's input from standard input, as its own hook
   # gives it, and `EhosPlatform.CommandRunner` gives a program none. The script is fixed: the
   # directory and the input's file are its arguments, never part of its text. A `cd` that fails
-  # exits 3, so that its error is not read as the gate's refusal, 2.
-  @delegate ~s(cd "$1" || exit 3; mix review gate < "$2")
-  # Below the hook's own 120 seconds (`.claude/settings.json`): a hook Claude Code stops lets the
-  # command run, while this gate refuses it.
-  @other_gate_timeout 90_000
+  # exits 3, so that its error is not read as the gate's refusal, 2. `exec` makes `mix` the
+  # process a timeout kills, so that it does not run on alone.
+  @delegate ~s(cd "$1" || exit 3; exec mix review gate < "$2")
+  # The hook stops after 120 seconds (`.claude/settings.json`), and a hook Claude Code stops lets
+  # the command run, while this gate refuses it. Before this run, the hook has started Mix, run git
+  # and checked the plugins, whose `claude` calls take up to 20 seconds; 60 seconds leaves room
+  # for that and a slow start.
+  @other_gate_timeout 60_000
   # This run's Mix settings, taken out so that the other project builds as its own hook builds it.
   @mix_variables ~w(MIX_ENV MIX_EXS MIX_BUILD_PATH MIX_DEPS_PATH MIX_TARGET)
+  @no_gate "this gate hands a checkout of another repository only to the review gate of " <>
+             "EmpoweredHouse/ehos-tools' main working tree. Open the pull request from a " <>
+             "session started in that repository."
   # Marks older than this are removed when a new one is recorded: their commits were long since
   # sent, amended or rebased away.
   @mark_lifetime_days 90
@@ -111,9 +117,11 @@ defmodule Ehos.Dev.Review do
   repository is ehos-tools (its `origin` is EmpoweredHouse/ehos-tools), the gate hands the
   input to ehos-tools' own gate, `mix review gate` in `packages/review` of the repository's main
   working tree, as ehos-tools' hook does from the project its session started in: that gate
-  reads ehos-tools' marks, rules and pins, never those of the branch it judges, and its refusal
-  is this gate's. It refuses, too, when it does not answer within 90 seconds, below the hook's
-  own limit. Any other repository is refused.
+  reads ehos-tools' marks, and the rules and pins of whatever the main working tree has checked
+  out, which is the branch it judges when the pull request is opened from there. Its refusal is
+  this gate's. It refuses, too, when it does not answer within 60 seconds, below the hook's own
+  limit. Any other repository is refused, and so is a repository whose main working tree is
+  bare.
 
   Same options as `record/1`, except `:dir`, which comes from the input, and:
 
@@ -159,17 +167,24 @@ defmodule Ehos.Dev.Review do
     end
   end
 
-  # The repository's main working tree, the first that `git worktree list` names: its gate and its
-  # pins judge every worktree of it, as its own hook, run from the session's project, does.
+  # The repository's main working tree, the first that `git worktree list` names: what it has
+  # checked out judges every worktree of it, as ehos-tools' own hook, run from the project its
+  # session started in, does.
   defp main_checkout(runner, top) do
     with {:ok, list} <- git(runner, top, ["worktree", "list", "--porcelain"]) do
-      case Regex.run(~r/\Aworktree (.+)$/m, list, capture: :all_but_first) do
-        [main] -> {:ok, main}
-        nil -> {:error, "`git worktree list` named no main working tree for #{top}"}
-      end
+      first_worktree(list, top)
     end
   end
 
+  defp first_worktree(list, top) do
+    case Regex.run(~r/\Aworktree (.+)\n(bare$)?/m, list, capture: :all_but_first) do
+      [main] -> {:ok, main}
+      [main, "bare"] -> {:error, "#{main} is a bare repository: " <> @no_gate}
+      nil -> {:error, "`git worktree list` named no main working tree for #{top}"}
+    end
+  end
+
+  # The path comes from git's own answer, never from a request; this runs only in Mix tasks.
   # sobelow_skip ["Traversal.FileModule"]
   defp ehos_tools(runner, main) do
     origin =
@@ -183,30 +198,34 @@ defmodule Ehos.Dev.Review do
     else
       {:error,
        "#{main} is a checkout of another repository than this session's, and not of " <>
-         "EmpoweredHouse/ehos-tools, whose review gate this gate hands a checkout to. Open the " <>
-         "pull request from a session started in that repository."}
+         "EmpoweredHouse/ehos-tools: " <> @no_gate}
     end
   end
 
   # The hook's input goes in a file only this user reads, never on a command line, which every
-  # user of the machine can read.
+  # user of the machine can read. Its name is random, so that no other user makes it first, and a
+  # file left by a run that was killed never stops the next.
+  # The path is this function's own, under the temporary directory; this runs only in Mix tasks.
   # sobelow_skip ["Traversal.FileModule"]
   defp delegate(review, json, opts) do
     {runner, _dir} = options(opts)
-    input = Path.join(System.tmp_dir!(), "ehos-review-gate-#{System.unique_integer([:positive])}")
+    name = Base.url_encode64(:crypto.strong_rand_bytes(12), padding: false)
+    input = Path.join(System.tmp_dir!(), "ehos-review-gate-" <> name)
     File.write!(input, "", [:exclusive])
-    File.chmod!(input, 0o600)
-    File.write!(input, json)
-
-    unset = Enum.flat_map(@mix_variables, &["-u", &1])
 
     try do
-      runner.run_bounded(
-        "env",
-        unset ++ ["sh", "-c", @delegate, "sh", review, input],
-        @other_gate_timeout
-      )
-      |> delegated(review)
+      File.chmod!(input, 0o600)
+      File.write!(input, json)
+      unset = Enum.flat_map(@mix_variables, &["-u", &1])
+
+      result =
+        runner.run_bounded(
+          "env",
+          unset ++ ["sh", "-c", @delegate, "sh", review, input],
+          @other_gate_timeout
+        )
+
+      delegated(result, review)
     after
       File.rm(input)
     end
@@ -220,7 +239,7 @@ defmodule Ehos.Dev.Review do
     {:error,
      "the review gate in #{review} (`mix review gate`) did not answer within " <>
        "#{div(@other_gate_timeout, 1000)} seconds, so the pull request is refused. Build it " <>
-       "first (`cd #{review} && mix compile`), and try again."}
+       "first: run `mix compile` in the directory #{inspect(review)}, and try again."}
   end
 
   defp delegated({output, _status}, review) do

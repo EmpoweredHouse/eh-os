@@ -15,9 +15,9 @@ mentions `gh pr create`, and refuses it while the working tree it runs in has an
 Run the command as `cd <worktree> && gh pr create …`, so the gate knows which tree it is. It fires
 for a command in another repository's checkout too. A checkout of ehos-tools goes to ehos-tools'
 own gate, `mix review gate` in `packages/review` of that repository's main working tree, which
-reads ehos-tools' marks (`cd packages/review && mix review record` writes them) and its own rules;
-a refusal it does not give within 90 seconds is a refusal. A checkout of any other repository is
-refused. It does not see a push to an open pull request. The gate checks `HEAD` before the command
+reads ehos-tools' marks (`cd packages/review && mix review record` writes them) and its own rules.
+If that gate does not answer within 60 seconds, the pull request is refused. A checkout of any
+other repository is refused. It does not see a push to an open pull request. The gate checks `HEAD` before the command
 runs, and refuses only a command that changes directory other than by one leading `cd`. The
 `ehos-dev:pull-request` skill says that a gate also refuses `--head`, `--repo`, `GH_REPO` and a
 commit, checkout or rebase in the same command: eh-os's gate refuses none of these for an eh-os
