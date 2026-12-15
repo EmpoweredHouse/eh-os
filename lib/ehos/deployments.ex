@@ -945,8 +945,9 @@ defmodule Ehos.Deployments do
          at = Checks.authority_scope(known, environment),
          :ok <- allowed(scope, @deploy, at),
          # D-237: an image the installation's environments would not run, whether deployed or
-         # promoted, whose approval comes here without deploy/5's checks. After the capability,
-         # so the refusal goes only to a caller who may deploy there.
+         # promoted, whose approval comes here without deploy/5's checks. After the capability
+         # (on an approval, the requester's, and the approver holds ehos.release.approve there),
+         # so the refusal goes only to someone who governs the application there.
          :ok <- Installation.image_allowed(image),
          :ok <- Checks.its_own(environment, known),
          # D-175: a registered workload never changes its kind. After the capability, so the

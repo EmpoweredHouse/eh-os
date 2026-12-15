@@ -289,7 +289,8 @@ defmodule Ehos.Installation do
   `four_eyes:` from `EHOS_PROMOTION_FOUR_EYES`, `"true"` or `"false"`, and off when it is unset
   (D-128). Raises `ArgumentError` on values that are not the records', domains that are not
   lowercase A-labels of at least two labels, prefixes that are not registry prefixes, or four eyes
-  that are neither, so a mistyped value is never taken for another. What the installer said the installation is, `EHOS_INSTALLATION`, is
+  that are neither, so a mistyped value is never taken for another. What the installer said the
+  installation is, `EHOS_INSTALLATION`, is
   `Ehos.Console.from_env!/1`'s.
 
       iex> Ehos.Installation.from_env!(%{})
