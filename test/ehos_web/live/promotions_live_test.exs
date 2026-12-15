@@ -1353,7 +1353,7 @@ defmodule EhosWeb.PromotionsLiveTest do
     stub(Ehos.Installation.SettingsMock, :allowed_image_prefixes, fn -> ["quay.io/acme/"] end)
 
     {:ok, view, _html} =
-      c.conn |> log_in_person(c.developer) |> live(~p"/applications/ledger/releases")
+      c.conn |> log_in_person(c.developer) |> live(~p"/applications/ledger/promotions")
 
     view |> element("#promote-#{c.candidate.id}-#{c.production.name}") |> render_click()
 
