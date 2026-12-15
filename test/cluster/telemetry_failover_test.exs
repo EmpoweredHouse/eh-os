@@ -10,17 +10,27 @@ defmodule Ehos.Cluster.TelemetryFailoverTest do
   # read. Not async: no other module may run while EHOS's telemetry is stopped, and the store and
   # the collector are back, ready, before the next.
   #
+  # With the store stopped 10 minutes and the collector killed meanwhile, a line the collector had
+  # read reaches the store after, from its queue on the node's disk (D-234), and the operator reads
+  # the collector's own metrics through the network rules.
+  #
   # Each line is one no other test writes, from a pod the test makes in ehos-system, asked for in
   # EHOS's tenant (D-94) through a port forward to the store itself, which checks no password
   # (D-232).
   use Ehos.ClusterCase, async: false, tier: :cluster_failover
 
-  @moduletag timeout: :timer.minutes(10)
+  alias Ehos.Operator.CollectorLosses
+
+  # The second test keeps the store stopped 10 minutes.
+  @moduletag timeout: :timer.minutes(25)
 
   @store "ehos-telemetry-store"
   @collector ["-n", "ehos-system", "daemonset/ehos-telemetry-collector"]
   # EHOS's tenant (D-94).
   @platform "2"
+  @collector_pods "app.kubernetes.io/component=telemetry-collector"
+  # How long the second test keeps the store stopped (D-234's confirmation).
+  @outage :timer.minutes(10)
 
   setup_all do
     kubectl!(["rollout", "status", "--timeout=2m" | @collector])
@@ -108,6 +118,100 @@ defmodule Ehos.Cluster.TelemetryFailoverTest do
     assert [_line] = lines(before)
   end
 
+  @tag :tmp_dir
+  @tag evidence: "FM-10"
+  test "with the store stopped 10 minutes and the collector killed, a line the collector had read reaches the store from its queue on the node",
+       %{tmp_dir: dir} do
+    store = ["-n", namespace(), "deployment/#{@store}"]
+    marker = marker()
+    stopped = System.monotonic_time(:millisecond)
+
+    try do
+      kubectl!(["scale", "--replicas=0" | store])
+
+      kubectl!(
+        ["-n", namespace(), "wait", "--for=delete", "pod"] ++
+          ["-l", "app.kubernetes.io/component=telemetry-store", "--timeout=2m"]
+      )
+
+      pod = writer!(~s(echo "#{marker}"), %{"telemetry-test" => "queued"}, dir)
+
+      await("the writer did not write", 30, fn ->
+        kubectl(["-n", namespace(), "logs", pod]) |> elem(0) =~ marker
+      end)
+
+      node =
+        kubectl!(["-n", namespace(), "get", "pod", pod, "-o", "jsonpath={.spec.nodeName}"])
+        |> last_line()
+
+      # The collector reads a file every 200 ms and hands each line to its queue at once; this
+      # leaves it time on a busy node.
+      Process.sleep(15_000)
+      assert queued(node) > 0
+
+      # Its file goes with the pod: from here, only the collector's queue holds the line.
+      kubectl!(["-n", namespace(), "delete", "pod", pod, "--wait=true", "--timeout=1m"])
+
+      # Killed, with no time to hand anything over: what it had queued is on the node's disk.
+      kubectl!(
+        ["-n", namespace(), "delete", "pod", "-l", @collector_pods] ++
+          ["--grace-period=0", "--force"]
+      )
+
+      kubectl!(["rollout", "status", "--timeout=2m" | @collector])
+      # The new collector found the queue on the node, still waiting for the store.
+      assert queued(node) > 0
+
+      Process.sleep(max(@outage - (System.monotonic_time(:millisecond) - stopped), 0))
+    after
+      scaled = kubectl(["scale", "--replicas=1" | store])
+      assert {_output, 0} = scaled
+      kubectl!(["rollout", "status", "--timeout=2m" | store])
+    end
+
+    # At least once: a line sent just before the kill can be sent again (D-234).
+    assert [_ | _] = await_lines(marker, 120)
+  end
+
+  # The bytes the platform exporter of the collector on `node` holds in its queue, from the
+  # collector's own metrics, read from the operator's pod as the operator reads them: through the
+  # network rules that let only the operator reach them. The counters of dropped lines show there
+  # once they count one; that their names and labels are the ones the operator reads is the unit
+  # test's, from a sample in the form these metrics take (test/ehos/operator/collector_losses_test.exs).
+  defp queued(node) do
+    address =
+      kubectl!(
+        ["-n", namespace(), "get", "pods", "-l", @collector_pods] ++
+          ["--field-selector", "spec.nodeName=#{node},status.phase=Running"] ++
+          ["-o", "jsonpath={.items[0].status.podIP}"]
+      )
+      |> last_line()
+
+    text =
+      operator_eval!("""
+      {:ok, _apps} = Application.ensure_all_started(:req)
+
+      case Ehos.Operator.CollectorMetricsImpl.read(#{inspect(address)}) do
+        {:ok, text} -> IO.write(text)
+        {:error, message} -> raise "reading the collector: " <> message
+      end
+      """)
+
+    # The same `exporter` label the operator's reading keys its counts by.
+    assert [[_line, labels, value]] =
+             Regex.scan(
+               ~r/^otelcol_exporter_queue_size\{([^}]*exporter="otlp_http\/platform"[^}]*)\}\s+(\S+)/m,
+               text
+             )
+
+    assert CollectorLosses.counts(
+             "otelcol_exporter_enqueue_failed_log_records_total{#{labels}} 0\n"
+           ) == %{"otlp_http/platform" => 0}
+
+    {bytes, ""} = Float.parse(value)
+    bytes
+  end
+
   defp marker, do: "telemetry-test-#{System.unique_integer([:positive])}-#{System.os_time()}"
 
   # A pod in ehos-system running EHOS's own image, restricted, that runs `script` and then waits,
@@ -162,8 +266,8 @@ defmodule Ehos.Cluster.TelemetryFailoverTest do
     pod
   end
 
-  defp await_lines(marker) do
-    await("the line #{marker} did not reach tenant #{@platform}", 60, fn ->
+  defp await_lines(marker, seconds \\ 60) do
+    await("the line #{marker} did not reach tenant #{@platform}", seconds, fn ->
       case lines(marker) do
         [] -> nil
         found -> found

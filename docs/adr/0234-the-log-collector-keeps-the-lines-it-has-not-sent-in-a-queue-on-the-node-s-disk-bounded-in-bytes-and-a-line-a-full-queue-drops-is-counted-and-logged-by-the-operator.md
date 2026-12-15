@@ -210,10 +210,13 @@ Option A is the only one that puts a running total in EHOS's own logs without a 
   malformed and a too small `diskSize`.
 - [FM-10](../TESTING.md#outages) on the local cluster (`test/cluster/telemetry_failover_test.exs`):
   with the store down for 10 minutes and the collector killed meanwhile, a line the collector read
-  before the kill, from a pod deleted since, reaches the store.
-- The same cluster test reads a real collector's metrics and finds the two counters, by the names
-  and the `exporter` label the operator reads, for each exporter. A renamed counter fails it, not
-  a silent operator.
+  before the kill, from a pod deleted since, reaches the store. Before the kill and after it, the
+  collector's queue for EHOS's own lines holds bytes.
+- The same cluster test reads a real collector's metrics from the operator's pod, through the
+  network rules, and finds the platform exporter's queue under the `exporter` label the operator
+  keys its counts by. The two counters of dropped lines show only once they count one, which the
+  test does not cause: the operator's test holds their names, from the collector's source at the
+  version the chart pins.
 - The operator's test (`test/ehos/operator/collector_losses_test.exs`), on a sample of the
   collector's own metrics: a count that grows is logged with its node, pod, exporter and numbers;
   a count that does not grow is not, until an hour has passed, when its total is said again; a new
