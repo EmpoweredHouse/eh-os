@@ -186,6 +186,38 @@ defmodule Ehos.ClusterCaseTest do
       assert redacted =~ ~s(authority: "ledger:[password]@shared-rw:5432")
     end
 
+    test "cuts out a password that a JSON log line holds, its quotes escaped" do
+      crash = %{"password" => "c2VjcmV0", "user" => "app"}
+      line = Jason.encode!(%{"message" => "#{inspect(crash)} password: \"abc\" left"})
+
+      redacted = ClusterCase.redacted(line)
+
+      for secret <- ["c2VjcmV0", "abc"], do: refute(redacted =~ secret)
+
+      assert redacted ==
+               ~S({"message":"%{\"password\" => \"[password]\", \"user\" => \"app\"} ) <>
+                 ~S(password: \"[password]\" left"})
+    end
+
+    test "cuts out a password with a quote, or in an inspected URI, from a JSON log line" do
+      text =
+        inspect(%{"password" => ~s(zq"xj)}) <>
+          " " <>
+          inspect(URI.parse("postgres://u:sekrit@h/d")) <>
+          " " <>
+          inspect(URI.parse("postgres://u:se/krit@h/d")) <> ~s( PGPASSWORD="pg pw" x)
+
+      redacted = ClusterCase.redacted(Jason.encode!(%{"message" => text}))
+
+      for secret <- ["xj", "sekrit", "se/krit", ~S(:se\"), "pg pw"],
+          do: refute(redacted =~ secret)
+
+      assert redacted =~ ~S(PGPASSWORD=[password] x)
+      assert redacted =~ ~S(%{\"password\" => \"[password]\"})
+      assert redacted =~ ~S(authority: \"u:[password]@h\")
+      assert redacted =~ ~S(authority: \"u:[password]\")
+    end
+
     test "cuts out a password with a URL's reserved characters from Ecto's message about the URL" do
       for {url, password} <- [
             {"ecto://u:p@ss@h:1/d", "p@ss"},

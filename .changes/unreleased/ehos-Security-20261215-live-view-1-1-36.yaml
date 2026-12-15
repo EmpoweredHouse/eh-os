@@ -1,0 +1,7 @@
+project: ehos
+kind: Security
+body: EHOS takes Phoenix LiveView 1.1.36, which corrects three advisories. EEF-CVE-2026-134907: a person who may open the console could send many files to a page that takes an upload, and use much of the memory and processor time of the governance plane. 1.1.36 limits the files that a page keeps. EEF-CVE-2026-147458: a client could open a page without the checks of its group of pages. Each page of EHOS checks the person again in its own code, so such a client was refused or its page stopped. EEF-CVE-2026-144882: a client could keep a page running after it left the page.
+time: 2026-12-15T12:00:00.000000+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/eh-os#2540
