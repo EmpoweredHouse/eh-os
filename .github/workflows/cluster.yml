@@ -473,12 +473,13 @@ jobs:
           echo "::error::PostgreSQL for ehos-ledger's tests was not ready within two minutes"
           exit 1
 
-      # #2548: the job's token reaches the cluster as the pull credential, and the runner masks it
-      # only as it is. The Secret keeps it in two more forms: `user:token` in base64, and the
-      # whole `.dockerconfigjson` document in base64, which the operator copies unchanged into
-      # every environment. `mix ehos.cluster up` writes the document with the username
-      # (EhosPlatform.Install.write_pull_credential/5), the step after it without; both are
-      # masked here, before either is written, so a failed test that prints a Secret shows none.
+      # #2548: the job's token reaches the cluster as the pull credential. The runner masks the
+      # token and its plain encodings, but not the forms nested in the Secret: `user:token` in
+      # base64, inside the whole `.dockerconfigjson` document in base64, which the operator copies
+      # unchanged into every environment. `mix ehos.cluster up` writes the document with the
+      # username (EhosPlatform.Install.write_pull_credential/5), the step after it without; both
+      # are masked here, before either is written, so a failed test that prints a Secret shows
+      # none. That step also masks what the cluster holds, in case ehos_platform's form changes.
       - name: Mask the forms the pull credential takes in the cluster
         env:
           ACTOR: ${{ github.actor }}
@@ -486,10 +487,12 @@ jobs:
         run: |
           set -euo pipefail
           auth=$(printf '%s:%s' "$ACTOR" "$TOKEN" | base64 -w0)
+          with_username=$(printf '{"auths":{"ghcr.io":{"auth":"%s","username":"%s"}}}' \
+            "$auth" "$ACTOR" | base64 -w0)
+          without=$(printf '{"auths":{"ghcr.io":{"auth":"%s"}}}' "$auth" | base64 -w0)
           echo "::add-mask::$auth"
-          echo "::add-mask::$(printf '{"auths":{"ghcr.io":{"auth":"%s","username":"%s"}}}' \
-            "$auth" "$ACTOR" | base64 -w0)"
-          echo "::add-mask::$(printf '{"auths":{"ghcr.io":{"auth":"%s"}}}' "$auth" | base64 -w0)"
+          echo "::add-mask::$with_username"
+          echo "::add-mask::$without"
 
       # D-92, #422: the newest EHOS release first, from GHCR by digest, with a person invited, and
       # the build under test over it, so every pull request runs its migrations over the last
@@ -529,6 +532,10 @@ jobs:
         run: |
           set -euo pipefail
           auth=$(printf '%s:%s' "$ACTOR" "$TOKEN" | base64 -w0)
+          held=$(kubectl --context k3d-ehos -n ehos-system get secret ehos-pull-credential \
+            --output=jsonpath='{.data.\.dockerconfigjson}')
+          [ -n "$held" ]
+          echo "::add-mask::$held"
           for package in ehos-ledger acme-dns; do
             pulls=false
             if bearer=$(printf 'user = "%s:%s"\n' "$ACTOR" "$TOKEN" |
