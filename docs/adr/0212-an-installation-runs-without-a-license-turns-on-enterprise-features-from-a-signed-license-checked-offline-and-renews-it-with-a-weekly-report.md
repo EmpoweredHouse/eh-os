@@ -9,7 +9,9 @@ consulted: [D-20, D-211, D-213, D-31, D-33, D-64, D-93, D-125, D-132, D-203, "RF
 
 Amends [D-20](../ADR.md#d-20) on one point: Community has no limit on the number of applications,
 and what tells the editions apart is the list of features a license names. D-20's line through
-cross-application consistency stays. Which areas Enterprise holds beyond D-20's list, each
+cross-application consistency stays. D-20's "many repositories" leaves Enterprise: an application
+keeps its contracts in its own repository, so a limit on repositories would be a limit on
+applications. Which areas Enterprise holds beyond D-20's list, each
 feature's own record decides. That Enterprise is not a fork, and that Community is source-available
 rather than open, is
 [D-211](0211-eh-os-is-published-under-the-elastic-license-2-0-ehos-tools-and-ehos-contract-stay-apache-2-0-and-contributions-come-under-a-cla.md)'s
@@ -99,7 +101,7 @@ shows, is:
 | Sign-in | EHOS's own accounts, with multi-factor authentication when it is built, and sign-in to applications through EHOS ([D-64](0064-people-sign-in-to-applications-through-ehos-with-oidc.md)) | sign-in through the company's identity provider (SSO with SAML or OIDC), people and groups provisioned from it (SCIM) |
 | Access | the roles each contract declares, bound to people and workloads ([D-31](0031-roles-and-the-union-credential.md)), and the audit of every grant | groups from the identity provider bound to roles, access reviews, grants that expire or need an approval beyond what [D-203](0203-a-binding-that-reaches-a-production-environment-s-data-ends-on-its-own-and-is-given-for-a-reason-and-a-second-person-s-approval-waits-for-an-installation-that-asks-for-it.md) requires, or lets an installation require, for a production environment's data |
 | Monitoring | each application's health, logs and the metrics the console shows, alerts on them, and the retention of the log store and the external destination for logs and traces that [D-93](0093-every-workload-s-logs-and-traces-go-to-a-collector-ehos-runs-are-kept-per-application-and-environment-and-are-read-through-ehos.md) lets every installation set | one view over all applications |
-| Many applications | any number, the plumbing two applications need to cooperate (D-20), and the refusal of a promotion that would break another application's subscription ([D-132](0132-a-promotion-is-refused-when-it-would-stop-publishing-a-name-another-application-in-that-environment-subscribes-to-read-from-the-graph-documents-its-deployments-carry.md)) | consistency across applications, impact analysis of a change, many repositories (D-20) |
+| Many applications | any number, each from its own repositories, the plumbing two applications need to cooperate (D-20), and the refusal of a promotion that would break another application's subscription ([D-132](0132-a-promotion-is-refused-when-it-would-stop-publishing-a-name-another-application-in-that-environment-subscribes-to-read-from-the-graph-documents-its-deployments-carry.md)) | consistency across applications, impact analysis of a change |
 
 The line keeps a control that protects one team in CE, and puts in EE what an organization adds
 around it. EHOS is self-hosted: a company keeps its data on its own servers, so nothing that
@@ -321,9 +323,10 @@ EHOS, made with `ehosctl init`, in a repository of its own.
   provider, a company uses. Mitigation: the GDPR notice above, and only the latest list kept.
 - Neutral: the console gains a License page and a banner, the API its routes and `ehosctl` its
   `license` commands; each is built in the step that adds it. Once this record is accepted, D-20 in
-  [ADR.md](../ADR.md) gets an *Amended by* paragraph, its index row reads "amended by D-132,
-  D-211 and D-212", the glossary's entry for an edition says that a license's features tell the
-  editions apart, and the vision's open-source and commercial boundary names the line above.
+  [ADR.md](../ADR.md) gets an *Amended by* paragraph, which also says that "many repositories" left
+  Enterprise, its index row reads "amended by D-132, D-211 and D-212", the glossary's entry for an
+  edition says that a license's features tell the editions apart, and the vision's open-source and
+  commercial boundary names the line above.
 
 ### Confirmation
 
