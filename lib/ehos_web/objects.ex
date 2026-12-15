@@ -179,7 +179,9 @@ defmodule EhosWeb.Objects do
          {{"ehos.application.register", :within_application}, ~p"/applications/#{name}/access"},
          {within(EhosWeb.BindingsLive), ~p"/bindings"}
        ]},
-      {"domains", "Domains", [{EhosWeb.DomainsLive, ~p"/installation/domains/applications"}]},
+      # D-155: the domains of the company mapped to this application.
+      {"domains", "Domains",
+       [{EhosWeb.ApplicationDomainsLive, ~p"/applications/#{name}/domains"}]},
       # D-103: the secrets of an environment, for whoever manages or deploys there.
       {"secrets", "Secrets",
        [

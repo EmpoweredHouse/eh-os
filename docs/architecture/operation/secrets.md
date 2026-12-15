@@ -98,8 +98,9 @@ EHOS's record holds each value set, rotated or deleted, with the place and the v
 listing of them it refused; never a value. OpenBao's own audit names every path the operator reads, and its
 lines go to EHOS's own logs ([logs and telemetry](logs-and-telemetry.md)). The governance plane's credential cannot
 write to the log store ([D-232](../../adr/0232-vmauth-in-front-of-the-log-store-lets-the-collector-only-write-and-the-governance-plane-only-read-and-no-pod-holds-the-key-that-detaches-a-day.md)). A compromised log collector can, so a line there
-is not proof that OpenBao wrote it. A workload that fills the node's disk pushes the oldest lines
-out ([#2443](https://github.com/EmpoweredHouse/eh-os/issues/2443)).
+is not proof that OpenBao wrote it. The lines are kept in a store of EHOS's own, which the
+applications' lines do not fill; what writes to EHOS's own logs can still push the oldest out
+([D-233](../../adr/0233-ehos-s-own-lines-are-kept-in-a-victorialogs-of-their-own-behind-the-same-vmauth-which-sends-each-request-to-the-store-of-its-tenant.md)).
 
 ## Where what runs falls short
 

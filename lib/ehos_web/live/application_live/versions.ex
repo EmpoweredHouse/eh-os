@@ -291,20 +291,24 @@ defmodule EhosWeb.ApplicationLive.Versions do
     assigns = assign(assigns, :build, build)
 
     ~H"""
-    <div class="space-y-1">
-      <.build id={"build-source-#{@build.id}"} build={@build} />
-      <span class="block font-mono text-xs text-fg-tertiary">{short_image(@build.image)}</span>
-      <%!-- D-175: a utility service's description of its API, as it came, never rendered. --%>
-      <a
-        :if={@build.openapi_path}
-        id={"build-openapi-#{@build.id}"}
-        href={~p"/applications/#{@application.name}/builds/#{@build.id}/openapi"}
-        download
-        class="block text-xs underline"
-      >
-        Download {@build.openapi_path}
-      </a>
-    </div>
+    <.build_details id={"build-source-#{@build.id}"} build={@build}>
+      <.details_column heading="Image">
+        <dt class="text-fg-tertiary">Reference</dt>
+        <dd class="font-mono text-xs break-all">{visible(@build.image)}</dd>
+        <%!-- D-175: a utility service's description of its API, as it came, never rendered. --%>
+        <dt :if={@build.openapi_path} class="text-fg-tertiary">API</dt>
+        <dd :if={@build.openapi_path}>
+          <a
+            id={"build-openapi-#{@build.id}"}
+            href={~p"/applications/#{@application.name}/builds/#{@build.id}/openapi"}
+            download
+            class="underline"
+          >
+            Download {@build.openapi_path}
+          </a>
+        </dd>
+      </.details_column>
+    </.build_details>
     """
   end
 

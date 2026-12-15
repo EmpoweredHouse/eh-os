@@ -622,6 +622,8 @@ defmodule EhosWeb.Router do
       live "/applications/:name/environments/:environment", ApplicationEnvironmentLive, :show
       live "/applications/:name/previews", ApplicationPreviewsLive, :index
       live "/applications/:name/access", ApplicationAccessLive, :index
+      # D-155: the domains of the company mapped to this application.
+      live "/applications/:name/domains", ApplicationDomainsLive, :index
       live "/applications/:name/secrets", ApplicationSecretsLive, :index
       live "/applications/:name/logs", LogsLive, :index
       # D-110 (#530): the repositories whose GitHub Actions may deploy its candidates.

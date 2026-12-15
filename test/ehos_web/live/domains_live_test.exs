@@ -138,8 +138,15 @@ defmodule EhosWeb.DomainsLiveTest do
              "#{c.domain} is a CNAME to elsewhere.example. Change its value to edge.ehos.test."
            )
 
-    assert {:error, {:live_redirect, %{to: "/installation/domains/applications"}}} =
+    assert has_element?(
+             page,
+             ~s(#back-to-domains[href="/applications/#{c.application.name}/domains"])
+           )
+
+    assert {:error, {:live_redirect, %{to: to}}} =
              page |> element("#remove-mapping") |> render_click()
+
+    assert to == "/applications/#{c.application.name}/domains"
 
     refute Ehos.Repo.exists?(Mapping)
   end

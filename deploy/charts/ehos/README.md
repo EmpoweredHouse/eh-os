@@ -299,17 +299,67 @@ A person who manages resources then selects **Start again without data** on the 
 environment, or runs `ehosctl env start-without-data`. The next deployment of a new version
 makes the schema again, empty, and runs its migrations there.
 
+## EHOS's own logs in a store of their own
+
+The chart keeps logs in two stores. The applications' store keeps the lines of every application.
+EHOS's own store keeps the lines of EHOS's namespace, OpenBao's audit among them. The collector
+sends each line with its tenant, and the proxy in front of the stores sends it to the store of
+that tenant (D-233). So an application that writes a lot cannot push EHOS's lines out of their
+store.
+
+Each store drops its oldest days when its own data passes its limit, and always keeps its last
+two days:
+
+- The applications' store drops days past `telemetry.store.maxSize`, 8Gi by default.
+- EHOS's own store drops days past `telemetry.store.platform.maxSize`, 4Gi by default.
+
+Each limit counts the store's own data, not the disk. On k3s the size of a volume is not enforced,
+so the limit is what keeps a store within its volume. Keep each limit below the size of its volume.
+If the storage class cannot make a volume larger, raise the limit only where the node's disk has
+room.
+
+Both stores keep their volume on the node's disk. If that disk becomes full, both stores stop
+accepting new lines until there is space again. EHOS's lines that a store already keeps stay.
+
+The console writes no line to EHOS's logs for each well-formed request or connection. A malformed
+or refused request still writes a warning or an error, so a person who sends many of them still adds
+to EHOS's store.
+
+### Upgrade to two stores
+
+EHOS's own store starts empty, and the console reads EHOS's logs from it after the upgrade.
+EHOS's lines from before the upgrade stay in the applications' store, which keeps them until its
+retention or its limit drops them, 7 days at most by default. The console, `ehosctl` and the API
+do not show them. To read them until then, forward a port to the applications' store and query
+EHOS's tenant:
+
+```bash
+kubectl -n ehos-system port-forward service/<release>-telemetry-store 9428:9428
+curl -s -H 'AccountID: 2' -H 'ProjectID: 0' http://127.0.0.1:9428/select/logsql/query \
+  --data-urlencode 'query=_time:7d openbao' --data-urlencode 'limit=100'
+```
+
+A person who can forward a port in `ehos-system` already holds the stores' credentials.
+
+The applications' store now counts its own data, not the disk. If it keeps more than
+`telemetry.store.maxSize` when you upgrade, it drops its oldest days, except the last two, within a
+minute. If your values set `telemetry.store.maxDiskUsagePercent`, replace it with
+`telemetry.store.maxSize`: the upgrade stops and says so otherwise. If your values set
+`telemetry.store.storageSize` to 8Gi or less, set `telemetry.store.maxSize` below it: the upgrade
+stops and says so otherwise. If you upgrade with
+`helm upgrade --reuse-values`, pass this chart's values instead: the upgrade stops and says so
+otherwise.
+
 ## The log store's credentials
 
-The log store keeps every log line the collector sends, OpenBao's audit among them. A proxy,
-vmauth, stands in front of it, and nothing else reaches the store (D-232). The proxy knows two
-clients by their passwords:
+A proxy, vmauth, stands in front of the two log stores, and nothing else reaches them (D-232). The
+proxy knows two clients by their passwords:
 
 - The collector, as `collector`, may only send lines to the store.
 - The governance plane, as `governance`, may only query lines and follow them.
 
-The store's paths that take a day out of every query, merge, flush or delete need a key that only
-the store reads. No other pod holds it.
+The stores' paths that take a day out of every query, merge, flush or delete need a key that only
+the stores read. No other pod holds it.
 
 The Secret `<release>-telemetry-store` holds the three, or the Secret you name in
 `telemetry.store.existingSecret`:
@@ -318,10 +368,10 @@ The Secret `<release>-telemetry-store` holds the three, or the Secret you name i
 | --- | --- |
 | `collector-password` | The collector and the proxy |
 | `governance-password` | The governance plane's server and the proxy |
-| `admin-key` | The store alone |
+| `admin-key` | The two stores alone |
 
 Each value is at least 16 letters and digits. The proxy puts the passwords into its configuration
-as text, and an empty `admin-key` would open the store's administrative paths.
+as text, and an empty `admin-key` would open the stores' administrative paths.
 
 ### Upgrade from one password
 
@@ -348,7 +398,7 @@ holds after that, as in an outage of the store.
 ### Change a credential
 
 1. Change the key in the Secret.
-2. Restart the pods that read it. The store reads a changed `admin-key` within seconds, and the
+2. Restart the pods that read it. The stores read a changed `admin-key` within seconds, and the
    governance plane reads its password on each query. The proxy and the
    collector read the passwords when they start:
 
@@ -635,7 +685,7 @@ Kubernetes: `>=1.33.0-0`
 | secrets.seal.existingSecret | string | `""` | A Secret in ehos-system whose key `current` holds the 32 bytes that unseal OpenBao (`openssl rand -out current 32`), and during a rotation `previous` the key before it. Empty generates one on install, kept on uninstall and read back on upgrade, which a render without the cluster (`helm template`, Argo CD) cannot do. Keep a copy apart from OpenBao's backups: neither is any use without the other. |
 | secrets.seal.previousKeyId | string | `""` | The id of the key in `previous`, while a rotation is under way; empty when there is none. |
 | secrets.storageSize | string | `"1Gi"` | The size of OpenBao's volume, and its storage class; empty uses the cluster's default. The volume is kept when the release is uninstalled. |
-| telemetry | object | `{"collector":{"goMemLimit":"200MiB","imageName":"docker.io/otel/opentelemetry-collector-contrib:0.162.0@sha256:39923a8e431bd1f57be82411999d389fcfe40857492e4365456d97a4c1f74be6","queue":{"diskSize":"2Gi"},"resources":{"limits":{"cpu":"500m","ephemeral-storage":"128Mi","memory":"256Mi"},"requests":{"cpu":"50m","ephemeral-storage":"16Mi","memory":"64Mi"}},"stateOwnerImageName":"docker.io/library/busybox:1.38.0-musl@sha256:ea2b9914a16a4ac1981994af97b318f7c7d4db76b580c56177f08bf76f4a0be8"},"destination":{"endpoint":"","secretName":""},"enabled":true,"store":{"enabled":true,"existingSecret":"","imageName":"docker.io/victoriametrics/victoria-logs:v1.53.0@sha256:251121fa882af99b95ba0c230a4a2f412ea602d2698c64a96c58dc9842bb755d","maxDiskUsagePercent":80,"proxy":{"imageName":"docker.io/victoriametrics/vmauth:v1.158.0@sha256:40858d99ad669061db5ef48863f78d13e02edce45c53dcad0e4101ca8a7b3661","resources":{"limits":{"cpu":"500m","ephemeral-storage":"64Mi","memory":"128Mi"},"requests":{"cpu":"10m","ephemeral-storage":"16Mi","memory":"32Mi"}}},"resources":{"limits":{"cpu":"1","ephemeral-storage":"128Mi","memory":"512Mi"},"requests":{"cpu":"50m","ephemeral-storage":"16Mi","memory":"64Mi"}},"retention":"7d","storageClass":"","storageSize":"10Gi"}}` | Logs (D-93, D-94): a collector on every node reads what EHOS's own workloads and the applications it deploys write to standard output, and VictoriaLogs in the installation keeps it. A line is attributed to its application and environment from the pod that wrote it, never from what the workload says, and a pod that is neither EHOS's nor the operator's is dropped. |
+| telemetry | object | `{"collector":{"goMemLimit":"200MiB","imageName":"docker.io/otel/opentelemetry-collector-contrib:0.162.0@sha256:39923a8e431bd1f57be82411999d389fcfe40857492e4365456d97a4c1f74be6","queue":{"diskSize":"2Gi"},"resources":{"limits":{"cpu":"500m","ephemeral-storage":"128Mi","memory":"256Mi"},"requests":{"cpu":"50m","ephemeral-storage":"16Mi","memory":"64Mi"}},"stateOwnerImageName":"docker.io/library/busybox:1.38.0-musl@sha256:ea2b9914a16a4ac1981994af97b318f7c7d4db76b580c56177f08bf76f4a0be8"},"destination":{"endpoint":"","secretName":""},"enabled":true,"store":{"enabled":true,"existingSecret":"","imageName":"docker.io/victoriametrics/victoria-logs:v1.53.0@sha256:251121fa882af99b95ba0c230a4a2f412ea602d2698c64a96c58dc9842bb755d","maxSize":"8Gi","platform":{"maxSize":"4Gi","resources":{"limits":{"cpu":"1","ephemeral-storage":"128Mi","memory":"512Mi"},"requests":{"cpu":"20m","ephemeral-storage":"16Mi","memory":"64Mi"}},"retention":"7d","storageClass":"","storageSize":"5Gi"},"proxy":{"imageName":"docker.io/victoriametrics/vmauth:v1.158.0@sha256:40858d99ad669061db5ef48863f78d13e02edce45c53dcad0e4101ca8a7b3661","resources":{"limits":{"cpu":"500m","ephemeral-storage":"64Mi","memory":"128Mi"},"requests":{"cpu":"10m","ephemeral-storage":"16Mi","memory":"32Mi"}}},"resources":{"limits":{"cpu":"1","ephemeral-storage":"128Mi","memory":"512Mi"},"requests":{"cpu":"50m","ephemeral-storage":"16Mi","memory":"64Mi"}},"retention":"7d","storageClass":"","storageSize":"10Gi"}}` | Logs (D-93, D-94): a collector on every node reads what EHOS's own workloads and the applications it deploys write to standard output, and VictoriaLogs in the installation keeps it. A line is attributed to its application and environment from the pod that wrote it, never from what the workload says, and a pod that is neither EHOS's nor the operator's is dropped. |
 | telemetry.collector.goMemLimit | string | `"200MiB"` | Go's soft memory limit, below `resources.limits.memory`, so the garbage collector works before the container is killed. |
 | telemetry.collector.imageName | string | `"docker.io/otel/opentelemetry-collector-contrib:0.162.0@sha256:39923a8e431bd1f57be82411999d389fcfe40857492e4365456d97a4c1f74be6"` | The OpenTelemetry Collector, contrib distribution, pinned by digest: 0.162.0. |
 | telemetry.collector.queue.diskSize | string | `"2Gi"` | The most of each node's disk the collector's queues take together, in `Mi` or `Gi`, at least 256Mi (D-238). A queue holds the lines the store or the destination has not taken yet, in `/var/lib/ehos` on the node, which `ephemeral-storage` does not count; once it is full, its new lines are dropped, and the operator's log says how many. Each queue gets an even share, halved for the storage's own room, with one share left for a compaction: one queue for each of the store's two tenants, and one for each of the destination's logs and traces. A queue the collector cannot open again is set aside as a `*.backup` file beside it, outside this bound, until a person removes it. A lower value bounds new lines only: a queue that holds more keeps its lines until they are sent, or until a person removes its directory, which loses them. Where the store keeps its data on the same disk, the queues count toward its `maxDiskUsagePercent`, past which it deletes its oldest days. |
@@ -644,11 +694,15 @@ Kubernetes: `>=1.33.0-0`
 | telemetry.destination.endpoint | string | `""` | An OTLP/HTTP endpoint that also receives every log line, and the traces workloads send: https, such as `https://otlp.example.com`, or http to a Service in the cluster (`http://collector.observability.svc:4318`), with no credential or query in it. Empty sends nowhere else. The collector may then connect to any address on the endpoint's port, inside the cluster too, or to every port of the Service's namespace, which may not be EHOS's own, `kube-system`, `ehos-ingress`, `cert-manager`, `cnpg-system` or an environment's. When it changes, the lines still queued on the nodes' disks for the old endpoint go to the new one. |
 | telemetry.destination.secretName | string | `""` | A Secret in ehos-system whose key `authorization` is sent as the destination's `Authorization` header. Empty sends none. |
 | telemetry.enabled | bool | `true` | Collect logs. |
-| telemetry.store.enabled | bool | `true` | Keep the logs in VictoriaLogs in the installation, where EHOS reads them. With `false`, they go only to `destination`, which must then be set. |
+| telemetry.store.enabled | bool | `true` | Keep the logs in VictoriaLogs in the installation, where EHOS reads them: the applications' lines in one store, set here, and EHOS's own in another, `platform`. With `false`, they go only to `destination`, which must then be set. |
 | telemetry.store.existingSecret | string | `""` | A Secret in ehos-system with three keys, each letters and digits only (D-232): `collector-password`, with which the collector writes, `governance-password`, with which the governance plane reads, and `admin-key`, which only the store reads. Empty generates one on install and reads it back on upgrade, which a render without the cluster (`helm template`, Argo CD) cannot do. After a change, restart the pods that read it: the README's "The log store's credentials" says which. |
-| telemetry.store.imageName | string | `"docker.io/victoriametrics/victoria-logs:v1.53.0@sha256:251121fa882af99b95ba0c230a4a2f412ea602d2698c64a96c58dc9842bb755d"` | VictoriaLogs, pinned by digest: v1.53.0. |
-| telemetry.store.maxDiskUsagePercent | int | `80` | Past this percentage of the filesystem holding the store's data, the oldest days are dropped. On k3s that filesystem is the node's disk. The limit is soft (D-94): it is checked periodically and the last two days are always kept, so the rest is the margin. |
-| telemetry.store.proxy.imageName | string | `"docker.io/victoriametrics/vmauth:v1.158.0@sha256:40858d99ad669061db5ef48863f78d13e02edce45c53dcad0e4101ca8a7b3661"` | vmauth, the only way to the store (D-232), pinned by digest: v1.158.0. The collector's credential reaches only the insert path, and the governance plane's only the query and the tail. |
+| telemetry.store.imageName | string | `"docker.io/victoriametrics/victoria-logs:v1.53.0@sha256:251121fa882af99b95ba0c230a4a2f412ea602d2698c64a96c58dc9842bb755d"` | VictoriaLogs, pinned by digest: v1.53.0. Both stores run it. |
+| telemetry.store.maxSize | string | `"8Gi"` | Once the store's own data passes this size, a whole number of `Mi`, `Gi` or `Ti`, its oldest days are dropped (D-233). The limit is soft (D-94): it is checked every few seconds and the last two days are always kept, so keep it below the volume's size. On k3s a volume's size is not enforced, so this limit is what keeps the store within it. |
+| telemetry.store.platform.maxSize | string | `"4Gi"` | Once the data of EHOS's own store passes this size, a whole number of `Mi`, `Gi` or `Ti`, its oldest days are dropped, except the last two. Keep it below `storageSize`. |
+| telemetry.store.platform.resources | object | `{"limits":{"cpu":"1","ephemeral-storage":"128Mi","memory":"512Mi"},"requests":{"cpu":"20m","ephemeral-storage":"16Mi","memory":"64Mi"}}` | Requests and limits of the container of EHOS's own store. Its data is on its volume; `ephemeral-storage` bounds what else it writes to the node's disk, its own logs. |
+| telemetry.store.platform.retention | string | `"7d"` | How long EHOS's own lines are kept, at least a day: `7d`, `4w`, `48h`. |
+| telemetry.store.platform.storageSize | string | `"5Gi"` | The size of the volume of EHOS's own store, and its storage class; empty uses the cluster's default. The volume is kept when the release is uninstalled. A storage class may not let a volume grow: to keep more, raise `maxSize` where the disk has room. |
+| telemetry.store.proxy.imageName | string | `"docker.io/victoriametrics/vmauth:v1.158.0@sha256:40858d99ad669061db5ef48863f78d13e02edce45c53dcad0e4101ca8a7b3661"` | vmauth, the only way to the stores (D-232, D-233), pinned by digest: v1.158.0. The collector's credential reaches only the insert path, and the governance plane's only the query and the tail; each request reaches the store of its tenant. |
 | telemetry.store.proxy.resources | object | `{"limits":{"cpu":"500m","ephemeral-storage":"64Mi","memory":"128Mi"},"requests":{"cpu":"10m","ephemeral-storage":"16Mi","memory":"32Mi"}}` | Requests and limits of the proxy's container. It keeps nothing: each line written and read passes through it. |
 | telemetry.store.resources | object | `{"limits":{"cpu":"1","ephemeral-storage":"128Mi","memory":"512Mi"},"requests":{"cpu":"50m","ephemeral-storage":"16Mi","memory":"64Mi"}}` | Requests and limits of the store's container. Its data is on its volume; `ephemeral-storage` bounds what else it writes to the node's disk, its own logs (#586). |
 | telemetry.store.retention | string | `"7d"` | How long logs are kept, at least a day: `7d`, `4w`, `48h`. |

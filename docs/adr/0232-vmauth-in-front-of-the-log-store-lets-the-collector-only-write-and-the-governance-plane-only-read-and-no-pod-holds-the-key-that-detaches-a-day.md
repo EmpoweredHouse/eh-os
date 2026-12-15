@@ -12,6 +12,9 @@ its bullet "The store is reachable only from the collector and the governance pl
 its consequence that accepts one credential for writing and querying while an installation has one
 node.
 
+*Amended by [D-233](0233-ehos-s-own-lines-are-kept-in-a-victorialogs-of-their-own-behind-the-same-vmauth-which-sends-each-request-to-the-store-of-its-tenant.md) (accepted, 15 December 2026):* each
+route also matches the tenant, and sends the request to the store that keeps it.
+
 ## In short
 
 The log store keeps every log line of the installation, OpenBao's audit among them. Today the

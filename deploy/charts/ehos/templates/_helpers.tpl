@@ -1339,14 +1339,24 @@ true
 {{- include "ehos.name" (dict "context" . "component" "telemetry-store") -}}
 {{- end -}}
 
+{{/* D-233: the store of EHOS's own lines, tenant 2, which only the proxy reaches. */}}
+{{- define "ehos.telemetryPlatformStore" -}}
+{{- include "ehos.name" (dict "context" . "component" "telemetry-platform-store") -}}
+{{- end -}}
+
 {{/* D-232: the proxy in front of the store, which the collector and the governance plane reach. */}}
 {{- define "ehos.telemetryStoreProxy" -}}
 {{- include "ehos.name" (dict "context" . "component" "telemetry-store-proxy") -}}
 {{- end -}}
 
-{{/* The store's own address, which only the proxy reaches. */}}
+{{/* The applications' store's own address, which only the proxy reaches. */}}
 {{- define "ehos.telemetryStoreBackendUrl" -}}
 {{- printf "http://%s.%s.svc.cluster.local:9428" (include "ehos.telemetryStore" .) (include "ehos.namespace" .) -}}
+{{- end -}}
+
+{{/* EHOS's own store's address, which only the proxy reaches (D-233). */}}
+{{- define "ehos.telemetryPlatformStoreBackendUrl" -}}
+{{- printf "http://%s.%s.svc.cluster.local:9428" (include "ehos.telemetryPlatformStore" .) (include "ehos.namespace" .) -}}
 {{- end -}}
 
 {{/* The store's address for the collector and the governance plane: the proxy's (D-232). */}}

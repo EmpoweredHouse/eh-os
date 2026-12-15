@@ -824,17 +824,19 @@ telemetry:
       # `maxDiskUsagePercent`, past which it deletes its oldest days.
       diskSize: 2Gi
   store:
-    # -- Keep the logs in VictoriaLogs in the installation, where EHOS reads them. With `false`,
-    # they go only to `destination`, which must then be set.
+    # -- Keep the logs in VictoriaLogs in the installation, where EHOS reads them: the applications'
+    # lines in one store, set here, and EHOS's own in another, `platform`. With `false`, they go only
+    # to `destination`, which must then be set.
     enabled: true
-    # -- VictoriaLogs, pinned by digest: v1.53.0.
+    # -- VictoriaLogs, pinned by digest: v1.53.0. Both stores run it.
     imageName: docker.io/victoriametrics/victoria-logs:v1.53.0@sha256:251121fa882af99b95ba0c230a4a2f412ea602d2698c64a96c58dc9842bb755d
     # -- How long logs are kept, at least a day: `7d`, `4w`, `48h`.
     retention: 7d
-    # -- Past this percentage of the filesystem holding the store's data, the oldest days are
-    # dropped. On k3s that filesystem is the node's disk. The limit is soft (D-94): it is checked
-    # periodically and the last two days are always kept, so the rest is the margin.
-    maxDiskUsagePercent: 80
+    # -- Once the store's own data passes this size, a whole number of `Mi`, `Gi` or `Ti`, its oldest
+    # days are dropped (D-233). The limit is soft (D-94): it is checked every few seconds and the
+    # last two days are always kept, so keep it below the volume's size. On k3s a volume's size is
+    # not enforced, so this limit is what keeps the store within it.
+    maxSize: 8Gi
     # -- The size of the store's volume, and its storage class; empty uses the cluster's default.
     # The volume is kept when the release is uninstalled.
     storageSize: 10Gi
@@ -857,9 +859,34 @@ telemetry:
     # Argo CD) cannot do. After a change, restart the pods that read it: the README's "The log
     # store's credentials" says which.
     existingSecret: ""
+    # EHOS's own lines, OpenBao's audit among them, in a store of their own (D-233). The
+    # applications' lines never reach it, so they cannot push EHOS's lines out of it.
+    platform:
+      # -- How long EHOS's own lines are kept, at least a day: `7d`, `4w`, `48h`.
+      retention: 7d
+      # -- Once the data of EHOS's own store passes this size, a whole number of `Mi`, `Gi` or `Ti`,
+      # its oldest days are dropped, except the last two. Keep it below `storageSize`.
+      maxSize: 4Gi
+      # -- The size of the volume of EHOS's own store, and its storage class; empty uses the
+      # cluster's default. The volume is kept when the release is uninstalled. A storage class may
+      # not let a volume grow: to keep more, raise `maxSize` where the disk has room.
+      storageSize: 5Gi
+      storageClass: ""
+      # -- Requests and limits of the container of EHOS's own store. Its data is on its volume;
+      # `ephemeral-storage` bounds what else it writes to the node's disk, its own logs.
+      resources:
+        requests:
+          cpu: 20m
+          memory: 64Mi
+          ephemeral-storage: 16Mi
+        limits:
+          cpu: "1"
+          memory: 512Mi
+          ephemeral-storage: 128Mi
     proxy:
-      # -- vmauth, the only way to the store (D-232), pinned by digest: v1.158.0. The collector's
-      # credential reaches only the insert path, and the governance plane's only the query and the tail.
+      # -- vmauth, the only way to the stores (D-232, D-233), pinned by digest: v1.158.0. The collector's
+      # credential reaches only the insert path, and the governance plane's only the query and the tail;
+      # each request reaches the store of its tenant.
       imageName: docker.io/victoriametrics/vmauth:v1.158.0@sha256:40858d99ad669061db5ef48863f78d13e02edce45c53dcad0e4101ca8a7b3661
       # -- Requests and limits of the proxy's container. It keeps nothing: each line written and read
       # passes through it.

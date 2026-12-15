@@ -473,6 +473,27 @@ jobs:
           echo "::error::PostgreSQL for ehos-ledger's tests was not ready within two minutes"
           exit 1
 
+      # #2548: the job's token reaches the cluster as the pull credential. The runner masks the
+      # token and its plain encodings, but not the forms nested in the Secret: `user:token` in
+      # base64, inside the whole `.dockerconfigjson` document in base64, which the operator copies
+      # unchanged into every environment. `mix ehos.cluster up` writes the document with the
+      # username (EhosPlatform.Install.write_pull_credential/5), the step after it without; both
+      # are masked here, before either is written, so a failed test that prints a Secret shows
+      # none. That step also masks what the cluster holds, in case ehos_platform's form changes.
+      - name: Mask the forms the pull credential takes in the cluster
+        env:
+          ACTOR: ${{ github.actor }}
+          TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          auth=$(printf '%s:%s' "$ACTOR" "$TOKEN" | base64 -w0)
+          with_username=$(printf '{"auths":{"ghcr.io":{"auth":"%s","username":"%s"}}}' \
+            "$auth" "$ACTOR" | base64 -w0)
+          without=$(printf '{"auths":{"ghcr.io":{"auth":"%s"}}}' "$auth" | base64 -w0)
+          echo "::add-mask::$auth"
+          echo "::add-mask::$with_username"
+          echo "::add-mask::$without"
+
       # D-92, #422: the newest EHOS release first, from GHCR by digest, with a person invited, and
       # the build under test over it, so every pull request runs its migrations over the last
       # release's data (test/cluster/upgrade_test.exs). The job's own token reads eh-os's release
@@ -497,12 +518,13 @@ jobs:
       # with public certificates installs (#1236). It ends with the job.
       #
       # The step below writes the Secret docs/DEVELOPMENT.md has a developer create, from stdin, so
-      # the token is in no command's arguments, with its encoded form masked, and first asks the
-      # registry whether the token may pull, which says in seconds what a stuck rollout would say
-      # in minutes. It evaluates no `mix.exs`, but that is no boundary: the token exists from the
-      # job's first step, and once in the cluster the operator copies it into every environment.
-      # The pull request's code and the dependencies it locks may read it: whoever may push a branch
-      # here, or publishes a dependency it locks, may pull those packages until the job ends.
+      # the token is in no command's arguments, its encoded forms masked before the cluster came
+      # up and the form the cluster holds masked here, and first asks the registry whether the
+      # token may pull, which says in seconds what a stuck rollout would say in minutes. It
+      # evaluates no `mix.exs`, but that is no boundary: the token exists from the job's first
+      # step, and once in the cluster the operator copies it into every environment. The pull
+      # request's code and the dependencies it locks may read it: whoever may push a branch here,
+      # or publishes a dependency it locks, may pull those packages until the job ends.
       - name: Give the cluster the pull credential for ghcr.io
         env:
           ACTOR: ${{ github.actor }}
@@ -510,7 +532,14 @@ jobs:
         run: |
           set -euo pipefail
           auth=$(printf '%s:%s' "$ACTOR" "$TOKEN" | base64 -w0)
-          echo "::add-mask::$auth"
+          # Read as JSON: a jsonpath that fails makes kubectl print the whole Secret.
+          held=$(kubectl --context k3d-ehos -n ehos-system get secret ehos-pull-credential \
+            --output=json | jq --raw-output '.data[".dockerconfigjson"] // empty')
+          if [ -z "$held" ]; then
+            echo "::error::ehos-system holds no .dockerconfigjson in ehos-pull-credential after mix ehos.cluster up"
+            exit 1
+          fi
+          echo "::add-mask::$held"
           for package in ehos-ledger acme-dns; do
             pulls=false
             if bearer=$(printf 'user = "%s:%s"\n' "$ACTOR" "$TOKEN" |
