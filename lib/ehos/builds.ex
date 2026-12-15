@@ -236,9 +236,10 @@ defmodule Ehos.Builds do
 
       decide(scope, application, Map.merge(build, token), graph, assistant)
     else
-      {:error, :image_not_allowed, details: %{"allowed_repository" => path} = details} ->
+      # Recorded as the installation's refusal is; answered with the path it names.
+      {:error, {:image_not_allowed, _path} = refusal, details: details} ->
         {:error, :image_not_allowed} = refused(scope, application, :image_not_allowed, details)
-        {:error, {:image_not_allowed, path}}
+        {:error, refusal}
 
       {:error, :image_not_allowed, details: details} ->
         refused(scope, application, :image_not_allowed, details)
@@ -294,7 +295,8 @@ defmodule Ehos.Builds do
     if Images.within_repository?(image, path),
       do: :ok,
       else:
-        {:error, :image_not_allowed, details: %{"image" => image, "allowed_repository" => path}}
+        {:error, {:image_not_allowed, path},
+         details: %{"image" => image, "allowed_repository" => path}}
   end
 
   defp stated(fields, by, now) do
