@@ -4,7 +4,7 @@
 
 **Maturity:** [Built](https://github.com/EmpoweredHouse/eh-os/releases/tag/v0.39.0) ([what it means](../glossary.md#how-real-a-part-is))
 
-**Records:** [D-214](../../adr/0214-a-person-reaches-applications-from-an-ai-assistant-through-one-mcp-server-ehos-runs-signed-in-as-themselves-with-a-fixed-set-of-tools-over-what-each-application-opens-to-assistants.md), [D-215](../../adr/0215-an-assistant-connects-to-one-environment-at-an-address-of-its-own-production-at-the-root-of-the-mcp-server-s-host.md), [D-217](../../adr/0217-ehos-keeps-the-redirect-uris-of-an-ai-assistant-s-client-document-that-it-allows-and-refuses-a-document-with-none-left.md), [D-219](../../adr/0219-ehos-knows-claude-ai-claude-code-and-chatgpt-whose-hosts-the-chart-names-by-default-and-an-assistant-s-client-may-prove-itself-with-a-key-its-document-names.md), [D-227](../../adr/0227-the-ingress-controller-holds-at-most-64-requests-to-the-mcp-server-open-from-all-clients-together-so-many-addresses-can-refuse-the-mcp-server-but-not-take-the-ingress-out-of-memory.md)
+**Records:** [D-214](../../adr/0214-a-person-reaches-applications-from-an-ai-assistant-through-one-mcp-server-ehos-runs-signed-in-as-themselves-with-a-fixed-set-of-tools-over-what-each-application-opens-to-assistants.md), [D-215](../../adr/0215-an-assistant-connects-to-one-environment-at-an-address-of-its-own-production-at-the-root-of-the-mcp-server-s-host.md), [D-217](../../adr/0217-ehos-keeps-the-redirect-uris-of-an-ai-assistant-s-client-document-that-it-allows-and-refuses-a-document-with-none-left.md), [D-219](../../adr/0219-ehos-knows-claude-ai-claude-code-and-chatgpt-whose-hosts-the-chart-names-by-default-and-an-assistant-s-client-may-prove-itself-with-a-key-its-document-names.md), [D-227](../../adr/0227-the-ingress-controller-holds-at-most-64-requests-to-the-mcp-server-open-from-all-clients-together-so-many-addresses-can-refuse-the-mcp-server-but-not-take-the-ingress-out-of-memory.md), [D-229](../../adr/0229-the-ingress-controller-holds-at-most-64-https-connections-from-one-client-address-and-280-from-all-together-so-no-number-of-addresses-can-take-it-out-of-memory.md)
 
 <!-- /generated -->
 
@@ -55,7 +55,10 @@ defines the words of this page.
    application and environment. EHOS narrows the credential, when it issues it, to the
    capabilities the application opens, and to queries under read-only consent.
 4. The MCP server sends the call to the application's own route. The engine decides the call and
-   records it, with the client the call came through.
+   records it, with the client the call came through. The MCP server reaches the application at its public
+   address, through the ingress controller's bounds of [D-229](../../adr/0229-the-ingress-controller-holds-at-most-64-https-connections-from-one-client-address-and-280-from-all-together-so-no-number-of-addresses-can-take-it-out-of-memory.md) like any pod, so it closes its
+   connections to an application after 5 seconds unused
+   ([`lib/ehos/mcp.ex`](../../../lib/ehos/mcp.ex), [`impl_test.exs`](../../../test/ehos/mcp/impl_test.exs)).
 
 The model sees at most 25 tools: 5 tools that search, describe, query, explain and issue commands
 by name, and at most 20 capabilities as tools of their own. The number of applications does not

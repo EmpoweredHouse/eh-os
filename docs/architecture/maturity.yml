@@ -223,7 +223,7 @@ concepts:
     area: authority
     title: Reaching applications from an AI assistant
     badge: built
-    records: [D-214, D-215, D-217, D-219, D-227]
+    records: [D-214, D-215, D-217, D-219, D-227, D-229]
     releases: [0.34.0, 0.35.0, 0.37.0, 0.37.1, 0.39.0]
   enforcement-points:
     area: authority

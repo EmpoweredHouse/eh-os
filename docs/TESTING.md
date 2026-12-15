@@ -174,6 +174,12 @@ From [Part 5](architecture/operation.md).
 | FM-28 | A workload asks for a kind of infrastructure the environment cannot bind | Deployment refused, not discovered broken at boot |
 | FM-29 | The secret backend is down ([D-99](adr/0099-the-values-of-secrets-people-supply-are-kept-in-openbao-in-the-installation-written-by-the-governance-plane-and-read-by-the-operator.md)) | Running workloads serve and restart; setting, rotating and deploying a workload that declares a secret wait or are refused with a clear message; nothing reads a value from anywhere else |
 
+#### The ingress controller
+
+| ID | Failure | Asserted behaviour |
+| --- | --- | --- |
+| FM-30 | One client address, or several together, open as many connections to the ingress controller as they can ([D-229](adr/0229-the-ingress-controller-holds-at-most-64-https-connections-from-one-client-address-and-280-from-all-together-so-no-number-of-addresses-can-take-it-out-of-memory.md)) | Each address gets 64 connections on port 443 and 16 on port 80, and all addresses together 280 on port 443; the ingress controller closes the next connection at once and logs its address, stays within its memory and does not restart, and serves a new address once the connections close (`test/cluster/ingress_bounds_test.exs`, in the load tier) |
+
 ### A.3 Testing the checkers
 
 Every check EHOS gives a client's project must have been seen to fail. For each one, the repository

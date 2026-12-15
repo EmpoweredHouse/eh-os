@@ -14,7 +14,7 @@ defmodule Ehos.Cluster.IngressBoundsTest do
   # total bound, which every other test's connections share.
   use Ehos.ClusterCase, async: false, tier: :cluster_load
 
-  @moduletag evidence: "D-229"
+  @moduletag evidence: "FM-30"
   @moduletag :tmp_dir
   @moduletag timeout: :timer.minutes(8)
 
