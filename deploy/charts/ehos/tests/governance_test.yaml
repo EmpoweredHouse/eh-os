@@ -193,9 +193,16 @@ tests:
       - failedTemplate:
           errorPattern: "quote a name that YAML reads as a number"
 
-  - it: refuses an owner of 0 or false rather than reading it as none
+  - it: refuses an owner of false rather than reading it as none
     set:
       governance.github.app.owner: false
+    asserts:
+      - failedTemplate:
+          errorPattern: "quote a name that YAML reads as a number"
+
+  - it: refuses an owner of 0 rather than reading it as none
+    set:
+      governance.github.app.owner: 0
     asserts:
       - failedTemplate:
           errorPattern: "quote a name that YAML reads as a number"

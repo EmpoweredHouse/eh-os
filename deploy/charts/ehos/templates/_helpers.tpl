@@ -327,7 +327,7 @@ and single hyphens inside, at most 39 characters, since it becomes a registry pr
 {{- $owner = "" -}}
 {{- end -}}
 {{- if not (kindIs "string" $owner) -}}
-{{- fail (printf "governance.github.app.owner must be the name of the GitHub organization that owns the GitHub App, as a string: quote a name that YAML reads as a number or a boolean, not %v (D-237)" $owner) -}}
+{{- fail (printf "governance.github.app.owner must be the name of the GitHub organization that owns the GitHub App, as a string, not %v: quote a name that YAML reads as a number or a boolean (D-237)" $owner) -}}
 {{- end -}}
 {{- if not (and (le (len $owner) 39) (regexMatch "^([A-Za-z0-9]+(-[A-Za-z0-9]+)*)?$" $owner)) -}}
 {{- fail (printf "governance.github.app.owner must be the name of the GitHub organization that owns the GitHub App, such as client-org: letters, digits and single hyphens inside, at most 39 characters, not %v (D-237)" $owner) -}}
