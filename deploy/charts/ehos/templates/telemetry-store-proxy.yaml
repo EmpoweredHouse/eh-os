@@ -7,13 +7,14 @@ from the store's Secret through the environment, so the ConfigMap holds none.
 {{- if and (include "ehos.telemetryEnabled" .) .Values.telemetry.store.enabled }}
 {{- $name := include "ehos.telemetryStoreProxy" . -}}
 {{- $namespace := include "ehos.namespace" . -}}
-{{- $proxy := .Values.telemetry.store.proxy -}}
+{{- $proxy := required "telemetry.store.proxy is required (`helm upgrade --reuse-values` from a release before D-232 leaves it unset: pass the chart's values)" .Values.telemetry.store.proxy -}}
 {{- $image := include "ehos.pinnedImage" (dict "name" "telemetry.store.proxy.imageName" "image" $proxy.imageName) -}}
 {{- $backend := include "ehos.telemetryStoreBackendUrl" . -}}
 {{- /*
 A live tail holds a request for up to an hour (D-97), and each server follows at most 200
 (Ehos.Telemetry.FollowerSupervisor): the governance plane's user has room for every tail of every
-replica and 100 reads beside them, so tails never starve a reading.
+replica and 100 reads beside them, so tails never starve a reading. The collectors' user has room for
+the two exporters of each of 50 nodes, 10 requests each.
 */ -}}
 {{- $governanceRequests := add (mul 200 (int .Values.governance.replicas)) 100 -}}
 {{- $config := printf `# D-232: each user reaches its own paths, matched whole after vmauth cleans them. vmauth would
@@ -21,6 +22,7 @@ replica and 100 reads beside them, so tails never starve a reading.
 users:
   - username: collector
     password: "%%{EHOS_COLLECTOR_PASSWORD}"
+    max_concurrent_requests: 1000
     url_map:
       - src_paths: ["/insert/opentelemetry/v1/logs"]
         url_prefix: %q

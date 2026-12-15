@@ -852,11 +852,46 @@ tests:
             namespace: ehos-system
           data:
             collector-password: YWJjZGVmZ2hpamtsbW5vcHFyc3R1dnd4eXo=
-            governance-password: Im5vdCI6IHlhbWwjIyMjIyMjIyMjIyMjIw==
+            governance-password: YWJjZGVmZ2hpamtsbW5vcHFyc3R1dnd4eXo=
             admin-key: ""
     asserts:
       - failedTemplate:
+          errorPattern: "needs a key \"admin-key\" of at least 16 letters and digits"
+
+  # vmauth puts a password into its configuration as text: a quote or a hash would change it.
+  - it: refuses a named Secret whose password is not letters and digits
+    template: templates/telemetry-store.yaml
+    set:
+      telemetry.store.existingSecret: my-store-credentials
+    kubernetesProvider:
+      scheme:
+        "v1/Secret":
+          gvr:
+            version: "v1"
+            resource: "secrets"
+          namespaced: true
+      objects:
+        - kind: Secret
+          apiVersion: v1
+          metadata:
+            name: my-store-credentials
+            namespace: ehos-system
+          data:
+            collector-password: YWJjZGVmZ2hpamtsbW5vcHFyc3R1dnd4eXo=
+            governance-password: Im5vdCI6IHlhbWwjIyMjIyMjIyMjIyMjIw==
+            admin-key: YWJjZGVmZ2hpamtsbW5vcHFyc3R1dnd4eXo=
+    asserts:
+      - failedTemplate:
           errorPattern: "needs a key \"governance-password\" of at least 16 letters and digits"
+
+  # `helm upgrade --reuse-values` from before D-232 keeps the old values, which have no proxy.
+  - it: says how to upgrade when the proxy's values are missing
+    template: templates/telemetry-store-proxy.yaml
+    set:
+      telemetry.store.proxy: null
+    asserts:
+      - failedTemplate:
+          errorPattern: "telemetry.store.proxy is required \\(`helm upgrade --reuse-values` from a release before D-232"
 
   - it: scales the governance plane's room at the proxy with its replicas
     template: templates/telemetry-store-proxy.yaml
@@ -908,6 +943,7 @@ tests:
             users:
               - username: collector
                 password: "%{EHOS_COLLECTOR_PASSWORD}"
+                max_concurrent_requests: 1000
                 url_map:
                   - src_paths: ["/insert/opentelemetry/v1/logs"]
                     url_prefix: "http://ehos-telemetry-store.ehos-system.svc.cluster.local:9428"
