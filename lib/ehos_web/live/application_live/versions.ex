@@ -531,8 +531,8 @@ defmodule EhosWeb.ApplicationLive.Versions do
             const below = button.bottom + 4
             const height = this.menu.offsetHeight
             const above = button.top - 4 - height
-            const fits = below + height <= window.innerHeight || above < 0
-            this.menu.style.top = `${fits ? below : above}px`
+            const top = below + height <= window.innerHeight ? below : Math.max(4, above)
+            this.menu.style.top = `${top}px`
             this.menu.style.right = `${document.documentElement.clientWidth - button.right}px`
           }
         }
