@@ -420,6 +420,11 @@ defmodule Ehos.ClusterCaseTest do
 
       tuples = ~s({:password, "KQ"} {client_secret,"ZX"} {"token", "KQ"} "password" => 'ZX')
 
+      for text <- [~s({"token", "KQ"} {"password", [1, 2]}), ~S(password: 'a\'KQ' x)] do
+        assert ClusterCase.redacted(Jason.encode!(%{"m" => text})) ==
+                 Jason.encode!(%{"m" => ClusterCase.redacted(text)})
+      end
+
       assert ClusterCase.redacted(tuples) ==
                ~s({:password, "[password]"} {client_secret,"[password]"} ) <>
                  ~s({"token", "[password]"} "password" => '[password]')
@@ -428,6 +433,7 @@ defmodule Ehos.ClusterCaseTest do
     test "cuts out a conninfo's password to the next space, also left open in a JSON line" do
       assert ClusterCase.redacted("password=&KQ;ZX x") == "password=[password] x"
       assert ClusterCase.redacted(~s(password="KQ ZX\nnext)) == "password=[password]\nnext"
+      assert ClusterCase.redacted(~s(password="KQ\nZX" x)) == ~s(password=[password] x)
 
       assert ClusterCase.redacted(Jason.encode!(%{"message" => ~s(password="KQ ZX)})) ==
                ~s({"message":"password=[password]"})

@@ -1216,22 +1216,22 @@ defmodule Ehos.ClusterCase do
       "\\1[password]"
     )
     |> String.replace(
-      ~r/((?:\{:?"?\w*#{@secret_names}"?,|#{@secret_names}"?\s*(?::|=>))\s*')(?:[^'\\\n]++|\\.)*+/i,
+      ~r/((?:\{:?"?\w*#{@secret_names}"?,|#{@secret_names}(?:\\*")?\s*(?::|=>))\s*')(?:[^'\\\n]++|\\++'?)*+/i,
       "\\1[password]"
     )
     # The same in a JSON log line, its quotes escaped once or more: each escape makes a run of `r`
     # backslashes before a quote `2r + 1`, so the value ends at a quote after as many backslashes as
     # the opening one, plus any number of twice that plus 2; a quote inside it has another number.
     |> String.replace(
-      ~r/((?:\{:?"?\w*#{@secret_names}"?,|#{@secret_names}(?:\\*")?\s*(?::|=>))\s*(?:~c|<<)?(\\+)")(?:[^"\\]++|\\++(?!")|(?!(?:\2\2\\\\)*+\2")\\++")*+/i,
+      ~r/((?:\{:?(?:\\*")?\w*#{@secret_names}(?:\\*")?,|#{@secret_names}(?:\\*")?\s*(?::|=>))\s*(?:~c|<<)?(\\+)")(?:[^"\\]++|\\++(?!")|(?!(?:\2\2\\\\)*+\2")\\++")*+/i,
       "\\1[password]"
     )
     |> String.replace(
-      ~r/((?:\{:?"?\w*#{@secret_names}"?,|#{@secret_names}(?:\\*")?\s*(?::|=>))\s*)(?:<<(?:[\d,\s.]++|\\[ntr])*+>>|\[[\d,\s]*+\])/i,
+      ~r/((?:\{:?(?:\\*")?\w*#{@secret_names}(?:\\*")?,|#{@secret_names}(?:\\*")?\s*(?::|=>))\s*)(?:<<(?:[\d,\s.]++|\\[ntr])*+>>|\[[\d,\s]*+\])/i,
       "\\1[password]"
     )
     |> String.replace(
-      ~r/(#{@secret_names}=)(?:(\\+)"(?:[^"\\]++|\\++(?!")|(?!(?:\2\2\\\\)*+\2")\\++")*+(?:(?:\2\2\\\\)*+\2"|(?="|\z))|'(?:[^'\\\n]++|\\++'?)*+'?|"(?:[^"\\\n]++|\\.)*+(?:"|(?=\n)|\z)|[^\s"']++(?=[\s']|\z)|[^\s"']*[^\s"'\\])/i,
+      ~r/(#{@secret_names}=)(?:(\\+)"(?:[^"\\]++|\\++(?!")|(?!(?:\2\2\\\\)*+\2")\\++")*+(?:(?:\2\2\\\\)*+\2"|(?="|\z))|'(?:[^'\\\n]++|\\++'?)*+'?|"(?:[^"\\]++|\\.)*+"|"[^"\n]*+|[^\s"']++(?=[\s']|\z)|[^\s"']*[^\s"'\\])/i,
       "\\1[password]"
     )
     # An inspected `URI`'s authority, plain or escaped as the keyword above, to its closing quote.
