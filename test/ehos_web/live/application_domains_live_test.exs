@@ -4,14 +4,17 @@ defmodule EhosWeb.ApplicationDomainsLiveTest do
   use EhosWeb.ConnCase, async: true
 
   import Phoenix.LiveViewTest
+  import Ecto.Query
   import Ehos.AccountsFixtures
   import Ehos.AuthorityFixtures
   import Ehos.DomainsFixtures
   import Hammox
 
   alias Ehos.Accounts.Scope
+  alias Ehos.Audit.Event
   alias Ehos.DNSZone
   alias Ehos.Domains
+  alias Ehos.Repo
 
   @moduletag :capture_log
   @moduletag evidence: "D-155"
@@ -84,6 +87,9 @@ defmodule EhosWeb.ApplicationDomainsLiveTest do
 
     assert html =~ "EHOS does not know this application, environment or domain."
     assert Domains.list(c.admin) == {:ok, []}
+
+    assert [%Event{outcome: :refused, reason: "not_found"}] =
+             Repo.all(from e in Event, where: e.action == "domain.map")
   end
 
   @tag evidence: "FM-21"

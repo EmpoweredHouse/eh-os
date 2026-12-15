@@ -63,7 +63,7 @@ defmodule Ehos.DomainsTest do
   # The domain as the company makes it: a CNAME to edge.<host>, which leads to the server.
   defp made(domain), do: %{{domain, :cname} => [@edge], {@edge, :a} => [@address]}
 
-  describe "map/2" do
+  describe "map/3" do
     test "maps a domain to the entry web, waiting for DNS, and records who did it", c do
       zone()
 
@@ -96,6 +96,16 @@ defmodule Ehos.DomainsTest do
                "environment" => c.production.name,
                "entry" => "web"
              }
+    end
+
+    test "refuses, and records, a target of another application than the one named", c do
+      zone()
+
+      assert Domains.map(c.admin, params(c), application: "other") == {:error, :not_found}
+      assert [%Event{outcome: :refused, reason: "not_found"}] = events("domain.map")
+      refute Repo.exists?(Mapping)
+
+      assert {:ok, _mapping} = Domains.map(c.admin, params(c), application: c.application.name)
     end
 
     test "keeps a Unicode domain as its A-label", c do

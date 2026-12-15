@@ -60,24 +60,14 @@ defmodule EhosWeb.DomainsLive.Mappings do
 
   @doc """
   Maps the domain the form names and opens its page, or says why EHOS refused it under its field,
-  or in the flash when the form does not show that field. On an application's tab, a target of
-  another application is refused as one EHOS does not know.
+  or in the flash when the form does not show that field. On an application's tab, EHOS refuses,
+  and records, a target of another application as one it does not know.
   """
   @spec map(map(), Socket.t()) :: Socket.t()
   def map(params, socket) do
     given = given(params)
     {application, environment} = target(given["target"])
 
-    if mappable?(application, socket.assigns.of_application),
-      do: map(socket, given, application, environment),
-      else: refused(socket, given, :not_found)
-  end
-
-  # The installation's page maps to any application, an application's tab to its own alone.
-  defp mappable?(_application, nil), do: true
-  defp mappable?(application, of_application), do: application == of_application
-
-  defp map(socket, given, application, environment) do
     asked = %{
       "domain" => given["domain"],
       "application" => application,
@@ -85,7 +75,7 @@ defmodule EhosWeb.DomainsLive.Mappings do
       "entry" => entry(socket.assigns.choices, given)
     }
 
-    case Domains.map(socket.assigns.current_scope, asked) do
+    case Domains.map(socket.assigns.current_scope, asked, of_application(socket)) do
       {:ok, mapping} ->
         socket
         |> put_flash(:info, "You mapped #{mapping.name}. Make its DNS record now.")
@@ -95,6 +85,9 @@ defmodule EhosWeb.DomainsLive.Mappings do
         refused(socket, given, reason)
     end
   end
+
+  defp of_application(%{assigns: %{of_application: nil}}), do: []
+  defp of_application(%{assigns: %{of_application: name}}), do: [application: name]
 
   attr :title, :string, required: true
   attr :application, :string, default: nil, doc: "the application of an application's tab"

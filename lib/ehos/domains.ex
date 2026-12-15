@@ -279,10 +279,12 @@ defmodule Ehos.Domains do
   given) of the application `"application"` in the production environment `"environment"`, each
   by name, from `params`. The mapping waits for DNS; its first check is a minute on.
 
-  Refused, and recorded, as `t:refusal/0` lists.
+  Refused, and recorded, as `t:refusal/0` lists. With `application: name`, as an application's
+  page asks, a target of another application is refused as `:not_found`.
   """
-  @spec map(Scope.t() | nil, map()) :: {:ok, reading()} | {:error, refusal()}
-  def map(scope, params) when is_map(params) do
+  @spec map(Scope.t() | nil, map(), [{:application, String.t()}]) ::
+          {:ok, reading()} | {:error, refusal()}
+  def map(scope, params, opts \\ []) when is_map(params) do
     asked = asked(params)
     # The refusals that need no row, and the apex question, come before the decision's
     # transaction, which holds the environment's and the application's rows: the name servers can
@@ -294,7 +296,7 @@ defmodule Ehos.Domains do
       scope,
       "domain.map",
       [capability: @manage, scope: :platform, details: asked],
-      fn -> mapped(scope, params, named, apex?) end
+      fn -> mapped(scope, params, named, apex?, opts[:application]) end
     )
   end
 
@@ -306,10 +308,11 @@ defmodule Ehos.Domains do
          do: {:ok, name}
   end
 
-  defp mapped(scope, params, named, apex?) do
+  defp mapped(scope, params, named, apex?, only) do
     with {:ok, name} <- named,
          :ok <- if(apex?, do: {:error, :apex}, else: :ok),
          {:ok, application, environment} <- target(params),
+         :ok <- within(application, only),
          {:ok, entry} <- public_entry(application, environment, params["entry"] || "web"),
          :ok <- free(name, application, environment, entry),
          {:ok, mapping} <- inserted(scope, name, application, environment, entry) do
@@ -317,6 +320,11 @@ defmodule Ehos.Domains do
       {:ok, reading, details: details(reading)}
     end
   end
+
+  # An application's page maps to that application alone.
+  defp within(_application, nil), do: :ok
+  defp within(%Application{name: name}, name), do: :ok
+  defp within(_application, _only), do: {:error, :not_found}
 
   # What a refusal records of the request: each field cut as any text a caller gives is (D-46).
   defp asked(params) do
