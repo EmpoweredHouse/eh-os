@@ -78,6 +78,11 @@ defmodule EhosWeb.Plugs.EarlierAddressesTest do
         do: refute_moved(get(conn, path))
   end
 
+  # D-235: `releases/deploy` was never a page, so it does not become the page that deploys by hand.
+  test "an address of Releases that was never a page is not sent on", %{conn: conn} do
+    refute_moved(get(conn, "/applications/ledger/releases/deploy"))
+  end
+
   test "a value that names another host stays a segment of the console's address", %{conn: conn} do
     for {earlier, new} <- [
           {"/applications/%2F%2Fevil.com?tab=builds", "/applications/%2F%2Fevil.com/promotions"},

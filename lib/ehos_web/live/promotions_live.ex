@@ -848,10 +848,10 @@ defmodule EhosWeb.PromotionsLive do
      |> assign(:review_read, nil)
      |> assign(:assistants_all?, false)
      |> assign(overview: nil, promotable: [], four_eyes: true)
-     # D-235: the versions, and what the tab offers for each, as the tab Builds offered them.
-     |> Tabs.assign_environments()
-     |> Tabs.assign_frame()
-     |> assign(rows: [], build_refs: [], build_ref: nil, build_targets: :none)
+     # D-235: the versions, and what the tab offers for each, as the tab Builds offered them; read
+     # with the list, not for a promotion's page.
+     |> assign(tabs: [], builds?: false, by_hand?: false, previews?: false)
+     |> assign(builds: [], rows: [], build_refs: [], build_ref: nil, build_targets: :none)
      |> assign(build_removable: MapSet.new(), build_removable_of: nil)
      |> assign(removing: nil, removing_id: nil, removal_refused: nil)}
   end
@@ -879,8 +879,6 @@ defmodule EhosWeb.PromotionsLive do
   # went while the page was open is sent away.
   # #764: the lists are read where they are shown, on the list's page, each time it is shown; a
   # promotion's page reads its review instead.
-  defp load(%{assigns: %{live_action: :show}} = socket), do: socket
-
   defp load(socket) do
     %{current_scope: scope, application: application, build_ref: ref} = socket.assigns
 
@@ -890,26 +888,47 @@ defmodule EhosWeb.PromotionsLive do
          {:ok, refs} <- Builds.refs(scope, application.name),
          {:ok, overview} <- Promotions.overview(scope, application.name) do
       socket
+      |> Tabs.assign_environments()
+      |> Tabs.assign_frame()
       |> loaded(overview)
-      |> assign(:build_refs, refs)
-      |> versions_read(builds)
+      |> assign(builds: builds, build_refs: refs)
+      |> versions_read()
     else
-      {:error, _reason} ->
-        socket
-        |> put_flash(:error, "You can no longer read the promotions of #{application.name}.")
-        |> push_navigate(to: ~p"/")
+      {:error, _reason} -> sent_away(socket)
     end
   end
 
+  # A deployment's move or a decision changes no build and no ref: only what the overview reads, and
+  # where each build runs, is read again; a promotion's page reads its review instead.
+  defp again(%{assigns: %{live_action: :show}} = socket), do: socket
+
+  defp again(socket) do
+    %{current_scope: scope, application: application} = socket.assigns
+
+    case Promotions.overview(scope, application.name) do
+      {:ok, overview} -> socket |> loaded(overview) |> versions_read()
+      {:error, _reason} -> sent_away(socket)
+    end
+  end
+
+  defp sent_away(socket) do
+    socket
+    |> put_flash(
+      :error,
+      "You can no longer read the promotions of #{socket.assigns.application.name}."
+    )
+    |> push_navigate(to: ~p"/")
+  end
+
   # D-235: the rows, from the builds just read, and what the tab offers for each.
-  defp versions_read(socket, builds) do
+  defp versions_read(socket) do
     socket =
       socket
       |> assign(:build_targets, build_targets(socket))
       |> build_removable()
 
     rows =
-      Versions.rows(builds,
+      Versions.rows(socket.assigns.builds,
         ref: socket.assigns.build_ref,
         running: builds_running(socket),
         overview: socket.assigns.overview
@@ -1085,7 +1104,7 @@ defmodule EhosWeb.PromotionsLive do
         if socket.assigns.live_action == :show,
           do:
             {:noreply, push_patch(socket, to: ~p"/applications/#{application.name}/promotions")},
-          else: {:noreply, load(socket)}
+          else: {:noreply, again(socket)}
 
       # D-132: refused for the readers it breaks alone, it may be asked for as a break on purpose.
       {:error, {:would_be_refused, refusals}} = refused when socket.assigns.live_action != :show ->
@@ -1100,7 +1119,7 @@ defmodule EhosWeb.PromotionsLive do
                refusals: refusals,
                form: break_form(break)
              })
-             |> load()},
+             |> again()},
           else: refused_request(socket, refused)
 
       # The break's form stays, with what was written and why under it.
@@ -1242,7 +1261,7 @@ defmodule EhosWeb.PromotionsLive do
     do: {:noreply, versions_again(socket)}
 
   def handle_info({Promotions, _what, _it}, %{assigns: %{live_action: :index}} = socket),
-    do: {:noreply, load(socket)}
+    do: {:noreply, again(socket)}
 
   def handle_info({module, _what, _it}, %{assigns: %{review: %{} = open}} = socket)
       when module in [Deployments, Promotions] do
@@ -1282,7 +1301,7 @@ defmodule EhosWeb.PromotionsLive do
       socket
       |> Tabs.assign_environments()
       |> assign(:build_removable_of, nil)
-      |> load()
+      |> again()
 
     # The refusal under its field stays while the same removal stays open, of the environment the
     # tab showed: one made since under its name is not it (#1255).
@@ -1296,7 +1315,7 @@ defmodule EhosWeb.PromotionsLive do
 
   # Back to the review, which its address reads again (#710).
   defp back_to_review(socket, id),
-    do: socket |> load() |> push_patch(to: review_path(socket.assigns.application, id))
+    do: socket |> again() |> push_patch(to: review_path(socket.assigns.application, id))
 
   # After a decision, what it said and its review read again. One that did not decide leaves the
   # promotion waiting, so a refusal's form open on it stays, with what was written and at its
@@ -1321,7 +1340,7 @@ defmodule EhosWeb.PromotionsLive do
     |> told(said, review)
     |> left(id, refusing?, review)
     |> assign(review: review, replacing: nil, refusing?: refusing?)
-    |> load()
+    |> again()
   end
 
   # #764: a promotion's page whose review is gone after a decision leads to the list, which says
@@ -1381,7 +1400,7 @@ defmodule EhosWeb.PromotionsLive do
        |> assign(:replacing, nil)
        |> assign(:breaking, nil)
        |> put_flash(:error, said(reason))
-       |> load()}
+       |> again()}
 
   defp review_path(application, id),
     do: ~p"/applications/#{application.name}/promotions/#{id}"

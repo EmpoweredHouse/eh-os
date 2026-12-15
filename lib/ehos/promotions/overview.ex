@@ -264,7 +264,8 @@ defmodule Ehos.Promotions.Overview do
     latest = latest_promotions(application, production)
     starting = starting(application)
 
-    Map.new(production, fn environment ->
+    production
+    |> Map.new(fn environment ->
       at = {:application, application.id, environment.id}
       known? = Enum.any?([@approve, @deploy, @register], &Authority.allowed?(person, &1, at))
       running = if known?, do: running(application, environment)
@@ -302,6 +303,7 @@ defmodule Ehos.Promotions.Overview do
          production_side(known?, running, latest[environment.id])
        )}
     end)
+    |> with_builds()
   end
 
   defp way_at({%Promotion{state: :requested}, _known?}, _candidates, _starting, _promoted?),
@@ -326,15 +328,34 @@ defmodule Ehos.Promotions.Overview do
   defp way_at(_over, [], [], true), do: :in_production
   defp way_at(_over, [], [], false), do: :none
 
-  # D-235: what runs there, with its build, and the approved promotion starting there, told only
-  # to someone who acts there.
+  # D-235: what runs there, and the approved promotion starting there, told only to someone who
+  # acts there.
   defp production_side(false = _known?, _running, _latest), do: %{running: nil, starting: nil}
 
   defp production_side(true = _known?, running, latest),
-    do: %{
-      running: running && Repo.preload(running, build: Builds.shown()),
-      starting: starting_there(latest)
-    }
+    do: %{running: running, starting: starting_there(latest)}
+
+  # D-235: the build of each version production's side names, read once for every environment.
+  defp with_builds(way) do
+    steps = Map.values(way)
+    running = shown_builds(for %{running: %Deployment{} = running} <- steps, do: running)
+
+    candidates =
+      shown_builds(for %{starting: %Promotion{candidate: candidate}} <- steps, do: candidate)
+
+    Map.new(way, fn {id, step} ->
+      {id,
+       %{
+         step
+         | running: step.running && running[step.running.id],
+           starting:
+             step.starting && %{step.starting | candidate: candidates[step.starting.candidate.id]}
+       }}
+    end)
+  end
+
+  defp shown_builds(deployments),
+    do: deployments |> Repo.preload(build: Builds.shown()) |> Map.new(&{&1.id, &1})
 
   # D-235: an approved promotion whose deployment there is still starting, with its candidate.
   defp starting_there(

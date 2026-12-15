@@ -20,6 +20,7 @@ defmodule EhosWeb.PromotionsBuildsLiveTest do
   alias Ehos.Builds.Build
   alias Ehos.Deployments
   alias Ehos.Deployments.Deployment
+  alias Ehos.Deployments.Promotion
   alias Ehos.Environments.{Environment, Templates}
   alias Ehos.Landscape
   alias Ehos.Repo
@@ -784,6 +785,66 @@ defmodule EhosWeb.PromotionsBuildsLiveTest do
 
       refute has_element?(view, "#build-#{build.id}")
       assert has_element?(view, "#production-#{production.name}", "EHOS shows the state of")
+    end
+
+    test "an old build approved and starting in production is listed only for a person who acts there",
+         c do
+      production = environment_fixture(%{type: "production"})
+      build = build!(c, run(41))
+      candidate = candidate!(c, build, c.try)
+
+      starting =
+        candidate
+        |> Ecto.put_meta(state: :built)
+        |> Map.merge(%{id: nil, environment_id: production.id, inserted_at: nil, promotion: nil})
+        |> Map.put(:state, :pending)
+        |> Repo.insert!()
+
+      promotion =
+        Repo.insert!(%Promotion{
+          application_id: c.application.id,
+          candidate_id: candidate.id,
+          environment_id: production.id,
+          image: candidate.image,
+          image_digest: candidate.image_digest,
+          manifest_digest: candidate.manifest_digest,
+          manifest_version_id: candidate.manifest_version_id,
+          authority_digest: "sha256:" <> String.duplicate("0", 64),
+          state: :approved,
+          requested_by_id: candidate.deployed_by_id,
+          decided_by_id: candidate.deployed_by_id,
+          decided_at: DateTime.utc_now(),
+          four_eyes: false,
+          self_approved: true,
+          deployment_id: starting.id
+        })
+
+      Repo.update_all(from(d in Deployment, where: d.id == ^candidate.id),
+        set: [state: :superseded]
+      )
+
+      newer_builds!(c, 50)
+
+      {:ok, view, _html} = live(c.conn, ~p"/applications/ledger/promotions")
+      assert has_element?(view, "#approved-build-#{build.id}-#{production.name}")
+
+      assert view
+             |> element("#approved-build-#{build.id}-#{production.name}")
+             |> render() =~ "/applications/ledger/promotions/#{promotion.id}"
+
+      tester = person_fixture()
+
+      bind_role(
+        tester,
+        "ehos.application_administrator",
+        {:application, c.application.id, c.try.id}
+      )
+
+      {:ok, view, _html} =
+        build_conn() |> log_in_person(tester) |> live(~p"/applications/ledger/promotions")
+
+      refute has_element?(view, "#build-#{build.id}")
+      refute has_element?(view, "#approved-build-#{build.id}-#{production.name}")
     end
   end
 

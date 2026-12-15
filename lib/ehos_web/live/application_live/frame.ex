@@ -41,7 +41,7 @@ defmodule EhosWeb.ApplicationLive.Frame do
       <.application_frame
         object={@object}
         application={@application}
-        active="builds"
+        active="promotions"
         builds?={@builds? or @by_hand?}
         previews?={@previews?}
       />

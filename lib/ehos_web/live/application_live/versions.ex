@@ -41,8 +41,9 @@ defmodule EhosWeb.ApplicationLive.Versions do
   The rows of the list, newest first, from `builds`, the builds the reader may read filtered by
   `ref`, the newest `Ehos.Builds.list_limit/0` of them; `running`, the names of the ephemeral
   environments each build is in force in, by its id; and `overview`, as
-  `Ehos.Promotions.overview/3` reads it. A build that runs as a candidate, or in a production
-  environment the reader acts in, is a row however old; one of another ref than `ref` is not.
+  `Ehos.Promotions.overview/3` reads it. A build that runs as a candidate, or that runs or starts in
+  a production environment the reader acts in, is a row however old; one of another ref than `ref`
+  is not.
   A candidate by hand is a row only when no ref is chosen.
   """
   @spec rows([map()], keyword()) :: [row()]
@@ -56,7 +57,11 @@ defmodule EhosWeb.ApplicationLive.Versions do
 
     production_builds =
       for environment <- overview.production,
-          %{running: %{build: %{id: _} = build}} <- [overview.way[environment.id]],
+          step <- [overview.way[environment.id]],
+          %{id: _} = build <- [
+            step.running && step.running.build,
+            step.starting && step.starting.candidate.build
+          ],
           do: build
 
     build_rows =
@@ -421,7 +426,7 @@ defmodule EhosWeb.ApplicationLive.Versions do
           <% nil -> %>
           <% waiting -> %>
             <.link
-              id={"production-waiting-#{environment.name}"}
+              id={"waits-in-#{environment.name}"}
               patch={@review_path.(waiting.promotion.id)}
               class="underline"
             >

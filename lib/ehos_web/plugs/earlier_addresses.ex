@@ -63,7 +63,8 @@ defmodule EhosWeb.Plugs.EarlierAddresses do
   def new_address(["applications", name, "releases"], query),
     do: ~p"/applications/#{name}/promotions?#{query}"
 
-  def new_address(["applications", name, "releases", id], query),
+  # `releases/deploy` was never a page: it is not sent to the page that deploys by hand.
+  def new_address(["applications", name, "releases", id], query) when id != "deploy",
     do: ~p"/applications/#{name}/promotions/#{id}?#{query}"
 
   def new_address(["applications", name, "deployment-trusts"], query),

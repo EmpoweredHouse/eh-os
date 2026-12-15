@@ -312,7 +312,7 @@ defmodule EhosWeb.PromotionsLiveTest do
       assert at(c) == :deployed
       refute has_element?(view, row(c))
       refute has_element?(view, "#way")
-      assert has_element?(view, sentence(c), "runs")
+      assert has_element?(view, sentence(c), "runs no version of ledger")
     end
 
     # #1129: the Roles tab says the roles in force in production came with a promotion, and names
@@ -338,7 +338,7 @@ defmodule EhosWeb.PromotionsLiveTest do
       view = tab(c, c.developer)
       assert has_element?(view, waiting(c), "Review its promotion to #{c.production.name}")
       refute has_element?(view, promote(c))
-      assert has_element?(view, "#production-waiting-#{c.production.name}", "waits for approval")
+      assert has_element?(view, "#waits-in-#{c.production.name}", "waits for approval")
 
       {:ok, approved} = Promotions.approve(Scope.for_person(c.owner), promotion.id)
       assert at(c) == :approved
