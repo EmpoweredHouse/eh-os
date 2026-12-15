@@ -198,7 +198,9 @@ provider never signed in before may sign in after a lapse.
   something other than what it was signed for.
 - A person who buys EE on `get-license.empowered.house` chooses 1, 3, 6 or 12 months, and gets
   `report` 7. Registration gives a CE license for 12 months, with `report` 7, and each report brings
-  a new one, so a CE installation that reports stays registered.
+  a new one, so a CE installation that reports stays registered. `get-license.empowered.house`
+  issues no CE license to an installation that holds an EE license whose `exp` has not passed,
+  including one bought ahead.
 - A person of EmpoweredHouse can issue any license on `get-license.empowered.house`: they choose
   its edition, its features, its `nbf` and `exp` from a date picker, and its `report` from 1 to 30
   days or `none`, and write the reason, such as an agreement or a non-profit's terms, which the
@@ -206,10 +208,15 @@ provider never signed in before may sign in after a lapse.
   makes no call: it holds until its `exp`, which may be ten years or more for a company that allows
   no call to EmpoweredHouse.
 - An installation keeps every license it receives until its `exp` passes. The license in force is,
-  of those whose `nbf` has passed, the one issued last. A license bought before the current one ends
-  starts when the current one ends, so the installation holds it before then, and the change needs
-  no call at that moment; a change that starts at once, such as from CE to EE or a new feature, is
-  issued last and takes over.
+  of those whose `nbf` has passed, the one with the latest `iat`, and of two with the same `iat`,
+  the one whose `jti` sorts last; the order in which the installation received them never counts.
+  A license bought before the current one ends starts when the current one ends, so the
+  installation holds it before then, and the change needs no call at that moment; a change that
+  starts at once, such as from CE to EE or a new feature, has the latest `iat` and takes over.
+- When EmpoweredHouse replaces a license with a narrower one, or ends it early, such as after a
+  refund, `get-license.empowered.house` revokes the old license by its `jti` in the same step. A
+  change issued while the installation holds a license bought ahead is issued again for that later
+  period, so the later license does not drop the change.
 - Each release of eh-os carries the public keys that may sign a license, each under its `kid`, the
   JWK thumbprint of that public key (RFC 7638, SHA-256, base64url): two keys never share a `kid`,
   and a key's `kid` never changes, while a rotated or imported version, being another key, has its
@@ -387,8 +394,12 @@ Tests to write with the code (none exists yet):
   an unknown or revoked `kid`, a revoked `jti`, an `alg` other than `Ed25519`, a key in the header,
   or `edition` `ce` with features is treated as no license.
 - A license whose `nbf` is the current license's `exp` takes over at that moment with no call; a
-  license issued later whose `nbf` has passed takes over at once; a license whose `nbf` is ahead
-  turns nothing on.
+  license with a later `iat` whose `nbf` has passed takes over at once; a license whose `nbf` is
+  ahead turns nothing on; an older, wider license installed after a narrower one turns nothing on;
+  and the order in which licenses arrive does not change which one is in force.
+- `get-license.empowered.house` issues no CE license at a report while the installation holds an
+  EE license that has not ended; replacing a license with a narrower one revokes the old `jti`; and
+  a change issued while a license bought ahead is held is issued again for that later period.
 - With no license, any number of applications registers and deploys, and every Enterprise feature
   answers that it is off; a name in `features` that the release does not know turns nothing on.
 - With a lapsed EE license, every application keeps deploying; a deprovisioned person loses
