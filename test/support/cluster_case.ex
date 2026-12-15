@@ -1217,20 +1217,17 @@ defmodule Ehos.ClusterCase do
       "\\1[password]"
     )
     |> String.replace(
-      ~r/(password=)(?:(\\+)"(?:[^"\\]++|\\++(?!")|(?!(?:\2\2\\\\)*+\2")\\++")*+(?:\2\2\\\\)*+\2"|'(?:[^'\\]++|\\.)*+'|"(?:[^"\\]++|\\.)*+"|[^\s&;"']++)/i,
+      ~r/(password=)(?:(\\+)"(?:[^"\\]++|\\++(?!")|(?!(?:\2\2\\\\)*+\2")\\++")*+(?:\2\2\\\\)*+\2"|'(?:[^'\\]++|\\.)*+'|"(?:[^"\\]++|\\.)*+"|(?:[^\s&;"'\\]++|\\++(?!"))++)/i,
       "\\1[password]"
     )
-    # An inspected `URI`'s authority, plain or escaped as the keyword above: the password runs to
-    # the last `@` before the closing quote.
-    |> String.replace(
-      ~r/(authority:\s*(\\*)"[^":@]*:)(?:[^"\\]|\\++(?!")|(?!(?:\2\2\\\\)*+\2")\\++")*@/,
-      "\\1[password]@"
-    )
-    # An authority whose password holds `/`, `?` or `#` ends there, so its `@` is in the path.
-    |> String.replace(
-      ~r/(authority:\s*(\\*)"[^":@]*:)(?![0-9]*\2")(?:[^"\\@]++|\\++(?!")|(?!(?:\2\2\\\\)*+\2")\\++")*+(?:\2\2\\\\)*+\2"/,
-      "\\1[password]\\2\""
-    )
+    # An inspected `URI`'s authority, plain or escaped as the keyword above, to its closing quote.
+    |> then(fn text ->
+      Regex.replace(
+        ~r/(authority:\s*(\\*)"[^":@\[]*:)((?:[^"\\]++|\\++(?!")|(?!(?:\2\2\\\\)*+\2")\\++")*+)/,
+        text,
+        &without_password/4
+      )
+    end)
     # `Binding.new_password/0`'s 43 characters of base64url, in a crash report's arguments, also
     # after an escaped `\n`, `\t` or `\r`: a name in Kubernetes, which has no capital, stays, but any
     # other 32 bytes in base64url go too, such as a signing key's `kid` or a hashed address.
@@ -1238,6 +1235,21 @@ defmodule Ehos.ClusterCase do
       ~r/(?:(?<![\w-])|(?<=\\[ntr]))(?=[\w-]*[A-Z])(?=[\w-]*[a-z])[\w-]{43}(?![\w-])/,
       "[password]"
     )
+  end
+
+  # The password runs to the last `@`; an authority whose password holds `/`, `?` or `#` ends
+  # there, so its `@` is in the path. One of digits alone is a host's port.
+  defp without_password(_authority, head, _run, value) do
+    cond do
+      String.contains?(value, "@") ->
+        head <> "[password]@" <> List.last(String.split(value, "@"))
+
+      value =~ ~r/^[0-9]*$/ ->
+        head <> value
+
+      true ->
+        head <> "[password]"
+    end
   end
 
   @doc """
