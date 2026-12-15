@@ -157,7 +157,7 @@ defmodule Ehos.Operator.CollectorLossesTest do
       {state, log} = with_log(fn -> CollectorLosses.read(state, 60_000) end)
 
       assert log =~ "Reading the log collector ehos-telemetry-collector-a on node node-a"
-      refute log =~ "dropped"
+      refute log =~ "log lines for otlp_http"
       assert capture_log(fn -> CollectorLosses.read(state, 120_000) end) == ""
     end
 
@@ -176,7 +176,7 @@ defmodule Ehos.Operator.CollectorLossesTest do
         with_log(fn -> CollectorLosses.read(%{state | reading_timeout: 50}, 60_000) end)
 
       assert state_after.seen == state.seen
-      refute log =~ "dropped"
+      refute log =~ "log lines for otlp_http"
     end
 
     test "forgets a collector whose pod is gone, and skips a pod with no address yet" do
