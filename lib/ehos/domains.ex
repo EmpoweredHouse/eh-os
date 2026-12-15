@@ -311,8 +311,8 @@ defmodule Ehos.Domains do
   defp mapped(scope, params, named, apex?, only) do
     with {:ok, name} <- named,
          :ok <- if(apex?, do: {:error, :apex}, else: :ok),
+         :ok <- of_only(params["application"], only),
          {:ok, application, environment} <- target(params),
-         :ok <- within(application, only),
          {:ok, entry} <- public_entry(application, environment, params["entry"] || "web"),
          :ok <- free(name, application, environment, entry),
          {:ok, mapping} <- inserted(scope, name, application, environment, entry) do
@@ -321,10 +321,11 @@ defmodule Ehos.Domains do
     end
   end
 
-  # An application's page maps to that application alone.
-  defp within(_application, nil), do: :ok
-  defp within(%Application{name: name}, name), do: :ok
-  defp within(_application, _only), do: {:error, :not_found}
+  # An application's page maps to that application alone, refused before any row of another one is
+  # read or locked. Names compare exactly, as `target/1` looks them up.
+  defp of_only(_application, nil), do: :ok
+  defp of_only(name, name), do: :ok
+  defp of_only(_application, _only), do: {:error, :not_found}
 
   # What a refusal records of the request: each field cut as any text a caller gives is (D-46).
   defp asked(params) do

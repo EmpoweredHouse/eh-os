@@ -102,7 +102,18 @@ defmodule Ehos.DomainsTest do
       zone()
 
       assert Domains.map(c.admin, params(c), application: "other") == {:error, :not_found}
-      assert [%Event{outcome: :refused, reason: "not_found"}] = events("domain.map")
+
+      # Before the target is read: an application or an environment EHOS does not know is
+      # refused the same way.
+      assert Domains.map(
+               c.admin,
+               params(c, %{"application" => "nobody", "environment" => "nowhere"}),
+               application: c.application.name
+             ) == {:error, :not_found}
+
+      assert [%Event{reason: "not_found"}, %Event{outcome: :refused, reason: "not_found"}] =
+               events("domain.map")
+
       refute Repo.exists?(Mapping)
 
       assert {:ok, _mapping} = Domains.map(c.admin, params(c), application: c.application.name)
