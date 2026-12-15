@@ -43,11 +43,12 @@ governance data unencrypted.
 
 Four secrets are generated on first install and read back from the cluster on every upgrade: the key
 that signs sessions, the password of the database role the server connects as (D-39), the keys that
-sign credentials (D-33), and the log store's password (D-94). Tools that render the chart without
+sign credentials (D-33), and the log store's credentials (D-232). Tools that render the chart without
 the cluster, such as `helm template` or Argo CD, cannot read them back and would generate new ones
 on each render. A new session key logs everyone out, a new password is applied to the role while the
 server still holds the old one, a new signing key makes every credential issued so far fail to
-verify, and a new store password stops the collector's writes until its pods restart. With such a
+verify, and new store credentials stop the collector's writes and the console's reads of the logs
+until their pods restart. With such a
 tool, create the secrets yourself and name them in `governance.secretKeyBase.existingSecret`,
 `governance.database.cloudnativepg.runtimeRoleSecret`, `governance.signingKeys.existingSecret` and
 `telemetry.store.existingSecret`. The same tools cannot read the Kubernetes API server's address,
@@ -300,6 +301,63 @@ A person who manages resources then selects **Start again without data** on the 
 environment, or runs `ehosctl env start-without-data`. The next deployment of a new version
 makes the schema again, empty, and runs its migrations there.
 
+## The log store's credentials
+
+The log store keeps every log line the collector sends, OpenBao's audit among them. A proxy,
+vmauth, stands in front of it, and nothing else reaches the store (D-232). The proxy knows two
+clients by their passwords:
+
+- The collector, as `collector`, may only send lines to the store.
+- The governance plane, as `governance`, may only query lines and follow them.
+
+The store's paths that take a day out of every query, merge, flush or delete need a key that only
+the store reads. No other pod holds it.
+
+The Secret `<release>-telemetry-store` holds the three, or the Secret you name in
+`telemetry.store.existingSecret`:
+
+| Key | Who reads it |
+| --- | --- |
+| `collector-password` | The collector and the proxy |
+| `governance-password` | The governance plane's server and the proxy |
+| `admin-key` | The store alone |
+
+Each value is at least 16 letters and digits. The proxy puts the passwords into its configuration
+as text, and an empty `admin-key` would open the store's administrative paths.
+
+### Upgrade from one password
+
+Before the proxy, the Secret held one `password`, which the collector and the governance plane
+shared. If the chart generated the Secret, the upgrade replaces that password with the three keys
+and needs no step from you. If you named the Secret, add the three keys to it before you upgrade:
+
+```bash
+kubectl -n ehos-system patch secret <your-secret> --type merge -p "{\"stringData\": {
+  \"collector-password\": \"$(openssl rand -hex 24)\",
+  \"governance-password\": \"$(openssl rand -hex 24)\",
+  \"admin-key\": \"$(openssl rand -hex 24)\"}}"
+```
+
+Helm then finds the keys. If one is missing, empty, or not letters and digits, the upgrade stops
+and names it. A tool that renders the chart without the cluster cannot check the Secret: the pods
+then wait for the missing key.
+
+During the upgrade, a collector or a server on the old version reaches neither the store nor the
+proxy until its pod is replaced. The collector retries for a while, and drops the lines it still
+holds after that, as in an outage of the store.
+
+### Change a credential
+
+1. Change the key in the Secret.
+2. Restart the pods that read it. The store reads a changed `admin-key` within seconds. The proxy,
+   the collector and the governance plane read the passwords when they start:
+
+   ```bash
+   kubectl -n ehos-system rollout restart deployment/<release>-telemetry-store-proxy
+   kubectl -n ehos-system rollout restart daemonset/<release>-telemetry-collector
+   kubectl -n ehos-system rollout restart deployment/<release>-governance
+   ```
+
 ## What it installs
 
 - The definitions of EHOS's cluster objects, kept when the release is uninstalled.
@@ -375,7 +433,8 @@ log store's; the data CA's certificate and key; the secrets the chart generated 
 three `PriorityClass`es, `<release>-platform`, `-production` and `-ephemeral`, which the kept
 databases and every environment's workloads name, and which Kubernetes would refuse to make again
 without them (D-143). Everything
-else goes: the governance plane, the operator, OpenBao's and the log store's servers, the collector,
+else goes: the governance plane, the operator, OpenBao's and the log store's servers, the log
+store's proxy, the collector,
 the issuers that sign the instances' certificates, the trust-manager `Bundle`s that copy the CAs
 into every environment, the console's routes and Certificate, the admission policies and the
 roles. An application's pod keeps running but cannot start again until a reinstall, since the CA
