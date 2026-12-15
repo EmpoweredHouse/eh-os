@@ -288,22 +288,13 @@ defmodule Ehos.Dev.ReferenceUsage.Traffic do
         {"request", request}
       ])
 
-    code = code!(callback!(browser, jar, Browser.location!(answered, host), host), state)
+    {_jar, back} = continued!(browser, jar, Browser.location!(answered, host), host)
+    code = code!(Browser.location!(back, host), state)
     exchanged!(browser, host, code, verifier)
   end
 
-  # Where EHOS sends the browser back to the assistant, at its callback on the assistant's own
-  # computer: read, never opened. EHOS may send it there at once, or through its continue page.
-  defp callback!(browser, jar, location, host) do
-    if String.starts_with?(location, McpInspector.redirect_uri()) do
-      location
-    else
-      {_jar, page} = Browser.navigate!(browser, jar, location)
-      if page.status != 200, do: raise("EHOS's continue page answered #{page.status}")
-      Browser.refresh!(page, host, "EHOS's continue page")
-    end
-  end
-
+  # The continue page sends the browser on to the authorization request, by a meta refresh, which
+  # answers with the assistant's callback on its own computer: read, never opened.
   defp continued!(browser, jar, continue, host) do
     {jar, page} = Browser.navigate!(browser, jar, continue)
     if page.status != 200, do: raise("EHOS's continue page answered #{page.status}")
@@ -312,8 +303,15 @@ defmodule Ehos.Dev.ReferenceUsage.Traffic do
 
   defp code!(location, state) do
     case URI.decode_query(URI.parse(location).query || "") do
-      %{"code" => code, "state" => ^state} -> code
-      _other -> raise "EHOS returned the assistant's sign-in without a code"
+      %{"code" => code, "state" => ^state} ->
+        code
+
+      %{"error" => error} = answer ->
+        raise "EHOS refused the assistant's sign-in: #{error} #{answer["error_description"]}"
+
+      _other ->
+        raise "EHOS returned the assistant's sign-in without a code, at " <>
+                Browser.first_segment(URI.parse(location).path || "/")
     end
   end
 
