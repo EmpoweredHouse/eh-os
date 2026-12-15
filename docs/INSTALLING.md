@@ -743,7 +743,7 @@ your DNS provider.
 ### How many connections the server accepts
 
 The ingress controller limits the connections that clients keep open, so that it stays within its
-memory. An `ehosctl` of 0.71.0 or later sets these limits at each install and upgrade:
+memory. An `ehosctl` of 0.72.0 or later sets these limits at each install and upgrade:
 
 | Port | Connections from one client address | Connections from all addresses together |
 | --- | --- | --- |

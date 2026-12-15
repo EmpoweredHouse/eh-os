@@ -95,7 +95,8 @@ defmodule Ehos.ClusterAcme do
       context: Ehos.ClusterRelease.context(),
       host: host,
       source: EhosPlatform.Source.checkout(File.cwd!()),
-      runner: EhosPlatform.CommandRunnerImpl
+      runner: EhosPlatform.CommandRunnerImpl,
+      server_command: "mix ehos.cluster"
     }
   end
 

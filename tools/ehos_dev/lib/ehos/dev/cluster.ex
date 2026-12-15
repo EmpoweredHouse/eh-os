@@ -875,7 +875,9 @@ defmodule Ehos.Dev.Cluster do
       host: @host,
       source: Ehos.Dev.source(),
       runner: runner,
-      progress: progress
+      progress: progress,
+      # What a refusal tells the developer to run: the local cluster's own task.
+      server_command: "mix ehos.cluster"
     }
 
   defp build_ehos(cluster, runner, progress) do
