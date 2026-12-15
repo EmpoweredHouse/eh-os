@@ -973,6 +973,17 @@ defmodule Ehos.Deployments do
   defp assistant_document(%{document: document}), do: document
   defp assistant_document(document), do: document
 
+  # The image with the prefixes refused, for the record, as `Ehos.Builds` keeps it.
+  defp image_allowed(image) do
+    case Installation.image_allowed(image) do
+      :ok ->
+        :ok
+
+      {:error, reason, details: details} ->
+        {:error, reason, details: Map.put(details, "image", image)}
+    end
+  end
+
   defp decided(scope, environment, image, parsed, opts) do
     name = parsed.manifest.application
     runtime = parsed.manifest.runtime
@@ -993,7 +1004,7 @@ defmodule Ehos.Deployments do
          # promoted, whose approval comes here without deploy/5's checks. After the capability
          # (on an approval, the requester's, and the approver holds ehos.release.approve there),
          # so the refusal goes only to someone who governs the application there.
-         :ok <- Installation.image_allowed(image),
+         :ok <- image_allowed(image),
          :ok <- Checks.its_own(environment, known),
          # D-175: a registered workload never changes its kind. After the capability, so the
          # refusal tells only a person who may deploy the application there what it was

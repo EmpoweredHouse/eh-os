@@ -347,11 +347,32 @@ defmodule EhosWeb.BuildControllerTest do
 
       assert [%{reason: "image_not_allowed", details: details}] = events(:refused)
 
+      # The run's fields, as an allowed build's, so the record names which run sent the image.
       assert Map.delete(details, "on_behalf_of") == %{
                "application" => "ledger",
                "image" => image,
-               "allowed_prefixes" => ["ghcr.io/empoweredhouse/"]
+               "allowed_prefixes" => ["ghcr.io/empoweredhouse/"],
+               "repository" => "EmpoweredHouse/ledger",
+               "ref" => "refs/heads/main",
+               "commit" => String.duplicate("c", 40),
+               "run_id" => 51_001,
+               "run_attempt" => 1
              }
+
+      assert Repo.all(Build) == []
+    end
+
+    @tag evidence: "D-237"
+    test "a run attempt registered before its prefix was taken away still gets its build", c do
+      credential = credential(c)
+      %{"build" => %{"id" => id}} = credential |> register(parts()) |> json_response(201)
+
+      Hammox.stub(Ehos.Installation.SettingsMock, :allowed_image_prefixes, fn ->
+        ["quay.io/acme/"]
+      end)
+
+      assert %{"build" => %{"id" => ^id}} = credential |> register(parts()) |> json_response(200)
+      assert Repo.aggregate(Build, :count) == 1
     end
 
     test "is refused for a bundle.json outside its schema", c do
@@ -505,7 +526,12 @@ defmodule EhosWeb.BuildControllerTest do
 
       assert Repo.all(Build) == []
 
-      assert for(e <- events(:refused), do: {e.reason, Map.delete(e.details, "on_behalf_of")}) ==
+      # Each a run of its own, whose number the record keeps beside the run's other fields.
+      refusals =
+        for e <- events(:refused),
+            do: {e.reason, Map.drop(e.details, ["on_behalf_of", "run_id", "run_attempt"])}
+
+      assert refusals ==
                for(
                  image <- [
                    "ghcr.io/empoweredhouse/ledger-x",
@@ -517,7 +543,10 @@ defmodule EhosWeb.BuildControllerTest do
                     %{
                       "application" => "ledger",
                       "image" => image <> @digest,
-                      "allowed_repository" => "ghcr.io/empoweredhouse/ledger"
+                      "allowed_repository" => "ghcr.io/empoweredhouse/ledger",
+                      "repository" => "EmpoweredHouse/ledger",
+                      "ref" => "refs/heads/main",
+                      "commit" => String.duplicate("c", 40)
                     }}
                )
     end
