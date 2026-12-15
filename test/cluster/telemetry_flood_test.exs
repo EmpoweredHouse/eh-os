@@ -199,7 +199,7 @@ defmodule Ehos.Cluster.TelemetryFloodTest do
       {output, status} ->
         flunk(
           "the writer could not be created in #{ns} within 20 s: kubectl exited #{status}:\n" <>
-            redacted(output)
+            (output |> redacted() |> String.slice(-4_096, 4_096))
         )
     end
 
