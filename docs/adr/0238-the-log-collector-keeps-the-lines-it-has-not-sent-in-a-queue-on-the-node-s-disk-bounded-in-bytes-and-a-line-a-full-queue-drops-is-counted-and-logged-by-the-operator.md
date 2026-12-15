@@ -229,6 +229,11 @@ Option A is the only one that puts a running total in EHOS's own logs without a 
   hourly repeat of what it dropped ends. Its total was said at least once, when it grew.
 - The three risks above are accepted by the user, 15 December 2026;
   [#2581](https://github.com/EmpoweredHouse/eh-os/issues/2581) holds what would remove each.
+- Bad, because the queues count toward the store's disk where the two share one, as on a single
+  server: the store deletes its oldest days once the disk passes its `maxDiskUsagePercent`, so
+  lines that wait during an outage, up to `diskSize`, can make it delete stored evidence early.
+  Risk accepted by the user, 16 December 2026; also held by
+  [#2581](https://github.com/EmpoweredHouse/eh-os/issues/2581).
 - Neutral: the offsets stay in `file_storage` as D-96 built it, and `file_log` still retries what
   the memory limiter refuses with no time limit.
 - Neutral: the operator reads only the counters of log records. A span the destination's queue

@@ -820,7 +820,8 @@ telemetry:
       # A queue the collector cannot open again is set aside as a `*.backup` file beside it, outside
       # this bound, until a person removes it. A lower value bounds new lines only: a queue that holds
       # more keeps its lines until they are sent, or until a person removes its directory, which
-      # loses them.
+      # loses them. Where the store keeps its data on the same disk, the queues count toward its
+      # `maxDiskUsagePercent`, past which it deletes its oldest days.
       diskSize: 2Gi
   store:
     # -- Keep the logs in VictoriaLogs in the installation, where EHOS reads them. With `false`,

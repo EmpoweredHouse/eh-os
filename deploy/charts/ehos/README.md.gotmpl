@@ -361,7 +361,8 @@ holds after that, as in an outage of the store.
 
    Run the two commands one after the other. Until both have finished, the proxy refuses the
    writes of a collector that holds the other password. The collector drops for good the lines it
-   sends then, from its queue on the disk too, and the operator logs how many
+   sends then, from its queue on the disk too. The operator logs how many when it reads the
+   collector's metrics, and says nothing of a drop it does not read
    ([#2581](https://github.com/EmpoweredHouse/eh-os/issues/2581)).
 
 The kubelet brings a changed Secret into the governance plane's pods within 1 or 2 minutes. Until
