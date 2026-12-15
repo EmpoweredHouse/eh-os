@@ -96,7 +96,10 @@ RUN mix assets.deploy
 COPY config/runtime.exs config/
 
 COPY rel rel
-RUN mix release
+# D-224: some files the release copies keep a group write bit (mode 664). The final stage copies
+# them with their modes, and the image's user must not be able to change EHOS's code, whatever
+# group a pod gives it: only root may write the release.
+RUN mix release && chmod -R go-w "_build/${MIX_ENV}/rel/ehos"
 
 # D-135: Squid built with OpenSSL, from Debian's package, for the final stage to take only the binary
 # and data it runs with. APT_REFRESH, as below, makes each CI run take Debian's latest build of it.
