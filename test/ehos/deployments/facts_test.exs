@@ -73,7 +73,8 @@ defmodule Ehos.Deployments.FactsTest do
     end
   end
 
-  test "counts only the environments a person bound in one of them may read", c do
+  # #2501: a fact of a kind of environment the reader reaches none of is said as nothing known.
+  test "says nothing of production to a person bound in a preview, and counts their preview", c do
     deployment!(c, c.production, :active, "1")
     preview = preview!(c.application)
     preview!(c.application)
@@ -95,10 +96,43 @@ defmodule Ehos.Deployments.FactsTest do
 
     assert Deployments.facts(Scope.for_person(deployer), [c.application.id]) == %{
              c.application.id => %{
-               in_production: [],
+               in_production: nil,
                previews: 1,
                last_deployed_at: previewed.inserted_at
              }
+           }
+  end
+
+  test "says what runs in production to a person bound there, and nothing of the previews", c do
+    active = deployment!(c, c.production, :active, "1")
+    preview!(c.application)
+    deployer = bound!(c, c.production)
+
+    assert Deployments.facts(deployer, [c.application.id]) == %{
+             c.application.id => %{
+               in_production: [%{environment: c.production.name, image: active.image}],
+               previews: nil,
+               last_deployed_at: active.inserted_at
+             }
+           }
+  end
+
+  test "says nothing is deployed to a person bound in a production environment with none", c do
+    deployer = bound!(c, c.production)
+
+    assert Deployments.facts(deployer, [c.application.id]) == %{
+             c.application.id => %{in_production: [], previews: nil, last_deployed_at: nil}
+           }
+  end
+
+  test "says nothing of production to a person bound in a removed production environment", c do
+    removed = environment_fixture(%{name: unique("prod"), type: "production"})
+    deployer = bound!(c, removed)
+    removed |> Ecto.Changeset.change(removed_at: DateTime.utc_now(:second)) |> Repo.update!()
+    deployment!(c, c.production, :active, "1")
+
+    assert Deployments.facts(deployer, [c.application.id]) == %{
+             c.application.id => %{in_production: nil, previews: nil, last_deployed_at: nil}
            }
   end
 
@@ -150,6 +184,32 @@ defmodule Ehos.Deployments.FactsTest do
 
     assert one != []
     assert length(four) == length(one)
+  end
+
+  test "reads which environments are production only for a person bound in one of them", c do
+    {_facts, whole} = Ehos.Queries.made(fn -> Deployments.facts(c.scope, [c.application.id]) end)
+    deployer = bound!(c, c.production)
+    {_facts, bound} = Ehos.Queries.made(fn -> Deployments.facts(deployer, [c.application.id]) end)
+
+    assert {Enum.count(whole, &(&1 == "environments")),
+            Enum.count(bound, &(&1 == "environments"))} ==
+             {1, 2}
+
+    # The read answers the environments asked for, not every production environment.
+    environment_fixture(%{name: unique("prod"), type: "production"})
+    assert Ehos.Environments.production_ids([c.production.id]) == [c.production.id]
+  end
+
+  defp bound!(c, environment) do
+    person = person_fixture()
+
+    bind_role(
+      person,
+      "ehos.application_administrator",
+      {:application, c.application.id, environment.id}
+    )
+
+    Scope.for_person(person)
   end
 
   defp unique(prefix), do: "#{prefix}#{System.unique_integer([:positive])}"

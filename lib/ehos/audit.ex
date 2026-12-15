@@ -730,7 +730,7 @@ defmodule Ehos.Audit do
 
   defp merged?(held), do: match?([_, _ | _], held) and :platform not in held
 
-  # D-232: each place's page is ordered by its place first, as a page of one place is (#2511), and
+  # D-234: each place's page is ordered by its place first, as a page of one place is (#2511), and
   # PostgreSQL sorts each page by time before it merges them. Ordered by time alone, a place whose
   # rows are old walked back through the record by time: 0.1 to 0.2 seconds for 2 places at 1 and
   # 5 million rows, up to 1.8 seconds for 60 places. Sorted, a page costs at most one page a place,

@@ -11,7 +11,8 @@ defmodule Ehos.Cluster.TelemetryFailoverTest do
   # the collector are back, ready, before the next.
   #
   # Each line is one no other test writes, from a pod the test makes in ehos-system, asked for in
-  # EHOS's tenant (D-94) through a port forward, with the password the chart generated.
+  # EHOS's tenant (D-94) through a port forward to the store itself, which checks no password
+  # (D-232).
   use Ehos.ClusterCase, async: false, tier: :cluster_failover
 
   @moduletag timeout: :timer.minutes(10)
@@ -177,18 +178,11 @@ defmodule Ehos.Cluster.TelemetryFailoverTest do
         Req.get!("http://127.0.0.1:#{port}/select/logsql/query",
           params: [query: ~s("#{marker}"), limit: 10],
           headers: [{"accountid", @platform}, {"projectid", "0"}],
-          auth: {:basic, "ehos:" <> password()},
           decode_body: false,
           retry: false
         )
 
       body |> String.split("\n", trim: true) |> Enum.map(&Jason.decode!/1)
     end)
-  end
-
-  defp password do
-    kubectl!(["-n", namespace(), "get", "secret", @store, "-o", "jsonpath={.data.password}"])
-    |> last_line()
-    |> Base.decode64!()
   end
 end

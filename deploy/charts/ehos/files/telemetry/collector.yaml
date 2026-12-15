@@ -13,9 +13,10 @@ extensions:
       on_start: true
       directory: /var/lib/otelcol
   {{- if .store }}
+  # D-232: the collector's own credential, which the store's proxy lets insert and nothing else.
   basicauth/store:
     client_auth:
-      username: ehos
+      username: collector
       password: ${file:/etc/otelcol/store/password}
   {{- end }}
 

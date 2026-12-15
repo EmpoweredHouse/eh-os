@@ -9,7 +9,7 @@ company's data is kept and what is lost with a server, which rules EHOS never br
 could be swapped for a company's own, and what someone who takes over the part of EHOS facing the
 internet can reach. This area answers them by linking the areas, not by repeating them.
 
-![The governance plane writes EHOS's objects, writes secrets' values to OpenBao without reading them, signs every credential, reads and adds to the logs, and adds to its own audit record; the operator reads the objects and the values and makes each workload, held by admission; numbered connectors for what a compromised governance plane reaches through each](img/trust.svg)
+![The governance plane writes EHOS's objects, writes secrets' values to OpenBao without reading them, signs every credential, reads the logs, and adds to its own audit record; the operator reads the objects and the values and makes each workload, held by admission; numbered connectors for what a compromised governance plane reaches through each](img/trust.svg)
 
 ## How it holds together
 
@@ -44,9 +44,9 @@ internet can reach. This area answers them by linking the areas, not by repeatin
 ## What it does not protect against
 
 - **A compromised governance plane.** It signs every credential and writes what the operator makes,
-  so it reaches every application's data and secrets, reads every log and adds lines to them, and
-  adds rows to its own record under any person's name. What it writes to the cluster is recorded
-  nowhere but in logs it can flood ([its trust boundary](cross-cutting/governance-plane-trust.md)).
+  so it reaches every application's data and secrets, reads every log, pushes the oldest out by
+  filling the disk, and adds rows to its own record under any person's name. What it writes to the
+  cluster is recorded nowhere but in logs it can flood ([its trust boundary](cross-cutting/governance-plane-trust.md)).
   Nothing contains it yet ([containing it](cross-cutting/governance-plane-containment.md)).
 - **Those who reach as far**: a compromised operator, cert-manager and CloudNativePG's operator,
   which read every secret in the cluster, an ingress controller not yet confined to its own

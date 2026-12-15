@@ -42,14 +42,14 @@ records, and EHOS's operator makes what was decided real in the cluster.
 ## What it does not protect against
 
 - **A compromised governance plane** reaches every application's data and secrets, by writing
-  EHOS's objects and having the operator make them, and every log, through the log store's password ([D-104](../adr/0104-a-compromised-governance-plane-reaches-a-secret-s-value-by-deploying-a-workload-that-is-given-it-and-no-interface-of-ehos-returns-one.md)). Its writes bypass EHOS's own record,
+  EHOS's objects and having the operator make them, and reads every log ([D-104](../adr/0104-a-compromised-governance-plane-reaches-a-secret-s-value-by-deploying-a-workload-that-is-given-it-and-no-interface-of-ehos-returns-one.md)). Its writes bypass EHOS's own record,
   and no installation keeps the cluster's audit log that would show them
   ([#561](https://github.com/EmpoweredHouse/eh-os/issues/561)).
 - **A compromised operator** reads every secret and every application's database password, and so reaches every
   application's data, production's included. **The installation administrator**, with the
   cluster's own access, reaches everything.
 - **Inside the installation, some traffic is plain HTTP**: from the ingress controller to each
-  workload and to the console, from workloads to the log collector, and to the log store
+  workload and to the console, from workloads to the log collector, and to the log store and its proxy
   ([certificates](operation/certificates.md#what-is-not-tls)).
 - **Anyone who may deploy where a secret is set** is given it, by deploying an image that reads it.
   That is how production's secrets are guarded by the promotion, and why an ephemeral environment's

@@ -61,12 +61,13 @@ spec:
           protocol: TCP
     {{- end }}
     {{- if include "ehos.telemetryReadable" . }}
+    # D-232: the store's proxy, which lets the governance plane's credential select and nothing else.
     - to:
         - podSelector:
             matchLabels:
-              {{- include "ehos.selectorLabels" (dict "context" . "component" "telemetry-store") | nindent 14 }}
+              {{- include "ehos.selectorLabels" (dict "context" . "component" "telemetry-store-proxy") | nindent 14 }}
       ports:
-        - port: 9428
+        - port: 8427
           protocol: TCP
     {{- end }}
     - to:

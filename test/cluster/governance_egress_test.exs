@@ -26,16 +26,16 @@ defmodule Ehos.Cluster.GovernanceEgressTest do
   end
 
   describe "what it names" do
-    test "it reaches its database, OpenBao, the log store and the API server" do
+    test "it reaches its database, OpenBao, the log store's proxy and the API server" do
       database =
         pod_ip!(namespace(), "cnpg.io/cluster=ehos-governance-db,cnpg.io/instanceRole=primary")
 
       openbao = pod_ip!(namespace(), "app.kubernetes.io/component=openbao")
-      store = pod_ip!(namespace(), "app.kubernetes.io/component=telemetry-store")
+      proxy = pod_ip!(namespace(), "app.kubernetes.io/component=telemetry-store-proxy")
 
       assert connect(database, 5432) == "reached"
       assert connect(openbao, 8200) == "reached"
-      assert connect(store, 9428) == "reached"
+      assert connect(proxy, 8427) == "reached"
       assert connect("kubernetes.default.svc.cluster.local", 443) == "reached"
     end
   end
@@ -58,6 +58,14 @@ defmodule Ehos.Cluster.GovernanceEgressTest do
 
       assert connect("169.254.169.254", 80) == "blocked"
       assert connect(node, 10_250) == "blocked"
+    end
+
+    # D-232: the store checks no password of its own, so its proxy alone reaches it.
+    test "not the log store itself, nor its proxy's own port" do
+      store = pod_ip!(namespace(), "app.kubernetes.io/component=telemetry-store")
+      proxy = pod_ip!(namespace(), "app.kubernetes.io/component=telemetry-store-proxy")
+      assert connect(store, 9428) == "blocked"
+      assert connect(proxy, 8426) == "blocked"
     end
 
     test "not another namespace's pods: the ingress controller, beside the console" do

@@ -1,7 +1,8 @@
-suite: logs, the collector and the store (D-93, D-94)
+suite: logs, the collector and the store (D-93, D-94, D-232)
 templates:
   - templates/telemetry-collector.yaml
   - templates/telemetry-store.yaml
+  - templates/telemetry-store-proxy.yaml
   - templates/governance.yaml
 release:
   name: ehos
@@ -120,9 +121,9 @@ tests:
                     matchLabels:
                       app.kubernetes.io/name: ehos
                       app.kubernetes.io/instance: ehos
-                      app.kubernetes.io/component: telemetry-store
+                      app.kubernetes.io/component: telemetry-store-proxy
               ports:
-                - port: 9428
+                - port: 8427
                   protocol: TCP
 
   - it: lets the collector reach an external destination on 443 when its URL names no port
@@ -465,7 +466,7 @@ tests:
           pattern: "include_file_path: true\\s+operators:\\s+(#[^\\n]*\\s+)*- type: container\\s+max_log_size: 1MiB"
       - matchRegex:
           path: data["config.yaml"]
-          pattern: "otlp_http/applications:\\s+logs_endpoint: \"http://ehos-telemetry-store\\.ehos-system\\.svc\\.cluster\\.local:9428/insert/opentelemetry/v1/logs\"\\s+auth: \\{authenticator: basicauth/store\\}\\s+sending_queue: &queue\\s+queue_size: 20\\s+headers:\\s+AccountID: \"1\"\\s+ProjectID: \"0\"\\s+VL-Stream-Fields: ehos\\.application,ehos\\.environment"
+          pattern: "otlp_http/applications:\\s+logs_endpoint: \"http://ehos-telemetry-store-proxy\\.ehos-system\\.svc\\.cluster\\.local:8427/insert/opentelemetry/v1/logs\"\\s+auth: \\{authenticator: basicauth/store\\}\\s+sending_queue: &queue\\s+queue_size: 20\\s+headers:\\s+AccountID: \"1\"\\s+ProjectID: \"0\"\\s+VL-Stream-Fields: ehos\\.application,ehos\\.environment"
       - matchRegex:
           path: data["config.yaml"]
           pattern: "otlp_http/platform:\\s+logs_endpoint: [^\\n]+\\s+auth: \\{authenticator: basicauth/store\\}\\s+sending_queue: \\*queue\\s+headers:\\s+AccountID: \"2\""
@@ -628,10 +629,10 @@ tests:
           content:
             name: destination
 
-  # A render without the cluster cannot read a generated password back (#428).
-  - it: uses a named Secret for the store's password and generates none
+  # A render without the cluster cannot read a generated credential back (#428).
+  - it: uses a named Secret for the store's credentials and generates none
     set:
-      telemetry.store.existingSecret: my-store-password
+      telemetry.store.existingSecret: my-store-credentials
     asserts:
       - hasDocuments:
           count: 0
@@ -643,12 +644,12 @@ tests:
       - contains:
           path: spec.template.spec.volumes
           content:
-            name: password
+            name: admin-key
             secret:
-              secretName: my-store-password
+              secretName: my-store-credentials
               items:
-                - key: password
-                  path: password
+                - key: admin-key
+                  path: admin-key
         template: templates/telemetry-store.yaml
         documentSelector:
           path: kind
@@ -658,16 +659,49 @@ tests:
           content:
             name: store-password
             secret:
-              secretName: my-store-password
+              secretName: my-store-credentials
               items:
-                - key: password
+                - key: collector-password
                   path: password
         template: templates/telemetry-collector.yaml
         documentSelector:
           path: kind
           value: DaemonSet
+      - equal:
+          path: spec.template.spec.containers[0].env[*].valueFrom.secretKeyRef.name
+          value: my-store-credentials
+        template: templates/telemetry-store-proxy.yaml
+        documentSelector:
+          path: kind
+          value: Deployment
 
-  - it: runs the store with its retention, its disk limit and its password from a file
+  # D-232: a named Secret from before the proxy has one `password`; the upgrade stops and says
+  # which key to add, rather than leave the pods unable to start.
+  - it: refuses a named Secret that lacks one of the store's keys
+    template: templates/telemetry-store.yaml
+    set:
+      telemetry.store.existingSecret: my-store-credentials
+    kubernetesProvider:
+      scheme:
+        "v1/Secret":
+          gvr:
+            version: "v1"
+            resource: "secrets"
+          namespaced: true
+      objects:
+        - kind: Secret
+          apiVersion: v1
+          metadata:
+            name: my-store-credentials
+            namespace: ehos-system
+          data:
+            password: b2xk
+    asserts:
+      - failedTemplate:
+          errorPattern: "telemetry.store.existingSecret \"my-store-credentials\" needs a key \"collector-password\" of at least 16 letters and digits"
+
+  # D-232: no -httpAuth, so each administrative path takes the key only the store mounts.
+  - it: runs the store with its retention, its disk limit and a key on each administrative path
     template: templates/telemetry-store.yaml
     documentSelector:
       path: kind
@@ -680,8 +714,19 @@ tests:
             - -retentionPeriod=7d
             - -retention.maxDiskUsagePercent=80
             - -httpListenAddr=:9428
-            - -httpAuth.username=ehos
-            - -httpAuth.password=file:///etc/victorialogs/password
+            - -partitionManageAuthKey=file:///etc/victorialogs/admin-key
+            - -forceMergeAuthKey=file:///etc/victorialogs/admin-key
+            - -forceFlushAuthKey=file:///etc/victorialogs/admin-key
+            - -logNewStreamsAuthKey=file:///etc/victorialogs/admin-key
+            - -deleteAuthKey=file:///etc/victorialogs/admin-key
+            - -pprofAuthKey=file:///etc/victorialogs/admin-key
+            - -internalinsert.disable
+            - -internalselect.disable
+      - equal:
+          path: spec.template.spec.volumes[?(@.name == "admin-key")].secret.items
+          value:
+            - key: admin-key
+              path: admin-key
       - equal:
           path: spec.strategy.type
           value: Recreate
@@ -692,7 +737,7 @@ tests:
           path: spec.template.spec.securityContext.runAsNonRoot
           value: true
 
-  - it: keeps the store's volume and password when the release is uninstalled
+  - it: keeps the store's volume and credentials when the release is uninstalled
     template: templates/telemetry-store.yaml
     asserts:
       - equal:
@@ -708,9 +753,56 @@ tests:
           path: kind
           value: Secret
 
-  # The password generated once is read back on an upgrade, so the collector and the governance
-  # plane keep reaching the store.
-  - it: keeps the store's password across upgrades
+  - it: generates the store's three credentials on install
+    template: templates/telemetry-store.yaml
+    documentSelector:
+      path: kind
+      value: Secret
+    asserts:
+      - matchRegex:
+          path: data["collector-password"]
+          pattern: "^[A-Za-z0-9+/]{64}$"
+      - matchRegex:
+          path: data["governance-password"]
+          pattern: "^[A-Za-z0-9+/]{64}$"
+      - matchRegex:
+          path: data["admin-key"]
+          pattern: "^[A-Za-z0-9+/]{64}$"
+
+  # The credentials generated once are read back on an upgrade, so the collector and the
+  # governance plane keep reaching the store.
+  - it: keeps the store's credentials across upgrades
+    template: templates/telemetry-store.yaml
+    documentSelector:
+      path: kind
+      value: Secret
+    kubernetesProvider:
+      scheme:
+        "v1/Secret":
+          gvr:
+            version: "v1"
+            resource: "secrets"
+          namespaced: true
+      objects:
+        - kind: Secret
+          apiVersion: v1
+          metadata:
+            name: ehos-telemetry-store
+            namespace: ehos-system
+          data:
+            collector-password: Y29sbGVjdG9y
+            governance-password: Z292ZXJuYW5jZQ==
+            admin-key: YWRtaW4=
+    asserts:
+      - equal:
+          path: data
+          value:
+            collector-password: Y29sbGVjdG9y
+            governance-password: Z292ZXJuYW5jZQ==
+            admin-key: YWRtaW4=
+
+  # D-232: the one password both clients held before is replaced, not reused, on the upgrade.
+  - it: replaces the store's one password with three credentials on the upgrade to the proxy
     template: templates/telemetry-store.yaml
     documentSelector:
       path: kind
@@ -731,13 +823,193 @@ tests:
           data:
             password: a2VwdA==
     asserts:
-      - equal:
+      - notExists:
           path: data.password
+      - matchRegex:
+          path: data["collector-password"]
+          pattern: "^[A-Za-z0-9+/]{64}$"
+      - notEqual:
+          path: data["governance-password"]
           value: a2VwdA==
 
-  # D-94: the collector writes, the governance plane's server reads, nothing else reaches it.
-  - it: admits only the collector and the governance plane to the store, and lets it reach nothing
+  # D-232: an admin-key that is empty would open the store's administrative paths.
+  - it: refuses a named Secret whose key is empty or not letters and digits
     template: templates/telemetry-store.yaml
+    set:
+      telemetry.store.existingSecret: my-store-credentials
+    kubernetesProvider:
+      scheme:
+        "v1/Secret":
+          gvr:
+            version: "v1"
+            resource: "secrets"
+          namespaced: true
+      objects:
+        - kind: Secret
+          apiVersion: v1
+          metadata:
+            name: my-store-credentials
+            namespace: ehos-system
+          data:
+            collector-password: YWJjZGVmZ2hpamtsbW5vcHFyc3R1dnd4eXo=
+            governance-password: YWJjZGVmZ2hpamtsbW5vcHFyc3R1dnd4eXo=
+            admin-key: ""
+    asserts:
+      - failedTemplate:
+          errorPattern: "needs a key \"admin-key\" of at least 16 letters and digits"
+
+  # vmauth puts a password into its configuration as text: a quote or a hash would change it.
+  - it: refuses a named Secret whose password is not letters and digits
+    template: templates/telemetry-store.yaml
+    set:
+      telemetry.store.existingSecret: my-store-credentials
+    kubernetesProvider:
+      scheme:
+        "v1/Secret":
+          gvr:
+            version: "v1"
+            resource: "secrets"
+          namespaced: true
+      objects:
+        - kind: Secret
+          apiVersion: v1
+          metadata:
+            name: my-store-credentials
+            namespace: ehos-system
+          data:
+            collector-password: YWJjZGVmZ2hpamtsbW5vcHFyc3R1dnd4eXo=
+            governance-password: Im5vdCI6IHlhbWwjIyMjIyMjIyMjIyMjIw==
+            admin-key: YWJjZGVmZ2hpamtsbW5vcHFyc3R1dnd4eXo=
+    asserts:
+      - failedTemplate:
+          errorPattern: "needs a key \"governance-password\" of at least 16 letters and digits"
+
+  # `helm upgrade --reuse-values` from before D-232 keeps the old values, which have no proxy.
+  - it: says how to upgrade when the proxy's values are missing
+    template: templates/telemetry-store-proxy.yaml
+    set:
+      telemetry.store.proxy: null
+    asserts:
+      - failedTemplate:
+          errorPattern: "telemetry.store.proxy is required \\(`helm upgrade --reuse-values` from a release before D-232"
+
+  - it: scales the governance plane's room at the proxy with its replicas
+    template: templates/telemetry-store-proxy.yaml
+    documentSelector:
+      path: kind
+      value: ConfigMap
+    set:
+      governance.replicas: 2
+    asserts:
+      - matchRegex:
+          path: data["auth.yml"]
+          pattern: "max_concurrent_requests: 500"
+
+  # D-232: only the proxy reaches the store, and the store reaches nothing.
+  - it: admits only the proxy to the store, and lets it reach nothing
+    template: templates/telemetry-store.yaml
+    documentSelector:
+      path: kind
+      value: NetworkPolicy
+    asserts:
+      - equal:
+          path: spec.ingress
+          value:
+            - from:
+                - podSelector:
+                    matchLabels:
+                      app.kubernetes.io/name: ehos
+                      app.kubernetes.io/instance: ehos
+                      app.kubernetes.io/component: telemetry-store-proxy
+              ports:
+                - port: 9428
+                  protocol: TCP
+      - equal:
+          path: spec.egress
+          value: []
+
+  # D-232: each credential reaches its own paths, matched whole, and the store never sees it.
+  - it: lets the collector's credential only insert and the governance plane's only query and tail
+    template: templates/telemetry-store-proxy.yaml
+    documentSelector:
+      path: kind
+      value: ConfigMap
+    asserts:
+      - equal:
+          path: data["auth.yml"]
+          value: |
+            # D-232: each user reaches its own paths, matched whole after vmauth cleans them. vmauth would
+            # pass the client's Authorization header on to the store, so each route removes it.
+            users:
+              - username: collector
+                password: "%{EHOS_COLLECTOR_PASSWORD}"
+                max_concurrent_requests: 1000
+                url_map:
+                  - src_paths: ["/insert/opentelemetry/v1/logs"]
+                    url_prefix: "http://ehos-telemetry-store.ehos-system.svc.cluster.local:9428"
+                    headers: ["Authorization:"]
+              - username: governance
+                password: "%{EHOS_GOVERNANCE_PASSWORD}"
+                max_concurrent_requests: 300
+                url_map:
+                  - src_paths: ["/select/logsql/query", "/select/logsql/tail"]
+                    url_prefix: "http://ehos-telemetry-store.ehos-system.svc.cluster.local:9428"
+                    headers: ["Authorization:"]
+
+  - it: gives the proxy the two passwords from the Secret and no token, as a non-root user
+    template: templates/telemetry-store-proxy.yaml
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].env
+          value:
+            - name: EHOS_COLLECTOR_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: ehos-telemetry-store
+                  key: collector-password
+            - name: EHOS_GOVERNANCE_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: ehos-telemetry-store
+                  key: governance-password
+      - equal:
+          path: spec.template.spec.containers[0].args
+          value:
+            - -auth.config=/etc/vmauth/auth.yml
+            - -httpListenAddr=:8427
+            - -httpInternalListenAddr=:8426
+            - -maxConcurrentRequests=1300
+      - equal:
+          path: spec.template.spec.containers[0].readinessProbe.httpGet.port
+          value: internal
+      - equal:
+          path: spec.template.spec.automountServiceAccountToken
+          value: false
+      - equal:
+          path: spec.template.spec.securityContext.runAsNonRoot
+          value: true
+      - equal:
+          path: spec.template.spec.containers[0].securityContext.readOnlyRootFilesystem
+          value: true
+      - matchRegex:
+          path: spec.template.spec.containers[0].image
+          pattern: "^docker\\.io/victoriametrics/vmauth:v[0-9.]+@sha256:[a-f0-9]{64}$"
+
+  - it: refuses a proxy image not pinned by digest
+    set:
+      telemetry.store.proxy.imageName: docker.io/victoriametrics/vmauth:v1.158.0
+    template: templates/telemetry-store-proxy.yaml
+    asserts:
+      - failedTemplate:
+          errorPattern: "telemetry.store.proxy.imageName must be pinned by digest"
+
+  # D-232: the collector and the governance plane's server reach the proxy's port and not its
+  # own paths; the proxy reaches DNS and the store, nothing else.
+  - it: admits only the collector and the governance plane to the proxy, and lets it reach only the store
+    template: templates/telemetry-store-proxy.yaml
     documentSelector:
       path: kind
       value: NetworkPolicy
@@ -757,15 +1029,36 @@ tests:
                       app.kubernetes.io/instance: ehos
                       app.kubernetes.io/component: governance
               ports:
-                - port: 9428
+                - port: 8427
                   protocol: TCP
       - equal:
+          path: spec.egress[1]
+          value:
+            to:
+              - podSelector:
+                  matchLabels:
+                    app.kubernetes.io/name: ehos
+                    app.kubernetes.io/instance: ehos
+                    app.kubernetes.io/component: telemetry-store
+            ports:
+              - port: 9428
+                protocol: TCP
+      - lengthEqual:
           path: spec.egress
-          value: []
+          count: 2
 
-  # #464: the governance plane's server reads the store with its password, from a file; the
-  # migrations never talk to it.
-  - it: gives the governance plane's server the store's address and its password as a file
+  - it: installs no proxy when the installation keeps no logs itself
+    template: templates/telemetry-store-proxy.yaml
+    set:
+      telemetry.store.enabled: false
+      telemetry.destination.endpoint: https://otel.example.com
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  # #464, D-232: the governance plane's server reads through the proxy with its own password,
+  # from a file; the migrations never talk to the store.
+  - it: gives the governance plane's server the proxy's address and its own password as a file
     template: templates/governance.yaml
     documentSelector:
       path: kind
@@ -775,7 +1068,7 @@ tests:
           path: spec.template.spec.containers[0].env
           content:
             name: EHOS_TELEMETRY_STORE_URL
-            value: http://ehos-telemetry-store.ehos-system.svc.cluster.local:9428
+            value: http://ehos-telemetry-store-proxy.ehos-system.svc.cluster.local:8427
       - contains:
           path: spec.template.spec.containers[0].env
           content:
@@ -795,25 +1088,44 @@ tests:
               secretName: ehos-telemetry-store
               defaultMode: 288
               items:
-                - key: password
+                - key: governance-password
                   path: password
       - notContains:
           path: spec.template.spec.initContainers[0].env
           content:
             name: EHOS_TELEMETRY_STORE_URL
-            value: http://ehos-telemetry-store.ehos-system.svc.cluster.local:9428
+            value: http://ehos-telemetry-store-proxy.ehos-system.svc.cluster.local:8427
 
-  - it: reads the store's password from the Secret named for it
+  - it: gives the collector its own password, as the collector
+    asserts:
+      - equal:
+          path: spec.template.spec.volumes[?(@.name == "store-password")].secret.items
+          value:
+            - key: collector-password
+              path: password
+        template: templates/telemetry-collector.yaml
+        documentSelector:
+          path: kind
+          value: DaemonSet
+      - matchRegex:
+          path: data["config.yaml"]
+          pattern: "basicauth/store:\\s+client_auth:\\s+username: collector\\s+password: \\$\\{file:/etc/otelcol/store/password\\}"
+        template: templates/telemetry-collector.yaml
+        documentSelector:
+          path: kind
+          value: ConfigMap
+
+  - it: reads the store's credentials from the Secret named for them
     template: templates/governance.yaml
     documentSelector:
       path: kind
       value: Deployment
     set:
-      telemetry.store.existingSecret: logs-password
+      telemetry.store.existingSecret: logs-credentials
     asserts:
       - equal:
           path: spec.template.spec.volumes[?(@.name == "telemetry-store")].secret.secretName
-          value: logs-password
+          value: logs-credentials
 
   - it: gives the governance plane no store when the installation keeps no logs itself
     template: templates/governance.yaml

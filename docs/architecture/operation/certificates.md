@@ -127,9 +127,10 @@ switch for it must be turned off; then, or where TLS ends at a proxy in front, t
 proxy must do both, or the application does. For applications, TLS ends at
 the ingress controller.
 From there to each workload and to the console, from a workload
-to the log collector, from the collector and the governance plane to the log store, and from the
+to the log collector, from the collector and the governance plane to the log store's proxy and on
+to the store, and from the
 collector to a destination for traces bound inside the cluster over HTTP, traffic is plain HTTP, the
-log store's password and the destination's credential included. On one server it never leaves the
+log store's passwords and the destination's credential included. On one server it never leaves the
 machine; on several it would cross the network
 ([#562](https://github.com/EmpoweredHouse/eh-os/issues/562)).
 

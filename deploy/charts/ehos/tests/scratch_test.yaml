@@ -5,6 +5,7 @@ templates:
   - templates/openbao.yaml
   - templates/telemetry-collector.yaml
   - templates/telemetry-store.yaml
+  - templates/telemetry-store-proxy.yaml
 release:
   name: ehos
   namespace: ehos-system
@@ -47,6 +48,19 @@ tests:
       - equal:
           path: spec.template.spec.containers[0].resources.limits.ephemeral-storage
           value: 128Mi
+
+  - it: gives the log store's proxy an ephemeral-storage request and limit
+    template: templates/telemetry-store-proxy.yaml
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].resources.requests.ephemeral-storage
+          value: 16Mi
+      - equal:
+          path: spec.template.spec.containers[0].resources.limits.ephemeral-storage
+          value: 64Mi
 
   # A scratch volume is on the node's disk: its size limit is its container's.
   - it: bounds the operator's /tmp by its container's limit

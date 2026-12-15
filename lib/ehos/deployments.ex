@@ -1964,8 +1964,8 @@ defmodule Ehos.Deployments do
   was last deployed.
   """
   @type facts :: %{
-          in_production: [%{environment: String.t(), image: String.t()}],
-          previews: non_neg_integer(),
+          in_production: [%{environment: String.t(), image: String.t()}] | nil,
+          previews: non_neg_integer() | nil,
           last_deployed_at: DateTime.t() | nil
         }
 
@@ -1974,7 +1974,9 @@ defmodule Ehos.Deployments do
   one query for each fact, whatever the number of applications. Each fact counts only the
   environments where `scope` may read the application's deployments; the last deployment counts
   such an environment after it was removed too. An application where `scope` may read no
-  deployment has `nil`: the reader learns nothing of it, not that it has none.
+  deployment has `nil`: the reader learns nothing of it, not that it has none. In the same way,
+  what runs in production is `nil` when `scope` may read no production environment of the
+  application, and the previews when it may read none of its ephemeral environments (#2501).
   """
   @spec facts(Scope.t() | nil, [Ecto.UUID.t()]) :: %{Ecto.UUID.t() => facts() | nil}
   defdelegate facts(scope, application_ids), to: Reads

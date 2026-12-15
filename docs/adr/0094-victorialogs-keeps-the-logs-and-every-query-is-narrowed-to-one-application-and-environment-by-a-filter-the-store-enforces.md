@@ -7,6 +7,11 @@ consulted: [D-93, Stage 15's step 1 measurements (#425)]
 
 # D-94 · VictoriaLogs keeps the logs; the applications share one tenant, and every query the governance plane sends is narrowed to one application × environment by a filter the store enforces
 
+*Amended by [D-232](0232-vmauth-in-front-of-the-log-store-lets-the-collector-only-write-and-the-governance-plane-only-read-and-no-pod-holds-the-key-that-detaches-a-day.md) (accepted, 15 December
+2026):* the collector and the governance plane reach the store through vmauth, each with a
+credential of its own that only inserts or only selects, and the store's administrative paths
+take a key no client holds.
+
 Amends [D-93](0093-every-workload-s-logs-and-traces-go-to-a-collector-ehos-runs-are-kept-per-application-and-environment-and-are-read-through-ehos.md):
 its bullet "The store keeps each application × environment apart as the store's own tenant", and
 its second gate, "tenancy enforced by the store's query API".

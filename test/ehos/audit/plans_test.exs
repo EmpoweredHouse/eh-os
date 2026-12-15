@@ -226,7 +226,7 @@ defmodule Ehos.Audit.PlansTest do
                "using audit_events_application_refused_index on audit_events"
     end
 
-    # D-232: each place's page is read through its own index, place first, and sorted by time
+    # D-234: each place's page is read through its own index, place first, and sorted by time
     # before the merge. A sort of one page a place is the cost; the walk back by time through the
     # whole record, which the retired places tempt the planner into, is the failure.
     test "the page of a reader of two places merges a page of each (#{mode} plan)", c do

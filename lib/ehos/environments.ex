@@ -206,6 +206,16 @@ defmodule Ehos.Environments do
 
   def extend?(_scope, _environment), do: false
 
+  @doc """
+  The ids among `ids` of production environments that are not removed. It asks nothing of who
+  calls it, so a caller passes only ids of environments the person was already shown.
+  """
+  @spec production_ids([Ecto.UUID.t()]) :: [Ecto.UUID.t()]
+  def production_ids([]), do: []
+
+  def production_ids(ids) when is_list(ids),
+    do: Repo.all(from e in current(), where: e.id in ^ids and e.type == :production, select: e.id)
+
   @doc "The ephemeral environments not removed of the applications `application_ids`."
   @spec ephemeral_of([Ecto.UUID.t()]) :: [Environment.t()]
   def ephemeral_of(application_ids) do

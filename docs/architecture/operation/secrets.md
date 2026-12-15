@@ -89,9 +89,10 @@ rotation in production needs no promotion: it keeps the promoted image and chang
 
 EHOS's record holds each value set, rotated or deleted, with the place and the version, and each
 listing of them it refused; never a value. OpenBao's own audit names every path the operator reads, and its
-lines go to EHOS's own logs ([logs and telemetry](logs-and-telemetry.md)). The governance plane can
-add lines to those logs, so a line there is not proof that OpenBao wrote it
-([#560](https://github.com/EmpoweredHouse/eh-os/issues/560)).
+lines go to EHOS's own logs ([logs and telemetry](logs-and-telemetry.md)). The governance plane's credential cannot
+write to the log store ([D-232](../../adr/0232-vmauth-in-front-of-the-log-store-lets-the-collector-only-write-and-the-governance-plane-only-read-and-no-pod-holds-the-key-that-detaches-a-day.md)). A compromised log collector can, so a line there
+is not proof that OpenBao wrote it. A workload that fills the node's disk pushes the oldest lines
+out ([#2443](https://github.com/EmpoweredHouse/eh-os/issues/2443)).
 
 ## Where what runs falls short
 

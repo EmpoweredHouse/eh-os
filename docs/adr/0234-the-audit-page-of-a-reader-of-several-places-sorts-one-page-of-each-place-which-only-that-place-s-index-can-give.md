@@ -5,7 +5,7 @@ decision-makers: [Emil]
 consulted: []
 ---
 
-# D-232 · The audit page of a reader of several places sorts one page of each place, which only that place's index can give
+# D-234 · The audit page of a reader of several places sorts one page of each place, which only that place's index can give
 
 ## In short
 
