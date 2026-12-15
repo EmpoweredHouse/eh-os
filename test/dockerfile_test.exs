@@ -6,8 +6,8 @@ defmodule Ehos.DockerfileTest do
   # scripts as text, so a change to them fails before an image is built. CI's Image job checks the
   # built image for the same, and is the full guard for the image: it also sees the modes a builder
   # stage gives the files it copies, what a base image sets, and the Dockerfile forms this test
-  # refuses to read. A variable that rel/env.sh.eex sets at run time is not in the image's
-  # configuration, so for env.sh this test is the only guard.
+  # refuses to read. For rel/env.sh.eex, CI sees only what it adds to the code path of an `eval`:
+  # this test is the only guard for the rest, such as HOME, LD_* or a setting for `start` alone.
   use ExUnit.Case, async: true
 
   @moduletag evidence: "D-224"
@@ -49,14 +49,14 @@ defmodule Ehos.DockerfileTest do
              ]
     end
 
-    test "when it names the image's user before its working directory, which is then made with that owner" do
+    test "when it names the image's user before its working directory, which may then be made with that owner" do
       for workdirs <- [
             ~s(USER 65534:65534\nWORKDIR "/app"),
             ~s(WORKDIR /srv\nUSER 65534\nWORKDIR "/app"),
             ~s(WORKDIR "/app"\nUSER 65534\nWORKDIR /app/cache\nWORKDIR "/app")
           ] do
         assert dockerfile_refusals("FROM debian AS final\n" <> workdirs) == [
-                 "the final stage sets USER before its WORKDIR, which makes /app with that owner"
+                 "the final stage sets USER before its WORKDIR, which may make /app or a directory in it with that owner"
                ]
       end
     end
@@ -89,6 +89,7 @@ defmodule Ehos.DockerfileTest do
       ENV LANG=C ERL_LIBS="/tmp/lib" ELIXIR_ERL_OPTIONS="-pa /tmp"
       ENV "RELEASE_BOOT_SCRIPT_CLEAN"=../../tmp/boot HOME=/tmp
       ENV RELEASE_VSN ../../tmp/release
+      ENV "ERL_ZFLAGS" -pa /tmp
       ENV ERL_AFLAGS -kernel inet_dist_use_interface={127,0,0,1}
       ENV LD_PRELOAD=/tmp/lib.so
       """
@@ -99,6 +100,7 @@ defmodule Ehos.DockerfileTest do
                "the final stage sets RELEASE_BOOT_SCRIPT_CLEAN",
                "the final stage sets HOME",
                "the final stage sets RELEASE_VSN",
+               "the final stage sets ERL_ZFLAGS",
                "the final stage sets ERL_AFLAGS",
                "the final stage sets LD_PRELOAD"
              ]
@@ -141,6 +143,39 @@ defmodule Ehos.DockerfileTest do
       assert dockerfile_refusals(dockerfile) == [
                "the final stage starts from the stage base, which this test does not read"
              ]
+    end
+
+    test "when it starts from another stage named through a quoted ARG, or a quoted FROM" do
+      for {arg, from} <- [
+            {~s(ARG BASE="base"), "FROM ${BASE} AS final"},
+            {"", ~s(FROM "base" AS final)}
+          ] do
+        dockerfile = """
+        #{arg}
+        FROM debian AS base
+        #{from}
+        WORKDIR "/app"
+        """
+
+        assert dockerfile_refusals(dockerfile) == [
+                 "the final stage starts from the stage base, which this test does not read"
+               ]
+      end
+    end
+
+    test "when it starts from an ARG whose value holds an escape or a quote inside it" do
+      for arg <- [~S(ARG BASE=ba\se), ~s(ARG BASE=ba"se")] do
+        dockerfile = """
+        #{arg}
+        FROM debian AS base
+        FROM ${BASE} AS final
+        WORKDIR "/app"
+        """
+
+        assert dockerfile_refusals(dockerfile) == [
+                 "the final stage starts from ${BASE}, which this test cannot read"
+               ]
+      end
     end
 
     test "when it starts from an ARG with no default, which a build can name a stage with" do
@@ -251,10 +286,10 @@ defmodule Ehos.DockerfileTest do
           do: String.downcase(name)
 
     written = from |> String.split() |> Enum.reject(&String.starts_with?(&1, "--")) |> hd()
-    image = expand(written, global_args(instructions))
+    image = written |> strip_quotes() |> expand(global_args(instructions))
 
     cond do
-      image =~ "$" ->
+      image =~ ~r/[$"'\\]/ ->
         ["the final stage starts from #{written}, which this test cannot read"]
 
       String.downcase(image) in stages ->
@@ -274,14 +309,23 @@ defmodule Ehos.DockerfileTest do
     end)
   end
 
-  # One ARG may declare several names, each with a default or not.
-  defp arg_values(arg),
-    do: Regex.scan(~r/(\w+)(?:=("[^"]*"|'[^']*'|\S*))?/, arg, capture: :all_but_first)
+  # One ARG may declare several names, each with a default or not. An escaped character is read as
+  # BuildKit reads it by no rule here, so such an ARG declares nothing, and a FROM that names it is
+  # refused as unread.
+  defp arg_values(arg) do
+    if arg =~ "\\",
+      do: [],
+      else: Regex.scan(~r/(\w+)(?:=("[^"]*"|'[^']*'|\S*))?/, arg, capture: :all_but_first)
+  end
 
   defp put_arg([name, value], args),
-    do: Map.put(args, name, expand(String.trim(value, ~s("')), args))
+    do: Map.put(args, name, expand(strip_quotes(value), args))
 
   defp put_arg([_name], args), do: args
+
+  # One pair of quotes around a word, as BuildKit removes them; quotes inside it stay, and the
+  # callers refuse a word that still holds one.
+  defp strip_quotes(word), do: Regex.replace(~r/\A(["'])(.*)\1\z/s, word, "\\2")
 
   defp expand(text, args) do
     Regex.replace(~r/\$\{(\w+)\}|\$(\w+)/, text, fn whole, braced, bare ->
@@ -315,7 +359,9 @@ defmodule Ehos.DockerfileTest do
       |> Enum.drop(1)
 
     if Enum.any?(before_last_workdir, &match?({"USER", _}, &1)),
-      do: ["the final stage sets USER before its WORKDIR, which makes /app with that owner"],
+      do: [
+        "the final stage sets USER before its WORKDIR, which may make /app or a directory in it with that owner"
+      ],
       else: []
   end
 
@@ -349,7 +395,7 @@ defmodule Ehos.DockerfileTest do
 
     if String.contains?(first, "="),
       do: List.flatten(Regex.scan(~r/(?:^|\s)["']?(\w+)["']?=/, args, capture: :all_but_first)),
-      else: [String.trim(first, ~s("'))]
+      else: [strip_quotes(first)]
   end
 
   # env.sh is sourced by the release's script, so an assignment there changes the script's own
