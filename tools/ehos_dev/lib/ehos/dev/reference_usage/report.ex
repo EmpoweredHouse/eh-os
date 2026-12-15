@@ -149,22 +149,23 @@ defmodule Ehos.Dev.ReferenceUsage.Report do
   # its first minute, over that time. The most of any such pod, or `nil` when none was.
   defp start_cpu(by_pod, first) do
     by_pod
-    |> Enum.flat_map(fn {uid, pod_samples} ->
-      with {sample, _reading} <- hd(pod_samples),
-           false <- Map.has_key?(first.readings.pods, uid),
-           %{created: %DateTime{} = created} <- sample.pods[uid],
-           [_ | _] = within <-
-             Enum.filter(pod_samples, fn {s, _r} ->
-               DateTime.diff(s.at, created, :millisecond) in 1..@minute_ms
-             end) do
-        {s, r} = List.last(within)
-        [round(r.cpu_usec / DateTime.diff(s.at, created, :millisecond))]
-      else
-        _other -> []
-      end
-    end)
+    |> Enum.reject(fn {uid, _pod_samples} -> Map.has_key?(first.readings.pods, uid) end)
+    |> Enum.flat_map(fn {uid, pod_samples} -> first_minute(uid, pod_samples) end)
     |> Enum.max(fn -> nil end)
   end
+
+  defp first_minute(uid, [{sample, _reading} | _] = pod_samples) do
+    with %{created: %DateTime{} = created} <- sample.pods[uid],
+         [_ | _] = within <- Enum.filter(pod_samples, &within_minute?(&1, created)) do
+      {s, r} = List.last(within)
+      [round(r.cpu_usec / DateTime.diff(s.at, created, :millisecond))]
+    else
+      _other -> []
+    end
+  end
+
+  defp within_minute?({sample, _reading}, created),
+    do: DateTime.diff(sample.at, created, :millisecond) in 1..@minute_ms
 
   # The pods made in the upgrade's phase, and the seconds from each one's making to its readiness,
   # as it was last listed.
@@ -201,18 +202,18 @@ defmodule Ehos.Dev.ReferenceUsage.Report do
   end
 
   # The highest mean CPU over any minute: from each sample to the first one a minute or more later.
-  defp peak_minute([{first, _} | _] = timed) do
+  defp peak_minute(timed) do
     timed
     |> Enum.with_index()
-    |> Enum.flat_map(fn {{at, _} = start, index} ->
-      case Enum.find(Enum.drop(timed, index + 1), fn {later, _} ->
-             DateTime.diff(later, at, :millisecond) >= @minute_ms
-           end) do
-        nil -> []
-        finish -> [rate(start, finish)]
-      end
-    end)
-    |> Enum.max(fn -> rate({first, elem(hd(timed), 1)}, List.last(timed)) end)
+    |> Enum.flat_map(fn {start, index} -> minute_from(start, Enum.drop(timed, index + 1)) end)
+    |> Enum.max(fn -> rate(hd(timed), List.last(timed)) end)
+  end
+
+  defp minute_from({at, _reading} = start, later) do
+    case Enum.find(later, fn {then, _} -> DateTime.diff(then, at, :millisecond) >= @minute_ms end) do
+      nil -> []
+      finish -> [rate(start, finish)]
+    end
   end
 
   defp phases(samples) do

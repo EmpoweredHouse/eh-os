@@ -16,7 +16,7 @@ defmodule Ehos.Dev.ReferenceUsage.Sampler do
   defstruct @enforce_keys
 
   @typedoc "A sampler that runs."
-  @opaque t :: %__MODULE__{task: Task.t()}
+  @type t :: %__MODULE__{task: Task.t()}
 
   @doc """
   Starts sampling the node container `container` of the cluster `context`, in the phase `phase`.
@@ -35,6 +35,10 @@ defmodule Ehos.Dev.ReferenceUsage.Sampler do
       task: Task.async(fn -> loop(config, interval, phase, [], 0) end)
     }
   end
+
+  @doc "Whether the sampler still runs."
+  @spec running?(t()) :: boolean()
+  def running?(%__MODULE__{task: task}), do: Process.alive?(task.pid)
 
   @doc "Tags every later sample with the phase `phase`."
   @spec phase(t(), String.t()) :: :ok

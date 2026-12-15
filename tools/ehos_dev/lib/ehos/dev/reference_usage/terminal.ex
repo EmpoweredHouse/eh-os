@@ -92,12 +92,17 @@ defmodule Ehos.Dev.ReferenceUsage.Terminal do
   def json!(terminal, args) do
     case run(terminal, args ++ ["--json"]) do
       {0, output} ->
-        json(output) || raise "ehosctl #{hd(args)} printed no JSON:\n#{shown(output)}"
+        printed!(json(output), hd(args), output)
 
       {status, output} ->
         raise "ehosctl #{Enum.join(Enum.take(args, 2), " ")} exited #{status}:\n#{shown(output)}"
     end
   end
+
+  defp printed!(%{} = printed, _command, _output), do: printed
+
+  defp printed!(nil, command, output),
+    do: raise("ehosctl #{command} printed no JSON:\n#{shown(output)}")
 
   @doc "The last line of `output` that is a JSON object, or `nil`."
   @spec json(String.t()) :: map() | nil
@@ -160,6 +165,8 @@ defmodule Ehos.Dev.ReferenceUsage.Terminal do
     ])
   end
 
+  # The file the terminal's own browser writes, in the run's directory.
+  # sobelow_skip ["Traversal.FileModule"]
   defp opened!(terminal, port) do
     Enum.find_value(1..(@opened_seconds * 2), fn attempt ->
       if attempt > 1, do: Process.sleep(500)

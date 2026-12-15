@@ -108,6 +108,24 @@ defmodule Ehos.Dev.ReferenceUsage.Console do
     end
   end
 
+  # Dialyzer reads `Mint.WebSocket.new/4` with the headers of an upgrade as never answering
+  # `{:ok, conn, websocket}`, as test/support/cluster_pages.ex says, so it finds no return from
+  # the socket on, and the functions after it never called.
+  @dialyzer {:nowarn_function,
+             loop: 4,
+             connected: 1,
+             disconnected: 1,
+             waited: 2,
+             open: 4,
+             view: 1,
+             wait: 2,
+             heartbeat: 1,
+             received: 2,
+             push: 4,
+             send_frame: 2,
+             connect!: 3,
+             websocket!: 1}
+
   # A page that fails, or a socket that closes, as while EHOS restarts in an upgrade, is counted,
   # and the person signs in again and opens a new socket for the next page.
   defp loop(state, pages, joined, failed) do
@@ -302,7 +320,7 @@ defmodule Ehos.Dev.ReferenceUsage.Console do
 
     {:ok, conn, request} = Mint.WebSocket.upgrade(:wss, conn, path, headers)
     {conn, status, response_headers} = upgraded(conn, request, nil, [])
-    {:ok, conn, websocket} = Mint.WebSocket.new(conn, request, status, response_headers)
+    {conn, websocket} = websocket!(Mint.WebSocket.new(conn, request, status, response_headers))
 
     %{
       conn: conn,
@@ -313,6 +331,11 @@ defmodule Ehos.Dev.ReferenceUsage.Console do
       heartbeat_at: System.monotonic_time(:millisecond) + @heartbeat_ms
     }
   end
+
+  defp websocket!({:ok, conn, websocket}), do: {conn, websocket}
+
+  defp websocket!({:error, _conn, reason}),
+    do: raise("the console refused its socket: #{Exception.message(reason)}")
 
   defp upgraded(conn, request, status, headers) do
     receive do
@@ -327,9 +350,18 @@ defmodule Ehos.Dev.ReferenceUsage.Console do
             _other, acc -> acc
           end)
 
-        if done?, do: {conn, status, headers}, else: upgraded(conn, request, status, headers)
+        upgrade_done(done?, conn, request, status, headers)
     after
       30_000 -> raise "the console did not open its socket within 30 seconds"
     end
   end
+
+  defp upgrade_done(true, conn, _request, status, headers) when is_integer(status),
+    do: {conn, status, headers}
+
+  defp upgrade_done(true, _conn, _request, _status, _headers),
+    do: raise("the console answered its socket's upgrade without a status")
+
+  defp upgrade_done(false, conn, request, status, headers),
+    do: upgraded(conn, request, status, headers)
 end

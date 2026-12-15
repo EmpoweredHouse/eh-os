@@ -145,7 +145,12 @@ defmodule Ehos.Dev.ReferenceUsage.Cgroup do
       0
   """
   @spec working_set(bytes(), bytes()) :: bytes()
-  def working_set(current, inactive_file), do: max(current - inactive_file, 0)
+  def working_set(current, inactive_file)
+      when is_integer(current) and is_integer(inactive_file) and current >= inactive_file,
+      do: current - inactive_file
+
+  def working_set(current, inactive_file) when is_integer(current) and is_integer(inactive_file),
+    do: 0
 
   @doc """
   The number of CPUs in a cpuset list such as `0-1,4`.

@@ -4,15 +4,18 @@ defmodule Ehos.Dev.ReferenceUsageTest do
   import Hammox
 
   alias Ehos.Dev.ClockMock
+  alias Ehos.Dev.Cluster
   alias Ehos.Dev.CommandRunnerMock
+  alias Ehos.Dev.Ehosctl
   alias Ehos.Dev.ReferenceUsage
   alias Ehos.Dev.ReferenceUsage.Cgroup
   alias Ehos.Dev.ReferenceUsage.Console
+  alias Ehos.Dev.ReferenceUsage.Pods
+  alias Ehos.Dev.ReferenceUsage.Report
   alias Ehos.Dev.ReferenceUsage.Sampler
   alias Ehos.Dev.ReferenceUsage.Scenario
   alias Ehos.Dev.ReferenceUsage.Traffic
-  alias Ehos.Dev.ReferenceUsage.Pods
-  alias Ehos.Dev.ReferenceUsage.Report
+  alias Mix.Tasks.Ehos.ReferenceUsage, as: ReferenceUsageTask
 
   doctest Cgroup
   doctest Pods
@@ -157,6 +160,34 @@ defmodule Ehos.Dev.ReferenceUsageTest do
 
       assert Pods.parse("not json") ==
                {:error, "kubectl listed the pods in a form this does not read"}
+
+      stub(CommandRunnerMock, :run, fn "kubectl", _args -> {:error, :not_found} end)
+
+      assert Pods.list(CommandRunnerMock, "k3d-ehos-reference") ==
+               {:error, "`kubectl` is not installed"}
+    end
+
+    test "leaves out the making and readiness of a pod that says neither" do
+      pending = %{
+        "metadata" => %{"uid" => "u1", "namespace" => "ehos", "name" => "job-x"},
+        "status" => %{"conditions" => [%{"type" => "Ready", "status" => "False"}]}
+      }
+
+      unread = %{
+        "metadata" => %{
+          "uid" => "u2",
+          "namespace" => "ehos",
+          "name" => "job-y",
+          "creationTimestamp" => "yesterday"
+        },
+        "status" => %{}
+      }
+
+      assert {:ok, %{"u1" => first, "u2" => second}} =
+               Pods.parse(Jason.encode!(%{"items" => [pending, unread]}))
+
+      assert %{workload: "job-x", created: nil, ready: nil} = first
+      assert %{workload: "job-y", created: nil, ready: nil} = second
     end
   end
 
@@ -346,7 +377,7 @@ defmodule Ehos.Dev.ReferenceUsageTest do
 
   describe "the cluster" do
     test "is the local cluster's k3d configuration with its own name, registry, subnet and memory" do
-      local = YamlElixir.read_from_file!(Ehos.Dev.Cluster.config_file())
+      local = YamlElixir.read_from_file!(Cluster.config_file())
       config = ReferenceUsage.k3d_config(local, "6g")
 
       assert config["metadata"]["name"] == "ehos-reference"
@@ -421,6 +452,100 @@ defmodule Ehos.Dev.ReferenceUsageTest do
     end
   end
 
+  describe "measuring" do
+    test "is refused before anything is made while port 443 is taken" do
+      stub(CommandRunnerMock, :run, fn "k3d", ["cluster", "get", "ehos-reference"] ->
+        {"no nodes found\n", 1}
+      end)
+
+      assert {:error, "Port 443 on 127.0.0.1 is in use" <> _} =
+               ReferenceUsage.measure(runner: CommandRunnerMock, port_free?: &(&1 != 443))
+    end
+
+    test "deletes the cluster when the scenario fails, unless it is kept" do
+      test = self()
+
+      stub(CommandRunnerMock, :run, fn
+        "k3d", ["cluster", "get", "ehos-reference"] ->
+          {"no nodes found\n", 1}
+
+        "k3d", ["cluster", "delete", "ehos-reference"] ->
+          send(test, :deleted)
+          {"", 0}
+
+        "k3d", ["cluster", "create" | _] ->
+          {"no Docker\n", 1}
+      end)
+
+      opts = [runner: CommandRunnerMock, clock: ClockMock, port_free?: fn _port -> true end]
+
+      assert {:error, "`k3d` failed with exit status 1:\nno Docker\n"} =
+               ReferenceUsage.measure(opts)
+
+      assert_received :deleted
+
+      assert {:error, _reason} = ReferenceUsage.measure([keep: true] ++ opts)
+      refute_received :deleted
+    end
+
+    test "says what to install when a program is missing" do
+      stub(CommandRunnerMock, :run, fn "helm", _args -> {:error, :not_found} end)
+
+      assert {:error, "`helm` is not installed" <> _} = ReferenceUsage.values(CommandRunnerMock)
+    end
+
+    test "refuses values helm gives in another form" do
+      stub(CommandRunnerMock, :run, fn "helm", _args -> {"[]", 0} end)
+
+      assert {:error, "helm gave the release's values in a form this does not read"} =
+               ReferenceUsage.values(CommandRunnerMock)
+    end
+
+    test "names the host, Docker, k3s and the versions it measured with" do
+      stub(CommandRunnerMock, :run, fn
+        "sysctl", ["-n", "machdep.cpu.brand_string"] -> {"Apple M3\n", 0}
+        "lscpu", [] -> {"Architecture: aarch64\nModel name:   Neoverse-N1\n", 0}
+        "docker", ["info" | _] -> {"12 8333336064\n", 0}
+        "kubectl", ["--context", "k3d-ehos-reference" | _] -> {"v1.33.4+k3s1", 0}
+        "git", ["rev-parse", "HEAD"] -> {"abc123\n", 0}
+      end)
+
+      facts = ReferenceUsage.facts(CommandRunnerMock, %{"ehos" => "sha256:1"})
+
+      assert facts["host"]["cpu"] in ["Apple M3", "Neoverse-N1"]
+      assert facts["host"]["docker"] == %{"cpus" => 12, "memory_mib" => 7948}
+      assert is_binary(facts["host"]["architecture"])
+
+      assert %{"ehos" => "sha256:1", "k3s" => "v1.33.4+k3s1", "commit" => "abc123"} =
+               facts["versions"]
+
+      assert is_binary(facts["versions"]["chart"])
+      assert facts["versions"]["ehosctl"] == Ehosctl.version()
+    end
+
+    test "leaves out what Docker does not say" do
+      stub(CommandRunnerMock, :run, fn
+        "docker", _args -> {"Cannot connect to the Docker daemon", 1}
+        _program, _args -> {"", 0}
+      end)
+
+      facts = ReferenceUsage.facts(CommandRunnerMock, %{})
+
+      assert facts["host"]["docker"] == nil
+      assert facts["versions"]["commit"] == nil
+    end
+  end
+
+  test "the task refuses options it does not know" do
+    assert_raise Mix.Error, ~r/Usage: mix ehos.reference_usage/, fn ->
+      ReferenceUsageTask.run(["--cpu", "2"])
+    end
+
+    assert_raise Mix.Error, ~r/Usage: mix ehos.reference_usage/, fn ->
+      ReferenceUsageTask.run(["--cpus", "0"])
+    end
+  end
+
   test "writes each run to the file, numbered, or starts it again", %{tmp_dir: dir} do
     path = Path.join(dir, "reference_usage.json")
 
@@ -460,6 +585,23 @@ defmodule Ehos.Dev.ReferenceUsageTest do
     assert [_ | _] = samples
     assert List.last(samples).phase == "steady"
     assert Enum.all?(samples, &(&1.readings.node.working_set == 25))
+  end
+
+  test "counts a sample it could not take as missed, and runs until it is stopped" do
+    stub(ClockMock, :sleep, fn _ms -> :ok end)
+    stub(ClockMock, :utc_now, fn -> ~U[2026-12-15 10:00:00Z] end)
+    stub(CommandRunnerMock, :run, fn "docker", _args -> {"No such container: node\n", 1} end)
+
+    sampler =
+      Sampler.start("node", "k3d-ehos-reference", "warm",
+        runner: CommandRunnerMock,
+        clock: ClockMock,
+        interval: 1
+      )
+
+    assert Sampler.running?(sampler)
+    assert {[], missed} = Sampler.stop(sampler)
+    assert missed > 0
   end
 
   test "runs the setup in a Job of governance's pod template, without its probes or other containers" do

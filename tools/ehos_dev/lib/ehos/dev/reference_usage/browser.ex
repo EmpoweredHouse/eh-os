@@ -111,8 +111,8 @@ defmodule Ehos.Dev.ReferenceUsage.Browser do
     case Regex.run(~r/<meta name="csrf-token" content="([^"]+)"/, page.body,
            capture: :all_but_first
          ) do
-      [csrf] -> csrf
-      nil -> raise "#{what} holds no CSRF token"
+      [csrf] when is_binary(csrf) -> csrf
+      _none -> raise "#{what} holds no CSRF token"
     end
   end
 

@@ -173,12 +173,15 @@ defmodule Ehos.Dev.ReferenceUsage.Traffic do
   @doc "Ends the tunnel `tunnel!/1` opened, and its data session with it."
   @spec close_tunnel(port()) :: :ok
   def close_tunnel(port) do
-    with {:os_pid, pid} <- Port.info(port, :os_pid) do
-      _ = System.cmd("pkill", ["-INT", "-P", Integer.to_string(pid)], stderr_to_stdout: true)
-      _ = System.cmd("kill", ["-INT", Integer.to_string(pid)], stderr_to_stdout: true)
-    end
+    case Port.info(port, :os_pid) do
+      {:os_pid, pid} ->
+        _ = System.cmd("pkill", ["-INT", "-P", Integer.to_string(pid)], stderr_to_stdout: true)
+        _ = System.cmd("kill", ["-INT", Integer.to_string(pid)], stderr_to_stdout: true)
+        :ok
 
-    :ok
+      nil ->
+        :ok
+    end
   end
 
   defp connection!(port, seen) do

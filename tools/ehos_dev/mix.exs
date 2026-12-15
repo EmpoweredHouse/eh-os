@@ -70,7 +70,18 @@ defmodule EhosDev.MixProject do
   defp test_coverage do
     [
       summary: [threshold: 90],
-      ignore_modules: [Ehos.Dev.ClockMock, Ehos.Dev.CommandRunnerMock, Ehos.Dev.EnvironmentMock]
+      ignore_modules: [
+        Ehos.Dev.ClockMock,
+        Ehos.Dev.CommandRunnerMock,
+        Ehos.Dev.EnvironmentMock,
+        # The clients of `mix ehos.reference_usage`, which run only against the reference
+        # installation, as eh-os leaves out the support of its cluster tests (#952).
+        Ehos.Dev.ReferenceUsage.Browser,
+        Ehos.Dev.ReferenceUsage.Console,
+        Ehos.Dev.ReferenceUsage.Scenario,
+        Ehos.Dev.ReferenceUsage.Terminal,
+        Ehos.Dev.ReferenceUsage.Traffic
+      ]
     ]
   end
 

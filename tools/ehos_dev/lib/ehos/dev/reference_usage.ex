@@ -18,6 +18,7 @@ defmodule Ehos.Dev.ReferenceUsage do
   alias Ehos.Dev.Cluster
   alias Ehos.Dev.Ehosctl
   alias Ehos.Dev.ReferenceUsage.Report
+  alias Ehos.Dev.ReferenceUsage.Scenario
   alias EhosPlatform.ClockImpl
   alias EhosPlatform.CommandRunnerImpl
   alias EhosPlatform.Install
@@ -109,19 +110,17 @@ defmodule Ehos.Dev.ReferenceUsage do
   """
   @spec preflight(module(), (pos_integer() -> boolean())) :: :ok | {:error, String.t()}
   def preflight(runner, port_free?) do
-    with :ok <- no_cluster(runner) do
-      case Enum.reject([443, @registry_port], port_free?) do
-        [] ->
-          :ok
-
-        [port | _] ->
-          {:error,
-           "Port #{port} on 127.0.0.1 is in use, and the measurement's cluster needs it. The local " <>
-             "cluster takes 443: stop it with `k3d cluster stop ehos` for the run, and start it " <>
-             "again with `k3d cluster start ehos` afterwards"}
-      end
-    end
+    with :ok <- no_cluster(runner), do: ports_free(Enum.reject([443, @registry_port], port_free?))
   end
+
+  defp ports_free([]), do: :ok
+
+  defp ports_free([port | _]),
+    do:
+      {:error,
+       "Port #{port} on 127.0.0.1 is in use, and the measurement's cluster needs it. The local " <>
+         "cluster takes 443: stop it with `k3d cluster stop ehos` for the run, and start it " <>
+         "again with `k3d cluster start ehos` afterwards"}
 
   defp no_cluster(runner) do
     case runner.run("k3d", ["cluster", "get", @name]) do
@@ -237,16 +236,15 @@ defmodule Ehos.Dev.ReferenceUsage do
     args = ["--kube-context", context(), "get", "values", "ehos", "-n", @namespace, "-o", "json"]
 
     case runner.run("helm", args) do
-      {output, 0} ->
-        case Jason.decode(output) do
-          {:ok, values} when is_map(values) -> {:ok, values}
-          _other -> {:error, "helm gave the release's values in a form this does not read"}
-        end
-
-      result ->
-        failure("helm", result)
+      {output, 0} -> decoded_values(Jason.decode(output))
+      result -> failure("helm", result)
     end
   end
+
+  defp decoded_values({:ok, values}) when is_map(values), do: {:ok, values}
+
+  defp decoded_values(_other),
+    do: {:error, "helm gave the release's values in a form this does not read"}
 
   @doc """
   Adds `run` to the file at `path`, as `Ehos.Dev.ReferenceUsage.Report.add_run/2` does: to the runs
@@ -270,7 +268,7 @@ defmodule Ehos.Dev.ReferenceUsage do
   Measures, with these options, and returns the run, as `write/3` takes it:
 
     * `:cpus` (2) and `:memory` (`"6g"`) — the node's CPUs and memory;
-    * `:traffic` — `Ehos.Dev.ReferenceUsage.Scenario.traffic/1`'s options;
+    * `:traffic` — `Ehos.Dev.ReferenceUsage.Traffic.traffic/1`'s options;
     * `:keep` — keep the cluster afterwards, for a look at it, rather than delete it;
     * `:runner`, `:clock`, `:progress` and `:port_free?` — for tests.
   """
@@ -285,7 +283,7 @@ defmodule Ehos.Dev.ReferenceUsage do
 
     with :ok <- preflight(runner, port_free?) do
       try do
-        Ehos.Dev.ReferenceUsage.Scenario.run(
+        Scenario.run(
           %{runner: runner, clock: clock, progress: progress, cpus: cpus, memory: memory},
           Keyword.get(opts, :traffic, [])
         )

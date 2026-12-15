@@ -113,7 +113,7 @@ defmodule Ehos.Dev.ReferenceUsage.Scenario do
     host = Cluster.host()
     browser = Browser.new(ca_file)
     people = setup!(ctx, target)
-    binary = ok!(Ehosctl.binary(Ehosctl.dir()))
+    binary = value!(Ehosctl.binary(Ehosctl.dir()))
     operator = Terminal.new(dir, "operator", binary, ca_file)
     step(ctx, "Signing the operator in with ehosctl")
 
@@ -185,7 +185,7 @@ defmodule Ehos.Dev.ReferenceUsage.Scenario do
 
       Sampler.phase(sampler, "settle")
       failed = Traffic.stop(sources)
-      Traffic.close_tunnel(tunnel)
+      :ok = Traffic.close_tunnel(tunnel)
       step(ctx, "Letting the installation settle for #{div(@settle_ms, 1000)} seconds")
       :ok = ctx.clock.sleep(@settle_ms)
 
@@ -196,18 +196,16 @@ defmodule Ehos.Dev.ReferenceUsage.Scenario do
 
       {samples, missed} = Sampler.stop(sampler)
 
-      ok!(ReferenceUsage.values(ctx.runner))
+      value!(ReferenceUsage.values(ctx.runner))
       |> run_map(samples, missed, failed, rates, ctx, %{
         "ehos" => %{"installed" => first, "upgraded_to" => second},
         "ledger" => ledger_images()
       })
     after
       # A run that failed leaves no sampler behind.
-      if Process.alive?(sampler_pid(sampler)), do: Sampler.stop(sampler)
+      if Sampler.running?(sampler), do: _ = Sampler.stop(sampler)
     end
   end
-
-  defp sampler_pid(%Sampler{task: task}), do: task.pid
 
   defp run_map(values, samples, missed, failed, rates, ctx, images) do
     summary = Report.summarize(samples, "upgrade")
@@ -272,14 +270,14 @@ defmodule Ehos.Dev.ReferenceUsage.Scenario do
 
   # sobelow_skip ["Traversal.FileModule"]
   defp ca_file!(target, dir) do
-    pem = ok!(Install.ca_certificate(target))
+    pem = value!(Install.ca_certificate(target))
     path = Path.join(dir, "ca.crt")
     File.write!(path, pem)
     path
   end
 
   defp build!(ctx, build_args) do
-    ok!(
+    value!(
       Cluster.build_and_push(ReferenceUsage.cluster(), "ehos", Ehos.Dev.path("."),
         runner: ctx.runner,
         progress: ctx.progress,
@@ -336,7 +334,9 @@ defmodule Ehos.Dev.ReferenceUsage.Scenario do
   end
 
   # The people, from a pod made from governance's pod template that runs the setup once, then is
-  # deleted. Never in a pod that is measured, and before the first sample.
+  # deleted. Never in a pod that is measured, and before the first sample. The script is this
+  # project's own file.
+  # sobelow_skip ["Traversal.FileModule"]
   defp setup!(ctx, target) do
     step(ctx, "Making the people the scenario acts as")
     run = Integer.to_string(System.unique_integer([:positive]))
@@ -348,7 +348,9 @@ defmodule Ehos.Dev.ReferenceUsage.Scenario do
     job = "ehos-reference-setup-#{run}"
 
     template =
-      ok!(json(ctx.runner, ["-n", @namespace, "get", "deployment/ehos-governance", "-o", "json"]))
+      value!(
+        json(ctx.runner, ["-n", @namespace, "get", "deployment/ehos-governance", "-o", "json"])
+      )
 
     manifest = setup_job(job, template["spec"]["template"], script)
 
@@ -366,7 +368,7 @@ defmodule Ehos.Dev.ReferenceUsage.Scenario do
         ])
       )
 
-      logs = ok!(output(ctx.runner, ["-n", @namespace, "logs", "job/#{job}"]))
+      logs = value!(output(ctx.runner, ["-n", @namespace, "logs", "job/#{job}"]))
 
       case Regex.run(~r/^REFERENCE_USAGE (\{.*\})$/m, logs, capture: :all_but_first) do
         [printed] -> printed |> Jason.decode!(keys: :atoms) |> people()
@@ -424,13 +426,11 @@ defmodule Ehos.Dev.ReferenceUsage.Scenario do
   defp kubectl_args(args), do: ["--context", ReferenceUsage.context() | args]
 
   defp json(runner, args) do
-    with {:ok, text} <- output(runner, args) do
-      case Jason.decode(text) do
-        {:ok, decoded} -> {:ok, decoded}
-        _other -> {:error, "kubectl gave something other than JSON"}
-      end
-    end
+    with {:ok, text} <- output(runner, args), do: decoded(Jason.decode(text))
   end
+
+  defp decoded({:ok, decoded}), do: {:ok, decoded}
+  defp decoded(_other), do: {:error, "kubectl gave something other than JSON"}
 
   defp output(runner, args) do
     case runner.run("kubectl", kubectl_args(args)) do
@@ -457,25 +457,27 @@ defmodule Ehos.Dev.ReferenceUsage.Scenario do
   # docs/INSTALLING.md, "Prepare the environments": `shared` serves production, `trial` the
   # ephemeral environments, through the default template `sandbox`.
   defp environments!(operator) do
-    Terminal.json!(operator, ["resources", "classify", "shared", "production"])
-    Terminal.json!(operator, ["resources", "classify", "trial", "non_production"])
-    Terminal.json!(operator, ["env", "create", "production", "--type", "production"])
-    Terminal.json!(operator, ["env", "bind", "production", "shared"])
-    Terminal.json!(operator, ["env", "template", "create", "sandbox", "--default"])
-    Terminal.json!(operator, ["env", "template", "bind", "sandbox", "trial"])
+    _ = Terminal.json!(operator, ["resources", "classify", "shared", "production"])
+    _ = Terminal.json!(operator, ["resources", "classify", "trial", "non_production"])
+    _ = Terminal.json!(operator, ["env", "create", "production", "--type", "production"])
+    _ = Terminal.json!(operator, ["env", "bind", "production", "shared"])
+    _ = Terminal.json!(operator, ["env", "template", "create", "sandbox", "--default"])
+    _bound = Terminal.json!(operator, ["env", "template", "bind", "sandbox", "trial"])
+    :ok
   end
 
   # D-105: a candidate in an ephemeral environment, promoted to production, approved there.
   defp deploy_to_production!(operator, version, candidate_env) do
-    Terminal.json!(operator, [
-      "env",
-      "create",
-      candidate_env,
-      "--app",
-      "ledger",
-      "--template",
-      "sandbox"
-    ])
+    _ =
+      Terminal.json!(operator, [
+        "env",
+        "create",
+        candidate_env,
+        "--app",
+        "ledger",
+        "--template",
+        "sandbox"
+      ])
 
     deployed =
       Terminal.json!(operator, [
@@ -502,57 +504,70 @@ defmodule Ehos.Dev.ReferenceUsage.Scenario do
       ])
 
     promotion = id!(asked, ["promotion", "id"], "the promotion")
-    Terminal.json!(operator, ["approve", promotion, "--yes"])
+    _approved = Terminal.json!(operator, ["approve", promotion, "--yes"])
+    :ok
   end
 
-  defp remove_environment!(operator, name),
-    do: Terminal.json!(operator, ["env", "remove", name, "--app", "ledger", "--confirm", name])
+  defp remove_environment!(operator, name) do
+    _removed =
+      Terminal.json!(operator, ["env", "remove", name, "--app", "ledger", "--confirm", name])
+
+    :ok
+  end
 
   defp ephemeral!(operator, version, name) do
-    Terminal.json!(operator, ["env", "create", name, "--app", "ledger", "--template", "sandbox"])
+    _ =
+      Terminal.json!(operator, ["env", "create", name, "--app", "ledger", "--template", "sandbox"])
 
-    Terminal.json!(operator, [
-      "deploy",
-      "ledger",
-      "--env",
-      name,
-      "--image",
-      version.image,
-      "--manifest",
-      version.manifest
-    ])
+    _ =
+      Terminal.json!(operator, [
+        "deploy",
+        "ledger",
+        "--env",
+        name,
+        "--image",
+        version.image,
+        "--manifest",
+        version.manifest
+      ])
+
+    :ok
   end
 
   # The operator clerks in ledger's production, for the credential the traffic records entries
   # with, and reads its data, for the data session.
   defp access!(operator, email) do
-    Terminal.json!(operator, [
-      "role-bindings",
-      "bind",
-      "ledger.clerk",
-      "--to",
-      email,
-      "--app",
-      "ledger",
-      "--env",
-      "production"
-    ])
+    _ =
+      Terminal.json!(operator, [
+        "role-bindings",
+        "bind",
+        "ledger.clerk",
+        "--to",
+        email,
+        "--app",
+        "ledger",
+        "--env",
+        "production"
+      ])
 
-    Terminal.json!(operator, [
-      "role-bindings",
-      "bind",
-      "ehos.data_reader",
-      "--to",
-      email,
-      "--app",
-      "ledger",
-      "--env",
-      "production",
-      "--for",
-      "4h",
-      "--reason",
-      "The measurement of the reference installation (#952)"
-    ])
+    _ =
+      Terminal.json!(operator, [
+        "role-bindings",
+        "bind",
+        "ehos.data_reader",
+        "--to",
+        email,
+        "--app",
+        "ledger",
+        "--env",
+        "production",
+        "--for",
+        "4h",
+        "--reason",
+        "The measurement of the reference installation (#952)"
+      ])
+
+    :ok
   end
 
   defp credential!(operator) do
@@ -594,7 +609,10 @@ defmodule Ehos.Dev.ReferenceUsage.Scenario do
   defp step(ctx, text), do: ctx.progress.({:step, text})
 
   defp ok!(:ok), do: :ok
-  defp ok!({:ok, value}), do: value
   defp ok!({:error, message}) when is_binary(message), do: raise(message)
   defp ok!({:error, other}), do: raise(inspect(other))
+
+  defp value!({:ok, value}), do: value
+  defp value!({:error, message}) when is_binary(message), do: raise(message)
+  defp value!({:error, other}), do: raise(inspect(other))
 end
