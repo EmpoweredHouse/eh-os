@@ -28,8 +28,8 @@ defmodule EhosWeb.ApplicationLive.Summary do
         new version there.
       </:description>
       <:empty>
-        No production environment that you can see. A production environment shows here when an
-        administrator makes one for {@application.name}.
+        No production environment. A production environment shows here when an administrator makes
+        one.
       </:empty>
       <div class="px-4 py-3">
         <Versions.production
@@ -60,13 +60,20 @@ defmodule EhosWeb.ApplicationLive.Summary do
   """
   @spec waiting(map()) :: Phoenix.LiveView.Rendered.t()
   def waiting(assigns) do
-    asked = MapSet.new(assigns.overview.waiting, & &1.promotion.candidate_id)
+    %{waiting: waiting, candidates: candidates, production: production} = assigns.overview
+    asked = MapSet.new(waiting, &{&1.promotion.candidate_id, &1.promotion.environment_id})
 
+    # A candidate waits for a decision while a production environment has no promotion of it.
     assigns =
       assign(
         assigns,
         :candidates,
-        Enum.reject(assigns.overview.candidates, &MapSet.member?(asked, &1.deployment.id))
+        Enum.filter(
+          candidates,
+          fn candidate ->
+            Enum.any?(production, &(not MapSet.member?(asked, {candidate.deployment.id, &1.id})))
+          end
+        )
       )
 
     ~H"""
@@ -87,11 +94,20 @@ defmodule EhosWeb.ApplicationLive.Summary do
           id={"waiting-promotion-#{waiting.promotion.id}"}
           class="px-4 py-3"
         >
-          {waiting.requested_by || "A person"} asked to promote
+          <bdi>{waiting.requested_by || "A person"}</bdi>
+          asked to promote
           <span class="font-mono text-xs">{short(waiting.promotion.image_digest)}</span>
+          to
+          <span class="font-mono">
+            {environment_name(@overview, waiting.promotion.environment_id)}
+          </span>
           {at(waiting.promotion.inserted_at)}.
-          <span :if={waiting.stale} class="text-fg-secondary">
-            Production changed since, so the request cannot be approved as it is.
+          <%!-- D-105: that production moved is told only to a person who acts there. --%>
+          <span
+            :if={waiting.stale and known?(@overview, waiting.promotion.environment_id)}
+            class="text-fg-secondary"
+          >
+            Production runs another version now, so nobody can approve this request as it is.
           </span>
           <.link
             id={"waiting-promotion-#{waiting.promotion.id}-review"}
@@ -107,9 +123,9 @@ defmodule EhosWeb.ApplicationLive.Summary do
           class="px-4 py-3"
         >
           <span class="font-mono">{candidate.environment.name}</span>
-          runs a candidate, {candidate_name(candidate.deployment)}, deployed {at(
+          runs a candidate, <bdi>{candidate_name(candidate.deployment)}</bdi>, deployed {at(
             candidate.deployment.inserted_at
-          )}<span :if={candidate.by}> by {candidate.by}</span>.
+          )}<span :if={candidate.by}> by <bdi>{candidate.by}</bdi></span>.
           <.link
             id={"waiting-candidate-#{candidate.deployment.id}-promotions"}
             navigate={~p"/applications/#{@application.name}/promotions"}
@@ -141,8 +157,7 @@ defmodule EhosWeb.ApplicationLive.Summary do
     ~H"""
     <.table_card id="ephemeral" title="Ephemeral environments" count={length(@rows)}>
       <:description>
-        Where a person tries a version of {@application.name} before its promotion. Each one
-        expires.
+        Where a person tries a version of {@application.name} before its promotion.
       </:description>
       <:empty>
         No ephemeral environments that you can see. One shows here when a person deploys {@application.name} to it.
@@ -156,7 +171,8 @@ defmodule EhosWeb.ApplicationLive.Summary do
             {row.environment.name}
           </.link>
           <%= if row.deployment do %>
-            runs <span class="font-mono text-xs">{short_image(row.deployment.image)}</span>, {row.deployment.state}.
+            runs <span class="font-mono text-xs">{short_image(row.deployment.image)}</span>
+            <.badge>{row.deployment.state}</.badge>
           <% else %>
             <span class="text-fg-secondary">runs nothing.</span>
           <% end %>
@@ -177,6 +193,11 @@ defmodule EhosWeb.ApplicationLive.Summary do
     </.table_card>
     """
   end
+
+  defp environment_name(overview, id),
+    do: Enum.find_value(overview.production, "production", &(&1.id == id && &1.name))
+
+  defp known?(overview, id), do: match?(%{known: true}, overview.way[id])
 
   defp short("sha256:" <> hex), do: "sha256:" <> String.slice(hex, 0, 12)
   defp short(other), do: other

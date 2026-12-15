@@ -71,9 +71,11 @@ defmodule EhosWeb.ApplicationReadsLiveTest do
     refute "environment_templates" in read
   end
 
-  # A deployment moved where the reader may not see reads nothing again on the Overview and
-  # Environments, which show only the environments the reader could see when they opened.
-  test "a move in an environment the reader may not see reads nothing again", c do
+  # A deployment moved where the reader may not see reads nothing again on Environments, which
+  # shows only the environments the reader could see when they opened. The Overview reads again
+  # what production runs and what waits, which cover every environment of the application, as the
+  # tab Promotions reads them.
+  test "a move where the reader may not see reads nothing again but the promotions", c do
     staging = Ehos.Environments.get_environment_by_name("staging")
     production = environment_fixture(%{name: "production-#{System.unique_integer([:positive])}"})
     reader = person_fixture()
@@ -89,7 +91,10 @@ defmodule EhosWeb.ApplicationReadsLiveTest do
       {_html, seen} =
         moved(view, %Deployment{application_id: c.application.id, environment_id: staging.id})
 
-      assert unseen == [], "#{tab} read #{inspect(unseen)} for a move it does not show"
+      if tab == "",
+        do: assert("promotions" in unseen),
+        else: assert(unseen == [], "#{tab} read #{inspect(unseen)} for a move it does not show")
+
       assert seen != [], "#{tab} read nothing for a move it shows"
     end
   end

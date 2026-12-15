@@ -22,6 +22,7 @@ defmodule EhosWeb.ApplicationLive do
 
   import EhosWeb.ApplicationLive.Frame
 
+  alias Ehos.Builds
   alias Ehos.Deployments
   alias Ehos.Promotions
   alias EhosWeb.ApplicationLive.Summary
@@ -86,13 +87,26 @@ defmodule EhosWeb.ApplicationLive do
   defp read_overview(%{assigns: %{builds?: true}} = socket) do
     %{current_scope: scope, application: application} = socket.assigns
 
-    case Promotions.overview(scope, application.name) do
+    # The cards show no promotion of the history, so none is read.
+    case Promotions.overview(scope, application.name, limit: 0) do
       {:ok, overview} -> assign(socket, :overview, overview)
       {:error, _not_theirs} -> assign(socket, builds?: false, overview: nil)
     end
   end
 
   defp read_overview(socket), do: assign(socket, :overview, nil)
+
+  # D-145: a reader who lost the right since the page opened is not refused again on each event,
+  # as the tab Promotions checks before it reads (`EhosWeb.PromotionsLive`).
+  defp read_again(%{assigns: %{builds?: true}} = socket) do
+    %{current_scope: scope, application: application} = socket.assigns
+
+    if Builds.readable?(scope, application),
+      do: read_overview(socket),
+      else: assign(socket, builds?: false, overview: nil)
+  end
+
+  defp read_again(socket), do: socket
 
   defp listen_promotions(%{assigns: %{builds?: true}} = socket) do
     if connected?(socket), do: :ok = Promotions.subscribe(socket.assigns.application.id)
@@ -102,15 +116,19 @@ defmodule EhosWeb.ApplicationLive do
   defp listen_promotions(socket), do: socket
 
   @impl true
-  # D-223: what runs where, once a deployment of the application moves; production and what waits
-  # also move with it, as with a decision on a promotion.
+  # D-223: what runs where, once a deployment of the application moves in an environment the reader
+  # sees. Production and what waits are read again on any move, as the tab Promotions reads them: a
+  # candidate replaced where the reader does not look withdraws its promotion by its move alone.
   def handle_info({Deployments, :moved, deployment}, socket) do
-    if Tabs.seen?(socket, deployment),
-      do: {:noreply, socket |> assign(:places, Tabs.places(socket)) |> read_overview()},
-      else: {:noreply, socket}
+    socket =
+      if Tabs.seen?(socket, deployment),
+        do: assign(socket, :places, Tabs.places(socket)),
+        else: socket
+
+    {:noreply, read_again(socket)}
   end
 
-  def handle_info({Promotions, _what, _it}, socket), do: {:noreply, read_overview(socket)}
+  def handle_info({Promotions, _what, _it}, socket), do: {:noreply, read_again(socket)}
 
   def handle_info({Deployments, _what, _it}, socket), do: {:noreply, socket}
 end

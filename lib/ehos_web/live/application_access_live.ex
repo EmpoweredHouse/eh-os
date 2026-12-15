@@ -35,7 +35,12 @@ defmodule EhosWeb.ApplicationAccessLive do
         active="access"
         builds?={@builds? or @by_hand?}
         previews?={@previews?}
-        sentence="This page shows the roles of each version, and the role bindings in force."
+        sentence={
+          if(@application.kind == :service,
+            do: "This page shows the versions of the utility service in each environment.",
+            else: "This page shows the roles of each version, and the role bindings in force."
+          )
+        }
       />
 
       <.roles

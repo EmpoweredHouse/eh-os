@@ -83,22 +83,14 @@ defmodule EhosWeb.ApplicationLive.Tabs do
   def seen?(%{assigns: %{tabs: environments}}, %{environment_id: id}),
     do: Enum.any?(environments, &(&1.id == id))
 
-  @doc """
-  Each environment the reader may see, with the deployment in force there: from `in_force`, as
-  `Ehos.Deployments.in_force_by_environment/1` gives them, when the caller read them already.
-  """
-  @spec places(Phoenix.LiveView.Socket.t(), %{Ecto.UUID.t() => map()} | nil) :: [map()]
-  def places(socket, in_force \\ nil)
+  @doc "Each environment the reader may see, with the deployment in force there."
+  @spec places(Phoenix.LiveView.Socket.t()) :: [map()]
+  def places(%{assigns: %{application: application, tabs: environments}}) do
+    in_force = Deployments.in_force_by_environment(application.id)
 
-  def places(%{assigns: %{application: application}} = socket, nil),
-    do: places(socket, Deployments.in_force_by_environment(application.id))
-
-  def places(%{assigns: %{tabs: environments}}, in_force),
-    do:
-      for(
-        environment <- environments,
+    for environment <- environments,
         do: %{environment: environment, deployment: in_force[environment.id]}
-      )
+  end
 
   @doc "Sends the reader to the application's Overview, a LiveView of its own."
   @spec to_overview(Phoenix.LiveView.Socket.t()) :: Phoenix.LiveView.Socket.t()
