@@ -178,6 +178,10 @@ With it:
   service otherwise.
 - Good, because ELv2 is published, short and already used by Elastic and Airbyte, so a legal
   department meets a license it has reviewed before.
+- Good, because eh-os starts under ELv2. Projects that moved from an open-source license to a
+  source-available one met a fork under a foundation, as HashiCorp, Elastic and Redis did; projects
+  that started source-available, as Airbyte and n8n did, met criticism of the words "open source"
+  but no fork ([research](../research/open-core-editions.md)).
 - Good, because a software house or a legal department reads the answer to "is this a managed
   service?" in the FAQ, not only in ELv2's general words.
 - Good, because a company can try EHOS in a sandbox without installing anything.
@@ -205,8 +209,10 @@ With it:
 - Bad, because a sandbox makes EmpoweredHouse run servers for people who pay nothing, and process
   their data. Mitigation: each sandbox is isolated and limited, lives at most ten days, and opens
   only under its terms of use and GDPR notice.
-- Bad, because a CLA adds a step before a first contribution. Mitigation: a GitHub check that asks
-  once, in the pull request.
+- Bad, because a CLA adds a step before a first contribution, and lets EmpoweredHouse change the
+  license later, which contributors fear after HashiCorp and Redis did so. Mitigation: a GitHub
+  check that asks once, in the pull request; a released version keeps the license it was released
+  under; and the FAQ says what the CLA allows.
 - Neutral: the README and the vision, which today say no license is selected, change in the pull
   request that adds `LICENSE` and `docs/licensing.md`, once this record is accepted. D-20 in
   [ADR.md](../ADR.md) then gets an *Amended by* paragraph, its index row names this record, and the
