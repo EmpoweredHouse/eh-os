@@ -40,7 +40,8 @@ defmodule EhosWeb.ApplicationLive.Format do
 
   @doc """
   The three facts of an application for a list of applications (`Ehos.Deployments.facts/2`), as
-  the list writes them: `—` for each when the reader may read none of its deployments.
+  the list writes them: `—` for each when the reader may read none of its deployments, and for
+  what runs in production or the previews when the reader may read no environment of that kind.
   """
   @spec facts(Ehos.Deployments.facts() | nil) :: %{
           in_production: String.t(),
@@ -51,10 +52,13 @@ defmodule EhosWeb.ApplicationLive.Format do
 
   def facts(facts),
     do: %{
-      in_production: in_production(facts.in_production),
-      previews: Integer.to_string(facts.previews),
+      in_production: unknown_or(facts.in_production, &in_production/1),
+      previews: unknown_or(facts.previews, &Integer.to_string/1),
       last_deployed: last_deployed(facts.last_deployed_at)
     }
+
+  defp unknown_or(nil, _write), do: "—"
+  defp unknown_or(fact, write), do: write.(fact)
 
   @doc "What a person reads for a kind of workload (D-175)."
   @spec kind(:application | :service) :: String.t()

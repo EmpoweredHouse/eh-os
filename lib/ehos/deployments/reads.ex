@@ -758,12 +758,15 @@ defmodule Ehos.Deployments.Reads do
         %{environment: environment.name, image: image}
       end)
 
+    ephemeral = Environments.ephemeral_of(readable)
+
     previews =
-      readable
-      |> Environments.ephemeral_of()
+      ephemeral
       |> Enum.filter(&visible.(&1.application_id, &1))
       |> Enum.frequencies_by(& &1.application_id)
 
+    production_ids = Environments.production_ids()
+    ephemeral_ids = Enum.group_by(ephemeral, & &1.application_id, & &1.id)
     last_deployed = last_deployed(held, readable)
     readable = MapSet.new(readable)
 
@@ -771,13 +774,28 @@ defmodule Ehos.Deployments.Reads do
       facts =
         if MapSet.member?(readable, id),
           do: %{
-            in_production: Map.get(in_production, id, []),
-            previews: Map.get(previews, id, 0),
+            in_production: reached(held, id, production_ids, Map.get(in_production, id, [])),
+            previews: reached(held, id, Map.get(ephemeral_ids, id, []), Map.get(previews, id, 0)),
             last_deployed_at: Map.get(last_deployed, id)
           }
 
       {id, facts}
     end)
+  end
+
+  # #2501: `fact` when `held` reaches any of the application's environments `environment_ids`, the
+  # kind the fact describes; nil when it reaches none, so the reader learns nothing of them, not
+  # that there is nothing there.
+  defp reached(held, application_id, environment_ids, fact) do
+    reaches? =
+      Enum.any?(held, fn
+        :platform -> true
+        {:application, ^application_id} -> true
+        {:application, ^application_id, e} -> e in environment_ids
+        _other -> false
+      end)
+
+    if reaches?, do: fact
   end
 
   # Whether `held` reaches any environment of the application: a reader who may read none of its
