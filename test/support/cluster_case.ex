@@ -1203,20 +1203,25 @@ defmodule Ehos.ClusterCase do
       ~r/((?:password|userinfo)"?\s*(?::|=>)\s*")(?:[^"\\]++|\\.)*+/i,
       "\\1[password]"
     )
-    # The same in a JSON log line, its quotes escaped: the value ends at the next `\"`.
+    # The same in a JSON log line, its quotes escaped: the value ends at the next `\"`, and a
+    # quote inside it is `\\\"`.
     |> String.replace(
-      ~r/((?:password|userinfo)(?:\\")?\s*(?::|=>)\s*\\")(?:[^"\\]++|\\(?!")[^"])*+/i,
+      ~r/((?:password|userinfo)(?:\\")?\s*(?::|=>)\s*\\")(?:[^"\\]++|\\\\(?:\\.|[^"\\])|\\[^"\\])*+/i,
       "\\1[password]"
     )
     |> String.replace(
-      ~r/(password=)(?:'(?:[^'\\]++|\\.)*+'|"(?:[^"\\]++|\\.)*+"|[^\s&;"']++)/i,
+      ~r/(password=)(?:\\"(?:[^"\\]++|\\\\(?:\\.|[^"\\])|\\[^"\\])*+\\"|'(?:[^'\\]++|\\.)*+'|"(?:[^"\\]++|\\.)*+"|[^\s&;"'\\]++)/i,
       "\\1[password]"
     )
-    |> String.replace(~r/(authority:\s*"[^":@]*:)[^"]*@/, "\\1[password]@")
+    |> String.replace(~r/(authority:\s*\\?"[^":@\\]*:)[^"]*@/, "\\1[password]@")
     # An authority whose password holds `/`, `?` or `#` ends there, so its `@` is in the path.
     |> String.replace(
       ~r/(authority:\s*"[^":@]*:)(?![0-9]*")(?:[^"\\@]++|\\.)*+"/,
       "\\1[password]\""
+    )
+    |> String.replace(
+      ~r/(authority:\s*\\"[^":@\\]*:)(?![0-9]*\\")[^"\\@]*+\\"/,
+      "\\1[password]\\\\\""
     )
   end
 
