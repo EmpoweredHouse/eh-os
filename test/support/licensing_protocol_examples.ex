@@ -1,6 +1,6 @@
 defmodule Ehos.LicensingProtocolExamples do
   @moduledoc """
-  The example exchanges of the licensing protocol (D-212, #2588): what an installation sends
+  The example exchanges of the licensing protocol (D-212): what an installation sends
   `get-license.empowered.house` and what the server answers, as the files in
   `test/support/fixtures/licensing/protocol/` hold them. eh-os's tests replay them against its
   client, and `ehos_license`'s CI checks its server against a copy of them (the plan's decision 5).
@@ -13,8 +13,9 @@ defmodule Ehos.LicensingProtocolExamples do
   and `Ehos.LicensingProtocolExamplesTest` fails while a file and this module differ. Ed25519
   signatures are deterministic, so the same keys and claims give the same bytes.
 
-  The keys are test keys: their private halves live in test support only, never in `priv/`, and no
-  release trusts their `kid`s.
+  The keys are test keys: they live in test support only, and no release trusts them, which
+  `Ehos.LicensingProtocolExamplesTest` holds by looking for their `kid`s and public halves outside
+  `test/`.
   """
 
   @dir Path.expand("fixtures/licensing/protocol", __DIR__)
@@ -51,27 +52,31 @@ defmodule Ehos.LicensingProtocolExamples do
 
   @doc """
   The test keys, by role: `license_server` signs licenses, `standby` takes over when that key is
-  revoked, `installation` signs what the installation sends. Each as a private JOSE key.
+  revoked, `installation` signs what the installation sends. Each with its private JOSE key, its
+  `kid` (the RFC 7638 thumbprint, SHA-256, base64url) and its public half as a JWK map.
   """
-  @spec keys() :: %{String.t() => JOSE.JWK.t()}
+  @spec keys() :: %{String.t() => %{jwk: JOSE.JWK.t(), kid: String.t(), public: map()}}
   def keys do
     @dir
     |> Path.join("test_keys.json")
     |> File.read!()
     |> Jason.decode!()
-    |> Map.new(fn {role, map} -> {role, JOSE.JWK.from_map(Map.delete(map, "kid"))} end)
+    |> Map.new(fn {role, map} -> {role, key(Map.delete(map, "kid"))} end)
   end
 
-  @doc "The `kid` of a test key: its RFC 7638 thumbprint, SHA-256, base64url."
+  defp key(map) do
+    jwk = JOSE.JWK.from_map(map)
+    {_modules, public} = JOSE.JWK.to_public_map(jwk)
+    %{jwk: jwk, kid: JOSE.JWK.thumbprint(jwk), public: public}
+  end
+
+  @doc "The `kid` of a test key."
   @spec kid(String.t()) :: String.t()
-  def kid(role), do: JOSE.JWK.thumbprint(Map.fetch!(keys(), role))
+  def kid(role), do: Map.fetch!(keys(), role).kid
 
   @doc "The public half of a test key, as a JWK map."
   @spec public(String.t()) :: map()
-  def public(role) do
-    {_modules, map} = keys() |> Map.fetch!(role) |> JOSE.JWK.to_public_map()
-    map
-  end
+  def public(role), do: Map.fetch!(keys(), role).public
 
   @doc "Every example, by its file name."
   @spec examples() :: %{String.t() => map()}
@@ -92,13 +97,15 @@ defmodule Ehos.LicensingProtocolExamples do
         report_revoked_license(keys),
         report_revoked_key(keys),
         report_refused_audience(keys),
-        report_refused_replay(keys)
+        report_refused_replay(keys),
+        report_refused_stale(keys),
+        report_refused_signature(keys)
       ],
       fn example -> {example["name"] <> ".json", example} end
     )
   end
 
-  @doc "Writes every example to its file, as JSON with sorted keys."
+  @doc "Writes every example to its file, as indented JSON."
   @spec write!() :: :ok
   def write! do
     Enum.each(examples(), fn {file, example} ->
@@ -124,7 +131,7 @@ defmodule Ehos.LicensingProtocolExamples do
         "path" => "/oauth/device_authorization",
         "headers" => %{"content-type" => @form, "accept" => "application/json"},
         "form" => %{
-          "client_id" => kid("installation"),
+          "client_id" => keys["installation"].kid,
           "scope" => "license",
           "client_assertion_type" => @assertion_type,
           "client_assertion" => assertion.token
@@ -187,7 +194,7 @@ defmodule Ehos.LicensingProtocolExamples do
   end
 
   defp token_success(keys) do
-    ce = license(keys, "license_server", ce_claims())
+    ce = license(keys, "license_server", ce_claims(keys))
 
     poll(
       keys,
@@ -214,7 +221,7 @@ defmodule Ehos.LicensingProtocolExamples do
         "form" => %{
           "grant_type" => @device_grant,
           "device_code" => @device_code,
-          "client_id" => kid("installation"),
+          "client_id" => keys["installation"].kid,
           "client_assertion_type" => @assertion_type,
           "client_assertion" => assertion.token
         }
@@ -230,15 +237,15 @@ defmodule Ehos.LicensingProtocolExamples do
     sign(
       keys,
       "installation",
-      %{"typ" => "ehos-registration+jwt", "kid" => kid("installation")},
+      %{"typ" => "ehos-registration+jwt", "kid" => keys["installation"].kid},
       %{
-        "iss" => kid("installation"),
-        "sub" => kid("installation"),
+        "iss" => keys["installation"].kid,
+        "sub" => keys["installation"].kid,
         "aud" => @server,
         "iat" => time,
         "exp" => time + 60,
         "jti" => jti,
-        "cnf" => %{"jwk" => public("installation")}
+        "cnf" => %{"jwk" => keys["installation"].public}
       }
     )
   end
@@ -247,7 +254,7 @@ defmodule Ehos.LicensingProtocolExamples do
 
   defp report_nothing_new(keys) do
     report = report(keys, @first_report, "2d7a4f10-0c9e-4e61-8b3a-7f5e1d2c3b01", @ce_jti, :full)
-    ce = license(keys, "license_server", ce_claims())
+    ce = license(keys, "license_server", ce_claims(keys))
 
     example(
       "07-report-nothing-new",
@@ -263,7 +270,7 @@ defmodule Ehos.LicensingProtocolExamples do
     report =
       report(keys, @first_report, "2d7a4f10-0c9e-4e61-8b3a-7f5e1d2c3b02", @ce_jti, :minimal)
 
-    ce = license(keys, "license_server", ce_claims())
+    ce = license(keys, "license_server", ce_claims(keys))
 
     example(
       "08-report-minimal",
@@ -277,8 +284,8 @@ defmodule Ehos.LicensingProtocolExamples do
 
   defp report_new_license(keys) do
     report = report(keys, @first_report, "2d7a4f10-0c9e-4e61-8b3a-7f5e1d2c3b03", @ce_jti, :full)
-    ce = license(keys, "license_server", ce_claims())
-    ee = license(keys, "license_server", ee_claims())
+    ce = license(keys, "license_server", ce_claims(keys))
+    ee = license(keys, "license_server", ee_claims(keys))
 
     example(
       "09-report-new-license",
@@ -296,7 +303,7 @@ defmodule Ehos.LicensingProtocolExamples do
 
   defp report_revoked_license(keys) do
     report = report(keys, @second_report, "2d7a4f10-0c9e-4e61-8b3a-7f5e1d2c3b04", @ee_jti, :full)
-    ce = license(keys, "license_server", ce_claims())
+    ce = license(keys, "license_server", ce_claims(keys))
 
     example(
       "10-report-revoked-license",
@@ -310,16 +317,21 @@ defmodule Ehos.LicensingProtocolExamples do
 
   defp report_revoked_key(keys) do
     report = report(keys, @second_report, "2d7a4f10-0c9e-4e61-8b3a-7f5e1d2c3b05", @ee_jti, :full)
-    ce = license(keys, "standby", ce_claims())
-    ee = license(keys, "standby", ee_claims())
+    ce = license(keys, "standby", ce_claims(keys))
+    ee = license(keys, "standby", ee_claims(keys))
 
     statement =
-      sign(keys, "standby", %{"typ" => "ehos-key-revocation+jwt", "kid" => kid("standby")}, %{
-        "iss" => @server,
-        "iat" => @second_report - @day,
-        "jti" => "e4a1c9b2-7d3f-4a6e-9c8b-1f2e3d4c5b01",
-        "revoked_kid" => kid("license_server")
-      })
+      sign(
+        keys,
+        "standby",
+        %{"typ" => "ehos-key-revocation+jwt", "kid" => keys["standby"].kid},
+        %{
+          "iss" => @server,
+          "iat" => @second_report - @day,
+          "jti" => "e4a1c9b2-7d3f-4a6e-9c8b-1f2e3d4c5b01",
+          "revoked_kid" => keys["license_server"].kid
+        }
+      )
 
     example(
       "11-report-revoked-key",
@@ -372,11 +384,49 @@ defmodule Ehos.LicensingProtocolExamples do
     )
   end
 
+  defp report_refused_stale(keys) do
+    report =
+      report(keys, @first_report - 600, "2d7a4f10-0c9e-4e61-8b3a-7f5e1d2c3b07", @ce_jti, :full)
+
+    example(
+      "14-report-refused-stale",
+      "A report signed 10 minutes before it arrives, more than the 300 seconds the server accepts. The server refuses it, so it keeps each jti only for that window.",
+      @first_report,
+      report_request(report.token),
+      response(400, %{
+        "error" => "stale_report",
+        "error_description" => "The report was signed too long ago or too far ahead."
+      }),
+      [decoded("/request/body", report)]
+    )
+  end
+
+  defp report_refused_signature(keys) do
+    # Claims of the installation, signed with another key: the standby key stands in for any key
+    # that is not the one the installation registered.
+    report =
+      report(keys, @first_report, "2d7a4f10-0c9e-4e61-8b3a-7f5e1d2c3b08", @ce_jti, :full,
+        signer: "standby"
+      )
+
+    example(
+      "15-report-refused-signature",
+      "A report that names the installation but is signed with another key. The server verifies it with the key it learned at registration, and refuses it.",
+      @first_report,
+      report_request(report.token),
+      response(400, %{
+        "error" => "invalid_signature",
+        "error_description" => "The signature does not hold with the key of this installation."
+      }),
+      [decoded("/request/body", report)]
+    )
+  end
+
   # D-212, "The report": the installation, the license in force and the version; the counts and
   # the features in use unless an administrator turned the report off.
   defp report(keys, time, jti, license, kind, opts \\ []) do
     minimum = %{
-      "iss" => kid("installation"),
+      "iss" => keys["installation"].kid,
       "aud" => Keyword.get(opts, :aud, @server),
       "iat" => time,
       "jti" => jti,
@@ -400,8 +450,8 @@ defmodule Ehos.LicensingProtocolExamples do
 
     sign(
       keys,
-      "installation",
-      %{"typ" => "ehos-report+jwt", "kid" => kid("installation")},
+      Keyword.get(opts, :signer, "installation"),
+      %{"typ" => "ehos-report+jwt", "kid" => keys["installation"].kid},
       claims
     )
   end
@@ -425,10 +475,10 @@ defmodule Ehos.LicensingProtocolExamples do
 
   ## Licenses
 
-  defp ce_claims do
+  defp ce_claims(keys) do
     %{
       "iss" => @server,
-      "sub" => kid("installation"),
+      "sub" => keys["installation"].kid,
       "org" => "Example Company",
       "edition" => "ce",
       "features" => [],
@@ -439,10 +489,10 @@ defmodule Ehos.LicensingProtocolExamples do
     }
   end
 
-  defp ee_claims do
+  defp ee_claims(keys) do
     %{
       "iss" => @server,
-      "sub" => kid("installation"),
+      "sub" => keys["installation"].kid,
       "org" => "Example Company",
       "edition" => "ee",
       "features" => [],
@@ -455,7 +505,7 @@ defmodule Ehos.LicensingProtocolExamples do
   end
 
   defp license(keys, role, claims) do
-    sign(keys, role, %{"typ" => "ehos-license+jwt", "kid" => kid(role)}, claims)
+    sign(keys, role, %{"typ" => "ehos-license+jwt", "kid" => keys[role].kid}, claims)
   end
 
   ## Building blocks
@@ -466,6 +516,7 @@ defmodule Ehos.LicensingProtocolExamples do
     {_modules, token} =
       keys
       |> Map.fetch!(role)
+      |> Map.fetch!(:jwk)
       |> JOSE.JWS.sign(Jason.encode!(claims), header)
       |> JOSE.JWS.compact()
 

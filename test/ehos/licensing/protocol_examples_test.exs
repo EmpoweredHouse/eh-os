@@ -1,5 +1,5 @@
 defmodule Ehos.LicensingProtocolExamplesTest do
-  # D-212 and the licensing plan's decision 5 (#2588): the examples that eh-os and the license
+  # D-212 and the licensing plan's decision 5: the examples that eh-os and the license
   # server both test against are well formed, and every signed token in them holds.
   use ExUnit.Case, async: true
 
@@ -13,8 +13,15 @@ defmodule Ehos.LicensingProtocolExamplesTest do
   @report_minimum ~w(iss aud iat jti license version)
   @report_full @report_minimum ++ ~w(applications utility_services environments features_in_use)
 
-  # The `iat` of a license may be ahead of the installation's clock by this much (D-212).
+  @license_ce ~w(iss sub org edition features report jti iat nbf)
+  @license_ee @license_ce ++ ~w(exp)
+  @statement_claims ~w(iss iat jti revoked_kid)
+  @assertion_claims ~w(iss sub aud iat exp jti cnf)
+
+  # D-212's "small skew": how far ahead of the receiver's clock an `iat` may be.
   @skew 60
+  # How old a report or an assertion may be when the server receives it.
+  @max_age 300
 
   setup_all do
     files =
@@ -72,11 +79,16 @@ defmodule Ehos.LicensingProtocolExamplesTest do
       end
     end
 
-    test "hold no private key that priv/ also holds" do
-      private_halves = for {_role, map} <- test_keys(), do: map["d"]
+    test "hold test keys that nothing outside test/ names, so no release trusts them" do
+      names = for {_role, map} <- test_keys(), field <- ~w(kid x d), do: map[field]
 
-      for path <- Path.wildcard("priv/**/*"), File.regular?(path), half <- private_halves do
-        refute File.read!(path) =~ half, "#{path} holds a private test key"
+      for dir <- ~w(priv config lib rel deploy),
+          path <- Path.wildcard("#{dir}/**/*"),
+          File.regular?(path),
+          contents = File.read!(path),
+          name <- names do
+        refute String.contains?(contents, name),
+               "#{path} names a test key of the licensing protocol"
       end
     end
   end
@@ -139,7 +151,8 @@ defmodule Ehos.LicensingProtocolExamplesTest do
         assert claims["iss"] == installation and claims["sub"] == installation, file
         assert claims["aud"] == Examples.server(), file
         assert claims["iat"] == example["time"], file
-        assert claims["exp"] > claims["iat"] and claims["exp"] - claims["iat"] <= 300, file
+        assert claims["exp"] > claims["iat"] and claims["exp"] - claims["iat"] <= @max_age, file
+        assert Enum.sort(Map.keys(claims)) == Enum.sort(@assertion_claims), file
       end
     end
 
@@ -157,22 +170,20 @@ defmodule Ehos.LicensingProtocolExamplesTest do
 
       assert body["token_type"] == "N_A"
 
-      assert license!(body["access_token"], "license_server", files["06-token-success.json"])[
-               "edition"
-             ] == "ce"
+      assert %{"edition" => "ce"} =
+               license!(body["access_token"], "license_server", files["06-token-success.json"])
     end
   end
 
   describe "the report" do
     test "is signed by the installation's key and has exactly D-212's fields", %{files: files} do
-      for {file, %{"request" => %{"path" => "/api/v1/reports", "body" => body}} = example} <-
-            files do
+      for {file, %{"request" => %{"path" => "/api/v1/reports", "body" => body}}} <- files,
+          file != "15-report-refused-signature.json" do
         {header, claims} = verified!(body, JOSE.JWK.from_map(Examples.public("installation")))
 
         assert header["typ"] == @report_typ, file
         assert header["kid"] == Examples.kid("installation"), file
         assert claims["iss"] == Examples.kid("installation"), file
-        assert claims["iat"] <= example["time"], file
 
         assert Enum.sort(Map.keys(claims)) in [
                  Enum.sort(@report_minimum),
@@ -192,6 +203,55 @@ defmodule Ehos.LicensingProtocolExamplesTest do
           do: assert(aud != Examples.server()),
           else: assert(aud == Examples.server(), file)
       end
+    end
+
+    test "is signed at most 300 seconds before it arrives, except in the refusal of a stale one",
+         %{files: files} do
+      for {file, %{"request" => %{"path" => "/api/v1/reports", "body" => body}} = example} <-
+            files do
+        age = example["time"] - peek(body)["iat"]
+
+        if file == "14-report-refused-stale.json",
+          do: assert(age > @max_age),
+          else: assert(age >= -@skew and age <= @max_age, file)
+      end
+    end
+
+    test "names the license in force, and only features that license names", %{files: files} do
+      ce = peek(files["06-token-success.json"]["response"]["body"]["access_token"])
+
+      ee =
+        files["09-report-new-license.json"]["response"]["body"]["licenses"]
+        |> Enum.map(&peek/1)
+        |> Enum.find(&(&1["edition"] == "ee"))
+
+      for {file, %{"request" => %{"path" => "/api/v1/reports", "body" => body}}} <- files do
+        # The EE license reached the installation in 09's answer, and holds until 10's revokes it.
+        in_force =
+          if file in ~w(10-report-revoked-license.json 11-report-revoked-key.json),
+            do: ee,
+            else: ce
+
+        claims = peek(body)
+
+        assert claims["license"] == in_force["jti"], file
+
+        assert Enum.all?(Map.get(claims, "features_in_use", []), &(&1 in in_force["features"])),
+               file
+      end
+    end
+
+    test "with another key's signature does not verify with the installation's key", %{
+      files: files
+    } do
+      body = files["15-report-refused-signature.json"]["request"]["body"]
+      jwk = JOSE.JWK.from_map(Examples.public("installation"))
+
+      assert {false, _payload, _jws} = JOSE.JWS.verify_strict(jwk, ["Ed25519"], body)
+      assert peek(body)["iss"] == Examples.kid("installation")
+
+      assert files["15-report-refused-signature.json"]["response"]["body"]["error"] ==
+               "invalid_signature"
     end
 
     test "the minimal report carries only the installation, the license and the version", %{
@@ -219,7 +279,9 @@ defmodule Ehos.LicensingProtocolExamplesTest do
              "response" => %{"status" => 400} = response
            }} <-
             files do
-        assert response["body"]["error"] in ~w(invalid_audience replayed_report), file
+        assert response["body"]["error"] in ~w(invalid_audience replayed_report stale_report invalid_signature),
+               file
+
         assert is_binary(response["body"]["error_description"]), file
       end
     end
@@ -293,6 +355,7 @@ defmodule Ehos.LicensingProtocolExamplesTest do
       assert claims["iss"] == Examples.server()
       assert claims["iat"] <= example["time"]
       assert is_binary(claims["jti"])
+      assert Enum.sort(Map.keys(claims)) == Enum.sort(@statement_claims)
 
       before =
         files["09-report-new-license.json"]["response"]["body"]["licenses"] |> Enum.map(&peek/1)
@@ -333,7 +396,8 @@ defmodule Ehos.LicensingProtocolExamplesTest do
     assert header["typ"] == @license_typ
     assert header["kid"] == Examples.kid(role)
     assert claims["iss"] == Examples.server()
-    assert is_binary(claims["sub"]) and is_binary(claims["org"]) and is_binary(claims["jti"])
+    assert claims["sub"] == Examples.kid("installation")
+    assert is_binary(claims["org"]) and is_binary(claims["jti"])
     assert claims["iat"] <= now + @skew
     assert claims["report"] == "none" or claims["report"] in 1..30
     assert is_list(claims["features"])
@@ -341,9 +405,10 @@ defmodule Ehos.LicensingProtocolExamplesTest do
     case claims["edition"] do
       "ce" ->
         assert claims["features"] == []
-        refute Map.has_key?(claims, "exp")
+        assert Enum.sort(Map.keys(claims)) == Enum.sort(@license_ce)
 
       "ee" ->
+        assert Enum.sort(Map.keys(claims)) == Enum.sort(@license_ee)
         assert is_integer(claims["exp"]) and claims["exp"] > claims["nbf"]
         assert claims["exp"] > now
     end
