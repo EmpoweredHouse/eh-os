@@ -1,6 +1,6 @@
 project: ehos
 kind: Changed
-body: Each page of the console has an address under the application, the installation or the account that it shows. For example, the builds of an application are at `/applications/<name>/builds`, the audit record at `/installation/audit`, and your sign-ins at `/account/sign-ins`. Each tab of an application is a page of its own. An earlier address still opens its page: the console sends the browser to the new address. A bookmark or a link in a mail keeps working. API addresses do not change. On the page of your sign-ins, the account menu now marks Sign-ins, not Profile.
+body: "Each page of the console has an address under the application, the installation or the account that it shows. For example, the builds of an application are at `/applications/<name>/builds`, the audit record at `/installation/audit`, and your sign-ins at `/account/sign-ins`. Each tab of an application is a page of its own. An earlier address still opens its page: the console sends the browser to the new address. A bookmark or a link in a mail keeps working. API addresses do not change. On the page of your sign-ins, the account menu now marks Sign-ins, not Profile."
 time: 2026-12-15T00:30:00.000000+01:00
 custom:
     Breaking: "No"
