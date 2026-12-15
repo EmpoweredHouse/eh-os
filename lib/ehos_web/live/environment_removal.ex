@@ -1,7 +1,7 @@
 defmodule EhosWeb.EnvironmentRemoval do
   @moduledoc """
   Removes an ephemeral environment from a list, typed by its name (D-156), as the Environments
-  list, the deploy page at the count and an application's Builds tab offer it: **Remove** opens
+  list, the deploy page at the count and an application's Promotions tab offer it: **Remove** opens
   the confirmation under the list, **Cancel** closes it, and the removal is decided by its name,
   as on the environment's own page (D-100). Each page says what it offers; what follows a removal
   is the page's own.

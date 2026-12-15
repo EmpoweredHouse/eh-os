@@ -127,7 +127,7 @@ defmodule EhosWeb.ObjectHooksTest do
       assert socket.assigns.object.title == "office"
 
       assert Enum.map(tabs(result), &elem(&1, 0)) ==
-               ~w(overview builds releases environments previews access domains secrets logs settings)
+               ~w(overview promotions environments previews access domains secrets logs settings)
 
       assert {"logs", "/applications/office/logs"} in tabs(result)
     end

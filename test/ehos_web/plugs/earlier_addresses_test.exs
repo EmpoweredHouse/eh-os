@@ -7,8 +7,12 @@ defmodule EhosWeb.Plugs.EarlierAddressesTest do
 
   # An earlier path alone, and its new address.
   @paths [
-    {"/applications/ledger/promotions", "/applications/ledger/releases"},
-    {"/applications/ledger/promotions/42", "/applications/ledger/releases/42"},
+    # D-235: the tabs Builds and Releases, one tab Promotions; each answers 302 for one release of
+    # its own, whatever release the change to 301 is in.
+    {"/applications/ledger/builds", "/applications/ledger/promotions"},
+    {"/applications/ledger/builds/deploy", "/applications/ledger/promotions/deploy"},
+    {"/applications/ledger/releases", "/applications/ledger/promotions"},
+    {"/applications/ledger/releases/42", "/applications/ledger/promotions/42"},
     {"/applications/ledger/deployment-trusts", "/applications/ledger/settings"},
     {"/environments", "/installation/environments"},
     {"/environments/staging", "/installation/environments/staging"},
@@ -36,10 +40,10 @@ defmodule EhosWeb.Plugs.EarlierAddressesTest do
 
   # An earlier address that a query names, and its new address.
   @queries [
-    {"/applications/ledger?tab=builds", "/applications/ledger/builds"},
-    {"/applications/ledger?tab=builds&ref=main", "/applications/ledger/builds?ref=main"},
-    {"/deploy?application=ledger", "/applications/ledger/builds/deploy"},
-    {"/deploy?application=ledger&build=7", "/applications/ledger/builds/deploy?build=7"},
+    {"/applications/ledger?tab=builds", "/applications/ledger/promotions"},
+    {"/applications/ledger?tab=builds&ref=main", "/applications/ledger/promotions?ref=main"},
+    {"/deploy?application=ledger", "/applications/ledger/promotions/deploy"},
+    {"/deploy?application=ledger&build=7", "/applications/ledger/promotions/deploy?build=7"},
     {"/applications/ledger?tab=environments", "/applications/ledger/environments"},
     {"/applications/ledger?environment=staging", "/applications/ledger/environments/staging"},
     {"/applications/ledger?tab=environments&environment=staging",
@@ -74,17 +78,32 @@ defmodule EhosWeb.Plugs.EarlierAddressesTest do
         do: refute_moved(get(conn, path))
   end
 
+  # D-235: `releases/deploy` was never a page, so it does not become the page that deploys by hand.
+  test "an address of Releases that was never a page is not sent on", %{conn: conn} do
+    refute_moved(get(conn, "/applications/ledger/releases/deploy"))
+  end
+
   test "a value that names another host stays a segment of the console's address", %{conn: conn} do
     for {earlier, new} <- [
-          {"/applications/%2F%2Fevil.com?tab=builds", "/applications/%2F%2Fevil.com/builds"},
-          {"/deploy?application=%2F%2Fevil.com", "/applications/%2F%2Fevil.com/builds/deploy"},
-          {"/deploy?application=%5Cevil.com", "/applications/%5Cevil.com/builds/deploy"},
+          {"/applications/%2F%2Fevil.com?tab=builds", "/applications/%2F%2Fevil.com/promotions"},
+          {"/deploy?application=%2F%2Fevil.com",
+           "/applications/%2F%2Fevil.com/promotions/deploy"},
+          {"/deploy?application=%5Cevil.com", "/applications/%5Cevil.com/promotions/deploy"},
           {"/applications/ledger?environment=https%3A%2F%2Fevil.com",
            "/applications/ledger/environments/https%3A%2F%2Fevil.com"},
           {"/me?next=%0D%0ALocation:%20https://evil.com",
            "/account/roles?next=%0D%0ALocation%3A+https%3A%2F%2Fevil.com"}
         ],
         do: assert_moved(conn, earlier, new)
+  end
+
+  # D-235: the addresses of the tab Promotions were earlier addresses of Releases until it; a
+  # browser that kept a 301 for them would loop, so they never redirect.
+  test "the addresses of the tab Promotions are not sent on", %{conn: conn} do
+    for path <-
+          ~w(/applications/ledger/promotions /applications/ledger/promotions/42
+                   /applications/ledger/promotions/deploy /applications/ledger/promotions?ref=main),
+        do: refute_moved(get(conn, path))
   end
 
   test "a HEAD is sent on, and a POST and GitHub's callback pass to the router", %{conn: conn} do

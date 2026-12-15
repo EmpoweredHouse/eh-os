@@ -1,7 +1,7 @@
 defmodule EhosWeb.ApplicationLive.Frame do
   @moduledoc """
-  The frame of each tab of an application (D-223, D-230): its header, one sentence on what the
-  application is, and its one row of tabs, from the `@object` that
+  The frame of each tab of an application (D-223, D-230): its header, its one row of tabs, and one
+  sentence on what the application is, under the tabs, from the `@object` that
   `on_mount {EhosWeb.ObjectHooks, :application}` assigns. The page of one environment has the
   environment's name as its title, the path to it above, and a switcher to the others.
   """
@@ -18,7 +18,7 @@ defmodule EhosWeb.ApplicationLive.Frame do
 
   attr :builds?, :boolean,
     required: true,
-    doc: "whether the Builds tab is still the reader's, as the page read it again"
+    doc: "whether the Promotions tab is still the reader's, as the page read it again"
 
   attr :previews?, :boolean,
     required: true,
@@ -33,15 +33,15 @@ defmodule EhosWeb.ApplicationLive.Frame do
   attr :logs?, :boolean, default: false, doc: "whether the reader may read the environment's logs"
 
   @doc """
-  The header of an application's tab, the sentence `#application-kind`, and the tabs the reader
-  may open. A tab whose right the page read again since it opened leaves with that right.
+  The header of an application's tab, the tabs the reader may open, and under them the sentence
+  `#application-kind`. A tab whose right the page read again since it opened leaves with that right.
 
   ## Examples
 
       <.application_frame
         object={@object}
         application={@application}
-        active="builds"
+        active="promotions"
         builds?={@builds? or @by_hand?}
         previews?={@previews?}
       />
@@ -63,7 +63,8 @@ defmodule EhosWeb.ApplicationLive.Frame do
         <.environment_links application={@application} environment={@environment} logs?={@logs?} />
       </:actions>
     </.object_header>
-    <p id="application-kind" class="-mt-3 text-sm text-fg-secondary">
+    <.object_tabs tabs={@tabs} active={@active} />
+    <p id="application-kind" class="text-sm text-fg-secondary">
       <%= if @environment do %>
         {environment_kind(@environment, @application)}
       <% else %>
@@ -77,12 +78,11 @@ defmodule EhosWeb.ApplicationLive.Frame do
         </.docs_link>
       <% end %>
     </p>
-    <.object_tabs tabs={@tabs} active={@active} />
     """
   end
 
   defp still_theirs?("previews", assigns), do: assigns.previews?
-  defp still_theirs?("builds", assigns), do: assigns.builds?
+  defp still_theirs?("promotions", assigns), do: assigns.builds?
   defp still_theirs?(_tab, _assigns), do: true
 
   # The path above the title: the list of applications, and, on the page of an environment, the

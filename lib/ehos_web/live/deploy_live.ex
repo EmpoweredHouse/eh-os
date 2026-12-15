@@ -20,7 +20,7 @@ defmodule EhosWeb.DeployLive do
   application may be deployed to: its own ephemeral ones and those of no application. The page
   chooses none, unless `?environment=<name>` names one of them.
 
-  With `?application=<name>&build=<id>`, from the application's Builds tab, it deploys that build
+  With `?application=<name>&build=<id>`, from the application's Promotions tab, it deploys that build
   (D-146): the build is shown in place of the image and the manifest, which are its own, to someone
   who may read the application's builds; the environments offered are the application's own
   ephemeral ones; the preview is of the build's manifest, and confirming deploys the build by its
@@ -73,11 +73,11 @@ defmodule EhosWeb.DeployLive do
   def render(assigns) do
     ~H"""
     <Layouts.app flash={@flash} current_scope={@current_scope} navigation={@navigation}>
-      <%!-- D-223: under the tab Builds of the application that the address names, for whoever
+      <%!-- D-223: under the tab Promotions of the application that the address names, for whoever
            may open it. --%>
       <%= if @object do %>
         <.object_header title={@object.title} path={[{"Applications", ~p"/applications"}]} />
-        <.object_tabs tabs={@object.tabs} active="builds" />
+        <.object_tabs tabs={@object.tabs} active="promotions" />
       <% end %>
       <.header>
         Deploy
@@ -635,7 +635,7 @@ defmodule EhosWeb.DeployLive do
   defp no_environment(nil, {name, true = _makes_ephemeral?}),
     do:
       "There is no ephemeral environment of #{name}, or of no application, that you can " <>
-        "deploy to. To make one, deploy a build of #{name} from its Builds tab."
+        "deploy to. To make one, deploy a build of #{name} from its Promotions tab."
 
   # An application EHOS does not know gets this sentence too, so it does not say which exist.
   defp no_environment(nil, {name, false}),
@@ -1260,7 +1260,7 @@ defmodule EhosWeb.DeployLive do
        :error,
        "The build no longer exists, so EHOS did not deploy it. Choose another build."
      )
-     |> push_navigate(to: ~p"/applications/#{name}/builds")}
+     |> push_navigate(to: ~p"/applications/#{name}/promotions")}
   end
 
   defp deployed({:error, :not_found}, %{assigns: %{build: {name, _build}}} = socket, preview),

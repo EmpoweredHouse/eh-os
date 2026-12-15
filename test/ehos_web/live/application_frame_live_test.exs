@@ -86,7 +86,7 @@ defmodule EhosWeb.ApplicationFrameLiveTest do
       assert has_element?(view, "#object-path a[href='/applications']", "Applications")
       assert active(view, "overview")
 
-      for tab <- ~w(builds releases environments previews access domains secrets logs settings),
+      for tab <- ~w(promotions environments previews access domains secrets logs settings),
           do: assert(has_element?(view, "#object-tab-#{tab}"))
 
       # The places of the environments, the first 5, each a link to its page.
@@ -110,13 +110,13 @@ defmodule EhosWeb.ApplicationFrameLiveTest do
       refute has_element?(view, "#where-it-runs")
     end
 
-    test "shows the builds on its tab Builds, with a deployment by hand in the foot",
+    test "shows the versions on its tab Promotions, with a deployment by hand in the foot",
          %{conn: conn} do
-      {:ok, view, _html} = live(conn, ~p"/applications/ledger/builds")
+      {:ok, view, _html} = live(conn, ~p"/applications/ledger/promotions")
 
-      assert active(view, "builds")
+      assert active(view, "promotions")
       assert has_element?(view, "#builds-empty")
-      assert has_element?(view, "#builds-foot a[href='/applications/ledger/builds/deploy']")
+      assert has_element?(view, "#builds-foot a[href='/applications/ledger/promotions/deploy']")
     end
 
     test "shows the roles and their versions on its tab Access", %{conn: conn} = c do
@@ -199,10 +199,10 @@ defmodule EhosWeb.ApplicationFrameLiveTest do
       refute has_element?(view, "#application-environments-#{c.other.name}")
 
       # What they may do in that environment, they reach from the application's tabs.
-      assert has_element?(view, "#object-tab-builds")
+      assert has_element?(view, "#object-tab-promotions")
       assert has_element?(view, "#object-tab-access")
 
-      {:ok, view, _html} = live(conn, ~p"/applications/ledger/builds/deploy")
+      {:ok, view, _html} = live(conn, ~p"/applications/ledger/promotions/deploy")
       assert has_element?(view, "#object-header h1", "ledger")
     end
 
@@ -225,7 +225,7 @@ defmodule EhosWeb.ApplicationFrameLiveTest do
       assert has_element?(view, "#object-tab-access")
       refute has_element?(view, "#access-role-bindings")
 
-      {:ok, view, _html} = live(conn, ~p"/applications/ledger/builds")
+      {:ok, view, _html} = live(conn, ~p"/applications/ledger/promotions")
       refute has_element?(view, "#deploy-by-hand")
     end
 
@@ -243,12 +243,12 @@ defmodule EhosWeb.ApplicationFrameLiveTest do
       bind_role(deployer, "ehos.application_administrator", {:application, payroll.id})
       conn = log_in_person(conn, deployer)
 
-      {:ok, view, _html} = live(conn, ~p"/applications/payroll/builds/deploy")
+      {:ok, view, _html} = live(conn, ~p"/applications/payroll/promotions/deploy")
       assert has_element?(view, "#object-header h1", "payroll")
 
       # The page says nothing of whether an application of the other name exists.
       for name <- ["ledger", "nothing-of-that-name"] do
-        {:ok, view, _html} = live(conn, ~p"/applications/#{name}/builds/deploy")
+        {:ok, view, _html} = live(conn, ~p"/applications/#{name}/promotions/deploy")
         refute has_element?(view, "#object-header")
       end
     end
@@ -414,10 +414,10 @@ defmodule EhosWeb.ApplicationFrameLiveTest do
   end
 
   describe "the application's other pages" do
-    test "Releases, Logs and Settings are its tabs", %{conn: conn} = c do
-      {:ok, view, _html} = live(conn, ~p"/applications/ledger/releases")
+    test "Promotions, Logs and Settings are its tabs", %{conn: conn} = c do
+      {:ok, view, _html} = live(conn, ~p"/applications/ledger/promotions")
       assert has_element?(view, "#object-header h1", "ledger")
-      assert active(view, "releases")
+      assert active(view, "promotions")
       assert has_element?(view, "#promotions")
 
       stub_log_store([])
@@ -438,11 +438,11 @@ defmodule EhosWeb.ApplicationFrameLiveTest do
       assert has_element?(view, "#graph-deployment")
     end
 
-    test "deploying a build of an application is under its tab Builds", %{conn: conn} do
-      {:ok, view, _html} = live(conn, ~p"/applications/ledger/builds/deploy")
+    test "deploying a build of an application is under its tab Promotions", %{conn: conn} do
+      {:ok, view, _html} = live(conn, ~p"/applications/ledger/promotions/deploy")
 
       assert has_element?(view, "#object-header h1", "ledger")
-      assert active(view, "builds")
+      assert active(view, "promotions")
     end
   end
 

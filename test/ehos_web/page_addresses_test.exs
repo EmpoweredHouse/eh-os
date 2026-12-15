@@ -26,7 +26,7 @@ defmodule EhosWeb.PageAddressesTest do
     {"lib/ehos/deployment_identities/github_link.ex", "@accounts_path"},
     # The page of a promotion in its mail, built in a context; waiting_mail_test asks the router
     # for its route.
-    {"lib/ehos/promotions/waiting_mail.ex", "/releases/"},
+    {"lib/ehos/promotions/waiting_mail.ex", "/promotions/"},
     # A doctest's argument, not an address the console builds.
     {"lib/ehos_web/controllers/sign_in_controller.ex", "iex>"},
     # The prefixes the menu marks, which match an address rather than build one.
@@ -62,6 +62,17 @@ defmodule EhosWeb.PageAddressesTest do
           do: "#{file}:#{number}: #{String.trim(line)}"
 
     assert hits == []
+  end
+
+  # D-235: the deploy page is declared before a promotion's id, which would otherwise take it.
+  test "the deploy page of an application is under its tab Promotions" do
+    assert %{phoenix_live_view: {EhosWeb.DeployLive, :new, _opts, _session}} =
+             Phoenix.Router.route_info(
+               EhosWeb.Router,
+               "GET",
+               "/applications/ledger/promotions/deploy",
+               "localhost"
+             )
   end
 
   # The object a LiveView mounts with `EhosWeb.ObjectHooks`, or the application whose frame it
