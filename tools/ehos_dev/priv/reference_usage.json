@@ -1,0 +1,3659 @@
+{
+  "schema": "ehos.reference_usage/v1",
+  "about": "Three runs of mix ehos.reference_usage, each on a new k3d cluster. The derived values are the higher of runs 1 and 2, per pod and for the node; run 3 is the check and is not used for them. check_above lists each value of run 3 above runs 1 and 2. A pod's name drops the hash that a Job or a DaemonSet adds. A run that a later mix ehos.reference_usage adds is not in the derived values.",
+  "discarded": [
+    "A run before run 1, from 16:40 to 16:53 UTC on 15 December 2026, is not here: another k3d cluster on the same Docker host started from 16:42:15 to 16:43:40 UTC, in its steady traffic, and shared its CPUs and memory."
+  ],
+  "derived_from_runs": [
+    1,
+    2
+  ],
+  "check_run": 3,
+  "commit": "f7ac50ddd0652dc012e1f9ebfa76b76d400aac15",
+  "chart": "0.41.0",
+  "host": {
+    "architecture": "aarch64-apple-darwin",
+    "cpu": "Apple M6",
+    "docker": {
+      "cpus": 12,
+      "memory_mib": 8004
+    }
+  },
+  "derived": {
+    "pods": [
+      {
+        "pod": "cert-manager/cert-manager",
+        "in_runs": [
+          1,
+          2,
+          3
+        ],
+        "replicas": 1,
+        "runs": {
+          "peak_working_set_mib": [
+            56,
+            52,
+            54
+          ],
+          "peak_anon_mib": [
+            32,
+            32,
+            32
+          ],
+          "mean_cpu_millicores": [
+            2,
+            1,
+            1
+          ],
+          "start_cpu_millicores": [
+            null,
+            null,
+            null
+          ]
+        },
+        "peak_working_set_mib": 56,
+        "peak_anon_mib": 32,
+        "mean_cpu_millicores": 2,
+        "start_cpu_millicores": null
+      },
+      {
+        "pod": "cert-manager/cert-manager-cainjector",
+        "in_runs": [
+          1,
+          2,
+          3
+        ],
+        "replicas": 1,
+        "runs": {
+          "peak_working_set_mib": [
+            33,
+            34,
+            34
+          ],
+          "peak_anon_mib": [
+            23,
+            22,
+            23
+          ],
+          "mean_cpu_millicores": [
+            1,
+            1,
+            1
+          ],
+          "start_cpu_millicores": [
+            null,
+            null,
+            null
+          ]
+        },
+        "peak_working_set_mib": 34,
+        "peak_anon_mib": 23,
+        "mean_cpu_millicores": 1,
+        "start_cpu_millicores": null
+      },
+      {
+        "pod": "cert-manager/cert-manager-webhook",
+        "in_runs": [
+          1,
+          2,
+          3
+        ],
+        "replicas": 1,
+        "runs": {
+          "peak_working_set_mib": [
+            28,
+            30,
+            31
+          ],
+          "peak_anon_mib": [
+            14,
+            15,
+            15
+          ],
+          "mean_cpu_millicores": [
+            1,
+            1,
+            1
+          ],
+          "start_cpu_millicores": [
+            null,
+            null,
+            null
+          ]
+        },
+        "peak_working_set_mib": 30,
+        "peak_anon_mib": 15,
+        "mean_cpu_millicores": 1,
+        "start_cpu_millicores": null
+      },
+      {
+        "pod": "cert-manager/trust-manager",
+        "in_runs": [
+          1,
+          2,
+          3
+        ],
+        "replicas": 1,
+        "runs": {
+          "peak_working_set_mib": [
+            28,
+            28,
+            30
+          ],
+          "peak_anon_mib": [
+            17,
+            16,
+            17
+          ],
+          "mean_cpu_millicores": [
+            2,
+            1,
+            1
+          ],
+          "start_cpu_millicores": [
+            null,
+            null,
+            null
+          ]
+        },
+        "peak_working_set_mib": 28,
+        "peak_anon_mib": 17,
+        "mean_cpu_millicores": 2,
+        "start_cpu_millicores": null
+      },
+      {
+        "pod": "cnpg-system/cnpg-cloudnative-pg",
+        "in_runs": [
+          1,
+          2,
+          3
+        ],
+        "replicas": 1,
+        "runs": {
+          "peak_working_set_mib": [
+            57,
+            65,
+            61
+          ],
+          "peak_anon_mib": [
+            34,
+            33,
+            34
+          ],
+          "mean_cpu_millicores": [
+            3,
+            2,
+            2
+          ],
+          "start_cpu_millicores": [
+            null,
+            null,
+            null
+          ]
+        },
+        "peak_working_set_mib": 65,
+        "peak_anon_mib": 34,
+        "mean_cpu_millicores": 3,
+        "start_cpu_millicores": null
+      },
+      {
+        "pod": "ehos-data/ehos-keeper",
+        "in_runs": [
+          1,
+          2,
+          3
+        ],
+        "replicas": 1,
+        "runs": {
+          "peak_working_set_mib": [
+            71,
+            71,
+            72
+          ],
+          "peak_anon_mib": [
+            61,
+            61,
+            61
+          ],
+          "mean_cpu_millicores": [
+            1,
+            1,
+            1
+          ],
+          "start_cpu_millicores": [
+            8,
+            7,
+            7
+          ]
+        },
+        "peak_working_set_mib": 71,
+        "peak_anon_mib": 61,
+        "mean_cpu_millicores": 1,
+        "start_cpu_millicores": 8
+      },
+      {
+        "pod": "ehos-data/ehos-relay",
+        "in_runs": [
+          1,
+          2,
+          3
+        ],
+        "replicas": 2,
+        "runs": {
+          "peak_working_set_mib": [
+            76,
+            74,
+            73
+          ],
+          "peak_anon_mib": [
+            65,
+            62,
+            62
+          ],
+          "mean_cpu_millicores": [
+            1,
+            1,
+            0
+          ],
+          "start_cpu_millicores": [
+            7,
+            6,
+            6
+          ]
+        },
+        "peak_working_set_mib": 76,
+        "peak_anon_mib": 65,
+        "mean_cpu_millicores": 1,
+        "start_cpu_millicores": 7
+      },
+      {
+        "pod": "ehos-data/shared",
+        "in_runs": [
+          1,
+          2,
+          3
+        ],
+        "replicas": 1,
+        "runs": {
+          "peak_working_set_mib": [
+            106,
+            112,
+            107
+          ],
+          "peak_anon_mib": [
+            61,
+            61,
+            61
+          ],
+          "mean_cpu_millicores": [
+            13,
+            14,
+            12
+          ],
+          "start_cpu_millicores": [
+            null,
+            null,
+            null
+          ]
+        },
+        "peak_working_set_mib": 112,
+        "peak_anon_mib": 61,
+        "mean_cpu_millicores": 14,
+        "start_cpu_millicores": null
+      },
+      {
+        "pod": "ehos-data/trial",
+        "in_runs": [
+          1,
+          2,
+          3
+        ],
+        "replicas": 1,
+        "runs": {
+          "peak_working_set_mib": [
+            116,
+            120,
+            113
+          ],
+          "peak_anon_mib": [
+            76,
+            76,
+            76
+          ],
+          "mean_cpu_millicores": [
+            8,
+            7,
+            6
+          ],
+          "start_cpu_millicores": [
+            null,
+            null,
+            null
+          ]
+        },
+        "peak_working_set_mib": 120,
+        "peak_anon_mib": 76,
+        "mean_cpu_millicores": 8,
+        "start_cpu_millicores": null
+      },
+      {
+        "pod": "ehos-env-assistant-1/ehos-grants-ledger",
+        "in_runs": [
+          1,
+          2,
+          3
+        ],
+        "replicas": 1,
+        "runs": {
+          "peak_working_set_mib": [
+            1,
+            0,
+            0
+          ],
+          "peak_anon_mib": [
+            1,
+            0,
+            0
+          ],
+          "mean_cpu_millicores": [
+            null,
+            null,
+            null
+          ],
+          "start_cpu_millicores": [
+            187,
+            52,
+            94
+          ]
+        },
+        "peak_working_set_mib": 1,
+        "peak_anon_mib": 1,
+        "mean_cpu_millicores": null,
+        "start_cpu_millicores": 187
+      },
+      {
+        "pod": "ehos-env-assistant-1/ledger",
+        "in_runs": [
+          1,
+          2,
+          3
+        ],
+        "replicas": 1,
+        "runs": {
+          "peak_working_set_mib": [
+            198,
+            199,
+            226
+          ],
+          "peak_anon_mib": [
+            151,
+            152,
+            179
+          ],
+          "mean_cpu_millicores": [
+            3,
+            3,
+            2
+          ],
+          "start_cpu_millicores": [
+            null,
+            null,
+            null
+          ]
+        },
+        "peak_working_set_mib": 199,
+        "peak_anon_mib": 152,
+        "mean_cpu_millicores": 3,
+        "start_cpu_millicores": null
+      },
+      {
+        "pod": "ehos-env-candidate-2/ehos-grants-ledger",
+        "in_runs": [
+          1,
+          2,
+          3
+        ],
+        "replicas": 1,
+        "runs": {
+          "peak_working_set_mib": [
+            62,
+            1,
+            1
+          ],
+          "peak_anon_mib": [
+            54,
+            1,
+            1
+          ],
+          "mean_cpu_millicores": [
+            null,
+            null,
+            null
+          ],
+          "start_cpu_millicores": [
+            189,
+            125,
+            322
+          ]
+        },
+        "peak_working_set_mib": 62,
+        "peak_anon_mib": 54,
+        "mean_cpu_millicores": null,
+        "start_cpu_millicores": 189
+      },
+      {
+        "pod": "ehos-env-candidate-2/ehos-reclaim-ledger",
+        "in_runs": [
+          1,
+          2,
+          3
+        ],
+        "replicas": 1,
+        "runs": {
+          "peak_working_set_mib": [
+            48,
+            1,
+            1
+          ],
+          "peak_anon_mib": [
+            45,
+            1,
+            1
+          ],
+          "mean_cpu_millicores": [
+            null,
+            null,
+            null
+          ],
+          "start_cpu_millicores": [
+            158,
+            8,
+            269
+          ]
+        },
+        "peak_working_set_mib": 48,
+        "peak_anon_mib": 45,
+        "mean_cpu_millicores": null,
+        "start_cpu_millicores": 158
+      },
+      {
+        "pod": "ehos-env-candidate-2/ledger",
+        "in_runs": [
+          1,
+          2,
+          3
+        ],
+        "replicas": 1,
+        "runs": {
+          "peak_working_set_mib": [
+            230,
+            239,
+            235
+          ],
+          "peak_anon_mib": [
+            188,
+            197,
+            193
+          ],
+          "mean_cpu_millicores": [
+            33,
+            31,
+            34
+          ],
+          "start_cpu_millicores": [
+            30,
+            29,
+            31
+          ]
+        },
+        "peak_working_set_mib": 239,
+        "peak_anon_mib": 197,
+        "mean_cpu_millicores": 33,
+        "start_cpu_millicores": 30
+      },
+      {
+        "pod": "ehos-env-preview-1/ehos-grants-ledger",
+        "in_runs": [
+          1,
+          3
+        ],
+        "replicas": 1,
+        "runs": {
+          "peak_working_set_mib": [
+            1,
+            null,
+            0
+          ],
+          "peak_anon_mib": [
+            1,
+            null,
+            0
+          ],
+          "mean_cpu_millicores": [
+            null,
+            null,
+            null
+          ],
+          "start_cpu_millicores": [
+            126,
+            null,
+            123
+          ]
+        },
+        "peak_working_set_mib": 1,
+        "peak_anon_mib": 1,
+        "mean_cpu_millicores": null,
+        "start_cpu_millicores": 126
+      },
+      {
+        "pod": "ehos-env-preview-1/ledger",
+        "in_runs": [
+          1,
+          2,
+          3
+        ],
+        "replicas": 1,
+        "runs": {
+          "peak_working_set_mib": [
+            209,
+            237,
+            213
+          ],
+          "peak_anon_mib": [
+            167,
+            195,
+            171
+          ],
+          "mean_cpu_millicores": [
+            3,
+            3,
+            2
+          ],
+          "start_cpu_millicores": [
+            25,
+            23,
+            30
+          ]
+        },
+        "peak_working_set_mib": 237,
+        "peak_anon_mib": 195,
+        "mean_cpu_millicores": 3,
+        "start_cpu_millicores": 25
+      },
+      {
+        "pod": "ehos-env-production/ehos-grants-ledger",
+        "in_runs": [
+          1,
+          2,
+          3
+        ],
+        "replicas": 1,
+        "runs": {
+          "peak_working_set_mib": [
+            1,
+            0,
+            0
+          ],
+          "peak_anon_mib": [
+            1,
+            0,
+            0
+          ],
+          "mean_cpu_millicores": [
+            null,
+            null,
+            null
+          ],
+          "start_cpu_millicores": [
+            163,
+            65,
+            88
+          ]
+        },
+        "peak_working_set_mib": 1,
+        "peak_anon_mib": 1,
+        "mean_cpu_millicores": null,
+        "start_cpu_millicores": 163
+      },
+      {
+        "pod": "ehos-env-production/ledger",
+        "in_runs": [
+          1,
+          2,
+          3
+        ],
+        "replicas": 1,
+        "runs": {
+          "peak_working_set_mib": [
+            239,
+            234,
+            236
+          ],
+          "peak_anon_mib": [
+            197,
+            192,
+            194
+          ],
+          "mean_cpu_millicores": [
+            11,
+            13,
+            12
+          ],
+          "start_cpu_millicores": [
+            33,
+            28,
+            27
+          ]
+        },
+        "peak_working_set_mib": 239,
+        "peak_anon_mib": 197,
+        "mean_cpu_millicores": 13,
+        "start_cpu_millicores": 33
+      },
+      {
+        "pod": "ehos-ingress/traefik",
+        "in_runs": [
+          1,
+          2,
+          3
+        ],
+        "replicas": 1,
+        "runs": {
+          "peak_working_set_mib": [
+            49,
+            47,
+            49
+          ],
+          "peak_anon_mib": [
+            29,
+            28,
+            29
+          ],
+          "mean_cpu_millicores": [
+            4,
+            5,
+            4
+          ],
+          "start_cpu_millicores": [
+            null,
+            null,
+            null
+          ]
+        },
+        "peak_working_set_mib": 49,
+        "peak_anon_mib": 29,
+        "mean_cpu_millicores": 5,
+        "start_cpu_millicores": null
+      },
+      {
+        "pod": "ehos-system/ehos-egress-proxy",
+        "in_runs": [
+          1,
+          2,
+          3
+        ],
+        "replicas": 1,
+        "runs": {
+          "peak_working_set_mib": [
+            16,
+            15,
+            15
+          ],
+          "peak_anon_mib": [
+            9,
+            9,
+            9
+          ],
+          "mean_cpu_millicores": [
+            0,
+            0,
+            0
+          ],
+          "start_cpu_millicores": [
+            2,
+            1,
+            1
+          ]
+        },
+        "peak_working_set_mib": 16,
+        "peak_anon_mib": 9,
+        "mean_cpu_millicores": 0,
+        "start_cpu_millicores": 2
+      },
+      {
+        "pod": "ehos-system/ehos-gateway",
+        "in_runs": [
+          1,
+          2,
+          3
+        ],
+        "replicas": 2,
+        "runs": {
+          "peak_working_set_mib": [
+            76,
+            74,
+            74
+          ],
+          "peak_anon_mib": [
+            65,
+            62,
+            63
+          ],
+          "mean_cpu_millicores": [
+            1,
+            1,
+            1
+          ],
+          "start_cpu_millicores": [
+            8,
+            8,
+            8
+          ]
+        },
+        "peak_working_set_mib": 76,
+        "peak_anon_mib": 65,
+        "mean_cpu_millicores": 1,
+        "start_cpu_millicores": 8
+      },
+      {
+        "pod": "ehos-system/ehos-governance",
+        "in_runs": [
+          1,
+          2,
+          3
+        ],
+        "replicas": 1,
+        "runs": {
+          "peak_working_set_mib": [
+            120,
+            123,
+            121
+          ],
+          "peak_anon_mib": [
+            95,
+            97,
+            96
+          ],
+          "mean_cpu_millicores": [
+            8,
+            7,
+            6
+          ],
+          "start_cpu_millicores": [
+            19,
+            17,
+            16
+          ]
+        },
+        "peak_working_set_mib": 123,
+        "peak_anon_mib": 97,
+        "mean_cpu_millicores": 8,
+        "start_cpu_millicores": 19
+      },
+      {
+        "pod": "ehos-system/ehos-governance-db",
+        "in_runs": [
+          1,
+          2,
+          3
+        ],
+        "replicas": 1,
+        "runs": {
+          "peak_working_set_mib": [
+            189,
+            178,
+            179
+          ],
+          "peak_anon_mib": [
+            144,
+            148,
+            144
+          ],
+          "mean_cpu_millicores": [
+            7,
+            7,
+            6
+          ],
+          "start_cpu_millicores": [
+            null,
+            null,
+            null
+          ]
+        },
+        "peak_working_set_mib": 189,
+        "peak_anon_mib": 148,
+        "mean_cpu_millicores": 7,
+        "start_cpu_millicores": null
+      },
+      {
+        "pod": "ehos-system/ehos-mcp",
+        "in_runs": [
+          1,
+          2,
+          3
+        ],
+        "replicas": 2,
+        "runs": {
+          "peak_working_set_mib": [
+            78,
+            78,
+            78
+          ],
+          "peak_anon_mib": [
+            65,
+            66,
+            65
+          ],
+          "mean_cpu_millicores": [
+            1,
+            1,
+            1
+          ],
+          "start_cpu_millicores": [
+            9,
+            9,
+            7
+          ]
+        },
+        "peak_working_set_mib": 78,
+        "peak_anon_mib": 66,
+        "mean_cpu_millicores": 1,
+        "start_cpu_millicores": 9
+      },
+      {
+        "pod": "ehos-system/ehos-nats",
+        "in_runs": [
+          1,
+          2,
+          3
+        ],
+        "replicas": 1,
+        "runs": {
+          "peak_working_set_mib": [
+            16,
+            16,
+            17
+          ],
+          "peak_anon_mib": [
+            8,
+            8,
+            8
+          ],
+          "mean_cpu_millicores": [
+            1,
+            1,
+            0
+          ],
+          "start_cpu_millicores": [
+            null,
+            null,
+            null
+          ]
+        },
+        "peak_working_set_mib": 16,
+        "peak_anon_mib": 8,
+        "mean_cpu_millicores": 1,
+        "start_cpu_millicores": null
+      },
+      {
+        "pod": "ehos-system/ehos-openbao",
+        "in_runs": [
+          1,
+          2,
+          3
+        ],
+        "replicas": 1,
+        "runs": {
+          "peak_working_set_mib": [
+            39,
+            39,
+            40
+          ],
+          "peak_anon_mib": [
+            26,
+            25,
+            26
+          ],
+          "mean_cpu_millicores": [
+            5,
+            4,
+            4
+          ],
+          "start_cpu_millicores": [
+            null,
+            null,
+            null
+          ]
+        },
+        "peak_working_set_mib": 39,
+        "peak_anon_mib": 26,
+        "mean_cpu_millicores": 5,
+        "start_cpu_millicores": null
+      },
+      {
+        "pod": "ehos-system/ehos-operator",
+        "in_runs": [
+          1,
+          2,
+          3
+        ],
+        "replicas": 1,
+        "runs": {
+          "peak_working_set_mib": [
+            86,
+            85,
+            85
+          ],
+          "peak_anon_mib": [
+            72,
+            72,
+            68
+          ],
+          "mean_cpu_millicores": [
+            5,
+            5,
+            4
+          ],
+          "start_cpu_millicores": [
+            15,
+            14,
+            12
+          ]
+        },
+        "peak_working_set_mib": 86,
+        "peak_anon_mib": 72,
+        "mean_cpu_millicores": 5,
+        "start_cpu_millicores": 15
+      },
+      {
+        "pod": "ehos-system/ehos-telemetry-collector",
+        "in_runs": [
+          1,
+          2,
+          3
+        ],
+        "replicas": 1,
+        "runs": {
+          "peak_working_set_mib": [
+            105,
+            109,
+            112
+          ],
+          "peak_anon_mib": [
+            88,
+            87,
+            88
+          ],
+          "mean_cpu_millicores": [
+            22,
+            23,
+            17
+          ],
+          "start_cpu_millicores": [
+            null,
+            null,
+            null
+          ]
+        },
+        "peak_working_set_mib": 109,
+        "peak_anon_mib": 88,
+        "mean_cpu_millicores": 23,
+        "start_cpu_millicores": null
+      },
+      {
+        "pod": "ehos-system/ehos-telemetry-store",
+        "in_runs": [
+          1,
+          2,
+          3
+        ],
+        "replicas": 1,
+        "runs": {
+          "peak_working_set_mib": [
+            55,
+            54,
+            49
+          ],
+          "peak_anon_mib": [
+            45,
+            44,
+            41
+          ],
+          "mean_cpu_millicores": [
+            3,
+            3,
+            3
+          ],
+          "start_cpu_millicores": [
+            null,
+            null,
+            null
+          ]
+        },
+        "peak_working_set_mib": 55,
+        "peak_anon_mib": 45,
+        "mean_cpu_millicores": 3,
+        "start_cpu_millicores": null
+      },
+      {
+        "pod": "ehos-system/ehos-telemetry-store-proxy",
+        "in_runs": [
+          1,
+          2,
+          3
+        ],
+        "replicas": 1,
+        "runs": {
+          "peak_working_set_mib": [
+            13,
+            13,
+            13
+          ],
+          "peak_anon_mib": [
+            8,
+            8,
+            8
+          ],
+          "mean_cpu_millicores": [
+            1,
+            2,
+            1
+          ],
+          "start_cpu_millicores": [
+            null,
+            null,
+            null
+          ]
+        },
+        "peak_working_set_mib": 13,
+        "peak_anon_mib": 8,
+        "mean_cpu_millicores": 2,
+        "start_cpu_millicores": null
+      },
+      {
+        "pod": "ehos-system/ehos-upgrade-check",
+        "in_runs": [
+          1,
+          2,
+          3
+        ],
+        "replicas": 1,
+        "runs": {
+          "peak_working_set_mib": [
+            1,
+            1,
+            65
+          ],
+          "peak_anon_mib": [
+            1,
+            1,
+            56
+          ],
+          "mean_cpu_millicores": [
+            null,
+            null,
+            null
+          ],
+          "start_cpu_millicores": [
+            4,
+            8,
+            183
+          ]
+        },
+        "peak_working_set_mib": 1,
+        "peak_anon_mib": 1,
+        "mean_cpu_millicores": null,
+        "start_cpu_millicores": 8
+      },
+      {
+        "pod": "kube-system/coredns",
+        "in_runs": [
+          1,
+          2,
+          3
+        ],
+        "replicas": 1,
+        "runs": {
+          "peak_working_set_mib": [
+            25,
+            20,
+            21
+          ],
+          "peak_anon_mib": [
+            15,
+            14,
+            15
+          ],
+          "mean_cpu_millicores": [
+            2,
+            2,
+            2
+          ],
+          "start_cpu_millicores": [
+            null,
+            null,
+            null
+          ]
+        },
+        "peak_working_set_mib": 25,
+        "peak_anon_mib": 15,
+        "mean_cpu_millicores": 2,
+        "start_cpu_millicores": null
+      },
+      {
+        "pod": "kube-system/local-path-provisioner",
+        "in_runs": [
+          1,
+          2,
+          3
+        ],
+        "replicas": 1,
+        "runs": {
+          "peak_working_set_mib": [
+            18,
+            20,
+            17
+          ],
+          "peak_anon_mib": [
+            9,
+            9,
+            10
+          ],
+          "mean_cpu_millicores": [
+            1,
+            0,
+            0
+          ],
+          "start_cpu_millicores": [
+            null,
+            null,
+            null
+          ]
+        },
+        "peak_working_set_mib": 20,
+        "peak_anon_mib": 9,
+        "mean_cpu_millicores": 1,
+        "start_cpu_millicores": null
+      },
+      {
+        "pod": "kube-system/metrics-server",
+        "in_runs": [
+          1,
+          2,
+          3
+        ],
+        "replicas": 1,
+        "runs": {
+          "peak_working_set_mib": [
+            36,
+            39,
+            38
+          ],
+          "peak_anon_mib": [
+            21,
+            21,
+            22
+          ],
+          "mean_cpu_millicores": [
+            3,
+            3,
+            2
+          ],
+          "start_cpu_millicores": [
+            null,
+            null,
+            null
+          ]
+        },
+        "peak_working_set_mib": 39,
+        "peak_anon_mib": 21,
+        "mean_cpu_millicores": 3,
+        "start_cpu_millicores": null
+      },
+      {
+        "pod": "kube-system/svclb-traefik",
+        "in_runs": [
+          1,
+          2,
+          3
+        ],
+        "replicas": 1,
+        "runs": {
+          "peak_working_set_mib": [
+            1,
+            1,
+            1
+          ],
+          "peak_anon_mib": [
+            1,
+            1,
+            1
+          ],
+          "mean_cpu_millicores": [
+            0,
+            0,
+            0
+          ],
+          "start_cpu_millicores": [
+            null,
+            null,
+            null
+          ]
+        },
+        "peak_working_set_mib": 1,
+        "peak_anon_mib": 1,
+        "mean_cpu_millicores": 0,
+        "start_cpu_millicores": null
+      }
+    ],
+    "node": {
+      "runs": {
+        "peak_working_set_mib": [
+          3809,
+          3747,
+          3751
+        ],
+        "peak_anon_mib": [
+          3190,
+          3166,
+          3164
+        ],
+        "mean_cpu_millicores": [
+          251,
+          241,
+          201
+        ],
+        "peak_minute_cpu_millicores": [
+          571,
+          540,
+          512
+        ]
+      },
+      "peak_working_set_mib": 3809,
+      "peak_anon_mib": 3190,
+      "mean_cpu_millicores": 251,
+      "peak_minute_cpu_millicores": 571
+    },
+    "k3s": {
+      "runs": {
+        "peak_working_set_mib": [
+          828,
+          857,
+          868
+        ],
+        "peak_anon_mib": [
+          760,
+          799,
+          795
+        ],
+        "mean_cpu_millicores": [
+          87,
+          80,
+          69
+        ],
+        "peak_minute_cpu_millicores": [
+          220,
+          185,
+          181
+        ]
+      },
+      "peak_working_set_mib": 857,
+      "peak_anon_mib": 799,
+      "mean_cpu_millicores": 87,
+      "peak_minute_cpu_millicores": 220
+    },
+    "ephemeral": {
+      "runs": {
+        "node_increase_mib": [
+          195,
+          220,
+          270
+        ],
+        "pods_peak_working_set_mib": [
+          209,
+          237,
+          213
+        ]
+      },
+      "node_increase_mib": 220,
+      "pods_peak_working_set_mib": 237
+    }
+  },
+  "check_above": [
+    {
+      "what": "cert-manager/cert-manager-webhook",
+      "field": "peak_working_set_mib",
+      "runs_1_2": 30,
+      "run_3": 31
+    },
+    {
+      "what": "cert-manager/trust-manager",
+      "field": "peak_working_set_mib",
+      "runs_1_2": 28,
+      "run_3": 30
+    },
+    {
+      "what": "ehos-data/ehos-keeper",
+      "field": "peak_working_set_mib",
+      "runs_1_2": 71,
+      "run_3": 72
+    },
+    {
+      "what": "ehos-env-assistant-1/ledger",
+      "field": "peak_working_set_mib",
+      "runs_1_2": 199,
+      "run_3": 226
+    },
+    {
+      "what": "ehos-env-candidate-2/ledger",
+      "field": "mean_cpu_millicores",
+      "runs_1_2": 33,
+      "run_3": 34
+    },
+    {
+      "what": "ehos-system/ehos-nats",
+      "field": "peak_working_set_mib",
+      "runs_1_2": 16,
+      "run_3": 17
+    },
+    {
+      "what": "ehos-system/ehos-openbao",
+      "field": "peak_working_set_mib",
+      "runs_1_2": 39,
+      "run_3": 40
+    },
+    {
+      "what": "ehos-system/ehos-telemetry-collector",
+      "field": "peak_working_set_mib",
+      "runs_1_2": 109,
+      "run_3": 112
+    },
+    {
+      "what": "ehos-system/ehos-upgrade-check",
+      "field": "peak_working_set_mib",
+      "runs_1_2": 1,
+      "run_3": 65
+    },
+    {
+      "what": "k3s",
+      "field": "peak_working_set_mib",
+      "runs_1_2": 857,
+      "run_3": 868
+    },
+    {
+      "what": "ephemeral",
+      "field": "node_increase_mib",
+      "runs_1_2": 220,
+      "run_3": 270
+    }
+  ],
+  "runs": [
+    {
+      "date": "2026-12-15T17:09:16.342531Z",
+      "ephemeral": {
+        "namespace": "ehos-env-preview-1",
+        "node_increase_mib": 195,
+        "pods_peak_working_set_mib": 209
+      },
+      "host": {
+        "architecture": "aarch64-apple-darwin",
+        "cpu": "Apple M6",
+        "docker": {
+          "cpus": 12,
+          "memory_mib": 8004
+        }
+      },
+      "interval_seconds": 5.1,
+      "k3s": {
+        "mean_cpu_millicores": 87,
+        "peak_anon_mib": 760,
+        "peak_minute_cpu_millicores": 220,
+        "peak_working_set_mib": 828
+      },
+      "missed_samples": 0,
+      "node": {
+        "mean_cpu_millicores": 251,
+        "peak_anon_mib": 3190,
+        "peak_minute_cpu_millicores": 571,
+        "peak_working_set_mib": 3809
+      },
+      "node_limits": {
+        "cpus": 2,
+        "memory": "6g"
+      },
+      "number": 1,
+      "phases": [
+        {
+          "ended_at": "2026-12-15T16:58:35.206305Z",
+          "name": "warm",
+          "node_mean_cpu_millicores": 194,
+          "node_peak_working_set_mib": 2964,
+          "started_at": "2026-12-15T16:57:53.840010Z"
+        },
+        {
+          "ended_at": "2026-12-15T17:03:32.495302Z",
+          "name": "steady",
+          "node_mean_cpu_millicores": 201,
+          "node_peak_working_set_mib": 2993,
+          "started_at": "2026-12-15T16:58:40.324302Z"
+        },
+        {
+          "ended_at": "2026-12-15T17:04:59.489354Z",
+          "name": "rollout",
+          "node_mean_cpu_millicores": 338,
+          "node_peak_working_set_mib": 3531,
+          "started_at": "2026-12-15T17:03:37.592507Z"
+        },
+        {
+          "ended_at": "2026-12-15T17:05:15.141316Z",
+          "name": "upgrade",
+          "node_mean_cpu_millicores": 1293,
+          "node_peak_working_set_mib": 3809,
+          "started_at": "2026-12-15T17:05:04.672359Z"
+        },
+        {
+          "ended_at": "2026-12-15T17:06:52.393350Z",
+          "name": "settle",
+          "node_mean_cpu_millicores": 230,
+          "node_peak_working_set_mib": 3267,
+          "started_at": "2026-12-15T17:05:20.299551Z"
+        },
+        {
+          "ended_at": "2026-12-15T17:09:15.836297Z",
+          "name": "ephemeral",
+          "node_mean_cpu_millicores": 215,
+          "node_peak_working_set_mib": 3332,
+          "started_at": "2026-12-15T17:06:57.519278Z"
+        }
+      ],
+      "pods": [
+        {
+          "allowed_cpus": [
+            2
+          ],
+          "mean_cpu_millicores": 2,
+          "namespace": "cert-manager",
+          "peak_anon_mib": 32,
+          "peak_working_set_mib": 56,
+          "pods_seen": 1,
+          "ready_seconds": [],
+          "replicas": 1,
+          "start_cpu_millicores": null,
+          "workload": "cert-manager"
+        },
+        {
+          "allowed_cpus": [
+            2
+          ],
+          "mean_cpu_millicores": 1,
+          "namespace": "cert-manager",
+          "peak_anon_mib": 23,
+          "peak_working_set_mib": 33,
+          "pods_seen": 1,
+          "ready_seconds": [],
+          "replicas": 1,
+          "start_cpu_millicores": null,
+          "workload": "cert-manager-cainjector"
+        },
+        {
+          "allowed_cpus": [
+            2
+          ],
+          "mean_cpu_millicores": 1,
+          "namespace": "cert-manager",
+          "peak_anon_mib": 14,
+          "peak_working_set_mib": 28,
+          "pods_seen": 1,
+          "ready_seconds": [],
+          "replicas": 1,
+          "start_cpu_millicores": null,
+          "workload": "cert-manager-webhook"
+        },
+        {
+          "allowed_cpus": [
+            2
+          ],
+          "mean_cpu_millicores": 2,
+          "namespace": "cert-manager",
+          "peak_anon_mib": 17,
+          "peak_working_set_mib": 28,
+          "pods_seen": 1,
+          "ready_seconds": [],
+          "replicas": 1,
+          "start_cpu_millicores": null,
+          "workload": "trust-manager"
+        },
+        {
+          "allowed_cpus": [
+            2
+          ],
+          "mean_cpu_millicores": 3,
+          "namespace": "cnpg-system",
+          "peak_anon_mib": 34,
+          "peak_working_set_mib": 57,
+          "pods_seen": 1,
+          "ready_seconds": [],
+          "replicas": 1,
+          "start_cpu_millicores": null,
+          "workload": "cnpg-cloudnative-pg"
+        },
+        {
+          "allowed_cpus": [
+            2
+          ],
+          "mean_cpu_millicores": 1,
+          "namespace": "ehos-data",
+          "peak_anon_mib": 61,
+          "peak_working_set_mib": 71,
+          "pods_seen": 2,
+          "ready_seconds": [
+            1
+          ],
+          "replicas": 1,
+          "start_cpu_millicores": 8,
+          "workload": "ehos-keeper"
+        },
+        {
+          "allowed_cpus": [
+            2
+          ],
+          "mean_cpu_millicores": 1,
+          "namespace": "ehos-data",
+          "peak_anon_mib": 65,
+          "peak_working_set_mib": 76,
+          "pods_seen": 4,
+          "ready_seconds": [
+            3,
+            5
+          ],
+          "replicas": 2,
+          "start_cpu_millicores": 7,
+          "workload": "ehos-relay"
+        },
+        {
+          "allowed_cpus": [
+            2
+          ],
+          "mean_cpu_millicores": 13,
+          "namespace": "ehos-data",
+          "peak_anon_mib": 61,
+          "peak_working_set_mib": 106,
+          "pods_seen": 1,
+          "ready_seconds": [],
+          "replicas": 1,
+          "start_cpu_millicores": null,
+          "workload": "shared"
+        },
+        {
+          "allowed_cpus": [
+            2
+          ],
+          "mean_cpu_millicores": 8,
+          "namespace": "ehos-data",
+          "peak_anon_mib": 76,
+          "peak_working_set_mib": 116,
+          "pods_seen": 1,
+          "ready_seconds": [],
+          "replicas": 1,
+          "start_cpu_millicores": null,
+          "workload": "trial"
+        },
+        {
+          "allowed_cpus": [
+            2
+          ],
+          "mean_cpu_millicores": null,
+          "namespace": "ehos-env-assistant-1",
+          "peak_anon_mib": 1,
+          "peak_working_set_mib": 1,
+          "pods_seen": 1,
+          "ready_seconds": [],
+          "replicas": 1,
+          "start_cpu_millicores": 187,
+          "workload": "ehos-grants-ledger-7ee7793415"
+        },
+        {
+          "allowed_cpus": [
+            2
+          ],
+          "mean_cpu_millicores": 3,
+          "namespace": "ehos-env-assistant-1",
+          "peak_anon_mib": 151,
+          "peak_working_set_mib": 198,
+          "pods_seen": 1,
+          "ready_seconds": [],
+          "replicas": 1,
+          "start_cpu_millicores": null,
+          "workload": "ledger"
+        },
+        {
+          "allowed_cpus": [
+            2
+          ],
+          "mean_cpu_millicores": null,
+          "namespace": "ehos-env-candidate-2",
+          "peak_anon_mib": 54,
+          "peak_working_set_mib": 62,
+          "pods_seen": 1,
+          "ready_seconds": [],
+          "replicas": 1,
+          "start_cpu_millicores": 189,
+          "workload": "ehos-grants-ledger-4330daefca"
+        },
+        {
+          "allowed_cpus": [
+            2
+          ],
+          "mean_cpu_millicores": null,
+          "namespace": "ehos-env-candidate-2",
+          "peak_anon_mib": 45,
+          "peak_working_set_mib": 48,
+          "pods_seen": 1,
+          "ready_seconds": [
+            0
+          ],
+          "replicas": 1,
+          "start_cpu_millicores": 158,
+          "workload": "ehos-reclaim-ledger-044043652a"
+        },
+        {
+          "allowed_cpus": [
+            2
+          ],
+          "mean_cpu_millicores": 33,
+          "namespace": "ehos-env-candidate-2",
+          "peak_anon_mib": 188,
+          "peak_working_set_mib": 230,
+          "pods_seen": 1,
+          "ready_seconds": [],
+          "replicas": 1,
+          "start_cpu_millicores": 30,
+          "workload": "ledger"
+        },
+        {
+          "allowed_cpus": [
+            2
+          ],
+          "mean_cpu_millicores": null,
+          "namespace": "ehos-env-preview-1",
+          "peak_anon_mib": 1,
+          "peak_working_set_mib": 1,
+          "pods_seen": 1,
+          "ready_seconds": [],
+          "replicas": 1,
+          "start_cpu_millicores": 126,
+          "workload": "ehos-grants-ledger-be915d16f9"
+        },
+        {
+          "allowed_cpus": [
+            2
+          ],
+          "mean_cpu_millicores": 3,
+          "namespace": "ehos-env-preview-1",
+          "peak_anon_mib": 167,
+          "peak_working_set_mib": 209,
+          "pods_seen": 1,
+          "ready_seconds": [],
+          "replicas": 1,
+          "start_cpu_millicores": 25,
+          "workload": "ledger"
+        },
+        {
+          "allowed_cpus": [
+            2
+          ],
+          "mean_cpu_millicores": null,
+          "namespace": "ehos-env-production",
+          "peak_anon_mib": 1,
+          "peak_working_set_mib": 1,
+          "pods_seen": 1,
+          "ready_seconds": [],
+          "replicas": 1,
+          "start_cpu_millicores": 163,
+          "workload": "ehos-grants-ledger-b410e8264b"
+        },
+        {
+          "allowed_cpus": [
+            2
+          ],
+          "mean_cpu_millicores": 11,
+          "namespace": "ehos-env-production",
+          "peak_anon_mib": 197,
+          "peak_working_set_mib": 239,
+          "pods_seen": 2,
+          "ready_seconds": [],
+          "replicas": 1,
+          "start_cpu_millicores": 33,
+          "workload": "ledger"
+        },
+        {
+          "allowed_cpus": [
+            2
+          ],
+          "mean_cpu_millicores": 4,
+          "namespace": "ehos-ingress",
+          "peak_anon_mib": 29,
+          "peak_working_set_mib": 49,
+          "pods_seen": 1,
+          "ready_seconds": [],
+          "replicas": 1,
+          "start_cpu_millicores": null,
+          "workload": "traefik"
+        },
+        {
+          "allowed_cpus": [
+            2
+          ],
+          "mean_cpu_millicores": 0,
+          "namespace": "ehos-system",
+          "peak_anon_mib": 9,
+          "peak_working_set_mib": 16,
+          "pods_seen": 2,
+          "ready_seconds": [
+            11
+          ],
+          "replicas": 1,
+          "start_cpu_millicores": 2,
+          "workload": "ehos-egress-proxy"
+        },
+        {
+          "allowed_cpus": [
+            2
+          ],
+          "mean_cpu_millicores": 1,
+          "namespace": "ehos-system",
+          "peak_anon_mib": 65,
+          "peak_working_set_mib": 76,
+          "pods_seen": 4,
+          "ready_seconds": [
+            3,
+            3
+          ],
+          "replicas": 2,
+          "start_cpu_millicores": 8,
+          "workload": "ehos-gateway"
+        },
+        {
+          "allowed_cpus": [
+            2
+          ],
+          "mean_cpu_millicores": 8,
+          "namespace": "ehos-system",
+          "peak_anon_mib": 95,
+          "peak_working_set_mib": 120,
+          "pods_seen": 2,
+          "ready_seconds": [
+            7
+          ],
+          "replicas": 1,
+          "start_cpu_millicores": 19,
+          "workload": "ehos-governance"
+        },
+        {
+          "allowed_cpus": [
+            2
+          ],
+          "mean_cpu_millicores": 7,
+          "namespace": "ehos-system",
+          "peak_anon_mib": 144,
+          "peak_working_set_mib": 189,
+          "pods_seen": 1,
+          "ready_seconds": [],
+          "replicas": 1,
+          "start_cpu_millicores": null,
+          "workload": "ehos-governance-db"
+        },
+        {
+          "allowed_cpus": [
+            2
+          ],
+          "mean_cpu_millicores": 1,
+          "namespace": "ehos-system",
+          "peak_anon_mib": 65,
+          "peak_working_set_mib": 78,
+          "pods_seen": 4,
+          "ready_seconds": [
+            3,
+            3
+          ],
+          "replicas": 2,
+          "start_cpu_millicores": 9,
+          "workload": "ehos-mcp"
+        },
+        {
+          "allowed_cpus": [
+            2
+          ],
+          "mean_cpu_millicores": 1,
+          "namespace": "ehos-system",
+          "peak_anon_mib": 8,
+          "peak_working_set_mib": 16,
+          "pods_seen": 1,
+          "ready_seconds": [],
+          "replicas": 1,
+          "start_cpu_millicores": null,
+          "workload": "ehos-nats"
+        },
+        {
+          "allowed_cpus": [
+            2
+          ],
+          "mean_cpu_millicores": 5,
+          "namespace": "ehos-system",
+          "peak_anon_mib": 26,
+          "peak_working_set_mib": 39,
+          "pods_seen": 1,
+          "ready_seconds": [],
+          "replicas": 1,
+          "start_cpu_millicores": null,
+          "workload": "ehos-openbao"
+        },
+        {
+          "allowed_cpus": [
+            2
+          ],
+          "mean_cpu_millicores": 5,
+          "namespace": "ehos-system",
+          "peak_anon_mib": 72,
+          "peak_working_set_mib": 86,
+          "pods_seen": 2,
+          "ready_seconds": [
+            1
+          ],
+          "replicas": 1,
+          "start_cpu_millicores": 15,
+          "workload": "ehos-operator"
+        },
+        {
+          "allowed_cpus": [
+            2
+          ],
+          "mean_cpu_millicores": 22,
+          "namespace": "ehos-system",
+          "peak_anon_mib": 88,
+          "peak_working_set_mib": 105,
+          "pods_seen": 1,
+          "ready_seconds": [],
+          "replicas": 1,
+          "start_cpu_millicores": null,
+          "workload": "ehos-telemetry-collector"
+        },
+        {
+          "allowed_cpus": [
+            2
+          ],
+          "mean_cpu_millicores": 3,
+          "namespace": "ehos-system",
+          "peak_anon_mib": 45,
+          "peak_working_set_mib": 55,
+          "pods_seen": 1,
+          "ready_seconds": [],
+          "replicas": 1,
+          "start_cpu_millicores": null,
+          "workload": "ehos-telemetry-store"
+        },
+        {
+          "allowed_cpus": [
+            2
+          ],
+          "mean_cpu_millicores": 1,
+          "namespace": "ehos-system",
+          "peak_anon_mib": 8,
+          "peak_working_set_mib": 13,
+          "pods_seen": 1,
+          "ready_seconds": [],
+          "replicas": 1,
+          "start_cpu_millicores": null,
+          "workload": "ehos-telemetry-store-proxy"
+        },
+        {
+          "allowed_cpus": [
+            2
+          ],
+          "mean_cpu_millicores": null,
+          "namespace": "ehos-system",
+          "peak_anon_mib": 1,
+          "peak_working_set_mib": 1,
+          "pods_seen": 1,
+          "ready_seconds": [],
+          "replicas": 1,
+          "start_cpu_millicores": 4,
+          "workload": "ehos-upgrade-check"
+        },
+        {
+          "allowed_cpus": [
+            2
+          ],
+          "mean_cpu_millicores": 2,
+          "namespace": "kube-system",
+          "peak_anon_mib": 15,
+          "peak_working_set_mib": 25,
+          "pods_seen": 1,
+          "ready_seconds": [],
+          "replicas": 1,
+          "start_cpu_millicores": null,
+          "workload": "coredns"
+        },
+        {
+          "allowed_cpus": [
+            2
+          ],
+          "mean_cpu_millicores": 1,
+          "namespace": "kube-system",
+          "peak_anon_mib": 9,
+          "peak_working_set_mib": 18,
+          "pods_seen": 1,
+          "ready_seconds": [],
+          "replicas": 1,
+          "start_cpu_millicores": null,
+          "workload": "local-path-provisioner"
+        },
+        {
+          "allowed_cpus": [
+            2
+          ],
+          "mean_cpu_millicores": 3,
+          "namespace": "kube-system",
+          "peak_anon_mib": 21,
+          "peak_working_set_mib": 36,
+          "pods_seen": 1,
+          "ready_seconds": [],
+          "replicas": 1,
+          "start_cpu_millicores": null,
+          "workload": "metrics-server"
+        },
+        {
+          "allowed_cpus": [
+            2
+          ],
+          "mean_cpu_millicores": 0,
+          "namespace": "kube-system",
+          "peak_anon_mib": 1,
+          "peak_working_set_mib": 1,
+          "pods_seen": 1,
+          "ready_seconds": [],
+          "replicas": 1,
+          "start_cpu_millicores": null,
+          "workload": "svclb-traefik-c80b3def"
+        }
+      ],
+      "refused": [],
+      "requests": {
+        "console": {
+          "failed_pages": [],
+          "phases": {
+            "rollout": {
+              "failed": 0,
+              "sent": 25
+            },
+            "steady": {
+              "failed": 0,
+              "sent": 92
+            },
+            "upgrade": {
+              "failed": 0,
+              "sent": 6
+            }
+          }
+        },
+        "ledger": {
+          "failed_pages": [],
+          "phases": {
+            "rollout": {
+              "failed": 18,
+              "sent": 422
+            },
+            "steady": {
+              "failed": 0,
+              "sent": 1493
+            },
+            "upgrade": {
+              "failed": 0,
+              "sent": 83
+            }
+          }
+        },
+        "ledger_credential": {
+          "failed_pages": [],
+          "phases": {
+            "steady": {
+              "failed": 0,
+              "sent": 2
+            }
+          }
+        },
+        "mcp": {
+          "failed_pages": [],
+          "phases": {
+            "rollout": {
+              "failed": 0,
+              "sent": 17
+            },
+            "steady": {
+              "failed": 0,
+              "sent": 60
+            },
+            "upgrade": {
+              "failed": 0,
+              "sent": 4
+            }
+          }
+        },
+        "mcp_token": {
+          "failed_pages": [],
+          "phases": {
+            "steady": {
+              "failed": 0,
+              "sent": 2
+            }
+          }
+        },
+        "sql": {
+          "failed_pages": [],
+          "phases": {
+            "rollout": {
+              "failed": 22,
+              "sent": 85
+            },
+            "steady": {
+              "failed": 0,
+              "sent": 300
+            },
+            "upgrade": {
+              "failed": 0,
+              "sent": 17
+            }
+          }
+        },
+        "warm_console": {
+          "failed_pages": [],
+          "phases": {
+            "warm": {
+              "failed": 0,
+              "sent": 42
+            }
+          }
+        },
+        "warm_mcp": {
+          "failed_pages": [],
+          "phases": {
+            "warm": {
+              "failed": 0,
+              "sent": 4
+            }
+          }
+        }
+      },
+      "samples": 134,
+      "traffic": {
+        "console_users": 3,
+        "dwell": 10,
+        "ledger_rps": 5,
+        "mcp_every": 5,
+        "sql_per_second": 1,
+        "steady": 300
+      },
+      "values": {
+        "environments": {
+          "allowedImagePrefixes": [
+            "k3d-ehos-reference-registry.localhost:5112/",
+            "ghcr.io/empoweredhouse/"
+          ],
+          "imagePullSecret": "ehos-pull-credential",
+          "ingress": {
+            "annotations": {
+              "cert-manager.io/cluster-issuer": "ehos-local-ca"
+            },
+            "tls": true
+          },
+          "ingressController": {
+            "namespace": "ehos-ingress"
+          }
+        },
+        "governance": {
+          "assistants": {
+            "mcpInspector": true
+          },
+          "host": "ehos.localhost",
+          "ingress": {
+            "annotations": {
+              "cert-manager.io/cluster-issuer": "ehos-local-ca"
+            },
+            "tls": {
+              "secretName": "ehos-governance-tls"
+            }
+          }
+        },
+        "image": {
+          "digest": "sha256:c6639376120e121f9df4a46920da151ac5aaf5070fbadddd10b62cc38a126a67",
+          "repository": "k3d-ehos-reference-registry.localhost:5112/ehos"
+        },
+        "installation": {
+          "name": "ehos-reference",
+          "provider": "k3d"
+        }
+      },
+      "versions": {
+        "chart": "0.41.0",
+        "commit": "f7ac50ddd0652dc012e1f9ebfa76b76d400aac15",
+        "ehos": {
+          "installed": "sha256:f5c6467f279c51d648d8304fe54027f5be75bf64d9b982dff74850b9a8fe2cad",
+          "upgraded_to": "sha256:c6639376120e121f9df4a46920da151ac5aaf5070fbadddd10b62cc38a126a67"
+        },
+        "ehos_platform": "0.25.0",
+        "ehosctl": "0.68.0",
+        "k3s": "v1.37.1+k3s1",
+        "ledger": [
+          "ghcr.io/empoweredhouse/ehos-ledger@sha256:42f5fa6319bfd86678ecc49b3fcd3401ae00153776e418fd2b492bb4dff85397",
+          "ghcr.io/empoweredhouse/ehos-ledger@sha256:fe3caffc20835cb2ca71a3e1b89b13d2fd0be88c0b44badad939786d3a14a00c"
+        ]
+      }
+    },
+    {
+      "date": "2026-12-15T17:26:00.038752Z",
+      "ephemeral": {
+        "namespace": "ehos-env-preview-1",
+        "node_increase_mib": 220,
+        "pods_peak_working_set_mib": 237
+      },
+      "host": {
+        "architecture": "aarch64-apple-darwin",
+        "cpu": "Apple M6",
+        "docker": {
+          "cpus": 12,
+          "memory_mib": 8004
+        }
+      },
+      "interval_seconds": 5.1,
+      "k3s": {
+        "mean_cpu_millicores": 80,
+        "peak_anon_mib": 799,
+        "peak_minute_cpu_millicores": 185,
+        "peak_working_set_mib": 857
+      },
+      "missed_samples": 0,
+      "node": {
+        "mean_cpu_millicores": 241,
+        "peak_anon_mib": 3166,
+        "peak_minute_cpu_millicores": 540,
+        "peak_working_set_mib": 3747
+      },
+      "node_limits": {
+        "cpus": 2,
+        "memory": "6g"
+      },
+      "number": 2,
+      "phases": [
+        {
+          "ended_at": "2026-12-15T17:14:32.893786Z",
+          "name": "warm",
+          "node_mean_cpu_millicores": 160,
+          "node_peak_working_set_mib": 2963,
+          "started_at": "2026-12-15T17:13:51.507530Z"
+        },
+        {
+          "ended_at": "2026-12-15T17:19:35.416362Z",
+          "name": "steady",
+          "node_mean_cpu_millicores": 216,
+          "node_peak_working_set_mib": 3014,
+          "started_at": "2026-12-15T17:14:38.299015Z"
+        },
+        {
+          "ended_at": "2026-12-15T17:21:17.865374Z",
+          "name": "rollout",
+          "node_mean_cpu_millicores": 316,
+          "node_peak_working_set_mib": 3462,
+          "started_at": "2026-12-15T17:19:40.516375Z"
+        },
+        {
+          "ended_at": "2026-12-15T17:21:33.302363Z",
+          "name": "upgrade",
+          "node_mean_cpu_millicores": 1172,
+          "node_peak_working_set_mib": 3747,
+          "started_at": "2026-12-15T17:21:22.987344Z"
+        },
+        {
+          "ended_at": "2026-12-15T17:23:05.310391Z",
+          "name": "settle",
+          "node_mean_cpu_millicores": 168,
+          "node_peak_working_set_mib": 3364,
+          "started_at": "2026-12-15T17:21:38.433372Z"
+        },
+        {
+          "ended_at": "2026-12-15T17:25:59.491373Z",
+          "name": "ephemeral",
+          "node_mean_cpu_millicores": 204,
+          "node_peak_working_set_mib": 3347,
+          "started_at": "2026-12-15T17:23:10.445363Z"
+        }
+      ],
+      "pods": [
+        {
+          "allowed_cpus": [
+            2
+          ],
+          "mean_cpu_millicores": 1,
+          "namespace": "cert-manager",
+          "peak_anon_mib": 32,
+          "peak_working_set_mib": 52,
+          "pods_seen": 1,
+          "ready_seconds": [],
+          "replicas": 1,
+          "start_cpu_millicores": null,
+          "workload": "cert-manager"
+        },
+        {
+          "allowed_cpus": [
+            2
+          ],
+          "mean_cpu_millicores": 1,
+          "namespace": "cert-manager",
+          "peak_anon_mib": 22,
+          "peak_working_set_mib": 34,
+          "pods_seen": 1,
+          "ready_seconds": [],
+          "replicas": 1,
+          "start_cpu_millicores": null,
+          "workload": "cert-manager-cainjector"
+        },
+        {
+          "allowed_cpus": [
+            2
+          ],
+          "mean_cpu_millicores": 1,
+          "namespace": "cert-manager",
+          "peak_anon_mib": 15,
+          "peak_working_set_mib": 30,
+          "pods_seen": 1,
+          "ready_seconds": [],
+          "replicas": 1,
+          "start_cpu_millicores": null,
+          "workload": "cert-manager-webhook"
+        },
+        {
+          "allowed_cpus": [
+            2
+          ],
+          "mean_cpu_millicores": 1,
+          "namespace": "cert-manager",
+          "peak_anon_mib": 16,
+          "peak_working_set_mib": 28,
+          "pods_seen": 1,
+          "ready_seconds": [],
+          "replicas": 1,
+          "start_cpu_millicores": null,
+          "workload": "trust-manager"
+        },
+        {
+          "allowed_cpus": [
+            2
+          ],
+          "mean_cpu_millicores": 2,
+          "namespace": "cnpg-system",
+          "peak_anon_mib": 33,
+          "peak_working_set_mib": 65,
+          "pods_seen": 1,
+          "ready_seconds": [],
+          "replicas": 1,
+          "start_cpu_millicores": null,
+          "workload": "cnpg-cloudnative-pg"
+        },
+        {
+          "allowed_cpus": [
+            2
+          ],
+          "mean_cpu_millicores": 1,
+          "namespace": "ehos-data",
+          "peak_anon_mib": 61,
+          "peak_working_set_mib": 71,
+          "pods_seen": 2,
+          "ready_seconds": [
+            0
+          ],
+          "replicas": 1,
+          "start_cpu_millicores": 7,
+          "workload": "ehos-keeper"
+        },
+        {
+          "allowed_cpus": [
+            2
+          ],
+          "mean_cpu_millicores": 1,
+          "namespace": "ehos-data",
+          "peak_anon_mib": 62,
+          "peak_working_set_mib": 74,
+          "pods_seen": 4,
+          "ready_seconds": [
+            3,
+            3
+          ],
+          "replicas": 2,
+          "start_cpu_millicores": 6,
+          "workload": "ehos-relay"
+        },
+        {
+          "allowed_cpus": [
+            2
+          ],
+          "mean_cpu_millicores": 14,
+          "namespace": "ehos-data",
+          "peak_anon_mib": 61,
+          "peak_working_set_mib": 112,
+          "pods_seen": 1,
+          "ready_seconds": [],
+          "replicas": 1,
+          "start_cpu_millicores": null,
+          "workload": "shared"
+        },
+        {
+          "allowed_cpus": [
+            2
+          ],
+          "mean_cpu_millicores": 7,
+          "namespace": "ehos-data",
+          "peak_anon_mib": 76,
+          "peak_working_set_mib": 120,
+          "pods_seen": 1,
+          "ready_seconds": [],
+          "replicas": 1,
+          "start_cpu_millicores": null,
+          "workload": "trial"
+        },
+        {
+          "allowed_cpus": [
+            2
+          ],
+          "mean_cpu_millicores": null,
+          "namespace": "ehos-env-assistant-1",
+          "peak_anon_mib": 0,
+          "peak_working_set_mib": 0,
+          "pods_seen": 1,
+          "ready_seconds": [],
+          "replicas": 1,
+          "start_cpu_millicores": 52,
+          "workload": "ehos-grants-ledger-d9c436c0b6"
+        },
+        {
+          "allowed_cpus": [
+            2
+          ],
+          "mean_cpu_millicores": 3,
+          "namespace": "ehos-env-assistant-1",
+          "peak_anon_mib": 152,
+          "peak_working_set_mib": 199,
+          "pods_seen": 1,
+          "ready_seconds": [],
+          "replicas": 1,
+          "start_cpu_millicores": null,
+          "workload": "ledger"
+        },
+        {
+          "allowed_cpus": [
+            2
+          ],
+          "mean_cpu_millicores": null,
+          "namespace": "ehos-env-candidate-2",
+          "peak_anon_mib": 1,
+          "peak_working_set_mib": 1,
+          "pods_seen": 1,
+          "ready_seconds": [],
+          "replicas": 1,
+          "start_cpu_millicores": 125,
+          "workload": "ehos-grants-ledger-6f40a625cb"
+        },
+        {
+          "allowed_cpus": [
+            2
+          ],
+          "mean_cpu_millicores": null,
+          "namespace": "ehos-env-candidate-2",
+          "peak_anon_mib": 1,
+          "peak_working_set_mib": 1,
+          "pods_seen": 1,
+          "ready_seconds": [
+            1
+          ],
+          "replicas": 1,
+          "start_cpu_millicores": 8,
+          "workload": "ehos-reclaim-ledger-044043652a"
+        },
+        {
+          "allowed_cpus": [
+            2
+          ],
+          "mean_cpu_millicores": 31,
+          "namespace": "ehos-env-candidate-2",
+          "peak_anon_mib": 197,
+          "peak_working_set_mib": 239,
+          "pods_seen": 1,
+          "ready_seconds": [],
+          "replicas": 1,
+          "start_cpu_millicores": 29,
+          "workload": "ledger"
+        },
+        {
+          "allowed_cpus": [
+            2
+          ],
+          "mean_cpu_millicores": 3,
+          "namespace": "ehos-env-preview-1",
+          "peak_anon_mib": 195,
+          "peak_working_set_mib": 237,
+          "pods_seen": 1,
+          "ready_seconds": [],
+          "replicas": 1,
+          "start_cpu_millicores": 23,
+          "workload": "ledger"
+        },
+        {
+          "allowed_cpus": [
+            2
+          ],
+          "mean_cpu_millicores": null,
+          "namespace": "ehos-env-production",
+          "peak_anon_mib": 0,
+          "peak_working_set_mib": 0,
+          "pods_seen": 1,
+          "ready_seconds": [],
+          "replicas": 1,
+          "start_cpu_millicores": 65,
+          "workload": "ehos-grants-ledger-aae89b3420"
+        },
+        {
+          "allowed_cpus": [
+            2
+          ],
+          "mean_cpu_millicores": 13,
+          "namespace": "ehos-env-production",
+          "peak_anon_mib": 192,
+          "peak_working_set_mib": 234,
+          "pods_seen": 2,
+          "ready_seconds": [],
+          "replicas": 1,
+          "start_cpu_millicores": 28,
+          "workload": "ledger"
+        },
+        {
+          "allowed_cpus": [
+            2
+          ],
+          "mean_cpu_millicores": 5,
+          "namespace": "ehos-ingress",
+          "peak_anon_mib": 28,
+          "peak_working_set_mib": 47,
+          "pods_seen": 1,
+          "ready_seconds": [],
+          "replicas": 1,
+          "start_cpu_millicores": null,
+          "workload": "traefik"
+        },
+        {
+          "allowed_cpus": [
+            2
+          ],
+          "mean_cpu_millicores": 0,
+          "namespace": "ehos-system",
+          "peak_anon_mib": 9,
+          "peak_working_set_mib": 15,
+          "pods_seen": 2,
+          "ready_seconds": [
+            2
+          ],
+          "replicas": 1,
+          "start_cpu_millicores": 1,
+          "workload": "ehos-egress-proxy"
+        },
+        {
+          "allowed_cpus": [
+            2
+          ],
+          "mean_cpu_millicores": 1,
+          "namespace": "ehos-system",
+          "peak_anon_mib": 62,
+          "peak_working_set_mib": 74,
+          "pods_seen": 4,
+          "ready_seconds": [
+            3,
+            3
+          ],
+          "replicas": 2,
+          "start_cpu_millicores": 8,
+          "workload": "ehos-gateway"
+        },
+        {
+          "allowed_cpus": [
+            2
+          ],
+          "mean_cpu_millicores": 7,
+          "namespace": "ehos-system",
+          "peak_anon_mib": 97,
+          "peak_working_set_mib": 123,
+          "pods_seen": 2,
+          "ready_seconds": [
+            8
+          ],
+          "replicas": 1,
+          "start_cpu_millicores": 17,
+          "workload": "ehos-governance"
+        },
+        {
+          "allowed_cpus": [
+            2
+          ],
+          "mean_cpu_millicores": 7,
+          "namespace": "ehos-system",
+          "peak_anon_mib": 148,
+          "peak_working_set_mib": 178,
+          "pods_seen": 1,
+          "ready_seconds": [],
+          "replicas": 1,
+          "start_cpu_millicores": null,
+          "workload": "ehos-governance-db"
+        },
+        {
+          "allowed_cpus": [
+            2
+          ],
+          "mean_cpu_millicores": 1,
+          "namespace": "ehos-system",
+          "peak_anon_mib": 66,
+          "peak_working_set_mib": 78,
+          "pods_seen": 4,
+          "ready_seconds": [
+            3,
+            3
+          ],
+          "replicas": 2,
+          "start_cpu_millicores": 9,
+          "workload": "ehos-mcp"
+        },
+        {
+          "allowed_cpus": [
+            2
+          ],
+          "mean_cpu_millicores": 1,
+          "namespace": "ehos-system",
+          "peak_anon_mib": 8,
+          "peak_working_set_mib": 16,
+          "pods_seen": 1,
+          "ready_seconds": [],
+          "replicas": 1,
+          "start_cpu_millicores": null,
+          "workload": "ehos-nats"
+        },
+        {
+          "allowed_cpus": [
+            2
+          ],
+          "mean_cpu_millicores": 4,
+          "namespace": "ehos-system",
+          "peak_anon_mib": 25,
+          "peak_working_set_mib": 39,
+          "pods_seen": 1,
+          "ready_seconds": [],
+          "replicas": 1,
+          "start_cpu_millicores": null,
+          "workload": "ehos-openbao"
+        },
+        {
+          "allowed_cpus": [
+            2
+          ],
+          "mean_cpu_millicores": 5,
+          "namespace": "ehos-system",
+          "peak_anon_mib": 72,
+          "peak_working_set_mib": 85,
+          "pods_seen": 2,
+          "ready_seconds": [
+            1
+          ],
+          "replicas": 1,
+          "start_cpu_millicores": 14,
+          "workload": "ehos-operator"
+        },
+        {
+          "allowed_cpus": [
+            2
+          ],
+          "mean_cpu_millicores": 23,
+          "namespace": "ehos-system",
+          "peak_anon_mib": 87,
+          "peak_working_set_mib": 109,
+          "pods_seen": 1,
+          "ready_seconds": [],
+          "replicas": 1,
+          "start_cpu_millicores": null,
+          "workload": "ehos-telemetry-collector"
+        },
+        {
+          "allowed_cpus": [
+            2
+          ],
+          "mean_cpu_millicores": 3,
+          "namespace": "ehos-system",
+          "peak_anon_mib": 44,
+          "peak_working_set_mib": 54,
+          "pods_seen": 1,
+          "ready_seconds": [],
+          "replicas": 1,
+          "start_cpu_millicores": null,
+          "workload": "ehos-telemetry-store"
+        },
+        {
+          "allowed_cpus": [
+            2
+          ],
+          "mean_cpu_millicores": 2,
+          "namespace": "ehos-system",
+          "peak_anon_mib": 8,
+          "peak_working_set_mib": 13,
+          "pods_seen": 1,
+          "ready_seconds": [],
+          "replicas": 1,
+          "start_cpu_millicores": null,
+          "workload": "ehos-telemetry-store-proxy"
+        },
+        {
+          "allowed_cpus": [
+            2
+          ],
+          "mean_cpu_millicores": null,
+          "namespace": "ehos-system",
+          "peak_anon_mib": 1,
+          "peak_working_set_mib": 1,
+          "pods_seen": 1,
+          "ready_seconds": [],
+          "replicas": 1,
+          "start_cpu_millicores": 8,
+          "workload": "ehos-upgrade-check"
+        },
+        {
+          "allowed_cpus": [
+            2
+          ],
+          "mean_cpu_millicores": 2,
+          "namespace": "kube-system",
+          "peak_anon_mib": 14,
+          "peak_working_set_mib": 20,
+          "pods_seen": 1,
+          "ready_seconds": [],
+          "replicas": 1,
+          "start_cpu_millicores": null,
+          "workload": "coredns"
+        },
+        {
+          "allowed_cpus": [
+            2
+          ],
+          "mean_cpu_millicores": 0,
+          "namespace": "kube-system",
+          "peak_anon_mib": 9,
+          "peak_working_set_mib": 20,
+          "pods_seen": 1,
+          "ready_seconds": [],
+          "replicas": 1,
+          "start_cpu_millicores": null,
+          "workload": "local-path-provisioner"
+        },
+        {
+          "allowed_cpus": [
+            2
+          ],
+          "mean_cpu_millicores": 3,
+          "namespace": "kube-system",
+          "peak_anon_mib": 21,
+          "peak_working_set_mib": 39,
+          "pods_seen": 1,
+          "ready_seconds": [],
+          "replicas": 1,
+          "start_cpu_millicores": null,
+          "workload": "metrics-server"
+        },
+        {
+          "allowed_cpus": [
+            2
+          ],
+          "mean_cpu_millicores": 0,
+          "namespace": "kube-system",
+          "peak_anon_mib": 1,
+          "peak_working_set_mib": 1,
+          "pods_seen": 1,
+          "ready_seconds": [],
+          "replicas": 1,
+          "start_cpu_millicores": null,
+          "workload": "svclb-traefik-745acc1b"
+        }
+      ],
+      "refused": [],
+      "requests": {
+        "console": {
+          "failed_pages": [],
+          "phases": {
+            "rollout": {
+              "failed": 0,
+              "sent": 30
+            },
+            "steady": {
+              "failed": 0,
+              "sent": 93
+            },
+            "upgrade": {
+              "failed": 0,
+              "sent": 3
+            }
+          }
+        },
+        "ledger": {
+          "failed_pages": [],
+          "phases": {
+            "rollout": {
+              "failed": 13,
+              "sent": 521
+            },
+            "steady": {
+              "failed": 0,
+              "sent": 1493
+            },
+            "upgrade": {
+              "failed": 0,
+              "sent": 65
+            }
+          }
+        },
+        "ledger_credential": {
+          "failed_pages": [],
+          "phases": {
+            "steady": {
+              "failed": 0,
+              "sent": 2
+            }
+          }
+        },
+        "mcp": {
+          "failed_pages": [],
+          "phases": {
+            "rollout": {
+              "failed": 0,
+              "sent": 21
+            },
+            "steady": {
+              "failed": 0,
+              "sent": 60
+            },
+            "upgrade": {
+              "failed": 0,
+              "sent": 3
+            }
+          }
+        },
+        "mcp_token": {
+          "failed_pages": [],
+          "phases": {
+            "steady": {
+              "failed": 0,
+              "sent": 2
+            }
+          }
+        },
+        "sql": {
+          "failed_pages": [],
+          "phases": {
+            "rollout": {
+              "failed": 12,
+              "sent": 104
+            },
+            "steady": {
+              "failed": 0,
+              "sent": 300
+            },
+            "upgrade": {
+              "failed": 0,
+              "sent": 13
+            }
+          }
+        },
+        "warm_console": {
+          "failed_pages": [],
+          "phases": {
+            "warm": {
+              "failed": 0,
+              "sent": 42
+            }
+          }
+        },
+        "warm_mcp": {
+          "failed_pages": [],
+          "phases": {
+            "warm": {
+              "failed": 0,
+              "sent": 4
+            }
+          }
+        }
+      },
+      "samples": 143,
+      "traffic": {
+        "console_users": 3,
+        "dwell": 10,
+        "ledger_rps": 5,
+        "mcp_every": 5,
+        "sql_per_second": 1,
+        "steady": 300
+      },
+      "values": {
+        "environments": {
+          "allowedImagePrefixes": [
+            "k3d-ehos-reference-registry.localhost:5112/",
+            "ghcr.io/empoweredhouse/"
+          ],
+          "imagePullSecret": "ehos-pull-credential",
+          "ingress": {
+            "annotations": {
+              "cert-manager.io/cluster-issuer": "ehos-local-ca"
+            },
+            "tls": true
+          },
+          "ingressController": {
+            "namespace": "ehos-ingress"
+          }
+        },
+        "governance": {
+          "assistants": {
+            "mcpInspector": true
+          },
+          "host": "ehos.localhost",
+          "ingress": {
+            "annotations": {
+              "cert-manager.io/cluster-issuer": "ehos-local-ca"
+            },
+            "tls": {
+              "secretName": "ehos-governance-tls"
+            }
+          }
+        },
+        "image": {
+          "digest": "sha256:e115b72dce736c8c12b7b0c7de8d2bd470c263d6450d8a893505c58ae03eac01",
+          "repository": "k3d-ehos-reference-registry.localhost:5112/ehos"
+        },
+        "installation": {
+          "name": "ehos-reference",
+          "provider": "k3d"
+        }
+      },
+      "versions": {
+        "chart": "0.41.0",
+        "commit": "f7ac50ddd0652dc012e1f9ebfa76b76d400aac15",
+        "ehos": {
+          "installed": "sha256:44cd67b4132de0ad6f57cb04d1a14e383151727ff0f65a2b99963a98f1483c96",
+          "upgraded_to": "sha256:e115b72dce736c8c12b7b0c7de8d2bd470c263d6450d8a893505c58ae03eac01"
+        },
+        "ehos_platform": "0.25.0",
+        "ehosctl": "0.68.0",
+        "k3s": "v1.37.1+k3s1",
+        "ledger": [
+          "ghcr.io/empoweredhouse/ehos-ledger@sha256:42f5fa6319bfd86678ecc49b3fcd3401ae00153776e418fd2b492bb4dff85397",
+          "ghcr.io/empoweredhouse/ehos-ledger@sha256:fe3caffc20835cb2ca71a3e1b89b13d2fd0be88c0b44badad939786d3a14a00c"
+        ]
+      }
+    },
+    {
+      "date": "2026-12-15T17:43:11.463547Z",
+      "ephemeral": {
+        "namespace": "ehos-env-preview-1",
+        "node_increase_mib": 270,
+        "pods_peak_working_set_mib": 213
+      },
+      "host": {
+        "architecture": "aarch64-apple-darwin",
+        "cpu": "Apple M6",
+        "docker": {
+          "cpus": 12,
+          "memory_mib": 8004
+        }
+      },
+      "interval_seconds": 5.1,
+      "k3s": {
+        "mean_cpu_millicores": 69,
+        "peak_anon_mib": 795,
+        "peak_minute_cpu_millicores": 181,
+        "peak_working_set_mib": 868
+      },
+      "missed_samples": 0,
+      "node": {
+        "mean_cpu_millicores": 201,
+        "peak_anon_mib": 3164,
+        "peak_minute_cpu_millicores": 512,
+        "peak_working_set_mib": 3751
+      },
+      "node_limits": {
+        "cpus": 2,
+        "memory": "6g"
+      },
+      "number": 3,
+      "phases": [
+        {
+          "ended_at": "2026-12-15T17:31:44.662019Z",
+          "name": "warm",
+          "node_mean_cpu_millicores": 132,
+          "node_peak_working_set_mib": 3019,
+          "started_at": "2026-12-15T17:31:03.549592Z"
+        },
+        {
+          "ended_at": "2026-12-15T17:36:46.687748Z",
+          "name": "steady",
+          "node_mean_cpu_millicores": 182,
+          "node_peak_working_set_mib": 3077,
+          "started_at": "2026-12-15T17:31:49.768012Z"
+        },
+        {
+          "ended_at": "2026-12-15T17:38:28.910801Z",
+          "name": "rollout",
+          "node_mean_cpu_millicores": 285,
+          "node_peak_working_set_mib": 3416,
+          "started_at": "2026-12-15T17:36:51.810809Z"
+        },
+        {
+          "ended_at": "2026-12-15T17:38:44.326785Z",
+          "name": "upgrade",
+          "node_mean_cpu_millicores": 1083,
+          "node_peak_working_set_mib": 3751,
+          "started_at": "2026-12-15T17:38:34.050774Z"
+        },
+        {
+          "ended_at": "2026-12-15T17:40:16.444850Z",
+          "name": "settle",
+          "node_mean_cpu_millicores": 138,
+          "node_peak_working_set_mib": 3219,
+          "started_at": "2026-12-15T17:38:49.479944Z"
+        },
+        {
+          "ended_at": "2026-12-15T17:43:10.728799Z",
+          "name": "ephemeral",
+          "node_mean_cpu_millicores": 148,
+          "node_peak_working_set_mib": 3375,
+          "started_at": "2026-12-15T17:40:21.572809Z"
+        }
+      ],
+      "pods": [
+        {
+          "allowed_cpus": [
+            2
+          ],
+          "mean_cpu_millicores": 1,
+          "namespace": "cert-manager",
+          "peak_anon_mib": 32,
+          "peak_working_set_mib": 54,
+          "pods_seen": 1,
+          "ready_seconds": [],
+          "replicas": 1,
+          "start_cpu_millicores": null,
+          "workload": "cert-manager"
+        },
+        {
+          "allowed_cpus": [
+            2
+          ],
+          "mean_cpu_millicores": 1,
+          "namespace": "cert-manager",
+          "peak_anon_mib": 23,
+          "peak_working_set_mib": 34,
+          "pods_seen": 1,
+          "ready_seconds": [],
+          "replicas": 1,
+          "start_cpu_millicores": null,
+          "workload": "cert-manager-cainjector"
+        },
+        {
+          "allowed_cpus": [
+            2
+          ],
+          "mean_cpu_millicores": 1,
+          "namespace": "cert-manager",
+          "peak_anon_mib": 15,
+          "peak_working_set_mib": 31,
+          "pods_seen": 1,
+          "ready_seconds": [],
+          "replicas": 1,
+          "start_cpu_millicores": null,
+          "workload": "cert-manager-webhook"
+        },
+        {
+          "allowed_cpus": [
+            2
+          ],
+          "mean_cpu_millicores": 1,
+          "namespace": "cert-manager",
+          "peak_anon_mib": 17,
+          "peak_working_set_mib": 30,
+          "pods_seen": 1,
+          "ready_seconds": [],
+          "replicas": 1,
+          "start_cpu_millicores": null,
+          "workload": "trust-manager"
+        },
+        {
+          "allowed_cpus": [
+            2
+          ],
+          "mean_cpu_millicores": 2,
+          "namespace": "cnpg-system",
+          "peak_anon_mib": 34,
+          "peak_working_set_mib": 61,
+          "pods_seen": 1,
+          "ready_seconds": [],
+          "replicas": 1,
+          "start_cpu_millicores": null,
+          "workload": "cnpg-cloudnative-pg"
+        },
+        {
+          "allowed_cpus": [
+            2
+          ],
+          "mean_cpu_millicores": 1,
+          "namespace": "ehos-data",
+          "peak_anon_mib": 61,
+          "peak_working_set_mib": 72,
+          "pods_seen": 2,
+          "ready_seconds": [
+            1
+          ],
+          "replicas": 1,
+          "start_cpu_millicores": 7,
+          "workload": "ehos-keeper"
+        },
+        {
+          "allowed_cpus": [
+            2
+          ],
+          "mean_cpu_millicores": 0,
+          "namespace": "ehos-data",
+          "peak_anon_mib": 62,
+          "peak_working_set_mib": 73,
+          "pods_seen": 4,
+          "ready_seconds": [
+            3,
+            3
+          ],
+          "replicas": 2,
+          "start_cpu_millicores": 6,
+          "workload": "ehos-relay"
+        },
+        {
+          "allowed_cpus": [
+            2
+          ],
+          "mean_cpu_millicores": 12,
+          "namespace": "ehos-data",
+          "peak_anon_mib": 61,
+          "peak_working_set_mib": 107,
+          "pods_seen": 1,
+          "ready_seconds": [],
+          "replicas": 1,
+          "start_cpu_millicores": null,
+          "workload": "shared"
+        },
+        {
+          "allowed_cpus": [
+            2
+          ],
+          "mean_cpu_millicores": 6,
+          "namespace": "ehos-data",
+          "peak_anon_mib": 76,
+          "peak_working_set_mib": 113,
+          "pods_seen": 1,
+          "ready_seconds": [],
+          "replicas": 1,
+          "start_cpu_millicores": null,
+          "workload": "trial"
+        },
+        {
+          "allowed_cpus": [
+            2
+          ],
+          "mean_cpu_millicores": null,
+          "namespace": "ehos-env-assistant-1",
+          "peak_anon_mib": 0,
+          "peak_working_set_mib": 0,
+          "pods_seen": 1,
+          "ready_seconds": [],
+          "replicas": 1,
+          "start_cpu_millicores": 94,
+          "workload": "ehos-grants-ledger-51611341aa"
+        },
+        {
+          "allowed_cpus": [
+            2
+          ],
+          "mean_cpu_millicores": 2,
+          "namespace": "ehos-env-assistant-1",
+          "peak_anon_mib": 179,
+          "peak_working_set_mib": 226,
+          "pods_seen": 1,
+          "ready_seconds": [],
+          "replicas": 1,
+          "start_cpu_millicores": null,
+          "workload": "ledger"
+        },
+        {
+          "allowed_cpus": [
+            2
+          ],
+          "mean_cpu_millicores": null,
+          "namespace": "ehos-env-candidate-2",
+          "peak_anon_mib": 1,
+          "peak_working_set_mib": 1,
+          "pods_seen": 1,
+          "ready_seconds": [],
+          "replicas": 1,
+          "start_cpu_millicores": 322,
+          "workload": "ehos-grants-ledger-6ca62433b2"
+        },
+        {
+          "allowed_cpus": [
+            2
+          ],
+          "mean_cpu_millicores": null,
+          "namespace": "ehos-env-candidate-2",
+          "peak_anon_mib": 1,
+          "peak_working_set_mib": 1,
+          "pods_seen": 1,
+          "ready_seconds": [
+            0
+          ],
+          "replicas": 1,
+          "start_cpu_millicores": 269,
+          "workload": "ehos-reclaim-ledger-044043652a"
+        },
+        {
+          "allowed_cpus": [
+            2
+          ],
+          "mean_cpu_millicores": 34,
+          "namespace": "ehos-env-candidate-2",
+          "peak_anon_mib": 193,
+          "peak_working_set_mib": 235,
+          "pods_seen": 1,
+          "ready_seconds": [],
+          "replicas": 1,
+          "start_cpu_millicores": 31,
+          "workload": "ledger"
+        },
+        {
+          "allowed_cpus": [
+            2
+          ],
+          "mean_cpu_millicores": null,
+          "namespace": "ehos-env-preview-1",
+          "peak_anon_mib": 0,
+          "peak_working_set_mib": 0,
+          "pods_seen": 1,
+          "ready_seconds": [],
+          "replicas": 1,
+          "start_cpu_millicores": 123,
+          "workload": "ehos-grants-ledger-6ecdc2e75c"
+        },
+        {
+          "allowed_cpus": [
+            2
+          ],
+          "mean_cpu_millicores": 2,
+          "namespace": "ehos-env-preview-1",
+          "peak_anon_mib": 171,
+          "peak_working_set_mib": 213,
+          "pods_seen": 1,
+          "ready_seconds": [],
+          "replicas": 1,
+          "start_cpu_millicores": 30,
+          "workload": "ledger"
+        },
+        {
+          "allowed_cpus": [
+            2
+          ],
+          "mean_cpu_millicores": null,
+          "namespace": "ehos-env-production",
+          "peak_anon_mib": 0,
+          "peak_working_set_mib": 0,
+          "pods_seen": 1,
+          "ready_seconds": [],
+          "replicas": 1,
+          "start_cpu_millicores": 88,
+          "workload": "ehos-grants-ledger-d25c0fcfd5"
+        },
+        {
+          "allowed_cpus": [
+            2
+          ],
+          "mean_cpu_millicores": 12,
+          "namespace": "ehos-env-production",
+          "peak_anon_mib": 194,
+          "peak_working_set_mib": 236,
+          "pods_seen": 2,
+          "ready_seconds": [],
+          "replicas": 1,
+          "start_cpu_millicores": 27,
+          "workload": "ledger"
+        },
+        {
+          "allowed_cpus": [
+            2
+          ],
+          "mean_cpu_millicores": 4,
+          "namespace": "ehos-ingress",
+          "peak_anon_mib": 29,
+          "peak_working_set_mib": 49,
+          "pods_seen": 1,
+          "ready_seconds": [],
+          "replicas": 1,
+          "start_cpu_millicores": null,
+          "workload": "traefik"
+        },
+        {
+          "allowed_cpus": [
+            2
+          ],
+          "mean_cpu_millicores": 0,
+          "namespace": "ehos-system",
+          "peak_anon_mib": 9,
+          "peak_working_set_mib": 15,
+          "pods_seen": 2,
+          "ready_seconds": [
+            3
+          ],
+          "replicas": 1,
+          "start_cpu_millicores": 1,
+          "workload": "ehos-egress-proxy"
+        },
+        {
+          "allowed_cpus": [
+            2
+          ],
+          "mean_cpu_millicores": 1,
+          "namespace": "ehos-system",
+          "peak_anon_mib": 63,
+          "peak_working_set_mib": 74,
+          "pods_seen": 4,
+          "ready_seconds": [
+            3,
+            3
+          ],
+          "replicas": 2,
+          "start_cpu_millicores": 8,
+          "workload": "ehos-gateway"
+        },
+        {
+          "allowed_cpus": [
+            2
+          ],
+          "mean_cpu_millicores": 6,
+          "namespace": "ehos-system",
+          "peak_anon_mib": 96,
+          "peak_working_set_mib": 121,
+          "pods_seen": 2,
+          "ready_seconds": [
+            8
+          ],
+          "replicas": 1,
+          "start_cpu_millicores": 16,
+          "workload": "ehos-governance"
+        },
+        {
+          "allowed_cpus": [
+            2
+          ],
+          "mean_cpu_millicores": 6,
+          "namespace": "ehos-system",
+          "peak_anon_mib": 144,
+          "peak_working_set_mib": 179,
+          "pods_seen": 1,
+          "ready_seconds": [],
+          "replicas": 1,
+          "start_cpu_millicores": null,
+          "workload": "ehos-governance-db"
+        },
+        {
+          "allowed_cpus": [
+            2
+          ],
+          "mean_cpu_millicores": 1,
+          "namespace": "ehos-system",
+          "peak_anon_mib": 65,
+          "peak_working_set_mib": 78,
+          "pods_seen": 4,
+          "ready_seconds": [
+            3,
+            3
+          ],
+          "replicas": 2,
+          "start_cpu_millicores": 7,
+          "workload": "ehos-mcp"
+        },
+        {
+          "allowed_cpus": [
+            2
+          ],
+          "mean_cpu_millicores": 0,
+          "namespace": "ehos-system",
+          "peak_anon_mib": 8,
+          "peak_working_set_mib": 17,
+          "pods_seen": 1,
+          "ready_seconds": [],
+          "replicas": 1,
+          "start_cpu_millicores": null,
+          "workload": "ehos-nats"
+        },
+        {
+          "allowed_cpus": [
+            2
+          ],
+          "mean_cpu_millicores": 4,
+          "namespace": "ehos-system",
+          "peak_anon_mib": 26,
+          "peak_working_set_mib": 40,
+          "pods_seen": 1,
+          "ready_seconds": [],
+          "replicas": 1,
+          "start_cpu_millicores": null,
+          "workload": "ehos-openbao"
+        },
+        {
+          "allowed_cpus": [
+            2
+          ],
+          "mean_cpu_millicores": 4,
+          "namespace": "ehos-system",
+          "peak_anon_mib": 68,
+          "peak_working_set_mib": 85,
+          "pods_seen": 2,
+          "ready_seconds": [
+            2
+          ],
+          "replicas": 1,
+          "start_cpu_millicores": 12,
+          "workload": "ehos-operator"
+        },
+        {
+          "allowed_cpus": [
+            2
+          ],
+          "mean_cpu_millicores": 17,
+          "namespace": "ehos-system",
+          "peak_anon_mib": 88,
+          "peak_working_set_mib": 112,
+          "pods_seen": 1,
+          "ready_seconds": [],
+          "replicas": 1,
+          "start_cpu_millicores": null,
+          "workload": "ehos-telemetry-collector"
+        },
+        {
+          "allowed_cpus": [
+            2
+          ],
+          "mean_cpu_millicores": 3,
+          "namespace": "ehos-system",
+          "peak_anon_mib": 41,
+          "peak_working_set_mib": 49,
+          "pods_seen": 1,
+          "ready_seconds": [],
+          "replicas": 1,
+          "start_cpu_millicores": null,
+          "workload": "ehos-telemetry-store"
+        },
+        {
+          "allowed_cpus": [
+            2
+          ],
+          "mean_cpu_millicores": 1,
+          "namespace": "ehos-system",
+          "peak_anon_mib": 8,
+          "peak_working_set_mib": 13,
+          "pods_seen": 1,
+          "ready_seconds": [],
+          "replicas": 1,
+          "start_cpu_millicores": null,
+          "workload": "ehos-telemetry-store-proxy"
+        },
+        {
+          "allowed_cpus": [
+            2
+          ],
+          "mean_cpu_millicores": null,
+          "namespace": "ehos-system",
+          "peak_anon_mib": 56,
+          "peak_working_set_mib": 65,
+          "pods_seen": 1,
+          "ready_seconds": [
+            0
+          ],
+          "replicas": 1,
+          "start_cpu_millicores": 183,
+          "workload": "ehos-upgrade-check"
+        },
+        {
+          "allowed_cpus": [
+            2
+          ],
+          "mean_cpu_millicores": 2,
+          "namespace": "kube-system",
+          "peak_anon_mib": 15,
+          "peak_working_set_mib": 21,
+          "pods_seen": 1,
+          "ready_seconds": [],
+          "replicas": 1,
+          "start_cpu_millicores": null,
+          "workload": "coredns"
+        },
+        {
+          "allowed_cpus": [
+            2
+          ],
+          "mean_cpu_millicores": 0,
+          "namespace": "kube-system",
+          "peak_anon_mib": 10,
+          "peak_working_set_mib": 17,
+          "pods_seen": 1,
+          "ready_seconds": [],
+          "replicas": 1,
+          "start_cpu_millicores": null,
+          "workload": "local-path-provisioner"
+        },
+        {
+          "allowed_cpus": [
+            2
+          ],
+          "mean_cpu_millicores": 2,
+          "namespace": "kube-system",
+          "peak_anon_mib": 22,
+          "peak_working_set_mib": 38,
+          "pods_seen": 1,
+          "ready_seconds": [],
+          "replicas": 1,
+          "start_cpu_millicores": null,
+          "workload": "metrics-server"
+        },
+        {
+          "allowed_cpus": [
+            2
+          ],
+          "mean_cpu_millicores": 0,
+          "namespace": "kube-system",
+          "peak_anon_mib": 1,
+          "peak_working_set_mib": 1,
+          "pods_seen": 1,
+          "ready_seconds": [],
+          "replicas": 1,
+          "start_cpu_millicores": null,
+          "workload": "svclb-traefik-38660baa"
+        }
+      ],
+      "refused": [],
+      "requests": {
+        "console": {
+          "failed_pages": [],
+          "phases": {
+            "rollout": {
+              "failed": 0,
+              "sent": 31
+            },
+            "steady": {
+              "failed": 0,
+              "sent": 92
+            },
+            "upgrade": {
+              "failed": 0,
+              "sent": 3
+            }
+          }
+        },
+        "ledger": {
+          "failed_pages": [],
+          "phases": {
+            "rollout": {
+              "failed": 10,
+              "sent": 522
+            },
+            "steady": {
+              "failed": 0,
+              "sent": 1493
+            },
+            "upgrade": {
+              "failed": 0,
+              "sent": 65
+            }
+          }
+        },
+        "ledger_credential": {
+          "failed_pages": [],
+          "phases": {
+            "steady": {
+              "failed": 0,
+              "sent": 2
+            }
+          }
+        },
+        "mcp": {
+          "failed_pages": [],
+          "phases": {
+            "rollout": {
+              "failed": 0,
+              "sent": 21
+            },
+            "steady": {
+              "failed": 0,
+              "sent": 60
+            },
+            "upgrade": {
+              "failed": 0,
+              "sent": 3
+            }
+          }
+        },
+        "mcp_token": {
+          "failed_pages": [],
+          "phases": {
+            "steady": {
+              "failed": 0,
+              "sent": 2
+            }
+          }
+        },
+        "sql": {
+          "failed_pages": [],
+          "phases": {
+            "rollout": {
+              "failed": 13,
+              "sent": 94
+            },
+            "steady": {
+              "failed": 0,
+              "sent": 300
+            }
+          }
+        },
+        "warm_console": {
+          "failed_pages": [],
+          "phases": {
+            "warm": {
+              "failed": 0,
+              "sent": 42
+            }
+          }
+        },
+        "warm_mcp": {
+          "failed_pages": [],
+          "phases": {
+            "warm": {
+              "failed": 0,
+              "sent": 4
+            }
+          }
+        }
+      },
+      "samples": 143,
+      "traffic": {
+        "console_users": 3,
+        "dwell": 10,
+        "ledger_rps": 5,
+        "mcp_every": 5,
+        "sql_per_second": 1,
+        "steady": 300
+      },
+      "values": {
+        "environments": {
+          "allowedImagePrefixes": [
+            "k3d-ehos-reference-registry.localhost:5112/",
+            "ghcr.io/empoweredhouse/"
+          ],
+          "imagePullSecret": "ehos-pull-credential",
+          "ingress": {
+            "annotations": {
+              "cert-manager.io/cluster-issuer": "ehos-local-ca"
+            },
+            "tls": true
+          },
+          "ingressController": {
+            "namespace": "ehos-ingress"
+          }
+        },
+        "governance": {
+          "assistants": {
+            "mcpInspector": true
+          },
+          "host": "ehos.localhost",
+          "ingress": {
+            "annotations": {
+              "cert-manager.io/cluster-issuer": "ehos-local-ca"
+            },
+            "tls": {
+              "secretName": "ehos-governance-tls"
+            }
+          }
+        },
+        "image": {
+          "digest": "sha256:7ad66e1b9c3c37286dc0a122c4f8e1c33cd613ca3ac95d53f859fe6e8ff372b6",
+          "repository": "k3d-ehos-reference-registry.localhost:5112/ehos"
+        },
+        "installation": {
+          "name": "ehos-reference",
+          "provider": "k3d"
+        }
+      },
+      "versions": {
+        "chart": "0.41.0",
+        "commit": "f7ac50ddd0652dc012e1f9ebfa76b76d400aac15",
+        "ehos": {
+          "installed": "sha256:192743f86ab7ecbbc10e081210eb186fb518648291260f035785284b270a9748",
+          "upgraded_to": "sha256:7ad66e1b9c3c37286dc0a122c4f8e1c33cd613ca3ac95d53f859fe6e8ff372b6"
+        },
+        "ehos_platform": "0.25.0",
+        "ehosctl": "0.68.0",
+        "k3s": "v1.37.1+k3s1",
+        "ledger": [
+          "ghcr.io/empoweredhouse/ehos-ledger@sha256:42f5fa6319bfd86678ecc49b3fcd3401ae00153776e418fd2b492bb4dff85397",
+          "ghcr.io/empoweredhouse/ehos-ledger@sha256:fe3caffc20835cb2ca71a3e1b89b13d2fd0be88c0b44badad939786d3a14a00c"
+        ]
+      }
+    }
+  ]
+}
