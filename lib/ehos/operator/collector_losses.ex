@@ -32,6 +32,11 @@ defmodule Ehos.Operator.CollectorLosses do
   # How often totals above zero are said again.
   @repeat :timer.hours(1)
 
+  # Collectors read side by side, and how long one reading may take: longer than the reader's own
+  # bound on an answer, Ehos.Operator.CollectorMetricsImpl's 10 seconds.
+  @readers 16
+  @reading_timeout 15_000
+
   @typedoc "Each exporter's count of dropped log records, by the exporter's name."
   @type counts :: %{String.t() => non_neg_integer()}
 
@@ -94,9 +99,17 @@ defmodule Ehos.Operator.CollectorLosses do
   def read(state, now) do
     case Kube.current().list(state.conn, "v1", "Pod", state.namespace, state.labels) do
       {:ok, pods} ->
+        # Side by side, so collectors that do not answer cannot make a reading outlast the
+        # interval; a reading that does not end is dropped, and its collector's count kept.
         seen =
           pods
-          |> Map.new(&read_pod(&1, state.seen, now))
+          |> Task.async_stream(&read_pod(&1, state.seen, now),
+            max_concurrency: @readers,
+            timeout: @reading_timeout,
+            on_timeout: :kill_task
+          )
+          |> Enum.zip_with(pods, &read_or_kept(&1, &2, state.seen))
+          |> Map.new()
           |> Map.reject(fn {_uid, seen} -> is_nil(seen) end)
 
         %{state | seen: seen}
@@ -131,6 +144,13 @@ defmodule Ehos.Operator.CollectorLosses do
     if GenServer.whereis(state.leader),
       do: {:noreply, read(state, System.monotonic_time(:millisecond))},
       else: {:noreply, %{state | seen: %{}}}
+  end
+
+  defp read_or_kept({:ok, entry}, _pod, _seen), do: entry
+
+  defp read_or_kept({:exit, _reason}, pod, seen) do
+    uid = get_in(pod, ["metadata", "uid"])
+    {uid, Map.get(seen, uid)}
   end
 
   # A pod's uid and what its reading found, or its uid and nil when it has no address yet, or did
