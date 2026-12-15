@@ -1,7 +1,7 @@
 ---
-status: proposed
+status: accepted
 date: 2026-12-16
-decision-makers: []
+decision-makers: [Emil]
 consulted: []
 ---
 
@@ -165,7 +165,8 @@ page of its own" of `docs/DESIGN.md`:
 
 Decided in the user's review of the console on 16 December 2026, after
 [#2563](https://github.com/EmpoweredHouse/eh-os/issues/2563) merged an application's builds and
-releases into the tab Promotions. The issue that builds it is opened once the record is accepted.
+releases into the tab Promotions. [#2591](https://github.com/EmpoweredHouse/eh-os/issues/2591) builds
+it.
 
 The record was red-teamed before it was given to the user: one round, a red and a blue reader,
 each finding checked in the code. Every finding changed the record, except one: the claim that
