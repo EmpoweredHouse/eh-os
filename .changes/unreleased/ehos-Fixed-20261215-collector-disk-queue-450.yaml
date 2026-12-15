@@ -1,6 +1,6 @@
 project: ehos
 kind: Fixed
-body: 'The log collector now keeps the lines it has not sent in a queue on the disk of its node. A restart of the collector, or a log store that is down for hours, no longer loses them: the collector sends them when the store is back. The queue uses at most `telemetry.collector.queue.diskSize` of the node''s disk, 2 GiB by default. If the queue is full, the collector drops new lines and counts them, and the operator writes the count to EHOS''s own logs every minute.'
+body: 'The log collector now keeps the lines it has not sent in a queue on the disk of its node. A restart of the collector, or a log store that is down for hours, no longer loses them: the collector sends them when the store is back. The queues use at most `telemetry.collector.queue.diskSize` of the node''s disk, 2 GiB by default. A queue that the collector cannot open again stays beside them as a `*.backup` file, outside that bound, until you remove it. If the queue is full, the collector drops new lines and counts them, and the operator writes the count to EHOS''s own logs every minute.'
 time: 2026-12-15T16:00:00.000000+01:00
 custom:
     Breaking: "No"

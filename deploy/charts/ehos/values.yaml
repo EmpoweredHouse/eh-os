@@ -817,6 +817,8 @@ telemetry:
       # its new lines are dropped, and the operator's log says how many. Each queue gets an even
       # share, halved for the storage's own room, with one share left for a compaction: one queue
       # for each of the store's two tenants, and one for each of the destination's logs and traces.
+      # A queue the collector cannot open again is set aside as a `*.backup` file beside it, outside
+      # this bound, until a person removes it.
       diskSize: 2Gi
   store:
     # -- Keep the logs in VictoriaLogs in the installation, where EHOS reads them. With `false`,
