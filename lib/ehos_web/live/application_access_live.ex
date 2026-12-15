@@ -35,6 +35,7 @@ defmodule EhosWeb.ApplicationAccessLive do
         active="access"
         builds?={@builds? or @by_hand?}
         previews?={@previews?}
+        sentence="This page shows the roles of each version, and the role bindings in force."
       />
 
       <.roles

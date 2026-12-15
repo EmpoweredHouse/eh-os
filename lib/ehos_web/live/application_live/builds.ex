@@ -2,66 +2,14 @@ defmodule EhosWeb.ApplicationLive.Builds do
   @moduledoc """
   What the tab Promotions of an application reads of its builds (`EhosWeb.PromotionsLive`, D-235):
   where each build runs (D-156), where the reader may deploy one, and which ephemeral environments
-  they may remove; and the latest builds on the application's overview (D-146).
+  they may remove.
   """
 
   use EhosWeb, :html
 
-  import EhosWeb.ApplicationLive.Format
-  import EhosWeb.SourceComponents
-
   alias Ehos.Authority
   alias Ehos.Deployments
   alias Ehos.Environments
-
-  attr :application, :map, required: true
-  attr :builds, :list, required: true, doc: "the builds, newest first"
-  attr :running, :map, required: true, doc: "the ephemeral environments each build runs in"
-
-  @doc """
-  The 5 newest builds, on the overview of an application, each with where it runs, and a link to
-  the tab Promotions with all of them.
-  """
-  @spec latest_builds(map()) :: Phoenix.LiveView.Rendered.t()
-  def latest_builds(assigns) do
-    ~H"""
-    <.table_card id="latest-builds" title="Latest builds" count={length(@builds)}>
-      <:description>
-        The newest images of {@application.name} that its pipeline, or a person, registered.
-      </:description>
-      <:empty>
-        No builds. A build shows here when the pipeline of {@application.name}, or a person, registers an image.
-      </:empty>
-      <.table id="latest-builds-list" rows={Enum.take(@builds, 5)} row_id={&"latest-build-#{&1.id}"}>
-        <:col :let={build} label="Build">
-          <.build id={"latest-build-source-#{build.id}"} build={build} />
-          <span class="block font-mono text-xs text-fg-tertiary">{short_image(build.image)}</span>
-        </:col>
-        <:col :let={build} label="Runs in">
-          <.link
-            :for={name <- Map.get(@running, build.id, [])}
-            navigate={~p"/applications/#{@application.name}/environments/#{name}"}
-            class="block font-mono underline"
-          >
-            {name}
-          </.link>
-        </:col>
-        <:col :let={build} label="Registered">
-          <span class="eh-record whitespace-nowrap">{at(build.registered_at)}</span>
-        </:col>
-      </.table>
-      <:foot :if={length(@builds) > 5}>
-        <.link
-          id="latest-builds-all"
-          navigate={~p"/applications/#{@application.name}/promotions"}
-          class="underline"
-        >
-          Show all builds
-        </.link>
-      </:foot>
-    </.table_card>
-    """
-  end
 
   @doc """
   Where the reader may deploy a build of the page's application: its ephemeral environments among

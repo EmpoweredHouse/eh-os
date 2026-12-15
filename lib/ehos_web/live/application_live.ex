@@ -1,8 +1,10 @@
 defmodule EhosWeb.ApplicationLive do
   @moduledoc """
-  The Overview of an application (D-223, D-230), at `/applications/:name`: where the application
-  runs, the first 5 environments the reader may see, and its latest builds for whoever may read
-  them. The places are read again when a deployment of the application moves.
+  The Overview of an application (D-223, D-230), at `/applications/:name`: a summary that repeats
+  no list of another tab. To whoever may read the tab Promotions, what runs in production and what
+  waits for a decision; to everyone it lets in, the ephemeral environments, one line each
+  (`EhosWeb.ApplicationLive.Summary`). It is read again when a deployment of the application moves
+  or a promotion is decided.
 
   It opens to anyone who holds `ehos.application.register` or `ehos.application.deploy` within the
   application, in the frame of the application (`EhosWeb.ApplicationLive.Frame`). Each other tab
@@ -18,12 +20,11 @@ defmodule EhosWeb.ApplicationLive do
 
   on_mount {EhosWeb.ObjectHooks, :application}
 
-  import EhosWeb.ApplicationLive.Builds, only: [latest_builds: 1, builds_running: 2]
-  import EhosWeb.ApplicationLive.Environment, only: [places: 1]
   import EhosWeb.ApplicationLive.Frame
 
-  alias Ehos.Builds
   alias Ehos.Deployments
+  alias Ehos.Promotions
+  alias EhosWeb.ApplicationLive.Summary
   alias EhosWeb.ApplicationLive.Tabs
   alias EhosWeb.Plugs.EarlierAddresses
 
@@ -37,21 +38,12 @@ defmodule EhosWeb.ApplicationLive do
         active="overview"
         builds?={@builds? or @by_hand?}
         previews?={@previews?}
+        sentence="This page shows what runs in production, what waits for a decision, and the ephemeral environments."
       />
 
-      <.places
-        id="where-it-runs"
-        title="Where it runs"
-        application={@application}
-        places={@places}
-        limit={5}
-      />
-      <.latest_builds
-        :if={@builds?}
-        application={@application}
-        builds={@builds}
-        running={@builds_running}
-      />
+      <Summary.in_production :if={@overview} application={@application} overview={@overview} />
+      <Summary.waiting :if={@overview} application={@application} overview={@overview} />
+      <Summary.ephemeral application={@application} places={@places} />
     </Layouts.app>
     """
   end
@@ -63,7 +55,8 @@ defmodule EhosWeb.ApplicationLive do
      |> Tabs.assign_environments()
      |> Tabs.assign_frame()
      |> Tabs.listen([{:application, socket.assigns.application.id}])
-     |> assign(places: [], builds: [], builds_running: %{})}
+     |> listen_promotions()
+     |> assign(places: [], overview: nil)}
   end
 
   @impl true
@@ -80,42 +73,44 @@ defmodule EhosWeb.ApplicationLive do
     end
   end
 
-  # #688: a form's address names no tab, and is the Overview's. #2375: the deployments in force are
-  # read once, for the places and the builds.
+  # #688: a form's address names no tab, and is the Overview's.
   def handle_params(%{"set" => set}, _uri, socket) when is_binary(set),
     do: {:noreply, push_patch(socket, to: ~p"/applications/#{socket.assigns.application.name}")}
 
   def handle_params(_params, _uri, socket) do
-    in_force = Deployments.in_force_by_environment(socket.assigns.application.id)
-
-    {:noreply,
-     socket
-     |> assign(:places, Tabs.places(socket, in_force))
-     |> read_latest_builds(in_force)}
+    {:noreply, socket |> assign(:places, Tabs.places(socket)) |> read_overview()}
   end
 
-  # The Overview shows 5 builds, and links the Promotions tab when there are more: 6 tell it.
-  defp read_latest_builds(%{assigns: %{builds?: true}} = socket, in_force) do
+  # What runs in production and what waits is the tab Promotions' to tell, so it is read for
+  # whoever may read that tab, as the tab reads it (D-235).
+  defp read_overview(%{assigns: %{builds?: true}} = socket) do
     %{current_scope: scope, application: application} = socket.assigns
 
-    case Builds.list(scope, application.name, commits: false, limit: 6) do
-      {:ok, builds} ->
-        socket
-        |> assign(:builds, builds)
-        |> assign(:builds_running, builds_running(socket, in_force))
-
-      {:error, _not_theirs} ->
-        assign(socket, builds?: false, builds: [])
+    case Promotions.overview(scope, application.name) do
+      {:ok, overview} -> assign(socket, :overview, overview)
+      {:error, _not_theirs} -> assign(socket, builds?: false, overview: nil)
     end
   end
 
-  defp read_latest_builds(socket, _in_force), do: socket
+  defp read_overview(socket), do: assign(socket, :overview, nil)
+
+  defp listen_promotions(%{assigns: %{builds?: true}} = socket) do
+    if connected?(socket), do: :ok = Promotions.subscribe(socket.assigns.application.id)
+    socket
+  end
+
+  defp listen_promotions(socket), do: socket
 
   @impl true
-  # D-223: what runs where, once a deployment of the application moves.
+  # D-223: what runs where, once a deployment of the application moves; production and what waits
+  # also move with it, as with a decision on a promotion.
   def handle_info({Deployments, :moved, deployment}, socket) do
     if Tabs.seen?(socket, deployment),
-      do: {:noreply, assign(socket, :places, Tabs.places(socket))},
+      do: {:noreply, socket |> assign(:places, Tabs.places(socket)) |> read_overview()},
       else: {:noreply, socket}
   end
+
+  def handle_info({Promotions, _what, _it}, socket), do: {:noreply, read_overview(socket)}
+
+  def handle_info({Deployments, _what, _it}, socket), do: {:noreply, socket}
 end

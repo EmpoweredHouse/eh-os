@@ -37,17 +37,15 @@ defmodule EhosWeb.ApplicationReadsLiveTest do
     }
   end
 
-  test "the overview reads the deployments in force once, and 6 builds to show 5", c do
+  test "the overview reads no list of builds, which the tab Promotions holds", c do
     for run_id <- 1..8, do: build!(c, run_id)
     {:ok, view, _html} = live(c.conn, ~p"/applications/office")
 
     {_html, read} =
       Ehos.Queries.answered_by(view.pid, fn -> render_patch(view, ~p"/applications/office") end)
 
-    # More than 5, so the Builds tab is linked.
-    assert has_element?(view, "#latest-builds-all")
-    assert for({"deployments", _rows} <- read, do: :in_force) == [:in_force]
-    assert for({"application_builds", rows} <- read, do: rows) == [6]
+    assert has_element?(view, "#in-production")
+    assert for({"application_builds", rows} <- read, do: rows) == []
   end
 
   test "the tab Secrets reads the environment's secrets, and nothing else of its page", c do
