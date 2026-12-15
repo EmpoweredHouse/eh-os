@@ -322,8 +322,14 @@ and single hyphens inside, at most 39 characters, since it becomes a registry pr
 {{- if not (and (kindIs "string" $secretName) (kindIs "string" $secretKey)) -}}
 {{- fail "governance.github.app.clientSecret.secretName and secretKey must be strings: quote a name or key that YAML reads as a number (D-222)" -}}
 {{- end -}}
-{{- $owner := $app.owner | default "" -}}
-{{- if not (and (kindIs "string" $owner) (le (len $owner) 39) (regexMatch "^([A-Za-z0-9]+(-[A-Za-z0-9]+)*)?$" $owner)) -}}
+{{- $owner := $app.owner -}}
+{{- if kindIs "invalid" $owner -}}
+{{- $owner = "" -}}
+{{- end -}}
+{{- if not (kindIs "string" $owner) -}}
+{{- fail (printf "governance.github.app.owner must be the name of the GitHub organization that owns the GitHub App, as a string: quote a name that YAML reads as a number or a boolean, not %v (D-237)" $owner) -}}
+{{- end -}}
+{{- if not (and (le (len $owner) 39) (regexMatch "^([A-Za-z0-9]+(-[A-Za-z0-9]+)*)?$" $owner)) -}}
 {{- fail (printf "governance.github.app.owner must be the name of the GitHub organization that owns the GitHub App, such as client-org: letters, digits and single hyphens inside, at most 39 characters, not %v (D-237)" $owner) -}}
 {{- end -}}
 {{- dict "clientId" $clientId "secretName" $secretName "secretKey" $secretKey "owner" (lower $owner) | toJson -}}
