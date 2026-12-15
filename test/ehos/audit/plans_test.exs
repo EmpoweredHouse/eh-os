@@ -34,6 +34,15 @@ defmodule Ehos.Audit.PlansTest do
       {:application, retired.id, gone.id}
     )
 
+    # A reader of an environment with no refusals, of an application that has some elsewhere.
+    quiet_reader = person_fixture()
+
+    bind_role(
+      quiet_reader,
+      "ehos.application_administrator",
+      {:application, hd(busy).id, production.id}
+    )
+
     # Two places whose rows are all old: the retired application, and another in the retired
     # environment.
     of_two = person_fixture()
@@ -77,6 +86,7 @@ defmodule Ehos.Audit.PlansTest do
       platform: Scope.for_person(administrator),
       reader: Scope.for_person(reader),
       environment_reader: Scope.for_person(environment_reader),
+      quiet_reader: Scope.for_person(quiet_reader),
       of_two: Scope.for_person(of_two),
       # A row halfway through the retired places' rows, where a later page starts.
       before: rows |> Enum.at(999) |> then(&{&1.occurred_at, &1.id}),
@@ -154,10 +164,18 @@ defmodule Ehos.Audit.PlansTest do
                @environment_index
     end
 
+    # #2510: the application and the environment fixed, so the page ends where the environment's
+    # refusals do, not after all of the application's refusals or all of the environment's rows.
     test "the refusals of the reader of a retired application's environment are read through their index (#{mode} plan)",
          c do
       assert plan(c.environment_reader, [outcome: :refused], @mode) =~
-               "using audit_events_application_refused_index on audit_events"
+               "using audit_events_application_environment_refused_index on audit_events"
+    end
+
+    test "the refusals of the reader of an environment that has none are read through their index (#{mode} plan)",
+         c do
+      assert plan(c.quiet_reader, [outcome: :refused], @mode) =~
+               "using audit_events_application_environment_refused_index on audit_events"
     end
 
     test "a retired environment's page is read through its index (#{mode} plan)", c do
