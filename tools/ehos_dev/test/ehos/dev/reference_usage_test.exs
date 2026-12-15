@@ -630,14 +630,27 @@ defmodule Ehos.Dev.ReferenceUsageTest do
     assert Report.mean_interval_seconds(Enum.take(samples, 1)) == nil
   end
 
-  test "prints what each source sent and how many failed, under the table" do
+  test "prints what each source sent and how many failed in each phase, and which pages failed" do
     table =
       Report.table(%{
         "pods" => [],
-        "requests" => %{"ledger" => %{"sent" => 1500, "failed" => 3}}
+        "requests" => %{
+          "ledger" => %{
+            "phases" => %{
+              "steady" => %{"sent" => 1500, "failed" => 3},
+              "upgrade" => %{"sent" => 25, "failed" => 20}
+            },
+            "failed_pages" => []
+          },
+          "console" => %{
+            "phases" => %{"steady" => %{"sent" => 90, "failed" => 2}},
+            "failed_pages" => ["/applications", "/audit"]
+          }
+        }
       })
 
-    assert table =~ "Requests (failed of sent): ledger 3/1500"
+    assert table =~ ~r"^  ledger: steady 3/1500, upgrade 20/25$"m
+    assert table =~ ~r"^  console: steady 2/90; failed pages: /applications /audit$"m
   end
 
   describe "the setup" do

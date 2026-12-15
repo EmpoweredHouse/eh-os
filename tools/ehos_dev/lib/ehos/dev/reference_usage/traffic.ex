@@ -39,8 +39,14 @@ defmodule Ehos.Dev.ReferenceUsage.Traffic do
   @typedoc "The sources that run, and what renews their tokens, by name."
   @type t :: %{atom() => pid() | [pid()]}
 
-  @typedoc "The requests a source sent, and how many of them failed."
-  @type counts :: %{sent: non_neg_integer(), failed: non_neg_integer()}
+  @typedoc """
+  What a source did: in each phase, the requests it sent and how many failed, and, for the
+  console's people, the paths of the pages that failed.
+  """
+  @type counts :: %{
+          phases: %{String.t() => %{sent: non_neg_integer(), failed: non_neg_integer()}},
+          failed_pages: [String.t()]
+        }
 
   # Ledger's credential and the assistant's token live ten minutes (D-33): each is renewed well
   # before.
@@ -66,7 +72,7 @@ defmodule Ehos.Dev.ReferenceUsage.Traffic do
       |> Enum.take(rates[:console_users])
       |> Enum.with_index()
       |> Enum.map(fn {{email, password}, index} ->
-        Console.start(browser, host, email, password, rates[:dwell] * 1000, index * 7)
+        Console.start(browser, host, email, password, rates[:dwell] * 1000, index * 7, "steady")
       end)
 
     {credential, ledger_renewal} = held(ledger)
@@ -87,9 +93,20 @@ defmodule Ehos.Dev.ReferenceUsage.Traffic do
     }
   end
 
+  @doc "Counts each later request of every source in the phase `phase`."
+  @spec phase(t(), String.t()) :: :ok
+  def phase(sources, phase) do
+    for {name, pids} <- sources,
+        name != :holders,
+        pid <- List.wrap(pids),
+        do: send(pid, {:phase, phase})
+
+    :ok
+  end
+
   @doc """
-  Stops every source, and returns what each one sent and how many failed; `:ledger_credential`
-  and `:mcp_token` count their renewals.
+  Stops every source, and returns what each one did; `:ledger_credential` and `:mcp_token` count
+  their renewals.
   """
   @spec stop(t()) :: %{atom() => counts()}
   def stop(sources) do
@@ -97,20 +114,36 @@ defmodule Ehos.Dev.ReferenceUsage.Traffic do
 
     counts =
       Map.new(sources, fn
-        {:console, users} ->
-          {:console,
-           users
-           |> Enum.map(&Console.stop/1)
-           |> Enum.reduce(%{sent: 0, failed: 0}, fn person, total ->
-             %{sent: total.sent + person.pages, failed: total.failed + person.failed}
-           end)}
-
-        {name, pid} ->
-          {name, stop_loop(pid)}
+        {:console, users} -> {:console, users |> Enum.map(&Console.stop/1) |> merged()}
+        {name, pid} -> {name, %{phases: stop_loop(pid), failed_pages: []}}
       end)
 
     Enum.each(holders, &Agent.stop/1)
     counts
+  end
+
+  @doc """
+  The counts of several sources as one: each phase's requests and failures added, and the pages
+  that failed for any of them.
+
+      iex> Ehos.Dev.ReferenceUsage.Traffic.merged([
+      ...>   %{phases: %{"steady" => %{sent: 30, failed: 1}}, failed_pages: ["/a"]},
+      ...>   %{phases: %{"steady" => %{sent: 29, failed: 0}, "upgrade" => %{sent: 3, failed: 3}},
+      ...>     failed_pages: ["/a", "/b"]}
+      ...> ])
+      %{phases: %{"steady" => %{sent: 59, failed: 1}, "upgrade" => %{sent: 3, failed: 3}}, failed_pages: ["/a", "/b"]}
+  """
+  @spec merged([counts()]) :: counts()
+  def merged(all) do
+    %{
+      phases:
+        Enum.reduce(all, %{}, fn counts, total ->
+          Map.merge(total, counts.phases, fn _phase, a, b ->
+            %{sent: a.sent + b.sent, failed: a.failed + b.failed}
+          end)
+        end),
+      failed_pages: all |> Enum.flat_map(& &1.failed_pages) |> Enum.uniq() |> Enum.sort()
+    }
   end
 
   @doc """
@@ -163,21 +196,35 @@ defmodule Ehos.Dev.ReferenceUsage.Traffic do
   end
 
   # `fun` called with a count every `ms` milliseconds, its time included, until `stop_loop/1`;
-  # each call that does not answer `:ok` is counted.
+  # each call is counted in the phase it was made in, and each that does not answer `:ok` failed.
   defp every(ms, fun) do
-    spawn_link(fn -> loop(ms, fun, 0, 0) end)
+    spawn_link(fn -> loop(ms, fun, 0, "steady", %{}) end)
   end
 
-  defp loop(ms, fun, n, failed) do
-    started = System.monotonic_time(:millisecond)
-    failed = if safely(fun, n) == :ok, do: failed, else: failed + 1
-    wait = max(ms - (System.monotonic_time(:millisecond) - started), 0)
+  defp loop(ms, fun, n, phase, phases) do
+    deadline = System.monotonic_time(:millisecond) + ms
+    phases = counted(phases, phase, safely(fun, n))
+    loop_wait(ms, fun, n + 1, phase, phases, deadline)
+  end
 
+  defp loop_wait(ms, fun, n, phase, phases, deadline) do
     receive do
-      {:stop, from} -> send(from, {:stopped, self(), %{sent: n + 1, failed: failed}})
+      {:stop, from} -> send(from, {:stopped, self(), phases})
+      {:phase, next} -> loop_wait(ms, fun, n, next, phases, deadline)
     after
-      wait -> loop(ms, fun, n + 1, failed)
+      max(deadline - System.monotonic_time(:millisecond), 0) -> loop(ms, fun, n, phase, phases)
     end
+  end
+
+  defp counted(phases, phase, answer) do
+    failed = if answer == :ok, do: 0, else: 1
+
+    Map.update(
+      phases,
+      phase,
+      %{sent: 1, failed: failed},
+      &%{sent: &1.sent + 1, failed: &1.failed + failed}
+    )
   end
 
   # A call that raised or exited, as a library's call that timed out exits, is a failure: it never
@@ -228,35 +275,37 @@ defmodule Ehos.Dev.ReferenceUsage.Traffic do
   # query each `ms` milliseconds. The source owns the tunnel: one that ends is opened again at the
   # next query, and `stop_loop/1` closes it.
   defp sql_session(open, ms) do
-    spawn_link(fn -> sql_loop(open, ms, nil, 0, 0) end)
+    spawn_link(fn -> sql_loop(%{open: open, ms: ms, phase: "steady"}, nil, %{}) end)
   end
 
-  defp sql_loop(open, ms, session, n, failed) do
-    deadline = System.monotonic_time(:millisecond) + ms
-    {session, answer} = sql_query(open, session)
-    failed = if answer == :ok, do: failed, else: failed + 1
-    sql_wait(open, ms, session, n + 1, failed, deadline)
+  defp sql_loop(source, session, phases) do
+    deadline = System.monotonic_time(:millisecond) + source.ms
+    {session, answer} = sql_query(source.open, session)
+    sql_wait(source, session, counted(phases, source.phase, answer), deadline)
   end
 
-  defp sql_wait(open, ms, session, n, failed, deadline) do
+  defp sql_wait(source, session, phases, deadline) do
     tunnel = if is_map(session), do: session.port
 
     receive do
       {:stop, from} ->
         _ = closed(session)
-        send(from, {:stopped, self(), %{sent: n, failed: failed}})
+        send(from, {:stopped, self(), phases})
+
+      {:phase, phase} ->
+        sql_wait(%{source | phase: phase}, session, phases, deadline)
 
       {^tunnel, {:exit_status, _status}} ->
-        sql_wait(open, ms, closed(session), n, failed, deadline)
+        sql_wait(source, closed(session), phases, deadline)
 
       {_closed, {:exit_status, _status}} ->
-        sql_wait(open, ms, session, n, failed, deadline)
+        sql_wait(source, session, phases, deadline)
 
       {_port, {:data, _data}} ->
-        sql_wait(open, ms, session, n, failed, deadline)
+        sql_wait(source, session, phases, deadline)
     after
       max(deadline - System.monotonic_time(:millisecond), 0) ->
-        sql_loop(open, ms, session, n, failed)
+        sql_loop(source, session, phases)
     end
   end
 

@@ -69,24 +69,44 @@ defmodule Ehos.Dev.ReferenceUsage.Console do
   @spec pages() :: [String.t()]
   def pages, do: @pages
 
-  @typedoc "The pages a person opened, and how many of them failed."
-  @type counts :: %{pages: non_neg_integer(), failed: non_neg_integer()}
+  @typedoc """
+  What a person did: in each phase, the pages they opened and how many failed, and the paths of
+  the pages that failed.
+  """
+  @type counts :: %{
+          phases: %{String.t() => %{sent: non_neg_integer(), failed: non_neg_integer()}},
+          failed_pages: [String.t()]
+        }
 
   @doc """
   Starts a person in the console, linked to the caller: `email` and `password` sign them in at
   `host`, through `browser`, and they open the next page every `dwell` milliseconds, from the
-  `offset`-th, until `stop/1`. Each page answered other than 200 is counted.
+  `offset`-th, until `stop/1`. Each page answered other than 200 is counted, in the phase
+  `phase`, or the one `phase/2` sent last.
   """
-  @spec start(Browser.t(), String.t(), String.t(), String.t(), pos_integer(), non_neg_integer()) ::
-          pid()
-  def start(browser, host, email, password, dwell, offset) do
+  @spec start(
+          Browser.t(),
+          String.t(),
+          String.t(),
+          String.t(),
+          pos_integer(),
+          non_neg_integer(),
+          String.t()
+        ) :: pid()
+  def start(browser, host, email, password, dwell, offset, phase) do
     spawn_link(fn ->
-      state = person(browser, host, email, password, dwell)
-      loop(state, offset, nil, %{pages: 0, failed: 0})
+      browser |> person(host, email, password, dwell, phase) |> loop(offset, nil)
     end)
   end
 
-  @doc "Stops a person, and returns the pages they opened and how many of them failed."
+  @doc "Counts each later page of the person `pid` in the phase `phase`."
+  @spec phase(pid(), String.t()) :: :ok
+  def phase(pid, phase) do
+    send(pid, {:phase, phase})
+    :ok
+  end
+
+  @doc "Stops a person, and returns what they did."
   @spec stop(pid()) :: counts()
   def stop(pid) do
     ref = Process.monitor(pid)
@@ -104,29 +124,27 @@ defmodule Ehos.Dev.ReferenceUsage.Console do
 
   @doc """
   Opens every page once, in the caller, as the person `email`, each for `dwell` milliseconds, and
-  returns the pages opened and how many of them failed.
+  returns what they did, in the phase `warm`.
   """
   @spec walk(Browser.t(), String.t(), String.t(), String.t(), pos_integer()) :: counts()
   def walk(browser, host, email, password, dwell) do
-    state = person(browser, host, email, password, dwell)
+    state = person(browser, host, email, password, dwell, "warm")
 
-    {state, _joined, counts} =
-      Enum.reduce(@pages, {state, nil, %{pages: 0, failed: 0}}, fn path,
-                                                                   {state, joined, counts} ->
-        {state, joined, counts} = visit(state, path, joined, counts)
+    {state, _joined} =
+      Enum.reduce(@pages, {state, nil}, fn path, {state, joined} ->
+        {state, joined} = visit(state, path, joined)
 
         case waited(state, System.monotonic_time(:millisecond) + dwell) do
-          {:lost, state} -> {state, nil, %{counts | failed: counts.failed + 1}}
-          {_next_or_stop, state} -> {state, joined, counts}
-          {:stop, _from, state} -> {state, joined, counts}
+          {:lost, state} -> {failed(state, path), nil}
+          {:next, state} -> {state, joined}
+          {:stop, _from, state} -> {state, joined}
         end
       end)
 
-    _ = disconnected(state)
-    counts
+    state |> disconnected() |> counts()
   end
 
-  defp person(browser, host, email, password, dwell) do
+  defp person(browser, host, email, password, dwell, phase) do
     %{
       browser: browser,
       host: host,
@@ -134,8 +152,28 @@ defmodule Ehos.Dev.ReferenceUsage.Console do
       password: password,
       jar: nil,
       socket: nil,
-      dwell: dwell
+      dwell: dwell,
+      phase: phase,
+      phases: %{},
+      failed_pages: MapSet.new()
     }
+  end
+
+  defp counts(state),
+    do: %{phases: state.phases, failed_pages: Enum.sort(state.failed_pages)}
+
+  defp sent(state) do
+    phases =
+      Map.update(state.phases, state.phase, %{sent: 1, failed: 0}, &%{&1 | sent: &1.sent + 1})
+
+    %{state | phases: phases}
+  end
+
+  defp failed(state, path) do
+    phases =
+      Map.update(state.phases, state.phase, %{sent: 1, failed: 1}, &%{&1 | failed: &1.failed + 1})
+
+    %{state | phases: phases, failed_pages: MapSet.put(state.failed_pages, path)}
   end
 
   # Dialyzer reads `Mint.WebSocket.new/4` with the headers of an upgrade as never answering
@@ -143,8 +181,8 @@ defmodule Ehos.Dev.ReferenceUsage.Console do
   # the socket on, and the functions after it never called.
   @dialyzer {:nowarn_function,
              walk: 5,
-             loop: 4,
-             visit: 4,
+             loop: 3,
+             visit: 3,
              connected: 1,
              signed_in: 1,
              disconnected: 1,
@@ -161,35 +199,35 @@ defmodule Ehos.Dev.ReferenceUsage.Console do
 
   # A page that fails, or a socket that closes, as while EHOS restarts in an upgrade, is counted,
   # and the person opens a new socket for the next page.
-  defp loop(state, index, joined, counts) do
+  defp loop(state, index, joined) do
     path = Enum.at(@pages, rem(index, length(@pages)))
-    {state, joined, counts} = visit(state, path, joined, counts)
+    {state, joined} = visit(state, path, joined)
     deadline = System.monotonic_time(:millisecond) + state.dwell
 
     case waited(state, deadline) do
       {:stop, from, state} ->
-        _ = disconnected(state)
-        send(from, {:stopped, self(), counts})
+        state = disconnected(state)
+        send(from, {:stopped, self(), counts(state)})
 
       {:next, state} ->
-        loop(state, index + 1, joined, counts)
+        loop(state, index + 1, joined)
 
       {:lost, state} ->
-        loop(state, index + 1, nil, %{counts | failed: counts.failed + 1})
+        loop(failed(state, path), index + 1, nil)
     end
   end
 
   # One page, opened on a socket that is connected first: a failure at either step is counted, and
   # leaves no socket open.
-  defp visit(state, path, joined, counts) do
-    counts = %{counts | pages: counts.pages + 1}
+  defp visit(state, path, joined) do
+    state = sent(state)
 
     with {:ok, state} <- attempt(state, fn -> connected(state) end),
          {:ok, {state, joined, :ok}} <- attempt(state, fn -> open(state, path, joined) end) do
-      {state, joined, counts}
+      {state, joined}
     else
-      {:ok, {state, joined, :error}} -> {state, joined, %{counts | failed: counts.failed + 1}}
-      {:error, state} -> {disconnected(state), nil, %{counts | failed: counts.failed + 1}}
+      {:ok, {state, joined, :error}} -> {failed(state, path), joined}
+      {:error, state} -> {state |> disconnected() |> failed(path), nil}
     end
   end
 
@@ -239,6 +277,7 @@ defmodule Ehos.Dev.ReferenceUsage.Console do
   defp waited(%{socket: nil} = state, deadline) do
     receive do
       {:stop, from} -> {:stop, from, state}
+      {:phase, phase} -> waited(%{state | phase: phase}, deadline)
     after
       max(deadline - System.monotonic_time(:millisecond), 0) -> {:next, state}
     end
@@ -296,6 +335,9 @@ defmodule Ehos.Dev.ReferenceUsage.Console do
     receive do
       {:stop, from} ->
         {:stop, from, state}
+
+      {:phase, phase} ->
+        wait(%{state | phase: phase}, deadline)
 
       message ->
         wait(received(state, message), deadline)

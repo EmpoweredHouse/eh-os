@@ -7,7 +7,8 @@
 #
 # - `operator`, the platform's administrator, also bound `ehos.platform_operator` and
 #   `ehos.application_administrator` at the whole platform, who deploys, promotes and approves;
-# - `console-1` and `console-2`, members of the installation, who read the console beside them.
+# - `console-1` and `console-2`, who read the console beside them, bound the same two roles, so
+#   each page the scenario opens is one they may open.
 #
 # It prints one line, `REFERENCE_USAGE <json>`, with each person's address and password: the
 # measurement reads it and never prints it. The one-time links the invitations make are not printed.
@@ -51,14 +52,15 @@ end
     operator = invite.("operator-#{run}@reference.test")
     admin = Scope.for_person(operator)
 
-    for role <- ["ehos.platform_operator", "ehos.application_administrator"] do
-      case RoleBindings.bind(admin, operator.id, role, :platform) do
+    console = for n <- 1..2, do: invite.("console-#{n}-#{run}@reference.test")
+
+    for person <- [operator | console],
+        role <- ["ehos.platform_operator", "ehos.application_administrator"] do
+      case RoleBindings.bind(admin, person.id, role, :platform) do
         {:ok, _binding} -> :ok
         {:error, reason} -> raise "#{role} was not bound: #{inspect(reason)}"
       end
     end
-
-    console = for n <- 1..2, do: invite.("console-#{n}-#{run}@reference.test")
 
     Jason.encode!(%{
       operator: with_password.(operator),

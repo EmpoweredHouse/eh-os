@@ -263,41 +263,58 @@ defmodule Ehos.Dev.ReferenceUsage.Report do
 
   def mean_interval_seconds(_samples), do: nil
 
-  # The share of a source's requests that may fail before its run measured something else than
-  # the traffic it names. The console's people are left out: the upgrade restarts governance, and
-  # every page open then fails.
+  # The share of a source's requests that may fail, in the phase that is read, before its run
+  # measured something else than the traffic it names: the warm-up and the steady traffic, never
+  # the rollout and the upgrade, where EHOS ends data sessions (D-116) and restarts governance under
+  # every page. The console's people are read only in the warm-up, which one person walks alone;
+  # a renewal may never fail, in any phase.
   @failure_limits %{
-    "ledger" => 0.05,
-    "sql" => 0.05,
-    "mcp" => 0.05,
-    "warm_console" => 0,
-    "warm_mcp" => 0,
-    "ledger_credential" => 0,
-    "mcp_token" => 0
+    "ledger" => {"steady", 0.05},
+    "sql" => {"steady", 0.05},
+    "mcp" => {"steady", 0.05},
+    "warm_console" => {"warm", 0},
+    "warm_mcp" => {"warm", 0},
+    "ledger_credential" => {:all, 0},
+    "mcp_token" => {:all, 0}
   }
 
   @doc """
   The sources of `run` whose requests failed more than they may, each as a line that says how
-  many failed: the warm-up and a renewal may not fail at all, ledger, the data session and the
-  assistant 5% of their requests. The console's people are never refused, since the upgrade
-  restarts governance under them.
+  many failed and in which phase: the warm-up and a renewal may not fail at all; ledger, the
+  data session and the assistant may fail 5% of their requests in the steady traffic, and any
+  number in the rollout and the upgrade, which break them by design. The console's people are
+  read only in the warm-up.
 
       iex> Ehos.Dev.ReferenceUsage.Report.refused_sources(%{"requests" => %{
-      ...>   "ledger" => %{"sent" => 1000, "failed" => 60},
-      ...>   "sql" => %{"sent" => 300, "failed" => 9},
-      ...>   "warm_console" => %{"sent" => 43, "failed" => 1},
-      ...>   "console" => %{"sent" => 90, "failed" => 80}
+      ...>   "ledger" => %{"phases" => %{"steady" => %{"sent" => 1000, "failed" => 60}}},
+      ...>   "sql" => %{"phases" => %{"steady" => %{"sent" => 300, "failed" => 9},
+      ...>                            "rollout" => %{"sent" => 60, "failed" => 40}}},
+      ...>   "warm_console" => %{"phases" => %{"warm" => %{"sent" => 43, "failed" => 1}}},
+      ...>   "console" => %{"phases" => %{"steady" => %{"sent" => 90, "failed" => 80}}},
+      ...>   "mcp_token" => %{"phases" => %{"steady" => %{"sent" => 1, "failed" => 0},
+      ...>                                  "upgrade" => %{"sent" => 1, "failed" => 1}}}
       ...> }})
-      ["ledger: 60 of 1000 requests failed", "warm_console: 1 of 43 requests failed"]
+      ["ledger: 60 of 1000 requests failed in steady", "mcp_token: 1 of 2 requests failed", "warm_console: 1 of 43 requests failed in warm"]
   """
   @spec refused_sources(map()) :: [String.t()]
   def refused_sources(run) do
-    for {name, %{"sent" => sent, "failed" => failed}} <- Enum.sort(run["requests"] || %{}),
-        limit = @failure_limits[name],
-        limit != nil,
+    for {name, counts} <- Enum.sort(run["requests"] || %{}),
+        {phase, limit} <- [@failure_limits[name]],
+        %{"sent" => sent, "failed" => failed} <- [read(counts["phases"], phase)],
         failed > limit * sent,
-        do: "#{name}: #{failed} of #{sent} requests failed"
+        do: "#{name}: #{failed} of #{sent} requests failed" <> in_phase(phase)
   end
+
+  defp read(phases, :all) do
+    Enum.reduce(Map.values(phases || %{}), %{"sent" => 0, "failed" => 0}, fn counts, total ->
+      %{"sent" => total["sent"] + counts["sent"], "failed" => total["failed"] + counts["failed"]}
+    end)
+  end
+
+  defp read(phases, phase), do: Map.get(phases || %{}, phase, %{"sent" => 0, "failed" => 0})
+
+  defp in_phase(:all), do: ""
+  defp in_phase(phase), do: " in " <> phase
 
   @doc "A run as a table a person reads: each workload, then the node, k3s and the environment."
   @spec table(map()) :: String.t()
@@ -334,9 +351,20 @@ defmodule Ehos.Dev.ReferenceUsage.Report do
   end
 
   defp requests_line(requests) when is_map(requests) and map_size(requests) > 0 do
-    "\nRequests (failed of sent): " <>
-      Enum.map_join(Enum.sort(requests), ", ", fn {name, counts} ->
-        "#{name} #{counts["failed"]}/#{counts["sent"]}"
+    "\nRequests, failed of sent, by phase:" <>
+      Enum.map_join(Enum.sort(requests), "", fn {name, counts} ->
+        phases =
+          Enum.map_join(Enum.sort(counts["phases"] || %{}), ", ", fn {phase, n} ->
+            "#{phase} #{n["failed"]}/#{n["sent"]}"
+          end)
+
+        pages =
+          case counts["failed_pages"] do
+            [_ | _] = paths -> "; failed pages: " <> Enum.join(paths, " ")
+            _none -> ""
+          end
+
+        "\n  #{name}: #{phases}#{pages}"
       end)
   end
 

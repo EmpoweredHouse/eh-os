@@ -181,12 +181,12 @@ defmodule Ehos.Dev.ReferenceUsage.Scenario do
         try do
           :ok = ctx.clock.sleep(rates[:steady] * 1000)
 
-          Sampler.phase(sampler, "rollout")
+          phase(sampler, sources, "rollout")
           step(ctx, "Rolling ledger's newer image out to production")
           deploy_to_production!(operator, ledger.newer, "candidate-2")
           remove_environment!(operator, "candidate-2")
 
-          Sampler.phase(sampler, "upgrade")
+          phase(sampler, sources, "upgrade")
           step(ctx, "Upgrading EHOS to another build, which starts every pod of its image again")
           ok!(Install.chart(target, chart_options(second, ca_file, values_file)))
           rolled_out!(ctx.runner)
@@ -230,9 +230,7 @@ defmodule Ehos.Dev.ReferenceUsage.Scenario do
       "values" => values,
       "traffic" => Map.new(rates, fn {k, v} -> {Atom.to_string(k), v} end),
       "requests" =>
-        Map.new(requests, fn {k, %{sent: sent, failed: failed}} ->
-          {Atom.to_string(k), %{"sent" => sent, "failed" => failed}}
-        end),
+        Map.new(requests, fn {name, counts} -> {Atom.to_string(name), shown(counts)} end),
       "interval_seconds" => Report.mean_interval_seconds(samples),
       "samples" => length(samples),
       "missed_samples" => missed,
@@ -657,9 +655,22 @@ defmodule Ehos.Dev.ReferenceUsage.Scenario do
     called =
       for tool <- tools, do: Traffic.mcp_tool(browser, host, token, @assistant_environment, tool)
 
+    calls = %{sent: length(called), failed: Enum.count(called, &(&1 != :ok))}
+    %{warm_console: pages, warm_mcp: %{phases: %{"warm" => calls}, failed_pages: []}}
+  end
+
+  defp phase(sampler, sources, phase) do
+    Sampler.phase(sampler, phase)
+    Traffic.phase(sources, phase)
+  end
+
+  defp shown(%{phases: phases, failed_pages: pages}) do
     %{
-      warm_console: %{sent: pages.pages, failed: pages.failed},
-      warm_mcp: %{sent: length(called), failed: Enum.count(called, &(&1 != :ok))}
+      "phases" =>
+        Map.new(phases, fn {phase, %{sent: sent, failed: failed}} ->
+          {phase, %{"sent" => sent, "failed" => failed}}
+        end),
+      "failed_pages" => pages
     }
   end
 
