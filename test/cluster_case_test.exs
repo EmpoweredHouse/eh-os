@@ -377,11 +377,11 @@ defmodule Ehos.ClusterCaseTest do
       digest = "sha256:" <> String.duplicate("0f", 32)
 
       text =
-        "SECRET_KEY_BASE=#{key} data: #{Base.encode64(password)}, #{Base.encode64(key)} " <>
+        "SECRET_KEY_BASE=#{key} data: #{Base.encode64(password)}, X=#{Base.encode64(key)} " <>
           "#{path} #{digest}"
 
       assert ClusterCase.redacted(text) ==
-               "SECRET_KEY_BASE=[password] data: [password], [password] #{path} #{digest}"
+               "SECRET_KEY_BASE=[password] data: [password], X=[password] #{path} #{digest}"
     end
 
     test "cuts out a password after an escaped `\\b` or `\\f`, or a terminal's colour" do
@@ -393,6 +393,8 @@ defmodule Ehos.ClusterCaseTest do
 
       assert ClusterCase.redacted(Jason.encode!(%{"m" => "\e[1;31m" <> password})) ==
                Jason.encode!(%{"m" => "\e[1;31m[password]"})
+
+      assert ClusterCase.redacted("\e[38;5;196m" <> password) == "\e[38;5;196m[password]"
     end
 
     test "cuts out a keyword in Erlang's form, in single quotes, or under another name" do
@@ -409,10 +411,23 @@ defmodule Ehos.ClusterCaseTest do
 
       json = ~s({"metadata":{"kind":"Secret","path":"/x.ex"},"secret":{"name":"ehos-tls"}})
       assert ClusterCase.redacted(json) == json
+
+      names =
+        ~s({"managingRoleSecret":"db-role","serverTLSSecret":"pg-tls","secret":"ehos-tls"} ) <>
+          inspect(%{managing_role_secret: "db-role"})
+
+      assert ClusterCase.redacted(names) == names
+
+      tuples = ~s({:password, "KQ"} {client_secret,"ZX"} {"token", "KQ"} "password" => 'ZX')
+
+      assert ClusterCase.redacted(tuples) ==
+               ~s({:password, "[password]"} {client_secret,"[password]"} ) <>
+                 ~s({"token", "[password]"} "password" => '[password]')
     end
 
     test "cuts out a conninfo's password to the next space, also left open in a JSON line" do
       assert ClusterCase.redacted("password=&KQ;ZX x") == "password=[password] x"
+      assert ClusterCase.redacted(~s(password="KQ ZX\nnext)) == "password=[password]\nnext"
 
       assert ClusterCase.redacted(Jason.encode!(%{"message" => ~s(password="KQ ZX)})) ==
                ~s({"message":"password=[password]"})

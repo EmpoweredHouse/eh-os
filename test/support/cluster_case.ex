@@ -1184,18 +1184,20 @@ defmodule Ehos.ClusterCase do
     end
   end
 
-  # A keyword whose value is a credential, also within a longer name (`client_secret`,
-  # `access_token`, `SECRET_KEY_BASE`); in Erlang's form only after `{`, as a JSON object's
-  # `"kind":"Secret",` is no keyword. Then what may stand just before a credential printed alone:
-  # an escaped control character, or the end of a terminal's colour.
-  @secret_names "(?:password|passwd|userinfo|secret|secret_key_base|token)"
-  @escape_before ~S"(?<=\\[ntrbf]|\[m|[\[;]\dm|[\[;]\d\dm)"
+  # A keyword whose value is a credential, also within a longer name (`DB_PASSWORD`,
+  # `access_token`). A name that ends in `Secret` is a Secret's name, such as
+  # `managingRoleSecret`, so only `client_secret` and `secret_key_base` are such keywords. In a
+  # tuple, only right after `{`, as a JSON object's `"kind":"Secret",` is no keyword. Then what
+  # may stand just before a credential printed alone: an escaped control character, or the end of
+  # a terminal's colour.
+  @secret_names "(?:password|passwd|userinfo|client_secret|secret_key_base|token)"
+  @escape_before ~S"(?<=\\[ntrbf]|\[m|[\[;]\dm|[\[;]\d\dm|[\[;]\d\d\dm)"
 
   @doc """
   `text` with each credential a cluster test can meet cut out, for a failure message or a log line
   a test prints: a JWT, a NATS seed (an NKey seed of any kind), a PostgreSQL role's SCRAM verifier,
   a password in a URL, a keyword (`password: "…"`, `"password":"…"`, `{password,"…"}`,
-  `password=…`, also as `passwd`, `secret` or `token`) or an inspected `URI` (`userinfo` and
+  `password=…`, also as `passwd`, `client_secret` or `token`) or an inspected `URI` (`userinfo` and
   `authority`), and a password `Ehos.Operator.Binding` makes or a secret key base, printed alone or
   in base64 as a Secret's `data` holds it. A keyword's value may be a string in either quotes, a
   charlist or a binary, and its quotes may be escaped, once or more, in a JSON log line. CI's log
@@ -1210,26 +1212,26 @@ defmodule Ehos.ClusterCase do
     |> String.replace(~r/SCRAM-SHA-256\$[^\s"]+/, "[verifier]")
     |> String.replace(~r{(://[^:/@\s"]*:)[^\s"]*@}, "\\1[password]@")
     |> String.replace(
-      ~r/((?:\{#{@secret_names},|#{@secret_names}"?\s*(?::|=>))\s*(?:~c|<<)?")(?:[^"\\]++|\\.)*+/i,
+      ~r/((?:\{:?"?\w*#{@secret_names}"?,|#{@secret_names}"?\s*(?::|=>))\s*(?:~c|<<)?")(?:[^"\\]++|\\.)*+/i,
       "\\1[password]"
     )
     |> String.replace(
-      ~r/((?:\{#{@secret_names},|#{@secret_names}\s*(?::|=>))\s*')(?:[^'\\\n]++|\\.)*+/i,
+      ~r/((?:\{:?"?\w*#{@secret_names}"?,|#{@secret_names}"?\s*(?::|=>))\s*')(?:[^'\\\n]++|\\.)*+/i,
       "\\1[password]"
     )
     # The same in a JSON log line, its quotes escaped once or more: each escape makes a run of `r`
     # backslashes before a quote `2r + 1`, so the value ends at a quote after as many backslashes as
     # the opening one, plus any number of twice that plus 2; a quote inside it has another number.
     |> String.replace(
-      ~r/((?:\{#{@secret_names},|#{@secret_names}(?:\\*")?\s*(?::|=>))\s*(?:~c|<<)?(\\+)")(?:[^"\\]++|\\++(?!")|(?!(?:\2\2\\\\)*+\2")\\++")*+/i,
+      ~r/((?:\{:?"?\w*#{@secret_names}"?,|#{@secret_names}(?:\\*")?\s*(?::|=>))\s*(?:~c|<<)?(\\+)")(?:[^"\\]++|\\++(?!")|(?!(?:\2\2\\\\)*+\2")\\++")*+/i,
       "\\1[password]"
     )
     |> String.replace(
-      ~r/((?:\{#{@secret_names},|#{@secret_names}(?:\\*")?\s*(?::|=>))\s*)(?:<<(?:[\d,\s.]++|\\[ntr])*+>>|\[[\d,\s]*+\])/i,
+      ~r/((?:\{:?"?\w*#{@secret_names}"?,|#{@secret_names}(?:\\*")?\s*(?::|=>))\s*)(?:<<(?:[\d,\s.]++|\\[ntr])*+>>|\[[\d,\s]*+\])/i,
       "\\1[password]"
     )
     |> String.replace(
-      ~r/((?:password|passwd|secret|token)=)(?:(\\+)"(?:[^"\\]++|\\++(?!")|(?!(?:\2\2\\\\)*+\2")\\++")*+(?:(?:\2\2\\\\)*+\2"|(?="|\z))|'(?:[^'\\\n]++|\\++'?)*+'?|"(?:[^"\\]++|\\.)*+"|[^\s"']++(?=[\s']|\z)|[^\s"']*[^\s"'\\])/i,
+      ~r/(#{@secret_names}=)(?:(\\+)"(?:[^"\\]++|\\++(?!")|(?!(?:\2\2\\\\)*+\2")\\++")*+(?:(?:\2\2\\\\)*+\2"|(?="|\z))|'(?:[^'\\\n]++|\\++'?)*+'?|"(?:[^"\\\n]++|\\.)*+(?:"|(?=\n)|\z)|[^\s"']++(?=[\s']|\z)|[^\s"']*[^\s"'\\])/i,
       "\\1[password]"
     )
     # An inspected `URI`'s authority, plain or escaped as the keyword above, to its closing quote.
@@ -1243,7 +1245,7 @@ defmodule Ehos.ClusterCase do
     # A Secret's `data`: standard base64 of such a password or key, which ends in `=`; a path
     # does not.
     |> String.replace(
-      ~r/(?:(?<![\w+\/=-])|#{@escape_before})(?=[\w+\/]*[A-Z])(?=[\w+\/]*[a-z])[\w+\/]{40,}+={1,2}(?![\w+\/=-])/,
+      ~r/(?:(?<![\w+\/-])|#{@escape_before})(?=[\w+\/]*[A-Z])(?=[\w+\/]*[a-z])[\w+\/]{40,}+={1,2}(?![\w+\/=-])/,
       "[password]"
     )
     # `Binding.new_password/0`'s 43 characters of base64url, or `SECRET_KEY_BASE`'s 86, in a crash
