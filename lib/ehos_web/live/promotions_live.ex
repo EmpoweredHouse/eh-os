@@ -10,7 +10,7 @@ defmodule EhosWeb.PromotionsLive do
   (`EhosWeb.DeployLive`), to whoever may deploy there, and "Remove <environment>" for an ephemeral
   environment it runs in, to whoever may remove it, which opens the typed removal under the list
   (D-146, D-156). A candidate, a deployment active in an ephemeral environment, shows its address,
-  to try it, and "Promote to <environment>" for each production environment where the person may
+  to try it, and "Promote <its environment> to <environment>" for each production environment where the person may
   deploy. Where a promotion of that candidate already waits, the line links its review instead, for
   anyone who reads the page, so an approver is led to it rather than to a request of their own;
   one the version in force has moved past is linked beside "Promote". Asking while someone else's

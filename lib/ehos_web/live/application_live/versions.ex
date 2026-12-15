@@ -418,11 +418,11 @@ defmodule EhosWeb.ApplicationLive.Versions do
     %{row: row, overview: overview} = assigns
 
     promotions =
-      for {:candidate, _name, candidate} <- row.lines,
+      for {:candidate, name, candidate} <- row.lines,
           environment <- overview.production,
           waiting <- [waiting_for(overview, candidate.deployment.id, environment.id)],
           environment in assigns.promotable and (is_nil(waiting) or waiting.stale),
-          do: {candidate, environment}
+          do: {name, candidate, environment}
 
     removals = for name <- line_names(row), MapSet.member?(assigns.removable, name), do: name
     deploy? = assigns.targets != :none and row.build != nil and removals == []
@@ -455,7 +455,7 @@ defmodule EhosWeb.ApplicationLive.Versions do
         popover
         class="fixed inset-auto m-0 min-w-44 rounded-md border border-line-soft bg-surface-2 p-1.25 text-left"
       >
-        <%= for {candidate, environment} <- @promotions do %>
+        <%= for {from, candidate, environment} <- @promotions do %>
           <button
             type="button"
             id={"promote-#{candidate.deployment.id}-#{environment.name}"}
@@ -466,7 +466,7 @@ defmodule EhosWeb.ApplicationLive.Versions do
             phx-value-environment={environment.name}
             class={item_class()}
           >
-            <.icon name="hero-arrow-up-circle" class="size-4" /> Promote to {environment.name}
+            <.icon name="hero-arrow-up-circle" class="size-4" /> Promote {from} to {environment.name}
           </button>
         <% end %>
         <.link
@@ -503,6 +503,10 @@ defmodule EhosWeb.ApplicationLive.Versions do
             this.menu = this.el.querySelector("[popover]")
             this.button = this.el.querySelector("button[popovertarget]")
             this.close = () => this.menu.hidePopover()
+            // Measured once it is shown, since a hidden menu has no height.
+            this.menu.addEventListener("toggle", (event) => {
+              if (event.newState === "open") this.place()
+            })
             this.menu.addEventListener("beforetoggle", (event) => {
               if (event.newState === "open") {
                 this.place()
@@ -521,9 +525,14 @@ defmodule EhosWeb.ApplicationLive.Versions do
             window.removeEventListener("scroll", this.close, {capture: true})
             window.removeEventListener("resize", this.close)
           },
+          // Under the button, or above it where the window has no room below.
           place() {
             const button = this.button.getBoundingClientRect()
-            this.menu.style.top = `${button.bottom + 4}px`
+            const below = button.bottom + 4
+            const height = this.menu.offsetHeight
+            const above = button.top - 4 - height
+            const fits = below + height <= window.innerHeight || above < 0
+            this.menu.style.top = `${fits ? below : above}px`
             this.menu.style.right = `${document.documentElement.clientWidth - button.right}px`
           }
         }

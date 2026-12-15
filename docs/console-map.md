@@ -199,7 +199,7 @@ or `JS.push`. The module is the one whose code sends the event.
 | `update_password` | `EhosWeb.PersonLive.Settings.Profile` | Changes your password. | Account › Profile, the row "Password" (Account-Profile). |
 | `sign_out_terminal` | `EhosWeb.PersonLive.Settings.SignIns` | Signs out one terminal. | Account › Sign-ins, "Sign out" on the row of the terminal (Account-Sign-ins). |
 | `request` | `EhosWeb.PromotionsLive` | Asks to promote a candidate to production, again in place of the request of another person, or to break readers on purpose. | The notices above the versions on Application › Promotions (Releases). |
-| `request` | `EhosWeb.ApplicationLive.Versions` | Asks to promote a candidate to production. | "Promote to <environment>" in the menu "Actions" of the row of a candidate, on Application › Promotions (Releases). |
+| `request` | `EhosWeb.ApplicationLive.Versions` | Asks to promote a candidate to production. | "Promote <ephemeral environment> to <environment>" in the menu "Actions" of the row of a candidate, on Application › Promotions (Releases). |
 | `approve` | `EhosWeb.PromotionsLive` | Approves a promotion. | The page of a promotion, "Your decision" (Promotion). |
 | `withdraw` | `EhosWeb.PromotionsLive` | Withdraws a promotion, for the person who asked. | The page of a promotion, "Withdraw request" (Promotion), and Application › Promotions, the row that waits (Releases). |
 | `refuse` | `EhosWeb.PromotionsLive` | Refuses a promotion, with the reason. | The page of a promotion, "Refuse" (Promotion). |

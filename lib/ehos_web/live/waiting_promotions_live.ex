@@ -52,7 +52,7 @@ defmodule EhosWeb.WaitingPromotionsLive do
           <span :if={@applications?} id="where-promotions-are">
             A promotion shows here when a person asks to promote a candidate that you can approve.
             To ask for a promotion or to see all promotions, open an application and select
-            Candidates and promotions:
+            Promotions:
             <.link id="to-applications" navigate={~p"/applications"} class="underline">
               Applications
             </.link>

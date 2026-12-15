@@ -87,6 +87,13 @@ defmodule EhosWeb.PromotionsLiveTest do
 
     assert has_element?(view, "#candidate-#{c.candidate.id}")
 
+    # Two candidates of one version would otherwise offer the same words.
+    assert has_element?(
+             view,
+             "#promote-#{c.candidate.id}-#{c.production.name}",
+             "Promote #{c.ephemeral.name} to #{c.production.name}"
+           )
+
     view
     |> element("#promote-#{c.candidate.id}-#{c.production.name}")
     |> render_click()
@@ -1564,7 +1571,7 @@ defmodule EhosWeb.PromotionsLiveTest do
     refute has_element?(view, "#to-applications")
 
     {:ok, view, _html} = build_conn() |> log_in_person(c.administrator) |> live(~p"/promotions")
-    assert has_element?(view, "#where-promotions-are", "Candidates and promotions")
+    assert has_element?(view, "#where-promotions-are", ~r/select\s+Promotions:/)
     assert has_element?(view, "#to-applications[href='/applications']")
   end
 
