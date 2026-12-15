@@ -409,6 +409,6 @@ defmodule Ehos.Dev.ReferenceUsage.Traffic do
   end
 
   # One of the assistant's calls: in turn, every tool the server lists.
-  defp mcp_call(browser, host, %{token: token, tools: tools}, n),
-    do: mcp_tool(browser, host, token, "production", Enum.at(tools, rem(n, length(tools))))
+  defp mcp_call(browser, host, %{token: token, tools: tools, environment: environment}, n),
+    do: mcp_tool(browser, host, token, environment, Enum.at(tools, rem(n, length(tools))))
 end

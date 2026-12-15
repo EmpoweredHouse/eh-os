@@ -52,6 +52,10 @@ defmodule Ehos.Dev.ReferenceUsage.Scenario do
        "ghcr.io/empoweredhouse/ehos-ledger@sha256:fe3caffc20835cb2ca71a3e1b89b13d2fd0be88c0b44badad939786d3a14a00c"}
   ]
   @settle_ms 90_000
+
+  # The ephemeral environment the assistant works in, ledger's first candidate, kept: EHOS refuses
+  # `mcp-inspector` for a production environment (Ehos.SignIn in eh-os, D-215).
+  @assistant_environment "assistant-1"
   @hold_ms 90_000
 
   @doc "The images of ledger the scenario deploys, the older first."
@@ -128,9 +132,8 @@ defmodule Ehos.Dev.ReferenceUsage.Scenario do
 
     step(ctx, "Preparing the environments, and deploying ledger to production")
     environments!(operator)
-    deploy_to_production!(operator, ledger.older, "candidate-1")
+    deploy_to_production!(operator, ledger.older, @assistant_environment)
     access!(operator, people.operator.email)
-    remove_environment!(operator, "candidate-1")
 
     credential = credential!(operator)
     {tunnel, sql} = Traffic.tunnel!(operator)
@@ -141,10 +144,10 @@ defmodule Ehos.Dev.ReferenceUsage.Scenario do
         host,
         people.operator.email,
         people.operator.password,
-        "production"
+        @assistant_environment
       )
 
-    tools = Traffic.mcp_tools!(browser, host, mcp_token, "production")
+    tools = Traffic.mcp_tools!(browser, host, mcp_token, @assistant_environment)
 
     sampler =
       Sampler.start(ReferenceUsage.node_container(), ReferenceUsage.context(), "warm",
@@ -169,7 +172,7 @@ defmodule Ehos.Dev.ReferenceUsage.Scenario do
           people: console,
           ledger: credential,
           sql: sql,
-          mcp: %{token: mcp_token, tools: tools}
+          mcp: %{token: mcp_token, tools: tools, environment: @assistant_environment}
         })
 
       :ok = ctx.clock.sleep(rates[:steady] * 1000)
@@ -558,6 +561,19 @@ defmodule Ehos.Dev.ReferenceUsage.Scenario do
         "--app",
         "ledger",
         "--env",
+        @assistant_environment
+      ])
+
+    _ =
+      Terminal.json!(operator, [
+        "role-bindings",
+        "bind",
+        "ledger.clerk",
+        "--to",
+        email,
+        "--app",
+        "ledger",
+        "--env",
         "production"
       ])
 
@@ -613,7 +629,7 @@ defmodule Ehos.Dev.ReferenceUsage.Scenario do
     Process.sleep(length(Console.pages()) * 1_000 + 2_000)
     _failed = Console.stop(pid)
 
-    for tool <- tools, do: Traffic.mcp_tool(browser, host, token, "production", tool)
+    for tool <- tools, do: Traffic.mcp_tool(browser, host, token, @assistant_environment, tool)
     :ok
   end
 
