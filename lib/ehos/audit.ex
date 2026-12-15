@@ -733,8 +733,9 @@ defmodule Ehos.Audit do
   # D-234: each place's page is ordered by its place first, as a page of one place is (#2511), and
   # PostgreSQL sorts each page by time before it merges them. Ordered by time alone, a place whose
   # rows are old walked back through the record by time: 0.1 to 0.2 seconds for 2 places at 1 and
-  # 5 million rows, up to 1.8 seconds for 60 places. Sorted, a page costs at most one page a place,
-  # read through the place's index: under 1 ms for 2 places, 5 to 20 ms for 60.
+  # 5 million rows, up to 1.8 seconds for 60 places. Sorted, a first page costs about one page a
+  # place, read through the place's index: about 1 ms for 2 places, 5 to 40 ms for 60. D-234 names
+  # what this does not bound: a place the planner counts as small is read whole, and a later page.
   #
   # UNION ALL, as no two of the places hold the same row once a place another holds is left out:
   # `Authority.scopes/2` names each place once. `where:` narrows the places themselves, so no part
@@ -777,8 +778,7 @@ defmodule Ehos.Audit do
         order_by: ^page_order({:application, application_id}),
         limit: ^limit
       )
-      |> older_than(read.before)
-      |> decided(read.outcome)
+      |> read_from(read)
 
   defp place_page({:application, application_id, environment_id}, limit, read),
     do:
@@ -787,8 +787,9 @@ defmodule Ehos.Audit do
         order_by: [desc: :application_id, desc: :environment_id, desc: :occurred_at, desc: :id],
         limit: ^limit
       )
-      |> older_than(read.before)
-      |> decided(read.outcome)
+      |> read_from(read)
+
+  defp read_from(query, read), do: query |> older_than(read.before) |> decided(read.outcome)
 
   defp narrowed(within, read) do
     from(e in Event, where: ^within)
