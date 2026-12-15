@@ -1,0 +1,7 @@
+project: ehos
+kind: Security
+body: 'EHOS''s own logs, OpenBao''s audit among them, are now kept in a log store of their own, with its own volume and a limit of 4 GiB (`telemetry.store.platform`). An application that writes a lot no longer pushes EHOS''s lines out. Each store''s limit is now a size in bytes: `telemetry.store.maxSize`, 8 GiB, replaces `telemetry.store.maxDiskUsagePercent`, which the chart refuses. Remove that value before you upgrade. The console no longer writes a log line for each request or connection. After the upgrade, EHOS''s older lines stay in the applications'' store until they age out: the chart''s README, "Upgrade to two stores", says how to read them.'
+time: 2026-12-15T18:00:00.000000+01:00
+custom:
+    Breaking: "Yes"
+    Issue: EmpoweredHouse/eh-os#2443

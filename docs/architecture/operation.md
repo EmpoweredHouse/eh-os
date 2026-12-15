@@ -49,7 +49,7 @@ records, and EHOS's operator makes what was decided real in the cluster.
   application's data, production's included. **The installation administrator**, with the
   cluster's own access, reaches everything.
 - **Inside the installation, some traffic is plain HTTP**: from the ingress controller to each
-  workload and to the console, from workloads to the log collector, and to the log store and its proxy
+  workload and to the console, from workloads to the log collector, and to the log stores and their proxy
   ([certificates](operation/certificates.md#what-is-not-tls)).
 - **Anyone who may deploy where a secret is set** is given it, by deploying an image that reads it.
   That is how production's secrets are guarded by the promotion, and why an ephemeral environment's
