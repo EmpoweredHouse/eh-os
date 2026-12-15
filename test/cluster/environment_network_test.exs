@@ -27,9 +27,10 @@ defmodule Ehos.Cluster.EnvironmentNetworkTest do
       File.rm_rf!(dir)
     end)
 
-    await("#{managed}'s ehos-default-deny was not made", 60, fn ->
-      match?({_output, 0}, kubectl(["-n", managed, "get", "networkpolicy", "ehos-default-deny"]))
-    end)
+    # The operator writes the rules one by one and says Ready once every one is in place
+    # (`Ehos.Operator.EnvironmentController`): the first alone may be read with the others still
+    # to come (#2498).
+    await_environment_ready(name)
 
     %{managed: managed, operator: service_account("operator")}
   end
