@@ -108,12 +108,13 @@ defmodule Ehos.Dev.ReferenceUsage.Terminal do
   # the caller's mailbox. The program can end by itself while it is stopped, which closes the port.
   # sobelow_skip ["CI.System"]
   defp stop(port, signal) do
-    with {:os_pid, os_pid} <- Port.info(port, :os_pid) do
-      pid = Integer.to_string(os_pid)
-      _ = System.cmd("pkill", [signal, "-P", pid], stderr_to_stdout: true)
-      _ = System.cmd("kill", [signal, pid], stderr_to_stdout: true)
-      close(port)
-    end
+    _stopped =
+      with {:os_pid, os_pid} <- Port.info(port, :os_pid) do
+        pid = Integer.to_string(os_pid)
+        _ = System.cmd("pkill", [signal, "-P", pid], stderr_to_stdout: true)
+        _ = System.cmd("kill", [signal, pid], stderr_to_stdout: true)
+        close(port)
+      end
 
     flush(port)
   end
