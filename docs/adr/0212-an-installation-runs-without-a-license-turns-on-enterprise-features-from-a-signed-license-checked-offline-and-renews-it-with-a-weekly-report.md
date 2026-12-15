@@ -89,7 +89,8 @@ A limit on the number of applications, or of main domains, was weighed and rejec
 the second application, the moment D-20 warned about, the moment a team pays, and it would push
 teams to merge systems into one application to stay within it, which costs their isolation (one
 database, one set of permissions, one deployment). A limit on every domain would push the same way
-inside one application.
+inside one application. For the same reason, the price list never prices EE by the number of
+applications or domains.
 
 Each Enterprise feature gets its own record when it is built. That record names the feature in the
 license's `features`, says where the line between CE and EE runs in its area, and says how it
