@@ -551,6 +551,43 @@ defmodule EhosWeb.BuildControllerTest do
                )
     end
 
+    # The installation's prefixes are checked first: an image outside both is refused, and
+    # recorded, for them.
+    @tag evidence: "D-237"
+    test "outside the installation's prefixes too is refused for those prefixes", c do
+      Hammox.stub(Ehos.Installation.SettingsMock, :allowed_image_prefixes, fn ->
+        ["quay.io/acme/"]
+      end)
+
+      conn = run(c, "ghcr.io/empoweredhouse/other" <> @digest)
+
+      assert %{"error" => "image_not_allowed", "message" => "This installation runs only " <> _} =
+               json_response(conn, 422)
+
+      assert [%{reason: "image_not_allowed", details: details}] = events(:refused)
+      assert details["allowed_prefixes"] == ["quay.io/acme/"]
+      refute Map.has_key?(details, "allowed_repository")
+    end
+
+    # A run attempt keeps the build it registered, as a retry after a lost answer gets it: here
+    # its first registration came while GitHub named the repository otherwise, by the same id.
+    @tag evidence: "D-237"
+    test "registered before by its run attempt is given again, though outside its path now", c do
+      image = "ghcr.io/empoweredhouse/other" <> @digest
+      run = Map.put(@main, "run_id", "#{System.unique_integer([:positive])}")
+
+      %{"build" => %{"id" => id}} =
+        c
+        |> credential(Map.put(run, "repository", "EmpoweredHouse/other"))
+        |> register(parts(image: image))
+        |> json_response(201)
+
+      assert %{"build" => %{"id" => ^id}} =
+               c |> credential(run) |> register(parts(image: image)) |> json_response(200)
+
+      assert Repo.aggregate(Build, :count) == 1
+    end
+
     @tag evidence: "D-237"
     test "on another registry the installation allows is not narrowed", c do
       image = "registry.example.com/team/other" <> @digest
