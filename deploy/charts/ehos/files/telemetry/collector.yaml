@@ -242,8 +242,9 @@ exporters:
     auth: {authenticator: basicauth/store}
     # D-235: on the node's disk, bounded in bytes by telemetry.collector.queue.diskSize. A request
     # leaves it once the batch that holds it was sent.
-    # Batches are measured in bytes, and at most two are sent at once, so what a replay holds in
-    # memory stays far below the collector's limit whatever the lines' size.
+    # Batches are measured in bytes, at most 4 MiB, and at most two are sent at once, so a replay
+    # holds about 10 MiB for each queue, within the collector's memory (D-235). A record larger than
+    # a batch is dropped by the queue, and not counted.
     sending_queue: &queue
       storage: file_storage/queue
       sizer: bytes

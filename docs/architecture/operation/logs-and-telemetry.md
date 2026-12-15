@@ -90,7 +90,8 @@ credential it was opened with expires ([D-97](../../adr/0097-the-api-follows-log
 - **Some lines are lost uncounted.** A collector killed, evicted or cut from power loses the few
   requests it was handing to its queues. A queue it cannot read again is set aside whole. A
   destination that takes a request but refuses some of its lines, a partial success, has them
-  logged by the collector and not counted. A credential the store or the destination refuses
+  logged by the collector and not counted, and so is a record larger than one batch of a queue.
+  A credential the store or the destination refuses
   empties the queue into counted drops ([D-235](../../adr/0235-the-log-collector-keeps-the-lines-it-has-not-sent-in-a-queue-on-the-node-s-disk-bounded-in-bytes-and-a-line-a-full-queue-drops-is-counted-and-logged-by-the-operator.md)).
 - **Evidence is not yet kept off the server.** The target is that the lines an investigation needs,
   EHOS's own, OpenBao's audit, the ingress controller's requests, the API server's actions and the

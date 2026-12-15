@@ -112,8 +112,11 @@ Option A is the only one that puts a running total in EHOS's own logs without a 
   is set aside and made again empty, as the offsets are, rather than stop collection on the node.
   The collector has five minutes to start, a compaction included, before its liveness probe counts.
   Requests are measured in bytes (`sizer: bytes`). The exporters batch inside the queue, after the
-  disk, in batches of at most 4 MiB, two sent at once, so a replay of large lines holds a few tens
-  of MiB in memory, far below the collector's limit.
+  disk, in batches of at most 4 MiB, two sent at once. A queue that replays then holds two batches
+  in flight, one it fills, under 512 KiB, and the one request it read back from the disk: about
+  10 MiB of encoded lines. Four queues hold about 40 MiB, and each send encodes its batch again,
+  so the heap reaches about 70 to 100 MiB, within the collector's 200 MiB soft limit and its
+  256 MiB limit.
 - **The retry.** Each exporter retries with no time limit (`max_elapsed_time: 0`). A request the
   store or the receiver refuses for good is dropped and counted.
 - **The bound.** `telemetry.collector.queue.diskSize`, 2Gi by default, is the most of the node's
@@ -195,6 +198,10 @@ Option A is the only one that puts a running total in EHOS's own logs without a 
   its metrics there: how many lines it read, sent and dropped, by exporter, and its process's
   memory. No line's content. Of the cluster's pods, no other may connect to that port; the node,
   and a pod on its network, can.
+- Bad, because a record larger than a batch, 4 MiB less its resource's attributes, is dropped by
+  the queue and not counted: the collector logs a warning, and its own lines are not collected.
+  An OTLP request of up to 4 MiB can hold such a record, and so can a line of up to 1 MiB whose
+  JSON grows when it is flattened. A larger batch would double what a replay holds in memory.
 - Bad, because a destination that takes a request but refuses some of its lines, an OTLP partial
   success, is not counted: the exporter logs a warning with the number of lines refused and takes
   the request as sent.

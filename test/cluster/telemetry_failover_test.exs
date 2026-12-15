@@ -241,11 +241,15 @@ defmodule Ehos.Cluster.TelemetryFailoverTest do
       end
       """)
 
-    assert [[_line, value]] =
+    assert [[_line, labels, value]] =
              Regex.scan(
-               ~r/^otelcol_exporter_queue_size\{(?:[^}]*exporter="otlp_http\/platform"[^}]*)\}\s+(\S+)/m,
+               ~r/^otelcol_exporter_queue_size\{([^}]*exporter="otlp_http\/platform"[^}]*)\}\s+(\S+)/m,
                text
              )
+
+    # The operator's reading takes the exporter's name from the labels the collector writes.
+    assert CollectorLosses.counts("otelcol_exporter_send_failed_log_records_total{#{labels}} 1\n") ==
+             %{"otlp_http/platform" => 1}
 
     # The counters of dropped lines show only once they count one, so none is a count of zero.
     {bytes, ""} = Float.parse(value)
