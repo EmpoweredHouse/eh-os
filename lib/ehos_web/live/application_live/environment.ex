@@ -256,7 +256,7 @@ defmodule EhosWeb.ApplicationLive.Environment do
             <.link
               id="in-force-promotion"
               navigate={
-                ~p"/applications/#{@application.name}/releases/#{@history.in_force.deployment.promotion.id}"
+                ~p"/applications/#{@application.name}/promotions/#{@history.in_force.deployment.promotion.id}"
               }
               class="text-accent-ink"
             >
@@ -344,7 +344,7 @@ defmodule EhosWeb.ApplicationLive.Environment do
                 :if={past.deployment.promotion}
                 id={"#{id}-promotion"}
                 navigate={
-                  ~p"/applications/#{@application.name}/releases/#{past.deployment.promotion.id}"
+                  ~p"/applications/#{@application.name}/promotions/#{past.deployment.promotion.id}"
                 }
                 class="mt-1 block text-accent-ink"
               >

@@ -105,9 +105,10 @@ A promotion waits for the people who may approve it, and they learn of it in two
 ([D-151](../../adr/0151-a-requested-promotion-is-mailed-to-the-nearest-of-the-people-it-waits-for-never-to-its-requester.md)):
 
 - **In the console**, under **For you** on **Home**: the promotions waiting for the signed-in
-  person, by the rules above, and nothing else. A process owner, who may hold nothing else, reaches
-  them only there. The promotions themselves, asked for and decided, are on each application's page, under
-  **Candidates and promotions**.
+  person, by the rules above, and nothing else. The promotions themselves, asked for and decided,
+  are on each application's **Promotions** tab, beside the version each one moves
+  ([D-235](../../adr/0235-an-application-s-builds-and-releases-are-one-tab-promotions-a-list-of-versions-each-with-its-step-and-the-one-action-for-it.md)),
+  which a process owner, who may hold nothing else, opens too.
 - **By mail**, when the installation sends it: a request that makes a promotion mails, once it has
   committed, the nearest of the people it waits for, never its requester nor someone who has never
   signed in. Only those who may approve it on the application or its environment are mailed; the

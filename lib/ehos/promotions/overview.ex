@@ -296,7 +296,14 @@ defmodule Ehos.Promotions.Overview do
           brought != nil
         )
 
-      {environment.id, %{at: step, in_production: brought != nil, known: known?}}
+      {environment.id,
+       %{
+         at: step,
+         in_production: brought != nil,
+         known: known?,
+         running: running && Repo.preload(running, build: Builds.shown()),
+         starting: if(known?, do: starting_there(latest[environment.id]))
+       }}
     end)
   end
 
@@ -321,6 +328,15 @@ defmodule Ehos.Promotions.Overview do
   defp way_at(_over, [], [_ | _], _promoted?), do: :deployed
   defp way_at(_over, [], [], true), do: :in_production
   defp way_at(_over, [], [], false), do: :none
+
+  # D-235: an approved promotion whose deployment there is still starting, with its candidate.
+  defp starting_there(
+         %Promotion{state: :approved, deployment: %Deployment{state: state}} = latest
+       )
+       when state in [:pending, :activating],
+       do: latest
+
+  defp starting_there(_latest), do: nil
 
   # Each production environment's newest promotion, with the deployment its approval made.
   defp latest_promotions(application, production) do

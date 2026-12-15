@@ -1,5 +1,5 @@
-defmodule EhosWeb.ApplicationBuildsLiveTest do
-  # D-146 (#1045): the application's page lists the builds its CI registered, newest first and by
+defmodule EhosWeb.PromotionsBuildsLiveTest do
+  # D-146 (#1045), D-235: the tab Promotions lists the builds its CI registered, newest first and by
   # ref, with links built from GitHub's token's fields alone, and deploys one to an ephemeral
   # environment of the application where the person may deploy.
   use EhosWeb.ConnCase, async: true, group: :ledger_application
@@ -124,9 +124,9 @@ defmodule EhosWeb.ApplicationBuildsLiveTest do
         "committed_at" => "2026-10-27T09:12:00Z"
       })
 
-    {:ok, view, _html} = live(c.conn, ~p"/applications/ledger/builds")
+    {:ok, view, _html} = live(c.conn, ~p"/applications/ledger/promotions")
 
-    assert has_element?(view, "#object-tab-builds")
+    assert has_element?(view, "#object-tab-promotions")
     # The list reads the newest builds only, and says how many at most (#2376).
     assert has_element?(view, "#builds-explained", "shows the 50 newest builds")
     page = view |> render() |> LazyHTML.from_document()
@@ -156,7 +156,7 @@ defmodule EhosWeb.ApplicationBuildsLiveTest do
     build =
       build!(c, %{}, %{"title" => "Try a fix", "commit" => @commit, "ref" => "refs/pull/3/merge"})
 
-    {:ok, view, _html} = live(c.conn, ~p"/applications/ledger/builds")
+    {:ok, view, _html} = live(c.conn, ~p"/applications/ledger/promotions")
 
     assert has_element?(
              view,
@@ -171,10 +171,10 @@ defmodule EhosWeb.ApplicationBuildsLiveTest do
     main = build!(c, run(41))
     pull = build!(c, run(42, "refs/pull/7/merge"))
 
-    {:ok, view, _html} = live(c.conn, ~p"/applications/ledger/builds")
+    {:ok, view, _html} = live(c.conn, ~p"/applications/ledger/promotions")
 
     view |> element("#builds-filter") |> render_change(%{"ref" => "refs/pull/7/merge"})
-    assert_patch(view, ~p"/applications/ledger/builds?#{[ref: "refs/pull/7/merge"]}")
+    assert_patch(view, ~p"/applications/ledger/promotions?#{[ref: "refs/pull/7/merge"]}")
 
     assert has_element?(view, "#build-#{pull.id}")
     refute has_element?(view, "#build-#{main.id}")
@@ -189,7 +189,7 @@ defmodule EhosWeb.ApplicationBuildsLiveTest do
 
     # A ref no build has: the filter is there, so the empty state points to it.
     {:ok, view, _html} =
-      live(c.conn, ~p"/applications/ledger/builds?#{[ref: "refs/heads/gone"]}")
+      live(c.conn, ~p"/applications/ledger/promotions?#{[ref: "refs/heads/gone"]}")
 
     assert has_element?(view, "#builds-filter")
     assert has_element?(view, "#no-builds", "Select another ref, or All refs.")
@@ -200,15 +200,15 @@ defmodule EhosWeb.ApplicationBuildsLiveTest do
     production = environment_fixture(%{type: "production"})
     elsewhere = environment_fixture()
 
-    {:ok, view, _html} = live(c.conn, ~p"/applications/ledger/builds")
+    {:ok, view, _html} = live(c.conn, ~p"/applications/ledger/promotions")
 
     assert has_element?(
              view,
-             "#deploy-build-#{build.id}[href='/applications/ledger/builds/deploy?build=#{build.id}']"
+             "#deploy-build-#{build.id}[href='/applications/ledger/promotions/deploy?build=#{build.id}']"
            )
 
     {:ok, deploy, _html} =
-      live(c.conn, ~p"/applications/#{"ledger"}/builds/deploy?#{[build: build.id]}")
+      live(c.conn, ~p"/applications/#{"ledger"}/promotions/deploy?#{[build: build.id]}")
 
     # The build in place of the image and the manifest, and only the application's own
     # ephemeral environments to choose from.
@@ -252,7 +252,7 @@ defmodule EhosWeb.ApplicationBuildsLiveTest do
     build = build!(c, run(44), %{}, assistant_document_id: kept)
 
     {:ok, deploy, _html} =
-      live(c.conn, ~p"/applications/#{"ledger"}/builds/deploy?#{[build: build.id]}")
+      live(c.conn, ~p"/applications/#{"ledger"}/promotions/deploy?#{[build: build.id]}")
 
     deploy
     |> form("#deploy-form", %{"deployment" => %{"environment" => c.try.name}})
@@ -292,7 +292,7 @@ defmodule EhosWeb.ApplicationBuildsLiveTest do
     build = build!(c, run(45), %{}, assistant_document_id: kept)
 
     {:ok, deploy, _html} =
-      live(c.conn, ~p"/applications/#{"ledger"}/builds/deploy?#{[build: build.id]}")
+      live(c.conn, ~p"/applications/#{"ledger"}/promotions/deploy?#{[build: build.id]}")
 
     deploy
     |> form("#deploy-form", %{"deployment" => %{"environment" => c.try.name}})
@@ -327,7 +327,7 @@ defmodule EhosWeb.ApplicationBuildsLiveTest do
     build = build!(c, run(46), %{}, assistant_document_id: kept)
 
     {:ok, deploy, _html} =
-      live(c.conn, ~p"/applications/#{"ledger"}/builds/deploy?#{[build: build.id]}")
+      live(c.conn, ~p"/applications/#{"ledger"}/promotions/deploy?#{[build: build.id]}")
 
     deploy
     |> form("#deploy-form", %{"deployment" => %{"environment" => c.try.name}})
@@ -347,7 +347,7 @@ defmodule EhosWeb.ApplicationBuildsLiveTest do
     build = build!(c, run(43))
 
     {:ok, deploy, _html} =
-      live(c.conn, ~p"/applications/#{"ledger"}/builds/deploy?#{[build: build.id]}")
+      live(c.conn, ~p"/applications/#{"ledger"}/promotions/deploy?#{[build: build.id]}")
 
     deploy
     |> form("#deploy-form", %{"deployment" => %{"environment" => c.try.name}})
@@ -355,7 +355,7 @@ defmodule EhosWeb.ApplicationBuildsLiveTest do
 
     deploy |> element("#confirm-deploy") |> render_click()
 
-    {:ok, view, _html} = live(c.conn, ~p"/applications/ledger/builds")
+    {:ok, view, _html} = live(c.conn, ~p"/applications/ledger/promotions")
     view |> element("#remove-build-#{build.id}-#{c.try.name}") |> render_click()
 
     # Meanwhile it is removed, and another of its name made.
@@ -388,7 +388,7 @@ defmodule EhosWeb.ApplicationBuildsLiveTest do
     build = build!(c, run(41))
 
     {:ok, deploy, _html} =
-      live(c.conn, ~p"/applications/#{"ledger"}/builds/deploy?#{[build: build.id]}")
+      live(c.conn, ~p"/applications/#{"ledger"}/promotions/deploy?#{[build: build.id]}")
 
     deploy
     |> form("#deploy-form", %{"deployment" => %{"environment" => c.try.name}})
@@ -397,7 +397,7 @@ defmodule EhosWeb.ApplicationBuildsLiveTest do
     deploy |> element("#confirm-deploy") |> render_click()
     other = build!(c, run(42))
 
-    {:ok, view, _html} = live(c.conn, ~p"/applications/ledger/builds")
+    {:ok, view, _html} = live(c.conn, ~p"/applications/ledger/promotions")
     remove = "#remove-build-#{build.id}-#{c.try.name}"
 
     assert has_element?(view, "#build-running-#{build.id}", c.try.name)
@@ -441,7 +441,7 @@ defmodule EhosWeb.ApplicationBuildsLiveTest do
     view |> form("#remove-#{c.try.name}", remove: %{confirm: c.try.name}) |> render_submit()
 
     {path, flash} = assert_redirect(view)
-    assert path == ~p"/applications/ledger/builds"
+    assert path == ~p"/applications/ledger/promotions"
     assert flash["info"] =~ "You removed the environment #{c.try.name}."
     assert Ehos.Environments.get_environment_by_name(c.try.name) == nil
   end
@@ -453,7 +453,7 @@ defmodule EhosWeb.ApplicationBuildsLiveTest do
     build = build!(c, run(41))
 
     {:ok, deploy, _html} =
-      live(c.conn, ~p"/applications/#{"ledger"}/builds/deploy?#{[build: build.id]}")
+      live(c.conn, ~p"/applications/#{"ledger"}/promotions/deploy?#{[build: build.id]}")
 
     deploy
     |> form("#deploy-form", %{"deployment" => %{"environment" => c.try.name}})
@@ -461,7 +461,7 @@ defmodule EhosWeb.ApplicationBuildsLiveTest do
 
     deploy |> element("#confirm-deploy") |> render_click()
 
-    {:ok, view, _html} = live(c.conn, ~p"/applications/ledger/builds")
+    {:ok, view, _html} = live(c.conn, ~p"/applications/ledger/promotions")
     view |> element("#remove-build-#{build.id}-#{c.try.name}") |> render_click()
 
     {:ok, _removed} =
@@ -480,7 +480,7 @@ defmodule EhosWeb.ApplicationBuildsLiveTest do
     build = build!(c, run(41))
 
     {:ok, deploy, _html} =
-      live(c.conn, ~p"/applications/#{"ledger"}/builds/deploy?#{[build: build.id]}")
+      live(c.conn, ~p"/applications/#{"ledger"}/promotions/deploy?#{[build: build.id]}")
 
     deploy
     |> form("#deploy-form", %{"deployment" => %{"environment" => c.try.name}})
@@ -497,7 +497,7 @@ defmodule EhosWeb.ApplicationBuildsLiveTest do
     deploy |> element("#confirm-deploy") |> render_click()
 
     {path, flash} = assert_redirect(deploy)
-    assert path == ~p"/applications/ledger/builds"
+    assert path == ~p"/applications/ledger/promotions"
     assert flash["error"] =~ "The build no longer exists"
     refute Repo.exists?(Deployment)
   end
@@ -509,7 +509,7 @@ defmodule EhosWeb.ApplicationBuildsLiveTest do
     {:ok, deploy, _html} =
       live(
         c.conn,
-        ~p"/applications/#{"ledger"}/builds/deploy?#{[build: build.id, environment: production.name]}"
+        ~p"/applications/#{"ledger"}/promotions/deploy?#{[build: build.id, environment: production.name]}"
       )
 
     # The production the address named is not chosen; the stated commits are not shown here.
@@ -529,7 +529,7 @@ defmodule EhosWeb.ApplicationBuildsLiveTest do
     )
 
     {:ok, deploy, _html} =
-      live(c.conn, ~p"/applications/#{"ledger"}/builds/deploy?#{[build: build.id]}")
+      live(c.conn, ~p"/applications/#{"ledger"}/promotions/deploy?#{[build: build.id]}")
 
     # D-156: whoever may make one of ledger's is offered a new one, chosen first.
     assert has_element?(deploy, "#deploy-form option[value=':new'][selected]")
@@ -549,7 +549,7 @@ defmodule EhosWeb.ApplicationBuildsLiveTest do
     {:ok, deploy, _html} =
       live(
         log_in_person(build_conn(), deployer),
-        ~p"/applications/#{"ledger"}/builds/deploy?#{[build: build.id]}"
+        ~p"/applications/#{"ledger"}/promotions/deploy?#{[build: build.id]}"
       )
 
     assert has_element?(
@@ -571,12 +571,12 @@ defmodule EhosWeb.ApplicationBuildsLiveTest do
       |> Repo.update!()
 
     assert {:error, {:redirect, %{to: "/deploy", flash: %{"error" => error}}}} =
-             live(c.conn, ~p"/applications/#{"ledger"}/builds/deploy?#{[build: theirs.id]}")
+             live(c.conn, ~p"/applications/#{"ledger"}/promotions/deploy?#{[build: theirs.id]}")
 
     assert error == "The build does not exist, or you cannot read the builds of this application."
 
     assert {:error, {:redirect, %{to: "/deploy"}}} =
-             live(c.conn, ~p"/applications/#{"ledger"}/builds/deploy?#{[build: "not-an-id"]}")
+             live(c.conn, ~p"/applications/#{"ledger"}/promotions/deploy?#{[build: "not-an-id"]}")
   end
 
   test "offers no deployment to someone who may deploy in none of its ephemeral environments",
@@ -591,7 +591,7 @@ defmodule EhosWeb.ApplicationBuildsLiveTest do
     )
 
     {:ok, view, _html} =
-      live(log_in_person(build_conn(), reader), ~p"/applications/ledger/builds")
+      live(log_in_person(build_conn(), reader), ~p"/applications/ledger/promotions")
 
     assert has_element?(view, "#build-#{build.id}")
     refute has_element?(view, "#deploy-build-#{build.id}")
@@ -601,7 +601,7 @@ defmodule EhosWeb.ApplicationBuildsLiveTest do
     override = "refs/heads/\u202Emain"
     build = build!(c, run(41, override), %{"title" => "Fix 👩\u200D💻 tools"})
 
-    {:ok, view, _html} = live(c.conn, ~p"/applications/ledger/builds")
+    {:ok, view, _html} = live(c.conn, ~p"/applications/ledger/promotions")
 
     assert has_element?(view, "#build-source-#{build.id}", "<U+202E>main")
     assert has_element?(view, "#builds-filter option", "refs/heads/<U+202E>main")
@@ -615,25 +615,178 @@ defmodule EhosWeb.ApplicationBuildsLiveTest do
   test "shows a variation selector after a ref as its code point (D-220)", c do
     build = build!(c, run(41, "refs/heads/main\uFE00"), %{})
 
-    {:ok, view, _html} = live(c.conn, ~p"/applications/ledger/builds")
+    {:ok, view, _html} = live(c.conn, ~p"/applications/ledger/promotions")
 
     assert has_element?(view, "#build-source-#{build.id}", "main<U+FE00>")
     refute view |> element("#builds-list") |> render() =~ "\uFE00"
   end
 
   test "says there is no build yet, and none of a ref, with its format characters shown", c do
-    {:ok, view, _html} = live(c.conn, ~p"/applications/ledger/builds")
-    assert has_element?(view, "#no-builds", "A build shows here when the pipeline of ledger, or")
+    {:ok, view, _html} = live(c.conn, ~p"/applications/ledger/promotions")
+
+    assert has_element?(
+             view,
+             "#no-builds",
+             "A version shows here when the pipeline of ledger, or"
+           )
+
     refute has_element?(view, "#builds-filter")
 
     {:ok, view, _html} =
-      live(c.conn, ~p"/applications/ledger/builds?#{[ref: "refs/heads/\u202Emain"]}")
+      live(c.conn, ~p"/applications/ledger/promotions?#{[ref: "refs/heads/\u202Emain"]}")
 
     assert has_element?(view, "#no-builds", "No builds from refs/heads/<U+202E>main")
     # With no build at all, there is no filter to point to.
     refute has_element?(view, "#builds-filter")
     refute has_element?(view, "#no-builds", "Select another ref")
   end
+
+  # D-235: one row for each build, with a line for each ephemeral environment it runs in.
+  describe "the versions" do
+    # A build of the application deployed to `environment` from its deploy page, active there.
+    defp candidate!(c, build, environment) do
+      {:ok, deploy, _html} =
+        live(c.conn, ~p"/applications/#{"ledger"}/promotions/deploy?#{[build: build.id]}")
+
+      deploy
+      |> form("#deploy-form", %{"deployment" => %{"environment" => environment.name}})
+      |> render_submit()
+
+      deploy |> element("#confirm-deploy") |> render_click()
+
+      deployment =
+        Repo.one!(
+          from d in Deployment,
+            where: d.build_id == ^build.id and d.environment_id == ^environment.id
+        )
+
+      Repo.update_all(from(d in Deployment, where: d.id == ^deployment.id), set: [state: :active])
+      Repo.reload!(deployment)
+    end
+
+    # `n` builds registered after every other, which push the older ones out of the newest 50.
+    defp newer_builds!(c, n) do
+      for i <- 1..n do
+        build!(c, run(1000 + i), %{}, registered_at: DateTime.add(DateTime.utc_now(), i, :second))
+      end
+    end
+
+    test "a build and its candidates are one row, with a line for each environment, however old",
+         c do
+      build = build!(c, run(41))
+
+      other =
+        ephemeral!(c.administrator, c.application, "try-#{System.unique_integer([:positive])}")
+
+      candidate!(c, build, c.try)
+      candidate!(c, build, other)
+      newer_builds!(c, 50)
+
+      {:ok, view, _html} = live(c.conn, ~p"/applications/ledger/promotions")
+
+      page = view |> render() |> LazyHTML.from_document()
+      assert page |> LazyHTML.query("#builds-list tr#build-#{build.id}") |> Enum.count() == 1
+      assert page |> LazyHTML.query("#builds-list tr") |> Enum.count() == 51
+      assert has_element?(view, "#build-running-#{build.id}", "Candidate in")
+      assert has_element?(view, "#remove-build-#{build.id}-#{c.try.name}")
+      assert has_element?(view, "#remove-build-#{build.id}-#{other.name}")
+      refute has_element?(view, "#deploy-build-#{build.id}")
+    end
+
+    test "a deployment that is starting offers its removal, and no promotion", c do
+      production = environment_fixture(%{type: "production"})
+      build = build!(c, run(41))
+      deployment = candidate!(c, build, c.try)
+
+      Repo.update_all(from(d in Deployment, where: d.id == ^deployment.id),
+        set: [state: :pending]
+      )
+
+      {:ok, view, _html} = live(c.conn, ~p"/applications/ledger/promotions")
+
+      assert has_element?(view, "#build-running-#{build.id}", "Deploying to")
+      assert has_element?(view, "#remove-build-#{build.id}-#{c.try.name}")
+      refute has_element?(view, "#deploy-build-#{build.id}")
+      refute has_element?(view, "#promote-#{deployment.id}-#{production.name}")
+
+      Repo.update_all(from(d in Deployment, where: d.id == ^deployment.id), set: [state: :active])
+      {:ok, view, _html} = live(c.conn, ~p"/applications/ledger/promotions")
+      assert has_element?(view, "#promote-#{deployment.id}-#{production.name}")
+    end
+
+    test "a candidate deployed by hand has a row of its own, under All refs alone", c do
+      build!(c, run(41))
+
+      {:ok, by_hand} =
+        Deployments.deploy(Scope.for_person(c.administrator), c.try, @image, File.read!(@v2))
+
+      Repo.update_all(from(d in Deployment, where: d.id == ^by_hand.id), set: [state: :active])
+
+      {:ok, view, _html} = live(c.conn, ~p"/applications/ledger/promotions")
+      assert has_element?(view, "#candidate-#{by_hand.id}", "Deployed by hand, with no build")
+      assert has_element?(view, "#candidate-step-#{by_hand.id}", c.try.name)
+
+      {:ok, view, _html} =
+        live(c.conn, ~p"/applications/ledger/promotions?#{[ref: "refs/heads/main"]}")
+
+      refute has_element?(view, "#candidate-#{by_hand.id}")
+    end
+
+    test "a person who only approves sees each row, and no button to act", c do
+      production = environment_fixture(%{type: "production"})
+      build = build!(c, run(41))
+      deployment = candidate!(c, build, c.try)
+      owner = person_fixture()
+      bind_role(owner, "ehos.process_owner", {:application, c.application.id})
+
+      {:ok, view, _html} =
+        build_conn() |> log_in_person(owner) |> live(~p"/applications/ledger/promotions")
+
+      assert has_element?(view, "#build-#{build.id}")
+      assert has_element?(view, "#build-running-#{build.id}", c.try.name)
+      refute has_element?(view, "#promote-#{deployment.id}-#{production.name}")
+      refute has_element?(view, "#remove-build-#{build.id}-#{c.try.name}")
+      refute has_element?(view, "#deploy-build-#{build.id}")
+      refute has_element?(view, "#deploy-by-hand")
+    end
+
+    test "an old build that runs in production is listed only for a person who acts there", c do
+      production = environment_fixture(%{type: "production"})
+      build = build!(c, run(41))
+      candidate = candidate!(c, build, c.try)
+
+      candidate
+      |> Ecto.put_meta(state: :built)
+      |> Map.merge(%{id: nil, environment_id: production.id, inserted_at: nil, promotion: nil})
+      |> Repo.insert!()
+
+      Repo.update_all(from(d in Deployment, where: d.id == ^candidate.id),
+        set: [state: :superseded]
+      )
+
+      newer_builds!(c, 50)
+
+      {:ok, view, _html} = live(c.conn, ~p"/applications/ledger/promotions")
+      assert has_element?(view, "#in-production-build-#{build.id}-#{production.name}")
+      assert has_element?(view, "#production-#{production.name}", short_image(@image))
+
+      tester = person_fixture()
+
+      bind_role(
+        tester,
+        "ehos.application_administrator",
+        {:application, c.application.id, c.try.id}
+      )
+
+      {:ok, view, _html} =
+        build_conn() |> log_in_person(tester) |> live(~p"/applications/ledger/promotions")
+
+      refute has_element?(view, "#build-#{build.id}")
+      assert has_element?(view, "#production-#{production.name}", "EHOS shows the state of")
+    end
+  end
+
+  defp short_image(image), do: EhosWeb.ApplicationLive.Format.short_image(image)
 
   defp mock_delete_environment,
     do: stub(Ehos.Environments.ClusterMock, :delete_environment, fn _name -> :ok end)

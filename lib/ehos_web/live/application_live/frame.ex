@@ -18,7 +18,7 @@ defmodule EhosWeb.ApplicationLive.Frame do
 
   attr :builds?, :boolean,
     required: true,
-    doc: "whether the Builds tab is still the reader's, as the page read it again"
+    doc: "whether the Promotions tab is still the reader's, as the page read it again"
 
   attr :previews?, :boolean,
     required: true,
@@ -82,7 +82,7 @@ defmodule EhosWeb.ApplicationLive.Frame do
   end
 
   defp still_theirs?("previews", assigns), do: assigns.previews?
-  defp still_theirs?("builds", assigns), do: assigns.builds?
+  defp still_theirs?("promotions", assigns), do: assigns.builds?
   defp still_theirs?(_tab, _assigns), do: true
 
   # The path above the title: the list of applications, and, on the page of an environment, the

@@ -178,7 +178,7 @@ defmodule EhosWeb.SourceComponents do
   @doc """
   A build in one line, where a table has no room for all that `build/1` shows (#1210): the pull
   request, branch or tag GitHub's token named and its commit, short; or, for a build no run
-  registered, what was stated of them. It links to the build in its application's Builds tab, when
+  registered, what was stated of them. It links to the build in its application's Promotions tab, when
   the application is given, and its title holds the title its run or registrant stated.
   """
   @spec build_link(map()) :: Phoenix.LiveView.Rendered.t()
@@ -213,12 +213,12 @@ defmodule EhosWeb.SourceComponents do
   defp stated_title(%{"pull_request" => %{"title" => title}}) when is_binary(title), do: title
   defp stated_title(_stated), do: nil
 
-  # The build's row in its application's Builds tab, filtered by the ref GitHub's token named.
+  # The build's row in its application's Promotions tab, filtered by the ref GitHub's token named.
   defp builds_path(application, %{ref: ref, id: id}) when is_binary(ref),
-    do: ~p"/applications/#{application}/builds?#{[ref: ref]}" <> "#build-#{id}"
+    do: ~p"/applications/#{application}/promotions?#{[ref: ref]}" <> "#build-#{id}"
 
   defp builds_path(application, %{id: id}),
-    do: ~p"/applications/#{application}/builds" <> "#build-#{id}"
+    do: ~p"/applications/#{application}/promotions" <> "#build-#{id}"
 
   # What the token named first; what was stated only for a build no run registered.
   defp build_line(%{run_id: run_id} = build) when is_integer(run_id),

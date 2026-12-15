@@ -58,7 +58,7 @@ defmodule EhosWeb.ApplicationsLiveTest do
     assert has_element?(
              view,
              "#manifest-help",
-             "use the Builds tab on the page of the application"
+             "use the Promotions tab on the page of the application"
            )
 
     assert has_element?(view, "#applications td", "office")

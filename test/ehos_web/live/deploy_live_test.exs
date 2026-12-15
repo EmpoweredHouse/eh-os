@@ -91,7 +91,7 @@ defmodule EhosWeb.DeployLiveTest do
     own = preview_environment!(c, "ledger", template)
     others = preview_environment!(c, other, template)
 
-    {:ok, view, _html} = live(c.conn, ~p"/applications/ledger/builds/deploy")
+    {:ok, view, _html} = live(c.conn, ~p"/applications/ledger/promotions/deploy")
 
     assert has_element?(view, "#deploy-form option[value='#{own.name}']")
     assert has_element?(view, "#deploy-form option[value='#{c.target.name}']")
@@ -99,19 +99,19 @@ defmodule EhosWeb.DeployLiveTest do
     refute has_element?(view, "#deploy-form option[selected]")
 
     {:ok, view, _html} =
-      live(c.conn, ~p"/applications/ledger/builds/deploy?environment=#{own.name}")
+      live(c.conn, ~p"/applications/ledger/promotions/deploy?environment=#{own.name}")
 
     assert has_element?(view, "#deploy-form option[value='#{own.name}'][selected]")
 
     # Another application's preview, named by the address, is neither offered nor chosen.
     {:ok, view, _html} =
-      live(c.conn, ~p"/applications/ledger/builds/deploy?environment=#{others.name}")
+      live(c.conn, ~p"/applications/ledger/promotions/deploy?environment=#{others.name}")
 
     refute has_element?(view, "#deploy-form option[value='#{others.name}']")
     refute has_element?(view, "#deploy-form option[selected]")
 
     # A name EHOS does not know gets the environments of no application, as any other name would.
-    {:ok, view, _html} = live(c.conn, ~p"/applications/nothing#{other}/builds/deploy")
+    {:ok, view, _html} = live(c.conn, ~p"/applications/nothing#{other}/promotions/deploy")
     assert has_element?(view, "#deploy-form option[value='#{c.target.name}']")
     refute has_element?(view, "#deploy-form option[value='#{own.name}']")
     refute has_element?(view, "#deploy-form option[value='#{others.name}']")
@@ -130,10 +130,15 @@ defmodule EhosWeb.DeployLiveTest do
     _others = preview_environment!(c, other, template!(c))
     Repo.update!(Ecto.Changeset.change(c.target, removed_at: DateTime.utc_now(:second)))
 
-    {:ok, view, _html} = live(c.conn, ~p"/applications/ledger/builds/deploy")
+    {:ok, view, _html} = live(c.conn, ~p"/applications/ledger/promotions/deploy")
 
     refute has_element?(view, "#deploy-form")
-    assert has_element?(view, "#no-environments", "deploy a build of ledger from its Builds tab")
+
+    assert has_element?(
+             view,
+             "#no-environments",
+             "deploy a build of ledger from its Promotions tab"
+           )
   end
 
   test "for one application with no environment and none it can make, says whom to ask", c do
@@ -142,7 +147,7 @@ defmodule EhosWeb.DeployLiveTest do
 
     # No environment template: nothing to make one from. A name EHOS does not know reads the same.
     for name <- ["ledger", "nothing#{System.unique_integer([:positive])}"] do
-      {:ok, view, _html} = live(c.conn, ~p"/applications/#{name}/builds/deploy")
+      {:ok, view, _html} = live(c.conn, ~p"/applications/#{name}/promotions/deploy")
 
       assert has_element?(view, "#no-environments", "you cannot make one")
       refute has_element?(view, "#no-environments", "Builds tab")

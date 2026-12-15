@@ -968,11 +968,17 @@ defmodule Ehos.Promotions do
   there, is told only to someone who acts in that environment, as a promotion's review tells
   production's version (D-105); to anyone else `known` is false, and an approved promotion is
   shown approved until a candidate decided after its own is the next attempt.
+
+  To someone who acts there, `running` is the deployment active there, with its build, and
+  `starting` the approved promotion whose deployment there is still pending or activating, with
+  its candidate (D-235); to anyone else both are nil.
   """
   @type way :: %{
           at: :none | :deployed | :candidate | :requested | :approved | :in_production,
           in_production: boolean(),
-          known: boolean()
+          known: boolean(),
+          running: Deployment.t() | nil,
+          starting: Promotion.t() | nil
         }
 
   @doc "The most promotions `overview/3` lists."

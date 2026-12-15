@@ -75,7 +75,7 @@ defmodule EhosWeb.ChooseWhatRunsLiveTest do
     {:ok, deploy, _html} =
       live(
         log_in_person(c.conn, c.deployer),
-        ~p"/applications/#{"ledger"}/builds/deploy?#{[build: build.id]}"
+        ~p"/applications/#{"ledger"}/promotions/deploy?#{[build: build.id]}"
       )
 
     # The pull request's own name is offered, and the page says what a pull request's pipeline
@@ -128,7 +128,7 @@ defmodule EhosWeb.ChooseWhatRunsLiveTest do
     {:ok, deploy, _html} =
       live(
         log_in_person(c.conn, c.deployer),
-        ~p"/applications/#{"ledger"}/builds/deploy?#{[build: build.id]}"
+        ~p"/applications/#{"ledger"}/promotions/deploy?#{[build: build.id]}"
       )
 
     assert has_element?(deploy, "#deployment_template_entries[checked]")
@@ -170,7 +170,7 @@ defmodule EhosWeb.ChooseWhatRunsLiveTest do
     {:ok, deploy, _html} =
       live(
         log_in_person(c.conn, c.deployer),
-        ~p"/applications/#{"ledger"}/builds/deploy?#{[build: build.id]}"
+        ~p"/applications/#{"ledger"}/promotions/deploy?#{[build: build.id]}"
       )
 
     submit_new(deploy, "ledger-new")
@@ -188,7 +188,7 @@ defmodule EhosWeb.ChooseWhatRunsLiveTest do
     assert has_element?(
              deploy,
              link <>
-               "[href='/applications/ledger/builds?ref=refs%2Fheads%2Fmain#build-#{older.id}']"
+               "[href='/applications/ledger/promotions?ref=refs%2Fheads%2Fmain#build-#{older.id}']"
            )
 
     # Remove opens the typed confirmation under the table, and Cancel closes it. It sits at the
@@ -247,7 +247,7 @@ defmodule EhosWeb.ChooseWhatRunsLiveTest do
     {:ok, deploy, _html} =
       live(
         log_in_person(c.conn, deployer),
-        ~p"/applications/#{"ledger"}/builds/deploy?#{[build: build.id]}"
+        ~p"/applications/#{"ledger"}/promotions/deploy?#{[build: build.id]}"
       )
 
     submit_new(deploy, "ledger-new")
@@ -277,7 +277,7 @@ defmodule EhosWeb.ChooseWhatRunsLiveTest do
     {:ok, deploy, _html} =
       live(
         log_in_person(c.conn, c.deployer),
-        ~p"/applications/#{"ledger"}/builds/deploy?#{[build: build.id]}"
+        ~p"/applications/#{"ledger"}/promotions/deploy?#{[build: build.id]}"
       )
 
     submit_new(deploy, "ledger-new")
@@ -313,7 +313,7 @@ defmodule EhosWeb.ChooseWhatRunsLiveTest do
     {:ok, deploy, _html} =
       live(
         log_in_person(c.conn, c.deployer),
-        ~p"/applications/#{"ledger"}/builds/deploy?#{[build: build.id]}"
+        ~p"/applications/#{"ledger"}/promotions/deploy?#{[build: build.id]}"
       )
 
     submit_new(deploy, "ledger-new")
@@ -336,7 +336,7 @@ defmodule EhosWeb.ChooseWhatRunsLiveTest do
     {:ok, deploy, _html} =
       live(
         log_in_person(c.conn, c.deployer),
-        ~p"/applications/#{"ledger"}/builds/deploy?#{[build: build.id]}"
+        ~p"/applications/#{"ledger"}/promotions/deploy?#{[build: build.id]}"
       )
 
     submit_new(deploy, "ledger-new")
@@ -363,7 +363,7 @@ defmodule EhosWeb.ChooseWhatRunsLiveTest do
     {:ok, deploy, _html} =
       live(
         log_in_person(c.conn, c.deployer),
-        ~p"/applications/#{"ledger"}/builds/deploy?#{[build: build.id]}"
+        ~p"/applications/#{"ledger"}/promotions/deploy?#{[build: build.id]}"
       )
 
     submit_new(deploy, "ledger-new")
@@ -384,7 +384,7 @@ defmodule EhosWeb.ChooseWhatRunsLiveTest do
     {:ok, deploy, _html} =
       live(
         log_in_person(c.conn, c.deployer),
-        ~p"/applications/#{"ledger"}/builds/deploy?#{[build: build.id]}"
+        ~p"/applications/#{"ledger"}/promotions/deploy?#{[build: build.id]}"
       )
 
     render_hook(deploy, "remove_environment", %{
@@ -412,7 +412,7 @@ defmodule EhosWeb.ChooseWhatRunsLiveTest do
     {:ok, deploy, _html} =
       live(
         log_in_person(c.conn, c.deployer),
-        ~p"/applications/#{"ledger"}/builds/deploy?#{[build: build.id]}"
+        ~p"/applications/#{"ledger"}/promotions/deploy?#{[build: build.id]}"
       )
 
     submit_new(deploy, "ledger-new")
@@ -452,7 +452,7 @@ defmodule EhosWeb.ChooseWhatRunsLiveTest do
     {:ok, deploy, _html} =
       live(
         log_in_person(c.conn, c.deployer),
-        ~p"/applications/#{"ledger"}/builds/deploy?#{[build: build.id]}"
+        ~p"/applications/#{"ledger"}/promotions/deploy?#{[build: build.id]}"
       )
 
     deploy
@@ -471,7 +471,7 @@ defmodule EhosWeb.ChooseWhatRunsLiveTest do
     {:ok, deploy, _html} =
       live(
         log_in_person(c.conn, c.deployer),
-        ~p"/applications/#{"ledger"}/builds/deploy?#{[build: build.id]}"
+        ~p"/applications/#{"ledger"}/promotions/deploy?#{[build: build.id]}"
       )
 
     refute has_element?(deploy, "#deployment_new_name")
@@ -492,7 +492,7 @@ defmodule EhosWeb.ChooseWhatRunsLiveTest do
     {:ok, deploy, _html} =
       live(
         log_in_person(c.conn, c.deployer),
-        ~p"/applications/#{"ledger"}/builds/deploy?#{[build: build.id]}"
+        ~p"/applications/#{"ledger"}/promotions/deploy?#{[build: build.id]}"
       )
 
     submit_new(deploy, "ledger-new")
@@ -513,7 +513,7 @@ defmodule EhosWeb.ChooseWhatRunsLiveTest do
     {:ok, deploy, _html} =
       live(
         log_in_person(c.conn, c.deployer),
-        ~p"/applications/#{"ledger"}/builds/deploy?#{[build: build.id]}"
+        ~p"/applications/#{"ledger"}/promotions/deploy?#{[build: build.id]}"
       )
 
     submit_new(deploy, "ledger-old")
@@ -568,7 +568,7 @@ defmodule EhosWeb.ChooseWhatRunsLiveTest do
     {:ok, _} = Ehos.Secrets.remove_template(c.admin, Templates.get_template_by_name("standard"))
 
     {:ok, view, _html} =
-      live(log_in_person(c.conn, c.deployer), ~p"/applications/ledger/builds")
+      live(log_in_person(c.conn, c.deployer), ~p"/applications/ledger/promotions")
 
     assert has_element?(view, "#build-#{build.id}")
     refute has_element?(view, "#deploy-build-#{build.id}")
@@ -587,7 +587,7 @@ defmodule EhosWeb.ChooseWhatRunsLiveTest do
     {:ok, deploy, _html} =
       live(
         log_in_person(c.conn, c.administrator),
-        ~p"/applications/#{"ledger"}/builds/deploy?#{[build: build.id]}"
+        ~p"/applications/#{"ledger"}/promotions/deploy?#{[build: build.id]}"
       )
 
     submit_new(deploy, "ledger-new")
@@ -615,7 +615,7 @@ defmodule EhosWeb.ChooseWhatRunsLiveTest do
     {:ok, deploy, _html} =
       live(
         log_in_person(c.conn, c.deployer),
-        ~p"/applications/#{"ledger"}/builds/deploy?#{[build: build.id]}"
+        ~p"/applications/#{"ledger"}/promotions/deploy?#{[build: build.id]}"
       )
 
     submit_new(deploy, "ledger-new")
@@ -676,7 +676,7 @@ defmodule EhosWeb.ChooseWhatRunsLiveTest do
     {:ok, deploy, _html} =
       live(
         log_in_person(c.conn, c.deployer),
-        ~p"/applications/#{"ledger"}/builds/deploy?#{[build: build.id]}"
+        ~p"/applications/#{"ledger"}/promotions/deploy?#{[build: build.id]}"
       )
 
     submit_new(deploy, "ledger-new")
@@ -757,7 +757,7 @@ defmodule EhosWeb.ChooseWhatRunsLiveTest do
     deployment!(c, two, running)
 
     {:ok, view, _html} =
-      live(log_in_person(c.conn, c.deployer), ~p"/applications/ledger/builds")
+      live(log_in_person(c.conn, c.deployer), ~p"/applications/ledger/promotions")
 
     assert has_element?(view, "#build-running-#{running.id} a", "ledger-a")
     assert has_element?(view, "#build-running-#{running.id} a", "ledger-b")

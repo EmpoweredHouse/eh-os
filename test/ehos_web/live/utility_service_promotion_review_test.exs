@@ -156,7 +156,7 @@ defmodule EhosWeb.UtilityServicePromotionReviewTest do
     do:
       build_conn()
       |> log_in_person(c.approver)
-      |> live(~p"/applications/#{name}/releases/#{promotion.id}")
+      |> live(~p"/applications/#{name}/promotions/#{promotion.id}")
 
   defp call(person, path) do
     {:ok, %{token: token}} = ehos_credential(person)

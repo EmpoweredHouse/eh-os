@@ -168,10 +168,10 @@ defmodule EhosWeb.BuildVersionsLiveTest do
     promotion
   end
 
-  test "a candidate made from a build shows it, its title stated by the run", c do
-    {:ok, view, _html} = c.owner |> as() |> live(~p"/applications/ledger/releases")
+  test "a candidate made from a build shows its build, its title stated by the run", c do
+    {:ok, view, _html} = c.owner |> as() |> live(~p"/applications/ledger/promotions")
 
-    source = "#candidate-source-#{c.candidate.id}"
+    source = "#build-source-#{c.candidate.build_id}"
     assert has_element?(view, "#{source}[data-kind='build']")
     assert has_element?(view, "#{source}-stated", "Pay invoices in złoty")
     assert has_element?(view, "#{source}-stated", "Zoë Müller")
@@ -180,7 +180,7 @@ defmodule EhosWeb.BuildVersionsLiveTest do
 
   test "a promotion's review shows the candidate's build, and the commits it brings", c do
     {:ok, view, _html} =
-      c.owner |> as() |> live(~p"/applications/ledger/releases/#{c.promotion.id}")
+      c.owner |> as() |> live(~p"/applications/ledger/promotions/#{c.promotion.id}")
 
     assert has_element?(view, "#review-source[data-kind='build']")
     assert has_element?(view, "#review-compare[href$='/compare/#{@running}...#{@candidate}']")
@@ -201,7 +201,7 @@ defmodule EhosWeb.BuildVersionsLiveTest do
     )
 
     {:ok, view, _html} =
-      tester |> as() |> live(~p"/applications/ledger/releases/#{c.promotion.id}")
+      tester |> as() |> live(~p"/applications/ledger/promotions/#{c.promotion.id}")
 
     assert has_element?(view, "#review-source[data-kind='build']")
     refute has_element?(view, "#review-changes")
@@ -265,7 +265,7 @@ defmodule EhosWeb.BuildVersionsLiveTest do
     same = built!(c, @running, %{"title" => "What production runs, built again"})
 
     {:ok, view, _html} =
-      c.owner |> as() |> live(~p"/applications/ledger/releases/#{requested(c, same).id}")
+      c.owner |> as() |> live(~p"/applications/ledger/promotions/#{requested(c, same).id}")
 
     assert has_element?(view, "#review-changes-none", "runs the same commit as production")
     refute has_element?(view, "#review-changes")
@@ -276,7 +276,7 @@ defmodule EhosWeb.BuildVersionsLiveTest do
     assert stated.source == nil
 
     {:ok, view, _html} =
-      c.owner |> as() |> live(~p"/applications/ledger/releases/#{requested(c, stated).id}")
+      c.owner |> as() |> live(~p"/applications/ledger/promotions/#{requested(c, stated).id}")
 
     assert has_element?(view, "#review-source-stated", "Stated by #{c.developer.email}")
     refute has_element?(view, "#review-changes")
@@ -310,7 +310,7 @@ defmodule EhosWeb.BuildVersionsLiveTest do
     nothing = built!(c, nil, %{}, :person)
 
     {:ok, view, _html} =
-      c.owner |> as() |> live(~p"/applications/ledger/releases/#{requested(c, nothing).id}")
+      c.owner |> as() |> live(~p"/applications/ledger/promotions/#{requested(c, nothing).id}")
 
     refute has_element?(view, "#review-source")
   end
