@@ -1187,10 +1187,12 @@ defmodule Ehos.ClusterCase do
   @doc """
   `text` with each credential a cluster test can meet cut out, for a failure message or a log line
   a test prints: a JWT, a NATS seed (an NKey seed of any kind), a PostgreSQL role's SCRAM verifier,
-  and a password in a URL, a keyword (`password: "…"`, `"password":"…"`, `password=…`, also with
-  its quotes escaped in a JSON log line) or an inspected `URI` (`userinfo` and `authority`). CI's
-  log keeps what a test prints, so a test prints no credential, also when a script or a crash report
-  holds one. A JWT goes first: a seed's pattern inside one would leave the rest of the token.
+  a password in a URL, a keyword (`password: "…"`, `"password":"…"`, `password=…`) or an
+  inspected `URI` (`userinfo` and `authority`), and a password `Ehos.Operator.Binding` makes,
+  printed alone. A keyword's value may be a string, a charlist or a binary, and its quotes may be
+  escaped, once or more, in a JSON log line. CI's log keeps what a test prints, so a test prints no
+  credential, also when a script or a crash report holds one. A JWT goes first: a seed's pattern
+  inside one would leave the rest of the token.
   """
   @spec redacted(String.t()) :: String.t()
   def redacted(text) do
@@ -1200,29 +1202,55 @@ defmodule Ehos.ClusterCase do
     |> String.replace(~r/SCRAM-SHA-256\$[^\s"]+/, "[verifier]")
     |> String.replace(~r{(://[^:/@\s"]*:)[^\s"]*@}, "\\1[password]@")
     |> String.replace(
-      ~r/((?:password|userinfo)"?\s*(?::|=>)\s*")(?:[^"\\]++|\\.)*+/i,
+      ~r/((?:password|userinfo)"?\s*(?::|=>)\s*(?:~c)?")(?:[^"\\]++|\\.)*+/i,
       "\\1[password]"
     )
-    # The same in a JSON log line, its quotes escaped: the value ends at the next `\"`, and a
-    # quote inside it is `\\\"`.
+    # The same in a JSON log line, its quotes escaped once or more: each escape makes a run of `r`
+    # backslashes before a quote `2r + 1`, so the value ends at a quote after as many backslashes as
+    # the opening one, plus any number of twice that plus 2; a quote inside it has another number.
     |> String.replace(
-      ~r/((?:password|userinfo)(?:\\")?\s*(?::|=>)\s*\\")(?:[^"\\]++|\\\\(?:\\.|[^"\\])|\\[^"\\])*+/i,
+      ~r/((?:password|userinfo)(?:\\*")?\s*(?::|=>)\s*(?:~c)?(\\+)")(?:[^"\\]++|\\++(?!")|(?!(?:\2\2\\\\)*+\2")\\++")*+/i,
       "\\1[password]"
     )
     |> String.replace(
-      ~r/(password=)(?:\\"(?:[^"\\]++|\\\\(?:\\.|[^"\\])|\\[^"\\])*+\\"|'(?:[^'\\]++|\\.)*+'|"(?:[^"\\]++|\\.)*+"|[^\s&;"'\\]++)/i,
+      ~r/((?:password|userinfo)(?:\\*")?\s*(?::|=>)\s*)<<(?:[\d,\s.]++|\\[ntr])*+>>/i,
       "\\1[password]"
     )
-    |> String.replace(~r/(authority:\s*\\?"[^":@\\]*:)[^"]*@/, "\\1[password]@")
-    # An authority whose password holds `/`, `?` or `#` ends there, so its `@` is in the path.
     |> String.replace(
-      ~r/(authority:\s*"[^":@]*:)(?![0-9]*")(?:[^"\\@]++|\\.)*+"/,
-      "\\1[password]\""
+      ~r/(password=)(?:(\\+)"(?:[^"\\]++|\\++(?!")|(?!(?:\2\2\\\\)*+\2")\\++")*+(?:\2\2\\\\)*+\2"|'(?:[^'\\]++|\\.)*+'|"(?:[^"\\]++|\\.)*+"|[^\s&;"']++(?=[\s&;']|\z)|[^\s&;"']*[^\s&;"'\\])/i,
+      "\\1[password]"
     )
+    # An inspected `URI`'s authority, plain or escaped as the keyword above, to its closing quote.
+    |> then(fn text ->
+      Regex.replace(
+        ~r/(authority:\s*(\\*)"([^":@]*):)((?:[^"\\]++|\\++(?!")|(?!(?:\2\2\\\\)*+\2")\\++")*+(?:(?:\2\2\\\\)++(?=\2"))?)/,
+        text,
+        &without_password/5
+      )
+    end)
+    # `Binding.new_password/0`'s 43 characters of base64url, in a crash report's arguments, also
+    # after an escaped `\n`, `\t` or `\r`: a name in Kubernetes, which has no capital, stays, but any
+    # other 32 bytes in base64url go too, such as a signing key's `kid` or a hashed address.
     |> String.replace(
-      ~r/(authority:\s*\\"[^":@\\]*:)(?![0-9]*\\")[^"\\@]*+\\"/,
-      "\\1[password]\\\\\""
+      ~r/(?:(?<![\w-])|(?<=\\[ntr]))(?=[\w-]*[A-Z])(?=[\w-]*[a-z])[\w-]{43}(?![\w-])/,
+      "[password]"
     )
+  end
+
+  # The password runs to the last `@`; an authority whose password holds `/`, `?` or `#` ends
+  # there, so its `@` is in the path. With no `@`, a user part of `[` and hex digits is an IPv6
+  # host, and a value of digits alone is a host's port.
+  defp without_password(_authority, head, _run, user, value) do
+    cond do
+      String.contains?(value, "@") ->
+        head <> "[password]@" <> (value |> :string.split("@", :trailing) |> List.last())
+
+      user =~ ~r/^\[[0-9a-fA-F]*$/ or value =~ ~r/^[0-9]*$/ ->
+        head <> value
+
+      true ->
+        head <> "[password]"
+    end
   end
 
   @doc """
