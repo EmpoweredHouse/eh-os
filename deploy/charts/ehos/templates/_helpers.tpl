@@ -336,6 +336,28 @@ endpoint and the API. None without a GitHub App.
 {{- end -}}
 
 {{/*
+D-212: the host of the license server, from `governance.license.serverUrl`, as JSON: none while the
+address is empty, which turns the call off, and the address's host name while it is set. A set
+address must be an `https` URL on port 443 with a host name, which the egress proxy admits.
+*/ -}}
+{{- define "ehos.licenseServerHosts" -}}
+{{- $url := dig "license" "serverUrl" "" (.Values.governance | default dict) -}}
+{{- if not (kindIs "string" $url) -}}
+{{- fail "governance.license.serverUrl must be an https URL, such as https://get-license.empowered.house, or empty (D-212)" -}}
+{{- end -}}
+{{- if eq $url "" -}}
+[]
+{{- else -}}
+{{- if not (regexMatch "^https://[^/?#@:]+(:443)?(/[^?#]*)?$" $url) -}}
+{{- fail (printf "governance.license.serverUrl must be an https URL with a host name and no other port than 443, such as https://get-license.empowered.house, or empty to turn the call off, not %q (D-212)" $url) -}}
+{{- end -}}
+{{- $host := (urlParse $url).hostname -}}
+{{- include "ehos.hostNames" (dict "hosts" (list $host) "value" "governance.license.serverUrl") -}}
+{{- list $host | toJson -}}
+{{- end -}}
+{{- end -}}
+
+{{/*
 D-214: how long a person's sign-in to an AI assistant lasts, in seconds, from
 `governance.assistants.signIn`'s hours or days: `absolute` at most 7 days and `idle` at most 1 day
 and at most `absolute`. Refused here as the governance plane refuses them at start
