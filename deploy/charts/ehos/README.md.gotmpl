@@ -359,6 +359,11 @@ holds after that, as in an outage of the store.
    kubectl -n ehos-system rollout restart daemonset/<release>-telemetry-collector
    ```
 
+   Run the two commands one after the other. Until both have finished, the proxy refuses the
+   writes of a collector that holds the other password. The collector drops for good the lines it
+   sends then, from its queue on the disk too, and the operator logs how many
+   ([#2581](https://github.com/EmpoweredHouse/eh-os/issues/2581)).
+
 The kubelet brings a changed Secret into the governance plane's pods within 1 or 2 minutes. Until
 the governance plane and the proxy both have the new `governance-password`, the console reads no
 logs.

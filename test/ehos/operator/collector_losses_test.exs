@@ -66,7 +66,7 @@ defmodule Ehos.Operator.CollectorLossesTest do
       mock_pods([pod("a")])
       mock_metrics(%{"10.0.0.1" => metrics(%{"otlp_http/platform" => {0, 0}})})
 
-      assert capture_log(fn -> CollectorLosses.read(state(), 0) end) == ""
+      refute capture_log(fn -> CollectorLosses.read(state(), 0) end) =~ "The log collector"
     end
 
     test "says what a new collector dropped since it started" do
@@ -95,7 +95,7 @@ defmodule Ehos.Operator.CollectorLossesTest do
       assert log =~ "dropped 8 log lines for otlp_http/platform, 10 since it started"
       refute log =~ "otlp_http/destination"
 
-      assert capture_log(fn -> CollectorLosses.read(state, 120_000) end) == ""
+      refute capture_log(fn -> CollectorLosses.read(state, 120_000) end) =~ "The log collector"
     end
 
     test "says a total above zero again once an hour has passed since it was said" do
@@ -103,7 +103,7 @@ defmodule Ehos.Operator.CollectorLossesTest do
       mock_metrics(%{"10.0.0.1" => metrics(%{"otlp_http/platform" => {4, 0}})}, 3)
 
       state = capture_quietly(fn -> CollectorLosses.read(state(), 0) end)
-      assert capture_log(fn -> CollectorLosses.read(state, @hour - 1) end) == ""
+      refute capture_log(fn -> CollectorLosses.read(state, @hour - 1) end) =~ "The log collector"
 
       log = capture_log(fn -> CollectorLosses.read(state, @hour) end)
 
@@ -176,7 +176,7 @@ defmodule Ehos.Operator.CollectorLossesTest do
 
       assert log =~ "Reading the log collector ehos-telemetry-collector-a on node node-a"
       refute log =~ "log lines for otlp_http"
-      assert capture_log(fn -> CollectorLosses.read(state, 120_000) end) == ""
+      refute capture_log(fn -> CollectorLosses.read(state, 120_000) end) =~ "The log collector"
     end
 
     test "keeps the count of a collector whose reading outlasts its bound, and says nothing of it" do

@@ -218,6 +218,17 @@ Option A is the only one that puts a running total in EHOS's own logs without a 
   days long.
 - Bad, because a compromised collector can still fill `/var/lib` on its node (D-96): it does not
   have to obey its own configuration. The bound holds for a collector that runs as configured.
+- Bad, because the destination's queue outlives a change of its endpoint or its credential: the
+  lines queued for the old receiver go to the new one, which matters when the new one belongs to
+  another organisation. Before, a new collector started with an empty queue.
+- Bad, because a change of the store's password, done as the chart's README says, restarts the
+  proxy and the collector one after the other. Between the two, the proxy refuses the collector's
+  writes, and the exporter takes the refusal as for good, so it drops the lines it sends then, from
+  the disk queue too. They are counted.
+- Bad, because the operator keeps a collector's totals by its pod: when the pod is replaced, the
+  hourly repeat of what it dropped ends. Its total was said at least once, when it grew.
+- The three risks above are accepted by the user, 15 December 2026;
+  [#2581](https://github.com/EmpoweredHouse/eh-os/issues/2581) holds what would remove each.
 - Neutral: the offsets stay in `file_storage` as D-96 built it, and `file_log` still retries what
   the memory limiter refuses with no time limit.
 - Neutral: the operator reads only the counters of log records. A span the destination's queue

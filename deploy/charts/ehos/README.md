@@ -357,6 +357,11 @@ holds after that, as in an outage of the store.
    kubectl -n ehos-system rollout restart daemonset/<release>-telemetry-collector
    ```
 
+   Run the two commands one after the other. Until both have finished, the proxy refuses the
+   writes of a collector that holds the other password. The collector drops for good the lines it
+   sends then, from its queue on the disk too, and the operator logs how many
+   ([#2581](https://github.com/EmpoweredHouse/eh-os/issues/2581)).
+
 The kubelet brings a changed Secret into the governance plane's pods within 1 or 2 minutes. Until
 the governance plane and the proxy both have the new `governance-password`, the console reads no
 logs.
@@ -635,7 +640,7 @@ Kubernetes: `>=1.33.0-0`
 | telemetry.collector.queue.diskSize | string | `"2Gi"` | The most of each node's disk the collector's queues take together, in `Mi` or `Gi`, at least 256Mi (D-238). A queue holds the lines the store or the destination has not taken yet, in `/var/lib/ehos` on the node, which `ephemeral-storage` does not count; once it is full, its new lines are dropped, and the operator's log says how many. Each queue gets an even share, halved for the storage's own room, with one share left for a compaction: one queue for each of the store's two tenants, and one for each of the destination's logs and traces. A queue the collector cannot open again is set aside as a `*.backup` file beside it, outside this bound, until a person removes it. A lower value bounds new lines only: a queue that holds more keeps its lines until they are sent, or until a person removes its directory, which loses them. |
 | telemetry.collector.resources | object | `{"limits":{"cpu":"500m","ephemeral-storage":"128Mi","memory":"256Mi"},"requests":{"cpu":"50m","ephemeral-storage":"16Mi","memory":"64Mi"}}` | Requests and limits of the collector's container. Its memory limiter refuses new data at 80% of the memory limit, so a burst loses logs, never the node's memory. `ephemeral-storage` bounds its own logs (#586); its queues are bounded by `queue.diskSize`. |
 | telemetry.collector.stateOwnerImageName | string | `"docker.io/library/busybox:1.38.0-musl@sha256:ea2b9914a16a4ac1981994af97b318f7c7d4db76b580c56177f08bf76f4a0be8"` | The image of the step that hands the node's directory for read offsets to the collector's user (D-96), pinned by digest: busybox 1.38.0 (musl). |
-| telemetry.destination.endpoint | string | `""` | An OTLP/HTTP endpoint that also receives every log line, and the traces workloads send: https, such as `https://otlp.example.com`, or http to a Service in the cluster (`http://collector.observability.svc:4318`), with no credential or query in it. Empty sends nowhere else. The collector may then connect to any address on the endpoint's port, inside the cluster too, or to every port of the Service's namespace, which may not be EHOS's own, `kube-system`, `ehos-ingress`, `cert-manager`, `cnpg-system` or an environment's. |
+| telemetry.destination.endpoint | string | `""` | An OTLP/HTTP endpoint that also receives every log line, and the traces workloads send: https, such as `https://otlp.example.com`, or http to a Service in the cluster (`http://collector.observability.svc:4318`), with no credential or query in it. Empty sends nowhere else. The collector may then connect to any address on the endpoint's port, inside the cluster too, or to every port of the Service's namespace, which may not be EHOS's own, `kube-system`, `ehos-ingress`, `cert-manager`, `cnpg-system` or an environment's. When it changes, the lines still queued on the nodes' disks for the old endpoint go to the new one. |
 | telemetry.destination.secretName | string | `""` | A Secret in ehos-system whose key `authorization` is sent as the destination's `Authorization` header. Empty sends none. |
 | telemetry.enabled | bool | `true` | Collect logs. |
 | telemetry.store.enabled | bool | `true` | Keep the logs in VictoriaLogs in the installation, where EHOS reads them. With `false`, they go only to `destination`, which must then be set. |

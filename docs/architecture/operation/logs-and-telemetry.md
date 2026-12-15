@@ -93,6 +93,9 @@ credential it was opened with expires ([D-97](../../adr/0097-the-api-follows-log
   logged by the collector and not counted, and so is a record larger than one batch of a queue.
   A credential the store or the destination refuses
   empties the queue into counted drops ([D-238](../../adr/0238-the-log-collector-keeps-the-lines-it-has-not-sent-in-a-queue-on-the-node-s-disk-bounded-in-bytes-and-a-line-a-full-queue-drops-is-counted-and-logged-by-the-operator.md)).
+- **A new destination gets the old one's backlog.** The lines still queued on the nodes' disks
+  for the destination the installation bound before go to the one it binds next, which may belong
+  to another organisation ([#2581](https://github.com/EmpoweredHouse/eh-os/issues/2581)).
 - **Evidence is not yet kept off the server.** The target is that the lines an investigation needs,
   EHOS's own, OpenBao's audit, the ingress controller's requests, the API server's actions and the
   server's own logs, are evidence, sent to a receiver for evidence the company holds
