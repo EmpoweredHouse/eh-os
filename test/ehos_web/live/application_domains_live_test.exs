@@ -68,7 +68,8 @@ defmodule EhosWeb.ApplicationDomainsLiveTest do
   end
 
   test "offers no environment of another application, and refuses one sent all the same", c do
-    other = deployed!(c.administrator, production_fixture())
+    # In the same production environment, so that only the tab's own refusal stops the mapping.
+    other = deployed!(c.administrator, c.production)
     {:ok, all, _html} = live(c.conn, ~p"/installation/domains/applications")
     assert has_element?(all, ~s(#mapping_target option[value^="#{other.name}/"]))
 
