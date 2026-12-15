@@ -10,12 +10,12 @@ consulted: []
 ## In short
 
 In the console, a person opens one environment of an application from its tab Environments. Then
-the top of the page changes: the title becomes the environment, a path shows above it, and new
-links show at the right. The tabs of the application stay under it. A person does not know if
-they are still on the application, and a tab now leaves the environment without a warning. After
-this decision, the header and the tabs of the application stay. Under the tabs, a link goes back
-to the list. The name of the environment follows, with its switcher and its links. The same holds
-for each page under a tab of an application or of the installation.
+the title, the path and the links at the top change, but the tabs of the application stay. A
+person does not know if they are still on the application, and a tab leaves the environment
+without a warning. After this decision, the header and the tabs of the application stay. Under
+the tabs, a link goes back to the list. The name of the environment follows, with its switcher
+and its links. A person then always sees which application they are on, and a tab no longer
+leaves the environment without a sign. The same holds for the six other pages below.
 
 ## Context and problem statement
 
@@ -80,8 +80,10 @@ page of its own" of `docs/DESIGN.md`:
   tab's list ("All environments"), or the level above, such as the environment of a deployment's
   domain.
 - **A switcher only where there are siblings.** The level's name is a switcher when the level has
-  siblings: an environment, a template, a resource. It keeps what D-223 gave it: the siblings in
-  sections, production first, the state of each where the page has one, and a last row to the
+  siblings: an environment, a template, a resource. It keeps what D-223 gave it: the siblings the
+  reader may see, which the page reads with the reader's scope and passes to the component
+  ([D-82](0082-only-the-people-who-deploy-and-run-the-platform-see-its-environments-and-resources.md)),
+  in sections, production first, the state of each where the page has one, and a last row to the
   full list. A promotion, a deployment's domain and Domains of applications have no switcher.
 - **The level's sentence follows the line**, such as "Production environment of books", as a
   tab's sentence follows the tabs. The object's sentence does not show on a level.
@@ -129,7 +131,7 @@ page of its own" of `docs/DESIGN.md`:
   their own LiveView tests.
 - A test that the browser's title of an environment's page is "production · books".
 - `docs/DESIGN.md`, "The console's layout", states the rule, and `docs/console-map.md` no longer
-  says "with a switcher in its header".
+  says "with a switcher in its header" for a level under a tab.
 - Before the pull request merges, the user tries the flow from Environments to an environment and
   between environments in the local console.
 
