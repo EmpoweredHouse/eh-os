@@ -54,8 +54,10 @@ tests:
                 path: key
 
   # #2212: `mix ehos.mcp.memory` measured the role at up to 200Mi as it starts and 234Mi with
-  # 1000 views and 5000 credentials cached on a node with 2 CPUs, 256Mi on one with 32. Measure
-  # again before the limit goes lower.
+  # 1000 views of two applications and 5000 credentials cached on a node with 2 CPUs, 256Mi on one
+  # with 32; the views cache's bound is 64Mi more at 1000, and 8 requests served for real up to
+  # about 140Mi more: up to 488Mi in all with the page cache (#2292). Measure again before the
+  # limit goes lower.
   - it: gives the role a memory limit above what it was measured to use at maxViews
     documentSelector:
       path: kind
@@ -66,7 +68,7 @@ tests:
           value: 256Mi
       - equal:
           path: spec.template.spec.containers[0].resources.limits.memory
-          value: 512Mi
+          value: 640Mi
 
   - it: keeps the same memory when mcp.resources is not given
     set:
@@ -80,7 +82,7 @@ tests:
           value: 256Mi
       - equal:
           path: spec.template.spec.containers[0].resources.limits.memory
-          value: 512Mi
+          value: 640Mi
 
   - it: gives the role the CA of the applications' addresses, when the installation has one
     set:
@@ -137,6 +139,102 @@ tests:
           path: data.key
           pattern: "^[A-Za-z0-9+/=]{88}$"
 
+  # #2117: an installation that renders the chart without the cluster keeps its own key.
+  - it: reads the request-state key from the Secret the installation names, and makes none
+    set:
+      mcp.requestState.existingSecret: my-mcp-key
+    asserts:
+      - containsDocument:
+          kind: Secret
+          apiVersion: v1
+        not: true
+      - equal:
+          path: spec.template.spec.volumes[3].secret.secretName
+          value: my-mcp-key
+        documentSelector:
+          path: kind
+          value: Deployment
+      - notExists:
+          path: spec.template.metadata.annotations
+        documentSelector:
+          path: kind
+          value: Deployment
+
+  - it: names a Secret whose name reads as a number as a string
+    set:
+      mcp.requestState.existingSecret: "123"
+    asserts:
+      - isKind:
+          of: Deployment
+        documentSelector:
+          path: kind
+          value: Deployment
+      - equal:
+          path: spec.template.spec.volumes[3].secret.secretName
+          value: "123"
+        documentSelector:
+          path: kind
+          value: Deployment
+
+  - it: refuses the chart's own request-state Secret, which an upgrade would delete
+    set:
+      mcp.requestState.existingSecret: ehos-mcp-request-state
+    asserts:
+      - failedTemplate:
+          errorPattern: "must not be ehos-mcp-request-state, which the chart makes and would delete"
+
+  - it: keeps the request-state key it made across an upgrade
+    release:
+      name: ehos
+      namespace: ehos-system
+      upgrade: true
+    kubernetesProvider:
+      scheme:
+        "v1/Secret":
+          gvr:
+            version: v1
+            resource: secrets
+          namespaced: true
+      objects:
+        - apiVersion: v1
+          kind: Secret
+          metadata:
+            name: ehos-mcp-request-state
+            namespace: ehos-system
+          data:
+            key: a2VwdC1rZXk=
+    documentSelector:
+      path: kind
+      value: Secret
+    asserts:
+      - equal:
+          path: data.key
+          value: a2VwdC1rZXk=
+
+  - it: refuses a request-state Secret that is not a name
+    set:
+      mcp.requestState.existingSecret: 7
+    asserts:
+      - failedTemplate:
+          errorPattern: "mcp.requestState.existingSecret must be a Secret's name"
+
+  # #2119: a drain of the nodes never stops both pods at once.
+  - it: lets a disruption stop one pod at a time
+    documentSelector:
+      path: kind
+      value: PodDisruptionBudget
+    asserts:
+      - equal:
+          path: spec
+          value:
+            maxUnavailable: 1
+            unhealthyPodEvictionPolicy: AlwaysAllow
+            selector:
+              matchLabels:
+                app.kubernetes.io/name: ehos
+                app.kubernetes.io/instance: ehos
+                app.kubernetes.io/component: mcp
+
   - it: serves mcp.<host> from ehos-addresses, with TLS at the ingress controller
     documentSelector:
       path: kind
@@ -161,12 +259,19 @@ tests:
           value: traefik
       - matchRegex:
           path: metadata.annotations["traefik.ingress.kubernetes.io/router.middlewares"]
-          pattern: "^ehos-ingress-ehos-mcp-rate-limit@kubernetescrd,ehos-ingress-ehos-application-hsts@kubernetescrd"
+          pattern: "^ehos-ingress-ehos-mcp-rate-limit@kubernetescrd,ehos-ingress-ehos-mcp-pool@kubernetescrd,ehos-ingress-ehos-mcp-in-flight-all@kubernetescrd,ehos-ingress-ehos-mcp-in-flight@kubernetescrd,ehos-ingress-ehos-mcp-buffering@kubernetescrd,ehos-ingress-ehos-application-hsts@kubernetescrd"
+      # Served on Traefik's HTTPS entrypoint alone: plain HTTP meets the redirect, never the server.
+      - equal:
+          path: metadata.annotations["traefik.ingress.kubernetes.io/router.entrypoints"]
+          value: websecure
+      - equal:
+          path: metadata.annotations["traefik.ingress.kubernetes.io/router.tls"]
+          value: "true"
 
-  - it: limits each client address before the MCP server checks a token (#2111)
+  - it: limits each client address before the MCP server checks a token, counted by the address its connection comes from (#2111, #2438)
     documentSelector:
-      path: kind
-      value: Middleware
+      path: metadata.name
+      value: ehos-mcp-rate-limit
     asserts:
       - equal:
           path: metadata.namespace
@@ -177,6 +282,99 @@ tests:
             average: 10
             burst: 30
             period: 1s
+            sourceCriterion:
+              ipStrategy:
+                depth: 0
+                ipv6Subnet: 64
+
+  # The whole middleware is compared: a header the client could set would give each value its own
+  # 64, and so would the Host header, which a client can spell many ways (#2438).
+  - it: sets one key on every request to the MCP server, over the one a client sends (#2438)
+    documentSelector:
+      path: metadata.name
+      value: ehos-mcp-pool
+    asserts:
+      - equal:
+          path: metadata.namespace
+          value: ehos-ingress
+      - equal:
+          path: spec
+          value:
+            headers:
+              customRequestHeaders:
+                X-Ehos-Mcp-Pool: all
+
+  - it: lets all clients together hold at most 64 requests open at the ingress controller, counted by that key, before it reads their bodies (#2438)
+    documentSelector:
+      path: metadata.name
+      value: ehos-mcp-in-flight-all
+    asserts:
+      - equal:
+          path: metadata.namespace
+          value: ehos-ingress
+      - equal:
+          path: spec
+          value:
+            inFlightReq:
+              amount: 64
+              sourceCriterion:
+                requestHeaderName: X-Ehos-Mcp-Pool
+
+  - it: lets one client address hold at most 8 requests open at the ingress controller, counted by the address its connection comes from, before it reads their bodies (#2237)
+    documentSelector:
+      path: metadata.name
+      value: ehos-mcp-in-flight
+    asserts:
+      - equal:
+          path: metadata.namespace
+          value: ehos-ingress
+      - equal:
+          path: spec
+          value:
+            inFlightReq:
+              amount: 8
+              sourceCriterion:
+                ipStrategy:
+                  depth: 0
+                  ipv6Subnet: 64
+
+  - it: reads a request's whole body at the ingress controller, at most 256 KiB, before the MCP server holds a connection for it (#2237)
+    documentSelector:
+      path: metadata.name
+      value: ehos-mcp-buffering
+    asserts:
+      - equal:
+          path: metadata.namespace
+          value: ehos-ingress
+      - equal:
+          path: spec.buffering
+          value:
+            maxRequestBodyBytes: 262144
+            memRequestBodyBytes: 262144
+
+  - it: drops a connection to the MCP server after 1 second unused, before the server closes it after 2 (#2237)
+    documentSelector:
+      path: kind
+      value: ServersTransport
+    asserts:
+      - equal:
+          path: metadata.namespace
+          value: ehos-ingress
+      - equal:
+          path: metadata.name
+          value: ehos-mcp
+      - equal:
+          path: spec.forwardingTimeouts.idleConnTimeout
+          value: 1s
+
+  - it: names that transport on the Service the Ingress reaches
+    asserts:
+      - equal:
+          path: metadata.annotations["traefik.ingress.kubernetes.io/service.serverstransport"]
+          value: ehos-ingress-ehos-mcp@kubernetescrd
+        documentSelector:
+          path: spec.type
+          value: ExternalName
 
   - it: refuses a rate limit of 0
     set:
@@ -220,6 +418,21 @@ tests:
   - it: makes nothing where the gateway does not run
     set:
       gateway.enabled: false
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  # #2125: the server could reach no application behind a proxy that ends their TLS.
+  - it: makes nothing where a proxy in front ends the applications' TLS
+    set:
+      environments.ingress.tls: false
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: makes nothing where the applications' Ingresses also serve plain HTTP
+    set:
+      environments.ingress.httpsOnly: false
     asserts:
       - hasDocuments:
           count: 0

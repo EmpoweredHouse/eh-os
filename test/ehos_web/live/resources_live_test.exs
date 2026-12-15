@@ -34,11 +34,11 @@ defmodule EhosWeb.ResourcesLiveTest do
 
   defp someone(conn), do: log_in_person(conn, platform_viewer_fixture())
 
-  describe "/resources" do
+  describe "/installation/resources" do
     test "lists every resource with its kind, version and class", %{conn: conn} do
       shared = resource_fixture(name: "shared", serves: :non_production)
 
-      {:ok, view, _html} = live(conn, ~p"/resources")
+      {:ok, view, _html} = live(conn, ~p"/installation/resources")
 
       assert has_element?(view, "#resources-#{shared.id}", "shared")
       assert has_element?(view, "#resources-#{shared.id}", "PostgreSQL 18")
@@ -50,47 +50,49 @@ defmodule EhosWeb.ResourcesLiveTest do
     test "sets an unclassified resource's class, once", %{conn: conn} do
       resource = resource_fixture(serves: nil)
 
-      {:ok, view, _html} = live(conn, ~p"/resources")
+      {:ok, view, _html} = live(conn, ~p"/installation/resources")
 
-      # Its row opens the form in the list's place, and the list shows again once it is set.
+      # Its row opens the form in the head of the list, which stays, and closes once it is set.
       view |> element("#resources-#{resource.id}-classify") |> render_click()
-      refute has_element?(view, "#resources")
+      assert has_element?(view, "#resources #classify-form")
+      assert has_element?(view, "#resources-#{resource.id}")
 
       view
       |> form("#classify-form", resource: %{serves: "production"})
       |> render_submit()
 
-      assert_patch(view, ~p"/resources")
+      assert_patch(view, ~p"/installation/resources")
       assert Repo.get!(Resource, resource.id).serves == :production
       assert has_element?(view, "#resources-#{resource.id}-serves", "production environments")
       refute has_element?(view, "#resources-#{resource.id}-classify")
+      refute has_element?(view, "#classify-form")
     end
 
     test "shows the register, and no form, to someone who may not classify", %{conn: conn} do
       resource = resource_fixture(serves: nil)
 
-      {:ok, view, _html} = live(someone(conn), ~p"/resources")
+      {:ok, view, _html} = live(someone(conn), ~p"/installation/resources")
 
       assert has_element?(view, "#resources-#{resource.id}-serves", "Not set yet")
       refute has_element?(view, "#resources-#{resource.id}-classify")
 
       # The form's address takes them to the list's (#688).
-      assert {:error, {:live_redirect, %{to: "/resources"}}} =
-               live(someone(conn), ~p"/resources?#{[classify: resource.name]}")
+      assert {:error, {:live_redirect, %{to: "/installation/resources"}}} =
+               live(someone(conn), ~p"/installation/resources?#{[classify: resource.name]}")
     end
 
     test "offers no form for a resource whose class is set, or that is not there", %{conn: conn} do
       shared = resource_fixture(name: "shared", serves: :non_production)
 
       for name <- [shared.name, "nothing"] do
-        assert {:error, {:live_redirect, %{to: "/resources"}}} =
-                 live(conn, ~p"/resources?#{[classify: name]}")
+        assert {:error, {:live_redirect, %{to: "/installation/resources"}}} =
+                 live(conn, ~p"/installation/resources?#{[classify: name]}")
       end
     end
 
     test "says when nothing is registered", %{conn: conn} do
-      {:ok, view, _html} = live(conn, ~p"/resources")
-      assert has_element?(view, "#resources_empty:only-child #no-resources")
+      {:ok, view, _html} = live(conn, ~p"/installation/resources")
+      assert has_element?(view, "#resources-empty #no-resources")
     end
   end
 
@@ -100,7 +102,7 @@ defmodule EhosWeb.ResourcesLiveTest do
       production = resource_fixture(name: "prod-db")
       other = resource_fixture(name: "test-db", serves: :non_production)
 
-      {:ok, view, _html} = live(conn, ~p"/environments/production")
+      {:ok, view, _html} = live(conn, ~p"/installation/environments/production")
 
       assert has_element?(view, "#default-resource", "None")
       assert has_element?(view, "#environment-resources-explained", "PostgreSQL data")
@@ -116,7 +118,7 @@ defmodule EhosWeb.ResourcesLiveTest do
       |> form("#default-resource-form", default: %{resource: production.id})
       |> render_submit()
 
-      assert_patch(view, ~p"/environments/production")
+      assert_patch(view, ~p"/installation/environments/production")
       assert has_element?(view, "#default-resource", "prod-db")
     end
 
@@ -127,7 +129,8 @@ defmodule EhosWeb.ResourcesLiveTest do
       environment_fixture(%{name: "production", type: "production"})
       other = resource_fixture(name: "test-db", serves: :non_production)
 
-      {:ok, view, _html} = live(conn, ~p"/environments/production?#{[set: "default"]}")
+      {:ok, view, _html} =
+        live(conn, ~p"/installation/environments/production?#{[set: "default"]}")
 
       render_submit(view, "bind_default", %{"default" => %{"resource" => other.id}})
 
@@ -141,7 +144,7 @@ defmodule EhosWeb.ResourcesLiveTest do
       resource_fixture(name: "prod-db")
       other = resource_fixture(name: "test-db", serves: :non_production)
 
-      {:ok, view, _html} = live(conn, ~p"/environments/production")
+      {:ok, view, _html} = live(conn, ~p"/installation/environments/production")
 
       render_submit(view, "bind_default", %{"default" => %{"resource" => other.id}})
 
@@ -177,7 +180,7 @@ defmodule EhosWeb.ResourcesLiveTest do
         resource_fixture(name: "test-db", serves: :non_production)
       )
 
-      {:ok, view, _html} = live(conn, ~p"/environments/review-p")
+      {:ok, view, _html} = live(conn, ~p"/installation/environments/review-p")
 
       view |> element("#unbind-default") |> render_click()
 
@@ -193,7 +196,7 @@ defmodule EhosWeb.ResourcesLiveTest do
       ledger = Repo.insert!(%Application{name: "ledger"})
       own = resource_fixture(name: "ledger-db")
 
-      {:ok, view, _html} = live(conn, ~p"/environments/production")
+      {:ok, view, _html} = live(conn, ~p"/installation/environments/production")
 
       assert has_element?(
                view,
@@ -206,7 +209,7 @@ defmodule EhosWeb.ResourcesLiveTest do
       |> form("#application-resource-form", override: %{application: ledger.id, resource: own.id})
       |> render_submit()
 
-      assert_patch(view, ~p"/environments/production")
+      assert_patch(view, ~p"/installation/environments/production")
       [binding] = Resources.bindings(environment)
       assert has_element?(view, "#overrides-#{binding.id}", "ehos_ledger_production")
 
@@ -214,7 +217,7 @@ defmodule EhosWeb.ResourcesLiveTest do
       unbind = "#overrides-#{binding.id}-unbind"
       assert has_element?(view, ~s(#{unbind}[data-confirm*="There is no default resource"]))
       default_binding_fixture(environment, resource_fixture(name: "shared-db"))
-      {:ok, view, _html} = live(conn, ~p"/environments/production")
+      {:ok, view, _html} = live(conn, ~p"/installation/environments/production")
       assert has_element?(view, ~s(#{unbind}[data-confirm*="uses the default resource"]))
 
       view |> element(unbind) |> render_click()
@@ -245,7 +248,7 @@ defmodule EhosWeb.ResourcesLiveTest do
       for b <- [binding, other],
           do: Repo.update!(Ecto.Changeset.change(b, used_at: now, data_ready_at: now))
 
-      {:ok, view, _html} = live(conn, ~p"/environments/production")
+      {:ok, view, _html} = live(conn, ~p"/installation/environments/production")
 
       button = "#overrides-#{binding.id}-data-dropped"
       assert has_element?(view, ~s(#{button}[data-confirm*="dropped the schema"]))
@@ -267,12 +270,14 @@ defmodule EhosWeb.ResourcesLiveTest do
       {:ok, binding} =
         Resources.bind_application(operator, environment, ledger, resource_fixture())
 
-      {:ok, view, _html} = live(conn, ~p"/environments/production?#{[set: "application"]}")
+      {:ok, view, _html} =
+        live(conn, ~p"/installation/environments/production?#{[set: "application"]}")
+
       assert has_element?(view, "#application-resource-form")
 
       view |> element("#back-to-environment") |> render_click()
 
-      assert_patch(view, ~p"/environments/production")
+      assert_patch(view, ~p"/installation/environments/production")
       assert has_element?(view, "#overrides-#{binding.id}")
     end
 
@@ -285,14 +290,17 @@ defmodule EhosWeb.ResourcesLiveTest do
       mock_environment_status_not_found()
 
       {:ok, view, _html} =
-        live(log_in_person(conn, platform_viewer_fixture()), ~p"/environments/review-v")
+        live(
+          log_in_person(conn, platform_viewer_fixture()),
+          ~p"/installation/environments/review-v"
+        )
 
       {_html, read} =
         Ehos.Queries.made_by(view.pid, fn ->
-          render_patch(view, ~p"/environments/review-v?#{[set: "default"]}")
+          render_patch(view, ~p"/installation/environments/review-v?#{[set: "default"]}")
         end)
 
-      assert_patch(view, ~p"/environments/review-v")
+      assert_patch(view, ~p"/installation/environments/review-v")
       assert Enum.count(read, &(&1 == "resource_bindings")) == 1
     end
 
@@ -301,7 +309,9 @@ defmodule EhosWeb.ResourcesLiveTest do
       environment_fixture(%{name: "production", type: "production"})
       production = resource_fixture(name: "prod-db")
 
-      {:ok, view, _html} = live(conn, ~p"/environments/production?#{[set: "default"]}")
+      {:ok, view, _html} =
+        live(conn, ~p"/installation/environments/production?#{[set: "default"]}")
+
       assert has_element?(view, "#default-resource-form")
 
       Repo.delete_all(
@@ -312,7 +322,7 @@ defmodule EhosWeb.ResourcesLiveTest do
       |> form("#default-resource-form", default: %{resource: production.id})
       |> render_submit()
 
-      assert_patch(view, ~p"/environments/production")
+      assert_patch(view, ~p"/installation/environments/production")
       assert has_element?(view, "#flash-error")
       refute has_element?(view, "#resource-setting")
       refute has_element?(view, "#new-default-resource")
@@ -320,7 +330,7 @@ defmodule EhosWeb.ResourcesLiveTest do
 
     test "says under the class why a class that is neither is refused", %{conn: conn} do
       resource = resource_fixture(serves: nil)
-      {:ok, view, _html} = live(conn, ~p"/resources?#{[classify: resource.name]}")
+      {:ok, view, _html} = live(conn, ~p"/installation/resources?#{[classify: resource.name]}")
 
       render_submit(view, "classify", %{
         "resource" => %{"id" => resource.id, "serves" => "everything"}
@@ -337,7 +347,7 @@ defmodule EhosWeb.ResourcesLiveTest do
 
       # Another resource's form opens with nothing said of this one.
       other = resource_fixture(serves: nil)
-      render_patch(view, ~p"/resources?#{[classify: other.name]}")
+      render_patch(view, ~p"/installation/resources?#{[classify: other.name]}")
       refute has_element?(view, "#classify-serves-errors")
     end
 
@@ -346,12 +356,12 @@ defmodule EhosWeb.ResourcesLiveTest do
       operator: operator
     } do
       resource = resource_fixture(serves: nil)
-      {:ok, view, _html} = live(conn, ~p"/resources?#{[classify: resource.name]}")
+      {:ok, view, _html} = live(conn, ~p"/installation/resources?#{[classify: resource.name]}")
 
       {:ok, _} = Resources.classify(operator, resource, "non_production")
       view |> form("#classify-form", resource: %{serves: "production"}) |> render_submit()
 
-      assert_patch(view, ~p"/resources")
+      assert_patch(view, ~p"/installation/resources")
       assert has_element?(view, "#flash-error", "already set")
       assert has_element?(view, "#resources-#{resource.id}-serves", "non-production")
     end
@@ -369,7 +379,7 @@ defmodule EhosWeb.ResourcesLiveTest do
 
       mock_apply_deployment_ok()
 
-      {:ok, view, _html} = live(conn, ~p"/environments/review-u?#{[set: "default"]}")
+      {:ok, view, _html} = live(conn, ~p"/installation/environments/review-u?#{[set: "default"]}")
 
       # #699: deployed while the form is open, which the list behind it does not take in.
       administrator = person_fixture()
@@ -389,7 +399,7 @@ defmodule EhosWeb.ResourcesLiveTest do
       refute has_element?(view, "#deployed-ledger")
 
       view |> element("#back-to-environment") |> render_click()
-      assert_patch(view, ~p"/environments/review-u")
+      assert_patch(view, ~p"/installation/environments/review-u")
       assert has_element?(view, "#deployed-ledger", image)
     end
 
@@ -399,14 +409,14 @@ defmodule EhosWeb.ResourcesLiveTest do
       environment = environment_fixture(%{name: "review-p"})
       trial = resource_fixture(name: "test-db", serves: :non_production)
 
-      {:ok, view, _html} = live(conn, ~p"/environments/review-p?#{[set: "default"]}")
+      {:ok, view, _html} = live(conn, ~p"/installation/environments/review-p?#{[set: "default"]}")
       {:ok, _} = Ehos.EnvironmentLifecycle.remove(operator, environment, "review-p")
 
       view
       |> form("#default-resource-form", default: %{resource: trial.id})
       |> render_submit()
 
-      assert_redirect(view, ~p"/environments")
+      assert_redirect(view, ~p"/installation/environments")
     end
 
     test "leaves a resource's class form once its capability is gone", %{
@@ -415,7 +425,7 @@ defmodule EhosWeb.ResourcesLiveTest do
     } do
       resource = resource_fixture(serves: nil)
 
-      {:ok, view, _html} = live(conn, ~p"/resources?#{[classify: resource.name]}")
+      {:ok, view, _html} = live(conn, ~p"/installation/resources?#{[classify: resource.name]}")
       assert has_element?(view, "#classify-form")
 
       Repo.delete_all(
@@ -424,7 +434,7 @@ defmodule EhosWeb.ResourcesLiveTest do
 
       view |> form("#classify-form", resource: %{serves: "production"}) |> render_submit()
 
-      assert_patch(view, ~p"/resources")
+      assert_patch(view, ~p"/installation/resources")
       assert has_element?(view, "#flash-error")
       refute has_element?(view, "#resources-#{resource.id}-classify")
     end
@@ -438,7 +448,7 @@ defmodule EhosWeb.ResourcesLiveTest do
 
       Repo.update!(Ecto.Changeset.change(binding, used_at: DateTime.utc_now(:second)))
 
-      {:ok, view, _html} = live(conn, ~p"/environments/production")
+      {:ok, view, _html} = live(conn, ~p"/installation/environments/production")
 
       assert has_element?(view, "#overrides-#{binding.id}-used")
       refute has_element?(view, "#overrides-#{binding.id}-unbind")
@@ -458,7 +468,7 @@ defmodule EhosWeb.ResourcesLiveTest do
       {:ok, _binding} =
         Resources.bind_application(operator, environment, ledger, resource_fixture())
 
-      {:ok, view, _html} = live(someone(conn), ~p"/environments/production")
+      {:ok, view, _html} = live(someone(conn), ~p"/installation/environments/production")
 
       assert has_element?(view, "#default-resource", "prod-db")
       refute has_element?(view, "#unbind-default")
@@ -467,8 +477,8 @@ defmodule EhosWeb.ResourcesLiveTest do
 
       # The forms' addresses take them to the page's (#688).
       for set <- ["default", "application"] do
-        assert {:error, {:live_redirect, %{to: "/environments/production"}}} =
-                 live(someone(conn), ~p"/environments/production?#{[set: set]}")
+        assert {:error, {:live_redirect, %{to: "/installation/environments/production"}}} =
+                 live(someone(conn), ~p"/installation/environments/production?#{[set: set]}")
       end
 
       # The list of applications needs ehos.application.register; their bindings here do too.
@@ -496,7 +506,7 @@ defmodule EhosWeb.ResourcesLiveTest do
       production = resource_fixture(name: "prod-db")
       other = resource_fixture(name: "test-db", serves: :non_production)
 
-      {:ok, view, _html} = live(conn, ~p"/environments?new")
+      {:ok, view, _html} = live(conn, ~p"/installation/environments?new")
 
       # Only what serves production is offered to a production environment (D-57); an ephemeral
       # one takes its defaults from its template (D-98).
@@ -539,7 +549,7 @@ defmodule EhosWeb.ResourcesLiveTest do
 
     test "setting a class another person set meanwhile says it is set", %{conn: conn} do
       resource = resource_fixture(serves: nil)
-      {:ok, view, _html} = live(conn, ~p"/resources")
+      {:ok, view, _html} = live(conn, ~p"/installation/resources")
 
       Repo.update!(
         Ecto.Changeset.change(resource,
@@ -562,7 +572,7 @@ defmodule EhosWeb.ResourcesLiveTest do
       conn: conn
     } do
       resource = resource_fixture(serves: nil)
-      {:ok, view, _html} = live(conn, ~p"/resources")
+      {:ok, view, _html} = live(conn, ~p"/installation/resources")
 
       render_submit(view, "classify", %{"resource" => %{"id" => resource.id}})
       assert has_element?(view, "#flash-error", "production environments or non-production")
@@ -577,7 +587,7 @@ defmodule EhosWeb.ResourcesLiveTest do
       assert has_element?(view, "#flash-error", "not registered")
 
       # Someone who may not classify is refused for that, whatever the request lacks.
-      {:ok, view, _html} = live(someone(conn), ~p"/resources")
+      {:ok, view, _html} = live(someone(conn), ~p"/installation/resources")
       render_submit(view, "classify", %{"resource" => %{"id" => resource.id}})
       assert has_element?(view, "#flash-error", "grants ehos.resource.manage")
       assert Repo.get!(Resource, resource.id).serves == nil
@@ -585,7 +595,7 @@ defmodule EhosWeb.ResourcesLiveTest do
 
     test "a binding's event sent without its fields crashes nothing", %{conn: conn} do
       environment_fixture(%{name: "production", type: "production"})
-      {:ok, view, _html} = live(conn, ~p"/environments/production")
+      {:ok, view, _html} = live(conn, ~p"/installation/environments/production")
 
       render_submit(view, "bind_default", %{})
       assert has_element?(view, "#flash-error", "Choose a resource")
@@ -599,7 +609,7 @@ defmodule EhosWeb.ResourcesLiveTest do
 
     test "the creation form takes only text as its resource", %{conn: conn} do
       mock_apply_environment_ok()
-      {:ok, view, _html} = live(conn, ~p"/environments?new")
+      {:ok, view, _html} = live(conn, ~p"/installation/environments?new")
 
       render_change(view, "validate", %{
         "environment" => %{
@@ -620,7 +630,7 @@ defmodule EhosWeb.ResourcesLiveTest do
     end
 
     test "a resource that is not registered is said to be so", %{conn: conn} do
-      {:ok, view, _html} = live(conn, ~p"/resources")
+      {:ok, view, _html} = live(conn, ~p"/installation/resources")
 
       render_submit(view, "classify", %{
         "resource" => %{"id" => Ecto.UUID.generate(), "serves" => "production"}
@@ -640,7 +650,8 @@ defmodule EhosWeb.ResourcesLiveTest do
       resource = resource_fixture()
       {:ok, other} = Resources.bind_application(operator, elsewhere, ledger, resource)
 
-      {:ok, view, _html} = live(conn, ~p"/environments/production?#{[set: "application"]}")
+      {:ok, view, _html} =
+        live(conn, ~p"/installation/environments/production?#{[set: "application"]}")
 
       view
       |> form("#application-resource-form",
@@ -668,7 +679,8 @@ defmodule EhosWeb.ResourcesLiveTest do
       application = Repo.insert!(%Application{name: String.duplicate("a", 20)})
       resource = resource_fixture()
 
-      {:ok, view, _html} = live(conn, ~p"/environments/production?#{[set: "application"]}")
+      {:ok, view, _html} =
+        live(conn, ~p"/installation/environments/production?#{[set: "application"]}")
 
       view
       |> form("#application-resource-form",

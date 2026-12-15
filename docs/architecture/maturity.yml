@@ -48,7 +48,7 @@ concepts:
     title: Installation and upgrade
     badge: built
     interim: true
-    records: [D-08, D-77, D-79, D-83, D-84, D-92, D-124, D-126, D-127, D-138, D-139, D-142, D-148, D-199, D-208]
+    records: [D-08, D-77, D-79, D-83, D-84, D-92, D-124, D-126, D-127, D-138, D-139, D-142, D-148, D-199, D-208, D-224]
     stages: [10, 13]
   ehosctl-planes:
     area: platform
@@ -75,7 +75,7 @@ concepts:
     area: agreement
     title: What a contract declares
     badge: built
-    records: [D-15, D-18, D-21, D-43, D-73, D-204]
+    records: [D-15, D-18, D-21, D-43, D-73, D-204, D-221]
     stages: [4, 5, 6]
     gaps: [G-9, G-15]
   generated-outputs:
@@ -89,7 +89,7 @@ concepts:
     title: The application manifest
     badge: built
     interim: true
-    records: [D-32, D-38, D-48, D-52, D-75, D-76, D-105, D-112, D-154]
+    records: [D-32, D-38, D-48, D-52, D-75, D-76, D-105, D-112, D-154, D-220]
     stages: [4, 5, 6, 11]
     gaps: [G-17]
   contract-version:
@@ -118,14 +118,14 @@ concepts:
     area: application
     title: How a command runs
     badge: built
-    records: [D-03, D-34, D-43, D-204]
+    records: [D-03, D-34, D-43, D-204, D-221]
     stages: [4]
     gaps: [G-2, G-3, G-9]
   given-at-start:
     area: application
     title: What a workload is given at start
     badge: built
-    records: [D-56, D-64, D-68, D-81, D-93, D-98, D-99, D-118, D-120, D-155, D-158]
+    records: [D-56, D-64, D-68, D-81, D-93, D-98, D-99, D-118, D-120, D-155, D-158, D-221]
     stages: [5, 9, 11, 15]
     pulls: [500, 512]
     gaps: [G-2]
@@ -157,7 +157,7 @@ concepts:
     area: system
     title: What carries the events
     badge: built
-    records: [D-41, D-206, D-210, D-216, D-218]
+    records: [D-41, D-206, D-210, D-216, D-218, D-226, D-228, D-231]
     stages: [17]
     pulls: [2018]
     gaps: [G-14]
@@ -183,7 +183,7 @@ concepts:
     area: authority
     title: Who can act
     badge: built
-    records: [D-07, D-35, D-37, D-47, D-81, D-109, D-110, D-112, D-114, D-152, D-161, D-163, D-207]
+    records: [D-07, D-35, D-37, D-47, D-81, D-109, D-110, D-112, D-114, D-161, D-222, D-163, D-207]
     stages: [4, 11]
     pulls: [1360]
     gaps: [G-3, G-13]
@@ -223,7 +223,7 @@ concepts:
     area: authority
     title: Reaching applications from an AI assistant
     badge: built
-    records: [D-214, D-215, D-217, D-219]
+    records: [D-214, D-215, D-217, D-219, D-227]
     releases: [0.34.0, 0.35.0, 0.37.0, 0.37.1, 0.39.0]
   enforcement-points:
     area: authority
@@ -288,9 +288,9 @@ concepts:
     area: operation
     title: A deployment's own identity
     badge: built
-    records: [D-110, D-114, D-121, D-152, D-156]
+    records: [D-110, D-114, D-121, D-156, D-222]
     stages: [8]
-    pulls: [533, 539, 541, 546, 548, 556]
+    pulls: [533, 539, 541, 546, 548, 556, 2320, 2325, 2336]
   builds:
     area: operation
     title: Builds, registered before they are deployed
@@ -325,7 +325,7 @@ concepts:
     area: operation
     title: Logs and telemetry
     badge: built
-    records: [D-93, D-94, D-96, D-97, D-102]
+    records: [D-93, D-94, D-96, D-97, D-102, D-225, D-232]
     stages: [15]
   data-sessions:
     area: operation
@@ -348,7 +348,7 @@ concepts:
     area: evidence
     title: What gets recorded
     badge: built
-    records: [D-03, D-34, D-39, D-43, D-46, D-145, D-169, D-193, D-195]
+    records: [D-03, D-34, D-39, D-43, D-46, D-145, D-169, D-193, D-195, D-225]
     stages: [4]
     gaps: [G-21]
   conformance:
@@ -404,7 +404,7 @@ concepts:
     area: cross-cutting
     title: The governance plane's trust boundary
     badge: built
-    records: [D-26, D-33, D-39, D-55, D-90, D-99, D-104, D-115, D-117, D-118, D-125, D-135, D-143, D-162]
+    records: [D-26, D-33, D-39, D-55, D-90, D-99, D-104, D-115, D-117, D-118, D-125, D-135, D-143, D-162, D-222, D-232]
     stages: [3, 5]
     pulls: [512, 1044]
     gaps: [G-21, G-23]
@@ -412,14 +412,14 @@ concepts:
     area: cross-cutting
     title: Containing a compromised governance plane
     badge: idea
-    records: [D-94, D-104]
+    records: [D-94, D-104, D-232]
     plans: [stage-8-environments-and-promotion.md]
     gaps: [G-21]
   network:
     area: cross-cutting
     title: The network and its boundaries
     badge: built
-    records: [D-77, D-125, D-127, D-135, D-136, D-158, D-162, D-170]
+    records: [D-77, D-125, D-127, D-135, D-136, D-158, D-162, D-170, D-229]
     stages: [10]
     pulls: [743, 1253]
     gaps: [G-1, G-2, G-23]

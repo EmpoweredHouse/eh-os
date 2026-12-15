@@ -33,6 +33,12 @@ defmodule Ehos.SettingsStubs do
     Hammox.stub_with(Ehos.Authority.LockScopeMock, Ehos.Authority.LockScopeImpl)
     Hammox.stub_with(EhosWeb.SettingsMock, EhosWeb.SettingsImpl)
     Hammox.stub_with(Ehos.Cluster.SecretStoreSettingsMock, Ehos.Cluster.SecretStoreSettingsImpl)
+
+    Hammox.stub_with(
+      Ehos.DeploymentIdentities.GitHubAppMock,
+      Ehos.DeploymentIdentities.GitHubAppImpl
+    )
+
     :ok
   end
 end

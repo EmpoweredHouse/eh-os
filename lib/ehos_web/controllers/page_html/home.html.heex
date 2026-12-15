@@ -1,7 +1,130 @@
 <Layouts.app flash={@flash} current_scope={@current_scope} navigation={@navigation}>
-  <h1 class="text-[21px] font-medium leading-tight tracking-[-0.018em] text-fg">EHOS</h1>
-  <p class="max-w-[56ch] text-[15px] leading-relaxed text-fg-secondary">
-    Software your company owns, can change safely, and can verify against the business intent it
-    approved.
-  </p>
+  <%= if @current_scope && @current_scope.person do %>
+    <%!-- D-223: Home holds what waits for the person and their applications. An overview shows
+    5 rows, and the page in full is a link in the foot. --%>
+    <.object_header title="Home" />
+    <p class="-mt-3 text-sm text-fg-secondary">
+      What waits for your decision, and the applications in which you hold a role.
+    </p>
+
+    <.table_card
+      id="for-you"
+      title="For you"
+      count={length(@decisions) + length(@failures) + length(@ending)}
+    >
+      <:description>
+        The promotions and agreements that wait for your decision, the deployments that failed in
+        your applications, and their ephemeral environments that end soon.
+      </:description>
+      <:empty>
+        Nothing waits for you. A promotion or an agreement to hosts shows here when it waits for
+        your decision. A deployment shows here when it fails in one of your applications. An
+        ephemeral environment shows here in the last quarter of its life, with the time left.
+      </:empty>
+      <%!-- The page in full holds the decisions, and the agreements already given, to withdraw
+      them. A failure stays in the card until a later deployment succeeds, for 7 days at most; an
+      ephemeral environment from the last quarter of its life until it is extended or ends. The card
+      shows 5 of each. --%>
+      <:foot :if={@approver? or length(@failures) > 5 or length(@ending) > 5}>
+        <.link
+          :if={@approver?}
+          id="for-you-all"
+          navigate={~p"/promotions"}
+          class="text-fg-secondary hover:text-fg"
+        >
+          {if length(@decisions) > 5,
+            do: "Show all decisions (#{length(@decisions)})",
+            else: "All decisions, the agreements you gave too"}
+        </.link>
+        <span :if={length(@failures) > 5} id="for-you-more" class="text-fg-tertiary">
+          {if length(@failures) == 6,
+            do: "1 more failed deployment is on the pages of your applications.",
+            else:
+              "#{length(@failures) - 5} more failed deployments are on the pages of your applications."}
+        </span>
+        <span :if={length(@ending) > 5} id="for-you-more-ending" class="text-fg-tertiary">
+          {if length(@ending) == 6,
+            do:
+              "1 more ephemeral environment that ends soon is on the pages of your applications.",
+            else:
+              "#{length(@ending) - 5} more ephemeral environments that end soon are on the pages of your applications."}
+        </span>
+      </:foot>
+      <.table
+        id="for-you-table"
+        rows={Enum.take(@decisions, 5) ++ Enum.take(@failures, 5) ++ Enum.take(@ending, 5)}
+        row_id={& &1.id}
+        align="middle"
+      >
+        <:col :let={waiting} label="What">
+          <span class="text-fg">{waiting.what}</span>
+          <span class="block text-[12.5px] text-fg-tertiary">{waiting.detail}</span>
+        </:col>
+        <:col :let={waiting} label="Kind">
+          <EhosDesign.Components.badge
+            variant={if(waiting.kind == :failure, do: :error, else: :neutral)}
+            inline
+          >
+            {waiting.label}
+          </EhosDesign.Components.badge>
+        </:col>
+        <:col :let={waiting} label="">
+          <.button id={"review-#{waiting.id}"} navigate={waiting.to}>{waiting.action}</.button>
+        </:col>
+      </.table>
+    </.table_card>
+
+    <.table_card
+      id="your-applications"
+      title="Your applications"
+      count={length(@your_applications)}
+    >
+      <:description>The applications in which you hold a role, and where.</:description>
+      <:actions>
+        <.button id="check-an-ehos-yaml" navigate={~p"/ehos-yaml"}>Check an ehos.yaml</.button>
+      </:actions>
+      <:empty>
+        You hold no role in an application yet. A person who manages role bindings gives you one.
+      </:empty>
+      <:foot :if={@applications?}>
+        <.link
+          id="your-applications-all"
+          navigate={~p"/applications"}
+          class="text-fg-secondary hover:text-fg"
+        >
+          All applications
+        </.link>
+      </:foot>
+      <.table
+        id="your-applications-table"
+        rows={if(@applications?, do: Enum.take(@your_applications, 5), else: @your_applications)}
+        row_id={&"your-applications-#{&1.name}"}
+        row_link={&(&1.to && {:navigate, &1.to})}
+        row_label={& &1.name}
+      >
+        <:col :let={application} label="Application">
+          <span class="font-mono text-fg">{application.name}</span>
+        </:col>
+        <:col :let={application} label="Your roles">
+          <span class="font-mono text-[12.5px]">{Enum.join(application.roles, ", ")}</span>
+        </:col>
+        <:col :let={application} label="Where">{Enum.join(application.where, ", ")}</:col>
+        <:col :let={application} label="In production">
+          <span class="font-mono text-[12.5px]">
+            {application.facts.in_production}
+          </span>
+        </:col>
+        <:col :let={application} label="Previews">{application.facts.previews}</:col>
+        <:col :let={application} label="Last deployed">
+          {application.facts.last_deployed}
+        </:col>
+      </.table>
+    </.table_card>
+  <% else %>
+    <h1 class="text-[21px] font-medium leading-tight tracking-[-0.018em] text-fg">EHOS</h1>
+    <p class="max-w-[56ch] text-[15px] leading-relaxed text-fg-secondary">
+      Software your company owns, can change safely, and can verify against the business intent it
+      approved.
+    </p>
+  <% end %>
 </Layouts.app>

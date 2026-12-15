@@ -169,7 +169,7 @@ defmodule EhosWeb.BuildVersionsLiveTest do
   end
 
   test "a candidate made from a build shows it, its title stated by the run", c do
-    {:ok, view, _html} = c.owner |> as() |> live(~p"/applications/ledger/promotions")
+    {:ok, view, _html} = c.owner |> as() |> live(~p"/applications/ledger/releases")
 
     source = "#candidate-source-#{c.candidate.id}"
     assert has_element?(view, "#{source}[data-kind='build']")
@@ -180,7 +180,7 @@ defmodule EhosWeb.BuildVersionsLiveTest do
 
   test "a promotion's review shows the candidate's build, and the commits it brings", c do
     {:ok, view, _html} =
-      c.owner |> as() |> live(~p"/applications/ledger/promotions/#{c.promotion.id}")
+      c.owner |> as() |> live(~p"/applications/ledger/releases/#{c.promotion.id}")
 
     assert has_element?(view, "#review-source[data-kind='build']")
     assert has_element?(view, "#review-compare[href$='/compare/#{@running}...#{@candidate}']")
@@ -201,7 +201,7 @@ defmodule EhosWeb.BuildVersionsLiveTest do
     )
 
     {:ok, view, _html} =
-      tester |> as() |> live(~p"/applications/ledger/promotions/#{c.promotion.id}")
+      tester |> as() |> live(~p"/applications/ledger/releases/#{c.promotion.id}")
 
     assert has_element?(view, "#review-source[data-kind='build']")
     refute has_element?(view, "#review-changes")
@@ -210,7 +210,7 @@ defmodule EhosWeb.BuildVersionsLiveTest do
 
   test "production's deployment in force shows the build it was promoted from", c do
     {:ok, view, _html} =
-      c.developer |> as() |> live(~p"/applications/ledger?#{[environment: c.production.name]}")
+      c.developer |> as() |> live(~p"/applications/ledger/environments/#{c.production.name}")
 
     assert has_element?(view, "#in-force-source[data-kind='build']")
     assert has_element?(view, "#in-force-source-stated", "What production runs")
@@ -224,7 +224,7 @@ defmodule EhosWeb.BuildVersionsLiveTest do
       Deployments.deploy(Scope.for_person(c.developer), environment, @image, File.read!(@v2))
 
     {:ok, view, _html} =
-      c.developer |> as() |> live(~p"/applications/ledger?#{[environment: environment.name]}")
+      c.developer |> as() |> live(~p"/applications/ledger/environments/#{environment.name}")
 
     refute has_element?(view, "#in-force-source[data-kind='build']")
     assert has_element?(view, "#deployment-#{c.candidate.id}-source[data-kind='build']")
@@ -265,7 +265,7 @@ defmodule EhosWeb.BuildVersionsLiveTest do
     same = built!(c, @running, %{"title" => "What production runs, built again"})
 
     {:ok, view, _html} =
-      c.owner |> as() |> live(~p"/applications/ledger/promotions/#{requested(c, same).id}")
+      c.owner |> as() |> live(~p"/applications/ledger/releases/#{requested(c, same).id}")
 
     assert has_element?(view, "#review-changes-none", "runs the same commit as production")
     refute has_element?(view, "#review-changes")
@@ -276,7 +276,7 @@ defmodule EhosWeb.BuildVersionsLiveTest do
     assert stated.source == nil
 
     {:ok, view, _html} =
-      c.owner |> as() |> live(~p"/applications/ledger/promotions/#{requested(c, stated).id}")
+      c.owner |> as() |> live(~p"/applications/ledger/releases/#{requested(c, stated).id}")
 
     assert has_element?(view, "#review-source-stated", "Stated by #{c.developer.email}")
     refute has_element?(view, "#review-changes")
@@ -284,7 +284,7 @@ defmodule EhosWeb.BuildVersionsLiveTest do
     environment = Repo.get!(Ehos.Environments.Environment, stated.environment_id)
 
     {:ok, view, _html} =
-      c.developer |> as() |> live(~p"/applications/ledger?#{[environment: environment.name]}")
+      c.developer |> as() |> live(~p"/applications/ledger/environments/#{environment.name}")
 
     assert has_element?(view, "#in-force-source-stated", "Tried by hand")
   end
@@ -310,7 +310,7 @@ defmodule EhosWeb.BuildVersionsLiveTest do
     nothing = built!(c, nil, %{}, :person)
 
     {:ok, view, _html} =
-      c.owner |> as() |> live(~p"/applications/ledger/promotions/#{requested(c, nothing).id}")
+      c.owner |> as() |> live(~p"/applications/ledger/releases/#{requested(c, nothing).id}")
 
     refute has_element?(view, "#review-source")
   end

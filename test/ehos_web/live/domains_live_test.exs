@@ -41,7 +41,7 @@ defmodule EhosWeb.DomainsLiveTest do
   end
 
   test "maps a domain from the form and opens its page with the record to make", c do
-    {:ok, view, _html} = live(c.conn, ~p"/domains")
+    {:ok, view, _html} = live(c.conn, ~p"/installation/domains/applications")
 
     assert has_element?(view, "#allowed-domains", "client.example")
     assert has_element?(view, "#no-domains")
@@ -67,7 +67,7 @@ defmodule EhosWeb.DomainsLiveTest do
   end
 
   test "says a refused domain under its field", c do
-    {:ok, view, _html} = live(c.conn, ~p"/domains")
+    {:ok, view, _html} = live(c.conn, ~p"/installation/domains/applications")
     target = "#{c.application.name}/#{c.production.name}"
 
     html =
@@ -87,7 +87,7 @@ defmodule EhosWeb.DomainsLiveTest do
         "environment" => c.production.name
       })
 
-    {:ok, view, _html} = live(c.conn, ~p"/domains")
+    {:ok, view, _html} = live(c.conn, ~p"/installation/domains/applications")
     target = "#{c.application.name}/#{c.production.name}"
 
     view
@@ -99,7 +99,7 @@ defmodule EhosWeb.DomainsLiveTest do
 
   test "warns before the mapping that the applications calling this one lose its address", c do
     caller = deployed!(c.administrator, c.production, sign_in: [c.application.name])
-    {:ok, view, _html} = live(c.conn, ~p"/domains")
+    {:ok, view, _html} = live(c.conn, ~p"/installation/domains/applications")
     target = "#{c.application.name}/#{c.production.name}"
 
     view |> form("#map-form", mapping: %{domain: c.domain, target: target}) |> render_change()
@@ -126,8 +126,9 @@ defmodule EhosWeb.DomainsLiveTest do
 
     1 = Domains.check_due()
 
-    {:ok, list, _html} = live(c.conn, ~p"/domains")
-    assert has_element?(list, "#domains a", c.domain)
+    {:ok, list, _html} = live(c.conn, ~p"/installation/domains/applications")
+    assert has_element?(list, "#domains td", c.domain)
+    assert has_element?(list, ~s(#domains a[data-row-link][href="/domains/#{c.domain}"]))
 
     {:ok, page, _html} = live(c.conn, ~p"/domains/#{c.domain}")
 
@@ -137,7 +138,7 @@ defmodule EhosWeb.DomainsLiveTest do
              "#{c.domain} is a CNAME to elsewhere.example. Change its value to edge.ehos.test."
            )
 
-    assert {:error, {:live_redirect, %{to: "/domains"}}} =
+    assert {:error, {:live_redirect, %{to: "/installation/domains/applications"}}} =
              page |> element("#remove-mapping") |> render_click()
 
     refute Ehos.Repo.exists?(Mapping)
@@ -158,16 +159,16 @@ defmodule EhosWeb.DomainsLiveTest do
         })
     end
 
-    {:ok, list, _html} = live(c.conn, ~p"/domains")
+    {:ok, list, _html} = live(c.conn, ~p"/installation/domains/applications")
 
-    assert has_element?(list, "#domains a", "a-b.client.example")
-    assert has_element?(list, "#domains a", "a.b.client.example")
+    assert has_element?(list, "#domains td", "a-b.client.example")
+    assert has_element?(list, "#domains td", "a.b.client.example")
   end
 
   test "says why no domain can be mapped on an installation without public certificates", c do
     mock_domain_records(:off)
 
-    {:ok, view, _html} = live(c.conn, ~p"/domains")
+    {:ok, view, _html} = live(c.conn, ~p"/installation/domains/applications")
 
     assert has_element?(view, "#mapping-blocked", "This installation has no public certificates")
     refute has_element?(view, "#map-form")
@@ -262,7 +263,7 @@ defmodule EhosWeb.DomainsLiveTest do
   end
 
   test "goes back to the list for a domain that is not mapped", c do
-    assert {:error, {:redirect, %{to: "/domains"}}} =
+    assert {:error, {:redirect, %{to: "/installation/domains/applications"}}} =
              live(c.conn, ~p"/domains/nothing.client.example")
   end
 
@@ -270,7 +271,7 @@ defmodule EhosWeb.DomainsLiveTest do
   test "sends a person without ehos.domain.manage away", %{conn: conn} do
     conn = log_in_person(conn, platform_viewer_fixture())
 
-    assert {:error, {:redirect, %{to: "/"}}} = live(conn, ~p"/domains")
+    assert {:error, {:redirect, %{to: "/"}}} = live(conn, ~p"/installation/domains/applications")
   end
 
   defp mock_domain_records(records),

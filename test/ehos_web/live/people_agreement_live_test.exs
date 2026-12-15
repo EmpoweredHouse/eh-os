@@ -17,6 +17,9 @@ defmodule EhosWeb.PeopleAgreementLiveTest do
   alias Ehos.Deployments
   alias Ehos.People.Agreements
 
+  # An environment's page reads its state from the cluster when it opens.
+  setup do: mock_environment_status_not_found()
+
   @moduletag evidence: "D-81"
 
   @v2 "test/support/fixtures/manifests/ledger.v2.json"
@@ -88,7 +91,7 @@ defmodule EhosWeb.PeopleAgreementLiveTest do
   end
 
   test "the application's tab shows the request and its state", c do
-    tab = ~p"/applications/ledger?environment=#{c.target.name}"
+    tab = ~p"/applications/ledger/environments/#{c.target.name}"
     {:ok, view, _html} = live(log_in_person(c.conn, c.administrator), tab)
 
     assert has_element?(view, "#people-reading-state", "asks, not agreed")
@@ -119,7 +122,7 @@ defmodule EhosWeb.PeopleAgreementLiveTest do
       set: [state: :superseded]
     )
 
-    tab = ~p"/applications/ledger?environment=#{c.target.name}"
+    tab = ~p"/applications/ledger/environments/#{c.target.name}"
     {:ok, view, _html} = live(log_in_person(c.conn, c.administrator), tab)
     assert has_element?(view, "#people-reading-state", "agreed, no longer asked")
     assert has_element?(view, "#people-reading-why", "no longer asks")

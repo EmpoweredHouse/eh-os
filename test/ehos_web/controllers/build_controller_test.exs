@@ -7,6 +7,7 @@ defmodule EhosWeb.BuildControllerTest do
   import Ecto.Query
   import Ehos.AccountsFixtures
   import Ehos.AuthorityFixtures
+  import Ehos.GitHubAccountsFixtures
   import Ehos.GitHubTokenFixtures
   import Ehos.GraphDocumentFixtures
   import Hammox
@@ -17,7 +18,6 @@ defmodule EhosWeb.BuildControllerTest do
   alias Ehos.Audit.Event
   alias Ehos.Builds.Build
   alias Ehos.DeploymentIdentities
-  alias Ehos.DeploymentIdentities.GitHubAccount
   alias Ehos.Landscape.GraphDocument
   alias Ehos.Repo
   alias Ehos.SignIn
@@ -57,14 +57,12 @@ defmodule EhosWeb.BuildControllerTest do
     bind_role(grace, "ehos.application_administrator", {:application, application.id})
     now = DateTime.utc_now(:second)
 
-    Repo.insert!(%GitHubAccount{
-      person_id: grace.id,
+    github_account_fixture(grace,
       github_id: actor_id,
       login: "grace",
-      claimed_at: now,
-      confirmed_at: now,
-      confirmed_by_id: administrator.id
-    })
+      linked_at: now,
+      proof: :run_claim
+    )
 
     %{
       application: application,

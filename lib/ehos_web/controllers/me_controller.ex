@@ -22,9 +22,8 @@ defmodule EhosWeb.MeController do
   alias Ehos.RoleBindings
   alias Ehos.SignIn.{AssistantConnections, AssistantSignIns, Terminals}
   alias EhosWeb.AuditRows
-  alias EhosWeb.MyAssistantsLive
   alias EhosWeb.MyRolesLive
-  alias EhosWeb.PersonLive.Settings
+  alias EhosWeb.PersonLive.Settings.SignIns
   alias EhosWeb.Plugs.APIAuth
 
   @doc "The roles bound to the caller and to their agents: what My roles lists."
@@ -99,7 +98,7 @@ defmodule EhosWeb.MeController do
         json(conn, %{signed_out: 1})
 
       {:error, :not_found} ->
-        refuse(conn, :not_found, :not_found, Settings.terminal_refusal(:not_found))
+        refuse(conn, :not_found, :not_found, SignIns.terminal_refusal(:not_found))
 
       {:error, :forbidden} ->
         own_scope_refused(conn)
@@ -147,7 +146,7 @@ defmodule EhosWeb.MeController do
         json(conn, %{ended: 1})
 
       {:error, :not_found} ->
-        refuse(conn, :not_found, :not_found, MyAssistantsLive.assistant_refusal(:not_found))
+        refuse(conn, :not_found, :not_found, SignIns.assistant_refusal(:not_found))
 
       {:error, :forbidden} ->
         own_scope_refused(conn)

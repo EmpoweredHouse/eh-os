@@ -95,33 +95,53 @@ defmodule Ehos.SignInSessions do
   """
   @spec end_listed_subject(String.t()) :: :ok
   def end_listed_subject(subject) do
-    Repo.all(
-      from t in RefreshToken,
-        where:
-          fragment("starts_with(?->>'client_id', 'https://')", t.data) and
-            fragment("?->>'subject'", t.data) == ^subject,
-        distinct: true,
-        select: t.family_id
-    )
+    subject
+    |> subject_families(:listed)
+    |> Repo.all()
     |> Enum.each(&(:ok = revoke_family(&1)))
   end
+
+  @doc false
+  # The refresh families of the person `subject` at the client `client_id`, or at every listed
+  # assistant's (`:listed`), apart so a test can read the plans (#2020).
+  @spec subject_families(String.t(), String.t() | :listed) :: Ecto.Query.t()
+  def subject_families(subject, client) do
+    from t in RefreshToken,
+      where: ^client_matching(client),
+      where: fragment("?->>'subject'", t.data) == ^subject,
+      distinct: true,
+      select: t.family_id
+  end
+
+  defp client_matching(:listed),
+    do: dynamic([t], fragment("starts_with(?->>'client_id', 'https://')", t.data))
+
+  defp client_matching(client_id) when is_binary(client_id),
+    do: dynamic([t], fragment("?->>'client_id'", t.data) == ^client_id)
 
   @doc """
   Ends every sign-in of `client_id`, whoever made it, as a client turned off ends them (D-214):
   each refresh family is revoked, each in a transaction of its own, found by the index on the
   token's client. Its codes are left to expire: a client turned off exchanges none, and no index
-  finds a code by its client.
+  finds a code by its client. With `begun_before`, only the families whose first token was issued
+  before that moment, or in its second, are revoked: a token's time is kept to the second.
   """
-  @spec end_client(String.t()) :: :ok
-  def end_client(client_id) do
+  @spec end_client(String.t(), [{:begun_before, DateTime.t()}]) :: :ok
+  def end_client(client_id, opts \\ []) do
     Repo.all(
       from t in RefreshToken,
         where: fragment("?->>'client_id'", t.data) == ^client_id,
-        distinct: true,
+        group_by: t.family_id,
+        having: ^begun_before(opts[:begun_before]),
         select: t.family_id
     )
     |> Enum.each(&(:ok = revoke_family(&1)))
   end
+
+  defp begun_before(nil), do: dynamic(true)
+
+  defp begun_before(%DateTime{} = at),
+    do: dynamic([t], min(t.issued_at) <= ^DateTime.truncate(at, :second))
 
   @doc """
   Cuts off the codes `criteria` select, in one transaction: a live code is deleted, and a claimed
@@ -246,17 +266,10 @@ defmodule Ehos.SignInSessions do
   end
 
   defp revoke_subject(client_id, subject) do
-    families =
-      Repo.all(
-        from t in RefreshToken,
-          where:
-            fragment("?->>'client_id'", t.data) == ^client_id and
-              fragment("?->>'subject'", t.data) == ^subject,
-          distinct: true,
-          select: t.family_id
-      )
-
-    Enum.each(families, &(:ok = revoke_family(&1)))
+    subject
+    |> subject_families(client_id)
+    |> Repo.all()
+    |> Enum.each(&(:ok = revoke_family(&1)))
   end
 
   # D-64: no family marker is kept: the session's own marker refuses any token issued for it later,

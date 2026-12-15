@@ -66,6 +66,15 @@ defmodule EhosWeb.LogsLiveTest do
     refute has_element?(view, "#older-logs")
   end
 
+  test "says what the page shows when the address names an environment it may not read", c do
+    stub_log_store([])
+
+    {:ok, view, _html} = c.conn |> log_in_person(c.reader) |> live(logs(c, c.production))
+
+    assert has_element?(view, "#no-log-environment")
+    refute has_element?(view, "#log-lines")
+  end
+
   test "opens the first environment it may read when none is named, with the filters given", c do
     stub_log_store([])
     conn = log_in_person(c.conn, c.reader)
@@ -156,6 +165,20 @@ defmodule EhosWeb.LogsLiveTest do
     assert has_element?(view, "#follow-logs")
   end
 
+  test "says why the card is empty, and shows a followed line in place of the sentence", c do
+    stub_log_store([])
+    {:ok, view, _html} = c.conn |> log_in_person(c.reader) |> live(logs(c, c.staging))
+
+    assert has_element?(view, "#log-lines-empty #no-log-lines", "No log lines in this range")
+    assert has_element?(view, "#log-lines-explained", "EHOS keeps the lines for 7 days")
+
+    stub_log_store([line("2026-10-13T10:00:05Z", "a new line")])
+    view |> element("#follow-logs") |> render_click()
+
+    assert_eventually(fn -> has_element?(view, "#log-lines tr", "a new line") end)
+    refute has_element?(view, "#log-lines-empty")
+  end
+
   test "is closed to someone who may read no environment of the application", c do
     stranger = person_fixture()
     stub_log_store([])
@@ -180,7 +203,7 @@ defmodule EhosWeb.LogsLiveTest do
     {:ok, view, _html} =
       c.conn
       |> log_in_person(c.reader)
-      |> live(~p"/applications/#{c.application.name}?#{[environment: c.staging.name]}")
+      |> live(~p"/applications/#{c.application.name}/environments/#{c.staging.name}")
 
     assert has_element?(view, "#environment-logs[href='#{logs(c, c.staging)}']")
   end
@@ -228,7 +251,8 @@ defmodule EhosWeb.LogsLiveTest do
         end
       )
 
-      {:ok, view, _html} = c.conn |> log_in_person(c.administrator) |> live(~p"/logs")
+      {:ok, view, _html} =
+        c.conn |> log_in_person(c.administrator) |> live(~p"/installation/logs")
 
       view |> form("#log-filters", filters: %{grep: "ehos"}) |> render_submit()
       path = assert_patch(view)
@@ -242,18 +266,22 @@ defmodule EhosWeb.LogsLiveTest do
       assert_eventually(fn -> render(view) =~ "the log store stopped answering" end)
     end
 
-    test "are read at the whole platform, and listed in the navigation", c do
+    test "are read at the whole platform, under Installation in the menu", c do
       stub_log_store([line("2026-10-13T10:00:00Z", "operator up", "ehos-operator-1")])
-      {:ok, view, _html} = c.conn |> log_in_person(c.administrator) |> live(~p"/logs")
 
-      assert has_element?(view, "#nav-logs")
+      {:ok, view, _html} =
+        c.conn |> log_in_person(c.administrator) |> live(~p"/installation/logs")
+
+      assert has_element?(view, "#nav-installation[aria-current=page]")
+      assert has_element?(view, "#object-tab-logs[aria-current=page]")
       assert has_element?(view, "#log-lines tr", "operator up")
       refute has_element?(view, "#log-filters select")
       assert_received {:log_store, :query, :platform, %{"ehos.application" => "ehos"}, _logsql}
     end
 
     test "are closed to someone bound on an application only", c do
-      assert {:error, {:redirect, _to}} = c.conn |> log_in_person(c.reader) |> live(~p"/logs")
+      assert {:error, {:redirect, _to}} =
+               c.conn |> log_in_person(c.reader) |> live(~p"/installation/logs")
     end
   end
 

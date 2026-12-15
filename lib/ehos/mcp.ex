@@ -8,9 +8,10 @@ defmodule Ehos.Mcp do
   their own addresses.
 
   The tree: the two caches (`Ehos.Mcp.Access`), the rate limit's counter (`Ehos.Mcp.Rate`), the
-  probes' listener and the MCP listener (`Ehos.Mcp.Endpoint`). A request depends on no state of
-  one replica, so any replica answers it: a confirmation's state comes back with the client, and
-  the rate limit's counts are each replica's own. `config :ehos, Ehos.Mcp` names:
+  count of each person's checks of arguments (`Ehos.Mcp.Checks`), the probes' listener and the
+  MCP listener (`Ehos.Mcp.Endpoint`). A request depends on no state of one replica, so any replica
+  answers it: a confirmation's state comes back with the client, and the rate limit's counts and
+  the count of checks are each replica's own. `config :ehos, Ehos.Mcp` names:
 
     * `settings:` — what `Ehos.Mcp.Settings.from_env/1` read from the chart's variables;
     * `settings_error:` — why those were refused, which stops the role from starting;
@@ -27,12 +28,33 @@ defmodule Ehos.Mcp do
 
   import Cachex.Spec, only: [hook: 1]
 
-  alias Ehos.Mcp.{Rate, RequestStateKey, Settings}
+  alias Ehos.Mcp.{Checks, InFlight, Rate, RequestStateKey, Settings}
 
   @views Ehos.Mcp.Views
   @credentials Ehos.Mcp.Credentials
+  @in_flight Ehos.Mcp.InFlight
+  @checks Ehos.Mcp.Checks
   # Well under the listener's connections (`EhosWeb.Internal`), which the data gateway shares.
   @governance_connections 8
+  # The MCP listener holds at most 8 connections, on one acceptor, since ThousandIsland counts its
+  # bound per acceptor and would refuse on a full one while another has room. Connections past it
+  # wait in line, accepted one at a time as a slot frees, checked every 100 milliseconds; the first
+  # in line is closed after 5 seconds without one. A connection is closed after 2 seconds without
+  # a request, or between two pieces of its headers. Traefik reads a body whole before it sends it
+  # on, and drops a connection after 1 second unused, so it never sends a request on one the pod is
+  # closing (the chart's `mcp.yaml`). So a slot whose request ends within 3 seconds of a
+  # connection's arrival in line still takes it, and the pooled connections of one proxy cannot
+  # hold the slots from another. One person holds at most 4 of the 8 (`Ehos.Mcp.InFlight`).
+  # A request holds three pieces of JSON, each at most 256 KiB and decoded: its body
+  # (`Ehos.Mcp.Endpoint`), the person's view (`Ehos.SignIn.AssistantExchange.max_view_bytes/0`)
+  # and the application's answer (`Ehos.Mcp.ApplicationsImpl`). JSON of tiny objects decodes to
+  # about 11 times its size, and a request reads the person's view twice, so 8 such requests,
+  # served for real with `mix ehos.mcp.memory`, take up to about 140 MiB beside the role's caches:
+  # about 420 MiB in all on a node with 32 CPUs, and 488 MiB with the page cache (#2292).
+  @connections 8
+  @retry_wait 100
+  @retries 50
+  @idle 2_000
 
   @doc "Starts the role's supervision tree."
   @spec start_link(keyword()) :: Supervisor.on_start()
@@ -47,9 +69,22 @@ defmodule Ehos.Mcp do
   end
 
   @doc """
+  What must hold before the role starts, for `config`, the keyword list described above: its
+  settings were read, and the request-state key they name reads and is at least 64 bytes, which
+  `Ehos.Mcp.RequestStateKey.load/1` then keeps. A start refused says why.
+  """
+  @spec preflight(keyword()) :: :ok | {:error, String.t()}
+  def preflight(config) do
+    case config[:settings] do
+      %Settings{request_state_key_file: file} -> RequestStateKey.load(file)
+      nil -> {:error, "cannot start the mcp role: #{config[:settings_error] || "no settings"}"}
+    end
+  end
+
+  @doc """
   The processes the tree starts for `config`, the keyword list described above, with the caches
-  named `views:` and `credentials:` where `config` names them. A node whose settings were refused
-  does not start, and says why.
+  named `views:` and `credentials:`, and the registry of checks `checks:`, where `config` names
+  them. A node whose settings were refused does not start, and says why.
   """
   @spec children(keyword()) :: [Supervisor.child_spec()]
   def children(config) do
@@ -58,23 +93,40 @@ defmodule Ehos.Mcp do
     %Settings{} = settings = Keyword.fetch!(config, :settings)
     views = Keyword.get(config, :views, @views)
     credentials = Keyword.get(config, :credentials, @credentials)
+    in_flight = Keyword.get(config, :in_flight, @in_flight)
+    checks = Keyword.get(config, :checks, @checks)
 
     [
       cache(views, settings.max_views),
       cache(credentials, settings.max_credentials),
       governance_pool(settings),
+      InFlight.child_spec(in_flight),
       {Ehos.RateLimit.Counter, clean_period: :timer.minutes(1)},
+      Checks.child_spec(checks),
       {Bandit,
        plug: Ehos.Mcp.Health, port: settings.health_port, http_2_options: [enabled: false]},
-      {Bandit,
-       plug:
-         {Ehos.Mcp.Endpoint,
-          settings: settings,
-          views: views,
-          credentials: credentials,
-          rate: Keyword.get(config, :rate, Rate.defaults())},
-       ip: {0, 0, 0, 0, 0, 0, 0, 0},
-       port: settings.port}
+      {
+        Bandit,
+        # HTTP/1.1 alone, so each request takes a connection the bound counts.
+        plug:
+          {Ehos.Mcp.Endpoint,
+           settings: settings,
+           views: views,
+           credentials: credentials,
+           checks: checks,
+           rate: Keyword.get(config, :rate, Rate.defaults()),
+           in_flight: in_flight},
+        ip: {0, 0, 0, 0, 0, 0, 0, 0},
+        port: settings.port,
+        http_2_options: [enabled: false],
+        thousand_island_options: [
+          num_acceptors: 1,
+          num_connections: @connections,
+          max_connections_retry_wait: @retry_wait,
+          max_connections_retry_count: @retries,
+          read_timeout: @idle
+        ]
+      }
     ]
   end
 

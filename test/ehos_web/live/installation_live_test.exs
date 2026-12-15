@@ -54,6 +54,11 @@ defmodule EhosWeb.InstallationLiveTest do
 
     assert has_element?(
              view,
+             ~s(#environment_#{production.name}-open[href="/installation/environments/#{production.name}"])
+           )
+
+    assert has_element?(
+             view,
              "#environment_#{production.name}_memory_quota",
              "512 MiB of 4 GiB"
            )
@@ -120,7 +125,7 @@ defmodule EhosWeb.InstallationLiveTest do
     assert has_element?(view, "#node_k3d-ehos-server-0_cpu", "not known")
     assert has_element?(view, "#environment_#{production.name}_cpu", "not known")
     assert has_element?(view, "#environment_#{production.name}_cpu_quota", "0m CPU of 2 CPU")
-    assert has_element?(view, "#installation-applications_empty:only-child #no-applications")
+    assert has_element?(view, "#application-use-empty #no-applications")
   end
 
   test "says which lists could not be read, and shows the description", %{conn: conn} do
@@ -229,12 +234,8 @@ defmodule EhosWeb.InstallationLiveTest do
     send(view.pid, :refresh)
     render_async(view)
 
-    for table <- ~w(nodes installation-environments installation-applications) do
-      assert has_element?(
-               view,
-               "##{table}_empty:only-child",
-               "You need a platform capability to see this."
-             )
+    for card <- ~w(node-use environment-use application-use) do
+      assert has_element?(view, "##{card}-empty", "You need a platform capability to see this.")
     end
   end
 

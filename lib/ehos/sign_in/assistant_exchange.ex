@@ -22,10 +22,13 @@ defmodule Ehos.SignIn.AssistantExchange do
   the assistant document in force opens, then to its queries under `ehos.mcp.read`, or its
   queries, commands and recordings with `ehos.mcp.write`. It is refused for an application in
   another environment than the subject's, for `mcp-inspector` in a production environment, for a
-  client whose URL the installation no longer lists, and
+  client whose URL the installation no longer lists, for `mcp-inspector` turned off, and
   where nothing is left to carry. Every exchange whose subject has been
   checked is a `credential.assistant_exchange` row; a refusal is a row up to 60 a minute for each
-  person and client, or for subjects that name none, on each node (D-145).
+  person and client, 60 more for refusals of capability, or for subjects that name none, on each
+  node (D-145). Past 120 granted a minute
+  for one person and client on a node, an exchange is refused as `:too_many_calls`, so an MCP
+  server that exchanges a token in a loop cannot grow the audit log without bound either.
 
   **The view** takes `subject_token`, and reads the environment from it, whatever else the request
   names: for each application where the exchange would carry a capability there, what it would
@@ -37,6 +40,8 @@ defmodule Ehos.SignIn.AssistantExchange do
   takes the data gateway's connections (`EhosWeb.Internal`).
   """
 
+  require Logger
+
   alias Ehos.Accounts
   alias Ehos.Accounts.{Person, Scope}
   alias Ehos.Applications
@@ -46,9 +51,10 @@ defmodule Ehos.SignIn.AssistantExchange do
   alias Ehos.Credentials
   alias Ehos.Deployments
   alias Ehos.Environments.Environment
+  alias Ehos.RateLimit
   alias Ehos.Repo
   alias Ehos.RoleBindings
-  alias Ehos.SignIn.{AssistantClients, AssistantSignIns, Client}
+  alias Ehos.SignIn.{AssistantClients, AssistantSignIns, Client, Settings}
 
   @access_token "urn:ietf:params:oauth:token-type:access_token"
   @action "credential.assistant_exchange"
@@ -58,9 +64,19 @@ defmodule Ehos.SignIn.AssistantExchange do
   # A subject with less left than this is refused as expired: the credential would end before the
   # role could use it.
   @least_remaining_seconds 5
+  # Granted exchanges for one person and client, counted on each node: as many calls as one replica
+  # of the MCP server lets them make (`Ehos.Mcp.Rate`). Each replica counts its own calls, so with
+  # several replicas an assistant can be refused here, but only when more than this many of its
+  # calls in a minute miss the replicas' caches of credentials, which keep one for up to ten minutes.
+  @granted_per_window 120
+  @granted_window_ms :timer.minutes(1)
+
+  # What the MCP server reads of a view: 8 requests, each with its body, view and answer decoded,
+  # fit its memory limit (`mix ehos.mcp.memory`).
+  @max_view_bytes 262_144
 
   @typedoc "Why the exchange or the view is refused, as the internal listener answers it."
-  @type refusal :: :invalid_request | :invalid_grant | :invalid_target
+  @type refusal :: :invalid_request | :invalid_grant | :invalid_target | :too_many_calls
 
   @typedoc "The exchange's answer, RFC 8693 §2.2.1's names."
   @type exchanged :: %{String.t() => String.t() | pos_integer()}
@@ -83,25 +99,70 @@ defmodule Ehos.SignIn.AssistantExchange do
   end
 
   @doc """
-  The person's view of the environment of `params["subject_token"]`, an assistant token (D-215):
-  each application where the exchange would carry a capability there, sorted by name. `opts` takes
-  `repo:`, the pool to run on.
+  The person's view of the environment of `params["subject_token"]`, an assistant token (D-215),
+  as the JSON the internal listener answers: the environment's name and each application where
+  the exchange would carry a capability there, sorted by name. `:view_too_large` when the JSON
+  takes more than `max_view_bytes/0`. `opts` takes `repo:`, the pool to run on.
   """
-  @spec view(map(), keyword()) ::
-          {:ok, %{String.t() => String.t() | [application_view()]}} | {:error, refusal()}
+  @spec view(map(), keyword()) :: {:ok, binary()} | {:error, refusal() | :view_too_large}
   def view(params, opts \\ []) when is_map(params) do
     on_pool(opts, fn ->
       with :ok <- view_request(params),
            {:ok, subject} <- verified_subject(params["subject_token"]),
            {:ok, person} <- live_person(subject),
            {:ok, environment} <- viewed_environment(subject) do
-        {:ok,
-         %{
-           "environment" => environment.name,
-           "applications" => applications(person, environment, subject.scopes)
-         }}
+        applications = applications(person, environment, subject.scopes)
+
+        environment.name
+        |> encoded(applications)
+        |> logged(person, environment.name, applications)
       end
     end)
+  end
+
+  @doc """
+  The most bytes of JSON a view may take: the MCP server holds one decoded for each request it
+  serves, so its memory limit is measured with views of this size (`mix ehos.mcp.memory`).
+  """
+  @spec max_view_bytes() :: pos_integer()
+  def max_view_bytes, do: @max_view_bytes
+
+  # The installation's owner finds whose view was refused, and which applications it holds.
+  defp logged({:error, :view_too_large} = refused, person, environment, applications) do
+    names = Enum.map_join(applications, ", ", & &1["application"])
+
+    Logger.warning(
+      "refused the view of person #{person.id} in #{environment}: larger than " <>
+        "#{@max_view_bytes} bytes with the assistant documents of #{names}"
+    )
+
+    refused
+  end
+
+  defp logged(viewed, _person, _environment, _applications), do: viewed
+
+  @doc """
+  The view of `applications` in the environment `environment` as JSON, encoded once, or
+  `:view_too_large` when it takes more than `max_view_bytes/0`. The applications are encoded one at
+  a time, and none after the first that takes the view past the bound (#2292).
+  """
+  @spec encoded(String.t(), [application_view()]) :: {:ok, binary()} | {:error, :view_too_large}
+  def encoded(environment, applications) do
+    head = [~s({"environment":), Jason.encode_to_iodata!(environment), ~s(,"applications":[)]
+    # The closing `]}` counts from the start.
+    encoded(applications, [head], IO.iodata_length(head) + 2, "")
+  end
+
+  defp encoded([], parts, _bytes, _separator),
+    do: {:ok, IO.iodata_to_binary(Enum.reverse(["]}" | parts]))}
+
+  defp encoded([application | rest], parts, bytes, separator) do
+    json = Jason.encode_to_iodata!(application)
+    bytes = bytes + byte_size(separator) + IO.iodata_length(json)
+
+    if bytes > @max_view_bytes,
+      do: {:error, :view_too_large},
+      else: encoded(rest, [json, separator | parts], bytes, ",")
   end
 
   ## The requests
@@ -213,7 +274,7 @@ defmodule Ehos.SignIn.AssistantExchange do
       # person may open the console again before its refresh token passes the idle limit.
       not Authority.console?(person) -> {:error, :missing_capability, @without_console}
       # D-214: a client removed meanwhile, whose sign-ins its removal ended or will have ended.
-      not AssistantClients.listed?(subject.client_id) -> {:error, :client_removed}
+      not in_use?(subject.client_id) -> {:error, :client_removed}
       subject.expires_at - Clock.unix_now() < @least_remaining_seconds -> {:error, :expired}
       is_nil(environment_of(subject)) -> {:error, :environment_gone}
       true -> issue_at(person, subject, addressed(resource))
@@ -241,6 +302,25 @@ defmodule Ehos.SignIn.AssistantExchange do
   defp issue_carried(_person, _subject, _target, [], about), do: {:error, :no_capability, about}
 
   defp issue_carried(person, subject, target, carried, about) do
+    case within_granted(person.id, subject.client_id) do
+      :ok -> issue_granted(person, subject, target, carried, about)
+      {:error, :too_many_calls} -> {:error, :too_many_calls, about}
+    end
+  end
+
+  # Counted once every other check has passed, as the exchange it would grant, and before it is
+  # issued, so that exchanges made at once cannot pass the bound together. A grant that the
+  # decision's transaction then rolls back keeps its count, until the window ends.
+  defp within_granted(person_id, client_id) do
+    key = "assistant_exchange.granted:" <> bound_key(person_id, client_id)
+
+    case RateLimit.current().hit(key, @granted_window_ms, @granted_per_window, 1) do
+      {:allow, _count} -> :ok
+      {:deny, _retry_after_ms} -> {:error, :too_many_calls}
+    end
+  end
+
+  defp issue_granted(person, subject, target, carried, about) do
     names = Enum.map(carried, & &1["capability"])
 
     issued =
@@ -266,6 +346,7 @@ defmodule Ehos.SignIn.AssistantExchange do
      }}
   end
 
+  defp exchange_answer({:error, :too_many_calls}), do: {:error, :too_many_calls}
   defp exchange_answer({:error, _reason}), do: {:error, :invalid_grant}
 
   # A subject that names no person EHOS can trust is counted against all such subjects together.
@@ -320,15 +401,18 @@ defmodule Ehos.SignIn.AssistantExchange do
 
   # The assistant document and the authority in force as one decision left them, not a decision's
   # document with the next one's authority: a deployment decides both under the application's
-  # lock, which this shares until the transaction ends, the exchange's or one of its own.
+  # lock, which this shares until the transaction ends, the exchange's or one of its own. The
+  # document is as the view serves it, so the credential carries no capability it leaves out
+  # (#2241).
   defp in_force({application, environment}) do
     {:ok, pair} =
       Repo.transact(fn ->
         true = Applications.share_application(application.id)
 
         {:ok,
-         {Deployments.assistant_document_in_force(application.id, environment.id),
-          Applications.in_force_authority(application.id, environment.id)}}
+         [application.id]
+         |> Deployments.assistants_in_force(environment.id)
+         |> Map.get(application.id, {nil, nil})}
       end)
 
     pair
@@ -364,10 +448,19 @@ defmodule Ehos.SignIn.AssistantExchange do
 
   defp viewed(environment, client_id) do
     cond do
-      not AssistantClients.listed?(client_id) -> {:error, :invalid_grant}
+      not in_use?(client_id) -> {:error, :invalid_grant}
       Client.refused_in?(client_id, environment) -> {:error, :invalid_target}
       true -> {:ok, environment}
     end
+  end
+
+  # D-214: a listed client the installation removed, or `mcp-inspector` while the chart turns it
+  # off, whose sign-ins the removal or the pruner ends: one the pruner spares, begun after its node
+  # started, gets nothing either.
+  defp in_use?(client_id) do
+    if client_id == Client.inspector_id(),
+      do: Settings.current().mcp_inspector?(),
+      else: AssistantClients.listed?(client_id)
   end
 
   # The same number of queries however many applications the person is bound to: the role

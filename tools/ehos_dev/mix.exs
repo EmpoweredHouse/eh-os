@@ -24,7 +24,7 @@ defmodule EhosDev.MixProject do
     ]
   end
 
-  def application, do: [extra_applications: [:logger]]
+  def application, do: [extra_applications: [:logger, :public_key]]
 
   def cli, do: [preferred_envs: [check: :test]]
 
@@ -70,7 +70,18 @@ defmodule EhosDev.MixProject do
   defp test_coverage do
     [
       summary: [threshold: 90],
-      ignore_modules: [Ehos.Dev.ClockMock, Ehos.Dev.CommandRunnerMock, Ehos.Dev.EnvironmentMock]
+      ignore_modules: [
+        Ehos.Dev.ClockMock,
+        Ehos.Dev.CommandRunnerMock,
+        Ehos.Dev.EnvironmentMock,
+        # The clients of `mix ehos.reference_usage`, which run only against the reference
+        # installation, as eh-os leaves out the support of its cluster tests (#952).
+        Ehos.Dev.ReferenceUsage.Browser,
+        Ehos.Dev.ReferenceUsage.Console,
+        Ehos.Dev.ReferenceUsage.Scenario,
+        Ehos.Dev.ReferenceUsage.Terminal,
+        Ehos.Dev.ReferenceUsage.Traffic
+      ]
     ]
   end
 
@@ -138,13 +149,19 @@ defmodule EhosDev.MixProject do
       # D-72: what ehos_diagrams skins a diagram with. eh-os's mix.exs pins it for the console at
       # the same ref (tools/ehos_dev/test/ehos/dev/pins_test.exs), and Renovate moves the two
       # together.
-      {:ehos_design, "~> 0.6.0",
+      {:ehos_design, "~> 0.8.1",
        github: "EmpoweredHouse/ehos-tools",
        sparse: "packages/ehos_design",
-       ref: "517ac921fd7f12c0bff5f55ddfd80d6fe7fea5dc"},
+       ref: "e40613205de0d6b7a785f50dc60718eb8afd6c3d"},
       {:boundary, "~> 0.11", runtime: false},
       {:jason, "~> 1.2"},
       {:req, "~> 0.5"},
+      # #952: the LiveView socket `mix ehos.reference_usage`'s people hold open in the console. It
+      # is in eh-os's mix.lock already, at the version eh-os's own dependencies take.
+      {:mint_web_socket, "~> 1.0"},
+      # #952: the data session's queries `mix ehos.reference_usage` sends through the gateway, as
+      # eh-os itself takes it.
+      {:postgrex, "~> 0.22"},
       # Reads deploy/k3d/ehos.yaml in `mix ehos.cluster`, and maturity.yml.
       {:yaml_elixir, "~> 2.13"},
       {:hammox, "~> 1.0", only: :test},

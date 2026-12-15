@@ -7,6 +7,21 @@ consulted: []
 
 # D-197 · CI gets its read tokens from one workflow on `main`, whose environment alone holds the CI GitHub App's key
 
+*Amended on 9 December 2026 ([#1876](https://github.com/EmpoweredHouse/eh-os/issues/1876),
+[#2285](https://github.com/EmpoweredHouse/eh-os/issues/2285)):* ehos-tools and ehos_contract are
+public, so CI reads ehos-ledger alone with a token. `ci-token.yml` names ehos-ledger itself, and a
+request carries only its name and its public key. The tests that confirm it are in
+`test/ci_test.exs`: "the CI token workflow mints only on a dispatch from main, in ci-app, and checks
+nothing out", "the CI token workflow takes a request's name and key, and no repository" and "the CI
+token workflow checks a request's name and key before the key is used".
+
+*Amended on 11 December 2026 ([#1879](https://github.com/EmpoweredHouse/eh-os/issues/1879)):* one
+job of the Cluster workflow, `ehos-ledger`, asks for the token, holds `actions: write` alone and
+checks ehos-ledger out; it hands the checkout to the full shard as an artifact for a day, which the
+shard downloads by its id. The Cluster job holds `contents: read` and `packages: read`, so its job
+token, the cluster's pull credential, carries no `actions: write`. The test is "only the ehos-ledger
+job of the cluster tests holds actions: write, and it runs no mix".
+
 ## Context and problem statement
 
 eh-os's CI reads three private repositories: ehos-tools and eh-os-contract for the console's

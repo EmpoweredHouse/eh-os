@@ -32,7 +32,8 @@ An environment and a resource are named by their name; a binding by its `id`.
 | Reading the events in force in an environment | `ehos.application.deploy` or `ehos.application.register` on an application there, or at the whole platform. The answer names only the applications the caller holds one of them on there, as the environment's landscape does. A refused read is recorded as `deployment.read` |
 
 A refused read is recorded as `environment.read` or `resource.read`, an allowed one is not. Every
-change EHOS decides is recorded, allowed or refused, as on its page; a 404 for a name or id that
+change EHOS decides is recorded, allowed or refused, as on its page, except a request about a
+parked message past its limit ([below](#messages-an-application-did-not-take)); a 404 for a name or id that
 names nothing is not a decision, and is not recorded. A change asks for its capability before it
 looks up any name it was given, so a caller who may not make it is answered 403 whether or not the
 names exist, and the record keeps what they gave.
@@ -47,7 +48,7 @@ names exist, and the record keeps what they gave.
 | `POST /api/v1/environments` `{"name", "type": "production"}` | 201 `{"environment": ...}` |
 | `POST /api/v1/environments` `{"name", "type": "ephemeral", "application", "template"?, "expires_in"?}` | 201 `{"environment": ...}`: one that belongs to `application`, made from `template` (the installation's default without one), its default bindings the template's, expiring `expires_in` seconds from now (the installation's default without one, at most its maximum) |
 | `POST /api/v1/environments/:name/extend` `{"expires_in"?}` | 200 `{"environment": ...}`: an ephemeral environment now expires `expires_in` seconds from now, or the default from now; as often as needed |
-| `POST /api/v1/environments/:name/parked` `{"action", "consumer", "sequence"?, "parked_id"?}` | 202 `{"request": {"id", "action", "consumer", "sequence", "parked_id", "parked_at"}}`: the operator delivers again (`deliver`) or drops (`drop`) the parked message `sequence` of the durable consumer `consumer` on its next pass, or each one of that consumer without `sequence` ([below](#messages-an-application-did-not-take)) |
+| `POST /api/v1/environments/:name/parked` `{"action", "consumer", "sequence"?, "parked_id"?}` | 202 `{"request": {"id", "action", "consumer", "sequence", "parked_id", "parked_at"}}`: the operator delivers again (`deliver`) or drops (`drop`) the parked message `sequence` of the durable consumer `consumer` on a later pass, or each one of that consumer without `sequence` ([below](#messages-an-application-did-not-take)) |
 | `DELETE /api/v1/environments/:name` `{"confirm"}` | 200 `{"environment": ...}`, removed; `confirm` must be its name |
 | `PATCH /api/v1/environments/:name` `{"quota"?, "limits"?}` | 200 `{"environment": ..., "no_longer_fit": [...]}`: an environment that is not ephemeral given its own quota and limits, either left out kept, null giving it back to the installation's; `no_longer_fit` names the applications deployed there whose next deployment no longer fits (below) |
 | `POST /api/v1/environments/:name/bindings` `{"resource", "application"?}` | 201 `{"binding": ...}`: the default for the resource's kind, or with `application` that application's own |
@@ -193,7 +194,7 @@ Otherwise it has these keys:
 
 | Key | Value |
 | --- | --- |
-| `count` | The number of messages parked in the environment, for all applications. |
+| `count` | The number of messages parked in the environment for the applications that the caller can see. |
 | `full` | True when the store of parked messages is full. The operator parks no more messages until a person delivers again or drops some. |
 | `unseen` | The number of messages that the server did not deliver again, and that the operator did not see in time to park. |
 | `messages` | The oldest parked messages of each durable consumer, 100 in all, of the applications that the caller can see there. A request without `sequence` acts on the other messages of its durable consumer too. |
@@ -250,12 +251,25 @@ EHOS refuses a request (422 `invalid`) if one of these fields is not valid:
 - `parked_id` is empty, is longer than 512 bytes, or comes without `sequence`.
 
 EHOS records a request before it writes the request to the cluster. If the cluster does not take
-the request, EHOS writes it again a few seconds later, until the cluster takes it. Until then, the
-request is not in `requested`. If the environment is removed first, EHOS drops the request. If 100
+the request, EHOS writes it again a few seconds later. Until the cluster takes it, the request is
+not in `requested`. EHOS drops the request and writes a line in its log in these cases:
+
+- The cluster did not take the request within 1 hour of the decision.
+- The environment was removed.
+- The object of the environment in the cluster is gone, or is the object of another environment
+  with that name.
+
+If the message is still in `events_parked.messages` after that, and no request in
+`events_parked.requested` covers it, ask again. If 100
 requests wait for the operator in an environment, EHOS refuses the next request (409
 `too_many_waiting`). If a request to deliver again for the same durable consumer waits, and says
 why in `waiting`, EHOS refuses a new request to deliver again for it (409 `delivery_waiting`). A
 request to drop is not refused.
+
+Each request makes EHOS read the status of the environment from the cluster. A caller can send at
+most 30 requests a minute in one environment, on each node of the governance plane. Past that,
+the answer is 429 `too_many_calls`, with `retry-after`. EHOS counts that refusal in its logs and
+does not record it.
 
 ### An environment's own quota
 
@@ -341,6 +355,7 @@ default is refused as 409 `default_taken`; trying again takes the place from it.
 | 422 | `invalid` | A request about a parked message with a field that is not valid. [Messages an application did not take](#messages-an-application-did-not-take) gives the fields |
 | 409 | `delivery_waiting` | A request to deliver a parked message again for a durable consumer whose earlier request to deliver again waits, with a reason in `waiting`. Ask again after the operator does that request, or drop the message |
 | 409 | `too_many_waiting` | A request about a parked message in an environment where 100 requests wait for the operator. Ask again in about 30 seconds |
+| 429 | `too_many_calls` | More than 30 requests about parked messages in a minute from the caller in one environment, on this node. `retry-after` gives the wait in seconds |
 | 409 | `not_in_force` | A request to deliver a parked message again to a durable consumer that does not take messages in the environment now, as the operator last reported. Drop it, or ask again once it does |
 | 422 | `confirmation_required` | A removal whose `confirm` is not the environment's name |
 | 422 | `expiry_too_long`, `invalid_expiry`, `not_ephemeral` | `expires_in` past the installation's maximum, or not a whole number of seconds from 60; extending a production environment |

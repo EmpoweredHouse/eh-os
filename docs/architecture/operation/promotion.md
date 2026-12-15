@@ -104,9 +104,9 @@ refusal, by its code, is in [promotions-api.md](../../promotions-api.md).
 A promotion waits for the people who may approve it, and they learn of it in two ways
 ([D-151](../../adr/0151-a-requested-promotion-is-mailed-to-the-nearest-of-the-people-it-waits-for-never-to-its-requester.md)):
 
-- **In the console**, under **Approvals**: the promotions waiting for the signed-in person, by the
-  rules above, and nothing else. A process owner, who may hold nothing else, reaches them only
-  there. The promotions themselves, asked for and decided, are on each application's page, under
+- **In the console**, under **For you** on **Home**: the promotions waiting for the signed-in
+  person, by the rules above, and nothing else. A process owner, who may hold nothing else, reaches
+  them only there. The promotions themselves, asked for and decided, are on each application's page, under
   **Candidates and promotions**.
 - **By mail**, when the installation sends it: a request that makes a promotion mails, once it has
   committed, the nearest of the people it waits for, never its requester nor someone who has never

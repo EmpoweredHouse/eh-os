@@ -228,6 +228,7 @@ tests:
       governance.ingress.enabled: true
       governance.ingress.tls.secretName: ehos-governance-tls
       governance.ingress.tls.clusterIssuer: ehos-local-ca
+      environments.ingress.tls: true
     documentSelector:
       path: kind
       value: Deployment
@@ -243,6 +244,7 @@ tests:
       governance.ingress.enabled: true
       governance.ingress.tls.secretName: ehos-governance-tls
       governance.ingress.tls.clusterIssuer: ehos-local-ca
+      environments.ingress.tls: true
       mcp.enabled: false
     documentSelector:
       path: kind
@@ -259,7 +261,23 @@ tests:
       governance.ingress.enabled: true
       governance.ingress.tls.secretName: ehos-governance-tls
       governance.ingress.tls.clusterIssuer: ehos-local-ca
+      environments.ingress.tls: true
       gateway.enabled: false
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: EHOS_MCP_SERVER
+            value: "false"
+
+  - it: tells the server no MCP server runs where the applications' Ingresses do not end TLS
+    set:
+      governance.ingress.enabled: true
+      governance.ingress.tls.secretName: ehos-governance-tls
+      governance.ingress.tls.clusterIssuer: ehos-local-ca
     documentSelector:
       path: kind
       value: Deployment
@@ -822,6 +840,21 @@ tests:
               port: health
             periodSeconds: 2
             failureThreshold: 90
+            timeoutSeconds: 1
+
+  # #2429: as the gateway's and the MCP server's, not Kubernetes' default left unsaid.
+  - it: states the liveness probe's timeout
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].livenessProbe
+          value:
+            httpGet:
+              path: /health/live
+              port: health
+            timeoutSeconds: 1
 
   - it: gives readiness a timeout longer than the readiness check's own
     documentSelector:
@@ -1588,6 +1621,172 @@ tests:
       - failedTemplate:
           errorPattern: governance.mail.from is required
 
+  # D-222: the GitHub App a person links their account through, only when the installation has one.
+  - it: gives the server the GitHub App's client id, and its secret from the Secret ehosctl writes
+    set:
+      governance.github.app.clientId: Iv23liExampleClientId
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: GITHUB_APP_CLIENT_ID
+            value: Iv23liExampleClientId
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: GITHUB_APP_CLIENT_SECRET
+            valueFrom:
+              secretKeyRef:
+                name: ehos-github-app
+                key: clientSecret
+
+  # The migrations never reach GitHub, so they never see its secret.
+  - it: keeps the GitHub App from the migrations
+    set:
+      governance.github.app.clientId: Iv23liExampleClientId
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - notContains:
+          path: spec.template.spec.initContainers[0].env
+          content:
+            name: GITHUB_APP_CLIENT_ID
+          any: true
+      - notContains:
+          path: spec.template.spec.initContainers[0].env
+          content:
+            name: GITHUB_APP_CLIENT_SECRET
+          any: true
+
+  - it: takes the GitHub App's secret from another Secret and key when they are named
+    set:
+      governance.github.app.clientId: Iv23liExampleClientId
+      governance.github.app.clientSecret.secretName: github-app
+      governance.github.app.clientSecret.secretKey: secret
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: GITHUB_APP_CLIENT_SECRET
+            valueFrom:
+              secretKeyRef:
+                name: github-app
+                key: secret
+
+  - it: gives no GitHub App without a client id
+    set:
+      governance.github.app.clientSecret.secretName: github-app
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: GITHUB_APP_CLIENT_ID
+          any: true
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: GITHUB_APP_CLIENT_SECRET
+          any: true
+
+  # `helm upgrade --reuse-values` from a release before D-222 has no `github` value.
+  - it: gives no GitHub App when the github value is missing
+    set:
+      governance.github: null
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: GITHUB_APP_CLIENT_ID
+          any: true
+
+  # A key or a name that YAML reads as another type is still a string to the API server.
+  - it: gives the Secret's name and key as strings, whatever they look like
+    set:
+      governance.github.app.clientId: Iv23liExampleClientId
+      governance.github.app.clientSecret.secretName: "1234"
+      governance.github.app.clientSecret.secretKey: "true"
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: GITHUB_APP_CLIENT_SECRET
+            valueFrom:
+              secretKeyRef:
+                name: "1234"
+                key: "true"
+
+  # A number is the App ID given by mistake: the client id has letters.
+  - it: refuses a client id that is a number
+    set:
+      governance.github.app.clientId: 123456
+    asserts:
+      - failedTemplate:
+          errorPattern: "governance.github.app.clientId must be the GitHub App's client id"
+
+  - it: refuses a github value that is not a map
+    set:
+      governance.github: x
+    asserts:
+      - failedTemplate:
+          errorPattern: "governance.github must be a map"
+
+  - it: refuses a github.app value that is not a map
+    set:
+      governance.github.app: x
+    asserts:
+      - failedTemplate:
+          errorPattern: "governance.github.app must be a map"
+
+  - it: refuses a clientSecret value that is not a map
+    set:
+      governance.github.app.clientId: Iv23liExampleClientId
+      governance.github.app.clientSecret: x
+    asserts:
+      - failedTemplate:
+          errorPattern: "governance.github.app.clientSecret must be a map"
+
+  # A number in a values file is a float, which would name another Secret.
+  - it: refuses a Secret name or key that is a number
+    set:
+      governance.github.app.clientId: Iv23liExampleClientId
+      governance.github.app.clientSecret.secretName: 12345678
+    asserts:
+      - failedTemplate:
+          errorPattern: "governance.github.app.clientSecret.secretName and secretKey must be strings"
+
+  - it: takes the default Secret when only the client id is in the values
+    set:
+      governance.github.app.clientId: Iv23liExampleClientId
+      governance.github.app.clientSecret: null
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: GITHUB_APP_CLIENT_SECRET
+            valueFrom:
+              secretKeyRef:
+                name: ehos-github-app
+                key: clientSecret
+
   - it: keeps TLS on for an external database when the tls value is missing
     set:
       governance.database.cloudnativepg.enabled: false
@@ -1734,3 +1933,23 @@ tests:
     asserts:
       - failedTemplate:
           errorMessage: 'dataAccess.productionBinding.defaultDuration must be a whole number of hours from 1h to maxDuration, not "0" (D-203)'
+
+  - it: lets a drain stop one of its pods at a time
+    template: templates/governance.yaml
+    documentSelector:
+      path: kind
+      value: PodDisruptionBudget
+    asserts:
+      - equal:
+          path: metadata.namespace
+          value: ehos-system
+      - equal:
+          path: spec
+          value:
+            maxUnavailable: 1
+            unhealthyPodEvictionPolicy: AlwaysAllow
+            selector:
+              matchLabels:
+                app.kubernetes.io/name: ehos
+                app.kubernetes.io/instance: ehos
+                app.kubernetes.io/component: governance

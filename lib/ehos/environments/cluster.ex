@@ -26,12 +26,14 @@ defmodule Ehos.Environments.Cluster do
         }
 
   @typedoc """
-  What is parked in the environment (D-216): how many messages, whether their stream is full, how
-  many parked messages the operator never saw, the oldest messages of each durable consumer (100
-  in all), those it could not park, and the requests of people the operator has not done yet.
+  What is parked in the environment (D-216): how many messages, and of each application (nil
+  when the operator did not say), whether their stream is full, how many parked messages the
+  operator never saw, the oldest messages of each durable consumer (100 in all), those it could
+  not park, and the requests of people the operator has not done yet.
   """
   @type parked :: %{
           count: non_neg_integer(),
+          counts: %{String.t() => non_neg_integer()} | nil,
           full: boolean(),
           unseen: non_neg_integer(),
           messages: [parked_message()],
@@ -136,18 +138,24 @@ defmodule Ehos.Environments.Cluster do
   @callback environment_status(name :: String.t()) ::
               {:ok, status()} | {:error, Ehos.Cluster.error()}
 
-  @doc "The status of every environment's object, by name."
+  @doc """
+  The status of every environment's object, by name, without how its durable consumers take their
+  messages and what is parked there (`delivery` empty, `parked` with nothing): those are many,
+  and only `c:environment_status/1` reads them (#2113).
+  """
   @callback environment_statuses() ::
               {:ok, %{optional(String.t()) => status()}} | {:error, Ehos.Cluster.error()}
 
   @doc """
-  Adds `requests`, in their order, to the requests on the environment's object that the operator
+  Adds `requests`, in their order, to the requests on `environment`'s object that the operator
   has not done yet (D-216), as a writer of its own, so that writing the environment again leaves
   them. A request there already keeps its place, and one the operator did already is left out.
   The object holds at most 100 requests the operator has not done: those past them are not
-  written. Answers the ids of `requests` that the object holds now or the operator did.
+  written. Answers the ids of `requests` that the object holds now or the operator did, or
+  `{:error, :not_found}` when no object of the environment's name is there, or the one there is
+  another environment's of that name (#2172).
   """
-  @callback request_parked(name :: String.t(), [request()]) ::
+  @callback request_parked(environment :: Environment.t(), [request()]) ::
               {:ok, [String.t()]} | {:error, Ehos.Cluster.error()}
 
   @doc "How long a call may take, in milliseconds."
@@ -155,6 +163,13 @@ defmodule Ehos.Environments.Cluster do
   def timeout, do: 5_000
 
   @impl_module Application.compile_env!(:ehos, [__MODULE__, :impl])
+
+  @doc """
+  The annotation on an environment's object that names the environment it was written for, by its
+  id (#2172): an object of a new environment of a removed one's name is not the removed one's.
+  """
+  @spec environment_id_annotation() :: String.t()
+  def environment_id_annotation, do: "#{Ehos.Cluster.group()}/environment-id"
 
   @doc "The implementation this build was compiled with."
   @spec current() :: module()
@@ -222,6 +237,19 @@ defmodule Ehos.Environments.Cluster do
   def handled?(object, id),
     do: id in List.wrap(get_in(object, ["status", "eventsParked", "handled"]))
 
+  # #2289: how many messages the consumers of each application have parked; nil from an operator
+  # that does not say.
+  defp counts(nil), do: nil
+
+  defp counts(counts),
+    do:
+      for(
+        %{"application" => application, "count" => count} <- List.wrap(counts),
+        is_binary(application) and is_integer(count),
+        into: %{},
+        do: {application, count}
+      )
+
   defp parked(object) do
     parked = get_in(object, ["status", "eventsParked"]) || %{}
 
@@ -232,6 +260,7 @@ defmodule Ehos.Environments.Cluster do
 
     %{
       count: parked["count"] || 0,
+      counts: counts(parked["counts"]),
       full: parked["full"] == true,
       unseen: parked["unseen"] || 0,
       messages: parked |> Map.get("messages") |> List.wrap() |> Enum.map(&parked_message/1),
@@ -326,10 +355,17 @@ defmodule Ehos.Environments.ClusterImpl do
 
   @impl true
   def apply_environment(%Environment{name: name, type: type} = environment) do
+    metadata =
+      %{"name" => name, "namespace" => Ehos.Cluster.namespace()}
+      |> maybe_put(
+        "annotations",
+        environment.id && %{Cluster.environment_id_annotation() => environment.id}
+      )
+
     object = %{
       "apiVersion" => @api_version,
       "kind" => @kind,
-      "metadata" => %{"name" => name, "namespace" => Ehos.Cluster.namespace()},
+      "metadata" => metadata,
       "spec" => spec(Atom.to_string(type), environment)
     }
 
@@ -353,9 +389,9 @@ defmodule Ehos.Environments.ClusterImpl do
   defp spec(type, _environment), do: %{"type" => type}
 
   @impl true
-  def request_parked(name, requests) do
+  def request_parked(%Environment{} = environment, requests) do
     deadline = System.monotonic_time(:millisecond) + Cluster.timeout()
-    request_parked(name, requests, {3, deadline})
+    request_parked(environment, requests, {3, deadline})
   end
 
   # The requests are written whole, so each write names the version it read: a request written
@@ -364,9 +400,17 @@ defmodule Ehos.Environments.ClusterImpl do
   # to a write was lost (#2129): one there already keeps its place, so the operator does the
   # requests in the order they were decided, and one the operator did already is not written again,
   # since the operator lists only the last requests it did and could do it twice.
-  defp request_parked(name, requests, {_tries, deadline} = budget) do
+  #
+  # #2172: an object that names another environment by its id is not this one's, which is gone; an
+  # object written before objects named theirs is taken as this one's.
+  defp request_parked(
+         %Environment{name: name} = environment,
+         requests,
+         {_tries, deadline} = budget
+       ) do
     with {:ok, left} <- left(deadline),
          {:ok, object} <- @api_version |> K8s.Client.get(@kind, path(name)) |> read(left),
+         :ok <- of_environment(object, environment),
          {:ok, left} <- left(deadline) do
       pending = Cluster.pending(object)
       ids = MapSet.new(pending, & &1["id"])
@@ -380,7 +424,7 @@ defmodule Ehos.Environments.ClusterImpl do
           object
           |> requests_applied(name, pending ++ Enum.map(new, &wire/1))
           |> run(left)
-          |> requested_again(name, requests, budget)
+          |> requested_again(environment, requests, budget)
           |> taken(taken)
     end
   end
@@ -405,10 +449,19 @@ defmodule Ehos.Environments.ClusterImpl do
     )
   end
 
-  defp requested_again({:error, :conflict}, name, requests, {tries, deadline}) when tries > 1,
-    do: request_parked(name, requests, {tries - 1, deadline})
+  defp requested_again({:error, :conflict}, environment, requests, {tries, deadline})
+       when tries > 1,
+       do: request_parked(environment, requests, {tries - 1, deadline})
 
   defp requested_again(result, _name, _requests, _budget), do: result
+
+  defp of_environment(object, %Environment{id: id}) do
+    case get_in(object, ["metadata", "annotations", Cluster.environment_id_annotation()]) do
+      nil -> :ok
+      ^id -> :ok
+      _another -> {:error, :not_found}
+    end
+  end
 
   defp left(deadline) do
     case deadline - System.monotonic_time(:millisecond) do
@@ -451,7 +504,22 @@ defmodule Ehos.Environments.ClusterImpl do
     operation = K8s.Client.list(@api_version, @kind, namespace: Ehos.Cluster.namespace())
 
     with {:ok, items} <- operation |> read() |> Ehos.Cluster.items() do
-      {:ok, Map.new(items, &{&1["metadata"]["name"], Cluster.status(&1)})}
+      {:ok, Map.new(items, &{&1["metadata"]["name"], &1 |> without_events() |> Cluster.status()})}
+    end
+  end
+
+  # The requests about parked messages too: with no `handled` beside them, each would read as
+  # waiting.
+  defp without_events(object) do
+    object
+    |> drop_in("status", ["eventsDelivery", "eventsParked"])
+    |> drop_in("spec", ["eventsParkedRequests"])
+  end
+
+  defp drop_in(object, key, keys) do
+    case object do
+      %{^key => %{} = part} -> %{object | key => Map.drop(part, keys)}
+      _other -> object
     end
   end
 

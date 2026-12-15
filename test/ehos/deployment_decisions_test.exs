@@ -87,7 +87,32 @@ defmodule Ehos.DeploymentDecisionsTest do
   # A promotion's decision is always bound to the version in force it was asked for against: one
   # that names none is a defect of its caller, not a decision with no binding.
   # What a promotion's decision is bound to, but `key`.
-  defp without(key), do: Keyword.delete([in_force: nil, assistant_in_force: nil], key)
+  defp without(key),
+    do: Keyword.delete([in_force: nil, assistant_in_force: nil, in_force_deployment: nil], key)
+
+  # #2466: the document shown is bound with the deployment that carried it.
+  test "a promotion's decision names the deployment in force it was asked for against" do
+    assert_raise KeyError, ~r/key :in_force_deployment not found/, fn ->
+      Deployments.decide_promoted(
+        nil,
+        nil,
+        %Ehos.Environments.Environment{},
+        @image,
+        %{manifest: %{application: "ledger", runtime: nil}},
+        without(:in_force_deployment),
+        %Deployment{}
+      )
+    end
+  end
+
+  test "a deployment takes the assistant document shown only with the deployment that carried it",
+       c do
+    for opts <- [[assistant_in_force: nil], [in_force_deployment: nil]] do
+      assert_raise ArgumentError, ~r/assistant_in_force: with in_force_deployment:/, fn ->
+        Deployments.deploy(c.admin, c.target, @image, Jason.encode!(v2()), opts)
+      end
+    end
+  end
 
   test "a promotion's decision names the assistant document it was asked for against" do
     assert_raise KeyError, ~r/key :assistant_in_force not found/, fn ->
@@ -700,7 +725,7 @@ defmodule Ehos.DeploymentDecisionsTest do
                     target,
                     @image,
                     parsed,
-                    [in_force: nil, assistant_in_force: nil],
+                    [in_force: nil, assistant_in_force: nil, in_force_deployment: nil],
                     candidate
                   )}
                end)
@@ -889,6 +914,11 @@ defmodule Ehos.DeploymentDecisionsTest do
 
       assert {:ok, deployment} = deploy(c.admin, c.target, eventful())
       assert_received {:deployment, written, [:pending]}
+
+      # D-226: and each engine consumer its grant's time, which Ehos.Deployments.GrantTimesTest holds.
+      [%{"granted" => granted} = subscription] = written["subscribes"]
+      assert Enum.map(granted, & &1["consumer"]) == subscription["consumers"]
+      written = %{written | "subscribes" => [Map.delete(subscription, "granted")]}
 
       assert Map.take(written, ["publishes", "subscribes"]) == %{
                "publishes" => [

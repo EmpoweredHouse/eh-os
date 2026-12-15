@@ -8,7 +8,7 @@ defmodule Ehos.Promotions.Review do
 
   import Ehos.Promotions.Lookup,
     only: [
-      assistant_moved?: 2,
+      assistant_moved?: 1,
       at: 1,
       parsed: 1,
       promotion: 1,
@@ -135,6 +135,7 @@ defmodule Ehos.Promotions.Review do
       services_hosts: [],
       service_callers: nil,
       assistants: nil,
+      assistants_opened_earlier: [],
       assistants_changed: false
     }
   end
@@ -156,14 +157,18 @@ defmodule Ehos.Promotions.Review do
   # D-214: each capability whose exposure, confirmation or guidance it changes for an assistant
   # against production's document in force, what it opens that production hides, which needs the
   # right to register as a change of authority does, as its approval counts it (#2052), and whether
-  # that document is no longer the one its approval is bound to (#2053), each document read once
+  # production's documents are no longer the ones its approval is bound to, as the approval decides
+  # it (#2053, #2490), each document read once
   # (#2154). Once decided, nil, nothing and no: production's document is then its own.
+  # #2246: of what it opens, what only an earlier deployment that may be in force again hides is
+  # named apart, since the list of changes compares with the newest alone.
   defp assistants_side(promotion, environment, true = _requested?) do
     side = Deployments.assistant_review(promotion.candidate, environment.id)
-    {side.changes, side.opened, assistant_moved?(promotion, side.in_force)}
+    earlier = side.opened -- Applications.opened_in(side.changes)
+    {side.changes, side.opened, earlier, assistant_moved?(promotion)}
   end
 
-  defp assistants_side(_promotion, _environment, false = _requested?), do: {nil, [], false}
+  defp assistants_side(_promotion, _environment, false = _requested?), do: {nil, [], [], false}
 
   defp production_side(scope, promotion, at) do
     person = person_of(scope)
@@ -181,7 +186,8 @@ defmodule Ehos.Promotions.Review do
     readers = readers_side(scope, promotion, requested?)
     {refusals, services_hosts} = waiting(promotion, readers, requested?)
 
-    {assistants, opened, assistants_moved?} = assistants_side(promotion, environment, requested?)
+    {assistants, opened, opened_earlier, assistants_moved?} =
+      assistants_side(promotion, environment, requested?)
 
     diff = %{Applications.diff(from, to) | capabilities_opened: opened}
     # Only a deployment moves the version in force in production, another promotion's (D-154): a
@@ -215,6 +221,7 @@ defmodule Ehos.Promotions.Review do
       services_hosts: services_hosts,
       service_callers: service_callers(scope, promotion, requested?),
       assistants: assistants,
+      assistants_opened_earlier: opened_earlier,
       assistants_changed: assistants_moved?
     }
   end
@@ -252,20 +259,23 @@ defmodule Ehos.Promotions.Review do
 
   # While it waits: why production would refuse it, and the hosts the candidate reaches through each
   # utility service it starts to ask for there (D-175). A decided promotion's manifest is not
-  # parsed again.
+  # parsed again. One that EHOS no longer reads is refused for its reasons, and the page still
+  # offers to refuse or withdraw it.
   defp waiting(_promotion, _readers, false = _requested?), do: {[], []}
 
-  defp waiting(
-         %Promotion{application: application, environment: environment} = promotion,
-         readers,
-         true
-       ) do
-    {:ok, parsed} = parsed(promotion.manifest_version)
+  defp waiting(%Promotion{} = promotion, readers, true),
+    do: waiting_for(promotion, parsed(promotion.manifest_version), readers)
+
+  defp waiting_for(%Promotion{} = promotion, {:ok, parsed}, readers) do
+    %Promotion{application: application, environment: environment} = promotion
     asked = Enum.map(parsed.manifest.runtime.services, & &1.name)
 
     {Deployments.refusals(environment, application, parsed) ++ readers.refused,
      Agreements.hosts_started(environment, application, asked)}
   end
+
+  defp waiting_for(_promotion, {:error, {:would_be_refused, reasons}}, readers),
+    do: {reasons ++ readers.refused, []}
 
   # D-175: the callers a promotion of a utility service that adds a host decides for. While it
   # waits, as its approval would read them now; once decided, as its request kept them.

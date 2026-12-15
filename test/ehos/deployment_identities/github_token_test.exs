@@ -89,10 +89,17 @@ defmodule Ehos.DeploymentIdentities.GitHubTokenTest do
           %{"ref" => "refs/heads/a\u202Eb"},
           %{"actor" => "grace\nadmin"},
           %{"environment" => "pre\u2028view"},
+          %{"ref" => "refs/heads/main\uFE00"},
           %{"ref_protected" => "maybe"}
         ] do
       assert verify(token(claims(changes)), keys) == {:error, :malformed, kid()},
              "#{inspect(changes)} was read"
     end
+  end
+
+  # D-220: a selector right after an emoji draws it, so a ref that holds one is read.
+  test "a ref with an emoji and its selector is read", %{keys: keys} do
+    assert {:ok, %{ref: "refs/heads/fix-❤\uFE0F"}} =
+             verify(token(claims(%{"ref" => "refs/heads/fix-❤\uFE0F"})), keys)
   end
 end

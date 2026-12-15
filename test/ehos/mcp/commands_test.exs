@@ -9,7 +9,7 @@ defmodule Ehos.Mcp.CommandsTest do
   import Ehos.McpFixtures
   import Hammox
 
-  alias Ehos.Mcp.{ApplicationsMock, GovernanceMock}
+  alias Ehos.Mcp.{ApplicationsMock, Checks, GovernanceMock}
 
   setup :set_mox_global
   setup :verify_on_exit!
@@ -75,6 +75,27 @@ defmodule Ehos.Mcp.CommandsTest do
 
       assert_received {:key, key}
       assert key =~ ~r/\Amcp-[A-Za-z0-9_-]{43}\z/
+    end
+
+    test "a command whose answer is larger than the MCP server reads is said to have been sent",
+         c do
+      token = token(%{"scope" => @both})
+      stub(GovernanceMock, :view, fn _settings, ^token -> {:ok, view(billing())} end)
+      expect_exchange(token)
+
+      expect(ApplicationsMock, :command, fn _settings,
+                                            @address,
+                                            :record,
+                                            _capability,
+                                            _input,
+                                            _key,
+                                            _credential ->
+        {:error, :too_large}
+      end)
+
+      assert c |> mcp("/staging", token, recording()) |> tool_error() ==
+               "The application took the recording, and answered with more than 256 KiB, " <>
+                 "which the MCP server does not read. Do not send it again."
     end
 
     # #2147: the engine compares a key with the contract and the command type, not the input.
@@ -267,7 +288,7 @@ defmodule Ehos.Mcp.CommandsTest do
                  "check that the application did not take it before you call the command again."
     end
 
-    test "shows the person a format character in the input as its code", c do
+    test "shows the person a character they may not see in the input as its code", c do
       token = token(%{"scope" => @both})
       stub(GovernanceMock, :view, fn _settings, ^token -> {:ok, view(billing())} end)
 
@@ -277,7 +298,13 @@ defmodule Ehos.Mcp.CommandsTest do
           %{
             "application" => "billing",
             "capability" => "billing.send_invoice",
-            "arguments" => %{"iban" => "PL61\u202E0001\u200B"}
+            "arguments" => %{
+              "iban" => "PL61\u202E0001\u200B",
+              "payee" => "Ada\uFE00 \u3164Lovelace\u115F",
+              "note" => "Paid ❤\uFE0F",
+              "\uFE0Fkey" => "\uFE0Fadmin\n\uFE0Fb",
+              "plane" => "\u{E010}0 \u{E0100}"
+            }
           },
           %{},
           @asks
@@ -287,6 +314,13 @@ defmodule Ehos.Mcp.CommandsTest do
                c |> mcp("/staging", token, call) |> result()
 
       assert message =~ ~s("iban": "PL61\\u202E0001\\u200B")
+      # D-220: a variation selector and a Hangul filler too; U+FE0F after a character draws it.
+      assert message =~ ~s("payee": "Ada\\uFE00 \\u3164Lovelace\\u115F")
+      assert message =~ ~s("note": "Paid ❤\uFE0F")
+      # After a quote or an escape it starts a value or follows a line feed, and draws nothing.
+      assert message =~ ~s("\\uFE0Fkey": "\\uFE0Fadmin\\n\\uFE0Fb")
+      # Past U+FFFF as a surrogate pair, so that five digits do not read as four and a character.
+      assert message =~ ~s("plane": "\\uE0100 \\uDB40\\uDD00")
     end
 
     test "one whose input is too large to show the person is not asked, and sends nothing", c do
@@ -342,6 +376,29 @@ defmodule Ehos.Mcp.CommandsTest do
 
       assert %{"error" => %{"data" => %{"requestState" => "Invalid request state"}}} =
                response(replayed)
+    end
+
+    test "is refused while two of the person's checks run, and a confirmed one says it was not sent",
+         c do
+      token = token(%{"scope" => @both, "sub" => "person-busy"})
+      stub(GovernanceMock, :view, fn _settings, ^token -> {:ok, view(billing())} end)
+
+      assert %{"requestState" => state} =
+               c |> mcp("/staging", token, send_invoice_call(%{}, @asks)) |> result()
+
+      holders = for _ <- 1..2, do: hold_check(c.checks, "person-busy")
+
+      assert c |> mcp("/staging", token, send_invoice_call(%{}, @asks)) |> tool_error() ==
+               Checks.refusal()
+
+      assert c
+             |> mcp("/staging", token, send_invoice_call(accepted(state), @asks))
+             |> tool_error() ==
+               Checks.refusal() <>
+                 " EHOS did not send this answer. If it sent an earlier answer to the same question, " <>
+                 "check that the application did not take it before you call the command again."
+
+      Enum.each(holders, &send(&1, :release))
     end
 
     test "a capability whose kind changed after the person confirmed it sends nothing", c do

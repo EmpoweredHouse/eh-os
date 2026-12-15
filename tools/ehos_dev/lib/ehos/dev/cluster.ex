@@ -37,6 +37,7 @@ defmodule Ehos.Dev.Cluster do
 
   alias Ehos.Dev.OutsideDatabase
   alias Ehos.Dev.Release
+  alias EhosPlatform.ClockImpl
   alias EhosPlatform.CommandRunnerImpl
   alias EhosPlatform.Install
 
@@ -101,7 +102,7 @@ defmodule Ehos.Dev.Cluster do
 
       iex> Ehos.Dev.Cluster.parse_config(\"""
       ...> metadata: {name: ehos}
-      ...> ports: [{port: "443:443", nodeFilters: [loadbalancer]}]
+      ...> ports: [{port: "127.0.0.1:443:443", nodeFilters: [loadbalancer]}]
       ...> registries: {create: {name: k3d-ehos-registry.localhost, hostPort: "5111"}}
       ...> \""")
       %Ehos.Dev.Cluster{name: "ehos", https_port: 443, registry: "k3d-ehos-registry.localhost", registry_port: 5111}
@@ -135,23 +136,26 @@ defmodule Ehos.Dev.Cluster do
 
   # A mistake in the file is reported with the field it is in, not as a MatchError. D-45: the
   # host's port is 443 because pods reach Traefik on 443, and the issuer's URL must be the same
-  # string on this machine and in the cluster.
+  # string on this machine and in the cluster. #2512: published on 127.0.0.1 alone, where the URL
+  # resolves, so that a listener on another address, as a CI runner's proxy on 127.0.0.2:443, does
+  # not take the port, and the network does not reach port 443.
   defp https_port!(config) do
     mappings =
       for %{"port" => mapping, "nodeFilters" => filters} <- List.wrap(config["ports"]),
           "loadbalancer" in List.wrap(filters),
-          [host, "443"] <- [String.split(to_string(mapping), ":")],
-          do: host
+          parts = String.split(to_string(mapping), ":"),
+          List.last(parts) == "443",
+          do: Enum.drop(parts, -1)
 
     case mappings do
-      ["443"] ->
+      [["127.0.0.1", "443"]] ->
         443
 
       _other ->
         invalid!(
           "ports",
-          "one load balancer mapping, 443:443, so that https://#{@host} is the same URL in the " <>
-            "cluster (D-45)"
+          "one load balancer mapping, 127.0.0.1:443:443, so that https://#{@host} is the same " <>
+            "URL in the cluster (D-45), and only this machine reaches it"
         )
     end
   end
@@ -228,12 +232,13 @@ defmodule Ehos.Dev.Cluster do
 
     * `:runner` — the `EhosPlatform.CommandRunner` to use. Defaults to running real programs.
     * `:config` — the contents of the k3d configuration. Defaults to reading `#{@config_file}`.
-    * `:port_free?` — a function telling whether a TCP port on this machine is free. Defaults to
-      `port_free?/2` with its defaults, which for a privileged port such as 443 can only see
-      listeners reachable on loopback.
+    * `:port_free?` — a function telling whether a TCP port is free at 127.0.0.1, where the
+      cluster publishes it. Defaults to `port_free?/2` with its defaults.
     * `:progress` — a function called with each `t:EhosPlatform.Report.event/0`: a step before
       it runs, a wait, a warning, or what another program printed. `Ehos.Dev.Progress.print/1`
       prints them.
+    * `:clock` — the `EhosPlatform.Clock` that waits before k3d tries again to make a cluster
+      whose port was taken while it started. Defaults to `EhosPlatform.ClockImpl`.
     * `:ca_file` — where `deploy/1` writes the CA's certificate. Defaults to `#{@ca_file}`.
     * `:outside_database_dir` — where `Ehos.Dev.OutsideDatabase` keeps the stand-in's entry, which
       `deploy/1` adds to its values and `down/1` deletes. Defaults to its `dir/0`.
@@ -254,12 +259,13 @@ defmodule Ehos.Dev.Cluster do
   def up(opts \\ []) do
     {cluster, runner, progress} = setup(opts)
     port_free? = Keyword.get(opts, :port_free?, &port_free?/1)
+    clock = Keyword.get(opts, :clock, ClockImpl)
 
     # D-79: what follows creating k3d is the installation every cluster gets.
     target = target(cluster, runner, progress)
 
     with {:ok, release} <- from_release(opts, runner),
-         :ok <- create(cluster, runner, progress, port_free?),
+         :ok <- create(cluster, runner, progress, port_free?, clock),
          :ok <- new_for_release(release, target),
          :ok <- own_traefik(cluster, target),
          :ok <- current_k3s(cluster, runner),
@@ -612,17 +618,24 @@ defmodule Ehos.Dev.Cluster do
     end
   end
 
-  @doc """
-  Whether nothing on this machine listens on TCP `port`, on any IPv4 or IPv6 address.
+  # Where the cluster publishes its ports (deploy/k3d/ehos.yaml).
+  @loopback {127, 0, 0, 1}
 
-  The cluster publishes its ports on every address, so a listener anywhere would make k3d fail
-  later and less clearly.
+  # Loopback answers in well under a millisecond; this only bounds a probe that nothing answers.
+  @probe_timeout 250
+
+  @doc """
+  Whether nothing on this machine listens on TCP `port` at 127.0.0.1.
+
+  The cluster publishes 443 and its registry on 127.0.0.1 alone, so only a listener that takes
+  that address would make k3d fail later and less clearly: one on 127.0.0.1, on every address, or
+  on IPv6's every address where it takes IPv4's too. One only at another address, as a CI
+  runner's proxy on 127.0.0.2:443 (#2512), does not stop the cluster, and is not reported.
 
   A port below 1024, such as 443 (D-45), may be one this user is not allowed to listen on, as on
   Linux without privileges, while Docker's daemon, which publishes it, is. Whether something
-  listens there is then asked by connecting to the loopback addresses, which finds a listener on
-  every address or on loopback, but not one bound only to another interface. Only a refused
-  connection counts as free; a timeout or any other error counts as taken.
+  listens there is then asked by connecting to 127.0.0.1, which finds the same listeners. Only a
+  refused connection counts as free; a timeout or any other error counts as taken.
 
   `listen` is `:gen_tcp.listen/2` unless a test gives another, as `connect` is
   `:gen_tcp.connect/4`.
@@ -632,49 +645,25 @@ defmodule Ehos.Dev.Cluster do
     listen = Keyword.get(opts, :listen, &:gen_tcp.listen/2)
     connect = Keyword.get(opts, :connect, &:gen_tcp.connect/4)
 
-    free_on?(port, :inet, listen, connect) and free_on?(port, :inet6, listen, connect)
-  end
-
-  # Loopback answers in well under a millisecond; this only bounds a probe that nothing answers.
-  @probe_timeout 250
-
-  defp free_on?(port, family, listen, connect) do
-    case listen.(port, listen_options(family)) do
+    case listen.(port, [:inet, ip: @loopback, reuseaddr: false]) do
       {:ok, socket} ->
         :ok = :gen_tcp.close(socket)
         true
 
       {:error, :eacces} ->
-        probe(family, connect.(loopback(family), port, [family, active: false], @probe_timeout))
-
-      # A machine without IPv6 has nothing listening on it.
-      {:error, reason} when family == :inet6 and reason in [:eafnosupport, :eaddrnotavail] ->
-        true
+        probe(connect.(@loopback, port, [:inet, active: false], @probe_timeout))
 
       {:error, _reason} ->
         false
     end
   end
 
-  defp listen_options(:inet), do: [:inet, ip: {0, 0, 0, 0}, reuseaddr: false]
+  # Only a refused connection shows that nothing listens; anything else, a timeout included,
+  # cannot tell and counts as taken.
+  defp probe({:error, :econnrefused}), do: true
+  defp probe({:error, _unknown}), do: false
 
-  defp listen_options(:inet6),
-    do: [:inet6, ip: {0, 0, 0, 0, 0, 0, 0, 0}, ipv6_v6only: true, reuseaddr: false]
-
-  defp loopback(:inet), do: {127, 0, 0, 1}
-  defp loopback(:inet6), do: {0, 0, 0, 0, 0, 0, 0, 1}
-
-  # Only a refused connection shows that nothing listens. For IPv6, a loopback address the machine
-  # does not have shows it too; anything else, a timeout included, cannot tell and counts as taken.
-  defp probe(_family, {:error, :econnrefused}), do: true
-
-  defp probe(:inet6, {:error, reason})
-       when reason in [:enetunreach, :eaddrnotavail, :ehostunreach, :eafnosupport],
-       do: true
-
-  defp probe(_family, {:error, _unknown}), do: false
-
-  defp probe(_family, {:ok, socket}) do
+  defp probe({:ok, socket}) do
     :ok = :gen_tcp.close(socket)
     false
   end
@@ -692,7 +681,7 @@ defmodule Ehos.Dev.Cluster do
     {cluster, runner, progress}
   end
 
-  defp create(cluster, runner, progress, port_free?) do
+  defp create(cluster, runner, progress, port_free?, clock) do
     if exists?(cluster, runner) do
       progress.({:step, "The cluster #{cluster.name} exists; keeping it"})
       require_https(cluster, runner)
@@ -700,7 +689,7 @@ defmodule Ehos.Dev.Cluster do
       case Enum.reject([cluster.https_port, cluster.registry_port], port_free?) do
         [] ->
           progress.({:step, "Creating the cluster #{cluster.name} (#{@config_file})"})
-          run(runner, "k3d", ["cluster", "create", "--config", config_file()])
+          create_cluster(runner, progress, clock, 1)
 
         [taken | _] ->
           {:error,
@@ -709,6 +698,65 @@ defmodule Ehos.Dev.Cluster do
       end
     end
   end
+
+  # #2420: a port free when it was checked can be taken before k3d's load balancer binds it, as on
+  # a CI runner. When k3d then says it rolled back the cluster it could not start, the cluster is
+  # made again after a wait, a few times, before the failure is said. A rollback that failed leaves
+  # what k3d made, so that failure is said at once.
+  @create_attempts 3
+  @create_wait 10_000
+
+  defp create_cluster(runner, progress, clock, attempt) do
+    runner.run("k3d", ["cluster", "create", "--config", config_file()])
+    |> created(runner, progress, clock, attempt)
+  end
+
+  defp created({_output, 0}, _runner, _progress, _clock, _attempt), do: :ok
+
+  defp created({output, status}, runner, progress, clock, attempt)
+       when is_binary(output) and attempt < @create_attempts do
+    if output =~ "address already in use" and output =~ "all changes have been rolled back" do
+      progress.(
+        {:warning, "A port the cluster needs was taken while k3d started it",
+         "k3d removed what it made. Trying again in #{div(@create_wait, 1000)} seconds " <>
+           "(attempt #{attempt + 1} of #{@create_attempts})."}
+      )
+
+      :ok = clock.sleep(@create_wait)
+      create_cluster(runner, progress, clock, attempt + 1)
+    else
+      k3d_failure({output, status})
+    end
+  end
+
+  defp created(result, _runner, _progress, _clock, _attempt), do: k3d_failure(result)
+
+  defp k3d_failure({output, _status} = result) when is_binary(output) do
+    {:error, message} = failure("k3d", result)
+
+    {:error,
+     message <>
+       port_hint(
+         output =~ "address already in use",
+         output =~ "all changes have been rolled back"
+       )}
+  end
+
+  defp k3d_failure(result), do: failure("k3d", result)
+
+  defp port_hint(true = _port_taken?, true = _rolled_back?),
+    do:
+      "\nA port the cluster needs (#{@config_file}) was taken while k3d started it. " <>
+        "Stop whatever listens on it, then run this again"
+
+  # What k3d could not remove would be kept as a cluster that exists.
+  defp port_hint(true, false),
+    do:
+      "\nA port the cluster needs (#{@config_file}) was taken while k3d started it, and k3d " <>
+        "could not remove what it made. Run `mix ehos.cluster down`, stop whatever listens on " <>
+        "the port, then run this again"
+
+  defp port_hint(false, _rolled_back?), do: ""
 
   # The chart's PostgreSQL instances, as its values.yaml lists them, with `shared` sized for the
   # cluster tests, the keeper's and the data gateway's CPU requests, and the CPU an environment's

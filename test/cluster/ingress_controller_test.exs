@@ -31,7 +31,8 @@ defmodule Ehos.Cluster.IngressControllerTest do
       for {selector, port} <- [
             {"cnpg.io/cluster=ehos-governance-db,cnpg.io/instanceRole=primary", 5432},
             {"app.kubernetes.io/component=openbao", 8200},
-            {"app.kubernetes.io/component=telemetry-store", 9428}
+            {"app.kubernetes.io/component=telemetry-store", 9428},
+            {"app.kubernetes.io/component=telemetry-store-proxy", 8427}
           ] do
         output =
           probe(@controller, pod_ip!(namespace(), selector), port, dir, @traefik,

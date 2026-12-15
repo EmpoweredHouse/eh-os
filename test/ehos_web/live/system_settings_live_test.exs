@@ -4,17 +4,18 @@ defmodule EhosWeb.SystemSettingsLiveTest do
   import Phoenix.LiveViewTest
   import Ehos.AccountsFixtures
 
-  test "the account menu leads to the account's settings and the system's, not to the theme",
+  test "the account leads to its profile, which holds the theme, and the account menu has no theme",
        %{conn: conn} do
-    {:ok, view, _html} = conn |> log_in_person(person_fixture()) |> live(~p"/credentials")
+    {:ok, view, _html} = conn |> log_in_person(person_fixture()) |> live(~p"/account/credentials")
 
-    assert has_element?(view, ~s|#account #nav-settings[href="/people/settings"]|)
-    assert has_element?(view, ~s|#account #nav-system-settings[href="/system/settings"]|)
+    assert has_element?(view, ~s|#object-tabs #object-tab-profile[href="/account/profile"]|)
+    refute has_element?(view, "#account-system-settings")
     refute has_element?(view, "#theme-toggle")
   end
 
   test "offers the three themes, in the page and nowhere else", %{conn: conn} do
-    {:ok, view, _html} = conn |> log_in_person(person_fixture()) |> live(~p"/system/settings")
+    {:ok, view, _html} =
+      conn |> log_in_person(person_fixture()) |> live(~p"/account/profile/theme")
 
     for theme <- ~w(system light dark) do
       assert has_element?(view, "#theme #theme-toggle [data-phx-theme=#{theme}]")
@@ -28,7 +29,7 @@ defmodule EhosWeb.SystemSettingsLiveTest do
   # the top bar's theme beside the page's.
   test "someone without the console gets it bare, with the theme once", %{conn: conn} do
     {:ok, view, _html} =
-      conn |> log_in_person(person_fixture(), member: false) |> live(~p"/system/settings")
+      conn |> log_in_person(person_fixture(), member: false) |> live(~p"/account/profile/theme")
 
     refute has_element?(view, "#sidebar")
     assert has_element?(view, "#theme #theme-toggle")
@@ -38,6 +39,6 @@ defmodule EhosWeb.SystemSettingsLiveTest do
   end
 
   test "someone signed out is sent to log in", %{conn: conn} do
-    assert {:error, {:redirect, %{to: "/people/log-in"}}} = live(conn, ~p"/system/settings")
+    assert {:error, {:redirect, %{to: "/people/log-in"}}} = live(conn, ~p"/account/profile/theme")
   end
 end

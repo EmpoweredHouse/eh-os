@@ -131,6 +131,44 @@ defmodule EhosWeb.AuditControllerTest do
       end
     end
 
+    test "narrows to a place and an outcome, and keeps both in the next page", c do
+      version = submit_manifest!(c.auditor)
+      at = DateTime.add(DateTime.utc_now(), 3600, :second)
+
+      [older, newer] =
+        for n <- 1..2 do
+          Repo.insert!(%Event{
+            occurred_at: DateTime.add(at, n, :second),
+            via: :api,
+            action: "role_binding.grant",
+            outcome: :refused,
+            reason: "missing_capability",
+            application_id: version.application_id
+          })
+        end
+
+      refusals!(c.nobody, 1)
+      query = [where: "application:office", outcome: "refused", limit: 1]
+
+      conn = c.conn |> as(c.auditor) |> get(~p"/api/v1/audit?#{query}")
+
+      assert [%{"id" => id, "application" => "office", "outcome" => "refused"}] =
+               json_response(conn, 200)["events"]
+
+      assert id == newer.id
+
+      assert %{"events" => [%{"id" => next_id}]} =
+               c.conn
+               |> as(c.auditor)
+               |> get(~p"/api/v1/audit?#{Keyword.put(query, :after, next_after(conn))}")
+               |> json_response(200)
+
+      assert next_id == older.id
+      [link] = get_resp_header(conn, "link")
+      assert link =~ "where=application%3Aoffice"
+      assert link =~ "outcome=refused"
+    end
+
     test "gives no next page after a page that is not full", c do
       conn = c.conn |> as(c.auditor) |> get(~p"/api/v1/audit?limit=500")
       assert %{"events" => _} = json_response(conn, 200)
@@ -171,7 +209,16 @@ defmodule EhosWeb.AuditControllerTest do
           padding: false
         )
 
-      for query <- ["limit=0", "limit=501", "limit=x", "after=nonsense", "after=" <> far] do
+      for query <- [
+            "limit=0",
+            "limit=501",
+            "limit=x",
+            "after=nonsense",
+            "after=" <> far,
+            "where=office",
+            "where=application:",
+            "outcome=maybe"
+          ] do
         assert %{"error" => "invalid"} =
                  c.conn |> as(c.nobody) |> get("/api/v1/audit?" <> query) |> json_response(422)
       end

@@ -194,6 +194,31 @@ spec:
                   format: int64
                   minimum: 1
                   type: integer
+                eventsAwaited:
+                  description: 'Each durable consumer a grant names that the operator has not made yet, and since when it wants it: once made, the consumer starts 5 minutes before that (D-206). The time holds only while the deployment that names the consumer keeps its uid and generation.'
+                  items:
+                    properties:
+                      consumer:
+                        maxLength: 255
+                        type: string
+                      deployment:
+                        maxLength: 63
+                        type: string
+                      generation:
+                        minimum: 1
+                        type: integer
+                      since:
+                        format: date-time
+                        type: string
+                    required:
+                      - consumer
+                      - since
+                    type: object
+                  maxItems: 256
+                  type: array
+                  x-kubernetes-list-map-keys:
+                    - consumer
+                  x-kubernetes-list-type: map
                 eventsDelivery:
                   description: How each durable consumer for events takes its messages, read on the operator's last pass (D-206).
                   items:
@@ -259,7 +284,7 @@ spec:
                       - floor
                       - problems
                     type: object
-                  maxItems: 1024
+                  maxItems: 256
                   type: array
                   x-kubernetes-list-map-keys:
                     - consumer
@@ -274,6 +299,24 @@ spec:
                       format: int64
                       minimum: 0
                       type: integer
+                    counts:
+                      description: How many parked messages the durable consumers of each application have, from the operator's last pass that read them.
+                      items:
+                        properties:
+                          application:
+                            maxLength: 63
+                            type: string
+                          count:
+                            format: int64
+                            minimum: 0
+                            type: integer
+                        required:
+                          - application
+                          - count
+                        type: object
+                      maxItems: 256
+                      type: array
+                      x-kubernetes-list-type: atomic
                     full:
                       type: boolean
                     handled:
@@ -394,7 +437,7 @@ spec:
                       minimum: 0
                       type: integer
                     waiting:
-                      description: "The requests that the operator could not do on its last pass, each with why: a copy that does not fit the room of its publisher's stream, or one NATS takes no more, whose sequence it names (D-218)."
+                      description: "The requests that the operator could not do, each with why, as the last pass that reached it said: a copy that does not fit the room of its publisher's stream, or one NATS takes no more, whose sequence it names (D-218)."
                       items:
                         properties:
                           id:

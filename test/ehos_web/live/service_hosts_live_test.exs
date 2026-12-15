@@ -15,6 +15,9 @@ defmodule EhosWeb.ServiceHostsLiveTest do
   alias Ehos.Deployments
   alias Ehos.Services.Agreements
 
+  # An environment's page reads its state from the cluster when it opens.
+  setup do: mock_environment_status_not_found()
+
   @moduletag evidence: "D-175"
 
   @v2 "test/support/fixtures/manifests/ledger.v2.json"
@@ -82,7 +85,7 @@ defmodule EhosWeb.ServiceHostsLiveTest do
 
   test "the service's tab shows its hosts and that the application's side waits", c do
     {:ok, view, _html} =
-      live(c.conn, ~p"/applications/#{c.service.name}?#{[environment: c.target.name]}")
+      live(c.conn, ~p"/applications/#{c.service.name}/environments/#{c.target.name}")
 
     assert has_element?(view, "#service-hosts", "api.office.example.org:443")
     assert has_element?(view, "#service-caller-#{c.caller.name}", "waits for the application")
@@ -90,7 +93,7 @@ defmodule EhosWeb.ServiceHostsLiveTest do
 
   test "the application's tab shows the hosts, and its side agrees and withdraws there", c do
     {:ok, view, _html} =
-      live(c.conn, ~p"/applications/#{c.caller.name}?#{[environment: c.target.name]}")
+      live(c.conn, ~p"/applications/#{c.caller.name}/environments/#{c.target.name}")
 
     assert has_element?(view, "#services-called-hosts")
     assert has_element?(view, "#service-called-#{c.service.name}", "api.office.example.org:443")
@@ -106,7 +109,7 @@ defmodule EhosWeb.ServiceHostsLiveTest do
 
   test "a page shown before the hosts changed agrees to nothing", c do
     {:ok, view, _html} =
-      live(c.conn, ~p"/applications/#{c.caller.name}?#{[environment: c.target.name]}")
+      live(c.conn, ~p"/applications/#{c.caller.name}/environments/#{c.target.name}")
 
     more = [
       %{"host" => "api.office.example.org", "port" => 443},

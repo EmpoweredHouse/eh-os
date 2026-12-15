@@ -212,7 +212,9 @@ defmodule EhosWeb.EphemeralEnvironmentsTest do
           "application" => "ledger"
         })
 
-      {:ok, view, _html} = live(log_in_person(c.conn, c.deployer), ~p"/environments?new")
+      {:ok, view, _html} =
+        live(log_in_person(c.conn, c.deployer), ~p"/installation/environments?new")
+
       refute has_element?(view, "#at-count")
 
       view
@@ -223,7 +225,7 @@ defmodule EhosWeb.EphemeralEnvironmentsTest do
 
       assert has_element?(view, "#flash-error", "maximum number of ephemeral environments: 1")
       row = "#at-count-row-#{held.id}"
-      assert has_element?(view, "#{row} a[href='/environments/ledger-pr-1']")
+      assert has_element?(view, "#{row} a[href='/installation/environments/ledger-pr-1']")
       assert has_element?(view, row, "No build")
       assert Environments.get_environment_by_name("ledger-pr-2") == nil
 
@@ -313,7 +315,8 @@ defmodule EhosWeb.EphemeralEnvironmentsTest do
 
   describe "the console" do
     test "a deployer makes one for their application, sees when it expires, and extends it", c do
-      {:ok, view, _html} = live(log_in_person(c.conn, c.deployer), ~p"/environments?new")
+      {:ok, view, _html} =
+        live(log_in_person(c.conn, c.deployer), ~p"/installation/environments?new")
 
       # A deployer may make only an ephemeral environment, of the applications they deploy.
       assert has_element?(view, "#environment_type option[value=ephemeral]")
@@ -338,7 +341,9 @@ defmodule EhosWeb.EphemeralEnvironmentsTest do
       assert has_element?(view, "#environments-#{environment.id}-application", "ledger")
       assert has_element?(view, "#environments-#{environment.id}-expires")
 
-      {:ok, page, _html} = live(log_in_person(c.conn, c.deployer), ~p"/environments/ledger-pr-2")
+      {:ok, page, _html} =
+        live(log_in_person(c.conn, c.deployer), ~p"/installation/environments/ledger-pr-2")
+
       assert has_element?(page, "#environment-application", "ledger")
       assert has_element?(page, "#environment-template", "standard")
 
@@ -360,7 +365,7 @@ defmodule EhosWeb.EphemeralEnvironmentsTest do
 
     # #688: the form reads the templates each time it opens, not once with the page.
     test "a template made the default while the list was open is the one the form chooses", c do
-      {:ok, view, _html} = live(log_in_person(c.conn, c.deployer), ~p"/environments")
+      {:ok, view, _html} = live(log_in_person(c.conn, c.deployer), ~p"/installation/environments")
       {:ok, newer} = Templates.create(Scope.for_person(c.admin), %{"name" => "newer"})
       {:ok, _} = Templates.update(Scope.for_person(c.admin), newer, %{"default" => true})
 
@@ -381,7 +386,9 @@ defmodule EhosWeb.EphemeralEnvironmentsTest do
       )
 
       # An administrator is offered production first, so the template's field appears on the change.
-      {:ok, view, _html} = live(log_in_person(c.conn, c.admin), ~p"/environments?new")
+      {:ok, view, _html} =
+        live(log_in_person(c.conn, c.admin), ~p"/installation/environments?new")
+
       refute has_element?(view, "#environment-template")
 
       view
@@ -405,8 +412,8 @@ defmodule EhosWeb.EphemeralEnvironmentsTest do
       assert DateTime.diff(environment.expires_at, before) in (24 * 3600)..(24 * 3600 + 5)
     end
 
-    # #1210: in the list, Remove sits at the end of the row, or under the name on a narrow
-    # screen, and the typed confirmation opens under the list, never in the row.
+    # #1210: in the list, Remove sits at the end of the row, at every width, and the typed
+    # confirmation opens under the list, never in the row.
     test "the list opens the typed removal under it, for an environment the person may remove",
          c do
       {:ok, environment} =
@@ -416,11 +423,11 @@ defmodule EhosWeb.EphemeralEnvironmentsTest do
         })
 
       production = environment_fixture(%{type: "production", name: "eu-1210"})
-      {:ok, view, _html} = live(log_in_person(c.conn, c.deployer), ~p"/environments")
+      {:ok, view, _html} = live(log_in_person(c.conn, c.deployer), ~p"/installation/environments")
       row = "#environments-#{environment.id}"
 
-      assert has_element?(view, "#{row} > td:last-child #{row}-remove.hidden")
-      assert has_element?(view, "#{row} > td:first-child #{row}-remove-narrow")
+      assert has_element?(view, "#{row} > td:nth-last-child(2) #{row}-remove")
+      refute has_element?(view, "#{row}-remove-narrow")
       refute has_element?(view, "#remove-ledger-pr-5")
 
       view |> element("#{row}-remove") |> render_click()
@@ -443,7 +450,7 @@ defmodule EhosWeb.EphemeralEnvironmentsTest do
       view |> form("#remove-ledger-pr-5", remove: %{confirm: "ledger"}) |> render_submit()
       assert has_element?(view, "#remove-ledger-pr-5-confirm-errors")
       view |> element("#removing-cancel") |> render_click()
-      view |> element("#{row}-remove-narrow") |> render_click()
+      view |> element("#{row}-remove") |> render_click()
       refute has_element?(view, "#remove-ledger-pr-5-confirm-errors")
       assert has_element?(view, "#removing-ledger-pr-5[phx-mounted] #remove-ledger-pr-5")
       # The field and its button stand level, as a form in a row with its action does.
@@ -462,7 +469,7 @@ defmodule EhosWeb.EphemeralEnvironmentsTest do
           "application" => "ledger"
         })
 
-      {:ok, view, _html} = live(log_in_person(c.conn, c.deployer), ~p"/environments")
+      {:ok, view, _html} = live(log_in_person(c.conn, c.deployer), ~p"/installation/environments")
       view |> element("#environments-#{environment.id}-remove") |> render_click()
       assert has_element?(view, "#removing #remove-ledger-pr-6")
 
@@ -492,7 +499,7 @@ defmodule EhosWeb.EphemeralEnvironmentsTest do
             {"extend", %{"extend" => %{"hours" => "0"}}, "#extend_hours-errors"}
           ] do
         {:ok, page, _html} =
-          live(log_in_person(c.conn, c.deployer), ~p"/environments/ledger-pr-4")
+          live(log_in_person(c.conn, c.deployer), ~p"/installation/environments/ledger-pr-4")
 
         render_submit(page, event, params)
         assert has_element?(page, said)
@@ -508,7 +515,9 @@ defmodule EhosWeb.EphemeralEnvironmentsTest do
       operator = person_fixture()
       bind_role(operator, "ehos.platform_operator")
 
-      {:ok, view, _html} = live(log_in_person(c.conn, operator), ~p"/environments/eu")
+      {:ok, view, _html} =
+        live(log_in_person(c.conn, operator), ~p"/installation/environments/eu")
+
       refute has_element?(view, "#remove-environment")
       refute has_element?(view, "#extend-environment")
     end

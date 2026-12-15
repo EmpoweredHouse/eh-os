@@ -319,7 +319,7 @@ defmodule EhosWeb.FirstVisitTest do
 
       # Logged in again as themselves, which goes to their settings: the mark goes too.
       again = first |> recycle() |> post(~p"/people/log-in", log_in)
-      assert redirected_to(again) == ~p"/people/settings"
+      assert redirected_to(again) == ~p"/account/profile"
       assert get_session(again, :landing) == nil
 
       home = again |> recycle() |> get(~p"/") |> html_response(200)

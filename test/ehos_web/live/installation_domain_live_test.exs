@@ -30,9 +30,9 @@ defmodule EhosWeb.InstallationDomainLiveTest do
   } do
     mock_domain_records(DNSZone.values(@host))
 
-    {:ok, view, _html} = live(conn, ~p"/installation/domain")
+    {:ok, view, _html} = live(conn, ~p"/installation/domains")
 
-    assert has_element?(view, "#provider-other[aria-current=page]")
+    assert has_element?(view, "#provider-select option[value=other][selected]")
     assert has_element?(view, "#record-3-name-other-text", "_acme-challenge.ehos.test")
     assert has_element?(view, "#record-3-name-other-copy[data-value='_acme-challenge.ehos.test']")
 
@@ -73,9 +73,9 @@ defmodule EhosWeb.InstallationDomainLiveTest do
     end
 
     test "give Route 53 the part of each name before the zone", %{conn: conn} do
-      {:ok, view, _html} = live(conn, ~p"/installation/domain?provider=route53")
+      {:ok, view, _html} = live(conn, ~p"/installation/domains?provider=route53")
 
-      assert has_element?(view, "#provider-route53[aria-current=page]")
+      assert has_element?(view, "#provider-select option[value=route53][selected]")
       assert has_element?(view, "#provider-note", "Open the hosted zone of test.")
       assert has_element?(view, "#record-2-name-route53-copy[data-value='_acme-dns.ehos']")
       assert has_element?(view, "#record-1-name-route53-copy[data-value='*.ehos']")
@@ -83,7 +83,7 @@ defmodule EhosWeb.InstallationDomainLiveTest do
     end
 
     test "give Cloud DNS each value with its trailing dot", %{conn: conn} do
-      {:ok, view, _html} = live(conn, ~p"/installation/domain?provider=cloud-dns")
+      {:ok, view, _html} = live(conn, ~p"/installation/domains?provider=cloud-dns")
 
       assert has_element?(view, "#provider-note", "Keep the trailing dot of a name.")
       assert has_element?(view, "#record-2-value-cloud-dns-copy[data-value='ehos.test.']")
@@ -92,7 +92,7 @@ defmodule EhosWeb.InstallationDomainLiveTest do
     test "give Cloudflare a CAA record as three fields, and the A records with no proxy", %{
       conn: conn
     } do
-      {:ok, view, _html} = live(conn, ~p"/installation/domain?provider=cloudflare")
+      {:ok, view, _html} = live(conn, ~p"/installation/domains?provider=cloudflare")
 
       assert has_element?(view, "#record-5-flags-cloudflare-copy[data-value='0']")
       assert has_element?(view, "#record-5-tag-cloudflare-copy[data-value='issuewild']")
@@ -104,9 +104,9 @@ defmodule EhosWeb.InstallationDomainLiveTest do
 
     test "give GoDaddy each name before the zone, a name in a value without its dot, and a CAA record whole",
          %{conn: conn} do
-      {:ok, view, _html} = live(conn, ~p"/installation/domain?provider=godaddy")
+      {:ok, view, _html} = live(conn, ~p"/installation/domains?provider=godaddy")
 
-      assert has_element?(view, "#provider-godaddy[aria-current=page]")
+      assert has_element?(view, "#provider-select option[value=godaddy][selected]")
       assert has_element?(view, "#provider-note", "CAA RDATA")
       assert has_element?(view, "#record-2-name-godaddy-copy[data-value='_acme-dns.ehos']")
       assert has_element?(view, "#record-2-value-godaddy-copy[data-value='ehos.test']")
@@ -119,13 +119,21 @@ defmodule EhosWeb.InstallationDomainLiveTest do
       assert has_element?(view, ~s(#record-4-value-godaddy-copy[data-value='#{@console_caa}']))
     end
 
-    test "change on a click, in the page's address", %{conn: conn} do
-      {:ok, view, _html} = live(conn, ~p"/installation/domain")
+    test "change when one is chosen, in the page's address", %{conn: conn} do
+      {:ok, view, _html} = live(conn, ~p"/installation/domains")
 
-      view |> element("#provider-cloudflare") |> render_click()
+      view |> form("#provider-form") |> render_change(%{"provider" => "cloudflare"})
 
-      assert_patched(view, ~p"/installation/domain?provider=cloudflare")
+      assert_patched(view, ~p"/installation/domains?provider=cloudflare")
       assert has_element?(view, "#record-0-name-cloudflare-copy[data-value='ehos']")
+    end
+
+    test "stay as they are on a crafted change without a provider", %{conn: conn} do
+      {:ok, view, _html} = live(conn, ~p"/installation/domains?provider=cloudflare")
+
+      render_hook(view, "provider", %{})
+
+      assert has_element?(view, "#provider-select option[value=cloudflare][selected]")
     end
   end
 
@@ -137,7 +145,7 @@ defmodule EhosWeb.InstallationDomainLiveTest do
       mock_domain_records(DNSZone.values(@host))
       DNSZone.stub(DNSZone.made(@host), host: @host)
 
-      {:ok, view, _html} = live(conn, ~p"/installation/domain")
+      {:ok, view, _html} = live(conn, ~p"/installation/domains")
       view |> element("#check-now") |> render_click()
       render_async(view)
 
@@ -163,7 +171,7 @@ defmodule EhosWeb.InstallationDomainLiveTest do
         host: @host
       )
 
-      {:ok, view, _html} = live(conn, ~p"/installation/domain")
+      {:ok, view, _html} = live(conn, ~p"/installation/domains")
       view |> element("#check-now") |> render_click()
       render_async(view)
 
@@ -194,7 +202,7 @@ defmodule EhosWeb.InstallationDomainLiveTest do
       mock_domain_records(DNSZone.values(@host))
       DNSZone.stub(Map.put(DNSZone.made(@host), {@host, :aaaa}, ["2001:db8::10"]), host: @host)
 
-      {:ok, view, _html} = live(conn, ~p"/installation/domain")
+      {:ok, view, _html} = live(conn, ~p"/installation/domains")
       view |> element("#check-now") |> render_click()
       render_async(view)
 
@@ -209,7 +217,7 @@ defmodule EhosWeb.InstallationDomainLiveTest do
       mock_domain_records(DNSZone.values(@host))
       DNSZone.stub(DNSZone.made(@host), host: @host, silent: true)
 
-      {:ok, view, _html} = live(conn, ~p"/installation/domain")
+      {:ok, view, _html} = live(conn, ~p"/installation/domains")
       view |> element("#check-now") |> render_click()
       render_async(view)
 
@@ -230,7 +238,7 @@ defmodule EhosWeb.InstallationDomainLiveTest do
       now = ~U[2026-11-06 10:00:00.000000Z]
       mock_utc_now(now)
 
-      {:ok, view, _html} = live(conn, ~p"/installation/domain")
+      {:ok, view, _html} = live(conn, ~p"/installation/domains")
       view |> element("#check-now") |> render_click()
       render_async(view)
 
@@ -251,7 +259,7 @@ defmodule EhosWeb.InstallationDomainLiveTest do
   test "says an installation without public certificates needs no records", %{conn: conn} do
     mock_domain_records(:off)
 
-    {:ok, view, _html} = live(conn, ~p"/installation/domain")
+    {:ok, view, _html} = live(conn, ~p"/installation/domains")
 
     assert has_element?(view, "#no-public-certificates")
     refute has_element?(view, "#domain-records")
@@ -261,7 +269,7 @@ defmodule EhosWeb.InstallationDomainLiveTest do
   test "says how to give the values when EHOS does not know them", %{conn: conn} do
     mock_domain_records(:unknown)
 
-    {:ok, view, _html} = live(conn, ~p"/installation/domain")
+    {:ok, view, _html} = live(conn, ~p"/installation/domains")
 
     assert has_element?(view, "#values-unknown", "ehosctl install")
     refute has_element?(view, "#check-now")
@@ -287,7 +295,7 @@ defmodule EhosWeb.InstallationDomainLiveTest do
       }
     ])
 
-    {:ok, view, _html} = live(conn, ~p"/installation/domain")
+    {:ok, view, _html} = live(conn, ~p"/installation/domains")
     render_async(view)
 
     assert has_element?(view, "#address-0", "ledger.staging.ehos.test")
@@ -297,7 +305,7 @@ defmodule EhosWeb.InstallationDomainLiveTest do
   test "says each address has its certificate", %{conn: conn} do
     mock_domain_records(:off)
 
-    {:ok, view, _html} = live(conn, ~p"/installation/domain")
+    {:ok, view, _html} = live(conn, ~p"/installation/domains")
     render_async(view)
 
     assert has_element?(
@@ -312,14 +320,14 @@ defmodule EhosWeb.InstallationDomainLiveTest do
     mock_domain_records(:off)
     mock_list_certificates_telling(self())
 
-    first = conn |> get(~p"/installation/domain") |> html_response(200)
+    first = conn |> get(~p"/installation/domains") |> html_response(200)
 
     assert first |> LazyHTML.from_document() |> LazyHTML.query("#no-addresses") |> LazyHTML.text() =~
              "EHOS lists the certificates of the addresses."
 
     refute_received :listed
 
-    {:ok, view, _html} = live(conn, ~p"/installation/domain")
+    {:ok, view, _html} = live(conn, ~p"/installation/domains")
     render_async(view)
 
     assert has_element?(
@@ -338,7 +346,7 @@ defmodule EhosWeb.InstallationDomainLiveTest do
     mock_domain_records(:off)
     mock_list_certificates({:error, :timeout})
 
-    {:ok, view, _html} = live(conn, ~p"/installation/domain")
+    {:ok, view, _html} = live(conn, ~p"/installation/domains")
     render_async(view)
 
     assert has_element?(
@@ -352,7 +360,7 @@ defmodule EhosWeb.InstallationDomainLiveTest do
     mock_domain_records(:off)
     mock_list_certificates_raising("the list stopped")
 
-    {:ok, view, _html} = live(conn, ~p"/installation/domain")
+    {:ok, view, _html} = live(conn, ~p"/installation/domains")
     render_async(view)
 
     assert has_element?(
@@ -370,12 +378,12 @@ defmodule EhosWeb.InstallationDomainLiveTest do
 
     # Not followed: the Installation page's reading of the cluster, in a task, can still hold a
     # database connection of this test's sandbox when the page stops.
-    assert has_element?(view, "#domain-records-link[href='/installation/domain']", "DNS records")
+    assert has_element?(view, "#object-tab-domains[href='/installation/domains']", "Domains")
   end
 
   test "is refused without a platform capability", %{conn: conn} do
     assert {:error, {:redirect, %{to: "/"}}} =
-             conn |> log_in_person(person_fixture()) |> live(~p"/installation/domain")
+             conn |> log_in_person(person_fixture()) |> live(~p"/installation/domains")
   end
 
   defp mock_domain_records(said),

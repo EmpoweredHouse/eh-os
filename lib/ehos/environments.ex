@@ -38,6 +38,8 @@ defmodule Ehos.Environments do
       Environment,
       Ephemeral,
       Quotas,
+      ShownStatus,
+      ShownStatusImpl,
       Template,
       TemplateBinding,
       TemplatePeopleAgreement,
@@ -51,7 +53,7 @@ defmodule Ehos.Environments do
   alias Ehos.Accounts.Scope
   alias Ehos.Audit
   alias Ehos.Authority
-  alias Ehos.Environments.{Cluster, Environment, Ephemeral, Templates}
+  alias Ehos.Environments.{Cluster, Environment, Ephemeral, ShownStatus, Templates}
   alias Ehos.Repo
 
   # Checked against the catalogue when this module compiles, so a misspelt name does not compile.
@@ -142,12 +144,12 @@ defmodule Ehos.Environments do
     Audit.decide(scope, "environment.extend", entry, fn ->
       with %Environment{} = locked <- lock_current(environment.id, :update),
            :ok <- may_extend(scope, locked),
-           {:ok, expires_at} <-
-             Ephemeral.expires_at(
-               DateTime.truncate(Ehos.Clock.current().utc_now(), :second),
-               expires_in
-             ) do
-        extended = locked |> Ecto.Changeset.change(expires_at: expires_at) |> Repo.update!()
+           now = DateTime.truncate(Ehos.Clock.current().utc_now(), :second),
+           {:ok, expires_at} <- Ephemeral.expires_at(now, expires_in) do
+        extended =
+          locked
+          |> Ecto.Changeset.change(expires_at: expires_at, extended_at: now)
+          |> Repo.update!()
 
         {:ok, extended,
          details: %{
@@ -169,6 +171,8 @@ defmodule Ehos.Environments do
   defp may_extend(scope, %Environment{type: :ephemeral, application_id: nil}),
     do: permitted(scope)
 
+  # `extendable/2` asks the same for Home's list of environments, with `deploys/2` once per
+  # application: a check added here goes there too.
   defp may_extend(scope, environment) do
     with {:ok, application_id} <- owner(environment),
          :ok <- deploys(scope, application_id),
@@ -201,6 +205,68 @@ defmodule Ehos.Environments do
     do: may_extend(scope, environment) == :ok
 
   def extend?(_scope, _environment), do: false
+
+  @doc """
+  The ids among `ids` of production environments that are not removed. It asks nothing of who
+  calls it, so a caller passes only ids of environments the person was already shown.
+  """
+  @spec production_ids([Ecto.UUID.t()]) :: [Ecto.UUID.t()]
+  def production_ids([]), do: []
+
+  def production_ids(ids) when is_list(ids),
+    do: Repo.all(from e in current(), where: e.id in ^ids and e.type == :production, select: e.id)
+
+  @doc "The ephemeral environments not removed of the applications `application_ids`."
+  @spec ephemeral_of([Ecto.UUID.t()]) :: [Environment.t()]
+  def ephemeral_of(application_ids) do
+    Repo.all(
+      from e in current(),
+        where: e.type == :ephemeral and e.application_id in ^application_ids
+    )
+  end
+
+  @doc """
+  The ephemeral environments of the applications `application_ids` in the last quarter of their
+  life at `now`, which `scope` may extend (`extend?/2`), the soonest to end first, each with its
+  application, for Home (#2369). Their life runs from their creation or their last extension to
+  `expires_at`; one already past it is left out.
+  """
+  @spec ending_soon(Scope.t() | nil, [Ecto.UUID.t()], DateTime.t()) :: [Environment.t()]
+  def ending_soon(_scope, [], _now), do: []
+
+  def ending_soon(scope, application_ids, now) do
+    from(e in current(),
+      where:
+        e.type == :ephemeral and e.application_id in ^application_ids and
+          not is_nil(e.expires_at) and e.expires_at > ^now,
+      order_by: [asc: e.expires_at, asc: e.name],
+      preload: :application
+    )
+    |> Repo.all()
+    |> Enum.filter(&last_quarter?(&1, now))
+    |> extendable(scope)
+  end
+
+  # `extend?/2` for each environment, with the capability asked once per application rather than
+  # once per environment: only `reached/2` depends on the environment itself.
+  defp extendable(environments, scope) do
+    deploys =
+      for %Environment{application_id: id} <- Enum.uniq_by(environments, & &1.application_id),
+          deploys(scope, id) == :ok,
+          into: MapSet.new(),
+          do: id
+
+    Enum.filter(
+      environments,
+      &(MapSet.member?(deploys, &1.application_id) and reached(scope, &1) == :ok)
+    )
+  end
+
+  defp last_quarter?(%Environment{expires_at: ends} = environment, now) do
+    from = environment.extended_at || environment.inserted_at
+    life = DateTime.diff(ends, from)
+    DateTime.compare(now, DateTime.add(ends, -div(life, 4))) != :lt
+  end
 
   @doc """
   Whether `scope` may remove `environment` (D-100), as `Ehos.EnvironmentLifecycle.remove/3` asks
@@ -356,6 +422,20 @@ defmodule Ehos.Environments do
   @doc "What the operator last reported about the environment `name`'s object."
   @spec status(String.t()) :: {:ok, Cluster.status()} | {:error, Ehos.Cluster.error()}
   def status(name), do: Cluster.current().environment_status(name)
+
+  @doc """
+  `status/1` as the console's pages show it: read from the cluster at most once in 20 seconds on
+  a node, for every page that shows the environment `name` (`Ehos.Environments.ShownStatus`).
+  """
+  @spec shown_status(String.t()) :: {:ok, Cluster.status()} | {:error, term()}
+  def shown_status(name), do: ShownStatus.current().read(name, fn -> status(name) end)
+
+  @doc """
+  Forgets what the pages were shown of the environment `name`, after a change they must show at
+  their next read, such as a request about a parked message.
+  """
+  @spec forget_shown_status(String.t()) :: :ok
+  def forget_shown_status(name), do: ShownStatus.current().forget(name)
 
   @doc """
   Writes the object of every environment that is not removed, and returns each one's result, by

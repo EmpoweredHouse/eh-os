@@ -12,6 +12,7 @@ defmodule Ehos.Promotions.Lookup do
   alias Ehos.Applications
   alias Ehos.Applications.{Application, Manifest, ManifestVersion}
   alias Ehos.Authority
+  alias Ehos.Deployments
   alias Ehos.Deployments.Deployment
   alias Ehos.Deployments.Promotion
   alias Ehos.Environments.Environment
@@ -53,13 +54,35 @@ defmodule Ehos.Promotions.Lookup do
   end
 
   # FM-26: what is decided is the candidate's manifest as it was kept, whose digest is the one the
-  # promotion names.
-  @doc "The kept manifest `version`, parsed; its digest is the one it was kept with."
-  @spec parsed(ManifestVersion.t()) :: {:ok, map()}
-  def parsed(%ManifestVersion{canonical: canonical, digest: digest}) do
-    {:ok, %{digest: ^digest} = parsed} = Manifest.parse(canonical)
-    {:ok, parsed}
-  end
+  # promotion names. A rule added since it was kept, as D-220's for a label, can refuse what it
+  # holds: production would refuse the deployment then, for the manifest's reasons.
+  @doc """
+  The kept manifest `version`, parsed; its digest is the one it was kept with. A version that EHOS
+  no longer reads, or one that no deployment takes (an `ehos.manifest/v1`), is
+  `{:would_be_refused, reasons}`, the first reason saying so.
+  """
+  @spec parsed(ManifestVersion.t()) ::
+          {:ok, map()} | {:error, {:would_be_refused, [String.t(), ...]}}
+  def parsed(%ManifestVersion{canonical: canonical, digest: digest}),
+    do: canonical |> Manifest.parse() |> read(digest)
+
+  defp read({:error, reasons}, _digest),
+    do:
+      {:error,
+       {:would_be_refused,
+        [
+          "EHOS no longer reads the candidate's manifest: a rule added since it was kept " <>
+            "refuses it. Deploy a candidate whose manifest EHOS reads now."
+          | reasons
+        ]}}
+
+  # #2390: what a deployment would not take, such as a v1 manifest, which says nothing of the
+  # workload, production refuses for the reason the deployment gives.
+  defp read({:ok, _parsed} = read, digest),
+    do: read |> Deployments.deployable() |> deployable(digest)
+
+  defp deployable({:ok, %{digest: digest} = parsed}, digest), do: {:ok, parsed}
+  defp deployable({:error, reasons}, _digest), do: {:error, {:would_be_refused, reasons}}
 
   @doc "Where the promotion acts: `Ehos.Deployments.Promotion.scope/1`."
   @spec at(Promotion.t()) :: {:application, Ecto.UUID.t(), Ecto.UUID.t()}
@@ -135,10 +158,18 @@ defmodule Ehos.Promotions.Lookup do
     do: raise(ArgumentError, "a promotion is bound with its in-force deployment preloaded")
 
   @doc """
-  Whether `assistant_in_force`, the id of the assistant document in force in production now, or
-  nil, is another than the one `promotion` was asked for against (`assistant_shown/1`).
+  Whether production's assistant documents are no longer as `promotion` was asked for against, so
+  that its approval is refused (`Ehos.Deployments.assistant_as_shown?/4`, #2466): another document
+  is in force, or a deployment decided since that may be in force carries another than
+  `assistant_shown/1`.
   """
-  @spec assistant_moved?(Promotion.t(), Ecto.UUID.t() | nil) :: boolean()
-  def assistant_moved?(%Promotion{} = promotion, assistant_in_force),
-    do: assistant_shown(promotion) != assistant_in_force
+  @spec assistant_moved?(Promotion.t()) :: boolean()
+  def assistant_moved?(%Promotion{} = promotion),
+    do:
+      not Deployments.assistant_as_shown?(
+        promotion.application_id,
+        promotion.environment_id,
+        assistant_shown(promotion),
+        promotion.in_force_deployment_id
+      )
 end

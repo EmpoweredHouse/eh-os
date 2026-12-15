@@ -121,6 +121,57 @@ defmodule Ehos.Deployments.ClusterTest do
     refute Map.has_key?(none, "subscribes")
   end
 
+  # D-226: since when each grant is in force, beside its engine consumer, in whole seconds rounded
+  # up; the later of the grant's time and the object's, which the definition holds from moving
+  # earlier.
+  @tag evidence: "D-226"
+  test "puts each grant's time beside its engine consumer, the object's when that is later" do
+    event = "billing.invoice_issued.v1"
+    books = "ledger.books:inbox:issued"
+    audit = "ledger.audit:inbox:issued"
+    flagged = "billing.invoice_flagged.v1"
+
+    spec = %{
+      "subscribes" => [
+        %{"name" => event, "consumers" => [audit, books]},
+        %{"name" => flagged, "consumers" => [books]}
+      ]
+    }
+
+    grants = %{
+      {event, books} => ~U[2026-12-13 10:00:00.250000Z],
+      {event, audit} => ~U[2026-12-13 10:00:00.000000Z]
+    }
+
+    carried = %{
+      "subscribes" => [
+        %{
+          "name" => event,
+          "consumers" => [audit, books],
+          "granted" => [
+            %{"consumer" => audit, "since" => "2026-12-13T12:00:00+01:00"},
+            %{"consumer" => books, "since" => "2026-12-13T09:00:00Z"}
+          ]
+        }
+      ]
+    }
+
+    assert Cluster.put_granted(spec, grants, carried)["subscribes"] == [
+             %{
+               "name" => event,
+               "consumers" => [audit, books],
+               "granted" => [
+                 %{"consumer" => audit, "since" => "2026-12-13T11:00:00Z"},
+                 %{"consumer" => books, "since" => "2026-12-13T10:00:01Z"}
+               ]
+             },
+             %{"name" => flagged, "consumers" => [books]}
+           ]
+
+    assert Cluster.put_granted(spec, %{}, nil) == spec
+    assert Cluster.put_granted(%{"image" => "x"}, grants, nil) == %{"image" => "x"}
+  end
+
   test "writes the deployment's object, named <application>-<environment>, with its spec",
        context do
     recording(context)
@@ -132,7 +183,8 @@ defmodule Ehos.Deployments.ClusterTest do
     assert path == @group <> "/ehosdeployments/ledger-production"
     # D-100: labelled with its application and environment, which an environment's namespace
     # waits for by, and with its schema, which the operator drops only when no other deployment
-    # names it; D-196: and with its resource, whose check the deployments' places hold.
+    # names it; D-196: and with its resource, whose check the deployments' places hold. #2477:
+    # annotated with what the governance plane wrote.
     assert body["metadata"] == %{
              "name" => "ledger-production",
              "namespace" => "ehos-system",
@@ -141,11 +193,24 @@ defmodule Ehos.Deployments.ClusterTest do
                "ehos.empowered.house/environment" => "production",
                "ehos.empowered.house/resource" => "shared",
                "ehos.empowered.house/schema" => "ehos_ledger_production"
-             }
+             },
+             "annotations" => %{"ehos.empowered.house/written" => Cluster.written(spec)}
            }
 
     assert body["spec"] == spec
     assert body["spec"]["deployment"] == @id
+  end
+
+  # #2477: the same fields give the same digest, whatever the order of their keys; another value
+  # gives another, and a field it does not compare changes nothing.
+  test "takes a digest of what a spec adds to its decision" do
+    spec = %{"deployment" => @id, "subscribes" => [%{"name" => "a", "consumers" => ["b"]}]}
+    reordered = Map.new(Enum.reverse(Map.to_list(spec)))
+
+    assert Cluster.written(spec) =~ ~r/\A[0-9a-f]{64}\z/
+    assert Cluster.written(reordered) == Cluster.written(spec)
+    assert Cluster.written(Map.put(spec, "image", "x")) == Cluster.written(spec)
+    refute Cluster.written(put_in(spec, ["subscribes"], [])) == Cluster.written(spec)
   end
 
   test "labels the object of a deployment without a database with no schema", context do

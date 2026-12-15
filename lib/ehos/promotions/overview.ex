@@ -10,7 +10,7 @@ defmodule Ehos.Promotions.Overview do
   import Ecto.Query, only: [from: 2, dynamic: 2]
 
   import Ehos.Promotions.Lookup,
-    only: [application: 1, assistant_moved?: 2, at: 1, reads?: 2, running: 2]
+    only: [application: 1, assistant_moved?: 1, at: 1, reads?: 2, running: 2]
 
   alias Ehos.Accounts.{Person, Scope}
   alias Ehos.Applications
@@ -382,20 +382,17 @@ defmodule Ehos.Promotions.Overview do
            deployment.manifest_digest != since.manifest_digest)
 
   # #649: a waiting request, and whether the version in force has moved past it since, with
-  # another promotion's deployment (D-154), or the assistant document its approval is bound to
-  # (D-214).
+  # another promotion's deployment (D-154), or the assistant documents its approval is bound to
+  # (D-214, #2490): as the approval decides it.
   defp waiting_one(application, promotion, labels) do
     in_force = Applications.version_in_force(application, promotion.environment)
-
-    assistant =
-      Deployments.assistant_document_id_in_force(application.id, promotion.environment_id)
 
     %{
       promotion: promotion,
       requested_by: label(labels, promotion.requested_by_id),
       stale:
         (in_force && in_force.digest) != promotion.in_force_digest or
-          assistant_moved?(promotion, assistant)
+          assistant_moved?(promotion)
     }
   end
 

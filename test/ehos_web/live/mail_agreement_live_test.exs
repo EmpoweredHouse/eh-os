@@ -21,6 +21,9 @@ defmodule EhosWeb.MailAgreementLiveTest do
   alias Ehos.Mail.Agreements
   alias Ehos.Repo
 
+  # An environment's page reads its state from the cluster when it opens.
+  setup do: mock_environment_status_not_found()
+
   @moduletag evidence: "D-140"
 
   @v2 "test/support/fixtures/manifests/ledger.v2.json"
@@ -69,7 +72,8 @@ defmodule EhosWeb.MailAgreementLiveTest do
 
   describe "the Installation page" do
     test "someone who holds ehos.mail.manage agrees as asked, to people only, and withdraws", c do
-      {:ok, view, _html} = live(log_in_person(c.conn, c.administrator), ~p"/installation")
+      {:ok, view, _html} =
+        live(log_in_person(c.conn, c.administrator), ~p"/installation/mail")
 
       assert has_element?(view, "#mail-#{key(c)}", "to any address")
       assert has_element?(view, "#mail-#{key(c)}", "No mail agreement")
@@ -97,7 +101,8 @@ defmodule EhosWeb.MailAgreementLiveTest do
     end
 
     test "agrees as asked when clicked, not as the page was drawn", c do
-      {:ok, view, _html} = live(log_in_person(c.conn, c.administrator), ~p"/installation")
+      {:ok, view, _html} =
+        live(log_in_person(c.conn, c.administrator), ~p"/installation/mail")
 
       # A later deployment, in force too, names another reply domain after the page is drawn.
       document =
@@ -119,28 +124,49 @@ defmodule EhosWeb.MailAgreementLiveTest do
       assert %{reply_domains: ["clients.example.org", "reply.office.example.org"]} = agreement(c)
     end
 
-    test "is not shown to someone without ehos.mail.manage, and a crafted event is refused", c do
-      operator = person_fixture()
-      bind_role(operator, "ehos.platform_operator")
-      {:ok, view, _html} = live(log_in_person(c.conn, operator), ~p"/installation")
+    test "sends someone who lost ehos.mail.manage to the overview, with the refusal", c do
+      Ehos.InstallationCluster.mock_list(%{})
+      conn = log_in_person(c.conn, c.administrator)
+      {:ok, view, _html} = live(conn, ~p"/installation/mail")
 
-      refute has_element?(view, "#mail-requests")
+      Repo.delete_all(
+        from b in Ehos.Authority.RoleBinding, where: b.principal_id == ^c.administrator.id
+      )
 
-      render_hook(view, "mail_agree", %{
-        "application" => c.ledger.id,
-        "environment" => c.target.id,
-        "level" => "external"
-      })
+      bind_role(c.administrator, "ehos.platform_operator")
 
-      assert agreement(c) == nil
+      {:ok, overview, _html} =
+        view
+        |> element("#mail-agree-#{key(c)}")
+        |> render_click()
+        |> follow_redirect(conn, ~p"/installation")
+
+      assert has_element?(overview, "#object-tab-overview[aria-current=page]")
+      assert render(overview) =~ "You cannot agree how far an application can send mail."
+      assert Repo.all(Ehos.Mail.Agreement) == []
 
       assert [%{outcome: :refused, reason: "forbidden"}] =
                Repo.all(from e in Event, where: e.action == "mail.agree")
     end
+
+    test "is not shown to someone without ehos.mail.manage, whom Mail sends to the overview", c do
+      operator = person_fixture()
+      bind_role(operator, "ehos.platform_operator")
+      conn = log_in_person(c.conn, operator)
+
+      {:ok, view, _html} = live(conn, ~p"/installation")
+      refute has_element?(view, "#object-tab-mail")
+      refute has_element?(view, "#mail-requests")
+
+      assert {:error, {:live_redirect, %{to: "/installation"}}} =
+               live(conn, ~p"/installation/mail")
+
+      assert Repo.all(from e in Event, where: e.action == "mail.agree") == []
+    end
   end
 
   test "the application's tab shows the request and its state, and offers no action", c do
-    tab = ~p"/applications/ledger?environment=#{c.target.name}"
+    tab = ~p"/applications/ledger/environments/#{c.target.name}"
     {:ok, view, _html} = live(log_in_person(c.conn, c.administrator), tab)
 
     assert has_element?(view, "#mail-sending-state", "asks, not agreed")

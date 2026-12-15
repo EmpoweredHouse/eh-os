@@ -137,7 +137,7 @@ jobs:
               - '!lychee.toml'
               - '!.markdownlint-cli2.jsonc'
             read_by_tests:
-              - 'docs/{ehos-yaml.md,manifest.md,ehosctl.md,mcp-inspector.md,architecture/cross-cutting/threat-model.md}'
+              - 'docs/{ehos-yaml.md,manifest.md,ehosctl.md,console-map.md,mcp-inspector.md,architecture/cross-cutting/threat-model.md}'
             architecture:
               - 'docs/**'
             # D-176: what Cluster installs or runs, which a pull request waits for Cluster to
@@ -552,6 +552,29 @@ jobs:
           # The user that runs the release cannot change it, even without a read-only filesystem.
           if docker run --rm --entrypoint sh ehos:ci -c 'touch /app/bin/ehos'; then exit 1; fi
 
+          # D-224: the code server looks for a module in the working directory first, and the Jobs
+          # that run `/app/bin/ehos eval …` run in the image's. It is /app: root owns all of it, only
+          # root may write it, whatever group a pod adds, and its user can write none of it nor /.
+          # The image sets no variable that adds to the code path, that the release's script boots
+          # from, that names where `.erlang` is read, or that makes the loader load a native library
+          # (LD_*); and the release's code path, expanded, is under /app alone.
+          # test/dockerfile_test.exs holds the same in the Dockerfile's and rel/'s text.
+          test "$(docker image inspect -f '{{.Config.WorkingDir}}' ehos:ci)" = /app
+          env=$(docker image inspect -f '{{range .Config.Env}}{{println .}}{{end}}' ehos:ci)
+          if grep -E '^(ERL_[^=]*|ELIXIR_ERL_OPTIONS|RELEASE_[^=]*|LD_[^=]*|HOME|XDG_CONFIG_HOME)=' <<<"$env"; then exit 1; fi
+          docker run --rm --entrypoint find ehos:ci / -maxdepth 0 -writable -print >code-path.log
+          docker run --rm --entrypoint find ehos:ci /app '(' '!' -user 0 -o -perm /022 -o -writable ')' -print >>code-path.log
+          path=$(docker run --rm "${run[@]}" -e EHOS_ROLE=operator ehos:ci /app/bin/ehos eval 'Enum.each(:code.get_path(), &IO.puts(Path.expand(&1)))')
+          grep -q '^/app/lib/' <<<"$path" || {
+            echo "$path"
+            exit 1
+          }
+          grep -v -e '^/app$' -e '^/app/' <<<"$path" >>code-path.log || true
+          test ! -s code-path.log || {
+            cat code-path.log
+            exit 1
+          }
+
       - name: Show the logs of every container started
         if: always()
         run: |
@@ -789,8 +812,9 @@ jobs:
           # of cluster.yml, named `<calling job> / Cluster (<shard>)`.
           EVERY_SHARD_PASSED: >-
             [.jobs[] | .name |= sub("^.+ / "; "") | select(.name | startswith("Cluster ("))] as $shards
-            | ($shards | map(.name) | contains(["Cluster (load)", "Cluster (failover)", "Cluster (full)", "Cluster (public certificates)"]))
+            | ($shards | map(.name) | contains(["Cluster (load)", "Cluster (full)", "Cluster (public certificates)"]))
             and ($shards | any(.name | startswith("Cluster (core")))
+            and ($shards | any(.name | startswith("Cluster (failover")))
             and ($shards | all(.conclusion == "success"))
           # A run of release-pull-request.yml on main that tested main's head: release.yml's filter.
           RELEASE_RUN: >-
@@ -919,14 +943,14 @@ jobs:
   # D-205: each pin into eh-os, ehos-tools or ehos_contract that a pull request adds or moves (the
   # git dependencies in mix.lock, the workflows, the marketplace in .claude/settings.json, as
   # .github/ehos-release.json lists them) names a commit its producer's main contains. Pinned, as
-  # release-pull-request.yml pins ehos-release.yml, by the commit an ehos_release tag names; the
-  # release checks the pins again, against protected tags.
+  # release-pull-request.yml pins the three stages of the release, by the commit an ehos_release
+  # tag names; the release checks the pins again, against protected tags.
   pins:
     name: Pins
     if: ${{ github.event_name == 'pull_request' && !github.event.pull_request.draft }}
     permissions:
       contents: read
-    uses: EmpoweredHouse/ehos-tools/.github/workflows/ehos-pins.yml@c9d3157939785abd55c1fd1070571ac346f500a8 # ehos_release-v0.3.0
+    uses: EmpoweredHouse/ehos-tools/.github/workflows/ehos-pins.yml@a03ff49c22b595b02c38245ec96382e1418a99c6 # ehos_release-v0.6.0
 
   # D-176: `main` requires the commit status `Cluster gate`, which these two jobs post on a pull
   # request's head. A status, not a job: GitHub counts a skipped required job as passed, and a job

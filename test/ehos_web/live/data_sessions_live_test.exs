@@ -18,6 +18,9 @@ defmodule EhosWeb.DataSessionsLiveTest do
   alias Ehos.Deployments
   alias Ehos.Repo
 
+  # An environment's page reads its state from the cluster when it opens.
+  setup do: mock_environment_status_not_found()
+
   @moduletag evidence: "D-116"
 
   @v2 "test/support/fixtures/manifests/ledger.v2.json"
@@ -134,7 +137,7 @@ defmodule EhosWeb.DataSessionsLiveTest do
       insert_session(c, reader(c))
       view = tab(c, deployer)
 
-      assert has_element?(view, "#environment-tab-#{c.environment.name}")
+      assert has_element?(view, "#object-switcher-#{c.environment.name}[aria-current='page']")
       refute has_element?(view, "#data-sessions")
       assert events("data.session.read", deployer) == []
     end
@@ -160,7 +163,7 @@ defmodule EhosWeb.DataSessionsLiveTest do
       own = insert_session(c, reader)
       others = insert_session(c, reader(c))
 
-      {:ok, view, _html} = c.conn |> log_in_person(reader) |> live(~p"/me/sessions")
+      {:ok, view, _html} = c.conn |> log_in_person(reader) |> live(~p"/account/data-sessions")
 
       assert has_element?(view, "#data-session-#{own.id}", c.application.name)
       assert has_element?(view, "#data-session-#{own.id}", c.environment.name)
@@ -182,7 +185,7 @@ defmodule EhosWeb.DataSessionsLiveTest do
       # One open session per person there: another person's asked its own end.
       asked = insert_session(c, reader(c))
 
-      {:ok, view, _html} = c.conn |> log_in_person(reader) |> live(~p"/me/sessions")
+      {:ok, view, _html} = c.conn |> log_in_person(reader) |> live(~p"/account/data-sessions")
 
       assert has_element?(
                view,
@@ -201,7 +204,7 @@ defmodule EhosWeb.DataSessionsLiveTest do
       stranger = person_fixture()
       session = insert_session(c, reader(c))
 
-      {:ok, view, _html} = c.conn |> log_in_person(stranger) |> live(~p"/me/sessions")
+      {:ok, view, _html} = c.conn |> log_in_person(stranger) |> live(~p"/account/data-sessions")
 
       assert has_element?(view, "#no-my-data-sessions")
 
@@ -217,7 +220,7 @@ defmodule EhosWeb.DataSessionsLiveTest do
     {:ok, view, _html} =
       c.conn
       |> log_in_person(person)
-      |> live(~p"/applications/#{c.application.name}?environment=#{c.environment.name}")
+      |> live(~p"/applications/#{c.application.name}/environments/#{c.environment.name}")
 
     view
   end

@@ -216,7 +216,7 @@ defmodule EhosWeb.PersonSessionController do
         _ = signed_in!(person, "password")
 
         conn
-        |> put_session(:person_return_to, ~p"/people/settings")
+        |> put_session(:person_return_to, ~p"/account/profile")
         |> put_flash(:info, "You changed your password.")
         |> PersonAuth.log_in_person(
           %{
@@ -231,7 +231,7 @@ defmodule EhosWeb.PersonSessionController do
       {:error, _refused} ->
         conn
         |> put_flash(:error, "EHOS did not change your password. Enter the new password again.")
-        |> redirect(to: ~p"/people/settings")
+        |> redirect(to: ~p"/account/profile")
     end
   end
 

@@ -13,6 +13,9 @@ defmodule EhosWeb.ServiceAgreementLiveTest do
   alias Ehos.Accounts.Scope
   alias Ehos.Deployments
 
+  # An environment's page reads its state from the cluster when it opens.
+  setup do: mock_environment_status_not_found()
+
   @moduletag evidence: "D-175"
 
   @v2 "test/support/fixtures/manifests/ledger.v2.json"
@@ -71,7 +74,7 @@ defmodule EhosWeb.ServiceAgreementLiveTest do
 
   test "a person who may deploy the service agrees on its tab, and withdraws", c do
     {:ok, view, _html} =
-      live(c.conn, ~p"/applications/#{c.service}?#{[environment: c.target.name]}")
+      live(c.conn, ~p"/applications/#{c.service}/environments/#{c.target.name}")
 
     assert has_element?(view, "#service-caller-#{c.caller}", "asks, not agreed")
 
@@ -87,9 +90,19 @@ defmodule EhosWeb.ServiceAgreementLiveTest do
     assert has_element?(view, "#agree-caller-#{c.caller}")
   end
 
+  test "the service's tab says why it lists no callers in an environment where none asks", c do
+    other = environment_fixture()
+
+    {:ok, view, _html} =
+      live(c.conn, ~p"/applications/#{c.service}/environments/#{other.name}")
+
+    assert has_element?(view, "#service-callers-empty #no-service-callers", "No callers")
+    refute has_element?(view, "#service-callers-list")
+  end
+
   test "the calling application's tab shows the service, its state and the variable", c do
     {:ok, view, _html} =
-      live(c.conn, ~p"/applications/#{c.caller}?#{[environment: c.target.name]}")
+      live(c.conn, ~p"/applications/#{c.caller}/environments/#{c.target.name}")
 
     variable = "EHOS_SERVICE_" <> String.replace(String.upcase(c.service), "-", "_") <> "_URL"
 
@@ -110,7 +123,7 @@ defmodule EhosWeb.ServiceAgreementLiveTest do
     conn = log_in_person(build_conn(), reader)
 
     {:ok, view, _html} =
-      live(conn, ~p"/applications/#{c.service}?#{[environment: c.target.name]}")
+      live(conn, ~p"/applications/#{c.service}/environments/#{c.target.name}")
 
     assert has_element?(view, "#service-caller-#{c.caller}")
     refute has_element?(view, "#agree-caller-#{c.caller}")

@@ -10,11 +10,14 @@ defmodule Ehos.SignIn.AssistantExchangeTest do
 
   alias Ehos.Accounts.Scope
   alias Ehos.Applications.Application
+  import ExUnit.CaptureLog
+
   alias Ehos.AssistantFixtures
   alias Ehos.Assistants
   alias Ehos.Audit.Event
   alias Ehos.Clock
   alias Ehos.Credentials
+  alias Ehos.DataAccess.{ClusterMock, ServiceAccountTokens}
   alias Ehos.Deployments
   alias Ehos.Deployments.Deployment
   alias Ehos.Environments.Environment
@@ -25,6 +28,7 @@ defmodule Ehos.SignIn.AssistantExchangeTest do
   alias EhosContract.Actor
   alias EhosContract.Authorizer
   alias EhosContract.Authorizer.Request
+  alias EhosWeb.Internal.Router
 
   @moduletag evidence: "D-214"
 
@@ -34,6 +38,8 @@ defmodule Ehos.SignIn.AssistantExchangeTest do
   @access_token "urn:ietf:params:oauth:token-type:access_token"
 
   setup do
+    # The client these tests sign in through, which the chart turns on.
+    Hammox.stub(Ehos.SignIn.SettingsMock, :mcp_inspector?, fn -> true end)
     admin = person_fixture()
     bind_role(admin, "ehos.administrator")
     scope = Scope.for_person(admin)
@@ -134,6 +140,32 @@ defmodule Ehos.SignIn.AssistantExchangeTest do
       assert claims(credential)["cap"] == [c.caps.entries]
     end
 
+    # #2241: a document kept before its labels were read for hidden characters.
+    test "carries no capability whose label the view leaves out", c do
+      Repo.update_all(
+        from(a in Assistants.AssistantDocument, where: a.application_id == ^c.application.id),
+        set: [
+          document:
+            c.application.id
+            |> Deployments.assistant_document_in_force(c.staging.id)
+            |> update_in(["capabilities"], fn capabilities ->
+              Enum.map(capabilities, fn
+                %{"capability" => capability} = entry when capability == c.caps.entries ->
+                  %{entry | "label" => "Entries\u{E0049}"}
+
+                entry ->
+                  entry
+              end)
+            end)
+        ]
+      )
+
+      {token, _sign_in} = assistant_token(c.grace, @both, c.staging)
+
+      assert {:ok, %{"access_token" => credential}} = exchange(token, c.address)
+      assert claims(credential)["cap"] == Enum.sort([c.caps.audited, c.caps.flag])
+    end
+
     test "a command, and a recording, under the read scope alone are refused by the engine", c do
       {token, _sign_in} = assistant_token(c.grace, @read, c.staging)
       {:ok, %{"access_token" => credential}} = exchange(token, c.address)
@@ -219,6 +251,16 @@ defmodule Ehos.SignIn.AssistantExchangeTest do
 
       assert [%Event{outcome: :refused, reason: "other_environment"} = row] = rows(c.grace)
       assert row.environment_id == c.production.id
+    end
+
+    test "refuses mcp-inspector while the installation turns it off, its sign-in still live, as its view",
+         c do
+      {token, _sign_in} = assistant_token(c.grace, @both, c.staging)
+      Hammox.stub(Ehos.SignIn.SettingsMock, :mcp_inspector?, fn -> false end)
+
+      assert exchange(token, c.address) == {:error, :invalid_grant}
+      assert [%Event{outcome: :refused, reason: "client_removed"}] = rows(c.grace)
+      assert AssistantExchange.view(%{"subject_token" => token}) == {:error, :invalid_grant}
     end
 
     @tag evidence: "D-215"
@@ -362,6 +404,77 @@ defmodule Ehos.SignIn.AssistantExchangeTest do
       assert exchange(token, c.address) == {:error, :invalid_grant}
       assert rows(c.grace) == []
     end
+
+    test "counts each exchange it grants against its person and client, 120 a minute on each node, as the MCP server's own limit",
+         c do
+      {token, _sign_in} = assistant_token(c.grace, @both, c.staging)
+      Ehos.RateLimits.stub_hits()
+
+      assert {:ok, _body} = exchange(token, c.address)
+
+      assert_received {:hit, "assistant_exchange.granted:person:" <> _ = key, 60_000, 120, 1}
+      assert key == "assistant_exchange.granted:person:#{c.grace.id}:client:#{@inspector}"
+    end
+
+    test "refuses an exchange past 120 granted a minute as too many calls, recorded within D-145's bound",
+         c do
+      {token, _sign_in} = assistant_token(c.grace, @both, c.staging)
+
+      Ehos.RateLimits.stub_hits(%{
+        "assistant_exchange.granted:person:#{c.grace.id}:client:#{@inspector}" => {:deny, 1_000}
+      })
+
+      assert exchange(token, c.address) == {:error, :too_many_calls}
+      assert [%Event{outcome: :refused, reason: "too_many_calls"}] = rows(c.grace)
+
+      assert_received {:hit,
+                       "credential.assistant_exchange_refused_in_decision:person:" <> _person, _,
+                       _, 1}
+    end
+
+    test "the internal listener answers an exchange past the bound 429 too_many_calls", c do
+      {token, _sign_in} = assistant_token(c.grace, @both, c.staging)
+      tokens = :"tokens_#{System.unique_integer([:positive])}"
+      start_supervised!({ServiceAccountTokens, name: tokens})
+      audience = "ehos-governance-internal"
+      mcp = "system:serviceaccount:ehos-system:ehos-mcp"
+
+      Hammox.expect(ClusterMock, :review_token, fn _token, ^audience ->
+        {:ok, mcp}
+      end)
+
+      Ehos.RateLimits.stub_hits(%{
+        "assistant_exchange.granted:person:#{c.grace.id}:client:#{@inspector}" => {:deny, 1_000}
+      })
+
+      opts = Router.init(audience: audience, mcp_account: mcp, tokens: tokens)
+      expiring = %{exp: System.os_time(:second) + 3_600}
+
+      conn =
+        :post
+        |> Plug.Test.conn(
+          "/internal/v1/assistants/exchange",
+          JSON.encode!(%{subject_token: token, resource: c.address})
+        )
+        |> Plug.Conn.put_req_header("content-type", "application/json")
+        |> Plug.Conn.put_req_header(
+          "authorization",
+          "Bearer e30." <> Base.url_encode64(JSON.encode!(expiring), padding: false) <> ".c2ln"
+        )
+        |> Router.call(opts)
+
+      assert {conn.status, JSON.decode!(conn.resp_body)} == {429, %{"error" => "too_many_calls"}}
+    end
+
+    test "does not count an exchange it refuses for another reason, which keeps its own", c do
+      {token, sign_in} = assistant_token(c.grace, @both, c.staging)
+      :ok = SignInSessions.revoke_family(sign_in)
+      Ehos.RateLimits.stub_hits()
+
+      assert exchange(token, c.address) == {:error, :invalid_grant}
+      assert [%Event{outcome: :refused, reason: "sign_in_ended"}] = rows(c.grace)
+      refute_received {:hit, "assistant_exchange.granted:" <> _key, _, _, _}
+    end
   end
 
   describe "the person's view" do
@@ -389,6 +502,28 @@ defmodule Ehos.SignIn.AssistantExchangeTest do
       assert view["document"]["processes"] == []
     end
 
+    # #2241: a document kept before its texts were read for hidden characters.
+    test "serves no text of the document in force that holds a character a person does not see",
+         c do
+      {token, _sign_in} = assistant_token(c.grace, @read, c.staging)
+
+      Repo.update_all(
+        from(a in Assistants.AssistantDocument, where: a.application_id == ^c.application.id),
+        set: [
+          document:
+            c.application.id
+            |> Deployments.assistant_document_in_force(c.staging.id)
+            |> put_in(["capabilities", Access.at(0), "guidance"], "Use.\u{E0049}\u{E0067}")
+            |> put_in(["contracts", Access.at(0), "description"], "Lends \u202Eskoob.")
+        ]
+      )
+
+      assert {:ok, %{"applications" => [view]}} = view(token, c.staging.name)
+      assert [%{"guidance" => nil} = capability] = view["document"]["capabilities"]
+      assert capability["capability"] == c.caps.entries
+      assert [%{"description" => nil}] = view["document"]["contracts"]
+    end
+
     test "reads as many times for three applications as for one", c do
       {token, _sign_in} = assistant_token(c.grace, @read, c.staging)
 
@@ -407,6 +542,77 @@ defmodule Ehos.SignIn.AssistantExchangeTest do
 
       assert length(listed) == 3
       assert length(three) == length(one)
+    end
+
+    test "is refused when it is larger than the MCP server reads, 256 KiB" do
+      max = AssistantExchange.max_view_bytes()
+      assert max == 262_144
+
+      within = [%{"a" => String.duplicate("a", max - 100)}]
+      over = [%{"a" => String.duplicate("a", max)}]
+
+      assert {:ok, json} = AssistantExchange.encoded("staging", within)
+      assert Jason.decode!(json) == %{"environment" => "staging", "applications" => within}
+      assert AssistantExchange.encoded("staging", over) == {:error, :view_too_large}
+    end
+
+    test "is encoded once, as the JSON its bound measured, to the byte" do
+      max = AssistantExchange.max_view_bytes()
+      envelope = byte_size(~s({"environment":"staging","applications":[]}))
+      # Each application takes 8 bytes beside its string, and a comma between two.
+      fill = fn bytes -> %{"a" => String.duplicate("a", bytes - 8)} end
+      exact = [fill.(1_000), fill.(max - envelope - 1_000 - 1)]
+
+      assert {:ok, json} = AssistantExchange.encoded("staging", exact)
+      assert byte_size(json) == max
+      assert Jason.decode!(json) == %{"environment" => "staging", "applications" => exact}
+
+      past = [fill.(1_000), fill.(max - envelope - 1_000)]
+      assert AssistantExchange.encoded("staging", past) == {:error, :view_too_large}
+
+      assert AssistantExchange.encoded("staging", []) ==
+               {:ok, ~s({"environment":"staging","applications":[]})}
+    end
+
+    test "stops encoding at the first application that takes it past the bound" do
+      max = AssistantExchange.max_view_bytes()
+      # A value Jason refuses to encode: reached only if the encoding went on past the bound.
+      unencodable = %{"a" => <<0xFF>>}
+
+      assert AssistantExchange.encoded("staging", [
+               %{"a" => String.duplicate("a", max)},
+               unencodable
+             ]) == {:error, :view_too_large}
+    end
+
+    test "is refused, and logged, when the applications a person holds open more than 256 KiB",
+         c do
+      opened = [{c.caps.entries, "query"}]
+
+      {:ok, kept} =
+        Assistants.read(AssistantFixtures.bytes(opened), AssistantFixtures.offering(opened))
+
+      # Past what a document's schema takes, so the view's own bound is what refuses it.
+      description = String.duplicate("A line an assistant reads. ", 10_000)
+
+      large =
+        update_in(kept.document["capabilities"], fn [capability] ->
+          [Map.put(capability, "description", description)]
+        end)
+
+      {:ok, document} = Repo.transact(fn -> {:ok, Assistants.keep(c.application.id, large)} end)
+
+      Repo.update_all(from(d in Deployment, where: d.application_id == ^c.application.id),
+        set: [assistant_document_id: document]
+      )
+
+      {token, _sign_in} = assistant_token(c.grace, @read, c.staging)
+
+      log =
+        capture_log(fn -> assert view(token, c.staging.name) == {:error, :view_too_large} end)
+
+      assert log =~ "refused the view of person #{c.grace.id} in #{c.staging.name}"
+      assert log =~ "assistant documents of #{c.application.name}"
     end
 
     test "lists nothing for a person who holds nothing there", c do
@@ -442,8 +648,11 @@ defmodule Ehos.SignIn.AssistantExchangeTest do
   defp exchange(token, resource),
     do: AssistantExchange.exchange(%{"subject_token" => token, "resource" => resource})
 
-  defp view(token, environment),
-    do: AssistantExchange.view(%{"subject_token" => token, "environment" => environment})
+  defp view(token, environment) do
+    with {:ok, json} <-
+           AssistantExchange.view(%{"subject_token" => token, "environment" => environment}),
+         do: {:ok, Jason.decode!(json)}
+  end
 
   # An assistant token through a sign-in whose refresh family lives, as the token endpoint issues it:
   # made `ago:` seconds back, now by default.

@@ -224,11 +224,11 @@ tests:
 
   - it: refuses more consumers than an environment's status records
     set:
-      events.accounts.production.consumers: 1025
+      events.accounts.production.consumers: 257
     template: templates/operator.yaml
     asserts:
       - failedTemplate:
-          errorMessage: "events.accounts.production.consumers must be at most 1024, the consumers an environment's status records, not 1025"
+          errorMessage: "events.accounts.production.consumers must be at most 256, the consumers an environment's status records, not 257"
 
   - it: refuses a volume size it cannot read
     set:
@@ -387,3 +387,23 @@ tests:
       - equal:
           path: spec.template.spec.terminationGracePeriodSeconds
           value: 60
+
+  - it: lets a drain stop one of its pods at a time
+    template: templates/events-nats.yaml
+    documentSelector:
+      path: kind
+      value: PodDisruptionBudget
+    asserts:
+      - equal:
+          path: metadata.namespace
+          value: ehos-system
+      - equal:
+          path: spec
+          value:
+            maxUnavailable: 1
+            unhealthyPodEvictionPolicy: AlwaysAllow
+            selector:
+              matchLabels:
+                app.kubernetes.io/name: ehos
+                app.kubernetes.io/instance: ehos
+                app.kubernetes.io/component: nats

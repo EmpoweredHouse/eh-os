@@ -78,7 +78,7 @@ defmodule Ehos.Promotions do
   import Ehos.Promotions.Lookup,
     only: [
       application: 1,
-      assistant_moved?: 2,
+      assistant_moved?: 1,
       assistant_shown: 1,
       at: 1,
       parsed: 1,
@@ -198,8 +198,7 @@ defmodule Ehos.Promotions do
     with :ok <- break_reason(break),
          {:ok, application} <- application(name),
          {:ok, environment} <- environment(environment_name),
-         {:ok, candidate} <- deployment_of(application, candidate_id),
-         {:ok, parsed} <- parsed(candidate.manifest_version) do
+         {:ok, candidate} <- deployment_of(application, candidate_id) do
       at = {:application, application.id, environment.id}
 
       details = %{
@@ -220,15 +219,26 @@ defmodule Ehos.Promotions do
         scope,
         entry,
         checked,
-        {application, environment, candidate, parsed, at},
+        {application, environment, candidate, at},
         %{replace: replace, break: break}
       )
     end
   end
 
+  # The manifest is parsed once the caller may ask: its reasons, when EHOS no longer reads it, are
+  # production's refusals.
   defp requested_once_checked(scope, entry, checked, it, asked) do
+    {application, environment, candidate, at} = it
+
     with :ok <- checked(scope, "promotion.request", entry, checked),
-         do: refused_or_decided(scope, entry, it, asked)
+         {:ok, parsed} <- read_manifest(scope, "promotion.request", entry, candidate),
+         do:
+           refused_or_decided(
+             scope,
+             entry,
+             {application, environment, candidate, parsed, at},
+             asked
+           )
   end
 
   defp break_reason(nil), do: :ok
@@ -356,6 +366,18 @@ defmodule Ehos.Promotions do
   defp mailed({:ok, {:waiting, promotion}}), do: {:ok, promotion}
   defp mailed(refused), do: refused
 
+  # The kept manifest, parsed; one EHOS no longer reads is refused for its reasons, and recorded.
+  defp read_manifest(scope, action, entry, %{manifest_version: version}) do
+    with {:error, {:would_be_refused, reasons}} = refused <- parsed(version) do
+      details = &Map.put(&1, "refusals", reasons)
+
+      _ =
+        Audit.refused(scope, action, :would_be_refused, Keyword.update!(entry, :details, details))
+
+      refused
+    end
+  end
+
   defp would_be_refused(scope, entry, refusals, environment, readers) do
     details =
       &Map.merge(&1, %{
@@ -380,8 +402,10 @@ defmodule Ehos.Promotions do
          :ok <- allowed(scope, @deploy, at),
          :ok <- production(environment),
          # As a deployment does: the environment's row shared first, so a removal waits for the
-         # request or is seen by it (D-58), then the application's.
-         {:ok, environment} <- current(environment),
+         # request or is seen by it (D-58), then the application's. #2258: with the decision's locks
+         # before it, so the production it reads below, which decides the waiting promotion still
+         # as asked, does not move before it commits.
+         {:ok, environment} <- Deployments.lock_as_deciding(environment, application.name),
          _application = Applications.lock_application(application.id),
          {:ok, candidate} <- candidate(application, candidate.id, :locked),
          readers = ReaderCheck.check(environment.id, application, candidate),
@@ -399,9 +423,7 @@ defmodule Ehos.Promotions do
     in_force = Applications.version_in_force(application, environment)
     waiting = waiting_there(application, environment)
 
-    production =
-      {in_force && in_force.digest,
-       Deployments.assistant_document_id_in_force(application.id, environment.id)}
+    production = in_force && in_force.digest
 
     case Enum.find(
            waiting,
@@ -456,11 +478,9 @@ defmodule Ehos.Promotions do
   end
 
   # Production as the promotion was asked for against: its version in force, and its assistant
-  # document (D-214), which its approval is bound to.
-  defp as_asked?(promotion, {in_force_digest, assistant_in_force}),
-    do:
-      promotion.in_force_digest == in_force_digest and
-        not assistant_moved?(promotion, assistant_in_force)
+  # documents (D-214, #2466), which its approval is bound to.
+  defp as_asked?(promotion, in_force_digest),
+    do: promotion.in_force_digest == in_force_digest and not assistant_moved?(promotion)
 
   defp new_request(scope, {application, environment, candidate}, waiting, in_force, asked) do
     now = DateTime.utc_now()
@@ -567,7 +587,8 @@ defmodule Ehos.Promotions do
          at = at(promotion),
          :ok <-
            checked(scope, "promotion.approve", entry(promotion, @approve), may_approve(scope, at)),
-         {:ok, parsed} <- parsed(promotion.manifest_version),
+         {:ok, parsed} <-
+           read_manifest(scope, "promotion.approve", entry(promotion, @approve), promotion),
          :ok <- secrets_available(scope, promotion, parsed) do
       decided =
         Audit.decide(scope, "promotion.approve", entry(promotion, @approve, parsed), fn ->
@@ -671,7 +692,11 @@ defmodule Ehos.Promotions do
   # What the promotion's review showed of production, which its approval is bound to: the version
   # in force when it was asked for, and its assistant document (D-214).
   defp shown(promotion),
-    do: [in_force: promotion.in_force_digest, assistant_in_force: assistant_shown(promotion)]
+    do: [
+      in_force: promotion.in_force_digest,
+      assistant_in_force: assistant_shown(promotion),
+      in_force_deployment: promotion.in_force_deployment_id
+    ]
 
   # Run by the deployment's decision under the environment's lock and the application's row, so it
   # sees every deployment decided there before it, and every service agreement for a utility
@@ -1035,7 +1060,9 @@ defmodule Ehos.Promotions do
     nil once it is decided, and to someone who does not act there; and `assistants_changed`,
     whether that document is no longer the one at the request, which refuses the approval.
     What it opens that production hides, in `diff`'s `capabilities_opened`, counts too what an
-    earlier deployment there hides that is in force again if the newer ones fail.
+    earlier deployment there hides that is in force again if the newer ones fail; and
+    `assistants_opened_earlier`, of those, the ones `assistants` does not show opened, which only
+    such an earlier deployment hides (#2246), `[]` once it is decided.
   """
   @type review :: map()
 
@@ -1106,13 +1133,6 @@ defmodule Ehos.Promotions do
     case Repo.one(query) do
       %Deployment{} = candidate -> {:ok, candidate}
       nil -> {:error, :not_a_candidate}
-    end
-  end
-
-  defp current(environment) do
-    case Environments.lock_current(environment.id, :share) do
-      %Environment{} = current -> {:ok, current}
-      nil -> {:error, :not_found}
     end
   end
 

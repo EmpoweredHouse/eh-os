@@ -48,7 +48,7 @@ defmodule Ehos.Operator.EnvironmentController do
 
   alias Bonny.Axn
   alias Ehos.Operator.{Condition, Environment, EnvironmentTeardown, Kube, Settings}
-  alias Ehos.Operator.Nats.{Accounts, Delivery, Parking, Streams}
+  alias Ehos.Operator.Nats.{Accounts, Delivery, Floors, Parking, Streams}
 
   @finalizer "ehos.empowered.house/environment"
   @environment_uid Environment.environment_uid_label()
@@ -149,6 +149,8 @@ defmodule Ehos.Operator.EnvironmentController do
   def handle_event(%Axn{action: :delete, resource: %{"metadata" => metadata}} = axn, _opts) do
     %{"name" => name, "uid" => uid} = metadata
     namespace = Environment.namespace_name(name)
+    # #2300: nothing is left to read the floors of its consumers; #2347: nor to write them back.
+    Floors.forget(Floors, uid)
 
     case Kube.current().get(axn.conn, "v1", "Namespace", nil, namespace) do
       {:ok, %{"metadata" => %{"labels" => %{@environment_uid => ^uid}}} = existing} ->
@@ -224,7 +226,8 @@ defmodule Ehos.Operator.EnvironmentController do
         axn.resource,
         deployments,
         Settings.current().nats(),
-        DateTime.utc_now()
+        DateTime.utc_now(),
+        floors: Floors
       )
     end
   end
@@ -256,6 +259,7 @@ defmodule Ehos.Operator.EnvironmentController do
     |> Axn.update_status(fn status ->
       status
       |> Map.put(Streams.recorded_field(), result.streams)
+      |> Map.put(Streams.awaited_field(), awaited(result))
       |> put_lost(lost)
     end)
     |> streams_condition(result.refused, streams_message(result, lost))
@@ -268,6 +272,16 @@ defmodule Ehos.Operator.EnvironmentController do
     axn
     |> streams_condition([message], "")
     |> delivery_status(%{delivery: [], unread: [message], in_place: :unknown})
+  end
+
+  # #2299: with the records of the consumers in place, no more than the status records of
+  # consumers: what `Delivery.recorded/0` counts the status's room for. #2316: past it, as when
+  # grants name more consumers than the account holds, those that waited longest keep their times,
+  # and a pass that writes fewer drops the latest first.
+  defp awaited(result) do
+    result.awaited
+    |> Enum.sort_by(&{&1["since"], &1["consumer"]})
+    |> Enum.take(max(Delivery.recorded() - result.consumers, 0))
   end
 
   defp streams_condition(axn, [], message),
@@ -312,7 +326,7 @@ defmodule Ehos.Operator.EnvironmentController do
   defp streams_message(result, lost) do
     "#{result.streams |> length() |> count("stream")} and " <>
       "#{count(result.consumers, "durable consumer")} are in place." <>
-      waiting(result.waiting) <> lost_message(lost)
+      waiting(result.waiting) <> awaited_message(result) <> lost_message(lost)
   end
 
   defp count(1, noun), do: "1 #{noun}"
@@ -322,6 +336,20 @@ defmodule Ehos.Operator.EnvironmentController do
 
   defp waiting(n),
     do: " #{count(n, "consumer")} wait for a publisher that has no stream in the environment."
+
+  defp awaited_message(%{awaited: []}), do: ""
+
+  defp awaited_message(%{awaited: awaited} = result) do
+    " The operator has not made or found #{count(length(awaited), "consumer")} yet, " <>
+      "and tries again at the next pass." <> unrecorded(length(awaited) - length(awaited(result)))
+  end
+
+  defp unrecorded(0), do: ""
+
+  defp unrecorded(n),
+    do:
+      " The status has no room to record since when it wants #{n} of them: " <>
+        "each starts 5 minutes before the pass that makes it."
 
   defp lost_message([]), do: ""
 

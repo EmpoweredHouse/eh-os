@@ -41,6 +41,7 @@ defmodule Ehos.Cluster.ParkedMessagesTest do
   {:ok, ca} = Ehos.Operator.Nats.ca(conn, namespace)
   account = Ehos.Operator.Nats.Keys.account(keys, "__ENVIRONMENT_UID__")
 
+  # A refused connection answers an error and prints nothing: the eval fails with it instead (#2261).
   Ehos.Operator.Nats.JetStream.as_account(
     settings,
     ca,
@@ -102,6 +103,10 @@ defmodule Ehos.Cluster.ParkedMessagesTest do
     end,
     ["billing.>", "$JS.ACK.>"]
   )
+  |> case do
+    {:error, reason} -> raise "NATS: \#{reason}"
+    _done -> :ok
+  end
   """
 
   # Run as @consume is: publishes __COUNT__ invoices of @large bytes, named `__NAME__-1` and on
@@ -117,6 +122,7 @@ defmodule Ehos.Cluster.ParkedMessagesTest do
   account = Ehos.Operator.Nats.Keys.account(keys, "__ENVIRONMENT_UID__")
   alias Ehos.Operator.Nats.JetStream
 
+  # A refused connection answers an error and prints nothing: the eval fails with it instead (#2261).
   JetStream.as_account(settings, ca, account, DateTime.utc_now(), "cluster-test", fn connection ->
     case "__ACTION__" do
       "fill" ->
@@ -168,6 +174,10 @@ defmodule Ehos.Cluster.ParkedMessagesTest do
         IO.puts("NATS_STATE " <> Jason.encode!(Map.take(info["state"], ["first_seq", "bytes"])))
     end
   end, ["billing.>", "$JS.ACK.>"])
+  |> case do
+    {:error, reason} -> raise "NATS: \#{reason}"
+    _done -> :ok
+  end
   """
 
   setup_all do
@@ -386,7 +396,8 @@ defmodule Ehos.Cluster.ParkedMessagesTest do
     await(what, seconds, fun)
   rescue
     error in ExUnit.AssertionError ->
-      reraise %{error | message: error.message <> "\n" <> room_state(c)}, __STACKTRACE__
+      reraise %{error | message: error.message <> "\n" <> redacted(room_state(c))},
+              __STACKTRACE__
   end
 
   # Names, sequences, floors and sizes only: no payload, and no credential. Each part is read on its

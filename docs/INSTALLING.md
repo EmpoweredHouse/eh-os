@@ -413,7 +413,26 @@ then answers at `https://ehos.<a-b-c-d>.sslip.io`, your server's address with da
     `governance.egress.smtp.cidrs` narrows it to the server's addresses where they are known, and
     must name them for a server on a private address, which is not reached otherwise. Over HTTPS,
     EHOS reaches only GitHub's token host outside the cluster, through a proxy of its own
-    ([D-125](adr/0125-the-governance-plane-connects-only-to-what-it-names-and-reaches-the-internet-through-a-proxy-that-admits-only-the-hosts-it-needs.md)).
+    ([D-125](adr/0125-the-governance-plane-connects-only-to-what-it-names-and-reaches-the-internet-through-a-proxy-that-admits-only-the-hosts-it-needs.md)),
+    and `github.com` and `api.github.com` when the installation has a GitHub App (below).
+- `--github-app` registers a GitHub App for the installation, so that each developer links their
+  own GitHub account by signing in with GitHub
+  ([D-222](adr/0222-a-person-links-their-github-account-by-signing-in-with-github-through-a-github-app-the-installation-registers-and-no-one-confirms-it.md)).
+  A run of GitHub Actions deploys for a person only through a linked account
+  ([Deploy an application](#6--deploy-an-application)). It comes with an `ehosctl` release after
+  EHOS's first release with the GitHub accounts page.
+  - `ehosctl` opens GitHub in the browser, and you confirm the app there. GitHub makes the app
+    under your account, or under the organization that `--github-app-owner` names on `upgrade`.
+  - The app asks for no permission and gets no access to a repository. Its one callback URL is
+    the console's `/github-accounts/callback`.
+  - `ehosctl` keeps the app's client id as the chart's `governance.github.app.clientId`, and its
+    client secret in the Secret `ehos-github-app` in `ehos-system`. It keeps nothing else that
+    GitHub returns.
+  - Without an app, no person can link a GitHub account. The console's **GitHub accounts** page and
+    `ehosctl github link` say so, and trusting a repository warns. Run
+    `ehosctl upgrade --github-app` to add one later.
+  - The accounts that people linked before the app keep deploying until the app answers for the
+    first time. Then EHOS removes them, and their people link them again by signing in.
 - `--four-eyes` (`ehosctl` 0.17 and later) keeps whoever deployed a candidate or asked for its
   promotion from approving that promotion, for an installation of several people
   ([D-105](adr/0105-production-is-reached-only-by-promoting-a-candidate-and-a-promotion-is-a-record-of-its-own-approved-by-the-application-s-process-owner.md),
@@ -819,11 +838,10 @@ preview of each of its own pull requests
 The generated `DEVELOPMENT.md`, "Registering builds with EHOS", says how to set up registration,
 once per repository and per developer: the trust, with `refs/heads/main` beside the pull requests'
 ref once a ruleset protects `main`; the repository's `EHOSCTL_URL` and `EHOSCTL_CA_PEM`; and each
-developer's GitHub account, claimed from their first refused run and confirmed by another person who
-holds `ehos.people.manage`. If you are the only one who holds it, as on an installation of one
-person, you confirm your own claim on **GitHub accounts** or with `ehosctl people github confirm`,
-and EHOS records it as a self-confirmation
-([D-152](adr/0152-a-people-manager-confirms-their-own-github-account-only-when-nobody-else-may-and-it-is-recorded-as-a-self-confirmation.md)).
+developer's GitHub account. Each developer links their own account: they select
+**Link a GitHub account** on the console's **GitHub accounts** page, or run `ehosctl github link`,
+and sign in with GitHub. No one confirms the link. This needs an installation with a GitHub App
+(`--github-app` above).
 The application's page lists its builds under **Builds**, and `ehosctl builds list <application>`
 does too.
 
@@ -841,7 +859,7 @@ does too.
 The application's first promotion puts its roles and capabilities in force in production, as does
 any later one that changes them. Approving such a promotion also needs `ehos.application.register`
 there ([D-119](adr/0119-approving-a-promotion-that-puts-another-authority-in-force-needs-the-right-to-register-it-and-it-waits-only-for-whoever-holds-both.md)). So bind the process owner `ehos.registrar` as well, the role that holds
-that alone, on the application in production. Until then, **Approvals** does not list the
+that alone, on the application in production. Until then, **For you** on **Home** does not list the
 promotion as waiting for them, nor are they mailed about it; the application's own promotions page still shows it, and its
 review says what is missing.
 
@@ -913,7 +931,7 @@ ehosctl deploy <application> --env <application>-try \
 1. On the application's page, **Candidates and promotions** lists the candidate. Choose **Promote
    to production**.
 2. The process owner is mailed a link to it, when the installation sends mail, and finds it under
-   **Approvals** too ([D-151](adr/0151-a-requested-promotion-is-mailed-to-the-nearest-of-the-people-it-waits-for-never-to-its-requester.md)). They review what the approval binds to (the
+   **For you** on **Home** too ([D-151](adr/0151-a-requested-promotion-is-mailed-to-the-nearest-of-the-people-it-waits-for-never-to-its-requester.md)). They review what the approval binds to (the
    image, the manifest, the authority it changes, and what production would refuse) and choose
    **Approve promotion**.
 3. Production's deployment is then decided from the same image and manifest, against production's
@@ -1482,7 +1500,8 @@ right to end connections.
   the MCP Inspector on their own computer. Each sign-in asks for the person's password and their
   consent, and lasts at most 1 day. It reaches no production environment: the developer adds the
   address `https://mcp.<host>/<environment>` of another environment. If you set it back to
-  `false`, EHOS ends its sign-ins within 15 minutes. `governance.assistants.signIn.absolute` and `idle` set how long a sign-in to an AI
+  `false`, EHOS refuses its sign-ins at once, and ends them within 15 minutes, or within 75 minutes
+  for one begun during the rollout. `governance.assistants.signIn.absolute` and `idle` set how long a sign-in to an AI
   assistant lasts: at most, and by default, 7 days and 1 day unused
   ([D-214](adr/0214-a-person-reaches-applications-from-an-ai-assistant-through-one-mcp-server-ehos-runs-signed-in-as-themselves-with-a-fixed-set-of-tools-over-what-each-application-opens-to-assistants.md)).
 - **The MCP server** lets an AI assistant reach the applications. Where the data gateway runs, it
@@ -1491,9 +1510,27 @@ right to end connections.
   do for the console's host. The MCP server needs the console's address with no port. If the
   console's address has a port, set the chart's `mcp.enabled` to `false`. Then the chart makes
   no MCP server, and an assistant has no address to call. The **AI assistants** page of each
-  person then says that the installation does not run the MCP server. The ingress controller limits the
+  person then says that the installation does not run the MCP server. The MCP server also does
+  not run where a proxy in front ends the applications' TLS (`environments.ingress.tls`
+  `false`): it calls each application at its public address, which it cannot reach outside the
+  cluster. It does not run where `environments.ingress.httpsOnly` is `false` either: the ingress
+  controller redirects plain HTTP to the MCP server to HTTPS. Give each assistant the `https://`
+  address. An assistant that calls the `http://` address sends its token unencrypted before the
+  redirect. The MCP server has a PodDisruptionBudget, as each component of EHOS that can run
+  more than one pod has: an eviction, such as one by `kubectl drain`, stops one of its ready pods
+  at a time. The budget does not limit a pod that is deleted or a rolling update. On a server of
+  one node, `kubectl drain` waits for the second pod of each component that runs more than one,
+  by default the MCP server, the data gateway and its relay, until you stop it, for example with
+  `--disable-eviction`. The ingress controller limits the
   requests from each client address with `mcp.rateLimit`. Behind a proxy that hides the
-  clients' addresses, all clients share one limit.
+  clients' addresses, all clients share one limit. The chart makes the key that the MCP
+  server's pods share, and keeps it across upgrades while the MCP server stays on. If the chart
+  turns the MCP server off, it deletes the key, and makes a new one when the server comes back.
+  Each confirmation that a person had not given by then ends. If you render the chart without the
+  cluster, as `helm template` and Argo CD do, make a Secret in EHOS's namespace with a key of at
+  least 64 bytes under `key`, and name it in `mcp.requestState.existingSecret`. If you name none,
+  each render makes a new key, which ends each confirmation that a person has not given yet. Do
+  not name the chart's own Secret, `<release>-mcp-request-state`: the chart refuses it.
 - **Events between applications** are on unless the chart's `events.enabled` is `false`. With them
   on, an application whose manifest lists events publishes them, and receives those it is granted,
   through a bus proxy EHOS runs for it. If you set `events.enabled` to `false` after events ran,

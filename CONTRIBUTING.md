@@ -29,7 +29,7 @@ them goes stale, so each place links to the next instead.
 | [docs/ROADMAP.md](docs/ROADMAP.md) | Which stages, in what order, and which one is current? | When a stage starts or closes |
 | A stage's plan in [docs/plans/](docs/plans/) | What is this stage for, and which step is next? Its outcome, its judge and what is expected; its steps, a few lines each before they start; and a "Status / handoff" table: each step's state, issue and pull requests | When a step starts or ends |
 | A GitHub issue | Why and how was this step done, or what did a review leave? In short for anyone, then the technical detail, scope, done when, decisions with the options they beat, the review | While the work goes on; closed by the pull request that says `Closes #N`, or by hand after its closing comment when the work was merged in another repository |
-| A milestone | Everything one stage opened: its steps and the follow-ups its reviews filed. Named as the roadmap names the stage (`Stage 9 · Browser sign-in through EHOS`), its description linking the plan | Created with the stage's plan, closed with the stage |
+| A milestone | Everything one stage opened: its steps and the follow-ups its reviews filed. Named as the roadmap names the stage (`Stage 9 · Browser sign-in through EHOS`), its description linking the plan. A follow-ups milestone is different: it holds the open follow-ups of closed stages, as [From a step to `main`](#from-a-step-to-main) says | Created with the stage's plan, closed with the stage. A follow-ups milestone is created when a stage closes, and closed when the user decides |
 | [docs/adr/](docs/adr/README.md) | Why is EHOS shaped this way? A decision past the threshold under [Decisions](#decisions), with the options considered | When such a decision is made; an accepted record is superseded, never rewritten |
 | [docs/evidence/](docs/evidence/) | What proves a stage is done? | Once, when the stage closes |
 | [docs/lessons.md](docs/lessons.md) | Which lessons did eh-os send to their owners, and what changes here once each is fixed? | When a retro sends or holds back a lesson, and when the issue of one closes |
@@ -43,9 +43,10 @@ records. Steps finished before 6 October 2026 keep their rows in their plans and
 
 ## From a step to `main`
 
-A stage starts when its plan is written. The `ehos-core:plan` skill writes three things at the
-top of the plan, above "Status / handoff". They are the stage's outcome, its judge and what the
-judge must show ([D-209](docs/adr/0209-a-stage-starts-with-ehos-core-s-plan-naming-its-outcome-judge-and-expected-result-and-closes-with-its-retro-which-keeps-eh-os-s-lessons-in-docs-lessons-md.md)).
+A stage starts when its plan is written. The `ehos-core:plan` skill opens the plan with "In
+short", one paragraph for anyone. Its "Red team" section links or holds the red team's report, or
+says why the plan skipped it. The skill also writes three things at the top of the plan, above
+"Status / handoff". They are the stage's outcome, its judge and what the judge must show ([D-209](docs/adr/0209-a-stage-starts-with-ehos-core-s-plan-naming-its-outcome-judge-and-expected-result-and-closes-with-its-retro-which-keeps-eh-os-s-lessons-in-docs-lessons-md.md)).
 What the judge must show includes the stage's row of [docs/TESTING.md](docs/TESTING.md), "What
 closes each stage": the row with the stage's number, or the row of the roadmap item the stage
 builds. The plan names the step that shows each item of that row. For each item it leaves out, the
@@ -60,8 +61,9 @@ then runs as follows.
 1. **The step in its stage's plan** says, in a few lines, what it changes, what it depends on and how it
    ends. A step not yet started may be rewritten; one already done is not.
 2. **An issue** from the "Stage step" template, under the stage's milestone, labelled `step`, opened when
-   the step starts. Its first section says for anyone what is wrong or missing and what will be
-   different; the rest is as technical as the step needs. The plan's row gets ◐ and the issue.
+   the step starts. Its first section says for anyone, in one paragraph of 120 words or fewer,
+   what is wrong or missing and what will be different; the rest is as technical as the step
+   needs. The plan's row gets ◐ and the issue.
 3. **A branch** `stage-<n>/<NN>-<short-name>`, and commit subjects that end with the issue: `… (#201)`,
    or `… (D-75, #201)` when a record is involved.
 4. **Decisions go on the issue as comments when they are made.** One past the threshold gets its record
@@ -90,14 +92,20 @@ sections; `retro` also reads [What leaves eh-os](#what-leaves-eh-os). This repos
 
 - **It runs** when a stage or a plan closes, after the evidence record. A plan outside the
   roadmap has no evidence record: its retro reads the plan's "Status / handoff" instead.
-- **It reads** the plan's outcome, judge and expected result, and the evidence record. From the
+- **It reads** the plan's outcome, judge and expected result, the red team's report and the risks
+  it accepted where the plan's "Red team" section has them, and the evidence record. From the
   milestone, it reads each step's issue with its decisions and closing comment, and its pull
   requests with the findings of their reviews. It also reads the follow-ups those reviews filed.
 - **Its record of lessons** is [docs/lessons.md](docs/lessons.md). A lesson about `ehos-core`,
   `ehos-dev`, `ehos-app` or another part of ehos-tools is an issue in ehos-tools; one about
   ehos_contract is an issue there. A defect of eh-os itself is a follow-up under the stage's
   milestone. The person who closes the milestone moves its open follow-ups to the Hardening
-  milestone. A lesson about this repository's own rules (`AGENTS.md`, this file,
+  milestone. If the user wants to fix them next, that person moves them to a follow-ups milestone
+  instead. One follow-ups milestone can take the follow-ups of several closed stages. Its name
+  lists those stages and ends in `· follow-ups`. Its description links the plans of those stages.
+  A review of a fix on that milestone files its own follow-ups there too. The user decides when
+  the follow-ups milestone closes, with no evidence record and no retro. Its open follow-ups then
+  go to Hardening. A lesson about this repository's own rules (`AGENTS.md`, this file,
   `.claude/review.md`) is a pull request here.
 - **A draft that waits** stays in `docs/lessons.md`, which says no more than the issue would
   ([What leaves eh-os](#what-leaves-eh-os)).
@@ -370,7 +378,10 @@ written.
   test that inserts either outside it, from its own process or one it started. A module of one group
   that needs the other's application too names it uniquely, with `rename_manifest/2` or
   `rename_manifest_v2/2`. A module that starts `Ehos.FakeKubernetes` joins
-  `group: :kubernetes_api`, as its moduledoc says why.
+  `group: :kubernetes_api`, as its moduledoc says why. A module that lists the address of an AI
+  assistant that `Ehos.SignIn.KnownAssistants` knows joins `group: :known_assistants`, because the
+  address is unique in `assistant_clients` (#2388); `Ehos.ApplicationGroups` fails an async test
+  that inserts one outside it.
 - A test database has one run of `mix test` at a time. `System.unique_integer/1` is unique within
   one run only, so two runs on one database insert the same names, and a migration test's locks
   deadlock with the other run's tests (#1418, #1423). `Ehos.TestRunLock` makes a second run wait
@@ -423,7 +434,7 @@ checks the workflows (`actionlint`, `zizmor`).
   has none ([From a step to `main`](#from-a-step-to-main)); the description follows the template
   every EHOS repository shares, from the problem in plain words to the review, with this
   repository's Changelog and Traceability sections. The `ehos-dev:pull-request` skill writes it;
-  [its rules](https://github.com/EmpoweredHouse/ehos-tools/blob/ehos-dev-v0.20.0/plugins/ehos-dev/skills/pull-request/references/description.md)
+  [its rules](https://github.com/EmpoweredHouse/ehos-tools/blob/ehos-dev-v0.22.1/plugins/ehos-dev/skills/pull-request/references/description.md)
   say how each section is written.
 - The author reviews the change before opening the pull request: two reviews of
   `origin/main...HEAD` run in parallel, one for correctness and one for security and performance,
@@ -441,7 +452,7 @@ checks the workflows (`actionlint`, `zizmor`).
   or a requirement, is fixed in the pull request. One that is real but outside the change, or of
   low weight (it needs a crafted request, gains nobody anything, and at worst ends in an error or a
   missing row), gets no branch of its own: it is filed as a GitHub issue from the "Follow-up"
-  template, labelled `follow-up`, under the milestone of the stage whose review found it, naming that
+  template, labelled `follow-up`, under the milestone of the work whose review found it, naming that
   pull request, and follow-ups are taken up together, by priority.
 - Before starting work a review asked for, look for an open pull request or issue about the same
   fault or the same code. Work that touches what an open pull request touches starts from that

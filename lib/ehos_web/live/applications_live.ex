@@ -1,8 +1,10 @@
 defmodule EhosWeb.ApplicationsLive do
   @moduledoc """
-  Lists the applications EHOS governs, each with its kind, and, at `?new` in the list's place,
-  uploads an application manifest (D-32), or the `ehos.yaml` of a utility service, from which EHOS
-  writes its manifest (D-175). An upload creates the application when it is new, or adds a
+  Lists the applications EHOS governs, each with its kind, what runs in production, its open
+  previews and its last deployment (`Ehos.Deployments.facts/2`), as a table card with a search past 8
+  rows, and, at `?new` under the head of the card, uploads an application manifest (D-32), or the
+  `ehos.yaml` of a utility service, from which EHOS writes its manifest (D-175). The upload links
+  to the check of an `ehos.yaml` (D-223). An upload creates the application when it is new, or adds a
   version; the same document twice changes nothing. The page offers it to register a new application: after that,
   an application's versions come with its builds (D-146), which a person deploys from its Builds
   tab.
@@ -12,85 +14,107 @@ defmodule EhosWeb.ApplicationsLive do
   use EhosWeb.Authorize, "ehos.application.register"
 
   alias Ehos.Applications
+  alias Ehos.Deployments
   alias EhosWeb.ApplicationLive.Format
 
   @impl true
   def render(assigns) do
     ~H"""
     <Layouts.app flash={@flash} current_scope={@current_scope} navigation={@navigation}>
-      <.header :if={not @uploading?}>
-        Applications
-        <:subtitle>
-          The applications that EHOS governs. To register a new application, upload its first
-          application manifest. Do this one time, before you trust the repository of the
-          application. The manifest names the roles of the application, and what it offers and
-          needs. A utility service has no contract and no roles: register it with its
-          ehos.yaml. After that, each build of the application brings its manifest. To deploy a
-          build, use the Builds tab on the page of the application.
+      <.object_header title="Applications" />
+
+      <.table_card
+        id="applications"
+        title="Applications"
+        count={@count}
+        search="search"
+        query={@query}
+      >
+        <:description>
+          The applications and utility services that EHOS governs.
           <.docs_link path="manifest.md">The application manifest</.docs_link>
-        </:subtitle>
+        </:description>
         <:actions>
           <.button variant="primary" id="new-manifest" patch={~p"/applications?new"}>
             Register an application
           </.button>
         </:actions>
-      </.header>
-
-      <.header :if={@uploading?}>
-        Register an application
-        <:subtitle>
-          Upload the first application manifest of a new application. EHOS registers the
-          application. For a utility service, upload its ehos.yaml, which says kind: service. EHOS
-          writes the manifest from it. Then trust the repository on its Trusted repositories page,
-          so that its pipeline can register builds. If EHOS has the application, a new manifest
-          adds a version, and EHOS deploys nothing.
-          <.docs_link path="manifest.md">The application manifest</.docs_link>
-          <.link id="back-to-applications" patch={~p"/applications"} class="underline">
-            Back to the applications
-          </.link>
-        </:subtitle>
-      </.header>
-
-      <.table :if={not @uploading?} id="applications" rows={@streams.applications}>
-        <:col :let={{_id, application}} label="Name">
-          <.link navigate={~p"/applications/#{application.name}"}>{application.name}</.link>
-        </:col>
-        <:col :let={{_id, application}} label="Kind">{Format.kind(application.kind)}</:col>
+        <:form :if={@uploading?}>
+          <.form
+            for={@upload_form}
+            id="manifest-upload"
+            phx-change="validate"
+            phx-submit="upload"
+            class="space-y-3"
+          >
+            <p id="manifest-help" class="text-sm text-fg-secondary">
+              To register a new application, upload its first application manifest. Do this one
+              time, before you trust the repository of the application. The manifest names the
+              roles of the application, and what it offers and needs. A utility service has no
+              contract and no roles: upload its ehos.yaml, which says kind: service. EHOS writes the
+              manifest from it. Then trust the repository on its Trusted repositories page, so that
+              its pipeline can register builds. If EHOS has the application, a new manifest adds a
+              version, and EHOS deploys nothing. After that, each build of the application brings its manifest. To
+              deploy a build, use the Builds tab on the page of the application.
+            </p>
+            <div class="fieldset">
+              <label for={@uploads.manifest.ref} class="label mb-1">
+                Application manifest (JSON), or ehos.yaml of a utility service
+              </label>
+              <.live_file_input upload={@uploads.manifest} class="file-input w-full" />
+              <.link
+                id="open-ehos-yaml-check"
+                navigate={~p"/ehos-yaml"}
+                class="mt-1 text-sm underline"
+              >
+                Check an ehos.yaml first
+              </.link>
+            </div>
+            <%= for entry <- @uploads.manifest.entries, error <- upload_errors(@uploads.manifest, entry) do %>
+              <p class="text-error text-sm">{upload_error(error)}</p>
+            <% end %>
+            <ul
+              :if={@refusals != []}
+              id="manifest-refusals"
+              class="text-error text-sm list-disc pl-6"
+            >
+              <li :for={refusal <- @refusals}>{refusal}</li>
+            </ul>
+            <div class="flex flex-wrap gap-2">
+              <.button variant="primary" phx-disable-with="Uploading..." id="upload-manifest">
+                Upload manifest
+              </.button>
+              <.button id="cancel-manifest" patch={~p"/applications"}>Cancel</.button>
+            </div>
+          </.form>
+        </:form>
         <:empty>
-          No applications. An application shows here when a person registers it with its first
-          application manifest.
+          <%= if @query == "" do %>
+            No applications. An application shows here when a person registers it with its first
+            application manifest.
+          <% else %>
+            No application has a name that holds "{@query}".
+          <% end %>
         </:empty>
-      </.table>
-
-      <.form
-        :if={@uploading?}
-        for={@upload_form}
-        id="manifest-upload"
-        phx-change="validate"
-        phx-submit="upload"
-        class="space-y-3"
-      >
-        <div class="fieldset">
-          <label for={@uploads.manifest.ref} class="label mb-1">
-            Application manifest (JSON), or ehos.yaml of a utility service
-          </label>
-          <.live_file_input upload={@uploads.manifest} class="file-input w-full" />
-        </div>
-        <%= for entry <- @uploads.manifest.entries, error <- upload_errors(@uploads.manifest, entry) do %>
-          <p class="text-error text-sm">{upload_error(error)}</p>
-        <% end %>
-        <.button variant="primary" phx-disable-with="Uploading..." id="upload-manifest">
-          Upload manifest
-        </.button>
-      </.form>
-
-      <ul
-        :if={@uploading? and @refusals != []}
-        id="manifest-refusals"
-        class="text-error text-sm list-disc pl-6"
-      >
-        <li :for={refusal <- @refusals}>{refusal}</li>
-      </ul>
+        <.table
+          id="applications-table"
+          rows={@streams.applications}
+          row_link={fn {_id, application} -> {:navigate, ~p"/applications/#{application.name}"} end}
+          row_label={fn {_id, application} -> application.name end}
+        >
+          <:col :let={{_id, application}} label="Name">{application.name}</:col>
+          <:col :let={{_id, application}} label="Kind">{Format.kind(application.kind)}</:col>
+          <:col :let={{_id, application}} label="In production">
+            <span class="font-mono text-[12.5px]">
+              {application.facts.in_production}
+            </span>
+          </:col>
+          <:col :let={{_id, application}} label="Previews">{application.facts.previews}</:col>
+          <:col :let={{_id, application}} label="Last deployed">
+            {application.facts.last_deployed}
+          </:col>
+        </.table>
+      </.table_card>
     </Layouts.app>
     """
   end
@@ -103,7 +127,7 @@ defmodule EhosWeb.ApplicationsLive do
      |> assign(:refusals, [])
      |> assign(:upload_form, to_form(%{}))
      |> assign(:uploading?, false)
-     # Defined empty, so the list's place is there when the form is opened first.
+     |> assign(query: "", count: 0)
      |> stream(:applications, [])
      # Browsers name YAML's type in different ways, and MIME knows no `.yaml`, so any file is
      # taken, as the checking page takes one: EHOS reads what it holds, never its name or type.
@@ -114,20 +138,35 @@ defmodule EhosWeb.ApplicationsLive do
      )}
   end
 
-  # `?new` opens the upload in place of the list. The list is read whenever it is shown: what was
-  # streamed to it while the form stood in its place is gone.
+  # `?new` opens the upload under the head of the card, above the list, which stays.
   @impl true
   def handle_params(params, _uri, socket) do
     uploading? = Map.has_key?(params, "new")
     title = if uploading?, do: "Register an application", else: "Applications"
     socket = assign(socket, uploading?: uploading?, page_title: title, refusals: [])
+    socket = if uploading?, do: socket, else: forget_files(socket)
 
-    if uploading? do
-      {:noreply, socket}
-    else
-      {:ok, applications} = Applications.list_applications(socket.assigns.current_scope)
-      {:noreply, socket |> forget_files() |> stream(:applications, applications, reset: true)}
-    end
+    {:noreply, listed(socket, socket.assigns.query)}
+  end
+
+  # The applications whose name holds `query`, any case; all of them for an empty one.
+  defp listed(socket, query) do
+    scope = socket.assigns.current_scope
+    {:ok, applications} = Applications.list_applications(scope)
+    needle = query |> String.trim() |> String.downcase()
+    shown = Enum.filter(applications, &String.contains?(String.downcase(&1.name), needle))
+    # #2366: what runs in production, the open previews and the last deployment, one read each.
+    facts = Deployments.facts(scope, Enum.map(shown, & &1.id))
+
+    shown =
+      Enum.map(
+        shown,
+        &%{id: &1.id, name: &1.name, kind: &1.kind, facts: Format.facts(Map.fetch!(facts, &1.id))}
+      )
+
+    socket
+    |> assign(query: query, count: length(shown))
+    |> stream(:applications, shown, reset: true)
   end
 
   # A file chosen on a form that was left is not kept for the next one: an entry still in progress
@@ -140,6 +179,12 @@ defmodule EhosWeb.ApplicationsLive do
 
   @impl true
   def handle_event("validate", _params, socket), do: {:noreply, socket}
+
+  # D-39: only text narrows the list; anything else shows it whole.
+  def handle_event("search", %{"query" => query}, socket) when is_binary(query),
+    do: {:noreply, listed(socket, query)}
+
+  def handle_event("search", _params, socket), do: {:noreply, listed(socket, "")}
 
   # `path` is the temporary file LiveView wrote the upload to, never a path from the client, so
   # Sobelow's traversal warning does not apply.
@@ -173,7 +218,7 @@ defmodule EhosWeb.ApplicationsLive do
          socket
          |> put_flash(:info, submitted(outcome, application, version))
          # The version it recorded is on the Roles tab, not the Builds tab the page opens on.
-         |> push_navigate(to: ~p"/applications/#{application.name}?#{[tab: "roles"]}")}
+         |> push_navigate(to: ~p"/applications/#{application.name}/access")}
 
       {:error, :forbidden} ->
         {:noreply, assign(socket, :refusals, [refusal(:forbidden)])}

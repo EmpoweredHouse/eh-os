@@ -1,7 +1,0 @@
-project: ehos
-kind: Security
-body: 'A deployment or a promotion that opens to AI assistants a capability that an earlier deployment in that environment hides needs `ehos.application.register`, while that earlier deployment can be in force again. Before, EHOS compared only with the newest deployment, which can fail.'
-time: 2026-12-08T12:46:56.000000+01:00
-custom:
-    Breaking: "No"
-    Issue: EmpoweredHouse/eh-os#2052

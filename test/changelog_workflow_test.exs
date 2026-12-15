@@ -20,7 +20,7 @@ defmodule Ehos.ChangelogWorkflowTest do
     GitCheckout.commit!(dir, %{
       ".changes/header.tpl.md" => @header,
       ".changes/ehos/0.1.0.md" => @released,
-      ".changes/unreleased/Added-1.yaml" => fragment("An older line"),
+      ".changes/unreleased/ehos-Added-1.yaml" => fragment("An older line"),
       "CHANGELOG.md" => @header <> @released,
       "mix.exs" => ~s(      version: "0.1.0",\n),
       "lib/ehos.ex" => "defmodule Ehos do\nend\n"
@@ -32,7 +32,7 @@ defmodule Ehos.ChangelogWorkflowTest do
   test "a change a user sees passes with a fragment it adds", %{tmp_dir: dir} do
     GitCheckout.commit!(dir, %{
       "lib/ehos.ex" => "defmodule Ehos do\n  def new, do: :ok\nend\n",
-      ".changes/unreleased/Added-2.yaml" => fragment("A new line")
+      ".changes/unreleased/ehos-Added-2.yaml" => fragment("A new line")
     })
 
     assert {_output, 0} = fragment_step(dir)
@@ -42,7 +42,7 @@ defmodule Ehos.ChangelogWorkflowTest do
        %{tmp_dir: dir} do
     GitCheckout.commit!(dir, %{
       "lib/ehos.ex" => "defmodule Ehos do\n  def new, do: :ok\nend\n",
-      ".changes/unreleased/Added-1.yaml" => fragment("An older line, reworded")
+      ".changes/unreleased/ehos-Added-1.yaml" => fragment("An older line, reworded")
     })
 
     assert {output, 1} = fragment_step(dir)
@@ -50,14 +50,56 @@ defmodule Ehos.ChangelogWorkflowTest do
   end
 
   test "a fragment the change adds counts when the change deletes another one", %{tmp_dir: dir} do
-    File.rm!(Path.join(dir, ".changes/unreleased/Added-1.yaml"))
+    File.rm!(Path.join(dir, ".changes/unreleased/ehos-Added-1.yaml"))
 
     GitCheckout.commit!(dir, %{
       "lib/ehos.ex" => "defmodule Ehos do\n  def new, do: :ok\nend\n",
-      ".changes/unreleased/Added-2.yaml" => fragment("An older line, removed")
+      ".changes/unreleased/ehos-Added-2.yaml" => fragment("An older line, removed")
     })
 
     assert {_output, 0} = fragment_step(dir)
+  end
+
+  test "a fragment the change adds fails when its name does not start with its project",
+       %{tmp_dir: dir} do
+    GitCheckout.commit!(dir, %{
+      "lib/ehos.ex" => "defmodule Ehos do\n  def new, do: :ok\nend\n",
+      ".changes/unreleased/Added-2.yaml" => fragment("A new line")
+    })
+
+    assert {output, 1} = fragment_step(dir)
+    assert output =~ "starts with its project and a hyphen"
+    assert output =~ ".changes/unreleased/Added-2.yaml"
+  end
+
+  test "a fragment the change changes fails when its project no longer matches its name",
+       %{tmp_dir: dir} do
+    GitCheckout.commit!(dir, %{
+      ".changes/unreleased/ehos-Added-1.yaml" =>
+        String.replace(fragment("An older line"), "project: ehos", "project: ehosctl")
+    })
+
+    assert {output, 1} = fragment_step(dir)
+    assert output =~ "starts with its project and a hyphen"
+    assert output =~ ".changes/unreleased/ehos-Added-1.yaml"
+  end
+
+  test "a fragment the change turns into a link fails", %{tmp_dir: dir} do
+    fragment = Path.join(dir, ".changes/unreleased/ehos-Added-1.yaml")
+    File.rm!(fragment)
+    File.ln_s!("../../mix.exs", fragment)
+    GitCheckout.commit!(dir, %{})
+
+    assert {output, 1} = fragment_step(dir)
+    assert output =~ "starts with its project and a hyphen"
+    assert output =~ ".changes/unreleased/ehos-Added-1.yaml"
+  end
+
+  test "a fragment the change adds fails when its name is not a .yaml file", %{tmp_dir: dir} do
+    GitCheckout.commit!(dir, %{".changes/unreleased/ehos-Added-2.yml" => fragment("A new line")})
+
+    assert {output, 1} = fragment_step(dir)
+    assert output =~ ".changes/unreleased/ehos-Added-2.yml"
   end
 
   test "a change to the header may write the new header into CHANGELOG.md", %{tmp_dir: dir} do

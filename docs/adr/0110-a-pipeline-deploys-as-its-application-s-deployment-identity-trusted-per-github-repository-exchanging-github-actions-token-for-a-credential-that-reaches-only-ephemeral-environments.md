@@ -18,6 +18,10 @@ names the environments it makes `<application>-…`.
 when its repository sets the variable `EHOS_PREVIEWS` to `true`; otherwise a person deploys a build from the console or
 with `ehosctl`.
 
+*Amended by [D-222](0222-a-person-links-their-github-account-by-signing-in-with-github-through-a-github-app-the-installation-registers-and-no-one-confirms-it.md) (accepted, 11 December 2026, not built yet):* a person links their GitHub
+account by signing in with GitHub through a GitHub App the installation registers, and no one
+confirms it; *How a GitHub account is linked to a person* no longer holds once it is built.
+
 Amends [D-39](0039-audit-record-of-platform-decisions.md) for one kind of refusal: exchanges
 anyone can send that match no trust are counted into one row a minute (see *What is recorded*).
 

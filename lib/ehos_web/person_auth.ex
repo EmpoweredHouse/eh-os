@@ -96,13 +96,17 @@ defmodule EhosWeb.PersonAuth do
   # D-89: a log-in by password, made for a sign-in in progress, says so, once, for the one request
   # it returns to: the terminal is given a code only for a password typed for that request. A
   # mailed link names no client, so it never counts.
-  defp signed_in_for(conn, %{client_id: client_id}, "/oauth/authorize/continue?" <> query),
-    do:
-      put_session(conn, :signed_in_for, %{
-        "client_id" => client_id,
-        "request" => request_digest(query),
-        "at" => Ehos.Clock.unix_now()
-      })
+  # The moment in microseconds too, to compare with a later signing-out of the person's terminals.
+  defp signed_in_for(conn, %{client_id: client_id}, "/oauth/authorize/continue?" <> query) do
+    now = Ehos.Clock.current().utc_now()
+
+    put_session(conn, :signed_in_for, %{
+      "client_id" => client_id,
+      "request" => request_digest(query),
+      "at" => DateTime.to_unix(now),
+      "at_us" => DateTime.to_unix(now, :microsecond)
+    })
+  end
 
   defp signed_in_for(conn, _pending, _return_to), do: delete_session(conn, :signed_in_for)
 
@@ -479,7 +483,7 @@ defmodule EhosWeb.PersonAuth do
   @spec signed_in_path(Plug.Conn.t()) :: String.t()
   # the person was already logged in, redirect to settings
   def signed_in_path(%Plug.Conn{assigns: %{current_scope: %Scope{person: %Accounts.Person{}}}}) do
-    ~p"/people/settings"
+    ~p"/account/profile"
   end
 
   def signed_in_path(_), do: ~p"/"
@@ -500,8 +504,16 @@ defmodule EhosWeb.PersonAuth do
     end
   end
 
+  # D-214: a console page asked for supersedes an assistant's consent still asked, as a sign-in begun
+  # at the authorization endpoint does, and a path longer than a client's request is not kept: the
+  # two together could pass the session cookie's 4 KB. The person signs in to the console's start.
   defp maybe_store_return_to(%{method: "GET"} = conn) do
-    put_session(conn, :person_return_to, current_path(conn))
+    path = current_path(conn)
+    conn = delete_session(conn, :consent_for)
+
+    if byte_size(path) <= EhosWeb.SignInController.max_request_bytes(),
+      do: put_session(conn, :person_return_to, path),
+      else: delete_session(conn, :person_return_to)
   end
 
   defp maybe_store_return_to(conn), do: conn

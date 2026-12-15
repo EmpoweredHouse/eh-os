@@ -1,9 +1,10 @@
 defmodule EhosWeb.ApplicationLive.Environment do
   @moduledoc """
-  Shows an environment's tab of an application's page (`EhosWeb.ApplicationLive`): its logs and
-  its landscape, the deployment in force and those before it (D-52, D-53), and the agreements the
-  application's deployment there asks for: other applications' sign-in, the company's people and
-  mail. The tab's secrets are `EhosWeb.ApplicationLive.Secrets`'.
+  Shows the page of an environment of an application (`EhosWeb.ApplicationEnvironmentLive`): its
+  logs and its landscape, the deployment in force and those before it (D-52, D-53), and the
+  agreements the application's deployment there asks for: other applications' sign-in, the
+  company's people and mail. Its secrets are on the tab Secrets
+  (`EhosWeb.ApplicationLive.Secrets`).
   """
 
   use EhosWeb, :html
@@ -17,17 +18,15 @@ defmodule EhosWeb.ApplicationLive.Environment do
   attr :application, :map, required: true
   attr :environment, :map, required: true
   attr :logs?, :boolean, required: true, doc: "whether the reader may read its logs there"
-  attr :description, :any, required: true, doc: "how the landscape there describes it (#1079)"
 
   @doc """
-  The environment's logs, for whoever may read them there, and its landscape; and, when the
-  landscape there describes the application by no graph document, why and how a deployment
-  describes it.
+  The environment's logs, for whoever may read them there, and its landscape: the actions in the
+  header of the page of an environment.
   """
   @spec environment_links(map()) :: Phoenix.LiveView.Rendered.t()
   def environment_links(assigns) do
     ~H"""
-    <div class="flex flex-wrap items-center gap-4">
+    <div class="flex flex-wrap items-center justify-end gap-4">
       <.link
         :if={@logs?}
         id="environment-logs"
@@ -47,7 +46,18 @@ defmodule EhosWeb.ApplicationLive.Environment do
         <.icon name="hero-share" class="size-4" /> {@environment.name}'s landscape
       </.link>
     </div>
+    """
+  end
 
+  attr :description, :any, required: true, doc: "how the landscape there describes it (#1079)"
+
+  @doc """
+  When the landscape of the environment describes the application by no graph document, why, and
+  how a deployment describes it; nothing otherwise.
+  """
+  @spec landscape_note(map()) :: Phoenix.LiveView.Rendered.t()
+  def landscape_note(assigns) do
+    ~H"""
     <%!-- #1079: why its box there is one nothing describes, and how a deployment describes it. --%>
     <p
       :if={@description == :none}
@@ -69,6 +79,85 @@ defmodule EhosWeb.ApplicationLive.Environment do
       with no description. The box gets a description when a deployment sends documents that this
       installation reads.
     </p>
+    """
+  end
+
+  attr :id, :string, required: true
+  attr :application, :map, required: true
+
+  attr :places, :list,
+    required: true,
+    doc: "each environment the reader may see, with the deployment in force there or nil"
+
+  attr :limit, :integer, default: nil, doc: "the rows shown, on an overview; all when nil"
+  attr :title, :string, required: true
+
+  @doc """
+  The environments of the application that the reader may see, production first, each with what
+  runs there, its state and when an ephemeral one expires, and a link to its page. On an overview,
+  the first `limit` rows, and a link to all of them.
+  """
+  @spec places(map()) :: Phoenix.LiveView.Rendered.t()
+  def places(assigns) do
+    assigns =
+      assign(
+        assigns,
+        :rows,
+        if(assigns.limit, do: Enum.take(assigns.places, assigns.limit), else: assigns.places)
+      )
+
+    ~H"""
+    <.table_card id={@id} title={@title} count={length(@places)}>
+      <:description>
+        Where {@application.name} runs that you can see: production first, then the ephemeral
+        environments. Open an environment to see what is deployed there and what it agreed to.
+      </:description>
+      <:empty>
+        No environments that you can see. An environment shows here when a person deploys {@application.name} to it, or when a person gives you a role binding in one.
+      </:empty>
+      <.table id={"#{@id}-list"} rows={@rows} row_id={&"#{@id}-#{&1.environment.name}"}>
+        <:col :let={row} label="Environment">
+          <.link
+            navigate={~p"/applications/#{@application.name}/environments/#{row.environment.name}"}
+            class="font-mono underline"
+          >
+            {row.environment.name}
+          </.link>
+          <span class="block font-mono text-[10px] uppercase tracking-[0.07em] text-fg-tertiary">
+            {row.environment.type}
+          </span>
+        </:col>
+        <:col :let={row} label="Runs">
+          <span id={"#{@id}-#{row.environment.name}-runs"}>
+            <%= if row.deployment do %>
+              <span class="font-mono text-xs" title={row.deployment.image}>
+                {short_image(row.deployment.image)}
+              </span>
+            <% else %>
+              <span class="text-fg-tertiary">Nothing deployed</span>
+            <% end %>
+          </span>
+        </:col>
+        <:col :let={row} label="State">
+          <.badge :if={row.deployment}>{row.deployment.state}</.badge>
+        </:col>
+        <:col :let={row} label="Expires">
+          <span :if={row.environment.expires_at} class="eh-record whitespace-nowrap">
+            {at(row.environment.expires_at)}
+          </span>
+          <span :if={is_nil(row.environment.expires_at)} class="text-fg-tertiary">—</span>
+        </:col>
+      </.table>
+      <:foot :if={@limit && length(@places) > @limit}>
+        <.link
+          id={"#{@id}-all"}
+          navigate={~p"/applications/#{@application.name}/environments"}
+          class="underline"
+        >
+          All environments ({length(@places)})
+        </.link>
+      </:foot>
+    </.table_card>
     """
   end
 
@@ -167,7 +256,7 @@ defmodule EhosWeb.ApplicationLive.Environment do
             <.link
               id="in-force-promotion"
               navigate={
-                ~p"/applications/#{@application.name}/promotions/#{@history.in_force.deployment.promotion.id}"
+                ~p"/applications/#{@application.name}/releases/#{@history.in_force.deployment.promotion.id}"
               }
               class="text-accent-ink"
             >
@@ -204,7 +293,7 @@ defmodule EhosWeb.ApplicationLive.Environment do
         </p>
       </.section>
 
-      <.section id="before" title="Before">
+      <.table_card id="before" title="Before" count={@history.before_count}>
         <:description>
           This list shows the other deployments of {@application.name} to {@environment.name},
           newest first. It also shows the deployments that EHOS refused before they ran. The list
@@ -214,6 +303,12 @@ defmodule EhosWeb.ApplicationLive.Environment do
           makes a new deployment with new versions of secrets. In production, a row also links the
           promotion that brought the deployment.
         </:description>
+        <:empty>
+          <span id="no-past-deployments">
+            No other deployments. A deployment shows here when a later deployment replaces it,
+            when it fails, or when EHOS refuses it.
+          </span>
+        </:empty>
 
         <.table id="past-deployments" rows={@streams.past}>
           <:col :let={{_id, past}} label="When">
@@ -249,7 +344,7 @@ defmodule EhosWeb.ApplicationLive.Environment do
                 :if={past.deployment.promotion}
                 id={"#{id}-promotion"}
                 navigate={
-                  ~p"/applications/#{@application.name}/promotions/#{past.deployment.promotion.id}"
+                  ~p"/applications/#{@application.name}/releases/#{past.deployment.promotion.id}"
                 }
                 class="mt-1 block text-accent-ink"
               >
@@ -258,14 +353,8 @@ defmodule EhosWeb.ApplicationLive.Environment do
             <% end %>
           </:col>
           <:col :let={{_id, past}} label="By">{past.by}</:col>
-          <:empty>
-            <span id="no-past-deployments">
-              No other deployments. A deployment shows here when a later deployment replaces it,
-              when it fails, or when EHOS refuses it.
-            </span>
-          </:empty>
         </.table>
-      </.section>
+      </.table_card>
     </div>
     """
   end

@@ -1,0 +1,77 @@
+suite: the memory of each Erlang process of EHOS's image
+templates:
+  - templates/governance.yaml
+  - templates/operator.yaml
+  - templates/keeper.yaml
+  - templates/gateway.yaml
+  - templates/relay.yaml
+  - templates/mcp.yaml
+release:
+  name: ehos
+  namespace: ehos-system
+set:
+  image.digest: sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+  governance.host: ehos.example.com
+  governance.ingress.enabled: true
+  governance.ingress.tls.secretName: ehos-governance-tls
+  governance.ingress.tls.clusterIssuer: ehos-local-ca
+  environments.ingress.tls: true
+tests:
+  # #2280, #2284: each role of EHOS's image that runs Erlang uses about 250Mi once started, as
+  # `kubectl top` showed on two installations and in the Cluster job, and more as it starts. The
+  # operator and the gateway stopped with `OOMKilled` as they started at a limit of 256Mi. Before
+  # a limit goes lower, restart that role on an installation and read `kubectl top` again. The
+  # egress proxy also runs the image, but as Squid (D-135), and is not listed here. The MCP
+  # server's limit is higher, from its own measurement (#2292), and `mcp_test.yaml` holds it.
+  - it: gives each of the five other roles a memory limit of 512Mi
+    templates:
+      - templates/governance.yaml
+      - templates/operator.yaml
+      - templates/keeper.yaml
+      - templates/gateway.yaml
+      - templates/relay.yaml
+    documentSelector:
+      path: kind
+      value: Deployment
+      matchMany: true
+    asserts:
+      - matchRegex:
+          path: spec.template.spec.containers[0].image
+          pattern: '^ghcr\.io/empoweredhouse/ehos@sha256:'
+      - equal:
+          path: spec.template.spec.containers[0].resources.limits.memory
+          value: 512Mi
+
+  # The test above passes for a template that renders no Deployment: each role must render one.
+  - it: renders a Deployment for each of the six roles
+    asserts:
+      - containsDocument:
+          kind: Deployment
+          apiVersion: apps/v1
+          any: true
+        template: templates/governance.yaml
+      - containsDocument:
+          kind: Deployment
+          apiVersion: apps/v1
+          any: true
+        template: templates/operator.yaml
+      - containsDocument:
+          kind: Deployment
+          apiVersion: apps/v1
+          any: true
+        template: templates/keeper.yaml
+      - containsDocument:
+          kind: Deployment
+          apiVersion: apps/v1
+          any: true
+        template: templates/gateway.yaml
+      - containsDocument:
+          kind: Deployment
+          apiVersion: apps/v1
+          any: true
+        template: templates/relay.yaml
+      - containsDocument:
+          kind: Deployment
+          apiVersion: apps/v1
+          any: true
+        template: templates/mcp.yaml

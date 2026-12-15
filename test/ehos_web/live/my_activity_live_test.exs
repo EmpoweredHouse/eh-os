@@ -32,7 +32,7 @@ defmodule EhosWeb.MyActivityLiveTest do
     to_them = row(other.id, "person.disable", person.id)
     elsewhere = row(other.id, "person.rename")
 
-    {:ok, view, _html} = conn |> log_in_person(person) |> live(~p"/me/activity")
+    {:ok, view, _html} = conn |> log_in_person(person) |> live(~p"/account/activity")
 
     assert has_element?(view, "#my-activity-#{own.id}")
     assert has_element?(view, "#my-activity-#{agents.id}")
@@ -58,7 +58,7 @@ defmodule EhosWeb.MyActivityLiveTest do
         })
       end
 
-    {:ok, view, _html} = conn |> log_in_person(person) |> live(~p"/me/activity")
+    {:ok, view, _html} = conn |> log_in_person(person) |> live(~p"/account/activity")
     [newest | _] = rows
     oldest = List.last(rows)
 
@@ -78,7 +78,7 @@ defmodule EhosWeb.MyActivityLiveTest do
     january = row_at(person.id, ~U[2026-01-30 12:00:00.000000Z])
     march = row_at(agent.id, ~U[2026-03-02 12:00:00.000000Z])
 
-    {:ok, view, _html} = conn |> log_in_person(person) |> live(~p"/me/activity")
+    {:ok, view, _html} = conn |> log_in_person(person) |> live(~p"/account/activity")
     html = render(view)
 
     assert :binary.match(html, "my-activity-#{march.id}") <
@@ -98,19 +98,20 @@ defmodule EhosWeb.MyActivityLiveTest do
   test "says when nothing is recorded in the person's name, and not once something is",
        %{conn: conn} do
     person = person_fixture()
-    # The empty row is shown, by CSS, only in a table with no row: what this selector asks.
-    empty = "table:not(:has(>tbody.audit-row)) > #my-activity_empty"
+    empty = "#my-activity-empty"
 
-    {:ok, view, _html} = conn |> log_in_person(person) |> live(~p"/me/activity")
+    {:ok, view, _html} = conn |> log_in_person(person) |> live(~p"/account/activity")
     assert has_element?(view, empty)
 
     row(person.id, "person.rename")
-    {:ok, view, _html} = conn |> log_in_person(person) |> live(~p"/me/activity")
+    {:ok, view, _html} = conn |> log_in_person(person) |> live(~p"/account/activity")
     refute has_element?(view, empty)
   end
 
   test "needs no capability, and someone signed out is asked to sign in", %{conn: conn} do
-    assert {:ok, _view, _html} = conn |> log_in_person(person_fixture()) |> live(~p"/me/activity")
-    assert {:error, {:redirect, %{to: "/people/log-in"}}} = live(conn, ~p"/me/activity")
+    assert {:ok, _view, _html} =
+             conn |> log_in_person(person_fixture()) |> live(~p"/account/activity")
+
+    assert {:error, {:redirect, %{to: "/people/log-in"}}} = live(conn, ~p"/account/activity")
   end
 end

@@ -87,6 +87,13 @@ Use the component before writing markup: it already follows the rules.
   while what fills it is still being read, and takes `align="middle"` when a row holds a control.
   What is too long for a cell, such as the roles of a version, goes in its `:detail` slot: a row
   under the row, the width of the table, which `<.detail_toggle>` in the row opens and closes.
+- `<.object_header>` and `<.object_tabs>` for the frame of an object: the path, the title with its
+  switcher, the actions, and one row of tabs. `EhosWeb.ObjectHooks` reads the object and gives
+  the tabs that the reader may open as `@object.tabs`. The design system `ehos_design` gives both
+  components, and the console's stylesheet runs the row of tabs to the edges of the page.
+- `<.table_card>` for a list: the head with the title, one sentence and the actions, a search past 8
+  rows, the table, the sentence when it is empty, and a link in the foot. The design system
+  `ehos_design` gives it.
 - `<.disclosure>` for what a reader looks up rather than reads every time, such as what the roles
   grant: a panel that opens on its title, with a chevron, never the browser's own marker.
 - `<.badge>` for a short state; `kind={:accent}` only for the one that matters, `:error` for one that
@@ -109,11 +116,14 @@ Use the component before writing markup: it already follows the rules.
 - **The shell.** A sidebar on the left, 228px, with the console's name at the top and the signed-in
   person at the foot. Under the console's name, a line in mono gives the name of the installation,
   which also starts the title of each browser tab: a person with several installations open tells
-  their consoles apart by it. The links come in an unlabelled group, then groups under mono uppercase
-  labels. The page being viewed is raised onto `surface-2` with a hairline and carries a lime dot.
-  Only the pages the person may open are shown (`EhosWeb.Navigation`).
-- **The account menu** opens upward from the person's card, with the account's settings, the
-  system's and, last and in the error colour, signing out.
+  their consoles apart by it. The links are the menu of "The console's layout" below. Under them, a
+  group with the mono uppercase label "More" holds the pages whose object does not hold them yet.
+  The link of the page being viewed is raised onto `surface-2` with a hairline and carries a lime
+  dot. Only the pages the person may open are shown (`EhosWeb.Navigation`). On a phone, the menu
+  and the account box open under the button "Menu".
+- **The account menu** opens upward from the person's card, with two items: "Account", which
+  opens the account, and, in the error colour, "Sign out". The account shows its own row of
+  tabs, so the menu does not repeat them.
 - **The colour theme** is a three-way segmented control: the system's, light, dark. The system's is
   the default. It belongs to the browser, not the account (it is kept in `localStorage`), so it is
   on System settings rather than Account settings; someone signed out finds it in the top bar.
@@ -163,6 +173,96 @@ Use the component before writing markup: it already follows the rules.
 - **Forms** put the label above the field and the action below it. A field is `surface-2` with a
   soft hairline; focus turns the hairline lime and adds the ring.
 - **Density.** 13–14px for interface text, 28px of page padding, 24px between blocks.
+
+## The console's layout
+
+The console is organised around its objects
+([D-223](adr/0223-the-console-is-organised-around-its-objects-a-menu-of-4-links-and-one-row-of-tabs-for-each-object.md)).
+The plan [console-around-objects.md](plans/console-around-objects.md) moves the pages
+to this layout one object at a time. On a page that has moved, these rules replace the patterns
+above where the two differ. They differ on 2 patterns: the form in the place of a list, and the
+form of a section in the place of a page.
+[console-map.md](console-map.md) gives the place of each page, action and section.
+
+### The menu and the objects
+
+- **The menu has at most 4 links**: Home, Applications, People and Installation. A link shows
+  when its page lets the person in. Installation shows when the person may open one of its tabs,
+  and each tab shows by the capability of its page. A tab or a card that takes parts from several
+  pages of today shows each part only to a person whom that part's page lets in. On a phone, the
+  menu opens under one button.
+- **The account box** at the bottom of the menu opens the account, and its menu holds "Sign out".
+  The account holds each setting of a person. The theme is a row of Account › Profile, not a
+  page of the system.
+- **An object has a frame.** The path is above its title, the actions of the object are at the
+  right, and one row of tabs is under it. The application, the installation and the account are
+  objects. `<.object_header>` and `<.object_tabs>` from `ehos_design` draw the frame.
+- **A level under a tab is a page of its own**, with its own address, such as one environment of
+  an application. A row of a list opens it. Its name in the header is a switcher to its siblings.
+  The switcher lists them in sections, production first, each row with its state badge, and ends
+  with a row to the full list.
+- **One row of tabs.** Never a second row of tabs, and never a tab "N more".
+
+### Lists
+
+- **A card only for a fixed count.** A thing whose count cannot grow, such as the 3 status panels
+  of the installation, may be a card. Anything that can grow is a row in a table.
+- **A list is a table card** (`<.table_card>`). Its head holds the title, one sentence and the
+  actions. Its body holds the table, and its foot holds a link.
+- **The head of a table card keeps the sentence wide.** The title and the sentence take the space
+  at the left, and the actions stay at the right, on the line of the title. In a card narrower than
+  56rem, a search field takes a line of its own under the sentence, so that the sentence keeps
+  about 40 characters on a line. In a card narrower than 28rem, as on a phone, the actions take a
+  line of their own under the sentence too.
+- **An overview shows 5 rows.** Home and the overview of an application show the first 5 rows, and
+  "Show all (N)" in the foot of the card, with no search. A tab shows the full list.
+- **A row opens its object.** When a row of a list stands for something with a page of its own,
+  such as a person, a promotion or an environment, a click or a tap anywhere on the row opens it.
+  A chevron at the right of the row shows that it opens. The row has no "Open" or "Review" link,
+  and its name is not a link of its own. A button in the row, such as "Remove", still does its own
+  action. `<.table row_link={…} row_label={…}>` draws such a row: the label is the name a
+  screen reader gives the row's link, and it tells the row from the others.
+- **A search only past 8 rows.** A list gets a search field in the head of its card only when it has
+  more than 8 rows. There is no filter bar above a table. A column, such as "Role", takes the place
+  of groups of rows. A list that is read only on request, such as the logs, has its filters in the
+  form band of its card, under the head.
+- **A form to add a row opens from the head of its table card**, under the head and above the
+  table. The list stays on the page, and the form does not take its place.
+- **Each list says why it is empty**, in one sentence: what would be here, and how an item gets
+  here. Where the reader can act, the button that starts it follows the sentence.
+
+### Reviews and states
+
+- **A review shows only what changes.** The details of a promotion list each change as before and
+  after, and end with one sentence that names what does not change.
+- **A card keeps each state it has today.** The rebuild keeps each state, notice and sentence that
+  the code of a card shows, and puts it in one of these places:
+  - A notice that holds for the whole card goes under the head of the card. Examples: the store is
+    full, the values are not known, the database is outside the installation, four eyes are off.
+  - A state is a badge in the column "State". What the state means shows on hover. What to do goes
+    on the second line of the row.
+  - What a row says about itself goes on the second line of the row. Examples: who gave it, until
+    when, why, from which environment template.
+  - A list with nothing in it says why, in one sentence.
+
+  The column "States" of the sections table in [console-map.md](console-map.md) lists them for each
+  section.
+- **One thing reads the same on every page.** One component draws a thing wherever it shows,
+  filtered to what the reader may see. Examples: the queue of events, on the environment of an
+  application and on a shared environment; the row of a role binding, on a person and in the
+  account. A count says only what the reader may see.
+
+### Code
+
+- **One LiveView for each object, and one module for each tab**, as `EhosWeb.ApplicationLive.Builds`
+  is a tab of `EhosWeb.ApplicationLive`. The LiveView reads the object, checks access and moves
+  between tabs. The module of a tab draws the tab and holds its events.
+- **A page with an address of its own stays a LiveView**, such as the page of a promotion. It has the
+  same frame as its object, and reads the object through the same `on_mount` hook.
+- **Each section has an id and a row.** A section is a `<.section>`, a `<.table_card>` or a
+  `<section>` with an id.
+  `test/ehos_web/console_map_test.exs` fails on a section, an event or a `live` route that has no row
+  in [console-map.md](console-map.md).
 
 ## Email
 

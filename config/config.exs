@@ -65,8 +65,12 @@ config :ehos, Ehos.Resources, entries: []
 config :ehos, Ehos.Cluster.SecretStore, impl: Ehos.Cluster.SecretStoreImpl, openbao: nil
 config :ehos, Ehos.Cluster.SecretStoreSettings, impl: Ehos.Cluster.SecretStoreSettingsImpl
 config :ehos, Ehos.DeploymentIdentities.GitHubJWKS, impl: Ehos.DeploymentIdentities.GitHubJWKSImpl
+config :ehos, Ehos.EgressProxy.Request, impl: Ehos.EgressProxy.RequestImpl
+config :ehos, Ehos.DeploymentIdentities.GitHub, impl: Ehos.DeploymentIdentities.GitHubImpl
+config :ehos, Ehos.DeploymentIdentities.GitHubApp, impl: Ehos.DeploymentIdentities.GitHubAppImpl
 config :ehos, Ehos.DNS, impl: Ehos.DNSImpl
 config :ehos, Ehos.RateLimit, impl: Ehos.RateLimitImpl
+config :ehos, Ehos.Environments.ShownStatus, impl: Ehos.Environments.ShownStatusImpl
 config :ehos, Ehos.Telemetry.Store, impl: Ehos.Telemetry.StoreImpl
 config :ehos, Ehos.Mailer.Settings, impl: Ehos.Mailer.SettingsImpl
 config :ehos, Ehos.Mailer.Delivery, impl: Ehos.Mailer.DeliveryImpl
@@ -190,7 +194,10 @@ config :phoenix, :filter_parameters, [
   "assertion",
   "value",
   # D-171: what verifies a data session's password, never logged either.
-  "verifier"
+  "verifier",
+  # D-222: the state GitHub's redirect carries back to `/github-accounts/callback`, beside its
+  # "code".
+  "state"
 ]
 
 # Import environment specific config. This must remain at the bottom

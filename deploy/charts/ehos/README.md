@@ -41,11 +41,12 @@ governance data unencrypted.
 
 Four secrets are generated on first install and read back from the cluster on every upgrade: the key
 that signs sessions, the password of the database role the server connects as (D-39), the keys that
-sign credentials (D-33), and the log store's password (D-94). Tools that render the chart without
+sign credentials (D-33), and the log store's credentials (D-232). Tools that render the chart without
 the cluster, such as `helm template` or Argo CD, cannot read them back and would generate new ones
 on each render. A new session key logs everyone out, a new password is applied to the role while the
 server still holds the old one, a new signing key makes every credential issued so far fail to
-verify, and a new store password stops the collector's writes until its pods restart. With such a
+verify, and new store credentials stop the collector's writes and the console's reads of the logs
+until their pods restart. With such a
 tool, create the secrets yourself and name them in `governance.secretKeyBase.existingSecret`,
 `governance.database.cloudnativepg.runtimeRoleSecret`, `governance.signingKeys.existingSecret` and
 `telemetry.store.existingSecret`. The same tools cannot read the Kubernetes API server's address,
@@ -298,6 +299,68 @@ A person who manages resources then selects **Start again without data** on the 
 environment, or runs `ehosctl env start-without-data`. The next deployment of a new version
 makes the schema again, empty, and runs its migrations there.
 
+## The log store's credentials
+
+The log store keeps every log line the collector sends, OpenBao's audit among them. A proxy,
+vmauth, stands in front of it, and nothing else reaches the store (D-232). The proxy knows two
+clients by their passwords:
+
+- The collector, as `collector`, may only send lines to the store.
+- The governance plane, as `governance`, may only query lines and follow them.
+
+The store's paths that take a day out of every query, merge, flush or delete need a key that only
+the store reads. No other pod holds it.
+
+The Secret `<release>-telemetry-store` holds the three, or the Secret you name in
+`telemetry.store.existingSecret`:
+
+| Key | Who reads it |
+| --- | --- |
+| `collector-password` | The collector and the proxy |
+| `governance-password` | The governance plane's server and the proxy |
+| `admin-key` | The store alone |
+
+Each value is at least 16 letters and digits. The proxy puts the passwords into its configuration
+as text, and an empty `admin-key` would open the store's administrative paths.
+
+### Upgrade from one password
+
+Before the proxy, the Secret held one `password`, which the collector and the governance plane
+shared. If the chart generated the Secret, the upgrade replaces that password with the three keys
+and needs no step from you. If you named the Secret, add the three keys to it before you upgrade:
+
+```bash
+kubectl -n ehos-system patch secret <your-secret> --type merge -p "{\"stringData\": {
+  \"collector-password\": \"$(openssl rand -hex 24)\",
+  \"governance-password\": \"$(openssl rand -hex 24)\",
+  \"admin-key\": \"$(openssl rand -hex 24)\"}}"
+```
+
+Helm then finds the keys. If one is missing, empty, or not letters and digits, the upgrade stops
+and names it. A tool that renders the chart without the cluster cannot check the Secret. Then the
+new pods of the store, the proxy, the collector and the governance plane wait for the missing key,
+and the console reads no logs until the key is there.
+
+During the upgrade, a collector or a server on the old version reaches neither the store nor the
+proxy until its pod is replaced. The collector retries for a while, and drops the lines it still
+holds after that, as in an outage of the store.
+
+### Change a credential
+
+1. Change the key in the Secret.
+2. Restart the pods that read it. The store reads a changed `admin-key` within seconds, and the
+   governance plane reads its password on each query. The proxy and the
+   collector read the passwords when they start:
+
+   ```bash
+   kubectl -n ehos-system rollout restart deployment/<release>-telemetry-store-proxy
+   kubectl -n ehos-system rollout restart daemonset/<release>-telemetry-collector
+   ```
+
+The kubelet brings a changed Secret into the governance plane's pods within 1 or 2 minutes. Until
+the governance plane and the proxy both have the new `governance-password`, the console reads no
+logs.
+
 ## What it installs
 
 - The definitions of EHOS's cluster objects, kept when the release is uninstalled.
@@ -373,7 +436,8 @@ log store's; the data CA's certificate and key; the secrets the chart generated 
 three `PriorityClass`es, `<release>-platform`, `-production` and `-ephemeral`, which the kept
 databases and every environment's workloads name, and which Kubernetes would refuse to make again
 without them (D-143). Everything
-else goes: the governance plane, the operator, OpenBao's and the log store's servers, the collector,
+else goes: the governance plane, the operator, OpenBao's and the log store's servers, the log
+store's proxy, the collector,
 the issuers that sign the instances' certificates, the trust-manager `Bundle`s that copy the CAs
 into every environment, the console's routes and Certificate, the admission policies and the
 roles. An application's pod keeps running but cannot start again until a reinstall, since the CA
@@ -452,7 +516,7 @@ Kubernetes: `>=1.33.0-0`
 | environments.quota | object | `{"limits.ephemeral-storage":"20Gi","limits.memory":"8Gi","pods":"20","requests.cpu":"2","requests.ephemeral-storage":"2Gi","requests.memory":"4Gi"}` | The `ResourceQuota`'s `hard` limits of each environment's namespace. Sized for the running copies of its applications and one extra copy each during a rollout (`maxUnavailable: 0`). The governance plane refuses a deployment that would not fit them, with this and the limits below (D-143). `ephemeral-storage` is the node's disk its containers write to, their logs and `/tmp` included (#586). |
 | environments.tmpSizeLimit | string | `"512Mi"` | The most a pod the operator makes in an environment, a workload's or a grants Job's, may write to a `/tmp`, the `sizeLimit` of each of its scratch volumes on the node's disk (#586): a workload's migration and seed have one of their own (#576). A pod that writes more is evicted, and its Deployment starts another. Its containers' `ephemeral-storage` limits, which hold their logs as well, evict it too, whichever is reached first, so this bounds `/tmp` only while it is below them. A change restarts every workload. |
 | events | object | `{"accounts":{"ephemeral":{"consumers":16,"streams":1},"production":{"consumers":64,"streams":8}},"enabled":true,"nats":{"goMemLimit":"400MiB","imageName":"docker.io/library/nats:2.15.3@sha256:4b83414183aa5fb87cd164962c47eaffd214e84668dc4fa4f1d4c44a3e765ee8","maxMemoryStore":16777216,"reloaderImageName":"docker.io/natsio/nats-server-config-reloader:0.25.0@sha256:24bacde6b844f8875f93424ed153d33b3d9e9367fcccc14b683eb71fab3a4d8c","reloaderResources":{"limits":{"cpu":"100m","ephemeral-storage":"32Mi","memory":"64Mi"},"requests":{"cpu":"5m","ephemeral-storage":"8Mi","memory":"16Mi"}},"replicas":1,"resources":{"limits":{"cpu":"1","ephemeral-storage":"128Mi","memory":"512Mi"},"requests":{"cpu":"50m","ephemeral-storage":"16Mi","memory":"64Mi"}},"storageClass":"","storageSize":"10Gi","storePercent":90},"streams":{"maxAgeHours":168,"maxBytes":67108864}}` | Events between applications (D-206): a NATS JetStream server in ehos-system, which only the EHOS operator administers and only the bus proxies and the operator reach. The operator makes its keys on its first start and keeps them in the Secret `ehos-nats-keys`; the server waits for the configuration it writes. |
-| events.accounts | object | `{"ephemeral":{"consumers":16,"streams":1},"production":{"consumers":64,"streams":8}}` | How many streams, one for each application that publishes, and consumers, one for each engine consumer that takes a granted event, an environment's account may have. An account that does not fit beside the others is made once another environment is removed; an ephemeral environment waits for it, a production one does not. Consumers are at most 1024, the most an environment's status records. |
+| events.accounts | object | `{"ephemeral":{"consumers":16,"streams":1},"production":{"consumers":64,"streams":8}}` | How many streams, one for each application that publishes, and consumers, one for each engine consumer that takes a granted event, an environment's account may have. An account that does not fit beside the others is made once another environment is removed; an ephemeral environment waits for it, a production one does not. Consumers are at most 256, the most an environment's status records. |
 | events.enabled | bool | `true` | Run the NATS server, and let the operator run a bus proxy for each application that publishes or subscribes. On, the chart also makes the NATS CA, as it makes the data CA, with cert-manager and trust-manager. Off, no application can publish or receive an event. |
 | events.nats.goMemLimit | string | `"400MiB"` | Go's soft memory limit, below `resources.limits.memory`, so the garbage collector works before the container is killed. |
 | events.nats.imageName | string | `"docker.io/library/nats:2.15.3@sha256:4b83414183aa5fb87cd164962c47eaffd214e84668dc4fa4f1d4c44a3e765ee8"` | NATS, pinned by digest: 2.15.3. |
@@ -470,9 +534,9 @@ Kubernetes: `>=1.33.0-0`
 | gateway.maxTunnels | int | `500` | The most tunnels one gateway pod holds at once, from 1 to 2000; one more is refused with 429. |
 | gateway.relayResources | object | `{"limits":{"cpu":"500m","ephemeral-storage":"64Mi","memory":"512Mi"},"requests":{"cpu":"10m","ephemeral-storage":"32Mi","memory":"96Mi"}}` | Requests and limits of the data relay's container (D-194), which carries the gateway's connections to the instances from inside their namespace. As many relay pods run as gateway pods, and each may hold every gateway pod's tunnels, two sockets each: raise its memory with `replicas` times `maxTunnels`. Its `ephemeral-storage` limit is also the most it may write to its `/tmp` (#586). |
 | gateway.replicas | int | `2` | How many gateway pods run. A session's tunnels may go through any of them; a deployment of the gateway closes the tunnels of the pod it replaces, which `ehosctl` reports. |
-| gateway.resources | object | `{"limits":{"cpu":"500m","ephemeral-storage":"64Mi","memory":"256Mi"},"requests":{"cpu":"100m","ephemeral-storage":"32Mi","memory":"96Mi"}}` | Requests and limits of the gateway container. Its `ephemeral-storage` limit is also the most it may write to its `/tmp` (#586). The CPU request is the gateway's share of a busy node: with 10m, a gateway started in more than a minute on 2 CPUs during an upgrade (#1984). Each replica reserves it, so the default 2 replicas reserve 200m of the server's CPU. |
+| gateway.resources | object | `{"limits":{"cpu":"500m","ephemeral-storage":"64Mi","memory":"512Mi"},"requests":{"cpu":"100m","ephemeral-storage":"32Mi","memory":"96Mi"}}` | Requests and limits of the gateway container. Each gateway pod uses about 251Mi after it starts. A memory limit of 256Mi stops new pods with `OOMKilled` while they start (#2284). Its `ephemeral-storage` limit is also the most it may write to its `/tmp` (#586). The CPU request is the gateway's share of a busy node: with 10m, a gateway started in more than a minute on 2 CPUs during an upgrade (#1984). Each replica reserves it, so the default 2 replicas reserve 200m of the server's CPU. |
 | governance.assistants.clientHosts | list | `["claude.ai","chatgpt.com"]` | The hosts of the AI assistant clients that an administrator may list (D-214). EHOS fetches a listed client's document from its host, through the egress proxy, which admits these hosts as it admits `governance.egress.proxy.allowedHosts`. Host names only. The default names the hosts of the AI assistants EHOS knows, claude.ai, Claude Code and ChatGPT (D-219), so an administrator allows each in the console with one action; the proxy admits them even while no client is listed. Add the host of any other client. Empty, no AI assistant client can be listed. |
-| governance.assistants.mcpInspector | bool | `false` | Whether the built-in client `mcp-inspector` signs people in (D-214), so that a developer can test what an application opens to AI assistants with the MCP Inspector, from their own computer. A sign-in lasts at most 1 day. `false` turns it off and ends its sign-ins within 15 minutes. `mix ehos.cluster deploy` turns it on for the local cluster. |
+| governance.assistants.mcpInspector | bool | `false` | Whether the built-in client `mcp-inspector` signs people in (D-214), so that a developer can test what an application opens to AI assistants with the MCP Inspector, from their own computer. A sign-in lasts at most 1 day. `false` turns it off: EHOS refuses its sign-ins at once, and ends them within 15 minutes, or within 75 minutes for one begun during the rollout. `mix ehos.cluster deploy` turns it on for the local cluster. |
 | governance.assistants.poolSize | int | `3` | How many connections to EHOS's database the governance plane keeps for the `mcp` role's calls (D-214), apart from the data gateway's and the console's, from 1 to 20. An assistant's traffic waits for these alone. Each replica of the governance plane keeps them open wherever the data gateway runs, also before the `mcp` role runs. |
 | governance.assistants.signIn.absolute | string | `"7d"` | How long a person's sign-in to an AI assistant lasts from the moment they signed in at EHOS, however active (D-214): hours or days, at most `7d`. The assistant holds a refresh token for this long, outside the installation. Each refresh is decided again from the person's role bindings. |
 | governance.assistants.signIn.idle | string | `"1d"` | How long a sign-in to an AI assistant lasts unused before the person signs in again (D-214), in hours or days, at most `1d` and at most `absolute`. |
@@ -491,12 +555,15 @@ Kubernetes: `>=1.33.0-0`
 | governance.database.secretKey | string | `"uri"` | With `cloudnativepg.enabled` false: the key of the URL in that secret. |
 | governance.database.secretName | string | `""` | With `cloudnativepg.enabled` false: the secret holding the URL the migrations connect with, as the database's owner. |
 | governance.database.tls | bool | `true` | With `cloudnativepg.enabled` false: encrypt the connection and verify the database's certificate. `false` sends the password and the governance data unencrypted; it is refused with CloudNativePG or together with `caSecretName` (D-30). |
-| governance.egress | object | `{"extraRules":[],"proxy":{"allowedHosts":["token.actions.githubusercontent.com"],"replicas":1,"resources":{"limits":{"cpu":"200m","ephemeral-storage":"64Mi","memory":"128Mi"},"requests":{"cpu":"10m","ephemeral-storage":"16Mi","memory":"32Mi"}}},"smtp":{"cidrs":[]}}` | Where the governance plane may connect (D-125, #582): the cluster's DNS and API, its database, OpenBao, the log store, the SMTP relay's port, and the internet only through a proxy that admits the hosts named here. Nothing else, its other namespaces and the cloud's metadata service included. |
+| governance.egress | object | `{"extraRules":[],"proxy":{"allowedHosts":["token.actions.githubusercontent.com"],"replicas":1,"resources":{"limits":{"cpu":"200m","ephemeral-storage":"64Mi","memory":"128Mi"},"requests":{"cpu":"10m","ephemeral-storage":"16Mi","memory":"32Mi"}}},"smtp":{"cidrs":[]}}` | Where the governance plane may connect (D-125, #582): the cluster's DNS and API, its database, OpenBao, the log store, the SMTP relay's port, and the internet only through a proxy that admits the hosts named here, the hosts in `governance.assistants.clientHosts`, and `github.com` and `api.github.com` while `governance.github.app.clientId` is set. Nothing else, its other namespaces and the cloud's metadata service included. |
 | governance.egress.extraRules | list | `[]` | More egress rules for the governance plane's pods, as NetworkPolicy egress rules (`to` and `ports`): for a governance database outside the cluster (`governance.database.cloudnativepg` disabled), whose address the chart does not know. |
 | governance.egress.proxy.allowedHosts | list | `["token.actions.githubusercontent.com"]` | The hosts the governance plane may reach on the internet, over HTTPS on port 443 alone, matched by name: an address written as a number is refused. GitHub Actions' token keys, for a pipeline's exchange (D-110). |
 | governance.egress.proxy.replicas | int | `1` | Replicas of the proxy. While it has none, GitHub's keys are not fetched, and the set the governance plane holds lasts six hours. |
 | governance.egress.proxy.resources | object | `{"limits":{"cpu":"200m","ephemeral-storage":"64Mi","memory":"128Mi"},"requests":{"cpu":"10m","ephemeral-storage":"16Mi","memory":"32Mi"}}` | Requests and limits of the proxy's container. It caches nothing; its `ephemeral-storage` limit is also the most it may write to its `/tmp` (#586). |
 | governance.egress.smtp.cidrs | list | `[]` | The SMTP relay's addresses, as CIDRs, where they are known. Empty: the relay's port (`governance.mail.smtp.port`) is open to every public address, since a relay such as Google's has no published addresses. A relay on a private address, in the cluster or on the server's network, is reached only once its addresses are here. No rule at all while `governance.mail.smtp.host` is empty. |
+| governance.github.app.clientId | string | `""` | The client id of the GitHub App. Empty: the installation has no GitHub App, a person cannot link a GitHub account, and the egress proxy admits no host of GitHub's. Set: the egress proxy also admits `github.com` and `api.github.com`. |
+| governance.github.app.clientSecret.secretKey | string | `"clientSecret"` | The key of the client secret in that Secret. |
+| governance.github.app.clientSecret.secretName | string | `"ehos-github-app"` | The Secret in `ehos-system` that holds the client secret of the GitHub App. The governance plane does not start while `clientId` is set and this Secret is missing. |
 | governance.host | string | `""` | The public host name of the console. Required; also the host the application generates URLs for. |
 | governance.ingress.annotations | object | `{}` | Annotations for that Ingress. With `tls.secretName` set, the console is Traefik's TCP route and none is made; a `cert-manager.io/cluster-issuer` here is then read as `tls.clusterIssuer`, and a `cert-manager.io/issuer`, an issuer in `ehos-system`, when neither names one. |
 | governance.ingress.className | string | `"traefik"` | Ingress class, for the Ingress made when TLS ends at a proxy in front: the Traefik the installer installs (D-117). |
@@ -528,16 +595,17 @@ Kubernetes: `>=1.33.0-0`
 | installation.provider | string | `""` | Where its cluster runs: `oci`, `aws`, `gcp`, or `k3d` for a contributor's local cluster. |
 | installation.region | string | `""` | The provider's region, in its own words (`eu-frankfurt-1`). |
 | installation.size | string | `""` | The server's size, in the provider's own words (`t4g.large`, `4 OCPUs, 24 GB`). |
-| keeper.resources | object | `{"limits":{"cpu":"200m","ephemeral-storage":"64Mi","memory":"256Mi"},"requests":{"cpu":"20m","ephemeral-storage":"32Mi","memory":"128Mi"}}` | Requests and limits of the keeper container, which ends database sessions' connections on every data instance (D-171). Its `ephemeral-storage` limit is also the most it may write to its `/tmp` (#586). |
-| mcp.enabled | bool | `true` | Run the MCP server where the data gateway runs. It needs EHOS's issuer with no port (`governance.url.port` 443): `false` installs without it, and an assistant then has no address to call. |
+| keeper.resources | object | `{"limits":{"cpu":"200m","ephemeral-storage":"64Mi","memory":"512Mi"},"requests":{"cpu":"20m","ephemeral-storage":"32Mi","memory":"128Mi"}}` | Requests and limits of the keeper container, which ends database sessions' connections on every data instance (D-171). Each Erlang process of EHOS's image uses about 250Mi after it starts, and more while it starts. A memory limit of 256Mi stops such a process with `OOMKilled` while it starts (#2284). Its `ephemeral-storage` limit is also the most it may write to its `/tmp` (#586). |
+| mcp.enabled | bool | `true` | Run the MCP server where the data gateway runs and the applications' Ingresses end TLS and serve HTTPS alone (`environments.ingress.tls` and `httpsOnly`). It needs EHOS's issuer with no port (`governance.url.port` 443): `false` installs without it, and an assistant then has no address to call. Where a proxy in front ends the applications' TLS, the server does not run: it calls an application at its public address, which its network rule cannot reach outside the cluster. |
 | mcp.maxCredentials | int | `5000` | The most credentials to an application one pod keeps at once, from 1 to 50000: one for each person, application and assistant sign-in in use. The oldest goes first. |
-| mcp.maxViews | int | `1000` | The most views of a person one pod keeps at once, from 1 to 10000: one for each assistant sign-in in use, each for at most a minute. A view holds every application's assistant document in its environment, so raise `resources` with it. 1000 views of two applications with 10 capabilities in all, and 5000 credentials, take about 47Mi. |
+| mcp.maxViews | int | `1000` | The most entries of the views cache one pod keeps at once, from 1 to 10000: a view of a person for each assistant sign-in in use, each for at most a minute, and each assistant document those views carry, kept once however many views carry it. Each entry is kept compressed, at most 64KiB: a view with a larger one is read from EHOS at each call. The cache takes at most `maxViews` times 64KiB, 64Mi at 1000: raise `resources` with it. |
 | mcp.rateLimit.average | int | `10` | The requests one client address may send each second, on average. |
 | mcp.rateLimit.burst | int | `30` | The most requests one client address may send at once, above the average. |
 | mcp.replicas | int | `2` | How many pods of the MCP server run, at least 2. Any pod answers any request. Each pod keeps its own caches, and holds at most 8 connections to EHOS's internal listener. |
-| mcp.resources | object | `{"limits":{"cpu":"500m","ephemeral-storage":"64Mi","memory":"512Mi"},"requests":{"cpu":"50m","ephemeral-storage":"32Mi","memory":"256Mi"}}` | Requests and limits of the MCP server's container. On a node with 2 CPUs, the server uses up to 200Mi as it starts, and 234Mi with 1000 views and 5000 credentials cached; on a node with 32 CPUs, 256Mi. Measure an image with `mix ehos.mcp.memory` (#2212). Its `ephemeral-storage` limit is also the most it may write to its `/tmp` (#586). |
+| mcp.requestState.existingSecret | string | `""` | An existing Secret in EHOS's namespace holding, under `key`, the key every pod of the MCP server shares to encrypt what a call carries over to the next: at least 64 bytes, such as `openssl rand -base64 48`. When empty, the chart creates one and keeps it across upgrades. Tools that render the chart without reading the cluster (`helm template`, Argo CD) cannot keep it and would generate a new key on every render, which ends each confirmation a person has not given yet: name a Secret here when deploying with them, and restart the MCP server's pods when its key changes. The chart refuses its own Secret, `<release>-mcp-request-state`. |
+| mcp.resources | object | `{"limits":{"cpu":"500m","ephemeral-storage":"64Mi","memory":"640Mi"},"requests":{"cpu":"50m","ephemeral-storage":"32Mi","memory":"256Mi"}}` | Requests and limits of the MCP server's container. On a node with 2 CPUs, the server uses up to 204Mi as it starts, 252Mi with 1000 views and 5000 credentials cached, and up to about 390Mi when it also answers requests, 8 at once, each with the largest body, view and answer it reads, 256KiB each; on a node with 32 CPUs, 276Mi and about 420Mi. With the page cache and the kernel's memory, which the limit counts too, the container held at most 461Mi and 488Mi from its start, the measurement's own cache fill included. Its views cache can take up to `maxViews` times 64KiB. Measure an image with `mix ehos.mcp.memory` (#2212, #2292). Its `ephemeral-storage` limit is also the most it may write to its `/tmp` (#586). |
 | operator.replicas | int | `1` | Number of operator replicas. Only the leader acts; the others wait on the lease. |
-| operator.resources | object | `{"limits":{"cpu":"500m","ephemeral-storage":"256Mi","memory":"256Mi"},"requests":{"cpu":"50m","ephemeral-storage":"64Mi","memory":"128Mi"}}` | Requests and limits of the operator container. Its `ephemeral-storage` limit is also the most it may write to its `/tmp` (#586). |
+| operator.resources | object | `{"limits":{"cpu":"500m","ephemeral-storage":"256Mi","memory":"512Mi"},"requests":{"cpu":"50m","ephemeral-storage":"64Mi","memory":"256Mi"}}` | Requests and limits of the operator container. On one installation with three environments and two applications, `kubectl top` showed the operator at about 254Mi once started, and at a limit of 256Mi it stopped with `OOMKilled` as it started (#2280). Its `ephemeral-storage` limit is also the most it may write to its `/tmp` (#586). |
 | publicCertificates.addresses.accountKeySecret | string | `"ehos-acme-addresses"` | The Secret in cert-manager's namespace with the key of the ACME account for the addresses' certificates. The installer makes it, and the ClusterIssuer makes no key of its own. |
 | publicCertificates.addresses.maxSolvers | int | `30` | How many solver pods may run at once in the addresses' namespace, one for each challenge in progress. A challenge past it waits until cert-manager tries again. |
 | publicCertificates.addresses.solverImage | string | `"quay.io/jetstack/cert-manager-acmesolver@sha256:699b40d622211ab7accad8a21b04c5fbaa1841ef7a12621e8de492dbe27b2503"` | The image of cert-manager's HTTP-01 solver, by digest, as cert-manager runs it (`--acme-http01-solver-image`). The admission policy refuses a solver pod with another image. The default is cert-manager v1.21.2's, which the installer installs. |
@@ -561,7 +629,7 @@ Kubernetes: `>=1.33.0-0`
 | secrets.seal.existingSecret | string | `""` | A Secret in ehos-system whose key `current` holds the 32 bytes that unseal OpenBao (`openssl rand -out current 32`), and during a rotation `previous` the key before it. Empty generates one on install, kept on uninstall and read back on upgrade, which a render without the cluster (`helm template`, Argo CD) cannot do. Keep a copy apart from OpenBao's backups: neither is any use without the other. |
 | secrets.seal.previousKeyId | string | `""` | The id of the key in `previous`, while a rotation is under way; empty when there is none. |
 | secrets.storageSize | string | `"1Gi"` | The size of OpenBao's volume, and its storage class; empty uses the cluster's default. The volume is kept when the release is uninstalled. |
-| telemetry | object | `{"collector":{"goMemLimit":"200MiB","imageName":"docker.io/otel/opentelemetry-collector-contrib:0.162.0@sha256:39923a8e431bd1f57be82411999d389fcfe40857492e4365456d97a4c1f74be6","resources":{"limits":{"cpu":"500m","ephemeral-storage":"128Mi","memory":"256Mi"},"requests":{"cpu":"50m","ephemeral-storage":"16Mi","memory":"64Mi"}},"stateOwnerImageName":"docker.io/library/busybox:1.38.0-musl@sha256:ea2b9914a16a4ac1981994af97b318f7c7d4db76b580c56177f08bf76f4a0be8"},"destination":{"endpoint":"","secretName":""},"enabled":true,"store":{"enabled":true,"existingSecret":"","imageName":"docker.io/victoriametrics/victoria-logs:v1.53.0@sha256:251121fa882af99b95ba0c230a4a2f412ea602d2698c64a96c58dc9842bb755d","maxDiskUsagePercent":80,"resources":{"limits":{"cpu":"1","ephemeral-storage":"128Mi","memory":"512Mi"},"requests":{"cpu":"50m","ephemeral-storage":"16Mi","memory":"64Mi"}},"retention":"7d","storageClass":"","storageSize":"10Gi"}}` | Logs (D-93, D-94): a collector on every node reads what EHOS's own workloads and the applications it deploys write to standard output, and VictoriaLogs in the installation keeps it. A line is attributed to its application and environment from the pod that wrote it, never from what the workload says, and a pod that is neither EHOS's nor the operator's is dropped. |
+| telemetry | object | `{"collector":{"goMemLimit":"200MiB","imageName":"docker.io/otel/opentelemetry-collector-contrib:0.162.0@sha256:39923a8e431bd1f57be82411999d389fcfe40857492e4365456d97a4c1f74be6","resources":{"limits":{"cpu":"500m","ephemeral-storage":"128Mi","memory":"256Mi"},"requests":{"cpu":"50m","ephemeral-storage":"16Mi","memory":"64Mi"}},"stateOwnerImageName":"docker.io/library/busybox:1.38.0-musl@sha256:ea2b9914a16a4ac1981994af97b318f7c7d4db76b580c56177f08bf76f4a0be8"},"destination":{"endpoint":"","secretName":""},"enabled":true,"store":{"enabled":true,"existingSecret":"","imageName":"docker.io/victoriametrics/victoria-logs:v1.53.0@sha256:251121fa882af99b95ba0c230a4a2f412ea602d2698c64a96c58dc9842bb755d","maxDiskUsagePercent":80,"proxy":{"imageName":"docker.io/victoriametrics/vmauth:v1.158.0@sha256:40858d99ad669061db5ef48863f78d13e02edce45c53dcad0e4101ca8a7b3661","resources":{"limits":{"cpu":"500m","ephemeral-storage":"64Mi","memory":"128Mi"},"requests":{"cpu":"10m","ephemeral-storage":"16Mi","memory":"32Mi"}}},"resources":{"limits":{"cpu":"1","ephemeral-storage":"128Mi","memory":"512Mi"},"requests":{"cpu":"50m","ephemeral-storage":"16Mi","memory":"64Mi"}},"retention":"7d","storageClass":"","storageSize":"10Gi"}}` | Logs (D-93, D-94): a collector on every node reads what EHOS's own workloads and the applications it deploys write to standard output, and VictoriaLogs in the installation keeps it. A line is attributed to its application and environment from the pod that wrote it, never from what the workload says, and a pod that is neither EHOS's nor the operator's is dropped. |
 | telemetry.collector.goMemLimit | string | `"200MiB"` | Go's soft memory limit, below `resources.limits.memory`, so the garbage collector works before the container is killed. |
 | telemetry.collector.imageName | string | `"docker.io/otel/opentelemetry-collector-contrib:0.162.0@sha256:39923a8e431bd1f57be82411999d389fcfe40857492e4365456d97a4c1f74be6"` | The OpenTelemetry Collector, contrib distribution, pinned by digest: 0.162.0. |
 | telemetry.collector.resources | object | `{"limits":{"cpu":"500m","ephemeral-storage":"128Mi","memory":"256Mi"},"requests":{"cpu":"50m","ephemeral-storage":"16Mi","memory":"64Mi"}}` | Requests and limits of the collector's container. Its memory limiter refuses new data at 80% of the memory limit, so a burst loses logs, never the node's memory. It writes to the node's disk only its own logs, which `ephemeral-storage` bounds (#586). |
@@ -570,9 +638,11 @@ Kubernetes: `>=1.33.0-0`
 | telemetry.destination.secretName | string | `""` | A Secret in ehos-system whose key `authorization` is sent as the destination's `Authorization` header. Empty sends none. |
 | telemetry.enabled | bool | `true` | Collect logs. |
 | telemetry.store.enabled | bool | `true` | Keep the logs in VictoriaLogs in the installation, where EHOS reads them. With `false`, they go only to `destination`, which must then be set. |
-| telemetry.store.existingSecret | string | `""` | A Secret in ehos-system whose key `password`, letters and digits only, the collector writes with and the governance plane reads with. Empty generates one on install and reads it back on upgrade, which a render without the cluster (`helm template`, Argo CD) cannot do. The store reads a changed password within seconds; the collector reads it when it starts, so restart it after a change (`kubectl -n ehos-system rollout restart daemonset/<release>-telemetry-collector`). |
+| telemetry.store.existingSecret | string | `""` | A Secret in ehos-system with three keys, each letters and digits only (D-232): `collector-password`, with which the collector writes, `governance-password`, with which the governance plane reads, and `admin-key`, which only the store reads. Empty generates one on install and reads it back on upgrade, which a render without the cluster (`helm template`, Argo CD) cannot do. After a change, restart the pods that read it: the README's "The log store's credentials" says which. |
 | telemetry.store.imageName | string | `"docker.io/victoriametrics/victoria-logs:v1.53.0@sha256:251121fa882af99b95ba0c230a4a2f412ea602d2698c64a96c58dc9842bb755d"` | VictoriaLogs, pinned by digest: v1.53.0. |
 | telemetry.store.maxDiskUsagePercent | int | `80` | Past this percentage of the filesystem holding the store's data, the oldest days are dropped. On k3s that filesystem is the node's disk. The limit is soft (D-94): it is checked periodically and the last two days are always kept, so the rest is the margin. |
+| telemetry.store.proxy.imageName | string | `"docker.io/victoriametrics/vmauth:v1.158.0@sha256:40858d99ad669061db5ef48863f78d13e02edce45c53dcad0e4101ca8a7b3661"` | vmauth, the only way to the store (D-232), pinned by digest: v1.158.0. The collector's credential reaches only the insert path, and the governance plane's only the query and the tail. |
+| telemetry.store.proxy.resources | object | `{"limits":{"cpu":"500m","ephemeral-storage":"64Mi","memory":"128Mi"},"requests":{"cpu":"10m","ephemeral-storage":"16Mi","memory":"32Mi"}}` | Requests and limits of the proxy's container. It keeps nothing: each line written and read passes through it. |
 | telemetry.store.resources | object | `{"limits":{"cpu":"1","ephemeral-storage":"128Mi","memory":"512Mi"},"requests":{"cpu":"50m","ephemeral-storage":"16Mi","memory":"64Mi"}}` | Requests and limits of the store's container. Its data is on its volume; `ephemeral-storage` bounds what else it writes to the node's disk, its own logs (#586). |
 | telemetry.store.retention | string | `"7d"` | How long logs are kept, at least a day: `7d`, `4w`, `48h`. |
 | telemetry.store.storageSize | string | `"10Gi"` | The size of the store's volume, and its storage class; empty uses the cluster's default. The volume is kept when the release is uninstalled. |

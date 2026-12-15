@@ -215,10 +215,10 @@ defmodule EhosWeb.SourceComponents do
 
   # The build's row in its application's Builds tab, filtered by the ref GitHub's token named.
   defp builds_path(application, %{ref: ref, id: id}) when is_binary(ref),
-    do: ~p"/applications/#{application}?#{[tab: "builds", ref: ref]}" <> "#build-#{id}"
+    do: ~p"/applications/#{application}/builds?#{[ref: ref]}" <> "#build-#{id}"
 
   defp builds_path(application, %{id: id}),
-    do: ~p"/applications/#{application}?#{[tab: "builds"]}" <> "#build-#{id}"
+    do: ~p"/applications/#{application}/builds" <> "#build-#{id}"
 
   # What the token named first; what was stated only for a build no run registered.
   defp build_line(%{run_id: run_id} = build) when is_integer(run_id),
@@ -320,14 +320,12 @@ defmodule EhosWeb.SourceComponents do
 
   @doc """
   A token's text as it is shown: GitHub allows format characters in a branch's name, so a
-  right-to-left override or a zero-width space is shown as its code point, never applied.
+  right-to-left override, a zero-width space or a variation selector is shown as its code point,
+  never applied (`Ehos.Text.hidden?/1`).
   """
   @spec visible(term()) :: term()
   def visible(text) when is_binary(text),
-    do:
-      Regex.replace(~r/\p{Cf}/u, text, fn char ->
-        "<U+" <> (char |> String.to_charlist() |> hd() |> Integer.to_string(16)) <> ">"
-      end)
+    do: Ehos.Text.show_hidden(text, &("<U+" <> Integer.to_string(&1, 16) <> ">"))
 
   def visible(other), do: other
 

@@ -53,8 +53,17 @@ tests:
           path: spec.egress[3].to[0].podSelector.matchLabels["app.kubernetes.io/component"]
           value: openbao
       - equal:
-          path: spec.egress[4].to[0].podSelector.matchLabels["app.kubernetes.io/component"]
-          value: telemetry-store
+          path: spec.egress[4]
+          value:
+            to:
+              - podSelector:
+                  matchLabels:
+                    app.kubernetes.io/name: ehos
+                    app.kubernetes.io/instance: ehos
+                    app.kubernetes.io/component: telemetry-store-proxy
+            ports:
+              - port: 8427
+                protocol: TCP
       - equal:
           path: spec.egress[5]
           value:
@@ -267,6 +276,79 @@ tests:
           path: data["squid.conf"]
           pattern: "host_4"
 
+  # D-222: with a GitHub App, the proxy admits GitHub's token endpoint and its API, after the rest.
+  - it: admits github.com and api.github.com after the other hosts when the installation has a GitHub App
+    set:
+      governance.github.app.clientId: Iv23liExampleClientId
+    documentSelector:
+      path: kind
+      value: ConfigMap
+    asserts:
+      - matchRegex:
+          path: data["squid.conf"]
+          pattern: "(?m)^acl host_4 dstdomain -n github\\.com\nacl port_4 port 443\n"
+      - matchRegex:
+          path: data["squid.conf"]
+          pattern: "(?m)^acl host_5 dstdomain -n api\\.github\\.com\nacl port_5 port 443\n"
+      - matchRegex:
+          path: data["squid.conf"]
+          pattern: "(?m)^acl name_4 ssl::server_name --client-requested github\\.com$"
+      - matchRegex:
+          path: data["squid.conf"]
+          pattern: "(?m)^acl name_5 ssl::server_name --client-requested api\\.github\\.com$"
+      - matchRegex:
+          path: data["squid.conf"]
+          pattern: "(?s)http_access allow CONNECT host_3 port_3\nhttp_access allow CONNECT host_4 port_4\nhttp_access allow CONNECT host_5 port_5\nhttp_access deny all"
+      - matchRegex:
+          path: data["squid.conf"]
+          pattern: "(?s)ssl_bump splice host_4 port_4 name_4\nssl_bump splice host_5 port_5 name_5\nssl_bump terminate all"
+      - notMatchRegex:
+          path: data["squid.conf"]
+          pattern: "host_6"
+
+  - it: admits neither github.com nor api.github.com without a GitHub App
+    documentSelector:
+      path: kind
+      value: ConfigMap
+    asserts:
+      - notMatchRegex:
+          path: data["squid.conf"]
+          pattern: "(?m)dstdomain -n (api\\.)?github\\.com$"
+      - notMatchRegex:
+          path: data["squid.conf"]
+          pattern: "host_4"
+
+  # `helm upgrade --reuse-values` from a release before D-222 has no `github` value.
+  - it: admits neither GitHub host when the github value is missing
+    set:
+      governance.github: null
+    documentSelector:
+      path: kind
+      value: ConfigMap
+    asserts:
+      - notMatchRegex:
+          path: data["squid.conf"]
+          pattern: "(?m)dstdomain -n (api\\.)?github\\.com$"
+
+  - it: admits GitHub's hosts one time when they are also named among the allowed hosts
+    set:
+      governance.github.app.clientId: Iv23liExampleClientId
+      governance.egress.proxy.allowedHosts: [token.actions.githubusercontent.com, api.github.com]
+      governance.assistants.clientHosts: []
+    documentSelector:
+      path: kind
+      value: ConfigMap
+    asserts:
+      - matchRegex:
+          path: data["squid.conf"]
+          pattern: "(?m)^acl host_2 dstdomain -n api\\.github\\.com\nacl port_2 port 443\n"
+      - matchRegex:
+          path: data["squid.conf"]
+          pattern: "(?m)^acl host_3 dstdomain -n github\\.com\nacl port_3 port 443\n"
+      - notMatchRegex:
+          path: data["squid.conf"]
+          pattern: "host_4"
+
   - it: refuses a host of an AI assistant client that is not a name
     set:
       governance.assistants.clientHosts: ["*.claude.ai"]
@@ -385,3 +467,23 @@ tests:
       - matchRegex:
           path: data["squid.conf"]
           pattern: "(?m)^max_filedescriptors 1024$"
+
+  - it: lets a drain stop one of its pods at a time
+    template: templates/governance-egress.yaml
+    documentSelector:
+      path: kind
+      value: PodDisruptionBudget
+    asserts:
+      - equal:
+          path: metadata.namespace
+          value: ehos-system
+      - equal:
+          path: spec
+          value:
+            maxUnavailable: 1
+            unhealthyPodEvictionPolicy: AlwaysAllow
+            selector:
+              matchLabels:
+                app.kubernetes.io/name: ehos
+                app.kubernetes.io/instance: ehos
+                app.kubernetes.io/component: egress-proxy

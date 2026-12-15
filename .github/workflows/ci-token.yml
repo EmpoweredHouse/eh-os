@@ -9,8 +9,9 @@ name: CI token
 # start this workflow only on a branch: a dispatch runs the copy on the ref it names, and only
 # `main` may use the `ci-app` environment, whose secrets are the App's id and key. So a branch that
 # changes this file gets the environment refused, and no key. test/ci_test.exs holds that this one
-# runs only on a dispatch, only in `ci-app`, checks nothing out, and refuses every repository but
-# ehos-ledger; and that no other workflow names `ci-app`, which admits any workflow on `main`.
+# runs only on a dispatch, only in `ci-app`, checks nothing out, and mints for ehos-ledger alone, a
+# name no request carries; and that no other workflow names `ci-app`, which admits any workflow on
+# `main`.
 #
 # Anyone who may start a workflow here may ask for such a token, as anyone who may push a branch
 # could mint one before. What it reads, and for how long, are fixed here, on `main`.
@@ -21,10 +22,6 @@ on:
     inputs:
       request:
         description: "32 hexadecimal characters that name the artifact the token comes back in"
-        type: string
-        required: true
-      repositories:
-        description: "The repositories the token may read, separated by commas"
         type: string
         required: true
       public_key:
@@ -45,24 +42,17 @@ jobs:
     # The artifact is written with the runner's own token, not GITHUB_TOKEN.
     permissions: {}
     steps:
-      # Every input is checked before the key is used: a name of 32 hexadecimal characters, only the
-      # repository CI reads with it, and an RSA public key of at least 3072 bits.
+      # Every input is checked before the key is used: a name of 32 hexadecimal characters and an
+      # RSA public key of at least 3072 bits.
       - name: Check the request
         id: request
         env:
           REQUEST: ${{ inputs.request }}
-          REPOSITORIES: ${{ inputs.repositories }}
         # The public key is read from the event, not the step's environment, which the log shows.
         run: |
           set -euo pipefail
           if [[ ! "$REQUEST" =~ ^[0-9a-f]{32}$ ]]; then
             echo "::error::The request is not 32 hexadecimal characters"
-            exit 1
-          fi
-          # The whole value, anchored: a newline would otherwise pass a check of its first line and
-          # write a second `repositories=` to GITHUB_OUTPUT, which wins.
-          if [[ ! "$REPOSITORIES" =~ ^ehos-ledger$ ]]; then
-            echo "::error::CI reads ehos-ledger alone with a token"
             exit 1
           fi
           dir="$RUNNER_TEMP/request"
@@ -76,7 +66,6 @@ jobs:
           fi
           {
             echo "request=$REQUEST"
-            echo "repositories=$REPOSITORIES"
             echo "dir=$dir"
           } >>"$GITHUB_OUTPUT"
 
@@ -86,10 +75,10 @@ jobs:
           app-id: ${{ secrets.EHOS_CI_APP_ID }}
           private-key: ${{ secrets.EHOS_CI_APP_PRIVATE_KEY }}
           owner: ${{ github.repository_owner }}
-          repositories: ${{ steps.request.outputs.repositories }}
+          repositories: ehos-ledger
           permission-contents: read
           # The job that asked uses the token after this job ends, so it is not revoked then; it
-          # expires within the hour, and reads only the repositories checked above.
+          # expires within the hour, and reads ehos-ledger alone.
           skip-token-revoke: "true" # zizmor: ignore[github-app]
 
       # Only the job that holds the private half can read the artifact; it lasts a day at most, and

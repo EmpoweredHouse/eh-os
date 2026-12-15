@@ -418,7 +418,8 @@ the command and its arguments that fill the workload's schema with data to try i
 `migrate` is the one that migrates it. EHOS runs it in an ephemeral environment only, never in
 production, whatever the file says: after the migration, from the same image, as the schema's
 owner, with `EHOS_SEED_PROFILE` naming the seed profile of the template the environment was made
-from, when it names one. It runs at every start of the workload, so it must be idempotent: rows it
+from, when it names one. EHOS also gives it `EHOS_SEED_RUN` set to `true`. Every other container
+of the workload gets `EHOS_SEED_RUN` set to `false`. It runs at every start of the workload, so it must be idempotent: rows it
 adds are added once, however often it runs. A file without it, and every v1 to v3 file, seeds
 nothing.
 
@@ -601,7 +602,8 @@ know a key refuses it rather than ignore what it was asked for.
 
 ## Checking a file
 
-The console's **Check ehos.yaml** page, open to anyone signed in, checks a file pasted or uploaded.
+The console's **Check an ehos.yaml** page, open to anyone signed in, checks a file pasted or uploaded.
+**Register an application** on **Applications** links to it.
 It shows every reason a file is refused, with the path of the value and its line, or what EHOS reads
 from it, defaults applied, and the keys that the manifest adds to the file. For an
 `ehos.yaml/v8` it also shows the kind of the workload and the utility services it asks for. Given a manifest

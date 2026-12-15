@@ -3,11 +3,17 @@ defmodule Ehos.EgressProxy do
   The egress proxy through which the governance plane reaches the internet (D-125): its address,
   which `config/runtime.exs` reads once from `EHOS_EGRESS_PROXY`, and the request options that
   send a fetch through it, a `CONNECT` tunnel inside which TLS is still verified against the
-  host's name. GitHub's keys and an AI assistant's client document go through it alike; each
-  process that fetches takes the proxy as a start option, this configuration its default.
+  host's name. GitHub's keys, GitHub's sign-in and an AI assistant's client document go through
+  it alike; each process that fetches takes the proxy as a start option, this configuration its
+  default.
+
+  `request/3` is the one call each of them makes: no redirect, no retry, five seconds to connect
+  and for each wait, ten seconds in all, and a body no larger than the caller's bound.
   """
 
   use Boundary
+
+  alias Ehos.EgressProxy.Request
 
   @tunnel_timeout_ms 5_000
 
@@ -63,4 +69,16 @@ defmodule Ehos.EgressProxy do
            [transport_opts: [timeout: @tunnel_timeout_ms], tunnel_timeout: @tunnel_timeout_ms]}
       ]
     ]
+
+  @doc """
+  Sends `request` once through the proxy that `opts` name, bounded: the one call that GitHub's
+  keys, GitHub's sign-in and an AI assistant's client document make. `max_body_bytes` is the
+  caller's bound on the body. `Ehos.EgressProxy.RequestImpl` says what `request` and `opts` take
+  and what comes back.
+  """
+  @spec request(keyword(), pos_integer(), keyword()) ::
+          {:ok, Req.Response.t()} | {:error, :too_large | :timeout | Exception.t()}
+  def request(request, max_body_bytes, opts)
+      when is_integer(max_body_bytes) and max_body_bytes > 0,
+      do: Request.current().request(request, max_body_bytes, opts)
 end

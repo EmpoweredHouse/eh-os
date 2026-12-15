@@ -2,6 +2,7 @@ defmodule EhosWeb.BindingsLiveTest do
   use EhosWeb.ConnCase, async: true, group: :office_application
 
   import Ecto.Query
+  import Ehos.GitHubAccountsFixtures
   import Phoenix.LiveViewTest
   import Ehos.AccountsFixtures
   import Ehos.AuthorityFixtures
@@ -127,14 +128,15 @@ defmodule EhosWeb.BindingsLiveTest do
     assert_patch(view, ~p"/bindings")
     assert has_element?(view, "#principals-#{grace.id}", grace.email)
     assert has_element?(view, "#principals-#{grace.id}", "office (1 environment)")
+    assert has_element?(view, ~s(#principals-#{grace.id}-open[href="/bindings/#{grace.id}"]))
 
     binding = Repo.get_by!(RoleBinding, principal_id: grace.id)
     view = open_principal(c.conn, c.administrator, grace)
     assert has_element?(view, "#principal-name", grace.email)
-    assert has_element?(view, "#scope-#{c.app}-#{c.staging.id}", "office in staging")
-    assert has_element?(view, "#scope-#{c.app}-#{c.staging.id} #bindings-#{binding.id}")
+    assert has_element?(view, "#bindings-#{binding.id}-where", "office in staging")
     # Only theirs: the administrator's own binding is on the administrator's page.
-    refute has_element?(view, "#scope-platform")
+    assert has_element?(view, "#principal-scopes-table > tr", "office.accountant")
+    refute has_element?(view, "#principal-scopes", "the whole platform")
   end
 
   describe "a data role in a production environment (D-203)" do
@@ -453,7 +455,7 @@ defmodule EhosWeb.BindingsLiveTest do
              )
 
     assert Repo.aggregate(from(e in Event, where: e.action == "role_binding.bind"), :count) == 2
-    assert has_element?(view, "#scope-platform", "the whole platform")
+    assert has_element?(view, "#principal-scopes", "the whole platform")
   end
 
   test "a role refused among several is said by role, and stays chosen", c do
@@ -816,15 +818,174 @@ defmodule EhosWeb.BindingsLiveTest do
     refute html =~ "sign-in link"
   end
 
-  # The list is not rendered while the form is open, so what was streamed to it then is gone.
-  test "lists the principals again when the form is left", c do
+  # D-223: the form opens under the head of the card, and the list stays.
+  test "the form is left with Cancel, and the list is still there", c do
     view = open_form(c.conn, c.administrator)
-    refute has_element?(view, "#principals")
+    assert has_element?(view, "#principals #bind-form")
+    assert has_element?(view, "#principals-#{c.administrator.id}")
 
     view |> element("#back-to-bindings") |> render_click()
 
     assert_patch(view, ~p"/bindings")
+    refute has_element?(view, "#bind-form")
     assert has_element?(view, "#principals-#{c.administrator.id}")
+  end
+
+  describe "the page of a person or an agent (D-223)" do
+    @describetag evidence: "D-223"
+
+    test "a person's page has People in its path, their roles, and their name and sign-in", c do
+      grace = person_fixture()
+      binding = bind_role(grace, "office.accountant", {:application, c.app, c.staging.id})
+
+      view = open_principal(c.conn, c.administrator, grace)
+
+      assert has_element?(view, ~s(#object-path a[href="/people"]), "People")
+      assert has_element?(view, "#object-header h1", grace.email)
+      assert has_element?(view, ~s(#person-sign-in[href="/people?edit=#{grace.id}"]))
+      assert has_element?(view, "#principal-scopes #new-binding", "Give a role")
+      assert has_element?(view, "#bindings-#{binding.id}", "office.accountant")
+      assert has_element?(view, "#unbind-#{binding.id}")
+    end
+
+    test "a person who reads no people goes back to the role bindings, with no name and sign-in",
+         c do
+      developer = person_fixture()
+      bind_role(developer, "ehos.application_administrator", {:application, c.app})
+      grace = person_fixture()
+      bind_role(grace, "office.accountant", {:application, c.app, c.staging.id})
+
+      view = open_principal(c.conn, developer, grace)
+
+      assert has_element?(view, "#principal-scopes")
+      assert has_element?(view, ~s(#object-path a[href="/bindings"]), "Role bindings")
+      refute has_element?(view, ~s(#object-path a[href="/people"]))
+      refute has_element?(view, "#person-sign-in")
+    end
+
+    # #2374: the name only for a reader of People; the email for anyone else.
+    test "a person's page is titled with their name for a reader of People", c do
+      grace = person_fixture()
+      {:ok, grace} = Ehos.Accounts.rename_person(Scope.for_person(grace), grace, "Grace Hopper")
+      bind_role(grace, "office.accountant", {:application, c.app, c.staging.id})
+
+      view = open_principal(c.conn, c.administrator, grace)
+
+      assert has_element?(view, "#object-header h1", "Grace Hopper")
+      assert has_element?(view, "#principal-name", grace.email)
+      assert page_title(view) =~ "Grace Hopper"
+
+      developer = person_fixture()
+      bind_role(developer, "ehos.application_administrator", {:application, c.app})
+      view = open_principal(c.conn, developer, grace)
+
+      assert has_element?(view, "#object-header h1", grace.email)
+      refute has_element?(view, "#object-header h1", "Grace Hopper")
+      refute has_element?(view, "div", "Grace Hopper")
+      refute page_title(view) =~ "Grace Hopper"
+      # Not asked, so their visit records no refused read of a person.
+      assert Repo.all(from e in Event, where: e.action == "person.read") == []
+    end
+
+    test "a reader of People who only binds roles in an application sees the name too", c do
+      grace = person_fixture()
+      {:ok, grace} = Ehos.Accounts.rename_person(Scope.for_person(grace), grace, "Grace Hopper")
+      bind_role(grace, "office.accountant", {:application, c.app, c.staging.id})
+      reader = person_fixture()
+      bind_role(reader, "ehos.people_reader")
+      bind_role(reader, "ehos.application_administrator", {:application, c.app})
+
+      view = open_principal(c.conn, reader, grace)
+
+      assert has_element?(view, "#object-header h1", "Grace Hopper")
+      assert has_element?(view, ~s(#object-path a[href="/people"]), "People")
+    end
+
+    test "an agent's page, which People does not list, has the role bindings in its path", c do
+      owner = person_fixture()
+      {:ok, agent} = Ehos.Agents.create_agent(Scope.for_person(owner), "month-closer")
+      bind_role(agent, "office.accountant", {:application, c.app, c.staging.id})
+
+      view = open_principal(c.conn, c.administrator, agent)
+
+      assert has_element?(view, ~s(#object-path a[href="/bindings"]), "Role bindings")
+      assert has_element?(view, "#principal-name", "An agent")
+      assert has_element?(view, "#object-header h1", owner.email)
+      refute has_element?(view, "#person-sign-in")
+    end
+
+    # #2368: the person's GitHub accounts, for a people manager only.
+    @tag evidence: "D-222"
+    test "a people manager sees the GitHub accounts a person linked, a binder does not", c do
+      grace = person_fixture()
+      bind_role(grace, "office.accountant", {:application, c.app, c.staging.id})
+      account = github_account_fixture(grace, login: "grace-gh")
+
+      view = open_principal(c.conn, c.administrator, grace)
+
+      assert has_element?(view, "#person-github-#{account.id}", "grace-gh")
+
+      developer = person_fixture()
+      bind_role(developer, "ehos.application_administrator", {:application, c.app})
+      view = open_principal(c.conn, developer, grace)
+
+      assert has_element?(view, "#principal-scopes")
+      refute has_element?(view, "#person-github")
+    end
+
+    @tag evidence: "D-222"
+    test "the GitHub accounts go once the viewer no longer manages people", c do
+      grace = person_fixture()
+      bind_role(grace, "office.accountant", {:application, c.app, c.staging.id})
+      github_account_fixture(grace, login: "grace-gh")
+      viewer = person_fixture()
+      administrator = bind_role(viewer, "ehos.administrator")
+      bind_role(viewer, "ehos.application_administrator", {:application, c.app})
+
+      view = open_principal(c.conn, viewer, grace)
+      assert has_element?(view, "#person-github")
+
+      Repo.delete!(administrator)
+      render_patch(view, ~p"/bindings/#{grace.id}")
+
+      assert has_element?(view, "#principal-scopes")
+      refute has_element?(view, "#person-github")
+    end
+
+    @tag evidence: "D-222"
+    test "an agent's page has no GitHub accounts", c do
+      owner = person_fixture()
+      {:ok, agent} = Ehos.Agents.create_agent(Scope.for_person(owner), "month-closer")
+      bind_role(agent, "office.accountant", {:application, c.app, c.staging.id})
+
+      view = open_principal(c.conn, c.administrator, agent)
+
+      assert has_element?(view, "#principal-scopes")
+      refute has_element?(view, "#person-github")
+    end
+
+    test "says why the list of roles is empty", c do
+      grace = person_fixture()
+
+      view = open_principal(c.conn, c.administrator, grace)
+
+      assert has_element?(view, "#principal-scopes-empty", "They hold no role")
+    end
+
+    test "past 8 people and agents the list has a search, which narrows it by name", c do
+      people = for _n <- 1..9, do: person_fixture()
+
+      for person <- people,
+          do: bind_role(person, "office.accountant", {:application, c.app, c.staging.id})
+
+      view = open(c.conn, c.administrator)
+      [target | _] = people
+
+      view |> element("#principals-search") |> render_change(%{query: target.email})
+
+      assert has_element?(view, "#principals-#{target.id}")
+      refute has_element?(view, "#principals-#{c.administrator.id}")
+    end
   end
 
   test "a crafted bind or unbind event is refused, not a crash", c do

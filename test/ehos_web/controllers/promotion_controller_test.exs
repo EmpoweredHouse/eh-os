@@ -65,6 +65,7 @@ defmodule EhosWeb.PromotionControllerTest do
     Repo.update_all(from(d in Deployment, where: d.id == ^candidate.id), set: [state: :active])
 
     %{
+      admin: admin,
       developer: developer,
       owner: owner,
       production: production,
@@ -362,6 +363,27 @@ defmodule EhosWeb.PromotionControllerTest do
     # deployed by a person who stated nothing.
     assert %{"compare" => %{"url" => nil, "missing" => ["in_force_unknown", "candidate"]}} =
              json_response(review, 200)
+  end
+
+  # #2390: a deployment takes no v1 manifest, so the review of a waiting promotion of one says why
+  # production would refuse it.
+  test "a review of a waiting promotion whose manifest is a v1 gives production's refusal", c do
+    %{"promotion" => %{"id" => id}} = json_response(request(build_conn(), c), 201)
+
+    {:ok, v1, :created} =
+      Applications.submit_manifest(
+        c.admin,
+        File.read!("test/support/fixtures/manifests/ledger.json")
+      )
+
+    Repo.update_all(from(p in Ehos.Deployments.Promotion, where: p.id == ^id),
+      set: [manifest_version_id: v1.id]
+    )
+
+    review = build_conn() |> as(c.owner) |> get(~p"/api/v1/promotions/#{id}")
+
+    assert %{"approvable" => false, "refusals" => [refusal]} = json_response(review, 200)
+    assert refusal =~ "a deployment needs an ehos.manifest/v2 or later"
   end
 
   test "an unknown promotion is not found", c do

@@ -4,7 +4,7 @@
 
 **Maturity:** [Built](https://github.com/EmpoweredHouse/eh-os/releases/tag/v0.39.0) ([what it means](../glossary.md#how-real-a-part-is))
 
-**Records:** [D-214](../../adr/0214-a-person-reaches-applications-from-an-ai-assistant-through-one-mcp-server-ehos-runs-signed-in-as-themselves-with-a-fixed-set-of-tools-over-what-each-application-opens-to-assistants.md), [D-215](../../adr/0215-an-assistant-connects-to-one-environment-at-an-address-of-its-own-production-at-the-root-of-the-mcp-server-s-host.md), [D-217](../../adr/0217-ehos-keeps-the-redirect-uris-of-an-ai-assistant-s-client-document-that-it-allows-and-refuses-a-document-with-none-left.md), [D-219](../../adr/0219-ehos-knows-claude-ai-claude-code-and-chatgpt-whose-hosts-the-chart-names-by-default-and-an-assistant-s-client-may-prove-itself-with-a-key-its-document-names.md)
+**Records:** [D-214](../../adr/0214-a-person-reaches-applications-from-an-ai-assistant-through-one-mcp-server-ehos-runs-signed-in-as-themselves-with-a-fixed-set-of-tools-over-what-each-application-opens-to-assistants.md), [D-215](../../adr/0215-an-assistant-connects-to-one-environment-at-an-address-of-its-own-production-at-the-root-of-the-mcp-server-s-host.md), [D-217](../../adr/0217-ehos-keeps-the-redirect-uris-of-an-ai-assistant-s-client-document-that-it-allows-and-refuses-a-document-with-none-left.md), [D-219](../../adr/0219-ehos-knows-claude-ai-claude-code-and-chatgpt-whose-hosts-the-chart-names-by-default-and-an-assistant-s-client-may-prove-itself-with-a-key-its-document-names.md), [D-227](../../adr/0227-the-ingress-controller-holds-at-most-64-requests-to-the-mcp-server-open-from-all-clients-together-so-many-addresses-can-refuse-the-mcp-server-but-not-take-the-ingress-out-of-memory.md)
 
 <!-- /generated -->
 
@@ -93,9 +93,11 @@ change that.
   scopes bound that ([G-3](../../ADR.md#g-3)).
 - **An assistant that answers for the person.** The engine does not enforce confirmation. An
   assistant that answers its own question skips it.
-- **A compromised MCP server.** For ten minutes, it holds the assistant token of each person who
-  calls it. With those tokens, it can run their capabilities without confirmation and read every
-  result. It cannot widen a credential.
+- **A compromised MCP server.** It holds the assistant token of each person who calls it, for
+  ten minutes at most, and exchanges it any number of times while the token lasts, until the
+  person ends the sign-in, as the list below says; each call a person's assistant makes brings it
+  the next token. With those tokens, it can run their
+  capabilities without confirmation and read every result. It cannot widen a credential.
 - **A client's own host.** EHOS trusts the document that a listed client's host publishes, as
   long as it passes the checks. Whoever controls that host can name other `https` redirect
   addresses, and so receive the codes of new sign-ins from that client. For a client that proves
@@ -127,6 +129,13 @@ server answers reads and sends commands.
   [`document_test.exs`](../../../test/ehos/assistants/document_test.exs)).
   A test bounds the work of a read of the worst document within its bounds
   ([`document_bounds_test.exs`](../../../test/ehos/assistants/document_bounds_test.exs)).
+- EHOS reads the texts and labels of a kept document again with the rules of today each time it
+  gives an assistant a person's view. It serves no description or guidance that holds a character
+  a person does not see, and no capability, process or contract whose label is refused. The
+  credential of an exchange carries no capability the view leaves out
+  ([`document_test.exs`](../../../test/ehos/assistants/document_test.exs),
+  [`assistant_exchange_test.exs`](../../../test/ehos/sign_in/assistant_exchange_test.exs),
+  [#2241](https://github.com/EmpoweredHouse/eh-os/issues/2241)).
 - A deployment or a promotion that opens a capability that the deployment in force hides needs
   `ehos.application.register`, as a change of authority does. EHOS also counts what an earlier
   deployment hides when that deployment is in force again if the newer ones fail
@@ -137,12 +146,36 @@ server answers reads and sends commands.
 - The approval of a promotion is bound to the assistant document that its review compared with.
   When the document in force in production changes after the request, EHOS refuses the approval
   ([`promotions_test.exs`](../../../test/ehos/promotions_test.exs),
-  [#2053](https://github.com/EmpoweredHouse/eh-os/issues/2053)).
+  [#2053](https://github.com/EmpoweredHouse/eh-os/issues/2053)). A request reads which waiting
+  promotion is still as asked under the lock that a decision and a failed rollout in production
+  take, so that document does not move while it decides
+  ([`binding_lock_test.exs`](../../../test/ehos/binding_lock_test.exs),
+  [#2258](https://github.com/EmpoweredHouse/eh-os/issues/2258)).
+- A deployment that a person confirms on the deploy page is bound to the assistant document in
+  force that its preview read, as the version in force is. When another document is in force when
+  the person confirms, EHOS refuses the deployment and the person previews it again
+  ([`keeping_test.exs`](../../../test/ehos/assistants/keeping_test.exs),
+  [#2259](https://github.com/EmpoweredHouse/eh-os/issues/2259)). EHOS reads that document before
+  it compares what the deployment opens, so a deployment decided between the two reads also
+  refuses the confirmation.
+- The approval and the confirmation are also bound to each deployment decided since that can be
+  in force. If one of them carries another document, EHOS refuses the approval or the
+  confirmation, also when the document in force is the shown one again. A deployment that carries
+  the same document, such as a secret rotation, does not refuse it
+  ([`keeping_test.exs`](../../../test/ehos/assistants/keeping_test.exs),
+  [`promotions_test.exs`](../../../test/ehos/promotions_test.exs),
+  [#2466](https://github.com/EmpoweredHouse/eh-os/issues/2466)). The review of a promotion, the
+  promotions of an application's page and a new request use the same check, so they show a promotion that
+  the approval refuses as changed
+  ([#2490](https://github.com/EmpoweredHouse/eh-os/issues/2490)).
 - The review of a promotion lists each capability whose exposure, confirmation or guidance differs
   from production, with both versions of the guidance and if the contract or the domain opens it.
   The approver reads the list in the console and through EHOS's API
   ([`lib/ehos/promotions/review.ex`](../../../lib/ehos/promotions/review.ex),
-  [`promotions_test.exs`](../../../test/ehos/promotions_test.exs)).
+  [`promotions_test.exs`](../../../test/ehos/promotions_test.exs)). The list compares with the
+  newest deployment in production. The review names apart each capability that the candidate opens
+  and that only an earlier deployment, in force again if the newer ones fail, hides
+  ([#2246](https://github.com/EmpoweredHouse/eh-os/issues/2246)).
 - EHOS signs a person in to `mcp-inspector`, where the installation turns it on. The person enters
   their password and consents, at every sign-in, to read, or to read and write. The client gets an
   assistant token for the environment it named, and EHOS refuses it a credential for an
@@ -181,19 +214,24 @@ server answers reads and sends commands.
 - There, EHOS exchanges an assistant token for the person's credential of one application in one
   environment, narrowed as step 3 above says, for ten minutes at most and never past the assistant
   token. It refuses an ended sign-in, an application in another environment than the token's, an
-  environment that is gone, and `mcp-inspector` in a production environment. It answers, in one
+  environment that is gone, and `mcp-inspector` in a production environment. It refuses an
+  exchange past the number it grants a minute for one person and client on each node, and records
+  that refusal within the same bound as its other refusals. It answers, in one
   call, the person's view of the token's environment: what the credential would carry in each
   application, with the assistant document in force
   ([`lib/ehos/sign_in/assistant_exchange.ex`](../../../lib/ehos/sign_in/assistant_exchange.ex),
   [`assistant_exchange_test.exs`](../../../test/ehos/sign_in/assistant_exchange_test.exs)).
 - The chart runs the MCP server at `https://mcp.<host>/` for production and
-  `https://mcp.<host>/<environment>` for another environment: in more than one replica, with an
-  account of its own, no key, no database and a memory limit, as
+  `https://mcp.<host>/<environment>` for another environment, where the data gateway runs and the
+  applications' Ingresses end TLS and serve HTTPS alone: in more than one replica, of which a drain stops one at a time,
+  with an account of its own, no key, no database and a memory limit, as
   [`mcp.yaml`](../../../deploy/charts/ehos/templates/mcp.yaml) sets them. Its network rule admits only the
   internal listener, the cluster's DNS and the ingress controller, which serves the applications'
   addresses and also the console, EHOS's API and the data gateway's, and the ingress controller limits each client
-  address before the server reads a token
-  ([`deploy/charts/ehos/templates/mcp.yaml`](../../../deploy/charts/ehos/templates/mcp.yaml),
+  address, or an IPv6 client's whole /64, before the server reads a token. Each replica of it also holds at most 64 requests to the server open from all
+  clients together, by a key it sets on each request itself, so many addresses can refuse the server to everyone but cannot take the ingress
+  controller, and the console and the applications with it, out of memory ([D-227](../../adr/0227-the-ingress-controller-holds-at-most-64-requests-to-the-mcp-server-open-from-all-clients-together-so-many-addresses-can-refuse-the-mcp-server-but-not-take-the-ingress-out-of-memory.md);
+  [`deploy/charts/ehos/templates/mcp.yaml`](../../../deploy/charts/ehos/templates/mcp.yaml),
   [`mcp_test.yaml`](../../../deploy/charts/ehos/tests/mcp_test.yaml)).
 - The MCP server takes an assistant token for the address it was sent to, under the read scope,
   and offers `find`, `describe`, `query` and `explain`, and `command` under the write scope too.

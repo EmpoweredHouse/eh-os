@@ -45,14 +45,18 @@ defmodule EhosWeb.TemplatesLiveTest do
     _trials = resource_fixture(name: "trials", serves: :non_production)
     _production = resource_fixture(name: "live", serves: :production)
 
-    {:ok, view, _html} = live(conn, ~p"/templates")
+    {:ok, view, _html} = live(conn, ~p"/installation/templates")
     assert has_element?(view, "#no-templates")
 
-    {:ok, new, _html} =
-      view
-      |> element("#new-template")
-      |> render_click()
-      |> follow_redirect(conn, ~p"/templates/new")
+    view |> element("#new-template") |> render_click()
+    assert_patch(view, ~p"/installation/templates/new")
+    view |> element("#cancel-template") |> render_click()
+    assert_patch(view, ~p"/installation/templates")
+    refute has_element?(view, "#template-form")
+
+    view |> element("#new-template") |> render_click()
+    assert_patch(view, ~p"/installation/templates/new")
+    new = view
 
     # Only resources serving non-production are offered (D-57), one choice for each kind of need.
     assert has_element?(new, "#template-form-resource-postgres option[value=trials]")
@@ -64,7 +68,7 @@ defmodule EhosWeb.TemplatesLiveTest do
         template: %{name: "standard", seed_profile: "demo", resources: %{postgres: "trials"}}
       )
       |> render_submit()
-      |> follow_redirect(conn, ~p"/templates/standard")
+      |> follow_redirect(conn, ~p"/installation/templates/standard")
 
     assert has_element?(page, "#flash-info", "You created the environment template standard.")
     assert has_element?(page, "#template-binding-postgres", "trials")
@@ -105,7 +109,7 @@ defmodule EhosWeb.TemplatesLiveTest do
     page |> form("#template-general-form", general: %{seed_profile: "demo"}) |> render_submit()
     refute has_element?(page, "#template-bind-resource-errors")
 
-    {:ok, view, _html} = live(conn, ~p"/templates")
+    {:ok, view, _html} = live(conn, ~p"/installation/templates")
     row = "#templates-#{template.id}"
     assert has_element?(view, "#{row}-seed-profile", "demo")
     assert has_element?(view, "#{row}-secrets", "None")
@@ -115,9 +119,9 @@ defmodule EhosWeb.TemplatesLiveTest do
 
     {:ok, page, _html} =
       view
-      |> element("#{row}-link")
+      |> element("#{row}-open")
       |> render_click()
-      |> follow_redirect(conn, ~p"/templates/standard")
+      |> follow_redirect(conn, ~p"/installation/templates/standard")
 
     assert has_element?(page, "#template-default")
 
@@ -125,7 +129,7 @@ defmodule EhosWeb.TemplatesLiveTest do
       page
       |> element("#template-remove")
       |> render_click()
-      |> follow_redirect(conn, ~p"/templates")
+      |> follow_redirect(conn, ~p"/installation/templates")
 
     assert has_element?(list, "#flash-info", "You removed the environment template standard.")
     assert Templates.list_templates() == []
@@ -134,7 +138,7 @@ defmodule EhosWeb.TemplatesLiveTest do
   test "changes the seed profile and makes the template the default on its page, and says a profile that is not a word",
        %{conn: conn, operator: operator} do
     {:ok, _template} = Templates.create(operator, %{"name" => "standard"})
-    {:ok, page, _html} = live(conn, ~p"/templates/standard")
+    {:ok, page, _html} = live(conn, ~p"/installation/templates/standard")
 
     page
     |> form("#template-general-form", general: %{seed_profile: "demo_small"})
@@ -163,6 +167,7 @@ defmodule EhosWeb.TemplatesLiveTest do
     refute has_element?(page, "#template-default")
     page |> element("#template-make-default") |> render_click()
     assert has_element?(page, "#template-default")
+    assert has_element?(page, "#object-switcher-standard", "Default")
     refute has_element?(page, "#template-make-default")
     assert %{default: true} = Templates.get_template_by_name("standard")
   end
@@ -171,7 +176,7 @@ defmodule EhosWeb.TemplatesLiveTest do
        %{conn: conn, operator: operator} do
     {:ok, _standard} = Templates.create(operator, %{"name" => "standard", "default" => true})
     {:ok, other} = Templates.create(operator, %{"name" => "other"})
-    {:ok, page, _html} = live(conn, ~p"/templates/standard")
+    {:ok, page, _html} = live(conn, ~p"/installation/templates/standard")
 
     {:ok, _other} = Templates.update(operator, other, %{"default" => true})
 
@@ -191,7 +196,7 @@ defmodule EhosWeb.TemplatesLiveTest do
   test "a resource refused while the template is created leaves it made, and its page says why",
        %{conn: conn} do
     trials = resource_fixture(name: "trials", serves: :non_production)
-    {:ok, new, _html} = live(conn, ~p"/templates/new")
+    {:ok, new, _html} = live(conn, ~p"/installation/templates/new")
 
     # Its class changed after the form was opened (D-57).
     Repo.update!(Ecto.Changeset.change(trials, serves: :production))
@@ -200,7 +205,7 @@ defmodule EhosWeb.TemplatesLiveTest do
       new
       |> form("#template-form", template: %{name: "standard", resources: %{postgres: "trials"}})
       |> render_submit()
-      |> follow_redirect(conn, ~p"/templates/standard")
+      |> follow_redirect(conn, ~p"/installation/templates/standard")
 
     assert has_element?(page, "#flash-error", "EHOS did not add all its resources")
     refute has_element?(page, "#template-binding-postgres")
@@ -209,7 +214,7 @@ defmodule EhosWeb.TemplatesLiveTest do
   test "a crafted creation binds only the kinds the form offers, each to a resource of that kind",
        %{conn: conn} do
     _trials = resource_fixture(name: "trials", serves: :non_production)
-    {:ok, new, _html} = live(conn, ~p"/templates/new")
+    {:ok, new, _html} = live(conn, ~p"/installation/templates/new")
 
     render_hook(new, "create", %{
       "template" => %{
@@ -236,14 +241,14 @@ defmodule EhosWeb.TemplatesLiveTest do
       })
 
     viewer_conn = log_in_person(conn, platform_viewer_fixture())
-    {:ok, view, _html} = live(viewer_conn, ~p"/templates")
+    {:ok, view, _html} = live(viewer_conn, ~p"/installation/templates")
 
     assert has_element?(view, "#templates-#{template.id}", "standard")
     refute has_element?(view, "#new-template")
     refute has_element?(view, "#templates-#{template.id}-make-default")
     refute has_element?(view, "#templates-#{template.id}-remove")
 
-    {:ok, page, _html} = live(viewer_conn, ~p"/templates/standard")
+    {:ok, page, _html} = live(viewer_conn, ~p"/installation/templates/standard")
     assert has_element?(page, "#template-seed-profile-text", "demo")
     assert has_element?(page, "#template-quota-pods-text", "10")
     assert has_element?(page, "#template-limits-fields-memory-max-text", "1Gi")
@@ -265,7 +270,8 @@ defmodule EhosWeb.TemplatesLiveTest do
     assert has_element?(page, "#template-limits-fields-memory-whose", "the installation's")
 
     # Creating one leads back to the list.
-    assert {:error, {:live_redirect, %{to: "/templates"}}} = live(viewer_conn, ~p"/templates/new")
+    assert {:error, {:live_redirect, %{to: "/installation/templates"}}} =
+             live(viewer_conn, ~p"/installation/templates/new")
   end
 
   @tag evidence: "D-161"
@@ -291,14 +297,14 @@ defmodule EhosWeb.TemplatesLiveTest do
       agreed_by_id: operator.person.id
     })
 
-    {:ok, view, _html} = live(conn, ~p"/templates")
+    {:ok, view, _html} = live(conn, ~p"/installation/templates")
 
     refute has_element?(view, "#templates-#{entries.id}-remove")
     refute has_element?(view, "#templates-#{agreed.id}-remove")
     assert has_element?(view, "#templates-#{free.id}-remove")
 
     for {template, offered?} <- [{entries, false}, {agreed, false}, {free, true}] do
-      {:ok, page, _html} = live(conn, ~p"/templates/#{template.name}")
+      {:ok, page, _html} = live(conn, ~p"/installation/templates/#{template.name}")
       assert has_element?(page, "#template-remove") == offered?, "#{template.name}'s page"
     end
   end
@@ -306,14 +312,14 @@ defmodule EhosWeb.TemplatesLiveTest do
   test "its old address leads to its page", %{conn: conn, operator: operator} do
     {:ok, _template} = Templates.create(operator, %{"name" => "standard"})
 
-    assert {:error, {:live_redirect, %{to: "/templates/standard"}}} =
-             live(conn, ~p"/templates/standard/edit")
+    assert {:error, {:live_redirect, %{to: "/installation/templates/standard"}}} =
+             live(conn, ~p"/installation/templates/standard/edit")
   end
 
   test "a template removed while its page is open is said so, and the list shown",
        %{conn: conn, operator: operator} do
     {:ok, template} = Templates.create(operator, %{"name" => "standard"})
-    {:ok, page, _html} = live(conn, ~p"/templates/standard")
+    {:ok, page, _html} = live(conn, ~p"/installation/templates/standard")
 
     {:ok, _template} = Ehos.Secrets.remove_template(operator, template)
 
@@ -321,15 +327,16 @@ defmodule EhosWeb.TemplatesLiveTest do
       page
       |> form("#template-resources-form", resources: %{quota: %{"pods" => "2"}})
       |> render_submit()
-      |> follow_redirect(conn, ~p"/templates")
+      |> follow_redirect(conn, ~p"/installation/templates")
 
     assert has_element?(list, "#flash-error", EhosWeb.TemplatesLive.refusal(:not_found))
     assert has_element?(list, "#no-templates")
   end
 
   test "a template that is not there is said so, and the list shown", %{conn: conn} do
-    assert {:error, {:live_redirect, %{to: "/templates", flash: %{"error" => error}}}} =
-             live(conn, ~p"/templates/nothing")
+    assert {:error,
+            {:live_redirect, %{to: "/installation/templates", flash: %{"error" => error}}}} =
+             live(conn, ~p"/installation/templates/nothing")
 
     assert error == EhosWeb.TemplatesLive.refusal(:not_found)
   end
@@ -338,7 +345,8 @@ defmodule EhosWeb.TemplatesLiveTest do
        %{conn: conn, operator: operator} do
     {:ok, _template} = Templates.create(operator, %{"name" => "standard"})
 
-    {:ok, view, _html} = live(log_in_person(conn, platform_viewer_fixture()), ~p"/templates")
+    {:ok, view, _html} =
+      live(log_in_person(conn, platform_viewer_fixture()), ~p"/installation/templates")
 
     render_hook(view, "remove", %{"template" => "standard"})
     assert has_element?(view, "#flash-error", EhosWeb.TemplatesLive.refusal(:forbidden))
@@ -358,7 +366,7 @@ defmodule EhosWeb.TemplatesLiveTest do
 
   test "a crafted event without its fields is answered, not a crash",
        %{conn: conn, operator: operator} do
-    {:ok, view, _html} = live(conn, ~p"/templates")
+    {:ok, view, _html} = live(conn, ~p"/installation/templates")
 
     for {event, params} <- [
           {"create", %{}},
@@ -373,7 +381,7 @@ defmodule EhosWeb.TemplatesLiveTest do
 
     # A form's change that is not fields changes nothing.
     {:ok, _template} = Templates.create(operator, %{"name" => "standard"})
-    {:ok, page, _html} = live(conn, ~p"/templates/standard")
+    {:ok, page, _html} = live(conn, ~p"/installation/templates/standard")
     render_hook(page, "resources_change", %{"resources" => %{"limits" => "text"}})
     render_hook(page, "resources_change", %{"other" => "text"})
     refute has_element?(page, "#flash-error")
@@ -384,7 +392,7 @@ defmodule EhosWeb.TemplatesLiveTest do
   test "a crafted quota or limits that are not fields are refused as the field, not a crash",
        %{conn: conn, operator: operator} do
     {:ok, _template} = Templates.create(operator, %{"name" => "standard"})
-    {:ok, page, _html} = live(conn, ~p"/templates/standard")
+    {:ok, page, _html} = live(conn, ~p"/installation/templates/standard")
 
     for quota <- ["lots", ["pods"]] do
       render_hook(page, "resources", %{
@@ -426,20 +434,21 @@ defmodule EhosWeb.TemplatesLiveTest do
     assert %{quota: nil, limits: nil} = Templates.get_template_by_name("standard")
 
     # A crafted creation's quota is not the form's, and is left out.
-    {:ok, new, _html} = live(conn, ~p"/templates/new")
+    {:ok, new, _html} = live(conn, ~p"/installation/templates/new")
 
     render_hook(new, "create", %{"template" => %{"name" => "crafted", "quota" => "lots"}})
     assert %{quota: nil} = Templates.get_template_by_name("crafted")
   end
 
   test "someone with no platform capability cannot open it", %{conn: conn} do
-    assert {:error, {:redirect, _}} = live(log_in_person(conn, person_fixture()), ~p"/templates")
+    assert {:error, {:redirect, _}} =
+             live(log_in_person(conn, person_fixture()), ~p"/installation/templates")
   end
 
   test "gives a template a quota and limits as fields, changes them, and says why one above the ceiling is refused",
        %{conn: conn, operator: operator} do
     {:ok, template} = Templates.create(operator, %{"name" => "large"})
-    {:ok, page, _html} = live(conn, ~p"/templates/large")
+    {:ok, page, _html} = live(conn, ~p"/installation/templates/large")
 
     # Each quota key beside the installation's value and the ceiling, requests first.
     assert has_element?(page, "#template-quota-row-pods", "Pods")
@@ -491,7 +500,7 @@ defmodule EhosWeb.TemplatesLiveTest do
     assert has_element?(page, "#template-quota-pods[value='10']")
     assert has_element?(page, "#template-limits-fields-memory-max[value='2Gi']")
 
-    {:ok, list, _html} = live(conn, ~p"/templates")
+    {:ok, list, _html} = live(conn, ~p"/installation/templates")
     row = "#templates-#{template.id}"
     assert has_element?(list, "#{row}-quota", "Pods 10")
     assert has_element?(list, "#{row}-limits", "its own")
@@ -572,7 +581,7 @@ defmodule EhosWeb.TemplatesLiveTest do
     {:ok, _template} =
       Templates.create(operator, %{"name" => "items", "limits" => [item, item]})
 
-    {:ok, page, _html} = live(conn, ~p"/templates/items")
+    {:ok, page, _html} = live(conn, ~p"/installation/templates/items")
     assert has_element?(page, "#template-limits-items", "Only the API can set")
     refute has_element?(page, "#template-limits-fields")
 
@@ -590,7 +599,7 @@ defmodule EhosWeb.TemplatesLiveTest do
   } do
     item = %{"type" => "Container", "max" => %{"memory" => "1Gi"}}
     {:ok, _template} = Templates.create(operator, %{"name" => "items", "limits" => [item, item]})
-    {:ok, page, _html} = live(conn, ~p"/templates/items")
+    {:ok, page, _html} = live(conn, ~p"/installation/templates/items")
 
     page
     |> form("#template-resources-form", resources: %{quota: %{"limits.memory" => "512Mi"}})
@@ -613,7 +622,7 @@ defmodule EhosWeb.TemplatesLiveTest do
 
     test "are counted in the list, which offers no removal it would refuse",
          %{conn: conn, template: template} do
-      {:ok, view, _html} = live(conn, ~p"/templates")
+      {:ok, view, _html} = live(conn, ~p"/installation/templates")
       row = "#templates-#{template.id}"
       assert has_element?(view, "#{row}-secrets", "Values of 2 applications")
       refute has_element?(view, "#{row}-remove")
@@ -622,7 +631,7 @@ defmodule EhosWeb.TemplatesLiveTest do
     test "are named to whoever may list their secrets, and linked for whoever manages them",
          %{conn: conn, alpha: alpha} do
       # The platform operator deploys everywhere, so lists every application's, and manages none.
-      {:ok, page, _html} = live(conn, ~p"/templates/standard")
+      {:ok, page, _html} = live(conn, ~p"/installation/templates/standard")
       assert has_element?(page, "#template-secrets-app-alpha986", "2")
       assert has_element?(page, "#template-secrets-app-beta986", "1")
       refute has_element?(page, "#template-secrets-app-alpha986 a")
@@ -632,11 +641,13 @@ defmodule EhosWeb.TemplatesLiveTest do
       # An administrator of one application manages its secrets, and sees the other only counted.
       administrator = person_fixture()
       bind_role(administrator, "ehos.application_administrator", {:application, alpha.id})
-      {:ok, page, _html} = live(log_in_person(conn, administrator), ~p"/templates/standard")
+
+      {:ok, page, _html} =
+        live(log_in_person(conn, administrator), ~p"/installation/templates/standard")
 
       assert has_element?(
                page,
-               ~s(#template-secrets-app-alpha986 a[href="/applications/alpha986?tab=template-defaults"])
+               ~s(#template-secrets-app-alpha986 a[href="/applications/alpha986/previews?template=standard"])
              )
 
       refute has_element?(page, "#template-secrets-app-beta986")
@@ -644,7 +655,7 @@ defmodule EhosWeb.TemplatesLiveTest do
 
       # Someone who may list neither sees only how many keep them.
       {:ok, page, _html} =
-        live(log_in_person(conn, platform_viewer_fixture()), ~p"/templates/standard")
+        live(log_in_person(conn, platform_viewer_fixture()), ~p"/installation/templates/standard")
 
       refute has_element?(page, "#template-secret-applications")
       assert has_element?(page, "#template-secrets-others", "2 applications")
@@ -653,14 +664,14 @@ defmodule EhosWeb.TemplatesLiveTest do
     test "an application named as the section's own lines keeps a row of its own",
          %{conn: conn, template: template} do
       keep_default(Repo.insert!(%Application{name: "others"}), template, "api_key")
-      {:ok, page, _html} = live(conn, ~p"/templates/standard")
+      {:ok, page, _html} = live(conn, ~p"/installation/templates/standard")
       assert has_element?(page, "#template-secrets-app-others", "1")
       refute has_element?(page, "#template-secrets-others")
     end
 
     test "none kept is said so", %{conn: conn, operator: operator} do
       {:ok, _template} = Templates.create(operator, %{"name" => "empty"})
-      {:ok, page, _html} = live(conn, ~p"/templates/empty")
+      {:ok, page, _html} = live(conn, ~p"/installation/templates/empty")
       assert has_element?(page, "#template-secrets-none")
       assert has_element?(page, "#template-remove")
     end

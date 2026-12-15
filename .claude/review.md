@@ -34,7 +34,7 @@ session before its review.
 Markdown, and images beside it, that no code reads and that sets no rule a review or an agent
 follows: `README.md`; `docs/` except `docs/adr/README.md`, `docs/lessons.md` (a retro acts on its
 rows, and a row may be quoted into a public issue), the pages the test suite reads
-(`docs/ehos-yaml.md`, `docs/manifest.md`, `docs/ehosctl.md`, kept whole by `test/ci_test.exs`) and the
+(`docs/ehos-yaml.md`, `docs/manifest.md`, `docs/ehosctl.md`, `docs/console-map.md`, kept whole by `test/ci_test.exs`) and the
 whole of `docs/architecture/`, which holds what the architecture's checks hold others to: its
 glossary, its badges in `maturity.yml`, its pages' Maturity lines and its diagram sources (D-106,
 D-107, checked by ehos-tools' `ehos_diagrams` as D-153 says); the Markdown templates in `.github/`;
@@ -73,8 +73,8 @@ the change does that the unit tests cannot see.
 
 ## A finding skipped
 
-A GitHub issue from the "Follow-up" template, labelled `follow-up`, under the milestone of the stage
-whose review found it, naming the pull request (`CONTRIBUTING.md`, "Commits and pull requests").
+A GitHub issue from the "Follow-up" template, labelled `follow-up`, under the milestone of the work
+whose review found it (a stage's, or a follow-ups milestone's), naming the pull request (`CONTRIBUTING.md`, "Commits and pull requests").
 
 ## The pull request
 
@@ -104,11 +104,12 @@ session does not know.
 - **A change to a procedure** changes how work is planned or looked back on, the procedures of
   `ehos-core`. It moves the `ref` in `.claude/settings.json`, or changes `CONTRIBUTING.md`,
   "Where the work is recorded", "From a step to `main`" or "What leaves eh-os", which `plan` and
-  `retro` read as this repository's part. Until the benchmark
-  that ehos-tools' T-33 describes is merged, "How it was tested" has the line
-  `No benchmark exists yet.` Until the benchmark holds cases for them, the two reviews and the user
-  alone judge a change to `retro` or `plan`, or to this repository's part of them. The same line
-  says so.
+  `retro` read as this repository's part. ehos-tools' benchmark, `packages/bench` (its T-55),
+  holds cases for `pre-pr-review` alone, not for `plan` or `retro`. A `ref` move that changes
+  `pre-pr-review` links the benchmark's result in the ehos-tools pull request that changed it.
+  Until the benchmark holds cases for `plan` and `retro`, the two reviews and the user alone
+  judge a change to `retro` or `plan`, or to this repository's part of them, and "How it was
+  tested" has a line that says so.
 
 This repository has no `review section` check (#1162). Fill in "Review" all the same.
 
@@ -151,6 +152,12 @@ Look for these on purpose; each one has already happened here.
   provisioning never made that role, so the teardown never ended. For each destructive step there,
   ask which earlier check proves the data is the binding's and dropped with it, and whether the
   role a Job signs in as is there.
+- A test that reads a file as text, to guard what a tool builds from it, reads each form as that
+  tool does, or refuses it as unread. #2542's first fix read `ARG BASE="base"` with
+  `String.trim(value, ~s("'))`, which removes the whole string `"'` and not each quote: the value
+  kept its quotes, matched no stage, and `FROM ${BASE}` passed, though BuildKit starts from that
+  stage. For each form the guard reads, try it quoted, escaped, in another case and split over
+  lines, and check that the test either reads it as the tool does or refuses it.
 - A text that says what a database role can run counts what PostgreSQL runs for it. #1075's first
   record said a data session runs nothing as the schema's owner: a `SECURITY DEFINER` trigger
   function, a foreign key's action and a rule run as the owner on its write, and `EXECUTE` on a
@@ -221,6 +228,23 @@ Look for these on purpose; each one has already happened here.
   then cut off a person's codes by the grant's subject with no index. For each longer retention,
   list the queries of the table and check each plan with `EXPLAIN (GENERIC_PLAN)` on a table of
   the new size, as `test/ehos/repo/prune_test.exs` does.
+- A plan test on the shared test database fails from run to run. Its rows roll back with the
+  sandbox, but `ANALYZE` counts the pages of the dead rows outside the transaction: 82,000 pages
+  for 20,000 rows after a few runs of `test/ehos/audit/plans_test.exs` (#2507, #2511). Plan on a
+  table of the test's own, as that file's `fresh_record!/0` does, and run the file 20 times in a
+  row before it is trusted. Turn off only the plans that are a fair choice at the test's size and
+  not at production's (a sequential or bitmap scan). A test with sorts off passes a walk back by
+  time, which sorts what it finds: it hid #2511's defect, and still hides #2517's.
+- A plan test that names one of two indexes passes when their costs tie: the planner keeps the one
+  it considered first, which follows the order `fresh_record!/0` reads them from the catalog. Twenty
+  runs on one database cannot show it. #2510's first plan tests failed 5 of 35 once the index was
+  built again in another order. Give the fixture rows that make the named index strictly cheaper,
+  and run the file once after the index is dropped and built again.
+- A read that must use an index made for it is checked at each shape the read takes. A column
+  compared with `=` is dropped from the order, so the page's place is compared with `= ANY`. A
+  later page must seek its cursor in an index condition, not filter it. #2511's first two review
+  rounds each fixed one shape and broke another: an environment reader's page, a later page, a page
+  of refusals.
 
 **TLS and the console's address**
 
@@ -407,6 +431,20 @@ Look for these on purpose; each one has already happened here.
   pilot application's page that setting a secret restarts production (#758). A sentence that
   only cites a record (`D-105`) is not enough.
 - What belongs to the whole page is not repeated inside each tab.
+- A text whose length grows with the data has a bound: a badge that named every environment of a
+  version grew wider than its table with 12 previews (#2394). Count past a few, and name them
+  where the reader can open them: a tooltip alone only where the page also lists them, since touch
+  and the keyboard cannot open it. A test with one row of data passes either way.
+- A link that passes a parameter to another page: read each clause of that page that reads the
+  parameter, each head of `mount/3` or `handle_params/3`. The deploy page filtered its environments
+  by application only when the address also named a build, so "Deploy" on an application chose
+  another application's ephemeral environment first (#2399).
+- A layout is looked at in each state it has, not in one: at about 900 px as well as at 1280 px and
+  on a phone, where a card head squeezed its sentence beside a search field (#2398), and on each
+  tab of a frame, where a button beside the title on some tabs moved the tabs by 9 px (#2402).
+- A form in a row with its action uses `form-row`, as `docs/DESIGN.md` says: the role form of the
+  Previews tab used `flex items-end`, and each field's margin put its button lower than the fields
+  (#2402).
 
 **`ehosctl`** ([docs/ehosctl.md](../docs/ehosctl.md))
 
@@ -441,8 +479,9 @@ Look for these on purpose; each one has already happened here.
   the environment; ehos-release refuses a release whose other workflows name either. A workflow of another repository
   that this one calls on `main` with `environment: release-app` gets the key, so a new `uses:` of
   such a workflow is read as closely as a change to the release. `test/ci_test.exs` holds the
-  names; a pin of `ehos-release.yml` or `ehos-pins.yml` names the commit of an
-  `ehos_release-vX.Y.Z` tag, with that tag in its comment.
+  names; the pins of the three stages (`ehos-release-open.yml`, `ehos-release-merged.yml`,
+  `ehos-release-tag.yml`) and of `ehos-pins.yml` name the one commit of an `ehos_release-vX.Y.Z`
+  tag, with that tag in their comment: an older stage can refuse what a newer one accepts.
 - A change to what EHOS accepts (`ehos.yaml`, the manifest) or produces (the credential) shows in
   `Ehos.Version`; one that an older consumer would read wrongly raises that interface's version.
 - A value a library has already parsed, such as attesto's bearer token, is read again with that
@@ -459,3 +498,32 @@ Look for these on purpose; each one has already happened here.
   done only when each of its targets was (eh-os#2108).
 - A cluster test that fills a template with `String.replace` uses placeholders nothing else in it
   can hold (`__CONSUMER__`, not `CONSUMER`, which NATS's own `$JS.API.CONSUMER` subjects hold).
+- A test that reads the code as text, such as `console_map_test.exs` or
+  `console_actions_test.exs`, passes rows that are wrong when its pattern is wider than what it
+  names. A pattern that runs past the end of a tag takes the next tag's id, a name matched without
+  its module accepts any module's row, and a page that follows every module it names takes another
+  page's ids (#2323). Each check of such a test has a mutant that fails it: a row moved to the
+  wrong page or module, and a tag written as the code writes it (`:for={x <- @xs}` before `id=`).
+- A console form that ends at another origin: the console's Content-Security-Policy has
+  `form-action 'self'`, so the browser refuses a redirect to another origin that answers a form,
+  and `ConnTest` sets the header but no browser enforces it, so the test passes. The answer is a page that goes on by itself,
+  as the sign-in's continue page does (#2349, GitHub's authorization page).
+- A LiveView's form that posts to a controller works before the page connects. What the form sends
+  must already be in the static render, not only in assigns that `connected?` reads (#2349, the
+  attempt `ehosctl` started).
+- A menu link that leaves can leave its page reachable only from a link shown in some states: a
+  foot shown past 5 rows, a form only one role opens. Check that each page the menu loses keeps a
+  link for each person who could reach it before, in each state (#2362: For you, Check an
+  ehos.yaml).
+- A Traefik middleware that limits "each client" groups by its own default unless it names a
+  `sourceCriterion`: `inFlightReq` groups by the request's host, so every client shared one limit
+  and one address could refuse everyone (#2279). Check, in Traefik's documentation for the pinned
+  version, that each such middleware groups as its comment claims, and that the chart test
+  compares the whole middleware.
+- An `after` that cleans up runs only when the process lives on. A linked process that ends with an
+  error ends its caller too, unless the caller traps exits, and that passes every `after` and
+  `rescue`. Two common cases are a value made in the process's init, as `Agent.start_link(fun)`
+  does, and an exit from a pool's timeout outside a `catch :exit`. #952's measuring task made its
+  first credential so: a failed sign-in would have left its k3d cluster, which holds port 443, and
+  the run's signed-in token stores on disk. Make the value in the caller, and catch exits where the
+  cleanup must run.

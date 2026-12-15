@@ -4,7 +4,7 @@
 
 **Maturity:** [Idea](../../plans/stage-8-environments-and-promotion.md) ([what it means](../glossary.md#how-real-a-part-is))
 
-**Records:** [D-94](../../adr/0094-victorialogs-keeps-the-logs-and-every-query-is-narrowed-to-one-application-and-environment-by-a-filter-the-store-enforces.md), [D-104](../../adr/0104-a-compromised-governance-plane-reaches-a-secret-s-value-by-deploying-a-workload-that-is-given-it-and-no-interface-of-ehos-returns-one.md)
+**Records:** [D-94](../../adr/0094-victorialogs-keeps-the-logs-and-every-query-is-narrowed-to-one-application-and-environment-by-a-filter-the-store-enforces.md), [D-104](../../adr/0104-a-compromised-governance-plane-reaches-a-secret-s-value-by-deploying-a-workload-that-is-given-it-and-no-interface-of-ehos-returns-one.md), [D-232](../../adr/0232-vmauth-in-front-of-the-log-store-lets-the-collector-only-write-and-the-governance-plane-only-read-and-no-pod-holds-the-key-that-detaches-a-day.md)
 
 **Known gaps:** [G-21](../../ADR.md#g-21)
 
@@ -31,9 +31,10 @@ Each piece closes one path, and only together do they contain it:
   object names, which the governance plane writes; they would come from the signed image instead,
   and EHOS's own image would be allowed in an environment only for the jobs the operator runs with a
   command of its own ([#513](https://github.com/EmpoweredHouse/eh-os/issues/513)).
-- **Logs it can read but not write.** The collector would write with a credential that can only
-  add, as D-94 plans before a second node, and the governance plane would read with one that cannot
-  write ([#560](https://github.com/EmpoweredHouse/eh-os/issues/560)).
+- **Logs it can read but not write**, built: the collector writes with a credential that can only
+  insert, and the governance plane reads with one that can only select, through the log store's
+  proxy; no pod but the store holds the key that takes a day out of every query
+  ([D-232](../../adr/0232-vmauth-in-front-of-the-log-store-lets-the-collector-only-write-and-the-governance-plane-only-read-and-no-pod-holds-the-key-that-detaches-a-day.md)).
 - **A record it cannot rewrite.** Migrations run from something other than the image that serves,
   and rows chained or signed by something the governance plane cannot reach
   ([#569](https://github.com/EmpoweredHouse/eh-os/issues/569), [G-21](../../ADR.md#g-21)).
@@ -59,7 +60,7 @@ Each piece closes one path, and only together do they contain it:
   environment's schema or a signed image's migrations, and exhausting the server.
 - **Logs pushed out.** What it writes to its own output reaches the store through the collector, and
   the store drops its oldest days when its disk fills, OpenBao's audit among them
-  ([#560](https://github.com/EmpoweredHouse/eh-os/issues/560),
+  ([#2443](https://github.com/EmpoweredHouse/eh-os/issues/2443),
   [#624](https://github.com/EmpoweredHouse/eh-os/issues/624)).
 - **Every log**, which it reads by design.
 - **Mail from EHOS's address**, since the mail server is something it uses: to any recipient,

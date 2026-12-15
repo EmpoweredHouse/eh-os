@@ -11,14 +11,21 @@ defmodule EhosWeb.DeployLive do
   against the version in force, whether that also needs `ehos.application.register`, each need's
   binding, and every reason it would be refused. Only a preview with no refusals can be confirmed,
   and what is deployed is what was shown: the document and the image are kept on the server, and
-  the decision is refused when another version has come into force since (`in_force:`). Every
+  the decision is refused when another version, or another assistant document, has come into
+  force since, or a deployment decided since may put another document in force (`in_force:`,
+  `assistant_in_force:`, `in_force_deployment:`). Every
   refusal of the decision is recorded; an allowed preview is not.
+
+  With `?application=<name>`, from the application's page, the environments offered are those the
+  application may be deployed to: its own ephemeral ones and those of no application. The page
+  chooses none, unless `?environment=<name>` names one of them.
 
   With `?application=<name>&build=<id>`, from the application's Builds tab, it deploys that build
   (D-146): the build is shown in place of the image and the manifest, which are its own, to someone
   who may read the application's builds; the environments offered are the application's own
   ephemeral ones; the preview is of the build's manifest, and confirming deploys the build by its
-  id (`Ehos.Deployments.deploy_build/5`), with the same `in_force:`.
+  id (`Ehos.Deployments.deploy_build/5`), with the same `in_force:`, `assistant_in_force:` and
+  `in_force_deployment:`.
 
   For a build, a person who may make an ephemeral environment of its application can choose a new
   one: its name and environment template, with the template's defaults, and whether it takes the
@@ -52,9 +59,12 @@ defmodule EhosWeb.DeployLive do
   alias Ehos.Promotions
   alias Ehos.Resources
   alias Ehos.Review
+  alias EhosWeb.Authorize
   alias EhosWeb.EnvironmentRemoval
   alias EhosWeb.EnvironmentsLive
   alias EhosWeb.Forms
+  alias EhosWeb.Objects
+  alias EhosWeb.Plugs.EarlierAddresses
 
   # The choice of a new ephemeral environment: no environment's name holds a colon.
   @new ":new"
@@ -63,6 +73,12 @@ defmodule EhosWeb.DeployLive do
   def render(assigns) do
     ~H"""
     <Layouts.app flash={@flash} current_scope={@current_scope} navigation={@navigation}>
+      <%!-- D-223: under the tab Builds of the application that the address names, for whoever
+           may open it. --%>
+      <%= if @object do %>
+        <.object_header title={@object.title} path={[{"Applications", ~p"/applications"}]} />
+        <.object_tabs tabs={@object.tabs} active="builds" />
+      <% end %>
       <.header>
         Deploy
         <:subtitle>
@@ -81,15 +97,7 @@ defmodule EhosWeb.DeployLive do
       </p>
 
       <p :if={@environments == [] and not @new.offered?} id="no-environments" class="text-sm">
-        {if @build,
-          do:
-            "#{elem(@build, 0)} has no ephemeral environment that you can deploy to, and you " <>
-              "cannot make one here. Ask a person who manages role bindings for a role that " <>
-              "grants ehos.application.deploy on #{elem(@build, 0)}. If the installation has no " <>
-              "environment template, ask a person who manages environments to add one.",
-          else:
-            "There is no environment that you can deploy to. Ask a person who manages role " <>
-              "bindings for a role that grants ehos.application.deploy."}
+        {no_environment(@build, @named)}
       </p>
 
       <.form
@@ -104,6 +112,7 @@ defmodule EhosWeb.DeployLive do
           field={@form[:environment]}
           type="select"
           label="Environment"
+          prompt="Choose an environment"
           options={environment_options(@environments, @new)}
         />
         <%= if @new.offered? and @form.params["environment"] == new_choice() do %>
@@ -487,7 +496,7 @@ defmodule EhosWeb.DeployLive do
         </.notice>
       </section>
 
-      <div class="flex gap-2">
+      <div class="flex flex-wrap gap-2">
         <.button
           :if={@pending.preview.refusals == []}
           variant="primary"
@@ -504,11 +513,22 @@ defmodule EhosWeb.DeployLive do
   end
 
   @impl true
-  def mount(%{"application" => name, "build" => id} = params, session, socket)
-      when is_binary(name) and is_binary(id) do
+  # D-230: the deploy page of an application names it in its path, and an earlier address that
+  # named it in the query, reached by a navigation inside the console, goes on to that path.
+  def mount(%{"name" => name} = params, session, socket),
+    do: open(params |> Map.delete("name") |> Map.put("application", name), session, socket)
+
+  def mount(%{"application" => name} = params, _session, socket)
+      when is_binary(name) and name != "",
+      do: {:ok, push_navigate(socket, to: EarlierAddresses.new_address(["deploy"], params))}
+
+  def mount(params, session, socket), do: open(params, session, socket)
+
+  defp open(%{"application" => name, "build" => id} = params, session, socket)
+       when is_binary(name) and is_binary(id) do
     case Builds.get(socket.assigns.current_scope, name, id) do
       {:ok, build} ->
-        {:ok, socket} = mount(Map.drop(params, ["application", "build"]), session, socket)
+        {:ok, socket} = open(Map.drop(params, ["application", "build"]), session, socket)
 
         # D-146: a build is deployed to its application's own ephemeral environments; production
         # is reached by promotion.
@@ -518,11 +538,8 @@ defmodule EhosWeb.DeployLive do
             &(&1.type == :ephemeral and &1.application_id == build.application_id)
           )
 
-        new =
-          new_environment(
-            socket.assigns.current_scope,
-            Applications.get_application_by_name(name)
-          )
+        application = Applications.get_application_by_name(name)
+        new = new_environment(socket.assigns.current_scope, application)
 
         # The environment the address named, if it is one of these, or a new one where there is
         # none to choose.
@@ -537,6 +554,7 @@ defmodule EhosWeb.DeployLive do
 
         {:ok,
          socket
+         |> assign(:object, object(socket, application))
          |> assign(:environments, environments)
          |> assign(:new, new)
          |> assign(
@@ -564,8 +582,11 @@ defmodule EhosWeb.DeployLive do
     end
   end
 
-  def mount(params, _session, socket) do
-    environments = Deployments.environments(socket.assigns.current_scope)
+  defp open(params, _session, socket) do
+    scope = socket.assigns.current_scope
+    named = application_name(params)
+    application = named && Applications.get_application_by_name(named)
+    environments = offered(scope, named, application)
 
     # "Deploy" on an application's page names the environment.
     chosen =
@@ -579,6 +600,8 @@ defmodule EhosWeb.DeployLive do
     {:ok,
      socket
      |> assign(:environments, environments)
+     |> assign(:object, object(socket, application))
+     |> assign(:named, named && {named, makes_ephemeral?(scope, application)})
      |> assign(:form, deploy_form(%{"environment" => chosen, "image" => "", "manifest" => ""}))
      |> assign(:upload_form, to_form(%{}))
      |> assign(:refused, [])
@@ -595,6 +618,53 @@ defmodule EhosWeb.DeployLive do
        max_file_size: Applications.max_manifest_bytes()
      )}
   end
+
+  # Why the page offers no environment, and what to do.
+  defp no_environment({name, _build}, _named),
+    do:
+      "#{name} has no ephemeral environment that you can deploy to, and you " <>
+        "cannot make one here. Ask a person who manages role bindings for a role that " <>
+        "grants ehos.application.deploy on #{name}. If the installation has no " <>
+        "environment template, ask a person who manages environments to add one."
+
+  defp no_environment(nil, nil),
+    do:
+      "There is no environment that you can deploy to. Ask a person who manages role " <>
+        "bindings for a role that grants ehos.application.deploy."
+
+  defp no_environment(nil, {name, true = _makes_ephemeral?}),
+    do:
+      "There is no ephemeral environment of #{name}, or of no application, that you can " <>
+        "deploy to. To make one, deploy a build of #{name} from its Builds tab."
+
+  # An application EHOS does not know gets this sentence too, so it does not say which exist.
+  defp no_environment(nil, {name, false}),
+    do:
+      "There is no ephemeral environment of #{name}, or of no application, that you can " <>
+        "deploy to, and you cannot make one. Ask a person who manages role bindings for a " <>
+        "role that grants ehos.application.deploy on #{name}. If the installation has no " <>
+        "environment template, ask a person who manages environments to add one."
+
+  defp makes_ephemeral?(_scope, nil), do: false
+  defp makes_ephemeral?(scope, application), do: Environments.makes_ephemeral?(scope, application)
+
+  # The name of the application that the address names, or nil.
+  defp application_name(%{"application" => name}) when is_binary(name), do: name
+  defp application_name(_params), do: nil
+
+  # #2399: for an application the address names, the environments it may be deployed to. A name
+  # EHOS does not know gets those of no application, so the list does not say whether it exists.
+  defp offered(scope, nil = _named, _application), do: Deployments.environments(scope)
+  defp offered(scope, _named, application), do: Deployments.environments(scope, application)
+
+  # The frame of the application that the address names, with the tabs the reader may open, or
+  # nil. The page itself stays open to whoever may deploy anywhere.
+  defp object(socket, %Applications.Application{} = application) do
+    {held, _socket} = Authorize.held(socket)
+    Objects.application_object(socket.assigns.current_scope.person, held, application)
+  end
+
+  defp object(_socket, nil), do: nil
 
   @deploy_fields %{
     environment: :string,
@@ -857,7 +927,9 @@ defmodule EhosWeb.DeployLive do
 
     socket.assigns.current_scope
     |> Deployments.deploy_build(preview.environment, name, {:id, build.id},
-      in_force: preview.in_force
+      in_force: preview.in_force,
+      assistant_in_force: preview.assistant_in_force,
+      in_force_deployment: preview.in_force_deployment
     )
     |> deployed(socket, preview)
   end
@@ -867,7 +939,11 @@ defmodule EhosWeb.DeployLive do
     environment = preview.environment
 
     socket.assigns.current_scope
-    |> Deployments.deploy(environment, image, document, in_force: preview.in_force)
+    |> Deployments.deploy(environment, image, document,
+      in_force: preview.in_force,
+      assistant_in_force: preview.assistant_in_force,
+      in_force_deployment: preview.in_force_deployment
+    )
     |> deployed(socket, preview)
   end
 
@@ -1164,8 +1240,8 @@ defmodule EhosWeb.DeployLive do
 
   defp deployed({:error, :changed}, socket, preview) do
     message =
-      "The version in force in #{preview.environment.name} changed after the preview. " <>
-        "Preview again."
+      "The version or the assistant document in force in #{preview.environment.name} " <>
+        "changed after the preview. Preview again."
 
     {:noreply, refused(socket, [message])}
   end
@@ -1184,7 +1260,7 @@ defmodule EhosWeb.DeployLive do
        :error,
        "The build no longer exists, so EHOS did not deploy it. Choose another build."
      )
-     |> push_navigate(to: ~p"/applications/#{name}?#{[tab: "builds"]}")}
+     |> push_navigate(to: ~p"/applications/#{name}/builds")}
   end
 
   defp deployed({:error, :not_found}, %{assigns: %{build: {name, _build}}} = socket, preview),
@@ -1211,7 +1287,7 @@ defmodule EhosWeb.DeployLive do
   end
 
   defp tab(preview),
-    do: ~p"/applications/#{preview.application}?#{[environment: preview.environment.name]}"
+    do: ~p"/applications/#{preview.application}/environments/#{preview.environment.name}"
 
   @doc """
   The sentence for a deployment to the environment named `environment` refused for `reason`: the

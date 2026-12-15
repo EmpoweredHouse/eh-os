@@ -1,121 +1,212 @@
 defmodule EhosWeb.GitHubAccountsLiveTest do
   # D-110 (#530): GitHub accounts in the console, through Ehos.DeploymentIdentities.GitHubAccounts
-  # as the API goes (P-4): a person claims theirs from a refused run, and a people manager who is
-  # not them confirms it, or they themselves when nobody else may (D-152).
-  use EhosWeb.ConnCase, async: true, group: :office_application
+  # as the API goes (P-4): a person sees and removes their own links. D-222 (#2349): the page links
+  # one by signing in with GitHub, names the person first, and takes an attempt ehosctl started.
+  use EhosWeb.ConnCase, async: true
 
+  import Ecto.Query
+  import Ehos.GitHubAccountsFixtures
   import Phoenix.LiveViewTest
   import Ehos.AccountsFixtures
   import Ehos.AuthorityFixtures
-  import Ehos.GitHubTokenFixtures
+  import Hammox
 
   alias Ehos.Accounts.Scope
-  alias Ehos.DeploymentIdentities
-  alias Ehos.DeploymentIdentities.GitHubAccount
+  alias Ehos.Audit.Event
+  alias Ehos.DeploymentIdentities.{GitHubAccount, GitHubAccounts, GitHubApp, GitHubAppMock}
+  alias Ehos.DeploymentIdentities.GitHubLinkAttempt
   alias Ehos.Repo
-  alias Ehos.SignIn
 
   @moduletag evidence: "D-110"
+
+  @app %GitHubApp{client_id: "Iv23liTrial0001", client_secret: "the-app-secret-0001"}
+
+  setup :verify_on_exit!
 
   setup do
     administrator = person_fixture()
     bind_role(administrator, "ehos.administrator")
-    version = submit_manifest!(administrator)
-    application = Repo.get!(Ehos.Applications.Application, version.application_id)
-    repository_id = System.unique_integer([:positive])
-
-    {:ok, _trust} =
-      DeploymentIdentities.trust(Scope.for_person(administrator), application.name, %{
-        "repository" => "EmpoweredHouse/ledger",
-        "repository_owner_id" => 101,
-        "repository_id" => repository_id,
-        "refs" => ["refs/pull/*/merge"]
-      })
-
-    grace = person_fixture()
-    bind_role(grace, "ehos.platform_operator", {:application, application.id})
-
-    {:error, 400, _, _} =
-      SignIn.token(%{
-        "grant_type" => "urn:ietf:params:oauth:grant-type:token-exchange",
-        "client_id" => "github-actions",
-        "subject_token" => token(claims(%{"repository_id" => to_string(repository_id)})),
-        "subject_token_type" => "urn:ietf:params:oauth:token-type:id_token",
-        "audience" => "ehos"
-      })
-
-    %{administrator: administrator, grace: grace}
+    %{administrator: administrator, grace: person_fixture()}
   end
 
-  test "a person claims a run's account, and a people manager confirms it", c do
-    {:ok, view, _html} = live(log_in_person(c.conn, c.grace), ~p"/github-accounts")
+  test "a person sees their link and removes it", c do
+    link = github_account_fixture(c.grace, login: "grace-gh")
 
+    {:ok, view, _html} = live(log_in_person(c.conn, c.grace), ~p"/account/profile/github")
+
+    assert has_element?(view, "#mine", "grace-gh")
+    view |> element("#remove-#{link.id}") |> render_click()
+
+    assert Repo.get!(GitHubAccount, link.id).removed_at
     assert has_element?(view, "#no-accounts")
-    refute has_element?(view, "#waiting")
-    assert has_element?(view, "#my-github-accounts-explained", "deploy on your behalf")
-    assert has_element?(view, "#claimable-explained", "Claim the one that is yours")
-    [button] = view |> element("#claimable-runs button") |> render() |> List.wrap()
-    assert button =~ "Claim GitHub account"
-
-    view |> element("#claimable-runs button") |> render_click()
-    assert [%GitHubAccount{id: id, confirmed_at: nil}] = Repo.all(GitHubAccount)
-    assert has_element?(view, "#no-claimable")
-    assert has_element?(view, "#flash-info", "A people manager confirms the claim.")
-    refute has_element?(view, "#flash-info", "If you are the only people manager")
-
-    {:ok, manager, _html} =
-      live(log_in_person(build_conn(), c.administrator), ~p"/github-accounts")
-
-    assert has_element?(manager, "#confirm-#{id}")
-    assert has_element?(manager, "#waiting-explained", "Nobody confirms their own claim")
-    manager |> element("#confirm-#{id}") |> render_click()
-    assert Repo.get!(GitHubAccount, id).confirmed_by_id == c.administrator.id
-    assert has_element?(manager, "#no-waiting")
   end
 
-  # #1094: anyone signed in reaches it from the menu, and a people manager from People too.
-  test "the menu leads to it, and People tells a people manager the claims waiting", c do
-    {:ok, view, _html} = live(log_in_person(c.conn, c.grace), ~p"/me")
-    assert has_element?(view, "#nav-github-accounts[href='/github-accounts']")
+  test "another person's link is not theirs to remove", c do
+    link = github_account_fixture(c.administrator, login: "admin-gh")
 
-    {:ok, view, _html} = live(log_in_person(build_conn(), c.administrator), ~p"/people")
-    refute has_element?(view, "#github-claims")
+    {:ok, view, _html} = live(log_in_person(c.conn, c.grace), ~p"/account/profile/github")
+    render_hook(view, "remove", %{"id" => link.id})
 
-    {:ok, grace, _html} = live(log_in_person(build_conn(), c.grace), ~p"/github-accounts")
-    grace |> element("#claimable-runs button") |> render_click()
-
-    {:ok, view, _html} = live(log_in_person(build_conn(), c.administrator), ~p"/people")
-    assert has_element?(view, "#github-claims", "A GitHub account someone claimed waits")
-
-    assert has_element?(
-             view,
-             "#github-claims a#review-github-claims[href='/github-accounts#waiting']"
-           )
+    assert has_element?(view, "#flash-error", "You cannot remove this GitHub account.")
+    refute Repo.get!(GitHubAccount, link.id).removed_at
   end
 
-  test "People does not count a people manager's own claim, which another may confirm", c do
-    bind_role(c.grace, "ehos.administrator")
-    {:ok, view, _html} = live(log_in_person(c.conn, c.administrator), ~p"/github-accounts")
-    view |> element("#claimable-runs button") |> render_click()
-    [%GitHubAccount{id: id}] = Repo.all(GitHubAccount)
-    refute has_element?(view, "#confirm-#{id}")
-
-    {:ok, view, _html} = live(log_in_person(build_conn(), c.administrator), ~p"/people")
-    refute has_element?(view, "#github-claims")
+  # #1094, D-223: anyone with the console reaches it from the row GitHub of Account › Profile.
+  test "Account › Profile leads to it", c do
+    {:ok, view, _html} = live(log_in_person(c.conn, c.grace), ~p"/account/profile")
+    assert has_element?(view, "#github-accounts-link[href='/account/profile/github']")
   end
 
-  # D-152 (#1092): an installation of one person links its own account.
-  @tag evidence: "D-152"
-  test "the only people manager confirms their own claim, and People counts it", c do
-    {:ok, view, _html} = live(log_in_person(c.conn, c.administrator), ~p"/github-accounts")
-    view |> element("#claimable-runs button") |> render_click()
-    assert has_element?(view, "#flash-info", "If you are the only people manager")
-    [%GitHubAccount{id: id}] = Repo.all(GitHubAccount)
+  describe "linking an account (D-222)" do
+    @describetag evidence: "D-222"
 
-    {:ok, people, _html} = live(log_in_person(build_conn(), c.administrator), ~p"/people")
-    assert has_element?(people, "#github-claims")
+    test "names the person signed in, in the frame of their account, beside the button", c do
+      mock_app()
 
-    view |> element("#confirm-#{id}") |> render_click()
-    assert Repo.get!(GitHubAccount, id).confirmed_by_id == c.administrator.id
+      {:ok, view, _html} = live(log_in_person(c.conn, c.grace), ~p"/account/profile/github")
+
+      assert has_element?(view, "#object-header", c.grace.email)
+      assert has_element?(view, "#object-tab-profile[aria-current='page']")
+      assert has_element?(view, "#link-github-account", c.grace.email)
+
+      assert has_element?(
+               view,
+               "#link-form[action='/github-accounts/link'][method='post'] button#link-button"
+             )
+    end
+
+    test "without a GitHub App, says who turns it on and shows no button", c do
+      stub(GitHubAppMock, :app, fn -> :none end)
+
+      {:ok, view, _html} = live(log_in_person(c.conn, c.grace), ~p"/account/profile/github")
+
+      assert has_element?(view, "#no-github-app", "ehosctl upgrade --github-app")
+      refute has_element?(view, "#link-form")
+    end
+
+    test "offers to continue an attempt that the person started with ehosctl", c do
+      mock_app()
+      conn = log_in_person(c.conn, c.grace)
+      {:ok, started} = GitHubAccounts.start(Scope.for_person(c.grace), session: nil)
+
+      {:ok, view, _html} = live(conn, ~p"/account/profile/github?attempt=#{started.id}")
+
+      assert has_element?(view, "#attempt", "ehosctl")
+      assert has_element?(view, "#link-form input[name='attempt'][value='#{started.id}']")
+      assert [%GitHubLinkAttempt{outcome: nil}] = attempts(c.grace)
+    end
+
+    # The form works before the page connects, so its first render already takes the attempt.
+    test "continues the attempt from the page as first sent, before it connects", c do
+      mock_app()
+      conn = log_in_person(c.conn, c.grace)
+      {:ok, started} = GitHubAccounts.start(Scope.for_person(c.grace), session: nil)
+
+      html = conn |> get(~p"/account/profile/github?attempt=#{started.id}") |> html_response(200)
+
+      assert html
+             |> LazyHTML.from_document()
+             |> LazyHTML.query("#link-form input[name='attempt']")
+             |> LazyHTML.attribute("value") == [started.id]
+    end
+
+    test "takes an attempt that is not an id for no attempt, and records nothing", c do
+      mock_app()
+      conn = log_in_person(c.conn, c.grace)
+
+      for attempt <- ["", "not-an-id", "aaaaaaaaaaaaaaaa"] do
+        {:ok, view, _html} = live(conn, ~p"/account/profile/github?attempt=#{attempt}")
+
+        refute has_element?(view, "#attempt-refused")
+        refute has_element?(view, "#link-form input[name='attempt']")
+      end
+
+      assert Repo.all(from e in Event, where: e.action == "github_account.link") == []
+    end
+
+    test "refuses an attempt ehosctl started for another person, ends it, and records it once",
+         c do
+      mock_app()
+      {:ok, started} = GitHubAccounts.start(Scope.for_person(c.administrator), session: nil)
+      conn = log_in_person(c.conn, c.grace)
+
+      {:ok, _view, _html} = live(conn, ~p"/account/profile/github?attempt=#{started.id}")
+      {:ok, view, _html} = live(conn, ~p"/account/profile/github?attempt=#{started.id}")
+
+      assert has_element?(view, "#attempt-refused", "does not belong")
+      refute has_element?(view, "#link-form input[name='attempt']")
+      assert Repo.get!(GitHubLinkAttempt, started.id).outcome == :not_yours
+
+      assert Repo.all(
+               from e in Event,
+                 where: e.action == "github_account.link" and e.reason == "not_yours",
+                 select: e.subject_id
+             ) == [c.administrator.id]
+    end
+
+    test "shows how an attempt ended, and the advice to revoke the app on GitHub", c do
+      mock_app()
+      conn = log_in_person(c.conn, c.grace)
+      {:ok, started} = GitHubAccounts.start(Scope.for_person(c.grace), session: nil)
+
+      Repo.update_all(from(a in GitHubLinkAttempt, where: a.id == ^started.id),
+        set: [
+          outcome: :linked,
+          revoke_failed: true,
+          exchange_started_at: DateTime.utc_now(:second)
+        ]
+      )
+
+      {:ok, view, _html} = live(conn, ~p"/account/profile/github?attempt=#{started.id}")
+
+      assert has_element?(view, "#attempt-linked")
+      assert has_element?(view, "#attempt-advice", "Authorized GitHub Apps")
+      refute has_element?(view, "#notices")
+    end
+
+    test "shows each notice not seen yet, once", c do
+      mock_app()
+      conn = log_in_person(c.conn, c.grace)
+      {:ok, started} = GitHubAccounts.start(Scope.for_person(c.grace), session: nil)
+
+      Repo.update_all(from(a in GitHubLinkAttempt, where: a.id == ^started.id),
+        set: [outcome: :github_unavailable, revoke_failed: true]
+      )
+
+      {:ok, view, _html} = live(conn, ~p"/account/profile/github")
+      assert has_element?(view, "#notices", "Authorized GitHub Apps")
+
+      {:ok, view, _html} = live(conn, ~p"/account/profile/github")
+      refute has_element?(view, "#notices")
+    end
+
+    test "pages the person's links, newest first", c do
+      mock_app()
+      now = DateTime.utc_now(:second)
+
+      [oldest | _] =
+        links =
+        for n <- 1..51 do
+          github_account_fixture(c.grace, login: "grace-#{n}", linked_at: DateTime.add(now, n))
+        end
+
+      newest = List.last(links)
+
+      {:ok, view, _html} = live(log_in_person(c.conn, c.grace), ~p"/account/profile/github")
+
+      assert has_element?(view, "#remove-#{newest.id}")
+      refute has_element?(view, "#remove-#{oldest.id}")
+
+      view |> element("#older") |> render_click()
+
+      assert has_element?(view, "#remove-#{newest.id}")
+      assert has_element?(view, "#remove-#{oldest.id}")
+      refute has_element?(view, "#older")
+    end
   end
+
+  defp attempts(person),
+    do: Repo.all(from a in GitHubLinkAttempt, where: a.person_id == ^person.id)
+
+  defp mock_app, do: stub(GitHubAppMock, :app, fn -> @app end)
 end

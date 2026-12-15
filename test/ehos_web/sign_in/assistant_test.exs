@@ -13,12 +13,14 @@ defmodule EhosWeb.SignIn.AssistantTest do
   alias Ehos.Accounts.Scope
   alias Ehos.Applications.Application
   alias Ehos.Audit.Event
+  alias Ehos.DataAccess.{ClusterMock, ServiceAccountTokens}
   alias Ehos.Deployments
   alias Ehos.Environments.Environment
   alias Ehos.Repo
   alias Ehos.SignIn
   alias Ehos.SignIn.{AssistantExchange, ClientsMock, PersonExchange, SettingsMock}
   alias Ehos.SignInSessions.RefreshToken
+  alias EhosWeb.Internal
 
   @moduletag evidence: "D-214"
 
@@ -171,7 +173,7 @@ defmodule EhosWeb.SignIn.AssistantTest do
       assert redirected_to(answered, 303) =~ "/oauth/authorize/continue?"
     end
 
-    test "a password typed on the log-in page leads to the consent page, and a wrong one does not" do
+    test "a password typed on the log-in page leads to the consent page and on to a code, and a wrong one does not" do
       person = person_fixture() |> set_password()
       sent = build_conn() |> log_in_person(person) |> authorize()
       assert redirected_to(sent) == ~p"/people/log-in"
@@ -197,6 +199,9 @@ defmodule EhosWeb.SignIn.AssistantTest do
 
       shown = logged_in |> recycle() |> get("/oauth/authorize?" <> query)
       assert html_response(shown, 200) =~ "sign-in-consent"
+
+      # The password set signed the person's terminals out before this log-in: the code follows.
+      assert %{"code" => _code} = shown |> answer("read") |> redirected_to(302) |> query()
     end
 
     test "an answer counts for the request that asked, not for another", %{grace: grace} do
@@ -613,7 +618,7 @@ defmodule EhosWeb.SignIn.AssistantTest do
       assert row(refresh_token)
 
       mock_inspector(false)
-      :ok = SignIn.end_turned_off_clients()
+      :ok = SignIn.end_turned_off_clients(DateTime.add(DateTime.utc_now(), 1))
 
       refute row(refresh_token)
       mock_inspector(true)
@@ -626,7 +631,7 @@ defmodule EhosWeb.SignIn.AssistantTest do
       code = code(grace, "read")
 
       mock_inspector(false)
-      :ok = SignIn.end_turned_off_clients()
+      :ok = SignIn.end_turned_off_clients(DateTime.add(DateTime.utc_now(), 1))
 
       assert Repo.get(Ehos.SignInSessions.Code, Secret.hash(code))
       assert %{"error" => "invalid_client"} = code |> exchange() |> json_response(401)
@@ -634,9 +639,36 @@ defmodule EhosWeb.SignIn.AssistantTest do
 
     test "turned on, its sign-ins are kept", %{grace: grace} do
       %{"refresh_token" => refresh_token} = signed_in(grace, "read")
-      :ok = SignIn.end_turned_off_clients()
+      :ok = SignIn.end_turned_off_clients(DateTime.add(DateTime.utc_now(), 1))
 
       assert row(refresh_token)
+    end
+
+    test "a node started with it off keeps a sign-in begun after it started, as a newer node with it on makes during the rollout that turns it on",
+         %{grace: grace} do
+      started_at = DateTime.add(DateTime.utc_now(), -60)
+      %{"refresh_token" => refresh_token} = signed_in(grace, "read")
+
+      mock_inspector(false)
+      :ok = SignIn.end_turned_off_clients(started_at)
+
+      assert row(refresh_token)
+    end
+
+    test "a node started with it off ends a sign-in begun after it started once it is an hour old, so turning it on again does not bring it back",
+         %{grace: grace} do
+      started_at = DateTime.add(DateTime.utc_now(), -3 * 3_600)
+      %{"refresh_token" => refresh_token} = signed_in(grace, "read")
+      %RefreshToken{family_id: family} = row(refresh_token)
+
+      Repo.update_all(from(t in RefreshToken, where: t.family_id == ^family),
+        set: [issued_at: DateTime.add(DateTime.utc_now(:second), -2 * 3_600)]
+      )
+
+      mock_inspector(false)
+      :ok = SignIn.end_turned_off_clients(started_at)
+
+      refute row(refresh_token)
     end
 
     test "a client_id that is neither built in nor listed is refused" do
@@ -706,6 +738,25 @@ defmodule EhosWeb.SignIn.AssistantTest do
       assert %{"error" => "invalid_grant"} = code |> exchange() |> json_response(400)
     end
 
+    test "a password typed before a people manager signed the person's terminals out gives no code at the consent",
+         %{grace: grace} do
+      consent =
+        grace
+        |> signed_in_for_inspector()
+        |> put_session(:signed_in_for, %{
+          "client_id" => "mcp-inspector",
+          "request" => digest(request()),
+          "at" => System.os_time(:second) - 60
+        })
+        |> authorize()
+
+      assert get_session(consent, :consent_for)
+      :ok = SignIn.sign_out_terminals(grace.id)
+
+      assert consent |> answer("read") |> redirected_to() == ~p"/people/log-in"
+      assert Repo.aggregate(Ehos.SignInSessions.Code, :count) == 0
+    end
+
     test "a code from before the person's terminals were signed out is not exchanged",
          %{grace: grace} do
       code = code(grace, "read")
@@ -761,7 +812,7 @@ defmodule EhosWeb.SignIn.AssistantTest do
 
       assert exchange_for(token, own_address) == {:error, :invalid_grant}
       assert exchange_reasons(grace) == ["no_capability", "sign_in_ended"]
-      assert view_for(token) == {:error, :invalid_grant}
+      assert view_for(token) == {:error, "invalid_grant"}
     end
   end
 
@@ -850,7 +901,8 @@ defmodule EhosWeb.SignIn.AssistantTest do
     |> put_session(:signed_in_for, %{
       "client_id" => "mcp-inspector",
       "request" => EhosWeb.PersonAuth.request_digest(request(extra)),
-      "at" => System.os_time(:second)
+      "at" => System.os_time(:second),
+      "at_us" => System.os_time(:microsecond)
     })
   end
 
@@ -932,7 +984,46 @@ defmodule EhosWeb.SignIn.AssistantTest do
   defp exchange_for(token, resource),
     do: AssistantExchange.exchange(%{"subject_token" => token, "resource" => resource})
 
-  defp view_for(token), do: AssistantExchange.view(%{"subject_token" => token})
+  # The view as the MCP server asks EHOS's internal listener for it, with its own service
+  # account's token: the JSON EHOS sends, decoded, or the refusal it names.
+  defp view_for(token) do
+    tokens = :"tokens_#{System.unique_integer([:positive])}"
+    start_supervised!({ServiceAccountTokens, name: tokens}, id: tokens)
+
+    expect(ClusterMock, :review_token, fn _token, "ehos-governance-internal" ->
+      {:ok, "system:serviceaccount:ehos-system:ehos-mcp"}
+    end)
+
+    opts =
+      Internal.Router.init(
+        audience: "ehos-governance-internal",
+        account: "system:serviceaccount:ehos-system:ehos-gateway",
+        mcp_account: "system:serviceaccount:ehos-system:ehos-mcp",
+        tokens: tokens
+      )
+
+    payload =
+      Base.url_encode64(JSON.encode!(%{exp: System.os_time(:second) + 3_600}), padding: false)
+
+    conn =
+      :post
+      |> Plug.Test.conn("/internal/v1/assistants/view", JSON.encode!(%{subject_token: token}))
+      |> put_req_header("content-type", "application/json")
+      |> put_req_header("authorization", "Bearer e30." <> payload <> ".c2ln")
+      |> Internal.Router.call(opts)
+
+    case {conn.status, JSON.decode!(conn.resp_body)} do
+      {200, view} ->
+        assert get_resp_header(conn, "content-type") == ["application/json; charset=utf-8"]
+        {:ok, view}
+
+      {400, %{"error" => error}} ->
+        {:error, error}
+
+      {status, body} ->
+        flunk("the internal listener answered #{status}: #{inspect(body)}")
+    end
+  end
 
   defp exchange_reasons(person) do
     Repo.all(

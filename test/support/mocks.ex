@@ -24,6 +24,7 @@ Hammox.defmock(Ehos.Cluster.ClientMock, for: Ehos.Cluster.Client)
 Hammox.defmock(Ehos.Operator.JobEnvironmentMock, for: Ehos.Operator.JobEnvironment)
 Hammox.defmock(Ehos.DNSMock, for: Ehos.DNS)
 Hammox.defmock(Ehos.RateLimitMock, for: Ehos.RateLimit)
+Hammox.defmock(Ehos.Environments.ShownStatusMock, for: Ehos.Environments.ShownStatus)
 Hammox.defmock(Ehos.ClockMock, for: Ehos.Clock)
 Hammox.defmock(Ehos.Cluster.SecretStoreMock, for: Ehos.Cluster.SecretStore)
 Hammox.defmock(Ehos.Telemetry.StoreMock, for: Ehos.Telemetry.Store)
@@ -48,3 +49,6 @@ Hammox.defmock(Ehos.Cluster.SecretStoreSettingsMock, for: Ehos.Cluster.SecretSto
 Hammox.defmock(Ehos.DeploymentIdentities.GitHubJWKSMock,
   for: Ehos.DeploymentIdentities.GitHubJWKS
 )
+
+Hammox.defmock(Ehos.DeploymentIdentities.GitHubMock, for: Ehos.DeploymentIdentities.GitHub)
+Hammox.defmock(Ehos.DeploymentIdentities.GitHubAppMock, for: Ehos.DeploymentIdentities.GitHubApp)

@@ -9,7 +9,7 @@ defmodule Ehos.Mcp.EndpointTest do
   import Ehos.McpFixtures
   import Hammox
 
-  alias Ehos.Mcp.{ApplicationsMock, GovernanceMock}
+  alias Ehos.Mcp.{ApplicationsMock, Checks, GovernanceMock}
 
   setup :set_mox_global
   setup :verify_on_exit!
@@ -102,11 +102,71 @@ defmodule Ehos.Mcp.EndpointTest do
       assert mcp(c, "/staging", token(), list_tools()).status == 503
     end
 
+    test "a body past 256 KiB is refused 413", c do
+      expect(GovernanceMock, :view, fn _settings, _token -> {:ok, view()} end)
+      text = String.duplicate("a", 262_144)
+
+      assert mcp(c, "/staging", token(), call("find", %{"text" => text})).status == 413
+    end
+
+    test "a view EHOS finds too large is no refusal of the token: each call says why it fails",
+         c do
+      token = token()
+      expect(GovernanceMock, :view, 2, fn _settings, ^token -> {:error, :view_too_large} end)
+
+      assert c |> mcp("/staging", token, call("find", %{})) |> tool_error() ==
+               "Your view of this environment is larger than the MCP server reads: " <>
+                 "the applications you hold roles in open too much to an assistant together. " <>
+                 "Ask the owner of the installation to reduce the roles you hold here."
+    end
+
+    test "a featured tool says the view is too large, not that it is closed", c do
+      token = token()
+      stub(GovernanceMock, :view, fn _settings, ^token -> {:error, :view_too_large} end)
+
+      assert c |> mcp("/staging", token, call("billing__issue_invoice", %{})) |> tool_error() ==
+               "Your view of this environment is larger than the MCP server reads: " <>
+                 "the applications you hold roles in open too much to an assistant together. " <>
+                 "Ask the owner of the installation to reduce the roles you hold here."
+    end
+
     test "a token without the read scope is refused", c do
       token = token(%{"scope" => "ehos.mcp.write"})
       expect(GovernanceMock, :view, fn _settings, ^token -> {:ok, view()} end)
 
       assert mcp(c, "/staging", token, list_tools()).status == 403
+    end
+  end
+
+  describe "the requests one person holds open" do
+    test "past 4 on a replica, the next is answered 429 at once, and another person's is served",
+         c do
+      busy = token(%{"sub" => "person_busy"})
+      other = token()
+      stub(GovernanceMock, :view, fn _settings, _token -> {:ok, view()} end)
+      hold_open(c, "person_busy", 4)
+
+      conn = mcp(c, "/staging", busy, list_tools())
+      assert {conn.status, conn.headers["retry-after"]} == {429, ["1"]}
+
+      assert mcp(c, "/staging", other, list_tools()).status == 200
+    end
+
+    test "counts a person's requests by the person alone, whatever the client", c do
+      other_client = token(%{"sub" => "person_busy", "client_id" => "another-assistant"})
+      stub(GovernanceMock, :view, fn _settings, _token -> {:ok, view()} end)
+      hold_open(c, "person_busy", 4)
+
+      assert mcp(c, "/staging", other_client, list_tools()).status == 429
+    end
+
+    test "a request that ends gives its place back", c do
+      busy = token(%{"sub" => "person_busy"})
+      stub(GovernanceMock, :view, fn _settings, _token -> {:ok, view()} end)
+      hold_open(c, "person_busy", 3)
+
+      assert mcp(c, "/staging", busy, list_tools()).status == 200
+      assert mcp(c, "/staging", busy, list_tools()).status == 200
     end
   end
 
@@ -391,6 +451,44 @@ defmodule Ehos.Mcp.EndpointTest do
 
       assert c |> mcp("/staging", token, right) |> tool_error() ==
                ~s(The application refused the query \(403\): {"error":"forbidden"})
+    end
+
+    test "query refuses a person's third check while two run, and names another reason first",
+         c do
+      token = token(%{"sub" => "person-busy"})
+      stub(GovernanceMock, :view, fn _settings, ^token -> {:ok, view()} end)
+      holders = for _ <- 1..2, do: hold_check(c.checks, "person-busy")
+
+      busy =
+        call("query", %{
+          "application" => "billing",
+          "capability" => "billing.open_invoices",
+          "arguments" => %{"customer_id" => "c-7"}
+        })
+
+      assert c |> mcp("/staging", token, busy) |> tool_error() == Checks.refusal()
+
+      unknown = call("query", %{"application" => "billing", "capability" => "billing.nothing"})
+
+      assert c |> mcp("/staging", token, unknown) |> tool_error() ==
+               "billing has no capability billing.nothing open to you. Use find to see what it opens."
+
+      Enum.each(holders, &send(&1, :release))
+    end
+  end
+
+  # `count` requests of `person` open on the replica, each held by a process of its own.
+  defp hold_open(c, person, count) do
+    for _request <- 1..count do
+      test = self()
+
+      spawn_link(fn ->
+        {:ok, _owner} = Registry.register(c.in_flight, person, nil)
+        send(test, :holding)
+        Process.sleep(:infinity)
+      end)
+
+      assert_receive :holding
     end
   end
 end

@@ -27,7 +27,7 @@ defmodule EhosWeb.ResourceLiveTest do
     %{conn: conn, manager: manager}
   end
 
-  describe "/resources" do
+  describe "/installation/resources" do
     test "says where each resource is, and the state of a database outside's check", c do
       instance = resource_fixture()
       fit = resource_fixture(provider: "external")
@@ -39,7 +39,7 @@ defmodule EhosWeb.ResourceLiveTest do
         {:ok, [ehos_resource_object(fit, :fit), ehos_resource_object(failing, :not_fit)]}
       )
 
-      {:ok, view, _html} = c.conn |> log_in_person(c.manager) |> live(~p"/resources")
+      {:ok, view, _html} = c.conn |> log_in_person(c.manager) |> live(~p"/installation/resources")
 
       assert has_element?(view, "#resources-#{instance.id}-provider", "In the installation")
       refute has_element?(view, "#resources-#{instance.id}-address")
@@ -61,11 +61,14 @@ defmodule EhosWeb.ResourceLiveTest do
       assert has_element?(view, "#resources-#{unlisted.id}-check", "Does not pass")
       assert has_element?(view, "#resources-#{unlisted.id}-not-listed")
 
-      assert has_element?(view, ~s|#resources-#{fit.id}-link[href="/resources/#{fit.name}"]|)
+      assert has_element?(
+               view,
+               ~s|#resources-#{fit.id}-open[href="/installation/resources/#{fit.name}"]|
+             )
     end
   end
 
-  describe "/resources/:name" do
+  describe "/installation/resources/:name" do
     test "shows a database outside: its address, what EHOS does not do, the check by line", c do
       resource = resource_fixture(provider: "external")
       environment = environment_fixture(%{type: "production"})
@@ -73,7 +76,7 @@ defmodule EhosWeb.ResourceLiveTest do
       mock_resource_object({:ok, ehos_resource_object(resource, :not_fit, [@group])})
 
       {:ok, view, _html} =
-        c.conn |> log_in_person(c.manager) |> live(~p"/resources/#{resource.name}")
+        c.conn |> log_in_person(c.manager) |> live(~p"/installation/resources/#{resource.name}")
 
       assert has_element?(view, "#resource-address", "billing-db.example.com:5432/apps")
       assert has_element?(view, "#resource-backups", "EHOS takes no backup of this database")
@@ -92,7 +95,7 @@ defmodule EhosWeb.ResourceLiveTest do
       mock_resource_object({:ok, ehos_resource_object(resource, :gone)})
 
       {:ok, view, _html} =
-        c.conn |> log_in_person(c.manager) |> live(~p"/resources/#{resource.name}")
+        c.conn |> log_in_person(c.manager) |> live(~p"/installation/resources/#{resource.name}")
 
       assert has_element?(view, "#resource-check-state", "Gone")
       assert has_element?(view, "#resource-check-message", "mark it gone for good")
@@ -106,7 +109,7 @@ defmodule EhosWeb.ResourceLiveTest do
       {:ok, view, html} =
         c.conn
         |> log_in_person(platform_viewer_fixture())
-        |> live(~p"/resources/#{resource.name}")
+        |> live(~p"/installation/resources/#{resource.name}")
 
       assert has_element?(view, "#group-ehos_ledger_production_read-hidden")
       refute has_element?(view, "#group-ehos_ledger_production_read-members")
@@ -118,11 +121,11 @@ defmodule EhosWeb.ResourceLiveTest do
       mock_resource_object({:error, :not_found})
       conn = log_in_person(c.conn, c.manager)
 
-      {:ok, view, _html} = live(conn, ~p"/resources/#{outside.name}")
+      {:ok, view, _html} = live(conn, ~p"/installation/resources/#{outside.name}")
       assert has_element?(view, "#resource-check-state", "Not checked yet")
       assert has_element?(view, "#no-check-lines")
 
-      {:ok, view, _html} = live(conn, ~p"/resources/#{resource_fixture().name}")
+      {:ok, view, _html} = live(conn, ~p"/installation/resources/#{resource_fixture().name}")
       refute has_element?(view, "#resource-check")
       refute has_element?(view, "#resource-outside")
       assert has_element?(view, "#no-resource-bindings")
@@ -132,12 +135,14 @@ defmodule EhosWeb.ResourceLiveTest do
       resource = resource_fixture(provider: "external")
 
       assert {:error, {:redirect, _to}} =
-               c.conn |> log_in_person(person_fixture()) |> live(~p"/resources/#{resource.name}")
+               c.conn
+               |> log_in_person(person_fixture())
+               |> live(~p"/installation/resources/#{resource.name}")
     end
 
     test "goes back to the list for a name EHOS does not have", c do
-      assert {:error, {:live_redirect, %{to: "/resources"}}} =
-               c.conn |> log_in_person(c.manager) |> live(~p"/resources/nothing")
+      assert {:error, {:live_redirect, %{to: "/installation/resources"}}} =
+               c.conn |> log_in_person(c.manager) |> live(~p"/installation/resources/nothing")
     end
   end
 

@@ -28,6 +28,9 @@ exclude = [
   # both pages open in a browser; the research on open-core editions cites one page of each.
   "^https://medium\\.com/",
   "^https://www\\.businesswire\\.com/",
+  # www.erlang.org answers with a certificate for *.netlify.app, which lychee cannot verify; once it
+  # answers with its own again, this line leaves (#2396).
+  "^https://www\\.erlang\\.org/",
 ]
 # `.changes/ehos/` holds a version's released notes, whose links are relative to CHANGELOG.md, where
 # a release merges them and where they are checked (D-205).

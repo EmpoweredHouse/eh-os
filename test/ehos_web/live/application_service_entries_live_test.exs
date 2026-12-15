@@ -20,6 +20,10 @@ defmodule EhosWeb.ApplicationServiceEntriesLiveTest do
   alias EhosWeb.TemplateServiceEntryController
 
   import Ecto.Query, only: [where: 2]
+  import Ehos.ClusterMocks
+
+  # An environment's page reads its state from the cluster when it opens.
+  setup do: mock_environment_status_not_found()
 
   @moduletag evidence: "D-188"
 
@@ -64,7 +68,7 @@ defmodule EhosWeb.ApplicationServiceEntriesLiveTest do
     do:
       live(
         log_in_person(c.conn, person),
-        ~p"/applications/#{application}?#{[tab: "template-defaults"]}"
+        ~p"/applications/#{application}/previews"
       )
 
   defp render_text(element),
@@ -99,7 +103,7 @@ defmodule EhosWeb.ApplicationServiceEntriesLiveTest do
   describe "the utility service's page" do
     test "lets whoever may deploy it add and remove an entry", c do
       {:ok, view, _html} = templates_tab(c, c.deployer, c.service)
-      assert has_element?(view, "#service-entries-list", "No service entries name")
+      assert has_element?(view, "#service-entries-empty", "No service entries name")
 
       view
       |> form("#service-entry-form",
@@ -127,6 +131,9 @@ defmodule EhosWeb.ApplicationServiceEntriesLiveTest do
 
     test "says why an entry is refused, and keeps what the form held", c do
       {:ok, view, _html} = templates_tab(c, c.deployer, c.service)
+      # The form opens from the head of the card.
+      assert has_element?(view, "#new-service-entry[aria-controls='service-entry-form']")
+      assert has_element?(view, "#service-entry-form.hidden")
 
       view
       |> form("#service-entry-form",
@@ -145,6 +152,7 @@ defmodule EhosWeb.ApplicationServiceEntriesLiveTest do
              )
 
       assert has_element?(view, "#service-entry-form input[value='nobody']")
+      refute has_element?(view, "#service-entry-form.hidden")
       assert Repo.aggregate(TemplateServiceEntry, :count) == 0
     end
 
@@ -156,8 +164,22 @@ defmodule EhosWeb.ApplicationServiceEntriesLiveTest do
       {:ok, view, _html} =
         live(log_in_person(c.conn, registrar), ~p"/applications/#{c.service}")
 
-      refute has_element?(view, "#tab-template-defaults")
+      refute has_element?(view, "#object-tab-previews")
       refute has_element?(view, "#service-entries")
+    end
+
+    # #2386: its entries copy it into previews of other applications, each with its environment
+    # template, so a reader of only them gets no template switcher.
+    test "shows its entries with no template switcher to a reader of only them", c do
+      :ok = entry_set(c)
+      operator = person_fixture()
+      bind_role(operator, "ehos.platform_operator", {:application, c.service_app.id})
+
+      {:ok, view, _html} = templates_tab(c, operator, c.service)
+
+      assert has_element?(view, "#service-entries-list", c.caller)
+      refute has_element?(view, "#template-switcher")
+      refute has_element?(view, "#previews-limits")
     end
 
     test "says when the entry or the right went after the page was shown", c do
@@ -197,7 +219,7 @@ defmodule EhosWeb.ApplicationServiceEntriesLiveTest do
       bind_role(other, "ehos.application_administrator", {:application, another.id})
 
       {:ok, view, _html} = templates_tab(c, other, another.name)
-      assert has_element?(view, "#service-entries-list", "No service entries name")
+      assert has_element?(view, "#service-entries-empty", "No service entries name")
       refute has_element?(view, "#service-entry-#{entry_id()}")
     end
 
@@ -383,7 +405,7 @@ defmodule EhosWeb.ApplicationServiceEntriesLiveTest do
       {:ok, view, _html} =
         live(
           log_in_person(c.conn, c.admin.person),
-          ~p"/applications/#{c.caller}?#{[environment: preview.name]}"
+          ~p"/applications/#{c.caller}/environments/#{preview.name}"
         )
 
       assert has_element?(view, "#service-from-template-#{c.service}", c.template.name)
@@ -405,7 +427,10 @@ defmodule EhosWeb.ApplicationServiceEntriesLiveTest do
       :ok = entry_set(c)
 
       {:ok, view, _html} =
-        live(log_in_person(c.conn, c.admin.person), ~p"/templates/#{c.template.name}")
+        live(
+          log_in_person(c.conn, c.admin.person),
+          ~p"/installation/templates/#{c.template.name}"
+        )
 
       assert view |> element("#template-service-entries-#{c.caller}") |> render_text() == "1"
     end
@@ -417,11 +442,13 @@ defmodule EhosWeb.ApplicationServiceEntriesLiveTest do
       bind_role(other, "ehos.application_administrator", {:application, another.id})
 
       {:ok, view, _html} =
-        live(log_in_person(c.conn, c.deployer), ~p"/templates/#{c.template.name}")
+        live(log_in_person(c.conn, c.deployer), ~p"/installation/templates/#{c.template.name}")
 
       assert view |> element("#template-service-entries-#{c.caller}") |> render_text() == "1"
 
-      {:ok, view, _html} = live(log_in_person(c.conn, other), ~p"/templates/#{c.template.name}")
+      {:ok, view, _html} =
+        live(log_in_person(c.conn, other), ~p"/installation/templates/#{c.template.name}")
+
       refute has_element?(view, "#template-service-entries-#{c.caller}")
       assert has_element?(view, "#template-entries-others")
     end

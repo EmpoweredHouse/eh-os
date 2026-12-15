@@ -1,0 +1,95 @@
+suite: where EHOS's image looks for a module it has not loaded (D-224)
+templates:
+  - templates/governance.yaml
+  - templates/operator.yaml
+  - templates/keeper.yaml
+  - templates/gateway.yaml
+  - templates/relay.yaml
+  - templates/mcp.yaml
+release:
+  name: ehos
+  namespace: ehos-system
+set:
+  image.digest: sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+  governance.host: ehos.example.com
+  governance.ingress.enabled: true
+  governance.ingress.tls.secretName: ehos-governance-tls
+  governance.ingress.tls.clusterIssuer: ehos-local-ca
+  environments.ingress.tls: true
+tests:
+  # D-224: the release loads a module at its first call, and the code server looks for it in the
+  # working directory and in $ERL_LIBS before the release's lib/; ERL_AFLAGS, ERL_FLAGS,
+  # ERL_ZFLAGS and ELIXIR_ERL_OPTIONS can add a directory with -pa, and the release's script takes
+  # its version's directory, arguments and boot script from RELEASE_VSN, RELEASE_VM_ARGS and
+  # RELEASE_BOOT_SCRIPT. The boot evaluates `.erlang` from $HOME and $XDG_CONFIG_HOME, and
+  # LD_PRELOAD or LD_LIBRARY_PATH loads a native library into the VM. The roles run in /app/bin,
+  # which root owns, on a read-only root filesystem: a `workingDir` the role can write, such as
+  # /tmp, one of those variables, or a volume mounted over /app would let a file the role can write
+  # load in place of EHOS's code. The same names are held in `upgrade_check_test.yaml`, in the
+  # operator's tests (`binding_test.exs`, `provision_job_test.exs`), in `test/dockerfile_test.exs`
+  # and in CI's Image job: change them together. The egress proxy runs the image as Squid
+  # (D-135), which loads no Erlang module, and is not listed here.
+  - it: runs each role of EHOS's image in the release's own directory, read-only, with no code path of its own
+    documentSelector:
+      path: kind
+      value: Deployment
+      matchMany: true
+    asserts:
+      - matchRegex:
+          path: spec.template.spec.containers[0].image
+          pattern: '^ghcr\.io/empoweredhouse/ehos@sha256:'
+      - notExists:
+          path: spec.template.spec.containers[*].workingDir
+      - notExists:
+          path: spec.template.spec.initContainers[*].workingDir
+      - notExists:
+          path: spec.template.spec.containers[*].env[?(@.name =~ /^(ERL_.*|ELIXIR_ERL_OPTIONS|RELEASE_.*|LD_.*|HOME|XDG_CONFIG_HOME)$/)]
+      - notExists:
+          path: spec.template.spec.initContainers[*].env[?(@.name =~ /^(ERL_.*|ELIXIR_ERL_OPTIONS|RELEASE_.*|LD_.*|HOME|XDG_CONFIG_HOME)$/)]
+      # A ConfigMap or a Secret could carry one of those variables where no test reads it.
+      - notExists:
+          path: spec.template.spec.containers[*].envFrom
+      - notExists:
+          path: spec.template.spec.initContainers[*].envFrom
+      - notExists:
+          path: spec.template.spec.containers[*].volumeMounts[?(@.mountPath =~ /^\/app(\/|$)/)]
+      - notExists:
+          path: spec.template.spec.initContainers[*].volumeMounts[?(@.mountPath =~ /^\/app(\/|$)/)]
+      - notExists:
+          path: spec.template.spec.containers[?(!(@.securityContext.readOnlyRootFilesystem == true))]
+      - notExists:
+          path: spec.template.spec.initContainers[?(!(@.securityContext.readOnlyRootFilesystem == true))]
+
+  # The test above passes for a template that renders no Deployment: each role must render one.
+  - it: renders a Deployment for each of the six roles
+    asserts:
+      - containsDocument:
+          kind: Deployment
+          apiVersion: apps/v1
+          any: true
+        template: templates/governance.yaml
+      - containsDocument:
+          kind: Deployment
+          apiVersion: apps/v1
+          any: true
+        template: templates/operator.yaml
+      - containsDocument:
+          kind: Deployment
+          apiVersion: apps/v1
+          any: true
+        template: templates/keeper.yaml
+      - containsDocument:
+          kind: Deployment
+          apiVersion: apps/v1
+          any: true
+        template: templates/gateway.yaml
+      - containsDocument:
+          kind: Deployment
+          apiVersion: apps/v1
+          any: true
+        template: templates/relay.yaml
+      - containsDocument:
+          kind: Deployment
+          apiVersion: apps/v1
+          any: true
+        template: templates/mcp.yaml

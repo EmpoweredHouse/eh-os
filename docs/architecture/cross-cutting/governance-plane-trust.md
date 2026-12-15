@@ -4,7 +4,7 @@
 
 **Maturity:** [Built](../../evidence/stage-5.md) ([what it means](../glossary.md#how-real-a-part-is))
 
-**Records:** [D-26](../../adr/0026-one-image-two-roles.md), [D-33](../../adr/0033-credential-format-and-keys.md), [D-39](../../adr/0039-audit-record-of-platform-decisions.md), [D-55](../../adr/0055-operator-realises-environments-and-deployments.md), [D-90](../../adr/0090-the-governance-plane-lists-the-cluster-s-nodes-quotas-and-metrics-and-still-writes-nothing-but-ehos-objects.md), [D-99](../../adr/0099-the-values-of-secrets-people-supply-are-kept-in-openbao-in-the-installation-written-by-the-governance-plane-and-read-by-the-operator.md), [D-104](../../adr/0104-a-compromised-governance-plane-reaches-a-secret-s-value-by-deploying-a-workload-that-is-given-it-and-no-interface-of-ehos-returns-one.md), [D-115](../../adr/0115-a-compromised-governance-plane-reaches-every-application-and-nothing-ehos-keeps-can-be-relied-on-to-show-what-it-did.md), [D-117](../../adr/0117-the-ingress-controller-reads-only-namespaces-of-its-own-and-passes-the-console-s-address-through-cert-manager-and-cloudnativepg-s-operator-are-counted-as-the-platform.md), [D-118](../../adr/0118-a-workload-s-migration-and-seed-get-no-secret-of-its-own-a-stand-in-for-the-session-key-and-a-tmp-apart.md), [D-125](../../adr/0125-the-governance-plane-connects-only-to-what-it-names-and-reaches-the-internet-through-a-proxy-that-admits-only-the-hosts-it-needs.md), [D-135](../../adr/0135-an-application-reaches-a-host-outside-the-installation-only-by-naming-it-in-ehos-yaml-through-a-proxy-of-its-own-that-checks-the-name-in-the-tls-handshake.md), [D-143](../../adr/0143-a-workload-asks-in-ehos-yaml-for-the-cpu-and-memory-it-needs-a-deployment-that-does-not-fit-its-environment-s-quota-is-refused-and-an-environment-s-quota-is-set-through-ehos-within-a-ceiling-the-chart-sets.md), [D-162](../../adr/0162-the-governance-plane-checks-the-company-s-dns-records-at-its-name-servers-over-port-53-of-public-addresses-learns-their-values-from-the-installer-and-lists-the-addresses-certificates.md)
+**Records:** [D-26](../../adr/0026-one-image-two-roles.md), [D-33](../../adr/0033-credential-format-and-keys.md), [D-39](../../adr/0039-audit-record-of-platform-decisions.md), [D-55](../../adr/0055-operator-realises-environments-and-deployments.md), [D-90](../../adr/0090-the-governance-plane-lists-the-cluster-s-nodes-quotas-and-metrics-and-still-writes-nothing-but-ehos-objects.md), [D-99](../../adr/0099-the-values-of-secrets-people-supply-are-kept-in-openbao-in-the-installation-written-by-the-governance-plane-and-read-by-the-operator.md), [D-104](../../adr/0104-a-compromised-governance-plane-reaches-a-secret-s-value-by-deploying-a-workload-that-is-given-it-and-no-interface-of-ehos-returns-one.md), [D-115](../../adr/0115-a-compromised-governance-plane-reaches-every-application-and-nothing-ehos-keeps-can-be-relied-on-to-show-what-it-did.md), [D-117](../../adr/0117-the-ingress-controller-reads-only-namespaces-of-its-own-and-passes-the-console-s-address-through-cert-manager-and-cloudnativepg-s-operator-are-counted-as-the-platform.md), [D-118](../../adr/0118-a-workload-s-migration-and-seed-get-no-secret-of-its-own-a-stand-in-for-the-session-key-and-a-tmp-apart.md), [D-125](../../adr/0125-the-governance-plane-connects-only-to-what-it-names-and-reaches-the-internet-through-a-proxy-that-admits-only-the-hosts-it-needs.md), [D-135](../../adr/0135-an-application-reaches-a-host-outside-the-installation-only-by-naming-it-in-ehos-yaml-through-a-proxy-of-its-own-that-checks-the-name-in-the-tls-handshake.md), [D-143](../../adr/0143-a-workload-asks-in-ehos-yaml-for-the-cpu-and-memory-it-needs-a-deployment-that-does-not-fit-its-environment-s-quota-is-refused-and-an-environment-s-quota-is-set-through-ehos-within-a-ceiling-the-chart-sets.md), [D-162](../../adr/0162-the-governance-plane-checks-the-company-s-dns-records-at-its-name-servers-over-port-53-of-public-addresses-learns-their-values-from-the-installer-and-lists-the-addresses-certificates.md), [D-222](../../adr/0222-a-person-links-their-github-account-by-signing-in-with-github-through-a-github-app-the-installation-registers-and-no-one-confirms-it.md), [D-232](../../adr/0232-vmauth-in-front-of-the-log-store-lets-the-collector-only-write-and-the-governance-plane-only-read-and-no-pod-holds-the-key-that-detaches-a-day.md)
 
 **Known gaps:** [G-21](../../ADR.md#g-21), [G-23](../../ADR.md#g-23)
 
@@ -18,7 +18,7 @@ plane under someone else's control is not contained
 ([D-104](../../adr/0104-a-compromised-governance-plane-reaches-a-secret-s-value-by-deploying-a-workload-that-is-given-it-and-no-interface-of-ehos-returns-one.md)).
 This page states both halves, and what would contain it, which is only an idea.
 
-![The governance plane writes EHOS's objects, writes secrets' values to OpenBao without reading them, signs every credential, reads and adds to the logs, and adds to its own audit record; the operator reads the objects and the values and makes each workload, held by admission; numbered connectors for what a compromised governance plane reaches through each](../img/trust.svg)
+![The governance plane writes EHOS's objects, writes secrets' values to OpenBao without reading them, signs every credential, reads the logs, and adds to its own audit record; the operator reads the objects and the values and makes each workload, held by admission; numbered connectors for what a compromised governance plane reaches through each](../img/trust.svg)
 
 ## What it holds
 
@@ -47,13 +47,17 @@ This page states both halves, and what would contain it, which is only an idea.
   add, and the list of migrations run, which it cannot write
   ([D-39](../../adr/0039-audit-record-of-platform-decisions.md)).
   Each start of its image first migrates the database as its owner.
-- **What its pods are given**: the log store's one password, which reads and writes every
-  application's logs and EHOS's own; the key that signs the console's sessions; the mail server's
-  password where mail is set up; and, for its migrations, the database owner's
+- **What its pods are given**: a password for the log store's proxy, which reads every
+  application's logs and EHOS's own and writes none
+  ([D-232](../../adr/0232-vmauth-in-front-of-the-log-store-lets-the-collector-only-write-and-the-governance-plane-only-read-and-no-pod-holds-the-key-that-detaches-a-day.md)); the key that signs the console's sessions; the mail server's
+  password where mail is set up; the client secret of the installation's GitHub App, from the
+  Secret `ehos-github-app`, where the installation has one
+  ([`_governance_env.tpl`](../../../deploy/charts/ehos/templates/_governance_env.tpl)); and, for its
+  migrations, the database owner's
   ([logs and telemetry](../operation/logs-and-telemetry.md), the chart's
   [README](../../../deploy/charts/ehos/README.md)).
 - **A network rule of its own.** Its pods reach the cluster's DNS and API, its database, OpenBao,
-  the log store and the mail relay's port, and the internet only through a proxy that admits GitHub's
+  the log store's proxy and the mail relay's port, and the internet only through a proxy that admits GitHub's
   token host, the hosts an installation adds to it, and the hosts it names for AI assistant clients
   to be listed on
   ([`governance-egress.yaml`](../../../deploy/charts/ehos/templates/governance-egress.yaml),
@@ -68,6 +72,12 @@ This page states both halves, and what would contain it, which is only an idea.
   others; the cluster's DNS; and whatever the installation adds in
   `governance.egress.extraRules`, which the chart applies as given
   ([D-125](../../adr/0125-the-governance-plane-connects-only-to-what-it-names-and-reaches-the-internet-through-a-proxy-that-admits-only-the-hosts-it-needs.md)).
+  In an installation with a GitHub App for linking accounts, the proxy admits `github.com` and
+  `api.github.com` as well, which lets GitHub's API back in: a compromised governance plane could
+  write to GitHub with a token of its own, or exchange a person's code for a token that reads who
+  they are on GitHub. The app itself asks for no permission, so its secret reaches no repository
+  ([D-222](../../adr/0222-a-person-links-their-github-account-by-signing-in-with-github-through-a-github-app-the-installation-registers-and-no-one-confirms-it.md),
+  [`egress_test.yaml`](../../../deploy/charts/ehos/tests/egress_test.yaml)).
   On an installation with public certificates, also port 53, UDP and TCP, of every public address:
   the rule is there for the company's name servers, but admits any server that listens there
   ([D-162](../../adr/0162-the-governance-plane-checks-the-company-s-dns-records-at-its-name-servers-over-port-53-of-public-addresses-learns-their-values-from-the-installer-and-lists-the-addresses-certificates.md), `templates/governance-egress.yaml`).
@@ -130,10 +140,10 @@ application, without anything in EHOS saying so
    session's object for any application's schema, with a verifier of its own, which gives a
    sign-in on that schema until the installation's ceiling
    ([D-171](../../adr/0171-a-person-s-database-session-gets-a-role-that-is-made-as-its-binding-s-roles-are-a-member-of-its-schema-s-read-or-write-group-with-a-password-only-the-person-s-client-knows-and-openbao-makes-none.md)).
-3. **Every log, and lines in any.** It reads every application's logs and adds lines to any of
-   them, OpenBao's audit among them; by adding enough it pushes the oldest out, since the store
-   drops the oldest days when its disk fills
-   ([#560](https://github.com/EmpoweredHouse/eh-os/issues/560)).
+3. **Every log, and the oldest pushed out.** It reads every application's logs. It cannot write to
+   the log store with its credential ([D-232](../../adr/0232-vmauth-in-front-of-the-log-store-lets-the-collector-only-write-and-the-governance-plane-only-read-and-no-pod-holds-the-key-that-detaches-a-day.md)), but a workload it
+   deploys can fill the node's disk, and the store then drops its oldest days, OpenBao's audit
+   among them ([#2443](https://github.com/EmpoweredHouse/eh-os/issues/2443)).
 4. **Its own record.** It adds rows under any person's name
    ([#571](https://github.com/EmpoweredHouse/eh-os/issues/571)); a compromised image rewrites the
    record at its next start, as the database's owner
@@ -153,6 +163,11 @@ application, without anything in EHOS saying so
    any parked message, or deliver it again, in any environment; a workload it deploys already
    publishes as any application
    ([D-216](../../adr/0216-a-message-a-subscriber-does-not-take-after-ten-deliveries-is-parked-in-its-environment-where-a-person-sees-it-and-delivers-it-again-or-drops-it.md)).
+   It decides from when a new durable consumer reads, back to its stream's maximum age, and has
+   the operator make a consumer again, dropping what it had not acknowledged, by writing a later
+   grant's time; admission refuses a write that moves a consumer's time earlier, and the operator
+   makes none again for an earlier time
+   ([D-226](../../adr/0226-the-governance-plane-writes-since-when-each-grant-of-a-subscription-is-in-force-and-the-operator-starts-a-durable-consumer-there-and-makes-again-one-an-earlier-grant-made.md)).
 7. **Mail from EHOS's address.** Where mail is set up, it holds the mail server's password, and
    sends mail as EHOS to anyone.
 8. **A few ways to send it out**: the mail relay's port, open to every public address unless the
@@ -198,7 +213,7 @@ So the rules that hold every deployment hold what it has the operator make: whic
 privileges, and, once a pod's rules are in place, reaching what on the network. They do not hold
 which application or environment a workload is deployed as, production included, which commands
 its migrations run, or how many workloads it makes; nor what the governance plane signs, records,
-writes to OpenBao or adds to the logs.
+or writes to OpenBao, nor what its workloads write to the logs.
 
 ## Others who reach as far
 

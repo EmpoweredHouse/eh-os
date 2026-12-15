@@ -177,10 +177,10 @@ defmodule EhosWeb.StorableTextTest do
 
     test "refuses a patch whose parameters hold a NUL, and sends the page home", %{conn: conn} do
       conn = administrator(conn)
-      {:ok, view, _html} = live(conn, ~p"/audit")
+      {:ok, view, _html} = live(conn, ~p"/installation/audit")
 
       assert {:error, {:redirect, %{to: "/"}}} =
-               refused_redirect = render_patch(view, "/audit?text=a%00b")
+               refused_redirect = render_patch(view, "/installation/audit?text=a%00b")
 
       assert flash(refused_redirect, conn) == StorableText.refused()
     end
@@ -193,11 +193,11 @@ defmodule EhosWeb.StorableTextTest do
       # refusal's own row.
       events = [
         {~p"/people", "invite", %{"invitation" => %{"email" => "a\0b@example.com"}}},
-        {~p"/me", "create_agent", %{"agent" => %{"name" => "a\0b"}}},
+        {~p"/account/roles", "create_agent", %{"agent" => %{"name" => "a\0b"}}},
         {~p"/bindings", "bind",
          %{"binding" => %{"principal_id" => "x", "roles" => ["a\0b"], "scope" => "platform"}}},
         {~p"/bindings", "unbind", %{"id" => "a\0b"}},
-        {~p"/people/settings", "update_email", %{"person" => %{"email" => "a\0b@example.com"}}}
+        {~p"/account/profile", "update_email", %{"person" => %{"email" => "a\0b@example.com"}}}
       ]
 
       for {path, event, params} <- events do

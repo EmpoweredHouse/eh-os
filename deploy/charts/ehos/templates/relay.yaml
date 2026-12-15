@@ -25,6 +25,8 @@ token, mounts no Secret and ends no TLS. It runs where the gateway runs, as many
   "instancePort" 5432
   "maxConnections" $maxConnections
 -}}
+{{ include "ehos.disruptionBudget" (dict "context" . "name" $name "namespace" $data "component" "relay") }}
+---
 apiVersion: apps/v1
 kind: Deployment
 metadata:

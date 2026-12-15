@@ -294,6 +294,48 @@ the proxy admits them, and the governance plane lists a client's URL only on one
 {{- end -}}
 
 {{/*
+D-222: the installation's GitHub App, as JSON: its client id, empty when it has none, and the
+Secret and key of its client secret, which `ehosctl` writes. A missing value is read as empty, so
+`helm upgrade --reuse-values` from a release before it leaves the app unset.
+*/ -}}
+{{- define "ehos.githubApp" -}}
+{{- $github := .Values.governance.github | default dict -}}
+{{- if not (kindIs "map" $github) -}}
+{{- fail "governance.github must be a map, with the GitHub App under app (D-222)" -}}
+{{- end -}}
+{{- $app := $github.app | default dict -}}
+{{- if not (kindIs "map" $app) -}}
+{{- fail "governance.github.app must be a map: clientId and clientSecret (D-222)" -}}
+{{- end -}}
+{{- $clientId := $app.clientId | default "" -}}
+{{- if not (kindIs "string" $clientId) -}}
+{{- fail "governance.github.app.clientId must be the GitHub App's client id, a string such as Iv23li…: its App ID is a number, and EHOS does not use it (D-222)" -}}
+{{- end -}}
+{{- $secret := $app.clientSecret | default dict -}}
+{{- if not (kindIs "map" $secret) -}}
+{{- fail "governance.github.app.clientSecret must be a map: secretName and secretKey, never the secret itself (D-222)" -}}
+{{- end -}}
+{{- $secretName := $secret.secretName | default "ehos-github-app" -}}
+{{- $secretKey := $secret.secretKey | default "clientSecret" -}}
+{{- if not (and (kindIs "string" $secretName) (kindIs "string" $secretKey)) -}}
+{{- fail "governance.github.app.clientSecret.secretName and secretKey must be strings: quote a name or key that YAML reads as a number (D-222)" -}}
+{{- end -}}
+{{- dict "clientId" $clientId "secretName" $secretName "secretKey" $secretKey | toJson -}}
+{{- end -}}
+
+{{/*
+D-222: the hosts the governance plane reaches GitHub on for a person's sign-in, as JSON: the token
+endpoint and the API. None without a GitHub App.
+*/ -}}
+{{- define "ehos.githubAppHosts" -}}
+{{- if (include "ehos.githubApp" . | fromJson).clientId -}}
+["github.com","api.github.com"]
+{{- else -}}
+[]
+{{- end -}}
+{{- end -}}
+
+{{/*
 D-214: how long a person's sign-in to an AI assistant lasts, in seconds, from
 `governance.assistants.signIn`'s hours or days: `absolute` at most 7 days and `idle` at most 1 day
 and at most `absolute`. Refused here as the governance plane refuses them at start
@@ -1297,9 +1339,19 @@ true
 {{- include "ehos.name" (dict "context" . "component" "telemetry-store") -}}
 {{- end -}}
 
-{{/* The store's address inside the cluster, for the collector and the governance plane. */}}
-{{- define "ehos.telemetryStoreUrl" -}}
+{{/* D-232: the proxy in front of the store, which the collector and the governance plane reach. */}}
+{{- define "ehos.telemetryStoreProxy" -}}
+{{- include "ehos.name" (dict "context" . "component" "telemetry-store-proxy") -}}
+{{- end -}}
+
+{{/* The store's own address, which only the proxy reaches. */}}
+{{- define "ehos.telemetryStoreBackendUrl" -}}
 {{- printf "http://%s.%s.svc.cluster.local:9428" (include "ehos.telemetryStore" .) (include "ehos.namespace" .) -}}
+{{- end -}}
+
+{{/* The store's address for the collector and the governance plane: the proxy's (D-232). */}}
+{{- define "ehos.telemetryStoreUrl" -}}
+{{- printf "http://%s.%s.svc.cluster.local:8427" (include "ehos.telemetryStoreProxy" .) (include "ehos.namespace" .) -}}
 {{- end -}}
 
 {{/* #464: whether the governance plane reads logs, which only a store the chart runs keeps. */}}
@@ -1309,7 +1361,10 @@ true
 {{- end -}}
 {{- end -}}
 
-{{/* The Secret holding the store's password: the one named, or the one the chart generates. */}}
+{{/*
+The Secret holding the store's credentials (D-232): the one named, or the one the chart generates.
+`collector-password` inserts, `governance-password` selects, and `admin-key` is the store's alone.
+*/}}
 {{- define "ehos.telemetryStoreSecret" -}}
 {{- .Values.telemetry.store.existingSecret | default (include "ehos.telemetryStore" .) -}}
 {{- end -}}
@@ -1724,15 +1779,19 @@ true
 
 {{/*
 "true" when the MCP server runs (D-214): where the data gateway runs, whose internal listener it
-reaches EHOS through, unless `mcp.enabled` is `false`; empty otherwise. A missing value, under
-`--reuse-values` from before it existed, means `true`.
+reaches EHOS through, and the applications' Ingresses end TLS and serve HTTPS alone
+(`ehos.applicationHttpsOnly`), unless `mcp.enabled` is `false`; empty otherwise. A missing value,
+under `--reuse-values` from before it existed, means `true`. #2125: where a proxy in front ends the
+applications' TLS, the server's network rule cannot reach the proxy, so each call to an application
+would fail; and wherever Traefik also serves `mcp.<host>` on plain HTTP, an assistant token could
+cross it in the clear: the server does not run there.
 */}}
 {{- define "ehos.mcpEnabled" -}}
 {{- $given := .Values.mcp | default dict -}}
 {{- if and (hasKey $given "enabled") (not (kindIs "bool" $given.enabled)) -}}
 {{- fail "mcp.enabled must be true or false" -}}
 {{- end -}}
-{{- if and (include "ehos.gatewayEnabled" .) (ne (toString $given.enabled) "false") -}}
+{{- if and (include "ehos.gatewayEnabled" .) (include "ehos.applicationHttpsOnly" .) (ne (toString $given.enabled) "false") -}}
 true
 {{- end -}}
 {{- end -}}
@@ -1750,7 +1809,7 @@ and a key that is there is kept as it is, `0` included, for the range checks in 
   "connectionsPerClient" 20
   "resources" (dict
     "requests" (dict "cpu" "100m" "memory" "96Mi" "ephemeral-storage" "32Mi")
-    "limits" (dict "cpu" "500m" "memory" "256Mi" "ephemeral-storage" "64Mi"))
+    "limits" (dict "cpu" "500m" "memory" "512Mi" "ephemeral-storage" "64Mi"))
   "relayResources" (dict
     "requests" (dict "cpu" "10m" "memory" "96Mi" "ephemeral-storage" "32Mi")
     "limits" (dict "cpu" "500m" "memory" "512Mi" "ephemeral-storage" "64Mi"))
@@ -1800,9 +1859,9 @@ checked, as JSON: each a whole number above 0, and one account of each type with
 {{- fail (printf "events.accounts.%s.%s must be a whole number above 0, not %v" $type $field $value) -}}
 {{- end -}}
 {{- end -}}
-{{- /* An environment's status records each consumer of its account, up to 1024 (#2107). */ -}}
-{{- if gt (int64 $account.consumers) 1024 -}}
-{{- fail (printf "events.accounts.%s.consumers must be at most 1024, the consumers an environment's status records, not %v" $type $account.consumers) -}}
+{{- /* An environment's status records each consumer of its account, up to 256 (#2107, #2113). */ -}}
+{{- if gt (int64 $account.consumers) 256 -}}
+{{- fail (printf "events.accounts.%s.consumers must be at most 256, the consumers an environment's status records, not %v" $type $account.consumers) -}}
 {{- end -}}
 {{- /* streams times maxBytes above the store, without a product that could pass int64's range */ -}}
 {{- if gt (int64 $account.streams) (div $store (int64 $max)) -}}
@@ -1828,4 +1887,29 @@ D-206: the bytes JetStream may fill on each NATS server's volume: `storePercent`
 {{- end -}}
 {{- $unit := ternary 1048576 1073741824 (hasSuffix "Mi" $size) -}}
 {{- div (mul (int64 (trimSuffix "Mi" (trimSuffix "Gi" $size))) $unit $percent) 100 -}}
+{{- end -}}
+
+{{/*
+A component's PodDisruptionBudget: a drain, or another eviction, stops one of its pods at a time,
+so a role with several answers while each moves. With one pod it still lets the drain evict it; on
+a server of one node, a role whose replacement cannot start while the node is cordoned waits for
+it. A pod that is not ready may always be evicted, so a role that is down does not hold a drain.
+NATS's pods count as healthy once they take connections, not once JetStream has caught them up.
+`name`, `namespace` and `component` are the workload's.
+*/}}
+{{- define "ehos.disruptionBudget" -}}
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ .name }}
+  namespace: {{ .namespace }}
+  labels:
+    {{- include "ehos.labels" .context | nindent 4 }}
+    app.kubernetes.io/component: {{ .component }}
+spec:
+  maxUnavailable: 1
+  unhealthyPodEvictionPolicy: AlwaysAllow
+  selector:
+    matchLabels:
+      {{- include "ehos.selectorLabels" (dict "context" .context "component" .component) | nindent 6 }}
 {{- end -}}

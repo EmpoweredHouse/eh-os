@@ -233,6 +233,11 @@ defmodule Ehos.Environments.Templates do
   @spec names() :: [String.t()]
   def names, do: Repo.all(from t in current(), order_by: t.name, select: t.name)
 
+  @doc "The `id` and `name` of each environment template not removed, in the order of names."
+  @spec ids_and_names() :: [%{id: Ecto.UUID.t(), name: String.t()}]
+  def ids_and_names,
+    do: Repo.all(from t in current(), order_by: t.name, select: %{id: t.id, name: t.name})
+
   @doc """
   The environment templates of `ids`, removed ones included, for what names one as its origin.
   """

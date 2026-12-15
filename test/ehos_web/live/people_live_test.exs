@@ -1,6 +1,7 @@
 defmodule EhosWeb.PeopleLiveTest do
   use EhosWeb.ConnCase, async: true
 
+  import Ehos.GitHubAccountsFixtures
   import Phoenix.LiveViewTest
   import Swoosh.TestAssertions
   import Ehos.AccountsFixtures
@@ -23,7 +24,7 @@ defmodule EhosWeb.PeopleLiveTest do
 
   # One person's view, opened from their row.
   defp edit(view, person) do
-    view |> element("#edit-#{person.id}") |> render_click()
+    view |> element("#people-#{person.id}-open") |> render_click()
     view
   end
 
@@ -63,7 +64,7 @@ defmodule EhosWeb.PeopleLiveTest do
       assert has_element?(view, "#people-#{named.id}", "Ada")
       assert has_element?(view, "#people-#{named.id}", named.email)
       refute has_element?(view, "#invite-form")
-      refute has_element?(view, "#edit-#{named.id}")
+      refute has_element?(view, "#people-#{named.id}-open")
 
       # The invitation's address, and a person's, take a reader to the list's (#688).
       assert {:error, {:live_redirect, %{to: "/people"}}} =
@@ -116,13 +117,12 @@ defmodule EhosWeb.PeopleLiveTest do
       assert Accounts.get_person!(person.id).name == "Grace Hopper"
     end
 
-    test "the list shows the email before the name", %{conn: conn} do
+    test "the list shows each person by name and email, then their state", %{conn: conn} do
       {view, _administrator} = administer(conn)
 
-      # `#people` is the table's body.
-      assert has_element?(view, "table:has(#people) th:nth-child(1)", "Email")
-      assert has_element?(view, "table:has(#people) th:nth-child(2)", "Name")
-      assert has_element?(view, "table:has(#people) th:nth-child(3)", "State")
+      # `#people-table` is the table's body.
+      assert has_element?(view, "table:has(#people-table) th:nth-child(1)", "Person")
+      assert has_element?(view, "table:has(#people-table) th:nth-child(2)", "State")
     end
 
     # The page's mount reads whether the viewer manages people once; a view of one person asks
@@ -181,28 +181,33 @@ defmodule EhosWeb.PeopleLiveTest do
       email = unique_person_email()
       forget_sent_email()
 
-      # The list opens the invitation in its place, and shows again once it is mailed.
+      # D-223: the head of the card opens the invitation under it, and the list stays.
       view |> element("#invite-person") |> render_click()
-      refute has_element?(view, "#people")
+      assert has_element?(view, "#people #invite-form")
 
       view |> form("#invite-form", invitation: %{email: email}) |> render_submit()
 
       assert_patch(view, ~p"/people")
       invited = Accounts.get_person_by_email(email)
       assert has_element?(view, "#people-#{invited.id}", "invited")
+
+      # With no name yet, the row still has its two lines: a stand-in for the name, then the email.
+      assert has_element?(view, "#people-#{invited.id}", "No name yet")
+      assert has_element?(view, "#people-#{invited.id}-email", email)
       refute has_element?(view, "#invitation-link")
       assert_email_sent(to: [{"", email}])
     end
 
-    # The list is not rendered while the form is open, so what was streamed to it then is gone.
-    test "lists the people again when the invitation is left", %{conn: conn} do
+    test "the invitation is left with Cancel, and the list is still there", %{conn: conn} do
       {_view, administrator} = administer(conn)
       {:ok, view, _html} = conn |> log_in_person(administrator) |> live(~p"/people?new")
       assert has_element?(view, "#invite-form")
+      assert has_element?(view, "#people-#{administrator.id}")
 
-      view |> element("#back-to-people") |> render_click()
+      view |> element("#cancel-invite") |> render_click()
 
       assert_patch(view, ~p"/people")
+      refute has_element?(view, "#invite-form")
       assert has_element?(view, "#people-#{administrator.id}")
     end
 
@@ -299,7 +304,7 @@ defmodule EhosWeb.PeopleLiveTest do
       view |> edit(person) |> element("#disable-#{person.id}") |> render_click()
 
       assert {:error, {:redirect, %{to: "/people/log-in"}}} =
-               live(signed_in, ~p"/people/settings")
+               live(signed_in, ~p"/account/profile")
     end
 
     test "re-enabling lets them sign in again", %{conn: conn} do
@@ -339,6 +344,127 @@ defmodule EhosWeb.PeopleLiveTest do
       {:email, _email} -> forget_sent_email()
     after
       0 -> :ok
+    end
+  end
+
+  describe "the layout (D-223)" do
+    @describetag evidence: "D-223"
+
+    test "People is a table card, with Invite in its head and a search past 8 people", %{
+      conn: conn
+    } do
+      for _n <- 1..8, do: person_fixture()
+      target = person_fixture()
+      {view, _administrator} = administer(conn)
+
+      assert has_element?(view, "#object-header h1", "People")
+      assert has_element?(view, "#people #invite-person")
+      assert has_element?(view, "#people-search")
+
+      view |> element("#people-search") |> render_change(%{query: target.email})
+
+      assert has_element?(view, "#people-#{target.id}")
+
+      shown =
+        view |> render() |> LazyHTML.from_document() |> LazyHTML.query("#people-table > tr")
+
+      assert Enum.count(shown) == 1
+    end
+
+    test "the page of a person has People in its path, their state, and their roles' page", %{
+      conn: conn
+    } do
+      person = person_fixture()
+      {view, _administrator} = administer(conn)
+
+      view = edit(view, person)
+
+      assert has_element?(view, ~s(#object-path a[href="/people"]), "People")
+      assert has_element?(view, "#object-header h1", person.email)
+      assert has_element?(view, "#person-state", "joined")
+      assert has_element?(view, ~s(#person-roles[href="/bindings/#{person.id}"]))
+      assert has_element?(view, "#sign-in")
+    end
+
+    # #2368: the person's GitHub accounts, which the API gives a people manager.
+    @tag evidence: "D-222"
+    test "the page of a person lists the GitHub accounts they linked", %{conn: conn} do
+      person = person_fixture()
+      other = person_fixture()
+
+      account =
+        github_account_fixture(person, login: "grace-gh")
+
+      {view, _administrator} = administer(conn)
+
+      view = edit(view, person)
+
+      assert has_element?(view, "#person-github-#{account.id}", "grace-gh")
+      assert has_element?(view, "#person-github-#{account.id}", "signed in with GitHub")
+
+      render_patch(view, ~p"/people?edit=#{other.id}")
+
+      assert has_element?(view, "#person-github-empty", "No GitHub accounts")
+    end
+
+    test "a reader who manages role bindings opens a person's roles from the list", %{
+      conn: conn
+    } do
+      reader = person_fixture()
+      bind_role(reader, "ehos.people_reader")
+      bind_role(reader, "ehos.application_administrator")
+      person = person_fixture()
+
+      {:ok, view, _html} = conn |> log_in_person(reader) |> live(~p"/people")
+
+      assert has_element?(view, ~s(#people-#{person.id}-open[href="/bindings/#{person.id}"]))
+    end
+  end
+
+  # #2367: where each person holds a role, as far as the reader manages role bindings.
+  describe "the column Roles in" do
+    @describetag evidence: "D-223"
+
+    test "a manager of role bindings sees where each person holds a role", %{conn: conn} do
+      grace = person_fixture()
+      bind_role(grace, "ehos.people_reader")
+      nobody = person_fixture()
+      {view, _administrator} = administer(conn)
+
+      assert has_element?(view, "#people-#{grace.id}-roles", "the whole platform")
+
+      shown =
+        view |> element("#people-#{nobody.id}-roles") |> render() |> LazyHTML.from_fragment()
+
+      assert shown |> LazyHTML.text() |> String.trim() == ""
+    end
+
+    test "an application administrator sees only the places they manage", %{conn: conn} do
+      administrator = person_fixture()
+      bind_role(administrator, "ehos.administrator")
+      name = "roles#{System.unique_integer([:positive])}"
+      version = submit_manifest!(administrator, rename_manifest(manifest_fixture(), name))
+      reader = person_fixture()
+      bind_role(reader, "ehos.people_reader")
+      bind_role(reader, "ehos.application_administrator", {:application, version.application_id})
+      grace = person_fixture()
+      bind_role(grace, "ehos.log_reader", {:application, version.application_id})
+      bind_role(grace, "ehos.platform_operator")
+
+      {:ok, view, _html} = conn |> log_in_person(reader) |> live(~p"/people")
+
+      assert has_element?(view, "#people-#{grace.id}-roles", name)
+      refute has_element?(view, "#people-#{grace.id}-roles", "the whole platform")
+    end
+
+    test "a reader who manages no role bindings has no such column", %{conn: conn} do
+      reader = person_fixture()
+      bind_role(reader, "ehos.people_reader")
+
+      {:ok, view, _html} = conn |> log_in_person(reader) |> live(~p"/people")
+
+      assert has_element?(view, "#people-#{reader.id}")
+      refute has_element?(view, "#people-#{reader.id}-roles")
     end
   end
 end

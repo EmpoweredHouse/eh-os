@@ -41,7 +41,7 @@ defmodule Ehos.Mcp.Tools do
 
   require Phantom.Tool, as: Tool
 
-  alias Ehos.Mcp.{Access, Applications, Catalogue, Rate}
+  alias Ehos.Mcp.{Access, Applications, Catalogue, Checks, Rate}
   alias Phantom.Session
 
   # What the model reads of one answer.
@@ -204,7 +204,8 @@ defmodule Ehos.Mcp.Tools do
     reply =
       with :ok <- known("query", arguments),
            {:ok, view} <- read(token, opts, fresh: true),
-           {:ok, call} <- Catalogue.query(view, application, capability, given),
+           {:ok, call} <-
+             Catalogue.query(view, application, capability, given, counted(session)),
            {:ok, credential} <- credential(token, call.address, opts) do
         sent(
           "query",
@@ -231,7 +232,15 @@ defmodule Ehos.Mcp.Tools do
       with :ok <- confirmed(session.request, call, asked_at),
            {:ok, view} <- read(token, opts, fresh: true),
            {:ok, checked} <-
-             Catalogue.command(view, call.application, call.capability, call.input, call.key),
+             view
+             |> Catalogue.command(
+               call.application,
+               call.capability,
+               call.input,
+               call.key,
+               counted(session)
+             )
+             |> unsent_when_busy(),
            :ok <- same_kind(checked, call),
            do: issued(checked, session, id)
 
@@ -249,13 +258,37 @@ defmodule Ehos.Mcp.Tools do
       with :ok <- known("command", arguments),
            {:ok, view} <- read(token, opts, fresh: true),
            {:ok, call} <-
-             Catalogue.command(view, application, capability, given, arguments["idempotency_key"]),
+             Catalogue.command(
+               view,
+               application,
+               capability,
+               given,
+               arguments["idempotency_key"],
+               counted(session)
+             ),
            do: {:ok, view, %{call | key: bound_key(call, call.key, session)}}
 
     proceed(checked, session)
   end
 
   defp known(tool, arguments), do: only_taken(tool, arguments, taken(tool))
+
+  # The checks of the arguments against an application's schema are counted for the person, in
+  # every client (#2392).
+  defp counted(session) do
+    %{opts: opts, claims: %{"sub" => person}} = session.assigns
+    [counted: {Keyword.fetch!(opts, :checks), person}]
+  end
+
+  # A confirmed command refused for the person's checks running is not sent, and the model can
+  # send the same answer again.
+  defp unsent_when_busy({:error, message}) do
+    if message == Checks.refusal(),
+      do: {:error, message <> " " <> @not_sent},
+      else: {:error, message}
+  end
+
+  defp unsent_when_busy(checked), do: checked
 
   @doc """
   `:ok` when every name in `arguments` is in `taken`, else the message the model reads, which names
@@ -329,7 +362,9 @@ defmodule Ehos.Mcp.Tools do
     do: {:reply, tool_reply(issued(call, session, nil)), session}
 
   defp proceed({:ok, view, %{confirm: true} = call}, session) do
-    shown = call.input |> Jason.encode!(pretty: true) |> visible()
+    # Escaping only lengthens the text, so input already too large to show is not escaped.
+    encoded = Jason.encode!(call.input, pretty: true)
+    shown = if byte_size(encoded) > @max_shown, do: encoded, else: visible(encoded)
     question = question(view["environment"], call, shown)
 
     cond do
@@ -383,13 +418,25 @@ defmodule Ehos.Mcp.Tools do
     })
   end
 
-  # A format character (Unicode's Cf: a direction override, a zero-width space) shown as its code,
-  # so that the person confirms the value the application gets, not one that only looks like it.
+  # A character the person may not see (D-220: a direction override, a variation selector, a
+  # Hangul filler) shown as its code, so that the person confirms the value the application gets,
+  # not one that only looks like it. One past U+FFFF is a surrogate pair, as JSON writes it: five
+  # digits after \u would read as four and a character.
+  # It reads the JSON, not the values, so U+FE0F after a quote or an escape, which starts a value
+  # or follows a line feed there, is shown too: an emoji drawn with it follows a character past
+  # ASCII, as JSON's own characters never are.
   defp visible(text) do
-    Regex.replace(~r/\p{Cf}/u, text, fn <<code::utf8>> ->
-      "\\u" <> String.pad_leading(Integer.to_string(code, 16), 4, "0")
-    end)
+    text
+    |> Ehos.Text.show_hidden(&json_escape/1)
+    |> then(&Regex.replace(~r/(?<=[\x00-\x7F])\x{FE0F}/u, &1, fn _ -> json_escape(0xFE0F) end))
   end
+
+  defp json_escape(code) when code > 0xFFFF do
+    above = code - 0x10000
+    json_escape(0xD800 + div(above, 0x400)) <> json_escape(0xDC00 + rem(above, 0x400))
+  end
+
+  defp json_escape(code), do: "\\u" <> String.pad_leading(Integer.to_string(code, 16), 4, "0")
 
   # The person's answer as the request carries it. phantom_mcp also merges it into the call's
   # arguments, which the model writes and where a declined answer's content looks accepted. Only
@@ -467,6 +514,14 @@ defmodule Ehos.Mcp.Tools do
     {:reply, tool_reply(reply), session}
   end
 
+  @doc "What a call answers when EHOS refuses the person's view as too large."
+  @spec view_too_large() :: String.t()
+  def view_too_large,
+    do:
+      "Your view of this environment is larger than the MCP server reads: " <>
+        "the applications you hold roles in open too much to an assistant together. " <>
+        "Ask the owner of the installation to reduce the roles you hold here."
+
   defp read(token, opts, read) do
     case Access.view(token, opts, read) do
       {:ok, view} ->
@@ -474,6 +529,9 @@ defmodule Ehos.Mcp.Tools do
 
       {:error, :unavailable} ->
         {:error, "EHOS does not answer. Try again in a minute."}
+
+      {:error, :view_too_large} ->
+        {:error, view_too_large()}
 
       {:error, _refused} ->
         {:error, "Your sign-in no longer reaches this environment. Sign in again."}
@@ -494,7 +552,19 @@ defmodule Ehos.Mcp.Tools do
     do: {:error, "The application refused the #{noun} (#{status}): " <> encoded(answer)}
 
   defp sent(_noun, {:error, :unavailable}),
-    do: {:error, "The application does not answer, or its answer is too large."}
+    do: {:error, "The application does not answer."}
+
+  defp sent("query", {:error, :too_large}),
+    do:
+      {:error,
+       "The application answered with more than 256 KiB, which the MCP server does not read. " <>
+         "Ask for less, with narrower arguments."}
+
+  defp sent(noun, {:error, :too_large}),
+    do:
+      {:error,
+       "The application took the #{noun}, and answered with more than 256 KiB, " <>
+         "which the MCP server does not read. Do not send it again."}
 
   defp tool_reply({:ok, answer}), do: Tool.text(encoded(answer))
   defp tool_reply({:error, message}), do: Tool.error(message)

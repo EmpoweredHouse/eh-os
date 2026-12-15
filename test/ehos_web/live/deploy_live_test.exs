@@ -15,7 +15,10 @@ defmodule EhosWeb.DeployLiveTest do
   alias Ehos.Audit.Event
   alias Ehos.Deployments
   alias Ehos.Deployments.{ClusterMock, Deployment}
+  alias Ehos.EnvironmentLifecycle
+  alias Ehos.Environments.Templates
   alias Ehos.Repo
+  alias Ehos.Resources
 
   @moduletag evidence: "D-52"
 
@@ -67,6 +70,85 @@ defmodule EhosWeb.DeployLiveTest do
     assert has_element?(view, "#deploy-form option[value='#{staging.name}'][selected]")
   end
 
+  # D-230: an empty application names none, so the page keeps its address.
+  test "with an empty application is the page that names no application", c do
+    {:ok, view, _html} = live(c.conn, ~p"/deploy?application=")
+    assert has_element?(view, "#deploy-form option[value='#{c.target.name}']")
+  end
+
+  # #2399: an application's Deploy offers what that application may be deployed to, and chooses none.
+  test "for one application offers its own and the shared environments, and chooses none", c do
+    {:ok, _version, :created} = Applications.submit_manifest(c.admin, v2())
+    other = "other#{System.unique_integer([:positive])}"
+
+    {:ok, _version, :created} =
+      Applications.submit_manifest(
+        c.admin,
+        v2() |> Jason.decode!() |> rename_manifest_v2(other) |> Jason.encode!()
+      )
+
+    template = template!(c)
+    own = preview_environment!(c, "ledger", template)
+    others = preview_environment!(c, other, template)
+
+    {:ok, view, _html} = live(c.conn, ~p"/applications/ledger/builds/deploy")
+
+    assert has_element?(view, "#deploy-form option[value='#{own.name}']")
+    assert has_element?(view, "#deploy-form option[value='#{c.target.name}']")
+    refute has_element?(view, "#deploy-form option[value='#{others.name}']")
+    refute has_element?(view, "#deploy-form option[selected]")
+
+    {:ok, view, _html} =
+      live(c.conn, ~p"/applications/ledger/builds/deploy?environment=#{own.name}")
+
+    assert has_element?(view, "#deploy-form option[value='#{own.name}'][selected]")
+
+    # Another application's preview, named by the address, is neither offered nor chosen.
+    {:ok, view, _html} =
+      live(c.conn, ~p"/applications/ledger/builds/deploy?environment=#{others.name}")
+
+    refute has_element?(view, "#deploy-form option[value='#{others.name}']")
+    refute has_element?(view, "#deploy-form option[selected]")
+
+    # A name EHOS does not know gets the environments of no application, as any other name would.
+    {:ok, view, _html} = live(c.conn, ~p"/applications/nothing#{other}/builds/deploy")
+    assert has_element?(view, "#deploy-form option[value='#{c.target.name}']")
+    refute has_element?(view, "#deploy-form option[value='#{own.name}']")
+    refute has_element?(view, "#deploy-form option[value='#{others.name}']")
+  end
+
+  test "for one application with no environment to deploy to, says how to make one", c do
+    {:ok, _version, :created} = Applications.submit_manifest(c.admin, v2())
+    other = "other#{System.unique_integer([:positive])}"
+
+    {:ok, _version, :created} =
+      Applications.submit_manifest(
+        c.admin,
+        v2() |> Jason.decode!() |> rename_manifest_v2(other) |> Jason.encode!()
+      )
+
+    _others = preview_environment!(c, other, template!(c))
+    Repo.update!(Ecto.Changeset.change(c.target, removed_at: DateTime.utc_now(:second)))
+
+    {:ok, view, _html} = live(c.conn, ~p"/applications/ledger/builds/deploy")
+
+    refute has_element?(view, "#deploy-form")
+    assert has_element?(view, "#no-environments", "deploy a build of ledger from its Builds tab")
+  end
+
+  test "for one application with no environment and none it can make, says whom to ask", c do
+    {:ok, _version, :created} = Applications.submit_manifest(c.admin, v2())
+    Repo.update!(Ecto.Changeset.change(c.target, removed_at: DateTime.utc_now(:second)))
+
+    # No environment template: nothing to make one from. A name EHOS does not know reads the same.
+    for name <- ["ledger", "nothing#{System.unique_integer([:positive])}"] do
+      {:ok, view, _html} = live(c.conn, ~p"/applications/#{name}/builds/deploy")
+
+      assert has_element?(view, "#no-environments", "you cannot make one")
+      refute has_element?(view, "#no-environments", "Builds tab")
+    end
+  end
+
   test "previews the deployment, then deploys what it showed", c do
     mock_apply_application_ok()
     mock_apply_deployment_ok()
@@ -93,7 +175,7 @@ defmodule EhosWeb.DeployLiveTest do
       view
       |> element("#confirm-deploy")
       |> render_click()
-      |> follow_redirect(c.conn, ~p"/applications/ledger?environment=#{c.target.name}")
+      |> follow_redirect(c.conn, ~p"/applications/ledger/environments/#{c.target.name}")
 
     assert has_element?(tab, "#flash-info", "activating")
     assert has_element?(tab, "#in-force-image", @image)
@@ -589,7 +671,7 @@ defmodule EhosWeb.DeployLiveTest do
       view
       |> element("#confirm-deploy")
       |> render_click()
-      |> follow_redirect(c.conn, ~p"/applications/ledger?environment=#{c.target.name}")
+      |> follow_redirect(c.conn, ~p"/applications/ledger/environments/#{c.target.name}")
 
     assert has_element?(tab, "#flash-error", "did not accept its objects")
     assert [%Deployment{id: id, state: :failed}] = Repo.all(Deployment)
@@ -720,6 +802,33 @@ defmodule EhosWeb.DeployLiveTest do
     render_click(view, "deploy", %{})
     assert has_element?(view, "#deploy-refused", "nothing to confirm")
     assert Repo.all(Deployment) == []
+  end
+
+  defp template!(c) do
+    {:ok, template} =
+      Templates.create(c.admin, %{
+        "name" => "sandbox-#{System.unique_integer([:positive])}"
+      })
+
+    {:ok, _} =
+      Resources.bind_template(c.admin, template, resource_fixture(serves: :non_production))
+
+    template
+  end
+
+  # An ephemeral environment of `application`, as its pipeline or a person makes one.
+  defp preview_environment!(c, application, template) do
+    mock_environment_status_not_found()
+    mock_apply_environment_ok()
+
+    {:ok, environment} =
+      EnvironmentLifecycle.create_ephemeral(c.admin, %{
+        "name" => "#{application}-try-#{System.unique_integer([:positive])}",
+        "application" => application,
+        "template" => template.name
+      })
+
+    environment
   end
 
   defp mock_apply_deployment(result),

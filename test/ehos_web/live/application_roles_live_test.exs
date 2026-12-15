@@ -66,7 +66,7 @@ defmodule EhosWeb.ApplicationRolesLiveTest do
   end
 
   test "marks the latest version, and the one in force and deployed in each environment", c do
-    {:ok, view, _html} = live(c.conn, ~p"/applications/journal?tab=roles")
+    {:ok, view, _html} = live(c.conn, ~p"/applications/journal/access")
 
     latest = "#versions-#{c.submitted.id}"
     assert has_element?(view, latest <> " .version-latest")
@@ -75,12 +75,14 @@ defmodule EhosWeb.ApplicationRolesLiveTest do
 
     deployed = "#versions-#{c.deployed.id}"
     refute has_element?(view, deployed <> " .version-latest")
-    assert has_element?(view, deployed <> " .version-in-force", "in force in #{c.target.name}")
-    assert has_element?(view, deployed <> " .version-deployed", "deployed in #{c.target.name}")
+    # #2386: a preview is counted, so that a badge stays short; its title names each environment.
+    in_force = deployed <> ~s( .version-in-force[title="#{c.target.name}"])
+    assert has_element?(view, in_force, "in force in 1 preview")
+    assert has_element?(view, deployed <> ~s( .version-deployed[title="#{c.target.name}"]))
   end
 
   test "says how each version arrived, and what it changed from the one before", c do
-    {:ok, view, _html} = live(c.conn, ~p"/applications/journal?tab=roles")
+    {:ok, view, _html} = live(c.conn, ~p"/applications/journal/access")
 
     latest = "#versions-#{c.submitted.id}"
     assert has_element?(view, latest <> " .version-arrived", "Submitted on its own")
@@ -136,7 +138,7 @@ defmodule EhosWeb.ApplicationRolesLiveTest do
       ])
 
     {:ok, version, :created} = Applications.submit_manifest(c.scope, Jason.encode!(eventful))
-    {:ok, view, _html} = live(c.conn, ~p"/applications/journal?tab=roles")
+    {:ok, view, _html} = live(c.conn, ~p"/applications/journal/access")
     latest = "#versions-#{version.id}"
 
     assert has_element?(view, latest <> " .publications-added", "journal.entry_recorded.v1")
@@ -145,7 +147,7 @@ defmodule EhosWeb.ApplicationRolesLiveTest do
   end
 
   test "says that the version in force came with the deployment that carries it", c do
-    {:ok, view, _html} = live(c.conn, ~p"/applications/journal?tab=roles")
+    {:ok, view, _html} = live(c.conn, ~p"/applications/journal/access")
 
     row = "#environments-#{c.target.id}"
 
@@ -161,7 +163,7 @@ defmodule EhosWeb.ApplicationRolesLiveTest do
   # D-154: the tab has no action of its own; only a deployment puts a version in force.
   @tag evidence: "D-154"
   test "offers no way to put a version in force by hand", c do
-    {:ok, view, _html} = live(c.conn, ~p"/applications/journal?tab=roles")
+    {:ok, view, _html} = live(c.conn, ~p"/applications/journal/access")
 
     refute has_element?(view, "#put-in-force-#{c.target.id}")
     refute has_element?(view, "#review-#{c.target.id}")
@@ -173,7 +175,7 @@ defmodule EhosWeb.ApplicationRolesLiveTest do
   test "a version activated by hand is marked, with who made it, until the next deployment", c do
     _event = activated_by_hand(c.scope, c.submitted, c.target)
 
-    {:ok, view, _html} = live(c.conn, ~p"/applications/journal?tab=roles")
+    {:ok, view, _html} = live(c.conn, ~p"/applications/journal/access")
 
     row = "#environments-#{c.target.id}"
 
@@ -193,8 +195,8 @@ defmodule EhosWeb.ApplicationRolesLiveTest do
 
     assert has_element?(
              view,
-             "#versions-#{c.submitted.id} .version-in-force",
-             "in force in #{c.target.name}"
+             ~s(#versions-#{c.submitted.id} .version-in-force[title="#{c.target.name}"]),
+             "in force in 1 preview"
            )
 
     refute has_element?(view, "#versions-#{c.submitted.id} .version-deployed")
@@ -203,7 +205,7 @@ defmodule EhosWeb.ApplicationRolesLiveTest do
 
     # The next deployment puts its own version in force, and the mark is gone.
     {:ok, next} = Deployments.deploy(c.scope, c.target, @image, Jason.encode!(journal()))
-    {:ok, view, _html} = live(c.conn, ~p"/applications/journal?tab=roles")
+    {:ok, view, _html} = live(c.conn, ~p"/applications/journal/access")
 
     assert has_element?(
              view,
@@ -238,7 +240,7 @@ defmodule EhosWeb.ApplicationRolesLiveTest do
     )
 
     {:ok, view, _html} =
-      build_conn() |> log_in_person(staging_admin) |> live(~p"/applications/journal?tab=roles")
+      build_conn() |> log_in_person(staging_admin) |> live(~p"/applications/journal/access")
 
     refute has_element?(view, "#environments-#{c.target.id}")
 
@@ -247,7 +249,9 @@ defmodule EhosWeb.ApplicationRolesLiveTest do
     refute has_element?(view, deployed, c.target.name)
     refute has_element?(view, deployed, c.administrator.email)
 
-    assert has_element?(view, "#versions-#{c.submitted.id} .version-deployed", staging.name)
+    deployed_here = ~s(#versions-#{c.submitted.id} .version-deployed[title="#{staging.name}"])
+    assert has_element?(view, deployed_here, "deployed in 1 preview")
+
     submitted = "#versions-#{c.submitted.id} .version-arrived"
     assert has_element?(view, submitted, "Submitted on its own.")
     refute has_element?(view, submitted, c.administrator.email)
@@ -267,7 +271,7 @@ defmodule EhosWeb.ApplicationRolesLiveTest do
 
     {:ok, version, :created} = Applications.submit_manifest(c.scope, Jason.encode!(granting))
 
-    {:ok, view, _html} = live(c.conn, ~p"/applications/journal?tab=roles")
+    {:ok, view, _html} = live(c.conn, ~p"/applications/journal/access")
 
     changes = "#versions-#{version.id}"
 
@@ -286,7 +290,7 @@ defmodule EhosWeb.ApplicationRolesLiveTest do
     other = environment_fixture()
     {:ok, _details} = Applications.put_version_in_force(c.scope, c.submitted, other)
 
-    {:ok, view, _html} = live(c.conn, ~p"/applications/journal?tab=roles")
+    {:ok, view, _html} = live(c.conn, ~p"/applications/journal/access")
 
     put = "#environments-#{other.id} .put-in-force"
     assert has_element?(view, put, "Put in force by #{c.administrator.email}")
@@ -296,7 +300,7 @@ defmodule EhosWeb.ApplicationRolesLiveTest do
 
   # The tab says which deployment is in force as soon as one moves, without a reload.
   test "the tab reads the roles again when a deployment moves", c do
-    {:ok, view, _html} = live(c.conn, ~p"/applications/journal?tab=roles")
+    {:ok, view, _html} = live(c.conn, ~p"/applications/journal/access")
     assert has_element?(view, ~s(#environments-#{c.target.id} .deployed[data-match="true"]))
 
     {:ok, _in_force} = put_in_force(c.scope, c.submitted, c.target)
@@ -313,7 +317,7 @@ defmodule EhosWeb.ApplicationRolesLiveTest do
       set: [removed_at: DateTime.utc_now(:second)]
     )
 
-    {:ok, view, _html} = live(c.conn, ~p"/applications/journal?tab=roles")
+    {:ok, view, _html} = live(c.conn, ~p"/applications/journal/access")
 
     assert has_element?(
              view,

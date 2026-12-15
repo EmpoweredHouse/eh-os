@@ -33,7 +33,30 @@ defmodule EhosWeb.DeploymentTrustsLiveTest do
     %{administrator: administrator, application: application}
   end
 
-  defp path(application), do: ~p"/applications/#{application.name}/deployment-trusts"
+  defp path(application), do: ~p"/applications/#{application.name}/settings"
+
+  # D-222 (#2349): no run deploys until the installation has a GitHub App to link the accounts
+  # that start them, so trusting a repository says so first.
+  @tag evidence: "D-222"
+  test "warns, beside the list and the form, when the installation has no GitHub App", c do
+    Hammox.stub(Ehos.DeploymentIdentities.GitHubAppMock, :app, fn -> :none end)
+
+    {:ok, view, _html} = live(log_in_person(c.conn, c.administrator), path(c.application))
+    assert has_element?(view, "#no-github-app", "ehosctl upgrade --github-app")
+
+    render_patch(view, path(c.application) <> "?new")
+    assert has_element?(view, "#no-github-app", "ehosctl upgrade --github-app")
+  end
+
+  @tag evidence: "D-222"
+  test "does not warn when the installation has a GitHub App", c do
+    Hammox.stub(Ehos.DeploymentIdentities.GitHubAppMock, :app, fn ->
+      %Ehos.DeploymentIdentities.GitHubApp{client_id: "Iv23liTrial0001", client_secret: "s"}
+    end)
+
+    {:ok, view, _html} = live(log_in_person(c.conn, c.administrator), path(c.application))
+    refute has_element?(view, "#no-github-app")
+  end
 
   test "an administrator trusts a repository, warned that it accepts pull requests", c do
     {:ok, view, _html} = live(log_in_person(c.conn, c.administrator), path(c.application))
@@ -41,9 +64,11 @@ defmodule EhosWeb.DeploymentTrustsLiveTest do
     assert has_element?(view, "#no-trusts")
     assert has_element?(view, "#trusts-explained", "can deploy")
 
-    # The list opens the form in its place, and shows again once it trusts.
+    # D-223: the form opens under the head of the list, which stays on the page.
     view |> element("#new-trust-button") |> render_click()
-    refute has_element?(view, "#trusts")
+    assert has_element?(view, "#trusts #new-trust #trust-form")
+    assert has_element?(view, "#no-trusts")
+    refute has_element?(view, "#new-trust-button")
     refute has_element?(view, "#warning-pull-requests")
 
     view |> form("#trust-form", trust: @trust) |> render_change()
@@ -226,6 +251,6 @@ defmodule EhosWeb.DeploymentTrustsLiveTest do
     {:ok, view, _html} =
       live(log_in_person(c.conn, c.administrator), ~p"/applications/#{c.application.name}")
 
-    assert has_element?(view, "#application-deployment-trusts")
+    assert has_element?(view, "#object-tab-settings[href='#{path(c.application)}']")
   end
 end

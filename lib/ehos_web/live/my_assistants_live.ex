@@ -3,41 +3,46 @@ defmodule EhosWeb.MyAssistantsLive do
   Shows the signed-in person how to connect an AI assistant to EHOS (D-214, D-215): the MCP
   server's address of each environment they reach, each with a button that copies it, the steps
   to add an address in each AI assistant the installation lists, what they may allow when they
-  sign in, and their sign-ins from AI assistants, each of which they may end. It needs no
-  capability: it shows only what is the viewer's (D-82), as
-  `Ehos.SignIn.AssistantConnections.for_person/1` reads it.
+  sign in. It is the AI assistants tab of the person's account (D-223); the AI assistants signed in
+  as them are on its Sign-ins tab (`EhosWeb.PersonLive.Settings.SignIns`). It needs no capability:
+  it shows only what is the viewer's (D-82), as `Ehos.SignIn.AssistantConnections.for_person/1`
+  reads it.
   """
 
   use EhosWeb, :live_view
 
+  on_mount {EhosWeb.ObjectHooks, :account}
+
+  import EhosWeb.AccountComponents
   import EhosWeb.CopyComponents, only: [copy_button: 1]
 
-  alias Ehos.SignIn.{AssistantClients, AssistantConnections, AssistantSignIns, Client}
+  alias Ehos.SignIn.{AssistantClients, AssistantConnections}
 
   @impl true
   def render(assigns) do
     ~H"""
     <Layouts.app flash={@flash} current_scope={@current_scope} navigation={@navigation}>
-      <.header>
-        AI assistants
-        <:subtitle>
-          This page shows how to use your applications from an AI assistant, such as claude.ai. The AI assistant signs in to EHOS as you, and it can do no more than you can do yourself.
-          <.docs_link path="architecture/authority/assistants.md">AI assistants</.docs_link>
-        </:subtitle>
-      </.header>
+      <.account_frame
+        object={@object}
+        email={@current_scope.person.email}
+        active="assistants"
+      />
 
-      <.section id="mcp-addresses" title="Addresses">
+      <.table_card
+        id="mcp-addresses"
+        title="Addresses"
+        count={if(@connections.mcp_server, do: length(@connections.addresses), else: 0)}
+      >
         <:description>
-          <%= if @connections.mcp_server do %>
-            Add one of these addresses to your AI assistant. Each address connects the AI assistant to one environment.
-          <% else %>
-            <span id="no-mcp-server">
-              This installation does not run the MCP server, so an AI assistant cannot connect to EHOS. The installation administrator can turn it on.
-            </span>
-          <% end %>
+          Add one of these addresses to an AI assistant, such as claude.ai. Each address connects it to one environment. The AI assistant signs in as you, and it can do no more than you can do yourself.
+          <.docs_link path="architecture/authority/assistants.md">AI assistants</.docs_link>
         </:description>
+        <:empty>
+          <span id="no-mcp-server">
+            This installation does not run the MCP server, so an AI assistant cannot connect to EHOS. The installation administrator can turn it on.
+          </span>
+        </:empty>
         <.table
-          :if={@connections.mcp_server}
           id="mcp-addresses-list"
           rows={@connections.addresses}
           row_id={&address_id(&1, @connections.addresses)}
@@ -59,9 +64,7 @@ defmodule EhosWeb.MyAssistantsLive do
             </div>
           </:col>
         </.table>
-      </.section>
-
-      <div :if={@connections.mcp_server} class="divider" />
+      </.table_card>
 
       <.section :if={@connections.mcp_server} id="assistant-steps" title="Add an address">
         <:description>
@@ -71,7 +74,7 @@ defmodule EhosWeb.MyAssistantsLive do
               <.link
                 :if={@manages_clients?}
                 id="assistant-clients-link"
-                navigate={~p"/assistant-clients"}
+                navigate={~p"/installation/assistant-clients"}
                 class="underline"
               >
                 Allow an AI assistant
@@ -91,8 +94,6 @@ defmodule EhosWeb.MyAssistantsLive do
         </div>
       </.section>
 
-      <div class="divider" />
-
       <.section id="assistant-consent" title="What the AI assistant may do">
         <:description>
           When the AI assistant signs in, EHOS asks you what it may do in that environment.
@@ -105,56 +106,16 @@ defmodule EhosWeb.MyAssistantsLive do
             <strong>Allow read and change access</strong>: the AI assistant can also send commands, as you can send them yourself.
           </li>
         </ul>
-        <p class="text-sm">
-          Your roles still apply. EHOS asks again at each sign-in, and you can end a sign-in below.
+        <p id="assistant-sign-ins-moved" class="text-sm">
+          Your roles still apply. EHOS asks again at each sign-in. The tab
+          <.link
+            navigate={~p"/account/sign-ins"}
+            class="underline"
+          >
+            Sign-ins
+          </.link>
+          lists the AI assistants that are signed in as you. You can end a sign-in there.
         </p>
-      </.section>
-
-      <div class="divider" />
-
-      <%!-- D-214: each sign-in to EHOS from an AI assistant, until it ends; ended here. --%>
-      <.section id="assistant-sign-ins" title="Signed-in AI assistants">
-        <:description>
-          An AI assistant stays signed in for up to 7 days, or up to 1 day without use.
-          Each sign-in reaches one environment.
-          If you change your password, EHOS also ends your sign-ins from AI assistants.
-        </:description>
-        <.table id="assistant-sign-in-list" rows={@streams.assistant_sign_ins} align="middle">
-          <:col :let={{_id, sign_in}} label="AI assistant">
-            <span id={"assistant-name-#{sign_in.id}"} class="block text-fg">
-              {assistant(sign_in.client_id)}
-            </span>
-            <span class="block font-mono text-xs text-fg-tertiary">{sign_in.client_id}</span>
-          </:col>
-          <:col :let={{_id, sign_in}} label="Environment">
-            <%= if sign_in.environment do %>
-              {sign_in.environment}
-            <% else %>
-              <.badge kind={:error}>removed</.badge>
-            <% end %>
-          </:col>
-          <:col :let={{_id, sign_in}} label="May">
-            <span class="whitespace-nowrap">{may(sign_in.scopes)}</span>
-          </:col>
-          <:col :let={{_id, sign_in}} label="Signed in, UTC">{at(sign_in.signed_in_at)}</:col>
-          <:col :let={{_id, sign_in}} label="Last used, UTC">{at(sign_in.last_used_at)}</:col>
-          <:col :let={{_id, sign_in}} label="Ends by, UTC">{at(sign_in.ends_at)}</:col>
-          <:action :let={{_id, sign_in}}>
-            <.button
-              id={"end-assistant-sign-in-#{sign_in.id}"}
-              phx-click="end_assistant_sign_in"
-              phx-value-id={sign_in.id}
-              data-confirm="End this sign-in? The AI assistant stops within 10 minutes. You can sign in again from the AI assistant."
-            >
-              End sign-in
-            </.button>
-          </:action>
-          <:empty>
-            <span id="no-assistant-sign-ins">
-              No AI assistants. An AI assistant shows here when you sign in to EHOS from it.
-            </span>
-          </:empty>
-        </.table>
       </.section>
     </Layouts.app>
     """
@@ -236,15 +197,7 @@ defmodule EhosWeb.MyAssistantsLive do
      socket
      |> assign(:connections, AssistantConnections.for_person(scope))
      |> assign(:manages_clients?, AssistantClients.manages?(scope))
-     |> stream_assistant_sign_ins()}
-  end
-
-  defp stream_assistant_sign_ins(socket) do
-    scope = socket.assigns.current_scope
-
-    stream(socket, :assistant_sign_ins, AssistantSignIns.list(scope, scope.person.id),
-      reset: true
-    )
+     |> assign(:page_title, "AI assistants")}
   end
 
   defp production(%{addresses: [%{address: address} | _others]}), do: address
@@ -259,56 +212,4 @@ defmodule EhosWeb.MyAssistantsLive do
     do: "other-" <> Base.url_encode64(url, padding: false)
 
   defp assistant_id(%{name: name}), do: name
-
-  # The name a person knows the assistant by: the MCP Inspector, or the host of the address that
-  # names a listed client, whose whole address shows under it.
-  defp assistant(client_id) do
-    cond do
-      client_id == Client.inspector_id() -> "MCP Inspector"
-      URI.parse(client_id).host in [nil, ""] -> client_id
-      true -> URI.parse(client_id).host
-    end
-  end
-
-  defp may(scopes) do
-    if "ehos.mcp.write" in scopes, do: "read and change", else: "read"
-  end
-
-  # In UTC, as the column's head says, on one line.
-  defp at(%DateTime{} = at) do
-    assigns = %{at: Calendar.strftime(at, "%Y-%m-%d %H:%M")}
-    ~H|<span class="whitespace-nowrap">{@at}</span>|
-  end
-
-  @doc """
-  What the page says of an assistant's sign-in that could not be ended, which EHOS's API says too
-  (`EhosWeb.MeController`).
-  """
-  @spec assistant_refusal(:forbidden | :not_found) :: String.t()
-  def assistant_refusal(:not_found), do: "That sign-in has ended already."
-  def assistant_refusal(:forbidden), do: "Sign in to end an AI assistant's sign-in."
-
-  @impl true
-  def handle_event("end_assistant_sign_in", %{"id" => id}, socket) when is_binary(id) do
-    scope = socket.assigns.current_scope
-
-    case AssistantSignIns.revoke(scope, scope.person.id, id) do
-      :ok ->
-        {:noreply,
-         socket
-         |> stream_assistant_sign_ins()
-         |> put_flash(:info, "You ended the AI assistant's sign-in.")}
-
-      {:error, :not_found} ->
-        {:noreply,
-         socket
-         |> stream_assistant_sign_ins()
-         |> put_flash(:error, assistant_refusal(:not_found))}
-
-      {:error, :forbidden} ->
-        {:noreply, put_flash(socket, :error, assistant_refusal(:forbidden))}
-    end
-  end
-
-  def handle_event("end_assistant_sign_in", _params, socket), do: {:noreply, socket}
 end

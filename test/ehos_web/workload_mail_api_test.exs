@@ -5,6 +5,7 @@ defmodule EhosWeb.WorkloadMailAPITest do
   use EhosWeb.ConnCase, async: true, group: :ledger_application
 
   import Ecto.Query
+  import ExUnit.CaptureLog
   import Ehos.AccountsFixtures
   import Ehos.AuthorityFixtures
   import Ehos.ResourcesFixtures
@@ -22,6 +23,7 @@ defmodule EhosWeb.WorkloadMailAPITest do
   alias Ehos.Operator.Workload, as: OperatorWorkload
   alias Ehos.Repo
   alias Ehos.SignIn.{ClientsImpl, ClientsMock, Token}
+  alias EhosWeb.LargeBodies
 
   @moduletag evidence: "D-140"
 
@@ -152,12 +154,46 @@ defmodule EhosWeb.WorkloadMailAPITest do
     body["access_token"]
   end
 
+  # With its length, as an HTTP client sends it.
   defp send_mail(token, body, headers \\ []) do
+    json = Jason.encode!(body)
+
     build_conn()
     |> prepend_req_headers(headers)
     |> put_req_header("authorization", "Bearer #{token}")
     |> put_req_header("content-type", "application/json")
-    |> post(~p"/api/v1/mail", Jason.encode!(body))
+    |> put_req_header("content-length", Integer.to_string(byte_size(json)))
+    |> post(~p"/api/v1/mail", json)
+  end
+
+  # A large message holds the node's place until the process that sent it ends, as a connection's
+  # does after its answer: sent from a task, and the place free again once the task has ended.
+  defp send_large(token, body) do
+    conn = fn -> send_mail(token, body) end |> Task.async() |> Task.await(30_000)
+    await_free()
+    conn
+  end
+
+  # The registry drops a process's place once it learns the process ended.
+  defp await_free(tries \\ 100) do
+    case LargeBodies.hold(build_conn(), "test") do
+      {:ok, _conn} ->
+        LargeBodies.release()
+
+      {:busy, _holders} when tries > 0 ->
+        Process.sleep(10)
+        await_free(tries - 1)
+
+      {:busy, holders} ->
+        flunk("the node's place for a large body is still held, by #{inspect(holders)}")
+    end
+  end
+
+  defp stop(pid) do
+    ref = Process.monitor(pid)
+    Process.unlink(pid)
+    Process.exit(pid, :kill)
+    assert_receive {:DOWN, ^ref, :process, ^pid, :killed}
   end
 
   defp body(c),
@@ -256,8 +292,10 @@ defmodule EhosWeb.WorkloadMailAPITest do
 
     assert byte_size(Jason.encode!(body)) > 8_000_000
 
-    assert %{"messages" => [%{"sent" => true}]} =
-             c |> credential() |> send_mail(body) |> json_response(200)
+    conn = c |> credential() |> send_large(body)
+    assert %{"messages" => [%{"sent" => true}]} = json_response(conn, 200)
+    # The process that read it ends with the connection, and gives the node's place back.
+    assert get_resp_header(conn, "connection") == ["close"]
 
     assert_email_sent(fn email -> assert hd(email.attachments).data == data end)
 
@@ -307,6 +345,121 @@ defmodule EhosWeb.WorkloadMailAPITest do
       |> put_req_header("content-type", "application/json")
       |> post(~p"/api/v1/people", Jason.encode!(body))
     end
+  end
+
+  test "reads one large message at a time on a node, and answers another 429", c do
+    {:ok, _} = Agreements.agree(c.admin, c.ledger.id, c.target.id, %{level: :internal})
+    data = :binary.copy("0123456789", 700_000)
+    token = credential(c)
+
+    past_8_mb =
+      Map.put(body(c), "attachments", [
+        %{
+          "filename" => "big.txt",
+          "content_type" => "text/plain",
+          "content" => Base.encode64(data)
+        }
+      ])
+
+    # About 3 MB, its text escaped throughout: past the heap Plug decodes a body in by default.
+    text = String.duplicate(<<1>>, 256 * 1024)
+    escaped = Map.merge(body(c), %{"text" => text, "html" => text})
+    assert byte_size(Jason.encode!(escaped)) < 8_000_000
+
+    # Another large message, read and not yet answered.
+    test = self()
+
+    holder =
+      spawn_link(fn ->
+        {:ok, _conn} = LargeBodies.hold(build_conn(), "another-workload")
+        send(test, :held)
+        Process.sleep(:infinity)
+      end)
+
+    assert_receive :held
+
+    log =
+      capture_log(fn ->
+        for body <- [past_8_mb, escaped] do
+          conn = send_mail(token, body)
+
+          assert json_response(conn, 429) == %{
+                   "error" => "too_many_calls",
+                   "message" => "Too many calls. Try again in 15 seconds."
+                 }
+
+          assert get_resp_header(conn, "retry-after") == ["15"]
+          # Part of the body is unread, so over HTTP/1 the connection ends with this answer.
+          assert get_resp_header(conn, "connection") == ["close"]
+        end
+      end)
+
+    {:ok, %{"sub" => workload}} = Credentials.verify(token, "ehos")
+
+    assert log =~
+             "A large message of workload #{workload} was refused: the node reads one of " <>
+               "workload another-workload"
+
+    refute_email_sent()
+
+    # A message within 8 MB and Plug's default heap costs what any body does.
+    conn = send_mail(token, body(c))
+    assert %{"messages" => [%{"sent" => true}]} = json_response(conn, 200)
+    assert get_resp_header(conn, "connection") == []
+
+    stop(holder)
+    await_free()
+
+    for body <- [past_8_mb, escaped] do
+      assert %{"messages" => [%{"sent" => true}]} =
+               token |> send_large(body) |> json_response(200)
+    end
+  end
+
+  test "reads a message as large as it takes, its text and HTML escaped throughout", c do
+    {:ok, _} = Agreements.agree(c.admin, c.ledger.id, c.target.id, %{level: :internal})
+    # JSON writes each character as \u0001: past the heap Plug decodes a body in by default.
+    text = String.duplicate(<<1>>, 256 * 1024)
+    content = Base.encode64(:binary.copy("0123456789abcdef", 32 * 1024))
+
+    attachments =
+      for n <- 1..20,
+          do: %{
+            "filename" => "part-#{n}.txt",
+            "content_type" => "text/plain",
+            "content" => content
+          }
+
+    body = Map.merge(body(c), %{"text" => text, "html" => text, "attachments" => attachments})
+
+    assert %{"messages" => [%{"sent" => true}]} =
+             c |> credential() |> send_large(body) |> json_response(200)
+
+    assert_email_sent(fn email -> assert email.text_body == text end)
+  end
+
+  test "decodes a body within its limit in a bounded heap", c do
+    # About 13 MB, within the length the route reads, and more than its heap holds decoded.
+    dense = "[" <> String.duplicate("{},", div(Ehos.Mail.max_body_bytes(), 4)) <> "{}]"
+    assert byte_size(dense) < Ehos.Mail.max_body_bytes() - 100
+    token = credential(c)
+
+    body = ~s({"attachments":#{dense}})
+
+    # Refused in the node's place, which the connection gives back as it ends with the answer.
+    fn ->
+      assert_error_sent 413, fn ->
+        build_conn()
+        |> put_req_header("authorization", "Bearer #{token}")
+        |> put_req_header("content-type", "application/json")
+        |> put_req_header("content-length", Integer.to_string(byte_size(body)))
+        |> post(~p"/api/v1/mail", body)
+      end
+    end
+    |> Task.async()
+    |> Task.await(30_000)
+
+    await_free()
   end
 
   test "answers mail_disabled while the installation sends no mail", c do

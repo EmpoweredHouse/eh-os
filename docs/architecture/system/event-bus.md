@@ -4,7 +4,7 @@
 
 **Maturity:** [Built](../../evidence/stage-17.md) ([what it means](../glossary.md#how-real-a-part-is))
 
-**Records:** [D-41](../../adr/0041-integration-events-publish-consumes-and-inbox.md), [D-206](../../adr/0206-events-between-applications-travel-over-nats-jetstream-which-the-chart-installs-through-a-bus-proxy-of-each-application-s-own-that-holds-its-credential-and-checks-what-it-publishes.md), [D-210](../../adr/0210-an-application-s-adapter-talks-to-its-bus-proxy-in-json-over-http-under-v1-with-a-batch-to-publish-a-long-poll-per-durable-consumer-and-an-opaque-acknowledgement.md), [D-216](../../adr/0216-a-message-a-subscriber-does-not-take-after-ten-deliveries-is-parked-in-its-environment-where-a-person-sees-it-and-delivers-it-again-or-drops-it.md), [D-218](../../adr/0218-a-message-is-delivered-again-only-into-room-its-publisher-s-stream-has-without-pushing-out-a-message-a-subscriber-has-not-taken.md)
+**Records:** [D-41](../../adr/0041-integration-events-publish-consumes-and-inbox.md), [D-206](../../adr/0206-events-between-applications-travel-over-nats-jetstream-which-the-chart-installs-through-a-bus-proxy-of-each-application-s-own-that-holds-its-credential-and-checks-what-it-publishes.md), [D-210](../../adr/0210-an-application-s-adapter-talks-to-its-bus-proxy-in-json-over-http-under-v1-with-a-batch-to-publish-a-long-poll-per-durable-consumer-and-an-opaque-acknowledgement.md), [D-216](../../adr/0216-a-message-a-subscriber-does-not-take-after-ten-deliveries-is-parked-in-its-environment-where-a-person-sees-it-and-delivers-it-again-or-drops-it.md), [D-218](../../adr/0218-a-message-is-delivered-again-only-into-room-its-publisher-s-stream-has-without-pushing-out-a-message-a-subscriber-has-not-taken.md), [D-226](../../adr/0226-the-governance-plane-writes-since-when-each-grant-of-a-subscription-is-in-force-and-the-operator-starts-a-durable-consumer-there-and-makes-again-one-an-earlier-grant-made.md), [D-228](../../adr/0228-a-grant-takes-a-new-time-later-than-its-last-whenever-its-version-in-force-may-have-broken-it-and-the-operator-makes-again-at-once-a-consumer-whose-new-grant-is-ahead-of-its-clock.md), [D-231](../../adr/0231-a-consumer-the-operator-makes-again-at-once-for-a-grant-ahead-of-its-clock-starts-at-the-remake-not-at-the-grant-s-time.md)
 
 **Known gaps:** [G-14](../../ADR.md#g-14)
 
@@ -23,7 +23,14 @@ ephemeral environment waits for it, and a production one is ready without it
 ([`Ehos.Operator.Nats.Accounts`](../../../lib/ehos/operator/nats/accounts.ex)). In each
 environment's account, the operator makes a stream for each application that publishes there and a
 durable consumer for each engine consumer granted a name, from the environment's deployments, and
-deletes those no longer in force. A stream the server lost is made again, and the environment's
+deletes those no longer in force. A durable consumer starts when its grant came in force, which
+the governance plane keeps and writes into the subscriber's deployment. The time it writes is never
+earlier than one the deployment carried before, and the consumer keeps it. When a later grant
+replaces the one that made it, the operator purges its parked copies and makes it again, so that a subscriber gets every event published while its grant was in
+force and none from outside it, once a pass has made the consumer again, while the clocks agree, and but for the cases in
+"What it does not protect", below
+([D-226](../../adr/0226-the-governance-plane-writes-since-when-each-grant-of-a-subscription-is-in-force-and-the-operator-starts-a-durable-consumer-there-and-makes-again-one-an-earlier-grant-made.md),
+[`Ehos.Deployments.Granting`](../../../lib/ehos/deployments/granting.ex)). A stream the server lost is made again, and the environment's
 status names its publisher, whose relay a person resets
 ([`Ehos.Operator.Nats.Streams`](../../../lib/ehos/operator/nats/streams.ex),
 `test/cluster/nats_streams_test.exs`). On the same pass, the operator reads how each durable
@@ -39,7 +46,11 @@ payload, and whoever may deploy the subscriber there has it delivered again to t
 consumer alone, or dropped, through a request the operator does on its next pass. A copy goes
 back into its publisher's stream only while it fits half of the stream's free bytes and of the
 bytes of the oldest messages every durable consumer of the stream acknowledged, an estimate from
-the stream's average message size. A request that does not fit waits, and the status says why
+the stream's average message size. For a durable consumer the pass did not read, the operator uses
+what it read of that consumer at an earlier pass, if that can be of the stream as it is now. It
+keeps this in its memory, and forgets it before it asks NATS to make the consumer again. It
+forgets every floor when it restarts or leads again after another replica. Without a floor, the
+room counts the free bytes alone. A request that does not fit waits, and the status says why
 ([`Ehos.Operator.Nats.Parking`](../../../lib/ehos/operator/nats/parking.ex),
 [`Ehos.Deployments.Parked`](../../../lib/ehos/deployments/parked.ex),
 `test/cluster/parked_messages_test.exs`). EHOS's image starts as a bus proxy, which publishes only
@@ -133,6 +144,74 @@ Whatever carries the events has to meet what ehos_contract already asks of a bus
     What it reports is as old as its last read, which is older while NATS does not answer. It
     does not see a message the server never delivered that the stream drops while others wait: it
     can report the consumer at risk before, not the loss after.
+  - A pass of an environment's events starts no new work after 25 seconds, and the next pass
+    continues. If NATS answers slowly, the operator can make a consumer, read the advisories of
+    messages not taken, and do what people asked several passes late. A consumer made late still
+    starts when its grant came in force. The advisories of messages not taken go before the requests of people on about half
+    of the passes, so that neither waits for the other for long. A request for all of a
+    consumer's copies leaves those parked in the same pass. If NATS stays slow until the store of
+    advisories is full, NATS drops the oldest, and they count as unseen.
+  - Where a consumer starts compares the governance plane's clock with the NATS server's, which
+    nothing keeps together: the consumer gets the events of their difference from before its
+    grant, or misses those of it after. Whether to make a consumer again compares only times the
+    governance plane wrote ([D-226](../../adr/0226-the-governance-plane-writes-since-when-each-grant-of-a-subscription-is-in-force-and-the-operator-starts-a-durable-consumer-there-and-makes-again-one-an-earlier-grant-made.md)).
+  - Until a pass makes a consumer again, the subscriber can fetch from the consumer in place,
+    with what was published while its grant was revoked. The workload and its bus proxy get the
+    grant from the deployment's own controller. The environment's pass decides from what NATS
+    lists of each stream's consumers, before it makes any: a stream the pass does not list, as
+    while NATS is slow or does not answer, waits for a later pass. A time the operator refuses
+    keeps the consumer as it is, with what it holds, but for one an earlier grant made: when the
+    new grant is more than 1 minute ahead of the operator's clock, the pass makes that consumer
+    again at once, starting at the new grant's time, and still refuses the time. NATS reads that
+    time when it makes the consumer, to choose its first message: while the time is ahead of the
+    NATS server's clock as well, that is the next message published, so the remake, not the grant's time, is where the
+    consumer starts, and the consumer and its parked copies take what is published after it,
+    though a request to deliver such a copy again waits while the time is ahead
+    ([#2529](https://github.com/EmpoweredHouse/eh-os/issues/2529)). Unverified, NATS may choose again
+    when it recovers a consumer that has delivered nothing, after a restart or a change of leader;
+    a time still ahead then skips what was published since the remake
+    ([#2530](https://github.com/EmpoweredHouse/eh-os/issues/2530)). While it is ahead, a pass
+    that does not know when NATS made the consumer drops a message the subscriber did not take
+    after ten deliveries without parking it or counting it as lost
+    ([#2531](https://github.com/EmpoweredHouse/eh-os/issues/2531);
+    [D-228](../../adr/0228-a-grant-takes-a-new-time-later-than-its-last-whenever-its-version-in-force-may-have-broken-it-and-the-operator-makes-again-at-once-a-consumer-whose-new-grant-is-ahead-of-its-clock.md),
+    [D-231](../../adr/0231-a-consumer-the-operator-makes-again-at-once-for-a-grant-ahead-of-its-clock-starts-at-the-remake-not-at-the-grant-s-time.md)).
+  - A consumer made again loses the messages it had not acknowledged, and its parked copies.
+    When the new grant is ahead and a pass deleted the consumer during the revocation, or the
+    remake fails after the delete, no consumer is made until the operator's clock is within
+    1 minute of the grant, and the subscriber misses what was published until then
+    ([D-231](../../adr/0231-a-consumer-the-operator-makes-again-at-once-for-a-grant-ahead-of-its-clock-starts-at-the-remake-not-at-the-grant-s-time.md)). The
+    database counts each change of a version in force, whoever writes it, and a grant keeps its
+    time only while no change it did not make came between; the writer of the object gives a new
+    time to one another writer's change may have broken. A revoked grant keeps its last time, and
+    a new time is at least one second after it. Both hold once a governance plane of this version
+    writes the object, and while the grant's row is kept: a removal of the application or its
+    version in force drops it, and so does a put by an older governance plane. A consumer still waiting
+    when EHOS first keeps the times starts then. A consumer deleted for its revoked grant keeps its
+    parked copies for a person to drop. The operator delivers none again whose message was
+    published before the grant of the consumer that would take it, unless that consumer parked it.
+    A consumer made long after its grant, as one deleted by hand, gets its stream's messages since
+    the grant again, up to the stream's maximum age, and the inbox drops those it took before.
+  - The governance plane decides from when a new consumer reads, back to the stream's maximum
+    age. Admission does not let a consumer's time move earlier, and the operator does not make a
+    consumer again for an earlier time; a consumer added, or added again, starts wherever the
+    deployment says. If the governance plane's table holds an earlier time than the deployment
+    carries, as after a restore from a backup, the later time stays while the deployment carries
+    it. A consumer made after that on a stream already there starts at the later time, and misses
+    the events published between the two times. A compromised governance plane can already grant
+    itself any event
+    ([the governance plane's trust boundary](../cross-cutting/governance-plane-trust.md)).
+  - A deployment that carries no grants' times, written by a governance plane before them or with
+    a chart that drops them, gets its consumers as before: a consumer starts 5 minutes before the
+    pass that first wanted it, a release restarts that wait, and a consumer in place is kept, also
+    when its grant was revoked and given again while no pass ran
+    ([#2413](https://github.com/EmpoweredHouse/eh-os/issues/2413)). So is a consumer made before
+    the times, until a pass gives it its grant's time.
+  - If NATS is restored from a backup while the operator keeps running, what the operator read
+    of a durable consumer can be more than the consumer has acknowledged now, until a pass reads
+    it again. The room for a message delivered again is then too large, and a message a subscriber
+    has not taken can leave its stream
+    ([#2300](https://github.com/EmpoweredHouse/eh-os/issues/2300)).
   - A parked message is kept until a person delivers it again or drops it, in a store of the
     account as large as one stream. While that store is full, the operator parks nothing more,
     and a message not taken leaves its stream at the stream's limits, which the environment's

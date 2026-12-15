@@ -46,6 +46,10 @@ config :ehos, Ehos.Environments.Settings, impl: Ehos.Environments.SettingsMock
 config :ehos, Ehos.SignIn.Settings, impl: Ehos.SignIn.SettingsMock
 config :ehos, Ehos.SignIn.ClientDocument, impl: Ehos.SignIn.ClientDocumentMock
 
+# D-222: GitHub, and the installation's GitHub App, are mocks; a test of linking says what each answers.
+config :ehos, Ehos.DeploymentIdentities.GitHub, impl: Ehos.DeploymentIdentities.GitHubMock
+config :ehos, Ehos.DeploymentIdentities.GitHubApp, impl: Ehos.DeploymentIdentities.GitHubAppMock
+
 # Disable swoosh api client as it is only required for production adapters
 config :swoosh, :api_client, false
 
@@ -122,6 +126,7 @@ config :ehos, Ehos.SignIn.Clients, impl: Ehos.SignIn.ClientsMock
 config :ehos, Ehos.Clock, impl: Ehos.ClockMock
 config :ehos, Ehos.DNS, impl: Ehos.DNSMock
 config :ehos, Ehos.RateLimit, impl: Ehos.RateLimitMock
+config :ehos, Ehos.Environments.ShownStatus, impl: Ehos.Environments.ShownStatusMock
 
 # Tests make the poller's passes themselves (Ehos.Deployments.Poller.pass/1), take ephemeral
 # environments down themselves (Ehos.EnvironmentLifecycle.expire_due/1), check the DNS records themselves

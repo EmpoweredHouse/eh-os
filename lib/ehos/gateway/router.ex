@@ -5,11 +5,12 @@ defmodule Ehos.Gateway.Router do
   session's key. The TLS handshake has already refused a client without a certificate.
 
   Before the upgrade it refuses a malformed request (400), a source address past its 60 requests a
-  minute (429) and a replica at its bound (429) with no call; asks the governance plane to resolve the tunnel with the fingerprint of the client's key,
+  minute (429) and a replica whose places are all held (429, `Ehos.Gateway.Tunnels`) with no call;
+  asks the governance plane to resolve the tunnel with the fingerprint of the client's key,
   answering its refusal (403, 409 with the end reason, 429) or its silence (503); and connects to
   the session's instance, 502 when it cannot. The target is the governance plane's answer, never
-  the request's. Each refusal is D-179's JSON body, from `EhosTunnel.Protocol`, the package `ehosctl` shares
-  (D-180).
+  the request's. Each refusal is D-179's JSON body, from `EhosTunnel.Protocol`, the package
+  `ehosctl` shares (D-180).
   """
 
   use Plug.Router, copy_opts_to_assign: :gateway
@@ -40,17 +41,15 @@ defmodule Ehos.Gateway.Router do
          {:ok, session} <- session_id(id),
          {:ok, fingerprint} <- fingerprint(conn),
          :ok <- within_bound(conn),
-         :ok <- room(opts),
          tunnel = Ecto.UUID.generate(),
-         {:ok, target} <- resolved(opts, session, fingerprint, tunnel),
-         {:ok, socket} <- connected(opts, target, tunnel, session) do
+         :ok <- room(opts, tunnel),
+         {:ok, target, socket} <- opened(opts, session, fingerprint, tunnel) do
       state = %{
         socket: socket,
         tunnel: tunnel,
         session: session,
         source: source(conn),
         expires_at: target.expires_at,
-        tunnels: opts[:tunnels],
         checker: opts[:checker]
       }
 
@@ -122,11 +121,30 @@ defmodule Ehos.Gateway.Router do
     end
   end
 
-  defp room(opts) do
-    if Tunnels.count(opts[:tunnels]) < opts[:settings].max_tunnels,
-      do: :ok,
-      else:
+  # The place is reserved before the governance plane is asked, and held by this process, which
+  # becomes the tunnel's at the upgrade: upgrades that arrive together never pass the bound (#2229).
+  defp room(opts, tunnel) do
+    case Tunnels.reserve(opts[:tunnels], tunnel, opts[:settings].max_tunnels) do
+      :ok ->
+        :ok
+
+      :full ->
         {:refuse, :too_many, "The data gateway holds all the tunnels it may. Try again later."}
+    end
+  end
+
+  # A tunnel refused after its place was reserved gives the place back. A resolved tunnel is open
+  # from then on, so a check while it connects to the instance reports it and its slot stays.
+  defp opened(opts, session, fingerprint, tunnel) do
+    with {:ok, target} <- resolved(opts, session, fingerprint, tunnel),
+         :ok = Tunnels.register(opts[:tunnels], tunnel, session),
+         {:ok, socket} <- connected(opts, target, tunnel, session) do
+      {:ok, target, socket}
+    else
+      refusal ->
+        :ok = Tunnels.release(opts[:tunnels])
+        refusal
+    end
   end
 
   defp resolved(opts, session, fingerprint, tunnel) do

@@ -398,6 +398,10 @@ tests:
       - equal:
           path: spec.template.spec.containers[0].resources.requests.cpu
           value: 100m
+      # #2284: at 256Mi, a gateway pod is OOMKilled as it starts.
+      - equal:
+          path: spec.template.spec.containers[0].resources.limits.memory
+          value: 512Mi
       - matchRegex:
           path: spec.template.spec.containers[0].env[2].value
           pattern: '"maxTunnels":500'
@@ -408,3 +412,23 @@ tests:
     asserts:
       - hasDocuments:
           count: 0
+
+  - it: lets a drain stop one of its pods at a time
+    template: templates/gateway.yaml
+    documentSelector:
+      path: kind
+      value: PodDisruptionBudget
+    asserts:
+      - equal:
+          path: metadata.namespace
+          value: ehos-system
+      - equal:
+          path: spec
+          value:
+            maxUnavailable: 1
+            unhealthyPodEvictionPolicy: AlwaysAllow
+            selector:
+              matchLabels:
+                app.kubernetes.io/name: ehos
+                app.kubernetes.io/instance: ehos
+                app.kubernetes.io/component: gateway

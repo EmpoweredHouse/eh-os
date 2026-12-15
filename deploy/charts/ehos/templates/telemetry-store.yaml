@@ -1,9 +1,11 @@
 {{- /*
 The store (D-94): VictoriaLogs, single-node. The applications' lines are tenant 1 and EHOS's own
-tenant 2; nobody writes to 0:0, where a query without headers falls. It answers only the collector,
-which writes, and the governance plane's server, which reads, both with the password generated
-here or named in telemetry.store.existingSecret, and reaches nothing. Its volume and its password
-outlive an uninstall, so a reinstall keeps the logs and can still read them.
+tenant 2; nobody writes to 0:0, where a query without headers falls. It answers only its proxy
+(D-232), which lets the collector insert and the governance plane's server select, each with a
+password of its own, generated here or named in telemetry.store.existingSecret. The paths that
+detach a day, merge, flush or delete take a key only the store reads. It reaches nothing. Its
+volume and its credentials outlive an uninstall, so a reinstall keeps the logs and can still read
+them.
 */ -}}
 {{- if and (include "ehos.telemetryEnabled" .) .Values.telemetry.store.enabled }}
 {{- $name := include "ehos.telemetryStore" . -}}
@@ -18,8 +20,21 @@ outlive an uninstall, so a reinstall keeps the logs and can still read them.
 {{- if not (regexMatch "^([1-9][0-9]*[dwy]|(2[4-9]|[3-9][0-9]|[1-9][0-9]{2,})h)$" (toString $store.retention)) -}}
 {{- fail (printf "telemetry.store.retention must be at least a day, in whole hours, days, weeks or years, such as 7d or 48h, not %q" (toString $store.retention)) -}}
 {{- end -}}
-{{- if not $store.existingSecret }}
-{{- $existing := lookup "v1" "Secret" $namespace $name -}}
+{{- $keys := list "collector-password" "governance-password" "admin-key" -}}
+{{- if $store.existingSecret }}
+{{- /* A render without the cluster finds nothing here, and the pods report a missing key. */ -}}
+{{- $named := lookup "v1" "Secret" $namespace $store.existingSecret -}}
+{{- if $named }}
+{{- range $keys }}
+{{- /* vmauth puts a password into its configuration as text, and an empty admin-key opens its paths. */ -}}
+{{- if not (regexMatch "^[A-Za-z0-9]{16,}$" (index ($named.data | default dict) . | default "" | b64dec)) }}
+{{- fail (printf "telemetry.store.existingSecret %q needs a key %q of at least 16 letters and digits: since D-232 it holds collector-password, governance-password and admin-key (the chart's README, \"The log store's credentials\")" $store.existingSecret .) -}}
+{{- end }}
+{{- end }}
+{{- end }}
+{{- else }}
+{{- /* D-232: a key found is kept; a key missing, as on an upgrade from one password, is made. */ -}}
+{{- $existing := (lookup "v1" "Secret" $namespace $name).data | default dict -}}
 apiVersion: v1
 kind: Secret
 metadata:
@@ -32,10 +47,8 @@ metadata:
     helm.sh/resource-policy: keep
 type: Opaque
 data:
-  {{- if $existing }}
-  password: {{ index $existing.data "password" }}
-  {{- else }}
-  password: {{ randAlphaNum 48 | b64enc }}
+  {{- range $keys }}
+  {{ . }}: {{ index $existing . | default (randAlphaNum 48 | b64enc) }}
   {{- end }}
 {{- end }}
 ---
@@ -93,12 +106,22 @@ spec:
             - -retentionPeriod={{ $store.retention }}
             - -retention.maxDiskUsagePercent={{ $percent }}
             - -httpListenAddr=:9428
-            - -httpAuth.username=ehos
-            - -httpAuth.password=file:///etc/victorialogs/password
+            # D-232: the store checks no password (-httpAuth.*), so each path that detaches a day,
+            # merges, flushes, logs streams or deletes takes a key that no client holds. Without
+            # it, such a path would be open to whoever reaches the store.
+            - -partitionManageAuthKey=file:///etc/victorialogs/admin-key
+            - -forceMergeAuthKey=file:///etc/victorialogs/admin-key
+            - -forceFlushAuthKey=file:///etc/victorialogs/admin-key
+            - -logNewStreamsAuthKey=file:///etc/victorialogs/admin-key
+            - -deleteAuthKey=file:///etc/victorialogs/admin-key
+            - -pprofAuthKey=file:///etc/victorialogs/admin-key
+            # The paths a cluster of VictoriaLogs uses between its nodes, which write and read
+            # every tenant: a single node has no use for them.
+            - -internalinsert.disable
+            - -internalselect.disable
           ports:
             - name: http
               containerPort: 9428
-          # /health answers without the password; nothing else does.
           readinessProbe:
             httpGet:
               path: /health
@@ -116,19 +139,19 @@ spec:
           volumeMounts:
             - name: data
               mountPath: /data
-            - name: password
+            - name: admin-key
               mountPath: /etc/victorialogs
               readOnly: true
       volumes:
         - name: data
           persistentVolumeClaim:
             claimName: {{ $name }}
-        - name: password
+        - name: admin-key
           secret:
             secretName: {{ include "ehos.telemetryStoreSecret" . }}
             items:
-              - key: password
-                path: password
+              - key: admin-key
+                path: admin-key
 ---
 apiVersion: v1
 kind: Service
@@ -146,8 +169,8 @@ spec:
       port: 9428
       targetPort: http
 ---
-# D-94: the collector writes and the governance plane's server reads; no other pod reaches the
-# store, and it reaches nothing.
+# D-232: only the proxy reaches the store, which checks no password of its own on insert and
+# select; the store reaches nothing.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -165,10 +188,7 @@ spec:
     - from:
         - podSelector:
             matchLabels:
-              {{- include "ehos.selectorLabels" (dict "context" . "component" "telemetry-collector") | nindent 14 }}
-        - podSelector:
-            matchLabels:
-              {{- include "ehos.selectorLabels" (dict "context" . "component" "governance") | nindent 14 }}
+              {{- include "ehos.selectorLabels" (dict "context" . "component" "telemetry-store-proxy") | nindent 14 }}
       ports:
         - port: 9428
           protocol: TCP

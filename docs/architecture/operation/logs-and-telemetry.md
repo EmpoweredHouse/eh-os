@@ -4,7 +4,7 @@
 
 **Maturity:** [Built](../../evidence/stage-15.md) ([what it means](../glossary.md#how-real-a-part-is))
 
-**Records:** [D-93](../../adr/0093-every-workload-s-logs-and-traces-go-to-a-collector-ehos-runs-are-kept-per-application-and-environment-and-are-read-through-ehos.md), [D-94](../../adr/0094-victorialogs-keeps-the-logs-and-every-query-is-narrowed-to-one-application-and-environment-by-a-filter-the-store-enforces.md), [D-96](../../adr/0096-the-log-collector-keeps-its-read-offsets-in-a-directory-on-the-node-handed-to-it-by-a-step-that-may-only-chown.md), [D-97](../../adr/0097-the-api-follows-logs-as-server-sent-events-each-tail-checked-again-every-fifteen-seconds-and-ended-after-an-hour.md), [D-102](../../adr/0102-an-application-s-logs-are-read-through-a-role-of-their-own-bound-per-application-and-the-platform-operator-reads-only-ehos-s-own.md)
+**Records:** [D-93](../../adr/0093-every-workload-s-logs-and-traces-go-to-a-collector-ehos-runs-are-kept-per-application-and-environment-and-are-read-through-ehos.md), [D-94](../../adr/0094-victorialogs-keeps-the-logs-and-every-query-is-narrowed-to-one-application-and-environment-by-a-filter-the-store-enforces.md), [D-96](../../adr/0096-the-log-collector-keeps-its-read-offsets-in-a-directory-on-the-node-handed-to-it-by-a-step-that-may-only-chown.md), [D-97](../../adr/0097-the-api-follows-logs-as-server-sent-events-each-tail-checked-again-every-fifteen-seconds-and-ended-after-an-hour.md), [D-102](../../adr/0102-an-application-s-logs-are-read-through-a-role-of-their-own-bound-per-application-and-the-platform-operator-reads-only-ehos-s-own.md), [D-225](../../adr/0225-an-installation-s-evidence-leaves-the-server-over-otlp-to-a-receiver-the-company-holds-its-security-logs-and-its-audit-record-as-log-lines.md), [D-232](../../adr/0232-vmauth-in-front-of-the-log-store-lets-the-collector-only-write-and-the-governance-plane-only-read-and-no-pod-holds-the-key-that-detaches-a-day.md)
 
 <!-- /generated -->
 
@@ -42,8 +42,14 @@ keeps none.
 
 ## Read
 
-Only through EHOS: its console, its API and `ehosctl logs`. Only the governance plane and the
-collector reach the store.
+Only through EHOS: its console, its API and `ehosctl logs`. The **log store's proxy**, vmauth,
+stands in front of the store, and nothing else reaches it. The proxy lets the collector only write
+and the governance plane only read, each with a password of its own. The store's paths that take a
+day out of every query, merge, flush or delete need a key that only the store holds
+([D-232](../../adr/0232-vmauth-in-front-of-the-log-store-lets-the-collector-only-write-and-the-governance-plane-only-read-and-no-pod-holds-the-key-that-detaches-a-day.md)).
+For the time being, anything that fills the node's disk still pushes the oldest days out, since
+the store drops them when its disk fills
+([#2443](https://github.com/EmpoweredHouse/eh-os/issues/2443)).
 
 - **An application's logs** need `ehos.telemetry.read` on that application in that environment. The
   application's administrators and the administrator of the whole platform hold it, and the log
@@ -61,17 +67,26 @@ credential it was opened with expires ([D-97](../../adr/0097-the-api-follows-log
 
 - **The separation is a filter, not a wall.** EHOS chooses the filter, so a compromised governance
   plane reads every application's logs.
-- **The collector holds the store's one credential**, which reads and writes every tenant, and every
-  workload reaches the collector. Compromised, it reads every log, EHOS's own included, and writes
-  any line, attributed as it likes
-  ([D-94](../../adr/0094-victorialogs-keeps-the-logs-and-every-query-is-narrowed-to-one-application-and-environment-by-a-filter-the-store-enforces.md)).
-- **The governance plane can add lines** to any application's logs and to EHOS's own, OpenBao's audit
-  among them, because one credential writes and reads
-  ([#560](https://github.com/EmpoweredHouse/eh-os/issues/560)).
+- **The collector writes any line**, to any application's logs and to EHOS's own, attributed as it
+  likes and dated on any day the store keeps, and every workload reaches the collector. It cannot
+  read the store
+  ([D-232](../../adr/0232-vmauth-in-front-of-the-log-store-lets-the-collector-only-write-and-the-governance-plane-only-read-and-no-pod-holds-the-key-that-detaches-a-day.md)).
+- **A line is pushed out by volume.** The store drops its oldest days when the node's disk fills,
+  whoever fills it: a workload that logs a lot, or one a compromised governance plane deploys.
+  EHOS's own lines and OpenBao's audit go with them
+  ([#2443](https://github.com/EmpoweredHouse/eh-os/issues/2443)).
+- **The proxy holds both passwords.** Compromised, it reads and writes every tenant, though it holds
+  no key to the store's administrative paths
+  ([D-232](../../adr/0232-vmauth-in-front-of-the-log-store-lets-the-collector-only-write-and-the-governance-plane-only-read-and-no-pod-holds-the-key-that-detaches-a-day.md)).
 - **Plain HTTP inside the installation.** Workloads send to the collector, and the collector and the
-  governance plane reach the store, without TLS ([certificates](certificates.md#what-is-not-tls)).
+  governance plane reach the store through its proxy, without TLS ([certificates](certificates.md#what-is-not-tls)).
 - **One workload can crowd the others out**: the collector's queue is shared and not rationed
   ([#458](https://github.com/EmpoweredHouse/eh-os/issues/458)).
+- **Evidence is not yet kept off the server.** The target is that the lines an investigation needs,
+  EHOS's own, OpenBao's audit, the ingress controller's requests, the API server's actions and the
+  server's own logs, are evidence, sent to a receiver for evidence the company holds
+  ([D-225](../../adr/0225-an-installation-s-evidence-leaves-the-server-over-otlp-to-a-receiver-the-company-holds-its-security-logs-and-its-audit-record-as-log-lines.md)). Today they leave only when the installation binds a destination, and the last
+  three are not collected.
 
 ## Where the detail is
 

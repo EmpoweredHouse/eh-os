@@ -1,7 +1,0 @@
-project: ehos
-kind: Fixed
-body: If several sign-ins from one AI assistant need its client document at the same time, EHOS fetches the document one time for all of them. A step back of the server clock does not keep a document longer.
-time: 2026-12-08T12:57:54.25957+01:00
-custom:
-    Breaking: "No"
-    Issue: EmpoweredHouse/eh-os#2160

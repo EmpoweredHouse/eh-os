@@ -65,3 +65,46 @@
     padding-block: 0;
   }
 }
+
+/* The tabs of an object run under the padding of the main column, to its edges (Layouts.app). */
+#main #object-tabs {
+  @apply -mx-5 px-5 sm:-mx-7 sm:px-7;
+}
+
+/* A row of a list that opens its object (docs/DESIGN.md, "Lists"): the link of its last cell
+   covers the whole row. */
+@utility row-opens {
+  position: relative;
+  cursor: pointer;
+
+  & [data-row-link]::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+  }
+}
+
+/* Each other control in such a row stays above the link, so a button or a link in a cell still
+   does its own action, and text with a title still shows its tooltip. In the components layer, so
+   that a utility on the control, such as absolute or sr-only, still wins. */
+@layer components {
+  .row-opens :is(a, button, input, select, textarea, summary, label, [title]):not([data-row-link]) {
+    position: relative;
+    z-index: 1;
+  }
+}
+
+/* A field's label above its control wraps, as daisyUI's .label does not: a long label kept on one
+   line widened its fieldset, and the control with it, past a narrow card. In the utilities layer,
+   where daisyUI emits .label, so that these selectors win over it by specificity and a utility on
+   the element still wins over them. */
+@layer utilities {
+  .fieldset > .label,
+  .fieldset > label > .label {
+    white-space: normal;
+  }
+
+  .fieldset > * {
+    min-width: 0;
+  }
+}

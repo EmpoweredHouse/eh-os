@@ -35,21 +35,19 @@ defmodule EhosWeb.LandscapeLive do
   def render(assigns) do
     ~H"""
     <Layouts.app flash={@flash} current_scope={@current_scope} navigation={@navigation}>
-      <.header>
-        <%= if @environment do %>
-          The landscape of {@environment.name}
-        <% else %>
-          Landscape
-        <% end %>
-        <:subtitle>
-          The landscape shows the applications in this environment that you can see. A line joins
-          an application that publishes an event to each application that subscribes to it. The
-          latest active deployment of each application declares these events.
-          <.docs_link path="architecture/system/landscape.md">
-            The landscape of applications
-          </.docs_link>
-        </:subtitle>
-      </.header>
+      <%!-- D-223: the map of an environment, with a switcher to the others the reader may read. --%>
+      <.object_header
+        title={if(@environment, do: "The landscape of #{@environment.name}", else: "Landscape")}
+        switcher={switcher(@environments, @environment)}
+      />
+      <p id="landscape-explained" class="text-sm text-fg-secondary">
+        The landscape shows the applications in this environment that you can see. A line joins
+        an application that publishes an event to each application that subscribes to it. The
+        latest active deployment of each application declares these events.
+        <.docs_link path="architecture/system/landscape.md">
+          The landscape of applications
+        </.docs_link>
+      </p>
 
       <p :if={@environments == []} id="landscape-none" class="text-sm text-fg-secondary">
         {refusal(:none, nil)}
@@ -179,7 +177,7 @@ defmodule EhosWeb.LandscapeLive do
         <%!-- D-137: how many are left out for this reader, and never which. --%>
         <p :if={@landscape.hidden_applications > 0} id="landscape-hidden">
           {hidden(@landscape.hidden_applications)}
-          <.link id="landscape-hidden-roles" navigate={~p"/me"}>My roles</.link>
+          <.link id="landscape-hidden-roles" navigate={~p"/account/roles"}>My roles</.link>
           lists the roles that you hold.
         </p>
       </section>
@@ -252,6 +250,29 @@ defmodule EhosWeb.LandscapeLive do
       >{name}</.link>{if index < length(@names) - 1, do: ","}
     </span>
     """
+  end
+
+  # The other environments whose landscape the reader may read, production first.
+  defp switcher(_environments, nil), do: nil
+
+  defp switcher(environments, environment) do
+    item = &%{id: &1.name, label: &1.name, to: ~p"/landscape?#{[environment: &1.name]}"}
+
+    %{
+      sections:
+        for(
+          {label, type} <- [{"Production", :production}, {"Other environments", nil}],
+          items =
+            for(
+              other <- environments,
+              if(type, do: other.type == type, else: other.type != :production),
+              do: item.(other)
+            ),
+          items != [],
+          do: {label, items}
+        ),
+      current: environment.name
+    }
   end
 
   # The environment's own address, from before the page was in the menu (#1079).

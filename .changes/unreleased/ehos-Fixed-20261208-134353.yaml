@@ -1,7 +1,0 @@
-project: ehos
-kind: Fixed
-body: The preview of a deployment, on the deploy page and through the API, says when the deployment needs ehos.application.register because its assistant document opens a capability to an assistant. Through the API, the preview reads the assistant document of the body of the deployment, and can answer 429 too_many_calls as a deployment does.
-time: 2026-12-08T13:43:53.256625+01:00
-custom:
-    Breaking: "No"
-    Issue: EmpoweredHouse/eh-os#2048

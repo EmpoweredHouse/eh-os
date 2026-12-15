@@ -16,7 +16,7 @@ defmodule Ehos.Deployments.Parked do
   consumer's, and the copy the person saw.
   """
 
-  import Ecto.Query, only: [from: 2]
+  import Ecto.Query, only: [from: 2, dynamic: 2, where: 2]
 
   require Logger
 
@@ -24,6 +24,7 @@ defmodule Ehos.Deployments.Parked do
   alias Ehos.Applications
   alias Ehos.Applications.Application
   alias Ehos.Audit
+  alias Ehos.Audit.Unrecorded
   alias Ehos.Authority
   alias Ehos.Deployments.{Locks, ParkedRequest}
   alias Ehos.Environments
@@ -34,11 +35,21 @@ defmodule Ehos.Deployments.Parked do
   # The most requests the environment's object holds that the operator has not done, as its schema
   # does.
   @requests 100
+  # #2172: how long after its decision a request is still written. A pass writes one within
+  # seconds. A request the cluster took, whose row EHOS stopped before deleting, is written again
+  # on the next pass, and the operator skips it while it lists it as done; past this hour, it may
+  # no longer, and could do it twice. The hour narrows that window; it does not close it.
+  @written_within_seconds 60 * 60
+  # #2432: each request reads the environment's status from the cluster. A person asks at most
+  # this many in a minute in one environment, on a node; the refusals past it are not recorded.
+  @requests_a_minute 30
+  @minute_ms 60_000
 
   @typedoc """
-  What is parked in an environment, as a person may see it: how many messages in all, whether
-  their stream is full, how many the operator never saw; the parked messages, those lost before
-  they were parked and the requests not done yet, of the applications they may see there.
+  What is parked in an environment, as a person may see it: how many messages the applications
+  they may see there have parked, whether the stream is full, how many the operator never saw; the
+  parked messages, those lost before they were parked and the requests not done yet, of those
+  applications. `full` and `unseen` name no application, and are of the environment.
   """
   @type shown :: %{
           count: non_neg_integer(),
@@ -58,6 +69,7 @@ defmodule Ehos.Deployments.Parked do
           | :too_many_waiting
           | :delivery_waiting
           | :cluster_refused
+          | {:rate_limited, retry_after_ms :: non_neg_integer()}
 
   @doc """
   What is parked in `environment`, from the operator's report, of the applications in `visible`.
@@ -67,14 +79,24 @@ defmodule Ehos.Deployments.Parked do
     applications = consumers(status)
     seen? = &MapSet.member?(visible, &1.application)
 
+    messages = Enum.filter(parked.messages, seen?)
+
     %{
-      parked
-      | messages: Enum.filter(parked.messages, seen?),
+      Map.delete(parked, :counts)
+      | count: count(parked, messages, visible),
+        messages: messages,
         lost: Enum.filter(parked.lost, seen?),
         requested:
           Enum.filter(parked.requested, &MapSet.member?(visible, applications[&1.consumer]))
     }
   end
+
+  # #2289: the messages of the applications a person may see; from an operator that did not count
+  # each application's, those it listed.
+  defp count(%{counts: nil}, messages, _visible), do: length(messages)
+
+  defp count(%{counts: counts}, _messages, visible),
+    do: counts |> Map.take(MapSet.to_list(visible)) |> Map.values() |> Enum.sum()
 
   @doc """
   Whether `scope` may ask to deliver again or drop the parked messages of `application` in
@@ -95,10 +117,35 @@ defmodule Ehos.Deployments.Parked do
   consumer: the request names that copy. `scope` needs `ehos.application.deploy` on the
   consumer's application in `environment`, which holds fewer than #{@requests} requests the operator
   has not done. Answers the request decided, which reaches the cluster once the decision commits.
+
+  A person asks at most #{@requests_a_minute} requests a minute in one environment on a node; past
+  that, `{:rate_limited, retry_after_ms}`, counted (`Ehos.Audit.Unrecorded`) and not recorded.
   """
   @spec request(Scope.t() | nil, Environment.t(), map()) ::
           {:ok, Cluster.request()} | {:error, refusal()}
   def request(scope, %Environment{} = environment, attrs) do
+    with :ok <- within_rate(scope, environment), do: decide(scope, environment, attrs)
+  end
+
+  defp within_rate(scope, environment) do
+    case Scope.principal(scope) do
+      nil -> :ok
+      principal -> hit("parked_message:#{principal.id}:#{environment.id}")
+    end
+  end
+
+  defp hit(key) do
+    case Ehos.RateLimit.current().hit(key, @minute_ms, @requests_a_minute, 1) do
+      {:allow, _count} ->
+        :ok
+
+      {:deny, retry_after_ms} ->
+        :ok = Unrecorded.count(key)
+        {:error, {:rate_limited, retry_after_ms}}
+    end
+  end
+
+  defp decide(scope, environment, attrs) do
     action = action(attrs)
 
     details =
@@ -133,19 +180,72 @@ defmodule Ehos.Deployments.Parked do
   Writes on their environments' objects the requests whose decisions committed and that the
   cluster has not taken, each environment's in one write, in the order they were decided: the
   poller's pass calls it. The requests of a removed environment, or of one whose object is gone,
-  are dropped, since nothing is left for them to act on. Returns how many it no longer holds.
+  are dropped, since nothing is left for them to act on; so are those decided more than an hour
+  before, which the log names. Returns how many it no longer holds.
   """
   @spec write_pending() :: non_neg_integer()
   def write_pending do
+    expired = expired()
+
+    # A row that passed its hour since `expired/0`, or during an earlier environment's write,
+    # waits for the next pass, which drops it. A write already sent may still take a few seconds
+    # past the hour: the hour is not exact.
     from(r in ParkedRequest,
       join: e in assoc(r, :environment),
       where: is_nil(e.removed_at),
       order_by: [r.inserted_at, r.id],
-      select: {e.name, r}
+      select: {e, r}
     )
+    |> where(^dynamic([r], not (^expired_condition())))
     |> Repo.all()
     |> Enum.group_by(&elem(&1, 0), &elem(&1, 1))
-    |> Enum.reduce(0, fn {name, rows}, settled -> settled + taken(name, rows) end)
+    |> Enum.reduce(expired, fn {environment, rows}, settled ->
+      settled + taken(environment, within_hour(rows))
+    end)
+  end
+
+  defp within_hour(rows) do
+    ids = Enum.map(rows, & &1.id)
+
+    within =
+      from(r in ParkedRequest, where: r.id in ^ids, select: r.id)
+      |> where(^dynamic([r], not (^expired_condition())))
+      |> Repo.all()
+
+    Enum.filter(rows, &(&1.id in within))
+  end
+
+  # #2172: decided more than an hour before, on the database's clock, which wrote `inserted_at`.
+  defp expired_condition,
+    do:
+      dynamic(
+        [r],
+        r.inserted_at <
+          fragment(
+            "timezone('UTC', statement_timestamp()) - make_interval(secs => ?)",
+            ^@written_within_seconds
+          )
+      )
+
+  defp expired do
+    {count, rows} =
+      Repo.delete_all(
+        from(r in ParkedRequest,
+          join: e in assoc(r, :environment),
+          where: ^expired_condition(),
+          select: {e.name, r.id}
+        )
+      )
+
+    for {name, ids} <- Enum.group_by(rows, &elem(&1, 0), &elem(&1, 1)) do
+      Logger.warning(
+        "#{length(ids)} requests about parked messages in #{name} are dropped: EHOS did not " <>
+          "see the cluster take them within an hour of their decision, and writing them now " <>
+          "could do them twice (#{Enum.join(ids, ", ")})"
+      )
+    end
+
+    count
   end
 
   @doc "The action the audit records for a request with `attrs`, and the one its caller reads for."
@@ -249,7 +349,12 @@ defmodule Ehos.Deployments.Parked do
   # removal waits for the request or the request sees the removal (D-58).
   defp room(environment, status) do
     _locked = Locks.locked("parked-requests:" <> environment.id)
-    decided = Repo.aggregate(of_environment(environment.id), :count)
+    # One decided more than an hour before is never written: it takes no room.
+    decided =
+      environment.id
+      |> of_environment()
+      |> where(^dynamic([r], not (^expired_condition())))
+      |> Repo.aggregate(:count)
 
     cond do
       Environments.lock_current(environment.id, :share) == nil -> {:error, :not_found}
@@ -323,26 +428,30 @@ defmodule Ehos.Deployments.Parked do
   end
 
   defp written({:ok, request}, environment) do
-    _taken = taken(environment.name, Repo.all(of_environment(environment.id)))
+    # One decided more than an hour before waits for the poller, which drops it.
+    rows = environment.id |> of_environment() |> where(^dynamic([r], not (^expired_condition())))
+    _taken = taken(environment, Repo.all(rows))
+    # #2375: the console's pages show the request at their next read, through the API too.
+    :ok = Environments.forget_shown_status(environment.name)
     {:ok, request}
   end
 
   defp written(refused, _environment), do: refused
 
-  defp taken(_name, []), do: 0
+  defp taken(_environment, []), do: 0
 
-  defp taken(name, rows) do
+  defp taken(%Environment{name: name} = environment, rows) do
     requests =
       Enum.map(rows, &Map.take(&1, [:id, :action, :consumer, :sequence, :parked_id, :parked_at]))
 
-    case Cluster.current().request_parked(name, requests) do
+    case Cluster.current().request_parked(environment, requests) do
       {:ok, taken} ->
         rows |> Enum.filter(&(&1.id in taken)) |> forgotten()
 
       {:error, :not_found} ->
         Logger.warning(
           "#{length(rows)} requests about parked messages in #{name} are dropped: " <>
-            "the environment's object is gone"
+            "the environment's object is gone, or is another environment's of that name"
         )
 
         forgotten(rows)

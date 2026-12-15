@@ -38,11 +38,11 @@ words, starting with "None:".
 | GET | /api/v1/sessions/:id | EmpoweredHouse/ehos-tools#924, for `ehosctl db connect` to show a session that is opening; its answer names the schema of the application, as the answer that opens it does |
 | DELETE | /api/v1/sessions/:id | EmpoweredHouse/ehos-tools#924, `ehosctl db end`, and `ehosctl db connect` when `psql` exits |
 | GET | /api/v1/data-ca | EmpoweredHouse/ehos-tools#924, `ehosctl login`, which keeps the data CA ([D-179](adr/0179-ehosctl-reaches-the-data-gateway-at-data-host-with-one-websocket-per-connection-proving-its-session-with-a-self-signed-p-256-certificate-for-the-key-it-sent.md)) |
-| GET | /api/v1/me/github-accounts | `ehosctl github list`; `ehosctl github claim` to show the run it claims from |
-| POST | /api/v1/me/github-accounts | `ehosctl github claim` |
+| GET | /api/v1/me/github-accounts | `ehosctl github list`, which reads every page; EmpoweredHouse/ehos-tools#1599 follows the pages |
 | DELETE | /api/v1/me/github-accounts/:id | `ehosctl github remove` |
-| GET | /api/v1/github-accounts | `ehosctl people github list`; `ehosctl people github confirm` to show the claim and its run |
-| POST | /api/v1/github-accounts/:id/confirm | `ehosctl people github confirm` |
+| POST | /api/v1/me/github-accounts/attempts | EmpoweredHouse/ehos-tools#1581, `ehosctl github link`, which opens the console's page that the answer gives in the browser |
+| GET | /api/v1/me/github-accounts/attempts/:id | EmpoweredHouse/ehos-tools#1581, `ehosctl github link`, which reads how its attempt ended |
+| GET | /api/v1/github-accounts | `ehosctl people github list` |
 | DELETE | /api/v1/github-accounts/:id | `ehosctl people github remove` |
 | GET | /api/v1/applications/:name/deployment-trusts | `ehosctl trusts list` |
 | POST | /api/v1/applications/:name/deployment-trusts | `ehosctl trusts add` |
@@ -78,7 +78,7 @@ words, starting with "None:".
 | DELETE | /api/v1/applications/:name/environments/:environment/services/:service | `ehosctl services withdraw-hosts` (EmpoweredHouse/ehos-tools#934, in no ehosctl release yet) |
 | GET | /api/v1/applications/:name/versions/:digest/review | `ehosctl apps review` |
 | POST | /api/v1/applications/manifests | `ehosctl apps register`; given a utility service's `ehos.yaml`, it writes the manifest itself and sends that (EmpoweredHouse/ehos-tools#917, in no ehosctl release yet) |
-| GET | /api/v1/audit | `ehosctl audit` |
+| GET | /api/v1/audit | `ehosctl audit`; `where` and `outcome` from `--app`, `--env` and `--outcome` (EmpoweredHouse/ehos-tools#1617, in no ehosctl release yet) |
 | POST | /api/v1/deployments | `ehosctl deploy`; with the application's graph documents, its domains', contracts' and process modules' (D-134), EmpoweredHouse/ehos-tools#361; `ehosctl deploy --build` names a build and `--bundle` sends a bundle's files (D-146), EmpoweredHouse/ehos-tools#498; `ehosctl deploy --build --create-env` first makes the ephemeral environment it deploys to when there is none, as the deploy page does (D-156, ehosctl 0.36.0, EmpoweredHouse/ehos-tools#780) |
 | POST | /api/v1/deployments/preview | `ehosctl deploy --preview` |
 | POST | /api/v1/ehos-yaml/check | `ehosctl verify` |
@@ -132,7 +132,7 @@ words, starting with "None:".
 | PATCH | /api/v1/people/:id | `ehosctl people rename` |
 | POST | /api/v1/people/:id/disable | `ehosctl people disable` |
 | POST | /api/v1/people/:id/enable | `ehosctl people enable` |
-| POST | /api/v1/people/:id/password-reset | `ehosctl people reset-password` (D-163, EmpoweredHouse/ehos-tools#844) |
+| POST | /api/v1/people/:id/password-reset | `ehosctl people reset-password` (D-163, EmpoweredHouse/ehos-tools#844), which sends a person who has not joined a new invitation link (EmpoweredHouse/eh-os#2519) |
 | POST | /api/v1/people/:id/invitation-resend | `ehosctl people resend-invitation` (D-207, eh-os#1470) |
 | DELETE | /api/v1/people/:id/terminals | `ehosctl people sign-out` |
 | GET | /api/v1/platform/logs | EmpoweredHouse/ehos-tools#223, `ehosctl logs --platform` |
@@ -215,9 +215,11 @@ when an action has no row, a row names no action, or a route named here is not t
 | domain.map | `POST /api/v1/domains` (D-155) |
 | domain.read | `GET /api/v1/domains`, `GET /api/v1/domains/:name`, recorded only when refused |
 | domain.remove | `DELETE /api/v1/domains/:name` (D-155) |
-| github_account.claim | `POST /api/v1/me/github-accounts` |
-| github_account.confirm | `POST /api/v1/github-accounts/:id/confirm` |
-| github_account.remove | `DELETE /api/v1/me/github-accounts/:id`, or `DELETE /api/v1/github-accounts/:id` by a people manager |
+| github_account.claim | None: no longer written; a person links their own account by signing in with GitHub, and the rows written before keep this action |
+| github_account.confirm | None: no longer written; no one confirms a link, and the rows written before keep this action |
+| github_account.link | `POST /api/v1/me/github-accounts/attempts` starts it, and GitHub's redirect to the console finishes it |
+| github_account.remove | `DELETE /api/v1/me/github-accounts/:id`, or `DELETE /api/v1/github-accounts/:id` by a people manager; also the first answer from the GitHub App, under no principal, with the reason `not_proven_by_github` |
+| github_account.withdraw | None: the migration to D-222 withdrew each claim that waited for a people manager, under no principal |
 | installation.four_eyes | None: the governance plane's server records it as it starts when the chart changed four eyes ([#749](https://github.com/EmpoweredHouse/eh-os/issues/749)); `GET /api/v1/installation` reads it |
 | installation.read | `GET /api/v1/installation` |
 | installation.domain_read | `GET /api/v1/installation/domain` |

@@ -196,7 +196,9 @@ but does not check them. A body with more graph documents than a deployment may 
 `too_large`. It reads the `assistant` part as the deployment does.
 
 - `diff.capabilities_opened` names each capability that the document opens to an assistant and
-  that the deployment in force hides;
+  that the deployment in force hides. It is given whenever the body has an `assistant` part: `[]`
+  when the document opens none, or when EHOS refuses it, and then `refusals` says why. It is
+  missing when the body has no `assistant` part;
 - `register.needed` is `true` when it names one, because the deployment then needs
   `ehos.application.register`;
 - a document that EHOS refuses gives its reasons in `refusals`.
@@ -232,7 +234,7 @@ A **capability**:
 | --- | --- | --- |
 | `name` | yes | `<application>.<command>`: the namespace, a dot, and `command`, so at most 127 characters |
 | `command` | yes | The declared command: lowercase letters, digits and underscores, starting with a letter, at most 63 characters |
-| `label` | yes | What a person reads before binding a role that holds it: one line of at most 256 characters and 2048 bytes, with no control, format or separator character (a line break, a direction mark, a zero-width space) and no private-use one ([D-75](adr/0075-a-label-is-at-most-256-characters-and-holds-no-control-or-format-character.md)) |
+| `label` | yes | What a person reads before binding a role that holds it: one line of at most 256 characters and 2048 bytes, with no control, format, separator or private-use character (a line break, a direction mark, a zero-width space). It has no character that Unicode marks as default ignorable, such as a variation selector, other than one U+FE0F right after a character that is not a space ([D-75](adr/0075-a-label-is-at-most-256-characters-and-holds-no-control-or-format-character.md), [D-220](adr/0220-a-label-also-refuses-a-character-a-font-may-draw-as-nothing-but-the-emoji-selector.md)) |
 | `process` | no | The business process of the capability's contract, left out when the contract has none. Informational: EHOS checks only that it is a string, grants, groups and filters nothing by it, and leaves it out of the authority digest ([D-76](adr/0076-the-authority-form-leaves-out-a-capability-s-process-and-the-manifest-s-contracts.md)) |
 | `principals` | yes | The kinds of principal that may issue it, at least one, each a lowercase identifier of at most 63 characters, none twice |
 

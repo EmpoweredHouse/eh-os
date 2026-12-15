@@ -95,8 +95,21 @@ defmodule Ehos.ApplicationTest do
 
     test "the mcp role starts only its own tree: no database, no endpoint, no operator" do
       assert modules(Application.children(release(:mcp))) == [Ehos.Mcp]
-      assert Application.preflight(:mcp, []) == :ok
+      # The tests read no settings of the role, which it refuses (Ehos.Mcp.ChildrenTest).
+      assert Application.preflight(:mcp, []) == {:error, "cannot start the mcp role: no settings"}
     end
+  end
+
+  # D-224: the governance plane's preflight refuses a native library that does not load, so the
+  # fault stops the node as it starts, not at the first password it hashes.
+  @tag evidence: "D-224"
+  test "the check of the native libraries loads each one, and refuses one that does not load" do
+    assert Application.check_native([Bcrypt.Base, LazyHTML.NIF]) == :ok
+
+    assert Application.check_native([Bcrypt.Base, Ehos.NoSuchNativeModule]) ==
+             {:error,
+              "Ehos.NoSuchNativeModule does not load (:nofile): " <>
+                "its native library may not match this system"}
   end
 
   test "the test suite runs the governance role" do

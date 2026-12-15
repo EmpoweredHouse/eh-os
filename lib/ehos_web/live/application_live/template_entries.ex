@@ -1,15 +1,15 @@
 defmodule EhosWeb.ApplicationLive.TemplateEntries do
   @moduledoc """
-  What each environment template holds for the application, on its environment templates' tab
-  (`EhosWeb.ApplicationLive`, D-161): the role entries, for a holder of `ehos.role_binding.manage`
-  over the application, with "Add role entry" and "Remove role entry"; and the standing people
-  agreement, for a holder of `ehos.people.manage` at the whole platform, with "Give" and
-  "Withdraw". Each change is decided by `Ehos.TemplateEntries`, and refused there as EHOS's API
-  refuses it.
+  What each environment template holds for the application, on its tab Previews
+  (`EhosWeb.ApplicationPreviewsLive`, D-161): the role entries, for a holder of
+  `ehos.role_binding.manage` over the application, with "Add role entry" and "Remove role entry";
+  and the standing people agreement, for a holder of `ehos.people.manage` at the whole platform,
+  with "Give" and "Withdraw". Each change is decided by `Ehos.TemplateEntries`, and refused there
+  as EHOS's API refuses it.
 
-  The page knows at mount only whether the tab is the reader's (`entries_settable?`); what the
-  templates hold, and the people and roles the form offers, are read when the tab is shown and
-  after each change.
+  The tab reads nothing of it at mount; whether the tab is the reader's (`entries_settable?`),
+  what the templates hold, and the people and roles the form offers, are read when the tab is
+  shown and after each change.
   """
 
   use EhosWeb, :html
@@ -23,57 +23,58 @@ defmodule EhosWeb.ApplicationLive.TemplateEntries do
 
   attr :application, :map, required: true
   attr :entries, :map, required: true, doc: "an `Ehos.TemplateEntries.on_application/2`"
+  attr :template, :string, required: true, doc: "the name of the environment template shown"
   attr :people, :list, required: true, doc: "the people a role entry may name"
   attr :roles, :list, required: true, doc: "the roles of the application's newest version"
   attr :form, :any, required: true
 
   @doc """
-  For each environment template, the role entries of the application and its standing people
-  agreement, each for whoever may set it, with the controls that set it.
+  What one environment template holds for the application: its role entries and its standing
+  people agreement, each for whoever may set it, with the controls that set it.
   """
   @spec template_entries(map()) :: Phoenix.LiveView.Rendered.t()
-  # D-161, rules 3, 4, 6, 7 and 8: what an environment made from a template gets, and when.
+  # D-161, rules 3, 4, 6, 7 and 8: what an environment made from a template gets, and when. When it
+  # does not get them is said under the cards (`EhosWeb.ApplicationLive.Previews`, #2386).
   def template_entries(assigns) do
+    assigns =
+      assign(
+        assigns,
+        :held,
+        Enum.find(assigns.entries.templates, &(&1.template.name == assigns.template))
+      )
+
     ~H"""
-    <.section id="template-entries" title="Role entries and people agreements">
+    <.table_card
+      :if={@held}
+      id="template-entries"
+      title="People and roles"
+      count={length(@held.role_entries || [])}
+    >
       <:description>
-        An environment template can give {@application.name} role bindings and a people agreement in an ephemeral environment made from it, unless the person who made the environment cleared that choice.
-        <span :if={@entries.entries?}>
-          A role entry is a person and a role. When the first version of {@application.name} is in force in such an environment, EHOS binds the role to the person there. EHOS skips an entry if that version does not declare the role, if the person holds it there already, if the person who set the entry can no longer bind the role, or if the person of the entry is disabled or has not joined. A role binding from a role entry gives no right to grant roles through the application.
-        </span>
-        <span :if={@entries.people?}>
-          When a person deploys a version that asks to read the people to such an environment, EHOS gives the people agreement there. EHOS does not give it if a people agreement for {@application.name} was withdrawn there before, or if the person who gave the standing people agreement no longer manages people. While a deployment by a pipeline is in force there, or one failed after the active deployment, the application cannot read the people through it.
-        </span>
-        <span :if={@entries.entries?}>
-          A change to a role entry does not change an ephemeral environment that had a version in force already.
-        </span>
-        <span :if={@entries.people?}>
-          A change to the standing people agreement does not change an ephemeral environment that has a people agreement already, or that had one before.
-        </span>
+        <%= if @entries.entries? do %>
+          EHOS gives these roles when the first version of {@application.name} runs in a preview.
+        <% else %>
+          Whether a preview of {@application.name} may read the list of people.
+        <% end %>
       </:description>
-
-      <p :if={@entries.templates == []} id="no-template-entries" class="text-sm text-fg-tertiary">
-        This installation has no environment template. A person who manages environments makes one on the Environment templates page.
-      </p>
-
-      <%= if @entries.entries? and @entries.templates != [] do %>
-        <p :if={@roles == []} id="no-entry-roles" class="text-sm text-fg-tertiary">
-          The newest version of {@application.name} declares no role, so there is no role to add.
-        </p>
+      <:actions :if={@entries.entries? and @roles != []}>
+        <.button
+          id="give-role"
+          class="btn btn-secondary btn-sm"
+          phx-click={JS.toggle_class("hidden", to: "#role-entry-form")}
+          aria-controls="role-entry-form"
+        >
+          Give a role
+        </.button>
+      </:actions>
+      <:form :if={@entries.entries? and @roles != []}>
         <.form
-          :if={@roles != []}
           for={@form}
           id="role-entry-form"
           phx-submit="set_role_entry"
-          class="flex flex-wrap items-end gap-2"
+          class={["form-row", !given?(@form) && "hidden"]}
         >
-          <.input
-            field={@form[:template]}
-            type="select"
-            label="Environment template"
-            options={Enum.map(@entries.templates, & &1.template.name)}
-            required
-          />
+          <input type="hidden" name={@form[:template].name} value={@template} />
           <.input
             field={@form[:person]}
             type="select"
@@ -90,99 +91,95 @@ defmodule EhosWeb.ApplicationLive.TemplateEntries do
             prompt="Choose a role"
             required
           />
-          <.button id="add-role-entry" type="submit">Add role entry</.button>
+          <.button id="add-role-entry" variant="primary" type="submit">Give role</.button>
         </.form>
-      <% end %>
-
-      <div
-        :for={held <- @entries.templates}
-        id={"entries-#{held.template.name}"}
-        class="space-y-2"
-      >
-        <h3 class="text-sm font-medium">
-          Environment template <span class="font-mono">{held.template.name}</span>
-        </h3>
-
-        <p
-          :if={held.role_entries == []}
-          id={"no-role-entries-#{held.template.name}"}
-          class="text-sm text-fg-tertiary"
-        >
-          No role entries. A role entry shows here when a person who manages the role bindings of {@application.name} adds one.
-        </p>
-        <.table
-          :if={held.role_entries not in [nil, []]}
-          id={"role-entries-#{held.template.name}"}
-          rows={held.role_entries}
-          row_id={&"role-entry-#{&1.entry.id}"}
-        >
-          <:col :let={listed} label="Person">{listed.person || "someone removed"}</:col>
-          <:col :let={listed} label="Role"><span class="font-mono">{listed.entry.role}</span></:col>
-          <:col :let={listed} label="Set">
-            {at(listed.entry.inserted_at)}{if listed.set_by, do: " by #{listed.set_by}"}
-          </:col>
-          <:col :let={listed} label="">
-            <.button
-              id={"remove-role-entry-#{listed.entry.id}"}
-              variant="danger"
-              phx-click="remove_role_entry"
-              phx-value-template={held.template.name}
-              phx-value-entry={listed.entry.id}
-              data-confirm={"Remove the role entry #{listed.entry.role} for #{listed.person || "someone removed"} from the environment template #{held.template.name}? An ephemeral environment made from it no longer gets this role binding when its first version is in force. Role bindings that exist already stay."}
-            >
-              Remove role entry
-            </.button>
-          </:col>
-        </.table>
-
+      </:form>
+      <:empty>
+        <span :if={@entries.entries? and @roles == []} id="no-entry-roles">
+          The newest version of {@application.name} declares no role, so there is no role to give.
+        </span>
+        <span :if={@entries.entries? and @roles != []} id={"no-role-entries-#{@template}"}>
+          No roles. A role shows here when a person who manages the role bindings of {@application.name} gives one.
+        </span>
+        <span :if={!@entries.entries?} id={"no-role-entries-#{@template}"}>
+          A person who manages the role bindings of {@application.name} gives roles here.
+        </span>
+      </:empty>
+      <:foot :if={@entries.people?}>
         <div
-          :if={@entries.people?}
-          id={"template-people-#{held.template.name}"}
-          class="flex flex-wrap items-center gap-4 text-sm"
+          id={"template-people-#{@template}"}
+          class="flex flex-wrap items-center justify-between gap-2"
         >
-          <%= if held.agreement do %>
-            <span id={"template-people-state-#{held.template.name}"}>
-              Standing people agreement given {at(held.agreement.agreement.inserted_at)}{if held.agreement.agreed_by,
-                do: " by #{held.agreement.agreed_by}"}.
+          <%= if @held.agreement do %>
+            <span id={"template-people-state-#{@template}"}>
+              A preview may read the list of people when a person deploys a version there that asks for it. {agreed_said(
+                @held.agreement
+              )}
             </span>
             <.button
-              id={"withdraw-template-people-#{held.template.name}"}
+              id={"withdraw-template-people-#{@template}"}
               variant="danger"
               phx-click="withdraw_template_people"
-              phx-value-template={held.template.name}
-              data-confirm={"Withdraw the standing people agreement of #{@application.name} from the environment template #{held.template.name}? An ephemeral environment made from it no longer gets a people agreement from it. People agreements that exist already stay."}
+              phx-value-template={@template}
+              data-confirm={"Withdraw the people agreement of #{@application.name} for the previews made from #{@template}? A preview that does not read the people yet no longer gets it. Previews that can read them already keep it."}
             >
-              Withdraw standing people agreement
+              Withdraw people agreement
             </.button>
           <% else %>
-            <span id={"template-people-state-#{held.template.name}"} class="text-fg-tertiary">
-              No standing people agreement.
+            <span id={"template-people-state-#{@template}"} class="text-fg-tertiary">
+              A preview may not read the list of people.
             </span>
             <.button
-              id={"give-template-people-#{held.template.name}"}
+              id={"give-template-people-#{@template}"}
               phx-click="agree_template_people"
-              phx-value-template={held.template.name}
+              phx-value-template={@template}
             >
-              Give standing people agreement
+              Give people agreement
             </.button>
           <% end %>
         </div>
-      </div>
-    </.section>
+      </:foot>
+      <.table
+        id={"role-entries-#{@template}"}
+        rows={@held.role_entries || []}
+        row_id={&"role-entry-#{&1.entry.id}"}
+      >
+        <:col :let={listed} label="Person">{listed.person || "someone removed"}</:col>
+        <:col :let={listed} label="Role"><span class="font-mono">{listed.entry.role}</span></:col>
+        <:col :let={listed} label="Set">
+          {at(listed.entry.inserted_at)}{if listed.set_by, do: " by #{listed.set_by}"}
+        </:col>
+        <:col :let={listed} label="">
+          <.button
+            id={"remove-role-entry-#{listed.entry.id}"}
+            variant="danger"
+            phx-click="remove_role_entry"
+            phx-value-template={@template}
+            phx-value-entry={listed.entry.id}
+            data-confirm={"Remove the role #{listed.entry.role} for #{listed.person || "someone removed"} from the previews made from #{@template}? A preview where no version has run yet no longer gets it. Role bindings that exist already stay."}
+          >
+            Remove role
+          </.button>
+        </:col>
+      </.table>
+    </.table_card>
     """
   end
 
-  @doc """
-  Assigns `entries_settable?`, whether the reader may set role entries or a standing people
-  agreement for the application, without reading them: what the page needs at mount.
-  """
-  @spec assign_entries_settable(Phoenix.LiveView.Socket.t()) :: Phoenix.LiveView.Socket.t()
-  def assign_entries_settable(socket) do
-    %{current_scope: scope, application: application} = socket.assigns
+  # Whether the form holds what a person gave, as after a refusal: then it shows open.
+  defp given?(form), do: form.params not in [nil, %{}]
 
+  defp agreed_said(%{agreement: agreement, agreed_by: agreed_by}),
+    do: "Agreed #{at(agreement.inserted_at)}#{if agreed_by, do: " by #{agreed_by}"}."
+
+  @doc """
+  Assigns no entries, and `entries_settable?` as `nil`, not yet read: what the page holds at
+  mount, where `EhosWeb.ObjectHooks` answered already whether the tab is the reader's.
+  """
+  @spec assign_entries_unread(Phoenix.LiveView.Socket.t()) :: Phoenix.LiveView.Socket.t()
+  def assign_entries_unread(socket) do
     socket
-    |> assign(:entries_settable?, TemplateEntries.settable?(scope, application))
-    |> assign(entries: nil, entry_people: [], entry_roles: [])
+    |> assign(entries_settable?: nil, entries: nil, entry_people: [], entry_roles: [])
     |> assign(:entry_form, empty_entry_form())
   end
 
@@ -261,25 +258,24 @@ defmodule EhosWeb.ApplicationLive.TemplateEntries do
 
   defp done_said("set_role_entry", entry, _application, template),
     do:
-      "You added the role entry #{entry.role} to the environment template #{template}. An " <>
-        "ephemeral environment made from it gets this role binding when its first version is " <>
-        "in force there, unless EHOS skips the entry then."
+      "You gave the role #{entry.role} in the previews made from #{template}. A preview gets " <>
+        "it when its first version runs there, unless EHOS skips it then."
 
   defp done_said("remove_role_entry", entry, _application, template),
     do:
-      "You removed the role entry #{entry.role} from the environment template #{template}. " <>
-        "Role bindings that exist already stay."
+      "You removed the role #{entry.role} from the previews made from #{template}. Role " <>
+        "bindings that exist already stay."
 
   defp done_said("agree_template_people", _agreement, application, template),
     do:
-      "You gave the standing people agreement of #{application} on the environment template " <>
-        "#{template}. An ephemeral environment made from it, also one that exists already, can " <>
-        "get the people agreement when a person deploys a version that asks to read the people."
+      "You agreed that a preview of #{application} made from #{template} may read the list of " <>
+        "people. A preview gets the agreement when a person deploys a version that asks to read " <>
+        "the people, also in a preview that exists already."
 
   defp done_said("withdraw_template_people", _agreement, application, template),
     do:
-      "You withdrew the standing people agreement of #{application} from the environment " <>
-        "template #{template}. People agreements that exist already stay."
+      "You withdrew the people agreement of #{application} for the previews made from " <>
+        "#{template}. Previews that can read the people already keep it."
 
   defp forbidden(event, application, _template)
        when event in ["set_role_entry", "remove_role_entry"],

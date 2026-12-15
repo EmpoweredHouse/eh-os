@@ -115,10 +115,16 @@ the cluster ([D-45](adr/0045-local-cluster-serves-ehos-over-tls.md)).
 What it does, in order:
 
 1. Creates the k3d cluster described by `deploy/k3d/ehos.yaml`: one k3s server pinned to
-   `rancher/k3s:v1.37.1-k3s1`, without k3s's bundled Traefik, port 443 published for the Traefik
-   the installer installs, and a registry on port 5111.
-   It checks both ports are free first. An existing cluster is kept; one that runs k3s's Traefik
-   is refused (below).
+   `rancher/k3s:v1.37.1-k3s1`, without k3s's bundled Traefik, port 443 published on `127.0.0.1`
+   for the Traefik the installer installs, and a registry on port 5111, also on `127.0.0.1`.
+   Only this machine reaches them. A cluster made before port 443 moved to `127.0.0.1` still
+   publishes it on every address: run `mix ehos.cluster down`, then `mix ehos.cluster up`, to
+   move it.
+   It checks both ports are free at `127.0.0.1` first: a program that listens on 443 or 5111 at
+   another address does not stop the cluster. If k3d finds a port taken while it starts the cluster,
+   it removes what it made. `up` then makes the cluster again after 10 seconds, at most 2 more
+   times. If k3d cannot remove what it made, `up` stops. An existing cluster is kept; one that
+   runs k3s's Traefik is refused (below).
 2. Installs the CloudNativePG operator, a prerequisite release
    ([D-30](adr/0030-distribution-chart-waits-and-encrypts.md)), pulled by the digest of its chart.
    A prerequisite already installed at its pinned version, with the same values, is left as it is.
@@ -313,10 +319,13 @@ or runs, or has the label `cluster-full`. It never runs on a push to `main`
 [D-200](adr/0200-ci-runs-a-job-only-where-its-result-is-read-and-a-cluster-shard-repeats-less-of-its-setup.md)).
 It runs `mix ehos.cluster up --from-release newest`, then
 `mix test --only cluster --timeout 600000`, then `mix ehos.cluster down --yes`. Before them it
-fetches EHOS's own dependencies and the ehosctl release. In the full tier it also checks out `ehos-ledger`, which is private, with a token that
-the workflow `.github/workflows/ci-token.yml` makes on `main` with the `ehos-tools-ci` GitHub App.
-The token can read only `ehos-ledger`, for 1 hour. A job gets it through `.github/actions/ci-token`.
-No other workflow names the key of the App.
+fetches EHOS's own dependencies and the ehosctl release. In the full tier it also gets
+`ehos-ledger`, which is private. A job of its own, `ehos-ledger`, checks it out with a token that
+the workflow `.github/workflows/ci-token.yml` makes on `main` with the `ehos-tools-ci` GitHub App,
+and hands the checkout to the full shard as an artifact for 1 day. The token can read only
+`ehos-ledger`, for 1 hour. The job gets it through `.github/actions/ci-token`, and only that job
+holds `actions: write`, which asking for the token needs. No other workflow names the key of the
+App.
 The key is only in the `ci-app` environment, which admits `main` alone; its three older keys are
 not revoked yet
 ([#1394](https://github.com/EmpoweredHouse/eh-os/issues/1394)).
@@ -345,7 +354,8 @@ GHCR_USERNAME=<your GitHub user> GHCR_TOKEN=<a token with read:packages> mix eho
 EHOS_CLUSTER_FROM_RELEASE=1 mix test --only cluster --timeout 600000
 ```
 
-For Stage 7's closing test, the job checks out `ehos-ledger` with that token, at a pinned commit and moves out of eh-os's checkout. It installs mise without any
+For Stage 7's closing test, the full shard unpacks the checkout of `ehos-ledger` that the job
+`ehos-ledger` handed on into `$RUNNER_TEMP/ehos-ledger`, outside eh-os's checkout. It installs mise without any
 tool and links into it the Erlang and Elixir `setup-beam` installed, after checking that
 ehos-ledger's `.tool-versions` names the same versions as eh-os's; fetches ehos-ledger's
 dependencies, its dependencies and build cached
@@ -405,7 +415,7 @@ installation administrator:
 | --- | --- |
 | `mix setup` stops at the doctor | It says which tool or version is wrong; `asdf install` fixes versions |
 | `mix ehos.cluster up --from-release` says it needs a token for EHOS's release | EHOS's releases are in eh-os, which is private. Set `EHOS_RELEASE_TOKEN` to a token that reads eh-os, or sign in with `gh auth login`, then run it again |
-| `Port 443 is in use` or `Port 5111 is in use` | Something else listens there: stop it. 443 cannot be changed, because pods reach EHOS on 443 and the URL must be the same in both places (D-45); 5111 can, in `deploy/k3d/ehos.yaml`. Right after `down`, 5111 can stay taken for a few seconds |
+| `Port 443 is in use` or `Port 5111 is in use`, or k3d says `address already in use` | Something else listens there: stop it. If the message says that k3d could not remove what it made, run `mix ehos.cluster down` first. 443 cannot be changed, because pods reach EHOS on 443 and the URL must be the same in both places (D-45); 5111 can, in `deploy/k3d/ehos.yaml`. Right after `down`, 5111 can stay taken for a few seconds |
 | The browser warns about the certificate | Expected: see [The certificate](#the-certificate) |
 | `helm` says "No version is set for command helm" | asdf's shim resolves versions from `.tool-versions`; run commands from the repository root |
 | `helm unittest` is unknown | Run `mix ehos.chart.setup` |

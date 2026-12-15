@@ -3,6 +3,8 @@ defmodule Ehos.ClusterCaseTest do
   use ExUnit.Case, async: true
 
   alias Ehos.ClusterCase
+  alias Ehos.Operator.Binding
+  alias Ehos.Operator.Nats.Nkey
 
   describe "what request/2 sends again" do
     test "retries a read after a gateway error or a failed connection" do
@@ -132,6 +134,318 @@ defmodule Ehos.ClusterCaseTest do
       assert ClusterCase.running_ip({"", "NotFound", 1}) == nil
       assert ClusterCase.running_ip({"", "", 0}) == nil
       assert ClusterCase.running_ip({"not json", "", 0}) == nil
+    end
+  end
+
+  describe "what a failure message prints (#2228)" do
+    test "cuts out a NATS seed of each kind, a JWT and a SCRAM verifier, and keeps the rest" do
+      seeds = for kind <- [:operator, :account, :user], do: Nkey.new(kind)
+      jwt = "eyJ0eXAiOiJKV1QiLCJhbGciOiJlZDI1NTE5LW5rZXkifQ.eyJzdWIiOiJVQUJDIn0.c2lnbmF0dXJl"
+      verifier = "SCRAM-SHA-256$4096:c2FsdA==$c3RvcmVk:c2VydmVy"
+
+      crash =
+        "** (FunctionClauseError) no function clause matching in JetStream.as_account/4\n" <>
+          "    # 3\n    #{inspect(Enum.at(seeds, 1))}\n" <>
+          "keys: #{inspect(seeds)}, jwt: #{jwt}, verifier: #{verifier}"
+
+      redacted = ClusterCase.redacted(crash)
+
+      for secret <- [jwt, verifier | seeds], do: refute(redacted =~ secret)
+      assert redacted =~ "no function clause matching in JetStream.as_account/4"
+
+      assert redacted =~
+               ~s(keys: ["[seed]", "[seed]", "[seed]"], jwt: [jwt], verifier: [verifier])
+    end
+
+    test "cuts out a whole JWT whose part reads as a seed, and a URL's password" do
+      seed = Nkey.new(:account)
+      jwt = "eyJ0eXAiOiJKV1QifQ.eyJzdWIiOiJV-#{seed}x.c2ln-#{seed}"
+      url = "ecto://ledger:s3cr%2Ft@shared-rw.ehos-data:5432/apps"
+      json = ~s({"url":"https://api:443/x","by":"a@b"})
+
+      redacted =
+        ClusterCase.redacted("token #{jwt}, #{url}, redis://:pw@cache, #{json}, after #{seed}")
+
+      assert redacted ==
+               "token [jwt], ecto://ledger:[password]@shared-rw.ehos-data:5432/apps, " <>
+                 ~s(redis://:[password]@cache, {"url":"https://api:443/x","by":"a@b"}, after [seed])
+    end
+
+    test "cuts out a password given as a keyword, in JSON, as a parameter or in an inspected URI" do
+      uri = URI.parse("ecto://ledger:p@ss@shared-rw:5432/apps")
+
+      text =
+        ~s(password: "p\\"w", {"password":"pw2"}, host=db password=pw3 user=x, ) <>
+          inspect(uri)
+
+      redacted = ClusterCase.redacted(text)
+
+      for secret <- ["p\\\"w", "pw2", "pw3", "p@ss"], do: refute(redacted =~ secret)
+      assert redacted =~ ~s(password: "[password]", {"password":"[password]"})
+      assert redacted =~ "host=db password=[password] user=x"
+      assert redacted =~ ~s(userinfo: "[password]")
+      assert redacted =~ ~s(authority: "ledger:[password]@shared-rw:5432")
+    end
+
+    test "cuts out a password that a JSON log line holds, its quotes escaped" do
+      crash = %{"password" => "c2VjcmV0", "user" => "app"}
+      line = Jason.encode!(%{"message" => "#{inspect(crash)} password: \"abc\" left"})
+
+      redacted = ClusterCase.redacted(line)
+
+      for secret <- ["c2VjcmV0", "abc"], do: refute(redacted =~ secret)
+
+      assert redacted ==
+               ~S({"message":"%{\"password\" => \"[password]\", \"user\" => \"app\"} ) <>
+                 ~S(password: \"[password]\" left"})
+    end
+
+    test "cuts out a password with a quote, or in an inspected URI, from a JSON log line" do
+      text =
+        inspect(%{"password" => ~s(zq"xj)}) <>
+          " " <>
+          inspect(URI.parse("postgres://u:sekrit@h/d")) <>
+          " " <>
+          inspect(URI.parse("postgres://u:se/krit@h/d")) <> ~s( PGPASSWORD="pg pw" x)
+
+      redacted = ClusterCase.redacted(Jason.encode!(%{"message" => text}))
+
+      for secret <- ["xj", "sekrit", "se/krit", ~S(:se\"), "pg pw"],
+          do: refute(redacted =~ secret)
+
+      assert redacted =~ ~S(PGPASSWORD=[password] x)
+      assert redacted =~ ~S(%{\"password\" => \"[password]\"})
+      assert redacted =~ ~S(authority: \"u:[password]@h\")
+      assert redacted =~ ~S(authority: \"u:[password]\")
+    end
+
+    test "cuts out a password from a JSON log line that another JSON log line holds" do
+      text =
+        inspect(%{"password" => ~s(zq"xj), "user" => "app"}) <>
+          " " <>
+          inspect(URI.parse("postgres://u:sekrit@h/d")) <>
+          " " <>
+          inspect(URI.parse("postgres://u:se/krit@h/d")) <> ~s( PGPASSWORD="pg pw" x)
+
+      inner = Jason.encode!(%{"message" => text})
+      redacted = ClusterCase.redacted(Jason.encode!(%{"message" => inner}))
+
+      for secret <- ["xj", "sekrit", "se/krit", "pg pw"], do: refute(redacted =~ secret)
+      assert redacted =~ ~S(\\\"password\\\" => \\\"[password]\\\", \\\"user\\\" => \\\"app\\\")
+      assert redacted =~ ~S(authority: \\\"u:[password]@h\\\")
+      assert redacted =~ ~S(authority: \\\"u:[password]\\\")
+      assert redacted =~ ~S(PGPASSWORD=[password] x)
+    end
+
+    test "cuts out a password inspected as a charlist or a binary, plain or in a JSON log line" do
+      text =
+        inspect([password: ~c"chars", user: "app"], charlists: :as_charlists) <>
+          " " <> inspect(%{"password" => <<255, 1, 2>>, "user" => "app"})
+
+      for line <- [text, Jason.encode!(%{"message" => text})] do
+        redacted = ClusterCase.redacted(line)
+
+        for secret <- ["chars", "255, 1, 2"], do: refute(redacted =~ secret)
+        assert redacted =~ "user"
+        assert redacted =~ "app"
+      end
+    end
+
+    test "cuts out a password the operator makes, printed alone, and keeps a name of its length" do
+      password = Binding.new_password()
+      name = String.duplicate("ehos-env-a", 4) <> "abc"
+
+      redacted =
+        ClusterCase.redacted(
+          "** (FunctionClauseError) no function clause matching in found/6\n" <>
+            "    # 1\n    #{inspect(password)}\n    # 2\n    #{inspect(name)}"
+        )
+
+      refute redacted =~ password
+      assert redacted =~ ~s("[password]")
+      assert redacted =~ name
+
+      line = Jason.encode!(%{"message" => "found:\n#{password}\tleft"})
+      assert ClusterCase.redacted(line) == ~S({"message":"found:\n[password]\tleft"})
+    end
+
+    test "cuts out a conninfo's password that ends in a backslash, escaped, and keeps what follows" do
+      for depth <- 1..3 do
+        line =
+          Enum.reduce(1..depth, ~s(PGPASSWORD="pw\\\\" psql -h h), fn _depth, text ->
+            Jason.encode!(%{"message" => text})
+          end)
+
+        redacted = ClusterCase.redacted(line)
+
+        refute redacted =~ "pw", "depth #{depth}"
+        assert redacted =~ "PGPASSWORD=[password] psql -h h", "depth #{depth}"
+      end
+    end
+
+    test "cuts out an unquoted conninfo's password that holds a backslash" do
+      assert ClusterCase.redacted(~S(PGPASSWORD=\topsecret psql password=ab\cd x)) ==
+               "PGPASSWORD=[password] psql password=[password] x"
+
+      line = Jason.encode!(%{"message" => ~s(dsn: "host=h password=pw1" and [::1]:5432)})
+
+      assert ClusterCase.redacted(line) ==
+               ~S({"message":"dsn: \"host=h password=[password]\" and [::1]:5432"})
+
+      assert ClusterCase.redacted("password=ab\\cd\\ psql password=\\ x password=q\\") ==
+               "password=[password] psql password=[password] x password=[password]"
+
+      ipv6 = ~s(authority: "[::1]:5432")
+      assert ClusterCase.redacted(ipv6) == ipv6
+
+      user = inspect(URI.parse("postgres://u[1]:KQ@h:5432/db"))
+      assert ClusterCase.redacted(user) =~ ~s(authority: "u[1]:[password]@h:5432")
+      assert ClusterCase.redacted(~S(authority: "h:pw\\")) == ~s(authority: "h:[password]")
+      assert ClusterCase.redacted(~s(authority: "[u]:KQ/x")) == ~s(authority: "[u]:[password]")
+      assert ClusterCase.redacted(~s(authority: "[2001:db8::1]:5432")) =~ "[2001:db8::1]:5432"
+    end
+
+    test "cuts out an authority's password that holds a quote or a backslash, plain or escaped" do
+      authority = fn value -> "authority: " <> inspect(value) end
+      text = authority.(~S(u:KQ"\ZX@h:1)) <> ", " <> authority.(~S(u:KQ"\ZX/x@h:1))
+
+      for depth <- 0..2 do
+        line =
+          Enum.reduce(1..depth//1, text, fn _depth, text ->
+            Jason.encode!(%{"message" => text})
+          end)
+
+        redacted = ClusterCase.redacted(line)
+
+        refute redacted =~ ~r/KQ|ZX/, "depth #{depth}"
+        assert redacted =~ ":[password]@h:1", "depth #{depth}"
+      end
+    end
+
+    test "cuts out an authority's or a conninfo's password from a value of megabytes" do
+      long = "authority: \"u:KQ" <> String.duplicate("j", 6_000_000) <> "@h:1\""
+
+      assert ClusterCase.redacted(long) == ~s(authority: "u:[password]@h:1")
+
+      conninfo = "password=KQ" <> String.duplicate("\\x", 2_500_000) <> " x"
+      assert ClusterCase.redacted(conninfo) == "password=[password] x"
+    end
+
+    test "cuts out a binary password alone and keeps a line after a `<<` left open" do
+      text = "password: <<1, 2, 255>> ok\npassword: <<1, 2\nreason: timeout>> tail"
+
+      assert ClusterCase.redacted(text) ==
+               "password: [password] ok\npassword: <<1, 2\nreason: timeout>> tail"
+
+      wrapped = inspect(%{password: :binary.copy(<<255>>, 32)}, pretty: true, width: 40)
+      line = Jason.encode!(%{"message" => wrapped})
+
+      assert ClusterCase.redacted(line) == ~S({"message":"%{\n  password: [password]\n}"})
+    end
+
+    test "cuts out a password with a URL's reserved characters from Ecto's message about the URL" do
+      for {url, password} <- [
+            {"ecto://u:p@ss@h:1/d", "p@ss"},
+            {"ecto://u:p/w@h:1/d", "p/w"},
+            {"ecto://u:p#w@h:1/d", "p#w"}
+          ] do
+        message = Exception.message(Ecto.InvalidURLError.exception(url: url, message: "invalid"))
+        message = message <> " " <> inspect(URI.parse(url))
+        redacted = ClusterCase.redacted(message)
+
+        refute redacted =~ password
+        refute redacted =~ ~s(:p")
+        assert redacted =~ "ecto://u:[password]@h:1/d"
+      end
+    end
+
+    test "cuts out a password in an inspected map and a quoted conninfo, and keeps a port" do
+      text =
+        ~s(%{"password" => "pw4"} password='a b' password=ab,cd PGPASSWORD="sec1" ) <>
+          inspect(URI.parse("ecto://h:5432/d"))
+
+      redacted = ClusterCase.redacted(text)
+
+      for secret <- ["pw4", "a b", "ab,cd", "sec1"], do: refute(redacted =~ secret)
+      assert redacted =~ ~s(authority: "h:5432")
+    end
+
+    test "cuts out a secret key base, and a password or a key as a Secret's data holds it" do
+      password = Binding.new_password()
+      key = 64 |> :crypto.strong_rand_bytes() |> Base.url_encode64(padding: false)
+      path = "/home/runner/work/EmpoweredHouse/eh-os/test/support/cluster_case"
+      digest = "sha256:" <> String.duplicate("0f", 32)
+
+      text =
+        "SECRET_KEY_BASE=#{key} data: #{Base.encode64(password)}, X=#{Base.encode64(key)} " <>
+          "#{path} #{digest}"
+
+      assert ClusterCase.redacted(text) ==
+               "SECRET_KEY_BASE=[password] data: [password], X=[password] #{path} #{digest}"
+    end
+
+    test "cuts out a password after an escaped `\\b` or `\\f`, or a terminal's colour" do
+      password = Binding.new_password()
+      text = ~S(\b) <> password <> ~S( \f) <> password <> " \e[0m" <> password
+
+      assert ClusterCase.redacted(text) == ~S(\b[password] \f[password] ) <> "\e[0m[password]"
+      assert ClusterCase.redacted(inspect(text)) == inspect(ClusterCase.redacted(text))
+
+      assert ClusterCase.redacted(Jason.encode!(%{"m" => "\e[1;31m" <> password})) ==
+               Jason.encode!(%{"m" => "\e[1;31m[password]"})
+
+      assert ClusterCase.redacted("\e[38;5;196m" <> password) == "\e[38;5;196m[password]"
+    end
+
+    test "cuts out a keyword in Erlang's form, in single quotes, or under another name" do
+      text =
+        ~s({password,"KQ"} {password,<<"ZX">>} password: 'KQ' passwd=KQ client_secret: "ZX" ) <>
+          ~s(token=KQ "access_token":"ZX" secret_key_base: "KQ" password: [1, 200, 3] ) <>
+          ~s(secretName: "ehos-role-x" tokenReviews)
+
+      assert ClusterCase.redacted(text) ==
+               ~s({password,"[password]"} {password,<<"[password]">>} password: '[password]' ) <>
+                 ~s(passwd=[password] client_secret: "[password]" token=[password] ) <>
+                 ~s("access_token":"[password]" secret_key_base: "[password]" ) <>
+                 ~s(password: [password] secretName: "ehos-role-x" tokenReviews)
+
+      json = ~s({"metadata":{"kind":"Secret","path":"/x.ex"},"secret":{"name":"ehos-tls"}})
+      assert ClusterCase.redacted(json) == json
+
+      names =
+        ~s({"managingRoleSecret":"db-role","serverTLSSecret":"pg-tls","secret":"ehos-tls"} ) <>
+          inspect(%{managing_role_secret: "db-role"})
+
+      assert ClusterCase.redacted(names) == names
+
+      tuples = ~s({:password, "KQ"} {client_secret,"ZX"} {"token", "KQ"} "password" => 'ZX')
+
+      for text <- [~s({"token", "KQ"} {"password", [1, 2]}), ~S(password: 'a\'KQ' x)] do
+        assert ClusterCase.redacted(Jason.encode!(%{"m" => text})) ==
+                 Jason.encode!(%{"m" => ClusterCase.redacted(text)})
+      end
+
+      assert ClusterCase.redacted(tuples) ==
+               ~s({:password, "[password]"} {client_secret,"[password]"} ) <>
+                 ~s({"token", "[password]"} "password" => '[password]')
+    end
+
+    test "cuts out a conninfo's password to the next space, also left open in a JSON line" do
+      assert ClusterCase.redacted("password=&KQ;ZX x") == "password=[password] x"
+      assert ClusterCase.redacted(~s(password="KQ ZX\nnext)) == "password=[password]\nnext"
+      assert ClusterCase.redacted(~s(password="KQ\nZX" x)) == ~s(password=[password] x)
+
+      assert ClusterCase.redacted(Jason.encode!(%{"message" => ~s(password="KQ ZX)})) ==
+               ~s({"message":"password=[password]"})
+    end
+
+    test "cuts out a single-quoted conninfo's password with an escaped quote, plain or in JSON" do
+      text = ~S(password='a\'KQ' x)
+
+      assert ClusterCase.redacted(text) == "password=[password] x"
+
+      assert ClusterCase.redacted(Jason.encode!(%{"m" => text})) ==
+               Jason.encode!(%{"m" => "password=[password] x"})
     end
   end
 end

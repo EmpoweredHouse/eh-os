@@ -94,6 +94,35 @@ defmodule Ehos.Deployments.Cluster do
   @spec name(String.t(), String.t()) :: String.t()
   def name(application, environment), do: "#{application}-#{environment}"
 
+  # #2477: the fields of a deployment's spec that the governance plane adds to the decision, and
+  # compares with what its object carries on every pass.
+  @added ["domains", "calls", "callers", "subscribes"]
+
+  @doc """
+  The annotation of a deployment's object that holds `written/1` of what the governance plane last
+  wrote there (#2477).
+  """
+  @spec written_annotation() :: String.t()
+  def written_annotation, do: "#{Ehos.Cluster.group()}/written"
+
+  @doc """
+  A digest of what `spec` adds to its decision: its mapped domains, its service agreements and its
+  subscriptions with their grants' times. The same fields give the same digest, whatever the order
+  of their keys.
+  """
+  @spec written(map()) :: String.t()
+  def written(spec) do
+    spec
+    |> Map.take(@added)
+    |> :erlang.term_to_binary([:deterministic])
+    |> then(&:crypto.hash(:sha256, &1))
+    |> Base.encode16(case: :lower)
+  end
+
+  @doc "What `spec` adds to its decision, as `written/1` takes it."
+  @spec added(map()) :: map()
+  def added(spec), do: Map.take(spec, @added)
+
   @doc """
   The `EhosDeployment` spec for `deployment` (D-55), decided as the deployment with the id `id`:
   every entry the manifest serves, exposed as the developer asked, since every environment in
@@ -205,6 +234,63 @@ defmodule Ehos.Deployments.Cluster do
       end
 
     Map.put(spec, "subscribes", events)
+  end
+
+  @doc """
+  `spec` with, beside each engine consumer of its subscriptions that `grants` has, since when its
+  grant is in force (D-226): `subscribes[].granted[]`, each `consumer` and `since`, sorted by the
+  consumer. `grants` is `Ehos.Applications.grants_in_force/1`'s for the deployment. A time is in
+  whole seconds, in UTC, rounded up, so that the consumer never starts before its grant, and the
+  later of the grant's and the one `carried`, the spec the object carries now, gives the consumer:
+  the definition refuses a write that moves it earlier. An event with no time has no `granted`.
+  """
+  @spec put_granted(map(), %{{String.t(), String.t()} => DateTime.t()}, map() | nil) :: map()
+  def put_granted(%{"subscribes" => [_ | _] = subscribes} = spec, grants, carried) do
+    held = carried_times(carried)
+
+    events =
+      for %{"name" => event, "consumers" => consumers} = subscription <- subscribes do
+        granted =
+          for consumer <- Enum.sort(consumers),
+              at = grants[{event, consumer}],
+              do: %{"consumer" => consumer, "since" => since(at, held[{event, consumer}])}
+
+        if granted == [],
+          do: Map.delete(subscription, "granted"),
+          else: Map.put(subscription, "granted", granted)
+      end
+
+    Map.put(spec, "subscribes", events)
+  end
+
+  def put_granted(spec, _grants, _carried), do: spec
+
+  # The times the object carries, by event and engine consumer; one it cannot read is none.
+  defp carried_times(%{"subscribes" => subscribes}) when is_list(subscribes) do
+    for %{"name" => event, "granted" => granted} <- subscribes,
+        is_list(granted),
+        %{"consumer" => consumer, "since" => since} <- granted,
+        is_binary(since),
+        {:ok, at, _offset} <- [DateTime.from_iso8601(since)],
+        into: %{},
+        do: {{event, consumer}, at}
+  end
+
+  defp carried_times(_carried), do: %{}
+
+  defp since(at, held) do
+    at = whole_second(at)
+    at = if held && DateTime.after?(held, at), do: whole_second(held), else: at
+    DateTime.to_iso8601(at)
+  end
+
+  defp whole_second(at) do
+    at = DateTime.shift_zone!(at, "Etc/UTC")
+
+    case at.microsecond do
+      {0, _precision} -> DateTime.truncate(at, :second)
+      _fraction -> at |> DateTime.truncate(:second) |> DateTime.add(1)
+    end
   end
 
   # D-175: the utility services the workload asks for, by name, sorted. The operator reads none of
@@ -326,7 +412,9 @@ defmodule Ehos.Deployments.ClusterImpl do
         "namespace" => Ehos.Cluster.namespace(),
         # D-100: what an environment's namespace waits for, found by the environment's label, and
         # what names a schema, which the operator drops only when no other deployment does.
-        "labels" => labels(spec)
+        "labels" => labels(spec),
+        # #2477: what it wrote, which a definition that does not know a field keeps all the same.
+        "annotations" => %{Cluster.written_annotation() => Cluster.written(spec)}
       },
       "spec" => spec
     }

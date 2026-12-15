@@ -40,6 +40,8 @@ defmodule Ehos.Environments.Environment do
     belongs_to :template, Ehos.Environments.Template
     belongs_to :created_by, Ehos.Authority.Principal
     field :expires_at, :utc_datetime
+    # #2369: when it was last extended; nil until then, its life counted from `inserted_at`.
+    field :extended_at, :utc_datetime
     # D-98: the quota and limits an ephemeral environment got when it was made, from its template
     # over the chart's. D-143: any other's own, set through EHOS, merged over the chart's; nil for
     # the chart's alone.
@@ -55,7 +57,9 @@ defmodule Ehos.Environments.Environment do
     # version was in force; nil until then, and always for production.
     field :template_role_bindings_at, :utc_datetime
 
-    timestamps(type: :utc_datetime)
+    # The database's clock writes it, as it writes an audit event's time, which is compared with it.
+    field :inserted_at, :utc_datetime, read_after_writes: true
+    timestamps(type: :utc_datetime, inserted_at: false)
   end
 
   @doc "The longest name an environment may have: 63 characters of a namespace less `ehos-env-`."

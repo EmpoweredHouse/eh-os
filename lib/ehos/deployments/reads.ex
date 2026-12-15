@@ -18,7 +18,7 @@ defmodule Ehos.Deployments.Reads do
   alias Ehos.Repo
   alias Ehos.Secrets
 
-  import Ecto.Query, only: [from: 2]
+  import Ecto.Query, only: [from: 2, dynamic: 1, dynamic: 2]
 
   @deploy "ehos.application.deploy"
   @register "ehos.application.register"
@@ -28,6 +28,16 @@ defmodule Ehos.Deployments.Reads do
 
   # How many deployments, and how many refusals, an application's page shows in an environment.
   @history_limit 50
+
+  # #2365: how long a failed deployment stays on Home when no later one succeeds there.
+  @failed_days 7
+
+  @doc "The database's clock: the one that writes a deployment's and an audit event's time."
+  @spec database_now() :: DateTime.t()
+  def database_now do
+    %{rows: [[at]]} = Repo.query!("SELECT timezone('UTC', statement_timestamp())")
+    DateTime.from_naive!(at, "Etc/UTC")
+  end
 
   @spec visible_environments(Scope.t() | nil, Application.t()) :: [Environment.t()]
   def visible_environments(scope, %Application{id: id}) do
@@ -162,13 +172,55 @@ defmodule Ehos.Deployments.Reads do
   defp held(scope),
     do: Enum.flat_map([@deploy, @register], &Authority.scopes(Scope.principal(scope), &1))
 
+  @spec failed_lately(Scope.t() | nil, [Ecto.UUID.t()]) :: [Deployment.t()]
+  def failed_lately(_scope, []), do: []
+
+  def failed_lately(scope, application_ids) do
+    case held(scope) do
+      [] ->
+        []
+
+      held ->
+        query =
+          from d in Deployment,
+            join: s in subquery(latest_settled(application_ids)),
+            on: s.id == d.id,
+            join: e in assoc(d, :environment),
+            where: s.state == :failed and d.updated_at > ago(@failed_days, "day"),
+            order_by: [desc: d.updated_at, desc: d.id],
+            preload: [:application, environment: e]
+
+        # D-98: a utility service's copy in another application's preview is none of the
+        # service's environments, as the history the row leads to says.
+        query
+        |> Repo.all()
+        |> Enum.filter(&visible?(held, &1.environment, &1.application_id))
+    end
+  end
+
+  # The latest deployment of each application in each environment not removed that succeeded,
+  # failed or was withdrawn (a utility service's copy, D-188): one still pending or activating, or
+  # superseded before it was written, does not hide the failure before it. Only those decided in
+  # the window, and a day before it for an activation that failed late, are read, so Home does not
+  # read every deployment ever made.
+  defp latest_settled(application_ids) do
+    from d in Deployment,
+      join: e in subquery(Environments.current()),
+      on: e.id == d.environment_id,
+      where:
+        d.application_id in ^application_ids and d.state in [:active, :failed, :withdrawn] and
+          d.inserted_at > ago(@failed_days + 1, "day"),
+      distinct: [d.application_id, d.environment_id],
+      order_by: [d.application_id, d.environment_id, desc: d.inserted_at, desc: d.id],
+      select: %{id: d.id, state: d.state}
+  end
+
   @spec history(Scope.t() | nil, Application.t(), Environment.t(), [{:limit, pos_integer()}]) ::
           {:ok, Ehos.Deployments.history()} | {:error, :forbidden}
   def history(scope, %Application{} = application, %Environment{} = environment, opts \\ []) do
-    at = {:application, application.id, environment.id}
     limit = Keyword.get(opts, :limit, @history_limit)
 
-    if reads_history?(scope, at) do
+    if reads_history?(scope, application, environment) do
       # #802: the names of the secrets a deployment changed, to someone who may list them.
       names? = Secrets.listable?(scope, application, environment)
       {:ok, read_history(application, environment, limit, names?)}
@@ -176,6 +228,10 @@ defmodule Ehos.Deployments.Reads do
       {:error, :forbidden}
     end
   end
+
+  @spec reads_history?(Scope.t() | nil, Application.t(), Environment.t()) :: boolean()
+  def reads_history?(scope, %Application{id: application_id}, %Environment{id: environment_id}),
+    do: reads_history?(scope, {:application, application_id, environment_id})
 
   # D-110: a deployment identity reads only where it may deploy, its application's ephemeral
   # environments, as Ehos.Authority decides, not wherever the person it acts for may.
@@ -475,14 +531,22 @@ defmodule Ehos.Deployments.Reads do
     |> Map.new(&{&1.environment_id, &1})
   end
 
-  # Whether a deployment of the application decided before `since` may be in force there.
-  @spec in_force_since?(Ecto.UUID.t(), Ecto.UUID.t(), DateTime.t()) :: boolean()
-  def in_force_since?(application_id, environment_id, since) do
+  # Whether a deployment of the application decided more than `pending_after` milliseconds ago may
+  # be in force there. The database's clock wrote `inserted_at`, so it also says how long ago: the
+  # node's clock may differ from it. `statement_timestamp()` reads that clock once for the query,
+  # so the index can serve the comparison, as `clock_timestamp()` could not.
+  @spec in_force_for?(Ecto.UUID.t(), Ecto.UUID.t(), non_neg_integer()) :: boolean()
+  def in_force_for?(application_id, environment_id, pending_after) do
     Repo.exists?(
       from d in Deployment,
         where:
           d.application_id == ^application_id and d.environment_id == ^environment_id and
-            d.state in @in_force and d.inserted_at < ^since
+            d.state in @in_force and
+            d.inserted_at <
+              fragment(
+                "timezone('UTC', statement_timestamp()) - make_interval(secs => ?::float8 / 1000)",
+                ^pending_after
+              )
     )
   end
 
@@ -577,6 +641,46 @@ defmodule Ehos.Deployments.Reads do
     )
   end
 
+  # D-214 (#2466): the deployment in force there and the assistant document it carried, by id, as
+  # one read; nil when none is in force.
+  @spec assistant_in_force(Ecto.UUID.t(), Ecto.UUID.t()) ::
+          {Ecto.UUID.t(), Ecto.UUID.t() | nil} | nil
+  def assistant_in_force(application_id, environment_id) do
+    Repo.one(
+      from d in in_force_query(application_id),
+        where: d.environment_id == ^environment_id,
+        limit: 1,
+        select: {d.id, d.assistant_document_id}
+    )
+  end
+
+  # D-214 (#2466): the assistant documents, by id, of the deployments there that may be in force
+  # and were decided after the deployment `deployment_id`, or all of them for nil. A deployment is
+  # in force from its decision on, so one that may be in force now and was decided after another is
+  # one that the other's reader did not see. Nil is a deployment that carried none.
+  @spec assistant_documents_since(Ecto.UUID.t(), Ecto.UUID.t(), Ecto.UUID.t() | nil) ::
+          [Ecto.UUID.t() | nil]
+  def assistant_documents_since(application_id, environment_id, deployment_id) do
+    from(d in Deployment,
+      where:
+        d.application_id == ^application_id and d.environment_id == ^environment_id and
+          d.state in @in_force,
+      distinct: true,
+      select: d.assistant_document_id
+    )
+    |> decided_after(deployment_id)
+    |> Repo.all()
+  end
+
+  defp decided_after(query, nil), do: query
+
+  defp decided_after(query, deployment_id) do
+    from d in query,
+      join: s in Deployment,
+      on: s.id == ^deployment_id,
+      where: d.inserted_at > s.inserted_at or (d.inserted_at == s.inserted_at and d.id > s.id)
+  end
+
   # D-214 (#2052): for each application and environment of `pairs`, the assistant documents, by id,
   # of its deployments there that may be in force: the newest, and each before it that is in force
   # again when the ones after it fail. Nil is a deployment that carried none; a pair with no
@@ -635,5 +739,123 @@ defmodule Ehos.Deployments.Reads do
     from d in Deployment,
       where: d.application_id == ^application_id and d.state in @in_force,
       order_by: [desc: d.inserted_at, desc: d.id]
+  end
+
+  @spec facts(Scope.t() | nil, [Ecto.UUID.t()]) ::
+          %{Ecto.UUID.t() => Ehos.Deployments.facts() | nil}
+  def facts(_scope, []), do: %{}
+
+  def facts(scope, application_ids) do
+    held = held(scope)
+    readable = Enum.filter(application_ids, &readable?(held, &1))
+    visible = fn application_id, environment -> visible?(held, environment, application_id) end
+
+    in_production =
+      readable
+      |> in_force_in_production()
+      |> Enum.filter(fn {id, environment, _image} -> visible.(id, environment) end)
+      |> Enum.group_by(&elem(&1, 0), fn {_id, environment, image} ->
+        %{environment: environment.name, image: image}
+      end)
+
+    ephemeral = Environments.ephemeral_of(readable)
+
+    previews =
+      ephemeral
+      |> Enum.filter(&visible.(&1.application_id, &1))
+      |> Enum.frequencies_by(& &1.application_id)
+
+    # Only a scope bound in one environment needs to know whether it is production: one read, by
+    # primary key, of the environments the reader is bound in, none when there are none.
+    production_ids =
+      Environments.production_ids(Enum.uniq(for {:application, _, e} <- held, do: e))
+
+    ephemeral_ids = Enum.group_by(ephemeral, & &1.application_id, & &1.id)
+    last_deployed = last_deployed(held, readable)
+    readable = MapSet.new(readable)
+
+    Map.new(application_ids, fn id ->
+      facts =
+        if MapSet.member?(readable, id),
+          do: %{
+            in_production: reached(held, id, production_ids, Map.get(in_production, id, [])),
+            previews: reached(held, id, Map.get(ephemeral_ids, id, []), Map.get(previews, id, 0)),
+            last_deployed_at: Map.get(last_deployed, id)
+          }
+
+      {id, facts}
+    end)
+  end
+
+  # #2501: `fact` when `held` reaches any of the application's environments `environment_ids`, the
+  # kind the fact describes; nil when it reaches none, so the reader learns nothing of them, not
+  # that there is nothing there.
+  defp reached(held, application_id, environment_ids, fact) do
+    reaches? =
+      Enum.any?(held, fn
+        :platform -> true
+        {:application, ^application_id} -> true
+        {:application, ^application_id, e} -> e in environment_ids
+        _other -> false
+      end)
+
+    if reaches?, do: fact
+  end
+
+  # Whether `held` reaches any environment of the application: a reader who may read none of its
+  # deployments learns nothing of them, not that there are none.
+  defp readable?(held, application_id),
+    do: Enum.any?(held, &Applications.within_application?(&1, application_id))
+
+  # The image in force of each application in each production environment not removed. Joined in
+  # one statement with the environments, as `latest_settled/1` is: the read is one row per
+  # application and production environment, and `visible?/3` needs the environment.
+  defp in_force_in_production(application_ids) do
+    Repo.all(
+      from d in Deployment,
+        join: e in subquery(Environments.current()),
+        on: e.id == d.environment_id,
+        where:
+          d.application_id in ^application_ids and e.type == :production and
+            d.state in @in_force,
+        distinct: [d.application_id, d.environment_id],
+        order_by: [d.application_id, d.environment_id, desc: d.inserted_at, desc: d.id],
+        select: {d.application_id, e, d.image}
+    )
+  end
+
+  # When each application was last deployed where `held` may read its deployments, a removed
+  # environment too. The rule of `visible?/3` is in the statement, so that it answers one row per
+  # application, whatever the number of environments and deployments behind it; the index on
+  # `(application_id, environment_id, inserted_at)` serves it.
+  defp last_deployed(_held, []), do: %{}
+
+  defp last_deployed(held, application_ids) do
+    Repo.all(
+      from d in Deployment,
+        join: e in assoc(d, :environment),
+        where:
+          d.application_id in ^application_ids and
+            (is_nil(e.application_id) or e.application_id == d.application_id),
+        where: ^held_dynamic(held),
+        group_by: d.application_id,
+        select: {d.application_id, max(d.inserted_at)}
+    )
+    |> Map.new()
+  end
+
+  # `Authority.contains?/2` of `held` over `{:application, d.application_id, d.environment_id}`, as
+  # a condition of the statement.
+  defp held_dynamic(held) do
+    Enum.reduce(held, dynamic(false), fn
+      :platform, _acc ->
+        dynamic(true)
+
+      {:application, a}, acc ->
+        dynamic([d], ^acc or d.application_id == ^a)
+
+      {:application, a, e}, acc ->
+        dynamic([d], ^acc or (d.application_id == ^a and d.environment_id == ^e))
+    end)
   end
 end

@@ -1,0 +1,70 @@
+{
+  "application": "ledger",
+  "ehos_yaml": "ehos.yaml/v2",
+  "engine": {
+    "name": "ehos_contract",
+    "version": "0.16.0"
+  },
+  "health": {
+    "live": "/health/live",
+    "port": 4001,
+    "ready": "/health/ready"
+  },
+  "needs": {
+    "database": {
+      "engine": "postgres",
+      "migrate": [
+        "/app/bin/migrate"
+      ],
+      "version": ">= 16"
+    }
+  },
+  "offers": {
+    "capabilities": [
+      {
+        "command": "flag_entry",
+        "label": "Flag an entry",
+        "name": "ledger.flag_entry",
+        "principals": [
+          "human"
+        ]
+      },
+      {
+        "command": "record_entry",
+        "label": "Record an entry",
+        "name": "ledger.record_entry",
+        "principals": [
+          "human"
+        ]
+      }
+    ],
+    "roles": [
+      {
+        "capabilities": [
+          "ledger.flag_entry"
+        ],
+        "label": "Auditor",
+        "name": "ledger.auditor"
+      },
+      {
+        "capabilities": [
+          "ledger.record_entry"
+        ],
+        "label": "Clerk",
+        "may_grant": [
+          "ledger.auditor"
+        ],
+        "name": "ledger.clerk"
+      }
+    ]
+  },
+  "schema": "ehos.manifest/v5",
+  "serves": [
+    {
+      "name": "web",
+      "port": 4000,
+      "public": true
+    }
+  ],
+  "sign_in": {}
+}

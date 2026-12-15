@@ -22,8 +22,8 @@ defmodule Ehos.FakeJetStream do
     * `:max_streams`, `:max_consumers` — the account's limits, past which it refuses to make one;
     * `:unanswered` — a subject no answer comes to, as when the server stalls;
     * `:no_jetstream` — nothing answers the account's JetStream API;
-    * `:gone` — streams listed with their consumers, or `:not_found`, that are gone once a pass
-      asks after them;
+    * `:gone` — streams listed with their consumers, each a name or `{name, config}`, or
+      `:not_found`, that are gone once a pass asks after them;
     * `:account_jwt` — the account's JWT, which the server's resolver answers the operator's
       lookup with;
     * `:state` — each stream's `state`, as `$JS.API.STREAM.INFO` answers it, by its name; an
@@ -34,7 +34,10 @@ defmodule Ehos.FakeJetStream do
       `$JS.API.STREAM.MSG.GET` gives and a publish adds to, also of a stream a pass makes (D-216);
     * `:full` — a stream that refuses what is published to it, as one full that discards new;
     * `:max_payload` — the bytes past which a body is not sent, as gnat refuses one larger than
-      the server's `max_payload`.
+      the server's `max_payload`;
+    * `:slow` — `{subject, milliseconds}`: a subject the account answers only after that long, as
+      a server that answers slowly;
+    * `:no_metadata` — the account keeps no consumer's metadata, as a server before 2.10.
   """
   @spec stub(%{String.t() => {map(), [String.t()]}}, keyword()) :: pid()
   def stub(streams, opts \\ []) do
@@ -73,6 +76,7 @@ defmodule Ehos.FakeJetStream do
 
     Hammox.stub(ConnectorMock, :request, fn
       ^connection, subject, body, 5_000 ->
+        slowly(opts[:slow], subject)
         Agent.get_and_update(account, &answer(&1, subject, IO.iodata_to_binary(body)))
 
       Ehos.Operator.Nats.Connection, "$SYS.REQ.ACCOUNT." <> _lookup, "", 5_000 ->
@@ -101,6 +105,12 @@ defmodule Ehos.FakeJetStream do
   @doc "Answers again the subject the account was started with as `:unanswered`, as after a stall."
   @spec answer(pid()) :: :ok
   def answer(account), do: Agent.update(account, &put_in(&1.opts[:unanswered], nil))
+
+  defp slowly({prefix, milliseconds}, subject) do
+    if prefixed?(subject, prefix), do: Process.sleep(milliseconds)
+  end
+
+  defp slowly(nil, _subject), do: :ok
 
   defp answer(state, subject, body) do
     case failure(state, subject) do
@@ -266,16 +276,47 @@ defmodule Ehos.FakeJetStream do
     end
   end
 
+  # Each consumer as NATS lists it, with its configuration and, from `:consumer_info`, when NATS
+  # made it.
+  defp handle(["$JS", "API", "CONSUMER", "LIST", stream], body, state) do
+    case state.streams[stream] do
+      nil ->
+        gone_infos(gone(state)[stream], body, state)
+
+      %{consumers: consumers} ->
+        infos = for {name, config} <- consumers, do: listed(stream, name, config, state)
+        page(infos, "consumers", body, state)
+    end
+  end
+
+  # As NATS answers it, with the configuration it holds; D-226: one that keeps no metadata, as a
+  # server before 2.10, drops it.
   defp handle(["$JS", "API", "CONSUMER", "CREATE", stream, name], body, state) do
     %{"stream_name" => ^stream, "config" => config, "action" => action} = Jason.decode!(body)
     assert config["durable_name"] == name
     assert action in ["create", "update"]
+    config = if state.opts[:no_metadata], do: Map.delete(config, "metadata"), else: config
 
-    {json(%{"name" => name}),
+    {json(%{"stream_name" => stream, "name" => name, "config" => config}),
      write(
        put_in(state.streams[stream].consumers[name], config),
        {String.to_atom(action <> "_consumer"), stream, config}
      )}
+  end
+
+  defp handle(["$JS", "API", "STREAM", "PURGE", name], body, state) do
+    %{"filter" => filter} = Jason.decode!(body)
+
+    case state.streams[name] do
+      nil ->
+        {not_found("stream"), state}
+
+      stream ->
+        {purged, kept} = Enum.split_with(stream.messages, &matches?(&1.subject, filter))
+
+        {json(%{"success" => true, "purged" => length(purged)}),
+         write(put_in(state.streams[name].messages, kept), {:purge_stream, name, filter})}
+    end
   end
 
   defp handle(["$JS", "API", "CONSUMER", "DELETE", stream, name], "", state) do
@@ -403,7 +444,7 @@ defmodule Ehos.FakeJetStream do
   defp page(names, key, body, state) do
     %{"offset" => offset} = Jason.decode!(body)
     size = state.opts[:page] || 1024
-    names = Enum.sort(names)
+    names = Enum.sort_by(names, &if(is_map(&1), do: &1["name"], else: &1))
 
     {json(%{
        key => Enum.slice(names, offset, size),
@@ -416,7 +457,29 @@ defmodule Ehos.FakeJetStream do
 
   # A stream gone before its consumers are listed is not found.
   defp gone_consumers(:not_found, _body, state), do: {not_found("stream"), state}
+
+  defp gone_consumers(names, body, state) when is_list(names),
+    do: page(Enum.map(names, &gone_name/1), "consumers", body, state)
+
   defp gone_consumers(names, body, state), do: page(names, "consumers", body, state)
+
+  defp gone_name({name, _config}), do: name
+  defp gone_name(name), do: name
+
+  # A consumer as CONSUMER.LIST answers it, with when NATS made it from `:consumer_info`.
+  defp listed(stream, name, config, state) do
+    answered = Map.get(state.opts[:consumer_info] || %{}, {stream, name}, %{})
+    created = if is_map(answered), do: Map.take(answered, ["created"]), else: %{}
+    Map.merge(created, %{"name" => name, "config" => config})
+  end
+
+  defp gone_infos(:not_found, _body, state), do: {not_found("stream"), state}
+
+  defp gone_infos(names, body, state),
+    do: page(Enum.map(names || [], &gone_info/1), "consumers", body, state)
+
+  defp gone_info({name, config}), do: %{"name" => name, "config" => config}
+  defp gone_info(name), do: %{"name" => name, "config" => %{}}
 
   defp write(state, write), do: %{state | writes: [write | state.writes]}
 

@@ -10,7 +10,7 @@ defmodule Ehos.Deployments.Preview do
   alias Ehos.Assistants
   alias Ehos.Audit
   alias Ehos.Authority
-  alias Ehos.Deployments.{Checks, Deployment, Fit, Refusal}
+  alias Ehos.Deployments.{Checks, Deployment, Fit, Reads, Refusal}
   alias Ehos.Environments.Environment
   alias Ehos.Mailer.Relay, as: MailRelay
   alias Ehos.Repo
@@ -68,7 +68,13 @@ defmodule Ehos.Deployments.Preview do
     authority = Applications.authority_change(in_force, parsed.authority_digest)
     from = in_force && ManifestVersion.authority(in_force)
 
-    {opened, assistant_refusals} =
+    # D-214 (#2259, #2466): read before what the document opens is compared, so a deployment
+    # decided between the two reads is one decided after the deployment bound, and the
+    # confirmation is refused when it carries another document.
+    {in_force_deployment, assistant_in_force} =
+      (application && Reads.assistant_in_force(application.id, environment.id)) || {nil, nil}
+
+    {opened, assistant_refusals, assistant_read} =
       assistant(environment, application, parsed, opts[:assistant], opts[:assistant_document_id])
 
     diff = %{Applications.diff(from, parsed.authority) | capabilities_opened: opened}
@@ -86,8 +92,11 @@ defmodule Ehos.Deployments.Preview do
       digest: parsed.digest,
       authority_digest: parsed.authority_digest,
       in_force: in_force && in_force.digest,
+      assistant_in_force: assistant_in_force,
+      in_force_deployment: in_force_deployment,
       authority: authority,
       diff: diff,
+      assistant_read: assistant_read,
       described: Applications.described_diff(from, parsed.authority),
       register: %{needed: register_needed, held: register_held},
       needs: Enum.map(needs, &Map.delete(&1, :resolved)),
@@ -141,16 +150,17 @@ defmodule Ehos.Deployments.Preview do
 
   # D-214: what the assistant document opens that the one in force hides, read as the deployment
   # reads it, from its bytes or, for a build, as it was kept; one refused opens nothing, and its
-  # reasons say why the deployment would be refused.
-  defp assistant(_environment, _application, _parsed, nil, nil), do: {[], []}
+  # reasons say why the deployment would be refused. The third element says whether there was one
+  # to read.
+  defp assistant(_environment, _application, _parsed, nil, nil), do: {[], [], false}
 
   defp assistant(environment, application, _parsed, nil, id),
-    do: {Checks.assistant_opened(application, environment, Assistants.document(id)), []}
+    do: {Checks.assistant_opened(application, environment, Assistants.document(id)), [], true}
 
   defp assistant(environment, application, parsed, bytes, _document) do
     case Checks.read_assistant(parsed, bytes) do
-      {:ok, kept} -> {Checks.assistant_opened(application, environment, kept.document), []}
-      {:error, reasons} -> {[], reasons}
+      {:ok, kept} -> {Checks.assistant_opened(application, environment, kept.document), [], true}
+      {:error, reasons} -> {[], reasons, true}
     end
   end
 

@@ -118,7 +118,9 @@ invitation of the application again instead.
 The body is `{"name": "…"}`, and nothing else: an email is changed only by its owner, confirmed
 from the new address, so a request naming any other field is answered 422. `null` or a blank
 name removes it. A name is one line of at most 256 characters with no control, format, separator or private-use
-character (D-75).
+character. It also has no character that Unicode marks as default ignorable, such as a variation
+selector, other than one U+FE0F right after a character that is not a space (D-75,
+D-220).
 
 ### Disabling and enabling
 
@@ -131,7 +133,8 @@ and the last administrator of the platform cannot be disabled (409, `last_admini
 EHOS mails the person a link that sets a new password
 ([D-163](adr/0163-an-invitation-and-a-password-reset-each-mail-a-link-of-their-own-that-sets-a-password-and-a-person-who-may-not-open-the-console-is-taken-to-their-application.md)).
 The link works once, for 1 hour. Their password works until they set a new one. A person who has not
-joined gets an invitation link instead, which binds no role.
+joined gets a new invitation link instead, which binds no role. The invitation link they have works
+until it expires.
 
 The answer never holds the link. So without mail, EHOS refuses the reset (409, `mail_required`). EHOS
 also refuses it for a disabled person (409, `person_disabled`). After 3 resets of one person in an

@@ -64,6 +64,7 @@ defmodule Ehos.PromotionsTest do
 
     c = %{
       admin: admin,
+      v1: version,
       developer: Scope.for_person(developer),
       owner: Scope.for_person(owner),
       owner_person: owner,
@@ -190,6 +191,23 @@ defmodule Ehos.PromotionsTest do
     do: Repo.all(from e in Event, where: e.action == ^action and e.outcome == ^outcome)
 
   defp state(promotion), do: Repo.reload!(promotion).state
+
+  # D-220 refuses a label with a variation selector, which a version kept before it may hold.
+  defp unreadable!(candidate) do
+    version = Repo.get!(Ehos.Applications.ManifestVersion, candidate.manifest_version_id)
+    [before, rest] = String.split(version.canonical, "Flag an entry", parts: 2)
+    canonical = before <> "Flag an entry\uFE00" <> rest
+    Repo.update!(Ecto.Changeset.change(version, canonical: canonical))
+  end
+
+  # #2390: the application's v1 manifest, which the setup submitted, kept as what `kept` names.
+  defp of_v1!(c, kept),
+    do: Repo.update!(Ecto.Changeset.change(kept, manifest_version_id: c.v1.id))
+
+  @v1_refused [
+    "a deployment needs an ehos.manifest/v2 or later: an ehos.manifest/v1 says nothing about " <>
+      "the workload, what it needs, serves or is probed on"
+  ]
 
   describe "a request" do
     test "keeps the candidate's image and digests, and what is in force in production", c do
@@ -744,6 +762,11 @@ defmodule Ehos.PromotionsTest do
       assert {:ok, %Promotion{state: :approved}} = Promotions.approve(c.owner, c.promotion.id)
       assert_receive {:written, written}, 5_000
 
+      # D-226: and each engine consumer its grant's time, which Ehos.Deployments.GrantTimesTest holds.
+      [%{"granted" => granted} = subscription] = written["subscribes"]
+      assert Enum.map(granted, & &1["consumer"]) == subscription["consumers"]
+      written = %{written | "subscribes" => [Map.delete(subscription, "granted")]}
+
       assert Map.take(written, ["publishes", "subscribes"]) == %{
                "publishes" => [%{"name" => "ledger.entry_recorded.v1", "fields" => ["entry_id"]}],
                "subscribes" => [
@@ -808,6 +831,79 @@ defmodule Ehos.PromotionsTest do
       assert [%Promotion{id: id}] = Promotions.waiting(c.owner)
       assert id == c.promotion.id
       assert {:ok, %Promotion{state: :approved}} = Promotions.approve(c.owner, c.promotion.id)
+    end
+  end
+
+  describe "a candidate whose manifest EHOS no longer reads (#2263)" do
+    test "refuses the request for the manifest's reasons, and asks for nothing", c do
+      unreadable!(c.candidate)
+
+      assert {:error, {:would_be_refused, [first | reasons]}} = request(c)
+      assert first =~ "EHOS no longer reads the candidate's manifest"
+      assert reasons != []
+      assert Repo.all(Promotion) == []
+
+      assert [%Event{details: %{"refusals" => [^first | _]}}] =
+               events("promotion.request", :refused)
+    end
+
+    test "tells a caller who may not ask that, and nothing of the manifest", c do
+      unreadable!(c.candidate)
+      outsider = Scope.for_person(person_fixture())
+
+      assert request(c, outsider) == {:error, :forbidden}
+    end
+
+    test "refuses the approval of a promotion asked for before, and keeps it waiting", c do
+      promotion = requested!(c)
+      unreadable!(c.candidate)
+
+      assert {:error, {:would_be_refused, [first | _reasons]}} =
+               Promotions.approve(c.owner, promotion.id)
+
+      assert first =~ "EHOS no longer reads the candidate's manifest"
+      assert state(promotion) == :requested
+
+      assert [%Event{details: %{"refusals" => [^first | _]}}] =
+               events("promotion.approve", :refused)
+    end
+
+    test "reviews it with the reasons, not approvable, and it can still be refused", c do
+      promotion = requested!(c)
+      unreadable!(c.candidate)
+
+      assert {:ok, review} = Promotions.review(c.owner, promotion.id)
+      assert [first | _reasons] = review.refusals
+      assert first =~ "EHOS no longer reads the candidate's manifest"
+      refute review.approvable?
+
+      assert {:ok, %Promotion{state: :refused}} =
+               Promotions.refuse(c.owner, promotion.id, "the manifest no longer reads")
+    end
+  end
+
+  describe "a candidate whose manifest is an ehos.manifest/v1 (#2390)" do
+    test "refuses the request: a deployment needs a v2 manifest or later", c do
+      of_v1!(c, c.candidate)
+
+      assert request(c) == {:error, {:would_be_refused, @v1_refused}}
+      assert Repo.all(Promotion) == []
+    end
+
+    test "reviews a waiting one with the reason, not approvable, and it can still be refused",
+         c do
+      promotion = requested!(c)
+      of_v1!(c, promotion)
+
+      assert {:ok, review} = Promotions.review(c.owner, promotion.id)
+      assert review.refusals == @v1_refused
+      refute review.approvable?
+
+      assert Promotions.approve(c.owner, promotion.id) ==
+               {:error, {:would_be_refused, @v1_refused}}
+
+      assert {:ok, %Promotion{state: :refused}} =
+               Promotions.refuse(c.owner, promotion.id, "a v1 manifest")
     end
   end
 
@@ -1668,16 +1764,58 @@ defmodule Ehos.PromotionsTest do
       assert {:ok, %Promotion{state: :approved}} = Promotions.approve(c.owner, again.id)
     end
 
+    # #2466: production's document in force is the one its review compared with again, but a
+    # deployment decided since, in force again if the newer one fails, hides what it opens.
+    test "is refused as changed once a deployment decided since carries another document", c do
+      flag = [{"ledger.flag_entry", "command"}]
+      in_force = in_production(c, opening(c, flag))
+      {:ok, promotion} = request(c, nil, opening(c, flag))
+
+      # Production closes the capability, and opens it again, on the version in force.
+      for {document, seconds} <- [{nil, 1}, {in_force.assistant_document_id, 2}] do
+        in_force
+        |> Ecto.put_meta(state: :built)
+        |> Map.merge(%{
+          id: nil,
+          assistant_document_id: document,
+          inserted_at: DateTime.add(in_force.inserted_at, seconds)
+        })
+        |> Repo.insert!()
+      end
+
+      # #2490: the review, the waiting list and a new request say so before the approval does.
+      assert {:ok, %{assistants_changed: true} = review} =
+               Promotions.review(c.owner, promotion.id)
+
+      refute review.approvable?
+
+      assert {:ok, %{waiting: [%{promotion: %{id: id}, stale: true}]}} =
+               Promotions.overview(c.owner, "ledger")
+
+      assert id == promotion.id
+
+      assert {:error, :changed} = Promotions.approve(c.owner, promotion.id)
+      assert state(promotion) == :requested
+
+      assert [%Event{details: %{"assistant_document_changed" => true}}] =
+               events("promotion.approve", :refused)
+
+      assert {:ok, again} = request(c, nil, Repo.get!(Deployment, promotion.candidate_id))
+      refute again.id == promotion.id
+    end
+
     # #2053: a version in force with no deployment pending, starting or active then is no document,
     # and one in force since moved it.
-    test "binds a request made while no deployment ran in production to no document" do
+    test "binds a request made while no deployment ran in production to no document", c do
       asked = %Promotion{
-        in_force_deployment_id: nil,
-        in_force_digest: "sha256:" <> String.duplicate("c", 64)
+        application_id: c.application.id,
+        environment_id: c.production.id,
+        in_force_deployment_id: nil
       }
 
-      assert Lookup.assistant_moved?(asked, Ecto.UUID.generate())
-      refute Lookup.assistant_moved?(asked, nil)
+      refute Lookup.assistant_moved?(asked)
+      in_production(c, opening(c, [{"ledger.flag_entry", "command"}]))
+      assert Lookup.assistant_moved?(asked)
     end
 
     test "is not read without the deployment in force when it was asked for" do
@@ -1727,6 +1865,35 @@ defmodule Ehos.PromotionsTest do
 
       assert review.diff.capabilities_opened == ["ledger.flag_entry"]
       assert Enum.count(sources, &(&1 == "assistant_documents")) == 2
+    end
+
+    # #2246: production's newest deployment, still starting, opens what the candidate opens, and the
+    # one in force before it, in force again if it fails, hides it. The list of changes compares
+    # with the newest, so the review names what needs the right to register apart.
+    test "names what only an earlier deployment that may be in force again hides", c do
+      flag = [{"ledger.flag_entry", "command"}]
+      {:ok, earlier} = request(c, nil, opening(c, flag))
+      {:ok, %Promotion{}} = Promotions.approve(c.owner, earlier.id)
+      assert_received {:written, _spec}
+
+      {:ok, promotion} = request(c, nil, opening(c, flag))
+
+      assert {:ok, review} = Promotions.review(c.approver, promotion.id)
+
+      assert {review.assistants, review.assistants_opened_earlier, review.register} ==
+               {[], ["ledger.flag_entry"], %{needed: true, held: false}}
+
+      # Production's side, which only a person who acts there reads.
+      tester = person_fixture()
+
+      bind_role(
+        tester,
+        "ehos.application_administrator",
+        {:application, c.application.id, c.ephemeral.id}
+      )
+
+      assert {:ok, unseen} = Promotions.review(Scope.for_person(tester), promotion.id)
+      assert {unseen.assistants, unseen.assistants_opened_earlier} == {nil, []}
     end
 
     test "needs no more than the approval when it opens nothing production hides", c do

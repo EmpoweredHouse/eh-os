@@ -250,6 +250,28 @@ defmodule Ehos.CITest do
              [{"1", "2"}, {"2", "2"}]
   end
 
+  # #2164: on one node, the applications the failover tier's modules leave running filled its
+  # memory while EventsClosingTest deployed its own. Mix deals the sorted test files out to the
+  # partitions in turn, so a new file can put the two longest modules on one node again.
+  test "the failover tier's two longest modules run in different shards" do
+    [json] =
+      Regex.run(~r/^\s*tiers='(\[.*?\])'/ms, steps_run(cluster_jobs()["shards"]),
+        capture: :all_but_first
+      )
+
+    assert for(%{"only" => "cluster_failover"} = s <- JSON.decode!(json), do: s["partitions"]) ==
+             ["2", "2"]
+
+    files = "test/**/*_test.exs" |> Path.wildcard() |> Enum.reject(&(&1 =~ ~r{^test/apps/}))
+    index = files |> Enum.sort() |> Enum.with_index() |> Map.new()
+
+    shards =
+      for file <- ~w(browser_sign_in_expiry_test.exs events_closing_test.exs),
+          do: rem(index["test/cluster/" <> file], 2)
+
+    assert Enum.uniq(shards) == shards, "move one of them to a tag of its own"
+  end
+
   # D-200: EHOS's own applications compile from nothing in every job, so a cache hides none of
   # their warnings.
   test "a cache of _build holds the dependencies' build, never EHOS's own applications" do
@@ -620,26 +642,60 @@ defmodule Ehos.CITest do
 
     given = for {name, job} <- jobs, Map.has_key?(job, "secrets"), do: name
     assert Enum.sort(given) == ~w(open tag)
+
+    # Each job calls its own stage, so the key goes to `open` and `tag` alone.
+    for stage <- ~w(open merged tag),
+        do:
+          assert(
+            String.starts_with?(
+              jobs[stage]["uses"],
+              "EmpoweredHouse/ehos-tools/.github/workflows/ehos-release-#{stage}.yml@"
+            )
+          )
+
     assert on["workflow_dispatch"]["inputs"]["component"]["default"] == "ehos"
+
+    # `refresh` is the stage `open` again, on the open release pull request of the component.
+    assert on["workflow_dispatch"]["inputs"]["action"]["options"] == ~w(open refresh tag)
+    assert jobs["open"]["with"]["refresh"] == "${{ inputs.action == 'refresh' }}"
   end
 
-  # D-205: eh-os pins ehos-tools' release workflows by the commit a protected `ehos_release` tag
-  # names, the same for both, and the release checks the pins again.
-  test "the release and pins workflows are pinned by the commit an ehos_release tag names" do
+  # D-205: eh-os pins ehos-tools' release workflows, the three stages of a release and the check
+  # of the pins, by the commit a protected `ehos_release` tag names, the same for all four: a stage
+  # of an older release can refuse a release that the newer ones accept. The release checks the
+  # pins again.
+  test "the release stages and the pins workflow are pinned by the commit an ehos_release tag names" do
     pins =
-      for file <- Path.wildcard(".github/workflows/*.yml"),
+      for file <- Path.wildcard(".github/**/*.{yml,yaml}"),
           [_, workflow, commit, tag] <-
             Regex.scan(
-              ~r/uses: EmpoweredHouse\/ehos-tools\/\.github\/workflows\/(ehos-(?:release|pins)\.yml)@(\S+) # (\S+)/,
+              ~r/uses: EmpoweredHouse\/ehos-tools\/\.github\/workflows\/(ehos-[a-z-]+\.yml)@(\S+) # (\S+)/,
               File.read!(file)
             ),
           uniq: true,
           do: {workflow, commit, tag}
 
+    # Every call of ehos-tools, however it is spelled, has the pinned form, so none escapes the
+    # list.
+    unpinned =
+      for file <- Path.wildcard(".github/**/*.{yml,yaml}"),
+          [call] <- Regex.scan(~r/uses:\s*['"]?empoweredhouse\/ehos-tools\/.*/i, File.read!(file)),
+          not (call =~
+                 ~r/\Auses: EmpoweredHouse\/ehos-tools\/\.github\/workflows\/ehos-[a-z-]+\.yml@\S+ # \S+\s*\z/),
+          do: {file, call}
+
+    assert unpinned == []
+
     assert [{_, commit, tag} | _] = pins
     assert commit =~ ~r/\A[0-9a-f]{40}\z/
     assert tag =~ ~r/\Aehos_release-v\d+\.\d+\.\d+\z/
-    assert Enum.sort(pins) == [{"ehos-pins.yml", commit, tag}, {"ehos-release.yml", commit, tag}]
+
+    assert Enum.sort(pins) ==
+             for(
+               workflow <-
+                 ~w(ehos-pins.yml ehos-release-merged.yml ehos-release-open.yml ehos-release-tag.yml),
+               do: {workflow, commit, tag}
+             )
 
     # The pins are checked on every pull request that is ready.
     assert jobs()["pins"]["if"] ==
@@ -715,10 +771,72 @@ defmodule Ehos.CITest do
              "app-id" => "${{ secrets.EHOS_CI_APP_ID }}",
              "private-key" => "${{ secrets.EHOS_CI_APP_PRIVATE_KEY }}",
              "owner" => "${{ github.repository_owner }}",
-             "repositories" => "${{ steps.request.outputs.repositories }}",
+             "repositories" => "ehos-ledger",
              "permission-contents" => "read",
              "skip-token-revoke" => "true"
            }
+  end
+
+  # #1879: the Cluster job runs the pull request's code and the dependencies it locks in every shard,
+  # so it holds no `actions: write` and no App token. One job of its own asks for the token, checks
+  # out ehos-ledger and hands it on, and runs no `mix`.
+  test "only the ehos-ledger job of the cluster tests holds actions: write, and it runs no mix" do
+    writes =
+      for {name, job} <- cluster_jobs(),
+          (job["permissions"] || %{})["actions"] == "write",
+          do: name
+
+    assert writes == ["ehos-ledger"]
+
+    assert cluster_jobs()["cluster"]["permissions"] == %{
+             "contents" => "read",
+             "packages" => "read"
+           }
+
+    ledger = cluster_jobs()["ehos-ledger"]
+    assert ledger["permissions"] == %{"contents" => "read", "actions" => "write"}
+    assert ledger["if"] == "contains(needs.shards.outputs.shards, 'cluster_full')"
+    assert ledger["outputs"] == %{"artifact-id" => "${{ steps.upload.outputs.artifact-id }}"}
+    assert "ehos-ledger" in cluster_jobs()["cluster"]["needs"]
+
+    # The full shard stops at once without the checkout, and takes it by the id no other job of
+    # the run can change.
+    steps = cluster_jobs()["cluster"]["steps"]
+
+    assert Enum.find(steps, &(&1["name"] == "ehos-ledger was checked out"))["if"] ==
+             "matrix.only == 'cluster_full' && needs.ehos-ledger.result != 'success'"
+
+    assert [download] =
+             Enum.filter(steps, &(get_in(&1, ["with", "artifact-ids"]) != nil))
+
+    assert download["with"]["artifact-ids"] == "${{ needs.ehos-ledger.outputs.artifact-id }}"
+    refute Enum.any?(steps, &(get_in(&1, ["with", "name"]) == "ehos-ledger"))
+
+    assert ledger["steps"] |> Enum.map(&action/1) |> Enum.reject(&is_nil/1) ==
+             ~w(actions/checkout ./.ci-token/.github/actions/ci-token actions/checkout
+                actions/upload-artifact)
+
+    assert ledger["steps"] |> Enum.map(& &1["run"]) |> Enum.reject(&is_nil/1) ==
+             [~s(tar -czf "$RUNNER_TEMP/ehos-ledger.tar.gz" -C ehos-ledger .)]
+
+    refute Enum.any?(cluster_jobs()["cluster"]["steps"], &((&1["uses"] || "") =~ "ci-token"))
+  end
+
+  # #2285: the token reads ehos-ledger alone, a name the workflow fixes; no request carries one, and
+  # the action that asks sends the request's name and key alone.
+  test "the CI token workflow takes a request's name and key, and no repository" do
+    %{"on" => %{"workflow_dispatch" => %{"inputs" => inputs}}} =
+      YamlElixir.read_from_file!(".github/workflows/ci-token.yml")
+
+    assert inputs |> Map.keys() |> Enum.sort() == ["public_key", "request"]
+
+    %{"inputs" => action_inputs, "runs" => %{"steps" => [step]}} =
+      YamlElixir.read_from_file!(".github/actions/ci-token/action.yml")
+
+    assert Map.keys(action_inputs) == ["github-token"]
+
+    assert step["run"] =~
+             ~s(-f request="$request" -f public_key="$public"\n)
   end
 
   # D-197 (#1394): a branch runs its own copy of every workflow, with the repository's secrets, and
@@ -747,30 +865,29 @@ defmodule Ehos.CITest do
   end
 
   @tag :tmp_dir
-  test "the CI token workflow mints for ehos-ledger alone", %{tmp_dir: tmp_dir} do
+  test "the CI token workflow checks a request's name and key before the key is used", %{
+    tmp_dir: tmp_dir
+  } do
     public_key = rsa_public_key(3072)
+    request = String.duplicate("a1", 16)
 
-    assert check_request(tmp_dir, "ehos-ledger", public_key) == {0, "repositories=ehos-ledger"}
+    assert check_request(tmp_dir, request, public_key) == {0, "request=#{request}"}
 
     for refused <- [
-          "ehos-ledger\nrepositories=eh-os",
-          "ehos-ledger,eh-os",
-          "ehos-ledger,",
-          "ehos-ledger,ehos-tools",
-          "ehos-tools",
-          "ehos_contract",
-          "eh-os",
+          request <> "\nrequest=" <> String.duplicate("b2", 16),
+          String.duplicate("A1", 16),
+          String.duplicate("a1", 15),
           ""
         ] do
       assert check_request(tmp_dir, refused, public_key) == {1, nil}, inspect(refused)
     end
 
-    assert check_request(tmp_dir, "ehos-ledger", rsa_public_key(2048)) == {1, nil}
+    assert check_request(tmp_dir, request, rsa_public_key(2048)) == {1, nil}
   end
 
-  # Runs the workflow's own check of a request and answers its exit status and the repositories it
-  # passed on to the token's step.
-  defp check_request(tmp_dir, repositories, public_key) do
+  # Runs the workflow's own check of a request and answers its exit status and the request name it
+  # passed on to the later steps.
+  defp check_request(tmp_dir, request, public_key) do
     %{"jobs" => %{"mint" => %{"steps" => steps}}} =
       YamlElixir.read_from_file!(".github/workflows/ci-token.yml")
 
@@ -783,8 +900,7 @@ defmodule Ehos.CITest do
     {_log, status} =
       System.cmd("bash", ["-c", script],
         env: [
-          {"REQUEST", String.duplicate("a1", 16)},
-          {"REPOSITORIES", repositories},
+          {"REQUEST", request},
           {"GITHUB_EVENT_PATH", event},
           {"RUNNER_TEMP", tmp_dir},
           {"GITHUB_OUTPUT", output}
@@ -793,7 +909,7 @@ defmodule Ehos.CITest do
       )
 
     passed =
-      output |> File.read!() |> String.split("\n") |> Enum.find(&(&1 =~ ~r/^repositories=/))
+      output |> File.read!() |> String.split("\n") |> Enum.find(&(&1 =~ ~r/^request=/))
 
     {status, passed}
   end

@@ -135,11 +135,15 @@ defmodule Ehos.Application do
     Map.new(starts)
   end
 
+  # The modules of the native libraries the governance plane calls: passwords' hashes, mail's HTML.
+  @native [Bcrypt.Base, LazyHTML.NIF]
+
   @doc """
   What must hold before a node in `role` starts: for the governance plane, that the longest
   credential it publishes covers the lifetime it issues (D-44), and that its issuer is HTTPS, or
-  plain HTTP on a loopback host alone (#118); and, when it ends the console's TLS itself, that its
-  certificate reads (D-117).
+  plain HTTP on a loopback host alone (#118); that the native libraries it calls load (D-224);
+  and, when it ends the console's TLS itself, that its certificate reads (D-117). For the MCP
+  server, that the key its replicas share reads (`Ehos.Mcp.preflight/1`).
 
   `credentials` is the credentials' configuration, `config :ehos, Ehos.Credentials`, read as the
   node starts, directly rather than through a settings behaviour: the check runs before any
@@ -153,6 +157,7 @@ defmodule Ehos.Application do
   def preflight(:governance, credentials) do
     with :ok <- Ehos.Credentials.check_lifetime(credentials[:max_lifetime]),
          :ok <- Ehos.Credentials.check_issuer(credentials[:issuer]),
+         :ok <- check_native(@native),
          do: check_tls()
   end
 
@@ -161,9 +166,31 @@ defmodule Ehos.Application do
   def preflight(:gateway, _credentials), do: :ok
   def preflight(:relay, _credentials), do: :ok
   def preflight(:bus_proxy, _credentials), do: :ok
-  def preflight(:mcp, _credentials), do: :ok
+  # Its own settings, read as the node starts: the request-state key reads and is long enough.
+  def preflight(:mcp, _credentials),
+    do: Ehos.Mcp.preflight(Application.get_env(:ehos, Ehos.Mcp, []))
 
   defp configured_credentials, do: Application.get_env(:ehos, Ehos.Credentials, [])
+
+  @doc false
+  # D-224: the release loads a module at its first call, so a native library that does not load
+  # would fail at the first password or the first mail whose HTML is checked. The governance plane
+  # loads them as it starts, and a library that does not load stops the node, as in `embedded`.
+  @spec check_native([module()]) :: :ok | {:error, String.t()}
+  def check_native(modules) do
+    Enum.reduce_while(modules, :ok, fn module, :ok ->
+      case Code.ensure_loaded(module) do
+        {:module, ^module} ->
+          {:cont, :ok}
+
+        {:error, reason} ->
+          {:halt,
+           {:error,
+            "#{inspect(module)} does not load (#{inspect(reason)}): " <>
+              "its native library may not match this system"}}
+      end
+    end)
+  end
 
   @doc """
   The processes a node starts, from `settings` alone (`settings/0`).
@@ -185,6 +212,8 @@ defmodule Ehos.Application do
       {Ehos.RateLimit.Counter, clean_period: :timer.minutes(1)},
       # D-117: each client's open connections to the console's TLS listener.
       {Registry, keys: :duplicate, name: EhosWeb.TLSTransport.clients()},
+      # D-140: the messages past the parsers' default limit a node reads at once.
+      EhosWeb.LargeBodies,
       # D-97: the live tails of the logs, counted per principal.
       {Registry, keys: :duplicate, name: Ehos.Telemetry.Followers},
       # At most so many on a node, whoever follows: each holds a connection to the store.
@@ -206,6 +235,8 @@ defmodule Ehos.Application do
       # D-214: the documents of the AI assistants' clients the installation lists, as this node
       # last fetched and checked them.
       Ehos.SignIn.AssistantClients,
+      # #2375: the state of each environment as the console's pages show it, read once for all.
+      Ehos.Environments.ShownStatusImpl,
       {Ehos.DeploymentIdentities.Refusals, flush: settings.starts.refusals_flush},
       # D-145, #1000: the refusals past the audit record's bound, counted into EHOS's own logs.
       {Ehos.Audit.Unrecorded, flush: settings.starts.unrecorded_flush}

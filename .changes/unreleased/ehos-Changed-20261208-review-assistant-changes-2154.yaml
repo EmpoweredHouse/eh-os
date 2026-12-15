@@ -1,7 +1,0 @@
-project: ehos
-kind: Changed
-body: 'The review of a promotion in the console shows the first 20 changes for AI assistants. To see the others, choose **Show all changes**. The API gives all the changes.'
-time: 2026-12-08T12:46:56.000000+01:00
-custom:
-    Breaking: "No"
-    Issue: EmpoweredHouse/eh-os#2154

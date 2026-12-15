@@ -30,6 +30,7 @@ defmodule Ehos.Deployments do
       Ehos.Landscape,
       Ehos.Mailer,
       Ehos.Principals,
+      Ehos.RateLimit,
       Ehos.Repo,
       Ehos.Resources,
       Ehos.Secrets,
@@ -111,9 +112,14 @@ defmodule Ehos.Deployments do
     itself, its document and who submitted it, are for holders of `ehos.application.register`,
     which a deployer need not be. `authority` is `"unchanged"` when the version in force has the
     manifest's authority digest, `"changed"` otherwise, and when none is in force;
+  - `assistant_in_force`, the id of the assistant document in force there, or nil (D-214), and
+    `in_force_deployment`, the id of the deployment that carried it, or nil, which a confirmation
+    gives `deploy/5` back as `in_force` is;
   - `diff`, what the authority adds and takes away there, as `Ehos.Applications.diff/2` says it,
     with `capabilities_opened`, what the assistant document opens that the deployment in force
     hides;
+  - `assistant_read`, beside `diff`, whether the preview was given an assistant document, read or
+    refused, which an empty `capabilities_opened` does not say;
   - `described`, what a person reads of that diff, as `Ehos.Applications.described_diff/2` says it;
   - `register`, whether the deployment also needs `ehos.application.register` there, because it
     changes the authority in force or opens to an assistant what the deployment in force hides,
@@ -153,8 +159,11 @@ defmodule Ehos.Deployments do
           digest: String.t(),
           authority_digest: String.t(),
           in_force: String.t() | nil,
+          assistant_in_force: Ecto.UUID.t() | nil,
+          in_force_deployment: Ecto.UUID.t() | nil,
           authority: String.t(),
           diff: map(),
+          assistant_read: boolean(),
           described: Applications.described_diff(),
           register: %{needed: boolean(), held: boolean()},
           needs: [need()],
@@ -227,6 +236,15 @@ defmodule Ehos.Deployments do
   """
   @spec refusals(Environment.t(), Application.t(), Manifest.parsed()) :: [String.t()]
   defdelegate refusals(environment, application, parsed), to: Preview
+
+  @doc """
+  `parsed`, a manifest as `Ehos.Applications.Manifest.parse/1` answers it, when a deployment takes
+  it: an `ehos.manifest/v1` says nothing of the workload, and is refused with the reason a
+  deployment gives.
+  """
+  @spec deployable({:ok, Manifest.parsed()} | {:error, [String.t()]}) ::
+          {:ok, Manifest.parsed()} | {:error, [String.t()]}
+  defdelegate deployable(parsed), to: Checks
 
   @typedoc "Why a deployment was refused; each is recorded, with what it was about."
   @type refusal ::
@@ -301,7 +319,13 @@ defmodule Ehos.Deployments do
 
   With `in_force:`, the digest of the version in force there that a preview showed, or nil for
   none, the decision is refused as `:changed`, and recorded, when another is in force by then: what
-  is deployed is what the person confirmed.
+  is deployed is what the person confirmed. With `assistant_in_force:`, the id of the assistant
+  document in force there that the preview compared with, or nil for none, it is refused the same
+  way when another is in force by then (D-214, #2259): what the preview said the deployment opens
+  to an assistant is what it opens. With `in_force_deployment:` too, the id of the deployment in
+  force that the preview read, or nil for none, it is also refused when a deployment decided since
+  that may be in force carries another document (#2466). Either of the two without the other is
+  refused as an argument error.
 
   With `credential_jti:`, the credential a pipeline called with, whose exchange names the run the
   deployment came from; with `stated:`, what a person states of it (`stated_source/2`). The
@@ -468,8 +492,8 @@ defmodule Ehos.Deployments do
   `ehos.application.deploy` nowhere that reaches the environment, when the environment is a
   production one, or when it does not hold it for the application there (at the whole platform for
   one EHOS does not know); then as `:build_not_found` for an application or a build there is not, and `:repository_required` for a
-  commit or a ref of builds of more than one repository. `opts` are `deploy/5`'s `in_force:` and
-  `credential_jti:`.
+  commit or a ref of builds of more than one repository. `opts` are `deploy/5`'s `in_force:`,
+  `assistant_in_force:`, `in_force_deployment:` and `credential_jti:`.
   """
   @spec deploy_build(Scope.t() | nil, Environment.t(), String.t(), Builds.selector(), keyword()) ::
           {:ok, Deployment.t()}
@@ -549,10 +573,27 @@ defmodule Ehos.Deployments do
   # Named by its keys alone: the values hold a credential's id and documents' bytes, which an
   # error's message would carry into the log, as Keyword.validate!/2's does.
   defp deploy_options!(opts) do
-    case Keyword.split(opts, [:in_force, :credential_jti, :stated, :documents, :assistant, :build]) do
-      {taken, []} -> built_options!(taken)
+    case Keyword.split(opts, [
+           :in_force,
+           :assistant_in_force,
+           :in_force_deployment,
+           :credential_jti,
+           :stated,
+           :documents,
+           :assistant,
+           :build
+         ]) do
+      {taken, []} -> taken |> bound_together!() |> built_options!()
       {_taken, rest} -> raise ArgumentError, "deploy/5 takes no #{inspect(Keyword.keys(rest))}"
     end
+  end
+
+  # #2466: the assistant document shown is bound with the deployment that carried it, or the
+  # binding misses a deployment decided since that carries another.
+  defp bound_together!(opts) do
+    if Keyword.has_key?(opts, :assistant_in_force) == Keyword.has_key?(opts, :in_force_deployment),
+      do: opts,
+      else: raise(ArgumentError, "deploy/5 takes assistant_in_force: with in_force_deployment:")
   end
 
   # D-146: a deployment that keeps a build is made from that build's files, and no other.
@@ -675,6 +716,7 @@ defmodule Ehos.Deployments do
   The assistant document in force for the application `application_id` in the environment
   `environment_id` (D-214): the one the deployment in force there carried, as decoded; nil when
   it carried none, or none is in force, and the application opens nothing to an assistant there.
+  The document is as kept, not as an assistant is served it: `assistants_in_force/2` gives that.
   """
   @spec assistant_document_in_force(Ecto.UUID.t(), Ecto.UUID.t()) :: map() | nil
   def assistant_document_in_force(application_id, environment_id) do
@@ -690,7 +732,8 @@ defmodule Ehos.Deployments do
   `Ehos.Applications.in_force_authority/2` read them, in two queries whatever the number. The
   first reads both from one snapshot, as the decisions that change them left them, each of which
   writes both in one transaction; an application with no version in force grants nothing, and is
-  left out.
+  left out. Each document is as an assistant is served it (`Ehos.Assistants.Document.served/1`):
+  a text that holds a character a person does not see is left out (#2241).
   """
   @spec assistants_in_force([Ecto.UUID.t()], Ecto.UUID.t()) ::
           %{Ecto.UUID.t() => {map() | nil, map()}}
@@ -701,9 +744,22 @@ defmodule Ehos.Deployments do
       in_force |> Enum.map(&elem(&1, 2)) |> Enum.reject(&is_nil/1) |> Assistants.documents()
 
     Map.new(in_force, fn {application_id, version, document_id} ->
-      {application_id, {documents[document_id], ManifestVersion.authority(version)}}
+      {application_id,
+       {Assistants.Document.served(documents[document_id]), ManifestVersion.authority(version)}}
     end)
   end
+
+  @doc """
+  Takes, until the transaction ends, the locks a decision to deploy the application named
+  `application_name` to `environment` takes, in its order: the environment's, then the lock on the
+  application's object there, which a stalled rollout's failure also takes, then the environment's
+  row, shared. Production's version and assistant document in force (D-214) do not change while it
+  is held. `{:error, :not_found}` when the environment is gone.
+  """
+  @spec lock_as_deciding(Environment.t(), String.t()) ::
+          {:ok, Environment.t()} | {:error, :not_found}
+  def lock_as_deciding(environment, application_name),
+    do: Locks.held(environment, Cluster.name(application_name, environment.name))
 
   @doc """
   The id of the assistant document in force for the application `application_id` in the
@@ -711,6 +767,26 @@ defmodule Ehos.Deployments do
   """
   @spec assistant_document_id_in_force(Ecto.UUID.t(), Ecto.UUID.t()) :: Ecto.UUID.t() | nil
   defdelegate assistant_document_id_in_force(application_id, environment_id), to: Reads
+
+  @doc """
+  Whether the assistant documents that may be in force for the application `application_id` in
+  the environment `environment_id` are still as a review or a preview showed them (D-214, #2466):
+  `shown`, the id of the document of `deployment_id`, the deployment in force then (nil for none),
+  is the one in force, and each deployment decided since that may be in force carries it. A
+  promotion's approval and a deployment confirmed from its preview are refused otherwise.
+  """
+  @spec assistant_as_shown?(
+          Ecto.UUID.t(),
+          Ecto.UUID.t(),
+          Ecto.UUID.t() | nil,
+          Ecto.UUID.t() | nil
+        ) :: boolean()
+  def assistant_as_shown?(application_id, environment_id, shown, deployment_id) do
+    Reads.assistant_document_id_in_force(application_id, environment_id) == shown and
+      application_id
+      |> Reads.assistant_documents_since(environment_id, deployment_id)
+      |> Enum.all?(&(&1 == shown))
+  end
 
   @doc """
   For each application and environment of `pairs`, `{application_id, environment_id}`, the ids of
@@ -1197,7 +1273,9 @@ defmodule Ehos.Deployments do
   its deployer. `approver` is the one who must also hold `ehos.application.register` there when
   the manifest's authority is not the one in force (D-52). `shown` is what production was when the
   promotion was requested: `in_force:`, the digest of the version in force then, or nil, and
-  `assistant_in_force:`, the id of the assistant document in force then, or nil (D-214). Another in force by now refuses it as `:changed`. `candidate` is the deployment promoted: the one decided keeps no graph document of
+  `assistant_in_force:`, the id of the assistant document in force then, or nil (D-214), and
+  `in_force_deployment:`, the id of the deployment in force then, or nil. Another document in force
+  by now, or one that a deployment decided since carries, refuses it as `:changed`. `candidate` is the deployment promoted: the one decided keeps no graph document of
   its own, and names the candidate's and the versions it skipped (D-123). `check`, when given, is
   run once the environment's lock is held, after every other check: `:ok`, or `{:ok, details}`
   merged into the decision's, lets the deployment be decided, and anything else is returned as its
@@ -1212,7 +1290,11 @@ defmodule Ehos.Deployments do
           Environment.t(),
           String.t(),
           Manifest.parsed(),
-          [in_force: String.t() | nil, assistant_in_force: Ecto.UUID.t() | nil],
+          [
+            in_force: String.t() | nil,
+            assistant_in_force: Ecto.UUID.t() | nil,
+            in_force_deployment: Ecto.UUID.t() | nil
+          ],
           Deployment.t(),
           (Environment.t() -> :ok | {:ok, map()} | {:error, term()} | {:error, term(), keyword()})
           | nil
@@ -1235,7 +1317,8 @@ defmodule Ehos.Deployments do
           parsed,
           [
             in_force: Keyword.fetch!(shown, :in_force),
-            assistant_in_force: Keyword.fetch!(shown, :assistant_in_force)
+            assistant_in_force: Keyword.fetch!(shown, :assistant_in_force),
+            in_force_deployment: Keyword.fetch!(shown, :in_force_deployment)
           ] ++
             [approver: approver, carried_from: candidate, check: check]
         )
@@ -1288,12 +1371,11 @@ defmodule Ehos.Deployments do
   @spec give_missed_role_bindings(pending_after: non_neg_integer()) ::
           [Ehos.Authority.RoleBinding.t()]
   def give_missed_role_bindings(opts) do
-    since =
-      DateTime.add(DateTime.utc_now(), -Keyword.fetch!(opts, :pending_after), :millisecond)
+    pending_after = Keyword.fetch!(opts, :pending_after)
 
     # Each in turn, so one whose give fails leaves the others theirs, and is given again next pass.
     for {environment_id, application_id} <- TemplateEntries.awaiting_role_bindings(),
-        Reads.in_force_since?(application_id, environment_id, since),
+        Reads.in_force_for?(application_id, environment_id, pending_after),
         {:ok, bound} <- [missed(environment_id)],
         binding <- bound,
         do: binding
@@ -1483,17 +1565,23 @@ defmodule Ehos.Deployments do
     end
   end
 
-  # D-214 (#2053): a promotion's approval is bound to the assistant document its review compared
-  # the candidate with, as it is to the version in force.
+  # D-214 (#2053, #2259): a promotion's approval, and a deployment a person confirms, are bound to
+  # the assistant document their review or preview compared with, as they are to the version in
+  # force. With the deployment that carried it (#2466), also to the documents that may be in
+  # force: each one decided since must carry the same document, or what the review or preview said
+  # is opened may not be what is.
   defp assistant_as_shown(application, environment, opts) do
     with {:ok, shown} <- Keyword.fetch(opts, :assistant_in_force),
-         now when now != shown <-
-           application && Reads.assistant_document_id_in_force(application.id, environment.id) do
+         true <- application != nil,
+         false <- assistant_unchanged?(application, environment, shown, opts) do
       {:error, :changed, details: %{"assistant_document_changed" => true}}
     else
       _same_or_unasked -> :ok
     end
   end
+
+  defp assistant_unchanged?(application, environment, shown, opts),
+    do: assistant_as_shown?(application.id, environment.id, shown, opts[:in_force_deployment])
 
   # FM-28: a need the environment cannot bind refuses the deployment before anything is written.
   defp bound(environment, application, runtime) do
@@ -1639,6 +1727,15 @@ defmodule Ehos.Deployments do
         Enum.any?(held, &Checks.reaches?(&1, environment)),
         do: environment
   end
+
+  @doc """
+  The environments of `environments/1` that a deployment of `application` may go to: those of no
+  application, and its own ephemeral ones (D-98). With `nil`, an application EHOS does not know,
+  those of no application.
+  """
+  @spec environments(Scope.t() | nil, Application.t() | nil) :: [Environment.t()]
+  def environments(scope, application),
+    do: Enum.filter(environments(scope), &(Checks.its_own(&1, application) == :ok))
 
   @typedoc """
   A deployment as an application's page lists it, with who decided it, or a deployment refused,
@@ -1813,6 +1910,13 @@ defmodule Ehos.Deployments do
           {:ok, history()} | {:error, :forbidden}
   defdelegate history(scope, application, environment, opts \\ []), to: Reads
 
+  @doc """
+  Whether `scope` may read the application's deployments in `environment`, as `history/4` would
+  let it, without reading them: for a view of the environment that shows something else.
+  """
+  @spec reads_history?(Scope.t() | nil, Application.t(), Environment.t()) :: boolean()
+  defdelegate reads_history?(scope, application, environment), to: Reads
+
   @doc "How many deployments, and how many refusals, `history/4` lists at most."
   @spec history_limit() :: pos_integer()
   defdelegate history_limit, to: Reads
@@ -1842,6 +1946,40 @@ defmodule Ehos.Deployments do
           %{application: Application.t(), deployment: Deployment.t()}
         ]
   defdelegate deployed(scope, environment), to: Reads
+
+  @doc """
+  The deployments of the applications `application_ids` that failed and still say what is there,
+  for Home (#2365): in each environment not removed, the latest deployment that succeeded or
+  failed, when it failed in the last 7 days. A later deployment active or withdrawn there hides it; one
+  still pending or activating, or superseded before it was written, does not. Only those `scope`
+  may read in the application's own environments (`visible_environments/2`), newest failure first,
+  with the application and the environment.
+  """
+  @spec failed_lately(Scope.t() | nil, [Ecto.UUID.t()]) :: [Deployment.t()]
+  defdelegate failed_lately(scope, application_ids), to: Reads
+
+  @typedoc """
+  What a list of applications shows of one (#2366): the image in force in each production
+  environment, by the environment's name; how many ephemeral environments it has open; and when it
+  was last deployed.
+  """
+  @type facts :: %{
+          in_production: [%{environment: String.t(), image: String.t()}] | nil,
+          previews: non_neg_integer() | nil,
+          last_deployed_at: DateTime.t() | nil
+        }
+
+  @doc """
+  The `facts/0` of each of `application_ids`, by its id, for the lists of applications (#2366):
+  one query for each fact, whatever the number of applications. Each fact counts only the
+  environments where `scope` may read the application's deployments; the last deployment counts
+  such an environment after it was removed too. An application where `scope` may read no
+  deployment has `nil`: the reader learns nothing of it, not that it has none. In the same way,
+  what runs in production is `nil` when `scope` may read no production environment of the
+  application, and the previews when it may read none of its ephemeral environments (#2501).
+  """
+  @spec facts(Scope.t() | nil, [Ecto.UUID.t()]) :: %{Ecto.UUID.t() => facts() | nil}
+  defdelegate facts(scope, application_ids), to: Reads
 
   @doc """
   The events of `environment` (D-206, D-216), of the applications `scope` may see there
@@ -1965,8 +2103,8 @@ defmodule Ehos.Deployments do
               roles: [Applications.described_role()],
               egress: [String.t()],
               latest: boolean(),
-              in_force_in: [String.t()],
-              deployed_in: [String.t()],
+              in_force_in: [Environment.t()],
+              deployed_in: [Environment.t()],
               arrived: arrived(),
               changes: map() | nil
             }
@@ -2002,8 +2140,8 @@ defmodule Ehos.Deployments do
   the running code may disagree.
 
   Each version has its roles and their capabilities, and the hosts outside the installation it
-  lets the workload reach, `host:port` (D-135); whether it is the latest; the names of the
-  environments listed where it is in force and where it is deployed; how it arrived
+  lets the workload reach, `host:port` (D-135); whether it is the latest; the environments
+  listed where it is in force and where it is deployed; how it arrived
   (`t:arrived/0`); and what `Ehos.Applications.diff/2` finds from the version before it, or nil
   for the first (#1129).
   """

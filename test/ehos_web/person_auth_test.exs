@@ -144,7 +144,7 @@ defmodule EhosWeb.PersonAuthTest do
         |> assign(:current_scope, Scope.for_person(person))
         |> PersonAuth.log_in_person(person)
 
-      assert redirected_to(conn) == ~p"/people/settings"
+      assert redirected_to(conn) == ~p"/account/profile"
     end
 
     # #832: whoever logs in over another person's session is not sent to that person's settings.
@@ -477,6 +477,33 @@ defmodule EhosWeb.PersonAuthTest do
 
       assert halted_conn.halted
       refute get_session(halted_conn, :person_return_to)
+    end
+
+    test "a console page opened while a consent page waits drops the consent, and keeps no path too long for the session cookie",
+         %{conn: conn} do
+      consent = %{
+        "query" => String.duplicate("a", 1_536),
+        "mark" => %{"client_id" => "mcp-inspector", "request" => String.duplicate("b", 43)}
+      }
+
+      opened =
+        conn
+        |> recycle()
+        |> init_test_session(consent_for: consent)
+        |> get("/account/profile?" <> String.duplicate("c", 3_000))
+
+      assert redirected_to(opened) == ~p"/people/log-in"
+      assert get_session(opened, :consent_for) == nil
+      assert get_session(opened, :person_return_to) == nil
+
+      short =
+        conn
+        |> recycle()
+        |> init_test_session(consent_for: consent)
+        |> get("/account/profile?tab=email")
+
+      assert get_session(short, :consent_for) == nil
+      assert get_session(short, :person_return_to) == "/account/profile?tab=email"
     end
 
     test "does not redirect if person is authenticated", %{conn: conn, person: person} do

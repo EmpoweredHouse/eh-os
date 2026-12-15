@@ -112,7 +112,7 @@ defmodule Ehos.Cluster.TlsTest do
     # The 14 days PersonAuth keeps a person signed in, so the browser keeps the cookie past the session.
     assert "max-age=#{14 * 24 * 60 * 60}" in remembered
 
-    {jar, settings} = ClusterBrowser.navigate(jar, "https://#{host}/people/settings")
+    {jar, settings} = ClusterBrowser.navigate(jar, "https://#{host}/account/profile")
     if settings.status != 200, do: flunk("the settings page answered #{settings.status}")
 
     {_jar, signed_out} =

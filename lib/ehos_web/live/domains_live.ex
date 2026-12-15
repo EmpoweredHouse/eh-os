@@ -1,9 +1,10 @@
 defmodule EhosWeb.DomainsLive do
   @moduledoc """
-  The domains of the company's own mapped to applications (D-155), at `/domains`: each
-  mapping with what it is mapped to, its state, who added it and when, and a form that maps a
-  domain to the public entry of an application in a production environment. Each mapping links to
-  its page (`EhosWeb.DomainLive`), which shows the DNS record to make.
+  A page under the installation's tab Domains (D-223), at `/installation/domains/applications`: the
+  domains of the company's own mapped to applications (D-155): each mapping with what it is mapped
+  to, its state, who added it and when, and a form that maps a domain to the public entry of an
+  application in a production environment. Each mapping links to its page (`EhosWeb.DomainLive`),
+  which shows the DNS record to make.
 
   It needs `ehos.domain.manage` at the platform. `GET` and `POST /api/v1/domains` do the same, from
   the same functions (`Ehos.Domains`), which check and record each decision.
@@ -11,6 +12,10 @@ defmodule EhosWeb.DomainsLive do
 
   use EhosWeb, :live_view
   use EhosWeb.Authorize, "ehos.domain.manage"
+
+  import EhosWeb.InstallationComponents
+
+  on_mount {EhosWeb.ObjectHooks, :installation}
 
   alias Ehos.Domains
   alias EhosWeb.Forms
@@ -21,76 +26,95 @@ defmodule EhosWeb.DomainsLive do
   def render(assigns) do
     ~H"""
     <Layouts.app flash={@flash} current_scope={@current_scope} navigation={@navigation}>
-      <.header>
-        Domains
-        <:subtitle>
+      <.installation_frame
+        object={@object}
+        active="domains"
+        title="Domains of applications"
+        path={[{"Domains", tab_to(@object, "domains")}]}
+      />
+
+      <.table_card id="mappings" title="Domains of applications" count={@count}>
+        <:description>
           A domain of your company can show a production application in place of its own address.
           Your company makes one DNS record for each domain. Then EHOS gets a certificate for the
-          domain from Let's Encrypt.
+          domain from Let's Encrypt. Open a domain to see its DNS record and its state.
           <.docs_link path={guide()}>Map a domain to an application</.docs_link>
-        </:subtitle>
-      </.header>
-
-      <.notice :if={@blocked} id="mapping-blocked" kind={:error}>{refusal(@blocked)}</.notice>
-
-      <.section :if={is_nil(@blocked)} id="map-domain" title="Map a domain">
-        <:description>
-          The domain must be under a domain that the installation allows: <span
-            id="allowed-domains"
-            class="font-mono"
-          >{Enum.join(@allowed, ", ")}</span>.
-          The application must have a deployment in a production environment.
         </:description>
+        <:actions :if={is_nil(@blocked)}>
+          <.button
+            id="map-domain-open"
+            phx-click={JS.toggle_class("hidden", to: "#map-domain")}
+            aria-controls="map-domain"
+          >
+            Map a domain
+          </.button>
+        </:actions>
+        <:notice :if={@blocked}>
+          <.notice id="mapping-blocked" kind={:error}>{refusal(@blocked)}</.notice>
+        </:notice>
+        <:form :if={is_nil(@blocked)}>
+          <section id="map-domain" class={[@form.errors == [] && "hidden", "space-y-2"]}>
+            <p id="map-domain-explained" class="text-sm">
+              The domain must be under a domain that the installation allows: <span
+                id="allowed-domains"
+                class="font-mono"
+              >{Enum.join(@allowed, ", ")}</span>.
+              The application must have a deployment in a production environment.
+            </p>
 
-        <.form
-          for={@form}
-          id="map-form"
-          phx-change="draft"
-          phx-submit="map"
-          class="max-w-2xl space-y-2"
+            <.form
+              for={@form}
+              id="map-form"
+              phx-change="draft"
+              phx-submit="map"
+              class="max-w-2xl space-y-2"
+            >
+              <.input
+                field={@form[:domain]}
+                type="text"
+                label="Domain"
+                placeholder={"ledger.#{List.first(@allowed)}"}
+                autocomplete="off"
+                required
+              />
+              <.input
+                field={@form[:target]}
+                type="select"
+                label="Application"
+                options={targets(@choices)}
+                prompt="Choose an application and its environment"
+                required
+              />
+              <.input
+                :if={entry_select?(@choices, @form[:target].value)}
+                field={@form[:entry]}
+                type="select"
+                label="Entry"
+                options={entries(@choices, @form[:target].value)}
+              />
+              <.notice :if={named_by(@choices, @form) != []} id="named-by">
+                The deployments of {Enum.join(named_by(@choices, @form), ", ")} in this environment
+                get credentials for this application at its own address. When the domain shows the
+                application, that address stops answering, and their calls to it fail.
+              </.notice>
+              <.button id="map-submit" variant="primary">Map domain</.button>
+            </.form>
+          </section>
+        </:form>
+        <:empty>
+          <span id="no-domains">
+            No mapped domains. A domain shows here when a person maps it to an application.
+          </span>
+        </:empty>
+        <.table
+          id="domains"
+          rows={@streams.domains}
+          row_id={fn {id, _mapping} -> id end}
+          row_link={fn {_id, mapping} -> {:navigate, ~p"/domains/#{mapping.name}"} end}
+          row_label={fn {_id, mapping} -> mapping.name end}
         >
-          <.input
-            field={@form[:domain]}
-            type="text"
-            label="Domain"
-            placeholder={"ledger.#{List.first(@allowed)}"}
-            autocomplete="off"
-            required
-          />
-          <.input
-            field={@form[:target]}
-            type="select"
-            label="Application"
-            options={targets(@choices)}
-            prompt="Choose an application and its environment"
-            required
-          />
-          <.input
-            :if={entry_select?(@choices, @form[:target].value)}
-            field={@form[:entry]}
-            type="select"
-            label="Entry"
-            options={entries(@choices, @form[:target].value)}
-          />
-          <.notice :if={named_by(@choices, @form) != []} id="named-by">
-            The deployments of {Enum.join(named_by(@choices, @form), ", ")} in this environment get
-            credentials for this application at its own address. When the domain shows the
-            application, that address stops answering, and their calls to it fail.
-          </.notice>
-          <.button id="map-submit" variant="primary">Map domain</.button>
-        </.form>
-      </.section>
-
-      <.section id="mappings" title="Mapped domains">
-        <:description>
-          Each domain that shows an application. Open a domain to see its DNS record and its
-          state.
-        </:description>
-        <.table id="domains" rows={@streams.domains} row_id={fn {id, _mapping} -> id end}>
           <:col :let={{_id, mapping}} label="Domain">
-            <.link navigate={~p"/domains/#{mapping.name}"} class="font-mono underline">
-              {mapping.name}
-            </.link>
+            <span class="font-mono text-fg">{mapping.name}</span>
           </:col>
           <:col :let={{_id, mapping}} label="Mapped to">
             {mapping.application} in {mapping.environment}
@@ -105,13 +129,8 @@ defmodule EhosWeb.DomainsLive do
           <:col :let={{_id, mapping}} label="Added">
             {Calendar.strftime(mapping.mapped_at, "%Y-%m-%d %H:%M UTC")}
           </:col>
-          <:empty>
-            <span id="no-domains">
-              No mapped domains. A domain shows here when a person maps it to an application.
-            </span>
-          </:empty>
         </.table>
-      </.section>
+      </.table_card>
     </Layouts.app>
     """
   end
@@ -126,7 +145,13 @@ defmodule EhosWeb.DomainsLive do
 
       {:ok,
        socket
-       |> assign(choices: choices, allowed: allowed, blocked: blocked, form: map_form(%{}))
+       |> assign(
+         choices: choices,
+         allowed: allowed,
+         blocked: blocked,
+         form: map_form(%{}),
+         count: length(mappings)
+       )
        |> stream(:domains, mappings, dom_id: &dom_id/1)}
     else
       {:error, :forbidden} ->
@@ -356,4 +381,7 @@ defmodule EhosWeb.DomainsLive do
 
   def refusal(:entry_taken),
     do: "This entry has a mapped domain already. Remove that mapping first."
+
+  # The crumb leads to the page of the tab Domains that this person may open.
+  defp tab_to(object, id), do: Enum.find_value(object.tabs, &(&1.id == id && &1.to))
 end

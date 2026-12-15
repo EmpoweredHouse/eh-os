@@ -147,6 +147,37 @@ defmodule Ehos.GatewayTest do
     assert_receive {:tunnel, {:closed, _tunnel, %{code: 4001, end_reason: :revoked}}}, 5_000
   end
 
+  test "reports a resolved tunnel open while it connects to the instance, and closes it if its session ends then",
+       c do
+    test = self()
+
+    Hammox.expect(GovernanceMock, :resolve, fn _settings, _session, _key, _tunnel ->
+      {:ok, target(c)}
+    end)
+
+    Hammox.expect(Ehos.Gateway.InstanceMock, :connect, fn relay, host, port, timeout ->
+      send(test, {:connecting, self()})
+      assert_receive :connect, 5_000
+      Ehos.Gateway.InstanceImpl.connect(relay, host, port, timeout)
+    end)
+
+    session = c.session
+
+    Hammox.expect(GovernanceMock, :check, fn _settings, open, [], %DateTime{} ->
+      send(test, {:checked, open})
+      {:ok, %{close: [{session, "revoked"}], acknowledged: []}}
+    end)
+
+    _socket = connect(c)
+    assert_receive {:connecting, router}, 5_000
+
+    check(c.checker)
+    assert_received {:checked, [%{session: ^session}]}
+
+    send(router, :connect)
+    assert_receive {:tunnel, {:closed, _tunnel, %{code: 4001, end_reason: :revoked}}}, 5_000
+  end
+
   test "keeps open tunnels while the governance plane does not answer its check", c do
     Hammox.expect(GovernanceMock, :resolve, fn _settings, _session, _key, _tunnel ->
       {:ok, target(c)}
@@ -169,16 +200,23 @@ defmodule Ehos.GatewayTest do
       {:ok, target(c)}
     end)
 
-    for _ <- 1..2 do
-      _socket = connect(c)
-      assert_receive {:tunnel, {:open, _tunnel}}, 5_000
-    end
+    # Three upgrades at the same time for two places: the third is refused before the governance
+    # plane hears of it (#2229).
+    _sockets = for _ <- 1..3, do: connect(c)
 
-    # The replica counts a tunnel once its process registers, after the client hears it open: a
-    # third upgrade before that finds room and asks the governance plane a third time (#2035).
+    events =
+      for _ <- 1..3 do
+        assert_receive {:tunnel, event}, 5_000
+        event
+      end
+
+    assert events |> Enum.map(&elem(&1, 0)) |> Enum.frequencies() == %{open: 2, refused: 1}
+
+    assert [{:refused, _tunnel, %{status: 429, reason: :too_many}}] =
+             for({:refused, _, _} = e <- events, do: e)
+
     registered(c, 2)
-    _socket = connect(c)
-    assert_receive {:tunnel, {:refused, _tunnel, %{status: 429, reason: :too_many}}}, 5_000
+    assert Tunnels.count(c.tunnels) == 2
   end
 
   test "refuses a source address past its bound before asking the governance plane", c do
@@ -428,14 +466,14 @@ defmodule Ehos.GatewayTest do
     answer
   end
 
-  # The client hears of the upgrade a moment before the tunnel's process registers itself.
+  # The client hears of the upgrade a moment before the tunnel's process marks its place open.
   defp registered(c, count \\ 1, tries \\ 50) do
     cond do
-      Tunnels.count(c.tunnels) >= count ->
+      length(Tunnels.open(c.tunnels)) >= count ->
         :ok
 
       tries == 0 ->
-        flunk("#{Tunnels.count(c.tunnels)} of #{count} tunnels registered")
+        flunk("#{length(Tunnels.open(c.tunnels))} of #{count} tunnels open")
 
       true ->
         Process.sleep(10)

@@ -3,6 +3,7 @@ defmodule Ehos.Dev.ClusterTest do
 
   import Hammox
 
+  alias Ehos.Dev.ClockMock
   alias Ehos.Dev.Cluster
   alias Ehos.Dev.CommandRunnerMock
   alias Ehos.Dev.OutsideDatabase
@@ -13,6 +14,18 @@ defmodule Ehos.Dev.ClusterTest do
   # #382: `deploy/1` writes the CA's certificate, by default to the developer's own
   # `_build/k3d/ca.crt`, so every test writes it into its own directory instead (`ca_file/0`).
   @moduletag :tmp_dir
+
+  # What k3d prints when its load balancer cannot bind a port (#2420).
+  @port_taken {"ERRO Failed Cluster Start: ... failed to bind host port for " <>
+                 "0.0.0.0:443:10.248.0.2:443/tcp: address already in use\n" <>
+                 "FATA Cluster creation FAILED, all changes have been rolled back!\n", 1}
+
+  # What it prints when its rollback failed too, which leaves what it made.
+  @port_taken_kept {"ERRO ... 0.0.0.0:443:10.248.0.2:443/tcp: address already in use\n" <>
+                      "FATA Cluster creation FAILED, also FAILED to rollback changes!\n", 1}
+
+  @port_hint "\nA port the cluster needs (deploy/k3d/ehos.yaml) was taken while k3d started " <>
+               "it. Stop whatever listens on it, then run this again"
 
   setup :verify_on_exit!
 
@@ -55,6 +68,15 @@ defmodule Ehos.Dev.ClusterTest do
       assert Cluster.host() == "ehos.localhost"
     end
 
+    # #2512: a CI runner's proxy listens on 127.0.0.2:443; on 127.0.0.1 alone, the load balancer
+    # does not meet it.
+    test "publishes 443 on 127.0.0.1 alone" do
+      config = YamlElixir.read_from_string!(File.read!(Ehos.Dev.path("deploy/k3d/ehos.yaml")))
+
+      assert [%{"port" => "127.0.0.1:443:443"}] =
+               Enum.filter(config["ports"], &("loadbalancer" in &1["nodeFilters"]))
+    end
+
     test "pins the k3s image to the Kubernetes version the chart is validated against" do
       config = YamlElixir.read_from_string!(File.read!(Ehos.Dev.path("deploy/k3d/ehos.yaml")))
 
@@ -65,7 +87,7 @@ defmodule Ehos.Dev.ClusterTest do
   describe "parse_config/1 on a mistaken file" do
     @valid """
     metadata: {name: ehos}
-    ports: [{port: "443:443", nodeFilters: [loadbalancer]}]
+    ports: [{port: "127.0.0.1:443:443", nodeFilters: [loadbalancer]}]
     registries: {create: {name: reg, hostPort: "5111"}}
     """
 
@@ -90,7 +112,7 @@ defmodule Ehos.Dev.ClusterTest do
 
     test "names the field that is wrong" do
       for {from, to, field} <- [
-            {~s("443:443"), ~s("8080:80"), "`ports`"},
+            {~s("127.0.0.1:443:443"), ~s("8080:80"), "`ports`"},
             {~s("5111"), ~s("fifty"), "`registries.create.hostPort`"},
             {"name: ehos", "name: ''", "`metadata.name`"}
           ] do
@@ -107,10 +129,27 @@ defmodule Ehos.Dev.ClusterTest do
     test "refuses a host port other than 443, and says why" do
       error =
         assert_raise ArgumentError, fn ->
-          Cluster.parse_config(String.replace(@valid, ~s("443:443"), ~s("8443:443")))
+          Cluster.parse_config(
+            String.replace(@valid, ~s("127.0.0.1:443:443"), ~s("127.0.0.1:8443:443"))
+          )
         end
 
-      assert error.message =~ "443:443, so that https://ehos.localhost is the same URL"
+      assert error.message =~ "127.0.0.1:443:443, so that https://ehos.localhost is the same URL"
+    end
+
+    # #2512: on every address, k3d meets a listener on another one, as a CI runner's proxy on
+    # 127.0.0.2:443, and the network reaches port 443.
+    test "refuses 443 published on any address but 127.0.0.1" do
+      for mapping <- ["443:443", "0.0.0.0:443:443", "127.0.0.2:443:443"] do
+        error =
+          assert_raise ArgumentError, fn ->
+            Cluster.parse_config(
+              String.replace(@valid, ~s("127.0.0.1:443:443"), ~s("#{mapping}"))
+            )
+          end
+
+        assert error.message =~ "only this machine reaches it"
+      end
     end
   end
 
@@ -375,6 +414,64 @@ defmodule Ehos.Dev.ClusterTest do
 
       assert {:error, message} = up(port_free?: &(&1 != 443))
       assert message =~ "Port 443 is in use, or could not be checked"
+    end
+
+    # #2420: the port was free when it was checked, and taken when k3d's load balancer bound it.
+    test "makes the cluster again when a port was taken while k3d started it, then goes on", %{
+      tmp_dir: dir
+    } do
+      calls = mock_programs_recording(exists: false, create: [@port_taken, @port_taken])
+      expect(ClockMock, :sleep, 2, fn 10_000 -> :ok end)
+
+      assert up(
+               clock: ClockMock,
+               progress: progress_to(self()),
+               ca_file: Path.join(dir, "ca.crt")
+             ) ==
+               running(Path.join(dir, "ca.crt"))
+
+      assert Enum.count(calls.(), &match?({"k3d", ["cluster", "create" | _]}, &1)) == 3
+
+      assert_received {:progress,
+                       {:warning, "A port the cluster needs was taken while k3d started it",
+                        "k3d removed what it made. Trying again in 10 seconds (attempt 2 of 3)."}}
+    end
+
+    test "says k3d's failure when the port stays taken, after three tries" do
+      calls =
+        mock_programs_recording(exists: false, create: [@port_taken, @port_taken, @port_taken])
+
+      expect(ClockMock, :sleep, 2, fn 10_000 -> :ok end)
+
+      assert up(clock: ClockMock) ==
+               {:error,
+                "`k3d` failed with exit status 1:\n" <> elem(@port_taken, 0) <> @port_hint}
+
+      assert Enum.count(calls.(), &match?({"k3d", ["cluster", "create" | _]}, &1)) == 3
+      refute Enum.any?(calls.(), &match?({"helm", _}, &1))
+    end
+
+    test "does not try again when k3d could not roll back what it made" do
+      calls = mock_programs_recording(exists: false, create: [@port_taken_kept])
+
+      assert up(clock: ClockMock) ==
+               {:error,
+                "`k3d` failed with exit status 1:\n" <>
+                  elem(@port_taken_kept, 0) <>
+                  "\nA port the cluster needs (deploy/k3d/ehos.yaml) was taken while k3d " <>
+                  "started it, and k3d could not remove what it made. Run `mix ehos.cluster " <>
+                  "down`, stop whatever listens on the port, then run this again"}
+
+      assert Enum.count(calls.(), &match?({"k3d", ["cluster", "create" | _]}, &1)) == 1
+    end
+
+    test "does not try again when k3d fails for another reason" do
+      calls = mock_programs_recording(exists: false, create: [{"no space left on device\n", 1}])
+
+      assert up(clock: ClockMock) ==
+               {:error, "`k3d` failed with exit status 1:\nno space left on device\n"}
+
+      assert Enum.count(calls.(), &match?({"k3d", ["cluster", "create" | _]}, &1)) == 1
     end
 
     test "stops at the first step that fails, with its output" do
@@ -1077,51 +1174,53 @@ defmodule Ehos.Dev.ClusterTest do
       assert Cluster.port_free?(port)
     end
 
-    # CI's Linux runner may not listen on 443, though Docker's daemon may (D-45).
-    test "asks the loopback addresses when this user may not listen on the port" do
-      refused = [listen: fn _port, _opts -> {:error, :eacces} end]
-
-      # IPv6 only where this machine has ::1.
-      for {family, address} <- [inet: {127, 0, 0, 1}, inet6: {0, 0, 0, 0, 0, 0, 0, 1}],
-          {:ok, socket} <- [:gen_tcp.listen(0, [family, ip: address])] do
+    # #2512: the cluster publishes on 127.0.0.1 alone, so a listener only at another loopback
+    # address, as a CI runner's proxy on 127.0.0.2:443, does not take the port. Linux has every
+    # 127.x address; a machine without 127.0.0.2 tells nothing here, and the next test holds the
+    # address asked.
+    test "is true while something listens only at another loopback address" do
+      for {:ok, socket} <- [:gen_tcp.listen(0, ip: {127, 0, 0, 2})] do
         {:ok, port} = :inet.port(socket)
 
-        refute Cluster.port_free?(port, refused), "a listener on #{:inet.ntoa(address)}"
+        assert Cluster.port_free?(port)
 
         :ok = :gen_tcp.close(socket)
-        assert Cluster.port_free?(port, refused)
       end
     end
 
-    test "counts a missing IPv6 loopback as nothing listening there, and IPv4's as taken" do
-      opts = fn unreachable ->
-        [
-          listen: fn _port, _opts -> {:error, :eacces} end,
-          connect: fn
-            {127, 0, 0, 1}, _port, _opts, _timeout -> unreachable.(:inet)
-            _ipv6, _port, _opts, _timeout -> unreachable.(:inet6)
-          end
-        ]
-      end
+    test "listens and connects at 127.0.0.1 alone" do
+      test = self()
 
-      assert Cluster.port_free?(
-               443,
-               opts.(fn
-                 :inet -> {:error, :econnrefused}
-                 :inet6 -> {:error, :enetunreach}
-               end)
-             )
+      opts = [
+        listen: fn _port, opts ->
+          send(test, {:listen, opts[:ip]})
+          {:error, :eacces}
+        end,
+        connect: fn address, _port, _opts, _timeout ->
+          send(test, {:connect, address})
+          {:error, :econnrefused}
+        end
+      ]
 
-      refute Cluster.port_free?(443, opts.(fn _family -> {:error, :enetunreach} end))
+      assert Cluster.port_free?(443, opts)
+      assert_received {:listen, {127, 0, 0, 1}}
+      assert_received {:connect, {127, 0, 0, 1}}
     end
 
-    test "counts only IPv6 as absent when listening says no such address" do
-      listen = fn
-        _port, [:inet6 | _] -> {:error, :eaddrnotavail}
-        _port, [:inet | _] -> {:error, :eaddrnotavail}
-      end
+    # CI's Linux runner may not listen on 443, though Docker's daemon may (D-45).
+    test "asks 127.0.0.1 when this user may not listen on the port" do
+      refused = [listen: fn _port, _opts -> {:error, :eacces} end]
+      {:ok, socket} = :gen_tcp.listen(0, ip: {127, 0, 0, 1})
+      {:ok, port} = :inet.port(socket)
 
-      refute Cluster.port_free?(443, listen: listen)
+      refute Cluster.port_free?(port, refused)
+
+      :ok = :gen_tcp.close(socket)
+      assert Cluster.port_free?(port, refused)
+    end
+
+    test "counts any other error of listening as taken" do
+      refute Cluster.port_free?(443, listen: fn _port, _opts -> {:error, :eaddrnotavail} end)
     end
 
     test "counts a connection that neither succeeds nor is refused as taken" do
@@ -1167,12 +1266,17 @@ defmodule Ehos.Dev.ClusterTest do
   #
   #   * `:exists` — whether `k3d cluster get` finds the cluster, until `k3d cluster create` runs;
   #   * `:fail` — `{program, first argument}` of a call that fails with "boom";
+  #   * `:create` — what `k3d cluster create` answers first, one answer a call, before it succeeds;
   #   * `:push_output` — what `docker push` prints (by default, a digest);
   #   * `:ca_output` — what `kubectl get secret` prints for the CA (by default, a certificate);
   #   * `:published` — the host ports the cluster's load balancer publishes (by default, 443);
   #   * `:gh` — what `gh auth token` returns (by default, a token).
   defp mock_programs_recording(opts) do
-    {:ok, agent} = Agent.start_link(fn -> %{calls: [], exists: opts[:exists]} end)
+    creates = Keyword.get(opts, :create, [])
+
+    {:ok, agent} =
+      Agent.start_link(fn -> %{calls: [], exists: opts[:exists], creates: creates} end)
+
     fail = Keyword.get(opts, :fail)
     push_output = Keyword.get(opts, :push_output, "dev: digest: #{@digest} size: 856\n")
     ca_output = Keyword.get(opts, :ca_output, Base.encode64(@ca_pem))
@@ -1211,8 +1315,7 @@ defmodule Ehos.Dev.ClusterTest do
           {"boom\n", 1}
 
         match?({"k3d", ["cluster", "create" | _]}, {program, args}) ->
-          Agent.update(agent, &%{&1 | exists: true})
-          {"", 0}
+          create(agent)
 
         match?({"kubectl", [_, _, "get", "secret", "ehos-pull-credential" | _]}, {program, args}) ->
           pull_credential(pull?, args)
@@ -1235,6 +1338,15 @@ defmodule Ehos.Dev.ClusterTest do
     end)
 
     fn -> agent |> Agent.get(& &1.calls) |> Enum.reverse() end
+  end
+
+  # What `k3d cluster create` answers: the next of the `:create` answers, then success, after
+  # which the cluster exists.
+  defp create(agent) do
+    Agent.get_and_update(agent, fn
+      %{creates: [answer | rest]} = state -> {answer, %{state | creates: rest}}
+      state -> {{"", 0}, %{state | exists: true}}
+    end)
   end
 
   defp progress_to(test), do: &send(test, {:progress, &1})

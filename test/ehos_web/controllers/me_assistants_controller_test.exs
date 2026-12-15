@@ -2,7 +2,7 @@ defmodule EhosWeb.MeAssistantsControllerTest do
   # D-214, D-215: a person's terminal reads what their AI assistants page shows: whether the MCP
   # server runs, its address of each environment they reach, and the AI assistants they may sign
   # in from, with no capability of their own.
-  use EhosWeb.ConnCase, async: true
+  use EhosWeb.ConnCase, async: true, group: :known_assistants
 
   import Ehos.AccountsFixtures
   import Ehos.AssistantClientsFixtures

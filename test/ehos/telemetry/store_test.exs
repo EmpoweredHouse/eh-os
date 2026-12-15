@@ -61,7 +61,7 @@ defmodule Ehos.Telemetry.StoreTest do
       assert_received {:store, "/select/logsql/query", headers, form}
       assert {"accountid", "1"} in headers
       assert {"projectid", "0"} in headers
-      assert {"authorization", "Basic " <> Base.encode64("ehos:test-password")} in headers
+      assert {"authorization", "Basic " <> Base.encode64("governance:test-password")} in headers
 
       assert form == %{
                "query" => "_time:>=2026-10-13T09:00:00Z | limit 101",

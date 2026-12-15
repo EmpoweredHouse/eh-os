@@ -20,5 +20,7 @@ defmodule Ehos.Applications.VersionInForce do
     belongs_to :manifest_version, ManifestVersion
     belongs_to :activated_by, Principal
     field :activated_at, :utc_datetime
+    # D-228: how many times its version changed, which a trigger of the database counts.
+    field :writes, :integer, default: 0
   end
 end

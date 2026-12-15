@@ -14,7 +14,7 @@ defmodule EhosWeb.EnvironmentController do
 
   use EhosWeb, :controller
 
-  import EhosWeb.APIRefusal, only: [refuse: 4, refuse: 5, refuse_changeset: 3]
+  import EhosWeb.APIRefusal, only: [refuse: 4, refuse: 5, refuse_changeset: 3, too_many_calls: 2]
 
   alias Ehos.Deployments
   alias Ehos.EnvironmentLifecycle
@@ -22,7 +22,7 @@ defmodule EhosWeb.EnvironmentController do
   alias Ehos.Environments.Environment
   alias Ehos.Resources
   alias Ehos.Resources.Binding
-  alias EhosWeb.EnvironmentLive
+  alias EhosWeb.EnvironmentComponents
   alias EhosWeb.EnvironmentsLive
   alias EhosWeb.ResourcesLive
 
@@ -126,8 +126,10 @@ defmodule EhosWeb.EnvironmentController do
   @doc """
   `POST /api/v1/environments/:name/parked`: asks the operator to deliver again (`action`
   `deliver`) or drop (`drop`) the parked message `sequence` of the durable consumer `consumer`, or
-  every one of that consumer without `sequence` (D-216). Answers `202` with the request, which the
-  operator does on its next pass.
+  every one of that consumer without `sequence` (D-216). Answers `202` with the request that EHOS
+  recorded. The operator does it on a later pass. EHOS drops a request that the cluster did not
+  take within 1 hour of the decision. A caller asks at most 30 a minute in one environment;
+  past that, `429` `too_many_calls` with `Retry-After`.
   """
   @spec parked(Plug.Conn.t(), map()) :: Plug.Conn.t()
   def parked(conn, %{"name" => name} = params) do
@@ -144,8 +146,12 @@ defmodule EhosWeb.EnvironmentController do
       nil ->
         no_environment(conn)
 
+      # In docs/refusals.md's words, as EhosWeb.Plugs.RateLimit answers.
+      {:error, {:rate_limited, retry_after_ms}} ->
+        too_many_calls(conn, div(retry_after_ms, 1000) + 1)
+
       {:error, reason} ->
-        refuse(conn, status(reason), reason, EnvironmentLive.parked_refusal(reason))
+        refuse(conn, status(reason), reason, EnvironmentComponents.parked_refusal(reason))
     end
   end
 
