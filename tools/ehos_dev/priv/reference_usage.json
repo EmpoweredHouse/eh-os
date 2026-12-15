@@ -1,8 +1,8 @@
 {
   "schema": "ehos.reference_usage/v1",
-  "about": "Three runs of mix ehos.reference_usage, each on a new k3d cluster. The derived values are the higher of runs 1 and 2, per pod and for the node; run 3 is the check and is not used for them. check_above lists each value of run 3 above runs 1 and 2. A pod's name drops the hash that a Job or a DaemonSet adds. A run that a later mix ehos.reference_usage adds is not in the derived values.",
+  "about": "Three runs of mix ehos.reference_usage, each on a new k3d cluster. The derived values are the higher of runs 1 and 2, per pod and for the node; run 3 is the check and is not used for them. check_above lists each value of run 3 above runs 1 and 2, for every field it derives. A pod with one_sample true was seen in one sample only, mostly after it ended (a short Job): its values are not its peak, and a request for it comes from another source. A pod's name drops the hash that a Job or a DaemonSet adds. A run that a later mix ehos.reference_usage adds is not in the derived values.",
   "discarded": [
-    "A run before run 1, from 16:40 to 16:53 UTC on 15 December 2026, is not here: another k3d cluster on the same Docker host started from 16:42:15 to 16:43:40 UTC, in its steady traffic, and shared its CPUs and memory."
+    "A run before run 1, from 16:40 to 16:53 UTC on 15 December 2026, is not here: another k3d cluster on the same Docker host ran from 16:42:15 to 16:43:40 UTC, in its steady traffic, and shared its CPUs and memory. Its node's peak minute was 1095 millicores, against 512 to 571 in the runs here."
   ],
   "derived_from_runs": [
     1,
@@ -54,7 +54,8 @@
         "peak_working_set_mib": 56,
         "peak_anon_mib": 32,
         "mean_cpu_millicores": 2,
-        "start_cpu_millicores": null
+        "start_cpu_millicores": null,
+        "one_sample": false
       },
       {
         "pod": "cert-manager/cert-manager-cainjector",
@@ -89,7 +90,8 @@
         "peak_working_set_mib": 34,
         "peak_anon_mib": 23,
         "mean_cpu_millicores": 1,
-        "start_cpu_millicores": null
+        "start_cpu_millicores": null,
+        "one_sample": false
       },
       {
         "pod": "cert-manager/cert-manager-webhook",
@@ -124,7 +126,8 @@
         "peak_working_set_mib": 30,
         "peak_anon_mib": 15,
         "mean_cpu_millicores": 1,
-        "start_cpu_millicores": null
+        "start_cpu_millicores": null,
+        "one_sample": false
       },
       {
         "pod": "cert-manager/trust-manager",
@@ -159,7 +162,8 @@
         "peak_working_set_mib": 28,
         "peak_anon_mib": 17,
         "mean_cpu_millicores": 2,
-        "start_cpu_millicores": null
+        "start_cpu_millicores": null,
+        "one_sample": false
       },
       {
         "pod": "cnpg-system/cnpg-cloudnative-pg",
@@ -194,7 +198,8 @@
         "peak_working_set_mib": 65,
         "peak_anon_mib": 34,
         "mean_cpu_millicores": 3,
-        "start_cpu_millicores": null
+        "start_cpu_millicores": null,
+        "one_sample": false
       },
       {
         "pod": "ehos-data/ehos-keeper",
@@ -229,7 +234,8 @@
         "peak_working_set_mib": 71,
         "peak_anon_mib": 61,
         "mean_cpu_millicores": 1,
-        "start_cpu_millicores": 8
+        "start_cpu_millicores": 8,
+        "one_sample": false
       },
       {
         "pod": "ehos-data/ehos-relay",
@@ -264,7 +270,8 @@
         "peak_working_set_mib": 76,
         "peak_anon_mib": 65,
         "mean_cpu_millicores": 1,
-        "start_cpu_millicores": 7
+        "start_cpu_millicores": 7,
+        "one_sample": false
       },
       {
         "pod": "ehos-data/shared",
@@ -299,7 +306,8 @@
         "peak_working_set_mib": 112,
         "peak_anon_mib": 61,
         "mean_cpu_millicores": 14,
-        "start_cpu_millicores": null
+        "start_cpu_millicores": null,
+        "one_sample": false
       },
       {
         "pod": "ehos-data/trial",
@@ -334,7 +342,8 @@
         "peak_working_set_mib": 120,
         "peak_anon_mib": 76,
         "mean_cpu_millicores": 8,
-        "start_cpu_millicores": null
+        "start_cpu_millicores": null,
+        "one_sample": false
       },
       {
         "pod": "ehos-env-assistant-1/ehos-grants-ledger",
@@ -369,7 +378,8 @@
         "peak_working_set_mib": 1,
         "peak_anon_mib": 1,
         "mean_cpu_millicores": null,
-        "start_cpu_millicores": 187
+        "start_cpu_millicores": 187,
+        "one_sample": true
       },
       {
         "pod": "ehos-env-assistant-1/ledger",
@@ -404,7 +414,8 @@
         "peak_working_set_mib": 199,
         "peak_anon_mib": 152,
         "mean_cpu_millicores": 3,
-        "start_cpu_millicores": null
+        "start_cpu_millicores": null,
+        "one_sample": false
       },
       {
         "pod": "ehos-env-candidate-2/ehos-grants-ledger",
@@ -439,7 +450,8 @@
         "peak_working_set_mib": 62,
         "peak_anon_mib": 54,
         "mean_cpu_millicores": null,
-        "start_cpu_millicores": 189
+        "start_cpu_millicores": 189,
+        "one_sample": true
       },
       {
         "pod": "ehos-env-candidate-2/ehos-reclaim-ledger",
@@ -474,7 +486,8 @@
         "peak_working_set_mib": 48,
         "peak_anon_mib": 45,
         "mean_cpu_millicores": null,
-        "start_cpu_millicores": 158
+        "start_cpu_millicores": 158,
+        "one_sample": true
       },
       {
         "pod": "ehos-env-candidate-2/ledger",
@@ -509,7 +522,8 @@
         "peak_working_set_mib": 239,
         "peak_anon_mib": 197,
         "mean_cpu_millicores": 33,
-        "start_cpu_millicores": 30
+        "start_cpu_millicores": 30,
+        "one_sample": false
       },
       {
         "pod": "ehos-env-preview-1/ehos-grants-ledger",
@@ -543,7 +557,8 @@
         "peak_working_set_mib": 1,
         "peak_anon_mib": 1,
         "mean_cpu_millicores": null,
-        "start_cpu_millicores": 126
+        "start_cpu_millicores": 126,
+        "one_sample": true
       },
       {
         "pod": "ehos-env-preview-1/ledger",
@@ -578,7 +593,8 @@
         "peak_working_set_mib": 237,
         "peak_anon_mib": 195,
         "mean_cpu_millicores": 3,
-        "start_cpu_millicores": 25
+        "start_cpu_millicores": 25,
+        "one_sample": false
       },
       {
         "pod": "ehos-env-production/ehos-grants-ledger",
@@ -613,7 +629,8 @@
         "peak_working_set_mib": 1,
         "peak_anon_mib": 1,
         "mean_cpu_millicores": null,
-        "start_cpu_millicores": 163
+        "start_cpu_millicores": 163,
+        "one_sample": true
       },
       {
         "pod": "ehos-env-production/ledger",
@@ -648,7 +665,8 @@
         "peak_working_set_mib": 239,
         "peak_anon_mib": 197,
         "mean_cpu_millicores": 13,
-        "start_cpu_millicores": 33
+        "start_cpu_millicores": 33,
+        "one_sample": false
       },
       {
         "pod": "ehos-ingress/traefik",
@@ -683,7 +701,8 @@
         "peak_working_set_mib": 49,
         "peak_anon_mib": 29,
         "mean_cpu_millicores": 5,
-        "start_cpu_millicores": null
+        "start_cpu_millicores": null,
+        "one_sample": false
       },
       {
         "pod": "ehos-system/ehos-egress-proxy",
@@ -718,7 +737,8 @@
         "peak_working_set_mib": 16,
         "peak_anon_mib": 9,
         "mean_cpu_millicores": 0,
-        "start_cpu_millicores": 2
+        "start_cpu_millicores": 2,
+        "one_sample": false
       },
       {
         "pod": "ehos-system/ehos-gateway",
@@ -753,7 +773,8 @@
         "peak_working_set_mib": 76,
         "peak_anon_mib": 65,
         "mean_cpu_millicores": 1,
-        "start_cpu_millicores": 8
+        "start_cpu_millicores": 8,
+        "one_sample": false
       },
       {
         "pod": "ehos-system/ehos-governance",
@@ -788,7 +809,8 @@
         "peak_working_set_mib": 123,
         "peak_anon_mib": 97,
         "mean_cpu_millicores": 8,
-        "start_cpu_millicores": 19
+        "start_cpu_millicores": 19,
+        "one_sample": false
       },
       {
         "pod": "ehos-system/ehos-governance-db",
@@ -823,7 +845,8 @@
         "peak_working_set_mib": 189,
         "peak_anon_mib": 148,
         "mean_cpu_millicores": 7,
-        "start_cpu_millicores": null
+        "start_cpu_millicores": null,
+        "one_sample": false
       },
       {
         "pod": "ehos-system/ehos-mcp",
@@ -858,7 +881,8 @@
         "peak_working_set_mib": 78,
         "peak_anon_mib": 66,
         "mean_cpu_millicores": 1,
-        "start_cpu_millicores": 9
+        "start_cpu_millicores": 9,
+        "one_sample": false
       },
       {
         "pod": "ehos-system/ehos-nats",
@@ -893,7 +917,8 @@
         "peak_working_set_mib": 16,
         "peak_anon_mib": 8,
         "mean_cpu_millicores": 1,
-        "start_cpu_millicores": null
+        "start_cpu_millicores": null,
+        "one_sample": false
       },
       {
         "pod": "ehos-system/ehos-openbao",
@@ -928,7 +953,8 @@
         "peak_working_set_mib": 39,
         "peak_anon_mib": 26,
         "mean_cpu_millicores": 5,
-        "start_cpu_millicores": null
+        "start_cpu_millicores": null,
+        "one_sample": false
       },
       {
         "pod": "ehos-system/ehos-operator",
@@ -963,7 +989,8 @@
         "peak_working_set_mib": 86,
         "peak_anon_mib": 72,
         "mean_cpu_millicores": 5,
-        "start_cpu_millicores": 15
+        "start_cpu_millicores": 15,
+        "one_sample": false
       },
       {
         "pod": "ehos-system/ehos-telemetry-collector",
@@ -998,7 +1025,8 @@
         "peak_working_set_mib": 109,
         "peak_anon_mib": 88,
         "mean_cpu_millicores": 23,
-        "start_cpu_millicores": null
+        "start_cpu_millicores": null,
+        "one_sample": false
       },
       {
         "pod": "ehos-system/ehos-telemetry-store",
@@ -1033,7 +1061,8 @@
         "peak_working_set_mib": 55,
         "peak_anon_mib": 45,
         "mean_cpu_millicores": 3,
-        "start_cpu_millicores": null
+        "start_cpu_millicores": null,
+        "one_sample": false
       },
       {
         "pod": "ehos-system/ehos-telemetry-store-proxy",
@@ -1068,7 +1097,8 @@
         "peak_working_set_mib": 13,
         "peak_anon_mib": 8,
         "mean_cpu_millicores": 2,
-        "start_cpu_millicores": null
+        "start_cpu_millicores": null,
+        "one_sample": false
       },
       {
         "pod": "ehos-system/ehos-upgrade-check",
@@ -1103,7 +1133,8 @@
         "peak_working_set_mib": 1,
         "peak_anon_mib": 1,
         "mean_cpu_millicores": null,
-        "start_cpu_millicores": 8
+        "start_cpu_millicores": 8,
+        "one_sample": true
       },
       {
         "pod": "kube-system/coredns",
@@ -1138,7 +1169,8 @@
         "peak_working_set_mib": 25,
         "peak_anon_mib": 15,
         "mean_cpu_millicores": 2,
-        "start_cpu_millicores": null
+        "start_cpu_millicores": null,
+        "one_sample": false
       },
       {
         "pod": "kube-system/local-path-provisioner",
@@ -1173,7 +1205,8 @@
         "peak_working_set_mib": 20,
         "peak_anon_mib": 9,
         "mean_cpu_millicores": 1,
-        "start_cpu_millicores": null
+        "start_cpu_millicores": null,
+        "one_sample": false
       },
       {
         "pod": "kube-system/metrics-server",
@@ -1208,7 +1241,8 @@
         "peak_working_set_mib": 39,
         "peak_anon_mib": 21,
         "mean_cpu_millicores": 3,
-        "start_cpu_millicores": null
+        "start_cpu_millicores": null,
+        "one_sample": false
       },
       {
         "pod": "kube-system/svclb-traefik",
@@ -1243,7 +1277,8 @@
         "peak_working_set_mib": 1,
         "peak_anon_mib": 1,
         "mean_cpu_millicores": 0,
-        "start_cpu_millicores": null
+        "start_cpu_millicores": null,
+        "one_sample": false
       }
     ],
     "node": {
@@ -1345,10 +1380,40 @@
       "run_3": 226
     },
     {
+      "what": "ehos-env-assistant-1/ledger",
+      "field": "peak_anon_mib",
+      "runs_1_2": 152,
+      "run_3": 179
+    },
+    {
+      "what": "ehos-env-candidate-2/ehos-grants-ledger",
+      "field": "start_cpu_millicores",
+      "runs_1_2": 189,
+      "run_3": 322
+    },
+    {
+      "what": "ehos-env-candidate-2/ehos-reclaim-ledger",
+      "field": "start_cpu_millicores",
+      "runs_1_2": 158,
+      "run_3": 269
+    },
+    {
       "what": "ehos-env-candidate-2/ledger",
       "field": "mean_cpu_millicores",
       "runs_1_2": 33,
       "run_3": 34
+    },
+    {
+      "what": "ehos-env-candidate-2/ledger",
+      "field": "start_cpu_millicores",
+      "runs_1_2": 30,
+      "run_3": 31
+    },
+    {
+      "what": "ehos-env-preview-1/ledger",
+      "field": "start_cpu_millicores",
+      "runs_1_2": 25,
+      "run_3": 30
     },
     {
       "what": "ehos-system/ehos-nats",
@@ -1373,6 +1438,30 @@
       "field": "peak_working_set_mib",
       "runs_1_2": 1,
       "run_3": 65
+    },
+    {
+      "what": "ehos-system/ehos-upgrade-check",
+      "field": "peak_anon_mib",
+      "runs_1_2": 1,
+      "run_3": 56
+    },
+    {
+      "what": "ehos-system/ehos-upgrade-check",
+      "field": "start_cpu_millicores",
+      "runs_1_2": 8,
+      "run_3": 183
+    },
+    {
+      "what": "kube-system/local-path-provisioner",
+      "field": "peak_anon_mib",
+      "runs_1_2": 9,
+      "run_3": 10
+    },
+    {
+      "what": "kube-system/metrics-server",
+      "field": "peak_anon_mib",
+      "runs_1_2": 21,
+      "run_3": 22
     },
     {
       "what": "k3s",
