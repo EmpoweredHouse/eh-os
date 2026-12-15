@@ -147,7 +147,8 @@ Option A is the only one that puts a running total in EHOS's own logs without a 
 - Good, because a restart, an upgrade or a power cut of the collector loses no request the queue
   took, and an outage of the store or the receiver backs up on the node until the bound.
 - Good, because the root disk holds at most `diskSize` of queues, whatever is down, but for a
-  queue set aside as unreadable (below).
+  queue set aside as unreadable (below), and for a backlog a queue held before `diskSize` was
+  lowered, which stays until it is sent or removed.
 - Good, because a full queue costs only its own exporter's lines. EHOS's own lines keep reaching
   the store while a receiver is down, and the reverse.
 - Good, because each line a full queue drops is counted, and the count shows in EHOS's logs a minute
