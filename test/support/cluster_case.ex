@@ -1217,15 +1217,15 @@ defmodule Ehos.ClusterCase do
       "\\1[password]"
     )
     |> String.replace(
-      ~r/(password=)(?:(\\+)"(?:[^"\\]++|\\++(?!")|(?!(?:\2\2\\\\)*+\2")\\++")*+(?:\2\2\\\\)*+\2"|'(?:[^'\\]++|\\.)*+'|"(?:[^"\\]++|\\.)*+"|(?:[^\s&;"'\\]++|\\++(?!"))++)/i,
+      ~r/(password=)(?:(\\+)"(?:[^"\\]++|\\++(?!")|(?!(?:\2\2\\\\)*+\2")\\++")*+(?:\2\2\\\\)*+\2"|'(?:[^'\\]++|\\.)*+'|"(?:[^"\\]++|\\.)*+"|[^\s&;"']*[^\s&;"'\\])/i,
       "\\1[password]"
     )
     # An inspected `URI`'s authority, plain or escaped as the keyword above, to its closing quote.
     |> then(fn text ->
       Regex.replace(
-        ~r/(authority:\s*(\\*)"[^":@\[]*:)((?:[^"\\]++|\\++(?!")|(?!(?:\2\2\\\\)*+\2")\\++")*+)/,
+        ~r/(authority:\s*(\\*)"([^":@]*):)((?:[^"\\]++|\\++(?!")|(?!(?:\2\2\\\\)*+\2")\\++")*+(?:(?:\2\2\\\\)++(?=\2"))?)/,
         text,
-        &without_password/4
+        &without_password/5
       )
     end)
     # `Binding.new_password/0`'s 43 characters of base64url, in a crash report's arguments, also
@@ -1238,13 +1238,14 @@ defmodule Ehos.ClusterCase do
   end
 
   # The password runs to the last `@`; an authority whose password holds `/`, `?` or `#` ends
-  # there, so its `@` is in the path. One of digits alone is a host's port.
-  defp without_password(_authority, head, _run, value) do
+  # there, so its `@` is in the path. With no `@`, a user part of `[` and hex digits is an IPv6
+  # host, and a value of digits alone is a host's port.
+  defp without_password(_authority, head, _run, user, value) do
     cond do
       String.contains?(value, "@") ->
-        head <> "[password]@" <> List.last(String.split(value, "@"))
+        head <> "[password]@" <> (value |> :string.split("@", :trailing) |> List.last())
 
-      value =~ ~r/^[0-9]*$/ ->
+      user =~ ~r/^\[[0-9a-fA-F]*$/ or value =~ ~r/^[0-9]*$/ ->
         head <> value
 
       true ->

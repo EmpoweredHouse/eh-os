@@ -294,6 +294,12 @@ defmodule Ehos.ClusterCaseTest do
 
       ipv6 = ~s(authority: "[::1]:5432")
       assert ClusterCase.redacted(ipv6) == ipv6
+
+      user = inspect(URI.parse("postgres://u[1]:KQ@h:5432/db"))
+      assert ClusterCase.redacted(user) =~ ~s(authority: "u[1]:[password]@h:5432")
+      assert ClusterCase.redacted(~S(authority: "h:pw\\")) == ~s(authority: "h:[password]")
+      assert ClusterCase.redacted(~s(authority: "[u]:KQ/x")) == ~s(authority: "[u]:[password]")
+      assert ClusterCase.redacted(~s(authority: "[2001:db8::1]:5432")) =~ "[2001:db8::1]:5432"
     end
 
     test "cuts out an authority's password that holds a quote or a backslash, plain or escaped" do
@@ -313,10 +319,13 @@ defmodule Ehos.ClusterCaseTest do
       end
     end
 
-    test "cuts out an authority's password from a value of megabytes" do
+    test "cuts out an authority's or a conninfo's password from a value of megabytes" do
       long = "authority: \"u:KQ" <> String.duplicate("j", 6_000_000) <> "@h:1\""
 
       assert ClusterCase.redacted(long) == ~s(authority: "u:[password]@h:1")
+
+      conninfo = "password=KQ" <> String.duplicate("\\x", 2_500_000) <> " x"
+      assert ClusterCase.redacted(conninfo) == "password=[password] x"
     end
 
     test "cuts out a binary password alone and keeps a line after a `<<` left open" do
