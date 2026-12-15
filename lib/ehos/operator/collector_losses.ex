@@ -140,22 +140,22 @@ defmodule Ehos.Operator.CollectorLosses do
     before = Map.get(seen, uid)
 
     case pod_address(pod) do
-      nil ->
-        {uid, before}
+      nil -> {uid, before}
+      address -> {uid, read_address(pod, address, before, now)}
+    end
+  end
 
-      address ->
-        case CollectorMetrics.current().read(address) do
-          {:ok, text} ->
-            {uid, report(pod, before, counts(text), now)}
+  defp read_address(pod, address, before, now) do
+    case CollectorMetrics.current().read(address) do
+      {:ok, text} ->
+        report(pod, before, counts(text), now)
 
-          {:error, message} ->
-            Logger.warning(
-              "Reading the log collector #{who(pod)}: #{message}; trying again " <>
-                "at the next reading"
-            )
+      {:error, message} ->
+        Logger.warning(
+          "Reading the log collector #{who(pod)}: #{message}; trying again at the next reading"
+        )
 
-            {uid, before}
-        end
+        before
     end
   end
 
@@ -165,6 +165,22 @@ defmodule Ehos.Operator.CollectorLosses do
   # and its counts are compared with none.
   defp report(pod, before, counts, now) do
     before = restarted(pod, before, counts)
+
+    cond do
+      say_growth(pod, before, counts) ->
+        %{counts: counts, said: now}
+
+      repeat?(before, counts, now) ->
+        say_totals(pod, counts)
+        %{counts: counts, said: now}
+
+      true ->
+        %{counts: counts, said: if(before, do: before.said, else: now)}
+    end
+  end
+
+  # Says each count that grew since `before`, and answers whether one did.
+  defp say_growth(pod, before, counts) do
     earlier = if before, do: before.counts, else: %{}
 
     grown =
@@ -178,22 +194,20 @@ defmodule Ehos.Operator.CollectorLosses do
         )
       end
 
-    cond do
-      grown != [] ->
-        %{counts: counts, said: now}
+    grown != []
+  end
 
-      before != nil and now - before.said >= @repeat and Enum.any?(counts, &above_zero?/1) ->
-        for {exporter, total} <- Enum.sort(counts), total > 0 do
-          Logger.warning(
-            "The log collector #{who(pod)} has dropped #{total} log lines for #{exporter} " <>
-              "since it started (D-234)."
-          )
-        end
+  defp repeat?(nil, _counts, _now), do: false
 
-        %{counts: counts, said: now}
+  defp repeat?(before, counts, now),
+    do: now - before.said >= @repeat and Enum.any?(counts, &above_zero?/1)
 
-      true ->
-        %{counts: counts, said: if(before, do: before.said, else: now)}
+  defp say_totals(pod, counts) do
+    for {exporter, total} <- Enum.sort(counts), total > 0 do
+      Logger.warning(
+        "The log collector #{who(pod)} has dropped #{total} log lines for #{exporter} " <>
+          "since it started (D-234)."
+      )
     end
   end
 

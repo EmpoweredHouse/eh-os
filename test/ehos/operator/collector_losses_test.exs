@@ -246,10 +246,10 @@ defmodule Ehos.Operator.CollectorLossesTest do
     {:ok, agent} = Agent.start_link(fn -> texts end)
 
     expect(CollectorMetricsMock, :read, length(texts), fn "10.0.0.1" ->
-      case Agent.get_and_update(agent, fn [answer | rest] -> {answer, rest} end) do
-        {:error, _message} = error -> error
-        text -> {:ok, text}
-      end
+      agent |> Agent.get_and_update(fn [answer | rest] -> {answer, rest} end) |> answered()
     end)
   end
+
+  defp answered({:error, _message} = error), do: error
+  defp answered(text), do: {:ok, text}
 end
