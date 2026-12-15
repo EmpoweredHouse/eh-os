@@ -343,8 +343,8 @@ EHOS, made with `ehosctl init`, in a repository of its own.
   license's `features`.
 - Bad, because a company that needs none of the Enterprise features runs any number of applications
   on CE and pays nothing. Accepted by the founders: an organization large enough to pay needs its
-  own identity provider, access at scale or monitoring across applications, as GitLab and n8n
-  found, and a company that does not spreads EHOS.
+  own identity provider, access at scale or monitoring across applications, as the research found
+  for GitLab, Grafana, Mattermost and n8n, and a company that does not spreads EHOS.
 - Bad, because until the first Enterprise feature is built, EE turns on nothing CE lacks.
   Accepted: the license, the report and the registration are in place before the first feature, so
   that the feature ships with nothing else to build.
@@ -457,5 +457,13 @@ most features kept on expiry) and Mattermost license a single build. On 2026-12-
 the limit of one application for CE, which the first version of this record set, and chose to tell
 the editions apart by features only.
 
+The research on how 30 open-core and source-available companies split their editions, read on
+2026-12-05, is in [open-core-editions.md](../research/open-core-editions.md). On 2026-12-15 the
+founders went through the changes it proposed. They added the promises of the editions, a license
+valid for the period bought, a report every 1 to 30 days that a license sets and an administrator
+can reduce to the minimum, and the queue of licenses that keeps an installation licensed from one
+period to the next.
+
 Revisit when the first Enterprise feature is built, if installations with no internet access become
-common, or if CE installations at large companies show that the line runs too high.
+common, if CE installations at large companies show that the line runs too high, or if the companies
+EmpoweredHouse talks to show that a feature in EE is one a small team needs to be safe.
