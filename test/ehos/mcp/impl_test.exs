@@ -94,7 +94,7 @@ defmodule Ehos.Mcp.ImplTest do
     end
   end
 
-  setup %{tmp_dir: dir} do
+  setup %{tmp_dir: dir} = c do
     san = {:Extension, {2, 5, 29, 17}, false, [{:dNSName, ~c"localhost"}]}
 
     data =
@@ -144,6 +144,7 @@ defmodule Ehos.Mcp.ImplTest do
     }
 
     start_supervised!(Ehos.Mcp.governance_pool(settings))
+    start_supervised!(Ehos.Mcp.applications_pool(settings, Map.get(c, :pool_idle, 5_000)))
     %{address: "https://localhost:#{port}", settings: settings}
   end
 
@@ -185,6 +186,35 @@ defmodule Ehos.Mcp.ImplTest do
   test "answers :unavailable when the listener is not there", c do
     assert GovernanceImpl.view(%{c.settings | governance: "https://localhost:1"}, "ok") ==
              {:error, :unavailable}
+  end
+
+  # D-229: every pod reaches Traefik as one address, held to 64 connections, so the pool to an
+  # application closes once it is unused rather than keep its connections for good.
+  @tag pool_idle: 200
+  test "closes the connections to an application once they are unused", c do
+    test = self()
+    ref = make_ref()
+
+    :telemetry.attach(
+      ref,
+      [:finch, :pool_max_idle_time_exceeded],
+      fn _event, _measurements, meta, _config -> send(test, {:closed, meta.host, meta.port}) end,
+      nil
+    )
+
+    on_exit(fn -> :telemetry.detach(ref) end)
+
+    assert {:ok, 403, _refused} =
+             ApplicationsImpl.query(
+               c.settings,
+               c.address,
+               "billing.forbidden",
+               [],
+               "the-credential"
+             )
+
+    %URI{host: host, port: port} = URI.parse(c.address)
+    assert_receive {:closed, ^host, ^port}, 2_000
   end
 
   test "runs a query with its arguments in the query string and the credential", c do

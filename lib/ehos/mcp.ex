@@ -52,6 +52,10 @@ defmodule Ehos.Mcp do
   # served for real with `mix ehos.mcp.memory`, take up to about 140 MiB beside the role's caches:
   # about 420 MiB in all on a node with 32 CPUs, and 488 MiB with the page cache (#2292).
   @connections 8
+  # D-229: every pod reaches the ingress controller as one address, which it holds to 64
+  # connections. Each application's pool is closed once unused for this long, so a pod holds about
+  # the 8 connections its 8 requests use, rather than every connection it ever opened.
+  @applications_idle 5_000
   @retry_wait 100
   @retries 50
   @idle 2_000
@@ -100,6 +104,7 @@ defmodule Ehos.Mcp do
       cache(views, settings.max_views),
       cache(credentials, settings.max_credentials),
       governance_pool(settings),
+      applications_pool(settings),
       InFlight.child_spec(in_flight),
       {Ehos.RateLimit.Counter, clean_period: :timer.minutes(1)},
       Checks.child_spec(checks),
@@ -154,6 +159,29 @@ defmodule Ehos.Mcp do
        ]
      }}
     |> Supervisor.child_spec([])
+  end
+
+  @doc """
+  The connections to applications (`Ehos.Mcp.ApplicationsImpl`), at their public addresses: a pool
+  for each application, of at most #{@connections} connections, as many as the role serves requests
+  at once, certified by the CA the settings name where they name one. A pool unused for `idle`
+  milliseconds (#{@applications_idle} by default) is closed with its connections (D-229).
+  """
+  @spec applications_pool(Settings.t(), pos_integer()) :: Supervisor.child_spec()
+  def applications_pool(%Settings{} = settings, idle \\ @applications_idle) do
+    transport = if ca = settings.applications_ca, do: [cacertfile: ca], else: []
+
+    {Finch,
+     name: Ehos.Mcp.ApplicationsPool,
+     pools: %{
+       default: [
+         size: @connections,
+         count: 1,
+         pool_max_idle_time: idle,
+         conn_opts: [transport_opts: [timeout: 15_000] ++ transport]
+       ]
+     }}
+    |> Supervisor.child_spec(id: Ehos.Mcp.ApplicationsPool)
   end
 
   @doc """

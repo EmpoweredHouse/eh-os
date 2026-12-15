@@ -82,7 +82,7 @@ defmodule Ehos.Mcp.ApplicationsImpl do
 
   defp path(capability), do: URI.encode(capability, &URI.char_unreserved?/1)
 
-  defp called(settings, credential, request) do
+  defp called(_settings, credential, request) do
     options =
       request ++
         [
@@ -90,7 +90,8 @@ defmodule Ehos.Mcp.ApplicationsImpl do
           receive_timeout: @timeout,
           # The whole call, its status line and headers included.
           request_timeout: @deadline,
-          connect_options: [timeout: @timeout, transport_opts: transport(settings)],
+          # The role's own pool, which holds the CA and closes once unused (`Ehos.Mcp.applications_pool/2`).
+          finch: [name: Ehos.Mcp.ApplicationsPool],
           redirect: false,
           retry: false,
           decode_body: false,
@@ -105,9 +106,6 @@ defmodule Ehos.Mcp.ApplicationsImpl do
     # Finch raises, rather than answers, when no connection of the pool frees up in time.
     _no_connection in RuntimeError -> {:error, :unavailable}
   end
-
-  defp transport(%{applications_ca: nil}), do: []
-  defp transport(%{applications_ca: file}), do: [cacertfile: file]
 
   # Stops reading past the bound, so an application cannot fill the role's memory.
   defp bounded({:data, data}, {request, response}) do
