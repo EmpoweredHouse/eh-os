@@ -23,7 +23,7 @@ defmodule EhosWeb.DomainController do
 
   @doc """
   `GET /api/v1/domains`: the domains mapped to applications; with `?application=<name>`, only the
-  domains of that application.
+  domains of that application. An empty `?application=` lists them all.
   """
   @spec index(Plug.Conn.t(), map()) :: Plug.Conn.t()
   def index(conn, params) do

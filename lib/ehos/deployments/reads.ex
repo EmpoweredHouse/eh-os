@@ -571,8 +571,12 @@ defmodule Ehos.Deployments.Reads do
 
   # D-155: the public entries of each application's deployment in force in each production
   # environment not removed, the newest in force deciding, as `in_force_by_environment/1`'s; or of
-  # one application in one environment.
-  @spec public_entries_in_production(:all | {Ecto.UUID.t(), Ecto.UUID.t()}) :: [
+  # one application, or of one application in one environment.
+  @spec public_entries_in_production(
+          :all
+          | {:application, Ecto.UUID.t()}
+          | {Ecto.UUID.t(), Ecto.UUID.t()}
+        ) :: [
           %{application: Application.t(), environment: Environment.t(), entries: [String.t()]}
         ]
   def public_entries_in_production(which) do
@@ -594,6 +598,9 @@ defmodule Ehos.Deployments.Reads do
   end
 
   defp only(query, :all), do: query
+
+  defp only(query, {:application, application_id}),
+    do: from([d] in query, where: d.application_id == ^application_id)
 
   defp only(query, {application_id, environment_id}),
     do:

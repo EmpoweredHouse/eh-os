@@ -59,6 +59,8 @@ defmodule Ehos.Domains do
   require Logger
 
   @manage "ehos.domain.manage"
+  # What a mapping's reading names.
+  @shown [:application, :environment]
 
   # D-155: a mapping's first DNS check comes a minute after it is made; the backoff after it is
   # Ehos.Domains.Progress.waited/2's.
@@ -152,20 +154,24 @@ defmodule Ehos.Domains do
           {:ok, [reading()]} | {:error, :forbidden}
   def list(scope, opts \\ []) do
     with :ok <- may_read(scope) do
-      mappings =
-        Mapping
-        |> of_application(opts[:application])
-        |> then(&from(m in &1, order_by: m.name, preload: [:application, :environment]))
-        |> Repo.all()
-
-      {:ok, readings(mappings)}
+      {:ok, readings(mappings(opts[:application]))}
     end
   end
 
-  defp of_application(query, nil), do: query
+  defp mappings(nil), do: Repo.all(from m in Mapping, order_by: m.name, preload: ^@shown)
 
-  defp of_application(query, name),
-    do: from(m in query, join: a in assoc(m, :application), where: a.name == ^name)
+  # An application named and unknown has no mappings.
+  defp mappings(name) do
+    case Applications.get_application_by_name(name) do
+      %Application{id: id} ->
+        Repo.all(
+          from m in Mapping, where: m.application_id == ^id, order_by: m.name, preload: ^@shown
+        )
+
+      nil ->
+        []
+    end
+  end
 
   @doc "The mapping of the domain `name`, for `scope`, as `list/2`."
   @spec get(Scope.t() | nil, term()) :: {:ok, reading()} | {:error, :forbidden | :not_found}
@@ -204,12 +210,7 @@ defmodule Ehos.Domains do
           {:ok, [choice()]} | {:error, :forbidden}
   def choices(scope, opts \\ []) do
     with :ok <- may_read(scope) do
-      choices =
-        Enum.filter(
-          Deployments.public_entries_in_production(),
-          &(is_nil(opts[:application]) or &1.application.name == opts[:application])
-        )
-
+      choices = in_production(opts[:application])
       naming = choices |> Enum.map(& &1.environment.id) |> Deployments.naming_in_sign_in()
 
       {:ok,
@@ -221,6 +222,15 @@ defmodule Ehos.Domains do
            named_by: Map.get(naming, {choice.environment.id, choice.application.name}, [])
          }
        end}
+    end
+  end
+
+  defp in_production(nil), do: Deployments.public_entries_in_production()
+
+  defp in_production(name) do
+    case Applications.get_application_by_name(name) do
+      %Application{id: id} -> Deployments.public_entries_in_production(application_id: id)
+      nil -> []
     end
   end
 
