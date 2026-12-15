@@ -1263,7 +1263,16 @@ tests:
       - failedTemplate:
           errorPattern: "telemetry.store.maxSize must be less than telemetry.store.storageSize, 5Gi"
 
-  - it: leaves a volume's size in other units to the person who sets it
+  # 8G is 8 000 000 000 bytes, less than the default limit of 8Gi.
+  - it: refuses a limit past a volume's size in decimal units
+    template: templates/telemetry-store.yaml
+    set:
+      telemetry.store.storageSize: 8G
+    asserts:
+      - failedTemplate:
+          errorPattern: "telemetry.store.maxSize must be less than telemetry.store.storageSize, 8G"
+
+  - it: takes a limit below a volume's size in decimal units
     template: templates/telemetry-store.yaml
     documentSelector:
       path: kind

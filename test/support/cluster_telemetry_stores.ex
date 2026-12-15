@@ -45,7 +45,8 @@ defmodule Ehos.ClusterTelemetryStores do
 
   @doc """
   Waits up to `seconds` until `fun` holds for the count of `text` in `tenant` of `store`. Fails
-  with `what`, the last count, the stores' pods and the tail of the collector's log.
+  with `what`, the last count, the stores' pods, the conditions of their Deployments, pods and
+  volumes, and the tail of the collector's log.
   """
   @spec await_count(
           String.t(),
@@ -121,9 +122,24 @@ defmodule Ehos.ClusterTelemetryStores do
     selector = "app.kubernetes.io/component in (telemetry-store,telemetry-platform-store)"
     {pods, _status} = kubectl(["-n", namespace(), "get", "pods", "-l", selector, "-o", "wide"])
 
+    # Each object's conditions, or a volume's phase, and nothing else of it: no Secret, no argument.
+    {conditions, _status} =
+      kubectl([
+        "-n",
+        namespace(),
+        "get",
+        "deployments,pods,persistentvolumeclaims",
+        "-l",
+        selector,
+        "-o",
+        ~s(jsonpath={range .items[*]}{.kind}/{.metadata.name} {.status.phase} ) <>
+          ~s({range .status.conditions[*]}{.type}={.status} {.reason} {.message}; {end}{"\n"}{end})
+      ])
+
     {collector, _status} =
       kubectl(["-n", namespace(), "logs", "daemonset/ehos-telemetry-collector", "--tail=40"])
 
-    "The stores' pods:\n#{pods}\nThe collector's log:\n#{collector}"
+    "The stores' pods:\n#{pods}\nTheir objects' conditions:\n#{conditions}\n" <>
+      "The collector's log:\n#{collector}"
   end
 end

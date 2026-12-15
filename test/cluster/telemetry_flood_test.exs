@@ -98,6 +98,13 @@ defmodule Ehos.Cluster.TelemetryFloodTest do
       &(&1 == lines)
     )
 
+    await_count(
+      "EHOS's line written during the flood did not reach its store",
+      60,
+      {@platform_store, @platform, during},
+      &(&1 == 1)
+    )
+
     assert count(@platform_store, @platform, flood) == 0
     assert count(@platform_store, @applications, flood) == 0
 
@@ -177,9 +184,24 @@ defmodule Ehos.Cluster.TelemetryFloodTest do
     # makes one; nobody else may (#454).
     as = if String.starts_with?(ns, "ehos-env-"), do: ["--as", replicaset_controller()], else: []
 
-    await("the writer could not be created in #{ns}", 20, fn ->
-      match?({_output, 0}, kubectl(as ++ ["-n", ns, "create", "-f", path]))
+    Enum.reduce_while(1..20, nil, fn attempt, _last ->
+      if attempt > 1, do: Process.sleep(1_000)
+
+      case kubectl(as ++ ["-n", ns, "create", "-f", path]) do
+        {_output, 0} -> {:halt, :created}
+        {output, status} -> {:cont, {output, status}}
+      end
     end)
+    |> case do
+      :created ->
+        :ok
+
+      {output, status} ->
+        flunk(
+          "the writer could not be created in #{ns} within 20 s: kubectl exited #{status}:\n" <>
+            redacted(output)
+        )
+    end
 
     on_exit(fn -> kubectl(["-n", ns, "delete", "pod", pod, "--wait=false"]) end)
     pod

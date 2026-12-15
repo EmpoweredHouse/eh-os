@@ -48,7 +48,8 @@ keeps none.
 ## Read
 
 Only through EHOS: its console, its API and `ehosctl logs`. The **log store's proxy**, vmauth,
-stands in front of both stores, and nothing else reaches them. The proxy lets the collector only
+stands in front of both stores, and nothing else reaches them: each store's network rule admits
+the proxy alone ([the chart's tests](../../../deploy/charts/ehos/tests/telemetry_test.yaml)). The proxy lets the collector only
 write and the governance plane only read, each with a password of its own, and sends each request
 to the store of the tenant it names; a request that names another tenant, or none, is refused
 ([D-233](../../adr/0233-ehos-s-own-lines-are-kept-in-a-victorialogs-of-their-own-behind-the-same-vmauth-which-sends-each-request-to-the-store-of-its-tenant.md)). A store's paths that take a

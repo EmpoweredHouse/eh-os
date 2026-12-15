@@ -152,8 +152,9 @@ change nothing: they send the tenant they send today, and vmauth sends it to its
   application days at the upgrade.
 - Bad, because the console's logs no longer show each request. Mitigation: the plan's step 2.1
   keeps the ingress controller's access log, with the client's address, in the security tenant.
-- Bad, because one more pod runs, with its memory (up to 512 MiB) and up to 5 GiB of the node's
-  disk.
+- Bad, because one more pod runs, with its memory (up to 512 MiB) and a volume that asks for 5 GiB
+  of the node's disk. That is a request, not a cap: on k3s nothing holds the volume to it, and the
+  store keeps its last two days whatever their size, as the shared disk's consequence above says.
 - Bad, because for up to 7 days after the upgrade, EHOS's lines from before it are not shown by
   the console, `ehosctl` or the API. They stay in the applications' store, as exposed to a flood as
   before, until they age out; a person reads them with `kubectl port-forward`, as the README says.

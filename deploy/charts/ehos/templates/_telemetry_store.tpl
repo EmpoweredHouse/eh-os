@@ -13,6 +13,18 @@ product stays well inside an int64: a size that overflowed would turn the limit 
 {{- end -}}
 
 {{- /*
+The size of a volume in bytes, where it is a whole number of M, G, T, Mi, Gi or Ti of at most six
+digits, or nothing: a size in other units is left to the person who sets it (D-233).
+*/ -}}
+{{- define "ehos.telemetryVolumeBytes" -}}
+{{- $size := toString . -}}
+{{- if regexMatch "^[1-9][0-9]{0,5}(M|G|T|Mi|Gi|Ti)$" $size -}}
+{{- $units := dict "M" 1000000 "G" 1000000000 "T" 1000000000000 "Mi" 1048576 "Gi" 1073741824 "Ti" 1099511627776 -}}
+{{- mul (atoi (regexFind "^[0-9]+" $size)) (index $units (regexFind "[MGT]i?$" $size)) -}}
+{{- end -}}
+{{- end -}}
+
+{{- /*
 A retention VictoriaLogs takes: at least a day, in whole hours, days, weeks or years. Given, in a
 dict: `name` and `value`.
 */ -}}
@@ -29,14 +41,14 @@ rule, the same for the applications' store and EHOS's own. Given, in a dict: `co
 `name` and `component`; `image`; `retention`; `maxBytes`, past which its oldest days are dropped,
 and `maxSizeName`, the value it came from; `storageSize`, `storageSizeName`, `storageClass` and
 `resources`. Its volume outlives an uninstall, so a reinstall keeps the logs. A limit at or past the
-volume's size is refused where the size is one the limit's units can say: on a storage class that
-enforces the size, the volume would fill first, and the store would turn read-only.
+volume's size is refused where the size is a whole number of M, G, T, Mi, Gi or Ti: on a storage
+class that enforces the size, the volume would fill first, and the store would turn read-only.
 */ -}}
 {{- define "ehos.telemetryStoreObjects" -}}
 {{- $root := .context -}}
 {{- $storageSize := toString .storageSize -}}
-{{- if regexMatch "^[1-9][0-9]{0,5}(Mi|Gi|Ti)$" $storageSize -}}
-{{- $storageBytes := include "ehos.telemetryStoreBytes" (dict "name" .storageSizeName "value" $storageSize) -}}
+{{- $storageBytes := include "ehos.telemetryVolumeBytes" $storageSize -}}
+{{- if $storageBytes -}}
 {{- if ge (atoi .maxBytes) (atoi $storageBytes) -}}
 {{- fail (printf "%s must be less than %s, %s: a full volume turns the store read-only before it drops a day" .maxSizeName .storageSizeName $storageSize) -}}
 {{- end -}}
