@@ -1,11 +1,13 @@
 ---
-status: proposed
+status: accepted
 date: 2026-12-16
-decision-makers: []
+decision-makers: [Emil]
 consulted: [D-90, D-138, D-142, D-143, D-214, D-224, "#952", "#1736", "#2536", "#2546", "#2573", "#892"]
 ---
 
 # D-241 · Each pod requests what EHOS measurably uses, a limit caps one pod, k3s keeps memory of its own, and an installation needs 130% of the measured peak
+
+*Accepted by Emil on 16 December 2026, under [#2609](https://github.com/EmpoweredHouse/eh-os/pull/2609), with the minimum CPU at 2 vCPUs.*
 
 ## In short
 
@@ -63,7 +65,7 @@ The node peaks in every run during the upgrade of EHOS. Its mean CPU over the up
 
 This record settles what the chart's numbers mean and how they follow the measurement: the
 decisions the plan on #952 asked the user for (its 1, 5, 6, A, B, C and E), and what follows from
-them, and one choice the plan did not foresee: the minimum CPU, which waits for the user. It
+them, and one choice the plan did not foresee: the minimum CPU. It
 supersedes D-142, and with it D-138's 2000m as the threshold of the warning.
 
 ## Decision drivers
@@ -119,7 +121,7 @@ Where EHOS says a server is too small (decision E):
    #1736's.
 2. **A standing warning here as well.**
 
-The minimum CPU (not one of the plan's decisions, and not chosen yet):
+The minimum CPU (not one of the plan's decisions):
 
 1. **2 vCPUs, because the requests need them.**
 2. **1 vCPU, the plan's 130% rule alone**, with lower CPU floors so that the requests fit.
@@ -131,8 +133,8 @@ for a limit**, **no CPU limits with a floor for BEAM pods**, **`system-reserved`
 for the controllers**, and **the warning in `install` and `upgrade` only**. The user chose each of
 them under #952 on 15 December 2026, before the measurement. The plan's decision 6 also set the
 minimum CPU at 130% of the peak one-minute mean, rounded up to a whole vCPU, which gives 1 vCPU.
-This record proposes **2 vCPUs** instead, for the reason in "The minimum server" below. That
-departs from decision 6, and is the user's to choose when they accept the record.
+The user chose **2 vCPUs** instead when they accepted this record, on 16 December 2026, for the
+reason in "The minimum server" below. That departs from decision 6.
 
 ### Three layers
 
@@ -224,10 +226,9 @@ it.
   about one CPU together, with the floors above. On 1 vCPU, an application's pods and a deployment's
   grants Job do not fit, which is what
   [#892](https://github.com/EmpoweredHouse/eh-os/issues/892) found. The upgrade, the node's peak,
-  also uses more than one core for about 10 seconds. So this record proposes that the minimum stays
-  D-138's 2 CPUs, now for that reason, and nothing was measured on fewer. The other choice is 1
-  vCPU, the plan's rule alone, which needs lower CPU floors than decision A's so that the requests
-  fit, and is unmeasured too.
+  also uses more than one core for about 10 seconds. So the minimum stays D-138's 2 CPUs,
+  now for that reason, and nothing was measured on fewer. The other choice, 1 vCPU by the plan's
+  rule alone, would need lower CPU floors than decision A's so that the requests fit.
 - **Each ephemeral environment beyond the reference adds 220 MiB** on the node (run 3: 270 MiB,
   within the 30% margin of 286 MiB). An installation that keeps more environments needs that much
   more memory for each. Nothing holds this yet: it is the calculation #1736 makes.
@@ -445,12 +446,12 @@ the worst cases), and [phase 2's
 comment](https://github.com/EmpoweredHouse/eh-os/issues/952#issuecomment-7744513061) the table. The
 plan's red team covers the plan's decisions. The two reviews of this record's pull request added
 the eviction order, how far the margin reaches, Traefik and CPU contention as consequences, and the
-minimum CPU as a choice for the user. It supersedes
+minimum CPU as a choice for the user, who chose 2 vCPUs. It supersedes
 [D-142](0142-an-installation-needs-6-gb-of-memory-as-well-as-two-cpus-install-warns-below-either-and-a-chart-test-holds-ehos-s-requests-to-half-of-both.md),
 and replaces D-138's 2000m as the threshold of the warning with a reason of its own. The rest of
 D-138 holds. The chart, the check, the reserve, ehos-tools' warning and limits, and the run on a real
 server come in later phases of the same plan, and nothing of them is built when this record is
-written.
+accepted.
 
 Revisit when the run on a real server disagrees with the laptop by more than 30%, when a release's
 re-measurement moves the node peak by more than the margin, when the number of environments grows
