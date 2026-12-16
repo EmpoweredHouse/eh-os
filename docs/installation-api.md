@@ -39,6 +39,7 @@ A refused read is recorded as `installation.read`; an allowed one is not.
     "installed_at": "2026-10-20T09:30:00.000000Z"
   },
   "four_eyes": {"on": false, "since": "2026-10-20T11:50:18.000000Z"},
+  "database_channel_binding": "require",
   "quotas": "available",
   "usage": "available",
   "nodes": [
@@ -87,6 +88,13 @@ A refused read is recorded as `installation.read`; an allowed one is not.
   and `since` when a starting server found it changed to that, recorded as
   `installation.four_eyes` in the audit record (#749). `since` is null until a change is recorded:
   the first start that records it says what it was then, not since when.
+- **`database_channel_binding`** says how the governance plane binds its sign-in to its own
+  database to the TLS connection. It is `require`, or `prefer` or `disable`. The chart's
+  `governance.database.channelBinding` can lower it for a database of the installer's own. At
+  `prefer` or `disable`, if a person on the path to the database holds a certificate that EHOS
+  trusts for it, that person can take the password. That person can sometimes also pass the
+  sign-in on ([D-240](adr/0240-ehos-and-its-applications-require-channel-binding-on-a-database-login-and-a-database-outside-the-installation-can-lower-it.md)).
+  An EHOS before this field leaves it out.
 - **CPU is in millicores and memory in bytes**, whole numbers, as Kubernetes counts them.
 - **A node** has its `capacity`, what it lets pods have of it (`allocatable`), and what it uses now
   (`used`).

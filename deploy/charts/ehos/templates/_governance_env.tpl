@@ -126,6 +126,9 @@ production environment's data lasts. */}}
 - name: DATABASE_TLS
   value: disable
 {{- end }}
+{{- /* D-240: whether the login is bound to the TLS channel; always set. */}}
+- name: DATABASE_CHANNEL_BINDING
+  value: {{ include "ehos.databaseChannelBinding" . | quote }}
 {{- /* D-33: only the server signs credentials; the migrations never see the keys. */}}
 {{- if eq $as "runtime" }}
 {{- /* D-105, D-128: whether the candidate's deployer and the requester are kept from approving;

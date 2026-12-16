@@ -2,6 +2,8 @@ import Config
 
 # Configure your database
 config :ehos, Ehos.Repo,
+  # D-240: a local database without TLS has no channel to bind the login to.
+  channel_binding: :disable,
   username: "ehos",
   password: "ehos",
   hostname: "localhost",

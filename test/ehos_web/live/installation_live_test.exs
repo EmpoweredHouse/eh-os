@@ -45,6 +45,8 @@ defmodule EhosWeb.InstallationLiveTest do
     assert has_element?(view, "#installation-console", "https://ehos.test")
     # #749: four eyes as the tests' configuration has it.
     assert has_element?(view, "#installation-four-eyes[data-four-eyes=true]", "On")
+    # D-240: the tests' settings require channel binding, which the page does not warn about.
+    refute has_element?(view, "#database-channel-binding")
     assert has_element?(view, "#node_k3d-ehos-server-0_cpu", "299m CPU of 14 CPU")
     assert has_element?(view, "#node_k3d-ehos-server-0_memory", "4.5 GiB of 7.7 GiB")
 
@@ -126,6 +128,20 @@ defmodule EhosWeb.InstallationLiveTest do
     assert has_element?(view, "#environment_#{production.name}_cpu", "not known")
     assert has_element?(view, "#environment_#{production.name}_cpu_quota", "0m CPU of 2 CPU")
     assert has_element?(view, "#application-use-empty #no-applications")
+  end
+
+  @tag evidence: "D-240"
+  test "warns that the chart lowered the channel binding of EHOS's own database", %{conn: conn} do
+    stub(Ehos.Installation.SettingsMock, :database_channel_binding, fn -> :prefer end)
+    mock_list(%{})
+
+    {:ok, view, _html} = live(conn, ~p"/installation")
+
+    assert has_element?(
+             view,
+             "#database-channel-binding",
+             "EHOS signs in to its own database with channel binding at prefer, not require."
+           )
   end
 
   test "says which lists could not be read, and shows the description", %{conn: conn} do

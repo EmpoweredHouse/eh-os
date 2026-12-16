@@ -104,7 +104,7 @@ words, starting with "None:".
 | POST | /api/v1/environments/:name/bindings | `ehosctl env bind` |
 | DELETE | /api/v1/environments/:name/bindings/:id | `ehosctl env unbind` |
 | DELETE | /api/v1/environments/:name/bindings/:id/data-ready | `ehosctl env start-without-data` |
-| GET | /api/v1/installation | `ehosctl status` |
+| GET | /api/v1/installation | `ehosctl status`; a lowered `database_channel_binding` in EmpoweredHouse/ehos-tools#1669, in no ehosctl release yet |
 | GET | /api/v1/installation/domain | EmpoweredHouse/ehos-tools#832, `ehosctl status domain`, which exits 1 while a record is not right (D-162) |
 | POST | /api/v1/installation/domain/check | EmpoweredHouse/ehos-tools#832, `ehosctl status domain --check` (D-162) |
 | GET | /api/v1/domains | EmpoweredHouse/ehos-tools#853, `ehosctl domains`, which exits 1 while a domain is not active (D-155); `?application=<name>` lists the domains of one application, EmpoweredHouse/ehos-tools#1656, `ehosctl domains --app <application>` |

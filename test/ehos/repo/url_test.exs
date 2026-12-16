@@ -12,7 +12,7 @@ defmodule Ehos.Repo.URLTest do
              "password that is not a letter or a digit."
 
   test "a URL Ecto reads is the repository's, a percent-encoded password included" do
-    url = "ecto://ehos:pa%2Fss%23word@db.example:5432/ehos?ssl=true"
+    url = "ecto://ehos:pa%2Fss%23word@db.example:5432/ehos?pool_size=5"
     assert URL.from_env!(%{"DATABASE_URL" => url}) == url
   end
 
@@ -28,6 +28,24 @@ defmodule Ehos.Repo.URLTest do
 
       assert Exception.message(error) == @refused
       refute Exception.format(:error, error, []) =~ "1457"
+    end
+  end
+
+  # D-240: Ecto merges the query over the Repo's configuration, so the URL would decide TLS and
+  # channel binding instead of DATABASE_TLS and DATABASE_CHANNEL_BINDING.
+  test "a URL that sets TLS or channel binding in its query is refused by the parameter's name" do
+    for {query, name} <- [
+          {"ssl=false", "ssl"},
+          {"sslmode=disable", "sslmode"},
+          {"channel_binding=disable", "channel_binding"},
+          {"pool_size=5&channel_binding=prefer", "channel_binding"}
+        ] do
+      url = "ecto://ehos:password-1457@db.example/ehos?" <> query
+
+      assert_raise ArgumentError,
+                   "DATABASE_URL sets #{name} in its query, which would override " <>
+                     "DATABASE_TLS and DATABASE_CHANNEL_BINDING. Remove it from the URL.",
+                   fn -> URL.from_env!(%{"DATABASE_URL" => url}) end
     end
   end
 

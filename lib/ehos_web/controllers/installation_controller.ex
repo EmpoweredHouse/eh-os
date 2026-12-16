@@ -5,6 +5,9 @@ defmodule EhosWeb.InstallationController do
   refusal answers `{"error", "message"}`, naming the capabilities, as the environments'
   and resources' do.
 
+  `database_channel_binding` is how the governance plane's login to its own database is bound to
+  TLS: `require`, or `prefer` or `disable` where the chart lowered it (D-240).
+
   `ehos` is the EHOS that runs: its version, its commit and when it was installed, in ISO 8601, each
   `null` when not known. CPU is in millicores and memory in bytes, whole numbers, so a client
   formats them as it likes.
@@ -39,6 +42,7 @@ defmodule EhosWeb.InstallationController do
       installation: reading.description,
       ehos: reading.ehos,
       four_eyes: reading.four_eyes,
+      database_channel_binding: reading.database_channel_binding,
       nodes: reading.nodes,
       quotas: reading.quotas,
       usage: reading.usage,

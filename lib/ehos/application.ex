@@ -94,6 +94,7 @@ defmodule Ehos.Application do
   def started(settings, :ok) do
     configure_tls(settings)
     :ok = unchecked_images_logged(settings)
+    :ok = channel_binding_logged(settings)
     settings |> children() |> Supervisor.start_link(strategy: :one_for_one, name: Ehos.Supervisor)
   end
 
@@ -331,6 +332,13 @@ defmodule Ehos.Application do
     do: Ehos.Installation.log_unchecked_images()
 
   defp unchecked_images_logged(_settings), do: :ok
+
+  # D-240: a server whose chart lowered the channel binding of its database says so once, as it
+  # starts; not `mix run`, nor the tests, which serve nothing.
+  defp channel_binding_logged(%{role: :governance, server?: true}),
+    do: Ehos.Installation.log_database_channel_binding()
+
+  defp channel_binding_logged(_settings), do: :ok
 
   # Tells Phoenix to update the endpoint configuration whenever the application is updated.
   @impl true

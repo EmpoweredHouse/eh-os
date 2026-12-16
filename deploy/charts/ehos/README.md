@@ -39,6 +39,16 @@ own CA, as with Amazon RDS, Cloud SQL or Supabase, needs that CA in `caSecretNam
 without TLS is refused unless `governance.database.tls=false`, which sends the password and the
 governance data unencrypted.
 
+The governance plane also binds its login to the TLS connection (SCRAM-SHA-256-PLUS, D-240). A
+server that holds a certificate the governance plane trusts, but not the database's key, then
+cannot take the password or pass the login on. The database must offer SCRAM-SHA-256-PLUS, which
+PostgreSQL does for a role whose password is stored as SCRAM-SHA-256. For a database that
+already exists, `governance.database.channelBinding` can lower this: `prefer` binds when the
+database offers it, as behind a proxy that signs the login in itself, and `disable` never binds,
+as behind a proxy that ends TLS. With `governance.database.tls=false` the value is `disable`. With
+CloudNativePG it is always `require`. A lowered value is logged as the governance plane starts,
+and shown on the console's installation page and in `ehosctl status`.
+
 Four secrets are generated on first install and read back from the cluster on every upgrade: the key
 that signs sessions, the password of the database role the server connects as (D-39), the keys that
 sign credentials (D-33), and the log store's credentials (D-232). Tools that render the chart without
@@ -593,6 +603,7 @@ Kubernetes: `>=1.33.0-0`
 | governance.assistants.signIn.idle | string | `"1d"` | How long a sign-in to an AI assistant lasts unused before the person signs in again (D-214), in hours or days, at most `1d` and at most `absolute`. |
 | governance.database.caSecretKey | string | `"ca.crt"` | With `cloudnativepg.enabled` false: the key of the CA certificate in that secret. |
 | governance.database.caSecretName | string | `""` | With `cloudnativepg.enabled` false: a secret holding the CA certificate to verify the database's TLS certificate with. Empty means the image's trust store of public CAs. With CloudNativePG the chart uses the CA CloudNativePG creates. |
+| governance.database.channelBinding | string | `""` | With `cloudnativepg.enabled` false: whether the governance plane binds its password login to the TLS connection (SCRAM-SHA-256-PLUS), so that a server with a certificate the governance plane trusts, but not the database's key, cannot take the password or pass the login on. `require`, `prefer` (bind when the database offers it) or `disable`. Empty means `require`, or `disable` with `tls: false`, which refuses the other values. A database behind a proxy that ends TLS needs `disable`; one behind a proxy that signs the login in itself needs `prefer` unless the proxy offers SCRAM-SHA-256-PLUS. With CloudNativePG, only `require` is accepted. A value other than `require` is shown on the console's installation page and in `ehosctl status`. |
 | governance.database.cloudnativepg.enabled | bool | `true` | Create the governance database as a CloudNativePG `Cluster` and connect through the secret CloudNativePG generates for it. The CloudNativePG operator must already be installed: it is a prerequisite release, not part of this chart (D-30). The `Cluster` is kept on uninstall, and when this is turned off on an upgrade: the README says how to delete it. |
 | governance.database.cloudnativepg.imageName | string | `"ghcr.io/cloudnative-pg/postgresql:18.6-system-trixie@sha256:172f3273cdd8d0214c5afaccdc4c1cfa3d4e2d67bc335d999c4fd1258ce54ebb"` | The PostgreSQL image, by digest: CloudNativePG 1.30.1's default, PostgreSQL 18.6. |
 | governance.database.cloudnativepg.instances | int | `1` | PostgreSQL instances. More than one adds standbys that CloudNativePG fails over to. |
