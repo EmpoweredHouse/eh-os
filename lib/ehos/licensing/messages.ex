@@ -73,6 +73,7 @@ defmodule Ehos.Licensing.Messages do
       |> JOSE.JWS.sign(Jason.encode!(claims), header)
       |> JOSE.JWS.compact()
 
-    token
+    # JOSE's spec allows iodata; a compact token is one binary.
+    IO.iodata_to_binary(token)
   end
 end

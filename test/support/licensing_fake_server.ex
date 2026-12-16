@@ -124,7 +124,8 @@ defmodule Ehos.LicensingFakeServer do
   # claims' names, with the same issuer, and the examples' server as its audience.
   defp assert_signed(token, example_token) do
     key = Examples.keys()["installation"]
-    assert {true, payload, _jws} = JOSE.JWS.verify_strict(key.jwk, ["Ed25519"], token)
+    # A token that does not hold fails the request here, and so the test.
+    {true, payload, _jws} = JOSE.JWS.verify_strict(key.jwk, ["Ed25519"], token)
     claims = Jason.decode!(payload)
     expected = example_token |> JOSE.JWS.peek_payload() |> Jason.decode!()
     header = token |> JOSE.JWS.peek_protected() |> Jason.decode!()
