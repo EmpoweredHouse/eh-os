@@ -236,6 +236,11 @@ Option A is the only one that puts a running total in EHOS's own logs without a 
   audit among them, until a person makes room. A disk with room for both stores' `maxSize` and
   `diskSize` avoids it, as `values.yaml` says. Risk accepted by the user, 16 December 2026; also
   held by [#2581](https://github.com/EmpoweredHouse/eh-os/issues/2581).
+- Bad, because a single line larger than a batch's 4 MiB is dropped before the exporter counts
+  it: the collector logs it, but the operator does not see it. A line can grow that large inside
+  the collector, as its JSON fields are flattened under their parents' names. Risk accepted by the
+  user, 16 December 2026; [#2605](https://github.com/EmpoweredHouse/eh-os/issues/2605) holds the
+  fix, a bound on each line before the exporters.
 - Neutral: the offsets stay in `file_storage` as D-96 built it, and `file_log` still retries what
   the memory limiter refuses with no time limit.
 - Neutral: the operator reads only the counters of log records. A span the destination's queue
