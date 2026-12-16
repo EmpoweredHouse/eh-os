@@ -165,7 +165,10 @@ makes a new identity; the application then keeps the account or deletes it.
   so that no call through the engine's API can take them from a caller; the application then
   configures a supplier for them, since a node with such fields does not start without one.
   Idempotency keys start with the account's identifier, so two accounts that share the actor never
-  share a key.
+  share a key. Before it dispatches, the context function also checks that each record the command
+  names belongs to the account or its company, since the `:system` actor asks no one. Every page
+  and form of an account goes through the browser pipeline's protection against forged requests
+  (Phoenix's CSRF token), as the console's do.
 - **Reads.** A query an account reads goes through a context function too, which passes the
   account's identifier, or its company's, as the parameter that narrows it. The `:system` actor is
   not narrowed by a scope, so nothing else stops one account from reading another's rows.
@@ -251,6 +254,8 @@ makes a new identity; the application then keeps the account or deletes it.
   - a test sends a command form that names another account or company, and shows the stored event
     names the signed-in account's;
   - a test shows a customer's page never lists another account's rows;
+  - a test sends a command that names another account's record, and shows it is refused;
+  - a test sends an account's form without its CSRF token, and shows it is refused;
   - a test of its domain shows no role has `may_grant`, and that the accounts' actor is named only
     on what an account issues;
   - a test shows the sign-in form gives the same answer for an address with an account and one

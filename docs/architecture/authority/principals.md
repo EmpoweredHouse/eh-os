@@ -40,8 +40,9 @@ sign-in link goes only by mail, never through the application.
 
 A person from outside the company who comes to one application by themselves is not a principal of
 EHOS. That application keeps them as an account, and acts for the account as its own `:system`
-actor ([D-242](../../adr/0242-a-person-the-company-lets-in-is-a-person-in-ehos-and-a-person-who-comes-to-one-application-by-themselves-is-an-account-of-that-application.md)). No application keeps such accounts yet. The license server
-will be the first ([#2616](https://github.com/EmpoweredHouse/eh-os/issues/2616)).
+actor ([D-242](../../adr/0242-a-person-the-company-lets-in-is-a-person-in-ehos-and-a-person-who-comes-to-one-application-by-themselves-is-an-account-of-that-application.md)). Someone in the company may still invite that person, which makes a new identity
+in EHOS, and the account stays the application's. No application keeps such accounts yet. The
+license server will be the first ([#2616](https://github.com/EmpoweredHouse/eh-os/issues/2616)).
 
 A mailed invitation, and a reset of a forgotten password that the person or a people manager
 asks for, each come as a link of their own that sets a password ([D-163](../../adr/0163-an-invitation-and-a-password-reset-each-mail-a-link-of-their-own-that-sets-a-password-and-a-person-who-may-not-open-the-console-is-taken-to-their-application.md)).
