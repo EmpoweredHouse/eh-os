@@ -7,7 +7,7 @@ consulted: [D-20, D-211, D-213, D-31, D-33, D-64, D-93, D-125, D-132, D-203, "RF
 
 # D-212 · An installation runs without a license, and turns on Enterprise features from a signed license checked offline, valid for the period bought
 
-*Amended by [D-236](0236-community-licenses-are-signed-online-with-a-secret-of-the-license-server-and-enterprise-licenses-offline-with-a-key-the-founders-keep.md) (proposed, 16 December 2026, not built yet):* each license is signed
+*Amended by [D-236](0236-community-licenses-are-signed-online-with-a-secret-of-the-license-server-and-enterprise-licenses-offline-with-a-key-the-founders-keep.md) (accepted, 16 December 2026, not built yet):* each license is signed
 by the key of its edition. A CE license is signed by a key that is a secret of the license server's
 production environment, and an EE license offline by a key the founders keep, not by one key in
 OpenBao's transit engine, as the record D-236 supersedes said. The places below that changed with

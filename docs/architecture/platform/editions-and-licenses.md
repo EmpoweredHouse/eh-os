@@ -4,7 +4,7 @@
 
 **Maturity:** [Decided](../../ADR.md#d-20) ([what it means](../glossary.md#how-real-a-part-is))
 
-**Records:** [D-20](../../ADR.md#d-20), [D-212](../../adr/0212-an-installation-runs-without-a-license-and-turns-on-enterprise-features-from-a-signed-license-checked-offline-valid-for-the-period-bought.md)
+**Records:** [D-20](../../ADR.md#d-20), [D-212](../../adr/0212-an-installation-runs-without-a-license-and-turns-on-enterprise-features-from-a-signed-license-checked-offline-valid-for-the-period-bought.md), [D-236](../../adr/0236-community-licenses-are-signed-online-with-a-secret-of-the-license-server-and-enterprise-licenses-offline-with-a-key-the-founders-keep.md)
 
 <!-- /generated -->
 
@@ -32,11 +32,11 @@ forbids removing the check that keeps a feature off ([D-211](../../adr/0211-eh-o
   through the egress proxy, unless its license allows no report; the answer brings new licenses and
   revocations. An administrator of the platform can cut the report to its minimum and sees the body
   sent. An unregistered installation sends nothing.
-- **The signing keys.** Planned: each license is signed by the key of its edition. EmpoweredHouse's
+- **The signing keys.** Each license is signed by a key of its edition. EmpoweredHouse's
   license server signs Community licenses with a key that is a [secret](../operation/secrets.md)
   of its production environment, and the founders sign Enterprise licenses offline, with a key that
   never enters an installation
-  ([D-236](../../adr/0236-community-licenses-are-signed-online-with-a-secret-of-the-license-server-and-enterprise-licenses-offline-with-a-key-the-founders-keep.md), proposed).
+  ([D-236](../../adr/0236-community-licenses-are-signed-online-with-a-secret-of-the-license-server-and-enterprise-licenses-offline-with-a-key-the-founders-keep.md)).
 
 ## What runs today
 
@@ -52,8 +52,8 @@ license is checked and no report is sent. No Enterprise feature exists yet, so n
   installation that does not upgrade, so a refund does not end it.
 - **A leaked signing key** can sign an Enterprise license for any period, with no report. An
   installation that installs one, or stops reporting, trusts it until it runs a release that carries
-  the revocation. Under the planned keys, this holds for the founders' offline key and its standby,
-  and a leaked standby is revoked only by a release. The key the license server holds can then sign
+  the revocation. This holds for the founders' offline key and its standby,
+  and a leaked standby is revoked only by a release. The key the license server holds can sign
   only Community licenses, but whoever administers EmpoweredHouse's installation, may promote the
   license server or reads its namespace can read it.
 - **A copy of an installation's database** stays registered as the original. Revoking its license
