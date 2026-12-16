@@ -1,11 +1,13 @@
 ---
-status: accepted
+status: superseded by D-241
 date: 2026-10-23
 decision-makers: [Emil]
 consulted: [D-84, D-138, "#892", "#952", "ehos-tools#446"]
 ---
 
 # D-142 · An installation needs 6 GB of memory as well as two CPUs, install warns below either, and a chart test holds EHOS's requests to half of both
+
+*Superseded by [D-241](0241-each-pod-requests-what-ehos-measurably-uses-a-limit-caps-one-pod-k3s-keeps-memory-of-its-own-and-an-installation-needs-130-of-the-measured-peak.md) (accepted, 16 December 2026, not built yet):* each pod requests its measured peak, a memory limit caps one pod and no longer adds up to a budget, k3s keeps memory of its own, and an installation needs 4952 MiB of memory, 130% of the measured peak, and 2 CPUs for its requests.
 
 ## Context and problem statement
 
