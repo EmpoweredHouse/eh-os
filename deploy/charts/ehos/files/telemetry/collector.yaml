@@ -236,6 +236,9 @@ processors:
       - context: log
         statements:
           - replace_pattern(attributes["RequestPath"], "\\?.*$", "") where IsString(attributes["RequestPath"])
+          # An access line is a JSON object with no message: one of its client, method, path and
+          # status, for the console to show and a search to find.
+          - set(body, Concat([attributes["ClientHost"], attributes["RequestMethod"], attributes["RequestPath"], attributes["DownstreamStatus"]], " ")) where body == "" and IsString(attributes["RequestPath"])
   # D-238: hands each request on to the exporters at once and answers the pipeline first, so a full
   # queue drops that exporter's request, which it counts, and stops neither file_log nor another
   # exporter. No timer and no size: it batches nothing, and holds a request only until its queue

@@ -50,6 +50,18 @@ tests:
           path: data["config.yaml"]
           pattern: "transform/security:\\s+error_mode: ignore\\s+log_statements:\\s+(#[^\\n]*\\s+)*- context: resource\\s+statements:\\s+- set\\(attributes\\[\"ehos\\.source\"\\], \"security\"\\)\\s+- context: log\\s+statements:\\s+- replace_pattern\\(attributes\\[\"RequestPath\"\\], \"\\\\\\\\\\?\\.\\*\\$\", \"\"\\) where IsString\\(attributes\\[\"RequestPath\"\\]\\)"
 
+  # An access line is a JSON object with no message of its own: the collector writes one from its
+  # client, method, path and status, so the console shows it and a search finds it.
+  - it: gives an access line a message of its client, method, path and status
+    template: templates/telemetry-collector.yaml
+    documentSelector:
+      path: kind
+      value: ConfigMap
+    asserts:
+      - matchRegex:
+          path: data["config.yaml"]
+          pattern: "where IsString\\(attributes\\[\"RequestPath\"\\]\\)\\s+(#[^\\n]*\\s+)*- set\\(body, Concat\\(\\[attributes\\[\"ClientHost\"\\], attributes\\[\"RequestMethod\"\\], attributes\\[\"RequestPath\"\\], attributes\\[\"DownstreamStatus\"\\]\\], \" \"\\)\\) where body == \"\" and IsString\\(attributes\\[\"RequestPath\"\\]\\)"
+
   - it: keeps the lines of the namespace an older server's ingress controller runs in
     template: templates/telemetry-collector.yaml
     documentSelector:

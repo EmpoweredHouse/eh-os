@@ -115,7 +115,7 @@ the vmauth and the two credentials D-233 left (drivers 3 and 5).
 - Bad, because a flood of requests also fills the node's file of the ingress controller's
   container log, about 1 KB a line, which the kubelet rotates at a fixed size. If the collector
   falls behind, the flood can rotate the lines of a break-in away before they are read. Mitigation:
-  D-229 bounds the connections; the collector reads a rotated file until it is compressed (D-238).
+  D-229 bounds the connections; the collector reads a rotated file until it is compressed (#430).
 - Bad, because the console's own requests are not in the access log. Its TLS passes through Traefik
   on a TCP router to the governance plane (D-117), Traefik writes an access line only for an HTTP
   request, and since D-233 the console logs a request at `:debug`. Mitigation: a follow-up

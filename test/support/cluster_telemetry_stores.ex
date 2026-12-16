@@ -119,7 +119,9 @@ defmodule Ehos.ClusterTelemetryStores do
   end
 
   defp state do
-    selector = "app.kubernetes.io/component in (telemetry-store,telemetry-platform-store)"
+    selector =
+      "app.kubernetes.io/component in (telemetry-store,telemetry-platform-store,telemetry-security-store)"
+
     {pods, _status} = kubectl(["-n", namespace(), "get", "pods", "-l", selector, "-o", "wide"])
 
     # Each object's conditions, or a volume's phase, and nothing else of it: no Secret, no argument.
