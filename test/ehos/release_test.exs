@@ -34,7 +34,7 @@ defmodule Ehos.ReleaseTest do
 
   # #2445: the migrations run as the database's owner, and a crash dump could hold its credentials.
   @tag :tmp_dir
-  test "the migrations run with no crash dump", %{tmp_dir: tmp_dir} do
+  test "bin/migrate turns the VM's crash dump off", %{tmp_dir: tmp_dir} do
     File.cp!("rel/overlays/bin/migrate", Path.join(tmp_dir, "migrate"))
     release = Path.join(tmp_dir, "ehos")
     File.write!(release, ~s(#!/bin/sh\nprintf '%s %s' "${ERL_CRASH_DUMP_BYTES-unset}" "$*"\n))

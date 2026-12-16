@@ -220,7 +220,7 @@ spec:
           volumeMounts:
             # #2445: a /tmp of its own, so nothing the owner's process leaves there reaches the
             # server, which runs as a role that owns nothing.
-            - name: migrate-tmp
+            - name: init-tmp
               mountPath: /tmp
             {{- if $databaseCa }}
             - name: database-ca
@@ -334,7 +334,7 @@ spec:
       volumes:
         # The release writes only under /tmp (rel/env.sh.eex); the root filesystem is read-only.
         {{- include "ehos.tmpVolume" (dict "resources" .Values.governance.resources "default" "512Mi") | nindent 8 }}
-        {{- include "ehos.tmpVolume" (dict "name" "migrate-tmp" "resources" .Values.governance.resources "default" "512Mi") | nindent 8 }}
+        {{- include "ehos.tmpVolume" (dict "name" "init-tmp" "resources" .Values.governance.resources "default" "512Mi") | nindent 8 }}
         # What the kubelet mounts when it mounts the token itself: a token for the API server's
         # audience that it renews, the cluster's CA, and the namespace.
         - name: kube-api

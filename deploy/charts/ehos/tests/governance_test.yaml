@@ -911,13 +911,13 @@ tests:
       - contains:
           path: spec.template.spec.volumes
           content:
-            name: migrate-tmp
+            name: init-tmp
             emptyDir:
               sizeLimit: 300Mi
       - contains:
           path: spec.template.spec.initContainers[0].volumeMounts
           content:
-            name: migrate-tmp
+            name: init-tmp
             mountPath: /tmp
       - notContains:
           path: spec.template.spec.initContainers[0].volumeMounts
@@ -932,7 +932,7 @@ tests:
       - notContains:
           path: spec.template.spec.containers[0].volumeMounts
           content:
-            name: migrate-tmp
+            name: init-tmp
           any: true
 
   - it: bounds the migrations' /tmp even when its resources name no ephemeral-storage (#2445)
@@ -945,7 +945,7 @@ tests:
       - contains:
           path: spec.template.spec.volumes
           content:
-            name: migrate-tmp
+            name: init-tmp
             emptyDir:
               sizeLimit: 512Mi
 
