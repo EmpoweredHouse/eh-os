@@ -33,7 +33,7 @@ defmodule EhosWeb.DeploymentController do
   | 404 | No environment has that name, or it was removed while the deployment was decided |
   | 409 | `promotion_required`: the environment is a production one, which only a promotion reaches (`POST /api/v1/applications/:name/promotions`); or the environment cannot take it: a need it cannot bind, a database the application used there and the manifest drops, a name another application's is there, a name or a host too long, a schema another binding holds, a binding that moved meanwhile, or `no_room`, the environment's quota or limits having no room for what it asks for; or a later deployment of the application there was decided first, and this one is `superseded` |
   | 413 | The body is larger than a manifest may be (`EhosWeb.Plugs.RawBody`), or a part of a multipart body larger than a manifest, a graph document or an assistant document may be, its graph documents larger than they may be in all or, in a preview, more than a deployment may bring, or a part's headers larger than theirs (`EhosWeb.Plugs.DeploymentParts`) |
-  | 422 | The environment or the image is missing, the image is not pinned by digest or is outside the prefixes the installation runs images from (`image_not_allowed`), the manifest, a graph document or the assistant document is refused, with `reasons` as a submission's, or a multipart body does not start with its one `manifest` part, holds a part of another name or out of its place, or ends before its last part does |
+  | 422 | The environment or the image is missing, the image is not pinned by digest or is outside the prefixes the installation runs images from or, for a pipeline on `ghcr.io`, the path of its own repository (`image_not_allowed`), the manifest, a graph document or the assistant document is refused, with `reasons` as a submission's, or a multipart body does not start with its one `manifest` part, holds a part of another name or out of its place, or ends before its last part does |
   | 429 | `too_many_calls`: another of the caller's deployments, previews or build registrations reading its parts on this node (`EhosWeb.PartsReaders`), with `retry-after`, not recorded |
   | 502 | The deployment was decided, and the cluster did not take its objects: it is `failed`, with `failure` saying why |
 
@@ -543,6 +543,16 @@ defmodule EhosWeb.DeploymentController do
         :unprocessable_entity,
         :image_not_allowed,
         DeployLive.refusal(:image_not_allowed, environment.name)
+      )
+
+  # D-237: a pipeline's image, with the path of the repository it runs in.
+  defp respond({:error, {:image_not_allowed, path}}, conn, _environment),
+    do:
+      refuse(
+        conn,
+        :unprocessable_entity,
+        :image_not_allowed,
+        Ehos.Images.repository_refusal(path)
       )
 
   defp respond({:error, {:cluster_refused, deployment}}, conn, _environment) do
