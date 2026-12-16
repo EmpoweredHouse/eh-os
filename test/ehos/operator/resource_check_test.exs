@@ -619,6 +619,117 @@ defmodule Ehos.Operator.ResourceCheckTest do
     assert ResourceCheck.connection(env, :plain)[:connect_timeout] == 10_000
   end
 
+  # D-240: the entry's value reaches Postgrex; the probe without TLS has no channel to bind, and
+  # must still see a server that asks for a password in clear.
+  @tag :tmp_dir
+  @tag evidence: "D-240"
+  test "binds as PGCHANNELBINDING says, require when it is not set, and the probe without TLS never",
+       %{tmp_dir: dir} do
+    env = variables(dir, 5432)
+    ca = ResourceCheck.ca(env)
+
+    assert ResourceCheck.connection(env, ca)[:channel_binding] == :require
+
+    for {value, binding} <- [{"require", :require}, {"prefer", :prefer}, {"disable", :disable}] do
+      lowered = Map.put(env, "PGCHANNELBINDING", value)
+
+      assert ResourceCheck.connection(lowered, ca)[:channel_binding] == binding
+      assert ResourceCheck.connection(lowered, :plain)[:channel_binding] == :disable
+    end
+
+    assert_raise ArgumentError, ~r/\APGCHANNELBINDING is not require, prefer or disable/, fn ->
+      ResourceCheck.connection(Map.put(env, "PGCHANNELBINDING", "allow"), ca)
+    end
+  end
+
+  # D-240: each refusal of Postgrex at require gives the line of its own, which says why and which
+  # value of the entry would work; so does PostgreSQL's refusal of a binding to another channel.
+  @tag evidence: "D-240"
+  test "a sign-in that cannot be bound fails the channelBinding line, which names the value that would work" do
+    for {error, message} <- [
+          {%Postgrex.Error{
+             message: "channel binding is required but the server did not use it"
+           },
+           "The server asks for the password in clear or as md5, or signs the role in " <>
+             "unproved. Store the managing role's password as SCRAM-SHA-256, or set the " <>
+             "entry's channelBinding to prefer."},
+          {%Postgrex.Error{
+             message: "channel binding is required but the server certificate has no usable hash"
+           },
+           "The server's certificate has no hash to bind the sign-in to, as with an Ed25519 " <>
+             "key. Give the server an RSA or ECDSA certificate, or set the entry's " <>
+             "channelBinding to prefer."},
+          {%Postgrex.Error{
+             message:
+               "channel binding is required but not offered by the server, or the connection " <>
+                 "is not using SSL"
+           },
+           "The server does not offer a bound sign-in, SCRAM-SHA-256-PLUS. Set the entry's " <>
+             "channelBinding to prefer, or to disable behind a proxy that ends TLS."},
+          {%Postgrex.Error{
+             postgres: %{
+               code: :protocol_violation,
+               message: "SCRAM channel binding check failed",
+               routine: "read_client_final_message"
+             }
+           },
+           "The server refuses the binding of the sign-in, as behind a proxy that ends TLS. " <>
+             "Set the entry's channelBinding to disable."},
+          {%Postgrex.Error{
+             postgres: %{
+               code: :protocol_violation,
+               message: "SCRAM channel binding negotiation error",
+               routine: "read_client_first_message"
+             }
+           },
+           "The server refuses the binding of the sign-in, as behind a proxy that ends TLS. " <>
+             "Set the entry's channelBinding to disable."}
+        ] do
+      assert ResourceCheck.failed_connection(error) == [
+               %{"name" => "reachable", "passed" => true, "message" => "The server answers."},
+               %{
+                 "name" => "certificate",
+                 "passed" => true,
+                 "message" => "Its certificate verifies by name against the entry's ca."
+               },
+               %{"name" => "channelBinding", "passed" => false, "message" => message}
+             ]
+    end
+  end
+
+  # D-240: a lowered entry is not a failure, and says what it leaves open and what to do.
+  @tag evidence: "D-240"
+  test "a lowered channel binding passes its line with a warning to rotate the password" do
+    risk =
+      "Whoever holds a certificate from the entry's ca on the path can take the managing " <>
+        "role's password, or pass its sign-in on. If the path may have been held, rotate the " <>
+        "password."
+
+    assert ResourceCheck.channel_binding_line(:require, :bound) == %{
+             "name" => "channelBinding",
+             "passed" => true,
+             "message" => "The managing role's sign-in is bound to the TLS channel."
+           }
+
+    for entry <- [:prefer, :disable] do
+      assert ResourceCheck.channel_binding_line(entry, :refused) == %{
+               "name" => "channelBinding",
+               "passed" => true,
+               "message" =>
+                 "The server does not bind the sign-in to the TLS channel, and the entry sets " <>
+                   "channelBinding to #{entry}. " <> risk
+             }
+
+      assert ResourceCheck.channel_binding_line(entry, :bound) == %{
+               "name" => "channelBinding",
+               "passed" => true,
+               "message" =>
+                 "The server binds the sign-in to the TLS channel, but the entry sets " <>
+                   "channelBinding to #{entry}. Set it to require. " <> risk
+             }
+    end
+  end
+
   # #1747: a CA the kubelet swaps between the comparison and the handshake is not the one verified
   # against: the connection is given what was read and compared.
   @tag :tmp_dir
@@ -701,6 +812,66 @@ defmodule Ehos.Operator.ResourceCheckTest do
     end
   end
 
+  # D-240: the Job, pointed at the impostor of Ehos.FakePostgres, which holds a certificate from
+  # the entry's ca. At require it sends no password and fails channelBinding. An entry lowered to
+  # prefer tries require first, and then sends the password: the refusal comes from the value.
+  describe "a run of the Job against an impostor database" do
+    setup :verify_on_exit!
+
+    @describetag :tmp_dir
+    @describetag :capture_log
+    @describetag evidence: "D-240"
+
+    test "sends no password at require to a server that asks for it in clear", %{tmp_dir: dir} do
+      server = Ehos.FakePostgres.start!(:cleartext)
+      mock_variables(impostor_variables(server, dir, "require"))
+
+      assert [_reachable, _certificate, %{"name" => "channelBinding", "passed" => false}] =
+               printed_result()
+
+      assert_receive {Ehos.FakePostgres, :connection, received}
+      assert received == [impostor_startup(), :terminate]
+      refute_receive {Ehos.FakePostgres, :connection, _more}, 200
+    end
+
+    test "sends no md5 digest when PGCHANNELBINDING is not set", %{tmp_dir: dir} do
+      server = Ehos.FakePostgres.start!(:md5)
+      mock_variables(impostor_variables(server, dir, nil))
+
+      assert [_reachable, _certificate, %{"name" => "channelBinding", "passed" => false}] =
+               printed_result()
+
+      assert_receive {Ehos.FakePostgres, :connection, received}
+      assert received == [impostor_startup(), :terminate]
+    end
+
+    test "names prefer for a server that offers SCRAM-SHA-256 without binding", %{tmp_dir: dir} do
+      server = Ehos.FakePostgres.start!(:scram)
+      mock_variables(impostor_variables(server, dir, "require"))
+
+      assert [_reachable, _certificate, %{"name" => "channelBinding", "message" => message}] =
+               printed_result()
+
+      assert message =~ "Set the entry's channelBinding to prefer"
+      assert_receive {Ehos.FakePostgres, :connection, received}
+      assert received == [impostor_startup(), :terminate]
+    end
+
+    test "tries require first at prefer, then sends the password the entry lets go", %{
+      tmp_dir: dir
+    } do
+      server = Ehos.FakePostgres.start!(:cleartext)
+      mock_variables(impostor_variables(server, dir, "prefer"))
+
+      _lines = printed_result()
+
+      assert_receive {Ehos.FakePostgres, :connection, first}
+      assert_receive {Ehos.FakePostgres, :connection, second}
+      assert first == [impostor_startup(), :terminate]
+      assert second == [impostor_startup(), {:password, "the-managing-password"}]
+    end
+  end
+
   # #1720: what the provisioning Job holds itself to, read the same way by both Jobs.
   @tag :tmp_dir
   test "says what it signs in with: the CA's SHA-256 and the managing role", %{tmp_dir: dir} do
@@ -731,6 +902,38 @@ defmodule Ehos.Operator.ResourceCheckTest do
       "PGSSLROOTCERT" => ca,
       "EHOS_RESOURCE_VERSION" => "16"
     }
+  end
+
+  # The Job's variables, as Ehos.Operator.ResourceCheckJob sets them, for the impostor at `server`.
+  defp impostor_variables(server, dir, channel_binding) do
+    ca = Path.join(dir, "impostor-ca.crt")
+
+    File.write!(
+      ca,
+      :public_key.pem_encode(Enum.map(server.cacerts, &{:Certificate, &1, :not_encrypted}))
+    )
+
+    env = %{
+      "PGHOST" => "localhost",
+      "PGPORT" => Integer.to_string(server.port),
+      "PGDATABASE" => "ehos",
+      "PGUSER" => "ehos_manager",
+      "PGPASSWORD" => "the-managing-password",
+      "PGSSLROOTCERT" => ca,
+      "EHOS_RESOURCE_VERSION" => "17"
+    }
+
+    if channel_binding, do: Map.put(env, "PGCHANNELBINDING", channel_binding), else: env
+  end
+
+  defp impostor_startup do
+    {:startup,
+     %{
+       "user" => "ehos_manager",
+       "database" => "ehos",
+       "application_name" => "ehos-resource-check",
+       "statement_timeout" => "20000"
+     }}
   end
 
   defp printed_result do

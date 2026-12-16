@@ -4,16 +4,23 @@ defmodule Ehos.Operator.ResourceCheck do
   that `Ehos.Operator.ResourceCheckJob` makes, connected as the managing role. The operator
   connects to no database and never reads the managing role's Secret: the Job mounts it.
 
-  It checks, in this order, and stops at the first of `reachable`, `certificate`, `signIn` and
-  `version` that fails, since what follows needs it:
+  It checks, in this order, and stops at the first of `reachable`, `certificate`,
+  `channelBinding`, `signIn` and `version` that fails, since what follows needs it:
 
     * `reachable`: the server answers at its host and port;
     * `certificate`: the server offers TLS, and its certificate verifies by the host's name
       against the entry's `ca` alone;
+    * `channelBinding`: the managing role's sign-in is bound to the TLS channel
+      (SCRAM-SHA-256-PLUS, D-240). The check tries `require` first, whatever the entry's
+      `channelBinding` says. With `require`, a server that cannot bind fails the line, which says
+      why and names the value that would work. With `prefer` or `disable`, the check signs in
+      again with that value when `require` fails, and the line passes with a warning: whoever
+      holds a certificate from the entry's `ca` on the path can take the password;
     * `signIn`: the managing role signs in;
     * `tlsRequired`: the server refuses a connection without TLS before it asks for a password.
       The probe signs in with a password of its own, never the managing role's: a server, or
-      whoever answers in its place, that asks for one without TLS learns nothing;
+      whoever answers in its place, that asks for one without TLS learns nothing. It binds
+      nothing (`disable`), so that it still sees a server that asks for a password in clear;
     * `version`: PostgreSQL 16 or later, and the major version the chart lists;
     * `superuser`, `createDatabase`, `createRole`, `replication`, `bypassRls`: the managing role
       is no superuser, may not create databases, may create roles, and may neither replicate nor
@@ -52,9 +59,9 @@ defmodule Ehos.Operator.ResourceCheck do
 
       $ bin/ehos eval "Ehos.Operator.ResourceCheck.run()"
 
-  It reads libpq's variables, `PGHOST`, `PGPORT`, `PGDATABASE`, `PGUSER`, `PGPASSWORD` and
-  `PGSSLROOTCERT`, and `EHOS_RESOURCE_VERSION` and `EHOS_ADMINISTRATOR_ROLE`, through
-  `Ehos.Operator.JobEnvironment`.
+  It reads libpq's variables, `PGHOST`, `PGPORT`, `PGDATABASE`, `PGUSER`, `PGPASSWORD`,
+  `PGSSLROOTCERT` and `PGCHANNELBINDING`, and `EHOS_RESOURCE_VERSION` and
+  `EHOS_ADMINISTRATOR_ROLE`, through `Ehos.Operator.JobEnvironment`.
   """
 
   alias Ehos.Cluster.V1Alpha1.EhosResource
@@ -145,8 +152,9 @@ defmodule Ehos.Operator.ResourceCheck do
     # reported is the one the server was verified against.
     ca = ca(env)
 
-    with {:ok, lines} <- signed_in(env, ca),
-         {:ok, conn} <- Postgrex.start_link(connection(env, ca)) do
+    with {:ok, lines, binding} <- signed_in(env, ca),
+         {:ok, conn} <-
+           Postgrex.start_link(Keyword.put(connection(env, ca), :channel_binding, binding)) do
       {:ok, result} =
         Postgrex.transaction(conn, fn conn ->
           checked(
@@ -163,24 +171,84 @@ defmodule Ehos.Operator.ResourceCheck do
     end
   end
 
-  # The first four lines: each opens a connection of its own, which says why it failed where a
-  # pool would not.
+  # The first five lines: each opens a connection of its own, which says why it failed where a
+  # pool would not. D-240: require first, whatever the entry says; the entry's lower value only
+  # once the server refused to bind. The channel binding the managing role signed in with is the
+  # pool's.
   defp signed_in(env, ca) do
-    with :ok <- reached(connection(env, ca)) do
+    entry = Ehos.ChannelBinding.from_env!(env, "PGCHANNELBINDING")
+    options = connection(env, ca)
+
+    with {:ok, binding, line} <- bound(options, entry) do
       lines = [
         passed("reachable", "The server answers at #{env["PGHOST"]}:#{env["PGPORT"]}."),
         passed("certificate", "Its certificate verifies by name against the entry's ca."),
+        line,
         passed("signIn", "The managing role signs in.")
       ]
 
-      {:ok, lines ++ [plain(env)]}
+      {:ok, lines ++ [plain(env)], binding}
     end
+  end
+
+  defp bound(options, entry) do
+    case reached(Keyword.put(options, :channel_binding, :require)) do
+      :ok ->
+        {:ok, :require, channel_binding_line(entry, :bound)}
+
+      {:failed, [_reachable, _certificate, %{"name" => "channelBinding"}]}
+      when entry != :require ->
+        lowered(options, entry)
+
+      {:failed, _lines} = failed ->
+        failed
+    end
+  end
+
+  # The entry's own value, which the administrator chose for a server that cannot bind.
+  defp lowered(options, entry) do
+    with :ok <- reached(Keyword.put(options, :channel_binding, entry)),
+         do: {:ok, entry, channel_binding_line(entry, :refused)}
+  end
+
+  @doc """
+  The `channelBinding` line of a sign-in that passed: at `require` (`:bound`), or at the entry's
+  lower value after the server refused to bind at `require` (`:refused`). An entry at `prefer` or
+  `disable` passes with a warning, which says what a holder of the entry's `ca` on the path can
+  do, and what to do.
+
+      iex> Ehos.Operator.ResourceCheck.channel_binding_line(:require, :bound)["passed"]
+      true
+  """
+  @spec channel_binding_line(Ehos.ChannelBinding.t(), :bound | :refused) :: line()
+  def channel_binding_line(:require, :bound),
+    do: passed("channelBinding", "The managing role's sign-in is bound to the TLS channel.")
+
+  def channel_binding_line(entry, :bound) do
+    passed(
+      "channelBinding",
+      "The server binds the sign-in to the TLS channel, but the entry sets channelBinding to " <>
+        "#{entry}. Set it to require. " <> lowered_risk()
+    )
+  end
+
+  def channel_binding_line(entry, :refused) do
+    passed(
+      "channelBinding",
+      "The server does not bind the sign-in to the TLS channel, and the entry sets " <>
+        "channelBinding to #{entry}. " <> lowered_risk()
+    )
+  end
+
+  defp lowered_risk do
+    "Whoever holds a certificate from the entry's ca on the path can take the managing role's " <>
+      "password, or pass its sign-in on. If the path may have been held, rotate the password."
   end
 
   @doc """
   Opens one connection with `options` (`connection/2`) and closes it: `:ok`, or the lines
   `failed_connection/1` gives for why it failed. The provisioning Job (`Ehos.Operator.Provision`)
-  asks the same before it changes anything.
+  asks the same before it changes anything, at the entry's channel binding.
 
   Postgrex's pool keeps a failed connection's reason to its log; the protocol's own connect, which
   the pool calls, returns it. Postgrex hides that module from its docs, so a Postgrex upgrade may
@@ -316,6 +384,25 @@ defmodule Ehos.Operator.ResourceCheck do
     ]
   end
 
+  # D-240: Postgrex 0.23's refusals at require, before it sends a password. Each says why the
+  # server cannot bind the sign-in, and which value of the entry would work.
+  def failed_connection(
+        %Postgrex.Error{postgres: nil, message: "channel binding is required" <> _} = error
+      ),
+      do: binding_refused(Exception.message(error))
+
+  # A server that supports binding but sees another TLS channel than the client's, behind a proxy
+  # that ends TLS: PostgreSQL's SCRAM exchange refuses the binding, whatever its language.
+  def failed_connection(%Postgrex.Error{
+        postgres: %{code: :protocol_violation, routine: routine}
+      })
+      when routine in ["read_client_first_message", "read_client_final_message"],
+      do:
+        channel_binding_failed(
+          "The server refuses the binding of the sign-in, as behind a proxy that ends TLS. " <>
+            "Set the entry's channelBinding to disable."
+        )
+
   def failed_connection(%Postgrex.Error{postgres: %{message: message}}) do
     [
       passed("reachable", "The server answers."),
@@ -330,6 +417,39 @@ defmodule Ehos.Operator.ResourceCheck do
 
   def failed_connection(error),
     do: [unreachable(error)]
+
+  defp binding_refused("channel binding is required but the server did not use it"),
+    do:
+      channel_binding_failed(
+        "The server asks for the password in clear or as md5, or signs the role in unproved. " <>
+          "Store the managing role's password as SCRAM-SHA-256, or set the entry's " <>
+          "channelBinding to prefer."
+      )
+
+  defp binding_refused(
+         "channel binding is required but the server certificate has no usable hash"
+       ),
+       do:
+         channel_binding_failed(
+           "The server's certificate has no hash to bind the sign-in to, as with an Ed25519 key. " <>
+             "Give the server an RSA or ECDSA certificate, or set the entry's channelBinding to " <>
+             "prefer."
+         )
+
+  defp binding_refused(_not_offered),
+    do:
+      channel_binding_failed(
+        "The server does not offer a bound sign-in, SCRAM-SHA-256-PLUS. Set the entry's " <>
+          "channelBinding to prefer, or to disable behind a proxy that ends TLS."
+      )
+
+  defp channel_binding_failed(message) do
+    [
+      passed("reachable", "The server answers."),
+      passed("certificate", "Its certificate verifies by name against the entry's ca."),
+      failed("channelBinding", message)
+    ]
+  end
 
   # #1737: each failed line says what to do, as the administrator's troubleshooting table does.
   defp unreachable(error),
@@ -777,8 +897,9 @@ defmodule Ehos.Operator.ResourceCheck do
 
   @doc """
   Postgrex's options from libpq's variables: with a `ca/1`, it verifies the server's certificate
-  against the certificates read from `PGSSLROOTCERT`, never the file again, and checks its name;
-  `:plain` connects without TLS. A bounded wait either way.
+  against the certificates read from `PGSSLROOTCERT`, never the file again, checks its name, and
+  binds the login as `PGCHANNELBINDING` says (`Ehos.ChannelBinding`, D-240); `:plain` connects
+  without TLS and binds nothing. A bounded wait either way.
   """
   @spec connection(%{String.t() => String.t()}, ca() | :plain) :: keyword()
   def connection(env, tls) do
@@ -789,6 +910,7 @@ defmodule Ehos.Operator.ResourceCheck do
       username: JobEnvironment.fetch!(env, "PGUSER"),
       password: JobEnvironment.fetch!(env, "PGPASSWORD"),
       ssl: ssl(env, tls),
+      channel_binding: channel_binding(env, tls),
       connect_timeout: 10_000,
       timeout: 30_000,
       pool_size: 1,
@@ -802,6 +924,13 @@ defmodule Ehos.Operator.ResourceCheck do
   # file (Ehos.Repo.TLS).
   defp ssl(_env, %{certificates: certificates}), do: [cacerts: certificates]
   defp ssl(_env, :plain), do: false
+
+  # D-240: the entry's value; the probe without TLS has no channel to bind, and must see a server
+  # that asks for its password in clear.
+  defp channel_binding(env, %{certificates: _certificates}),
+    do: Ehos.ChannelBinding.from_env!(env, "PGCHANNELBINDING")
+
+  defp channel_binding(_env, :plain), do: :disable
 
   defp listed_version(env),
     do: env |> JobEnvironment.fetch!("EHOS_RESOURCE_VERSION") |> String.to_integer()
