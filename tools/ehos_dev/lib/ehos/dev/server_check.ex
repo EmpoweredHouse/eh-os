@@ -510,23 +510,71 @@ defmodule Ehos.Dev.ServerCheck do
     Map.merge(ctx, %{host: host, target: target, ca_file: Path.join(ctx.dir, "ca.crt")})
   end
 
-  # The bytes the cluster holds as its pull credential, given to `:mask`, so CI's log hides them
-  # whatever form the released `ehosctl` wrote them in (#2568). Read as JSON: a jsonpath that
-  # fails makes kubectl print the whole Secret. A failure says nothing of what kubectl printed.
+  # The bytes the cluster holds as its pull credential, and each registry's `auth` in them, given
+  # to `:mask`, so CI's log hides them whatever form the released `ehosctl` wrote them in (#2568).
+  # Read as JSON: a jsonpath that fails makes kubectl print the whole Secret. No failure says what
+  # kubectl printed, which can hold the credential.
   defp mask_pull_credential(_ctx, nil), do: :ok
 
   defp mask_pull_credential(ctx, mask) do
     args = ["-n", @system_namespace, "get", "secret", "ehos-pull-credential", "-o", "json"]
 
-    with {output, 0} <- kubectl_run(ctx, args),
-         {:ok, %{"data" => %{".dockerconfigjson" => held}}} when is_binary(held) and held != "" <-
-           Jason.decode(output) do
-      mask.(held)
-    else
-      _failed ->
-        {:error,
-         "#{@system_namespace} holds no .dockerconfigjson in ehos-pull-credential for the log to mask"}
+    with {:ok, output} <- secret_output(kubectl_run(ctx, args)),
+         {:ok, held} <- held_credential(json_object_in(output)) do
+      Enum.each(credential_forms(held), mask)
     end
+  end
+
+  defp secret_output({output, 0}), do: {:ok, output}
+
+  defp secret_output({_output, status}) when is_integer(status),
+    do:
+      {:error,
+       "`kubectl get secret ehos-pull-credential` failed with exit status #{status}; " <>
+         "what it printed is not shown, since it can hold the credential"}
+
+  defp secret_output({:error, :not_found} = result), do: kubectl_failed(result)
+
+  defp held_credential({:ok, %{"data" => %{".dockerconfigjson" => held}}})
+       when is_binary(held) and held != "",
+       do: {:ok, held}
+
+  defp held_credential({:ok, _other}),
+    do:
+      {:error,
+       "#{@system_namespace} holds no .dockerconfigjson in ehos-pull-credential for the log to mask"}
+
+  defp held_credential({:error, _not_json}),
+    do:
+      {:error,
+       "`kubectl get secret ehos-pull-credential` printed no JSON object; " <>
+         "what it printed is not shown, since it can hold the credential"}
+
+  # The JSON object kubectl printed, from the first line that starts with `{` to the last that
+  # ends with `}`: the runner merges stderr, so a warning can come before or after it.
+  defp json_object_in(output) do
+    output
+    |> String.split("\n")
+    |> Enum.drop_while(&(not String.starts_with?(&1, "{")))
+    |> Enum.reverse()
+    |> Enum.drop_while(&(not String.ends_with?(&1, "}")))
+    |> Enum.reverse()
+    |> Enum.join("\n")
+    |> Jason.decode()
+  end
+
+  # The Secret's bytes and each registry's `auth` in the document they encode. A value with a line
+  # break is left out: it would end the workflow command, and print the rest of itself.
+  defp credential_forms(held) do
+    auths =
+      with {:ok, json} <- Base.decode64(held),
+           {:ok, %{"auths" => %{} = registries}} <- Jason.decode(json) do
+        for {_registry, %{"auth" => auth}} when is_binary(auth) <- registries, do: auth
+      else
+        _not_a_docker_config -> []
+      end
+
+    Enum.reject([held | auths], &(&1 == "" or String.contains?(&1, ["\n", "\r"])))
   end
 
   defp firewall(ctx) do

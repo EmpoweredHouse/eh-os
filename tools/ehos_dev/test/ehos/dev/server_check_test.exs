@@ -418,15 +418,17 @@ defmodule Ehos.Dev.ServerCheckTest do
       assert Enum.at(steps, 4).detail == "The step returned neither a result nor an error"
     end
 
-    test "gives :mask the bytes the cluster holds as its pull credential, once EHOS is installed",
+    test "gives :mask the bytes the cluster holds as its pull credential, and the auth in them",
          %{opts: opts} do
       test_pid = self()
-      held = Base.encode64(~s({"auths":{"ghcr.io":{"auth":"dTp0"}}}))
-      secret = Jason.encode!(%{"data" => %{".dockerconfigjson" => held}})
+      auth = Base.encode64("u:t")
+      held = Base.encode64(~s({"auths":{"ghcr.io":{"auth":"#{auth}","username":"u"}}}))
+      secret = Jason.encode!(%{"data" => %{".dockerconfigjson" => held}}, pretty: true)
 
+      # kubectl merges its warnings, before and after the object, into what the runner reads.
       Process.put(:kubectl_answers, [
         {["-n", "ehos-system", "get", "secret", "ehos-pull-credential", "-o", "json"],
-         {secret, 0}}
+         {"E1216 memcache.go:265] couldn't get resource list\n" <> secret <> "\nWarning: x\n", 0}}
       ])
 
       mask = fn value ->
@@ -436,25 +438,31 @@ defmodule Ehos.Dev.ServerCheckTest do
 
       assert {:ok, _steps} = ServerCheck.run(Keyword.put(opts, :mask, mask))
       assert_received {:mask, ^held}
+      assert_received {:mask, ^auth}
+      refute_received {:mask, _more}
     end
 
     test "fails the install when the pull credential cannot be read for :mask, printing none of it",
          %{opts: opts} do
       mask = fn _value -> flunk("nothing to mask") end
+      hidden = "what it printed is not shown, since it can hold the credential"
 
-      for answer <- [
-            {"Error from server (NotFound): secrets \"ehos-pull-credential\" not found", 1},
-            {~s({"data":{}}), 0},
-            {"held-but-not-json", 0}
+      for {answer, detail} <- [
+            {{"held-bytes", 1},
+             "`kubectl get secret ehos-pull-credential` failed with exit status 1; " <> hidden},
+            {{~s({"data":{}}), 0},
+             "ehos-system holds no .dockerconfigjson in ehos-pull-credential for the log to mask"},
+            {{"held-bytes", 0},
+             "`kubectl get secret ehos-pull-credential` printed no JSON object; " <> hidden},
+            {{:error, :not_found},
+             "`kubectl` is not installed. Run `mix ehos.doctor` to see what is missing"}
           ] do
         Process.put(:kubectl_answers, [
           {["-n", "ehos-system", "get", "secret", "ehos-pull-credential"], answer}
         ])
 
         assert {:error, steps} = ServerCheck.run(Keyword.put(opts, :mask, mask))
-
-        assert Enum.at(steps, 4).detail ==
-                 "ehos-system holds no .dockerconfigjson in ehos-pull-credential for the log to mask"
+        assert Enum.at(steps, 4).detail == detail
       end
     end
 
