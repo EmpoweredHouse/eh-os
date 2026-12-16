@@ -545,3 +545,10 @@ Look for these on purpose; each one has already happened here.
   have told an administrator behind a proxy to correct the password. When code matches a
   `%Postgrex.Error{postgres: …}`, check the SQLSTATE and the routine in PostgreSQL's source, and
   build the test's error from them.
+- A memory limit lowered to what a measurement shows holds only the load the measurement carried.
+  Phase 4 of #952 cut the gateway's, NATS's, PostgreSQL's and the log stores' limits to 128Mi above
+  a peak taken on an installation with no events, one application and no long log lines; the
+  security review found loads each pod is open to that pass the new limit. Before a limit goes
+  down, work out the pod's worst case from its configured bounds (tunnels times frame size,
+  batches, connections times work memory, line size times query concurrency) and write it beside
+  the value.

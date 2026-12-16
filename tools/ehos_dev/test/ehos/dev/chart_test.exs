@@ -185,7 +185,7 @@ defmodule Ehos.Dev.ChartTest do
 
       assert usage(check(chart)) ==
                {:error, "usage",
-                "ehos-system/ehos-operator requests 160Mi of memory, more than 16Mi above its " <>
+                "ehos-system/ehos-operator requests 160Mi of memory, more than one 16Mi step above its " <>
                   "peak of 86 MiB: request at most 102Mi (D-241)"}
     end
 
@@ -219,7 +219,7 @@ defmodule Ehos.Dev.ChartTest do
 
       assert usage(check(chart)) ==
                {:error, "usage",
-                "ehos-system/ehos-collector requests 144Mi of memory, more than 16Mi above its " <>
+                "ehos-system/ehos-collector requests 144Mi of memory, more than one 16Mi step above its " <>
                   "peak of 109 MiB: request at most 128Mi (D-241)"}
     end
 
@@ -332,6 +332,16 @@ defmodule Ehos.Dev.ChartTest do
       assert usage(check(chart, reference: reference, operator: {:ok, [with_cpu]})) ==
                {:error, "usage",
                 "a bus proxy: its container main has a CPU limit, which EHOS sets none of (D-241)"}
+
+      low_limit =
+        put_in(unmeasured, [:containers, Access.at(0), "resources", "limits", "memory"], "300Mi")
+
+      mock_rendered(rendered())
+
+      assert usage(check(chart, reference: reference, operator: {:ok, [low_limit]})) ==
+               {:error, "usage",
+                "a bus proxy: its container main has a memory limit of 300Mi, below twice its " <>
+                  "request and 128Mi above it, 512Mi (D-241)"}
     end
 
     test "counts the pods beside the chart, at their requests or by the rule, against the minimum",
@@ -386,11 +396,18 @@ defmodule Ehos.Dev.ChartTest do
     test "names the requests of each pod beside the chart that the sum counts" do
       others = Usage.others()
 
-      assert Enum.reject(others, fn {_pod, %{"requests" => %{"cpu" => cpu, "memory" => memory}}} ->
-               is_binary(cpu) and is_binary(memory)
-             end) == []
-
-      assert map_size(others) == 8
+      assert Map.new(others, fn {pod, %{"requests" => requests}} ->
+               {pod, requests |> Map.take(["cpu", "memory"]) |> Map.keys()}
+             end) == %{
+               "cert-manager/cert-manager" => ["cpu", "memory"],
+               "cert-manager/cert-manager-cainjector" => ["cpu", "memory"],
+               "cert-manager/cert-manager-webhook" => ["cpu", "memory"],
+               "cert-manager/trust-manager" => ["cpu", "memory"],
+               "cnpg-system/cnpg-cloudnative-pg" => ["cpu", "memory"],
+               "ehos-ingress/traefik" => ["cpu", "memory"],
+               "kube-system/coredns" => ["cpu", "memory"],
+               "kube-system/metrics-server" => ["cpu", "memory"]
+             }
     end
   end
 

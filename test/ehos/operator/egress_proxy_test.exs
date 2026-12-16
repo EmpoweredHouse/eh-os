@@ -151,7 +151,7 @@ defmodule Ehos.Operator.EgressProxyTest do
 
       assert container["resources"] == %{
                "requests" => %{"cpu" => "10m", "memory" => "32Mi", "ephemeral-storage" => "16Mi"},
-               "limits" => %{"memory" => "128Mi", "ephemeral-storage" => "64Mi"}
+               "limits" => %{"memory" => "160Mi", "ephemeral-storage" => "64Mi"}
              }
 
       assert container["resources"] == EgressProxy.resources()

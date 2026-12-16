@@ -90,13 +90,14 @@ defmodule Ehos.Operator.EgressProxy do
   @doc """
   The container `resources` of every egress proxy: Squid, which caches nothing. No CPU limit
   (D-241). The reference installation's application reaches no host outside, so no workload's proxy
-  was measured; the chart's own Squid, the governance plane's, used 16 MiB at its peak.
+  was measured; the chart's own Squid, the governance plane's, used 16 MiB at its peak. The memory
+  limit is 128Mi above the request.
   """
   @spec resources() :: %{String.t() => %{String.t() => String.t()}}
   def resources do
     %{
       "requests" => %{"cpu" => "10m", "memory" => "32Mi", "ephemeral-storage" => "16Mi"},
-      "limits" => %{"memory" => "128Mi", "ephemeral-storage" => "64Mi"}
+      "limits" => %{"memory" => "160Mi", "ephemeral-storage" => "64Mi"}
     }
   end
 

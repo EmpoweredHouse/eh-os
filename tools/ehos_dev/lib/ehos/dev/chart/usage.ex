@@ -9,8 +9,11 @@ defmodule Ehos.Dev.Chart.Usage do
 
     * a pod with no entry in the file, unless this module says why it is sized otherwise;
     * a memory request below the pod's peak in the runs that derive the values, above it by more
-      than 16Mi, or below its peak in the run that checks them;
-    * a container with no memory limit, and any CPU limit;
+      than 16Mi, or by more than one 16Mi step above the peak rounded up to 16Mi where the run that
+      checks them used more, or below its peak in that run;
+    * a pod this module says is not measured once the file holds it;
+    * a container with no memory limit, a memory limit below twice its request or 128Mi above
+      it, and any CPU limit;
     * a CPU request below the pod's mean, or below the 50m a pod of EHOS's release needs to start
       during an upgrade, 100m for the gateway;
     * requests that, with ehos_platform's, k3s's and the application's, do not fit what the minimum
@@ -278,9 +281,10 @@ defmodule Ehos.Dev.Chart.Usage do
     end)
   end
 
-  # D-241: a container's memory limit is at least twice its request and 128Mi above it. A pod
-  # sized from its source or not measured keeps the limit its source gives.
-  defp limit_rule(%{sized: sized} = pod) when sized in [:measured, :configured] do
+  # D-241: a container's memory limit is at least twice its request and 128Mi above it, however
+  # the pod is sized. An init container runs one command to its end before the pod starts, such as
+  # the collector's `chown`, so its limit is that command's and the rule does not hold it.
+  defp limit_rule(pod) do
     for container <- pod.containers,
         request = request_of(container, "memory"),
         limit = quantity("memory", get_in(container, ["resources", "limits", "memory"])),
@@ -289,8 +293,6 @@ defmodule Ehos.Dev.Chart.Usage do
           "#{pod.name}: its container #{container["name"]} has a memory limit of #{mib(limit)}Mi, " <>
             "below twice its request and 128Mi above it, #{mib(max(2 * request, request + 128 * @mib))}Mi (D-241)"
   end
-
-  defp limit_rule(_pod), do: []
 
   defp memory(%{sized: {:unmeasured, _why}} = pod, %{}),
     do: [
@@ -316,7 +318,7 @@ defmodule Ehos.Dev.Chart.Usage do
 
       request > highest_request(values) ->
         [
-          "#{pod.name} requests #{mib(request)}Mi of memory, more than 16Mi above its peak of " <>
+          "#{pod.name} requests #{mib(request)}Mi of memory, more than one 16Mi step above its peak of " <>
             "#{values.peak_mib} MiB: request at most #{mib(highest_request(values))}Mi (D-241)"
         ]
 
