@@ -157,7 +157,8 @@ defmodule Ehos.ImageEnvironmentTest do
     |> List.flatten()
   end
 
-  # An entry in flow form (`- {name: …}`, not a template action `- {{ … }}`) may hold a name the scan reads only in part.
+  # An entry in flow form (`- {name: …}`, not a template action `- {{ … }}`) may hold a name the
+  # scan reads only in part.
   defp unread_entries({path, template}) do
     for [line] <- Regex.scan(~r/^\s*-\s*\{(?!\{).*$/m, template),
         do:
