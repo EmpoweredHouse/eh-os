@@ -31,7 +31,7 @@ checks its result.
 | Phase | State | Issue and pull requests |
 | --- | --- | --- |
 | 0 · The record on `main` | ☑ | [#2597](https://github.com/EmpoweredHouse/eh-os/issues/2597), [#2608](https://github.com/EmpoweredHouse/eh-os/pull/2608) |
-| 1 · The impostor in the tests, and one reader of the value | ☐ | — |
+| 1 · The impostor in the tests, and one reader of the value | ◐ | [#2615](https://github.com/EmpoweredHouse/eh-os/issues/2615) |
 | 2 · EHOS's own database | ☐ | — |
 | 3 · The operator and the databases outside the installation | ☐ | — |
 | 4 · Applications made by `ehos_app` | ☐ | — |
