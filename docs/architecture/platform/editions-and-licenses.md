@@ -54,12 +54,14 @@ license is checked and no report is sent. No Enterprise feature exists yet, so n
 - **A leaked signing key** can sign an Enterprise license for any period, with no report. An
   installation that installs one, or stops reporting, trusts it until it runs a release that carries
   the revocation. This holds for the founders' offline key and its standby, and a leaked standby
-  is revoked only by a release. The key the license server holds can sign only Community licenses
-  that report, so a leak of it can make installations report less often,
-  or register an installation EmpoweredHouse never saw; once its standby is in use, it can also
-  revoke the Community keys of older releases. D-236 lists who can read it, a much wider set than
-  the people who run the license server: among them whoever's code reaches a promoted build,
-  whoever sets the application's secrets, the cluster's controllers and administrators, whoever
-  holds a backup, and whoever breaks into the license server.
+  is revoked only by a release. A standby can also sign a revocation of a key of its edition
+  that the same release carries, from the day that release ships, so a leaked standby can revoke
+  those keys whether or not it is in use. The key the license server holds can sign only Community
+  licenses that report, so a leak of it can make installations report less often, or register an
+  installation EmpoweredHouse never saw; once the Community standby is that key, its readers can
+  revoke the Community keys of older releases too. D-236 lists who can read the license server's
+  key, a much wider set than the people who run the license server: among them whoever's code
+  reaches a promoted build, whoever sets the application's secrets, the cluster's controllers and
+  administrators, whoever holds a backup, and whoever breaks into the license server.
 - **A copy of an installation's database** stays registered as the original. Revoking its license
   unregisters the copy and the original alike, and the original registers again.

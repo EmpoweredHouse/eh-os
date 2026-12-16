@@ -258,8 +258,9 @@ green, and the `ehosctl` pull request in ehos-tools is merged. Stop after: yes.
 
 Example exchanges between an installation and `get-license`, as files that both sides test against.
 
-Done when: a test in eh-os checks that each example is well formed and that each license and
-statement in it verifies with the test key of its edition (D-236). Stop after: yes.
+Done when: a test in eh-os checks that each example is well formed, that each valid license and
+statement in it verifies with the test key of its edition (D-236), and that the EE license signed
+by the CE key is refused. Stop after: yes.
 
 - `test/support/fixtures/licensing/protocol/` (new): the device authorization request and its
   answer, the token polls, a report and its answers (nothing new, a new license, revocations, a
@@ -285,7 +286,10 @@ Done when: `ehos_license`'s CI is green on the examples and on its own end-to-en
   enters it and compares the installation's identifier, a rate limit on attempts.
 - Issuing: CE on registration, with no `exp`, signed by the server; EE prepared by staff, with an
   `exp`, signed offline by a founder and uploaded, stored only if its signature holds under the EE
-  `kid` (D-236); each issue audited.
+  `kid` (D-236); each issue audited. An EE license with `report` `none` is uploaded with the CE
+  license with `none` that D-212 says always comes with it, both signed offline: the server stores
+  and delivers the two together or neither, so an installation never adopts the EE license without
+  the CE license that keeps it from reporting once the EE license ends.
 - Revocation by `jti` and by `kid`; each revocation reminds the staff member to open the pull
   request in eh-os that adds it to the release's file.
 - Reports: the signed report checked (`aud`, replay by `jti`), the answer with revocations and new
