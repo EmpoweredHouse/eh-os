@@ -114,6 +114,8 @@ words, starting with "None:".
 | GET | /api/v1/assistant-clients | `ehosctl assistant-clients` (ehosctl 0.67.0, D-214), which lists the known AI assistants from ehosctl 0.69.0 (D-219) |
 | POST | /api/v1/assistant-clients | `ehosctl assistant-clients add <name-or-url> [--on-computer]` (ehosctl 0.67.0; a name from 0.69.0, D-219) |
 | DELETE | /api/v1/assistant-clients/:id | `ehosctl assistant-clients remove <url>`, which finds the id by its URL (ehosctl 0.67.0, D-214) |
+| GET | /api/v1/license | `ehosctl license show` (D-212) |
+| POST | /api/v1/license | `ehosctl license install <file>` (D-212) |
 | GET | /api/v1/me/activity | `ehosctl activity` |
 | GET | /api/v1/me/agents | `ehosctl agents list` |
 | POST | /api/v1/me/agents | `ehosctl agents create` |
@@ -193,6 +195,8 @@ when an action has no row, a row names no action, or a route named here is not t
 | environment.create | `POST /api/v1/environments` |
 | environment.read | `GET /api/v1/environments`, `GET /api/v1/environments/:name` |
 | environment.extend | `POST /api/v1/environments/:name/extend` |
+| license.install | `POST /api/v1/license` (D-212) |
+| license.read | `GET /api/v1/license`, recorded only when refused |
 | parked_message.deliver | `POST /api/v1/environments/:name/parked` with `action` `deliver` (D-216) |
 | parked_message.drop | `POST /api/v1/environments/:name/parked` with `action` `drop` (D-216) |
 | environment.expire | None: the governance plane's own decision when an ephemeral environment's expiry passes, which no person takes (D-100) |

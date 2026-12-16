@@ -36,7 +36,7 @@ wrote the plan briefs it and checks its result.
 | --- | --- | --- |
 | 0 · eh-os under the Elastic License 2.0 | ☐ | [#2578](https://github.com/EmpoweredHouse/eh-os/issues/2578), waits for the lawyer |
 | 1 · The license server's key is a secret: the record that replaces D-213 | ☑ | [#2587](https://github.com/EmpoweredHouse/eh-os/issues/2587), [#2594](https://github.com/EmpoweredHouse/eh-os/pull/2594) |
-| 2 · The core in eh-os, with no network | ☐ | — |
+| 2 · The core in eh-os, with no network | ◐ | [#2589](https://github.com/EmpoweredHouse/eh-os/issues/2589), [#2595](https://github.com/EmpoweredHouse/eh-os/pull/2595) |
 | 3 · The protocol's examples | ☑ | [#2588](https://github.com/EmpoweredHouse/eh-os/issues/2588), [#2592](https://github.com/EmpoweredHouse/eh-os/pull/2592) |
 | 4 · The license server in `ehos_license` | ☐ | — |
 | 5 · eh-os online: registration and the report | ☐ | — |

@@ -78,6 +78,7 @@ config :ehos, Ehos.Environments.Settings, impl: Ehos.Environments.SettingsImpl
 config :ehos, Ehos.SignIn.Settings, impl: Ehos.SignIn.SettingsImpl
 config :ehos, Ehos.SignIn.ClientDocument, impl: Ehos.SignIn.ClientDocumentImpl
 config :ehos, Ehos.Installation.Settings, impl: Ehos.Installation.SettingsImpl
+config :ehos, Ehos.Licensing.Release, impl: Ehos.Licensing.ReleaseImpl
 config :ehos, Ehos.Console.Settings, impl: Ehos.Console.SettingsImpl
 config :ehos, Ehos.DataAccess.Settings, impl: Ehos.DataAccess.SettingsImpl
 config :ehos, Ehos.Gateway.Governance, impl: Ehos.Gateway.GovernanceImpl

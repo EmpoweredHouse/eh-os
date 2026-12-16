@@ -156,8 +156,11 @@ jobs:
     env:
       MIX_ENV: test
     steps:
+      # D-212 (#2589): two commits, so the merge commit's first parent, main, is there for the test
+      # that compares the release's license keys with main's (Ehos.Licensing.KeysTest).
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          fetch-depth: 2
           persist-credentials: false
 
       # Erlang and Elixir come from .tool-versions, the same file developers use (D-27).

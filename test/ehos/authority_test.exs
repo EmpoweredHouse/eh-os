@@ -41,7 +41,7 @@ defmodule Ehos.AuthorityTest do
         ~w(ehos.people.manage ehos.people.read ehos.role_binding.manage ehos.audit.read
            ehos.telemetry.read ehos.platform_telemetry.read ehos.secret.manage ehos.console.use
            ehos.mail.manage ehos.domain.manage ehos.data.read ehos.data.write
-           ehos.assistant_client.manage)
+           ehos.assistant_client.manage ehos.license.manage)
 
       assert Enum.sort(opens ++ does_not) == Enum.sort(Enum.map(Authority.catalogue(), & &1.name))
     end
