@@ -5,6 +5,11 @@ defmodule Ehos.Dev.Chart.Operator do
 
   The developer tools compile without eh-os (D-159), so the functions are called by name once eh-os
   is loaded, as it is when `mix ehos.chart.check` runs from eh-os's root.
+
+  The check counts one pod of each kind. An installation runs a bus proxy and an egress proxy for
+  each application in each environment, outside every environment's quota, so each one more
+  takes its request from the server beside the chart's: the room it needs is the installation's
+  capacity, not the chart's (#1736).
   """
 
   alias Ehos.Dev.Chart.Usage
