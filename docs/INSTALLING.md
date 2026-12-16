@@ -428,8 +428,8 @@ then answers at `https://ehos.<a-b-c-d>.sslip.io`, your server's address with da
     ([D-237](adr/0237-ehos-refuses-an-image-the-installation-would-not-run-narrows-a-pipeline-s-image-to-its-own-repository-and-the-chart-allows-the-images-of-the-organization-that-owns-the-github-app.md)).
     An app under your own account adds no prefix. Later upgrades keep the organization.
   - Run `install` and `upgrade` with `ehosctl` 0.72.0 or later. An earlier `ehosctl` drops the
-    organization, and does not keep its prefix: a pod that replaces a running one is then refused
-    if its image is under that prefix.
+    organization, and does not keep its prefix. A pod that replaces a running one is then refused
+    if no other allowed image prefix holds its image.
   - If a new app of another owner replaces the app, or you move to an EHOS before 0.42.0, `ehosctl`
     adds the old owner's prefix to the allowed image prefixes. Running applications then keep their
     images. `ehosctl` prints the command that removes the prefix. Until you remove it, every image
