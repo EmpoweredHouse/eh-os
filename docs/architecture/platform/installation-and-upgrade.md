@@ -26,17 +26,21 @@ nothing runs on the server but the cluster, EHOS and the applications EHOS deplo
    Its size is given in the provider's own terms, kept with the installation, and changed in place;
    a change that would replace the server is refused unless asked for
    ([D-84](../../adr/0084-up-takes-the-server-s-size-in-the-provider-s-own-terms-keeps-it-and-resizes-a-server-in-place.md)).
-   An installation needs two CPUs to allocate, so Oracle's free tier holds one; `ehosctl install`
-   and `upgrade` warn below that rather than refuse
+   An installation needs two CPUs to allocate, so Oracle's free tier holds one
    ([D-138](../../adr/0138-an-installation-needs-two-cpus-to-allocate-so-oracle-s-free-tier-holds-one-and-an-install-on-less-warns-rather-than-refuses.md)).
    Each role of EHOS's image loads only the code it runs, not the code of every role
    ([D-224](../../adr/0224-ehos-s-release-loads-a-module-the-first-time-it-is-called-so-each-role-holds-only-the-code-it-runs.md)).
    How much memory and CPU an installation needs comes from a measurement of EHOS with one
-   application, not from a sum of what the chart asks for. Each pod requests its measured peak,
-   which is what the scheduler holds for it. A memory limit caps one pod and is not added up. EHOS
-   sets no CPU limits. k3s keeps memory of its own on the server, and the smallest server holds
-   the measured peak with 30% to spare, with 2 CPUs so that the requests fit. `ehosctl install`
-   and `upgrade` warn below that size and go on
+   application, not from a sum of what the chart asks for. Each of EHOS's pods requests its
+   measured peak, which is what the scheduler holds for it; a database is sized from its
+   configuration, a short Job from its own source, and an application's pods by its `ehos.yaml`. A
+   memory limit caps one pod and is not added up, and the controllers the installation brings get
+   one too. EHOS sets no CPU limits. On a new server the scheduler leaves memory to k3s, though
+   it does not cap what k3s uses. The smallest server holds the reference installation's measured peak with
+   30% to spare, and 2 CPUs so that the requests fit. The margin is not reserved: an application's
+   requests can take it, and holding them to the node is
+   [#1736](https://github.com/EmpoweredHouse/eh-os/issues/1736)'s. `ehosctl install` and `upgrade`
+   warn below that size rather than refuse
    ([D-241](../../adr/0241-each-pod-requests-what-ehos-measurably-uses-a-limit-caps-one-pod-k3s-keeps-memory-of-its-own-and-an-installation-needs-130-of-the-measured-peak.md)).
    EHOS runs on one node. A second replica of a pod survives that pod's crash and keeps a rollout
    without a gap, but not the loss of the node, so a larger server is used by the pods it has, not
@@ -160,8 +164,9 @@ What runs today departs from this in places:
   The AWS and OVHcloud modules are checked, but no account has run them
   ([#273](https://github.com/EmpoweredHouse/eh-os/issues/273)).
 - The sizes of the measurement are not built yet. The chart's requests and limits are not set
-  from it, and the chart still sets CPU limits. k3s keeps no memory of its own. `ehosctl` warns
-  only below 2 CPUs and does not check the memory
+  from it, and the chart still sets CPU limits. k3s keeps no memory of its own, and ehos_platform's
+  controllers have no memory limit. `ehosctl` warns only below 2 CPUs and does not check the
+  memory
   ([#952](https://github.com/EmpoweredHouse/eh-os/issues/952),
   [ehos-tools#446](https://github.com/EmpoweredHouse/ehos-tools/issues/446)).
 - The installation's state is kept on the installation administrator's workstation, encrypted, and
