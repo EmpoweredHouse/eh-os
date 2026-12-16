@@ -1,5 +1,5 @@
 ---
-status: proposed
+status: accepted
 date: 2026-12-16
 decision-makers: [Emil]
 consulted: [Postgrex 0.23.1, D-61]
