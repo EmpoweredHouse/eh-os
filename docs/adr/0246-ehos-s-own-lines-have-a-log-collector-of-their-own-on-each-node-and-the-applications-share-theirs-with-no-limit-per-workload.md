@@ -158,8 +158,9 @@ render them:
   The operator does not read the old pod's counts in those minutes either, since it finds the
   collectors by the same label. A line left in that file reaches the store only from EHOS's
   collector's first read, and is lost if the kubelet has rotated its file out by then.
-  Mitigation: upgrade while the store is up, once the old collector's `otlp_http/platform`
-  queue is empty (its metric `otelcol_exporter_queue_size`).
+  Mitigation: upgrade while the store is up and has taken every batch for some minutes, so that
+  the old queue holds only the last minutes' lines, which EHOS's collector reads again from the
+  files.
   A rollback does the same in reverse: the single collector reads EHOS's files again from the
   offsets it kept, and EHOS's collector's queue is left on each node.
 - Bad, because the collectors share one service account and its role, so a compromised EHOS
