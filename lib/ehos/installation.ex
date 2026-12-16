@@ -43,6 +43,8 @@ defmodule Ehos.Installation do
   alias Ehos.Installation.Settings
   alias Ehos.Repo
 
+  @who_takes_the_password "If a person on the path to the database holds a certificate that " <>
+                            "EHOS trusts for it, that person can take the password. "
   @raise_channel_binding "Set governance.database.channelBinding to require in the chart if " <>
                            "the database offers TLS and channel binding."
 
@@ -151,16 +153,17 @@ defmodule Ehos.Installation do
 
   defp channel_binding_risk(:prefer),
     do:
-      "EHOS signs in to its own database with channel binding at prefer, not require. A person " <>
-        "on the path to the database can hold a certificate that EHOS trusts for it. That " <>
-        "person can take the password, and with some certificates pass the sign-in on. " <>
+      "EHOS signs in to its own database with channel binding at prefer, not require. " <>
+        @who_takes_the_password <>
+        "With some certificates, that person can also pass the sign-in on. " <>
         @raise_channel_binding
 
   defp channel_binding_risk(:disable),
     do:
-      "EHOS signs in to its own database without channel binding. A person on the path to the " <>
-        "database can hold a certificate that EHOS trusts for it. That person can take the " <>
-        "password, or pass the sign-in on to the database. " <> @raise_channel_binding
+      "EHOS signs in to its own database without channel binding. If TLS is off, any person " <>
+        "on the path to the database can take the password and pass the sign-in on. With " <>
+        "TLS, a person there who holds a certificate that EHOS trusts for it can do the same. " <>
+        @raise_channel_binding
 
   @doc """
   Logs, as the governance plane's server starts, what its channel binding leaves open when the
