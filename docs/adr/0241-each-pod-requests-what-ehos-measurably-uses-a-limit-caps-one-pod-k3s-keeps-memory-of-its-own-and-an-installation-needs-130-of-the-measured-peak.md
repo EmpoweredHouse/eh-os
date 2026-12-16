@@ -9,12 +9,13 @@ consulted: [D-90, D-138, D-142, D-143, D-214, D-224, "#952", "#1736", "#2536", "
 
 ## In short
 
-A company that wants to run EHOS cannot know the smallest server that it can buy.
-The maximums of the parts of EHOS add up to two times what the earlier rule allows. We measured EHOS with one application on a small server, at rest and during a
-deployment and an upgrade. Each part now reserves what it used at its peak. A maximum only stops
-one part that grows too much. The server keeps memory for its own programs. The smallest server has
-30% more than the measured peak: about 5 GB of memory, and 2 processors so that the reservations
-fit. A company can then buy a server that is large enough.
+A company that wants to run EHOS cannot know the smallest server that it can buy. The maximums
+of the parts of EHOS add up to two times what the earlier rule allows. We measured EHOS with one
+application in a small cluster on a laptop, at rest and during a deployment and an upgrade. Each
+part will reserve what it used at its peak. A maximum will only stop one part that grows too much.
+The server will keep memory for its own programs. The smallest server has 30% more than the
+measured peak: about 5 GB of memory, and 2 processors so that the reservations fit. A company can
+then buy a server that is large enough.
 
 ## Context and problem statement
 
@@ -30,13 +31,14 @@ The chart now breaks D-142. Its memory limits add up to about 7.9 GiB, and the C
 chart, ehos_platform's controllers and k3s's add-ons to about 1325m. Each value came on its own,
 often after a pod was OOM-killed at start. Since
 [D-224](0224-ehos-s-release-loads-a-module-the-first-time-it-is-called-so-each-role-holds-only-the-code-it-runs.md)
-runs the release in interactive mode, a BEAM pod uses about 50 to 115 MiB, so the requests no longer
-say what a pod uses. Holding the limits to 4 GiB would give each EHOS pod about 50 MiB, less than it
-uses at rest.
+runs the release in interactive mode, an EHOS BEAM pod peaks at 71 to 123 MiB in the measurement
+below, so the requests no longer say what a pod uses. D-142's 4 GiB budget for the limits cannot
+hold a limit with room to spike: by the rule below, the limits of EHOS's own 28 pod replicas add up
+to about 5.5 GiB.
 
 The plan on #952 measured what EHOS uses instead. `mix ehos.reference_usage` makes a new k3d
-cluster pinned to 2 CPUs by cpuset, with a 6 GiB memory cap. It installs EHOS with the chart's defaults and every feature
-on, and ehos-ledger in production from its own `ehos.yaml`. It then runs a fixed scenario: every
+cluster pinned to 2 CPUs by cpuset, with a 6 GiB memory cap. It installs EHOS with the chart's
+defaults and every feature on, and ehos-ledger in production from its own `ehos.yaml`. It then runs a fixed scenario: every
 console route and MCP tool once, 5 minutes of a small team's traffic (3 people in the console, 5
 ledger requests per second, 1 SQL query per second, an MCP call every 5 seconds), a production
 rollout to a newer ledger, an upgrade of EHOS that restarts every pod, and one more ephemeral
@@ -60,7 +62,8 @@ The node peaks in every run during the upgrade of EHOS. Its mean CPU over the up
 
 This record settles what the chart's numbers mean and how they follow the measurement: the
 decisions the plan on #952 asked the user for (its 1, 5, 6, A, B, C and E), and what follows from
-them. It supersedes D-142, and with it D-138's 2000m as the threshold of the warning.
+them, and one choice the plan did not foresee: the minimum CPU, which waits for the user. It
+supersedes D-142, and with it D-138's 2000m as the threshold of the warning.
 
 ## Decision drivers
 
@@ -88,7 +91,8 @@ How a memory request and limit are set (decision 5):
 1. **Request = the pod's peak in runs 1 and 2, rounded up to 16Mi; limit = the largest of twice the
    request, the request plus 128Mi, the start peak, and the documented worst case.**
 2. **Request = what the pod uses at rest.**
-3. **Request = limit**, Kubernetes' Guaranteed class.
+3. **Request = limit**, which with a CPU limit equal to the CPU request would be Kubernetes'
+   Guaranteed class.
 
 CPU (decisions 6 and A):
 
@@ -114,24 +118,33 @@ Where EHOS says a server is too small (decision E):
    #1736's.
 2. **A standing warning here as well.**
 
+The minimum CPU (not one of the plan's decisions, and not chosen yet):
+
+1. **2 vCPUs, because the requests need them.**
+2. **1 vCPU, the plan's 130% rule alone**, with lower CPU floors so that the requests fit.
+
 ## Decision outcome
 
 Chosen: **a limit caps one pod**, **the measured peak for a request and the largest of four values
 for a limit**, **no CPU limits with a floor for BEAM pods**, **`system-reserved` for k3s**, **limits
 for the controllers**, and **the warning in `install` and `upgrade` only**. The user chose each of
-them under #952 on 15 December 2026, before the measurement.
+them under #952 on 15 December 2026, before the measurement. The plan's decision 6 also set the
+minimum CPU at 130% of the peak one-minute mean, rounded up to a whole vCPU, which gives 1 vCPU.
+This record proposes **2 vCPUs** instead, for the reason in "The minimum server" below. That
+departs from decision 6, and is the user's to choose when they accept the record.
 
 ### Three layers
 
 What the chart and the server set for memory and CPU falls into three layers, each with one job.
 
 1. **A request is what the scheduler holds for a pod.** It is the pod's measured peak, start
-   included, so the scheduler places a pod only where the node has what it will use. The kubelet
-   evicts a pod above its request first when the node runs short. The sum of the requests is what
-   the minimum server holds.
+   included, so the scheduler places a pod only where the node has what it will use. When the node
+   runs short, the kubelet evicts a pod above its request first, whatever its priority; priority
+   decides only among those. The sum of the requests is what the minimum server holds.
 2. **A limit is a safety cap for one pod.** It stops a pod that leaks or spikes before it takes the
    node's memory. Limits are not added up and promise nothing about the node: a node where every pod
-   reaches its limit runs out. That is what the requests and the margin are for.
+   reaches its limit runs out. The requests, and on the reference installation the margin, are for
+   that.
 3. **The node's reserve is for k3s and the system.** k3s's API server, datastore and kubelet run
    outside any pod. With `system-reserved`, the scheduler no longer gives their memory to pods.
 
@@ -152,9 +165,11 @@ does not fit is reported and refused ([#1736](https://github.com/EmpoweredHouse/
   and limit come from its own source, as the grants Job's 128Mi and 256Mi do today
   (`Ehos.Cluster.Room`), and the record of that source says why.
 - **Run 3 checks the values.** Where run 3 is above runs 1 and 2, the value stays the one from runs 1
-  and 2, so that run 3 stays a check. A pod that run 3 shows above its request (today
+  and 2, so that run 3 stays a check. An EHOS pod that run 3 shows above its request (today
   `ehos-system/ehos-nats`, 17 MiB against a 16Mi request) has its request raised by one 16Mi step,
-  with the reason beside the value in the chart. A one-sample Job that run 3 saw while it ran (the
+  with the reason beside the value in the chart. An application's pod is the application's own:
+  ehos-ledger's in the environment that gets the MCP calls used 226 MiB in run 3, above the 208Mi
+  its peak in runs 1 and 2 gives, and its request is in its `ehos.yaml`, not the chart. A one-sample Job that run 3 saw while it ran (the
   upgrade check at 65 MiB) confirms that its size must come from its source. At the node, the 30%
   margin covers run 3: its peak is under the derived one.
 
@@ -173,14 +188,17 @@ does not fit is reported and refused ([#1736](https://github.com/EmpoweredHouse/
 
 New servers run k3s with `system-reserved` memory from the measured use: k3s's derived peak is 857
 MiB, and run 3 saw 868 MiB. The value is 1Gi, which covers both and leaves about 150 MiB for the
-system's own services; the run on a real server measures those and confirms it. `docs/INSTALLING.md`
+system's own services; the run on a real server measures those and confirms it. The reserve is
+accounting for the scheduler, not a cap on k3s: without `enforce-node-allocatable` for it, k3s can
+use more, and its memory grows with the objects and containers on the node. `docs/INSTALLING.md`
 says how to add it to a server that runs.
 
 ### ehos_platform's controllers
 
 cert-manager's controller, cainjector and webhook, trust-manager and CloudNativePG's operator get a
-memory limit by the rule above, set in ehos-tools. They are the one group that nothing bounds and
-nothing evicts.
+memory limit by the rule above, set in ehos-tools. Of the pods EHOS installs, they are the one group
+that nothing bounds and nothing evicts. k3s's own metrics-server, which has no memory limit either,
+is k3s's.
 
 ### The minimum server
 
@@ -188,25 +206,37 @@ The minimum is 130% of the measured node peak, for memory and for CPU, and the r
 it.
 
 - **Memory: 4952 MiB** (1.3 × 3809 MiB), the memory the node reports. It replaces D-142's 6 GB
-  floor. The sum of every pod's request at the reference installation, with the reserve for k3s and
-  the kubelet's eviction threshold, stays within it.
+  floor. At the minimum, the node has about 3828 MiB to allocate: 4952 MiB less the 1Gi reserve and
+  the kubelet's default eviction threshold of 100 MiB. By the rule above, the requests of the
+  reference installation come to about 2864 MiB without the short Jobs (EHOS's own 28 pod replicas
+  1936 MiB, ehos-ledger's four environments 928 MiB), so about 960 MiB is left. The databases sized
+  from their configuration and the Jobs sized from their source are not in that sum yet; the
+  chart's check computes it.
+- **The margin is for the reference installation only.** It is not reserved: the scheduler gives
+  the room that is left to any pod that requests it, and an application's requests take it.
+  Production's quota alone allows 4Gi of requests. Once applications request that room, nothing is
+  left above any request, and what the margin protects against comes back. Holding the
+  environments' requests together to what the node has is #1736's.
 - **CPU: 2 vCPUs.** By the 130% rule alone, 1.3 × 571m is 742m, which rounds up to 1 vCPU. The
   requests decide instead. EHOS's own pods, ehos_platform's controllers and k3s's add-ons request
   about one CPU together, with the floors above. On 1 vCPU, an application's pods and a deployment's
   grants Job do not fit, which is what
   [#892](https://github.com/EmpoweredHouse/eh-os/issues/892) found. The upgrade, the node's peak,
-  also uses more than one core for about 10 seconds. So the minimum stays D-138's 2 CPUs, now
-  for that reason, and nothing was measured on fewer.
+  also uses more than one core for about 10 seconds. So this record proposes that the minimum stays
+  D-138's 2 CPUs, now for that reason, and nothing was measured on fewer. The other choice is 1
+  vCPU, the plan's rule alone, which needs lower CPU floors than decision A's so that the requests
+  fit, and is unmeasured too.
 - **Each ephemeral environment beyond the reference adds 220 MiB** on the node (run 3: 270 MiB,
-  within the 30% margin of 286 MiB). An installation that keeps more environments adds that much
-  memory to the minimum for each.
+  within the 30% margin of 286 MiB). An installation that keeps more environments needs that much
+  more memory for each. Nothing holds this yet: it is the calculation #1736 makes.
 
 `ehosctl install` and `upgrade` warn when the nodes' memory is below 4952 MiB or their CPUs below 2,
 and go on, as D-138 and D-142 have it. They compare the memory the node has, not what it has to
 allocate, since the reserve for k3s now comes out of the latter and is part of the minimum. Which
 size each provider sells that passes is measured on a real server and written in
-`docs/INSTALLING.md`. A server sold as 5 GB can report less than 4952 MiB, since the kernel keeps
-part of it.
+`docs/INSTALLING.md`. A server sold as 5 GB (4768 MiB) is below the minimum. One sold as 5 GiB
+(5120 MiB) can report less than 4952 MiB, since the kernel keeps part of it. The warning names the
+size to give the server, and on Oracle the command that gives it, as D-142's does.
 
 ### Where EHOS says a server is too small
 
@@ -246,14 +276,38 @@ and the table on #952 shows what each replica costs. Redundancy across nodes is
   out of memory before the kubelet acts, its OOM killer ranks processes by `oom_score_adj`, which
   Kubernetes sets from the pod's class and its request, and kills by that rank, not by who is above
   its request. A pod within its request can still be killed. Mitigation: the reserve for k3s and the
-  kubelet's eviction threshold, so the kubelet acts first; the 30% margin.
-- Bad, because ehos_platform's controllers and Traefik run as `system-cluster-critical`, so the
-  kubelet never evicts them, and until ehos-tools gives the controllers limits nothing bounds them.
-  Mitigation: their limits by decision C, in the same plan.
+  kubelet's eviction threshold, so the kubelet acts first; on the reference installation, the
+  margin.
+- Bad, because priority does not protect EHOS's own pods from the kubelet's eviction. The kubelet
+  evicts a pod above its request before any pod within its request, whatever their priorities. A
+  workload that names its compute in `ehos.yaml` requests what it may use (D-143), so it is never
+  above its request. An EHOS pod with a limit of twice its request is above it whenever load passes
+  the reference scenario's, such as the MCP server under many assistants. On a node full by
+  requests, it is evicted before such a workload, an ephemeral one included. Mitigation: none in
+  this record. The requests are the reference's peaks, and #1736 holds the environments' requests
+  to what the node has.
+- Bad, because Traefik requests 64Mi and the internet can grow it toward its 512Mi limit, through the
+  connections that
+  [D-229](0229-the-ingress-controller-holds-at-most-64-https-connections-from-one-client-address-and-280-from-all-together-so-no-number-of-addresses-can-take-it-out-of-memory.md)
+  bounds. It runs as `system-cluster-critical`, so the kubelet never evicts it and evicts other pods
+  above their requests instead, EHOS's own first by the item above. With D-142's budget gone,
+  nothing counts that room in what the node holds. Mitigation: none in this record; Traefik's
+  request, from its documented worst case, is for ehos-tools with the controllers' limits, or a
+  risk accepted beside [#2533](https://github.com/EmpoweredHouse/eh-os/issues/2533).
+- Bad, because with no CPU limits, a busy pod takes CPU from its neighbours down to their
+  requests. A workload may request CPU up to its environment's quota, and EHOS's own pods request
+  their means and floors. During an upgrade beside such a workload, EHOS's restarting pods get
+  little more than their floors, and the confirmation below measured the upgrade on an otherwise
+  idle node. Mitigation: the floors of 50m and 100m; the run on a real server, which can add a
+  workload that uses its whole CPU request.
+- Bad, because ehos_platform's controllers run as `system-cluster-critical`, so the kubelet never
+  evicts them, and until ehos-tools gives them limits nothing bounds them. Mitigation: their limits
+  by decision C, in the same plan.
 - Bad, because the limits no longer add up to anything the node holds. A node where several pods
   grow to their limits at once runs out of memory, which D-142's budget was meant to prevent.
-  Mitigation: the requests are measured peaks, the margin is 30%, and the limit of each pod is at
-  most about twice what it used at its peak.
+  Mitigation: the requests are measured peaks, and the limit of each pod is at most about twice
+  what it used at its peak, or its documented worst case. The margin covers this only until
+  applications request it, as "The minimum server" says.
 - Bad, because the measurement is of a laptop: an Apple M6 under Docker, a k3d node, one
   application, a small team's traffic. The node's cgroup leaves out what a real server's system runs
   beside k3s. Mitigation: the run on an Oracle A1 server at the minimum, which agrees within the
@@ -267,10 +321,11 @@ and the table on #952 shows what each replica costs. Redundancy across nodes is
   them.
 - Bad, because 2 vCPUs is not what the 130% rule gives, so the minimum CPU rests on the requests,
   not on use. Mitigation: the check holds the requests' sum, and #892 shows what 1 CPU does.
-- Bad, because an application on one replica loses requests during its own rollout: ledger, on one
-  replica, failed 10 to 18 of its 422 to 522 requests during the rollout in each run, and the
-  data session failed 12 to 22 of 85 to 104. That is the application's replicas, in its `ehos.yaml`, not the chart's, and this
-  record does not change it.
+- Bad, because requests fail during a production rollout in the measurement. ehos-ledger failed 10
+  to 18 of its 422 to 522 requests in each run, because it runs one replica: an application's own
+  replicas, in its `ehos.yaml`, not the chart's. The data session failed 12 to 22 of 85 to 104,
+  because a deployment ends the sessions to the application's database, by design, not because of
+  the gateway's replicas. This record changes neither.
 - Bad, because on one node, replicas do not protect against the loss of the node. Mitigation: none
   here; #2546.
 - Neutral: the chart's replicas stay as D-214 and the chart have them.
@@ -299,17 +354,18 @@ and the table on #952 shows what each replica costs. Redundancy across nodes is
 ### Keep D-142's 4 GiB budget for the limits
 
 - Good, because the node holds every pod at its limit.
-- Bad, because 4 GiB over about 35 pods is about 50 MiB each, less than an EHOS pod uses at rest.
+- Bad, because the limits that give each pod room to spike, by the rule above, add up to about
+  5.5 GiB for EHOS's own pods alone.
 
 ### An 8 GB floor with a 6 GiB budget
 
 - Good, because the limits come closer to a guarantee.
-- Bad, because today's limits still pass it, and it doubles the server a company must buy.
+- Bad, because today's limits still pass it, and it makes the server a company must buy larger.
 
 ### Request = the measured peak
 
 - Good, because the scheduler places a pod only where its peak fits, and the kubelet does not evict
-  EHOS's pods first during a deployment.
+  EHOS's pods first during a deployment while load stays within the reference's.
 - Bad, because a pod reserves its peak all the time.
 
 ### Request = what the pod uses at rest
@@ -319,13 +375,15 @@ and the table on #952 shows what each replica costs. Redundancy across nodes is
 
 ### Request = limit
 
-- Good, because a Guaranteed pod is evicted last and killed by the kernel last.
-- Bad, because every pod reserves its spike room, about 30% more memory, and has no room to spike.
+- Good, because a pod at its request is never above it, so the kubelet evicts it after the pods
+  that are; with a CPU limit too, it would be Guaranteed and killed by the kernel last.
+- Bad, because every pod reserves its spike room, up to twice the memory, and has no room to spike.
 
 ### No CPU limits, with a floor
 
 - Good, because starts and upgrades are not throttled.
-- Bad, because a busy pod can slow its neighbours up to their requests.
+- Bad, because a busy pod, an application's workload included, can slow its neighbours down to their
+  requests.
 
 ### Keep CPU limits
 
@@ -383,7 +441,9 @@ that shaped them (the upper bound in the check, the CPU floor, the measurement w
 defaults, preemption and the kernel's OOM killer, the restart of EHOS in the scenario, limits from
 the worst cases), and [phase 2's
 comment](https://github.com/EmpoweredHouse/eh-os/issues/952#issuecomment-7744513061) the table. The
-plan's red team covers the decisions of this record. It supersedes
+plan's red team covers the plan's decisions. The two reviews of this record's pull request added
+the eviction order, how far the margin reaches, Traefik and CPU contention as consequences, and the
+minimum CPU as a choice for the user. It supersedes
 [D-142](0142-an-installation-needs-6-gb-of-memory-as-well-as-two-cpus-install-warns-below-either-and-a-chart-test-holds-ehos-s-requests-to-half-of-both.md),
 and replaces D-138's 2000m as the threshold of the warning with a reason of its own. The rest of
 D-138 holds. The chart, the check, the reserve, ehos-tools' warning and limits, and the run on a real
@@ -391,5 +451,6 @@ server come in later phases of the same plan, and nothing of them is built when 
 written.
 
 Revisit when the run on a real server disagrees with the laptop by more than 30%, when a release's
-re-measurement moves the node peak by more than the margin, when EHOS runs on more than one node
+re-measurement moves the node peak by more than the margin, when the number of environments grows
+well past the reference's (k3s's memory grows with them), when EHOS runs on more than one node
 (#2546), or when the requests' sum no longer fits 2 vCPUs.
