@@ -111,17 +111,7 @@ defmodule EhosWeb.LicenseControllerTest do
     end
 
     test "registers: the code to enter at the address", c do
-      expect(ClientMock, :device_authorization, fn _server, _form, _opts ->
-        {:ok,
-         %{
-           device_code: "device-code",
-           user_code: "KQTR-WMZB",
-           verification_uri: "https://get-license.empowered.house/register",
-           verification_uri_complete: nil,
-           expires_in: 900,
-           interval: 5
-         }}
-      end)
+      mock_device_authorization()
 
       body =
         c.conn |> as(c.administrator) |> post(~p"/api/v1/license/register") |> json_response(201)
@@ -151,9 +141,7 @@ defmodule EhosWeb.LicenseControllerTest do
                  sign(c.key, claims(c.sub, c.now))
                )
 
-      expect(ClientMock, :report, fn _server, _report, _opts ->
-        {:error, :timeout}
-      end)
+      mock_report({:error, :timeout})
 
       assert c.conn
              |> as(c.administrator)
@@ -182,4 +170,21 @@ defmodule EhosWeb.LicenseControllerTest do
   end
 
   defp iso(unix), do: unix |> DateTime.from_unix!() |> DateTime.to_iso8601()
+
+  defp mock_device_authorization do
+    expect(ClientMock, :device_authorization, fn _server, _form, _opts ->
+      {:ok,
+       %{
+         device_code: "device-code",
+         user_code: "KQTR-WMZB",
+         verification_uri: "https://get-license.empowered.house/register",
+         verification_uri_complete: nil,
+         expires_in: 900,
+         interval: 5
+       }}
+    end)
+  end
+
+  defp mock_report(result),
+    do: expect(ClientMock, :report, fn _server, _report, _opts -> result end)
 end

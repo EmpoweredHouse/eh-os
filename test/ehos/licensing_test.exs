@@ -300,9 +300,7 @@ defmodule Ehos.LicensingTest do
     test "a registration the server does not answer says so, and keeps nothing", c do
       stub(ServerMock, :address, fn -> @server end)
 
-      expect(ClientMock, :device_authorization, fn _server, _form, _opts ->
-        {:error, :timeout}
-      end)
+      mock_device_authorization({:error, :timeout})
 
       assert Licensing.register(c.admin) == {:error, {:license_server, :timeout}}
       assert {:ok, %{registration: nil}} = Licensing.show(c.admin)
@@ -318,9 +316,7 @@ defmodule Ehos.LicensingTest do
       stub(ServerMock, :address, fn -> @server end)
       assert {:ok, _license} = Licensing.install(c.admin, sign(c.key, claims(c.sub, c.now)))
 
-      expect(ClientMock, :report, fn @server, _report, _opts ->
-        {:error, :unreachable}
-      end)
+      mock_report({:error, :unreachable})
 
       assert Licensing.refresh(c.admin) == {:error, {:license_server, :unreachable}}
 
@@ -357,6 +353,13 @@ defmodule Ehos.LicensingTest do
     )
     |> Enum.map(fn {outcome, reason} -> {outcome, reason && String.to_existing_atom(reason)} end)
     |> Enum.sort()
+  end
+
+  defp mock_report(result),
+    do: expect(ClientMock, :report, fn @server, _report, _opts -> result end)
+
+  defp mock_device_authorization(result) do
+    expect(ClientMock, :device_authorization, fn @server, _form, _opts -> result end)
   end
 
   defp mock_device_authorization do

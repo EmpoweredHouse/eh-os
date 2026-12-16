@@ -94,17 +94,7 @@ defmodule EhosWeb.LicenseLiveTest do
   test "registers: shows the code to enter and the address", c do
     stub(ServerMock, :address, fn -> "https://get-license.empowered.house" end)
 
-    expect(ClientMock, :device_authorization, 2, fn _server, _form, _opts ->
-      {:ok,
-       %{
-         device_code: "device-code",
-         user_code: "KQTR-WMZB",
-         verification_uri: "https://get-license.empowered.house/register",
-         verification_uri_complete: "https://get-license.empowered.house/register?code=KQTR-WMZB",
-         expires_in: 900,
-         interval: 5
-       }}
-    end)
+    mock_device_authorization(2)
 
     {:ok, view, _html} = live(c.conn, ~p"/installation/license")
     view |> element("#register-license") |> render_click()
@@ -129,7 +119,7 @@ defmodule EhosWeb.LicenseLiveTest do
     assert {:ok, _license} = Licensing.install(admin, sign(c.key, claims(c.sub, c.now)))
     test = self()
 
-    expect(ClientMock, :report, fn _server, report, _opts ->
+    mock_report(fn _server, report, _opts ->
       send(test, {:report, report})
       {:error, :unreachable}
     end)
@@ -181,6 +171,22 @@ defmodule EhosWeb.LicenseLiveTest do
     assert LicenseLive.result("status_500") == "The license server answered with HTTP status 500."
     assert LicenseLive.result("other_code") == "The license server refused the call (other_code)."
   end
+
+  defp mock_device_authorization(times) do
+    expect(ClientMock, :device_authorization, times, fn _server, _form, _opts ->
+      {:ok,
+       %{
+         device_code: "device-code",
+         user_code: "KQTR-WMZB",
+         verification_uri: "https://get-license.empowered.house/register",
+         verification_uri_complete: "https://get-license.empowered.house/register?code=KQTR-WMZB",
+         expires_in: 900,
+         interval: 5
+       }}
+    end)
+  end
+
+  defp mock_report(report), do: expect(ClientMock, :report, report)
 
   defp upload(view, token) do
     file =
