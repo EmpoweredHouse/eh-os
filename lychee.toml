@@ -28,6 +28,9 @@ exclude = [
   # both pages open in a browser; the research on open-core editions cites one page of each.
   "^https://medium\\.com/",
   "^https://www\\.businesswire\\.com/",
+  # Mattermost's pricing page redirects to /plans/, which redirects back to /pricing/, so no
+  # automated client reaches it; the research on open-core editions cites it.
+  "^https://mattermost\\.com/pricing/$",
   # www.erlang.org answers with a certificate for *.netlify.app, which lychee cannot verify; once it
   # answers with its own again, this line leaves (#2396).
   "^https://www\\.erlang\\.org/",

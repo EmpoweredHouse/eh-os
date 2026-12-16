@@ -167,7 +167,7 @@ source does not say.
   [source-available](https://docs.mattermost.com/product-overview/faq-mattermost-source-available-license.html).
   The EE licence forbids tampering with the licence key mechanism
   ([editions](https://docs.mattermost.com/product-overview/editions-and-offerings.html)).
-- The [pricing page](https://mattermost.com/plans/) puts SAML and OIDC in Professional (up to 250
+- The [pricing page](https://mattermost.com/pricing/) puts SAML and OIDC in Professional (up to 250
   users). It puts group sync from AD or LDAP, audit logs, data retention, compliance export,
   legal hold, HA and Prometheus monitoring in Enterprise.
 - Mattermost enforces a [signed licence file](https://docs.mattermost.com/administration-guide/manage/admin/installing-license-key.html).
