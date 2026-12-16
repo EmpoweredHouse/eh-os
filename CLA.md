@@ -13,10 +13,10 @@ License Agreement V2.2 (https://www.apache.org/licenses/icla.pdf). What changed 
 - A contributor signs through the CLA check of the pull request (CLA Assistant), not on paper.
 - Section 9 names the governing law, which the lawyer decides.
 Open for the lawyer: a license or an assignment, and a separate corporate agreement (question 5);
-the registered address and KRS number of Empowered House PSA; the governing law; whether
-contributors need a privacy notice for the record that CLA Assistant keeps (with an access token of
-each signer's GitHub account), and a regular export of that record to EmpoweredHouse. CLA Assistant
-shows the text from a GitHub Gist: the Gist must stay equal to this file.
+the governing law; whether contributors need a privacy notice for the record that CLA Assistant
+keeps (with an access token of each signer's GitHub account), and a regular export of that record to
+EmpoweredHouse. CLA Assistant shows the text from a GitHub Gist: the Gist must stay equal to this
+file.
 -->
 
 Thank you for your interest in EHOS. To make clear which rights come with a Contribution, the
@@ -25,8 +25,10 @@ accepted by each Contributor, before it merges a Contribution to the eh-os repos
 Agreement protects you as a Contributor, and it protects EmpoweredHouse and the users of EHOS. It
 does not change your rights to use your own Contributions for any other purpose.
 
-**EmpoweredHouse** means Empowered House PSA, [REGISTERED ADDRESS AND KRS NUMBER: to be filled in
-before the agreement is published], the licensor of eh-os.
+**EmpoweredHouse** means Empowered House prosta spółka akcyjna (a Polish simple joint-stock
+company), ul. Droga Dębińska 3A lok. 3, 61-555 Poznań, Poland, entered in the register of
+entrepreneurs of the National Court Register (KRS) under number 0001253770, tax identification
+number (NIP) 7831958235, the licensor of eh-os.
 
 **How you accept this Agreement:** a check on your first pull request to eh-os asks you to sign,
 with a link. You sign when you open the link, sign in with your GitHub account and select the

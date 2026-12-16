@@ -3,8 +3,8 @@
 This page explains, in plain words, what you may do with EHOS under its licenses. It is for a
 company that runs EHOS, a partner that does work for clients with EHOS, and a person who contributes
 to EHOS. It does not change the licenses. If this page and a license differ, the license wins. On
-this page, EmpoweredHouse is Empowered House PSA, the licensor of EHOS. The words "installation",
-"edition" and "license" are the words of the [glossary](architecture/glossary.md).
+this page, EmpoweredHouse is Empowered House prosta spółka akcyjna, the licensor of EHOS. The words
+"installation", "edition" and "license" are the words of the [glossary](architecture/glossary.md).
 
 ## Which license applies?
 
