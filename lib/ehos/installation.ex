@@ -153,7 +153,7 @@ defmodule Ehos.Installation do
     do:
       "EHOS signs in to its own database with channel binding at prefer, not require. A person " <>
         "on the path to the database who holds a certificate that EHOS trusts for it can take " <>
-        "the password. " <> @raise_channel_binding
+        "the password, and with some certificates pass the sign-in on. " <> @raise_channel_binding
 
   defp channel_binding_risk(:disable),
     do:

@@ -1537,8 +1537,8 @@ right to end connections.
   - `prefer` behind a proxy that signs EHOS in itself, such as PgBouncer with its own list of
     users, unless it offers SCRAM-SHA-256-PLUS.
   With either value, a person on the path to the database who holds a certificate that EHOS
-  trusts for it can take the password. EHOS logs this as it starts, and the console's
-  installation page and `ehosctl status` show it.
+  trusts for it can take the password, and sometimes pass the sign-in on. EHOS logs this as it
+  starts, and the console's installation page and `ehosctl status` show it.
 - **EHOS down**: if the console is unreachable, applications keep serving the people already signed
   in, for what their credential grants until it expires; nobody can sign in again, and nothing can
   be deployed until it is back.

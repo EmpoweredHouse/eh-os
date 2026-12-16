@@ -92,7 +92,7 @@ A refused read is recorded as `installation.read`; an allowed one is not.
   database to the TLS connection: `require`, or `prefer` or `disable` when the chart's
   `governance.database.channelBinding` lowered it for a database of the installer's own. At
   `prefer` or `disable`, a person on the path to the database who holds a certificate that EHOS
-  trusts for it can take the password
+  trusts for it can take the password, and sometimes pass the sign-in on
   ([D-240](adr/0240-ehos-and-its-applications-require-channel-binding-on-a-database-login-and-a-database-outside-the-installation-can-lower-it.md)).
   An EHOS before this field leaves it out.
 - **CPU is in millicores and memory in bytes**, whole numbers, as Kubernetes counts them.
