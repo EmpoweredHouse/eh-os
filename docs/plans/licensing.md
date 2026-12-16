@@ -38,7 +38,7 @@ wrote the plan briefs it and checks its result.
 | 1 · The license server's key is a secret: the record that replaces D-213 | ☑ | [#2587](https://github.com/EmpoweredHouse/eh-os/issues/2587), [#2594](https://github.com/EmpoweredHouse/eh-os/pull/2594) |
 | 2 · The core in eh-os, with no network | ☑ | [#2589](https://github.com/EmpoweredHouse/eh-os/issues/2589), [#2595](https://github.com/EmpoweredHouse/eh-os/pull/2595), [ehos-tools#1667](https://github.com/EmpoweredHouse/ehos-tools/pull/1667) |
 | 3 · The protocol's examples | ☑ | [#2588](https://github.com/EmpoweredHouse/eh-os/issues/2588), [#2592](https://github.com/EmpoweredHouse/eh-os/pull/2592) |
-| 4 · The license server in `ehos_license` | ☐ | — |
+| 4 · The license server in `ehos_license` | ◐ | [#2616](https://github.com/EmpoweredHouse/eh-os/issues/2616) |
 | 5 · eh-os online: registration and the report | ◐ | [#2607](https://github.com/EmpoweredHouse/eh-os/issues/2607) |
 | 6 · Live, and the run on Kestrow | ☐ | — |
 
