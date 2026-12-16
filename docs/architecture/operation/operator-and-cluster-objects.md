@@ -4,7 +4,7 @@
 
 **Maturity:** [Built](../../evidence/stage-5.md) ([what it means](../glossary.md#how-real-a-part-is))
 
-**Records:** [D-23](../../ADR.md#d-23), [D-26](../../adr/0026-one-image-two-roles.md), [D-28](../../adr/0028-cluster-api.md), [D-55](../../adr/0055-operator-realises-environments-and-deployments.md), [D-65](../../adr/0065-the-operator-keeps-the-last-available-workload-and-the-governance-plane-polls.md), [D-90](../../adr/0090-the-governance-plane-lists-the-cluster-s-nodes-quotas-and-metrics-and-still-writes-nothing-but-ehos-objects.md), [D-99](../../adr/0099-the-values-of-secrets-people-supply-are-kept-in-openbao-in-the-installation-written-by-the-governance-plane-and-read-by-the-operator.md), [D-104](../../adr/0104-a-compromised-governance-plane-reaches-a-secret-s-value-by-deploying-a-workload-that-is-given-it-and-no-interface-of-ehos-returns-one.md), [D-117](../../adr/0117-the-ingress-controller-reads-only-namespaces-of-its-own-and-passes-the-console-s-address-through-cert-manager-and-cloudnativepg-s-operator-are-counted-as-the-platform.md), [D-135](../../adr/0135-an-application-reaches-a-host-outside-the-installation-only-by-naming-it-in-ehos-yaml-through-a-proxy-of-its-own-that-checks-the-name-in-the-tls-handshake.md), [D-136](../../adr/0136-admission-holds-the-network-rules-the-operator-writes-in-an-environment-to-the-peers-ehos-names-and-runs-no-pod-there-without-its-deny-by-default.md), [D-170](../../adr/0170-a-postgresql-database-outside-the-installation-is-a-resource-the-chart-lists-provisioned-by-a-job-as-a-managing-role-that-is-no-superuser-and-reached-only-at-the-address-ranges-the-chart-names.md), [D-171](../../adr/0171-a-person-s-database-session-gets-a-role-that-is-made-as-its-binding-s-roles-are-a-member-of-its-schema-s-read-or-write-group-with-a-password-only-the-person-s-client-knows-and-openbao-makes-none.md), [D-173](../../adr/0173-the-operator-runs-each-periodic-pass-in-a-task-of-its-own-so-bonny-s-five-second-bound-on-the-periodic-list-never-cuts-one-short.md)
+**Records:** [D-23](../../ADR.md#d-23), [D-26](../../adr/0026-one-image-two-roles.md), [D-28](../../adr/0028-cluster-api.md), [D-55](../../adr/0055-operator-realises-environments-and-deployments.md), [D-65](../../adr/0065-the-operator-keeps-the-last-available-workload-and-the-governance-plane-polls.md), [D-90](../../adr/0090-the-governance-plane-lists-the-cluster-s-nodes-quotas-and-metrics-and-still-writes-nothing-but-ehos-objects.md), [D-99](../../adr/0099-the-values-of-secrets-people-supply-are-kept-in-openbao-in-the-installation-written-by-the-governance-plane-and-read-by-the-operator.md), [D-104](../../adr/0104-a-compromised-governance-plane-reaches-a-secret-s-value-by-deploying-a-workload-that-is-given-it-and-no-interface-of-ehos-returns-one.md), [D-117](../../adr/0117-the-ingress-controller-reads-only-namespaces-of-its-own-and-passes-the-console-s-address-through-cert-manager-and-cloudnativepg-s-operator-are-counted-as-the-platform.md), [D-135](../../adr/0135-an-application-reaches-a-host-outside-the-installation-only-by-naming-it-in-ehos-yaml-through-a-proxy-of-its-own-that-checks-the-name-in-the-tls-handshake.md), [D-136](../../adr/0136-admission-holds-the-network-rules-the-operator-writes-in-an-environment-to-the-peers-ehos-names-and-runs-no-pod-there-without-its-deny-by-default.md), [D-170](../../adr/0170-a-postgresql-database-outside-the-installation-is-a-resource-the-chart-lists-provisioned-by-a-job-as-a-managing-role-that-is-no-superuser-and-reached-only-at-the-address-ranges-the-chart-names.md), [D-171](../../adr/0171-a-person-s-database-session-gets-a-role-that-is-made-as-its-binding-s-roles-are-a-member-of-its-schema-s-read-or-write-group-with-a-password-only-the-person-s-client-knows-and-openbao-makes-none.md), [D-173](../../adr/0173-the-operator-runs-each-periodic-pass-in-a-task-of-its-own-so-bonny-s-five-second-bound-on-the-periodic-list-never-cuts-one-short.md), [D-237](../../adr/0237-ehos-refuses-an-image-the-installation-would-not-run-narrows-a-pipeline-s-image-to-its-own-repository-and-the-chart-allows-the-images-of-the-organization-that-owns-the-github-app.md)
 
 **Known gaps:** [G-1](../../ADR.md#g-1), [G-20](../../ADR.md#g-20), [G-23](../../ADR.md#g-23)
 
@@ -137,6 +137,15 @@ admission checks its addresses and its own permission there, not the other objec
 an environment runs only an image pinned by digest from a registry the installation allows, and only
 the operator and Kubernetes' own controllers set the labels that say which application and
 environment a pod belongs to.
+The registries allowed are the operator's alone, set with the chart. The chart gives the same list
+to the governance plane, which refuses a build, a deployment or a promotion whose image they do not
+admit before it decides it, so the cluster's refusal is no longer the first a developer hears of
+([D-237](../../adr/0237-ehos-refuses-an-image-the-installation-would-not-run-narrows-a-pipeline-s-image-to-its-own-repository-and-the-chart-allows-the-images-of-the-organization-that-owns-the-github-app.md), `EHOS_IMAGES_ALLOWED`, `Ehos.Installation.image_allowed/1`). That check
+only narrows: the governance plane never widens what admission allows. When the chart names the
+organization that owns the installation's GitHub App, its path on `ghcr.io` joins the registries
+allowed, in admission and in the governance plane alike ([`_helpers.tpl`](../../../deploy/charts/ehos/templates/_helpers.tpl),
+`ehos.allowedImagePrefixes`, `deploy/charts/ehos/tests/operator_admission_test.yaml`). `ehosctl`
+does not write that name yet; it is [planned](../../plans/images-an-environment-runs.md).
 
 ## The network
 
@@ -182,8 +191,7 @@ What reaches the server from the internet, and what leaves it, is on
   every address the installation serves publicly.
 - **A moment unconfined.** A new pod's rules are in place a moment after it starts ([G-23](../../ADR.md#g-23)).
 - **The operator connects directly only to what it uses**: DNS, the cluster's API, which it
-  watches and writes, OpenBao, which it reads and where it is to make applications' signing keys
-  ([D-213](../../adr/0213-an-application-signs-with-a-key-that-ehos-keeps-in-openbao-s-transit-engine-and-never-gives-it.md), decided and not built), and, where events run, the NATS server, which it
+  watches and writes, OpenBao, which it reads, and, where events run, the NATS server, which it
   administers; nothing reaches it, as it opens no port
   ([`operator-network.yaml`](../../../deploy/charts/ehos/templates/operator-network.yaml),
   `test/cluster/operator_network_test.exs`). Nor from a pod it makes in an environment: admission holds
@@ -227,8 +235,7 @@ What reaches the server from the internet, and what leaves it, is on
   ([#561](https://github.com/EmpoweredHouse/eh-os/issues/561)).
 - **A compromised operator** reads every secret and every application's database password, in OpenBao and in
   every environment's namespace, and so reads, changes or drops every application's data,
-  production's included. Once D-213 is built, it can also sign as any application that declares a
-  signing key, by giving a pod that application's signing service account. It can remove every environment's namespace. Admission holds the network
+  production's included. It can remove every environment's namespace. Admission holds the network
   rules it writes in an environment, so no pod it makes there connects outside with that data
   ([D-136](../../adr/0136-admission-holds-the-network-rules-the-operator-writes-in-an-environment-to-the-peers-ehos-names-and-runs-no-pod-there-without-its-deny-by-default.md)), though it can publish one at an address
   ([#915](https://github.com/EmpoweredHouse/eh-os/issues/915)); it does not check what its

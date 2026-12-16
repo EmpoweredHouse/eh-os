@@ -93,6 +93,7 @@ defmodule Ehos.Application do
   @spec started(settings() | Ehos.Role.t(), {:error, String.t()}) :: {:error, String.t()}
   def started(settings, :ok) do
     configure_tls(settings)
+    :ok = unchecked_images_logged(settings)
     settings |> children() |> Supervisor.start_link(strategy: :one_for_one, name: Ehos.Supervisor)
   end
 
@@ -321,6 +322,13 @@ defmodule Ehos.Application do
   @spec four_eyes_recorded(boolean()) :: [Supervisor.child_spec() | {module(), term()}]
   def four_eyes_recorded(true), do: [{Task, &Ehos.Installation.record_four_eyes_at_start/0}]
   def four_eyes_recorded(false), do: []
+
+  # D-237: a server started without the prefixes an environment runs images from says so once, as
+  # it starts; not `mix run`, nor the tests, which serve nothing.
+  defp unchecked_images_logged(%{role: :governance, server?: true}),
+    do: Ehos.Installation.log_unchecked_images()
+
+  defp unchecked_images_logged(_settings), do: :ok
 
   # Tells Phoenix to update the endpoint configuration whenever the application is updated.
   @impl true

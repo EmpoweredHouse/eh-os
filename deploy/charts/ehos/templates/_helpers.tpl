@@ -296,7 +296,9 @@ the proxy admits them, and the governance plane lists a client's URL only on one
 {{/*
 D-222: the installation's GitHub App, as JSON: its client id, empty when it has none, and the
 Secret and key of its client secret, which `ehosctl` writes. A missing value is read as empty, so
-`helm upgrade --reuse-values` from a release before it leaves the app unset.
+`helm upgrade --reuse-values` from a release before it leaves the app unset. D-237: the
+organization that owns it, lowercased, empty when none is given: a GitHub login, letters, digits
+and single hyphens inside, at most 39 characters, since it becomes a registry prefix.
 */ -}}
 {{- define "ehos.githubApp" -}}
 {{- $github := .Values.governance.github | default dict -}}
@@ -320,7 +322,17 @@ Secret and key of its client secret, which `ehosctl` writes. A missing value is 
 {{- if not (and (kindIs "string" $secretName) (kindIs "string" $secretKey)) -}}
 {{- fail "governance.github.app.clientSecret.secretName and secretKey must be strings: quote a name or key that YAML reads as a number (D-222)" -}}
 {{- end -}}
-{{- dict "clientId" $clientId "secretName" $secretName "secretKey" $secretKey | toJson -}}
+{{- $owner := $app.owner -}}
+{{- if kindIs "invalid" $owner -}}
+{{- $owner = "" -}}
+{{- end -}}
+{{- if not (kindIs "string" $owner) -}}
+{{- fail (printf "governance.github.app.owner must be the name of the GitHub organization that owns the GitHub App, as a string, not %v: quote a name that YAML reads as a number or a boolean (D-237)" $owner) -}}
+{{- end -}}
+{{- if not (and (le (len $owner) 39) (regexMatch "^([A-Za-z0-9]+(-[A-Za-z0-9]+)*)?$" $owner)) -}}
+{{- fail (printf "governance.github.app.owner must be the name of the GitHub organization that owns the GitHub App, such as client-org: letters, digits and single hyphens inside, at most 39 characters, not %v (D-237)" $owner) -}}
+{{- end -}}
+{{- dict "clientId" $clientId "secretName" $secretName "secretKey" $secretKey "owner" (lower $owner) | toJson -}}
 {{- end -}}
 
 {{/*
@@ -839,19 +851,38 @@ value, under `--reuse-values` from before it existed, holds. "true" or "".
 {{- end -}}
 
 {{/*
-The images a pod in an environment may run, as an RE2 pattern: one of the allowed prefixes, then a
-repository, then a digest, never a tag (D-55, docs/architecture/operation/operator-and-cluster-objects.md).
+The registry prefixes an environment runs images from, as a JSON list: the policy's pattern, the
+policy's message and the governance plane's `EHOS_IMAGES_ALLOWED` are all made from it, so EHOS
+refuses what the policy would (D-55, D-237). Each is checked here, before it reaches an expression.
+The operator's prefixes come first, then `ghcr.io/<owner>/` when the GitHub App's owner is given
+(D-237, #2559).
 */}}
-{{- define "ehos.allowedImagesPattern" -}}
+{{- define "ehos.allowedImagePrefixes" -}}
 {{- $prefixes := list -}}
 {{- range (required "environments.allowedImagePrefixes is required: the registries a pod in an environment may pull from (D-55)" (.Values.environments | default dict).allowedImagePrefixes) -}}
 {{- if not (regexMatch "^[a-z0-9]([a-z0-9._-]*[a-z0-9])?(:[0-9]+)?(/[a-z0-9._-]+)*/$" .) -}}
 {{- fail (printf "environments.allowedImagePrefixes: %q must be a registry, with an optional port and path, ending in a slash" .) -}}
 {{- end -}}
-{{- $prefixes = append $prefixes (regexQuoteMeta .) -}}
+{{- $prefixes = append $prefixes . -}}
+{{- end -}}
+{{- with (include "ehos.githubApp" . | fromJson).owner -}}
+{{- $prefixes = append $prefixes (printf "ghcr.io/%s/" .) -}}
 {{- end -}}
 {{- if not $prefixes -}}
 {{- fail "environments.allowedImagePrefixes is empty: no pod could run in an environment (D-55)" -}}
+{{- end -}}
+{{- $prefixes | uniq | toJson -}}
+{{- end -}}
+
+{{/*
+The images a pod in an environment may run, as an RE2 pattern: one of the allowed prefixes, then a
+repository, then a digest, never a tag (D-55, docs/architecture/operation/operator-and-cluster-objects.md).
+`Ehos.Images` makes the same pattern from `EHOS_IMAGES_ALLOWED`.
+*/}}
+{{- define "ehos.allowedImagesPattern" -}}
+{{- $prefixes := list -}}
+{{- range (include "ehos.allowedImagePrefixes" . | fromJsonArray) -}}
+{{- $prefixes = append $prefixes (regexQuoteMeta .) -}}
 {{- end -}}
 {{- $pattern := printf "^(%s)[^@]+@sha256:[a-f0-9]{64}$" (join "|" $prefixes) -}}
 {{- /* D-54: a binding's grants Job runs EHOS's own image in the environment, by this pattern. */ -}}

@@ -1,11 +1,13 @@
 ---
-status: accepted
+status: superseded by D-236
 date: 2026-11-29
 decision-makers: [Emil]
 consulted: [D-212, D-99, D-171, D-56, D-98, D-104, D-115, D-118, D-136, D-164]
 ---
 
 # D-213 · An application signs with a key that EHOS keeps in OpenBao's transit engine and never gives it
+
+Superseded by [D-236](0236-community-licenses-are-signed-online-with-a-secret-of-the-license-server-and-enterprise-licenses-offline-with-a-key-the-founders-keep.md) (accepted, 16 December 2026): Community licenses are signed with a secret of the license server, and Enterprise licenses offline with a key the founders keep.
 
 ## In short
 

@@ -1,0 +1,7 @@
+project: ehos
+kind: Security
+body: A pipeline can register or deploy an image on `ghcr.io` only under the path of the repository it runs in, `ghcr.io/<owner>/<repository>` in lowercase, or under that path after a slash. EHOS refuses another image as `image_not_allowed` and names that path. Before, a pipeline could deploy the image of any repository under the installation's prefixes. If your pipeline publishes under another name, publish under the path of its repository, as the application template does, or have a person deploy the image. A person, and an image on another registry, are not limited in this way.
+time: 2026-12-16T00:25:55.473286+01:00
+custom:
+    Breaking: "Yes"
+    Issue: EmpoweredHouse/eh-os#2558

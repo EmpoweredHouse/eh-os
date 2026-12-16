@@ -1,0 +1,7 @@
+project: ehos
+kind: Security
+body: "EHOS takes postgrex 0.23.1, which corrects EEF-CVE-2026-139965. A decimal with a very large exponent can make the driver use the processor for a long time when it sends the value to PostgreSQL. EHOS sends PostgreSQL no decimal from outside, only fixed whole numbers, so the advisory did not reach it."
+time: 2026-12-16T12:00:00.000000+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/eh-os#2596

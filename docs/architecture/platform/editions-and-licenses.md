@@ -4,7 +4,7 @@
 
 **Maturity:** [Building](../../plans/licensing.md) ([what it means](../glossary.md#how-real-a-part-is))
 
-**Records:** [D-20](../../ADR.md#d-20), [D-212](../../adr/0212-an-installation-runs-without-a-license-and-turns-on-enterprise-features-from-a-signed-license-checked-offline-valid-for-the-period-bought.md), [D-213](../../adr/0213-an-application-signs-with-a-key-that-ehos-keeps-in-openbao-s-transit-engine-and-never-gives-it.md)
+**Records:** [D-20](../../ADR.md#d-20), [D-212](../../adr/0212-an-installation-runs-without-a-license-and-turns-on-enterprise-features-from-a-signed-license-checked-offline-valid-for-the-period-bought.md), [D-236](../../adr/0236-community-licenses-are-signed-online-with-a-secret-of-the-license-server-and-enterprise-licenses-offline-with-a-key-the-founders-keep.md)
 
 <!-- /generated -->
 
@@ -32,9 +32,12 @@ forbids removing the check that keeps a feature off ([D-211](../../adr/0211-eh-o
   through the egress proxy, unless its license allows no report; the answer brings new licenses and
   revocations. An administrator of the platform can cut the report to its minimum and sees the body
   sent. An unregistered installation sends nothing.
-- **The signing key.** EmpoweredHouse's license server signs with a key that its installation of
-  EHOS keeps in OpenBao and never gives the application ([D-213](../../adr/0213-an-application-signs-with-a-key-that-ehos-keeps-in-openbao-s-transit-engine-and-never-gives-it.md),
-  [what a workload is given at start](../application/given-at-start.md)).
+- **The signing keys.** Each license is signed by a key of its edition, except a Community
+  license that allows no report, which the founders sign with the Enterprise key. EmpoweredHouse's
+  license server signs the other Community licenses with a key that is a
+  [secret](../operation/secrets.md) of its production environment, and the founders sign
+  Enterprise licenses offline, with a key that never enters an installation
+  ([D-236](../../adr/0236-community-licenses-are-signed-online-with-a-secret-of-the-license-server-and-enterprise-licenses-offline-with-a-key-the-founders-keep.md)).
 
 ## What runs today
 
@@ -63,12 +66,16 @@ Where it falls short of the target:
   installation that does not upgrade, so a refund does not end it.
 - **A leaked signing key** can sign an Enterprise license for any period, with no report. An
   installation that installs one, or stops reporting, trusts it until it runs a release that carries
-  the revocation.
-- **The signing key is safe from the license server, not from its installation.** On
-  EmpoweredHouse's installation, a compromised governance plane or operator, the installation
-  administrator and whoever holds an OpenBao snapshot with its seal key can sign; a token it was
-  given before still signs until it expires, a short time after the application is removed; and the
-  standby key existed outside OpenBao until it was imported
-  ([D-213](../../adr/0213-an-application-signs-with-a-key-that-ehos-keeps-in-openbao-s-transit-engine-and-never-gives-it.md)).
+  the revocation. This holds for the founders' offline key and its standby, and a leaked standby
+  is revoked only by a release. Either edition's standby can also sign the revocation of
+  any key of its edition that a release marking it as standby carries, accepted by every
+  installation that runs such a release, so a leaked standby served by the license server can
+  revoke those keys whether or not it is in use. The key the license server holds can sign only Community
+  licenses that report, so a leak of it can make installations report less often, or register an
+  installation EmpoweredHouse never saw; once the Community standby is that key, its readers can
+  revoke the Community keys of older releases too. D-236 lists who can read the license server's
+  key, a much wider set than the people who run the license server: among them whoever's code
+  reaches a promoted build, whoever sets the application's secrets, the cluster's controllers and
+  administrators, whoever holds a backup, and whoever breaks into the license server.
 - **A copy of an installation's database** stays registered as the original. Revoking its license
   unregisters the copy and the original alike, and the original registers again.

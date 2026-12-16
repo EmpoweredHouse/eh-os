@@ -140,8 +140,7 @@ application, without anything in EHOS saying so
    session's object for any application's schema, with a verifier of its own, which gives a
    sign-in on that schema until the installation's ceiling
    ([D-171](../../adr/0171-a-person-s-database-session-gets-a-role-that-is-made-as-its-binding-s-roles-are-a-member-of-its-schema-s-read-or-write-group-with-a-password-only-the-person-s-client-knows-and-openbao-makes-none.md)).
-   Once [D-213](../../adr/0213-an-application-signs-with-a-key-that-ehos-keeps-in-openbao-s-transit-engine-and-never-gives-it.md) is built, deploying an image of its own as an application that
-   declares a signing key lets it sign with that key; and it holds the installation's private key in its database
+   It holds the installation's private key in its database
    ([D-212](../../adr/0212-an-installation-runs-without-a-license-and-turns-on-enterprise-features-from-a-signed-license-checked-offline-valid-for-the-period-bought.md),
    [#2589](https://github.com/EmpoweredHouse/eh-os/issues/2589)), so it can install a license as the
    installation. Once registration is built it also reaches `get-license.empowered.house` through
@@ -226,8 +225,7 @@ or writes to OpenBao, nor what its workloads write to the logs.
 
 - **A compromised operator** reads every secret and every database password, and so every
   application's data; it cannot read the key that signs credentials
-  ([the operator](../operation/operator-and-cluster-objects.md)). Once D-213 is built, it can sign
-  as any application that declares a signing key. When the installation runs
+  ([the operator](../operation/operator-and-cluster-objects.md)). When the installation runs
   events, it holds the keys NATS trusts, so it can read and forge every application's events. In
   EHOS's namespace it reads only NATS's two Secrets and a copy of the NATS CA, by name
   (`templates/operator.yaml`, `test/cluster/operator_access_test.exs`).
