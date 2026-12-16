@@ -223,7 +223,7 @@ defmodule EhosWeb.LicenseLive do
   def refusal(:sub),
     do:
       "The license is for another installation. Ask EmpoweredHouse for a license for the " <>
-        "identifier on this page."
+        "identifier of this installation."
 
   def refusal(reason) when reason in [:edition, :features, :report, :exp],
     do: "The license is not valid. Ask EmpoweredHouse for a new license."

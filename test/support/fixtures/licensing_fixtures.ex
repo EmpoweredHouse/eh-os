@@ -21,11 +21,17 @@ defmodule Ehos.LicensingFixtures do
 
   @doc "A new Ed25519 key."
   @spec new_key() :: JOSE.JWK.t()
-  def new_key, do: JOSE.JWK.generate_key({:okp, :Ed25519})
+  def new_key do
+    %JOSE.JWK{} = key = JOSE.JWK.generate_key({:okp, :Ed25519})
+    key
+  end
 
   @doc "The `kid` of the key that signs `edition` among `keys`."
   @spec kid(signing_keys(), :ce | :ee) :: String.t()
-  def kid(keys, edition), do: JOSE.JWK.thumbprint(Map.fetch!(keys, edition))
+  def kid(keys, edition) do
+    <<_::binary>> = kid = JOSE.JWK.thumbprint(Map.fetch!(keys, edition))
+    kid
+  end
 
   @doc "A release's keys that trust each of `keys` for its edition, and revoke nothing."
   @spec trusted([signing_keys()]) :: Keys.t()
@@ -81,7 +87,9 @@ defmodule Ehos.LicensingFixtures do
       |> Map.merge(header)
       |> Map.reject(fn {_key, value} -> value == :drop end)
 
-    {_modules, token} = key |> JOSE.JWS.sign(Jason.encode!(claims), header) |> JOSE.JWS.compact()
+    {_modules, <<_::binary>> = token} =
+      key |> JOSE.JWS.sign(Jason.encode!(claims), header) |> JOSE.JWS.compact()
+
     token
   end
 end
