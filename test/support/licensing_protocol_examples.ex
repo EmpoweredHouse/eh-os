@@ -51,8 +51,9 @@ defmodule Ehos.LicensingProtocolExamples do
   def server, do: @server
 
   @doc """
-  The test keys, by role: `license_server` signs licenses, `standby` takes over when that key is
-  revoked, `installation` signs what the installation sends. Each with its private JOSE key, its
+  The test keys, by role: `ce` signs CE licenses and `ee` signs EE licenses (D-236: one key for
+  each edition), `ce_standby` and `ee_standby` take over when the key of their edition is revoked,
+  and `installation` signs what the installation sends. Each with its private JOSE key, its
   `kid` (the RFC 7638 thumbprint, SHA-256, base64url) and its public half as a JWK map.
   """
   @spec keys() :: %{String.t() => %{jwk: JOSE.JWK.t(), kid: String.t(), public: map()}}
@@ -99,7 +100,8 @@ defmodule Ehos.LicensingProtocolExamples do
         report_refused_audience(keys),
         report_refused_replay(keys),
         report_refused_stale(keys),
-        report_refused_signature(keys)
+        report_refused_signature(keys),
+        report_wrong_edition_key(keys)
       ],
       fn example -> {example["name"] <> ".json", example} end
     )
@@ -194,7 +196,7 @@ defmodule Ehos.LicensingProtocolExamples do
   end
 
   defp token_success(keys) do
-    ce = license(keys, "license_server", ce_claims(keys))
+    ce = license(keys, "ce", ce_claims(keys))
 
     poll(
       keys,
@@ -254,7 +256,7 @@ defmodule Ehos.LicensingProtocolExamples do
 
   defp report_nothing_new(keys) do
     report = report(keys, @first_report, "2d7a4f10-0c9e-4e61-8b3a-7f5e1d2c3b01", @ce_jti, :full)
-    ce = license(keys, "license_server", ce_claims(keys))
+    ce = license(keys, "ce", ce_claims(keys))
 
     example(
       "07-report-nothing-new",
@@ -270,7 +272,7 @@ defmodule Ehos.LicensingProtocolExamples do
     report =
       report(keys, @first_report, "2d7a4f10-0c9e-4e61-8b3a-7f5e1d2c3b02", @ce_jti, :minimal)
 
-    ce = license(keys, "license_server", ce_claims(keys))
+    ce = license(keys, "ce", ce_claims(keys))
 
     example(
       "08-report-minimal",
@@ -284,8 +286,8 @@ defmodule Ehos.LicensingProtocolExamples do
 
   defp report_new_license(keys) do
     report = report(keys, @first_report, "2d7a4f10-0c9e-4e61-8b3a-7f5e1d2c3b03", @ce_jti, :full)
-    ce = license(keys, "license_server", ce_claims(keys))
-    ee = license(keys, "license_server", ee_claims(keys))
+    ce = license(keys, "ce", ce_claims(keys))
+    ee = license(keys, "ee", ee_claims(keys))
 
     example(
       "09-report-new-license",
@@ -303,7 +305,7 @@ defmodule Ehos.LicensingProtocolExamples do
 
   defp report_revoked_license(keys) do
     report = report(keys, @second_report, "2d7a4f10-0c9e-4e61-8b3a-7f5e1d2c3b04", @ee_jti, :full)
-    ce = license(keys, "license_server", ce_claims(keys))
+    ce = license(keys, "ce", ce_claims(keys))
 
     example(
       "10-report-revoked-license",
@@ -317,25 +319,25 @@ defmodule Ehos.LicensingProtocolExamples do
 
   defp report_revoked_key(keys) do
     report = report(keys, @second_report, "2d7a4f10-0c9e-4e61-8b3a-7f5e1d2c3b05", @ee_jti, :full)
-    ce = license(keys, "standby", ce_claims(keys))
-    ee = license(keys, "standby", ee_claims(keys))
+    ce = license(keys, "ce_standby", ce_claims(keys))
+    ee = license(keys, "ee", ee_claims(keys))
 
     statement =
       sign(
         keys,
-        "standby",
-        %{"typ" => "ehos-key-revocation+jwt", "kid" => keys["standby"].kid},
+        "ce_standby",
+        %{"typ" => "ehos-key-revocation+jwt", "kid" => keys["ce_standby"].kid},
         %{
           "iss" => @server,
           "iat" => @second_report - @day,
           "jti" => "e4a1c9b2-7d3f-4a6e-9c8b-1f2e3d4c5b01",
-          "revoked_kid" => keys["license_server"].kid
+          "revoked_kid" => keys["ce"].kid
         }
       )
 
     example(
       "11-report-revoked-key",
-      "The license server's key leaked, and the standby key replaced it. The answer revokes the old kid with a statement signed by the standby key, and brings every license of the installation signed again by the standby key, with the same claims.",
+      "The CE key leaked, and the CE standby key replaced it. The answer revokes the CE key's kid with a statement signed by the CE standby key, and brings the CE license signed again by the CE standby key, with the same claims. The EE license keeps its signature by the EE key.",
       @second_report,
       report_request(report.token),
       response(200, answer([ce.token, ee.token], [], [statement.token])),
@@ -384,6 +386,26 @@ defmodule Ehos.LicensingProtocolExamples do
     )
   end
 
+  defp report_wrong_edition_key(keys) do
+    report = report(keys, @first_report, "2d7a4f10-0c9e-4e61-8b3a-7f5e1d2c3b09", @ce_jti, :full)
+    ce = license(keys, "ce", ce_claims(keys))
+    # An EE license signed with the CE key, as one forged with a leaked CE key would be.
+    forged = license(keys, "ce", ee_claims(keys))
+
+    example(
+      "16-report-wrong-edition-key",
+      "An answer that brings an EE license signed with the CE key. The installation keeps the CE license and refuses the EE one, because the CE key may sign only CE licenses.",
+      @first_report,
+      report_request(report.token),
+      response(200, answer([ce.token, forged.token], [], [])),
+      [
+        decoded("/request/body", report),
+        decoded("/response/body/licenses/0", ce),
+        decoded("/response/body/licenses/1", forged)
+      ]
+    )
+  end
+
   defp report_refused_stale(keys) do
     report =
       report(keys, @first_report - 600, "2d7a4f10-0c9e-4e61-8b3a-7f5e1d2c3b07", @ce_jti, :full)
@@ -402,11 +424,11 @@ defmodule Ehos.LicensingProtocolExamples do
   end
 
   defp report_refused_signature(keys) do
-    # Claims of the installation, signed with another key: the standby key stands in for any key
-    # that is not the one the installation registered.
+    # Claims of the installation, signed with another key: the EE key stands in for any key that
+    # is not the one the installation registered.
     report =
       report(keys, @first_report, "2d7a4f10-0c9e-4e61-8b3a-7f5e1d2c3b08", @ce_jti, :full,
-        signer: "standby"
+        signer: "ee"
       )
 
     example(

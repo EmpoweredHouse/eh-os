@@ -1,23 +1,37 @@
 {
-  "installation": {
-    "crv": "Ed25519",
-    "d": "h8z4oDcQIG5gJqbUDyeCRPUgcixX4Is7txL9tlOoTU4",
-    "kid": "U1N5wnnq_67m9UrZKyDsczrM9GydWm-qomyEa_Bh7s8",
-    "kty": "OKP",
-    "x": "kIEZh8doT4AxyQOIqj1e5hDVgQgY0zT0nL5AuZkz2Q0"
-  },
-  "license_server": {
+  "ce": {
     "crv": "Ed25519",
     "d": "iRVXj-Shsl0sNqHqEZwHf6X9E9gsF4WVYZltfoxHjBs",
     "kid": "2fkAM--vUG-omOqRIrvW7oDXrdvnicBi0PY6SIjZgxc",
     "kty": "OKP",
     "x": "-b32sQoXw-5p1YB0NfuQv9_Bcyo5F6IIPjqaktrHVd4"
   },
-  "standby": {
+  "ce_standby": {
     "crv": "Ed25519",
     "d": "paNmLUXpbo9QVmrHaBkFBqI36W4W1qqnS1dnev61Jv8",
     "kid": "W2oLxXfYYEuOG-Ez9EQDqVclUbiiLXkO55DwlzFo_8I",
     "kty": "OKP",
     "x": "kp9ETeD8T2RwXobMd-6xmJUENfgnG0OyeImhI9elUqg"
+  },
+  "ee": {
+    "crv": "Ed25519",
+    "d": "QFWbEqUsOLKv_ABLjf-xxHBL2RK8nek3VAAa2VgkdsE",
+    "kid": "5CkuPQu0zqWPfEoSakYdz9vqr8tZEFJLpwWcYehBCrY",
+    "kty": "OKP",
+    "x": "OuYye5qWYUP0w7aldVAssfQoWORd3w4BDY-u5I5aCmE"
+  },
+  "ee_standby": {
+    "crv": "Ed25519",
+    "d": "AMC_x2AnYjOghaB-gYYbql5CNuQ9evMabeExkyHoOd0",
+    "kid": "AX6eyGzF1e4qcnaL4r1DRSZUfyhEpJvGdP6dzjzApkQ",
+    "kty": "OKP",
+    "x": "gAuEKdWjXHJHOulOBpC0TJbhXYG24mdVjGzo-sDqiac"
+  },
+  "installation": {
+    "crv": "Ed25519",
+    "d": "h8z4oDcQIG5gJqbUDyeCRPUgcixX4Is7txL9tlOoTU4",
+    "kid": "U1N5wnnq_67m9UrZKyDsczrM9GydWm-qomyEa_Bh7s8",
+    "kty": "OKP",
+    "x": "kIEZh8doT4AxyQOIqj1e5hDVgQgY0zT0nL5AuZkz2Q0"
   }
 }
