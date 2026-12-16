@@ -11,7 +11,10 @@ defmodule Ehos.ClockTest do
 
   test "a call made at a time answers its result and that time with the whole seconds it took" do
     {:ok, ticks} = Agent.start_link(fn -> [0, 9_400] end)
-    stub(ClockMock, :monotonic_ms, fn -> Agent.get_and_update(ticks, fn [t | rest] -> {t, rest} end) end)
+
+    stub(ClockMock, :monotonic_ms, fn ->
+      Agent.get_and_update(ticks, fn [t | rest] -> {t, rest} end)
+    end)
 
     assert Clock.timed(1_000, fn -> :answer end) == {:answer, 1_009}
   end
