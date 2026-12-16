@@ -84,7 +84,7 @@ EHOS does not know from the address whether such a proxy is in front.
 
 ## Decision drivers
 
-1. What a record promises holds: the theft and the relay that D-59 meant to close are closed where
+1. What a record promises holds: the theft of the password in clear and the relay that D-59 meant to close are closed where
    EHOS can close them.
 2. A database that EHOS runs never needs a setting for it: the safe value is the only value.
 3. An installation that reaches a database through a proxy keeps working, and EHOS says that it is
@@ -107,7 +107,7 @@ EHOS does not know from the address whether such a proxy is in front.
 ## Decision outcome
 
 Chosen option: **"Require, with a switch for a database outside the installation"**, chosen by the
-user on 16 December 2026, because it closes the theft and the relay on every database that EHOS
+user on 16 December 2026, because it closes the theft of the password in clear and the relay on every database that EHOS
 runs and on every outside database that allows it, and it leaves a named and visible way for one
 that does not.
 
@@ -148,8 +148,8 @@ that does not.
 
 ### Consequences
 
-- Good, because an impostor on every database that EHOS runs, and on every outside database that
-  keeps the default, gets neither the password in clear nor a relayed login. What it receives
+- Good, because an impostor that does not hold the server's key, on every database that EHOS runs
+  and on every outside database that keeps the default, gets neither the password in clear nor a relayed login. What it receives
   still lets it guess a password that a person chose, offline; the passwords that EHOS makes are
   random and too long for that.
 - Good, because a workload's code does not change. The variable decides, and its application's
@@ -239,7 +239,8 @@ accepted, are on the issue.
 
 The code that implements it also corrects the comment in `Ehos.Operator.Grants` that says Postgrex
 has no channel binding. Until that code runs, this record names how what runs departs from it:
-Postgrex's default `prefer`, as its context describes. That code also changes the rows of the
+Postgrex's default `prefer`, as its context describes, and no binding at all for an application on
+a Postgrex older than 0.23, as its consequences say. That code also changes the rows of the
 threat model for a workload and a Job of EHOS to a database outside the installation, with the
 binding as their guard and `prefer` and `disable` as what remains.
 
