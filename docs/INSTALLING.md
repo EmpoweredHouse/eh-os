@@ -1525,6 +1525,20 @@ right to end connections.
   itself, and the instance's applications lose their connections for the seconds it takes. The
   chart refuses an instance whose connections do not fit within its `max_connections`, and one
   older than PostgreSQL 16.
+- **The sign-in of EHOS to its own database** is bound to its TLS connection. So a server that
+  has a certificate that EHOS trusts, but not the key of the database, cannot take the password.
+  It also cannot pass the sign-in on. On the database that `ehosctl install` makes, this always
+  holds. Your chart's values can name a database of your own
+  (`governance.database.cloudnativepg.enabled: false`). That database must then offer
+  SCRAM-SHA-256-PLUS. PostgreSQL offers it for a role whose password it keeps as SCRAM-SHA-256. Otherwise EHOS cannot sign in after the upgrade to this version, and its pods do
+  not start. For a database behind a proxy, set `governance.database.channelBinding`:
+  - `disable` behind a proxy that ends TLS and passes the sign-in on, such as a load balancer
+    that ends TLS;
+  - `prefer` behind a proxy that signs EHOS in itself, such as PgBouncer with its own list of
+    users, unless it offers SCRAM-SHA-256-PLUS.
+  With either value, a person on the path to the database who holds a certificate that EHOS
+  trusts for it can take the password. EHOS logs this as it starts, and the console's
+  installation page and `ehosctl status` show it.
 - **EHOS down**: if the console is unreachable, applications keep serving the people already signed
   in, for what their credential grants until it expires; nobody can sign in again, and nothing can
   be deployed until it is back.

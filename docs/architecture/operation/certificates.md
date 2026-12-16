@@ -77,10 +77,14 @@ The target is a login bound to the TLS channel: EHOS's own connections and its a
 require channel binding, so that whoever holds the data authority's key and sits on the network
 path can neither take the password in clear nor relay the login. A database outside the
 installation, and EHOS's own database when the installer names it, can lower it, and the check of the
-first or the console for the second says so ([D-240](../../adr/0240-ehos-and-its-applications-require-channel-binding-on-a-database-login-and-a-database-outside-the-installation-can-lower-it.md)). What runs does not require it yet
-([#2597](https://github.com/EmpoweredHouse/eh-os/issues/2597)): EHOS's own driver binds a login when the
-database offers binding, and an impostor that does not offer it can still ask for the password.
-An application on a driver older than Postgrex 0.23 never binds. D-240 names this departure.
+first or the console for the second says so ([D-240](../../adr/0240-ehos-and-its-applications-require-channel-binding-on-a-database-login-and-a-database-outside-the-installation-can-lower-it.md)). What runs requires it
+only on the governance plane's login to its own database, unless the installer lowered it, and
+shows a lowered value at start, on the console's installation page and in the API
+([#2621](https://github.com/EmpoweredHouse/eh-os/issues/2621)). The operator's Jobs and the
+applications do not require it yet ([#2597](https://github.com/EmpoweredHouse/eh-os/issues/2597)):
+their driver binds a login when the database offers binding, and an impostor that does not offer
+it can still ask for the password. An application on a driver older than Postgrex 0.23 never
+binds. D-240 names this departure.
 Whoever holds a database's own server key can relay a login even then.
 
 ## Who holds the keys
@@ -178,8 +182,10 @@ machine; on several it would cross the network
   included, is published in the Certificate Transparency logs ([D-158](../../adr/0158-an-installation-at-a-domain-of-the-company-s-own-serves-the-console-and-every-address-under-certificates-from-a-public-acme-issuer-and-one-on-sslip-io-moves-there-once.md),
   [D-155](../../adr/0155-an-application-s-entry-in-a-production-environment-answers-at-a-domain-of-the-company-s-own-mapped-in-the-console-under-a-certificate-from-a-public-acme-issuer.md)). An installation on that derived name keeps its own
   authority until the installer moves it: it is a trial.
-- **Channel binding is not required yet** on a database login: EHOS's own driver binds only when
-  the database offers it, and an application on a Postgrex older than 0.23 never binds ([D-240](../../adr/0240-ehos-and-its-applications-require-channel-binding-on-a-database-login-and-a-database-outside-the-installation-can-lower-it.md),
+- **Channel binding is not required yet** on the logins of the operator's Jobs and of the
+  applications: their driver binds only when the database offers it, and an application on a
+  Postgrex older than 0.23 never binds. The governance plane's login to its own database requires
+  it unless the installer lowered it ([[D-240](../../adr/0240-ehos-and-its-applications-require-channel-binding-on-a-database-login-and-a-database-outside-the-installation-can-lower-it.md),
   [#2597](https://github.com/EmpoweredHouse/eh-os/issues/2597)).
 
 Which workloads are reachable from outside is decided by their public entries, one address each
