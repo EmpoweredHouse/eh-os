@@ -62,7 +62,6 @@ Where it falls short of the target:
   phases of the [licensing plan](../../plans/licensing.md).
 - **No Enterprise feature exists yet**, so nothing is withheld, and the release trusts no
   production key yet, so no license installs outside a test.
-- **The code is not published yet** under the Elastic License 2.0.
 
 ## What it will not protect against
 

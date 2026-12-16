@@ -124,9 +124,9 @@ Each milestone should end with working behavior and evidence tied to the tested 
 
 ## License
 
-EHOS is fair-code, distributed under the [Elastic License 2.0](LICENSE) (ELv2). You may read, run, change and distribute it, and build a business around it. You may not provide EHOS to others as a hosted or managed service without an agreement with EmpoweredHouse, and you may not remove or work around the license check. ELv2 is one of the licenses that [faircode.io](https://faircode.io/) names. EHOS is source-available, not open source as the Open Source Initiative defines it.
+EHOS is fair-code, distributed under the [Elastic License 2.0](LICENSE) (ELv2). You may read, run, change and distribute it, and build a business around it. You may not provide EHOS to others as a hosted or managed service without an agreement with EmpoweredHouse. You may not remove or work around the license check. ELv2 is one of the licenses that [faircode.io](https://faircode.io/) names. EHOS is source-available, not open source as the Open Source Initiative defines it.
 
-`ehosctl`, the application template, the design system and `ehos_contract` are under the Apache License 2.0, so the code that they put into your application is yours.
+`ehosctl`, the application template, the design system and `ehos_contract` are under the Apache License 2.0. The code that they put into your application is yours.
 
 - [Licensing EHOS](docs/licensing.md) answers what a company, a partner and a contributor may do.
 - [The trademark policy](TRADEMARKS.md) says how you may use the names EHOS and EmpoweredHouse.

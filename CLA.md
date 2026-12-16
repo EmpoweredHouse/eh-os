@@ -4,12 +4,18 @@
 DRAFT for the lawyer's review. Adapted from the Apache Software Foundation's Individual Contributor
 License Agreement V2.2 (https://www.apache.org/licenses/icla.pdf). What changed from it:
 - The party is the licensor of eh-os, not the Foundation, and the nonprofit promise is gone.
+- Section 1 limits the Work to eh-os, so that a contribution to ehos-tools or ehos_contract stays
+  under the Apache License 2.0 alone.
 - Section 2 says that the licensor may distribute a Contribution under the Elastic License 2.0,
   under other licenses and under commercial terms.
+- Section 4 drops the ICLA's third option, "or that your employer has executed a separate Corporate
+  CLA", since no corporate agreement exists yet (question 5).
 - A contributor signs through the CLA check of the pull request (CLA Assistant), not on paper.
 - Section 9 names the governing law, which the lawyer decides.
 Open for the lawyer: a license or an assignment, and a separate corporate agreement (question 5);
-the licensor's name (question 7); the governing law.
+the licensor's name (question 7); the governing law; whether contributors need a privacy notice for
+the record that CLA Assistant keeps, and a regular export of that record to EmpoweredHouse.
+CLA Assistant shows the text from a GitHub Gist: the Gist must stay equal to this file.
 -->
 
 Thank you for your interest in EHOS. To make clear which rights come with a Contribution, the
@@ -24,8 +30,9 @@ company.]
 
 **How you accept this Agreement:** a check on your first pull request to eh-os asks you to sign,
 with a link. You sign when you open the link, sign in with your GitHub account and select the
-button that accepts this Agreement. The check records your GitHub account, the version of this
-Agreement and the time. You sign one time. A new version of this Agreement asks you to sign again.
+button that accepts this Agreement. CLA Assistant, a service that SAP runs, records your GitHub
+account, the version of this Agreement and the time. The check shows the same text as this file.
+You sign one time. A new version of this Agreement asks you to sign again.
 
 You accept and agree to the following terms and conditions for Your Contributions, present and
 future, that You submit to EmpoweredHouse. Except for the license granted herein to EmpoweredHouse
@@ -44,7 +51,8 @@ outstanding shares, or (iii) beneficial ownership of such entity.
 
 "Contribution" shall mean any original work of authorship, including any modifications or additions
 to an existing work, that is intentionally submitted by You to EmpoweredHouse for inclusion in, or
-documentation of, any of the products owned or managed by EmpoweredHouse (the "Work"). For the
+documentation of, the eh-os repository and the software that EmpoweredHouse builds from it (the
+"Work"). For the
 purposes of this definition, "submitted" means any form of electronic, verbal, or written
 communication sent to EmpoweredHouse or its representatives, including but not limited to
 communication on electronic mailing lists, source code control systems, and issue tracking systems
