@@ -331,7 +331,7 @@ concepts:
     area: operation
     title: Logs and telemetry
     badge: built
-    records: [D-93, D-94, D-96, D-97, D-102, D-225, D-232, D-233]
+    records: [D-93, D-94, D-96, D-97, D-102, D-225, D-232, D-233, D-238]
     stages: [15]
   data-sessions:
     area: operation

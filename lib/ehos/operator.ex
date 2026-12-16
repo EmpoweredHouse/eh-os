@@ -23,6 +23,10 @@ defmodule Ehos.Operator do
       the tree then also runs `Ehos.Operator.Nats` (D-206);
     * `nats_error:` — why that variable was refused, in production, which stops the manager from
       starting too.
+
+  Where the environments' settings name a log collector, the tree also runs
+  `Ehos.Operator.CollectorLosses`, which says in the operator's log how many lines the collectors
+  dropped (D-238).
   """
 
   use Boundary, top_level?: true, deps: [Ehos.Cluster]
@@ -70,11 +74,18 @@ defmodule Ehos.Operator do
         # #2300: how far each durable consumer had acknowledged its stream when a pass read it.
         {Ehos.Operator.Nats.Floors, []},
         {Ehos.Operator.Manager, conn: conn, watch_namespace: namespace}
-      ] ++ nats(config[:nats], conn, namespace)
+      ] ++
+        nats(config[:nats], conn, namespace) ++ collector_losses(config[:environment], conn)
     else
       []
     end
   end
+
+  # D-238: where the installation collects logs, the warnings of the lines its collectors dropped.
+  defp collector_losses(%{telemetry: %{} = collector}, conn),
+    do: [{Ehos.Operator.CollectorLosses, conn: conn, collector: collector}]
+
+  defp collector_losses(_environment, _conn), do: []
 
   defp nats(nil, _conn, _namespace), do: []
 

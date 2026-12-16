@@ -30,6 +30,22 @@ and writes nothing to the cluster.
 {{- fail (printf "telemetry.destination.endpoint's port must be at most 65535, not %s" $port) -}}
 {{- end -}}
 {{- end }}
+{{- /*
+D-238: the most of each node's disk the queues take together. Each queue gets an even share, halved
+for the room its storage's pages take beyond the bytes it counts, with one share more for a
+compaction, which copies one queue while it runs: a queue for each tenant of the store, and one
+for each signal the destination takes, logs and traces.
+*/ -}}
+{{- $diskSize := toString $telemetry.collector.queue.diskSize -}}
+{{- if not (regexMatch "^[1-9][0-9]*(Mi|Gi)$" $diskSize) -}}
+{{- fail (printf "telemetry.collector.queue.diskSize must be a whole number of Mi or Gi, such as 2Gi, not %q" $diskSize) -}}
+{{- end -}}
+{{- $diskBytes := mul (atoi (regexFind "^[0-9]+" $diskSize)) (ternary 1073741824 1048576 (hasSuffix "Gi" $diskSize)) -}}
+{{- if lt $diskBytes 268435456 -}}
+{{- fail (printf "telemetry.collector.queue.diskSize must be at least 256Mi, not %s: each queue would hold too little to ride out an outage" $diskSize) -}}
+{{- end -}}
+{{- $queues := add (ternary 2 0 $telemetry.store.enabled) (ternary 2 0 (not (empty $telemetry.destination.endpoint))) -}}
+{{- $queueBytes := div $diskBytes (mul 2 (add $queues 1)) -}}
 {{- $config := tpl (.Files.Get "files/telemetry/collector.yaml") (dict
   "Template" .Template
   "namespace" $namespace
@@ -37,7 +53,8 @@ and writes nothing to the cluster.
   "store" $telemetry.store.enabled
   "storeUrl" (include "ehos.telemetryStoreUrl" .)
   "destination" $telemetry.destination.endpoint
-  "destinationSecret" $telemetry.destination.secretName) -}}
+  "destinationSecret" $telemetry.destination.secretName
+  "queueBytes" $queueBytes) -}}
 apiVersion: v1
 kind: ServiceAccount
 metadata:
@@ -172,6 +189,18 @@ spec:
           ports:
             - name: otlp-http
               containerPort: 4318
+            # D-238: its own metrics, for the operator.
+            - name: metrics
+              containerPort: 8888
+          # D-238: a queue on the node is compacted at start, before the collector answers; it has
+          # up to five minutes for that before its liveness counts.
+          startupProbe:
+            httpGet:
+              path: /
+              port: 13133
+            timeoutSeconds: 5
+            periodSeconds: 10
+            failureThreshold: 30
           readinessProbe:
             httpGet:
               path: /
@@ -253,7 +282,8 @@ spec:
       targetPort: otlp-http
 ---
 # Only the environments' workloads reach the collector, on its OTLP port: a namespace the operator
-# made as an environment, whose labels only the operator sets (D-55, #454). The collector reaches
+# made as an environment, whose labels only the operator sets (D-55, #454). Only the operator
+# reaches its metrics (D-238). The collector reaches
 # DNS, the Kubernetes API, the store and its destination, and nothing else (#431).
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
@@ -278,6 +308,14 @@ spec:
                 operator: Exists
       ports:
         - port: 4318
+          protocol: TCP
+    # D-238: the operator reads each collector's counts of the lines it dropped.
+    - from:
+        - podSelector:
+            matchLabels:
+              {{- include "ehos.selectorLabels" (dict "context" . "component" "operator") | nindent 14 }}
+      ports:
+        - port: 8888
           protocol: TCP
   egress:
     {{- include "ehos.dnsEgress" $ | nindent 4 }}

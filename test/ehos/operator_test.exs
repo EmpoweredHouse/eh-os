@@ -92,6 +92,34 @@ defmodule Ehos.OperatorTest do
       assert opts == [conn: manager[:conn], settings: nats, namespace: Ehos.Cluster.namespace()]
     end
 
+    # D-238: where logs are collected, it says how many lines the collectors dropped.
+    test "reads the log collectors' drops when the environments' settings name a collector", %{
+      tmp_dir: dir
+    } do
+      collector = %{
+        "namespace" => "ehos-system",
+        "podLabels" => %{"app.kubernetes.io/component" => "telemetry-collector"}
+      }
+
+      config = [
+        conn: {:kubeconfig, kubeconfig(dir), "local"},
+        environment: %{telemetry: collector}
+      ]
+
+      assert [
+               _taken,
+               _passes,
+               _floors,
+               {Ehos.Operator.Manager, manager},
+               {Ehos.Operator.CollectorLosses, opts}
+             ] = Ehos.Operator.children(config)
+
+      assert opts == [conn: manager[:conn], collector: collector]
+
+      assert [_taken, _passes, _floors, {Ehos.Operator.Manager, _manager}] =
+               Ehos.Operator.children(Keyword.put(config, :environment, %{telemetry: nil}))
+    end
+
     test "refuses to start, naming the kubeconfig, when it cannot connect", %{tmp_dir: dir} do
       path = Path.join(dir, "missing")
 
