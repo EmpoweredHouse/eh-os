@@ -240,6 +240,7 @@ The chart refuses an entry when one of these is true:
   `ehosctl` names its Secrets `ehos-external-<name>`.
 - The `administratorRole` starts with `ehos_` or `pg_`, or is `public`.
 - `gone` is not `true` or `false`.
+- `channelBinding` is not `require`, `prefer` or `disable`.
 
 Give the host name as the certificate of the server writes it. If the certificate writes the name
 with a trailing dot, give the dot too: Cloud SQL writes the name of an instance in this form. If the
@@ -270,6 +271,27 @@ and the four roles that each teardown leaves there (`resource.left`). The upgrad
 an environment that is not removed is bound to the database. Take the entry away once no resource
 binding names it. `ehosctl resources mark-gone` and `ehosctl resources remove-database` make these
 two changes.
+
+EHOS's Jobs and the workloads bound to the database sign in with a password over TLS. By default
+each sign-in is bound to the TLS connection (SCRAM-SHA-256-PLUS). A server that holds a certificate
+from the entry's `ca`, but not the database's key, then gets no password and cannot pass the
+sign-in on. EHOS refuses a server that cannot bind. The check of the database fails at its
+`channelBinding` line, which says why and which value works. These servers cannot bind:
+
+- A server that asks for the password in clear or as md5, for example for a role whose password
+  is stored as md5. Store the managing role's password as SCRAM-SHA-256, or set `channelBinding:
+  prefer`.
+- A server whose certificate has no hash to bind to, such as an Ed25519 certificate. Give the
+  server an RSA or ECDSA certificate, or set `channelBinding: prefer`.
+- A proxy that signs the client in itself and offers no SCRAM-SHA-256-PLUS, such as PgBouncer
+  with its own list of users. Set `channelBinding: prefer`.
+- A proxy that ends TLS and passes the sign-in on to a server that binds. Set `channelBinding:
+  disable`.
+
+With `prefer` or `disable`, the check still tries `require` first. Its `channelBinding` line then
+passes with a warning: a holder of a certificate from the `ca` on the path can take the managing
+role's password, or pass its sign-in on. If the path may have been held, rotate that password.
+`prefer` binds when the server offers it; `disable` never binds.
 
 If you change or remove `administratorRole`, the check takes back each group of the database's
 schemas from the role it named before, with every grant of a group that role made, within the hour
