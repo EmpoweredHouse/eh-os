@@ -267,8 +267,8 @@ defmodule EhosWeb.LicenseLive do
 
   # While a registration waits for its code, the page reads again every few seconds: the license
   # may come through any node. One reread is scheduled at a time, however often a person clicks.
-  @impl true
   # A person who lost `ehos.license.manage` meanwhile leaves the page, as on mount.
+  @impl true
   def handle_info(:reread, socket) do
     socket = assign(socket, :reread, nil)
 

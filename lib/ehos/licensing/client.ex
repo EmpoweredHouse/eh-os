@@ -67,17 +67,6 @@ defmodule Ehos.Licensing.Client do
   @doc "The implementation this build was compiled with."
   @spec current() :: module()
   def current, do: @impl_module
-
-  @doc """
-  Runs `call`, made at `now` (Unix seconds), and answers its result with the time its answer came:
-  `now` and the whole seconds the call took on this node's monotonic clock. A license in the
-  answer is checked against that time, so a slow call does not narrow its clock skew.
-  """
-  @spec timed(integer(), (-> result)) :: {result, integer()} when result: var
-  def timed(now, call) do
-    {elapsed_us, result} = :timer.tc(call)
-    {result, now + div(elapsed_us, 1_000_000)}
-  end
 end
 
 defmodule Ehos.Licensing.ClientImpl do

@@ -7,6 +7,7 @@ defmodule Ehos.Licensing.Registration do
   ends. Every request carries a new assertion the installation signs (`Ehos.Licensing.Messages`).
   """
 
+  alias Ehos.Clock
   alias Ehos.Licensing.{Answer, Client, Messages, PendingRegistration, Store}
   alias Ehos.Repo
 
@@ -108,7 +109,7 @@ defmodule Ehos.Licensing.Registration do
       "client_assertion" => Messages.assertion(identity, server, now)
     }
 
-    {result, received} = Client.timed(now, fn -> Client.current().token(server, form, opts) end)
+    {result, received} = Clock.timed(now, fn -> Client.current().token(server, form, opts) end)
     answered(result, registration, received)
   end
 

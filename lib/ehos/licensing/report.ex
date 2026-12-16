@@ -18,6 +18,7 @@ defmodule Ehos.Licensing.Report do
 
   alias Ehos.Applications
   alias Ehos.Audit
+  alias Ehos.Clock
   alias Ehos.Environments
   alias Ehos.Licensing.{Answer, Client, License, Messages, Node, Queue, Release, Store}
   alias Ehos.Repo
@@ -109,13 +110,13 @@ defmodule Ehos.Licensing.Report do
   defp sent({:claimed, license, state}, server, now, opts) do
     body = body(license, state.full, server, now)
 
-    case Client.timed(now, fn -> Client.current().report(server, body, opts) end) do
+    case Clock.timed(now, fn -> Client.current().report(server, body, opts) end) do
       # The server saw this `jti` before: a new report, with a new one, once.
       {{:error, {:refused, "replayed_report"}}, received} ->
         body = body(license, state.full, server, received)
 
         {result, received} =
-          Client.timed(received, fn -> Client.current().report(server, body, opts) end)
+          Clock.timed(received, fn -> Client.current().report(server, body, opts) end)
 
         recorded(result, body, state, {received, received})
 
