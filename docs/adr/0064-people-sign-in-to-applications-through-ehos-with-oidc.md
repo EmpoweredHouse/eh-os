@@ -7,6 +7,8 @@ consulted: [issue 95, RFC 6749, RFC 7523, RFC 7636, RFC 8707, RFC 9068, RFC 9207
 
 # D-64 · A person signs in to an application's pages through EHOS with OpenID Connect, and the pages get the credential EHOS already issues, one for each application they call
 
+*Partly answered by [D-242](0242-a-person-the-company-lets-in-is-a-person-in-ehos-and-a-person-who-comes-to-one-application-by-themselves-is-an-account-of-that-application.md) (accepted, 16 December 2026, not built yet):* the first item of "Not decided here" for a person who comes to one application by themselves, who is an account of that application, not a person in EHOS.
+
 *Amended by [D-214](0214-a-person-reaches-applications-from-an-ai-assistant-through-one-mcp-server-ehos-runs-signed-in-as-themselves-with-a-fixed-set-of-tools-over-what-each-application-opens-to-assistants.md) (accepted, 30 November 2026, not built yet):* EHOS is also a provider for the AI assistant clients an installation lists by their Client ID Metadata Document, and for the built-in `mcp-inspector`.
 
 *Amended by [D-88](0088-a-sign-in-s-granted-set-is-the-client-s-own-application-and-every-application-its-side-agreed-to.md) (accepted, 9 October 2026):* the granted set is the client's own

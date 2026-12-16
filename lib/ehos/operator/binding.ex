@@ -282,26 +282,29 @@ defmodule Ehos.Operator.Binding do
 
   @typedoc """
   Where a binding's database is (D-170): its host, port and database, the `ConfigMap` that holds
-  the CA a client verifies the server against, and the address ranges it answers from, or nil for
-  an instance in `ehos-data`, which an environment reaches as pods.
+  the CA a client verifies the server against, the address ranges it answers from, or nil for
+  an instance in `ehos-data`, which an environment reaches as pods, and how a login there is bound
+  to TLS (D-240).
   """
   @type location :: %{
           host: String.t(),
           port: 1..65_535,
           database: String.t(),
           ca: String.t(),
-          ranges: [String.t()] | nil
+          ranges: [String.t()] | nil,
+          channel_binding: Ehos.ChannelBinding.t()
         }
 
   @doc """
   Where `binding`'s database is: the instance's read-write Service in `ehos-data`, its `apps`
-  database and the data CA, or, for a resource the chart lists as a database outside the
-  installation, the entry's host, port and database, its own CA's copy `ehos-data-ca-<resource>`
-  and its address ranges (D-170). Only the chart's settings say which, never the deployment's spec.
+  database and the data CA, with channel binding required, or, for a resource the chart lists as a
+  database outside the installation, the entry's host, port and database, its own CA's copy
+  `ehos-data-ca-<resource>`, its address ranges (D-170) and its channel binding (D-240). Only the
+  chart's settings say which, never the deployment's spec.
 
       iex> binding = %Ehos.Operator.Binding{application: "ledger", environment: "production", resource: "shared", schema: "ehos_ledger_production"}
       iex> Ehos.Operator.Binding.location(binding, %{external_resources: %{}})
-      %{host: "shared-rw.ehos-data.svc", port: 5432, database: "apps", ca: "ehos-data-ca", ranges: nil}
+      %{host: "shared-rw.ehos-data.svc", port: 5432, database: "apps", ca: "ehos-data-ca", ranges: nil, channel_binding: :require}
   """
   @spec location(t(), located()) :: location()
   def location(%__MODULE__{resource: resource}, %{external_resources: external}) do
@@ -312,7 +315,8 @@ defmodule Ehos.Operator.Binding do
           port: entry.port,
           database: entry.database,
           ca: "ehos-data-ca-" <> resource,
-          ranges: entry.address_ranges
+          ranges: entry.address_ranges,
+          channel_binding: entry.channel_binding
         }
 
       :error ->
@@ -321,7 +325,9 @@ defmodule Ehos.Operator.Binding do
           port: 5432,
           database: "apps",
           ca: "ehos-data-ca",
-          ranges: nil
+          ranges: nil,
+          # D-240: an instance EHOS runs offers SCRAM-SHA-256-PLUS; nothing in the chart lowers it.
+          channel_binding: :require
         }
     end
   end
@@ -734,6 +740,10 @@ defmodule Ehos.Operator.Binding do
               }
             },
             %{"name" => "PGSSLROOTCERT", "value" => "/etc/ehos/data-ca/ca.crt"},
+            %{
+              "name" => "PGCHANNELBINDING",
+              "value" => Ehos.ChannelBinding.to_variable(location.channel_binding)
+            },
             %{"name" => "EHOS_SCHEMA", "value" => binding.schema},
             %{"name" => "EHOS_RUNTIME_ROLE", "value" => role_name(binding, :app)}
           ],

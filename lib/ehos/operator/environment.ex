@@ -22,6 +22,7 @@ defmodule Ehos.Operator.Environment do
   environment's.
   """
 
+  alias Ehos.ChannelBinding
   alias Ehos.Cluster.{Quantity, Quota}
 
   @pull_secret "ehos-pull"
@@ -109,7 +110,8 @@ defmodule Ehos.Operator.Environment do
     * `external_resources` — the PostgreSQL databases outside the installation the chart lists,
       by name, each with where it is, the ranges it answers from, the Secret of its managing
       role, the administrator's role, nil when none is given (D-170), and whether the
-      administrator marked it gone for good, false from a chart before it (D-192). A deployment's
+      administrator marked it gone for good, false from a chart before it (D-192), and how its
+      logins are bound to TLS, `:require` from a chart before it (D-240). A deployment's
       resource is one of them only when the chart says so, never from what the governance plane
       wrote. Empty from a chart before it;
     * `data_pull_secrets` — the Secrets in `ehos-data` a pod of EHOS's image there pulls with, as
@@ -152,7 +154,8 @@ defmodule Ehos.Operator.Environment do
           address_ranges: [String.t()],
           managing_role_secret: String.t(),
           administrator_role: String.t() | nil,
-          gone: boolean()
+          gone: boolean(),
+          channel_binding: ChannelBinding.t()
         }
 
   @typedoc "Where some pods run, and the ports an environment's pods may reach them on."
@@ -324,7 +327,8 @@ defmodule Ehos.Operator.Environment do
            {:error,
             "the environment settings' externalResources has an entry that lacks a name, a " <>
               "version, a host, a port, a database, addressRanges, a managingRoleSecret or an " <>
-              "administratorRole, or has one of the wrong kind, gone included"}}
+              "administratorRole, or has one of the wrong kind, gone and channelBinding " <>
+              "included"}}
       end
     end)
   end
@@ -347,7 +351,8 @@ defmodule Ehos.Operator.Environment do
            managing_role_secret: item["managingRoleSecret"],
            administrator_role:
              if(item["administratorRole"] == "", do: nil, else: item["administratorRole"]),
-           gone: item["gone"] == true
+           gone: item["gone"] == true,
+           channel_binding: channel_binding(item["channelBinding"])
          }},
       else: :error
   end
@@ -367,8 +372,15 @@ defmodule Ehos.Operator.Environment do
       {"managingRoleSecret", &text?/1},
       {"administratorRole", &is_binary/1},
       # D-192: absent from a chart before it.
-      {"gone", &(is_nil(&1) or is_boolean(&1))}
+      {"gone", &(is_nil(&1) or is_boolean(&1))},
+      # D-240: absent from a chart before it, which requires binding.
+      {"channelBinding", &(ChannelBinding.parse(&1) != :error)}
     ]
+  end
+
+  defp channel_binding(value) do
+    {:ok, binding} = ChannelBinding.parse(value)
+    binding
   end
 
   defp text?(value), do: is_binary(value) and value != ""

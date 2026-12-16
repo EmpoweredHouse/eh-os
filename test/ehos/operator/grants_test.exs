@@ -404,6 +404,57 @@ defmodule Ehos.Operator.GrantsTest do
     assert options[:hostname] == "shared-rw.ehos-data.svc"
     assert options[:port] == 5432
     assert options[:connect_timeout] == 10_000
+    # D-240: no PGCHANNELBINDING, as before an upgrade, requires channel binding.
+    assert options[:channel_binding] == :require
+  end
+
+  # D-240: the grants and reclaim Jobs' connection (Grants.connection/1), pointed at the impostor
+  # of Ehos.FakePostgres with the variables Ehos.Operator.Binding sets. At require it sends no
+  # password; at prefer the impostor gets it, so the refusal comes from PGCHANNELBINDING.
+  describe "the grants and reclaim Jobs' connection, against an impostor database" do
+    @describetag :tmp_dir
+    @describetag :capture_log
+    @describetag evidence: "D-240"
+
+    test "sends no password at require to a server that asks for it in clear", %{tmp_dir: dir} do
+      server = Ehos.FakePostgres.start!(:cleartext)
+
+      assert impostor_received(server, dir, "require") == [impostor_startup(), :terminate]
+    end
+
+    test "sends no password when PGCHANNELBINDING is not set", %{tmp_dir: dir} do
+      server = Ehos.FakePostgres.start!(:md5)
+
+      assert impostor_received(server, dir, nil) == [impostor_startup(), :terminate]
+    end
+
+    test "ends the session at require with a server that offers no channel binding", %{
+      tmp_dir: dir
+    } do
+      server = Ehos.FakePostgres.start!(:scram)
+
+      assert impostor_received(server, dir, "require") == [impostor_startup(), :terminate]
+    end
+
+    test "sends the password at prefer to a server that asks for it in clear", %{tmp_dir: dir} do
+      server = Ehos.FakePostgres.start!(:cleartext)
+
+      assert impostor_received(server, dir, "prefer") ==
+               [impostor_startup(), {:password, "the-owner-password"}]
+    end
+
+    test "refuses a PGCHANNELBINDING it does not know, by the variable's name" do
+      assert_raise ArgumentError, ~r/\APGCHANNELBINDING is not require, prefer or disable/, fn ->
+        Grants.connection(%{
+          "PGHOST" => "localhost",
+          "PGDATABASE" => "apps",
+          "PGUSER" => "ehos_ledger_production_owner",
+          "PGPASSWORD" => "the-owner-password",
+          "PGSSLROOTCERT" => "/etc/ehos/data-ca/ca.crt",
+          "PGCHANNELBINDING" => "always"
+        })
+      end
+    end
   end
 
   test "the Job reads its variables through JobEnvironment, and stops before connecting without PGHOST" do
@@ -429,7 +480,7 @@ defmodule Ehos.Operator.GrantsTest do
 
   describe "the grants Job" do
     # Outside the sandbox, as the Job connects: the test database has no TLS, so the connection
-    # the Job would make is changed only in that.
+    # the Job would make is changed only in that, and in its channel binding, which needs TLS.
     @describetag :tmp_dir
     test "grants, in one transaction, with the connection the Job's variables describe" do
       suffix = System.unique_integer([:positive])
@@ -492,7 +543,7 @@ defmodule Ehos.Operator.GrantsTest do
 
       connect = fn options ->
         send(test, {:options, options})
-        Postgrex.start_link(Keyword.put(options, :ssl, false))
+        Postgrex.start_link(Keyword.merge(options, ssl: false, channel_binding: :disable))
       end
 
       output = ExUnit.CaptureIO.capture_io(fn -> assert Grants.run(env, connect) == :ok end)
@@ -502,6 +553,7 @@ defmodule Ehos.Operator.GrantsTest do
 
       assert_received {:options, options}
       assert options[:ssl] == [cacertfile: "/nonexistent/ca.crt"]
+      assert options[:channel_binding] == :require
 
       for role <- ["#{schema}_app", "#{schema}_read", "#{schema}_write"] do
         assert %{rows: [[true]]} =
@@ -513,6 +565,40 @@ defmodule Ehos.Operator.GrantsTest do
       end
     end
   end
+
+  # One connection with the Job's options, as Postgrex's pool opens it, with the impostor trusted
+  # through the CA file the Job would mount.
+  defp impostor_received(server, dir, channel_binding) do
+    ca_file = Path.join(dir, "ca.crt")
+
+    File.write!(
+      ca_file,
+      :public_key.pem_encode(Enum.map(server.cacerts, &{:Certificate, &1, :not_encrypted}))
+    )
+
+    env =
+      %{
+        "PGHOST" => "localhost",
+        "PGPORT" => Integer.to_string(server.port),
+        "PGDATABASE" => "apps",
+        "PGUSER" => "ehos_ledger_production_owner",
+        "PGPASSWORD" => "the-owner-password",
+        "PGSSLROOTCERT" => ca_file
+      }
+      |> with_channel_binding(channel_binding)
+
+    assert {:error, _refused} =
+             Postgrex.Protocol.connect([types: Postgrex.DefaultTypes] ++ Grants.connection(env))
+
+    assert_receive {Ehos.FakePostgres, :connection, received}, 5_000
+    received
+  end
+
+  defp with_channel_binding(env, nil), do: env
+  defp with_channel_binding(env, value), do: Map.put(env, "PGCHANNELBINDING", value)
+
+  defp impostor_startup,
+    do: {:startup, %{"user" => "ehos_ledger_production_owner", "database" => "apps"}}
 
   defp mock_variables(variables),
     do: expect(Ehos.Operator.JobEnvironmentMock, :variables, fn -> variables end)

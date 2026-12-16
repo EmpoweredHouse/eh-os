@@ -4,10 +4,10 @@ defmodule Ehos do
   interface that exposes them.
 
   Each context is a boundary of its own inside this one: its `deps:` are the contexts it calls,
-  besides `Ehos.Cluster`, which each inherits from here, and its `exports:` the modules other
-  code may name besides its root. The contexts are layered, so a context depends only on those
-  below it, from `Ehos.Repo`, `Ehos.Clock`, `Ehos.Console`, `Ehos.SignInSessions`, `Ehos.Authority`
-  and `Ehos.Audit` at the bottom to `Ehos.Promotions`, `Ehos.SignIn`, `Ehos.Review` and
+  besides `Ehos.Cluster` and `Ehos.ChannelBinding`, which each inherits from here, and its
+  `exports:` the modules other code may name besides its root. The contexts are layered, so a
+  context depends only on those below it, from `Ehos.Repo`, `Ehos.Clock`, `Ehos.Console`,
+  `Ehos.SignInSessions`, `Ehos.Authority` and `Ehos.Audit` at the bottom to `Ehos.Promotions`, `Ehos.SignIn`, `Ehos.Review` and
   `Ehos.EnvironmentLifecycle` at the top, with `Ehos.Principals` above every kind of principal.
   No context lists `dirty_xrefs:`, so a call or a struct that runs against that order does not
   compile. A context that needs a fact of one above it asks through a protocol of its own,
@@ -20,7 +20,7 @@ defmodule Ehos do
   """
 
   use Boundary,
-    deps: [Ehos.Cluster],
+    deps: [Ehos.Cluster, Ehos.ChannelBinding],
     exports: [
       Accounts,
       Accounts.Person,

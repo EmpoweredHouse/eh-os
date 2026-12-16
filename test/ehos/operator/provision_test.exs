@@ -565,6 +565,91 @@ defmodule Ehos.Operator.ProvisionTest do
     end
   end
 
+  # D-240: the Job, pointed at the impostor of Ehos.FakePostgres, which holds a certificate from
+  # the entry's ca that the check signed in with. At require it sends no password and provisions
+  # nothing; at the entry's prefer the impostor gets the password, so the refusal comes from
+  # PGCHANNELBINDING.
+  describe "a run of the Job against an impostor database" do
+    setup :verify_on_exit!
+
+    @describetag :tmp_dir
+    @describetag :capture_log
+    @describetag evidence: "D-240"
+
+    test "sends no password at require, and says why the managing role is refused", %{
+      tmp_dir: dir
+    } do
+      server = Ehos.FakePostgres.start!(:cleartext)
+
+      expect(Ehos.Operator.JobEnvironmentMock, :variables, fn ->
+        impostor(server, dir, "require")
+      end)
+
+      assert %{"provisioned" => false, "reason" => "ManagingRoleRefused", "message" => message} =
+               ran()
+
+      assert message =~ "set the entry's channelBinding to prefer"
+      assert_receive {Ehos.FakePostgres, :connection, received}
+      assert received == [impostor_startup(), :terminate]
+    end
+
+    test "sends no password when PGCHANNELBINDING is not set", %{tmp_dir: dir} do
+      server = Ehos.FakePostgres.start!(:scram)
+      expect(Ehos.Operator.JobEnvironmentMock, :variables, fn -> impostor(server, dir, nil) end)
+
+      assert %{"provisioned" => false, "reason" => "ManagingRoleRefused"} = ran()
+      assert_receive {Ehos.FakePostgres, :connection, received}
+      assert received == [impostor_startup(), :terminate]
+    end
+
+    test "sends the password at the entry's prefer", %{tmp_dir: dir} do
+      server = Ehos.FakePostgres.start!(:cleartext)
+
+      expect(Ehos.Operator.JobEnvironmentMock, :variables, fn ->
+        impostor(server, dir, "prefer")
+      end)
+
+      assert %{"provisioned" => false} = ran()
+      assert_receive {Ehos.FakePostgres, :connection, received}
+      assert received == [impostor_startup(), {:password, "the-managing-password"}]
+    end
+  end
+
+  # The Job's variables, as Ehos.Operator.ProvisionJob sets them, for the impostor at `server`,
+  # with the impostor's CA as the one the check signed in with.
+  defp impostor(server, dir, channel_binding) do
+    pem = :public_key.pem_encode(Enum.map(server.cacerts, &{:Certificate, &1, :not_encrypted}))
+    ca = Path.join(dir, "impostor-ca.crt")
+    File.write!(ca, pem)
+
+    password()
+    |> variables(password())
+    |> Map.merge(%{
+      "PGHOST" => "localhost",
+      "PGPORT" => Integer.to_string(server.port),
+      "PGDATABASE" => "ehos",
+      "PGUSER" => "ehos_manager",
+      "PGPASSWORD" => "the-managing-password",
+      "PGSSLROOTCERT" => ca,
+      "EHOS_CHECKED_CA_DIGEST" => digest(pem),
+      "EHOS_CHECKED_ROLE" => "ehos_manager"
+    })
+    |> with_channel_binding(channel_binding)
+  end
+
+  defp with_channel_binding(env, nil), do: env
+  defp with_channel_binding(env, value), do: Map.put(env, "PGCHANNELBINDING", value)
+
+  defp impostor_startup do
+    {:startup,
+     %{
+       "user" => "ehos_manager",
+       "database" => "ehos",
+       "application_name" => "ehos-provision",
+       "statement_timeout" => "20000"
+     }}
+  end
+
   # #1720: a CA changed by an upgrade before the object's check, or another role in the same
   # Secret, is not used before a check has seen it.
   describe "a run of the Job given what the check signed in with" do
