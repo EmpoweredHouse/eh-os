@@ -171,7 +171,9 @@ defmodule Ehos.Cluster.TelemetryFloodTest do
       )
 
     during = marker()
-    writer!(namespace(), ~s[echo "#{during}"], %{}, dir)
+    during_pod = writer!(namespace(), ~s[echo "#{during}"], %{}, dir)
+    # The minute starts once the line is written, not once its pod is made.
+    assert await_output(namespace(), during_pod, during), "EHOS's writer did not write"
 
     await_count(
       "EHOS's line written during the flood did not reach its store while the flood ran",
