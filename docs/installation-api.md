@@ -409,3 +409,68 @@ allowed or refused. A refused read is recorded as `assistant_client.read`.
 | 422 | `port` | The URL names a port other than 443 |
 | 422 | `unknown_assistant` | `known` names no AI assistant that EHOS knows |
 | 422 | `host_not_named` | The chart does not name the host of the URL |
+
+## The license
+
+A license turns on the Enterprise features that it names. EHOS runs in full without one. These
+calls read the licenses of the installation and install a license from its file. The console's
+**License** page does the same, through the same functions. Each call needs `ehos.license.manage`
+at the whole platform, which only `ehos.administrator` grants. EHOS checks a license on the
+installation, with no connection to EmpoweredHouse.
+
+| Call | Answer |
+| --- | --- |
+| `GET /api/v1/license` | 200, the reading below |
+| `POST /api/v1/license` | 201, the license that EHOS installed |
+
+The body of `POST` holds the license as its file holds it:
+
+```json
+{"license": "eyJhbGciOiJFZDI1NTE5Ii..."}
+```
+
+The reading:
+
+```json
+{
+  "identifier": "Jm4m0J3rkq9tZr6lJb5u3Xb2bJ1qk0bG6qkQ1vZ0b4E",
+  "state": "ee",
+  "in_force": {"jti": "...", "edition": "ee", "org": "Kestrow", "features": ["..."],
+               "report": 7, "issued_at": "2026-12-16T10:00:00Z",
+               "not_before": "2026-12-16T10:00:00Z", "expires_at": "2027-12-16T10:00:00Z",
+               "in_force": true},
+  "licenses": [],
+  "known_features": []
+}
+```
+
+- `identifier` is the identifier of the installation. A license names it, so a license works on
+  one installation only.
+- `state` is `unregistered` with no license, `ce` with a Community license in force, `ee` with an
+  Enterprise license in force, and `ee_lapsed` when the last Enterprise license has ended.
+- `in_force` is the license in force, or `null`. It is the newest Enterprise license whose period
+  includes the current time, or else the newest Community license.
+- `licenses` lists each license that the installation holds, the newest first.
+- `report` is the number of days between two reports, or `none`.
+- `expires_at` is `null` for a Community license, which has no end.
+- `known_features` lists the Enterprise features that this version of EHOS knows. A license can
+  name a feature that is not in the list; the feature stays off.
+
+Each installation is recorded as `license.install`, allowed or refused. A refused read is recorded
+as `license.read`.
+
+| Status | `error` | When |
+| --- | --- | --- |
+| 403 | `forbidden` | `ehos.license.manage` is not held at the whole platform |
+| 422 | `malformed`, `typ`, `alg`, `key_in_header`, `claims` | The file is not a license of EHOS |
+| 422 | `kid_unknown` | This version of EHOS does not know the key that signed the license |
+| 422 | `kid_revoked` | The key that signed the license is revoked |
+| 422 | `signature` | The signature does not match the content of the license |
+| 422 | `kid_edition` | The key that signed the license does not sign licenses of its edition and report |
+| 422 | `iss` | EmpoweredHouse did not issue the license |
+| 422 | `sub` | The license is for another installation |
+| 422 | `edition`, `features`, `report`, `exp` | A claim of the license is not valid |
+| 422 | `iat` | The license was issued after the time of the installation, by more than 60 seconds |
+| 422 | `expired` | The Enterprise license has ended |
+| 422 | `jti_revoked` | EmpoweredHouse revoked the license |
+| 422 | `superseded` | The installation holds a later license that replaces this one, so EHOS did not keep it |

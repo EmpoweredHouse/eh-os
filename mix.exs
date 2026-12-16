@@ -300,6 +300,9 @@ defmodule Ehos.MixProject do
         "deps.audit",
         # Hex's own tasks are not loaded inside an alias, so this one runs as a separate command.
         "cmd mix hex.audit",
+        # The ledger, which the cluster tests deploy, locks its own versions (#2598). Hex's audit
+        # reads the fetched dependencies; `--check-locked` fails rather than change the lock.
+        "cmd --cd test/apps/ledger mix do deps.get --check-locked + hex.audit",
         "dialyzer",
         # D-159: the developer tools' own gate, in their project (tools/ehos_dev/mix.exs).
         "cmd --cd tools/ehos_dev mix check",

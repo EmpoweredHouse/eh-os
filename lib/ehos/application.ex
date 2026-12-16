@@ -27,7 +27,7 @@ defmodule Ehos.Application do
   alias Ehos.Installation.Domain.Checker, as: DomainChecker
   alias Ehos.SignIn.Pruner
 
-  # D-65, D-98, D-146, D-158, D-155, #129, D-110, D-145, D-171, D-203: the processes a governance
+  # D-65, D-98, D-146, D-158, D-155, #129, D-110, D-145, D-171, D-203, D-212: the processes a governance
   # node starts beside the ones it always does, each on in a release. config/dev.exs, config/conformance.exs and
   # config/test.exs turn some off with `config :ehos, Ehos.Application, starts: [...]`, so EHOS run
   # from source does not poll or expire what the cluster's governance plane owns, and a test runs a
@@ -42,6 +42,7 @@ defmodule Ehos.Application do
     data_sessions: true,
     pruner: true,
     trusted: true,
+    licensing: true,
     refusals_flush: true,
     unrecorded_flush: true
   ]
@@ -57,6 +58,7 @@ defmodule Ehos.Application do
           data_sessions: boolean(),
           pruner: boolean(),
           trusted: boolean(),
+          licensing: boolean(),
           refusals_flush: boolean(),
           unrecorded_flush: boolean()
         }
@@ -203,11 +205,14 @@ defmodule Ehos.Application do
   @spec children(settings()) :: [Supervisor.module_spec()]
   def children(%{role: :governance} = settings) do
     # D-149: the data gateway's calls, on a listener, a pool and a certificate of their own.
+    # D-212: the licenses this node holds in memory, checked.
     [
       EhosWeb.Telemetry,
       Ehos.Repo,
       # D-33: read once at start; EHOS does not serve without a key to sign credentials with.
       Ehos.Credentials.Keys,
+      # D-212: the keys that may sign a license, and what the release revokes, read once at start.
+      Ehos.Licensing.Keys,
       {Phoenix.PubSub, name: Ehos.PubSub},
       # D-80: the API's limits per principal, counted on this node.
       {Ehos.RateLimit.Counter, clean_period: :timer.minutes(1)},
@@ -243,6 +248,7 @@ defmodule Ehos.Application do
       {Ehos.Audit.Unrecorded, flush: settings.starts.unrecorded_flush}
     ] ++
       started_if(settings.starts.trusted, Ehos.DeploymentIdentities.Trusted) ++
+      started_if(settings.starts.licensing, Ehos.Licensing.Node) ++
       tls(settings) ++
       [EhosWeb.Endpoint] ++
       health_server(settings) ++

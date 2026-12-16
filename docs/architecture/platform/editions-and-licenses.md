@@ -2,7 +2,7 @@
 
 <!-- generated: concept editions-and-licenses -->
 
-**Maturity:** [Decided](../../ADR.md#d-20) ([what it means](../glossary.md#how-real-a-part-is))
+**Maturity:** [Building](../../plans/licensing.md) ([what it means](../glossary.md#how-real-a-part-is))
 
 **Records:** [D-20](../../ADR.md#d-20), [D-212](../../adr/0212-an-installation-runs-without-a-license-and-turns-on-enterprise-features-from-a-signed-license-checked-offline-valid-for-the-period-bought.md), [D-236](../../adr/0236-community-licenses-are-signed-online-with-a-secret-of-the-license-server-and-enterprise-licenses-offline-with-a-key-the-founders-keep.md)
 
@@ -41,8 +41,21 @@ forbids removing the check that keeps a feature off ([D-211](../../adr/0211-eh-o
 
 ## What runs today
 
-Nothing of this is built. eh-os has no license file yet, every installation runs every feature, no
-license is checked and no report is sent. No Enterprise feature exists yet, so nothing is withheld.
+The [licensing plan](../../plans/licensing.md) builds this in phases. The governance plane makes
+the installation's key pair at its first start and keeps it in its database. An administrator of
+the platform installs a license from a file, in the console or with `ehosctl`. Each node checks it
+with no network call. Each node keeps the licenses in memory and computes from its clock the
+license in force. The public keys and the revocations come in a file that each release carries.
+
+Where it falls short of the target:
+
+- **No registration and no report.** The governance plane calls no license server. An
+  installation stays unregistered until an administrator installs a license by hand. A revocation
+  reaches it only with a release. The check of a signed statement that revokes a key is built, but
+  nothing brings one yet.
+- **No Enterprise feature exists yet**, so nothing is withheld, and the release trusts no
+  production key yet, so no license installs outside a test.
+- **The code is not published yet** under the Elastic License 2.0.
 
 ## What it will not protect against
 

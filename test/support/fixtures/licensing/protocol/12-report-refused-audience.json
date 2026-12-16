@@ -1,0 +1,46 @@
+{
+  "decoded": [
+    {
+      "at": "/request/body",
+      "claims": {
+        "applications": 3,
+        "aud": "https://license.example",
+        "environments": 2,
+        "features_in_use": [],
+        "iat": 1798020000,
+        "iss": "U1N5wnnq_67m9UrZKyDsczrM9GydWm-qomyEa_Bh7s8",
+        "jti": "2d7a4f10-0c9e-4e61-8b3a-7f5e1d2c3b06",
+        "license": "6f1d2c64-2a0e-4c55-9d0b-3b8f0f6c7a11",
+        "utility_services": 1,
+        "version": "1.0.0"
+      },
+      "header": {
+        "alg": "Ed25519",
+        "kid": "U1N5wnnq_67m9UrZKyDsczrM9GydWm-qomyEa_Bh7s8",
+        "typ": "ehos-report+jwt"
+      }
+    }
+  ],
+  "description": "A report whose aud is another address, so one sent elsewhere cannot be replayed here. The server refuses it and keeps nothing.",
+  "name": "12-report-refused-audience",
+  "request": {
+    "body": "eyJhbGciOiJFZDI1NTE5Iiwia2lkIjoiVTFONXdubnFfNjdtOVVyWkt5RHNjenJNOUd5ZFdtLXFvbXlFYV9CaDdzOCIsInR5cCI6ImVob3MtcmVwb3J0K2p3dCJ9.eyJhcHBsaWNhdGlvbnMiOjMsImF1ZCI6Imh0dHBzOi8vbGljZW5zZS5leGFtcGxlIiwiZW52aXJvbm1lbnRzIjoyLCJmZWF0dXJlc19pbl91c2UiOltdLCJpYXQiOjE3OTgwMjAwMDAsImlzcyI6IlUxTjV3bm5xXzY3bTlVclpLeURzY3pyTTlHeWRXbS1xb215RWFfQmg3czgiLCJqdGkiOiIyZDdhNGYxMC0wYzllLTRlNjEtOGIzYS03ZjVlMWQyYzNiMDYiLCJsaWNlbnNlIjoiNmYxZDJjNjQtMmEwZS00YzU1LTlkMGItM2I4ZjBmNmM3YTExIiwidXRpbGl0eV9zZXJ2aWNlcyI6MSwidmVyc2lvbiI6IjEuMC4wIn0.b6cBZPBL1yoFtnOGTTdlWRMCQ6v-YsvaiMv-rwrFzdeNt0mlVf1FG8amlTRpHNE2DBHB41V_iAV7LUjZY41FDQ",
+    "headers": {
+      "accept": "application/json",
+      "content-type": "application/jwt"
+    },
+    "method": "POST",
+    "path": "/api/v1/reports"
+  },
+  "response": {
+    "body": {
+      "error": "invalid_audience",
+      "error_description": "The report is addressed to another server."
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "status": 400
+  },
+  "time": 1798020000
+}

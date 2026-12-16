@@ -97,6 +97,12 @@ governance:
         secretName: ehos-github-app
         # -- The key of the client secret in that Secret.
         secretKey: clientSecret
+  license:
+    # -- The address of the license server, an `https` URL such as
+    # `https://get-license.empowered.house` (D-212). Empty: the installation makes no call to it,
+    # and an administrator installs each license from a file. Set: the egress proxy also admits its
+    # host. The chart refuses an address that is not `https`, or that names a port other than 443.
+    serverUrl: ""
   secretKeyBase:
     # -- An existing secret holding the key that signs sessions, under `secret-key-base`. When
     # empty, the chart creates one and keeps its value across upgrades and reinstalls. Tools that
@@ -266,8 +272,9 @@ governance:
   # -- Where the governance plane may connect (D-125, #582): the cluster's DNS and API, its
   # database, OpenBao, the log store, the SMTP relay's port, and the internet only through a proxy
   # that admits the hosts named here, the hosts in `governance.assistants.clientHosts`, and
-  # `github.com` and `api.github.com` while `governance.github.app.clientId` is set. Nothing else,
-  # its other namespaces and the cloud's metadata service included.
+  # `github.com` and `api.github.com` while `governance.github.app.clientId` is set, and the host
+  # of `governance.license.serverUrl` while it is set. Nothing else, its other namespaces and the
+  # cloud's metadata service included.
   egress:
     proxy:
       # -- The hosts the governance plane may reach on the internet, over HTTPS on port 443 alone,

@@ -188,6 +188,8 @@ defmodule Ehos.Audit do
     "domain.remove" => "Remove a domain's mapping to an application (D-155)",
     "assistant_client.read" =>
       "Read the AI assistant clients the installation lists (recorded only when refused, D-214)",
+    "license.read" => "Read the installation's licenses (recorded only when refused, D-212)",
+    "license.install" => "Install a license on the installation (D-212)",
     "assistant_client.add" => "List the URL of an AI assistant's client (D-214)",
     "assistant_client.remove" =>
       "Remove the URL of an AI assistant's client, and end its sign-ins (D-214)",

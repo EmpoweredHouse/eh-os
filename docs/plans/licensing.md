@@ -36,16 +36,17 @@ wrote the plan briefs it and checks its result.
 | --- | --- | --- |
 | 0 · eh-os under the Elastic License 2.0 | ☐ | [#2578](https://github.com/EmpoweredHouse/eh-os/issues/2578), waits for the lawyer |
 | 1 · The license server's key is a secret: the record that replaces D-213 | ☑ | [#2587](https://github.com/EmpoweredHouse/eh-os/issues/2587), [#2594](https://github.com/EmpoweredHouse/eh-os/pull/2594) |
-| 2 · The core in eh-os, with no network | ☐ | — |
-| 3 · The protocol's examples | ☐ | — |
+| 2 · The core in eh-os, with no network | ◐ | [#2589](https://github.com/EmpoweredHouse/eh-os/issues/2589), [#2595](https://github.com/EmpoweredHouse/eh-os/pull/2595) (merged), [ehos-tools#1667](https://github.com/EmpoweredHouse/ehos-tools/pull/1667) |
+| 3 · The protocol's examples | ☑ | [#2588](https://github.com/EmpoweredHouse/eh-os/issues/2588), [#2592](https://github.com/EmpoweredHouse/eh-os/pull/2592) |
 | 4 · The license server in `ehos_license` | ☐ | — |
 | 5 · eh-os online: registration and the report | ☐ | — |
 | 6 · Live, and the run on Kestrow | ☐ | — |
 
-**Current:** phase 1 is done (16 December 2026): the user accepted D-236, under which the license server signs CE licenses with a secret and the founders sign EE licenses offline, each edition with a key and an offline standby; the EE key also signs CE licenses whose `report` is `none`.
+**Current:** phases 1 and 3 are done (16 December 2026), and phase 2's eh-os part is merged: an installation checks and installs a license offline, and the License page and API show it. Phase 2's `ehosctl license show` and `install` are in ehos-tools#1667. The user accepted D-236, under which the license server signs CE licenses with a secret and the founders sign EE licenses offline, each edition with a key and an offline standby; the EE key also signs CE licenses whose `report` is `none`. The protocol's examples and its reference page, `docs/licensing-protocol.md`, follow D-236.
 
-**Next:** phases 2 and 3, each in a session of its own, follow D-236's keys; phase 4 can start once phase 3's examples exist. Phase 0 starts when the lawyer
-answers on #2578.
+**Next:** ehos-tools#1667 merges, which closes phase 2. Phase 4 can start now: it copies the examples in
+`test/support/fixtures/licensing/protocol/` into `ehos_license`. Phase 5 can start now too, on
+the core phase 2 merged. Phase 0 starts when the lawyer answers on #2578.
 
 Phase 0 runs at any time and blocks nothing. Phases 1, 2 and 3 touch different files and run
 beside each other. Phase 4 needs phase 1's record accepted and phase 3's examples. Phase 5 needs

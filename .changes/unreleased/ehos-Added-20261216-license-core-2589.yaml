@@ -1,0 +1,7 @@
+project: ehos
+kind: Added
+body: Installation › License shows the identifier of the installation, its state and the license in force, and installs a license from its file. EHOS checks each license on the installation, with no connection to EmpoweredHouse. `GET` and `POST /api/v1/license` do the same. The chart value `governance.license.serverUrl` names the license server; it is empty by default, and EHOS makes no call to it yet.
+time: 2026-12-16T10:00:00.000000+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/eh-os#2589
