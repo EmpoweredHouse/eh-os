@@ -32,7 +32,12 @@ defmodule Ehos.DockerfileTest do
   end
 
   test "the release's own scripts add nothing to the code path" do
-    for script <- ["rel/env.sh.eex" | Path.wildcard("rel/overlays/bin/*")] do
+    overlays =
+      "rel/overlays/**/*" |> Path.wildcard(match_dot: true) |> Enum.filter(&File.regular?/1)
+
+    assert "rel/overlays/bin/migrate" in overlays
+
+    for script <- ["rel/env.sh.eex" | overlays] do
       assert env_sh_refusals(script, File.read!(script)) == []
     end
 
