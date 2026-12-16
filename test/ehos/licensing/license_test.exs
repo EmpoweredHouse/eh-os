@@ -32,7 +32,7 @@ defmodule Ehos.Licensing.LicenseTest do
                 iat: @now,
                 nbf: @now,
                 exp: @now + 30 * @day,
-                kid: JOSE.JWK.thumbprint(c.key),
+                kid: kid(c.key, :ee),
                 token: token
               }}
   end
@@ -65,6 +65,9 @@ defmodule Ehos.Licensing.LicenseTest do
 
       assert refused(c, claims(@sub, @now, %{"iss" => "get-license.example"})) ==
                {:error, :iss}
+
+      assert refused(c, claims(@sub, @now, %{"iss" => "get-license.empowered.house"})) ==
+               {:error, :iss}
     end
 
     test "with no typ, an alg other than Ed25519, or a key in its header", c do
@@ -72,13 +75,13 @@ defmodule Ehos.Licensing.LicenseTest do
 
       assert License.verify(sign(c.key, claims, %{"typ" => :drop}), c.context) == {:error, :typ}
 
-      assert License.verify(forged(c.key, claims, %{"alg" => "EdDSA"}), c.context) ==
+      assert License.verify(forged(c.key.ce, claims, %{"alg" => "EdDSA"}), c.context) ==
                {:error, :alg}
 
-      assert License.verify(forged(c.key, claims, %{"alg" => "none"}), c.context) ==
+      assert License.verify(forged(c.key.ce, claims, %{"alg" => "none"}), c.context) ==
                {:error, :alg}
 
-      {_modules, public} = c.key |> JOSE.JWK.to_public() |> JOSE.JWK.to_map()
+      {_modules, public} = c.key.ce |> JOSE.JWK.to_public() |> JOSE.JWK.to_map()
 
       for field <- [%{"jwk" => public}, %{"jku" => "https://k.example"}, %{"x5u" => "https://x"}] do
         assert License.verify(sign(c.key, claims, field), c.context) == {:error, :key_in_header}
@@ -90,17 +93,26 @@ defmodule Ehos.Licensing.LicenseTest do
 
       assert License.verify(sign(signing_key(), claims), c.context) == {:error, :kid_unknown}
 
-      revoked = %{c.context | revoked_kids: MapSet.new([JOSE.JWK.thumbprint(c.key)])}
+      revoked = %{c.context | revoked_kids: MapSet.new([kid(c.key, :ce)])}
       assert License.verify(sign(c.key, claims), revoked) == {:error, :kid_revoked}
     end
 
     test "with a kid it does not sign for", c do
-      other = signing_key()
-      context = %{c.context | keys: Map.put(c.context.keys, JOSE.JWK.thumbprint(other), other)}
+      other = new_key()
+      trusted = %{jwk: JOSE.JWK.to_public(other), edition: :ce, role: :signing}
+      context = %{c.context | keys: Map.put(c.context.keys, JOSE.JWK.thumbprint(other), trusted)}
 
       token = sign(c.key, claims(@sub, @now), %{"kid" => JOSE.JWK.thumbprint(other)})
 
       assert License.verify(token, context) == {:error, :signature}
+    end
+
+    test "signed with the key of the other edition", c do
+      assert License.verify(sign(c.key.ce, ee_claims(@sub, @now)), c.context) ==
+               {:error, :kid_edition}
+
+      assert License.verify(sign(c.key.ee, claims(@sub, @now)), c.context) ==
+               {:error, :kid_edition}
     end
 
     test "when its jti is revoked", c do
@@ -133,9 +145,9 @@ defmodule Ehos.Licensing.LicenseTest do
       end
     end
 
-    test "issued ahead of the clock by more than five minutes", c do
-      assert {:ok, _license} = License.verify(sign(c.key, claims(@sub, @now + 300)), c.context)
-      assert refused(c, claims(@sub, @now + 301)) == {:error, :iat}
+    test "issued ahead of the clock by more than 60 seconds", c do
+      assert {:ok, _license} = License.verify(sign(c.key, claims(@sub, @now + 60)), c.context)
+      assert refused(c, claims(@sub, @now + 61)) == {:error, :iat}
     end
 
     test "with an unknown edition, or a claim missing", c do
@@ -172,7 +184,7 @@ defmodule Ehos.Licensing.LicenseTest do
 
   defp context(key) do
     %{
-      keys: %{JOSE.JWK.thumbprint(key) => JOSE.JWK.to_public(key)},
+      keys: trusted([key]).keys,
       revoked_kids: MapSet.new(),
       revoked_jtis: MapSet.new(),
       sub: @sub,

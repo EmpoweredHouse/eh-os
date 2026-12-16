@@ -43,7 +43,8 @@ defmodule EhosWeb.LicenseController do
   defp token(%{"license" => token}) when is_binary(token), do: String.trim(token)
   defp token(_params), do: nil
 
-  defp refused(conn, reason), do: refuse(conn, status(reason), reason, LicenseLive.refusal(reason))
+  defp refused(conn, reason),
+    do: refuse(conn, status(reason), reason, LicenseLive.refusal(reason))
 
   defp status(:forbidden), do: :forbidden
   defp status(_reason), do: :unprocessable_entity

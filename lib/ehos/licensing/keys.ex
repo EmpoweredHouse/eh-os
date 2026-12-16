@@ -5,7 +5,10 @@ defmodule Ehos.Licensing.Keys do
   stays in it for good, and a revoked EE license's `jti` stays until a day after its `exp`.
 
   The file is a JSON object: `keys`, a list of Ed25519 public keys as JWKs, each with its `kid`,
-  the key's RFC 7638 thumbprint; `revoked_kids`, a list of `kid`s; `revoked_jtis`, a list of
+  the key's RFC 7638 thumbprint; `edition`, `ce` or `ee`, the only edition whose licenses it may
+  sign; and `role`, `signing` for the key that signs that edition's licenses and `standby` for the
+  key EmpoweredHouse keeps offline, the only one that may sign a statement that a key of its
+  edition is revoked; `revoked_kids`, a list of `kid`s; `revoked_jtis`, a list of
   `{"jti", "exp"}`. It is read once, as the governance plane starts, and kept in
   `:persistent_term`; a file that does not read stops the node, since the release is broken.
   """
@@ -14,14 +17,17 @@ defmodule Ehos.Licensing.Keys do
   defstruct @enforce_keys
 
   @typedoc """
-  The trusted public keys, by `kid`; the revoked `kid`s; and the revoked `jti`s, each with the
-  `exp` of its license.
+  The trusted public keys, by `kid`, each with its edition and role; the revoked `kid`s; and the
+  revoked `jti`s, each with the `exp` of its license.
   """
   @type t :: %__MODULE__{
-          keys: %{optional(String.t()) => JOSE.JWK.t()},
+          keys: %{optional(String.t()) => key()},
           revoked_kids: MapSet.t(String.t()),
           revoked_jtis: %{optional(String.t()) => integer()}
         }
+
+  @typedoc "A trusted public key, the only edition whose licenses it may sign, and its role."
+  @type key :: %{jwk: JOSE.JWK.t(), edition: :ce | :ee, role: :signing | :standby}
 
   @doc "The file the release carries."
   @spec path() :: Path.t()
@@ -71,11 +77,18 @@ defmodule Ehos.Licensing.Keys do
     end
   end
 
-  @doc "A key set with `public` keys alone, each a JOSE key, and nothing revoked."
-  @spec new([JOSE.JWK.t()]) :: t()
-  def new(public) do
+  @doc """
+  A key set with `signing` keys alone, each a JOSE key with the edition whose licenses it signs,
+  and nothing revoked.
+  """
+  @spec new([{:ce | :ee, JOSE.JWK.t()}]) :: t()
+  def new(signing) do
     %__MODULE__{
-      keys: Map.new(public, &{JOSE.JWK.thumbprint(&1), JOSE.JWK.to_public(&1)}),
+      keys:
+        Map.new(signing, fn {edition, jwk} ->
+          {JOSE.JWK.thumbprint(jwk),
+           %{jwk: JOSE.JWK.to_public(jwk), edition: edition, role: :signing}}
+        end),
       revoked_kids: MapSet.new(),
       revoked_jtis: %{}
     }
@@ -84,25 +97,44 @@ defmodule Ehos.Licensing.Keys do
   defp public_keys(keys) do
     Enum.reduce_while(keys, {:ok, %{}}, fn key, {:ok, acc} ->
       case public_key(key) do
-        {:ok, kid, jwk} when not is_map_key(acc, kid) -> {:cont, {:ok, Map.put(acc, kid, jwk)}}
-        {:ok, kid, _jwk} -> {:halt, {:error, "the key #{kid} is listed twice"}}
+        {:ok, kid, key} when not is_map_key(acc, kid) -> {:cont, {:ok, Map.put(acc, kid, key)}}
+        {:ok, kid, _key} -> {:halt, {:error, "the key #{kid} is listed twice"}}
         {:error, reason} -> {:halt, {:error, reason}}
       end
     end)
   end
 
-  defp public_key(%{"kty" => "OKP", "crv" => "Ed25519", "x" => x, "kid" => kid} = key)
-       when is_binary(x) and is_binary(kid) and not is_map_key(key, "d") do
+  defp public_key(
+         %{
+           "kty" => "OKP",
+           "crv" => "Ed25519",
+           "x" => x,
+           "kid" => kid,
+           "edition" => edition,
+           "role" => role
+         } = key
+       )
+       when is_binary(x) and is_binary(kid) and edition in ["ce", "ee"] and
+              role in ["signing", "standby"] and not is_map_key(key, "d") do
     jwk = JOSE.JWK.from_map(%{"kty" => "OKP", "crv" => "Ed25519", "x" => x})
+    # Both lists are fixed, so the atoms exist.
+    trusted = %{
+      jwk: jwk,
+      edition: String.to_existing_atom(edition),
+      role: String.to_existing_atom(role)
+    }
 
     if JOSE.JWK.thumbprint(jwk) == kid,
-      do: {:ok, kid, jwk},
+      do: {:ok, kid, trusted},
       else: {:error, "the kid #{kid} is not its key's thumbprint"}
   rescue
     _ -> {:error, "a key is not an Ed25519 public key"}
   end
 
-  defp public_key(_key), do: {:error, "a key is not an Ed25519 public key with its kid"}
+  defp public_key(_key),
+    do:
+      {:error,
+       "a key is not an Ed25519 public key with its kid, its edition, ce or ee, and its role, signing or standby"}
 
   defp strings(list) do
     if Enum.all?(list, &is_binary/1),

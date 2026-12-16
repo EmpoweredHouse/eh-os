@@ -28,12 +28,11 @@ defmodule Ehos.Licensing.KeysTest do
   end
 
   test "the comparison names a key or a revocation that went too soon" do
-    key = signing_key()
-    kid = JOSE.JWK.thumbprint(key)
+    keys = signing_key()
     now = 1_800_000_000
 
     previous = %{
-      trusted([key])
+      trusted([keys])
       | revoked_kids: MapSet.new(["old-kid"]),
         revoked_jtis: %{"ended" => now - @day - 1, "running" => now}
     }
@@ -43,11 +42,16 @@ defmodule Ehos.Licensing.KeysTest do
     assert removed(previous, previous, now) == []
 
     assert Enum.sort(removed(previous, empty, now)) ==
-             Enum.sort([{:key, kid}, {:revoked_kid, "old-kid"}, {:revoked_jti, "running"}])
+             Enum.sort([
+               {:key, kid(keys, :ce)},
+               {:key, kid(keys, :ee)},
+               {:revoked_kid, "old-kid"},
+               {:revoked_jti, "running"}
+             ])
   end
 
   test "a key that is not its thumbprint, a private key, or a list of another shape is refused" do
-    key = signing_key()
+    key = new_key()
     {_modules, public} = key |> JOSE.JWK.to_public() |> JOSE.JWK.to_map()
     {_modules, private} = JOSE.JWK.to_map(key)
     kid = JOSE.JWK.thumbprint(key)
@@ -56,17 +60,28 @@ defmodule Ehos.Licensing.KeysTest do
       Jason.encode!(%{"keys" => keys, "revoked_kids" => kids, "revoked_jtis" => jtis})
     end
 
-    assert {:ok, %Keys{keys: %{^kid => _jwk}}} =
-             Keys.parse(file.([Map.put(public, "kid", kid)], [], []))
+    entry = Map.merge(public, %{"kid" => kid, "edition" => "ee", "role" => "standby"})
 
-    assert Keys.parse(file.([Map.put(public, "kid", "another")], [], [])) ==
+    assert {:ok, %Keys{keys: %{^kid => %{edition: :ee, role: :standby}}}} =
+             Keys.parse(file.([entry], [], []))
+
+    assert {:ok, %Keys{keys: %{^kid => %{edition: :ce, role: :signing}}}} =
+             Keys.parse(file.([%{entry | "role" => "signing", "edition" => "ce"}], [], []))
+
+    assert Keys.parse(file.([%{entry | "kid" => "another"}], [], [])) ==
              {:error, "the kid another is not its key's thumbprint"}
 
-    assert Keys.parse(file.([Map.put(private, "kid", kid)], [], [])) ==
-             {:error, "a key is not an Ed25519 public key with its kid"}
+    refused =
+      {:error,
+       "a key is not an Ed25519 public key with its kid, its edition, ce or ee, and its role, signing or standby"}
 
-    assert Keys.parse(file.([Map.put(public, "kid", kid), Map.put(public, "kid", kid)], [], [])) ==
-             {:error, "the key #{kid} is listed twice"}
+    assert Keys.parse(file.([Map.merge(private, Map.delete(entry, "x"))], [], [])) == refused
+    assert Keys.parse(file.([Map.delete(entry, "role")], [], [])) == refused
+    assert Keys.parse(file.([%{entry | "role" => "primary"}], [], [])) == refused
+    assert Keys.parse(file.([Map.delete(entry, "edition")], [], [])) == refused
+    assert Keys.parse(file.([%{entry | "edition" => "both"}], [], [])) == refused
+
+    assert Keys.parse(file.([entry, entry], [], [])) == {:error, "the key #{kid} is listed twice"}
 
     assert Keys.parse(file.([], [1], [])) ==
              {:error, "revoked_kids holds something other than a kid"}

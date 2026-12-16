@@ -61,6 +61,10 @@ defmodule Ehos.Licensing do
   @spec enabled?(String.t()) :: boolean()
   def enabled?(feature), do: Node.enabled?(feature)
 
+  @doc "The longest license the installation keeps, in bytes."
+  @spec max_license_bytes() :: pos_integer()
+  def max_license_bytes, do: License.max_length()
+
   @doc "The installation's identifier: its public key's RFC 7638 thumbprint."
   @spec identifier() :: String.t()
   def identifier, do: Store.identity().kid

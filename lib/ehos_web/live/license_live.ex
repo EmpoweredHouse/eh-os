@@ -17,7 +17,6 @@ defmodule EhosWeb.LicenseLive do
   on_mount {EhosWeb.ObjectHooks, :installation}
 
   alias Ehos.Licensing
-  alias Ehos.Licensing.License
 
   @impl true
   def render(assigns) do
@@ -112,7 +111,7 @@ defmodule EhosWeb.LicenseLive do
          |> allow_upload(:license,
            accept: :any,
            max_entries: 1,
-           max_file_size: License.max_length()
+           max_file_size: Licensing.max_license_bytes()
          )}
 
       {:error, :forbidden} ->
@@ -204,6 +203,11 @@ defmodule EhosWeb.LicenseLive do
     do:
       "This version of EHOS does not know the key that signed the license. Upgrade EHOS, then " <>
         "install the license again."
+
+  def refusal(:kid_edition),
+    do:
+      "The key that signed the license does not sign licenses of its edition. Ask " <>
+        "EmpoweredHouse for a license signed with the key of its edition."
 
   def refusal(:kid_revoked),
     do:

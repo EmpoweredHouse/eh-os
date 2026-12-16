@@ -30,8 +30,10 @@ defmodule Ehos.Licensing.ReleaseImpl do
 
   @behaviour Ehos.Licensing.Release
 
+  alias Ehos.Licensing.Keys
+
   @impl true
-  def keys, do: Ehos.Licensing.Keys.get()
+  def keys, do: Keys.get()
 
   @impl true
   def features, do: []

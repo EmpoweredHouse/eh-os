@@ -66,8 +66,9 @@ concepts:
   editions-and-licenses:
     area: platform
     title: Editions and licenses
-    badge: decided
+    badge: building
     records: [D-20, D-212, D-213]
+    plans: [licensing.md]
 
   # The agreement
   contract-origin:

@@ -12,13 +12,24 @@ defmodule Ehos.LicensingFixtures do
 
   @day 86_400
 
-  @doc "A new Ed25519 key that signs licenses."
-  @spec signing_key() :: JOSE.JWK.t()
-  def signing_key, do: JOSE.JWK.generate_key({:okp, :Ed25519})
+  @typedoc "A new Ed25519 key for each edition, as the license server signs with one per edition."
+  @type signing_keys :: %{ce: JOSE.JWK.t(), ee: JOSE.JWK.t()}
 
-  @doc "A release's keys that trust `keys` alone and revoke nothing."
-  @spec trusted([JOSE.JWK.t()]) :: Keys.t()
-  def trusted(keys), do: Keys.new(keys)
+  @doc "A new Ed25519 key for each edition that signs its licenses."
+  @spec signing_key() :: signing_keys()
+  def signing_key, do: %{ce: new_key(), ee: new_key()}
+
+  @doc "A new Ed25519 key."
+  @spec new_key() :: JOSE.JWK.t()
+  def new_key, do: JOSE.JWK.generate_key({:okp, :Ed25519})
+
+  @doc "The `kid` of the key that signs `edition` among `keys`."
+  @spec kid(signing_keys(), :ce | :ee) :: String.t()
+  def kid(keys, edition), do: JOSE.JWK.thumbprint(Map.fetch!(keys, edition))
+
+  @doc "A release's keys that trust each of `keys` for its edition, and revoke nothing."
+  @spec trusted([signing_keys()]) :: Keys.t()
+  def trusted(keys), do: keys |> Enum.flat_map(&Map.to_list/1) |> Keys.new()
 
   @doc """
   The claims of a license for the installation `sub` at `now`: CE by default, with no `exp` and
@@ -27,7 +38,7 @@ defmodule Ehos.LicensingFixtures do
   @spec claims(String.t(), integer(), map()) :: map()
   def claims(sub, now, overrides \\ %{}) do
     %{
-      "iss" => "get-license.empowered.house",
+      "iss" => "https://get-license.empowered.house",
       "sub" => sub,
       "org" => "Kestrow",
       "edition" => "ce",
@@ -54,11 +65,17 @@ defmodule Ehos.LicensingFixtures do
   end
 
   @doc """
-  `claims` signed with `key` as a license, with the header D-212 names; `header` replaces or adds
-  fields, and a field set to `:drop` is left out.
+  `claims` signed as a license with the key of their edition among `keys`, or with the one key
+  given, with the header D-212 names; `header` replaces or adds fields, and a field set to `:drop`
+  is left out.
   """
-  @spec sign(JOSE.JWK.t(), map(), map()) :: String.t()
-  def sign(key, claims, header \\ %{}) do
+  @spec sign(signing_keys() | JOSE.JWK.t(), map(), map()) :: String.t()
+  def sign(keys, claims, header \\ %{})
+
+  def sign(%{ce: ce, ee: ee}, claims, header),
+    do: sign(if(claims["edition"] == "ee", do: ee, else: ce), claims, header)
+
+  def sign(%JOSE.JWK{} = key, claims, header) do
     header =
       %{"alg" => "Ed25519", "typ" => "ehos-license+jwt", "kid" => JOSE.JWK.thumbprint(key)}
       |> Map.merge(header)

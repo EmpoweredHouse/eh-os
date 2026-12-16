@@ -61,7 +61,7 @@ defmodule Ehos.Licensing.Store do
   @doc """
   Keeps `license`, installed by the principal `installed_by`, and drops every stored license that
   `held`, the licenses now held with it, no longer names; then raises the version. Run in the
-  transaction of the decision. A license stored already is kept as it is.
+  transaction of the decision. A license stored already under the same `jti` takes the new token.
   """
   @spec put(License.t(), [License.t()], Ecto.UUID.t()) :: :ok
   def put(%License{} = license, held, installed_by) do
@@ -79,7 +79,9 @@ defmodule Ehos.Licensing.Store do
             installed_by_id: installed_by
           }
         ],
-        on_conflict: :nothing,
+        # The same license signed again, by the standby key after a key is revoked, keeps its
+        # jti and its claims and replaces the token signed before.
+        on_conflict: {:replace, [:token]},
         conflict_target: [:jti]
       )
 

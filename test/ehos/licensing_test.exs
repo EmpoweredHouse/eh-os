@@ -141,9 +141,22 @@ defmodule Ehos.LicensingTest do
   test "a license signed with a revoked key is no longer held", c do
     assert {:ok, _reading} = Licensing.install(c.admin, sign(c.key, claims(c.sub, c.now)))
 
-    :ok = Store.revoke(:kid, JOSE.JWK.thumbprint(c.key))
+    :ok = Store.revoke(:kid, kid(c.key, :ce))
 
     assert {:ok, %{state: :unregistered, licenses: []}} = Licensing.show(c.admin)
+  end
+
+  test "a license signed again with the standby key replaces the one its revoked key signed", c do
+    standby = signing_key()
+    stub(ReleaseMock, :keys, fn -> trusted([c.key, standby]) end)
+    claims = claims(c.sub, c.now)
+    assert {:ok, _reading} = Licensing.install(c.admin, sign(c.key, claims))
+
+    :ok = Store.revoke(:kid, kid(c.key, :ce))
+    resigned = sign(standby, claims)
+    assert {:ok, %{in_force: true}} = Licensing.install(c.admin, resigned)
+
+    assert [%StoredLicense{token: ^resigned}] = Store.licenses()
   end
 
   test "a release that revokes a key or a license refuses it", c do
@@ -154,7 +167,7 @@ defmodule Ehos.LicensingTest do
     assert Licensing.install(c.admin, sign(c.key, claims)) == {:error, :jti_revoked}
 
     stub(ReleaseMock, :keys, fn ->
-      %{keys | revoked_kids: MapSet.new([JOSE.JWK.thumbprint(c.key)])}
+      %{keys | revoked_kids: MapSet.new([kid(c.key, :ce)])}
     end)
 
     assert Licensing.install(c.admin, sign(c.key, claims)) == {:error, :kid_revoked}

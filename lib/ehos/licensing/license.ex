@@ -31,14 +31,15 @@ defmodule Ehos.Licensing.License do
         }
 
   @typedoc """
-  What a license is checked against: `keys`, the public keys the release trusts, by `kid`;
+  What a license is checked against: `keys`, the public keys the release trusts, by `kid`, each
+  with the edition it may sign;
   `revoked_kids` and `revoked_jtis`, what the release and the installation's answers revoked;
   `sub`, the installation's identifier; `now`, in seconds since the Unix epoch; and `margin`, how
   many seconds past its `exp` an EE license is still held: none when it is installed, a day when
   it is loaded again, so a clock that jumped ahead does not lose it.
   """
   @type context :: %{
-          keys: %{optional(String.t()) => JOSE.JWK.t()},
+          keys: %{optional(String.t()) => Ehos.Licensing.Keys.key()},
           revoked_kids: MapSet.t(String.t()),
           revoked_jtis: MapSet.t(String.t()),
           sub: String.t(),
@@ -56,13 +57,14 @@ defmodule Ehos.Licensing.License do
     * `:kid_unknown` — no key the release carries has the header's `kid`;
     * `:kid_revoked` — the key that signed it is revoked;
     * `:signature` — the signature does not hold;
-    * `:iss` — not issued by `get-license.empowered.house`;
+    * `:kid_edition` — the key that signed it may not sign licenses of its edition;
+    * `:iss` — not issued by `https://get-license.empowered.house`;
     * `:sub` — issued to another installation;
     * `:claims` — a claim missing, or not of its type (`org`, `jti`, `iat`, `nbf`);
     * `:edition` — neither `ce` nor `ee`;
     * `:features` — not a list of names, or a CE license that names any;
     * `:report` — neither a number of days from 1 to 30 nor `none`;
-    * `:iat` — issued ahead of the installation's clock by more than five minutes;
+    * `:iat` — issued ahead of the installation's clock by more than 60 seconds;
     * `:exp` — an EE license with no `exp`, or one not after its `nbf`, a CE license with one;
     * `:expired` — an EE license whose `exp` has passed;
     * `:jti_revoked` — the license itself is revoked.
@@ -75,6 +77,7 @@ defmodule Ehos.Licensing.License do
           | :kid_unknown
           | :kid_revoked
           | :signature
+          | :kid_edition
           | :iss
           | :sub
           | :claims
@@ -88,9 +91,9 @@ defmodule Ehos.Licensing.License do
 
   @typ "ehos-license+jwt"
   @alg "Ed25519"
-  @iss "get-license.empowered.house"
-  # How far ahead of the installation's clock a license may have been issued.
-  @skew 300
+  @iss "https://get-license.empowered.house"
+  # How far ahead of the installation's clock a license may have been issued, in seconds.
+  @skew 60
   @header_keys ["jwk", "jku", "x5u", "x5c"]
   @max_length 16_000
 
@@ -111,9 +114,10 @@ defmodule Ehos.Licensing.License do
   def verify(token, context) when is_binary(token) and byte_size(token) <= @max_length do
     with {:ok, header} <- header(token),
          :ok <- header_holds(header),
-         {:ok, kid, jwk} <- trusted_key(header, context),
-         {:ok, claims} <- signed_claims(jwk, token),
+         {:ok, kid, key} <- trusted_key(header, context),
+         {:ok, claims} <- signed_claims(key.jwk, token),
          {:ok, license} <- license(claims, kid, token),
+         :ok <- edition_signed(license, key),
          :ok <- issued(claims, context),
          :ok <- in_time(license, context) do
       not_revoked(license, context)
@@ -188,6 +192,9 @@ defmodule Ehos.Licensing.License do
        }}
     end
   end
+
+  defp edition_signed(%__MODULE__{edition: edition}, %{edition: edition}), do: :ok
+  defp edition_signed(_license, _key), do: {:error, :kid_edition}
 
   defp claims_typed(%{"org" => org, "jti" => jti, "iat" => iat, "nbf" => nbf})
        when is_binary(org) and is_binary(jti) and jti != "" and is_integer(iat) and

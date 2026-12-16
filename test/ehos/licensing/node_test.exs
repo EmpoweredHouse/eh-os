@@ -69,7 +69,7 @@ defmodule Ehos.Licensing.NodeTest do
     assert Node.enabled?("sso", :licensing_a)
     assert Node.enabled?("sso", :licensing_b)
 
-    :ok = Store.revoke(:kid, JOSE.JWK.thumbprint(c.key))
+    :ok = Store.revoke(:kid, kid(c.key, :ee))
 
     # Memory says on, so neither node reads anything until its hour comes.
     assert Node.enabled?("sso", :licensing_b)

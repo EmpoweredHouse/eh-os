@@ -81,7 +81,6 @@ defmodule Ehos do
       JsonSchema,
       Landscape,
       Licensing,
-      Licensing.Node,
       Mailer,
       Mail,
       Mail.Agreement,
