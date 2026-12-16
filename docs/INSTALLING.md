@@ -422,7 +422,24 @@ then answers at `https://ehos.<a-b-c-d>.sslip.io`, your server's address with da
   ([Deploy an application](#6--deploy-an-application)). It comes with an `ehosctl` release after
   EHOS's first release with the GitHub accounts page.
   - `ehosctl` opens GitHub in the browser, and you confirm the app there. GitHub makes the app
-    under your account, or under the organization that `--github-app-owner` names on `upgrade`.
+    under your account, or under the organization that `--github-app-owner` names.
+  - With `--github-app-owner` (`ehosctl` 0.72.0 and later), EHOS 0.42.0 and later allow the images
+    under `ghcr.io/<organization>/` in every environment, with no `--allowed-image-prefix` for them
+    ([D-237](adr/0237-ehos-refuses-an-image-the-installation-would-not-run-narrows-a-pipeline-s-image-to-its-own-repository-and-the-chart-allows-the-images-of-the-organization-that-owns-the-github-app.md)).
+    An app under your own account adds no prefix. Later upgrades keep the organization.
+  - Run `install` and `upgrade` with `ehosctl` 0.72.0 or later. An earlier `ehosctl` drops the
+    organization, and does not keep its prefix. If no other allowed image prefix holds the image of
+    a pod that replaces a running one, EHOS then refuses that pod.
+  - A new app of another owner can replace the app, or you can move to an EHOS before 0.42.0. Then
+    `ehosctl` adds the old owner's prefix to the allowed image prefixes, so running applications
+    keep their images. `ehosctl` prints the command that removes the prefix. Until you remove it,
+    every image under that prefix can run in every environment, also after someone else takes the
+    name on GitHub.
+  - If the organization changes its name on GitHub, register a new app under the new name with
+    `ehosctl upgrade --github-app --github-app-owner <new name>`. EHOS does not see the rename, and
+    `ehosctl` cannot remove the owner's prefix alone. The new app moves the old prefix, and `ehosctl`
+    prints the command that removes it. Until then, every image under the old name can run in every
+    environment.
   - The app asks for no permission and gets no access to a repository. Its one callback URL is
     the console's `/github-accounts/callback`.
   - `ehosctl` keeps the app's client id as the chart's `governance.github.app.clientId`, and its
