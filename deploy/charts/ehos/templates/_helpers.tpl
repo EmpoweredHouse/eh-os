@@ -360,8 +360,8 @@ address must be an `https` URL on port 443 with a host name, which the egress pr
 {{- if eq $url "" -}}
 []
 {{- else -}}
-{{- if not (regexMatch "^https://[^/?#@:]+(:443)?(/[^?#]*)?$" $url) -}}
-{{- fail (printf "governance.license.serverUrl must be an https URL with a host name and no other port than 443, such as https://get-license.empowered.house, or empty to turn the call off, not %q (D-212)" $url) -}}
+{{- if not (regexMatch "^https://[^/?#@:]+(:443)?(/[^?#]*[^/?#])?$" $url) -}}
+{{- fail (printf "governance.license.serverUrl must be an https URL with a host name, no other port than 443 and no trailing slash, such as https://get-license.empowered.house, or empty to turn the call off, not %q (D-212)" $url) -}}
 {{- end -}}
 {{- $host := (urlParse $url).hostname -}}
 {{- include "ehos.hostNames" (dict "hosts" (list $host) "value" "governance.license.serverUrl") -}}

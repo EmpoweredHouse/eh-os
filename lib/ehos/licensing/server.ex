@@ -23,7 +23,8 @@ defmodule Ehos.Licensing.Server do
   The configuration `config/runtime.exs` gives this module from the environment `env`
   (`System.get_env/0`'s map): `address:`, the `https` URL `EHOS_LICENSE_SERVER` names, or `nil`
   when it is unset or empty. Raises `ArgumentError`, without the value, on an address that is not
-  an `https` URL with a host name on port 443 and no query, as the chart refuses it.
+  an `https` URL with a host name on port 443, no query and no trailing slash, as the chart refuses it:
+  the address is `aud` as it is, and each call appends its path to it.
 
       iex> Ehos.Licensing.Server.from_env!(%{})
       [address: nil]
@@ -36,12 +37,12 @@ defmodule Ehos.Licensing.Server do
   defp address!(address) when address in [nil, ""], do: nil
 
   defp address!(address) do
-    if Regex.match?(~r{\Ahttps://[a-z0-9.-]+(:443)?(/[^?#]*)?\z}i, address),
+    if Regex.match?(~r{\Ahttps://[a-z0-9.-]+(:443)?(/[^?#]*[^/?#])?\z}i, address),
       do: address,
       else:
         raise(
           ArgumentError,
-          "EHOS_LICENSE_SERVER must be an https URL with a host name, on port 443, or empty"
+          "EHOS_LICENSE_SERVER must be an https URL with a host name, on port 443, with no trailing slash, or empty"
         )
   end
 end

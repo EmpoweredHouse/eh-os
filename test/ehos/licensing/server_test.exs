@@ -7,12 +7,14 @@ defmodule Ehos.Licensing.ServerTest do
 
   doctest Server
 
-  test "an address that is not an https URL on port 443 with no query is refused, unprinted" do
+  test "an address that is not an https URL on port 443 with no query or trailing slash is refused, unprinted" do
     for address <- [
           "http://get-license.empowered.house",
           "https://get-license.empowered.house:8443",
           "https://get-license.empowered.house/?token=secret",
-          "https://user:secret@get-license.empowered.house"
+          "https://user:secret@get-license.empowered.house",
+          "https://get-license.empowered.house/",
+          "https://get-license.empowered.house/secret/"
         ] do
       error =
         assert_raise ArgumentError, fn ->
