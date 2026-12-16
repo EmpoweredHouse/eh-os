@@ -75,10 +75,12 @@ data authority is ([D-170](../../adr/0170-a-postgresql-database-outside-the-inst
 
 The target is a login bound to the TLS channel: EHOS's own connections and its applications'
 require channel binding, so that whoever holds the data authority's key and sits on the network
-path can neither take the password nor relay the login. A database outside the installation can
-lower it, and its check says so ([D-240](../../adr/0240-ehos-and-its-applications-require-channel-binding-on-a-database-login-and-a-database-outside-the-installation-can-lower-it.md)). What runs does not require it yet
-([#2597](https://github.com/EmpoweredHouse/eh-os/issues/2597)): the driver binds a login when the
+path can neither take the password in clear nor relay the login. A database outside the
+installation, and an EHOS database that the installer names, can lower it, and the check of the
+first or the console for the second says so ([D-240](../../adr/0240-ehos-and-its-applications-require-channel-binding-on-a-database-login-and-a-database-outside-the-installation-can-lower-it.md)). What runs does not require it yet
+([#2597](https://github.com/EmpoweredHouse/eh-os/issues/2597)): EHOS's own driver binds a login when the
 database offers binding, and an impostor that does not offer it can still ask for the password.
+An application on a driver older than Postgrex 0.23 never binds. D-240 names this departure.
 Whoever holds a database's own server key can relay a login even then.
 
 ## Who holds the keys

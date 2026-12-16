@@ -7,8 +7,10 @@ consulted: [Postgrex 0.23.1, D-61]
 
 # D-240 · EHOS and its applications require channel binding on a database login, and a database outside the installation can lower it
 
-Supersedes [D-61](0061-no-channel-binding-until-postgrex-has-it.md), and amends
-[D-56](0056-what-a-workload-is-given-at-start.md) with one variable.
+Supersedes [D-61](0061-no-channel-binding-until-postgrex-has-it.md). Amends
+[D-56](0056-what-a-workload-is-given-at-start.md) with one variable, and
+[D-59](0059-cert-manager-issues-and-trust-manager-copies-the-data-ca.md), whose workload requires
+binding through that variable, not `DATABASE_URL`.
 
 ## In short
 
@@ -38,8 +40,8 @@ channel binding (CVE-2026-151446)". EHOS took 0.23.1 in #2599. What each value d
   with the server's signature: no TLS, no SCRAM-SHA-256-PLUS on offer, a server certificate whose
   signature has no hash for the binding, a request for a cleartext or md5 password, or an
   `AuthenticationOk` before the server proved the password.
-- **`:prefer`** binds when the server offers SCRAM-SHA-256-PLUS. When it does not, the client sends
-  the flag `y`, which is signed into the login, so a relay that removes the offer fails at a server
+- **`:prefer`** binds when the server offers SCRAM-SHA-256-PLUS. When it does not, over TLS, the client
+  sends the flag `y`, which is signed into the login, so a relay that removes the offer fails at a server
   that supports binding. But an impostor can ask for the password in cleartext, and `:prefer`
   sends it. An impostor whose certificate has no hash for the binding makes the client fall back
   to no binding at all, and can then relay the login.
@@ -118,7 +120,7 @@ that does not.
 - **A data instance.** A workload, and each Job of the operator, on an instance that the chart
   lists gets `require`, written by the operator's code. Nothing in the chart can change it.
 - **The governance database.** With `governance.database.cloudnativepg.enabled`, the governance
-  plane gets `require`. With a database that the installer names, `governance.database.channelBinding`
+  plane gets `require`. With a database that the installer names, a new value `governance.database.channelBinding`
   gives the value, `require` by default. With `governance.database.tls: false`, the default is
   `disable`, and the chart refuses `require` or `prefer`, since a connection without TLS has no
   channel to bind to. When the value is not `require`, the governance plane logs a warning at
@@ -126,8 +128,8 @@ that does not.
 - **The governance plane's URL** cannot set `ssl`, `sslmode` or `channel_binding` in its query.
   The governance plane refuses to start with one there, because Ecto would merge it over the
   chart's values.
-- **A database outside the installation.** Its entry in `dataResources.external` takes
-  `channelBinding`, `require` by default. Its Jobs and the workloads bound to it get that value,
+- **A database outside the installation.** Its entry in `dataResources.external` takes a
+  new key `channelBinding`, `require` by default. Its Jobs and the workloads bound to it get that value,
   and the operator's admission policy holds each Job's variable to the entry's value. `ehosctl
   resources add-database` takes the same value.
 - **The check of a database outside the installation** tries `require` first, whatever the
@@ -147,14 +149,17 @@ that does not.
 ### Consequences
 
 - Good, because an impostor on every database that EHOS runs, and on every outside database that
-  keeps the default, gets neither the password nor a relayed login.
+  keeps the default, gets neither the password in clear nor a relayed login. What it receives
+  still lets it guess a password that a person chose, offline; the passwords that EHOS makes are
+  random and too long for that.
 - Good, because a workload's code does not change. The variable decides, and its application's
   configuration reads it once.
 - Bad, because a database whose server offers no SCRAM-SHA-256-PLUS refuses every login under
   `require`. This includes a role whose password is stored as md5, which a managed cloud can give
   the installer's managing role, and a server certificate signed with an algorithm that has no
   hash for the binding, such as Ed25519. Mitigation: the roles that EHOS makes get SCRAM-SHA-256
-  verifiers that EHOS computes; the data instances use ECDSA certificates from cert-manager under
+  verifiers, which EHOS computes on an outside database and PostgreSQL computes on an instance
+  under its default `password_encryption`; the data instances use ECDSA certificates from cert-manager under
   an ECDSA CA; the check of an outside database names the cause and the value that would work.
 - Bad, because an installation whose governance database or outside database sits behind a proxy
   fails to sign in after the upgrade until the administrator sets its value. Mitigation: the
@@ -169,8 +174,9 @@ that does not.
   holders of the data CA's key to the holders of a server's key; it does not remove it.
 - Bad, because the new variable changes the pod template of every workload with a database, so
   each of them restarts once when EHOS is upgraded.
-- Bad, because an application built before this record ignores the variable and keeps `prefer`,
-  and nothing shows which applications still do: PostgreSQL does not record whether a login was
+- Bad, because an application built before this record ignores the variable and keeps
+  Postgrex's default: `prefer` from Postgrex 0.23, and no binding at all on an older Postgrex.
+  Nothing shows which applications still do: PostgreSQL does not record whether a login was
   bound. Mitigation: `ehos_app`'s next release writes the configuration and the version floor.
 - Neutral: Postgrex 0.23's `ssl_negotiation: :direct`, which D-170 waits for, is a separate change.
   This record does not take it.
@@ -228,12 +234,14 @@ that does not.
 
 ## More information
 
-Decided under #2597. The user's choices are on the issue. The red team's report of this record is
-on the issue too.
+Decided under #2597. The user's choices, and what the red team changed before the record was
+accepted, are on the issue.
 
-The pull request that implements it also changes what says Postgrex has no channel binding: the
-comment in `Ehos.Operator.Grants`, `docs/architecture/operation/certificates.md`,
-`docs/architecture/maturity.yml`, and a note on D-59's bullet about `channel_binding=require`.
+The code that implements it also corrects the comment in `Ehos.Operator.Grants` that says Postgrex
+has no channel binding. Until that code runs, this record names how what runs departs from it:
+Postgrex's default `prefer`, as its context describes. That code also changes the rows of the
+threat model for a workload and a Job of EHOS to a database outside the installation, with the
+binding as their guard and `prefer` and `disable` as what remains.
 
 Revisit when PostgreSQL or Postgrex offer a binding that a proxy which ends TLS can carry, or when
 EHOS reaches outside databases only through a proxy of its own that does not end TLS.
