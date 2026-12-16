@@ -1,7 +1,7 @@
 defmodule EhosWeb.ApplicationLive.Frame do
   @moduledoc """
-  The frame of each tab of an application (D-223, D-230): its header, its one row of tabs, and one
-  sentence on what the application is, under the tabs, from the `@object` that
+  The frame of each tab of an application (D-223, D-230): its header, its one row of tabs, and
+  under them what the application is and one sentence on what the tab shows, from the `@object` that
   `on_mount {EhosWeb.ObjectHooks, :application}` assigns. The page of one environment has the
   environment's name as its title, the path to it above, and a switcher to the others.
   """
@@ -24,6 +24,10 @@ defmodule EhosWeb.ApplicationLive.Frame do
     required: true,
     doc: "whether the Previews tab is still the reader's, as the page read it again"
 
+  attr :sentence, :string,
+    default: nil,
+    doc: "what the tab shows, after what the application is; none on the page of an environment"
+
   attr :environment, :map, default: nil, doc: "on the page of an environment, that environment"
 
   attr :environments, :list,
@@ -41,9 +45,10 @@ defmodule EhosWeb.ApplicationLive.Frame do
       <.application_frame
         object={@object}
         application={@application}
-        active="promotions"
+        active="secrets"
         builds?={@builds? or @by_hand?}
         previews?={@previews?}
+        sentence="This page shows the secrets in each environment, and their versions."
       />
   """
   @spec application_frame(map()) :: Phoenix.LiveView.Rendered.t()
@@ -68,12 +73,11 @@ defmodule EhosWeb.ApplicationLive.Frame do
       <%= if @environment do %>
         {environment_kind(@environment, @application)}
       <% else %>
-        {Format.kind(@application.kind)} · {if @application.kind == :service,
-          do:
-            "This page shows the versions of the utility service, and what is deployed in each environment.",
-          else:
-            "This page shows the roles of the application in each environment, and what is deployed there."}
-        <.docs_link path="architecture/operation/deployment-lifecycle.md">
+        {Format.kind(@application.kind)} · {@sentence}
+        <.docs_link
+          :if={@active in ["overview", "environments"]}
+          path="architecture/operation/deployment-lifecycle.md"
+        >
           A deployment and its lifecycle
         </.docs_link>
       <% end %>

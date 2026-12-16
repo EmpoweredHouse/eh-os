@@ -113,7 +113,7 @@ defmodule Ehos.Dev.ReviewTest do
     end
 
     test "refuses to open a pull request from an unreviewed commit", %{repo: repo} do
-      assert {:error, message} = Review.gate(hook(repo, "gh pr create --fill"))
+      assert {:error, message} = Review.gate(hook(repo, "gh pr create --fill"), project: repo)
       assert message =~ "has not been reviewed"
     end
 
@@ -133,6 +133,168 @@ defmodule Ehos.Dev.ReviewTest do
 
       assert Review.gate(~s({"tool_input": {"command": "gh pr create"}})) ==
                {:error, "the hook's input has no `cwd` or command"}
+    end
+  end
+
+  describe "gate/2 in a checkout of another repository" do
+    # git runs for real; ehos-tools' gate is what the test says it answers.
+    setup %{tmp_dir: tmp_dir} do
+      mock_programs_run_for_real()
+      tools = Path.join(tmp_dir, "tools")
+      File.mkdir_p!(tools)
+      git!(tools, ["init", "--quiet", "--initial-branch=main"])
+      commit!(tools, "first")
+      gate_in!(tools)
+
+      git!(tools, [
+        "remote",
+        "add",
+        "origin",
+        "https://github.com/EmpoweredHouse/ehos-tools.git"
+      ])
+
+      worktree = Path.join(tmp_dir, "tools-worktree")
+      git!(tools, ["worktree", "add", "--quiet", "--detach", worktree])
+      %{tools: tools, worktree: worktree}
+    end
+
+    test "opens a pull request from an ehos-tools worktree that the gate of its main checkout " <>
+           "lets through",
+         %{repo: repo, tools: tools, worktree: worktree} do
+      input = hook(repo, "cd #{worktree} && gh pr create --fill")
+      main_gate = Path.join(git!(tools, ["rev-parse", "--show-toplevel"]), "packages/review")
+
+      test = self()
+
+      expect(CommandRunnerMock, :run_bounded, fn "env", args, 60_000 ->
+        assert ["-u", "MIX_ENV" | _rest] = args
+
+        assert ["sh", "-c", script, "sh", ^main_gate, file] =
+                 Enum.drop_while(args, &(&1 != "sh"))
+
+        # `exec`, so that a timeout kills `mix` itself rather than the shell that waits for it.
+        assert script =~ "exec mix review gate"
+        assert File.read!(file) == input
+        assert Bitwise.band(File.stat!(file).mode, 0o777) == 0o600
+        send(test, {:input, file})
+        {"", 0}
+      end)
+
+      assert Review.gate(input, runner: CommandRunnerMock, project: repo) == :ok
+      assert_received {:input, file}
+      refute File.exists?(file)
+    end
+
+    test "refuses an ehos-tools worktree whose main working tree is bare", %{
+      repo: repo,
+      tmp_dir: tmp_dir
+    } do
+      bare = Path.join(tmp_dir, "bare.git")
+      System.cmd("git", ["init", "--quiet", "--bare", "--initial-branch=main", bare])
+      git!(bare, ["remote", "add", "origin", "git@github.com:EmpoweredHouse/ehos-tools.git"])
+      seed = Path.join(tmp_dir, "seed")
+      git!(tmp_dir, ["clone", "--quiet", bare, seed])
+      commit!(seed, "first")
+      git!(seed, ["push", "--quiet", "origin", "main"])
+      worktree = Path.join(tmp_dir, "bare-worktree")
+      git!(bare, ["worktree", "add", "--quiet", worktree, "main"])
+
+      assert {:error, message} =
+               Review.gate(hook(worktree, "gh pr create --fill"),
+                 runner: CommandRunnerMock,
+                 project: repo
+               )
+
+      assert message =~ "is a bare repository"
+    end
+
+    test "refuses with ehos-tools' gate's words when it refuses, even if eh-os's mark is there",
+         %{repo: repo, worktree: worktree} do
+      {:ok, _message} = Review.record(dir: worktree)
+
+      expect(CommandRunnerMock, :run_bounded, fn "env", _args, _timeout ->
+        {"0123456789ab has not been reviewed.\n", 2}
+      end)
+
+      assert Review.gate(hook(worktree, "gh pr create --fill"),
+               runner: CommandRunnerMock,
+               project: repo
+             ) == {:error, "0123456789ab has not been reviewed."}
+    end
+
+    test "refuses when ehos-tools' gate fails to run, and shows why", %{
+      repo: repo,
+      worktree: worktree
+    } do
+      expect(CommandRunnerMock, :run_bounded, fn "env", _args, _timeout ->
+        {"** (Mix) no deps\n", 1}
+      end)
+
+      assert {:error, message} =
+               Review.gate(hook(worktree, "gh pr create --fill"),
+                 runner: CommandRunnerMock,
+                 project: repo
+               )
+
+      assert message =~ "failed to run"
+      assert message =~ "** (Mix) no deps"
+    end
+
+    test "refuses when ehos-tools' gate does not answer in time, before the hook times out", %{
+      repo: repo,
+      tools: tools,
+      worktree: worktree
+    } do
+      expect(CommandRunnerMock, :run_bounded, fn "env", _args, _timeout -> {:error, :timeout} end)
+
+      assert {:error, message} =
+               Review.gate(hook(worktree, "gh pr create --fill"),
+                 runner: CommandRunnerMock,
+                 project: repo
+               )
+
+      assert message =~ "did not answer within 60 seconds"
+
+      assert message =~
+               Path.join(git!(tools, ["rev-parse", "--show-toplevel"]), "packages/review")
+    end
+
+    test "refuses another repository, though it has the same gate and eh-os's mark", %{
+      repo: repo,
+      tools: tools,
+      worktree: worktree
+    } do
+      {:ok, _message} = Review.record(dir: worktree)
+
+      for origin <- [
+            "https://github.com/someone/ehos-tools.git",
+            "https://evil.example/EmpoweredHouse/ehos-tools.git",
+            "/elsewhere/EmpoweredHouse/ehos-tools"
+          ] do
+        git!(tools, ["remote", "set-url", "origin", origin])
+
+        assert {:error, message} =
+                 Review.gate(hook(worktree, "gh pr create --fill"),
+                   runner: CommandRunnerMock,
+                   project: repo
+                 )
+
+        assert message =~ "not of EmpoweredHouse/ehos-tools", origin
+      end
+    end
+
+    test "checks a second worktree of the session's project against eh-os's own marks", %{
+      repo: repo,
+      tmp_dir: tmp_dir
+    } do
+      second = Path.join(tmp_dir, "second")
+      git!(repo, ["worktree", "add", "--quiet", "--detach", second])
+      {:ok, _message} = Review.record(dir: second)
+
+      assert Review.gate(hook(second, "gh pr create --fill"),
+               runner: CommandRunnerMock,
+               project: repo
+             ) == :ok
     end
   end
 
@@ -270,6 +432,14 @@ defmodule Ehos.Dev.ReviewTest do
 
     git!(repo, ["add", ".claude"])
     commit!(repo, "pins a marketplace")
+  end
+
+  defp gate_in!(repo) do
+    review = Path.join([repo, "packages", "review"])
+    File.mkdir_p!(review)
+    File.write!(Path.join(review, "mix.exs"), "")
+    git!(repo, ["add", "packages"])
+    commit!(repo, "a review gate")
   end
 
   defp hook(cwd, command),

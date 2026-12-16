@@ -40,6 +40,7 @@ defmodule EhosWeb.ApplicationPreviewsLive do
         active="previews"
         builds?={@builds? or @by_hand?}
         previews?={templates_tab?(assigns)}
+        sentence="This page shows the previews of pull requests, and the values they get."
       />
 
       <.default_form

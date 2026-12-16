@@ -89,15 +89,26 @@ defmodule EhosWeb.ApplicationFrameLiveTest do
       for tab <- ~w(promotions environments previews access domains secrets logs settings),
           do: assert(has_element?(view, "#object-tab-#{tab}"))
 
-      # The places of the environments, the first 5, each a link to its page.
+      # A summary: what runs in production, and each ephemeral environment in one line that links
+      # its page; the lists themselves are on the tabs Promotions and Environments.
+      assert has_element?(view, "#application-kind", "what runs in production")
+      assert has_element?(view, "#in-production-empty")
+
       assert has_element?(
                view,
-               "#where-it-runs a[href='/applications/ledger/environments/#{c.target.name}']"
+               "#in-production-promotions[href='/applications/ledger/promotions']"
              )
 
-      assert has_element?(view, "#where-it-runs-#{c.target.name}-runs", "sha256:aaaaaaaaaaaa")
-      assert has_element?(view, "#where-it-runs-#{c.other.name}-runs", "Nothing deployed")
-      assert has_element?(view, "#latest-builds-empty")
+      assert has_element?(
+               view,
+               "#ephemeral-#{c.target.name} a[href='/applications/ledger/environments/#{c.target.name}']"
+             )
+
+      assert has_element?(view, "#ephemeral-#{c.target.name}", "sha256:aaaaaaaaaaaa")
+      assert has_element?(view, "#ephemeral-#{c.other.name}", "runs nothing")
+      assert has_element?(view, "#ephemeral-all[href='/applications/ledger/environments']")
+      refute has_element?(view, "#where-it-runs")
+      refute has_element?(view, "#latest-builds")
       refute has_element?(view, "#application-tabs")
     end
 
@@ -107,7 +118,8 @@ defmodule EhosWeb.ApplicationFrameLiveTest do
       assert active(view, "environments")
       assert has_element?(view, "#application-environments-#{c.target.name}")
       assert has_element?(view, "#application-environments-#{c.other.name}")
-      refute has_element?(view, "#where-it-runs")
+      assert has_element?(view, "#application-kind", "lists the environments you can see")
+      refute has_element?(view, "#ephemeral")
     end
 
     test "shows the versions on its tab Promotions, with a deployment by hand in the foot",
@@ -191,8 +203,8 @@ defmodule EhosWeb.ApplicationFrameLiveTest do
       conn = log_in_person(c.conn, bound)
 
       {:ok, view, _html} = live(conn, ~p"/applications/ledger")
-      assert has_element?(view, "#where-it-runs-#{c.target.name}")
-      refute has_element?(view, "#where-it-runs-#{c.other.name}")
+      assert has_element?(view, "#ephemeral-#{c.target.name}")
+      refute has_element?(view, "#ephemeral-#{c.other.name}")
 
       {:ok, view, _html} = live(conn, ~p"/applications/ledger/environments")
       assert has_element?(view, "#application-environments-#{c.target.name}")
@@ -296,15 +308,16 @@ defmodule EhosWeb.ApplicationFrameLiveTest do
   end
 
   describe "what the page reads again" do
-    test "the places show what runs once a deployment of it moves", %{conn: conn} = c do
+    test "the ephemeral environments show what runs once a deployment of it moves",
+         %{conn: conn} = c do
       {:ok, view, _html} = live(conn, ~p"/applications/ledger")
-      assert has_element?(view, "#where-it-runs-#{c.target.name}", "activating")
+      assert has_element?(view, "#ephemeral-#{c.target.name}", "activating")
 
       {:ok, active} = c.in_force |> Ecto.Changeset.change(state: :active) |> Ehos.Repo.update()
       send(view.pid, {Deployments, :moved, active})
 
-      assert has_element?(view, "#where-it-runs-#{c.target.name}", "active")
-      refute has_element?(view, "#where-it-runs-#{c.target.name}", "activating")
+      assert has_element?(view, "#ephemeral-#{c.target.name}", "active")
+      refute has_element?(view, "#ephemeral-#{c.target.name}", "activating")
     end
 
     test "the Access tab says it has nothing to show once its right is gone", c do

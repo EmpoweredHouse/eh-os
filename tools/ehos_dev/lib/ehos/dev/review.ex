@@ -23,6 +23,26 @@ defmodule Ehos.Dev.Review do
   alias EhosPlatform.CommandRunnerImpl
 
   @marks "ehos-review"
+  # Where ehos-tools keeps its own review gate, `mix review gate`, and the remote its checkouts
+  # come from: the one other repository whose gate this gate hands a checkout to.
+  @other_gate "packages/review"
+  @other_origin ~r{\A(?:https://github\.com/|git@github\.com:|ssh://git@github\.com/)EmpoweredHouse/ehos-tools(?:\.git)?\z}
+  # A shell, because the other gate reads the hook's input from standard input, as its own hook
+  # gives it, and `EhosPlatform.CommandRunner` gives a program none. The script is fixed: the
+  # directory and the input's file are its arguments, never part of its text. A `cd` that fails
+  # exits 3, so that its error is not read as the gate's refusal, 2. `exec` makes `mix` the
+  # process a timeout kills, so that it does not run on alone.
+  @delegate ~s(cd "$1" || exit 3; exec mix review gate < "$2")
+  # The hook stops after 120 seconds (`.claude/settings.json`), and a hook Claude Code stops lets
+  # the command run, while this gate refuses it. Before this run, the hook has started Mix, run git
+  # and checked the plugins, whose `claude` calls take up to 20 seconds; 60 seconds leaves room
+  # for that and a slow start.
+  @other_gate_timeout 60_000
+  # This run's Mix settings, taken out so that the other project builds as its own hook builds it.
+  @mix_variables ~w(MIX_ENV MIX_EXS MIX_BUILD_PATH MIX_DEPS_PATH MIX_TARGET)
+  @no_gate "this gate hands a checkout of another repository only to the review gate of " <>
+             "EmpoweredHouse/ehos-tools' main working tree. Open the pull request from a " <>
+             "session started in that repository."
   # Marks older than this are removed when a new one is recorded: their commits were long since
   # sent, amended or rebased away.
   @mark_lifetime_days 90
@@ -92,6 +112,17 @@ defmodule Ehos.Dev.Review do
   cannot understand is refused rather than let through: the hook exists to stop unreviewed pull
   requests, not to guess.
 
+  A working tree of another repository than the session's project, such as an ehos-tools
+  worktree an eh-os session works in, carries that repository's marks, not eh-os's. When the
+  repository is ehos-tools (its `origin` is EmpoweredHouse/ehos-tools), the gate hands the
+  input to ehos-tools' own gate, `mix review gate` in `packages/review` of the repository's main
+  working tree, as ehos-tools' hook does from the project its session started in: that gate
+  reads ehos-tools' marks, and the rules and pins of whatever the main working tree has checked
+  out, which is the branch it judges when the pull request is opened from there. Its refusal is
+  this gate's. It refuses, too, when it does not answer within 60 seconds, below the hook's own
+  limit. Any other repository is refused, and so is a repository whose main working tree is
+  bare.
+
   Same options as `record/1`, except `:dir`, which comes from the input, and:
 
     * `:project` — the session's project, whose pins are read. Defaults to the eh-os checkout,
@@ -101,16 +132,120 @@ defmodule Ehos.Dev.Review do
   def gate(json, opts \\ []) do
     with {:ok, input} <- decode(json),
          {:ok, command} <- command(input) do
-      if command =~ "gh pr create", do: check_hook_dir(input, opts), else: :ok
+      if command =~ "gh pr create", do: check_hook_dir(json, input, opts), else: :ok
     end
   end
 
-  defp check_hook_dir(input, opts) do
+  defp check_hook_dir(json, input, opts) do
     with {:ok, dir} <- hook_dir(input),
-         :ok <- check(Keyword.put(opts, :dir, dir)),
-         {:ok, _notes} <- plugins(project_options(opts)) do
-      :ok
+         {:ok, _notes} <- plugins(project_options(opts)),
+         {:ok, repository} <- repository(dir, opts) do
+      check_tree(repository, dir, json, opts)
     end
+  end
+
+  defp check_tree(:project, dir, _json, opts), do: check(Keyword.put(opts, :dir, dir))
+
+  defp check_tree({:other, top}, _dir, json, opts) do
+    {runner, _dir} = options(opts)
+
+    with {:ok, main} <- main_checkout(runner, top),
+         :ok <- ehos_tools(runner, main) do
+      delegate(Path.join(main, @other_gate), json, opts)
+    end
+  end
+
+  # The working tree belongs to the session's project when both share git's common directory, as
+  # every worktree of one repository does.
+  defp repository(dir, opts) do
+    {runner, project} = options(project_options(opts))
+
+    with {:ok, ours} <- common_dir(runner, project),
+         {:ok, theirs} <- common_dir(runner, dir),
+         {:ok, top} <- top(runner, dir) do
+      {:ok, if(ours == theirs, do: :project, else: {:other, top})}
+    end
+  end
+
+  # The repository's main working tree, the first that `git worktree list` names: what it has
+  # checked out judges every worktree of it, as ehos-tools' own hook, run from the project its
+  # session started in, does.
+  defp main_checkout(runner, top) do
+    with {:ok, list} <- git(runner, top, ["worktree", "list", "--porcelain"]) do
+      first_worktree(list, top)
+    end
+  end
+
+  defp first_worktree(list, top) do
+    case Regex.run(~r/\Aworktree (.+)\n(bare$)?/m, list, capture: :all_but_first) do
+      [main] -> {:ok, main}
+      [main, "bare"] -> {:error, "#{main} is a bare repository: " <> @no_gate}
+      nil -> {:error, "`git worktree list` named no main working tree for #{top}"}
+    end
+  end
+
+  # The path comes from git's own answer, never from a request; this runs only in Mix tasks.
+  # sobelow_skip ["Traversal.FileModule"]
+  defp ehos_tools(runner, main) do
+    origin =
+      case git(runner, main, ["remote", "get-url", "origin"]) do
+        {:ok, url} -> url
+        {:error, _no_origin} -> ""
+      end
+
+    if origin =~ @other_origin and File.regular?(Path.join([main, @other_gate, "mix.exs"])) do
+      :ok
+    else
+      {:error,
+       "#{main} is a checkout of another repository than this session's, and not of " <>
+         "EmpoweredHouse/ehos-tools: " <> @no_gate}
+    end
+  end
+
+  # The hook's input goes in a file only this user reads, never on a command line, which every
+  # user of the machine can read. Its name is random, so that no other user makes it first, and a
+  # file left by a run that was killed never stops the next.
+  # The path is this function's own, under the temporary directory; this runs only in Mix tasks.
+  # sobelow_skip ["Traversal.FileModule"]
+  defp delegate(review, json, opts) do
+    {runner, _dir} = options(opts)
+    name = Base.url_encode64(:crypto.strong_rand_bytes(12), padding: false)
+    input = Path.join(System.tmp_dir!(), "ehos-review-gate-" <> name)
+    File.write!(input, "", [:exclusive])
+
+    try do
+      File.chmod!(input, 0o600)
+      File.write!(input, json)
+      unset = Enum.flat_map(@mix_variables, &["-u", &1])
+
+      result =
+        runner.run_bounded(
+          "env",
+          unset ++ ["sh", "-c", @delegate, "sh", review, input],
+          @other_gate_timeout
+        )
+
+      delegated(result, review)
+    after
+      File.rm(input)
+    end
+  end
+
+  defp delegated({_output, 0}, _review), do: :ok
+  defp delegated({output, 2}, _review), do: {:error, String.trim(output)}
+  defp delegated({:error, :not_found}, _review), do: {:error, "`env` is not installed"}
+
+  defp delegated({:error, :timeout}, review) do
+    {:error,
+     "the review gate in #{review} (`mix review gate`) did not answer within " <>
+       "#{div(@other_gate_timeout, 1000)} seconds, so the pull request is refused. Build it " <>
+       "first: run `mix compile` in the directory #{inspect(review)}, and try again."}
+  end
+
+  defp delegated({output, _status}, review) do
+    {:error,
+     "the review gate in #{review} (`mix review gate`) failed to run, so the pull request is " <>
+       "refused. Fix this error and try again:\n" <> String.trim(output)}
   end
 
   @doc """
@@ -207,11 +342,13 @@ defmodule Ehos.Dev.Review do
   end
 
   defp mark(runner, dir, commit) do
-    with {:ok, git_dir} <-
-           git(runner, dir, ["rev-parse", "--path-format=absolute", "--git-common-dir"]) do
+    with {:ok, git_dir} <- common_dir(runner, dir) do
       {:ok, Path.join([git_dir, @marks, commit])}
     end
   end
+
+  defp common_dir(runner, dir),
+    do: git(runner, dir, ["rev-parse", "--path-format=absolute", "--git-common-dir"])
 
   defp clean({:ok, ""}), do: {:ok, ""}
 

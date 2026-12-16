@@ -11,6 +11,10 @@ consulted: []
 object, each tab is a LiveView of its own, and every earlier address redirects there. The rule
 "The addresses of today stay" no longer holds.
 
+*Amended by [D-239](0239-a-level-under-a-tab-shows-inside-its-tab-under-the-object-s-header-and-tabs-with-its-name-switcher-and-actions-under-the-tabs.md) (accepted, 16 December 2026):* a level under a tab keeps the
+header and tabs of its object, and its name, its switcher and its actions sit in one line under
+the tabs. The rule "Its name in the header is a switcher to its siblings" no longer holds.
+
 ## Context and problem statement
 
 The console grew one page for each feature, and each feature added a link to the menu. The menu in
