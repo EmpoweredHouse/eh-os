@@ -35,7 +35,7 @@ defmodule Ehos.Repo.URL do
   defp url!(url) when url in [nil, ""],
     do: raise(ArgumentError, "DATABASE_URL is missing. Set it as #{@example}.")
 
-  defp url!(url) do
+  defp url!(url) when is_binary(url) do
     if not readable?(url),
       do:
         raise(
