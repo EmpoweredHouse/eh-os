@@ -60,7 +60,7 @@ defmodule EhosWeb.DomainsLive do
          assign(
            socket,
            :page_title,
-           "Domains of applications · #{Ehos.Installation.display_name()}"
+           "Domains of applications"
          )}
 
       {:error, :forbidden} ->

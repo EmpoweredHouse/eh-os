@@ -91,7 +91,8 @@ defmodule EhosWeb.InstallationFrameTest do
       assert has_element?(view, "#level-header h2 #level-switcher summary", name), path
       assert has_element?(view, "#level-switcher-#{name}[aria-current=page]"), path
       assert has_element?(view, "#level-switcher-all"), path
-      assert page_title(view) =~ "#{name} · #{Ehos.Installation.display_name()}", path
+      # The layout puts the installation first.
+      assert page_title(view) == "#{Ehos.Installation.display_name()} · #{name} · EHOS", path
     end
   end
 

@@ -580,7 +580,7 @@ defmodule EhosWeb.EnvironmentLive do
 
         {:ok,
          socket
-         |> assign(:page_title, "#{environment.name} · #{Ehos.Installation.display_name()}")
+         |> assign(:page_title, environment.name)
          |> assign(:environment, environment)
          |> assign(:manage?, Environments.manage?(socket.assigns.current_scope))
          |> assign(:remove?, Environments.remove?(socket.assigns.current_scope, environment))

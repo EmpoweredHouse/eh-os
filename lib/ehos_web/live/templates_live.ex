@@ -556,7 +556,7 @@ defmodule EhosWeb.TemplatesLive do
 
         {:noreply,
          socket
-         |> assign(:page_title, "#{name} · #{Ehos.Installation.display_name()}")
+         |> assign(:page_title, name)
          |> assign(:template, %Template{name: name})
          |> load()}
     end

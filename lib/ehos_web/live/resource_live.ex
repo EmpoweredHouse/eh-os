@@ -185,7 +185,7 @@ defmodule EhosWeb.ResourceLive do
       {:ok, shown} ->
         {:ok,
          socket
-         |> assign(:page_title, "#{shown.resource.name} · #{Ehos.Installation.display_name()}")
+         |> assign(:page_title, shown.resource.name)
          |> assign(
            resource: shown.resource,
            check: shown.check,
