@@ -90,11 +90,14 @@ the vmauth and the two credentials D-233 left (drivers 3 and 5).
   forwards, as D-233's do.
 - **The collector's queues on the node's disk** count a third: the security tenant's exporter has
   its own queue, so a full queue of the applications' tenant drops none of its lines (D-238).
-- **EHOS reads it as its own logs.** `Ehos.Telemetry` takes a third target, the security logs, with
-  the right that reads EHOS's own (`ehos.platform_telemetry.read`), recorded as a `telemetry.read`
-  as every reading is. The console's installation logs page, `GET /api/v1/platform/logs` and its
-  tail, and `ehosctl logs --platform` take a `source`: EHOS's own lines, the default, or the
-  security lines.
+- **EHOS reads it as its own logs.** The collector marks each line of the tenant with the stream
+  field `ehos.source: security`, which a reading is narrowed to beside the tenant. `Ehos.Telemetry`
+  takes a third target, the security logs, with the right that reads EHOS's own
+  (`ehos.platform_telemetry.read`), recorded as a `telemetry.read` with `"source": "security"`. The
+  console shows them at `/installation/logs/security`, beside EHOS's own logs under the
+  installation's tab Logs; the API at `GET /api/v1/platform/security-logs` and its `/tail`; and
+  `ehosctl logs --security`
+  ([EmpoweredHouse/ehos-tools#1681](https://github.com/EmpoweredHouse/ehos-tools/issues/1681)).
 
 ### Consequences
 
@@ -109,6 +112,10 @@ the vmauth and the two credentials D-233 left (drivers 3 and 5).
   others; [D-229](0229-the-ingress-controller-holds-at-most-64-https-connections-from-one-client-address-and-280-from-all-together-so-no-number-of-addresses-can-take-it-out-of-memory.md)
   bounds the ingress controller's connections; phase 3 of the plan sends every access line off the
   server as it is written.
+- Bad, because a flood of requests also fills the node's file of the ingress controller's
+  container log, about 1 KB a line, which the kubelet rotates at a fixed size. If the collector
+  falls behind, the flood can rotate the lines of a break-in away before they are read. Mitigation:
+  D-229 bounds the connections; the collector reads a rotated file until it is compressed (D-238).
 - Bad, because the console's own requests are not in the access log. Its TLS passes through Traefik
   on a TCP router to the governance plane (D-117), Traefik writes an access line only for an HTTP
   request, and since D-233 the console logs a request at `:debug`. Mitigation: a follow-up

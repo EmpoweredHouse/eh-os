@@ -33,7 +33,7 @@ tests:
           pattern: "logs/security:\\s+receivers: \\[routing/logs\\]\\s+processors: \\[transform/security, batch/handoff\\]\\s+exporters: \\[otlp_http/security\\]"
       - matchRegex:
           path: data["config.yaml"]
-          pattern: "otlp_http/security:\\s+logs_endpoint: \"http://ehos-telemetry-store-proxy\\.ehos-system\\.svc\\.cluster\\.local:8427/insert/opentelemetry/v1/logs\"\\s+auth: \\{authenticator: basicauth/store\\}\\s+sending_queue: \\*queue\\s+retry_on_failure: \\*retry\\s+headers:\\s+AccountID: \"3\"\\s+ProjectID: \"0\"\\s+VL-Stream-Fields: k8s\\.namespace\\.name,k8s\\.pod\\.name"
+          pattern: "otlp_http/security:\\s+logs_endpoint: \"http://ehos-telemetry-store-proxy\\.ehos-system\\.svc\\.cluster\\.local:8427/insert/opentelemetry/v1/logs\"\\s+auth: \\{authenticator: basicauth/store\\}\\s+sending_queue: \\*queue\\s+retry_on_failure: \\*retry\\s+headers:\\s+AccountID: \"3\"\\s+ProjectID: \"0\"\\s+VL-Stream-Fields: ehos\\.source,k8s\\.namespace\\.name,k8s\\.pod\\.name"
       # A line of the cluster's own names no application or environment of EHOS's.
       - matchRegex:
           path: data["config.yaml"]
@@ -48,7 +48,7 @@ tests:
     asserts:
       - matchRegex:
           path: data["config.yaml"]
-          pattern: "transform/security:\\s+error_mode: ignore\\s+log_statements:\\s+- context: log\\s+statements:\\s+- replace_pattern\\(attributes\\[\"RequestPath\"\\], \"\\\\\\\\\\?\\.\\*\\$\", \"\"\\) where IsString\\(attributes\\[\"RequestPath\"\\]\\)"
+          pattern: "transform/security:\\s+error_mode: ignore\\s+log_statements:\\s+(#[^\\n]*\\s+)*- context: resource\\s+statements:\\s+- set\\(attributes\\[\"ehos\\.source\"\\], \"security\"\\)\\s+- context: log\\s+statements:\\s+- replace_pattern\\(attributes\\[\"RequestPath\"\\], \"\\\\\\\\\\?\\.\\*\\$\", \"\"\\) where IsString\\(attributes\\[\"RequestPath\"\\]\\)"
 
   - it: keeps the lines of the namespace an older server's ingress controller runs in
     template: templates/telemetry-collector.yaml

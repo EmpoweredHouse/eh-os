@@ -2,7 +2,8 @@ defmodule EhosWeb.PlatformLogsLive do
   @moduledoc """
   The installation's tab Logs (D-223), at `/installation/logs`. It shows EHOS's own logs (D-93,
   D-102): its governance plane's, its operator's and the rest of `ehos-system`'s, for whoever holds
-  `ehos.platform_telemetry.read` at the whole platform. The page is `EhosWeb.LogsPage`'s, which
+  `ehos.platform_telemetry.read` at the whole platform. The security logs are a page beside it
+  (`EhosWeb.SecurityLogsLive`). The page is `EhosWeb.LogsPage`'s, which
   reads as the API does.
   """
 
@@ -12,7 +13,7 @@ defmodule EhosWeb.PlatformLogsLive do
   on_mount {EhosWeb.ObjectHooks, :installation}
 
   import EhosWeb.InstallationComponents
-  import EhosWeb.LogsPage, only: [logs: 1]
+  import EhosWeb.LogsPage, only: [logs: 1, logs_source: 1]
 
   alias Ehos.Telemetry
   alias EhosWeb.LogsPage
@@ -32,6 +33,7 @@ defmodule EhosWeb.PlatformLogsLive do
         refusal={@refusal}
       >
         <:description>
+          <.logs_source active={:platform} />
           <span id="platform-logs-explained">
             The lines that the governance plane, the operator and the other parts of EHOS wrote,
             newest first. To read the logs of an application, open the tab Logs of the application.

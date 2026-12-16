@@ -380,6 +380,40 @@ defmodule Ehos.TelemetryTest do
     end
   end
 
+  describe "the security logs (D-244)" do
+    test "are read at the whole platform, from the security tenant, and recorded as such", c do
+      stub_log_store([line("2026-10-13T10:00:00Z", "")])
+      assert {:ok, %{lines: [_line]}} = Telemetry.read(c.admin, :security, %{})
+
+      assert_received {:log_store, :query, :security, %{"ehos.source" => "security"} = stream,
+                       _logsql}
+
+      assert map_size(stream) == 1
+
+      assert %{
+               outcome: :allowed,
+               capability: "ehos.platform_telemetry.read",
+               application_id: nil,
+               details: %{"source" => "security"}
+             } = latest("telemetry.read")
+    end
+
+    test "are refused, and recorded so, to someone bound on an application only", c do
+      stub_log_store_unasked()
+      assert Telemetry.read(c.reader, :security, %{}) == {:error, :forbidden}
+
+      assert %{outcome: :refused, details: %{"source" => "security"}} =
+               latest("telemetry.read")
+    end
+
+    test "take no deployment", c do
+      stub_log_store_unasked()
+
+      assert Telemetry.read(c.admin, :security, %{"deployment" => "x"}) ==
+               {:error, {:invalid, ["deployment names an application's deployment, not EHOS's"]}}
+    end
+  end
+
   describe "who reads which logs (D-102)" do
     @describetag evidence: "D-102"
 

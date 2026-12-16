@@ -7,9 +7,11 @@ defmodule EhosWeb.LogController do
   - `GET /api/v1/applications/:name/environments/:environment/logs`, an application's in one
     environment, for whoever holds `ehos.telemetry.read` there;
   - `GET /api/v1/platform/logs`, EHOS's own, for whoever holds `ehos.platform_telemetry.read` at
-    the whole platform.
+    the whole platform;
+  - `GET /api/v1/platform/security-logs`, the security lines (D-244): the ingress controller's
+    access log and the cluster's own components, with the same right.
 
-  Both take `deployment` (an application's only), `since`, `grep`, `limit` and `after`, and answer
+  Each takes `deployment` (an application's only), `since`, `grep`, `limit` and `after`, and answer
   the newest lines first, a page at a time, the next one named in a `Link` header.
 
   `…/logs/tail` follows the same logs as they come, as server-sent events, narrowed by
@@ -55,6 +57,17 @@ defmodule EhosWeb.LogController do
   end
 
   @doc """
+  `GET /api/v1/platform/security-logs`: a page of the security lines (D-244), the ingress
+  controller's access log and the cluster's own components.
+  """
+  @spec security(Plug.Conn.t(), map()) :: Plug.Conn.t()
+  def security(conn, params) do
+    conn
+    |> read(:security, params)
+    |> answer(conn, params, %{source: "security"})
+  end
+
+  @doc """
   `GET /api/v1/applications/:name/environments/:environment/logs/tail`: follows an application's
   logs as server-sent events.
   """
@@ -65,6 +78,10 @@ defmodule EhosWeb.LogController do
   @doc "`GET /api/v1/platform/logs/tail`: follows EHOS's own logs as server-sent events."
   @spec platform_tail(Plug.Conn.t(), map()) :: Plug.Conn.t()
   def platform_tail(conn, params), do: follow(conn, :platform, params, %{application: "ehos"})
+
+  @doc "`GET /api/v1/platform/security-logs/tail`: follows the security lines as server-sent events."
+  @spec security_tail(Plug.Conn.t(), map()) :: Plug.Conn.t()
+  def security_tail(conn, params), do: follow(conn, :security, params, %{source: "security"})
 
   defp follow(conn, target, params, about) do
     filters = Map.take(params, ["deployment", "grep"])

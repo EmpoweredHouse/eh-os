@@ -1,11 +1,12 @@
 defmodule Ehos.Telemetry do
   @moduledoc """
-  Reads the logs EHOS keeps (D-93, D-94): an application's in one environment, or EHOS's own.
+  Reads the logs EHOS keeps (D-93, D-94): an application's in one environment, EHOS's own, or the
+  security lines (D-244): the ingress controller's access log and the cluster's own components.
   The console's Logs view and `/api/v1`'s logs call the same functions, so both read the same
   lines and are refused alike (P-4).
 
   A reading needs `ehos.telemetry.read` at the application × environment it reads, or
-  `ehos.platform_telemetry.read` at the whole platform for EHOS's own: reading an
+  `ehos.platform_telemetry.read` at the whole platform for EHOS's own and the security lines: reading an
   application's logs is never a side effect of running the platform. The store is asked only for
   the tenant and the stream fields of the scope just checked (`Ehos.Telemetry.Store`); what a
   person sends goes into the query alone, which those bound.
@@ -44,9 +45,14 @@ defmodule Ehos.Telemetry do
 
   # D-93: EHOS's own lines are its application, as the collector names them.
   @platform_stream %{"ehos.application" => "ehos"}
+  # D-244: the security lines, as the collector marks them in their own tenant.
+  @security_stream %{"ehos.source" => "security"}
 
-  @typedoc "Whose logs: an application's in an environment, by their names, or EHOS's own."
-  @type target :: {String.t(), String.t()} | :platform
+  @typedoc """
+  Whose logs: an application's in an environment, by their names, EHOS's own, or the security
+  lines.
+  """
+  @type target :: {String.t(), String.t()} | :platform | :security
 
   @typedoc """
   A page of lines, newest first, each a map of its fields as the store keeps them (`_time`,
@@ -167,6 +173,18 @@ defmodule Ehos.Telemetry do
          {:ok, query} <- checked(scope, :platform, %{}, platform_query(params)) do
       {:ok,
        %{at: :platform, given: %{}, tenant: :platform, stream: @platform_stream, query: query}}
+    end
+  end
+
+  # D-244: read with the right that reads EHOS's own, at the whole platform, and recorded with the
+  # source, so a record tells the two apart.
+  defp prepare(scope, :security, params) when is_map(params) do
+    given = %{"source" => "security"}
+
+    with :ok <- may_read(scope, :platform, given),
+         {:ok, query} <- checked(scope, :platform, given, platform_query(params)) do
+      {:ok,
+       %{at: :platform, given: given, tenant: :security, stream: @security_stream, query: query}}
     end
   end
 

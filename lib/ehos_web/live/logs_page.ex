@@ -1,7 +1,8 @@
 defmodule EhosWeb.LogsPage do
   @moduledoc """
-  Reads, filters and follows logs for the console's two pages of logs: an application's in an
-  environment (`EhosWeb.LogsLive`) and EHOS's own (`EhosWeb.PlatformLogsLive`). Both read through
+  Reads, filters and follows logs for the console's pages of logs: an application's in an
+  environment (`EhosWeb.LogsLive`), EHOS's own (`EhosWeb.PlatformLogsLive`) and the security lines
+  (`EhosWeb.SecurityLogsLive`, D-244). Each reads through
   `Ehos.Telemetry`, as the API does, so a reading is checked and recorded alike (D-93).
 
   The filters are the page's address: `since`, `grep` and, for an application, `deployment`, so a
@@ -230,6 +231,34 @@ defmodule EhosWeb.LogsPage do
 
   def refusal({:invalid, reasons}),
     do: Enum.map_join(reasons, " ", &(first_up(&1) <> "."))
+
+  @doc """
+  The two sources of the installation's tab Logs (D-244): EHOS's own lines and the security lines,
+  each a link to its page, the one shown marked as the current page.
+  """
+  attr :active, :atom, required: true, values: [:platform, :security]
+
+  @spec logs_source(map()) :: Phoenix.LiveView.Rendered.t()
+  def logs_source(assigns) do
+    ~H"""
+    <nav id="logs-source" aria-label="Source of the logs" class="mb-2 flex gap-4 text-sm">
+      <.link
+        navigate={~p"/installation/logs"}
+        class={["link", @active == :platform && "font-semibold"]}
+        aria-current={@active == :platform && "page"}
+      >
+        EHOS
+      </.link>
+      <.link
+        navigate={~p"/installation/logs/security"}
+        class={["link", @active == :security && "font-semibold"]}
+        aria-current={@active == :security && "page"}
+      >
+        Security
+      </.link>
+    </nav>
+    """
+  end
 
   @doc """
   The card of logs: "Follow logs" or "Stop following" in its head, the filters under it, then the

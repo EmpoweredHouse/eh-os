@@ -228,6 +228,11 @@ processors:
   transform/security:
     error_mode: ignore
     log_statements:
+      # The stream EHOS reads the tenant by: set here, after the collector's own names were
+      # deleted from what a pod wrote, and in this tenant's pipeline alone.
+      - context: resource
+        statements:
+          - set(attributes["ehos.source"], "security")
       - context: log
         statements:
           - replace_pattern(attributes["RequestPath"], "\\?.*$", "") where IsString(attributes["RequestPath"])
@@ -297,7 +302,7 @@ exporters:
     headers:
       AccountID: "3"
       ProjectID: "0"
-      VL-Stream-Fields: k8s.namespace.name,k8s.pod.name
+      VL-Stream-Fields: ehos.source,k8s.namespace.name,k8s.pod.name
   {{- end }}
   {{- if .destination }}
   otlp_http/destination:
