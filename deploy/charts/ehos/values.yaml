@@ -133,13 +133,15 @@ governance:
       storageSize: 1Gi
       # -- Storage class of the volumes. Empty means the cluster's default.
       storageClass: ""
-      # -- Requests and limits of each PostgreSQL instance.
+      # -- Requests and limits of each PostgreSQL instance. Its memory grows with its data, so the
+      # request is PostgreSQL's 128MB of shared buffers and 64Mi for its processes, above the 189 MiB
+      # it used at its peak on the reference installation. The limit is twice the request (D-241).
       resources:
         requests:
-          cpu: 100m
-          memory: 256Mi
+          cpu: 7m
+          memory: 192Mi
         limits:
-          memory: 512Mi
+          memory: 384Mi
       # -- A `kubernetes.io/basic-auth` secret with the password of `ehos_app`, the role the
       # governance plane's server connects as (D-39), whose `username` is `ehos_app`. Left empty,
       # the chart creates one and keeps it across upgrades and reinstalls. Tools that render the
@@ -212,17 +214,19 @@ governance:
       # from, into `secretName`. Empty: the Secret is filled by something else, by hand or by
       # another controller, and the governance plane does not start until it is.
       clusterIssuer: ""
-  # -- Requests and limits of the governance plane container, and of its migrations'. Its
-  # `ephemeral-storage` limit is also the most it may write to its `/tmp` (#586): past it, the pod
-  # is evicted rather than fill the server's disk.
+  # -- Requests and limits of the governance plane container, of its migrations' and of the upgrade
+  # check's. The memory request is the governance plane's peak on the reference installation, its
+  # start included, and the limit twice that; the CPU request is what a role of EHOS's release needs
+  # to start during an upgrade. No CPU limit (D-241). Its `ephemeral-storage` limit is also the most
+  # it may write to its `/tmp` (#586): past it, the pod is evicted rather than fill the server's
+  # disk.
   resources:
     requests:
-      cpu: 100m
-      memory: 256Mi
+      cpu: 50m
+      memory: 128Mi
       ephemeral-storage: 64Mi
     limits:
-      cpu: "1"
-      memory: 512Mi
+      memory: 256Mi
       ephemeral-storage: 512Mi
   promotion:
     # -- (bool) Four eyes on promotions to production (D-105, D-128): `true` keeps the candidate's
@@ -295,16 +299,17 @@ governance:
       # -- Replicas of the proxy. While it has none, GitHub's keys are not fetched, and the set the
       # governance plane holds lasts six hours.
       replicas: 1
-      # -- Requests and limits of the proxy's container. It caches nothing; its `ephemeral-storage`
-      # limit is also the most it may write to its `/tmp` (#586).
+      # -- Requests and limits of the proxy's container: its peak and its mean on the reference
+      # installation, and a memory limit 128Mi above the request, with no CPU limit (D-241). It
+      # caches nothing; its `ephemeral-storage` limit is also the most it may write to its `/tmp`
+      # (#586).
       resources:
         requests:
-          cpu: 10m
-          memory: 32Mi
+          cpu: 1m
+          memory: 16Mi
           ephemeral-storage: 16Mi
         limits:
-          cpu: 200m
-          memory: 128Mi
+          memory: 144Mi
           ephemeral-storage: 64Mi
     smtp:
       # -- The SMTP relay's addresses, as CIDRs, where they are known. Empty: the relay's port
@@ -321,34 +326,33 @@ governance:
 operator:
   # -- Number of operator replicas. Only the leader acts; the others wait on the lease.
   replicas: 1
-  # -- Requests and limits of the operator container. On one installation with three environments
-  # and two applications, `kubectl top` showed the operator at about 254Mi once started, and at a
-  # limit of 256Mi it stopped with `OOMKilled` as it started (#2280). Its `ephemeral-storage` limit
+  # -- Requests and limits of the operator container. The memory request is the operator's peak on
+  # the reference installation, its start included, and the limit 128Mi above it; the CPU request is
+  # what a role of EHOS's release needs to start during an upgrade. No CPU limit (D-241). Its memory
+  # grows with the environments and applications it manages (#2282). Its `ephemeral-storage` limit
   # is also the most it may write to its `/tmp` (#586).
   resources:
     requests:
       cpu: 50m
-      memory: 256Mi
+      memory: 96Mi
       ephemeral-storage: 64Mi
     limits:
-      cpu: 500m
-      memory: 512Mi
+      memory: 224Mi
       ephemeral-storage: 256Mi
 
 keeper:
   # -- Requests and limits of the keeper container, which ends database sessions' connections on
-  # every data instance (D-171). Each Erlang process of EHOS's image uses about 250Mi after it
-  # starts, and more while it starts. A memory limit of 256Mi stops such a process with `OOMKilled`
-  # while it starts (#2284). Its `ephemeral-storage` limit is also the most it may write to its
-  # `/tmp` (#586).
+  # every data instance (D-171). The memory request is the keeper's peak on the reference
+  # installation, its start included, and the limit 128Mi above it; the CPU request is what a role
+  # of EHOS's release needs to start during an upgrade. No CPU limit (D-241). Its
+  # `ephemeral-storage` limit is also the most it may write to its `/tmp` (#586).
   resources:
     requests:
-      cpu: 20m
-      memory: 128Mi
+      cpu: 50m
+      memory: 80Mi
       ephemeral-storage: 32Mi
     limits:
-      cpu: 200m
-      memory: 512Mi
+      memory: 208Mi
       ephemeral-storage: 64Mi
 
 gateway:
@@ -365,34 +369,34 @@ gateway:
   # -- The most connections one source address holds at one gateway pod, as the ingress
   # controller's PROXY header names it.
   connectionsPerClient: 20
-  # -- Requests and limits of the gateway container. Each gateway pod uses about 251Mi after it
-  # starts. A memory limit of 256Mi stops new pods with `OOMKilled` while they start (#2284). Its
-  # `ephemeral-storage` limit is also the most it may write to its `/tmp` (#586). The CPU request is
-  # the gateway's share of a busy node: with 10m, a gateway started in more than a minute on 2 CPUs
-  # during an upgrade (#1984). Each replica reserves it, so the default 2 replicas reserve 200m of
-  # the server's CPU.
+  # -- Requests and limits of the gateway container. The memory request is a gateway pod's peak on
+  # the reference installation, its start included, and the limit 128Mi above it. No CPU limit
+  # (D-241). The CPU request is the gateway's share of a busy node: with 10m, a gateway started in
+  # more than a minute on 2 CPUs during an upgrade (#1984). Each replica reserves it, so the default
+  # 2 replicas reserve 200m of the server's CPU. Its `ephemeral-storage` limit is also the most it
+  # may write to its `/tmp` (#586).
   resources:
     requests:
       cpu: 100m
-      memory: 96Mi
+      memory: 80Mi
       ephemeral-storage: 32Mi
     limits:
-      cpu: 500m
-      memory: 512Mi
+      memory: 208Mi
       ephemeral-storage: 64Mi
   # -- Requests and limits of the data relay's container (D-194), which carries the gateway's
   # connections to the instances from inside their namespace. As many relay pods run as gateway
   # pods, and each may hold every gateway pod's tunnels, two sockets each: raise its memory with
-  # `replicas` times `maxTunnels`. Its `ephemeral-storage` limit is also the most it may write to
-  # its `/tmp` (#586).
+  # `replicas` times `maxTunnels`. The memory request is a relay pod's peak on the reference
+  # installation, and the limit 128Mi above it; the CPU request is what a role of EHOS's release
+  # needs to start during an upgrade. No CPU limit (D-241). Its `ephemeral-storage` limit is also
+  # the most it may write to its `/tmp` (#586).
   relayResources:
     requests:
-      cpu: 10m
-      memory: 96Mi
+      cpu: 50m
+      memory: 80Mi
       ephemeral-storage: 32Mi
     limits:
-      cpu: 500m
-      memory: 512Mi
+      memory: 208Mi
       ephemeral-storage: 64Mi
 
 # The MCP server (D-214): an AI assistant reaches the company's applications through it, at
@@ -438,20 +442,21 @@ mcp:
     # has not given yet: name a Secret here when deploying with them, and restart the MCP server's
     # pods when its key changes. The chart refuses its own Secret, `<release>-mcp-request-state`.
     existingSecret: ""
-  # -- Requests and limits of the MCP server's container. On a node with 2 CPUs, the server uses
-  # up to 204Mi as it starts, 252Mi with 1000 views and 5000 credentials cached, and up to about
-  # 390Mi when it also answers requests, 8 at once, each with the largest body, view and answer it
-  # reads, 256KiB each; on a node with 32 CPUs, 276Mi and about 420Mi. With the page cache and the
-  # kernel's memory, which the limit counts too, the container held at most 461Mi and 488Mi from
-  # its start, the measurement's own cache fill included. Its views cache can take up to `maxViews` times 64KiB. Measure an image with `mix ehos.mcp.memory` (#2212, #2292). Its `ephemeral-storage` limit is also the most it may write to its `/tmp` (#586).
+  # -- Requests and limits of the MCP server's container. The memory request is a pod's peak on the
+  # reference installation, its start included; the CPU request is what a role of EHOS's release
+  # needs to start during an upgrade. No CPU limit (D-241). The memory limit is the most the
+  # container held with its caches full at `maxViews` and `maxCredentials` while it answered 8
+  # requests at once, each with the largest body, view and answer it reads: 488Mi, the page cache
+  # included. Its views cache can take up to `maxViews` times 64KiB: raise the limit with it.
+  # Measure an image with `mix ehos.mcp.memory` (#2212, #2292). Its `ephemeral-storage` limit is
+  # also the most it may write to its `/tmp` (#586).
   resources:
     requests:
       cpu: 50m
-      memory: 256Mi
+      memory: 80Mi
       ephemeral-storage: 32Mi
     limits:
-      cpu: 500m
-      memory: 640Mi
+      memory: 496Mi
       ephemeral-storage: 64Mi
 
 # -- Where CloudNativePG's operator runs, a prerequisite release (D-30): the governance database
@@ -493,12 +498,15 @@ dataResources:
       instances: 1
       storageSize: 1Gi
       storageClass: ""
+      # Its memory grows with its data: PostgreSQL's 128MB of shared buffers and 64Mi for its
+      # processes, above the 112 MiB it used at its peak on the reference installation, and a limit
+      # of twice that (D-241).
       resources:
         requests:
-          cpu: 100m
-          memory: 256Mi
+          cpu: 14m
+          memory: 192Mi
         limits:
-          memory: 512Mi
+          memory: 384Mi
     # D-108: the instance candidates' databases live on, classified by the installer to serve
     # non-production environments (D-57), so the first promotion is possible (D-105). An
     # installation that needs none removes it.
@@ -508,9 +516,11 @@ dataResources:
       instances: 1
       storageSize: 1Gi
       storageClass: ""
+      # Its 64MB of shared buffers and 64Mi for its processes, above the 120 MiB it used at its
+      # peak on the reference installation, and a limit of twice that (D-241).
       resources:
         requests:
-          cpu: 50m
+          cpu: 8m
           memory: 128Mi
         limits:
           memory: 256Mi
@@ -825,17 +835,18 @@ telemetry:
     # -- Go's soft memory limit, below `resources.limits.memory`, so the garbage collector works
     # before the container is killed.
     goMemLimit: 200MiB
-    # -- Requests and limits of the collector's container. Its memory limiter refuses new data at
-    # 80% of the memory limit, so a burst loses logs, never the node's memory. `ephemeral-storage`
-    # bounds its own logs (#586); its queues are bounded by `queue.diskSize`.
+    # -- Requests and limits of the collector's container: its peak and its mean on the reference
+    # installation, a memory limit 128Mi above the request, and no CPU limit (D-241). Its memory
+    # limiter refuses new data at 80% of the memory limit, so a burst loses logs, never the node's
+    # memory. `ephemeral-storage` bounds its own logs (#586); its queues are bounded by
+    # `queue.diskSize`.
     resources:
       requests:
-        cpu: 50m
-        memory: 64Mi
+        cpu: 23m
+        memory: 112Mi
         ephemeral-storage: 16Mi
       limits:
-        cpu: 500m
-        memory: 256Mi
+        memory: 240Mi
         ephemeral-storage: 128Mi
     queue:
       # -- The most of each node's disk the collector's queues take together, in `Mi` or `Gi`, at
@@ -873,16 +884,18 @@ telemetry:
     # The volume is kept when the release is uninstalled.
     storageSize: 10Gi
     storageClass: ""
-    # -- Requests and limits of the store's container. Its data is on its volume; `ephemeral-storage`
-    # bounds what else it writes to the node's disk, its own logs (#586).
+    # -- Requests and limits of the store's container. The memory request is at least its peak on
+    # the reference installation, and the limit 128Mi above it; VictoriaLogs sizes its caches from
+    # the limit, so its memory grows toward it with the data it holds. No CPU limit (D-241). Its
+    # data is on its volume; `ephemeral-storage` bounds what else it writes to the node's disk, its
+    # own logs (#586).
     resources:
       requests:
-        cpu: 50m
+        cpu: 3m
         memory: 64Mi
         ephemeral-storage: 16Mi
       limits:
-        cpu: "1"
-        memory: 512Mi
+        memory: 192Mi
         ephemeral-storage: 128Mi
     # -- A Secret in ehos-system with three keys, each letters and digits only (D-232):
     # `collector-password`, with which the collector writes, `governance-password`, with which the
@@ -904,32 +917,33 @@ telemetry:
       # not let a volume grow: to keep more, raise `maxSize` where the disk has room.
       storageSize: 5Gi
       storageClass: ""
-      # -- Requests and limits of the container of EHOS's own store. Its data is on its volume;
-      # `ephemeral-storage` bounds what else it writes to the node's disk, its own logs.
+      # -- Requests and limits of the container of EHOS's own store, as the applications' store's:
+      # that store held EHOS's lines too when the reference installation was measured. No CPU limit
+      # (D-241). Its data is on its volume; `ephemeral-storage` bounds what else it writes to the
+      # node's disk, its own logs.
       resources:
         requests:
-          cpu: 20m
+          cpu: 3m
           memory: 64Mi
           ephemeral-storage: 16Mi
         limits:
-          cpu: "1"
-          memory: 512Mi
+          memory: 192Mi
           ephemeral-storage: 128Mi
     proxy:
       # -- vmauth, the only way to the stores (D-232, D-233), pinned by digest: v1.158.0. The collector's
       # credential reaches only the insert path, and the governance plane's only the query and the tail;
       # each request reaches the store of its tenant.
       imageName: docker.io/victoriametrics/vmauth:v1.158.0@sha256:40858d99ad669061db5ef48863f78d13e02edce45c53dcad0e4101ca8a7b3661
-      # -- Requests and limits of the proxy's container. It keeps nothing: each line written and read
-      # passes through it.
+      # -- Requests and limits of the proxy's container: its peak and its mean on the reference
+      # installation, a memory limit 128Mi above the request, and no CPU limit (D-241). It keeps
+      # nothing: each line written and read passes through it.
       resources:
         requests:
-          cpu: 10m
-          memory: 32Mi
+          cpu: 2m
+          memory: 16Mi
           ephemeral-storage: 16Mi
         limits:
-          cpu: 500m
-          memory: 128Mi
+          memory: 144Mi
           ephemeral-storage: 64Mi
   destination:
     # -- An OTLP/HTTP endpoint that also receives every log line, and the traces workloads send:
@@ -974,26 +988,27 @@ events:
     maxMemoryStore: 16777216
     # -- Go's soft memory limit, below `resources.limits.memory`, so the garbage collector works
     # before the container is killed.
-    goMemLimit: 400MiB
-    # -- Requests and limits of the server's container.
+    goMemLimit: 128MiB
+    # -- Requests and limits of the server's container. Its pod used 16 MiB at its peak on the
+    # reference installation, and 17 MiB in the run that checks the values, so the server and the
+    # reloader request 16Mi each, one step above the peak. Each memory limit is 128Mi above its
+    # request, with no CPU limit (D-241).
     resources:
       requests:
-        cpu: 50m
-        memory: 64Mi
+        cpu: 1m
+        memory: 16Mi
         ephemeral-storage: 16Mi
       limits:
-        cpu: "1"
-        memory: 512Mi
+        memory: 144Mi
         ephemeral-storage: 128Mi
-    # -- Requests and limits of the reloader's container.
+    # -- Requests and limits of the reloader's container, with the server's.
     reloaderResources:
       requests:
-        cpu: 5m
+        cpu: 1m
         memory: 16Mi
         ephemeral-storage: 8Mi
       limits:
-        cpu: 100m
-        memory: 64Mi
+        memory: 144Mi
         ephemeral-storage: 32Mi
   # The stream of each application that publishes in an environment (D-206).
   streams:
@@ -1029,19 +1044,19 @@ secrets:
   imageName: quay.io/openbao/openbao-distroless:2.7.1@sha256:b74a13a51a083a7284b5b732eaf88d022438db6bf9ecab0492367d80896be34f
   # -- Go's soft memory limit, below `resources.limits.memory`, so the garbage collector works
   # before the container is killed.
-  goMemLimit: 200MiB
-  # -- Requests and limits of OpenBao's container. It held 22 MiB idle and at most 45 MiB under
-  # load and after a restart (#469). Its `ephemeral-storage` limit is also the most it may write to
-  # its `/tmp`, through which a snapshot is restored, so the chart refuses one below `storageSize`;
-  # it also holds OpenBao's logs, so give it room above that when the volume is nearly full (#586).
+  goMemLimit: 160MiB
+  # -- Requests and limits of OpenBao's container: its peak and its mean on the reference
+  # installation, a memory limit 128Mi above the request, and no CPU limit (D-241). Its
+  # `ephemeral-storage` limit is also the most it may write to its `/tmp`, through which a snapshot
+  # is restored, so the chart refuses one below `storageSize`; it also holds OpenBao's logs, so give
+  # it room above that when the volume is nearly full (#586).
   resources:
     requests:
-      cpu: 50m
-      memory: 64Mi
+      cpu: 5m
+      memory: 48Mi
       ephemeral-storage: 64Mi
     limits:
-      cpu: "1"
-      memory: 256Mi
+      memory: 176Mi
       ephemeral-storage: 1Gi
   # -- The size of OpenBao's volume, and its storage class; empty uses the cluster's default. The
   # volume is kept when the release is uninstalled.

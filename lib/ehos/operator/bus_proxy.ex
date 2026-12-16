@@ -69,6 +69,21 @@ defmodule Ehos.Operator.BusProxy do
   @spec namespace() :: String.t()
   def namespace, do: @namespace
 
+  @doc """
+  The container `resources` of every bus proxy. No CPU limit, and the 50m a pod of EHOS's release
+  requests so that it starts during an upgrade (D-241). The memory is not from the reference
+  installation, whose one application uses no events (#1972): a publish's largest body took about
+  360 MB to decode (D-206, #1959), and a proxy at rest used about 240 MiB on a server with two
+  applications (#2072).
+  """
+  @spec resources() :: %{String.t() => %{String.t() => String.t()}}
+  def resources do
+    %{
+      "requests" => %{"cpu" => "50m", "memory" => "256Mi", "ephemeral-storage" => "16Mi"},
+      "limits" => %{"memory" => "1Gi", "ephemeral-storage" => "64Mi"}
+    }
+  end
+
   @doc "The port a bus proxy serves its application on, and its probes."
   @spec port() :: pos_integer()
   def port, do: @port
@@ -555,21 +570,7 @@ defmodule Ehos.Operator.BusProxy do
                     }),
                   "readinessProbe" => probe.("/health/ready"),
                   "livenessProbe" => probe.("/health/live"),
-                  # D-206: one publish at a time, whose largest body took about 360 MB to decode
-                  # (#1959). Measured on a server with two applications (#2072): a proxy at rest
-                  # uses 1m of CPU and about 240 MiB, the release's own floor, so it asks for that.
-                  "resources" => %{
-                    "requests" => %{
-                      "cpu" => "10m",
-                      "memory" => "256Mi",
-                      "ephemeral-storage" => "16Mi"
-                    },
-                    "limits" => %{
-                      "cpu" => "500m",
-                      "memory" => "1Gi",
-                      "ephemeral-storage" => "64Mi"
-                    }
-                  },
+                  "resources" => resources(),
                   "securityContext" => %{
                     "allowPrivilegeEscalation" => false,
                     "readOnlyRootFilesystem" => true,

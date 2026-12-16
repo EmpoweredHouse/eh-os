@@ -4,6 +4,7 @@ defmodule Ehos.Dev.ChartTest do
   import Hammox
 
   alias Ehos.Dev.Chart
+  alias Ehos.Dev.Chart.Usage
   alias Ehos.Dev.CommandRunnerMock
 
   setup :verify_on_exit!
@@ -21,12 +22,16 @@ defmodule Ehos.Dev.ChartTest do
     "--verify=false"
   ]
 
-  # A chart directory holding only what the checks read: its README.
+  @image "ghcr.io/empoweredhouse/ehos@sha256:" <> String.duplicate("0", 64)
+
+  # A chart directory holding only what the checks read, its README, and a reference usage file.
   setup %{tmp_dir: tmp_dir} do
     chart = Path.join(tmp_dir, "ehos")
     File.mkdir_p!(chart)
     File.write!(Path.join(chart, "README.md"), @readme)
-    %{chart: chart}
+    reference = Path.join(tmp_dir, "reference_usage.json")
+    File.write!(reference, Jason.encode!(reference()))
+    %{chart: chart, reference: reference}
   end
 
   describe "check/1 on a correct chart" do
@@ -37,7 +42,7 @@ defmodule Ehos.Dev.ChartTest do
 
       checks = check(chart)
 
-      assert Enum.map(checks, &elem(&1, 1)) == ~w(lint unittest kubeconform docs)
+      assert Enum.map(checks, &elem(&1, 1)) == ~w(lint unittest kubeconform docs usage)
       assert failures(checks) == []
     end
 
@@ -112,7 +117,8 @@ defmodule Ehos.Dev.ChartTest do
       })
 
       assert failures(check(chart)) == [
-               {"kubeconform", "`helm` failed:\nError: image.digest is required\n"}
+               {"kubeconform", "`helm` failed:\nError: image.digest is required\n"},
+               {"usage", "`helm` failed:\nError: image.digest is required\n"}
              ]
     end
 
@@ -141,6 +147,235 @@ defmodule Ehos.Dev.ChartTest do
       check(chart)
 
       assert File.read!(Path.join(chart, "README.md")) == @readme
+    end
+  end
+
+  describe "check/1's usage check" do
+    test "passes pods that request their measured peak, and says what the requests take", %{
+      chart: chart
+    } do
+      mock_rendered(rendered())
+
+      assert {:ok, "usage", message} = usage(check(chart))
+
+      assert message ==
+               "every pod requests what it was measured to use; the requests take " <>
+                 "560 of 3828 MiB and 228m of 2000m"
+    end
+
+    test "renders every feature the reference installation runs", %{chart: chart} do
+      test_pid = self()
+
+      mock_tools(%{
+        ["template", "ehos", chart | :_] => fn args ->
+          if "--output-dir" not in args, do: send(test_pid, {:template, args})
+          {rendered(), 0}
+        end
+      })
+
+      check(chart)
+
+      assert_received {:template, args}
+      assert "governance.ingress.tls.secretName=ehos-governance-tls" in args
+      assert "environments.ingress.tls=true" in args
+    end
+
+    test "refuses a memory request 64Mi above the peak", %{chart: chart} do
+      mock_rendered(rendered(%{"ehos-operator" => resources("50m", "160Mi", "512Mi")}))
+
+      assert usage(check(chart)) ==
+               {:error, "usage",
+                "ehos-system/ehos-operator requests 160Mi of memory, more than 16Mi above its " <>
+                  "peak of 86 MiB: request at most 102Mi (D-241)"}
+    end
+
+    test "refuses a memory request below the peak", %{chart: chart} do
+      mock_rendered(rendered(%{"ehos-operator" => resources("50m", "80Mi", "224Mi")}))
+
+      assert usage(check(chart)) ==
+               {:error, "usage",
+                "ehos-system/ehos-operator requests 80Mi of memory, below its peak of 86 MiB (D-241)"}
+    end
+
+    test "refuses a memory request below what the run that checks the values used", %{
+      chart: chart
+    } do
+      mock_rendered(rendered(%{"ehos-nats" => resources("1m", "8Mi", "144Mi", "nats")}))
+
+      assert usage(check(chart)) ==
+               {:error, "usage",
+                "ehos-system/ehos-nats requests 16Mi of memory, below the 17 MiB it used in the " <>
+                  "run that checks the values: raise it one 16Mi step, with why (D-241)"}
+    end
+
+    test "refuses a pod with no entry in the file", %{chart: chart} do
+      mock_rendered(
+        rendered() <> "\n---\n" <> deployment("ehos-new", resources("50m", "96Mi", "224Mi"))
+      )
+
+      assert usage(check(chart)) ==
+               {:error, "usage",
+                "ehos-system/ehos-new has no entry in tools/ehos_dev/priv/reference_usage.json. " <>
+                  "Measure it with `mix ehos.reference_usage`, or say in Ehos.Dev.Chart.Usage why " <>
+                  "it is sized otherwise"}
+    end
+
+    test "refuses a CPU limit, and a container with no memory limit", %{chart: chart} do
+      operator = %{
+        "requests" => %{"cpu" => "50m", "memory" => "96Mi"},
+        "limits" => %{"cpu" => "500m"}
+      }
+
+      mock_rendered(rendered(%{"ehos-operator" => operator}))
+
+      assert usage(check(chart)) ==
+               {:error, "usage",
+                "ehos-system/ehos-operator: its container main has no memory limit (D-241)\n" <>
+                  "ehos-system/ehos-operator: its container main has a CPU limit, which EHOS " <>
+                  "sets none of (D-241)"}
+    end
+
+    test "refuses a CPU request below the pod's mean", %{chart: chart} do
+      mock_rendered(rendered(%{"ehos-nats" => resources("0m", "24Mi", "144Mi", "nats")}))
+
+      assert usage(check(chart)) ==
+               {:error, "usage",
+                "ehos-system/ehos-nats requests 0m of CPU, below its mean of 1m (D-241)"}
+    end
+
+    test "refuses less CPU than a pod of EHOS's release needs to start, and the gateway more", %{
+      chart: chart
+    } do
+      mock_rendered(
+        rendered(%{
+          "ehos-operator" => resources("10m", "96Mi", "224Mi"),
+          "ehos-gateway" => resources("50m", "80Mi", "208Mi")
+        })
+      )
+
+      assert usage(check(chart)) ==
+               {:error, "usage",
+                "ehos-system/ehos-operator requests 10m of CPU, below the 50m a pod of EHOS's " <>
+                  "release needs to start during an upgrade (D-241)\n" <>
+                  "ehos-system/ehos-gateway requests 50m of CPU, below the 100m a pod of EHOS's " <>
+                  "release needs to start during an upgrade (D-241)"}
+    end
+
+    test "holds a pod sized from its configuration to its peak, with no upper bound", %{
+      chart: chart
+    } do
+      mock_rendered(rendered(%{"shared" => resources("14m", "512Mi", "1Gi")}))
+      assert {:ok, "usage", _message} = usage(check(chart))
+
+      mock_rendered(rendered(%{"shared" => resources("14m", "96Mi", "1Gi")}))
+
+      assert usage(check(chart)) ==
+               {:error, "usage",
+                "ehos-data/shared requests 96Mi of memory, below its peak of 112 MiB (D-241)"}
+    end
+
+    test "takes a pod the measurement does not hold at what it says, its limits still held", %{
+      chart: chart,
+      reference: reference
+    } do
+      unmeasured = %{
+        name: "a bus proxy",
+        replicas: 1,
+        containers: [%{"name" => "main", "resources" => resources("50m", "256Mi", "1Gi")}],
+        init: [],
+        beam: true,
+        sized: {:unmeasured, "no application uses events"}
+      }
+
+      mock_rendered(rendered())
+      assert {:ok, "usage", _message} = usage(check(chart, operator: {:ok, [unmeasured]}))
+
+      with_cpu =
+        put_in(unmeasured, [:containers, Access.at(0), "resources", "limits", "cpu"], "1")
+
+      mock_rendered(rendered())
+
+      assert usage(check(chart, reference: reference, operator: {:ok, [with_cpu]})) ==
+               {:error, "usage",
+                "a bus proxy: its container main has a CPU limit, which EHOS sets none of (D-241)"}
+    end
+
+    test "counts the pods beside the chart, at their requests or by the rule, against the minimum",
+         %{chart: chart} do
+      mock_rendered(rendered())
+
+      others = %{
+        "ehos-env-production/ledger" => %{"requests" => %{"memory" => "3500Mi"}}
+      }
+
+      assert usage(check(chart, others: others)) ==
+               {:error, "usage",
+                "the requests take 4028 MiB of memory, more than the 3828 MiB that the minimum " <>
+                  "server's 4952 MiB leaves after k3s's reserve and the kubelet's eviction " <>
+                  "threshold (D-241)"}
+    end
+
+    test "refuses requests above the minimum server's CPU", %{chart: chart} do
+      mock_rendered(rendered(%{"ehos-operator" => resources("1900m", "96Mi", "224Mi")}))
+
+      assert usage(check(chart)) ==
+               {:error, "usage",
+                "the requests take 2078m of CPU, more than the minimum server's 2000m (D-241)"}
+    end
+
+    test "says why when the operator's pods cannot be read", %{chart: chart, reference: reference} do
+      mock_rendered(rendered())
+
+      checks =
+        Chart.check(
+          runner: CommandRunnerMock,
+          chart: chart,
+          schema_cache: Path.join(Path.dirname(chart), "schemas"),
+          reference: reference,
+          others: %{}
+        )
+
+      assert {:error, "usage", "eh-os's Ehos.Cluster.Room.grants_job/0, " <> rest} = usage(checks)
+      assert rest =~ "run `mix ehos.chart.check` from eh-os's root"
+    end
+
+    test "says when the file cannot be read", %{chart: chart} do
+      mock_rendered(rendered())
+      missing = Path.join(Path.dirname(chart), "missing.json")
+
+      assert usage(check(chart, reference: missing)) ==
+               {:error, "usage", "#{missing} cannot be read as the reference usage file"}
+    end
+  end
+
+  describe "Usage.derive/1" do
+    test "agrees with the derived values the committed file holds" do
+      file = "priv/reference_usage.json" |> File.read!() |> Jason.decode!()
+
+      assert {:ok, measured} = Usage.derive(file)
+
+      committed =
+        Map.new(file["derived"]["pods"], fn pod ->
+          {pod["pod"],
+           %{
+             peak_mib: pod["peak_working_set_mib"],
+             mean_millicores: pod["mean_cpu_millicores"],
+             replicas: pod["replicas"],
+             one_sample: pod["one_sample"]
+           }}
+        end)
+
+      assert Map.new(measured, fn {pod, values} ->
+               {pod, Map.take(values, [:peak_mib, :mean_millicores, :replicas, :one_sample])}
+             end) == committed
+    end
+
+    test "refuses a file that names no runs to derive from" do
+      assert Usage.derive(%{"runs" => []}) ==
+               {:error, "the reference usage file names no runs to derive the values from"}
+
+      assert Usage.derive(%{"runs" => [], "derived_from_runs" => [1, 2]}) ==
+               {:error, "the reference usage file holds no run [1, 2]"}
     end
   end
 
@@ -226,14 +461,147 @@ defmodule Ehos.Dev.ChartTest do
     {"", 0}
   end
 
-  # Checks `chart` with the mocked tools, keeping kubeconform's cache beside it.
-  defp check(chart) do
+  # Checks `chart` with the mocked tools, keeping kubeconform's cache beside it, against the
+  # reference file beside it, with the operator's grants Job alone and no pod beside the chart's.
+  defp check(chart, opts \\ []) do
     Chart.check(
-      runner: CommandRunnerMock,
-      chart: chart,
-      schema_cache: Path.join(Path.dirname(chart), "schemas")
+      [
+        runner: CommandRunnerMock,
+        chart: chart,
+        schema_cache: Path.join(Path.dirname(chart), "schemas"),
+        reference: Path.join(Path.dirname(chart), "reference_usage.json"),
+        operator: {:ok, [grants_job()]},
+        others: %{}
+      ]
+      |> Keyword.merge(opts)
     )
   end
+
+  defp grants_job do
+    %{
+      name: "a grants Job",
+      replicas: 1,
+      containers: [%{"name" => "main", "resources" => resources("50m", "128Mi", "256Mi")}],
+      init: [],
+      beam: true,
+      sized: {:source, "Ehos.Cluster.Room"}
+    }
+  end
+
+  # A reference usage file: runs 1 and 2 derive the values, run 3 checks them. Each pod's peak in
+  # MiB and mean CPU in millicores; ledger is the application's, and a grants Job was seen once.
+  defp reference do
+    pod = fn {namespace, workload, peak, mean} ->
+      %{
+        "namespace" => namespace,
+        "workload" => workload,
+        "replicas" => 1,
+        "peak_working_set_mib" => peak,
+        "mean_cpu_millicores" => mean
+      }
+    end
+
+    pods = [
+      {"ehos-system", "ehos-operator", 86, 5},
+      {"ehos-system", "ehos-gateway", 76, 1},
+      {"ehos-system", "ehos-nats", 16, 1},
+      {"ehos-data", "shared", 112, 14},
+      {"ehos-env-production", "ledger", 30, 13},
+      {"ehos-env-production", "ehos-grants-ledger-4330daefca", 1, nil}
+    ]
+
+    run = fn number, pods -> %{"number" => number, "pods" => Enum.map(pods, pod)} end
+    check = List.replace_at(pods, 2, {"ehos-system", "ehos-nats", 17, 1})
+
+    %{
+      "derived_from_runs" => [1, 2],
+      "check_run" => 3,
+      "runs" => [run.(1, pods), run.(2, pods), run.(3, check)]
+    }
+  end
+
+  # The rendered chart, each pod requesting its peak rounded up to 16Mi; `overrides` replaces a
+  # pod's resources by its name.
+  defp rendered(overrides \\ %{}) do
+    resources = fn name, default -> Map.get(overrides, name, default) end
+
+    Enum.join(
+      [
+        deployment(
+          "ehos-operator",
+          resources.("ehos-operator", resources("50m", "96Mi", "224Mi"))
+        ),
+        deployment(
+          "ehos-gateway",
+          resources.("ehos-gateway", resources("100m", "80Mi", "208Mi"))
+        ),
+        nats(resources.("ehos-nats", resources("1m", "24Mi", "144Mi", "nats"))),
+        Jason.encode!(%{
+          "apiVersion" => "postgresql.cnpg.io/v1",
+          "kind" => "Cluster",
+          "metadata" => %{"name" => "shared", "namespace" => "ehos-data"},
+          "spec" => %{
+            "instances" => 1,
+            "resources" => resources.("shared", resources("14m", "192Mi", "384Mi"))
+          }
+        }),
+        Jason.encode!(%{
+          "apiVersion" => "v1",
+          "kind" => "Service",
+          "metadata" => %{"name" => "x"}
+        })
+      ],
+      "\n---\n"
+    )
+  end
+
+  defp deployment(name, resources) do
+    Jason.encode!(%{
+      "apiVersion" => "apps/v1",
+      "kind" => "Deployment",
+      "metadata" => %{"name" => name, "namespace" => "ehos-system"},
+      "spec" => %{
+        "replicas" => 1,
+        "template" => %{
+          "spec" => %{
+            "containers" => [%{"name" => "main", "image" => @image, "resources" => resources}]
+          }
+        }
+      }
+    })
+  end
+
+  # NATS: its server and its reloader, which is not EHOS's release.
+  defp nats(resources) do
+    Jason.encode!(%{
+      "apiVersion" => "apps/v1",
+      "kind" => "StatefulSet",
+      "metadata" => %{"name" => "ehos-nats", "namespace" => "ehos-system"},
+      "spec" => %{
+        "replicas" => 1,
+        "template" => %{
+          "spec" => %{
+            "containers" => [
+              %{"name" => "nats", "image" => "nats", "resources" => resources},
+              %{
+                "name" => "reloader",
+                "image" => "reloader",
+                "resources" => resources("0m", "8Mi", "144Mi", "reloader")
+              }
+            ]
+          }
+        }
+      }
+    })
+  end
+
+  defp resources(cpu, memory, limit, _container \\ nil),
+    do: %{"requests" => %{"cpu" => cpu, "memory" => memory}, "limits" => %{"memory" => limit}}
+
+  defp usage(checks), do: List.keyfind(checks, "usage", 1)
+
+  defp mock_rendered(output),
+    do: mock_tools(%{["template", "ehos" | :_] => fn _args -> {output, 0} end})
 
   defp failures(checks), do: for({:error, name, message} <- checks, do: {name, message})
 

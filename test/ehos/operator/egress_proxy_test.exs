@@ -143,6 +143,20 @@ defmodule Ehos.Operator.EgressProxyTest do
              )
     end
 
+    test "requests memory with a limit, and asks for no CPU limit" do
+      deployment =
+        Enum.find(EgressProxy.objects(workload(), settings()), &(&1["kind"] == "Deployment"))
+
+      [container] = deployment["spec"]["template"]["spec"]["containers"]
+
+      assert container["resources"] == %{
+               "requests" => %{"cpu" => "10m", "memory" => "32Mi", "ephemeral-storage" => "16Mi"},
+               "limits" => %{"memory" => "128Mi", "ephemeral-storage" => "64Mi"}
+             }
+
+      assert container["resources"] == EgressProxy.resources()
+    end
+
     test "admits in its workload alone, and out DNS and the declared ports of public addresses" do
       rule =
         Enum.find(EgressProxy.objects(workload(), settings()), &(&1["kind"] == "NetworkPolicy"))

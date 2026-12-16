@@ -7,8 +7,10 @@ defmodule Mix.Tasks.Ehos.Chart.Check do
       $ mix ehos.chart.check
 
   It runs `helm lint`, the chart's own tests (`helm unittest`), validates every rendered object
-  with `kubeconform`, and fails when the generated `README.md` differs from what `helm-docs` would
-  write. It changes nothing, and runs in `mix check`.
+  with `kubeconform`, fails when the generated `README.md` differs from what `helm-docs` would
+  write, and fails when a pod of the chart or of the operator does not request what the reference
+  installation measurably uses (D-241). It changes nothing, and runs in `mix check`. It compiles
+  eh-os first, whose functions give the operator's pods.
 
   See `Ehos.Dev.Chart` for the checks themselves; `mix ehos.chart.setup` installs the helm-unittest
   plugin they need.
@@ -18,6 +20,8 @@ defmodule Mix.Tasks.Ehos.Chart.Check do
   use Boundary, classify_to: Ehos.Dev
 
   alias Ehos.Dev.Chart
+
+  @requirements ["compile"]
 
   @impl Mix.Task
   def run(_args) do

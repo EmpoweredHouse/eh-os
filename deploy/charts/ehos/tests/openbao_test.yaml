@@ -42,13 +42,13 @@ tests:
           path: spec.template.spec.containers[0].env
           content:
             name: GOMEMLIMIT
-            value: 200MiB
+            value: 160MiB
       - equal:
           path: spec.template.spec.containers[0].resources.limits.memory
-          value: 256Mi
+          value: 176Mi
       - equal:
           path: spec.template.spec.containers[0].resources.requests.memory
-          value: 64Mi
+          value: 48Mi
       # A snapshot is restored through a temporary file (#469).
       - contains:
           path: spec.template.spec.containers[0].volumeMounts
