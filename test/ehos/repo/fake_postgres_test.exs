@@ -53,10 +53,11 @@ defmodule Ehos.Repo.FakePostgresTest do
     test "sends an md5 digest of the password to a server that asks for one" do
       server = Ehos.FakePostgres.start!(:md5)
 
-      startup = startup()
+      # PostgreSQL's md5 answer: md5 of the password and the user, then of that and the salt.
+      inner = Base.encode16(:erlang.md5(@password <> "ehos"), case: :lower)
+      digest = "md5" <> Base.encode16(:erlang.md5(inner <> "salt"), case: :lower)
 
-      assert [^startup, {:password, "md5" <> digest}] = received(server, :prefer)
-      assert byte_size(digest) == 32
+      assert received(server, :prefer) == [startup(), {:password, digest}]
     end
 
     test "sends its first query to a server that signs it in without any exchange" do
