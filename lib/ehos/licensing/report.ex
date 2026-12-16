@@ -109,14 +109,18 @@ defmodule Ehos.Licensing.Report do
   defp sent({:claimed, license, state}, server, now, opts) do
     body = body(license, state.full, server, now)
 
-    case Client.current().report(server, body, opts) do
+    case Client.timed(now, fn -> Client.current().report(server, body, opts) end) do
       # The server saw this `jti` before: a new report, with a new one, once.
-      {:error, {:refused, "replayed_report"}} ->
-        body = body(license, state.full, server, now)
-        recorded(Client.current().report(server, body, opts), body, state, now)
+      {{:error, {:refused, "replayed_report"}}, received} ->
+        body = body(license, state.full, server, received)
 
-      result ->
-        recorded(result, body, state, now)
+        {result, received} =
+          Client.timed(received, fn -> Client.current().report(server, body, opts) end)
+
+        recorded(result, body, state, {received, received})
+
+      {result, received} ->
+        recorded(result, body, state, {now, received})
     end
   end
 
@@ -144,7 +148,9 @@ defmodule Ehos.Licensing.Report do
   end
 
   # The licenses the answer brings and the report's record commit together.
-  defp recorded({:ok, answer}, body, _state, now) do
+  # `sent` is when the report was sent, `now` when its answer came, which the licenses it brings
+  # are checked against.
+  defp recorded({:ok, answer}, body, _state, {sent, now}) do
     {:ok, :ok} =
       Repo.transact(fn ->
         _summary = Answer.keep(answer, now)
@@ -158,7 +164,7 @@ defmodule Ehos.Licensing.Report do
         {:ok,
          Store.report_changed(
            body: body,
-           sent_at: now,
+           sent_at: sent,
            result: "ok",
            failures: 0,
            next_at: next_at
@@ -169,8 +175,8 @@ defmodule Ehos.Licensing.Report do
   end
 
   # The claim counted the failure already.
-  defp recorded({:error, reason}, body, _state, now) do
-    :ok = Store.report_changed(body: body, sent_at: now, result: result(reason))
+  defp recorded({:error, reason}, body, _state, {sent, _now}) do
+    :ok = Store.report_changed(body: body, sent_at: sent, result: result(reason))
     {:sent, reason}
   end
 

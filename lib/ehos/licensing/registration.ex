@@ -108,9 +108,8 @@ defmodule Ehos.Licensing.Registration do
       "client_assertion" => Messages.assertion(identity, server, now)
     }
 
-    server
-    |> Client.current().token(form, opts)
-    |> answered(registration, now)
+    {result, received} = Client.timed(now, fn -> Client.current().token(server, form, opts) end)
+    answered(result, registration, received)
   end
 
   defp polled(result, _server, _now, _opts), do: result

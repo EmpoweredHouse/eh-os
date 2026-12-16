@@ -149,6 +149,11 @@ defmodule Ehos.Licensing.ClientTest do
     end
   end
 
+  test "a call's answer comes at the time it was made and the whole seconds it took" do
+    assert Ehos.Licensing.Client.timed(1_000, fn -> Process.sleep(1_100) && :answer end) ==
+             {:answer, 1_001}
+  end
+
   test "an answer over 1 MiB is not read" do
     large = String.duplicate("a", 1_048_577)
 

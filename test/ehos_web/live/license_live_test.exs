@@ -6,12 +6,15 @@ defmodule EhosWeb.LicenseLiveTest do
   import Phoenix.LiveViewTest
   import Ehos.AccountsFixtures
   import Ehos.AuthorityFixtures
+  import Ecto.Query
   import Ehos.LicensingFixtures
   import Hammox
 
   alias Ehos.Accounts.Scope
+  alias Ehos.Authority.RoleBinding
   alias Ehos.Licensing
   alias Ehos.Licensing.{ClientMock, ReleaseMock, ServerMock}
+  alias Ehos.Repo
   alias EhosWeb.LicenseLive
 
   @moduletag :capture_log
@@ -111,6 +114,19 @@ defmodule EhosWeb.LicenseLiveTest do
     assert is_reference(reread)
     view |> element("#register-license") |> render_click()
     assert :sys.get_state(view.pid).socket.assigns.reread == reread
+  end
+
+  test "a person who loses ehos.license.manage while a code waits leaves the page", c do
+    stub(ServerMock, :address, fn -> "https://get-license.empowered.house" end)
+    mock_device_authorization(1)
+
+    {:ok, view, _html} = live(c.conn, ~p"/installation/license")
+    view |> element("#register-license") |> render_click()
+
+    Repo.delete_all(from b in RoleBinding, where: b.principal_id == ^c.administrator.id)
+    send(view.pid, :reread)
+
+    assert_redirect(view, ~p"/")
   end
 
   test "Check now shows the last report exactly as sent, and a failure leaves the license", c do
