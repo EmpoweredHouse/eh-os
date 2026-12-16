@@ -368,6 +368,11 @@ defmodule EhosWeb.Router do
       get "/license", LicenseController, :show
       post "/license", LicenseController, :create
 
+      # D-212 (#2607): registration with the license server, a report now, and the report's extent.
+      post "/license/register", LicenseController, :register
+      post "/license/refresh", LicenseController, :refresh
+      put "/license/report", LicenseController, :report
+
       # #503 (D-99, D-103): an application's secrets in an environment, and its templates'
       # defaults; never a value back.
       get "/applications/:name/environments/:environment/secrets", SecretController, :index

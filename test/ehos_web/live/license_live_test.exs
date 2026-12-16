@@ -25,6 +25,7 @@ defmodule EhosWeb.LicenseLiveTest do
     bind_role(administrator, "ehos.administrator")
 
     %{
+      administrator: administrator,
       conn: log_in_person(conn, administrator),
       key: key,
       sub: Licensing.identifier(),
@@ -78,6 +79,70 @@ defmodule EhosWeb.LicenseLiveTest do
 
     assert {:error, {:redirect, %{to: "/"}}} =
              conn |> log_in_person(person) |> live(~p"/installation/license")
+  end
+
+  test "with no license server, says that the installation makes no call", c do
+    {:ok, view, _html} = live(c.conn, ~p"/installation/license")
+
+    assert has_element?(view, "#license-server-off")
+    refute has_element?(view, "#register-license")
+    assert has_element?(view, "#license-report-none")
+  end
+
+  test "registers: shows the code to enter and the address", c do
+    stub(Ehos.Licensing.ServerMock, :address, fn -> "https://get-license.empowered.house" end)
+
+    expect(Ehos.Licensing.ClientMock, :device_authorization, fn _server, _form, _opts ->
+      {:ok,
+       %{
+         device_code: "device-code",
+         user_code: "KQTR-WMZB",
+         verification_uri: "https://get-license.empowered.house/register",
+         verification_uri_complete: "https://get-license.empowered.house/register?code=KQTR-WMZB",
+         expires_in: 900,
+         interval: 5
+       }}
+    end)
+
+    {:ok, view, _html} = live(c.conn, ~p"/installation/license")
+    view |> element("#register-license") |> render_click()
+
+    assert has_element?(view, "#license-user-code", "KQTR-WMZB")
+
+    assert has_element?(
+             view,
+             ~s(#license-verification[href="https://get-license.empowered.house/register?code=KQTR-WMZB"])
+           )
+  end
+
+  test "Check now shows the last report exactly as sent, and a failure leaves the license", c do
+    stub(Ehos.Licensing.ServerMock, :address, fn -> "https://get-license.empowered.house" end)
+    admin = Ehos.Accounts.Scope.for_person(c.administrator)
+    assert {:ok, _license} = Licensing.install(admin, sign(c.key, claims(c.sub, c.now)))
+    test = self()
+
+    expect(Ehos.Licensing.ClientMock, :report, fn _server, report, _opts ->
+      send(test, {:report, report})
+      {:error, :unreachable}
+    end)
+
+    {:ok, view, _html} = live(c.conn, ~p"/installation/license")
+    view |> element("#check-license") |> render_click()
+
+    assert_received {:report, report}
+    assert has_element?(view, "#flash-error", "EHOS could not connect to the license server.")
+    assert has_element?(view, "#license-report-body", report)
+    assert has_element?(view, "#license-report-last", "EHOS could not connect")
+    assert has_element?(view, "#license-state", "Community")
+  end
+
+  test "turns the full report off", c do
+    {:ok, view, _html} = live(c.conn, ~p"/installation/license")
+
+    view |> element("#toggle-report") |> render_click()
+
+    assert has_element?(view, "#license-report-extent", "only the minimum")
+    assert has_element?(view, "#flash-info", "only the minimum")
   end
 
   defp upload(view, token) do

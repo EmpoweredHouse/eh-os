@@ -46,7 +46,10 @@ defmodule Ehos.LicensingTest do
              state: :unregistered,
              in_force: nil,
              licenses: [],
-             known_features: ["sso"]
+             known_features: ["sso"],
+             server: nil,
+             registration: nil,
+             report: %{full: true, next_at: nil, last: nil}
            }
 
     refute Licensing.enabled?("sso")
@@ -267,6 +270,109 @@ defmodule Ehos.LicensingTest do
              {"license.install", "missing_capability"},
              {"license.read", "missing_capability"}
            ]
+  end
+
+  describe "the license server" do
+    @server "https://get-license.empowered.house"
+
+    test "with no address, registration and a report now are refused and nothing is called", c do
+      assert Licensing.register(c.admin) == {:error, :off}
+      assert Licensing.refresh(c.admin) == {:error, :off}
+
+      assert outcomes(["license.register", "license.refresh"]) == [
+               {:refused, :off},
+               {:refused, :off}
+             ]
+    end
+
+    test "registration asks for a code, keeps it, and shows it in the reading", c do
+      stub(Ehos.Licensing.ServerMock, :address, fn -> @server end)
+      mock_device_authorization()
+
+      assert {:ok, registration} = Licensing.register(c.admin)
+      assert registration.user_code == "KQTR-WMZB"
+      assert registration.state == :pending
+
+      assert {:ok, %{server: @server, registration: ^registration}} = Licensing.show(c.admin)
+      assert outcomes(["license.register"]) == [{:allowed, nil}]
+    end
+
+    test "a registration the server does not answer says so, and keeps nothing", c do
+      stub(Ehos.Licensing.ServerMock, :address, fn -> @server end)
+
+      expect(Ehos.Licensing.ClientMock, :device_authorization, fn _server, _form, _opts ->
+        {:error, :timeout}
+      end)
+
+      assert Licensing.register(c.admin) == {:error, {:license_server, :timeout}}
+      assert {:ok, %{registration: nil}} = Licensing.show(c.admin)
+    end
+
+    test "a report now is refused while the installation holds no license", c do
+      stub(Ehos.Licensing.ServerMock, :address, fn -> @server end)
+
+      assert Licensing.refresh(c.admin) == {:error, :unregistered}
+    end
+
+    test "a failed report now says so, records it, and leaves the license in force", c do
+      stub(Ehos.Licensing.ServerMock, :address, fn -> @server end)
+      assert {:ok, _license} = Licensing.install(c.admin, sign(c.key, claims(c.sub, c.now)))
+
+      expect(Ehos.Licensing.ClientMock, :report, fn @server, _report, _opts ->
+        {:error, :unreachable}
+      end)
+
+      assert Licensing.refresh(c.admin) == {:error, {:license_server, :unreachable}}
+
+      assert {:ok, %{state: :ce, report: %{last: %{result: "unreachable"}}}} =
+               Licensing.show(c.admin)
+
+      assert outcomes(["license.refresh"]) == [{:allowed, nil}]
+    end
+
+    test "an administrator turns the full report off and on, each recorded", c do
+      assert {:ok, %{full: false}} = Licensing.set_report(c.admin, false)
+      assert {:ok, %{report: %{full: false}}} = Licensing.show(c.admin)
+      assert {:ok, %{full: true}} = Licensing.set_report(c.admin, true)
+
+      assert outcomes(["license.report"]) == [{:allowed, nil}, {:allowed, nil}]
+    end
+
+    test "a person without ehos.license.manage can neither register, report now, nor change the report",
+         c do
+      person = Scope.for_person(person_fixture())
+
+      assert Licensing.register(person) == {:error, :forbidden}
+      assert Licensing.refresh(person) == {:error, :forbidden}
+      assert Licensing.set_report(person, false) == {:error, :forbidden}
+      assert {:ok, %{report: %{full: true}}} = Licensing.show(c.admin)
+    end
+  end
+
+  defp outcomes(actions) do
+    Repo.all(
+      from e in Event,
+        where: e.action in ^actions,
+        select: {e.outcome, e.reason}
+    )
+    |> Enum.map(fn {outcome, reason} -> {outcome, reason && String.to_existing_atom(reason)} end)
+    |> Enum.sort()
+  end
+
+  defp mock_device_authorization do
+    expect(Ehos.Licensing.ClientMock, :device_authorization, fn @server, form, _opts ->
+      assert form["scope"] == "license"
+
+      {:ok,
+       %{
+         device_code: "device-code",
+         user_code: "KQTR-WMZB",
+         verification_uri: "#{@server}/register",
+         verification_uri_complete: "#{@server}/register?code=KQTR-WMZB",
+         expires_in: 900,
+         interval: 5
+       }}
+    end)
   end
 
   defp now, do: DateTime.to_unix(DateTime.utc_now())

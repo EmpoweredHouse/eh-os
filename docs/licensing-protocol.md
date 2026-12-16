@@ -385,5 +385,5 @@ the files. A change to the files goes to the license server in a pull request.
 
 ## Next steps
 
-- [The installation API](installation-api.md): the routes of the License page, when they exist
-- [`ehosctl`](ehosctl.md): the `license` commands, when they exist
+- [The installation API](installation-api.md): the routes of the License page
+- [`ehosctl`](ehosctl.md): the `license` commands
