@@ -120,11 +120,20 @@ defmodule Ehos.Licensing.KeyRevocationTest do
 
       assert KeyRevocation.verify(token, %{c.context | now: @iat - 60}) == {:ok, ce}
       assert KeyRevocation.verify(token, %{c.context | now: @iat - 61}) == {:error, :iat}
+    end
 
-      no_iat = Map.delete(claims(ce), "iat")
+    test "when its iat is missing or not an integer", c do
+      ce = JOSE.JWK.thumbprint(c.keys.ce)
 
-      assert KeyRevocation.verify(signed(c.keys.ce_standby, no_iat, %{}), c.context) ==
-               {:error, :iat}
+      for iat <- [:drop, "1800000000", 1.8e9] do
+        claims =
+          if iat == :drop,
+            do: Map.delete(claims(ce), "iat"),
+            else: Map.put(claims(ce), "iat", iat)
+
+        assert KeyRevocation.verify(signed(c.keys.ce_standby, claims, %{}), c.context) ==
+                 {:error, :iat}
+      end
     end
 
     test "when the standby key is revoked", c do

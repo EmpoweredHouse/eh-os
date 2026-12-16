@@ -12,7 +12,6 @@ defmodule Ehos.Licensing.KeyRevocation do
   @typ "ehos-key-revocation+jwt"
   @alg "Ed25519"
   @header_keys ["jwk", "jku", "x5u", "x5c"]
-  @skew 60
 
   @typedoc """
   What a statement is checked against: the keys the release carries, by `kid`, with the edition
@@ -128,7 +127,10 @@ defmodule Ehos.Licensing.KeyRevocation do
 
   defp issued(_claims), do: {:error, :iss}
 
-  defp in_time(%{"iat" => iat}, %{now: now}) when is_integer(iat) and iat <= now + @skew, do: :ok
+  defp in_time(%{"iat" => iat}, context) when is_integer(iat) do
+    if iat <= context.now + License.skew(), do: :ok, else: {:error, :iat}
+  end
+
   defp in_time(_claims, _context), do: {:error, :iat}
 
   defp revoked_kid(%{"revoked_kid" => kid}, standby_kid, standby, context)
