@@ -1323,7 +1323,11 @@ defmodule Ehos.Operator.Workload do
       3
   """
   @spec pool(
-          %{runtime_connection_limit: pos_integer(), owner_connection_limit: pos_integer()},
+          %{
+            required(:runtime_connection_limit) => pos_integer(),
+            required(:owner_connection_limit) => pos_integer(),
+            optional(atom()) => term()
+          },
           Binding.role()
         ) :: pos_integer()
   def pool(%{runtime_connection_limit: limit}, :app) when is_integer(limit),
