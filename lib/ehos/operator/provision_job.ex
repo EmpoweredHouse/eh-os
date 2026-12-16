@@ -123,6 +123,8 @@ defmodule Ehos.Operator.ProvisionJob do
             entry.host,
             entry.port,
             entry.database,
+            # D-240: a removal refused at one binding runs again as a new Job at another.
+            entry.channel_binding,
             settings.image
           ],
           "\n"

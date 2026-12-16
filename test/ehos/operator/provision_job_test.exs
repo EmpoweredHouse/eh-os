@@ -254,8 +254,17 @@ defmodule Ehos.Operator.ProvisionJobTest do
     assert String.starts_with?(name, prefix)
     assert String.starts_with?(after_reclaim, prefix)
 
-    assert Enum.uniq([name, after_reclaim, again, provisioning["metadata"]["name"]]) |> length() ==
-             4
+    lowered =
+      ProvisionJob.removal_name(
+        @binding,
+        %{@entry | channel_binding: :prefer},
+        settings(),
+        :before_reclaim,
+        "uid-1"
+      )
+
+    assert Enum.uniq([name, after_reclaim, again, lowered, provisioning["metadata"]["name"]])
+           |> length() == 5
 
     assert String.length(name) <= 63
   end
