@@ -33,8 +33,8 @@ A step with no issue yet gets one from the "Stage step" template when it starts.
 | 1.3 · The collector's queue on the node's disk | ☑ | [#450](https://github.com/EmpoweredHouse/eh-os/issues/450), D-238, in [#2566](https://github.com/EmpoweredHouse/eh-os/pull/2566) |
 | 1.4 · A limit per workload in the collector | ◐ | [#458](https://github.com/EmpoweredHouse/eh-os/issues/458) |
 | 1.5 · A `/tmp` of its own for `migrate` | ◐ | [#2445](https://github.com/EmpoweredHouse/eh-os/issues/2445) |
-| 2.1 · The ingress controller's access log and the security tenant | ☐ | [#2313](https://github.com/EmpoweredHouse/eh-os/issues/2313) |
-| 2.2 · The node's journal: sshd, sudo, k3s | ☐ | [#2313](https://github.com/EmpoweredHouse/eh-os/issues/2313) |
+| 2.1 · The ingress controller's access log and the security tenant | ◐ | [#2313](https://github.com/EmpoweredHouse/eh-os/issues/2313) |
+| 2.2 · The node's journal: sshd, sudo, k3s | ◐ | [#2313](https://github.com/EmpoweredHouse/eh-os/issues/2313) |
 | 2.3 · The API server's audit log | ☐ | [#561](https://github.com/EmpoweredHouse/eh-os/issues/561) |
 | 2.4 · A change of rights outside EHOS leaves a trace | ☐ | [#2442](https://github.com/EmpoweredHouse/eh-os/issues/2442) |
 | 3.1 · Google Cloud accepts the collector's OTLP | ☐ | [#2444](https://github.com/EmpoweredHouse/eh-os/issues/2444) |
@@ -199,15 +199,22 @@ Done when: each source below shows in EHOS's logs on CI's cluster, and step 2.4'
 role binding written in the database with no audit row. Stop after: yes.
 
 - **2.1 · The ingress controller's access log and the security tenant (#2313).** Traefik writes
-  its access log in JSON, with the client's address and the time. The collector keeps the lines of
-  `kube-system`, the ingress controller's namespace, `cnpg-system` and `cert-manager`, in a
-  security tenant of their own.
-  - Tests first: the chart test for the access log and the route; a Cluster test that a request to
-    an application shows its client address in the security tenant.
+  its access log in JSON, with the client's address and the time, and drops the query string
+  itself. Traefik's values are ehos-tools' installer's, so this needs an `ehos_platform` commit that
+  eh-os pins. The collector keeps the lines of `kube-system`, the ingress controller's namespace,
+  `cnpg-system` and `cert-manager` in a security tenant of their own. A stranger decides how much
+  the access log writes, so the tenant gets a store and a limit of its own, not EHOS's (D-233); a
+  record decides its shape. EHOS reads it as it reads its own logs, through the console, the API
+  and `ehosctl`.
+  - Tests first: the chart test for the store, vmauth's routes and the collector's route; unit
+    tests for the reading; a Cluster test that a request to an application shows its client
+    address in the security tenant, and that its query string does not.
 - **2.2 · The node's journal: sshd, sudo and k3s (#2313).** The `journald` receiver for these
-  units, after the check of decision 6. The arguments of a sudo command are dropped before a line
-  leaves (D-225).
-  - Tests first: the chart test for the receiver and its redaction.
+  units. The collector's contrib image is the collector's binary alone, with no `journalctl`
+  (checked on 16 December 2026, decision 6), so the collector needs an image of its own, which a
+  record decides. The arguments of a sudo command are dropped before a line leaves (D-225).
+  - Tests first: the chart test for the receiver and its redaction; k3d's node has no journal, so
+    no Cluster test shows the lines.
 - **2.3 · The API server's audit log (#561).** An audit policy in
   `deploy/tofu/cloud-init/k3s.yaml.tftpl` and `deploy/k3d/ehos.yaml` that records at least the
   writes to EHOS's kinds, Secrets, RoleBindings and namespaces, and each request's user. The
