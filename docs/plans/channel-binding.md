@@ -30,16 +30,17 @@ checks its result.
 
 | Phase | State | Issue and pull requests |
 | --- | --- | --- |
-| 0 · The record on `main` | ◐ | [#2597](https://github.com/EmpoweredHouse/eh-os/issues/2597), [#2608](https://github.com/EmpoweredHouse/eh-os/pull/2608) |
+| 0 · The record on `main` | ☑ | [#2597](https://github.com/EmpoweredHouse/eh-os/issues/2597), [#2608](https://github.com/EmpoweredHouse/eh-os/pull/2608) |
 | 1 · The impostor in the tests, and one reader of the value | ☐ | — |
 | 2 · EHOS's own database | ☐ | — |
 | 3 · The operator and the databases outside the installation | ☐ | — |
 | 4 · Applications made by `ehos_app` | ☐ | — |
 | 5 · Closing | ☐ | — |
 
-**Current:** D-240 is accepted, and its pull request #2608 is open.
+**Current:** D-240 is accepted and on `main` (#2608, 16 December 2026).
 
-**Next:** #2608 merges, and phase 1 starts.
+**Next:** phase 1: open its issue from the "Stage step" template under the milestone, then build
+the impostor test and the reader of the value.
 
 Phase 1 comes first: every other phase tests against what it builds. Phases 2 and 3 run one after
 the other, since both change the chart's values and its tests. Phase 4 is in ehos-tools and runs
