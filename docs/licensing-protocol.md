@@ -27,6 +27,7 @@ does not answer, the licenses that the installation holds stay in force.
 | Address of the license server | `https://get-license.empowered.house`, a setting of the chart |
 | Transport | HTTPS through the egress proxy of the governance plane. The installation verifies the certificate against the public CAs and follows no redirect. |
 | Bounds of a call | The installation waits at most 10 seconds for an answer, and reads at most 1 MiB of it. |
+| Bounds of an answer | The installation refuses an answer as malformed past these bounds: `expires_in` at most 3600 seconds, `interval` from 1 to 60 seconds, a `user_code` of at most 32 bytes, an `https` address to open of at most 2048 bytes, at most 32 licenses, 256 revoked licenses with a `jti` of at most 128 bytes each, and 8 statements that revoke a key. |
 | Signatures | JWTs (RFC 7519) signed with Ed25519 (`alg` `Ed25519`, RFC 9864) |
 | Identifier of the installation | The RFC 7638 thumbprint of the public key of the installation: SHA-256, base64url |
 | Signing keys | A CE key signs CE licenses whose `report` is from 1 to 30. An EE key signs EE licenses, and CE licenses whose `report` is `none`. Each of the two keys has a standby key of its edition. |
