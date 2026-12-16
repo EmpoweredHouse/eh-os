@@ -539,3 +539,9 @@ Look for these on purpose; each one has already happened here.
   push refused `DATABASE_TLS=disable` without `DATABASE_CHANNEL_BINDING=disable`; `mix precommit`
   passed, and both `Image` jobs failed. When a change makes the release refuse a setting, read the
   `docker run` lines of `.github/workflows/ci.yml` and the compose file for it.
+- A test that matches a database's error builds the error PostgreSQL sends. #2625's first draft
+  read a refused channel binding as `:protocol_violation`, and its tests built that error, so they
+  passed. PostgreSQL raises it as 28000, `:invalid_authorization_specification`: the check would
+  have told an administrator behind a proxy to correct the password. When code matches a
+  `%Postgrex.Error{postgres: …}`, check the SQLSTATE and the routine in PostgreSQL's source, and
+  build the test's error from them.

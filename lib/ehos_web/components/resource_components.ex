@@ -64,6 +64,7 @@ defmodule EhosWeb.ResourceComponents do
   @spec line(String.t()) :: String.t()
   def line("reachable"), do: "The server answers"
   def line("certificate"), do: "Its certificate verifies"
+  def line("channelBinding"), do: "The sign-in is bound to TLS"
   def line("signIn"), do: "The managing role signs in"
   def line("tlsRequired"), do: "The server requires TLS"
   def line("version"), do: "PostgreSQL version"

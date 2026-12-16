@@ -22,7 +22,8 @@ defmodule Ehos.Operator.ResourceControllerTest do
     address_ranges: ["10.20.0.0/24"],
     managing_role_secret: "billing-db-managing-role",
     administrator_role: "dba",
-    gone: false
+    gone: false,
+    channel_binding: :require
   }
 
   setup :verify_on_exit!

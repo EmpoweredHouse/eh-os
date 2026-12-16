@@ -17,7 +17,8 @@ defmodule Ehos.Operator.ProvisionJobTest do
     address_ranges: ["10.20.0.0/24"],
     managing_role_secret: "billing-db-managing-role",
     administrator_role: "dba@example.com",
-    gone: false
+    gone: false,
+    channel_binding: :require
   }
 
   # D-224: what adds a directory before the release's lib/ in the code server's path, names where
@@ -65,6 +66,7 @@ defmodule Ehos.Operator.ProvisionJobTest do
              secret("PGUSER", "billing-db-managing-role", "username"),
              secret("PGPASSWORD", "billing-db-managing-role", "password"),
              %{"name" => "PGSSLROOTCERT", "value" => "/etc/ehos/resource-ca/ca.crt"},
+             %{"name" => "PGCHANNELBINDING", "value" => "require"},
              %{"name" => "EHOS_ADMINISTRATOR_ROLE", "value" => "dba@example.com"},
              %{
                "name" => "EHOS_OWNER_CONNECTION_LIMIT",
@@ -97,6 +99,26 @@ defmodule Ehos.Operator.ProvisionJobTest do
            ]
   end
 
+  # D-240: the entry's value, which admission holds to the chart's.
+  test "gives the Job the entry's channel binding" do
+    for binding <- [:prefer, :disable] do
+      job =
+        ProvisionJob.job(
+          @binding,
+          %{@entry | channel_binding: binding},
+          settings(),
+          @copies,
+          @checked
+        )
+
+      [container] = job["spec"]["template"]["spec"]["containers"]
+
+      assert %{"name" => "PGCHANNELBINDING", "value" => Atom.to_string(binding)} in container[
+               "env"
+             ]
+    end
+  end
+
   test "pulls with the credentials the keeper pulls with in ehos-data" do
     pod =
       ProvisionJob.job(
@@ -124,6 +146,16 @@ defmodule Ehos.Operator.ProvisionJobTest do
     refute ProvisionJob.name(
              @binding,
              %{@entry | host: "b.example.com"},
+             settings(),
+             @copies,
+             @checked
+           ) ==
+             name
+
+    # D-240: a channel binding the installer lowers, or raises again, runs it with the new value.
+    refute ProvisionJob.name(
+             @binding,
+             %{@entry | channel_binding: :disable},
              settings(),
              @copies,
              @checked
@@ -222,8 +254,17 @@ defmodule Ehos.Operator.ProvisionJobTest do
     assert String.starts_with?(name, prefix)
     assert String.starts_with?(after_reclaim, prefix)
 
-    assert Enum.uniq([name, after_reclaim, again, provisioning["metadata"]["name"]]) |> length() ==
-             4
+    lowered =
+      ProvisionJob.removal_name(
+        @binding,
+        %{@entry | channel_binding: :prefer},
+        settings(),
+        :before_reclaim,
+        "uid-1"
+      )
+
+    assert Enum.uniq([name, after_reclaim, again, lowered, provisioning["metadata"]["name"]])
+           |> length() == 5
 
     assert String.length(name) <= 63
   end

@@ -289,7 +289,8 @@ defmodule Ehos.Operator.BindingTest do
                  "PGHOST" => "billing-db.example.com",
                  "PGPORT" => "6432",
                  "PGDATABASE" => "billing",
-                 "PGSSLROOTCERT" => "/etc/ehos/data-ca/ca.crt"
+                 "PGSSLROOTCERT" => "/etc/ehos/data-ca/ca.crt",
+                 "PGCHANNELBINDING" => "require"
                } = env
 
         assert %{"name" => "data-ca", "configMap" => %{"name" => "ehos-data-ca-shared"}} in spec[
@@ -297,9 +298,25 @@ defmodule Ehos.Operator.BindingTest do
                ]
       end
     end
+
+    # D-240: the entry's value, which the installer lowers for a database behind a proxy.
+    test "gives the grants and reclaim Jobs the entry's channel binding" do
+      for binding <- [:prefer, :disable],
+          job <- [
+            Binding.grants_job(@binding, outside(binding), "ehos-provision-ledger-0123456789"),
+            Binding.reclaim_job(@binding, outside(binding))
+          ] do
+        env = Map.new(hd(job["spec"]["template"]["spec"]["containers"])["env"], &{&1["name"], &1})
+
+        assert env["PGCHANNELBINDING"] == %{
+                 "name" => "PGCHANNELBINDING",
+                 "value" => Atom.to_string(binding)
+               }
+      end
+    end
   end
 
-  defp outside do
+  defp outside(channel_binding \\ :require) do
     %{
       settings()
       | external_resources: %{
@@ -311,7 +328,8 @@ defmodule Ehos.Operator.BindingTest do
             address_ranges: ["10.20.0.0/24", "10.30.0.0/24"],
             managing_role_secret: "billing-managing-role",
             administrator_role: nil,
-            gone: false
+            gone: false,
+            channel_binding: channel_binding
           }
         }
     }
@@ -335,6 +353,8 @@ defmodule Ehos.Operator.BindingTest do
              }
 
       assert env["PGSSLROOTCERT"] == "/etc/ehos/data-ca/ca.crt"
+      # D-240: a data instance requires channel binding.
+      assert env["PGCHANNELBINDING"] == "require"
 
       assert %{"name" => "data-ca", "configMap" => %{"name" => "ehos-data-ca"}} in job["spec"][
                "template"
