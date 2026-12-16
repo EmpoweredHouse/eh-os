@@ -96,7 +96,8 @@ defmodule Ehos.FakePostgres do
          :ok <- :gen_tcp.send(socket, "S"),
          {:ok, ssl} <- :ssl.handshake(socket, tls, 5_000) do
       received = ssl |> startup() |> answer(ssl, mode)
-      :ssl.close(ssl)
+      # The client may have closed first.
+      _ = :ssl.close(ssl)
       received
     else
       _refused ->
