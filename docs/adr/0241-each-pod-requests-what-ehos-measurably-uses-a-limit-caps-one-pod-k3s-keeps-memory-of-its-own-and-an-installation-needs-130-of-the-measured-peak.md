@@ -34,8 +34,8 @@ runs the release in interactive mode, a BEAM pod uses about 50 to 115 MiB, so th
 say what a pod uses. Holding the limits to 4 GiB would give each EHOS pod about 50 MiB, less than it
 uses at rest.
 
-#952 measured what EHOS uses instead. `mix ehos.reference_usage` makes a new k3d cluster pinned to 2
-CPUs by cpuset, with a 6 GiB memory cap. It installs EHOS with the chart's defaults and every feature
+The plan on #952 measured what EHOS uses instead. `mix ehos.reference_usage` makes a new k3d
+cluster pinned to 2 CPUs by cpuset, with a 6 GiB memory cap. It installs EHOS with the chart's defaults and every feature
 on, and ehos-ledger in production from its own `ehos.yaml`. It then runs a fixed scenario: every
 console route and MCP tool once, 5 minutes of a small team's traffic (3 people in the console, 5
 ledger requests per second, 1 SQL query per second, an MCP call every 5 seconds), a production
