@@ -35,25 +35,20 @@ defmodule EhosWeb.DeploymentGraphLive do
       <.object_header title={@application.name} path={[{"Applications", ~p"/applications"}]} />
       <.object_tabs :if={@object} tabs={@object.tabs} active="environments" />
       <.level_header
-        title={
-          if(@domain_name,
-            do: "The domain #{@domain_name}",
-            else: "Contracts of the deployment"
-          )
-        }
+        title={level_title(@domain_name)}
         back={
           {@environment.name,
            ~p"/applications/#{@application.name}/environments/#{@environment.name}"}
         }
       />
       <p id="graph-explained" class="text-sm text-fg-secondary">
-        The contracts and process modules that this deployment to
+        The contracts and process modules that this deployment to {@environment.name} declared.
         <.link navigate={
           ~p"/landscape?#{[environment: @environment.name, application: @application.name]}"
         }>
-          {@environment.name}
+          The landscape of {@environment.name}
         </.link>
-        declared. A contract shows what it records and what it answers. A process module shows
+        shows the other applications there. A contract shows what it records and what it answers. A process module shows
         how its process runs. This page does not show what occurred. The dashboard of the
         application shows that, from the log of the application.
         <.docs_link path="architecture/system/landscape.md">
@@ -127,7 +122,6 @@ defmodule EhosWeb.DeploymentGraphLive do
       {:ok, deployment, later} ->
         {:ok,
          socket
-         |> assign(:page_title, "Contracts · #{deployment.application.name}")
          |> assign(:deployment, deployment)
          |> assign(:application, deployment.application)
          # D-223: the frame of the application, while the page keeps its own refusal.
@@ -167,6 +161,10 @@ defmodule EhosWeb.DeploymentGraphLive do
      |> assign(:domains, domains)
      |> assign(:module, domain && domain.module)
      |> assign(:domain_name, domain && domain.domain)
+     |> assign(
+       :page_title,
+       "#{level_title(domain && domain.domain)} · #{socket.assigns.application.name}"
+     )
      |> assign(:at, at(params["at"], index, domain))
      |> not_carried(domain)}
   end
@@ -229,4 +227,8 @@ defmodule EhosWeb.DeploymentGraphLive do
   defp domain_path(application, deployment, module),
     do:
       ~p"/applications/#{application.name}/deployments/#{deployment.id}/graph?#{[domain: module]}"
+
+  # The name of the page under the tab Environments, in its line and in the browser's title.
+  defp level_title(nil), do: "Contracts of the deployment"
+  defp level_title(domain_name), do: "The domain #{domain_name}"
 end

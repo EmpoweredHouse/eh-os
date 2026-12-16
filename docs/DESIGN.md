@@ -89,8 +89,8 @@ Use the component before writing markup: it already follows the rules.
   under the row, the width of the table, which `<.detail_toggle>` in the row opens and closes.
 - `<.object_header>` and `<.object_tabs>` for the frame of an object: the path, the title, the
   actions, and one row of tabs. `<.level_header>` for the line of a level under a tab: a link
-  back, the level's name with its switcher, and its actions. `EhosWeb.ObjectHooks` reads the object and gives
-  the tabs that the reader may open as `@object.tabs`. The design system `ehos_design` gives both
+  back, the level's name with its switcher, and its actions. `EhosWeb.ObjectHooks` reads the
+  object and gives the tabs that the reader may open as `@object.tabs`. The design system `ehos_design` gives both
   components, and the console's stylesheet runs the row of tabs to the edges of the page.
 - `<.table_card>` for a list: the head with the title, one sentence and the actions, a search past 8
   rows, the table, the sentence when it is empty, and a link in the foot. The design system

@@ -55,7 +55,7 @@ earlier address sends the browser to the new one (D-230).
 | `/applications/:name/logs` | `EhosWeb.LogsLive` | Application › Logs (Logs). |
 | `/applications/:name/promotions/:id` | `EhosWeb.PromotionsLive` | The page of a promotion, from Application › Promotions and from Home › For you (Promotion, Promotion-open, Promotion-blocked, Promotion-decided). |
 | `/applications/:name/settings` | `EhosWeb.DeploymentTrustsLive` | Application › Settings, the card "Trusted repositories" (Settings). |
-| `/applications/:name/deployments/:id/graph` | `EhosWeb.DeploymentGraphLive` | The page "Contracts of" a domain. The page of an environment and the panel of the map link to it (Domain). |
+| `/applications/:name/deployments/:id/graph` | `EhosWeb.DeploymentGraphLive` | The page "Contracts of" a domain, under Application › Environments, with a link back to its environment. The page of an environment and the panel of the map link to it (Domain). |
 | `/promotions` | `EhosWeb.WaitingPromotionsLive` | Home › For you, the full list with the agreements already given, from the foot of For you on Home. Each agreement that waits opens a review page (Agreement, Agreement-preview). |
 | `/deploy` | `EhosWeb.DeployLive` | "Deploy an image by hand", from the foot of the card of Application › Promotions, for a person who names no application first. |
 | `/installation/environments` | `EhosWeb.EnvironmentsLive` | Installation › Environments (Platform-Environments). `?new` opens the form "New environment" in the head of the card. The ephemeral environments of one application also show on Application › Environments (Environments). |
@@ -210,7 +210,7 @@ or `JS.push`. The module is the one whose code sends the event.
 | `classify` | `EhosWeb.ResourcesLive` | Says which kind of database a resource serves. | Installation › Resources, the row of the resource (Resources). |
 | `validate` | `EhosWeb.TemplatesLive` | Checks the form of a new environment template. | Installation › Templates, "New environment template" (Templates). |
 | `create` | `EhosWeb.TemplatesLive` | Creates an environment template. | Installation › Templates, "New environment template" (Templates). |
-| `remove` | `EhosWeb.TemplatesLive` | Removes an environment template. | Installation › Templates, the row of the environment template (Templates), and the page of an environment template, its header (Template). |
+| `remove` | `EhosWeb.TemplatesLive` | Removes an environment template. | Installation › Templates, the row of the environment template (Templates), and the page of an environment template, its line under the tabs (Template). |
 | `general` | `EhosWeb.TemplatesLive` | Changes the general settings of an environment template. | The page of an environment template, the card "Data", "Change" (Template). |
 | `make_default` | `EhosWeb.TemplatesLive` | Makes an environment template the default. | Installation › Templates, the row of the environment template (Templates), and the page of an environment template (Template). |
 | `bind` | `EhosWeb.TemplatesLive` | Binds a resource to an environment template. | The page of an environment template, the card "Databases" (Template). |

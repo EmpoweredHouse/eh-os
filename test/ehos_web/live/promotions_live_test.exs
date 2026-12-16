@@ -885,6 +885,7 @@ defmodule EhosWeb.PromotionsLiveTest do
 
     view |> element("#level-back") |> render_click()
     assert_patch(view, ~p"/applications/ledger/promotions")
+    refute page_title(view) =~ "Review of a promotion"
 
     assert has_element?(
              view,

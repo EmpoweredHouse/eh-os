@@ -36,7 +36,10 @@ defmodule EhosWeb.InstallationComponents do
     default: nil,
     doc: "the name of a page under a tab, in the line under the tabs; none on a tab"
 
-  attr :back, :any, default: nil, doc: "under a tab, the page above it, as `{label, to}`"
+  attr :back, :any,
+    default: nil,
+    doc: "under a tab, the page above it, as `{label, to}`; required with `title`"
+
   attr :patch, :boolean, default: false, doc: "whether the same LiveView shows the page above"
   attr :switcher, :map, default: nil, doc: "the siblings, as `<.level_header>` takes them"
 

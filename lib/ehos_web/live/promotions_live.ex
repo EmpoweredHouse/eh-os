@@ -202,7 +202,6 @@ defmodule EhosWeb.PromotionsLive do
       "#{Calendar.strftime(promotion.inserted_at, "%Y-%m-%d %H:%M UTC")}, #{promotion.state}"
   end
 
-  # The path above the title: a promotion is under the tab Promotions of its application.
   attr :application, :map, required: true
   attr :replacing, :map, required: true
   attr :current, :string, default: nil, doc: "the promotion whose page shows it, if any"
@@ -983,7 +982,8 @@ defmodule EhosWeb.PromotionsLive do
 
     {:noreply,
      socket
-     |> assign(review: nil, refusing?: false, build_ref: ref)
+     # The list keeps no review's title in the browser's tab (D-239).
+     |> assign(review: nil, refusing?: false, build_ref: ref, page_title: nil)
      |> EnvironmentRemoval.cancel()
      |> load()}
   end
