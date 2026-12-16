@@ -422,7 +422,19 @@ then answers at `https://ehos.<a-b-c-d>.sslip.io`, your server's address with da
   ([Deploy an application](#6--deploy-an-application)). It comes with an `ehosctl` release after
   EHOS's first release with the GitHub accounts page.
   - `ehosctl` opens GitHub in the browser, and you confirm the app there. GitHub makes the app
-    under your account, or under the organization that `--github-app-owner` names on `upgrade`.
+    under your account, or under the organization that `--github-app-owner` names.
+  - With `--github-app-owner` (`ehosctl` 0.72.0 and later), EHOS 0.42.0 and later allow the images
+    under `ghcr.io/<organization>/` in every environment, with no `--allowed-image-prefix` for them
+    ([D-237](adr/0237-ehos-refuses-an-image-the-installation-would-not-run-narrows-a-pipeline-s-image-to-its-own-repository-and-the-chart-allows-the-images-of-the-organization-that-owns-the-github-app.md)).
+    An app under your own account adds no prefix. Later upgrades keep the organization.
+  - Run `install` and `upgrade` with `ehosctl` 0.72.0 or later. An earlier `ehosctl` drops the
+    organization, and does not keep its prefix: a pod that replaces a running one is then refused
+    if its image is under that prefix.
+  - If a new app of another owner replaces the app, or you move to an EHOS before 0.42.0, `ehosctl`
+    adds the old owner's prefix to the allowed image prefixes. Running applications then keep their
+    images. `ehosctl` prints the command that removes the prefix. Until you remove it, every image
+    under that prefix can run in every environment, also after someone else takes the name on
+    GitHub.
   - The app asks for no permission and gets no access to a repository. Its one callback URL is
     the console's `/github-accounts/callback`.
   - `ehosctl` keeps the app's client id as the chart's `governance.github.app.clientId`, and its

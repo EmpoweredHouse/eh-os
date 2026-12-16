@@ -145,7 +145,14 @@ only narrows: the governance plane never widens what admission allows. When the 
 organization that owns the installation's GitHub App, its path on `ghcr.io` joins the registries
 allowed, in admission and in the governance plane alike ([`_helpers.tpl`](../../../deploy/charts/ehos/templates/_helpers.tpl),
 `ehos.allowedImagePrefixes`, `deploy/charts/ehos/tests/operator_admission_test.yaml`). `ehosctl`
-does not write that name yet; it is [planned](../../plans/images-an-environment-runs.md).
+writes that name when it registers an app for an organization that the installation administrator
+names, and not when it registers an app under a person's account. The chart checks only the form of
+the name, so a value set by hand with Helm is allowed as given. When `ehosctl` changes the owner or
+drops it, it moves the old path into the registries allowed. A pod that replaces a running one then
+keeps its image until the installation administrator removes the path. Until then that path, and
+the old name of an organization renamed on GitHub, stay allowed in every environment, whoever holds
+the name ([D-237](../../adr/0237-ehos-refuses-an-image-the-installation-would-not-run-narrows-a-pipeline-s-image-to-its-own-repository-and-the-chart-allows-the-images-of-the-organization-that-owns-the-github-app.md),
+[`install.ex`](https://github.com/EmpoweredHouse/ehos-tools/blob/main/packages/ehosctl/lib/ehosctl/install.ex), `kept/3`).
 
 ## The network
 
