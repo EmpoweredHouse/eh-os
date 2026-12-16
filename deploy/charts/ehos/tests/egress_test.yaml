@@ -500,7 +500,7 @@ tests:
       - exists:
           path: spec.template.metadata.annotations["checksum/config"]
 
-  # D-242: the proxy runs EHOS's image as Squid and the shell, so it declares no variable at all,
+  # D-243: the proxy runs EHOS's image as Squid and the shell, so it declares no variable at all,
   # and Kubernetes adds none for each Service in the namespace.
   - it: gives the proxy no variable and no service links
     documentSelector:

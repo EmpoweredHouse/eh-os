@@ -1,7 +1,0 @@
-project: ehos
-kind: Changed
-body: The roles page of a person has the same title as their name and sign-in page, the name or else the email, for a person who reads People. A person who binds roles but does not read People still sees the email.
-time: 2026-12-14T14:00:00.000000+01:00
-custom:
-    Breaking: "No"
-    Issue: EmpoweredHouse/eh-os#2374

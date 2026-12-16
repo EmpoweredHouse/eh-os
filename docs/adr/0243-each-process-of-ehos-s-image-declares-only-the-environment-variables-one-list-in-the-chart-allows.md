@@ -5,7 +5,7 @@ decision-makers: [Emil]
 consulted: []
 ---
 
-# D-242 · Each process of EHOS's image declares only the environment variables one list in the chart allows, and every check of the image, the chart, the operator and the release's scripts fails on any other
+# D-243 · Each process of EHOS's image declares only the environment variables one list in the chart allows, and every check of the image, the chart, the operator and the release's scripts fails on any other
 
 ## In short
 

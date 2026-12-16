@@ -116,7 +116,7 @@ tests:
       - notExists:
           path: spec.template.spec.containers[0].env[?(@.name == "GITHUB_APP_CLIENT_SECRET")]
 
-  # D-224, D-242: the release loads a module at its first call, from the working directory first,
+  # D-224, D-243: the release loads a module at its first call, from the working directory first,
   # and a variable off the list in `image-environment.json` can add a directory or a library. The
   # check runs in /app, the image's WORKDIR, which root owns, on a read-only root filesystem, with
   # only the variables the list allows and no service links, as the roles do

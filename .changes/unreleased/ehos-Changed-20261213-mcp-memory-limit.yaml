@@ -1,7 +1,0 @@
-project: ehos
-kind: Changed
-body: The MCP server's memory limit is 640Mi, up from 512Mi. Measured with its caches full and while it answered real requests at its bounds, it used up to 488Mi, page cache included.
-time: 2026-12-13T22:40:00+01:00
-custom:
-    Breaking: "No"
-    Issue: EmpoweredHouse/eh-os#2292

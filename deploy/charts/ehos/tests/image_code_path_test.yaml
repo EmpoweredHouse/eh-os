@@ -21,7 +21,7 @@ tests:
   # working directory before the release's lib/; the roles run in /app/bin, which root owns, on a
   # read-only root filesystem, so a `workingDir` the role can write, such as /tmp, or a volume
   # mounted over /app would let a file the role can write load in place of EHOS's code.
-  # D-242: a variable can do the same (ERL_LIBS, ERL_AFLAGS, RELEASE_VSN, HOME's `.erlang`,
+  # D-243: a variable can do the same (ERL_LIBS, ERL_AFLAGS, RELEASE_VSN, HOME's `.erlang`,
   # LD_PRELOAD and others the VM, the shell or a library reads), so a container of the image
   # declares only the names `image-environment.json` allows. The pattern below is that list,
   # which `test/image_environment_test.exs` holds equal to the file; `upgrade_check_test.yaml`

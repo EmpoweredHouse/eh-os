@@ -1,6 +1,6 @@
 defmodule Ehos.ImageEnvironment do
   @moduledoc """
-  The environment variables a process of EHOS's image may have (D-242), read from the chart's
+  The environment variables a process of EHOS's image may have (D-243), read from the chart's
   `image-environment.json`: what the image sets, what a pod or a Job of the image may declare, and
   what the release's scripts set. The tests of the image, the chart and the operator hold what
   they read to these lists, so a name nobody added to the file fails them.

@@ -341,7 +341,7 @@ defmodule Ehos.Operator.BusProxyTest do
       [container] = spec["containers"]
 
       assert spec["automountServiceAccountToken"] == false
-      # D-242: no variable for each Service in the namespace; the env below is the whole of it.
+      # D-243: no variable for each Service in the namespace; the env below is the whole of it.
       assert spec["enableServiceLinks"] == false
       assert container["image"] == settings().image
       assert container["securityContext"]["readOnlyRootFilesystem"] == true

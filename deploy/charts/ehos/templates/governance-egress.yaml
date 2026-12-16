@@ -153,7 +153,7 @@ spec:
     spec:
       # It talks to nothing in the cluster but its DNS, the Kubernetes API included.
       automountServiceAccountToken: false
-      # D-242: no variable for each Service in the namespace, which the list of variables does not allow.
+      # D-243: no variable for each Service in the namespace, which the list of variables does not allow.
       enableServiceLinks: false
       priorityClassName: {{ include "ehos.priorityClass" (dict "context" $ "for" "platform") }}
       {{- with .Values.imagePullSecrets }}

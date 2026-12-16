@@ -1,9 +1,9 @@
 {{- /*
 #910: where the operator may connect. It reads the values of the secrets a deployment is given, so
 it opens no connection of its own to a host outside, the cloud's metadata service or another
-namespace's pods: it reaches DNS, the cluster's API, which it watches and writes, and OpenBao,
-which it reads, and nothing reaches it, since it opens no port. What it leaves open: DNS, which
-asks outside; the API's port on any address where the chart is rendered without the cluster; and
+namespace's pods: it reaches DNS, the cluster's API, which it watches and writes, OpenBao, which
+it reads, and the log collectors' metrics (D-238), and nothing reaches it, since it opens no port.
+What it leaves open: DNS, which asks outside; the API's port on any address where the chart is rendered without the cluster; and
 the objects it writes in an environment, whose rules are its own to write (#912).
 */ -}}
 {{- $namespace := include "ehos.namespace" . -}}
@@ -40,5 +40,15 @@ spec:
               {{- include "ehos.selectorLabels" (dict "context" . "component" "nats") | nindent 14 }}
       ports:
         - port: 4222
+          protocol: TCP
+    {{- end }}
+    {{- if include "ehos.telemetryEnabled" . }}
+    # D-238: each log collector's metrics, whose counts of dropped lines it writes in its own log.
+    - to:
+        - podSelector:
+            matchLabels:
+              {{- include "ehos.selectorLabels" (dict "context" . "component" "telemetry-collector") | nindent 14 }}
+      ports:
+        - port: 8888
           protocol: TCP
     {{- end }}

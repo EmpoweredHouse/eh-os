@@ -1,5 +1,5 @@
 defmodule Ehos.ImageEnvironmentTest do
-  # D-242: a process of EHOS's image declares only the variables `image-environment.json` allows.
+  # D-243: a process of EHOS's image declares only the variables `image-environment.json` allows.
   # The chart's tests see only the names the values of their suites render, and the operator's
   # tests only the Jobs they build, so this reads the code instead: every literal name the chart's
   # templates of the image and the operator's builders of its pods and Jobs set, and the names the
@@ -8,7 +8,7 @@ defmodule Ehos.ImageEnvironmentTest do
 
   alias Ehos.ImageEnvironment
 
-  @moduletag evidence: "D-242"
+  @moduletag evidence: "D-243"
 
   doctest ImageEnvironment
 

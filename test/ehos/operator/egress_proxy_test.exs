@@ -136,7 +136,7 @@ defmodule Ehos.Operator.EgressProxyTest do
       assert spec["template"]["metadata"]["labels"] == spec["selector"]["matchLabels"]
       assert Enum.map(pod["containers"], & &1["image"]) == [settings().image]
       assert pod["automountServiceAccountToken"] == false
-      # D-242: Squid and the shell read the image's own variables alone.
+      # D-243: Squid and the shell read the image's own variables alone.
       assert pod["enableServiceLinks"] == false
       assert Enum.map(pod["containers"], &Map.take(&1, ["env", "envFrom"])) == [%{}]
 

@@ -12,6 +12,21 @@ extensions:
     compaction:
       on_start: true
       directory: /var/lib/otelcol
+  # D-238: the requests the exporters have not sent, in a directory of their own beside the
+  # offsets, so a restarted collector sends them on. Each write is on the disk before the queue
+  # takes it, so a power cut loses none. A database a power cut left unreadable is set aside and
+  # made again empty, which loses what it held, rather than stop collection on the node.
+  file_storage/queue:
+    directory: /var/lib/otelcol/queue
+    create_directory: true
+    fsync: true
+    recreate: true
+    compaction:
+      on_start: true
+      on_rebound: true
+      directory: /var/lib/otelcol/queue
+      # What a compaction a kill cut short left behind, which the bound does not count.
+      cleanup_on_start: true
   {{- if .store }}
   # D-232: the collector's own credential, which the store's proxy lets insert and nothing else.
   basicauth/store:
@@ -203,9 +218,12 @@ processors:
         statements: *redact
       - context: scope
         statements: *scope
-  batch:
-    send_batch_size: 1024
-    send_batch_max_size: 2048
+  # D-238: hands each request on to the exporters at once and answers the pipeline first, so a full
+  # queue drops that exporter's request, which it counts, and stops neither file_log nor another
+  # exporter. No timer and no size: it batches nothing, and holds a request only until its queue
+  # took it. The exporters batch after the disk.
+  batch/handoff:
+    timeout: 0s
 
 # Each line is enriched, filtered and redacted once, then sent to its tenant's pipeline (#432).
 connectors:
@@ -222,8 +240,26 @@ exporters:
   otlp_http/applications:
     logs_endpoint: {{ printf "%s/insert/opentelemetry/v1/logs" .storeUrl | quote }}
     auth: {authenticator: basicauth/store}
+    # D-238: on the node's disk, bounded in bytes by telemetry.collector.queue.diskSize. A request
+    # leaves it once the batch that holds it was sent.
+    # Batches are measured in bytes, at most 4 MiB, and at most two are sent at once, so a replay
+    # holds about 10 MiB for each queue, within the collector's memory (D-238). A record larger than
+    # a batch is dropped by the queue, and not counted.
     sending_queue: &queue
-      queue_size: 20
+      storage: file_storage/queue
+      sizer: bytes
+      queue_size: {{ .queueBytes }}
+      num_consumers: 2
+      batch:
+        flush_timeout: 200ms
+        sizer: bytes
+        min_size: 524288
+        max_size: 4194304
+    # A store that is down backs up the queue, with no time limit; only a request it refuses for
+    # good is dropped, and counted.
+    retry_on_failure: &retry
+      enabled: true
+      max_elapsed_time: 0s
     headers:
       AccountID: "1"
       ProjectID: "0"
@@ -232,6 +268,7 @@ exporters:
     logs_endpoint: {{ printf "%s/insert/opentelemetry/v1/logs" .storeUrl | quote }}
     auth: {authenticator: basicauth/store}
     sending_queue: *queue
+    retry_on_failure: *retry
     headers:
       AccountID: "2"
       ProjectID: "0"
@@ -241,7 +278,18 @@ exporters:
   otlp_http/destination:
     endpoint: {{ .destination | quote }}
     sending_queue:
-      queue_size: 20
+      storage: file_storage/queue
+      sizer: bytes
+      queue_size: {{ .queueBytes }}
+      num_consumers: 2
+      batch:
+        flush_timeout: 200ms
+        sizer: bytes
+        min_size: 524288
+        max_size: 4194304
+    retry_on_failure:
+      enabled: true
+      max_elapsed_time: 0s
     {{- if .destinationSecret }}
     headers:
       Authorization: ${file:/etc/otelcol/destination/authorization}
@@ -249,12 +297,20 @@ exporters:
   {{- end }}
 
 service:
-  extensions: [health_check, file_storage{{ if .store }}, basicauth/store{{ end }}]
+  extensions: [health_check, file_storage, file_storage/queue{{ if .store }}, basicauth/store{{ end }}]
   telemetry:
     logs:
       level: warn
+    # D-238: its own counts, of the lines its exporters dropped among them, on its pod's address,
+    # which only the operator may reach. The operator writes a drop in EHOS's own logs.
     metrics:
-      level: none
+      level: normal
+      readers:
+        - pull:
+            exporter:
+              prometheus:
+                host: ${env:POD_IP}
+                port: 8888
   pipelines:
     {{- $shared := "k8s_attributes, filter/ehos, transform/attribute, transform/parse, transform/body, transform/redact" }}
     logs/files:
@@ -267,16 +323,16 @@ service:
       exporters: [routing/logs]
     logs/applications:
       receivers: [routing/logs]
-      processors: [batch]
+      processors: [batch/handoff]
       exporters: [{{ if .store }}otlp_http/applications{{ end }}{{ if and .store .destination }}, {{ end }}{{ if .destination }}otlp_http/destination{{ end }}]
     logs/platform:
       receivers: [routing/logs]
-      processors: [batch]
+      processors: [batch/handoff]
       exporters: [{{ if .store }}otlp_http/platform{{ end }}{{ if and .store .destination }}, {{ end }}{{ if .destination }}otlp_http/destination{{ end }}]
     {{- if .destination }}
     # With no destination, nothing receives traces: the store keeps none (D-94).
     traces/destination:
       receivers: [otlp]
-      processors: [memory_limiter, resource/forget, k8s_attributes, filter/ehos, transform/attribute, transform/redact, batch]
+      processors: [memory_limiter, resource/forget, k8s_attributes, filter/ehos, transform/attribute, transform/redact, batch/handoff]
       exporters: [otlp_http/destination]
     {{- end }}

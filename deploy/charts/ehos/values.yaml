@@ -822,8 +822,8 @@ telemetry:
     # before the container is killed.
     goMemLimit: 200MiB
     # -- Requests and limits of the collector's container. Its memory limiter refuses new data at
-    # 80% of the memory limit, so a burst loses logs, never the node's memory. It writes to the
-    # node's disk only its own logs, which `ephemeral-storage` bounds (#586).
+    # 80% of the memory limit, so a burst loses logs, never the node's memory. `ephemeral-storage`
+    # bounds its own logs (#586); its queues are bounded by `queue.diskSize`.
     resources:
       requests:
         cpu: 50m
@@ -833,6 +833,24 @@ telemetry:
         cpu: 500m
         memory: 256Mi
         ephemeral-storage: 128Mi
+    queue:
+      # -- The most of each node's disk the collector's queues take together, in `Mi` or `Gi`, at
+      # least 256Mi (D-238). A queue holds the lines the store or the destination has not taken yet,
+      # in `/var/lib/ehos` on the node, which `ephemeral-storage` does not count; once it is full,
+      # its new lines are dropped, and the operator's log says how many. Each queue gets an even
+      # share, halved for the storage's own room, with one share left for a compaction: one queue
+      # for each of the store's two tenants, and one for each of the destination's logs and traces.
+      # A queue the collector cannot open again is set aside as a `*.backup` file beside it, outside
+      # this bound, until a person removes it. A lower value bounds new lines only: a queue that holds
+      # more keeps its lines until they are sent, or until a person removes its directory, which
+      # loses them. Turning the store off, or taking the destination away, leaves its queues on
+      # each node, unsent and outside this bound, and the queues left get a larger share: once the
+      # collector runs without it, remove its files from the queue directory under `/var/lib/ehos`
+      # on each node, `exporter_otlp_http_applications*` and `exporter_otlp_http_platform*` for the
+      # store, `exporter_otlp_http_destination*` for the destination. Where the stores' volumes
+      # are on the same disk, as on k3s, leave room there for both stores' `maxSize` and this: a
+      # disk the queues fill turns a store read-only.
+      diskSize: 2Gi
   store:
     # -- Keep the logs in VictoriaLogs in the installation, where EHOS reads them: the applications'
     # lines in one store, set here, and EHOS's own in another, `platform`. With `false`, they go only
@@ -915,7 +933,8 @@ telemetry:
     # (`http://collector.observability.svc:4318`), with no credential or query in it. Empty sends
     # nowhere else. The collector may then connect to any address on the endpoint's port, inside
     # the cluster too, or to every port of the Service's namespace, which may not be EHOS's own,
-    # `kube-system`, `ehos-ingress`, `cert-manager`, `cnpg-system` or an environment's.
+    # `kube-system`, `ehos-ingress`, `cert-manager`, `cnpg-system` or an environment's. When it
+    # changes, the lines still queued on the nodes' disks for the old endpoint go to the new one.
     endpoint: ""
     # -- A Secret in ehos-system whose key `authorization` is sent as the destination's
     # `Authorization` header. Empty sends none.

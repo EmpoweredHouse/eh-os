@@ -90,7 +90,7 @@ spec:
     spec:
       restartPolicy: Never
       automountServiceAccountToken: false
-      # D-242: no variable for each Service in the namespace, which the list of variables does not allow.
+      # D-243: no variable for each Service in the namespace, which the list of variables does not allow.
       enableServiceLinks: false
       {{- with .Values.imagePullSecrets }}
       imagePullSecrets:

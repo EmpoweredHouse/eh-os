@@ -1,7 +1,0 @@
-project: ehos
-kind: Added
-body: Home shows, in **For you**, a deployment that failed in an application where you hold a role. The row links to the environment of the application. It stays until a later deployment succeeds in that environment, and for 7 days at most.
-time: 2026-12-14T11:00:00.000000+01:00
-custom:
-    Breaking: "No"
-    Issue: EmpoweredHouse/eh-os#2365

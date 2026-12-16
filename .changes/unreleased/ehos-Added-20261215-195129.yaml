@@ -1,7 +1,0 @@
-project: ehos
-kind: Added
-body: EHOS refuses a build, a deployment or a promotion whose image is outside the registry prefixes the installation runs images from, as `image_not_allowed`, naming the prefixes and the command `ehosctl upgrade --allowed-image-prefix`. Before, it accepted the image, and the deployment failed after 10 minutes with no reason. The chart gives the governance plane the prefixes as `EHOS_IMAGES_ALLOWED`.
-time: 2026-12-15T19:51:29.790028+01:00
-custom:
-    Breaking: "No"
-    Issue: EmpoweredHouse/eh-os#2557

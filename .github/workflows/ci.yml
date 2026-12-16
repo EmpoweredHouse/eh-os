@@ -560,7 +560,7 @@ jobs:
           # that run `/app/bin/ehos eval …` run in the image's. It is /app: root owns all of it, only
           # root may write it, whatever group a pod adds, and its user can write none of it nor /;
           # and the release's code path, expanded, is under /app alone.
-          # D-242: a variable can add to the code path or load a library too, so the image sets the
+          # D-243: a variable can add to the code path or load a library too, so the image sets the
           # variables image-environment.json lists under `image`, with their values, and no other;
           # and the release, under `eval` here and `start` below, has only those, the ones its
           # scripts set, each with a value its pattern under `release` matches, and the ones CI

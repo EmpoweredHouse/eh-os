@@ -1,7 +1,0 @@
-project: ehos
-kind: Added
-body: The seed of an ephemeral environment now runs with `EHOS_SEED_RUN` set to `true`. Every other container of the workload gets it set to `false`, so an application can tell the seed run apart, also from an image that sets the variable. The first pass after the upgrade restarts every workload once, production included, because each container gets the new variable.
-time: 2026-12-11T15:30:54.000000+01:00
-custom:
-    Breaking: "No"
-    Issue: EmpoweredHouse/eh-os#2328

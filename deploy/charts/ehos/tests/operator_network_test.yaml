@@ -9,11 +9,13 @@ set:
   governance.host: ehos.example.com
 tests:
   # Nothing reaches it, and it reaches DNS, the API server and OpenBao, and no port of any address
-  # outside the cluster. With events on, it reaches NATS too (events_nats_test.yaml).
-  - it: admits nothing in, and names DNS, the API server and OpenBao out, and nothing else, while events are off
+  # outside the cluster. With events on, it reaches NATS too (events_nats_test.yaml); with logs
+  # collected, the collectors' metrics (below).
+  - it: admits nothing in, and names DNS, the API server and OpenBao out, and nothing else, while events and logs are off
     set:
       secrets.enabled: true
       events.enabled: false
+      telemetry.enabled: false
     asserts:
       - equal:
           path: spec.podSelector.matchLabels
@@ -71,7 +73,30 @@ tests:
     set:
       secrets.enabled: false
       events.enabled: false
+      telemetry.enabled: false
     asserts:
       - lengthEqual:
           path: spec.egress
           count: 2
+
+  # D-238: it reads each collector's counts of the lines it dropped, and writes them in its own log.
+  - it: lets the operator reach the collectors' metrics while logs are collected
+    set:
+      secrets.enabled: false
+      events.enabled: false
+    asserts:
+      - lengthEqual:
+          path: spec.egress
+          count: 3
+      - equal:
+          path: spec.egress[2]
+          value:
+            to:
+              - podSelector:
+                  matchLabels:
+                    app.kubernetes.io/name: ehos
+                    app.kubernetes.io/instance: ehos
+                    app.kubernetes.io/component: telemetry-collector
+            ports:
+              - port: 8888
+                protocol: TCP

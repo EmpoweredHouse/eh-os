@@ -2,7 +2,7 @@ defmodule Ehos.DockerfileTest do
   # D-224: the release loads a module at its first call, and the code server looks in the working
   # directory before the release's lib/. The Jobs that run `/app/bin/ehos eval …` run in the image's
   # WORKDIR, so that directory must be one the image's user, 65534, cannot write, and no VM flag may
-  # add a directory to the code path. D-242: the image sets only the variables
+  # add a directory to the code path. D-243: the image sets only the variables
   # `image-environment.json` lists under `image`, and the release's scripts only the ones they set
   # today, each on that file's `release` list. This reads the Dockerfile and the release's scripts
   # as text, so a change to them fails before an image is built. CI's Image job checks the built

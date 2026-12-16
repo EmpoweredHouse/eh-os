@@ -72,7 +72,7 @@ defmodule Ehos.Operator.ResourceCheckJobTest do
            ]
   end
 
-  # D-224, D-242: the code server looks for a module in the working directory first. The Job runs
+  # D-224, D-243: the code server looks for a module in the working directory first. The Job runs
   # in the image's /app, its WORKDIR, which root owns, read-only, with no variable for each Service
   # in the namespace; the test above holds its whole environment.
   test "checks in the release's own directory, on a read-only root filesystem" do

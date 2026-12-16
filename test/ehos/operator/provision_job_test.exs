@@ -173,7 +173,7 @@ defmodule Ehos.Operator.ProvisionJobTest do
              ProvisionJob.name(@binding, @entry, settings(), @copies, @checked)
   end
 
-  # D-224, D-242: the code server looks for a module in the working directory first, and a
+  # D-224, D-243: the code server looks for a module in the working directory first, and a
   # variable off the image's list can add a directory or a library. Both Jobs run in the image's
   # /app, its WORKDIR, which root owns, read-only, with only the variables the list allows.
   test "provisions and removes in the release's own directory, on a read-only root filesystem, with only the variables the image allows" do
