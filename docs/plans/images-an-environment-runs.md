@@ -13,15 +13,14 @@ runs beside the stages and builds [D-237](../adr/0237-ehos-refuses-an-image-the-
 | Step | State | Issue and pull requests |
 | --- | --- | --- |
 | 0 · The decision | ☑ | D-237, accepted 15 December 2026, lands with phase 1 |
-| 1 · EHOS refuses an image the installation would not run | ◐ | [#2557](https://github.com/EmpoweredHouse/eh-os/issues/2557), [#2580](https://github.com/EmpoweredHouse/eh-os/pull/2580) |
+| 1 · EHOS refuses an image the installation would not run | ☑ | [#2557](https://github.com/EmpoweredHouse/eh-os/issues/2557), [#2580](https://github.com/EmpoweredHouse/eh-os/pull/2580) |
 | 2 · A pipeline is narrowed to its own repository | ☐ | [#2558](https://github.com/EmpoweredHouse/eh-os/issues/2558) |
 | 3 · The chart allows the GitHub App owner's organization | ☐ | [#2559](https://github.com/EmpoweredHouse/eh-os/issues/2559) |
 | 4 · ehosctl writes and keeps the owner | ☐ | [#2559](https://github.com/EmpoweredHouse/eh-os/issues/2559), in ehos-tools |
 
-**Current:** step 1 is built and in review.
+**Current:** step 1 is merged. Steps 2 and 3 are in review.
 
-**Next:** step 1 merges. Steps 2 and 3 can run in parallel after it; step 4
-follows step 3.
+**Next:** steps 2 and 3 merge; step 4 follows step 3.
 
 ## In short
 
