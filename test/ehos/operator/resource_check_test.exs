@@ -668,7 +668,7 @@ defmodule Ehos.Operator.ResourceCheckTest do
              "channelBinding to prefer, or to disable behind a proxy that ends TLS."},
           {%Postgrex.Error{
              postgres: %{
-               code: :protocol_violation,
+               code: :invalid_authorization_specification,
                message: "SCRAM channel binding check failed",
                routine: "read_client_final_message"
              }
@@ -677,7 +677,7 @@ defmodule Ehos.Operator.ResourceCheckTest do
              "Set the entry's channelBinding to disable."},
           {%Postgrex.Error{
              postgres: %{
-               code: :protocol_violation,
+               code: :invalid_authorization_specification,
                message: "SCRAM channel binding negotiation error",
                routine: "read_client_first_message"
              }
@@ -695,6 +695,34 @@ defmodule Ehos.Operator.ResourceCheckTest do
                %{"name" => "channelBinding", "passed" => false, "message" => message}
              ]
     end
+  end
+
+  # PostgreSQL raises 28000 in these routines for the binding alone; a malformed SCRAM message
+  # there is a protocol violation, and is the server's refusal of the sign-in.
+  test "names a SCRAM protocol violation as the server's refusal, not as the binding" do
+    error = %Postgrex.Error{
+      postgres: %{
+        code: :protocol_violation,
+        message: "malformed SCRAM message",
+        routine: "read_client_first_message"
+      }
+    }
+
+    assert ResourceCheck.failed_connection(error) == [
+             %{"name" => "reachable", "passed" => true, "message" => "The server answers."},
+             %{
+               "name" => "certificate",
+               "passed" => true,
+               "message" => "Its certificate verifies by name against the entry's ca."
+             },
+             %{
+               "name" => "signIn",
+               "passed" => false,
+               "message" =>
+                 "The server refuses the managing role: malformed SCRAM message. Correct the " <>
+                   "password in its managingRoleSecret, or the role's rights."
+             }
+           ]
   end
 
   # D-240: a lowered entry is not a failure, and says what it leaves open and what to do.

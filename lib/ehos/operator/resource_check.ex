@@ -392,9 +392,10 @@ defmodule Ehos.Operator.ResourceCheck do
       do: binding_refused(Exception.message(error))
 
   # A server that supports binding but sees another TLS channel than the client's, behind a proxy
-  # that ends TLS: PostgreSQL's SCRAM exchange refuses the binding, whatever its language.
+  # that ends TLS: PostgreSQL's SCRAM exchange refuses the binding with 28000, whatever its
+  # language. In these two routines, 28000 is raised for the binding alone (auth-scram.c).
   def failed_connection(%Postgrex.Error{
-        postgres: %{code: :protocol_violation, routine: routine}
+        postgres: %{code: :invalid_authorization_specification, routine: routine}
       })
       when routine in ["read_client_first_message", "read_client_final_message"],
       do:
