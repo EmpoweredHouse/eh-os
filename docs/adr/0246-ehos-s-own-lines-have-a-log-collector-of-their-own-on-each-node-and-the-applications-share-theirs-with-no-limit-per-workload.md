@@ -91,8 +91,8 @@ the pinned image and no code of EHOS's own.
 As `deploy/charts/ehos/files/telemetry/collector.yaml` and `templates/_telemetry_collector.tpl`
 render them:
 
-- `<release>-telemetry-platform-collector` reads the files of EHOS's namespace, except its own,
-  and sends them to EHOS's tenant and to the destination. It takes no OTLP, and
+- `<release>-telemetry-platform-collector` reads the files of EHOS's namespace, except both
+  collectors' own, and sends them to EHOS's tenant and to the destination. It takes no OTLP, and
   only the operator reaches its pod, for its metrics. Its state is in
   `/var/lib/ehos/<release>-telemetry-platform-collector` on the node.
 - `<release>-telemetry-collector` reads only the files of the environments' namespaces,
@@ -116,8 +116,11 @@ render them:
 - Good, because the applications' collector no longer reads the files of namespaces whose lines it
   drops, such as the ingress controller's, so a noisy pod there costs it nothing.
 - Good, because the decompressors that #458 could not bound are gone.
-- Good, because EHOS's collector reads the applications' collector's own log, so what a flood
-  costs it, refused data and restarts, is in EHOS's logs.
+- Bad, because nothing collects the applications' collector's own log, where it says what a flood
+  costs it. A workload sets its rate, and its warnings may quote what the workload sent, which
+  redaction by key does not see; read by EHOS's collector, it would be a way for a workload to
+  delay OpenBao's audit and to write into EHOS's tenant. The operator still counts the lines its
+  queues drop (D-238).
 - Bad, because each node runs one more pod: 50m of CPU and 64Mi of memory requested, up to 500m
   and 256Mi, and its own share of the disk's bound for queues. With the store alone, each queue's
   share of 2Gi falls from 341 MiB to 256 MiB; with a destination too, from 205 MiB to 146 MiB.

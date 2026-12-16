@@ -35,7 +35,7 @@ for the applications' traces.
   "Template" $ctx.Template
   "role" $role
   "namespace" $namespace
-  "collector" $name
+  "applicationsCollector" $name
   "platformCollector" $platformName
   "store" $telemetry.store.enabled
   "storeUrl" (include "ehos.telemetryStoreUrl" $ctx)
