@@ -68,10 +68,14 @@ defmodule Ehos.Licensing.NodeTest do
     :ok = :sys.suspend(:licensing_a)
 
     try do
-      # Due for a read, and the read does not come: off, as memory says.
-      refute Node.enabled?("sso", :licensing_a)
       # A feature the release does not know asks for no read at all.
       refute Node.enabled?("unknown", :licensing_a)
+
+      assert Process.info(Process.whereis(:licensing_a), :message_queue_len) ==
+               {:message_queue_len, 0}
+
+      # Due for a read, and the read does not come: off, as memory says.
+      refute Node.enabled?("sso", :licensing_a)
     after
       :ok = :sys.resume(:licensing_a)
     end

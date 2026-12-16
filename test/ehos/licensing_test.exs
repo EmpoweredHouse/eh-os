@@ -195,6 +195,20 @@ defmodule Ehos.LicensingTest do
     assert newer_release["jti"] in Enum.map(Store.licenses(), & &1.jti)
   end
 
+  test "a stored license the release revokes goes at the next install", c do
+    revoked = ee_claims(c.sub, c.now)
+    assert {:ok, _reading} = Licensing.install(c.admin, sign(c.key, revoked))
+
+    keys = trusted([c.key])
+
+    stub(ReleaseMock, :keys, fn -> %{keys | revoked_jtis: %{revoked["jti"] => revoked["exp"]}} end)
+
+    ce = claims(c.sub, c.now)
+    assert {:ok, _reading} = Licensing.install(c.admin, sign(c.key, ce))
+
+    assert Enum.map(Store.licenses(), & &1.jti) == [ce["jti"]]
+  end
+
   test "a release that revokes a key or a license refuses it", c do
     claims = claims(c.sub, c.now)
     keys = trusted([c.key])
@@ -249,7 +263,10 @@ defmodule Ehos.LicensingTest do
                where: like(e.action, "license.%") and e.outcome == :refused,
                select: {e.action, e.reason},
                order_by: e.action
-           ) == [{"license.install", "forbidden"}, {"license.read", "missing_capability"}]
+           ) == [
+             {"license.install", "missing_capability"},
+             {"license.read", "missing_capability"}
+           ]
   end
 
   defp now, do: DateTime.to_unix(DateTime.utc_now())

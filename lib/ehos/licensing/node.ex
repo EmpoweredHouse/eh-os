@@ -25,6 +25,8 @@ defmodule Ehos.Licensing.Node do
 
   @read_ms :timer.seconds(5)
   @check_ms :timer.hours(1)
+  # Refusals no later release or clock changes: the stored license can go.
+  @for_good [:kid_revoked, :jti_revoked, :expired]
   # How long a refused check waits for a read before it answers from memory.
   @call_ms :timer.seconds(2)
 
@@ -50,6 +52,9 @@ defmodule Ehos.Licensing.Node do
       :undefined -> false
       table -> known?(table, feature) and on?(name, table, feature)
     end
+  rescue
+    # The table went with its process between the lookups: nothing is on.
+    ArgumentError -> false
   end
 
   # A feature this release does not know is off, and asks for no read.
@@ -153,14 +158,27 @@ defmodule Ehos.Licensing.Node do
   """
   @spec held(License.context()) :: [License.t()]
   def held(context) do
-    Store.licenses()
-    |> Enum.flat_map(fn stored ->
-      case License.verify(stored.token, context) do
-        {:ok, license} -> [license]
-        {:error, _reason} -> []
-      end
-    end)
-    |> Queue.held(context.now)
+    {licenses, _refused} = checked(context)
+    licenses
+  end
+
+  @doc """
+  `held/1`, and the `jti`s of the stored licenses refused for good: revoked, or an EE license a
+  day past its `exp`. One refused for any other reason, as one signed with a key only a newer
+  release knows, is neither.
+  """
+  @spec checked(License.context()) :: {[License.t()], [String.t()]}
+  def checked(context) do
+    {licenses, refused} =
+      Enum.reduce(Store.licenses(), {[], []}, fn stored, {licenses, refused} ->
+        case License.verify(stored.token, context) do
+          {:ok, license} -> {[license | licenses], refused}
+          {:error, reason} when reason in @for_good -> {licenses, [stored.jti | refused]}
+          {:error, _reason} -> {licenses, refused}
+        end
+      end)
+
+    {Queue.held(licenses, context.now), refused}
   end
 
   @doc """

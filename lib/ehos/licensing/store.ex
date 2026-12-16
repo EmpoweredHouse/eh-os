@@ -124,6 +124,8 @@ defmodule Ehos.Licensing.Store do
   def revoke(kind, value, exp \\ nil) when kind in [:kid, :jti] and is_binary(value) do
     {:ok, :ok} =
       Repo.transact(fn ->
+        :ok = lock()
+
         {_count, _rows} =
           Repo.insert_all(
             Revocation,

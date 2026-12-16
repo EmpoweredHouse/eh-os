@@ -466,7 +466,6 @@ as `license.read`.
 | 422 | `kid_unknown` | This version of EHOS does not know the key that signed the license |
 | 422 | `kid_revoked` | The key that signed the license is revoked |
 | 422 | `signature` | The signature does not match the content of the license |
-| 422 | `superseded` | The installation holds a later license that replaces this one, so EHOS did not keep it |
 | 422 | `kid_edition` | The key that signed the license does not sign licenses of its edition |
 | 422 | `iss` | EmpoweredHouse did not issue the license |
 | 422 | `sub` | The license is for another installation |
@@ -474,3 +473,4 @@ as `license.read`.
 | 422 | `iat` | The license was issued after the time of the installation, by more than 60 seconds |
 | 422 | `expired` | The Enterprise license has ended |
 | 422 | `jti_revoked` | EmpoweredHouse revoked the license |
+| 422 | `superseded` | The installation holds a later license that replaces this one, so EHOS did not keep it |

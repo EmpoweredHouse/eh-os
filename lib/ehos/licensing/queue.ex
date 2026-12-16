@@ -39,7 +39,8 @@ defmodule Ehos.Licensing.Queue do
 
   @doc """
   What `licenses` make of the installation at `now`, where `ee_exp` is the latest `exp` of an EE
-  license it ever held, or `nil`: with a CE license in force, EE lapsed once that `exp` passed.
+  license it ever held, or `nil`: with a CE license in force, EE lapsed once that `exp` passed. An
+  EE license bought ahead counts, so between two EE licenses the state is CE.
   """
   @spec state([License.t()], integer(), integer() | nil) :: state()
   def state(licenses, now, ee_exp) do

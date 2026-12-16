@@ -97,15 +97,17 @@ defmodule Ehos.Licensing do
         # D-47: first, before the capability is checked.
         :ok = Authority.lock_bindings(:shared)
 
-        with :ok <- allowed(scope),
+        with :ok <- may_install(scope),
              :ok = Store.lock(),
              now = Clock.unix_now(),
              sub = identifier(),
              {:ok, license} <- License.verify(token, context(sub, now, 0)),
-             stored = verified(sub, now),
+             {stored, refused} = Node.checked(Node.context(keys(), sub, Store.revocations(), now)),
              held = Queue.held([license | stored], now),
              :ok <- kept(license, held) do
-          :ok = Store.put(license, jtis(stored) -- jtis(held), scope.person.id)
+          # The license installed keeps its jti, even where its row held a token now refused.
+          dropped = (jtis(stored) -- jtis(held)) ++ (refused -- [license.jti])
+          :ok = Store.put(license, dropped, scope.person.id)
 
           {:ok, license_reading(license, Queue.in_force(held, now)),
            details: %{"jti" => license.jti, "edition" => Atom.to_string(license.edition)}}
@@ -114,7 +116,12 @@ defmodule Ehos.Licensing do
       # A file refused for its content can be sent again at will (D-169).
       bounded: true
     )
+    |> told_forbidden()
   end
+
+  # Recorded as a missing capability, counted apart from the file's refusals, and told as forbidden.
+  defp told_forbidden({:error, :missing_capability}), do: {:error, :forbidden}
+  defp told_forbidden(result), do: result
 
   defp kept(license, held),
     do: if(license.jti in jtis(held), do: :ok, else: {:error, :superseded})
@@ -140,13 +147,12 @@ defmodule Ehos.Licensing do
 
   # The licenses stored that hold, as a node loads them.
   defp verified(sub, now),
-    do: Release.current().keys() |> Node.context(sub, Store.revocations(), now) |> Node.held()
+    do: keys() |> Node.context(sub, Store.revocations(), now) |> Node.held()
 
-  defp context(sub, now, margin) do
-    Release.current().keys()
-    |> Node.context(sub, Store.revocations(), now)
-    |> Map.put(:margin, margin)
-  end
+  defp context(sub, now, margin),
+    do: keys() |> Node.context(sub, Store.revocations(), now) |> Map.put(:margin, margin)
+
+  defp keys, do: Release.current().keys()
 
   defp license_reading(license, in_force) do
     %{
@@ -166,7 +172,8 @@ defmodule Ehos.Licensing do
   @spec manages?(Scope.t() | nil) :: boolean()
   def manages?(scope), do: allowed?(scope)
 
-  defp allowed(scope), do: if(allowed?(scope), do: :ok, else: {:error, :forbidden})
+  defp may_install(scope),
+    do: if(allowed?(scope), do: :ok, else: {:error, :missing_capability})
 
   defp allowed?(scope), do: Authority.allowed?(scope && scope.person, @manage, :platform)
 end
