@@ -259,6 +259,7 @@ defmodule Ehos.Dev.Chart.Usage do
 
   defp refusals(pod, measured) do
     limits(pod) ++
+      limit_rule(pod) ++
       memory(pod, Map.get(measured, pod.name)) ++ cpu(pod, Map.get(measured, pod.name))
   end
 
@@ -277,6 +278,26 @@ defmodule Ehos.Dev.Chart.Usage do
     end)
   end
 
+  # D-241: a container's memory limit is at least twice its request and 128Mi above it. A pod
+  # sized from its source or not measured keeps the limit its source gives.
+  defp limit_rule(%{sized: sized} = pod) when sized in [:measured, :configured] do
+    for container <- pod.containers,
+        request = request_of(container, "memory"),
+        limit = quantity("memory", get_in(container, ["resources", "limits", "memory"])),
+        limit > 0 and limit < max(2 * request, request + 128 * @mib),
+        do:
+          "#{pod.name}: its container #{container["name"]} has a memory limit of #{mib(limit)}Mi, " <>
+            "below twice its request and 128Mi above it, #{mib(max(2 * request, request + 128 * @mib))}Mi (D-241)"
+  end
+
+  defp limit_rule(_pod), do: []
+
+  defp memory(%{sized: {:unmeasured, _why}} = pod, %{}),
+    do: [
+      "#{pod.name} is measured now: take it out of the pods Ehos.Dev.Chart.Usage says are not " <>
+        "measured, so that its request is held to its peak"
+    ]
+
   defp memory(%{sized: sized} = pod, nil) when sized in [:measured, :configured],
     do: [
       "#{pod.name} has no entry in tools/ehos_dev/priv/reference_usage.json. Measure it with " <>
@@ -293,10 +314,10 @@ defmodule Ehos.Dev.Chart.Usage do
           "#{pod.name} requests #{mib(request)}Mi of memory, below its peak of #{values.peak_mib} MiB (D-241)"
         ]
 
-      request > peak + @step ->
+      request > highest_request(values) ->
         [
           "#{pod.name} requests #{mib(request)}Mi of memory, more than 16Mi above its peak of " <>
-            "#{values.peak_mib} MiB: request at most #{values.peak_mib + 16}Mi (D-241)"
+            "#{values.peak_mib} MiB: request at most #{mib(highest_request(values))}Mi (D-241)"
         ]
 
       request < (values.check_mib || 0) * @mib ->
@@ -321,6 +342,13 @@ defmodule Ehos.Dev.Chart.Usage do
   end
 
   defp memory(_pod, _values), do: []
+
+  # D-241: at most 16Mi above the peak; a pod that the run that checks the values shows above its
+  # peak rounded up to 16Mi gets one more 16Mi step.
+  defp highest_request(%{peak_mib: peak, check_mib: check}) do
+    rounded = ceil_step(peak * @mib)
+    if (check || 0) * @mib > rounded, do: rounded + @step, else: peak * @mib + @step
+  end
 
   defp cpu(pod, values) do
     request = request(pod, "cpu")

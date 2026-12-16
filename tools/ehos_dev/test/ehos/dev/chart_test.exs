@@ -160,7 +160,7 @@ defmodule Ehos.Dev.ChartTest do
 
       assert message ==
                "every pod requests what it was measured to use; the requests take " <>
-                 "560 of 3828 MiB and 228m of 2000m"
+                 "672 of 3828 MiB and 251m of 2000m"
     end
 
     test "renders every feature the reference installation runs", %{chart: chart} do
@@ -200,12 +200,46 @@ defmodule Ehos.Dev.ChartTest do
     test "refuses a memory request below what the run that checks the values used", %{
       chart: chart
     } do
-      mock_rendered(rendered(%{"ehos-nats" => resources("1m", "8Mi", "144Mi", "nats")}))
+      mock_rendered(rendered(%{"ehos-nats" => resources("1m", "8Mi", "136Mi", "nats")}))
 
       assert usage(check(chart)) ==
                {:error, "usage",
                 "ehos-system/ehos-nats requests 16Mi of memory, below the 17 MiB it used in the " <>
                   "run that checks the values: raise it one 16Mi step, with why (D-241)"}
+    end
+
+    test "takes one 16Mi step above the rounded peak where the run that checks the values used more",
+         %{chart: chart} do
+      collector = &deployment("ehos-collector", resources("50m", &1, "512Mi"))
+
+      mock_rendered(rendered() <> "\n---\n" <> collector.("128Mi"))
+      assert {:ok, "usage", _message} = usage(check(chart))
+
+      mock_rendered(rendered() <> "\n---\n" <> collector.("144Mi"))
+
+      assert usage(check(chart)) ==
+               {:error, "usage",
+                "ehos-system/ehos-collector requests 144Mi of memory, more than 16Mi above its " <>
+                  "peak of 109 MiB: request at most 128Mi (D-241)"}
+    end
+
+    test "refuses a memory limit below twice the request or 128Mi above it", %{chart: chart} do
+      mock_rendered(rendered(%{"ehos-operator" => resources("50m", "96Mi", "192Mi")}))
+
+      assert usage(check(chart)) ==
+               {:error, "usage",
+                "ehos-system/ehos-operator: its container main has a memory limit of 192Mi, " <>
+                  "below twice its request and 128Mi above it, 224Mi (D-241)"}
+    end
+
+    test "refuses a pod said not to be measured once the file holds it", %{chart: chart} do
+      mock_rendered(rendered())
+      ledger = %{grants_job() | name: "ehos-env-production/ledger", sized: {:unmeasured, "none"}}
+
+      assert usage(check(chart, operator: {:ok, [ledger]})) ==
+               {:error, "usage",
+                "ehos-env-production/ledger is measured now: take it out of the pods " <>
+                  "Ehos.Dev.Chart.Usage says are not measured, so that its request is held to its peak"}
     end
 
     test "refuses a pod with no entry in the file", %{chart: chart} do
@@ -236,7 +270,7 @@ defmodule Ehos.Dev.ChartTest do
     end
 
     test "refuses a CPU request below the pod's mean", %{chart: chart} do
-      mock_rendered(rendered(%{"ehos-nats" => resources("0m", "24Mi", "144Mi", "nats")}))
+      mock_rendered(rendered(%{"ehos-nats" => resources("0m", "24Mi", "152Mi", "nats")}))
 
       assert usage(check(chart)) ==
                {:error, "usage",
@@ -310,7 +344,7 @@ defmodule Ehos.Dev.ChartTest do
 
       assert usage(check(chart, others: others)) ==
                {:error, "usage",
-                "the requests take 4028 MiB of memory, more than the 3828 MiB that the minimum " <>
+                "the requests take 4140 MiB of memory, more than the 3828 MiB that the minimum " <>
                   "server's 4952 MiB leaves after k3s's reserve and the kubelet's eviction " <>
                   "threshold (D-241)"}
     end
@@ -320,7 +354,7 @@ defmodule Ehos.Dev.ChartTest do
 
       assert usage(check(chart)) ==
                {:error, "usage",
-                "the requests take 2078m of CPU, more than the minimum server's 2000m (D-241)"}
+                "the requests take 2101m of CPU, more than the minimum server's 2000m (D-241)"}
     end
 
     test "says why when the operator's pods cannot be read", %{chart: chart, reference: reference} do
@@ -345,6 +379,18 @@ defmodule Ehos.Dev.ChartTest do
 
       assert usage(check(chart, reference: missing)) ==
                {:error, "usage", "#{missing} cannot be read as the reference usage file"}
+    end
+  end
+
+  describe "Usage.others/0" do
+    test "names the requests of each pod beside the chart that the sum counts" do
+      others = Usage.others()
+
+      assert Enum.reject(others, fn {_pod, %{"requests" => %{"cpu" => cpu, "memory" => memory}}} ->
+               is_binary(cpu) and is_binary(memory)
+             end) == []
+
+      assert map_size(others) == 8
     end
   end
 
@@ -505,13 +551,18 @@ defmodule Ehos.Dev.ChartTest do
       {"ehos-system", "ehos-operator", 86, 5},
       {"ehos-system", "ehos-gateway", 76, 1},
       {"ehos-system", "ehos-nats", 16, 1},
+      {"ehos-system", "ehos-collector", 109, 23},
       {"ehos-data", "shared", 112, 14},
       {"ehos-env-production", "ledger", 30, 13},
       {"ehos-env-production", "ehos-grants-ledger-4330daefca", 1, nil}
     ]
 
     run = fn number, pods -> %{"number" => number, "pods" => Enum.map(pods, pod)} end
-    check = List.replace_at(pods, 2, {"ehos-system", "ehos-nats", 17, 1})
+
+    check =
+      pods
+      |> List.replace_at(2, {"ehos-system", "ehos-nats", 17, 1})
+      |> List.replace_at(3, {"ehos-system", "ehos-collector", 113, 23})
 
     %{
       "derived_from_runs" => [1, 2],
@@ -535,7 +586,7 @@ defmodule Ehos.Dev.ChartTest do
           "ehos-gateway",
           resources.("ehos-gateway", resources("100m", "80Mi", "208Mi"))
         ),
-        nats(resources.("ehos-nats", resources("1m", "24Mi", "144Mi", "nats"))),
+        nats(resources.("ehos-nats", resources("1m", "24Mi", "152Mi", "nats"))),
         Jason.encode!(%{
           "apiVersion" => "postgresql.cnpg.io/v1",
           "kind" => "Cluster",
