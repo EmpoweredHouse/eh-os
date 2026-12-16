@@ -11,7 +11,7 @@
 EHOS is offered in two [editions](../glossary.md#the-words), Community and Enterprise, from one
 build of one repository. A signed [license](../glossary.md#the-words) tells an installation which
 Enterprise features are on, and registration tells EmpoweredHouse which installations run EHOS
-([D-212](../../adr/0212-an-installation-runs-without-a-license-and-turns-on-enterprise-features-from-a-signed-license-checked-offline-valid-for-the-period-bought.md)). The code is to be published under the Elastic License 2.0, which
+([D-212](../../adr/0212-an-installation-runs-without-a-license-and-turns-on-enterprise-features-from-a-signed-license-checked-offline-valid-for-the-period-bought.md)). The code is published under the Elastic License 2.0, which
 forbids removing the check that keeps a feature off ([D-211](../../adr/0211-eh-os-is-published-under-the-elastic-license-2-0-ehos-tools-and-ehos-contract-stay-apache-2-0-and-contributions-come-under-a-cla.md)). The
 [glossary](../glossary.md) defines the words of this page.
 
@@ -62,7 +62,6 @@ Where it falls short of the target:
   phases of the [licensing plan](../../plans/licensing.md).
 - **No Enterprise feature exists yet**, so nothing is withheld, and the release trusts no
   production key yet, so no license installs outside a test.
-- **The code is not published yet** under the Elastic License 2.0.
 
 ## What it will not protect against
 

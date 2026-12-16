@@ -122,8 +122,12 @@ Work in short loops: decide, build, use and correct. Keep purpose, decisions and
 
 Each milestone should end with working behavior and evidence tied to the tested build. Acceptance exercises the platform through supported user and developer interfaces. Failed, blocked and unrun checks stay visible; thresholds are not lowered to make a build pass.
 
-## Open contracts and licensing
+## License
 
-The proposed open-source scope includes contracts, SDK, reference runtime, conformance tests, baseline authorization and observability, and example applications. Enterprise modules would use those same versioned contracts.
+EHOS is fair-code, distributed under the [Elastic License 2.0](LICENSE) (ELv2). You may read, run, change and distribute it, and build a business around it. You may not provide EHOS to others as a hosted or managed service without an agreement with EmpoweredHouse. You may not remove or work around the license check. ELv2 is one of the licenses that [faircode.io](https://faircode.io/) names. EHOS is source-available, not open source as the Open Source Initiative defines it.
 
-No license has been selected. Licensing, pricing, trademark and redistribution terms remain founder decisions; see the [open-source and commercial boundary](docs/VISION.md#open-source-and-commercial-boundary).
+`ehosctl`, the application template, the design system and `ehos_contract` are under the Apache License 2.0. The code that they put into your application is yours.
+
+- [Licensing EHOS](docs/licensing.md) answers what a company, a partner and a contributor may do.
+- [The trademark policy](TRADEMARKS.md) says how you may use the names EHOS and EmpoweredHouse.
+- [The contributor license agreement](CLA.md) is what you sign before your first contribution.
