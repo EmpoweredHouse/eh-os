@@ -97,6 +97,8 @@ credential it was opened with expires ([D-97](../../adr/0097-the-api-follows-log
   ([#458](https://github.com/EmpoweredHouse/eh-os/issues/458)). The destination the installation
   binds has one queue for applications' lines and EHOS's own, so applications' lines can push
   EHOS's out of it ([D-238](../../adr/0238-the-log-collector-keeps-the-lines-it-has-not-sent-in-a-queue-on-the-node-s-disk-bounded-in-bytes-and-a-line-a-full-queue-drops-is-counted-and-logged-by-the-operator.md)).
+  A collector of EHOS's own on each node, with its own memory and queues, is planned; the
+  applications would still share theirs ([D-246](../../adr/0246-ehos-s-own-lines-have-a-log-collector-of-their-own-on-each-node-and-the-applications-share-theirs-with-no-limit-per-workload.md), proposed).
 - **Some lines are lost uncounted.** A collector killed, evicted or cut from power loses the few
   requests it was handing to its queues. A queue it cannot read again is set aside whole. A
   destination that takes a request but refuses some of its lines, a partial success, has them

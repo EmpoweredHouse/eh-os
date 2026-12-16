@@ -176,13 +176,15 @@ Done when: the chart tests and CI's Cluster job show each item below. Stop after
   - Tests first: the chart test for the queue; `test/cluster/telemetry_failover_test.exs`
     (modified): the store down for 10 minutes and a restart of the collector lose no line.
 - **1.4 · A limit per workload in the collector (#458).** Collector 0.162.0 has no limit per
-  source. So the OTLP receiver refuses a request before it reads it when memory is high (the
-  `memory_limiter` extension), and takes gzip as its only compression. EHOS's own files get a
-  receiver and a pipeline of their own, whose memory limit refuses last. Each tenant keeps its own
-  queue (step 1.3). A record says what the applications still share.
-  - Tests first: the chart test for the receivers, the limits and the compression; a Cluster test
-    that floods over OTLP from one pod while another pod's lines and EHOS's still arrive, and the
-    collector does not restart.
+  source, and its contrib image has no `memory_limiter` extension. So each node runs a second
+  collector for EHOS's own files alone, with its own memory, CPU and queues, the destination's
+  among them (D-246, proposed). The applications' collector reads only the environments' files,
+  and its OTLP receiver takes gzip as its only compression. A record says what the applications
+  still share.
+  - Tests first: the chart test for both collectors, their paths, queues and network rules, and
+    the compression; a Cluster test that floods over OTLP and files from one pod while EHOS's
+    lines still arrive within a minute, EHOS's collector does not restart, and another
+    application's line still arrives.
 - **1.5 · A `/tmp` of its own for `migrate` (#2445).** An emptyDir of its own for the init
   container, and `ERL_CRASH_DUMP_BYTES=0` in the owner's environment.
   - Tests first: `deploy/charts/ehos/tests/governance_test.yaml` (modified).
