@@ -133,31 +133,43 @@ defmodule Ehos.Cluster.TelemetryFloodTest do
   end
 
   # D-246 (#458): one workload sends over OTLP as much as it can, from 8 connections at once, in
-  # requests of about 1 MiB, and writes to its file between them. EHOS's line written during the
-  # flood reaches its store, and EHOS's own collector does not restart: the flood reaches only the
-  # applications' collector. Another application's line reaches its store too, if late. A request
-  # in a compression other than gzip is refused before it is read.
+  # requests of about 1 MiB, and writes to its file between them, until the test ends. Once the
+  # collector has taken one of its requests, EHOS's line written during the flood reaches its store
+  # within a minute, and EHOS's own collector does not restart: the flood reaches only the
+  # applications' collector. Another application's line, and the flood's OTLP, reach their store
+  # too, if late. A request in a compression other than gzip is refused before it is read.
   @tag :tmp_dir
   @tag evidence: "D-246"
   test "a flood over OTLP and files from one workload leaves another application's lines and EHOS's collected",
        %{tmp_dir: dir, env_namespace: env_namespace} do
     restarts = platform_collector_restarts()
     flood = marker()
+    flood_file = marker()
 
-    writer!(env_namespace, otlp_flood(flood, 8, 60), operator_labels("telemetry-flood"), dir)
+    flood_pod =
+      writer!(
+        env_namespace,
+        otlp_flood(flood, flood_file, 8),
+        operator_labels("telemetry-flood"),
+        dir
+      )
+
+    # The markers are written only once the flood runs and the collector has taken a request.
+    assert await_output(env_namespace, flood_pod, "#{flood_file} 200"),
+           "the collector took none of the flood's requests"
 
     quiet = marker()
 
     quiet_pod =
       writer!(
         env_namespace,
-        ~s[sleep 20; echo "#{quiet}"; #{zstd_post()}],
+        ~s[echo "#{quiet}"; #{zstd_post()}],
         operator_labels("telemetry-quiet"),
         dir
       )
 
     during = marker()
-    writer!(namespace(), ~s[sleep 20; echo "#{during}"], %{}, dir)
+    writer!(namespace(), ~s[echo "#{during}"], %{}, dir)
 
     await_count(
       "EHOS's line written during the flood did not reach its store while the flood ran",
@@ -176,7 +188,16 @@ defmodule Ehos.Cluster.TelemetryFloodTest do
     # CI's cluster has one node, so the flood and EHOS's line meet the same collectors.
     assert restarts != [], "no collector of EHOS's own runs"
     assert platform_collector_restarts() == restarts
+
+    await_count(
+      "none of the flood's OTLP reached the applications' store",
+      300,
+      {@store, @applications, flood},
+      &(&1 >= 1)
+    )
+
     assert count(@platform_store, @platform, flood) == 0
+    assert count(@platform_store, @platform, flood_file) == 0
 
     # The collector answered the request in zstd: its answer is the writer's output.
     assert await_output(env_namespace, quiet_pod, "HTTP/1.1 "), "no answer to the zstd request"
@@ -185,22 +206,22 @@ defmodule Ehos.Cluster.TelemetryFloodTest do
     assert answer =~ "unsupported Content-Encoding: zstd"
   end
 
-  # A shell that, for `seconds`, sends OTLP requests of about 1 MiB from `connections` loops at
-  # once, and writes a line to its file between two requests. bash's /dev/tcp, as EHOS's image has
-  # no HTTP client of its own.
-  defp otlp_flood(marker, connections, seconds) do
+  # A shell that, until its pod is deleted, sends OTLP requests of about 1 MiB carrying `marker`
+  # from `connections` loops at once, and writes a line carrying `file_marker` and the status of the
+  # collector's answer to its file between two requests. bash's /dev/tcp, as EHOS's image has no
+  # HTTP client of its own.
+  defp otlp_flood(marker, file_marker, connections) do
     """
     pad=$(head -c 1000000 /dev/zero | tr '\\0' x)
     body='{"resourceLogs":[{"scopeLogs":[{"logRecords":[{"body":{"stringValue":"#{marker} '"$pad"'"}}]}]}]}'
     send() {
       exec 3<>/dev/tcp/#{@collector_host}/4318 || return
       printf 'POST /v1/logs HTTP/1.1\\r\\nHost: #{@collector_host}\\r\\nContent-Type: application/json\\r\\nContent-Length: %d\\r\\nConnection: close\\r\\n\\r\\n%s' "${#body}" "$body" >&3
-      head -c 12 <&3
+      head -c 12 <&3 | cut -c 10-12
       exec 3<&-
     }
-    end=$((SECONDS + #{seconds}))
     for c in $(seq 1 #{connections}); do
-      ( while [ $SECONDS -lt $end ]; do send >/dev/null 2>&1; echo "#{marker} file line $c $RANDOM"; done ) &
+      ( while true; do status=$(send 2>/dev/null); echo "#{file_marker} ${status:-none} $c $RANDOM"; done ) &
     done
     wait
     """
