@@ -52,6 +52,10 @@ defmodule Ehos.ImageEnvironmentTest do
     assert Enum.flat_map(image_templates(), &unread_entries/1) == []
   end
 
+  test "the operator's builders write no sigil the scan cannot read" do
+    assert Enum.flat_map(@builders, &unread_sigils(Path.join(@operator, &1 <> ".ex"))) == []
+  end
+
   describe "the scan of a template" do
     test "reads a name in each form YAML gives it" do
       template = """
@@ -74,8 +78,35 @@ defmodule Ehos.ImageEnvironmentTest do
 
     test "refuses an entry in flow form, whose name it reads only in part" do
       assert unread_entries({"t.yaml", "env:\n  - {name: \"A\", value: x}\n"}) == [
-               "t.yaml writes an entry in flow form, which the scan does not read: - {name: \"A\", value: x}"
+               "t.yaml writes an entry the scan does not read: - {name: \"A\", value: x}"
              ]
+    end
+
+    test "refuses a name under a quoted key, a spaced key, a block scalar or a tag" do
+      template = """
+      - "name": QUOTED_KEY
+      - 'name': SINGLE_KEY
+      - name : SPACED
+      - name: >-
+          BLOCK
+      - name: |
+          PIPE
+      - name: !!str TAGGED
+      - name: ehos-governance
+      """
+
+      assert unread_entries({"t.yaml", template}) ==
+               Enum.map(
+                 [
+                   ~s(- "name": QUOTED_KEY),
+                   "- 'name': SINGLE_KEY",
+                   "- name : SPACED",
+                   "- name: >-",
+                   "- name: |",
+                   "- name: !!str TAGGED"
+                 ],
+                 &"t.yaml writes an entry the scan does not read: #{&1}"
+               )
     end
   end
 
@@ -89,6 +120,19 @@ defmodule Ehos.ImageEnvironmentTest do
       """
 
       assert Enum.sort(builder_names(code)) == ~w(QUOTED SIGIL WORD_ONE WORD_TWO)
+    end
+
+    test "refuses a sigil with a delimiter the scan does not read" do
+      code = ~S"""
+      ~w(READ)
+      ~s[FOO]
+      ~S{BAR}
+      ~W<A B>
+      ~r/x/
+      """
+
+      assert unread_sigils({"b.ex", code}) ==
+               Enum.map(~w(~s[ ~S{ ~W<), &"b.ex writes a sigil the scan does not read: #{&1}")
     end
 
     test "counts a module as a builder of the image however it reads the image" do
@@ -158,14 +202,25 @@ defmodule Ehos.ImageEnvironmentTest do
   end
 
   # An entry in flow form (`- {name: …}`, not a template action `- {{ … }}`) may hold a name the
-  # scan reads only in part.
+  # scan reads only in part, and a `name` key that is quoted or spaced, or whose value is a block
+  # scalar or carries a tag, holds one it does not read at all.
   defp unread_entries({path, template}) do
-    for [line] <- Regex.scan(~r/^\s*-\s*\{(?!\{).*$/m, template),
-        do:
-          "#{path} writes an entry in flow form, which the scan does not read: #{String.trim(line)}"
+    flow = ~r/^\s*-\s*\{(?!\{).*$/m
+    key = ~r/^\s*(?:-\s*)?(?:["']name["']\s*:|name\s+:|name:\s*[>|!]).*$/m
+
+    for [line] <- Regex.scan(flow, template) ++ Regex.scan(key, template),
+        do: "#{path} writes an entry the scan does not read: #{String.trim(line)}"
   end
 
   defp unread_entries(path), do: unread_entries({path, File.read!(path)})
+
+  # `builder_names/1` reads `~s` and `~w` in parentheses alone.
+  defp unread_sigils({path, code}) do
+    for [sigil] <- Regex.scan(~r/~[sSwW][^(a-z]/, code),
+        do: "#{path} writes a sigil the scan does not read: #{sigil}"
+  end
+
+  defp unread_sigils(path), do: unread_sigils({path, File.read!(path)})
 
   # A builder reads the image from the operator's settings, in one of these spellings.
   defp builder?(code),
