@@ -68,7 +68,7 @@ defmodule Ehos.FakePostgres do
 
   defp certificates do
     localhost = {:Extension, {2, 5, 29, 17}, false, [dNSName: ~c"localhost"]}
-    # RSA, which the TLS defaults of Postgrex take; the test data's default EC curve they do not.
+    # RSA, as Ehos.FakeKubernetes: with the test data's default EC key, the handshake failed.
     rsa = [key: {:rsa, 2048, 65_537}]
 
     :public_key.pkix_test_data(%{
