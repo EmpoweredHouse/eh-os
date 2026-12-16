@@ -66,6 +66,7 @@ defmodule Ehos.Operator.ProvisionJobTest do
              secret("PGUSER", "billing-db-managing-role", "username"),
              secret("PGPASSWORD", "billing-db-managing-role", "password"),
              %{"name" => "PGSSLROOTCERT", "value" => "/etc/ehos/resource-ca/ca.crt"},
+             %{"name" => "PGCHANNELBINDING", "value" => "require"},
              %{"name" => "EHOS_ADMINISTRATOR_ROLE", "value" => "dba@example.com"},
              %{
                "name" => "EHOS_OWNER_CONNECTION_LIMIT",
@@ -98,6 +99,26 @@ defmodule Ehos.Operator.ProvisionJobTest do
            ]
   end
 
+  # D-240: the entry's value, which admission holds to the chart's.
+  test "gives the Job the entry's channel binding" do
+    for binding <- [:prefer, :disable] do
+      job =
+        ProvisionJob.job(
+          @binding,
+          %{@entry | channel_binding: binding},
+          settings(),
+          @copies,
+          @checked
+        )
+
+      [container] = job["spec"]["template"]["spec"]["containers"]
+
+      assert %{"name" => "PGCHANNELBINDING", "value" => Atom.to_string(binding)} in container[
+               "env"
+             ]
+    end
+  end
+
   test "pulls with the credentials the keeper pulls with in ehos-data" do
     pod =
       ProvisionJob.job(
@@ -125,6 +146,16 @@ defmodule Ehos.Operator.ProvisionJobTest do
     refute ProvisionJob.name(
              @binding,
              %{@entry | host: "b.example.com"},
+             settings(),
+             @copies,
+             @checked
+           ) ==
+             name
+
+    # D-240: a channel binding the installer lowers, or raises again, runs it with the new value.
+    refute ProvisionJob.name(
+             @binding,
+             %{@entry | channel_binding: :disable},
              settings(),
              @copies,
              @checked
