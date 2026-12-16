@@ -891,7 +891,18 @@ defmodule Ehos.Operator.ResourceCheckTest do
       server = Ehos.FakePostgres.start!(:cleartext)
       mock_variables(impostor_variables(server, dir, "prefer"))
 
-      _lines = printed_result()
+      # The impostor closes once it has the password, which the check reads as a lost channel.
+      assert printed_result() == [
+               %{"name" => "reachable", "passed" => true, "message" => "The server answers."},
+               %{
+                 "name" => "certificate",
+                 "passed" => false,
+                 "message" =>
+                   "The server's certificate does not verify against the entry's ca, for its " <>
+                     "host's name: ssl recv (idle): closed. Correct the ca or the host of its " <>
+                     "entry."
+               }
+             ]
 
       assert_receive {Ehos.FakePostgres, :connection, first}
       assert_receive {Ehos.FakePostgres, :connection, second}
