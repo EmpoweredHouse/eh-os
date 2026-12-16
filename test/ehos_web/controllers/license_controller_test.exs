@@ -8,8 +8,9 @@ defmodule EhosWeb.LicenseControllerTest do
   import Ehos.LicensingFixtures
   import Hammox
 
+  alias Ehos.Accounts.Scope
   alias Ehos.Licensing
-  alias Ehos.Licensing.ReleaseMock
+  alias Ehos.Licensing.{ClientMock, ReleaseMock, ServerMock}
 
   @moduletag evidence: "D-212"
 
@@ -105,12 +106,12 @@ defmodule EhosWeb.LicenseControllerTest do
 
   describe "the license server" do
     setup do
-      stub(Ehos.Licensing.ServerMock, :address, fn -> "https://get-license.empowered.house" end)
+      stub(ServerMock, :address, fn -> "https://get-license.empowered.house" end)
       :ok
     end
 
     test "registers: the code to enter at the address", c do
-      expect(Ehos.Licensing.ClientMock, :device_authorization, fn _server, _form, _opts ->
+      expect(ClientMock, :device_authorization, fn _server, _form, _opts ->
         {:ok,
          %{
            device_code: "device-code",
@@ -146,11 +147,11 @@ defmodule EhosWeb.LicenseControllerTest do
 
       assert {:ok, _license} =
                Licensing.install(
-                 Ehos.Accounts.Scope.for_person(c.administrator),
+                 Scope.for_person(c.administrator),
                  sign(c.key, claims(c.sub, c.now))
                )
 
-      expect(Ehos.Licensing.ClientMock, :report, fn _server, _report, _opts ->
+      expect(ClientMock, :report, fn _server, _report, _opts ->
         {:error, :timeout}
       end)
 

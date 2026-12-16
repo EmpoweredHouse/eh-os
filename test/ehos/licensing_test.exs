@@ -11,7 +11,7 @@ defmodule Ehos.LicensingTest do
   alias Ehos.Accounts.Scope
   alias Ehos.Audit.Event
   alias Ehos.Licensing
-  alias Ehos.Licensing.{ReleaseMock, Store, StoredLicense}
+  alias Ehos.Licensing.{ClientMock, ReleaseMock, ServerMock, Store, StoredLicense}
 
   @moduletag evidence: "D-212"
 
@@ -286,7 +286,7 @@ defmodule Ehos.LicensingTest do
     end
 
     test "registration asks for a code, keeps it, and shows it in the reading", c do
-      stub(Ehos.Licensing.ServerMock, :address, fn -> @server end)
+      stub(ServerMock, :address, fn -> @server end)
       mock_device_authorization()
 
       assert {:ok, registration} = Licensing.register(c.admin)
@@ -298,9 +298,9 @@ defmodule Ehos.LicensingTest do
     end
 
     test "a registration the server does not answer says so, and keeps nothing", c do
-      stub(Ehos.Licensing.ServerMock, :address, fn -> @server end)
+      stub(ServerMock, :address, fn -> @server end)
 
-      expect(Ehos.Licensing.ClientMock, :device_authorization, fn _server, _form, _opts ->
+      expect(ClientMock, :device_authorization, fn _server, _form, _opts ->
         {:error, :timeout}
       end)
 
@@ -309,16 +309,16 @@ defmodule Ehos.LicensingTest do
     end
 
     test "a report now is refused while the installation holds no license", c do
-      stub(Ehos.Licensing.ServerMock, :address, fn -> @server end)
+      stub(ServerMock, :address, fn -> @server end)
 
       assert Licensing.refresh(c.admin) == {:error, :unregistered}
     end
 
     test "a failed report now says so, records it, and leaves the license in force", c do
-      stub(Ehos.Licensing.ServerMock, :address, fn -> @server end)
+      stub(ServerMock, :address, fn -> @server end)
       assert {:ok, _license} = Licensing.install(c.admin, sign(c.key, claims(c.sub, c.now)))
 
-      expect(Ehos.Licensing.ClientMock, :report, fn @server, _report, _opts ->
+      expect(ClientMock, :report, fn @server, _report, _opts ->
         {:error, :unreachable}
       end)
 
@@ -360,7 +360,7 @@ defmodule Ehos.LicensingTest do
   end
 
   defp mock_device_authorization do
-    expect(Ehos.Licensing.ClientMock, :device_authorization, fn @server, form, _opts ->
+    expect(ClientMock, :device_authorization, fn @server, form, _opts ->
       assert form["scope"] == "license"
 
       {:ok,

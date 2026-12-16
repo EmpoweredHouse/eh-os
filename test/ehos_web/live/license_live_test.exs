@@ -9,8 +9,9 @@ defmodule EhosWeb.LicenseLiveTest do
   import Ehos.LicensingFixtures
   import Hammox
 
+  alias Ehos.Accounts.Scope
   alias Ehos.Licensing
-  alias Ehos.Licensing.ReleaseMock
+  alias Ehos.Licensing.{ClientMock, ReleaseMock, ServerMock}
 
   @moduletag :capture_log
   @moduletag evidence: "D-212"
@@ -90,9 +91,9 @@ defmodule EhosWeb.LicenseLiveTest do
   end
 
   test "registers: shows the code to enter and the address", c do
-    stub(Ehos.Licensing.ServerMock, :address, fn -> "https://get-license.empowered.house" end)
+    stub(ServerMock, :address, fn -> "https://get-license.empowered.house" end)
 
-    expect(Ehos.Licensing.ClientMock, :device_authorization, fn _server, _form, _opts ->
+    expect(ClientMock, :device_authorization, fn _server, _form, _opts ->
       {:ok,
        %{
          device_code: "device-code",
@@ -116,12 +117,12 @@ defmodule EhosWeb.LicenseLiveTest do
   end
 
   test "Check now shows the last report exactly as sent, and a failure leaves the license", c do
-    stub(Ehos.Licensing.ServerMock, :address, fn -> "https://get-license.empowered.house" end)
-    admin = Ehos.Accounts.Scope.for_person(c.administrator)
+    stub(ServerMock, :address, fn -> "https://get-license.empowered.house" end)
+    admin = Scope.for_person(c.administrator)
     assert {:ok, _license} = Licensing.install(admin, sign(c.key, claims(c.sub, c.now)))
     test = self()
 
-    expect(Ehos.Licensing.ClientMock, :report, fn _server, report, _opts ->
+    expect(ClientMock, :report, fn _server, report, _opts ->
       send(test, {:report, report})
       {:error, :unreachable}
     end)
