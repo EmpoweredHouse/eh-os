@@ -532,9 +532,18 @@ defmodule Ehos.Operator.EnvironmentTest do
                  address_ranges: ["10.20.0.0/24"],
                  managing_role_secret: "billing-managing-role",
                  administrator_role: nil,
-                 gone: false
+                 gone: false,
+                 channel_binding: :require
                }
              }
+
+      # D-240: an entry lowers the binding of its logins; a chart before it requires it.
+      for {value, binding} <- [{"prefer", :prefer}, {"disable", :disable}, {"require", :require}] do
+        assert {:ok, %{external_resources: %{"billing" => %{channel_binding: ^binding}}}} =
+                 read.(
+                   Map.put(base, "externalResources", [Map.put(entry, "channelBinding", value)])
+                 )
+      end
 
       # D-192: the administrator marks a database gone for good.
       assert {:ok, %{external_resources: %{"billing" => %{gone: true}}}} =
@@ -557,6 +566,8 @@ defmodule Ehos.Operator.EnvironmentTest do
             {[Map.put(entry, "addressRanges", [])], "externalResources has an entry that lacks"},
             {[Map.put(entry, "port", 0)], "externalResources has an entry that lacks"},
             {[Map.put(entry, "gone", "yes")], "externalResources has an entry that lacks"},
+            {[Map.put(entry, "channelBinding", "allow")], "channelBinding included"},
+            {[Map.put(entry, "channelBinding", true)], "channelBinding included"},
             {%{}, "externalResources is not a list"}
           ] do
         assert {:error, reason} = read.(Map.put(base, "externalResources", list))

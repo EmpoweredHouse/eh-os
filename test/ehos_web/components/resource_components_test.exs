@@ -8,7 +8,7 @@ defmodule EhosWeb.ResourceComponentsTest do
 
   test "every line the check runs has words of its own, and another keeps its name" do
     lines =
-      ~w(reachable certificate signIn tlsRequired version superuser createDatabase createRole replication
+      ~w(reachable certificate channelBinding signIn tlsRequired version superuser createDatabase createRole replication
          bypassRls grantConnect
          memberships publicDatabase publicConnect administratorRole overlap)
 

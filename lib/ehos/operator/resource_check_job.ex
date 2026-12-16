@@ -169,6 +169,11 @@ defmodule Ehos.Operator.ResourceCheckJob do
       secret("PGUSER", entry.managing_role_secret, "username"),
       secret("PGPASSWORD", entry.managing_role_secret, "password"),
       %{"name" => "PGSSLROOTCERT", "value" => @ca_path <> "/ca.crt"},
+      # D-240: the entry's channel binding, which admission holds to the chart's value.
+      %{
+        "name" => "PGCHANNELBINDING",
+        "value" => Ehos.ChannelBinding.to_variable(entry.channel_binding)
+      },
       %{"name" => "EHOS_RESOURCE_VERSION", "value" => Integer.to_string(entry.version)}
     ] ++ administrator(entry.administrator_role)
   end

@@ -14,7 +14,8 @@ defmodule Ehos.Operator.Reclaim do
 
       $ bin/ehos eval "Ehos.Operator.Reclaim.run()"
 
-  It reads the variables the grants Job reads (`Ehos.Operator.Grants`): libpq's, and `EHOS_SCHEMA`.
+  It reads the variables the grants Job reads (`Ehos.Operator.Grants`): libpq's, `PGCHANNELBINDING`
+  among them, and `EHOS_SCHEMA`.
   Safe to run again: a schema already dropped is not there.
   """
 

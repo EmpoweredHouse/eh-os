@@ -67,7 +67,7 @@ tests:
     asserts:
       - matchRegex:
           path: spec.template.spec.containers[0].env[?(@.name == "EHOS_ENVIRONMENT_SETTINGS")].value
-          pattern: '"externalResources":\[\{"addressRanges":\["10.20.0.0/24","10.20.16.0/20"\],"administratorRole":"alice@example.com","database":"apps","gone":false,"host":"billing-db.example.com","managingRoleSecret":"billing-managing-role","name":"billing","port":5432,"version":17\}\]'
+          pattern: '"externalResources":\[\{"addressRanges":\["10.20.0.0/24","10.20.16.0/20"\],"administratorRole":"alice@example.com","channelBinding":"require","database":"apps","gone":false,"host":"billing-db.example.com","managingRoleSecret":"billing-managing-role","name":"billing","port":5432,"version":17\}\]'
       - notMatchRegex:
           path: spec.template.spec.containers[0].env[?(@.name == "EHOS_ENVIRONMENT_SETTINGS")].value
           pattern: CERTIFICATE
@@ -122,3 +122,40 @@ tests:
     asserts:
       - failedTemplate:
           errorPattern: "dataResources.external billing: gone must be true or false"
+
+  # D-240: the operator takes each entry's channel binding, require unless the entry lowers it.
+  - it: gives the operator each entry's channel binding
+    template: templates/operator.yaml
+    documentSelector:
+      path: kind
+      value: Deployment
+    set:
+      dataResources.external:
+        - name: billing
+          version: 17
+          host: billing-db.example.com
+          database: apps
+          ca: "-----BEGIN CERTIFICATE-----\nMIIBfake\n-----END CERTIFICATE-----\n"
+          addressRanges: ["10.20.0.0/24"]
+          managingRoleSecret: billing-managing-role
+          channelBinding: prefer
+    asserts:
+      - matchRegex:
+          path: spec.template.spec.containers[0].env[?(@.name == "EHOS_ENVIRONMENT_SETTINGS")].value
+          pattern: '"externalResources":\[\{"addressRanges":\["10.20.0.0/24"\],"administratorRole":"","channelBinding":"prefer","database":"apps"'
+
+  - it: refuses a channel binding other than require, prefer or disable
+    template: templates/operator.yaml
+    set:
+      dataResources.external:
+        - name: billing
+          version: 17
+          host: billing-db.example.com
+          database: apps
+          ca: "-----BEGIN CERTIFICATE-----\nMIIBfake\n-----END CERTIFICATE-----\n"
+          addressRanges: ["10.20.0.0/24"]
+          managingRoleSecret: billing-managing-role
+          channelBinding: allow
+    asserts:
+      - failedTemplate:
+          errorPattern: "dataResources.external billing: channelBinding must be require, prefer or disable"

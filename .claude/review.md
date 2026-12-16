@@ -546,3 +546,9 @@ Look for these on purpose; each one has already happened here.
   program it names), and that a directory it names is one root owns in the image or a mounted
   Secret or ConfigMap. A setting outside the prefix also needs its line in
   `deploy/charts/ehos/image-environment.json`, which `test/image_environment_test.exs` asks for.
+- A test that matches a database's error builds the error PostgreSQL sends. #2625's first draft
+  read a refused channel binding as `:protocol_violation`, and its tests built that error, so they
+  passed. PostgreSQL raises it as 28000, `:invalid_authorization_specification`: the check would
+  have told an administrator behind a proxy to correct the password. When code matches a
+  `%Postgrex.Error{postgres: …}`, check the SQLSTATE and the routine in PostgreSQL's source, and
+  build the test's error from them.

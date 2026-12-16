@@ -164,7 +164,8 @@ defmodule Ehos.Operator.SessionControllerTest do
           address_ranges: ["10.20.0.0/24"],
           managing_role_secret: "billing-managing-role",
           administrator_role: nil,
-          gone: false
+          gone: false,
+          channel_binding: :require
         }
       }
 

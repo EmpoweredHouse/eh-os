@@ -52,6 +52,7 @@ are of one type. No value holds a quote: the chart's checks of each entry refuse
       (printf "PGUSER:%s/username" $secret)
       (printf "PGPASSWORD:%s/password" $secret)
       "PGSSLROOTCERT=/etc/ehos/resource-ca/ca.crt"
+      (printf "PGCHANNELBINDING=%s" .channelBinding)
       (printf "EHOS_RESOURCE_VERSION=%d" (int .version)) -}}
 {{- with .administratorRole -}}
 {{- $env = append $env (printf "EHOS_ADMINISTRATOR_ROLE=%s" .) -}}
@@ -66,7 +67,8 @@ of the binding's own, which the policy holds to their patterns. */ -}}
       (printf "PGDATABASE=%s" .database)
       (printf "PGUSER:%s/username" $secret)
       (printf "PGPASSWORD:%s/password" $secret)
-      "PGSSLROOTCERT=/etc/ehos/resource-ca/ca.crt" -}}
+      "PGSSLROOTCERT=/etc/ehos/resource-ca/ca.crt"
+      (printf "PGCHANNELBINDING=%s" .channelBinding) -}}
 {{- with .administratorRole -}}
 {{- $provision = append $provision (printf "EHOS_ADMINISTRATOR_ROLE=%s" .) -}}
 {{- end -}}

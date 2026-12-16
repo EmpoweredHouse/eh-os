@@ -422,7 +422,24 @@ then answers at `https://ehos.<a-b-c-d>.sslip.io`, your server's address with da
   ([Deploy an application](#6--deploy-an-application)). It comes with an `ehosctl` release after
   EHOS's first release with the GitHub accounts page.
   - `ehosctl` opens GitHub in the browser, and you confirm the app there. GitHub makes the app
-    under your account, or under the organization that `--github-app-owner` names on `upgrade`.
+    under your account, or under the organization that `--github-app-owner` names.
+  - With `--github-app-owner` (`ehosctl` 0.72.0 and later), EHOS 0.42.0 and later allow the images
+    under `ghcr.io/<organization>/` in every environment, with no `--allowed-image-prefix` for them
+    ([D-237](adr/0237-ehos-refuses-an-image-the-installation-would-not-run-narrows-a-pipeline-s-image-to-its-own-repository-and-the-chart-allows-the-images-of-the-organization-that-owns-the-github-app.md)).
+    An app under your own account adds no prefix. Later upgrades keep the organization.
+  - Run `install` and `upgrade` with `ehosctl` 0.72.0 or later. An earlier `ehosctl` drops the
+    organization, and does not keep its prefix. If no other allowed image prefix holds the image of
+    a pod that replaces a running one, EHOS then refuses that pod.
+  - A new app of another owner can replace the app, or you can move to an EHOS before 0.42.0. Then
+    `ehosctl` adds the old owner's prefix to the allowed image prefixes, so running applications
+    keep their images. `ehosctl` prints the command that removes the prefix. Until you remove it,
+    every image under that prefix can run in every environment, also after someone else takes the
+    name on GitHub.
+  - If the organization changes its name on GitHub, register a new app under the new name with
+    `ehosctl upgrade --github-app --github-app-owner <new name>`. EHOS does not see the rename, and
+    `ehosctl` cannot remove the owner's prefix alone. The new app moves the old prefix, and `ehosctl`
+    prints the command that removes it. Until then, every image under the old name can run in every
+    environment.
   - The app asks for no permission and gets no access to a repository. Its one callback URL is
     the console's `/github-accounts/callback`.
   - `ehosctl` keeps the app's client id as the chart's `governance.github.app.clientId`, and its
@@ -1313,6 +1330,8 @@ ehosctl resources add-database billing --installation trial \
 
 - `--version` is the major version that the server runs.
 - Give `--address-range` one time for each subnet of the database.
+- Give `--channel-binding` only for a server that cannot bind a sign-in to its TLS connection, as
+  [Bind the sign-in to TLS](#bind-the-sign-in-to-tls) says. Without it, the value is `require`.
 
 `ehosctl` shows what it adds and asks you before it changes anything. If the chart refuses the
 entry, `ehosctl` shows the reason and changes nothing. Then `ehosctl` writes the Secret
@@ -1372,6 +1391,31 @@ application that needs a database gets its own schema there, such as `ehos_ledge
 deployment waits until the schema is ready. Then `ehosctl apps show ledger` shows it active. If
 it waits, its page in the console gives the reason, which the
 [troubleshooting table](#troubleshooting) explains.
+
+### Bind the sign-in to TLS
+
+The Jobs of EHOS sign in to the database with a password, over TLS. By default, EHOS binds each
+sign-in to its TLS connection (SCRAM-SHA-256-PLUS). A person on the path may hold a certificate from
+the CA of the entry, but not the key of the server. That person then cannot take the password. That
+person also cannot pass the sign-in on. PostgreSQL binds the sign-in of a role whose password it
+keeps as SCRAM-SHA-256. EHOS gives each application bound to the database the same value, but
+applications do not apply it yet. If the server cannot bind, EHOS does not sign in, and the check fails at
+its `channelBinding` line. The line says why, and which value of `channelBinding` works:
+
+- `prefer` for a role whose password the server keeps as md5. Before you lower the value, try to
+  set the password again as SCRAM-SHA-256: `SET password_encryption = 'scram-sha-256';`, then
+  `\password "ehos_manager"`.
+- `prefer` for a server certificate with no hash to bind to, such as an Ed25519 certificate.
+- `prefer` behind a proxy that signs EHOS in itself, such as PgBouncer with its own list of users,
+  unless it offers SCRAM-SHA-256-PLUS.
+- `disable` behind a proxy that ends TLS and passes the sign-in on, such as a load balancer that
+  ends TLS.
+
+With `prefer` or `disable`, a person on the path with a certificate from the CA of the entry can
+take the password. That person can sometimes also pass the sign-in on. The
+`channelBinding` line of the check then passes with this warning. If the path may have been held,
+rotate the password of the managing role. To set the value on a database that is listed already,
+add `channelBinding: prefer` or `channelBinding: disable` to its entry in your values, and upgrade.
 
 ### Remove the data of a deployment
 
@@ -1544,6 +1588,13 @@ right to end connections.
   EHOS logs this as it starts, and the console's installation page and `ehosctl status` show it.
   With `governance.database.tls: false` the value is `disable`, and any person on the path can
   take the password, with no certificate.
+- **The sign-in of EHOS's Jobs to a database outside the installation** is
+  bound to its TLS connection too, unless its entry sets `channelBinding`. A database that cannot
+  bind, such as one whose managing role has an md5 password, refuses EHOS after the upgrade to
+  this version. Its check then fails, and its deployments wait. The check's `channelBinding` line
+  names the value that works ([Bind the sign-in to TLS](#bind-the-sign-in-to-tls)).
+  Each application with a database restarts once in the upgrade, as EHOS gives it the value in a
+  new variable. Applications do not apply the value yet.
 - **EHOS down**: if the console is unreachable, applications keep serving the people already signed
   in, for what their credential grants until it expires; nobody can sign in again, and nothing can
   be deployed until it is back.
@@ -2426,6 +2477,11 @@ it was making, which the console then shows. If even that is lost, every resourc
 | `✗ certificate: The server's certificate does not verify against the entry's ca` | The entry has another CA, or the certificate of the database does not name the host of the entry | Give the CA that signed the certificate of the database, and a host that the certificate names. On Cloud SQL, give the name with its trailing dot ([Set up a Cloud SQL instance](#set-up-a-cloud-sql-instance)) |
 | `✗ certificate: The server does not offer TLS` | TLS is off on the database | Turn on TLS on the database |
 | `✗ certificate: The entry's ca holds no certificate in PEM` | The `ca` of the entry is empty, or is not a certificate in PEM | Give the CA that signed the certificate of the database, in PEM |
+| `✗ channelBinding: The server asks for the password in clear or as md5` | The server keeps the password of the managing role as md5, or does not ask for a password | Set the password again as SCRAM-SHA-256 ([Bind the sign-in to TLS](#bind-the-sign-in-to-tls)), or set `channelBinding: prefer` in the entry |
+| `✗ channelBinding: The server's certificate has no hash to bind the sign-in to` | The certificate of the server has a key such as Ed25519 | Give the server an RSA or ECDSA certificate, or set `channelBinding: prefer` in the entry |
+| `✗ channelBinding: The server does not offer a bound sign-in` | A proxy signs EHOS in itself, or a proxy ends TLS | Set `channelBinding: prefer` in the entry, or `disable` behind a proxy that ends TLS |
+| `✗ channelBinding: The server refuses the binding of the sign-in` | A proxy in front of the server ends TLS | Set `channelBinding: disable` in the entry |
+| `✓ channelBinding: … the entry sets channelBinding to prefer` or `disable` | The entry lowers the binding. A person who holds a certificate from its CA on the path can take the password | Set `require` when the server can bind. If the path may have been held, rotate the password of the managing role |
 | `✗ signIn: The server refuses the managing role` | The password in the Secret `ehos-data/ehos-external-<database>` is not the password of the managing role, or the role may not sign in | Set the password again with `\password` as your own role, from the password file. Then replace the Secret: `kubectl -n ehos-data create secret generic ehos-external-billing --type=kubernetes.io/basic-auth --from-literal=username=ehos_manager --from-file=password=ehos-manager.password --dry-run=client -o yaml \| kubectl apply -f -`. EHOS checks again within 5 minutes during the first hour that the check fails, and within the hour after that |
 | `✗ tlsRequired: The server asks for a password without TLS` | The database accepts a connection without TLS | Make the database refuse it: on Cloud SQL, `gcloud sql instances patch INSTANCE --ssl-mode=ENCRYPTED_ONLY`; on RDS, set `rds.force_ssl` to 1 |
 | `✗ version: The server runs PostgreSQL 15; EHOS needs 16 or later` | The database is too old | Upgrade the database to PostgreSQL 16 or later with the tools of the provider |
@@ -2438,7 +2494,7 @@ it was making, which the console then shows. If even that is lost, every resourc
 | `✗ overlap: … covers …` | A listed range also holds the nodes, the pods or the services of the cluster | List only the subnets of the database |
 | `needs.database: billing, bound in production, is a database outside the installation that EHOS has not found fit` | EHOS refuses a deployment while the check of its database does not pass | Fix what `ehosctl resources check billing` says, then deploy again |
 | A deployment waits at `ResourceNotChecked` or `ResourceNotFit` | The check of its database has not run, or does not pass | `ehosctl resources check <database>`, then fix what it says. The deployment goes on by itself |
-| A deployment waits at `DatabaseUnreachable`, `CertificateNotVerified` or `ManagingRoleRefused` | The provisioning Job found what the check finds | The rows of `reachable`, `certificate` and `signIn` above |
+| A deployment waits at `DatabaseUnreachable`, `CertificateNotVerified` or `ManagingRoleRefused` | The provisioning Job found what the check finds | The rows of `reachable`, `certificate`, `channelBinding` and `signIn` above |
 | A deployment waits at `RoleTaken`, `SchemaTaken`, `SchemaLeft` or `DataKept` | The database has a role or a schema with the names of the deployment that EHOS did not make for it | The administrator of the database moves or drops it, as the reason says. EHOS tries again within 5 minutes |
 | A deployment, or the removal of an ephemeral environment, waits at `ResourceMoved` and names two places | An upgrade that skipped the check before it, such as one from `helm template`, Argo CD or `--no-hooks`, moved an entry that a resource binding names. The operator acts only where EHOS made the data | Put the entry back as it was, and upgrade again. The deployments go on by themselves |
 | A deployment, or the removal of an ephemeral environment, waits at `ResourceMoved` and says it was decided before EHOS recorded where | The deployment was decided by an earlier version of EHOS, on a database outside the installation | Deploy the application again. For a removal, write the entry's place into the deployment's object, with the `host`, `port` and `database` of the entry in your values: `kubectl -n ehos-system patch ehosdeployment <application>-<environment> --type merge -p '{"spec":{"data":{"location":{"provider":"external","host":"<host>","port":<port>,"database":"<database>"}}}}'`. The removal then goes on by itself |

@@ -20,7 +20,10 @@ runs beside the stages and builds [D-237](../adr/0237-ehos-refuses-an-image-the-
 
 **Current:** all four steps are merged.
 
-**Next:** [#2603](https://github.com/EmpoweredHouse/eh-os/issues/2603), the architecture page and `INSTALLING.md` once an `ehosctl` release has step 4; [ehos-tools#1664](https://github.com/EmpoweredHouse/ehos-tools/issues/1664), what ehosctl's step left.
+**Next:** nothing in this plan. EHOS 0.42.0 and `ehosctl` 0.72.0 carry all four steps, with
+[ehos-tools#1664](https://github.com/EmpoweredHouse/ehos-tools/issues/1664) (the removal of a moved prefix), and
+[#2603](https://github.com/EmpoweredHouse/eh-os/issues/2603) put them in the architecture and `INSTALLING.md`. Left as a
+follow-up: [ehos-tools#1670](https://github.com/EmpoweredHouse/ehos-tools/issues/1670).
 
 ## In short
 
