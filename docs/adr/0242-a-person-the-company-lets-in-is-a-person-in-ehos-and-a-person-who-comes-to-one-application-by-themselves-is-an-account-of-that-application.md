@@ -47,9 +47,8 @@ EmpoweredHouse invites them. The [licensing plan](../plans/licensing.md), decisi
 accounts of the application, and `ehos_license`'s own plan, decision 3, worked out how after a red
 team. Meanwhile the template every application is made from writes into each application that it
 "has no login of its own", and that what a person sends never goes to the engine as a `:system`
-actor. Without a record, the
-next application with outside people meets three answers that disagree: the template's, D-80's
-and the license server's.
+actor. Without a record, the next application with outside people meets three answers that
+disagree: the template's, D-80's and the license server's.
 
 ## Decision drivers
 
@@ -123,13 +122,15 @@ makes a new identity; the application then keeps the account or deletes it.
 
 ### How an application keeps accounts of its own
 
-- **Sign-in.** Phoenix's `phx.gen.auth` with its magic link, in the application's own database,
-  changed in six places:
+- **Sign-in.** Phoenix's `phx.gen.auth` with its magic link, in the application's own database.
+  It keeps the generator's link, which works once and for 15 minutes, and is changed in six places:
   - its session cookie is its own, named with the `__Host-` prefix so that no other host of the
     installation can set it, and the application's EHOS session and the account's session stay
     apart in one browser: signing out of one does not end the other;
-  - the link works once and for 15 minutes, and a session lasts no longer than EHOS's own sign-in
-    for the installation;
+  - a session lasts no longer than the installation's bounds on a sign-in, which EHOS gives every
+    workload ([D-113](0113-how-long-a-sign-in-lasts-is-set-when-ehos-is-installed-and-every-application-is-told.md)):
+    it ends at the absolute bound, and after the idle bound with no use, which the generator does
+    not have;
   - one form takes an address and gives the same answer whether an account exists or not: it mails
     a sign-in link to an account, and a link to sign up to an address with none;
   - the link's token is never in a path or a parameter the application logs;
@@ -149,19 +150,22 @@ makes a new identity; the application then keeps the account or deletes it.
   well under EHOS's daily mail limit for the workload, so that a flood from many addresses stops
   the sign-in mail and leaves the rest of the application's mail. The client address is the one
   the ingress controller appended to `X-Forwarded-For`, never the leftmost entry a client can
-  write, and never `remote_ip`, which behind the ingress controller is the same for everyone.
+  write, and never `remote_ip`, which behind the ingress controller is the same for everyone. That
+  address is the client's only where the ingress controller sees the client. Behind a proxy or a
+  load balancer in front that hides the client, it is one address for everyone: there the
+  application does not count by client, and the limit by address and the daily cap are what hold.
 - **Commands.** An account issues no command with a credential of EHOS, since it has none. A context
   function of the application checks the account's session, builds the command from the fields the
   person sent, then sets the fields that say who acts (the account, its company) from the session,
   over any value the parameters carry. It dispatches the command as a `:system` actor that the
-  domain names for that kind of account, and names in `by:` only of the commands and queries an
-  account issues, never of a job's or the staff's. The engine takes the struct as the context built
-  it. The contract declares those fields
+  domain declares for that kind of account. Only the `by:` of the commands and queries an account
+  issues names that actor, never a job's or the staff's. The engine takes the struct as the context
+  built it. The contract declares those fields
   [`supplied_by: :host`](https://github.com/EmpoweredHouse/ehos_contract/blob/main/packages/ehos_contract/docs/forms.md),
   so that no call through the engine's API can take them from a caller; the application then
   configures a supplier for them, since a node with such fields does not start without one.
-  Idempotency keys start with
-  the account's identifier, so two accounts that share the actor never share a key.
+  Idempotency keys start with the account's identifier, so two accounts that share the actor never
+  share a key.
 - **Reads.** A query an account reads goes through a context function too, which passes the
   account's identifier, or its company's, as the parameter that narrows it. The `:system` actor is
   not narrowed by a scope, so nothing else stops one account from reading another's rows.
@@ -171,10 +175,14 @@ makes a new identity; the application then keeps the account or deletes it.
   ([personal data](https://github.com/EmpoweredHouse/ehos_contract/blob/main/packages/ehos_contract/docs/personal-data.md)).
   Data of a company that must outlive one account, such as its name on a license, is a subject of
   its own. Deleting an account is a context function, which its owner or a role of the company
-  calls: it dispatches the contract's command that records the deletion, then deletes the row and
-  calls the engine's erasure for the account's identifier, taken from the session or from the
-  command it checked, never from the request. The erasure asks no authorization of its own, so the
-  context function is what decides who may erase.
+  calls. It dispatches the contract's command that records the deletion, then calls the engine's
+  erasure for the account's identifier, then deletes the row, so that a failed erasure can be
+  tried again while the row still says what to erase. It repeats each step until it is done: the
+  command's idempotency key and the erasure's own answer for a subject already erased make a
+  repeat harmless. The identifier comes from the session or from the command it checked, never
+  from the request. The erasure asks no authorization of its own, so the context function decides
+  who may erase, and passes the erasure the actor of whoever deletes: the accounts' actor for an
+  account's owner, the staff member's own for a staff member.
 - **No path into EHOS's directory.** No role of an application with accounts has `may_grant`, and a
   test of its domain holds that. A grant to a new email makes a person in EHOS (D-112), so a staff
   member could otherwise turn a customer's address into a person by mistake.
@@ -197,20 +205,21 @@ makes a new identity; the application then keeps the account or deletes it.
 - Bad, because EHOS does not know who an account is. EHOS's audit names the application, and for
   each sign-in mail the recipient's domain. A domain of one person identifies that person, and
   deleting the account does not reach that row of EHOS's audit, nor the answer of the mail relay
-  that EHOS keeps for a day with the message's idempotency key, nor the relay's own logs. What an account did is only in the
-  application's own log. Mitigation: each account's command is an event of the application's
-  contract, with the account's identifier set by the context.
+  that EHOS keeps for a day with the message's idempotency key, nor the relay's own logs. What an
+  account did is only in the application's own log. Mitigation: each account's command is an event
+  of the application's contract, with the account's identifier set by the context.
 - Bad, because the checks EHOS puts on a sign-in do not cover accounts: its bounded sign-in, being
   disabled in one place, and multi-factor authentication when EHOS has it. Each application with
   accounts carries a second sign-in path and its risks: tokens of magic links, a limit on attempts,
   mail that can be abused. Mitigation: the six changes above, a rate limit on the sign-in and on
   any code a person enters, and the security review of the application covers it.
-- Bad, because the `:system` actor asks no authorization: it issues every command whose `by:`
-  names it, a rule on the actor (`actor_is:`) does not hold it, and no scope narrows what it reads. The context function that checks the session decides what an
-  account may do and see, so a mistake there lets one account act as another or read another's
-  rows. Mitigation: the context sets the identity fields over the parameters, and the application's
-  tests show that a form naming another account stores the signed-in account's, and that an
-  account's page never lists another account's rows.
+- Bad, because the `:system` actor asks no authorization: it issues every command whose `by:` names
+  it, a rule on the actor (`actor_is:`) does not hold it, and no scope narrows what it reads. The
+  context function that checks the session decides what an account may do and see, so a mistake
+  there lets one account act as another or read another's rows. Mitigation: the context sets the
+  identity fields over the parameters, and the application's tests show that a form naming another
+  account stores the signed-in account's, and that an account's page never lists another account's
+  rows.
 - Bad, because EHOS's mail limit for one workload is fixed, at 1000 messages a day counted on each
   node, and the sign-in mail shares it with the rest of the application's mail. An application
   whose sign-ins near the limit needs a change to EHOS, and so a record of its own. Mitigation: the
@@ -227,8 +236,9 @@ makes a new identity; the application then keeps the account or deletes it.
   strangers each keep accounts, or move them into EHOS by a record of their own (G-3).
 - Neutral: two rules of the template change. "An application has no login of its own" becomes "no
   login of its own for the people the company lets in", and "what a person sends never goes to the
-  engine as a `:system` actor" gains its exception: an account's request, through a context
-  function that checks its session, dispatches as the `:system` actor of accounts. ehos-tools changes both, and its planning guidance asks the three questions.
+  engine as a `:system` actor" gains its exception: an account's request, through a context function
+  that checks its session, dispatches as the `:system` actor of accounts. ehos-tools changes both,
+  and its planning guidance asks the three questions.
 
 ### Confirmation
 
@@ -246,6 +256,10 @@ makes a new identity; the application then keeps the account or deletes it.
   - a test shows the sign-in form gives the same answer for an address with an account and one
     without;
   - a test shows a forged `X-Forwarded-For` does not move a request out of its client's limit;
+  - a test shows the session cookie is named with the `__Host-` prefix, and a session ends at the
+    installation's absolute and idle bounds;
+  - a test shows a used or 15-minute-old link signs no one in;
+  - a test shows the daily cap stops sign-in mail and leaves the application's other mail;
   - a test deletes an account and shows its row and its subject are gone, and that another
     account's identifier in the request erases nothing;
   - a customer's page has no control that signs in through EHOS.
