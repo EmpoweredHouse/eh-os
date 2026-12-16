@@ -18,7 +18,8 @@ defmodule Ehos.Operator.ResourceCheckJobTest do
     address_ranges: ["10.20.0.0/24"],
     managing_role_secret: "billing-db-managing-role",
     administrator_role: nil,
-    gone: false
+    gone: false,
+    channel_binding: :require
   }
 
   @started ~U[2026-11-17 10:00:00Z]

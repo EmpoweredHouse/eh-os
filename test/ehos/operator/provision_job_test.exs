@@ -17,7 +17,8 @@ defmodule Ehos.Operator.ProvisionJobTest do
     address_ranges: ["10.20.0.0/24"],
     managing_role_secret: "billing-db-managing-role",
     administrator_role: "dba@example.com",
-    gone: false
+    gone: false,
+    channel_binding: :require
   }
 
   # D-224: what adds a directory before the release's lib/ in the code server's path, names where

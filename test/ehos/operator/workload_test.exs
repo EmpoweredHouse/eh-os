@@ -305,8 +305,34 @@ defmodule Ehos.Operator.WorkloadTest do
                  {:secret, %{"name" => "ehos-role-ehos-ledger-production-app", "key" => "uri"}},
                "DATABASE_SCHEMA" => "ehos_ledger_production",
                "DATABASE_CA_CERT_FILE" => "/etc/ehos/data-ca/ca.crt",
+               "DATABASE_CHANNEL_BINDING" => "require",
                "POOL_SIZE" => "8"
              }
+    end
+
+    # D-240: a data instance requires binding; an entry outside the installation gives its own.
+    test "give the serving container and the migration the database's channel binding" do
+      assert variables(migration(deployment()))["DATABASE_CHANNEL_BINDING"] == "require"
+
+      for binding <- [:require, :prefer, :disable] do
+        entry = %{
+          version: 17,
+          host: "shared-db.example.com",
+          port: 5432,
+          database: "apps",
+          address_ranges: ["10.20.0.0/24"],
+          managing_role_secret: "shared-managing-role",
+          administrator_role: nil,
+          gone: false,
+          channel_binding: binding
+        }
+
+        deployment = deployment(%{}, settings(%{external_resources: %{"shared" => entry}}))
+        value = Atom.to_string(binding)
+
+        assert variables(container(deployment))["DATABASE_CHANNEL_BINDING"] == value
+        assert variables(migration(deployment))["DATABASE_CHANNEL_BINDING"] == value
+      end
     end
 
     # D-120, #648: two copies during a rollout fit the runtime role's limit.

@@ -23,14 +23,15 @@ defmodule Ehos.Operator.Grants do
     * the owner's `search_path`, its schema, so its migrations create nothing elsewhere.
 
   Every statement runs in one transaction, and is safe to run again. The connection verifies the
-  server's certificate against the data CA's copy; it has no channel binding, which Postgrex does
-  not offer.
+  server's certificate against the data CA's copy, and binds the login to the TLS channel as
+  `PGCHANNELBINDING` says: `require` on a data instance, the entry's value on a database outside
+  the installation (D-240).
 
       $ bin/ehos eval "Ehos.Operator.Grants.run()"
 
-  It reads libpq's variables, `PGHOST`, `PGPORT`, `PGDATABASE`, `PGUSER`, `PGPASSWORD` and
-  `PGSSLROOTCERT`, and `EHOS_SCHEMA` and `EHOS_RUNTIME_ROLE`, which `Ehos.Operator.Binding` sets,
-  through `Ehos.Operator.JobEnvironment`.
+  It reads libpq's variables, `PGHOST`, `PGPORT`, `PGDATABASE`, `PGUSER`, `PGPASSWORD`,
+  `PGSSLROOTCERT` and `PGCHANNELBINDING`, and `EHOS_SCHEMA` and `EHOS_RUNTIME_ROLE`, which
+  `Ehos.Operator.Binding` sets, through `Ehos.Operator.JobEnvironment`.
   """
 
   alias Ehos.Operator.Binding
@@ -73,7 +74,9 @@ defmodule Ehos.Operator.Grants do
 
   @doc """
   Postgrex's options from libpq's variables: TLS verified against `PGSSLROOTCERT`, the server's
-  name checked, and a bounded wait.
+  name checked, the channel binding from `PGCHANNELBINDING` (`Ehos.ChannelBinding`), `require`
+  when it is not set, and a bounded wait. Raises `ArgumentError`, naming only the variable, for a
+  channel binding that is not `require`, `prefer` or `disable`.
   """
   @spec connection(%{String.t() => String.t()}) :: keyword()
   def connection(env) do
@@ -87,6 +90,7 @@ defmodule Ehos.Operator.Grants do
       password: JobEnvironment.fetch!(env, "PGPASSWORD"),
       # Postgrex adds verify_peer and the host name check for a CA file (Ehos.Repo.TLS).
       ssl: [cacertfile: JobEnvironment.fetch!(env, "PGSSLROOTCERT")],
+      channel_binding: Ehos.ChannelBinding.from_env!(env, "PGCHANNELBINDING"),
       connect_timeout: 10_000,
       timeout: 30_000,
       pool_size: 1,

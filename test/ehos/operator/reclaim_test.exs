@@ -1,7 +1,8 @@
 defmodule Ehos.Operator.ReclaimTest do
   # D-100: an ephemeral environment's schema dropped with everything in it, as its owner, by the
   # reclaim Job. Run outside the sandbox, as the Job connects; the test database has no TLS, so
-  # the connection the Job would make is changed only in that.
+  # the connection the Job would make is changed only in that, and in its channel binding, which
+  # needs TLS.
   use ExUnit.Case, async: true
 
   import Hammox
@@ -70,12 +71,21 @@ defmodule Ehos.Operator.ReclaimTest do
       "EHOS_SCHEMA" => schema
     }
 
-    connect = fn options -> Postgrex.start_link(Keyword.put(options, :ssl, false)) end
+    test = self()
+
+    connect = fn options ->
+      send(test, {:options, options})
+      Postgrex.start_link(Keyword.merge(options, ssl: false, channel_binding: :disable))
+    end
 
     for _again <- 1..2 do
       output = ExUnit.CaptureIO.capture_io(fn -> assert Reclaim.run(env, connect) == :ok end)
       assert output =~ "Dropped the schema #{schema}"
     end
+
+    # D-240: with no PGCHANNELBINDING, as on a data instance, the Job requires channel binding.
+    assert_received {:options, options}
+    assert options[:channel_binding] == :require
 
     assert %{rows: [[0]]} =
              Postgrex.query!(admin, "SELECT count(*) FROM pg_namespace WHERE nspname = $1", [

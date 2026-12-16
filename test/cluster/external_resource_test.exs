@@ -1316,7 +1316,8 @@ defmodule Ehos.Cluster.ExternalResourceTest do
       address_ranges: entry["addressRanges"],
       managing_role_secret: entry["managingRoleSecret"],
       administrator_role: entry["administratorRole"],
-      gone: false
+      gone: false,
+      channel_binding: :require
     }
 
     now = DateTime.utc_now() |> DateTime.truncate(:second)
@@ -1347,7 +1348,8 @@ defmodule Ehos.Cluster.ExternalResourceTest do
       address_ranges: entry["addressRanges"],
       managing_role_secret: entry["managingRoleSecret"],
       administrator_role: entry["administratorRole"],
-      gone: false
+      gone: false,
+      channel_binding: :require
     }
 
     binding = %Binding{

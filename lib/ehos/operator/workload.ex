@@ -41,9 +41,10 @@ defmodule Ehos.Operator.Workload do
 
   The workload is given exactly what D-56 lists, the secret values from Secrets: the runtime
   role's `DATABASE_URL` to the serving container, the owner's to the migration, each with a
-  `POOL_SIZE` that fits that role's connection limit. The migration and the seed are given no
-  secret of the application's, and in place of `SECRET_KEY_BASE` a fixed text that is not a key.
-  The health port is on no `Service`.
+  `POOL_SIZE` that fits that role's connection limit and a `DATABASE_CHANNEL_BINDING`: `require`
+  on a data instance, the entry's value on a database outside the installation (D-240). The
+  migration and the seed are given no secret of the application's, and in place of
+  `SECRET_KEY_BASE` a fixed text that is not a key. The health port is on no `Service`.
 
   Every object carries the managed-by label, which the admission policies recognise, and the
   environment's and application's labels, by which the operator finds them again.
@@ -1285,11 +1286,15 @@ defmodule Ehos.Operator.Workload do
 
   defp database(%__MODULE__{binding: nil}, _settings, _role), do: []
 
+  # D-240: DATABASE_CHANNEL_BINDING, require on an instance, the entry's value outside.
   defp database(%__MODULE__{binding: binding} = workload, settings, role) do
+    channel_binding = Binding.location(binding, settings).channel_binding
+
     [
       secret("DATABASE_URL", Binding.secret_name(binding, role), "uri"),
       value("DATABASE_SCHEMA", binding.schema),
-      value("DATABASE_CA_CERT_FILE", @data_ca_dir <> "/ca.crt")
+      value("DATABASE_CA_CERT_FILE", @data_ca_dir <> "/ca.crt"),
+      value("DATABASE_CHANNEL_BINDING", Ehos.ChannelBinding.to_variable(channel_binding))
     ] ++ pool_size(workload, settings, role)
   end
 
