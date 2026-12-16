@@ -8,7 +8,7 @@
 
 <!-- /generated -->
 
-A person the company lets in has one account, in EHOS, and signs in to every application through
+A person the company lets in has one identity, in EHOS, and signs in to every application through
 it. An application never sees their password and keeps no accounts of its own for them. EHOS is an
 OpenID Connect provider for the
 applications it deploys and for `ehosctl` ([D-64](../../adr/0064-people-sign-in-to-applications-through-ehos-with-oidc.md)). It is also an OAuth provider for the AI assistants that an
