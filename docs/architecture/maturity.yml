@@ -67,7 +67,7 @@ concepts:
     area: platform
     title: Editions and licenses
     badge: decided
-    records: [D-20, D-212, D-213]
+    records: [D-20, D-212, D-236]
 
   # The agreement
   contract-origin:
@@ -130,7 +130,7 @@ concepts:
     area: application
     title: What a workload is given at start
     badge: built
-    records: [D-56, D-64, D-68, D-81, D-93, D-98, D-99, D-118, D-120, D-155, D-158, D-221, D-213]
+    records: [D-56, D-64, D-68, D-81, D-93, D-98, D-99, D-118, D-120, D-155, D-158, D-221]
     stages: [5, 9, 11, 15]
     pulls: [500, 512]
     gaps: [G-2]
@@ -276,7 +276,7 @@ concepts:
     area: operation
     title: Secrets
     badge: built
-    records: [D-99, D-103, D-104, D-171, D-213]
+    records: [D-99, D-103, D-104, D-171]
     stages: [8]
     pulls: [475, 507, 512]
     gaps: [G-1]

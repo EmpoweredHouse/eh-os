@@ -35,16 +35,16 @@ wrote the plan briefs it and checks its result.
 | Phase | State | Issue and pull requests |
 | --- | --- | --- |
 | 0 · eh-os under the Elastic License 2.0 | ☐ | [#2578](https://github.com/EmpoweredHouse/eh-os/issues/2578), waits for the lawyer |
-| 1 · The license server's key is a secret: the record that replaces D-213 | ☐ | — |
+| 1 · The license server's key is a secret: the record that replaces D-213 | ☑ | [#2587](https://github.com/EmpoweredHouse/eh-os/issues/2587), [#2594](https://github.com/EmpoweredHouse/eh-os/pull/2594) |
 | 2 · The core in eh-os, with no network | ☐ | — |
 | 3 · The protocol's examples | ☐ | — |
 | 4 · The license server in `ehos_license` | ☐ | — |
 | 5 · eh-os online: registration and the report | ☐ | — |
 | 6 · Live, and the run on Kestrow | ☐ | — |
 
-**Current:** the plan is written (16 December 2026). No phase has started.
+**Current:** phase 1 is done (16 December 2026): the user accepted D-236, under which the license server signs CE licenses with a secret and the founders sign EE licenses offline, each edition with a key and an offline standby; the EE key also signs CE licenses whose `report` is `none`.
 
-**Next:** phases 1, 2 and 3 can start, each in a session of its own. Phase 0 starts when the lawyer
+**Next:** phases 2 and 3, each in a session of its own, follow D-236's keys; phase 4 can start once phase 3's examples exist. Phase 0 starts when the lawyer
 answers on #2578.
 
 Phase 0 runs at any time and blocks nothing. Phases 1, 2 and 3 touch different files and run
@@ -57,8 +57,9 @@ the others but phase 0.
 An installation registers with `get-license.empowered.house` and holds a CE license. Staff of
 EmpoweredHouse issue an EE license, which the installation picks up at its next report or at
 "Check now". The console's License page and `ehosctl license show` show the license in force and
-the exact body of the last report. The license server's signing key is a secret of the license
-server on EmpoweredHouse's installation. No application, and no deployment, depends on the license
+the exact body of the last report. The license server signs CE licenses with a key that is a
+secret of the license server on EmpoweredHouse's installation; the founders sign EE licenses
+offline. No application, and no deployment, depends on the license
 server.
 
 ## Judge
@@ -76,7 +77,7 @@ server.
 
 - Both repositories' CI is green on the same commit of the examples.
 - On Kestrow, the License page shows "unregistered", then CE after registration, then EE after
-  staff issue it and the administrator clicks "Check now".
+  staff prepare it, a founder signs it offline and the administrator clicks "Check now".
 - The report body the License page shows hashes to the SHA-256 that `get-license` keeps for
   Kestrow.
 - With the license server scaled to zero, and with a server that accepts the connection and never
@@ -91,7 +92,7 @@ server.
 | # | Decision | Choice | Rejected, and why |
 | --- | --- | --- | --- |
 | 1 | Order of work | The core in eh-os first, on a test key, with `ehosctl license install` as the first path a test can take; then the license server; then registration, the report and the run on Kestrow | Strictly in sequence: the longest time to a first result. Thin slices across three repositories at once: more switching and pull requests that depend on each other |
-| 2 | The license server's signing key | An ordinary secret of `ehos_license`'s production environment (`needs.secrets`, D-99 as it is). A new record replaces D-213 and amends D-212 where it names OpenBao. The standby key stays offline and becomes the secret's new value when needed. **Risk accepted:** a leak lets anyone sign an EE license for any period, because the key is in the workload's environment. Only named people may promote `ehos_license` to production, `ehos_license`'s `main` needs a second person's review, and non-production environments hold throwaway keys. Cluster administrators and backups stay an accepted risk until the security review. Revisit after it | A key in OpenBao's transit engine (D-213): a new `ehos.yaml` field, operator, admission and network changes, an OpenBao upgrade step and two threat-model rows, all for one application. The same mechanism granted by an administrator: most of that work stays. A cloud provider's KMS: a dependency outside EHOS |
+| 2 | The license server's signing key | Changed on 16 December 2026 by the red team of phase 1's record: two keys, one per edition. The license server signs CE licenses, which turn nothing on, with a secret of its production environment; the founders sign EE licenses offline, with a key that never enters an installation; each key has an offline standby (D-236, [#2587](https://github.com/EmpoweredHouse/eh-os/issues/2587)). Before that: an ordinary secret of `ehos_license`'s production environment (`needs.secrets`, D-99 as it is). A new record replaces D-213 and amends D-212 where it names OpenBao. The standby key stays offline and becomes the secret's new value when needed. **Risk accepted:** a copy of the CE key signs only CE licenses, which turn nothing on; a copy of the EE key or the EE standby signs an EE license for any period until its `kid` is revoked. Four eyes on promotions stays off. Only the founders hold the roles that approve a promotion or set secrets of `ehos_license`'s production, `ehos_license`'s `main` needs a second person's review, and non-production environments hold throwaway keys. Cluster administrators and backups stay an accepted risk for the CE key until the security review. Revisit after it | A key in OpenBao's transit engine (D-213): a new `ehos.yaml` field, operator, admission and network changes, an OpenBao upgrade step and two threat-model rows, all for one application. The same mechanism granted by an administrator: most of that work stays. A cloud provider's KMS: a dependency outside EHOS |
 | 3 | How a governance node learns of a new license (nodes are not clustered: `rel/env.sh.eex` sets `RELEASE_DISTRIBUTION=none`) | Each node holds every license in memory and computes the license in force from the clock. When a paid feature is asked and memory says off, the node first reads the database, at most once every few seconds. Every hour, as D-212 says, it checks for a revocation or a narrower license. A version number that every write raises tells it cheaply whether anything changed. The License page reads the database | A read every minute: the user's design reaches the same at the moment it matters. A read at every check: D-212 asks for none. Postgres `LISTEN`/`NOTIFY`: a second mechanism that still needs a periodic read |
 | 4 | Sign-in to `get-license` | EmpoweredHouse's staff through EHOS, as every `ehos_app` application. Customers' administrators with accounts of the application, by a link sent by email through EHOS's mail at the `external` level (D-140) | Customers as people in EmpoweredHouse's EHOS: the company's directory fills with outsiders, and no one registers alone. GitHub or Google sign-in: identity providers outside EHOS |
 | 5 | What shows that eh-os and the license server understand each other | Examples of the protocol, as files in eh-os, that eh-os's tests replay and `ehos_license`'s CI checks its server against, copied there by pull request when the protocol changes; then the run on Kestrow | A test in CI's Cluster job with the real server: it needs a DNS override, a network rule for the proxy, files swapped in a running release and a tier of its own, and it is slow and breaks often. Fast tests with no shared examples: a fake server can drift from the real one |
@@ -163,8 +164,7 @@ because of what the red team found it needs.
 - The first EE feature: this plan builds the license, not what it turns on.
 - Issuing a license offline, as a request and a license exchanged as files. `ehosctl license
   install` installs a license from a file, as D-212 lists, and nothing more.
-- A signing key outside the application's environment, in OpenBao or a KMS: decision 2, until the
-  security review.
+- A signing key in OpenBao or a KMS: decision 2, until the security review.
 - A test in CI's Cluster job: decision 5.
 
 ## Phase 0: eh-os under the Elastic License 2.0
@@ -189,20 +189,21 @@ comes into use, and the mitigation of the leak risk, which now names the people 
 key. It says that a leak is permanent until the `kid` is revoked, that the server keeps a SHA-256
 of each installation's last report and that this is not minimisation, and that a cluster
 administrator can make an installation trust a key of their own by changing the keys file, a
-circumvention D-212 already accepts. It reverts D-213's amendments.
+circumvention D-212 already accepts. It reverts D-213's amendments. After the record's red team,
+the user chose two keys, one per edition (decision 2), and the record says so.
 
 Done when: the docs checks pass and the user accepts the record. Stop after: yes.
 
 - `docs/adr/0236-…md` (new; the next free number when the phase starts), with the
   `ehos-dev:write-adr` skill, red-teamed on its own as `ehos-core:red-team` says for a record.
 - `docs/adr/0213-…md` (modified): `superseded by D-236` and one line to it.
-- `docs/adr/0212-…md` (modified): "Amended by" and the three places.
+- `docs/adr/0212-…md` (modified): "Amended by" and the places it names.
 - D-99 and D-136 (modified): the D-213 amendment notes go.
 - `docs/adr/README.md`, `docs/architecture/maturity.yml`, the threat model and the seven pages under
   "Current state" (modified), with the `ehos-dev:architecture` skill.
-- [ ] `mix ehos.docs.check`
-- [ ] `mix ehos.gen.diagrams --check`
-- [ ] the user accepts the record
+- [x] `mix ehos.docs.check`
+- [x] `mix ehos.gen.diagrams --check`
+- [x] the user accepts the record
 
 ## Phase 2: the core in eh-os, with no network
 
@@ -223,8 +224,12 @@ green, and the `ehosctl` pull request in ehos-tools is merged. Stop after: yes.
   - a process on each node that holds the licenses in memory, reads the database when a paid
     feature is asked and memory says off (at most once every few seconds), and checks every hour;
   - `enabled?/1`, which reads no database and checks no signature when memory says on.
-- `priv/licensing/keys.json` (new): the public keys and revocations, read at start. In this phase it
-  holds no production key.
+- `priv/licensing/keys.json` (new): the public keys, each marked with the edition it may sign and
+  its role (signing or standby), and the revocations, read at start. In this phase it holds no
+  production key. The check refuses a license whose `kid` is not marked for its `edition`, except a
+  CE license with `report` `none`, which only a key marked `ee` signs; and a `kid`'s revocation not
+  signed by the standby of that edition, without the statement's own `typ`, or naming a `kid` the
+  release does not carry (D-236).
 - A migration (new) for the installation's key pair, licenses, revocations and the version.
 - The License page (new), copied from the assistant clients' page: the license in force, its
   features and dates, and "Install a license". Only a person bound to `ehos.administrator` for the
@@ -253,12 +258,16 @@ green, and the `ehosctl` pull request in ehos-tools is merged. Stop after: yes.
 
 Example exchanges between an installation and `get-license`, as files that both sides test against.
 
-Done when: a test in eh-os checks that each example is well formed and that each license and
-statement in it verifies with the test key. Stop after: yes.
+Done when: a test in eh-os checks that each example is well formed, that each valid license and
+statement in it verifies with the test key D-236 names for it (the key of its edition, a key
+marked `ee` for a CE license with `report` `none`, and for a statement with its own `typ` the
+standby of the `kid`'s edition), and that phase 2's check refuses the EE license signed by the
+CE key. Stop after: yes.
 
 - `test/support/fixtures/licensing/protocol/` (new): the device authorization request and its
   answer, the token polls, a report and its answers (nothing new, a new license, revocations, a
-  statement that a `kid` is revoked with licenses signed again by the standby key), and a refusal.
+  statement that a `kid` is revoked with licenses signed again by the standby key of its edition),
+  an EE license signed by the CE key, which is refused, and a refusal.
 - `docs/licensing-protocol.md` (new): the protocol as a reference page, linking the examples.
 - Tests first: `test/ehos/licensing/protocol_examples_test.exs` (new).
 - [ ] `mix test test/ehos/licensing/protocol_examples_test.exs`
@@ -277,17 +286,26 @@ Done when: `ehos_license`'s CI is green on the examples and on its own end-to-en
 - Staff sign in through EHOS; customers' administrators sign in by a link sent by email.
 - The device authorization grant (RFC 8628) on the server's side: the code, the page where a person
   enters it and compares the installation's identifier, a rate limit on attempts.
-- Issuing: CE on registration, with no `exp`; EE by staff, with an `exp`; each issue audited.
+- Issuing: CE on registration, with no `exp`, signed by the server; EE prepared by staff, with an
+  `exp`, signed offline by a founder and uploaded, stored only if its signature holds under the EE
+  `kid` (D-236), with the CE license the server signs for an installation that has none (D-212);
+  each issue audited. An EE license with `report` `none` is uploaded with the CE
+  license with `none` that D-212 says always comes with it, both signed offline. The server checks
+  the CE license as the governance plane does (signed by a key marked `ee`, `edition` `ce`, the same
+  `sub`, `report` `none`, an `iat` later than any CE license it issued that installation), and
+  stores and first delivers the two together or neither, so it never delivers the EE license
+  without the CE license; the CE license stays deliverable alone once the EE license ends.
 - Revocation by `jti` and by `kid`; each revocation reminds the staff member to open the pull
   request in eh-os that adds it to the release's file.
 - Reports: the signed report checked (`aud`, replay by `jti`), the answer with revocations and new
   licenses, the SHA-256 of the last body kept per installation.
-- The signing key read from its secret. Production holds the real key; staging and previews hold
-  throwaway keys whose `kid` never enters eh-os's file.
+- The CE key read from its secret, whose version `ehos.yaml` does not pin. Production holds the
+  real key; staging, a second production environment, and previews hold throwaway keys whose
+  `kid` never enters eh-os's file.
 - A test that replays the examples from phase 3, copied into the repository, against the server.
-- On EmpoweredHouse's installation: the production and staging environments; the production key
-  made and the standby key made and kept offline; a role binding that lets only the founders promote
-  to production; review by a second person on `main`; the D-140 `external` mail agreement for
+- On EmpoweredHouse's installation: the production and staging environments; the CE key made, and
+  the EE key and both standby keys made and kept offline; only the founders hold the roles D-236
+  names; review by a second person on `main`, enforced for administrators; the D-140 `external` mail agreement for
   production and the SMTP relay.
 - [ ] `ehos_license`'s CI
 - [ ] `curl https://get-license.empowered.house/` answers
@@ -327,14 +345,14 @@ checklist.
 
 Done when: each item of "Expected" holds on Kestrow, recorded on this phase's issue. Stop after: yes.
 
-- `priv/licensing/keys.json` (modified): the production public key and the standby public key.
+- `priv/licensing/keys.json` (modified): the CE and EE public keys and their standby public keys.
 - `deploy/charts/ehos/values.yaml` (modified): the address defaults to
   `https://get-license.empowered.house`. This merges only once the server answers.
 - Releases of EHOS and `ehosctl`, as `docs/releases.md` says.
 - On Kestrow: upgrade, then the checklist:
   - [ ] the License page shows "unregistered";
   - [ ] `ehosctl license register`: the code, the page on `get-license`, then CE;
-  - [ ] staff issue EE; "Check now"; the page shows EE;
+  - [ ] staff prepare EE and a founder signs it offline; "Check now"; the page shows EE;
   - [ ] the last report's body hashes to the server's SHA-256;
   - [ ] the server scaled to zero: the governance plane restarts, the page shows EE, "Check now"
     fails within 10 seconds, a deployment succeeds;
