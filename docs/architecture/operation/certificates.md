@@ -185,7 +185,7 @@ machine; on several it would cross the network
 - **Channel binding is not required yet** on the logins of the operator's Jobs and of the
   applications: their driver binds only when the database offers it, and an application on a
   Postgrex older than 0.23 never binds. The governance plane's login to its own database requires
-  it unless the installer lowered it ([[D-240](../../adr/0240-ehos-and-its-applications-require-channel-binding-on-a-database-login-and-a-database-outside-the-installation-can-lower-it.md),
+  it unless the installer lowered it ([D-240](../../adr/0240-ehos-and-its-applications-require-channel-binding-on-a-database-login-and-a-database-outside-the-installation-can-lower-it.md),
   [#2597](https://github.com/EmpoweredHouse/eh-os/issues/2597)).
 
 Which workloads are reachable from outside is decided by their public entries, one address each
