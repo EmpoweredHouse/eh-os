@@ -163,29 +163,37 @@ defmodule EhosWeb.ApplicationFrameLiveTest do
   end
 
   describe "the page of one environment" do
-    test "has the switcher to the other environments, and the queue of the application",
+    # D-239: the application's header stays; the environment's line is under the tabs.
+    test "keeps the application's header, and has the switcher to the other environments under the tabs",
          %{conn: conn} = c do
       stub(ClusterMock, :environment_status, fn _name ->
         {:ok, %{@ready | delivery: [@taking, %{@taking | application: "payroll"}]}}
       end)
 
+      {:ok, list, _html} = live(conn, ~p"/applications/ledger/environments")
+      header = list |> element("#object-header") |> render()
+
       {:ok, view, _html} = live(conn, ~p"/applications/ledger/environments/#{c.target.name}")
       render_async(view)
 
+      assert view |> element("#object-header") |> render() == header
+      assert has_element?(view, "#object-header h1", "ledger")
       assert active(view, "environments")
-      assert has_element?(view, "#object-switcher summary", c.target.name)
+      assert has_element?(view, "#level-back[href='/applications/ledger/environments']")
+      assert has_element?(view, "#level-header h2 #level-switcher summary", c.target.name)
+      assert page_title(view) =~ "#{c.target.name} · ledger"
 
       assert has_element?(
                view,
-               "#object-switcher-#{c.other.name}[href='/applications/ledger/environments/#{c.other.name}']"
+               "#level-switcher-#{c.other.name}[href='/applications/ledger/environments/#{c.other.name}']"
              )
 
       assert has_element?(
                view,
-               "#object-switcher-all[href='/applications/ledger/environments']"
+               "#level-switcher-all[href='/applications/ledger/environments']"
              )
 
-      assert has_element?(view, "#object-path a[href='/applications/ledger']", "ledger")
+      assert has_element?(view, "#level-header #environment-landscape")
       assert has_element?(view, "#in-force-image", @image)
 
       # Only the application's own events, never another's in the same environment.

@@ -65,29 +65,20 @@ defmodule EhosWeb.PromotionsLive do
   def render(assigns) do
     ~H"""
     <Layouts.app flash={@flash} current_scope={@current_scope} navigation={@navigation}>
-      <.object_header
-        title={
-          if(@live_action == :show,
-            do: "A promotion of #{@application.name}",
-            else: @application.name
-          )
-        }
-        path={promotions_path(@live_action, @application)}
-      />
+      <%!-- D-239: the application's header on every page; one promotion's line under the tabs. --%>
+      <.object_header title={@application.name} path={[{"Applications", ~p"/applications"}]} />
       <.object_tabs tabs={@object.tabs} active="promotions" />
+      <.level_header
+        :if={@live_action == :show}
+        title="Review of a promotion"
+        back={{"All promotions", ~p"/applications/#{@application.name}/promotions"}}
+        patch
+      />
       <p id="promotions-page-explained" class="text-sm text-fg-secondary">
         A promotion moves a version of {@application.name} to production. People try the version
         in an ephemeral environment first. A person with the process owner role or the
         administrator role then approves or refuses the promotion.
         <.docs_link path="architecture/operation/promotion.md">Promotion to production</.docs_link>
-        <.link
-          :if={@live_action == :show}
-          id="back-to-promotions"
-          patch={~p"/applications/#{@application.name}/promotions"}
-          class="underline"
-        >
-          Back to the promotions of {@application.name}
-        </.link>
       </p>
 
       <.notice :if={not @four_eyes} id="four-eyes-off">
@@ -210,17 +201,6 @@ defmodule EhosWeb.PromotionsLive do
       "asked by #{listed.requested_by || "someone else"} " <>
       "#{Calendar.strftime(promotion.inserted_at, "%Y-%m-%d %H:%M UTC")}, #{promotion.state}"
   end
-
-  # The path above the title: a promotion is under the tab Promotions of its application.
-  defp promotions_path(:show, application) do
-    [
-      {"Applications", ~p"/applications"},
-      {application.name, ~p"/applications/#{application.name}"},
-      {"Promotions", ~p"/applications/#{application.name}/promotions"}
-    ]
-  end
-
-  defp promotions_path(_index, _application), do: [{"Applications", ~p"/applications"}]
 
   attr :application, :map, required: true
   attr :replacing, :map, required: true
@@ -1002,7 +982,8 @@ defmodule EhosWeb.PromotionsLive do
 
     {:noreply,
      socket
-     |> assign(review: nil, refusing?: false, build_ref: ref)
+     # The list keeps no review's title in the browser's tab (D-239).
+     |> assign(review: nil, refusing?: false, build_ref: ref, page_title: nil)
      |> EnvironmentRemoval.cancel()
      |> load()}
   end
@@ -1032,6 +1013,7 @@ defmodule EhosWeb.PromotionsLive do
 
         socket =
           assign(socket,
+            page_title: "Review of a promotion · #{application.name}",
             review: review,
             assistants_all?: all?,
             reason_form: reason_form(),

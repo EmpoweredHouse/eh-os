@@ -87,9 +87,10 @@ Use the component before writing markup: it already follows the rules.
   while what fills it is still being read, and takes `align="middle"` when a row holds a control.
   What is too long for a cell, such as the roles of a version, goes in its `:detail` slot: a row
   under the row, the width of the table, which `<.detail_toggle>` in the row opens and closes.
-- `<.object_header>` and `<.object_tabs>` for the frame of an object: the path, the title with its
-  switcher, the actions, and one row of tabs. `EhosWeb.ObjectHooks` reads the object and gives
-  the tabs that the reader may open as `@object.tabs`. The design system `ehos_design` gives both
+- `<.object_header>` and `<.object_tabs>` for the frame of an object: the path, the title, the
+  actions, and one row of tabs. `<.level_header>` for the line of a level under a tab: a link
+  back, the level's name with its switcher, and its actions. `EhosWeb.ObjectHooks` reads the
+  object and gives the tabs that the reader may open as `@object.tabs`. The design system `ehos_design` gives both
   components, and the console's stylesheet runs the row of tabs to the edges of the page.
 - `<.table_card>` for a list: the head with the title, one sentence and the actions, a search past 8
   rows, the table, the sentence when it is empty, and a link in the foot. The design system
@@ -203,10 +204,15 @@ form of a section in the place of a page.
 - **An object has a frame.** The path is above its title, the actions of the object are at the
   right, and one row of tabs is under it. The application, the installation and the account are
   objects. `<.object_header>` and `<.object_tabs>` from `ehos_design` draw the frame.
-- **A level under a tab is a page of its own**, with its own address, such as one environment of
-  an application. A row of a list opens it. Its name in the header is a switcher to its siblings.
-  The switcher lists them in sections, production first, each row with its state badge, and ends
-  with a row to the full list.
+- **A level under a tab shows inside its tab**, with its own address, such as one environment of
+  an application. A row of a list opens it. The header and the tabs of its object stay as they
+  are on the tab's list, and the tab it is under is active. Under the tabs, one line holds a link
+  back to the page above, the level's name, and the level's actions. Where the level has
+  siblings, its name is a switcher to them. The switcher lists the siblings the reader may see,
+  in sections, production first, each row with its state where the page has one, and ends with a
+  row to the full list. The level's sentence follows the line. An action that leaves the level,
+  such as one that opens another tab, says where it goes. The browser's title names the level
+  and its object, such as "production · books".
 - **One row of tabs.** Never a second row of tabs, and never a tab "N more".
 
 ### Lists

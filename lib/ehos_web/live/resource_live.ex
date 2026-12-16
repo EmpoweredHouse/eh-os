@@ -31,7 +31,7 @@ defmodule EhosWeb.ResourceLive do
         object={@object}
         active="resources"
         title={@resource.name}
-        path={[{"Resources", ~p"/installation/resources"}]}
+        back={{"All resources", ~p"/installation/resources"}}
         switcher={switcher(@siblings, @resource)}
       />
 
