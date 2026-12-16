@@ -1239,7 +1239,15 @@ defmodule Ehos.Dev.ClusterTest do
       calls = mock_programs_recording(exists: true)
 
       assert start() == {:ok, "The cluster ehos is running. EHOS is at https://ehos.localhost"}
-      assert {"k3d", ["cluster", "start", "ehos"]} in calls.()
+
+      # The load balancer first, so the node does not take its address.
+      assert [{"docker", ["start", "k3d-ehos-serverlb"]}, {"k3d", ["cluster", "start", "ehos"]}] =
+               Enum.filter(
+                 calls.(),
+                 &(match?({_, ["start" | _]}, &1) or
+                     match?({"k3d", ["cluster", "start" | _]}, &1))
+               )
+
       refute Enum.any?(calls.(), &match?({"helm", ["upgrade" | _]}, &1))
     end
 

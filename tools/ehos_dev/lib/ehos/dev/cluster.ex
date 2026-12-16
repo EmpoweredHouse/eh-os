@@ -551,7 +551,10 @@ defmodule Ehos.Dev.Cluster do
   Starts the stopped cluster again and waits until its API server answers.
 
   The chart's network policies name the API server's addresses as the chart read them when it was
-  installed. k3d can give the node another address when it starts: then EHOS's pods cannot reach
+  installed. k3d starts the node before its load balancer, and Docker gives the first container
+  that starts the first free address, so the node can take the load balancer's: the load balancer
+  then does not start, or the node keeps another address. The load balancer is started first, so
+  each gets its address back. If the node still has another address, EHOS's pods cannot reach
   the API server, and its databases do not come back. Once the `kubernetes` Service names the
   node's address, if a policy does not admit it, the chart is installed again, after the checks
   `deploy/1` makes, with the checkout's chart and the EHOS image that runs, which reads the new
@@ -564,6 +567,7 @@ defmodule Ehos.Dev.Cluster do
 
     with :present <- presence(cluster, runner),
          progress.({:step, "Starting the cluster #{cluster.name}"}),
+         _balancer = runner.run("docker", ["start", "k3d-#{cluster.name}-serverlb"]),
          started = runner.run("k3d", ["cluster", "start", cluster.name]),
          :ok <- api_ready(cluster, runner, clock, started, @api_attempts),
          {:ok, node} <- node_addresses(cluster, runner),
