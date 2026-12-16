@@ -66,8 +66,9 @@ concepts:
   editions-and-licenses:
     area: platform
     title: Editions and licenses
-    badge: decided
-    records: [D-20, D-212, D-213]
+    badge: building
+    records: [D-20, D-212, D-236]
+    plans: [licensing.md]
 
   # The agreement
   contract-origin:
@@ -130,7 +131,7 @@ concepts:
     area: application
     title: What a workload is given at start
     badge: built
-    records: [D-56, D-64, D-68, D-81, D-93, D-98, D-99, D-118, D-120, D-155, D-158, D-221, D-213]
+    records: [D-56, D-64, D-68, D-81, D-93, D-98, D-99, D-118, D-120, D-155, D-158, D-221]
     stages: [5, 9, 11, 15]
     pulls: [500, 512]
     gaps: [G-2]
@@ -276,7 +277,7 @@ concepts:
     area: operation
     title: Secrets
     badge: built
-    records: [D-99, D-103, D-104, D-171, D-213]
+    records: [D-99, D-103, D-104, D-171]
     stages: [8]
     pulls: [475, 507, 512]
     gaps: [G-1]
@@ -293,14 +294,14 @@ concepts:
     area: operation
     title: A deployment's own identity
     badge: built
-    records: [D-110, D-114, D-121, D-156, D-222]
+    records: [D-110, D-114, D-121, D-156, D-222, D-237]
     stages: [8]
     pulls: [533, 539, 541, 546, 548, 556, 2320, 2325, 2336]
   builds:
     area: operation
     title: Builds, registered before they are deployed
     badge: built
-    records: [D-146, D-156]
+    records: [D-146, D-156, D-237]
     pulls: [1017, 1020, 1034, 1035, 1043, 1047, 1049, 1179, 1221]
     releases: [0.22.0, 0.23.0, 0.25.0, 0.26.0]
   deployment-lifecycle:
@@ -308,7 +309,7 @@ concepts:
     title: A deployment and its lifecycle
     badge: built
     interim: true
-    records: [D-52, D-55, D-65, D-67, D-100, D-105, D-143, D-146, D-185]
+    records: [D-52, D-55, D-65, D-67, D-100, D-105, D-143, D-146, D-185, D-237]
     stages: [5]
     pulls: [484, 527, 1007, 1063]
     gaps: [G-5]
@@ -316,7 +317,7 @@ concepts:
     area: operation
     title: The operator and EHOS's cluster objects
     badge: built
-    records: [D-23, D-26, D-28, D-55, D-65, D-90, D-99, D-104, D-117, D-135, D-136, D-171, D-173, D-170]
+    records: [D-23, D-26, D-28, D-55, D-65, D-90, D-99, D-104, D-117, D-135, D-136, D-171, D-173, D-170, D-237]
     stages: [3, 5]
     gaps: [G-1, G-20, G-23]
   hosts-outside:
@@ -344,7 +345,7 @@ concepts:
     title: Certificates inside an installation
     badge: built
     interim: true
-    records: [D-30, D-45, D-59, D-61, D-62, D-79, D-117, D-155, D-158, D-162, D-170]
+    records: [D-30, D-45, D-59, D-62, D-79, D-117, D-155, D-158, D-162, D-170, D-240]
     stages: [5, 10]
     gaps: [G-19]
 

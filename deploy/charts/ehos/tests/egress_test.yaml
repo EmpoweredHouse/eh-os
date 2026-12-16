@@ -349,6 +349,91 @@ tests:
           path: data["squid.conf"]
           pattern: "host_4"
 
+  # D-212 (#2589): the license server's address is empty by default, which turns the call off, and
+  # the proxy admits its host only while it is set; the chart refuses an address that is not https.
+  - it: admits no license server's host while its address is empty
+    documentSelector:
+      path: kind
+      value: ConfigMap
+    asserts:
+      - notMatchRegex:
+          path: data["squid.conf"]
+          pattern: "get-license"
+      - notMatchRegex:
+          path: data["squid.conf"]
+          pattern: "host_4"
+
+  - it: admits no license server's host when the license value is missing
+    set:
+      governance.license: null
+    documentSelector:
+      path: kind
+      value: ConfigMap
+    asserts:
+      - notMatchRegex:
+          path: data["squid.conf"]
+          pattern: "host_4"
+
+  - it: admits the license server's host after the other hosts while its address is set
+    set:
+      governance.license.serverUrl: https://get-license.empowered.house
+    documentSelector:
+      path: kind
+      value: ConfigMap
+    asserts:
+      - matchRegex:
+          path: data["squid.conf"]
+          pattern: "(?m)^acl host_4 dstdomain -n get-license\\.empowered\\.house\nacl port_4 port 443\n"
+      - matchRegex:
+          path: data["squid.conf"]
+          pattern: "(?m)^acl name_4 ssl::server_name --client-requested get-license\\.empowered\\.house$"
+      - notMatchRegex:
+          path: data["squid.conf"]
+          pattern: "host_5"
+
+  - it: admits the license server's host with its path and port 443, one time
+    set:
+      governance.license.serverUrl: https://licenses.example.com:443/v1
+      governance.egress.proxy.allowedHosts: [token.actions.githubusercontent.com, licenses.example.com]
+    documentSelector:
+      path: kind
+      value: ConfigMap
+    asserts:
+      - matchRegex:
+          path: data["squid.conf"]
+          pattern: "(?m)^acl host_2 dstdomain -n licenses\\.example\\.com\n"
+      - notMatchRegex:
+          path: data["squid.conf"]
+          pattern: "host_5"
+
+  - it: refuses a license server's address that is not https
+    set:
+      governance.license.serverUrl: http://get-license.empowered.house
+    asserts:
+      - failedTemplate:
+          errorPattern: "governance.license.serverUrl must be an https URL"
+
+  - it: refuses a license server's address on another port
+    set:
+      governance.license.serverUrl: https://get-license.empowered.house:8443
+    asserts:
+      - failedTemplate:
+          errorPattern: "governance.license.serverUrl must be an https URL"
+
+  - it: refuses a license server's address with a trailing slash
+    set:
+      governance.license.serverUrl: https://get-license.empowered.house/
+    asserts:
+      - failedTemplate:
+          errorPattern: "governance.license.serverUrl must be an https URL"
+
+  - it: refuses a license server's address on a number
+    set:
+      governance.license.serverUrl: https://203.0.113.7
+    asserts:
+      - failedTemplate:
+          errorPattern: 'governance.license.serverUrl: "203.0.113.7" is not a host name'
+
   - it: refuses a host of an AI assistant client that is not a name
     set:
       governance.assistants.clientHosts: ["*.claude.ai"]

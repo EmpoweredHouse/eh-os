@@ -76,6 +76,14 @@ defmodule Mix.Tasks.Ehos.Server.CheckTest do
     assert error.message == "`helm` failed with exit status 1.\nError: boom\n"
   end
 
+  test "in a GitHub Actions job, masks what it is given in the log; elsewhere, masks nothing" do
+    assert Check.mask("true").("held-bytes") == :ok
+    assert_received {:mix_shell, :info, ["::add-mask::held-bytes"]}
+
+    assert Check.mask(nil) == nil
+    assert Check.mask("false") == nil
+  end
+
   test "says how to use it" do
     # A run names its cloud: `ehosctl server up` chooses none (ehos-tools#343).
     for args <- [

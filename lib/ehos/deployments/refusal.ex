@@ -10,7 +10,7 @@ defmodule Ehos.Deployments.Refusal do
   # clause added there is added here, or an application's page says its reason by its code.
   @said ~w(forbidden unbound name_too_long host_too_long name_taken object_taken database_kept
            schema_taken binding_moved changed not_found no_room not_its_environment
-           secret_unresolved)a
+           secret_unresolved image_not_allowed)a
         |> Map.new(&{Atom.to_string(&1), &1})
 
   # What a refusal says, from its reason, its details and what it was about: the application's
@@ -67,6 +67,14 @@ defmodule Ehos.Deployments.Refusal do
   def sentence(:secret_unresolved, %{"secrets" => [_ | _] = names}, about),
     do: "#{about["environment"]} has no value for #{Enum.join(names, ", ")}"
 
+  # D-237: the prefixes the installation allowed when it refused, as the record keeps them.
+  def sentence(:image_not_allowed, %{"allowed_prefixes" => [_ | _] = prefixes}, _about),
+    do: "the installation runs only images under #{Enum.join(prefixes, ", ")}"
+
+  # D-237: a pipeline's image, outside the path of the repository it runs in.
+  def sentence(:image_not_allowed, %{"allowed_repository" => path}, _about),
+    do: "the pipeline can deploy only images under #{path}, the path of its repository"
+
   def sentence(:not_its_environment, _details, about),
     do: "#{about["environment"]} is an ephemeral environment of another application"
 
@@ -85,6 +93,9 @@ defmodule Ehos.Deployments.Refusal do
     forbidden: "the deployment needs a capability the deployer does not hold there",
     not_found: "the environment was removed",
     invalid_image: "the image is not named by digest",
+    image_not_allowed:
+      "the installation does not run images under the prefix of the image; an operator adds a " <>
+        "prefix with `ehosctl upgrade --allowed-image-prefix`",
     promotion_required:
       "production is reached only by promoting a candidate tried in an ephemeral environment",
     not_its_environment:
@@ -103,6 +114,10 @@ defmodule Ehos.Deployments.Refusal do
 
   @spec summary(Ehos.Deployments.refusal()) :: String.t()
   def summary(reason) when is_map_key(@summaries, reason), do: @summaries[reason]
+
+  def summary({:image_not_allowed, path}),
+    do: "the pipeline can deploy only images under #{path}, the path of its repository"
+
   def summary(reasons) when is_list(reasons), do: "the manifest is refused"
   def summary(%Ecto.Changeset{}), do: "the deployment could not be recorded"
   def summary(reason), do: "the deployment was refused (#{inspect(reason)})"

@@ -100,6 +100,10 @@ pool, as after `helm upgrade --reuse-values` from a release before it. */}}
 - name: EHOS_DOMAINS_ALLOWED
   value: {{ include "ehos.allowedDomains" . | quote }}
 {{- end }}
+{{- /* D-237: the prefixes an environment runs images from, which the governance plane checks an
+image against before it registers a build or decides a deployment. Always set. */}}
+- name: EHOS_IMAGES_ALLOWED
+  value: {{ include "ehos.allowedImagePrefixes" . | quote }}
 {{- /* D-98: how long ephemeral environments live, and how many there may be. */}}
 - name: EHOS_EPHEMERAL
   value: {{ include "ehos.ephemeralSettings" . | quote }}
@@ -122,6 +126,9 @@ production environment's data lasts. */}}
 - name: DATABASE_TLS
   value: disable
 {{- end }}
+{{- /* D-240: whether the login is bound to the TLS channel; always set. */}}
+- name: DATABASE_CHANNEL_BINDING
+  value: {{ include "ehos.databaseChannelBinding" . | quote }}
 {{- /* D-33: only the server signs credentials; the migrations never see the keys. */}}
 {{- if eq $as "runtime" }}
 {{- /* D-105, D-128: whether the candidate's deployer and the requester are kept from approving;
@@ -164,6 +171,12 @@ only the server decides promotions. */}}
 {{- /* D-125: the proxy the server reaches the internet through; the migrations never leave. */}}
 - name: EHOS_EGRESS_PROXY
   value: {{ include "ehos.egressProxyAddress" . | quote }}
+{{- /* D-212: the license server the server registers with and reports to, only while its
+address is set; the migrations never call it. */}}
+{{- if include "ehos.licenseServerHosts" . | fromJsonArray }}
+- name: EHOS_LICENSE_SERVER
+  value: {{ .Values.governance.license.serverUrl | quote }}
+{{- end }}
 {{- /* D-222: the GitHub App a person links their GitHub account through, only when the
 installation has one; the migrations never reach GitHub. */}}
 {{- $githubApp := include "ehos.githubApp" . | fromJson }}

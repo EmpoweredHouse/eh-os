@@ -27,7 +27,7 @@ defmodule Ehos.Application do
   alias Ehos.Installation.Domain.Checker, as: DomainChecker
   alias Ehos.SignIn.Pruner
 
-  # D-65, D-98, D-146, D-158, D-155, #129, D-110, D-145, D-171, D-203: the processes a governance
+  # D-65, D-98, D-146, D-158, D-155, #129, D-110, D-145, D-171, D-203, D-212: the processes a governance
   # node starts beside the ones it always does, each on in a release. config/dev.exs, config/conformance.exs and
   # config/test.exs turn some off with `config :ehos, Ehos.Application, starts: [...]`, so EHOS run
   # from source does not poll or expire what the cluster's governance plane owns, and a test runs a
@@ -42,6 +42,7 @@ defmodule Ehos.Application do
     data_sessions: true,
     pruner: true,
     trusted: true,
+    licensing: true,
     refusals_flush: true,
     unrecorded_flush: true
   ]
@@ -57,6 +58,7 @@ defmodule Ehos.Application do
           data_sessions: boolean(),
           pruner: boolean(),
           trusted: boolean(),
+          licensing: boolean(),
           refusals_flush: boolean(),
           unrecorded_flush: boolean()
         }
@@ -91,6 +93,8 @@ defmodule Ehos.Application do
   @spec started(settings() | Ehos.Role.t(), {:error, String.t()}) :: {:error, String.t()}
   def started(settings, :ok) do
     configure_tls(settings)
+    :ok = unchecked_images_logged(settings)
+    :ok = channel_binding_logged(settings)
     settings |> children() |> Supervisor.start_link(strategy: :one_for_one, name: Ehos.Supervisor)
   end
 
@@ -202,11 +206,15 @@ defmodule Ehos.Application do
   @spec children(settings()) :: [Supervisor.module_spec()]
   def children(%{role: :governance} = settings) do
     # D-149: the data gateway's calls, on a listener, a pool and a certificate of their own.
+    # D-212: the licenses this node holds in memory, checked.
+    # D-212: the calls to the license server, as one node at a time makes each.
     [
       EhosWeb.Telemetry,
       Ehos.Repo,
       # D-33: read once at start; EHOS does not serve without a key to sign credentials with.
       Ehos.Credentials.Keys,
+      # D-212: the keys that may sign a license, and what the release revokes, read once at start.
+      Ehos.Licensing.Keys,
       {Phoenix.PubSub, name: Ehos.PubSub},
       # D-80: the API's limits per principal, counted on this node.
       {Ehos.RateLimit.Counter, clean_period: :timer.minutes(1)},
@@ -242,6 +250,8 @@ defmodule Ehos.Application do
       {Ehos.Audit.Unrecorded, flush: settings.starts.unrecorded_flush}
     ] ++
       started_if(settings.starts.trusted, Ehos.DeploymentIdentities.Trusted) ++
+      started_if(settings.starts.licensing, Ehos.Licensing.Node) ++
+      started_if(settings.starts.licensing, Ehos.Licensing.Caller) ++
       tls(settings) ++
       [EhosWeb.Endpoint] ++
       health_server(settings) ++
@@ -315,6 +325,20 @@ defmodule Ehos.Application do
   @spec four_eyes_recorded(boolean()) :: [Supervisor.child_spec() | {module(), term()}]
   def four_eyes_recorded(true), do: [{Task, &Ehos.Installation.record_four_eyes_at_start/0}]
   def four_eyes_recorded(false), do: []
+
+  # D-237: a server started without the prefixes an environment runs images from says so once, as
+  # it starts; not `mix run`, nor the tests, which serve nothing.
+  defp unchecked_images_logged(%{role: :governance, server?: true}),
+    do: Ehos.Installation.log_unchecked_images()
+
+  defp unchecked_images_logged(_settings), do: :ok
+
+  # D-240: a server whose chart lowered the channel binding of its database says so once, as it
+  # starts; not `mix run`, nor the tests, which serve nothing.
+  defp channel_binding_logged(%{role: :governance, server?: true}),
+    do: Ehos.Installation.log_database_channel_binding()
+
+  defp channel_binding_logged(_settings), do: :ok
 
   # Tells Phoenix to update the endpoint configuration whenever the application is updated.
   @impl true

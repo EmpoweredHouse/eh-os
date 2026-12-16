@@ -120,6 +120,29 @@ jobs:
             "helm@$(awk '$1 == "helm" { print $2 }' "$GITHUB_WORKSPACE/.tool-versions")" \
             "kubectl@$(awk '$1 == "kubectl" { print $2 }' "$GITHUB_WORKSPACE/.tool-versions")"
 
+      # #2568: the job's token reaches the server's cluster as the pull credential, as in the
+      # Cluster job (#2548). The runner masks the token and its plain encodings, but not the forms
+      # nested in the Secret: `user:token` in base64, inside the whole `.dockerconfigjson` document
+      # in base64, which the operator copies unchanged into every environment. `ehosctl install`
+      # writes the document with the username (EhosPlatform.Install.write_pull_credential/5); the
+      # form without it is masked too, as the Cluster job's is. Both are masked here, before either
+      # is written, so a failed check that prints a Secret shows neither. Once EHOS is installed,
+      # the task reads the Secret and masks the bytes the cluster holds, in case the released
+      # ehosctl writes another form; a failed read prints none of them.
+      - name: Mask the forms the pull credential takes in the cluster
+        env:
+          ACTOR: ${{ github.actor }}
+          TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          auth=$(printf '%s:%s' "$ACTOR" "$TOKEN" | base64 -w0)
+          with_username=$(printf '{"auths":{"ghcr.io":{"auth":"%s","username":"%s"}}}' \
+            "$auth" "$ACTOR" | base64 -w0)
+          without=$(printf '{"auths":{"ghcr.io":{"auth":"%s"}}}' "$auth" | base64 -w0)
+          echo "::add-mask::$auth"
+          echo "::add-mask::$with_username"
+          echo "::add-mask::$without"
+
       # Every step is in the task (Ehos.Dev.ServerCheck), which writes its timed summary to the
       # job's. It starts no step after 35 minutes and bounds every wait, so it ends, with its
       # summary, inside this bound of 60; only an `up` that itself ran past the bound would be cut

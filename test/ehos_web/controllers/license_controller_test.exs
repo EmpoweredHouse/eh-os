@@ -1,0 +1,190 @@
+defmodule EhosWeb.LicenseControllerTest do
+  # D-212 (#2589): the installation's licenses through EHOS's API, from the functions the console's
+  # License page calls: the reading and a license installed from its file.
+  use EhosWeb.ConnCase, async: true, group: :licensing
+
+  import Ehos.AccountsFixtures
+  import Ehos.AuthorityFixtures
+  import Ehos.LicensingFixtures
+  import Hammox
+
+  alias Ehos.Accounts.Scope
+  alias Ehos.Licensing
+  alias Ehos.Licensing.{ClientMock, ReleaseMock, ServerMock}
+
+  @moduletag evidence: "D-212"
+
+  @day 86_400
+
+  setup :verify_on_exit!
+
+  setup do
+    key = signing_key()
+    stub(ReleaseMock, :keys, fn -> trusted([key]) end)
+    stub(ReleaseMock, :features, fn -> ["sso"] end)
+    administrator = person_fixture()
+    bind_role(administrator, "ehos.administrator")
+
+    %{
+      administrator: administrator,
+      key: key,
+      sub: Licensing.identifier(),
+      now: DateTime.to_unix(DateTime.utc_now())
+    }
+  end
+
+  defp as(conn, person) do
+    {:ok, %{token: token}} = ehos_credential(person)
+    put_req_header(conn, "authorization", "Bearer #{token}")
+  end
+
+  test "installs a license and reads it back", c do
+    claims = ee_claims(c.sub, c.now, features: ["sso"])
+
+    installed =
+      c.conn
+      |> as(c.administrator)
+      |> post(~p"/api/v1/license", %{"license" => sign(c.key, claims)})
+      |> json_response(201)
+
+    assert installed == %{
+             "jti" => claims["jti"],
+             "edition" => "ee",
+             "org" => "Kestrow",
+             "features" => ["sso"],
+             "report" => 7,
+             "issued_at" => iso(c.now),
+             "not_before" => iso(c.now),
+             "expires_at" => iso(c.now + 30 * @day),
+             "in_force" => true
+           }
+
+    assert c.conn |> as(c.administrator) |> get(~p"/api/v1/license") |> json_response(200) == %{
+             "identifier" => c.sub,
+             "state" => "ee",
+             "in_force" => installed,
+             "licenses" => [installed],
+             "known_features" => ["sso"],
+             "server" => nil,
+             "registration" => nil,
+             "report" => %{"full" => true, "next_at" => nil, "last" => nil}
+           }
+  end
+
+  test "refuses a license that fails the check, with the console's sentence", c do
+    body =
+      c.conn
+      |> as(c.administrator)
+      |> post(~p"/api/v1/license", %{"license" => "not a license"})
+      |> json_response(422)
+
+    assert body == %{
+             "error" => "malformed",
+             "message" => EhosWeb.LicenseLive.refusal(:malformed)
+           }
+
+    assert c.conn
+           |> as(c.administrator)
+           |> post(~p"/api/v1/license", %{})
+           |> json_response(422)
+           |> Map.fetch!("error") == "malformed"
+  end
+
+  test "a person without ehos.license.manage may neither read nor install", c do
+    person = person_fixture()
+    bind_role(person, "ehos.application_administrator")
+
+    assert c.conn |> as(person) |> get(~p"/api/v1/license") |> json_response(403) ==
+             %{"error" => "forbidden", "message" => EhosWeb.LicenseLive.refusal(:forbidden)}
+
+    assert c.conn
+           |> as(person)
+           |> post(~p"/api/v1/license", %{"license" => sign(c.key, claims(c.sub, c.now))})
+           |> json_response(403)
+           |> Map.fetch!("error") == "forbidden"
+  end
+
+  describe "the license server" do
+    setup do
+      stub(ServerMock, :address, fn -> "https://get-license.empowered.house" end)
+      :ok
+    end
+
+    test "registers: the code to enter at the address", c do
+      mock_device_authorization()
+
+      body =
+        c.conn |> as(c.administrator) |> post(~p"/api/v1/license/register") |> json_response(201)
+
+      assert %{
+               "user_code" => "KQTR-WMZB",
+               "verification_uri" => "https://get-license.empowered.house/register",
+               "verification_uri_complete" => nil,
+               "state" => "pending",
+               "expires_at" => _end
+             } = body
+    end
+
+    test "a report now: refused while unregistered, a failed call with 502", c do
+      assert c.conn
+             |> as(c.administrator)
+             |> post(~p"/api/v1/license/refresh")
+             |> json_response(409) ==
+               %{
+                 "error" => "unregistered",
+                 "message" => EhosWeb.LicenseLive.refusal(:unregistered)
+               }
+
+      assert {:ok, _license} =
+               Licensing.install(
+                 Scope.for_person(c.administrator),
+                 sign(c.key, claims(c.sub, c.now))
+               )
+
+      mock_report({:error, :timeout})
+
+      assert c.conn
+             |> as(c.administrator)
+             |> post(~p"/api/v1/license/refresh")
+             |> json_response(502) ==
+               %{
+                 "error" => "license_server",
+                 "message" => EhosWeb.LicenseLive.refusal({:license_server, :timeout})
+               }
+    end
+
+    test "turns the full report off and on", c do
+      conn = as(c.conn, c.administrator)
+
+      assert conn |> put(~p"/api/v1/license/report", %{"report" => "off"}) |> json_response(200) ==
+               %{"full" => false, "next_at" => nil, "last" => nil}
+
+      assert conn |> put(~p"/api/v1/license/report", %{"report" => "on"}) |> json_response(200) ==
+               %{"full" => true, "next_at" => nil, "last" => nil}
+
+      assert conn
+             |> put(~p"/api/v1/license/report", %{"report" => "maybe"})
+             |> json_response(422)
+             |> Map.fetch!("error") == "invalid_report"
+    end
+  end
+
+  defp iso(unix), do: unix |> DateTime.from_unix!() |> DateTime.to_iso8601()
+
+  defp mock_device_authorization do
+    expect(ClientMock, :device_authorization, fn _server, _form, _opts ->
+      {:ok,
+       %{
+         device_code: "device-code",
+         user_code: "KQTR-WMZB",
+         verification_uri: "https://get-license.empowered.house/register",
+         verification_uri_complete: nil,
+         expires_in: 900,
+         interval: 5
+       }}
+    end)
+  end
+
+  defp mock_report(result),
+    do: expect(ClientMock, :report, fn _server, _report, _opts -> result end)
+end

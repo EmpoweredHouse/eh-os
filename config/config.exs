@@ -68,6 +68,8 @@ config :ehos, Ehos.DeploymentIdentities.GitHubJWKS, impl: Ehos.DeploymentIdentit
 config :ehos, Ehos.EgressProxy.Request, impl: Ehos.EgressProxy.RequestImpl
 config :ehos, Ehos.DeploymentIdentities.GitHub, impl: Ehos.DeploymentIdentities.GitHubImpl
 config :ehos, Ehos.DeploymentIdentities.GitHubApp, impl: Ehos.DeploymentIdentities.GitHubAppImpl
+config :ehos, Ehos.Licensing.Server, impl: Ehos.Licensing.ServerImpl
+config :ehos, Ehos.Licensing.Client, impl: Ehos.Licensing.ClientImpl
 config :ehos, Ehos.DNS, impl: Ehos.DNSImpl
 config :ehos, Ehos.RateLimit, impl: Ehos.RateLimitImpl
 config :ehos, Ehos.Environments.ShownStatus, impl: Ehos.Environments.ShownStatusImpl
@@ -78,6 +80,7 @@ config :ehos, Ehos.Environments.Settings, impl: Ehos.Environments.SettingsImpl
 config :ehos, Ehos.SignIn.Settings, impl: Ehos.SignIn.SettingsImpl
 config :ehos, Ehos.SignIn.ClientDocument, impl: Ehos.SignIn.ClientDocumentImpl
 config :ehos, Ehos.Installation.Settings, impl: Ehos.Installation.SettingsImpl
+config :ehos, Ehos.Licensing.Release, impl: Ehos.Licensing.ReleaseImpl
 config :ehos, Ehos.Console.Settings, impl: Ehos.Console.SettingsImpl
 config :ehos, Ehos.DataAccess.Settings, impl: Ehos.DataAccess.SettingsImpl
 config :ehos, Ehos.Gateway.Governance, impl: Ehos.Gateway.GovernanceImpl

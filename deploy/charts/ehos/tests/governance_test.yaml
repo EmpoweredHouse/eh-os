@@ -122,6 +122,111 @@ tests:
       - failedTemplate:
           errorPattern: "installation.region must be one line of text of at most 100 characters"
 
+  # D-237: the prefixes the image policy allows, from the helper that makes its pattern, so the
+  # governance plane refuses what the policy would.
+  - it: gives the governance plane the prefixes an environment runs images from
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: EHOS_IMAGES_ALLOWED
+            value: '["ghcr.io/empoweredhouse/"]'
+
+  - it: gives the governance plane each allowed prefix once, in the order given
+    set:
+      environments.allowedImagePrefixes:
+        ["registry.example.com:5000/", "ghcr.io/empoweredhouse/", "registry.example.com:5000/"]
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: EHOS_IMAGES_ALLOWED
+            value: '["registry.example.com:5000/","ghcr.io/empoweredhouse/"]'
+
+  # D-237, #2559: the GitHub App owner's organization, lowercased, after the operator's prefixes.
+  - it: gives the governance plane the prefix of the GitHub App owner's organization
+    set:
+      governance.github.app.owner: Client-Org
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: EHOS_IMAGES_ALLOWED
+            value: '["ghcr.io/empoweredhouse/","ghcr.io/client-org/"]'
+
+  - it: gives the owner's prefix once when the operator already lists it
+    set:
+      governance.github.app.owner: client-org
+      environments.allowedImagePrefixes: ["ghcr.io/client-org/", "ghcr.io/empoweredhouse/"]
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: EHOS_IMAGES_ALLOWED
+            value: '["ghcr.io/client-org/","ghcr.io/empoweredhouse/"]'
+
+  - it: refuses an owner that is not a GitHub organization's name
+    set:
+      governance.github.app.owner: "-client-org"
+    asserts:
+      - failedTemplate:
+          errorPattern: "governance.github.app.owner must be the name of the GitHub organization"
+
+  # A name of digits alone is a valid login, but YAML reads it as a number: the refusal says to
+  # quote it, and a 0 or false is refused, not read as no owner.
+  - it: asks to quote an owner that YAML reads as a number
+    set:
+      governance.github.app.owner: 123
+    asserts:
+      - failedTemplate:
+          errorPattern: "quote a name that YAML reads as a number"
+
+  - it: refuses an owner of false rather than reading it as none
+    set:
+      governance.github.app.owner: false
+    asserts:
+      - failedTemplate:
+          errorPattern: "quote a name that YAML reads as a number"
+
+  - it: refuses an owner of 0 rather than reading it as none
+    set:
+      governance.github.app.owner: 0
+    asserts:
+      - failedTemplate:
+          errorPattern: "quote a name that YAML reads as a number"
+
+  - it: accepts an owner of digits alone when it is quoted
+    set:
+      governance.github.app.owner: "123"
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: EHOS_IMAGES_ALLOWED
+            value: '["ghcr.io/empoweredhouse/","ghcr.io/123/"]'
+
+  - it: refuses an owner longer than GitHub allows
+    set:
+      governance.github.app.owner: "a234567890123456789012345678901234567890"
+    asserts:
+      - failedTemplate:
+          errorPattern: "governance.github.app.owner must be the name of the GitHub organization"
+
   - it: gives the governance plane the ephemeral environments' settings, whole numbers as given (D-98)
     set:
       environments.ephemeral.defaultHours: 12
@@ -1290,6 +1395,8 @@ tests:
               value: "10"
             - name: EHOS_INSTALLATION
               value: "{}"
+            - name: EHOS_IMAGES_ALLOWED
+              value: '["ghcr.io/empoweredhouse/"]'
             - name: EHOS_EPHEMERAL
               value: '{"ceiling":{"limits.ephemeral-storage":"20Gi","limits.memory":"8Gi","pods":"20","requests.cpu":"2","requests.ephemeral-storage":"2Gi","requests.memory":"4Gi"},"defaultHours":24,"limits":[{"default":{"ephemeral-storage":"1Gi","memory":"512Mi"},"defaultRequest":{"cpu":"100m","ephemeral-storage":"64Mi","memory":"256Mi"},"max":{"ephemeral-storage":"1Gi","memory":"1Gi"},"type":"Container"}],"maxHours":168,"perApplication":3,"perInstallation":6,"quota":{"limits.memory":"2Gi","pods":"6","requests.cpu":"500m","requests.memory":"1Gi"}}'
             - name: EHOS_ENVIRONMENT_QUOTA
@@ -1305,6 +1412,8 @@ tests:
                   key: uri
             - name: DATABASE_CA_CERT_FILE
               value: /etc/ehos/database-ca/ca.crt
+            - name: DATABASE_CHANNEL_BINDING
+              value: require
             - name: SECRET_KEY_BASE
               valueFrom:
                 secretKeyRef:
@@ -1319,7 +1428,9 @@ tests:
   # #464: the store's address and password file two more, D-99: OpenBao's address, role, CA and
   # token four more, D-113: the two sign-in limits two more, and D-214: an assistant's two limits
   # and mcp-inspector three more, and the hosts of its AI assistant clients and whether the MCP
-  # server runs two more. D-143: production's quota and limits are one more for both.
+  # server runs two more. D-143: production's quota and limits are one more for both, and D-237:
+  # the prefixes an environment runs images from one more, and D-240: the channel binding one
+  # more for both.
   - it: gives the server the settings of its migrations, with the runtime role's database URL
     documentSelector:
       path: kind
@@ -1327,10 +1438,10 @@ tests:
     asserts:
       - lengthEqual:
           path: spec.template.spec.initContainers[0].env
-          count: 15
+          count: 17
       - lengthEqual:
           path: spec.template.spec.containers[0].env
-          count: 32
+          count: 34
 
   # D-125: the server reaches GitHub's keys through the egress proxy; the migrations leave nothing.
   - it: gives the server the egress proxy's address, and the migrations none
@@ -1643,6 +1754,36 @@ tests:
                 name: ehos-github-app
                 key: clientSecret
 
+  # D-212: the server calls the license server only while the chart names its address.
+  - it: gives the server the license server's address only while it is set
+    set:
+      governance.license.serverUrl: https://get-license.empowered.house
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: EHOS_LICENSE_SERVER
+            value: https://get-license.empowered.house
+      - notContains:
+          path: spec.template.spec.initContainers[0].env
+          content:
+            name: EHOS_LICENSE_SERVER
+          any: true
+
+  - it: gives no license server's address while it is empty
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: EHOS_LICENSE_SERVER
+          any: true
+
   # The migrations never reach GitHub, so they never see its secret.
   - it: keeps the GitHub App from the migrations
     set:
@@ -1815,6 +1956,159 @@ tests:
           content:
             name: DATABASE_TLS
             value: disable
+
+  # D-240: the login to the governance database is bound to the TLS channel unless the installer
+  # lowers it for an external database; the migrations and the server read the same value.
+  - it: requires channel binding on CloudNativePG's database
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - contains:
+          path: spec.template.spec.initContainers[0].env
+          content:
+            name: DATABASE_CHANNEL_BINDING
+            value: require
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: DATABASE_CHANNEL_BINDING
+            value: require
+
+  - it: refuses to lower channel binding on CloudNativePG's database
+    set:
+      governance.database.channelBinding: prefer
+    asserts:
+      - failedTemplate:
+          errorPattern: "EHOS requires it on CloudNativePG's"
+
+  - it: refuses to disable channel binding on CloudNativePG's database
+    set:
+      governance.database.channelBinding: disable
+    asserts:
+      - failedTemplate:
+          errorPattern: "EHOS requires it on CloudNativePG's"
+
+  - it: accepts require, said again, on CloudNativePG's database
+    set:
+      governance.database.channelBinding: require
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: DATABASE_CHANNEL_BINDING
+            value: require
+
+  - it: requires channel binding on an external database unless the installer lowers it
+    set:
+      governance.database.cloudnativepg.enabled: false
+      governance.database.secretName: my-database
+      governance.database.runtimeSecretName: runtime-db
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - contains:
+          path: spec.template.spec.initContainers[0].env
+          content:
+            name: DATABASE_CHANNEL_BINDING
+            value: require
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: DATABASE_CHANNEL_BINDING
+            value: require
+
+  - it: gives an external database the channel binding the installer names
+    set:
+      governance.database.cloudnativepg.enabled: false
+      governance.database.secretName: my-database
+      governance.database.runtimeSecretName: runtime-db
+      governance.database.channelBinding: prefer
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - contains:
+          path: spec.template.spec.initContainers[0].env
+          content:
+            name: DATABASE_CHANNEL_BINDING
+            value: prefer
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: DATABASE_CHANNEL_BINDING
+            value: prefer
+
+  - it: disables channel binding on an external database whose TLS is off
+    set:
+      governance.database.cloudnativepg.enabled: false
+      governance.database.secretName: my-database
+      governance.database.runtimeSecretName: runtime-db
+      governance.database.tls: false
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - contains:
+          path: spec.template.spec.initContainers[0].env
+          content:
+            name: DATABASE_CHANNEL_BINDING
+            value: disable
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: DATABASE_CHANNEL_BINDING
+            value: disable
+
+  - it: refuses channel binding on an external database whose TLS is off
+    set:
+      governance.database.cloudnativepg.enabled: false
+      governance.database.secretName: my-database
+      governance.database.runtimeSecretName: runtime-db
+      governance.database.tls: false
+      governance.database.channelBinding: prefer
+    asserts:
+      - failedTemplate:
+          errorPattern: "channelBinding needs TLS"
+
+  - it: refuses to require channel binding on an external database whose TLS is off
+    set:
+      governance.database.cloudnativepg.enabled: false
+      governance.database.secretName: my-database
+      governance.database.runtimeSecretName: runtime-db
+      governance.database.tls: false
+      governance.database.channelBinding: require
+    asserts:
+      - failedTemplate:
+          errorPattern: "channelBinding needs TLS"
+
+  - it: refuses a channel binding EHOS does not know
+    set:
+      governance.database.cloudnativepg.enabled: false
+      governance.database.secretName: my-database
+      governance.database.runtimeSecretName: runtime-db
+      governance.database.channelBinding: always
+    asserts:
+      - failedTemplate:
+          errorPattern: "must be require, prefer or disable"
+
+  # `helm upgrade --reuse-values` from a release before the value keeps values without it.
+  - it: requires channel binding when the value is missing
+    set:
+      governance.database.channelBinding: null
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: DATABASE_CHANNEL_BINDING
+            value: require
 
   - it: refuses to turn TLS off for CloudNativePG's database
     set:

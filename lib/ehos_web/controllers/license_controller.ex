@@ -1,0 +1,97 @@
+defmodule EhosWeb.LicenseController do
+  @moduledoc """
+  The installation's licenses through EHOS's API (D-212): the reading and an installation, from
+  the functions the console's License page calls (`Ehos.Licensing`). A refusal answers
+  `{"error", "message"}`, with the console's sentence (`EhosWeb.LicenseLive.refusal/1`).
+
+  The reading is `identifier`, the installation's identifier; `state`, one of `unregistered`,
+  `ce`, `ee` and `ee_lapsed`; `in_force`, the license in force or `null`; `licenses`, every
+  license held; and `known_features`, the Enterprise features this version of EHOS knows. A
+  license is `jti`; `edition`, `ce` or `ee`; `org`; `features`; `report`, a number of days or
+  `none`; `issued_at`, `not_before` and `expires_at`, ISO 8601, the last `null` for a license with
+  no end; and `in_force`. The reading also says `server`, the license server's address or
+  `null`; `registration`, the last one started or `null`; and `report`, how the installation
+  reports and the last report it sent, its body exactly as sent.
+  """
+
+  use EhosWeb, :controller
+
+  import EhosWeb.APIRefusal, only: [refuse: 4]
+
+  alias Ehos.Licensing
+  alias EhosWeb.LicenseLive
+
+  @doc "`GET /api/v1/license`: the installation's licenses."
+  @spec show(Plug.Conn.t(), map()) :: Plug.Conn.t()
+  def show(conn, _params) do
+    case Licensing.show(conn.assigns.current_scope) do
+      {:ok, reading} -> json(conn, reading)
+      {:error, reason} -> refused(conn, reason)
+    end
+  end
+
+  @doc """
+  `POST /api/v1/license`: installs the license `{"license"}`, the token as its file holds it;
+  `201` with the license.
+  """
+  @spec create(Plug.Conn.t(), map()) :: Plug.Conn.t()
+  def create(conn, params) do
+    case Licensing.install(conn.assigns.current_scope, token(params)) do
+      {:ok, license} -> conn |> put_status(:created) |> json(license)
+      {:error, reason} -> refused(conn, reason)
+    end
+  end
+
+  @doc """
+  `POST /api/v1/license/register`: asks the license server for a code; `201` with the code to
+  enter at the address, while EHOS polls for the license.
+  """
+  @spec register(Plug.Conn.t(), map()) :: Plug.Conn.t()
+  def register(conn, _params) do
+    case Licensing.register(conn.assigns.current_scope) do
+      {:ok, registration} -> conn |> put_status(:created) |> json(registration)
+      {:error, reason} -> refused(conn, reason)
+    end
+  end
+
+  @doc """
+  `POST /api/v1/license/refresh`: sends the report now and keeps what its answer brings; `200`
+  with the reading after it.
+  """
+  @spec refresh(Plug.Conn.t(), map()) :: Plug.Conn.t()
+  def refresh(conn, _params) do
+    case Licensing.refresh(conn.assigns.current_scope) do
+      {:ok, reading} -> json(conn, reading)
+      {:error, reason} -> refused(conn, reason)
+    end
+  end
+
+  @doc """
+  `PUT /api/v1/license/report`: `{"report": "on"}` sends the full report, `"off"` only its
+  minimum; `200` with how the installation reports.
+  """
+  @spec report(Plug.Conn.t(), map()) :: Plug.Conn.t()
+  def report(conn, %{"report" => report}) when report in ["on", "off"] do
+    case Licensing.set_report(conn.assigns.current_scope, report == "on") do
+      {:ok, reading} -> json(conn, reading)
+      {:error, reason} -> refused(conn, reason)
+    end
+  end
+
+  def report(conn, _params),
+    do: refuse(conn, :unprocessable_entity, :invalid_report, LicenseLive.refusal(:invalid_report))
+
+  defp token(%{"license" => token}) when is_binary(token), do: String.trim(token)
+  defp token(_params), do: nil
+
+  defp refused(conn, {:license_server, _error} = reason),
+    do: refuse(conn, :bad_gateway, :license_server, LicenseLive.refusal(reason))
+
+  defp refused(conn, reason),
+    do: refuse(conn, status(reason), reason, LicenseLive.refusal(reason))
+
+  defp status(:forbidden), do: :forbidden
+  defp status(reason) when reason in [:off, :unregistered, :no_report], do: :conflict
+  defp status(:upgrade), do: :service_unavailable
+  defp status(_reason), do: :unprocessable_entity
+end

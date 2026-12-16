@@ -1,0 +1,64 @@
+{
+  "decoded": [
+    {
+      "at": "/request/body",
+      "claims": {
+        "aud": "https://get-license.empowered.house",
+        "iat": 1798020000,
+        "iss": "U1N5wnnq_67m9UrZKyDsczrM9GydWm-qomyEa_Bh7s8",
+        "jti": "2d7a4f10-0c9e-4e61-8b3a-7f5e1d2c3b02",
+        "license": "6f1d2c64-2a0e-4c55-9d0b-3b8f0f6c7a11",
+        "version": "1.0.0"
+      },
+      "header": {
+        "alg": "Ed25519",
+        "kid": "U1N5wnnq_67m9UrZKyDsczrM9GydWm-qomyEa_Bh7s8",
+        "typ": "ehos-report+jwt"
+      }
+    },
+    {
+      "at": "/response/body/licenses/0",
+      "claims": {
+        "edition": "ce",
+        "features": [],
+        "iat": 1797415260,
+        "iss": "https://get-license.empowered.house",
+        "jti": "6f1d2c64-2a0e-4c55-9d0b-3b8f0f6c7a11",
+        "nbf": 1797415260,
+        "org": "Example Company",
+        "report": 7,
+        "sub": "U1N5wnnq_67m9UrZKyDsczrM9GydWm-qomyEa_Bh7s8"
+      },
+      "header": {
+        "alg": "Ed25519",
+        "kid": "2fkAM--vUG-omOqRIrvW7oDXrdvnicBi0PY6SIjZgxc",
+        "typ": "ehos-license+jwt"
+      }
+    }
+  ],
+  "description": "An administrator turned the report off: the call carries only the installation, the license and the version. The answer is the same as for the full report.",
+  "name": "08-report-minimal",
+  "request": {
+    "body": "eyJhbGciOiJFZDI1NTE5Iiwia2lkIjoiVTFONXdubnFfNjdtOVVyWkt5RHNjenJNOUd5ZFdtLXFvbXlFYV9CaDdzOCIsInR5cCI6ImVob3MtcmVwb3J0K2p3dCJ9.eyJhdWQiOiJodHRwczovL2dldC1saWNlbnNlLmVtcG93ZXJlZC5ob3VzZSIsImlhdCI6MTc5ODAyMDAwMCwiaXNzIjoiVTFONXdubnFfNjdtOVVyWkt5RHNjenJNOUd5ZFdtLXFvbXlFYV9CaDdzOCIsImp0aSI6IjJkN2E0ZjEwLTBjOWUtNGU2MS04YjNhLTdmNWUxZDJjM2IwMiIsImxpY2Vuc2UiOiI2ZjFkMmM2NC0yYTBlLTRjNTUtOWQwYi0zYjhmMGY2YzdhMTEiLCJ2ZXJzaW9uIjoiMS4wLjAifQ.klrccZ_kJkPSQD4aDW6xhH62M7P6dw8AZDACHTmad2nPqmzz0QaIkZfSfoEpz29J3xeCRyeveKia9ikFORMIDQ",
+    "headers": {
+      "accept": "application/json",
+      "content-type": "application/jwt"
+    },
+    "method": "POST",
+    "path": "/api/v1/reports"
+  },
+  "response": {
+    "body": {
+      "licenses": [
+        "eyJhbGciOiJFZDI1NTE5Iiwia2lkIjoiMmZrQU0tLXZVRy1vbU9xUklydlc3b0RYcmR2bmljQmkwUFk2U0lqWmd4YyIsInR5cCI6ImVob3MtbGljZW5zZStqd3QifQ.eyJlZGl0aW9uIjoiY2UiLCJmZWF0dXJlcyI6W10sImlhdCI6MTc5NzQxNTI2MCwiaXNzIjoiaHR0cHM6Ly9nZXQtbGljZW5zZS5lbXBvd2VyZWQuaG91c2UiLCJqdGkiOiI2ZjFkMmM2NC0yYTBlLTRjNTUtOWQwYi0zYjhmMGY2YzdhMTEiLCJuYmYiOjE3OTc0MTUyNjAsIm9yZyI6IkV4YW1wbGUgQ29tcGFueSIsInJlcG9ydCI6Nywic3ViIjoiVTFONXdubnFfNjdtOVVyWkt5RHNjenJNOUd5ZFdtLXFvbXlFYV9CaDdzOCJ9.1bO-5MMSBm4ezKh9yC7rwsH34s6BkFEcxBA1QK8M2AgUuoqxIG6bSzoNi-Q93c_g8VHJF_U-lGAgGOs8EFSXDg"
+      ],
+      "revoked_keys": [],
+      "revoked_licenses": []
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "status": 200
+  },
+  "time": 1798020000
+}

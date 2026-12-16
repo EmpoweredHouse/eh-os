@@ -1,0 +1,46 @@
+{
+  "decoded": [
+    {
+      "at": "/request/body",
+      "claims": {
+        "applications": 3,
+        "aud": "https://get-license.empowered.house",
+        "environments": 2,
+        "features_in_use": [],
+        "iat": 1798020000,
+        "iss": "U1N5wnnq_67m9UrZKyDsczrM9GydWm-qomyEa_Bh7s8",
+        "jti": "2d7a4f10-0c9e-4e61-8b3a-7f5e1d2c3b08",
+        "license": "6f1d2c64-2a0e-4c55-9d0b-3b8f0f6c7a11",
+        "utility_services": 1,
+        "version": "1.0.0"
+      },
+      "header": {
+        "alg": "Ed25519",
+        "kid": "U1N5wnnq_67m9UrZKyDsczrM9GydWm-qomyEa_Bh7s8",
+        "typ": "ehos-report+jwt"
+      }
+    }
+  ],
+  "description": "A report that names the installation but is signed with another key. The server verifies it with the key it learned at registration, and refuses it.",
+  "name": "15-report-refused-signature",
+  "request": {
+    "body": "eyJhbGciOiJFZDI1NTE5Iiwia2lkIjoiVTFONXdubnFfNjdtOVVyWkt5RHNjenJNOUd5ZFdtLXFvbXlFYV9CaDdzOCIsInR5cCI6ImVob3MtcmVwb3J0K2p3dCJ9.eyJhcHBsaWNhdGlvbnMiOjMsImF1ZCI6Imh0dHBzOi8vZ2V0LWxpY2Vuc2UuZW1wb3dlcmVkLmhvdXNlIiwiZW52aXJvbm1lbnRzIjoyLCJmZWF0dXJlc19pbl91c2UiOltdLCJpYXQiOjE3OTgwMjAwMDAsImlzcyI6IlUxTjV3bm5xXzY3bTlVclpLeURzY3pyTTlHeWRXbS1xb215RWFfQmg3czgiLCJqdGkiOiIyZDdhNGYxMC0wYzllLTRlNjEtOGIzYS03ZjVlMWQyYzNiMDgiLCJsaWNlbnNlIjoiNmYxZDJjNjQtMmEwZS00YzU1LTlkMGItM2I4ZjBmNmM3YTExIiwidXRpbGl0eV9zZXJ2aWNlcyI6MSwidmVyc2lvbiI6IjEuMC4wIn0.7Y-c3qr6HYxROWYPODkB7GWu6A3CrRQfQY-bcq_UgghN7d5iEl_hwb7KgGYAPrDQaN_C0citrfEn_lziSDWeAA",
+    "headers": {
+      "accept": "application/json",
+      "content-type": "application/jwt"
+    },
+    "method": "POST",
+    "path": "/api/v1/reports"
+  },
+  "response": {
+    "body": {
+      "error": "invalid_signature",
+      "error_description": "The signature does not hold with the key of this installation."
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "status": 400
+  },
+  "time": 1798020000
+}

@@ -38,6 +38,18 @@ defmodule Ehos.Clock do
   """
   @spec unix_now() :: integer()
   def unix_now, do: DateTime.to_unix(current().utc_now())
+
+  @doc """
+  Runs `call`, made at `now` (Unix seconds), and answers its result with the time it ended: `now`
+  and the whole seconds it took on this node's monotonic clock, so a step of the wall clock does
+  not move it. A license server's answer is checked against that time.
+  """
+  @spec timed(integer(), (-> result)) :: {result, integer()} when result: var
+  def timed(now, call) do
+    started = current().monotonic_ms()
+    result = call.()
+    {result, now + div(current().monotonic_ms() - started, 1_000)}
+  end
 end
 
 defmodule Ehos.ClockImpl do

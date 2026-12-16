@@ -2,16 +2,16 @@
 
 <!-- generated: concept editions-and-licenses -->
 
-**Maturity:** [Decided](../../ADR.md#d-20) ([what it means](../glossary.md#how-real-a-part-is))
+**Maturity:** [Building](../../plans/licensing.md) ([what it means](../glossary.md#how-real-a-part-is))
 
-**Records:** [D-20](../../ADR.md#d-20), [D-212](../../adr/0212-an-installation-runs-without-a-license-and-turns-on-enterprise-features-from-a-signed-license-checked-offline-valid-for-the-period-bought.md), [D-213](../../adr/0213-an-application-signs-with-a-key-that-ehos-keeps-in-openbao-s-transit-engine-and-never-gives-it.md)
+**Records:** [D-20](../../ADR.md#d-20), [D-212](../../adr/0212-an-installation-runs-without-a-license-and-turns-on-enterprise-features-from-a-signed-license-checked-offline-valid-for-the-period-bought.md), [D-236](../../adr/0236-community-licenses-are-signed-online-with-a-secret-of-the-license-server-and-enterprise-licenses-offline-with-a-key-the-founders-keep.md)
 
 <!-- /generated -->
 
 EHOS is offered in two [editions](../glossary.md#the-words), Community and Enterprise, from one
 build of one repository. A signed [license](../glossary.md#the-words) tells an installation which
 Enterprise features are on, and registration tells EmpoweredHouse which installations run EHOS
-([D-212](../../adr/0212-an-installation-runs-without-a-license-and-turns-on-enterprise-features-from-a-signed-license-checked-offline-valid-for-the-period-bought.md)). The code is to be published under the Elastic License 2.0, which
+([D-212](../../adr/0212-an-installation-runs-without-a-license-and-turns-on-enterprise-features-from-a-signed-license-checked-offline-valid-for-the-period-bought.md)). The code is published under the Elastic License 2.0, which
 forbids removing the check that keeps a feature off ([D-211](../../adr/0211-eh-os-is-published-under-the-elastic-license-2-0-ehos-tools-and-ehos-contract-stay-apache-2-0-and-contributions-come-under-a-cla.md)). The
 [glossary](../glossary.md) defines the words of this page.
 
@@ -32,14 +32,36 @@ forbids removing the check that keeps a feature off ([D-211](../../adr/0211-eh-o
   through the egress proxy, unless its license allows no report; the answer brings new licenses and
   revocations. An administrator of the platform can cut the report to its minimum and sees the body
   sent. An unregistered installation sends nothing.
-- **The signing key.** EmpoweredHouse's license server signs with a key that its installation of
-  EHOS keeps in OpenBao and never gives the application ([D-213](../../adr/0213-an-application-signs-with-a-key-that-ehos-keeps-in-openbao-s-transit-engine-and-never-gives-it.md),
-  [what a workload is given at start](../application/given-at-start.md)).
+- **The signing keys.** Each license is signed by a key of its edition, except a Community
+  license that allows no report, which the founders sign with the Enterprise key. EmpoweredHouse's
+  license server signs the other Community licenses with a key that is a
+  [secret](../operation/secrets.md) of its production environment, and the founders sign
+  Enterprise licenses offline, with a key that never enters an installation
+  ([D-236](../../adr/0236-community-licenses-are-signed-online-with-a-secret-of-the-license-server-and-enterprise-licenses-offline-with-a-key-the-founders-keep.md)).
 
 ## What runs today
 
-Nothing of this is built. eh-os has no license file yet, every installation runs every feature, no
-license is checked and no report is sent. No Enterprise feature exists yet, so nothing is withheld.
+The [licensing plan](../../plans/licensing.md) builds this in phases. The governance plane makes
+the installation's key pair at its first start and keeps it in its database. An administrator of
+the platform installs a license from a file, in the console or with `ehosctl`. Each node checks it
+with no network call. Each node keeps the licenses in memory and computes from its clock the
+license in force. The public keys and the revocations come in a file that each release carries.
+
+While the chart names the license server, an administrator registers the installation from the
+console or with `ehosctl`, by the device authorization grant, and the installation reports as its
+license says ([#2607](https://github.com/EmpoweredHouse/eh-os/issues/2607)). Each node may make a
+call when one is due, under a database lock of the licensing's own, so one node makes it. Each call
+goes through the egress proxy, bounded in time and size. The answer's revocations and licenses are
+checked as a file's are, and written with the version raised, so every node learns of them.
+
+Where it falls short of the target:
+
+- **No license server answers yet.** The chart names none by default, so an installation calls no
+  license server, stays unregistered until an administrator installs a license by hand, and learns
+  of a revocation only with a release. The license server and its address by default come in later
+  phases of the [licensing plan](../../plans/licensing.md).
+- **No Enterprise feature exists yet**, so nothing is withheld, and the release trusts no
+  production key yet, so no license installs outside a test.
 
 ## What it will not protect against
 
@@ -50,12 +72,16 @@ license is checked and no report is sent. No Enterprise feature exists yet, so n
   installation that does not upgrade, so a refund does not end it.
 - **A leaked signing key** can sign an Enterprise license for any period, with no report. An
   installation that installs one, or stops reporting, trusts it until it runs a release that carries
-  the revocation.
-- **The signing key is safe from the license server, not from its installation.** On
-  EmpoweredHouse's installation, a compromised governance plane or operator, the installation
-  administrator and whoever holds an OpenBao snapshot with its seal key can sign; a token it was
-  given before still signs until it expires, a short time after the application is removed; and the
-  standby key existed outside OpenBao until it was imported
-  ([D-213](../../adr/0213-an-application-signs-with-a-key-that-ehos-keeps-in-openbao-s-transit-engine-and-never-gives-it.md)).
+  the revocation. This holds for the founders' offline key and its standby, and a leaked standby
+  is revoked only by a release. Either edition's standby can also sign the revocation of
+  any key of its edition that a release marking it as standby carries, accepted by every
+  installation that runs such a release, so a leaked standby served by the license server can
+  revoke those keys whether or not it is in use. The key the license server holds can sign only Community
+  licenses that report, so a leak of it can make installations report less often, or register an
+  installation EmpoweredHouse never saw; once the Community standby is that key, its readers can
+  revoke the Community keys of older releases too. D-236 lists who can read the license server's
+  key, a much wider set than the people who run the license server: among them whoever's code
+  reaches a promoted build, whoever sets the application's secrets, the cluster's controllers and
+  administrators, whoever holds a backup, and whoever breaks into the license server.
 - **A copy of an installation's database** stays registered as the original. Revoking its license
   unregisters the copy and the original alike, and the original registers again.

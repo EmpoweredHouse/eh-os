@@ -129,7 +129,7 @@ once the first `ehos_design` tag exists.
 Making the design system public is intended: it is a sensible default, and the template shows how an
 application defines its look and that the look is the application's to change. The licence of
 ehos-tools, and with it of the package, is still open. Apache-2.0 is the likely choice, and it is the
-founders' to make ([README](../../README.md#open-contracts-and-licensing)). The fonts keep their own
+founders' to make ([README](../../README.md#license)). The fonts keep their own
 licence. The marks of EmpoweredHouse, Shugyo and EHOS are still not copied, as D-42 left them.
 
 This supersedes D-42 for where the copy lives and who refreshes it. D-42's other choices hold: one

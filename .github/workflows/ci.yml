@@ -156,8 +156,11 @@ jobs:
     env:
       MIX_ENV: test
     steps:
+      # D-212 (#2589): two commits, so the merge commit's first parent, main, is there for the test
+      # that compares the release's license keys with main's (Ehos.Licensing.KeysTest).
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          fetch-depth: 2
           persist-credentials: false
 
       # Erlang and Elixir come from .tool-versions, the same file developers use (D-27).
@@ -467,8 +470,9 @@ jobs:
         run: |
           set -euo pipefail
           net=eh-os_default
-          # The compose PostgreSQL offers no TLS, so reaching it needs the explicit opt-out (D-30).
-          db=(-e DATABASE_URL=ecto://ehos:ehos@postgres/ehos_image -e DATABASE_TLS=disable -e "SECRET_KEY_BASE=$(openssl rand -base64 48 | tr -d '\n')" -e PHX_HOST=localhost)
+          # The compose PostgreSQL offers no TLS, so reaching it needs the explicit opt-out (D-30),
+          # and without TLS there is no channel to bind the login to (D-240).
+          db=(-e DATABASE_URL=ecto://ehos:ehos@postgres/ehos_image -e DATABASE_TLS=disable -e DATABASE_CHANNEL_BINDING=disable -e "SECRET_KEY_BASE=$(openssl rand -base64 48 | tr -d '\n')" -e PHX_HOST=localhost)
           run=(--network "$net" --read-only --tmpfs /tmp)
           # D-33: the server signs credentials with a key it reads at start, mounted read-only as the
           # chart mounts it. This one is thrown away with the runner, outside the build context; the

@@ -23,7 +23,7 @@ defmodule EhosWeb.BuildController do
   | 404 | No such application |
   | 409 | `already_registered`: the run attempt registered another bundle or image |
   | 413 | A part larger than it may be (`EhosWeb.Plugs.DeploymentParts`) |
-  | 422 | `invalid`: a part missing or out of its place, with the message alone; a part refused, with `reasons`; `invalid_image`: the image is not pinned by digest |
+  | 422 | `invalid`: a part missing or out of its place, with the message alone; a part refused, with `reasons`; `invalid_image`: the image is not pinned by digest; `image_not_allowed`: the image is outside the prefixes the installation runs images from, or a pipeline's image on `ghcr.io` is outside the path of its own repository |
   | 429 | `too_many_calls`: more than 60 registrations in a minute on this node of the application and the ref its pipeline's run is on, or of the application by the same person; or more than 240 of the application; or another of the caller's registrations or deployments reading its parts on this node (`EhosWeb.PartsReaders`) |
 
   A refusal answers `{"error", "message"}`, `docs/refusals.md`'s code and its sentence. Every
@@ -200,6 +200,20 @@ defmodule EhosWeb.BuildController do
         :unprocessable_entity,
         :invalid_image,
         "The image is not pinned by digest: name it as <repository>@sha256:<64 hexadecimal digits>."
+      )
+
+  # D-237: with the prefixes the installation allows, and who adds one.
+  defp refused(conn, :image_not_allowed),
+    do: refuse(conn, :unprocessable_entity, :image_not_allowed, Ehos.Installation.image_refusal())
+
+  # D-237: a pipeline's image, with the path of the repository it runs in.
+  defp refused(conn, {:image_not_allowed, path}),
+    do:
+      refuse(
+        conn,
+        :unprocessable_entity,
+        :image_not_allowed,
+        Ehos.Images.repository_refusal(path)
       )
 
   defp refused(conn, :already_registered),

@@ -164,6 +164,13 @@ defmodule Ehos.Authority do
           "sends what it reads in an application to its provider.",
       stage: 16
     },
+    # D-212: the installation's licenses, which say which Enterprise features a company uses. Only
+    # the administrator holds it. The plan that builds it runs beside the stages, after Stage 16.
+    %{
+      name: "ehos.license.manage",
+      description: "Read the installation's licenses and install one.",
+      stage: 16
+    },
     # D-131: the console itself, which a person a process brought in through an application never
     # opens. Every other capability implies it.
     %{

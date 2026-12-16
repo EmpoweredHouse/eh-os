@@ -27,6 +27,8 @@ defmodule Ehos.Deployments do
       Ehos.Credentials,
       Ehos.DataAccess,
       Ehos.Environments,
+      Ehos.Images,
+      Ehos.Installation,
       Ehos.Landscape,
       Ehos.Mailer,
       Ehos.Principals,
@@ -77,6 +79,8 @@ defmodule Ehos.Deployments do
 
   alias Ehos.Environments
   alias Ehos.Environments.Environment
+  alias Ehos.Images
+  alias Ehos.Installation
   alias Ehos.Landscape
   alias Ehos.Repo
   alias Ehos.Resources
@@ -251,6 +255,8 @@ defmodule Ehos.Deployments do
           :forbidden
           | :not_found
           | :invalid_image
+          | :image_not_allowed
+          | {:image_not_allowed, String.t()}
           | :promotion_required
           | [String.t()]
           | :unbound
@@ -329,7 +335,11 @@ defmodule Ehos.Deployments do
 
   With `credential_jti:`, the credential a pipeline called with, whose exchange names the run the
   deployment came from; with `stated:`, what a person states of it (`stated_source/2`). The
-  deployment keeps either as its `source` (D-129), and nothing is decided on it.
+  deployment keeps either as its `source` (D-129), and nothing is decided on it. A
+  pipeline's image on `ghcr.io`, its build's too, is refused, and recorded, as
+  `{:image_not_allowed, path}` when it is outside `path`, the repository's that GitHub's token
+  named (`Ehos.Images.within_repository?/2`, D-237); a pipeline's credential whose exchange is not
+  found is refused as `:forbidden`. A person's image is not narrowed.
 
   With `documents:`, the bytes of each graph document of the application's domains (D-123), read
   as `Ehos.Landscape.read/2` reads them once the manifest names the application, before the
@@ -378,6 +388,7 @@ defmodule Ehos.Deployments do
     with :ok <- Checks.deploys_there(scope, environment, "deployment.deploy"),
          :ok <- Checks.not_production(scope, environment, about, "deployment.deploy"),
          :ok <- pinned(scope, image, about),
+         :ok <- within_repository(scope, image, about, Keyword.get(opts, :credential_jti)),
          {:ok, parsed} <- deploying(scope, document, about),
          # D-135: what is recorded from here on names the hosts, refused or allowed.
          about = about |> Map.merge(egress_details(parsed)) |> Map.merge(events_details(parsed)),
@@ -630,6 +641,43 @@ defmodule Ehos.Deployments do
         )
 
       {:error, :invalid_image}
+    end
+  end
+
+  # D-237: a pipeline's image on ghcr.io is its own repository's, as GitHub's token names it, a
+  # build's too; a person's is not narrowed. A pipeline's credential whose exchange is not found
+  # names no repository, and deploys nothing.
+  defp within_repository(%Scope{deployment_identity: %{}} = scope, image, about, jti) do
+    case Source.token(scope, jti) do
+      %{"repository" => repository} when is_binary(repository) ->
+        within_path(scope, image, about, Images.repository_path(repository))
+
+      _none ->
+        _ =
+          Audit.refused(scope, "deployment.deploy", :forbidden,
+            capability: @deploy,
+            details: about
+          )
+
+        {:error, :forbidden}
+    end
+  end
+
+  defp within_repository(_scope, _image, _about, _jti), do: :ok
+
+  defp within_path(scope, image, about, path) do
+    if Images.within_repository?(image, path) do
+      :ok
+    else
+      details = Map.merge(about, %{"image" => image, "allowed_repository" => path})
+
+      _ =
+        Audit.refused(scope, "deployment.deploy", :image_not_allowed,
+          capability: @deploy,
+          details: details
+        )
+
+      {:error, {:image_not_allowed, path}}
     end
   end
 
@@ -925,6 +973,17 @@ defmodule Ehos.Deployments do
   defp assistant_document(%{document: document}), do: document
   defp assistant_document(document), do: document
 
+  # The image with the prefixes refused, for the record, as `Ehos.Builds` keeps it.
+  defp image_allowed(image) do
+    case Installation.image_allowed(image) do
+      :ok ->
+        :ok
+
+      {:error, reason, details: details} ->
+        {:error, reason, details: Map.put(details, "image", image)}
+    end
+  end
+
   defp decided(scope, environment, image, parsed, opts) do
     name = parsed.manifest.application
     runtime = parsed.manifest.runtime
@@ -941,6 +1000,11 @@ defmodule Ehos.Deployments do
          known = Applications.lock_application({:name, name}),
          at = Checks.authority_scope(known, environment),
          :ok <- allowed(scope, @deploy, at),
+         # D-237: an image the installation's environments would not run, whether deployed or
+         # promoted, whose approval comes here without deploy/5's checks. After the capability
+         # (on an approval, the requester's, and the approver holds ehos.release.approve there),
+         # so the refusal goes only to someone who governs the application there.
+         :ok <- image_allowed(image),
          :ok <- Checks.its_own(environment, known),
          # D-175: a registered workload never changes its kind. After the capability, so the
          # refusal tells only a person who may deploy the application there what it was

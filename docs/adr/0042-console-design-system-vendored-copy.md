@@ -125,7 +125,7 @@ substitute for generic icons, and that choice is made when the shell is.
 through `<.icon>`. Lucide is not adopted.
 
 **Open: the marks.** The EmpoweredHouse, Shugyo and EHOS marks are trademarks, and the repository
-has no license yet ([README](../../README.md#open-contracts-and-licensing)). Whether they may be
+has no license yet ([README](../../README.md#license)). Whether they may be
 committed, and under what notice, is for the founders. Until they decide, no mark is copied, and the
 console shows its name as text.
 

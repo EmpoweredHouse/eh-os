@@ -23,6 +23,7 @@ defmodule Ehos.Installation do
       Ehos.Credentials,
       Ehos.DNS,
       Ehos.Environments,
+      Ehos.Images,
       Ehos.Repo,
       Ehos.Version
     ],
@@ -39,7 +40,13 @@ defmodule Ehos.Installation do
   alias Ehos.Installation.Domain
   alias Ehos.Installation.FourEyes
   alias Ehos.Installation.Installed
+  alias Ehos.Installation.Settings
   alias Ehos.Repo
+
+  @who_takes_the_password "If a person on the path to the database holds a certificate that " <>
+                            "EHOS trusts for it, that person can take the password. "
+  @raise_channel_binding "Set governance.database.channelBinding to require in the chart if " <>
+                           "the database offers TLS and channel binding."
 
   @environment_label Ehos.Cluster.environment_label()
   @application_label Ehos.Cluster.application_label()
@@ -105,6 +112,7 @@ defmodule Ehos.Installation do
           description: description(),
           ehos: ehos(),
           four_eyes: four_eyes(),
+          database_channel_binding: channel_binding(),
           nodes: [node_reading()] | nil,
           quotas: :available | :unavailable,
           usage: :available | :unavailable,
@@ -122,6 +130,51 @@ defmodule Ehos.Installation do
     end
   end
 
+  @typedoc "How the governance plane's login to its own database is bound to TLS (D-240)."
+  @type channel_binding :: :require | :prefer | :disable
+
+  @doc """
+  The channel binding the governance plane signs in to its own database with (D-240): `:require`
+  unless the chart's `governance.database.channelBinding` lowered it. Part of the reading, and
+  shown before it is read.
+  """
+  @spec database_channel_binding() :: channel_binding()
+  def database_channel_binding, do: Settings.current().database_channel_binding()
+
+  @doc """
+  What the governance plane's channel binding leaves open, and what to set, when the chart
+  lowered it: the console's installation page shows it, and the server logs it as it starts.
+  `nil` at `:require`.
+  """
+  @spec database_channel_binding_risk() :: String.t() | nil
+  def database_channel_binding_risk, do: channel_binding_risk(database_channel_binding())
+
+  defp channel_binding_risk(:require), do: nil
+
+  defp channel_binding_risk(:prefer),
+    do:
+      "EHOS signs in to its own database with channel binding at prefer, not require. " <>
+        @who_takes_the_password <>
+        "With some certificates, that person can also pass the sign-in on. " <>
+        @raise_channel_binding
+
+  defp channel_binding_risk(:disable),
+    do:
+      "EHOS signs in to its own database without channel binding. If TLS is off, any person " <>
+        "on the path to the database can take the password and pass the sign-in on. With " <>
+        "TLS, a person there who holds a certificate that EHOS trusts for it can do the same. " <>
+        @raise_channel_binding
+
+  @doc """
+  Logs, as the governance plane's server starts, what its channel binding leaves open when the
+  chart lowered it (D-240).
+  """
+  @spec log_database_channel_binding() :: :ok
+  def log_database_channel_binding do
+    if risk = database_channel_binding_risk(), do: Logger.warning(risk)
+    :ok
+  end
+
   @typedoc "Whether four eyes holds on promotions, and since when (`four_eyes/0`)."
   @type four_eyes :: %{on: boolean(), since: DateTime.t() | nil}
 
@@ -135,6 +188,64 @@ defmodule Ehos.Installation do
   """
   @spec four_eyes() :: four_eyes()
   defdelegate four_eyes, to: FourEyes
+
+  @doc """
+  The registry prefixes an environment runs images from (`environments.allowedImagePrefixes`,
+  D-237), or `nil` when the governance plane was started without them, and checks none.
+  """
+  @spec allowed_image_prefixes() :: [String.t(), ...] | nil
+  def allowed_image_prefixes, do: Settings.current().allowed_image_prefixes()
+
+  @doc """
+  Whether an environment of this installation runs `image`, as the image policy
+  `ehos-environment-images` decides (`Ehos.Images`): `:ok`, or `:image_not_allowed` with the
+  prefixes it allows as the details a refusal records (D-237). Every image is `:ok` when
+  `allowed_image_prefixes/0` is `nil`: the admission policy still bounds what runs.
+  """
+  @spec image_allowed(String.t()) ::
+          :ok | {:error, :image_not_allowed, [details: %{String.t() => [String.t()]}]}
+  def image_allowed(image) when is_binary(image),
+    do: image_allowed(image, allowed_image_prefixes())
+
+  defp image_allowed(_image, nil), do: :ok
+
+  defp image_allowed(image, prefixes) do
+    if Ehos.Images.allowed?(image, prefixes),
+      do: :ok,
+      else: {:error, :image_not_allowed, details: %{"allowed_prefixes" => prefixes}}
+  end
+
+  @doc """
+  What a refusal as `:image_not_allowed` says (`image_allowed/1`): the prefixes this installation
+  runs images from, and how an operator adds one.
+  """
+  @spec image_refusal() :: String.t()
+  def image_refusal, do: image_refusal(allowed_image_prefixes())
+
+  defp image_refusal([_ | _] = prefixes), do: Ehos.Images.refusal(prefixes)
+
+  # Started without them, it refuses no image; a refusal said after a restart without them.
+  defp image_refusal(nil),
+    do:
+      "This installation does not run images under the prefix of the image. Ask an operator " <>
+        "to add its prefix with `ehosctl upgrade --allowed-image-prefix <prefix>`."
+
+  @doc """
+  Logs, as the governance plane's server starts, that it checks no image's prefix when it was
+  started without `EHOS_IMAGES_ALLOWED` (D-237): its deployments are still bounded by the image
+  policy, which refuses their pods instead.
+  """
+  @spec log_unchecked_images() :: :ok
+  def log_unchecked_images do
+    if is_nil(allowed_image_prefixes()),
+      do:
+        Logger.warning(
+          "EHOS_IMAGES_ALLOWED is not set: EHOS checks no image against the prefixes an " <>
+            "environment runs images from, and the image policy refuses the pods of one outside them"
+        )
+
+    :ok
+  end
 
   @doc """
   Whether four eyes holds: off unless the installation's chart turned it on
@@ -223,29 +334,36 @@ defmodule Ehos.Installation do
   The configuration `config/runtime.exs` gives this module from the environment `env`
   (`System.get_env/0`'s map): `domain_records:` from `EHOS_DOMAIN_RECORDS`
   (`Ehos.Installation.Domain.values_from_env/1`); `allowed_domains:` from `EHOS_DOMAINS_ALLOWED`,
-  a JSON list of the domains a person may map (D-155), empty when it is unset; and `four_eyes:`
-  from `EHOS_PROMOTION_FOUR_EYES`, `"true"` or `"false"`, and off when it is unset (D-128). Raises
-  `ArgumentError` on values that are not the records', domains that are not lowercase A-labels of
-  at least two labels, or four eyes that are neither, so a mistyped value is never taken for
-  another. What the installer said the installation is, `EHOS_INSTALLATION`, is
+  a JSON list of the domains a person may map (D-155), empty when it is unset;
+  `allowed_image_prefixes:` from `EHOS_IMAGES_ALLOWED`, a JSON list of the registry prefixes an
+  environment runs images from (D-237), each as the chart checks it, `nil` when it is unset; and
+  `four_eyes:` from `EHOS_PROMOTION_FOUR_EYES`, `"true"` or `"false"`, and off when it is unset
+  (D-128). Raises `ArgumentError` on values that are not the records', domains that are not
+  lowercase A-labels of at least two labels, prefixes that are not registry prefixes, or four eyes
+  that are neither, so a mistyped value is never taken for another. What the installer said the
+  installation is, `EHOS_INSTALLATION`, is
   `Ehos.Console.from_env!/1`'s.
 
       iex> Ehos.Installation.from_env!(%{})
-      [domain_records: :off, allowed_domains: [], four_eyes: false]
+      [domain_records: :off, allowed_domains: [], allowed_image_prefixes: nil, four_eyes: false]
       iex> Ehos.Installation.from_env!(%{"EHOS_PROMOTION_FOUR_EYES" => "true"})[:four_eyes]
       true
       iex> Ehos.Installation.from_env!(%{"EHOS_DOMAINS_ALLOWED" => ~s(["client.example"])})[:allowed_domains]
       ["client.example"]
+      iex> Ehos.Installation.from_env!(%{"EHOS_IMAGES_ALLOWED" => ~s(["ghcr.io/empoweredhouse/"])})[:allowed_image_prefixes]
+      ["ghcr.io/empoweredhouse/"]
   """
   @spec from_env!(%{optional(String.t()) => String.t()}) :: [
           domain_records: Domain.said(),
           allowed_domains: [String.t()],
+          allowed_image_prefixes: [String.t(), ...] | nil,
           four_eyes: boolean()
         ]
   def from_env!(env) do
     [
       domain_records: domain_records!(env),
       allowed_domains: allowed_domains!(env["EHOS_DOMAINS_ALLOWED"]),
+      allowed_image_prefixes: allowed_image_prefixes!(env["EHOS_IMAGES_ALLOWED"]),
       four_eyes: FourEyes.from_env!(env)
     ]
   end
@@ -273,6 +391,28 @@ defmodule Ehos.Installation do
       _other ->
         raise ArgumentError, "EHOS_DOMAINS_ALLOWED: not a JSON list of domains"
     end
+  end
+
+  # The chart's own check (`ehos.allowedImagePrefixes`): a registry, with an optional port and
+  # path, ending in a slash.
+  @image_prefix ~r/\A[a-z0-9]([a-z0-9._-]*[a-z0-9])?(:[0-9]+)?(\/[a-z0-9._-]+)*\/\z/
+
+  defp allowed_image_prefixes!(nil), do: nil
+
+  defp allowed_image_prefixes!(json) do
+    case Jason.decode(json) do
+      {:ok, [_ | _] = prefixes} ->
+        image_prefixes!(prefixes)
+
+      _other ->
+        raise ArgumentError, "EHOS_IMAGES_ALLOWED: not a JSON list of registry prefixes"
+    end
+  end
+
+  defp image_prefixes!(prefixes) do
+    if Enum.all?(prefixes, &(is_binary(&1) and Regex.match?(@image_prefix, &1))),
+      do: Enum.uniq(prefixes),
+      else: raise(ArgumentError, "EHOS_IMAGES_ALLOWED: a prefix is not a registry prefix")
   end
 
   @doc """
@@ -356,6 +496,7 @@ defmodule Ehos.Installation do
       description: description(),
       ehos: ehos(),
       four_eyes: four_eyes(),
+      database_channel_binding: database_channel_binding(),
       nodes: nodes && nodes(nodes, node_metrics),
       quotas: if(quotas, do: :available, else: :unavailable),
       usage: if(node_metrics && pod_metrics, do: :available, else: :unavailable),

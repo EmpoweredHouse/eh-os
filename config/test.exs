@@ -9,6 +9,8 @@ config :bcrypt_elixir, :log_rounds, 1
 # to provide built-in test partitioning in CI environment.
 # Run `mix help test` for more information.
 config :ehos, Ehos.Repo,
+  # D-240: a local database without TLS has no channel to bind the login to.
+  channel_binding: :disable,
   username: "ehos",
   password: "ehos",
   hostname: "localhost",
@@ -99,6 +101,11 @@ config :ehos, EhosWeb.Settings, impl: EhosWeb.SettingsMock
 # on, since the tests of promotion prove it on; those of an installation of one person stub it off
 # themselves.
 config :ehos, Ehos.Installation.Settings, impl: Ehos.Installation.SettingsMock
+# D-212: a test that installs a license trusts a key of its own.
+config :ehos, Ehos.Licensing.Release, impl: Ehos.Licensing.ReleaseMock
+# D-212: the license server's address, and the calls to it, which a test stubs or expects.
+config :ehos, Ehos.Licensing.Server, impl: Ehos.Licensing.ServerMock
+config :ehos, Ehos.Licensing.Client, impl: Ehos.Licensing.ClientMock
 config :ehos, Ehos.Console.Settings, impl: Ehos.Console.SettingsMock
 config :ehos, Ehos.DataAccess.Settings, impl: Ehos.DataAccess.SettingsMock
 config :ehos, Ehos.Gateway.Governance, impl: Ehos.Gateway.GovernanceMock
@@ -133,7 +140,8 @@ config :ehos, Ehos.Environments.ShownStatus, impl: Ehos.Environments.ShownStatus
 # (Ehos.Installation.Domain.Checker.pass/0) and the mapped domains themselves
 # (Ehos.Domains.Checker.pass/0), prune ended sign-in sessions themselves
 # (Ehos.SignIn.prune_ended_sessions/0), ask the database for the trusted repositories, whose rows
-# are each test's own, and flush the counters themselves.
+# are each test's own, start their own licensing process (Ehos.Licensing.Node), and flush the
+# counters themselves.
 config :ehos, Ehos.Application,
   starts: [
     poller: false,
@@ -145,6 +153,7 @@ config :ehos, Ehos.Application,
     data_sessions: false,
     pruner: false,
     trusted: false,
+    licensing: false,
     refusals_flush: false,
     unrecorded_flush: false
   ]

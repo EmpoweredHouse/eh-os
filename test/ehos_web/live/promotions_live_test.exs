@@ -1441,6 +1441,25 @@ defmodule EhosWeb.PromotionsLiveTest do
     refute Repo.exists?(Promotion)
   end
 
+  # D-237: the console names the prefixes, as the API does.
+  @tag evidence: "D-237"
+  test "a request for an image the installation does not run names the prefixes", c do
+    stub(Ehos.Installation.SettingsMock, :allowed_image_prefixes, fn -> ["quay.io/acme/"] end)
+
+    {:ok, view, _html} =
+      c.conn |> log_in_person(c.developer) |> live(~p"/applications/ledger/promotions")
+
+    view |> element("#promote-#{c.candidate.id}-#{c.production.name}") |> render_click()
+
+    assert has_element?(
+             view,
+             "#flash-error",
+             "This installation runs only images under quay.io/acme/."
+           )
+
+    refute Repo.exists?(Promotion)
+  end
+
   # #649: in step 6's check the approver, who may deploy too, clicked Promote, which withdrew the
   # waiting request and made them its requester, so four eyes hid Approve.
   test "an approver who may deploy is led to the waiting request, not offered Promote", c do

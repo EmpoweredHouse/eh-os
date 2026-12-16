@@ -1,7 +1,8 @@
 defmodule EhosWeb.InstallationFrameTest do
   # The installation is one object (D-223): each of its pages draws its header and its one row of
   # tabs, marks the tab it shows, and shows only the tabs whose pages let the reader in (D-82).
-  use EhosWeb.ConnCase, async: true
+  # The License page makes the installation's key pair, one row (Ehos.LicensingFixtures).
+  use EhosWeb.ConnCase, async: true, group: :licensing
 
   import Phoenix.LiveViewTest
   import Ehos.AccountsFixtures
@@ -14,7 +15,7 @@ defmodule EhosWeb.InstallationFrameTest do
   @moduletag evidence: "D-223"
   @moduletag :capture_log
 
-  @tabs ~w(overview environments templates resources domains assistant-clients mail logs audit)
+  @tabs ~w(overview environments templates resources domains assistant-clients license mail logs audit)
 
   setup %{conn: conn} do
     administrator = person_fixture()
@@ -49,6 +50,7 @@ defmodule EhosWeb.InstallationFrameTest do
       {~p"/installation/resources", "resources"},
       {~p"/installation/domains", "domains"},
       {~p"/installation/assistant-clients", "assistant-clients"},
+      {~p"/installation/license", "license"},
       {~p"/installation/logs", "logs"},
       {~p"/installation/audit", "audit"}
     ]

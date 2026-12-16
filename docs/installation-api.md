@@ -39,6 +39,7 @@ A refused read is recorded as `installation.read`; an allowed one is not.
     "installed_at": "2026-10-20T09:30:00.000000Z"
   },
   "four_eyes": {"on": false, "since": "2026-10-20T11:50:18.000000Z"},
+  "database_channel_binding": "require",
   "quotas": "available",
   "usage": "available",
   "nodes": [
@@ -87,6 +88,13 @@ A refused read is recorded as `installation.read`; an allowed one is not.
   and `since` when a starting server found it changed to that, recorded as
   `installation.four_eyes` in the audit record (#749). `since` is null until a change is recorded:
   the first start that records it says what it was then, not since when.
+- **`database_channel_binding`** says how the governance plane binds its sign-in to its own
+  database to the TLS connection. It is `require`, or `prefer` or `disable`. The chart's
+  `governance.database.channelBinding` can lower it for a database of the installer's own. At
+  `prefer` or `disable`, if a person on the path to the database holds a certificate that EHOS
+  trusts for it, that person can take the password. That person can sometimes also pass the
+  sign-in on ([D-240](adr/0240-ehos-and-its-applications-require-channel-binding-on-a-database-login-and-a-database-outside-the-installation-can-lower-it.md)).
+  An EHOS before this field leaves it out.
 - **CPU is in millicores and memory in bytes**, whole numbers, as Kubernetes counts them.
 - **A node** has its `capacity`, what it lets pods have of it (`allocatable`), and what it uses now
   (`used`).
@@ -409,3 +417,124 @@ allowed or refused. A refused read is recorded as `assistant_client.read`.
 | 422 | `port` | The URL names a port other than 443 |
 | 422 | `unknown_assistant` | `known` names no AI assistant that EHOS knows |
 | 422 | `host_not_named` | The chart does not name the host of the URL |
+
+## The license
+
+A license turns on the Enterprise features that it names. EHOS runs in full without one. These
+calls read the licenses of the installation and install a license from its file. The console's
+**License** page does the same, through the same functions. Each call needs `ehos.license.manage`
+at the whole platform, which only `ehos.administrator` grants. EHOS checks a license on the
+installation, with no connection to EmpoweredHouse.
+
+| Call | Answer |
+| --- | --- |
+| `GET /api/v1/license` | 200, the reading below |
+| `POST /api/v1/license` | 201, the license that EHOS installed |
+| `POST /api/v1/license/register` | 201, the code to enter on the license server |
+| `POST /api/v1/license/refresh` | 200, the reading after the report |
+| `PUT /api/v1/license/report` | 200, how the installation reports |
+
+The body of `POST` holds the license as its file holds it:
+
+```json
+{"license": "eyJhbGciOiJFZDI1NTE5Ii..."}
+```
+
+The reading:
+
+```json
+{
+  "identifier": "Jm4m0J3rkq9tZr6lJb5u3Xb2bJ1qk0bG6qkQ1vZ0b4E",
+  "state": "ee",
+  "in_force": {"jti": "...", "edition": "ee", "org": "Kestrow", "features": ["..."],
+               "report": 7, "issued_at": "2026-12-16T10:00:00Z",
+               "not_before": "2026-12-16T10:00:00Z", "expires_at": "2027-12-16T10:00:00Z",
+               "in_force": true},
+  "licenses": [],
+  "known_features": [],
+  "server": "https://get-license.empowered.house",
+  "registration": null,
+  "report": {"full": true, "next_at": "2026-12-23T10:00:00Z",
+             "last": {"body": "eyJhbGciOiJFZDI1NTE5Ii...", "sent_at": "2026-12-16T10:00:00Z",
+                      "result": "ok"}}
+}
+```
+
+- `identifier` is the identifier of the installation. A license names it, so a license works on
+  one installation only.
+- `state` is `unregistered` with no license, `ce` with a Community license in force, `ee` with an
+  Enterprise license in force, and `ee_lapsed` when the last Enterprise license has ended.
+- `in_force` is the license in force, or `null`. It is the newest Enterprise license whose period
+  includes the current time, or else the newest Community license.
+- `licenses` lists each license that the installation holds, the newest first.
+- `report` is the number of days between two reports, or `none`.
+- `expires_at` is `null` for a Community license, which has no end.
+- `known_features` lists the Enterprise features that this version of EHOS knows. A license can
+  name a feature that is not in the list; the feature stays off.
+- `server` is the address of the license server, or `null`. If it is `null`, the installation makes
+  no call to the license server, and an administrator installs each license from its file.
+- `registration` is the last registration that an administrator started, or `null`.
+- `report` says how the installation reports. `full` is `false` when the installation sends only
+  the minimum of the report. `next_at` is when the next report is due, or `null`. `last` is the
+  last report, or `null`.
+- `last.body` is the report exactly as EHOS sent it: a JWT that the installation signed.
+- `last.result` is `ok` when the license server answered. Otherwise it is the reason, such as
+  `timeout`, `unreachable` or a code of the license server, such as `stale_report`.
+
+### Register the installation
+
+`POST /api/v1/license/register` asks the license server for a code. It has no body. The answer:
+
+```json
+{
+  "user_code": "KQTR-WMZB",
+  "verification_uri": "https://get-license.empowered.house/register",
+  "verification_uri_complete": "https://get-license.empowered.house/register?code=KQTR-WMZB",
+  "expires_at": "2026-12-16T10:15:00Z",
+  "state": "pending"
+}
+```
+
+Open the address, sign in, and enter the code. Compare the identifier of the installation on that
+page with `identifier`. EHOS then polls the license server, and keeps the Community license that
+it receives. Read `GET /api/v1/license` to see the registration: its `state` changes from
+`pending` to `registered`, `denied`, `expired` or `failed`.
+
+### Send the report now
+
+`POST /api/v1/license/refresh` sends the report now, as **Check now** on the License page does.
+It has no body. EHOS keeps the licenses and the revocations that the answer brings, and answers the
+reading. If the license server does not answer within 10 seconds, EHOS answers `502`. The licenses
+that the installation holds stay in force.
+
+### Send the full report or only its minimum
+
+`PUT /api/v1/license/report` with `{"report": "on"}` sends the full report from now on. With
+`{"report": "off"}`, EHOS sends only the minimum: the identifier of the installation, the license
+and the version of EHOS. The answer to the minimum report still brings licenses and revocations.
+
+Each installation is recorded as `license.install`, allowed or refused. A refused read is recorded
+as `license.read`. A registration is recorded as `license.register`, a report now as
+`license.refresh`, and a change of the report as `license.report`.
+
+| Status | `error` | When |
+| --- | --- | --- |
+| 403 | `forbidden` | `ehos.license.manage` is not held at the whole platform |
+| 422 | `malformed`, `typ`, `alg`, `key_in_header`, `claims` | The file is not a license of EHOS |
+| 422 | `kid_unknown` | This version of EHOS does not know the key that signed the license |
+| 422 | `kid_revoked` | The key that signed the license is revoked |
+| 422 | `signature` | The signature does not match the content of the license |
+| 422 | `kid_edition` | The key that signed the license does not sign licenses of its edition and report |
+| 422 | `iss` | EmpoweredHouse did not issue the license |
+| 422 | `sub` | The license is for another installation |
+| 422 | `edition`, `features`, `report`, `exp` | A claim of the license is not valid |
+| 422 | `iat` | The license was issued after the time of the installation, by more than 60 seconds |
+| 422 | `expired` | The Enterprise license has ended |
+| 422 | `jti_revoked` | EmpoweredHouse revoked the license |
+| 422 | `superseded` | The installation holds a later license that replaces this one, so EHOS did not keep it |
+| 409 | `off` | The chart sets no address of the license server |
+| 409 | `unregistered` | The installation holds no license, so it sends no report |
+| 409 | `no_report` | The license in force allows no report |
+| 422 | `invalid_report` | `report` is not `on` or `off` |
+| 502 | `license_server` | The license server did not answer, or did not answer as the protocol says. The licenses stay in force |
+| 503 | `upgrade` | An upgrade of EHOS is in progress |
