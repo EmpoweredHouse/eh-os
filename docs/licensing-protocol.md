@@ -47,7 +47,8 @@ next release carries it as a signing key, with a new standby key.
 
 A release never removes a `kid`. To revoke a key, a release marks its `kid` as revoked. For each
 edition, a release carries exactly one standby key that is not revoked. If the file of keys lists
-a `kid` two times, or has an unknown edition or role, the installation trusts none of its keys.
+a `kid` two times, or has an unknown edition or role, the governance plane does not start. So it
+trusts no key of that file.
 
 No header of a signed token carries a key (`jwk`, `jku`, `x5u` or `x5c`). The receiver refuses a
 token whose header has one.
