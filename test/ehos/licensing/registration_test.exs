@@ -5,6 +5,7 @@ defmodule Ehos.Licensing.RegistrationTest do
 
   import Hammox
 
+  alias Ehos.ClockMock
   alias Ehos.Licensing.{ClientImpl, ClientMock, Registration, ReleaseMock, Report, Store}
   alias Ehos.LicensingFakeServer, as: FakeServer
   alias Ehos.LicensingProtocolExamples, as: Examples
@@ -106,6 +107,30 @@ defmodule Ehos.Licensing.RegistrationTest do
     assert_received {:meanwhile, {:wait, 11}}
     assert length(FakeServer.requests(server)) == 2
   end
+
+  test "a poll that waited for the lock claims from when it took the lock" do
+    server = FakeServer.start(["01-device-authorization", "06-token-success"])
+    t0 = time("01-device-authorization")
+    opts = [plug: FakeServer.plug(server)]
+    assert {:ok, _registration} = Registration.start(@server, nil, t0, opts)
+    test = self()
+
+    # 8 seconds pass while this node waits for the lock; then its call is open.
+    {:ok, ticks} = Agent.start_link(fn -> [0, 8_000] end)
+    stub(ClockMock, :monotonic_ms, fn -> Agent.get_and_update(ticks, &monotonic/1) end)
+
+    mock_token(fn server, form, opts ->
+      send(test, {:claimed, Store.registration().next_poll_at})
+      ClientImpl.token(server, form, opts)
+    end)
+
+    assert Registration.poll(@server, t0 + 5, opts) == {:done, :registered}
+    assert_received {:claimed, claimed}
+    assert claimed == t0 + 5 + 8 + 20
+  end
+
+  defp monotonic([t]), do: {t, [t]}
+  defp monotonic([t | rest]), do: {t, rest}
 
   defp mock_token(token), do: expect(ClientMock, :token, token)
 

@@ -65,13 +65,14 @@ defmodule Ehos.Licensing.Registration do
   """
   @spec poll(String.t(), integer(), keyword()) :: poll()
   def poll(server, now, opts \\ []) do
-    {:ok, claimed} = Repo.transact(fn -> {:ok, claimed(now)} end)
-    polled(claimed, server, now, opts)
+    {:ok, {claimed, locked}} = Repo.transact(fn -> {:ok, claimed(now)} end)
+    polled(claimed, server, locked, opts)
   end
 
+  # The claim counts from when the lock was taken, so a wait for it does not eat into the claim.
   defp claimed(now) do
-    :ok = Store.lock_calls()
-    due(Store.registration(), now)
+    {:ok, locked} = Clock.timed(now, &Store.lock_calls/0)
+    {due(Store.registration(), locked), locked}
   end
 
   defp due(%PendingRegistration{state: :pending} = registration, now) do
