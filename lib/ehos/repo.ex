@@ -9,14 +9,14 @@ defmodule Ehos.Repo do
     otp_app: :ehos,
     adapter: Ecto.Adapters.Postgres
 
-  alias Ehos.Repo.ChannelBinding
+  alias Ehos.ChannelBinding
   alias Ehos.Repo.TLS
   alias Ehos.Repo.URL
 
   @doc """
   The options `config/runtime.exs` gives this repository in production, from the environment
   `env` (`System.get_env/0`'s map): the URL (`Ehos.Repo.URL`), TLS (`Ehos.Repo.TLS`), the channel
-  binding from `DATABASE_CHANNEL_BINDING` (`Ehos.Repo.ChannelBinding`, D-240), the pool's size
+  binding from `DATABASE_CHANNEL_BINDING` (`Ehos.ChannelBinding`, D-240), the pool's size
   from `POOL_SIZE`, 10 unless set, and IPv6 when `ECTO_IPV6` is `true` or `1`.
 
   Raises `ArgumentError` for what those modules refuse, and when `DATABASE_TLS=disable` comes
