@@ -11,8 +11,8 @@ defmodule EhosWeb.LicenseLiveTest do
 
   alias Ehos.Accounts.Scope
   alias Ehos.Licensing
-  alias EhosWeb.LicenseLive
   alias Ehos.Licensing.{ClientMock, ReleaseMock, ServerMock}
+  alias EhosWeb.LicenseLive
 
   @moduletag :capture_log
   @moduletag evidence: "D-212"
@@ -94,7 +94,7 @@ defmodule EhosWeb.LicenseLiveTest do
   test "registers: shows the code to enter and the address", c do
     stub(ServerMock, :address, fn -> "https://get-license.empowered.house" end)
 
-    expect(ClientMock, :device_authorization, fn _server, _form, _opts ->
+    expect(ClientMock, :device_authorization, 2, fn _server, _form, _opts ->
       {:ok,
        %{
          device_code: "device-code",
@@ -115,6 +115,12 @@ defmodule EhosWeb.LicenseLiveTest do
              view,
              ~s(#license-verification[href="https://get-license.empowered.house/register?code=KQTR-WMZB"])
            )
+
+    # A second click keeps the one reread the first scheduled, rather than start another.
+    reread = :sys.get_state(view.pid).socket.assigns.reread
+    assert is_reference(reread)
+    view |> element("#register-license") |> render_click()
+    assert :sys.get_state(view.pid).socket.assigns.reread == reread
   end
 
   test "Check now shows the last report exactly as sent, and a failure leaves the license", c do

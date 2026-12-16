@@ -193,7 +193,7 @@ defmodule EhosWeb.LicenseLive do
       {:ok, reading} ->
         {:ok,
          socket
-         |> assign(:reading, reading)
+         |> assign(reading: reading, reread: nil)
          |> rereads()
          |> allow_upload(:license,
            accept: :any,
@@ -266,15 +266,20 @@ defmodule EhosWeb.LicenseLive do
   end
 
   # While a registration waits for its code, the page reads again every few seconds: the license
-  # may come through any node.
+  # may come through any node. One reread is scheduled at a time, however often a person clicks.
   @impl true
-  def handle_info(:reread, socket), do: {:noreply, socket |> reread() |> rereads()}
+  def handle_info(:reread, socket),
+    do: {:noreply, socket |> assign(:reread, nil) |> reread() |> rereads()}
 
-  defp rereads(socket) do
+  defp rereads(%{assigns: %{reread: nil}} = socket) do
     pending? = match?(%{state: :pending}, socket.assigns.reading.registration)
-    _ = if pending? and connected?(socket), do: Process.send_after(self(), :reread, 5_000)
-    socket
+
+    if pending? and connected?(socket),
+      do: assign(socket, :reread, Process.send_after(self(), :reread, 5_000)),
+      else: socket
   end
+
+  defp rereads(socket), do: socket
 
   defp reported(true), do: "EHOS sends the full report from now on."
   defp reported(false), do: "EHOS sends only the minimum of the report from now on."
