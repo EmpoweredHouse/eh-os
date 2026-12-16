@@ -39,12 +39,64 @@ defmodule Ehos.ImageEnvironmentTest do
     assert Enum.filter(Map.keys(ImageEnvironment.image()), &String.ends_with?(&1, "*")) == []
     assert Enum.filter(Map.keys(ImageEnvironment.release()), &String.ends_with?(&1, "*")) == []
 
-    for {name, pattern} <- ImageEnvironment.release(),
-        do: assert({name, Regex.compile(pattern)} |> elem(1) |> elem(0) == :ok)
+    assert Enum.reject(ImageEnvironment.release(), fn {_name, pattern} ->
+             match?({:ok, _}, Regex.compile(pattern)) and pattern =~ ~r/\A\^.*\$\z/
+           end) == []
   end
 
   test "every name the chart or the operator sets on a container of the image is on the pod list" do
     assert Enum.reject(set_names(), &ImageEnvironment.pod?/1) == []
+  end
+
+  test "the chart's templates of the image write no entry in a form the scan cannot read" do
+    assert Enum.flat_map(image_templates(), &unread_entries/1) == []
+  end
+
+  describe "the scan of a template" do
+    test "reads a name in each form YAML gives it" do
+      template = """
+      env:
+        - name: PLAIN
+        - name: "DOUBLE"
+        - name: 'SINGLE'
+        - name: COMMENTED # why
+        - value: x
+          name: SECOND_KEY
+        - {value: x, name: FLOW}
+      metadata:
+        name: {{ $name }}
+        name: ehos-governance
+      """
+
+      assert template_names(template) ==
+               ~w(PLAIN DOUBLE SINGLE COMMENTED SECOND_KEY FLOW)
+    end
+
+    test "refuses an entry in flow form, whose name it reads only in part" do
+      assert unread_entries({"t.yaml", "env:\n  - {name: \"A\", value: x}\n"}) == [
+               "t.yaml writes an entry in flow form, which the scan does not read: - {name: \"A\", value: x}"
+             ]
+    end
+  end
+
+  describe "the scan of a builder" do
+    test "reads a name in a string, a word list or a sigil" do
+      code = ~S"""
+      %{"name" => "QUOTED"}
+      for name <- ~w(WORD_ONE WORD_TWO), do: name
+      ~s(SIGIL)
+      "ALL"
+      """
+
+      assert Enum.sort(builder_names(code)) == ~w(QUOTED SIGIL WORD_ONE WORD_TWO)
+    end
+
+    test "counts a module as a builder of the image however it reads the image" do
+      for code <- ["settings.image", "%{image: image} = settings", "settings[:image]"],
+          do: assert(builder?(code), code)
+
+      refute builder?(~s("image" => workload.image))
+    end
   end
 
   test "every name on the pod list is set by the chart or the operator" do
@@ -72,7 +124,7 @@ defmodule Ehos.ImageEnvironmentTest do
   test "each module of the operator that builds a pod of the image is read" do
     builders =
       for file <- Path.wildcard(Path.join(@operator, "*.ex")),
-          File.read!(file) =~ "settings.image",
+          builder?(File.read!(file)),
           do: Path.basename(file, ".ex")
 
     assert Enum.sort(builders) == Enum.sort(@builders)
@@ -94,13 +146,29 @@ defmodule Ehos.ImageEnvironmentTest do
   end
 
   defp chart_names do
-    for file <- image_templates(),
-        [name] <-
-          Regex.scan(~r/^\s*- name: ([A-Z][A-Z0-9_]*)\s*$/m, File.read!(file),
-            capture: :all_but_first
-          ),
-        do: name
+    Enum.flat_map(image_templates(), &(&1 |> File.read!() |> template_names()))
   end
+
+  # A `name:` key whose value is a word in capitals, quoted or not, first in its entry or not:
+  # in a template of the image only a variable's name is one.
+  defp template_names(template) do
+    ~r/(?:^|[{,\s])name:\s*["']?([A-Z][A-Z0-9_]*)["']?\s*(?:[,}#]|$)/m
+    |> Regex.scan(template, capture: :all_but_first)
+    |> List.flatten()
+  end
+
+  # An entry in flow form (`- {name: …}`, not a template action `- {{ … }}`) may hold a name the scan reads only in part.
+  defp unread_entries({path, template}) do
+    for [line] <- Regex.scan(~r/^\s*-\s*\{(?!\{).*$/m, template),
+        do:
+          "#{path} writes an entry in flow form, which the scan does not read: #{String.trim(line)}"
+  end
+
+  defp unread_entries(path), do: unread_entries({path, File.read!(path)})
+
+  # A builder reads the image from the operator's settings, in one of these spellings.
+  defp builder?(code),
+    do: code =~ ~r/settings\.image|%\{[^}]*\bimage: \w+[^}]*\} = settings|settings\[:image\]/
 
   # Each template that runs the image, and the two that hold its variables for the others:
   # `_helpers.tpl` sets only the image's (the database's and the secrets' blocks).
@@ -116,12 +184,26 @@ defmodule Ehos.ImageEnvironmentTest do
   end
 
   defp operator_names do
-    for module <- @builders,
-        [name] <-
-          Regex.scan(~r/"([A-Z][A-Z0-9_]*)"/, File.read!(Path.join(@operator, module <> ".ex")),
-            capture: :all_but_first
-          ),
-        name not in @not_variables,
-        do: name
+    Enum.flat_map(
+      @builders,
+      &(Path.join(@operator, &1 <> ".ex") |> File.read!() |> builder_names())
+    )
+  end
+
+  # A word in capitals in a string, a `~w` word list or an `~s` sigil, save the ones that are not
+  # variables.
+  defp builder_names(code) do
+    strings =
+      Regex.scan(~r/"([A-Z][A-Z0-9_]*)"|~s\(([A-Z][A-Z0-9_]*)\)/, code, capture: :all_but_first)
+
+    words =
+      for [list] <- Regex.scan(~r/~[wW]\(([^)]*)\)/, code, capture: :all_but_first),
+          word <- String.split(list),
+          word =~ ~r/\A[A-Z][A-Z0-9_]*\z/,
+          do: [word]
+
+    (strings ++ words)
+    |> List.flatten()
+    |> Enum.reject(&(&1 == "" or &1 in @not_variables))
   end
 end
