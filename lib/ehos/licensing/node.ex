@@ -99,7 +99,9 @@ defmodule Ehos.Licensing.Node do
     keys = Keyword.get_lazy(opts, :keys, &release.keys/0)
 
     table = :ets.new(name, [:named_table, :protected, read_concurrency: true])
-    true = :ets.insert(table, [{:features, MapSet.new(features)}, {:next_read_at, 0}])
+    # The monotonic clock can start below zero, so the first read is due from now, not from 0.
+    due = Clock.current().monotonic_ms()
+    true = :ets.insert(table, [{:features, MapSet.new(features)}, {:next_read_at, due}])
 
     {:ok, %{table: table, keys: keys, version: nil, timer: nil}, {:continue, :load}}
   end

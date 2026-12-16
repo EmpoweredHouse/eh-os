@@ -66,7 +66,7 @@ defmodule EhosWeb.LicenseLive do
             <section id="install-license-form-section" class="hidden space-y-2">
               <p class="text-sm">
                 Choose the license file that EmpoweredHouse gave you. EHOS checks it before it
-                keeps it. A newer license takes over from an older one at once.
+                keeps it. A newer license takes over from an older one when its period starts.
               </p>
               <.form for={%{}} id="install-license-form" phx-change="validate" phx-submit="install">
                 <label for={@uploads.license.ref} class="label">License file</label>

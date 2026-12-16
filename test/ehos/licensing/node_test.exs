@@ -63,6 +63,23 @@ defmodule Ehos.Licensing.NodeTest do
     assert Node.enabled?("sso", :licensing_a)
   end
 
+  test "a node started while the monotonic clock is negative reads at its first refused check",
+       c do
+    # The monotonic clock starts at a point the runtime chooses, and it can be below zero.
+    Agent.update(c.clock, &%{&1 | monotonic: -10_000_000})
+
+    _pid =
+      start_supervised!(
+        {Node, name: :licensing_c, keys: trusted([c.key]), features: ["sso"]},
+        id: :licensing_c
+      )
+
+    _state = :sys.get_state(:licensing_c)
+
+    assert {:ok, _reading} = Licensing.install(c.admin, sign(c.key, ee_claims(c.sub, @start)))
+    assert Node.enabled?("sso", :licensing_c)
+  end
+
   test "a node that does not answer in time leaves what memory holds, and stops no caller", c do
     advance(c.clock, 0, 5_000)
     :ok = :sys.suspend(:licensing_a)
