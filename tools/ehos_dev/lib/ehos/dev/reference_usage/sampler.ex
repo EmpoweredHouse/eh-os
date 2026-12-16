@@ -23,14 +23,15 @@ defmodule Ehos.Dev.ReferenceUsage.Sampler do
 
   Options: `:runner`, an `EhosPlatform.CommandRunner`; `:clock`, an `EhosPlatform.Clock`;
   `:interval`, the milliseconds between two samples, 5 000 by default; `:timeout`, the milliseconds
-  a sample may take before it is missed, 30 000 by default.
+  each of a sample's two programs may run before it is killed and the sample missed, 15 000 by
+  default.
   """
   @spec start(String.t(), String.t(), String.t(), keyword()) :: t()
   def start(container, context, phase, opts) do
     runner = Keyword.fetch!(opts, :runner)
     clock = Keyword.fetch!(opts, :clock)
     interval = Keyword.get(opts, :interval, 5_000)
-    timeout = Keyword.get(opts, :timeout, 30_000)
+    timeout = Keyword.get(opts, :timeout, 15_000)
 
     config = %{
       runner: runner,
@@ -88,23 +89,17 @@ defmodule Ehos.Dev.ReferenceUsage.Sampler do
     end
   end
 
-  # A sample that takes longer than `config.timeout` is missed, rather than holding the next one:
-  # `docker exec` and `kubectl` have no time limit of their own.
-  # The program of a sample that is killed so is not: a `docker exec` that hangs stays, once for
-  # each sample missed, until the cluster is deleted.
+  # A program that runs longer than `config.timeout` is killed and its sample missed, rather than
+  # holding the next one: `docker exec` and `kubectl` have no time limit of their own. Killing
+  # `docker` leaves a shell it already started in the node, once for each sample missed so.
   defp take(config, phase, samples, missed) do
     at = config.clock.utc_now()
 
-    reading =
-      Task.async(fn ->
-        with {:ok, readings} <- Cgroup.read(config.runner, config.container),
-             {:ok, pods} <- Pods.list(config.runner, config.context),
-             do: {:ok, %{at: at, phase: phase, readings: readings, pods: pods}}
-      end)
-
-    case Task.yield(reading, config.timeout) || Task.shutdown(reading, :brutal_kill) do
-      {:ok, {:ok, sample}} -> {[sample | samples], missed}
-      _missed -> {samples, missed + 1}
+    with {:ok, readings} <- Cgroup.read(config.runner, config.container, config.timeout),
+         {:ok, pods} <- Pods.list(config.runner, config.context, config.timeout) do
+      {[%{at: at, phase: phase, readings: readings, pods: pods} | samples], missed}
+    else
+      {:error, _reason} -> {samples, missed + 1}
     end
   end
 end
