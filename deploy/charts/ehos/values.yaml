@@ -843,8 +843,13 @@ telemetry:
       # A queue the collector cannot open again is set aside as a `*.backup` file beside it, outside
       # this bound, until a person removes it. A lower value bounds new lines only: a queue that holds
       # more keeps its lines until they are sent, or until a person removes its directory, which
-      # loses them. Where the stores' volumes are on the same disk, as on k3s, leave room there for
-      # both stores' `maxSize` and this: a disk the queues fill turns a store read-only.
+      # loses them. Turning the store off, or taking the destination away, leaves its queues on
+      # each node, unsent and outside this bound, and the queues left get a larger share: once the
+      # collector runs without it, remove its files from the queue directory under `/var/lib/ehos`
+      # on each node, `exporter_otlp_http_applications*` and `exporter_otlp_http_platform*` for the
+      # store, `exporter_otlp_http_destination*` for the destination. Where the stores' volumes
+      # are on the same disk, as on k3s, leave room there for both stores' `maxSize` and this: a
+      # disk the queues fill turns a store read-only.
       diskSize: 2Gi
   store:
     # -- Keep the logs in VictoriaLogs in the installation, where EHOS reads them: the applications'
