@@ -98,7 +98,8 @@ defmodule Ehos.OperatorTest do
     } do
       collector = %{
         "namespace" => "ehos-system",
-        "podLabels" => %{"app.kubernetes.io/component" => "telemetry-collector"}
+        "podLabels" => %{"app.kubernetes.io/component" => "telemetry-collector"},
+        "collectorPodLabels" => %{"ehos.empowered.house/log-collector" => "true"}
       }
 
       config = [

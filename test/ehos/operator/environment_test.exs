@@ -434,7 +434,8 @@ defmodule Ehos.Operator.EnvironmentTest do
         "podLabels" => %{"app.kubernetes.io/component" => "telemetry-collector"},
         "ports" => [%{"port" => 4318, "protocol" => "TCP"}],
         "endpoint" => "http://ehos-telemetry-collector.ehos-system.svc.cluster.local:4318",
-        "traces" => false
+        "traces" => false,
+        "collectorPodLabels" => %{"ehos.empowered.house/log-collector" => "true"}
       }
 
       read = fn telemetry ->
@@ -458,6 +459,10 @@ defmodule Ehos.Operator.EnvironmentTest do
       assert read.(Map.delete(collector, "traces")) ==
                {:error,
                 "the environment settings' telemetry.traces is missing or not true or false"}
+
+      assert read.(Map.delete(collector, "collectorPodLabels")) ==
+               {:error,
+                "the environment settings' telemetry.collectorPodLabels is missing or not an object"}
     end
 
     test "read the server for events, and none when the chart names none (D-206)" do

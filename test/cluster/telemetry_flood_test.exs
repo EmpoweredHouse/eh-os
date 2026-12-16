@@ -15,6 +15,7 @@ defmodule Ehos.Cluster.TelemetryFloodTest do
   @store Ehos.ClusterTelemetryStores.applications_store()
   @platform_store Ehos.ClusterTelemetryStores.platform_store()
   @collector ["-n", "ehos-system", "daemonset/ehos-telemetry-collector"]
+  @collector_host "ehos-telemetry-collector.ehos-system.svc.cluster.local"
 
   # The tenants of D-94.
   @applications "1"
@@ -22,6 +23,11 @@ defmodule Ehos.Cluster.TelemetryFloodTest do
 
   setup_all do
     kubectl!(["rollout", "status", "--timeout=2m" | @collector])
+
+    kubectl!(
+      ["-n", "ehos-system", "rollout", "status", "--timeout=2m"] ++
+        ["daemonset/ehos-telemetry-platform-collector"]
+    )
 
     for store <- [@store, @platform_store],
         do:
@@ -124,6 +130,114 @@ defmodule Ehos.Cluster.TelemetryFloodTest do
       assert %{status: 200, body: %{"lines" => [line]}} = response, marker
       assert line["fields"]["ehos.application"] == "ehos"
     end
+  end
+
+  # D-246 (#458): one workload sends over OTLP as much as it can, from 8 connections at once, in
+  # requests of about 1 MiB, and writes to its file between them. EHOS's line written during the
+  # flood reaches its store, and EHOS's own collector does not restart: the flood reaches only the
+  # applications' collector. Another application's line reaches its store too, if late. A request
+  # in a compression other than gzip is refused before it is read.
+  @tag :tmp_dir
+  @tag evidence: "D-246"
+  test "a flood over OTLP and files from one workload leaves another application's lines and EHOS's collected",
+       %{tmp_dir: dir, env_namespace: env_namespace} do
+    restarts = platform_collector_restarts()
+    flood = marker()
+
+    writer!(env_namespace, otlp_flood(flood, 8, 60), operator_labels("telemetry-flood"), dir)
+
+    quiet = marker()
+
+    quiet_pod =
+      writer!(
+        env_namespace,
+        ~s[sleep 20; echo "#{quiet}"; #{zstd_post()}],
+        operator_labels("telemetry-quiet"),
+        dir
+      )
+
+    during = marker()
+    writer!(namespace(), ~s[sleep 20; echo "#{during}"], %{}, dir)
+
+    await_count(
+      "EHOS's line written during the flood did not reach its store while the flood ran",
+      60,
+      {@platform_store, @platform, during},
+      &(&1 == 1)
+    )
+
+    await_count(
+      "the other application's line written during the flood did not reach its store",
+      300,
+      {@store, @applications, quiet},
+      &(&1 == 1)
+    )
+
+    assert platform_collector_restarts() == restarts
+    assert count(@platform_store, @platform, flood) == 0
+
+    # The collector answered the request in zstd: its answer is the writer's output.
+    assert await_output(env_namespace, quiet_pod, "HTTP/1.1 "), "no answer to the zstd request"
+    answer = kubectl!(["-n", env_namespace, "logs", quiet_pod])
+    assert answer =~ "HTTP/1.1 400"
+    assert answer =~ "unsupported Content-Encoding: zstd"
+  end
+
+  # A shell that, for `seconds`, sends OTLP requests of about 1 MiB from `connections` loops at
+  # once, and writes a line to its file between two requests. bash's /dev/tcp, as EHOS's image has
+  # no HTTP client of its own.
+  defp otlp_flood(marker, connections, seconds) do
+    """
+    pad=$(head -c 1000000 /dev/zero | tr '\\0' x)
+    body='{"resourceLogs":[{"scopeLogs":[{"logRecords":[{"body":{"stringValue":"#{marker} '"$pad"'"}}]}]}]}'
+    send() {
+      exec 3<>/dev/tcp/#{@collector_host}/4318 || return
+      printf 'POST /v1/logs HTTP/1.1\\r\\nHost: #{@collector_host}\\r\\nContent-Type: application/json\\r\\nContent-Length: %d\\r\\nConnection: close\\r\\n\\r\\n%s' "${#body}" "$body" >&3
+      head -c 12 <&3
+      exec 3<&-
+    }
+    end=$((SECONDS + #{seconds}))
+    for c in $(seq 1 #{connections}); do
+      ( while [ $SECONDS -lt $end ]; do send >/dev/null 2>&1; echo "#{marker} file line $c $RANDOM"; done ) &
+    done
+    wait
+    """
+  end
+
+  # A request in zstd, which the collector refuses before it reads the body.
+  defp zstd_post do
+    """
+    exec 3<>/dev/tcp/#{@collector_host}/4318
+    printf 'POST /v1/logs HTTP/1.1\\r\\nHost: #{@collector_host}\\r\\nContent-Type: application/json\\r\\nContent-Encoding: zstd\\r\\nContent-Length: 4\\r\\nConnection: close\\r\\n\\r\\nabcd' >&3
+    cat <&3
+    """
+  end
+
+  defp platform_collector_restarts do
+    kubectl!([
+      "-n",
+      namespace(),
+      "get",
+      "pods",
+      "-l",
+      "app.kubernetes.io/component=telemetry-platform-collector",
+      "-o",
+      "jsonpath={range .items[*]}{.metadata.uid}={.status.containerStatuses[0].restartCount} {end}"
+    ])
+    |> last_line()
+    |> String.split()
+    |> Enum.sort()
+  end
+
+  defp await_output(ns, pod, text) do
+    Enum.any?(1..60, fn attempt ->
+      if attempt > 1, do: Process.sleep(1_000)
+
+      case kubectl(["-n", ns, "logs", pod]) do
+        {output, 0} -> output =~ text
+        _failed -> false
+      end
+    end)
   end
 
   defp operator_labels(application),

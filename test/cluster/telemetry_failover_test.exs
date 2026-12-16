@@ -27,10 +27,16 @@ defmodule Ehos.Cluster.TelemetryFailoverTest do
   # The store of EHOS's own lines, which the test stops (D-233).
   @store "ehos-telemetry-platform-store"
   @store_pods "app.kubernetes.io/component=telemetry-platform-store"
-  @collector ["-n", "ehos-system", "daemonset/ehos-telemetry-collector"]
+  # The collector of EHOS's own lines (D-246), which the tests stop and kill, and the applications'
+  # one, which the first test stops too, as ledger sends its traces there.
+  @collector ["-n", "ehos-system", "daemonset/ehos-telemetry-platform-collector"]
+  @collectors [
+    "daemonset/ehos-telemetry-platform-collector",
+    "daemonset/ehos-telemetry-collector"
+  ]
   # EHOS's tenant (D-94).
   @platform "2"
-  @collector_pods "app.kubernetes.io/component=telemetry-collector"
+  @collector_pods "app.kubernetes.io/component=telemetry-platform-collector"
   # How long the second test keeps the store stopped (D-238's confirmation).
   @outage :timer.minutes(10)
 
@@ -55,15 +61,22 @@ defmodule Ehos.Cluster.TelemetryFailoverTest do
     try do
       kubectl!(["scale", "--replicas=0" | store])
       # A DaemonSet has no replicas: a node selector no node matches stops its pods.
-      kubectl!(
-        ["patch" | @collector] ++
-          [
-            "-p",
-            ~s({"spec":{"template":{"spec":{"nodeSelector":{"ehos.empowered.house/telemetry-test":"stopped"}}}}})
-          ]
-      )
+      for collector <- @collectors do
+        kubectl!([
+          "-n",
+          "ehos-system",
+          "patch",
+          collector,
+          "-p",
+          ~s({"spec":{"template":{"spec":{"nodeSelector":{"ehos.empowered.house/telemetry-test":"stopped"}}}}})
+        ])
+      end
 
-      for component <- ["telemetry-platform-store", "telemetry-collector"] do
+      for component <- [
+            "telemetry-platform-store",
+            "telemetry-platform-collector",
+            "telemetry-collector"
+          ] do
         kubectl!([
           "-n",
           namespace(),
@@ -97,16 +110,24 @@ defmodule Ehos.Cluster.TelemetryFailoverTest do
       # a merge patch's null removes the selector, and does nothing where there is none. Each is
       # checked after both ran: a stopped part's rollout reports success with nothing to roll out.
       patched =
-        kubectl(
-          ["patch" | @collector] ++
-            ["-p", ~s({"spec":{"template":{"spec":{"nodeSelector":null}}}})]
-        )
+        for collector <- @collectors,
+            do:
+              kubectl([
+                "-n",
+                "ehos-system",
+                "patch",
+                collector,
+                "-p",
+                ~s({"spec":{"template":{"spec":{"nodeSelector":null}}}})
+              ])
 
       scaled = kubectl(["scale", "--replicas=1" | store])
-      assert {_output, 0} = patched
+      assert Enum.all?(patched, &match?({_output, 0}, &1)), inspect(patched)
       assert {_output, 0} = scaled
       kubectl!(["rollout", "status", "--timeout=2m" | store])
-      kubectl!(["rollout", "status", "--timeout=2m" | @collector])
+
+      for collector <- @collectors,
+          do: kubectl!(["-n", "ehos-system", "rollout", "status", "--timeout=2m", collector])
     end
 
     assert [_line] = await_lines(meanwhile)

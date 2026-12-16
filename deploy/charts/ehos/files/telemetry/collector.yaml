@@ -1,4 +1,8 @@
-# The collector's configuration (D-93, D-94), rendered by the chart, measured in #425.
+# The collector's configuration (D-93, D-94), rendered by the chart, measured in #425. D-246: each
+# node runs two collectors from it. `.role` is `platform` for the one that reads EHOS's own files
+# and sends them to EHOS's tenant, and `applications` for the one that reads the environments'
+# files, takes their workloads' OTLP and sends to the applications' tenant. Each has its own memory,
+# CPU and queues, so a flood from an application cannot hold back or stop EHOS's lines.
 extensions:
   health_check:
     endpoint: ${env:POD_IP}:13133
@@ -37,12 +41,20 @@ extensions:
 
 receivers:
   file_log:
+    {{- if eq .role "platform" }}
+    # EHOS's own files, OpenBao's audit among them. Not the collectors' own lines, which would come
+    # back to them.
+    include: [/var/log/pods/{{ .namespace }}_*/*/*.log, /var/log/pods/{{ .namespace }}_*/*/*.log.*]
+    exclude: [/var/log/pods/{{ .namespace }}_{{ .collector }}-*/*/*, /var/log/pods/{{ .namespace }}_{{ .platformCollector }}-*/*/*, /var/log/pods/*/*/*.gz, /var/log/pods/*/*/*.tmp]
+    {{- else }}
+    # The environments' files only, whose pods filter/ehos may keep, so a noisy pod elsewhere costs
+    # the collector nothing.
+    include: [/var/log/pods/ehos-env-*_*/*/*.log, /var/log/pods/ehos-env-*_*/*/*.log.*]
+    exclude: [/var/log/pods/*/*/*.gz, /var/log/pods/*/*/*.tmp]
+    {{- end }}
     # A file the kubelet rotated while the collector was down is read too, until it is compressed;
-    # a file read before is known by its first bytes, whatever its name now.
-    include: [/var/log/pods/*/*/*.log, /var/log/pods/*/*/*.log.*]
-    # Its own lines would come back to it.
-    # Nor are a compressed file, or one the kubelet is compressing.
-    exclude: [/var/log/pods/{{ .namespace }}_{{ .collector }}-*/*/*, /var/log/pods/*/*/*.gz, /var/log/pods/*/*/*.tmp]
+    # a file read before is known by its first bytes, whatever its name now. Not a compressed file,
+    # or one the kubelet is compressing.
     # A file it has read before is read on from where it stopped; one it has not, from its start,
     # so what was written while it was down is collected (#430). The kubelet keeps a container's
     # current file and its last rotated one to 10 MiB each, which bounds a first read.
@@ -59,6 +71,7 @@ receivers:
       # collector's memory (#428).
       - type: container
         max_log_size: 1MiB
+  {{- if eq .role "applications" }}
   # Open to the environments' workloads only, by the collector's network rule (#454).
   # A request is read whole before anything can refuse it, so its size is bounded here: 4 MiB, the
   # most a workload may send at once (#454).
@@ -67,6 +80,10 @@ receivers:
       http:
         endpoint: ${env:POD_IP}:4318
         max_request_body_size: 4194304
+        # D-246: no compression, or gzip, which OpenTelemetry's SDKs send; the readers of the others
+        # are not bounded in memory (#458).
+        compression_algorithms: ["", gzip]
+  {{- end }}
 
 processors:
   memory_limiter:
@@ -225,18 +242,11 @@ processors:
   batch/handoff:
     timeout: 0s
 
-# Each line is enriched, filtered and redacted once, then sent to its tenant's pipeline (#432).
-connectors:
-  routing/logs:
-    error_mode: ignore
-    default_pipelines: [logs/applications]
-    table:
-      - condition: resource.attributes["k8s.namespace.name"] == "{{ .namespace }}"
-        pipelines: [logs/platform]
-
 exporters:
   {{- if .store }}
-  # Two tenants, neither VictoriaLogs' default 0:0, which a query without headers falls into (D-94).
+  # Two tenants, neither VictoriaLogs' default 0:0, which a query without headers falls into (D-94):
+  # the applications' is this collector's, or EHOS's (D-246).
+  {{- if eq .role "applications" }}
   otlp_http/applications:
     logs_endpoint: {{ printf "%s/insert/opentelemetry/v1/logs" .storeUrl | quote }}
     auth: {authenticator: basicauth/store}
@@ -245,7 +255,7 @@ exporters:
     # Batches are measured in bytes, at most 4 MiB, and at most two are sent at once, so a replay
     # holds about 10 MiB for each queue, within the collector's memory (D-238). A record larger than
     # a batch is dropped by the queue, and not counted.
-    sending_queue: &queue
+    sending_queue:
       storage: file_storage/queue
       sizer: bytes
       queue_size: {{ .queueBytes }}
@@ -257,24 +267,39 @@ exporters:
         max_size: 4194304
     # A store that is down backs up the queue, with no time limit; only a request it refuses for
     # good is dropped, and counted.
-    retry_on_failure: &retry
+    retry_on_failure:
       enabled: true
       max_elapsed_time: 0s
     headers:
       AccountID: "1"
       ProjectID: "0"
       VL-Stream-Fields: ehos.application,ehos.environment
+  {{- else }}
   otlp_http/platform:
     logs_endpoint: {{ printf "%s/insert/opentelemetry/v1/logs" .storeUrl | quote }}
     auth: {authenticator: basicauth/store}
-    sending_queue: *queue
-    retry_on_failure: *retry
+    sending_queue:
+      storage: file_storage/queue
+      sizer: bytes
+      queue_size: {{ .queueBytes }}
+      num_consumers: 2
+      batch:
+        flush_timeout: 200ms
+        sizer: bytes
+        min_size: 524288
+        max_size: 4194304
+    retry_on_failure:
+      enabled: true
+      max_elapsed_time: 0s
     headers:
       AccountID: "2"
       ProjectID: "0"
       VL-Stream-Fields: ehos.application,ehos.environment
   {{- end }}
+  {{- end }}
   {{- if .destination }}
+  # Each collector has its own queue for the destination (D-246), so an application cannot push
+  # EHOS's lines out of it.
   otlp_http/destination:
     endpoint: {{ .destination | quote }}
     sending_queue:
@@ -312,27 +337,25 @@ service:
                 host: ${env:POD_IP}
                 port: 8888
   pipelines:
-    {{- $shared := "k8s_attributes, filter/ehos, transform/attribute, transform/parse, transform/body, transform/redact" }}
+    {{- $shared := "k8s_attributes, filter/ehos, transform/attribute, transform/parse, transform/body, transform/redact, batch/handoff" }}
+    {{- $tenant := ternary "otlp_http/platform" "otlp_http/applications" (eq .role "platform") }}
+    {{- $exporters := list }}
+    {{- if .store }}{{ $exporters = append $exporters $tenant }}{{ end }}
+    {{- if .destination }}{{ $exporters = append $exporters "otlp_http/destination" }}{{ end }}
     logs/files:
       receivers: [file_log]
       processors: [memory_limiter, {{ $shared }}]
-      exporters: [routing/logs]
+      exporters: [{{ join ", " $exporters }}]
+    {{- if eq .role "applications" }}
     logs/otlp:
       receivers: [otlp]
       processors: [memory_limiter, resource/forget, {{ $shared }}]
-      exporters: [routing/logs]
-    logs/applications:
-      receivers: [routing/logs]
-      processors: [batch/handoff]
-      exporters: [{{ if .store }}otlp_http/applications{{ end }}{{ if and .store .destination }}, {{ end }}{{ if .destination }}otlp_http/destination{{ end }}]
-    logs/platform:
-      receivers: [routing/logs]
-      processors: [batch/handoff]
-      exporters: [{{ if .store }}otlp_http/platform{{ end }}{{ if and .store .destination }}, {{ end }}{{ if .destination }}otlp_http/destination{{ end }}]
+      exporters: [{{ join ", " $exporters }}]
     {{- if .destination }}
     # With no destination, nothing receives traces: the store keeps none (D-94).
     traces/destination:
       receivers: [otlp]
       processors: [memory_limiter, resource/forget, k8s_attributes, filter/ehos, transform/attribute, transform/redact, batch/handoff]
       exporters: [otlp_http/destination]
+    {{- end }}
     {{- end }}

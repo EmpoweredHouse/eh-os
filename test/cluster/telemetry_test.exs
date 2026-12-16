@@ -32,6 +32,11 @@ defmodule Ehos.Cluster.TelemetryTest do
   setup_all do
     kubectl!(["rollout", "status", "--timeout=2m" | @collector])
 
+    kubectl!(
+      ["-n", "ehos-system", "rollout", "status", "--timeout=2m"] ++
+        ["daemonset/ehos-telemetry-platform-collector"]
+    )
+
     for store <- [@store, @platform_store],
         do:
           kubectl!([
@@ -357,19 +362,24 @@ defmodule Ehos.Cluster.TelemetryTest do
     end)
   end
 
-  # #431: the collector reaches DNS, the API server, the store's proxy and its destination, nothing
-  # else.
+  # #431: each collector, the applications' and EHOS's own (D-246), reaches DNS, the API server, the
+  # store's proxy and its destination, nothing else.
   # A pod beside it in ehos-system reaches the ingress controller, which no rule of its own closes
-  # (the governance plane admits only Traefik, #778); one carrying the collector's labels does not.
+  # (the governance plane admits only Traefik, #778); one carrying a collector's labels does not.
   @tag :tmp_dir
-  test "the collector reaches nothing it does not need", %{tmp_dir: dir} do
+  test "the collectors reach nothing they do not need", %{tmp_dir: dir} do
     target = "traefik.ehos-ingress.svc.cluster.local"
     assert probe(namespace(), target, 443, dir) =~ "reached"
 
+    for component <- ["telemetry-collector", "telemetry-platform-collector"],
+        do: assert_collector_confined(component, target, dir)
+  end
+
+  defp assert_collector_confined(component, target, dir) do
     collector = %{
       "app.kubernetes.io/name" => "ehos",
       "app.kubernetes.io/instance" => "ehos",
-      "app.kubernetes.io/component" => "telemetry-collector"
+      "app.kubernetes.io/component" => component
     }
 
     # The collector's DaemonSet would adopt and delete a pod with its labels and no controller.
@@ -393,8 +403,8 @@ defmodule Ehos.Cluster.TelemetryTest do
         }
       )
 
-    assert output =~ "dns-ok"
-    assert output =~ "blocked"
+    assert output =~ "dns-ok", component
+    assert output =~ "blocked", component
 
     # D-232, D-233: the stores check no password of their own, so the collector reaches only their
     # proxy.
@@ -413,9 +423,11 @@ defmodule Ehos.Cluster.TelemetryTest do
           }
         )
 
-      assert output =~ "blocked", "the collector reached #{component} itself"
+      assert output =~ "blocked", "#{collector_name(collector)} reached #{component} itself"
     end
   end
+
+  defp collector_name(labels), do: labels["app.kubernetes.io/component"]
 
   @collector_host "ehos-telemetry-collector.ehos-system.svc.cluster.local"
 

@@ -47,7 +47,7 @@ spec:
     - to:
         - podSelector:
             matchLabels:
-              {{- include "ehos.selectorLabels" (dict "context" . "component" "telemetry-collector") | nindent 14 }}
+              {{- include "ehos.logCollectorLabels" . | nindent 14 }}
       ports:
         - port: 8888
           protocol: TCP
