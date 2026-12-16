@@ -149,6 +149,84 @@ tests:
             name: EHOS_IMAGES_ALLOWED
             value: '["registry.example.com:5000/","ghcr.io/empoweredhouse/"]'
 
+  # D-237, #2559: the GitHub App owner's organization, lowercased, after the operator's prefixes.
+  - it: gives the governance plane the prefix of the GitHub App owner's organization
+    set:
+      governance.github.app.owner: Client-Org
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: EHOS_IMAGES_ALLOWED
+            value: '["ghcr.io/empoweredhouse/","ghcr.io/client-org/"]'
+
+  - it: gives the owner's prefix once when the operator already lists it
+    set:
+      governance.github.app.owner: client-org
+      environments.allowedImagePrefixes: ["ghcr.io/client-org/", "ghcr.io/empoweredhouse/"]
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: EHOS_IMAGES_ALLOWED
+            value: '["ghcr.io/client-org/","ghcr.io/empoweredhouse/"]'
+
+  - it: refuses an owner that is not a GitHub organization's name
+    set:
+      governance.github.app.owner: "-client-org"
+    asserts:
+      - failedTemplate:
+          errorPattern: "governance.github.app.owner must be the name of the GitHub organization"
+
+  # A name of digits alone is a valid login, but YAML reads it as a number: the refusal says to
+  # quote it, and a 0 or false is refused, not read as no owner.
+  - it: asks to quote an owner that YAML reads as a number
+    set:
+      governance.github.app.owner: 123
+    asserts:
+      - failedTemplate:
+          errorPattern: "quote a name that YAML reads as a number"
+
+  - it: refuses an owner of false rather than reading it as none
+    set:
+      governance.github.app.owner: false
+    asserts:
+      - failedTemplate:
+          errorPattern: "quote a name that YAML reads as a number"
+
+  - it: refuses an owner of 0 rather than reading it as none
+    set:
+      governance.github.app.owner: 0
+    asserts:
+      - failedTemplate:
+          errorPattern: "quote a name that YAML reads as a number"
+
+  - it: accepts an owner of digits alone when it is quoted
+    set:
+      governance.github.app.owner: "123"
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: EHOS_IMAGES_ALLOWED
+            value: '["ghcr.io/empoweredhouse/","ghcr.io/123/"]'
+
+  - it: refuses an owner longer than GitHub allows
+    set:
+      governance.github.app.owner: "a234567890123456789012345678901234567890"
+    asserts:
+      - failedTemplate:
+          errorPattern: "governance.github.app.owner must be the name of the GitHub organization"
+
   - it: gives the governance plane the ephemeral environments' settings, whole numbers as given (D-98)
     set:
       environments.ephemeral.defaultHours: 12
