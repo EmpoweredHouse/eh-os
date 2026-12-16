@@ -592,6 +592,9 @@ defmodule Ehos.PromotionsTest do
     test "is refused when the installation no longer runs the image, and stays requested", c do
       stub(Ehos.Installation.SettingsMock, :allowed_image_prefixes, fn -> ["quay.io/acme/"] end)
 
+      assert {:ok, review} = Promotions.review(c.owner, c.promotion.id)
+      refute review.approvable?
+
       assert Promotions.approve(c.owner, c.promotion.id) == {:error, :image_not_allowed}
       assert state(c.promotion) == :requested
       refute Repo.exists?(from d in Deployment, where: d.environment_id == ^c.production.id)
@@ -599,8 +602,9 @@ defmodule Ehos.PromotionsTest do
       assert [%Event{reason: "image_not_allowed", details: details}] =
                events("promotion.approve", :refused)
 
-      assert Map.take(details, ["promotion_id", "allowed_prefixes"]) == %{
+      assert Map.take(details, ["promotion_id", "image", "allowed_prefixes"]) == %{
                "promotion_id" => c.promotion.id,
+               "image" => c.promotion.image,
                "allowed_prefixes" => ["quay.io/acme/"]
              }
     end

@@ -12,6 +12,10 @@ consulted: [D-93, Stage 15's step 1 measurements (#425)]
 credential of its own that only inserts or only selects, and the store's administrative paths
 take a key no client holds.
 
+*Amended by [D-233](0233-ehos-s-own-lines-are-kept-in-a-victorialogs-of-their-own-behind-the-same-vmauth-which-sends-each-request-to-the-store-of-its-tenant.md) (accepted, 15 December 2026):* EHOS's
+own tenant is kept in a second store, with a volume and a limit in bytes of its own, and each
+store's limit counts its own data, not a share of the node's disk.
+
 Amends [D-93](0093-every-workload-s-logs-and-traces-go-to-a-collector-ehos-runs-are-kept-per-application-and-environment-and-are-read-through-ehos.md):
 its bullet "The store keeps each application × environment apart as the store's own tenant", and
 its second gate, "tenancy enforced by the store's query API".

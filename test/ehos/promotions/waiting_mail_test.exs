@@ -167,7 +167,7 @@ defmodule Ehos.Promotions.WaitingMailTest do
   test "the review's address is a page of the console" do
     %URI{path: path} = URI.parse(WaitingMail.review_url("ledger", Ecto.UUID.generate()))
 
-    assert %{route: "/applications/:name/releases/:id"} =
+    assert %{route: "/applications/:name/promotions/:id"} =
              Phoenix.Router.route_info(EhosWeb.Router, "GET", path, "localhost")
   end
 

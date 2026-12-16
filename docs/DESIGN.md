@@ -142,8 +142,14 @@ Use the component before writing markup: it already follows the rules.
   requester's. A reader learns what will happen before it does, not from the flash after (#758).
 - **What belongs to the page sits above its tabs**, once; a tab holds only what is the tab's. A
   second way to the same place, in a tab, is left out (#758).
+- **A sentence about a tab sits under the row of tabs**, at the top of what the tab shows. Above
+  the tabs are only the path, the title and the actions of the object. The row of tabs then stays
+  in one place when a person moves to another tab. Each tab says what it shows in a sentence of its
+  own, never a sentence of another tab.
 - **A table** sits in a panel. Its column heads are mono uppercase labels in tertiary text, its rows
   are separated by faint hairlines and brighten on hover, and actions sit at the right end of a row.
+  A row whose actions differ from row to row, such as a version's, puts them in one menu,
+  **Actions**, which opens under its button. A row with no action for the reader has no menu.
 - **A list and its forms.** A page that lists things keeps to the list: creating one is a primary
   button at the right of the page's header, which opens the form in the list's place and comes
   back to it once it creates, and changing one is a button at the end of its row (**Edit**, **Set
@@ -214,8 +220,12 @@ form of a section in the place of a page.
   56rem, a search field takes a line of its own under the sentence, so that the sentence keeps
   about 40 characters on a line. In a card narrower than 28rem, as on a phone, the actions take a
   line of their own under the sentence too.
-- **An overview shows 5 rows.** Home and the overview of an application show the first 5 rows, and
-  "Show all (N)" in the foot of the card, with no search. A tab shows the full list.
+- **An overview shows 5 rows.** Home shows the first 5 rows, and "Show all (N)" in the foot of the
+  card, with no search. A tab shows the full list.
+- **The overview of an object is a summary.** It says the state of the object and what waits for a
+  person. Each card leads to the tab that holds the whole of it. It repeats no list of another
+  tab. The overview of an application shows what runs in production, what waits for a decision,
+  and each ephemeral environment in one line.
 - **A row opens its object.** When a row of a list stands for something with a page of its own,
   such as a person, a promotion or an environment, a click or a tap anywhere on the row opens it.
   A chevron at the right of the row shows that it opens. The row has no "Open" or "Review" link,

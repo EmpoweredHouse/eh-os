@@ -159,13 +159,13 @@ defmodule EhosWeb.Objects do
 
     [
       {"overview", "Overview", [{EhosWeb.ApplicationLive, page}]},
-      # D-146: the builds, and the deployment of an image by hand for whoever may deploy.
-      {"builds", "Builds",
+      # D-235: the versions and their promotions, and the deployment of an image by hand for
+      # whoever may deploy.
+      {"promotions", "Promotions",
        [
-         {EhosWeb.ApplicationBuildsLive, ~p"/applications/#{name}/builds"},
-         {within(EhosWeb.DeployLive), ~p"/applications/#{name}/builds/deploy"}
+         {EhosWeb.PromotionsLive, ~p"/applications/#{name}/promotions"},
+         {within(EhosWeb.DeployLive), ~p"/applications/#{name}/promotions/deploy"}
        ]},
-      {"releases", "Releases", [{EhosWeb.PromotionsLive, ~p"/applications/#{name}/releases"}]},
       {"environments", "Environments",
        [{EhosWeb.ApplicationEnvironmentsLive, ~p"/applications/#{name}/environments"}]},
       {"previews", "Previews",
@@ -179,7 +179,9 @@ defmodule EhosWeb.Objects do
          {{"ehos.application.register", :within_application}, ~p"/applications/#{name}/access"},
          {within(EhosWeb.BindingsLive), ~p"/bindings"}
        ]},
-      {"domains", "Domains", [{EhosWeb.DomainsLive, ~p"/installation/domains/applications"}]},
+      # D-155: the domains of the company mapped to this application.
+      {"domains", "Domains",
+       [{EhosWeb.ApplicationDomainsLive, ~p"/applications/#{name}/domains"}]},
       # D-103: the secrets of an environment, for whoever manages or deploys there.
       {"secrets", "Secrets",
        [

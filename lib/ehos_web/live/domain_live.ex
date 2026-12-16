@@ -3,7 +3,8 @@ defmodule EhosWeb.DomainLive do
   One mapped domain (D-155), at `/domains/:name`: the DNS record the company makes, a `CNAME`
   to `edge.<the console's host>`, with a button that copies each value and a tab for each DNS
   provider of the installation's records page; the mapping's state and, while it waits for DNS,
-  what the last check found and what to change; and a button that removes the mapping.
+  what the last check found and what to change; and a button that removes the mapping. It leads
+  back to the tab Domains of the mapping's application.
 
   It needs `ehos.domain.manage` at the platform. The provider's tab is in the address,
   `?provider=route53`, `cloud-dns`, `cloudflare`, `godaddy` or `other`, the default.
@@ -41,10 +42,10 @@ defmodule EhosWeb.DomainLive do
           )}.
           <.link
             id="back-to-domains"
-            navigate={~p"/installation/domains/applications"}
+            navigate={~p"/applications/#{@mapping.application}/domains"}
             class="underline"
           >
-            All domains
+            Domains of {@mapping.application}
           </.link>
         </:subtitle>
         <:actions>
@@ -256,7 +257,7 @@ defmodule EhosWeb.DomainLive do
            :info,
            "You removed the mapping of #{mapping.name}. Delete its CNAME record at your DNS provider."
          )
-         |> push_navigate(to: ~p"/installation/domains/applications")}
+         |> push_navigate(to: ~p"/applications/#{mapping.application}/domains")}
 
       {:error, reason} ->
         {:noreply, put_flash(socket, :error, DomainsLive.refusal(reason))}

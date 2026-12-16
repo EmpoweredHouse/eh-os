@@ -146,9 +146,10 @@ application, without anything in EHOS saying so
    and reaches `get-license.empowered.house` through its proxy, so it can install, report and
    register as the installation.
 3. **Every log, and the oldest pushed out.** It reads every application's logs. It cannot write to
-   the log store with its credential ([D-232](../../adr/0232-vmauth-in-front-of-the-log-store-lets-the-collector-only-write-and-the-governance-plane-only-read-and-no-pod-holds-the-key-that-detaches-a-day.md)), but a workload it
-   deploys can fill the node's disk, and the store then drops its oldest days, OpenBao's audit
-   among them ([#2443](https://github.com/EmpoweredHouse/eh-os/issues/2443)).
+   the log stores with its credential ([D-232](../../adr/0232-vmauth-in-front-of-the-log-store-lets-the-collector-only-write-and-the-governance-plane-only-read-and-no-pod-holds-the-key-that-detaches-a-day.md)), but what it writes to
+   its own output can push the oldest days of EHOS's own store out, OpenBao's audit among them. A
+   workload it deploys can fill the node's disk, and then neither store keeps a new line
+   ([D-233](../../adr/0233-ehos-s-own-lines-are-kept-in-a-victorialogs-of-their-own-behind-the-same-vmauth-which-sends-each-request-to-the-store-of-its-tenant.md)).
 4. **Its own record.** It adds rows under any person's name
    ([#571](https://github.com/EmpoweredHouse/eh-os/issues/571)); a compromised image rewrites the
    record at its next start, as the database's owner
@@ -247,7 +248,7 @@ or writes to OpenBao, nor what its workloads write to the logs.
   (`test/cluster/controller_access_test.exs`, [#846](https://github.com/EmpoweredHouse/eh-os/issues/846)). Where the governance plane ends the
   console's TLS itself, as the installer has it, it passes the console's HTTPS through unopened,
   holding neither its key nor what it carries. Its network rule lets it reach, in EHOS's namespace,
-  only the console's two listeners: not EHOS's database, OpenBao or the log store
+  only the console's two listeners: not EHOS's database, OpenBao or the log stores
   ([`ingress-controller.yaml`](../../../deploy/charts/ehos/templates/ingress-controller.yaml), `test/cluster/ingress_controller_test.exs`).
   It still sees every application's traffic and holds every address's key, and
   [#631](https://github.com/EmpoweredHouse/eh-os/issues/631) and [#632](https://github.com/EmpoweredHouse/eh-os/issues/632) stay open

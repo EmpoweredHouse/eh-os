@@ -33,6 +33,7 @@ defmodule EhosWeb.ApplicationSecretsLive do
         active="secrets"
         builds?={@builds? or @by_hand?}
         previews?={@previews?}
+        sentence="This page shows the secrets in each environment, and their versions."
       />
 
       <nav id="secrets-environments" aria-label="Environment" class="flex flex-wrap gap-2">

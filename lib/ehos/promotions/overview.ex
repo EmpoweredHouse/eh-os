@@ -223,13 +223,9 @@ defmodule Ehos.Promotions.Overview do
           order_by: e.name
       )
 
-    labels =
-      candidates
-      |> Enum.map(& &1.deployed_by_id)
-      |> Enum.concat(Enum.flat_map(promotions, &[&1.requested_by_id, &1.decided_by_id]))
-      |> Enum.concat(Enum.map(waiting, & &1.requested_by_id))
-      |> Enum.reject(&is_nil/1)
-      |> Principals.labels()
+    way = way(scope, application, production, candidates)
+
+    labels = labels(candidates, way, promotions, waiting)
 
     %{
       candidates:
@@ -251,7 +247,7 @@ defmodule Ehos.Promotions.Overview do
           }
         end,
       waiting: Enum.map(waiting, &waiting_one(application, &1, labels)),
-      way: way(scope, application, production, candidates),
+      way: Map.new(way, fn {id, step} -> {id, running_by(step, labels)} end),
       four_eyes: Promotions.four_eyes?()
     }
   end
@@ -264,7 +260,8 @@ defmodule Ehos.Promotions.Overview do
     latest = latest_promotions(application, production)
     starting = starting(application)
 
-    Map.new(production, fn environment ->
+    production
+    |> Map.new(fn environment ->
       at = {:application, application.id, environment.id}
       known? = Enum.any?([@approve, @deploy, @register], &Authority.allowed?(person, &1, at))
       running = if known?, do: running(application, environment)
@@ -296,8 +293,13 @@ defmodule Ehos.Promotions.Overview do
           brought != nil
         )
 
-      {environment.id, %{at: step, in_production: brought != nil, known: known?}}
+      {environment.id,
+       Map.merge(
+         %{at: step, in_production: brought != nil, known: known?},
+         production_side(known?, running, latest[environment.id])
+       )}
     end)
+    |> with_builds()
   end
 
   defp way_at({%Promotion{state: :requested}, _known?}, _candidates, _starting, _promoted?),
@@ -321,6 +323,62 @@ defmodule Ehos.Promotions.Overview do
   defp way_at(_over, [], [_ | _], _promoted?), do: :deployed
   defp way_at(_over, [], [], true), do: :in_production
   defp way_at(_over, [], [], false), do: :none
+
+  # D-235: what runs there, and the approved promotion starting there, told only to someone who
+  # acts there.
+  defp production_side(false = _known?, _running, _latest),
+    do: %{running: nil, running_by: nil, starting: nil}
+
+  defp production_side(true = _known?, running, latest),
+    do: %{running: running, running_by: nil, starting: starting_there(latest)}
+
+  # D-235: the build of each version production's side names, read once for every environment.
+  defp with_builds(way) do
+    steps = Map.values(way)
+    running = shown_builds(for %{running: %Deployment{} = running} <- steps, do: running)
+
+    candidates =
+      shown_builds(for %{starting: %Promotion{candidate: candidate}} <- steps, do: candidate)
+
+    Map.new(way, fn {id, step} ->
+      {id,
+       %{
+         step
+         | running: step.running && running[step.running.id],
+           starting:
+             step.starting && %{step.starting | candidate: candidates[step.starting.candidate.id]}
+       }}
+    end)
+  end
+
+  # Who each candidate, promotion and request names, and who deployed what production runs (D-235),
+  # read at once.
+  defp labels(candidates, way, promotions, waiting) do
+    candidates
+    |> Enum.map(& &1.deployed_by_id)
+    |> Enum.concat(for %{running: %Deployment{deployed_by_id: id}} <- Map.values(way), do: id)
+    |> Enum.concat(Enum.flat_map(promotions, &[&1.requested_by_id, &1.decided_by_id]))
+    |> Enum.concat(Enum.map(waiting, & &1.requested_by_id))
+    |> Enum.reject(&is_nil/1)
+    |> Principals.labels()
+  end
+
+  defp running_by(%{running: %Deployment{deployed_by_id: id}} = step, labels),
+    do: %{step | running_by: label(labels, id)}
+
+  defp running_by(step, _labels), do: step
+
+  defp shown_builds(deployments),
+    do: deployments |> Repo.preload(build: Builds.shown()) |> Map.new(&{&1.id, &1})
+
+  # D-235: an approved promotion whose deployment there is still starting, with its candidate.
+  defp starting_there(
+         %Promotion{state: :approved, deployment: %Deployment{state: state}} = latest
+       )
+       when state in [:pending, :activating],
+       do: latest
+
+  defp starting_there(_latest), do: nil
 
   # Each production environment's newest promotion, with the deployment its approval made.
   defp latest_promotions(application, production) do

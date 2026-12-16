@@ -33,7 +33,7 @@ defmodule EhosWeb.PromotionReadersLiveTest do
     {:ok, view, _html} =
       build_conn()
       |> log_in_person(scope.person)
-      |> live(~p"/applications/#{c.sales.name}/releases")
+      |> live(~p"/applications/#{c.sales.name}/promotions")
 
     view
   end
@@ -100,7 +100,7 @@ defmodule EhosWeb.PromotionReadersLiveTest do
     {:ok, review, _html} =
       build_conn()
       |> log_in_person(c.owner.person)
-      |> live(~p"/applications/#{c.sales.name}/releases/#{promotion.id}")
+      |> live(~p"/applications/#{c.sales.name}/promotions/#{promotion.id}")
 
     assert has_element?(review, "#breaks-readers", "office moves next week")
     assert has_element?(review, "#breaks-readers", "Only a person who can approve")

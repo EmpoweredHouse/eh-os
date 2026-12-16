@@ -5,7 +5,8 @@ defmodule EhosWeb.Plugs.EarlierAddresses do
 
   It runs in the endpoint, before the router, and answers only `GET`: `Plug.Head` has made a
   `HEAD` one before it, and a form that posts or a callback passes. It answers `302 Found`, which
-  no browser keeps, until the new addresses have held for one release. `new_address/2` holds the
+  no browser keeps, until the new addresses have held for one release; the earlier addresses of
+  the tabs Builds and Releases (D-235) for one release of their own. `new_address/2` holds the
   table, and the pages that kept their path use it too, for an earlier query that a navigation
   inside the console brings, which does not pass the endpoint.
   """
@@ -43,26 +44,35 @@ defmodule EhosWeb.Plugs.EarlierAddresses do
 
   @doc """
   The address of the page that `segments`, a path split as `Plug.Conn`'s `path_info`, and `query`
-  named before D-230, with the rest of the query; or nil, for an address that is not an earlier
-  one.
+  named before D-230 or D-235, with the rest of the query; or nil, for an address that is not an
+  earlier one.
   """
   @spec new_address([String.t()], map()) :: String.t() | nil
   def new_address(segments, query)
 
   def new_address(["applications", name], query), do: application_tab(name, query)
 
-  def new_address(["applications", name, "promotions"], query),
-    do: ~p"/applications/#{name}/releases?#{query}"
+  # D-235: the tabs Builds and Releases are one tab, Promotions. Its own addresses, which were
+  # earlier addresses of Releases, never redirect again.
+  def new_address(["applications", name, "builds"], query),
+    do: ~p"/applications/#{name}/promotions?#{query}"
 
-  def new_address(["applications", name, "promotions", id], query),
-    do: ~p"/applications/#{name}/releases/#{id}?#{query}"
+  def new_address(["applications", name, "builds", "deploy"], query),
+    do: ~p"/applications/#{name}/promotions/deploy?#{query}"
+
+  def new_address(["applications", name, "releases"], query),
+    do: ~p"/applications/#{name}/promotions?#{query}"
+
+  # `releases/deploy` was never a page: it is not sent to the page that deploys by hand.
+  def new_address(["applications", name, "releases", id], query) when id != "deploy",
+    do: ~p"/applications/#{name}/promotions/#{id}?#{query}"
 
   def new_address(["applications", name, "deployment-trusts"], query),
     do: ~p"/applications/#{name}/settings?#{query}"
 
   def new_address(["deploy"], %{"application" => name} = query)
       when is_binary(name) and name != "",
-      do: ~p"/applications/#{name}/builds/deploy?#{Map.delete(query, "application")}"
+      do: ~p"/applications/#{name}/promotions/deploy?#{Map.delete(query, "application")}"
 
   def new_address(["installation"], %{"tab" => "mail"} = query),
     do: ~p"/installation/mail?#{Map.delete(query, "tab")}"
@@ -128,7 +138,7 @@ defmodule EhosWeb.Plugs.EarlierAddresses do
 
   defp application_tab(_name, _query), do: nil
 
-  defp tab_address(name, "builds", query), do: ~p"/applications/#{name}/builds?#{query}"
+  defp tab_address(name, "builds", query), do: ~p"/applications/#{name}/promotions?#{query}"
 
   defp tab_address(name, "environments", query),
     do: ~p"/applications/#{name}/environments?#{query}"

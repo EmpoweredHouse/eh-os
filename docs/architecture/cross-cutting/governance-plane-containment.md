@@ -32,8 +32,8 @@ Each piece closes one path, and only together do they contain it:
   and EHOS's own image would be allowed in an environment only for the jobs the operator runs with a
   command of its own ([#513](https://github.com/EmpoweredHouse/eh-os/issues/513)).
 - **Logs it can read but not write**, built: the collector writes with a credential that can only
-  insert, and the governance plane reads with one that can only select, through the log store's
-  proxy; no pod but the store holds the key that takes a day out of every query
+  insert, and the governance plane reads with one that can only select, through the log stores'
+  proxy; no pod but the stores hold the key that takes a day out of every query
   ([D-232](../../adr/0232-vmauth-in-front-of-the-log-store-lets-the-collector-only-write-and-the-governance-plane-only-read-and-no-pod-holds-the-key-that-detaches-a-day.md)).
 - **A record it cannot rewrite.** Migrations run from something other than the image that serves,
   and rows chained or signed by something the governance plane cannot reach
@@ -58,9 +58,10 @@ Each piece closes one path, and only together do they contain it:
   and deploy to production without a promotion, since the operator checks none.
 - **Destruction.** Taking environments down, dropping data through the job that drops an
   environment's schema or a signed image's migrations, and exhausting the server.
-- **Logs pushed out.** What it writes to its own output reaches the store through the collector, and
-  the store drops its oldest days when its disk fills, OpenBao's audit among them
-  ([#2443](https://github.com/EmpoweredHouse/eh-os/issues/2443),
+- **Logs pushed out.** What it writes to its own output reaches EHOS's own store through the
+  collector, and that store drops its oldest days when it reaches its limit, OpenBao's audit among
+  them. A workload it deploys can fill the node's disk, and then neither store keeps a new line
+  ([D-233](../../adr/0233-ehos-s-own-lines-are-kept-in-a-victorialogs-of-their-own-behind-the-same-vmauth-which-sends-each-request-to-the-store-of-its-tenant.md),
   [#624](https://github.com/EmpoweredHouse/eh-os/issues/624)).
 - **Every log**, which it reads by design.
 - **Mail from EHOS's address**, since the mail server is something it uses: to any recipient,
