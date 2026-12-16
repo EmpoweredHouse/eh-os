@@ -17,7 +17,7 @@ from the store's Secret through the environment, so the ConfigMap holds none.
 A live tail holds a request for up to an hour (D-97), and each server follows at most 200
 (Ehos.Telemetry.FollowerSupervisor): the governance plane's user has room for every tail of every
 replica and 100 reads beside them, so tails never starve a reading. The collectors' user has room for
-the two exporters of each of 50 nodes, 10 requests each.
+the three exporters, one for each store (D-244), of each of 50 nodes, 10 requests each.
 */ -}}
 {{- $governanceRequests := add (mul 200 (int .Values.governance.replicas)) 100 -}}
 {{- $platform := include "ehos.telemetryPlatformStoreBackendUrl" . -}}
@@ -30,7 +30,7 @@ the two exporters of each of 50 nodes, 10 requests each.
 users:
   - username: collector
     password: "%%{EHOS_COLLECTOR_PASSWORD}"
-    max_concurrent_requests: 1000
+    max_concurrent_requests: 1500
     url_map:
       - src_paths: ["/insert/opentelemetry/v1/logs"]
         src_headers: ["AccountID: 2"]
@@ -110,7 +110,7 @@ spec:
             # which no network rule opens to a pod.
             - -httpInternalListenAddr=:8426
             # Room for the governance plane's user and the collectors of every node.
-            - -maxConcurrentRequests={{ add $governanceRequests 1000 }}
+            - -maxConcurrentRequests={{ add $governanceRequests 1500 }}
           env:
             - name: EHOS_COLLECTOR_PASSWORD
               valueFrom:
