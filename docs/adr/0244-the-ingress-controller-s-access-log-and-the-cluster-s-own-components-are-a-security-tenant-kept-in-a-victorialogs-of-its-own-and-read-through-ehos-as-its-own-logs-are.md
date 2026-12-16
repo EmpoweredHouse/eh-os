@@ -118,8 +118,8 @@ the vmauth and the two credentials D-233 left (drivers 3 and 5).
   D-229 bounds the connections; the collector reads a rotated file until it is compressed (#430).
 - Bad, because the console's own requests are not in the access log. Its TLS passes through Traefik
   on a TCP router to the governance plane (D-117), Traefik writes an access line only for an HTTP
-  request, and since D-233 the console logs a request at `:debug`. Mitigation: a follow-up
-  under [#2313](https://github.com/EmpoweredHouse/eh-os/issues/2313); EHOS's audit record names
+  request, and since D-233 the console logs a request at `:debug`. Mitigation: the follow-up
+  [#2639](https://github.com/EmpoweredHouse/eh-os/issues/2639); EHOS's audit record names
   every decision the console makes, with its principal.
 - Bad, because a path can still hold a token, such as a link with a token in its path, and
   `RequestPath` keeps it in the store on the server. Mitigation: only the right that reads EHOS's

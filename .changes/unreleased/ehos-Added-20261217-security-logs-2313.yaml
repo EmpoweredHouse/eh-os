@@ -1,0 +1,7 @@
+project: ehos
+kind: Added
+body: 'EHOS now keeps security logs in a log store of their own: a line for each HTTP request to an application, with the address of the client, the time, the path without its query string and the status, and the lines of the cluster''s own components. A person who may read EHOS''s own logs reads them in the console under **Logs**, **Security**, or through the API at `/api/v1/platform/security-logs`. The store keeps them for `telemetry.store.security.retention`, 7 days by default, and at most `telemetry.store.security.maxSize`, 2 GiB by default, on a volume of its own. The ingress controller writes the access log once `ehosctl server install` runs again with a version that sets it.'
+time: 2026-12-17T10:00:00.000000+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/eh-os#2313

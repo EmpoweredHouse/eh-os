@@ -336,8 +336,10 @@ makes the schema again, empty, and runs its migrations there.
 
 ## EHOS's own logs in a store of their own
 
-The chart keeps logs in two stores. The applications' store keeps the lines of every application.
-EHOS's own store keeps the lines of EHOS's namespace, OpenBao's audit among them. The collector
+The chart keeps logs in three stores. The applications' store keeps the lines of every application.
+EHOS's own store keeps the lines of EHOS's namespace, OpenBao's audit among them. The security
+store keeps the lines of the ingress controller and of the cluster's own components: see
+[The security logs](#the-security-logs). The collector
 sends each line with its tenant, and the proxy in front of the stores sends it to the store of
 that tenant (D-233). So an application that writes a lot cannot push EHOS's lines out of their
 store.
@@ -347,13 +349,14 @@ two days:
 
 - The applications' store drops days past `telemetry.store.maxSize`, 8Gi by default.
 - EHOS's own store drops days past `telemetry.store.platform.maxSize`, 4Gi by default.
+- The security store drops days past `telemetry.store.security.maxSize`, 2Gi by default.
 
 Each limit counts the store's own data, not the disk. On k3s the size of a volume is not enforced,
 so the limit is what keeps a store within its volume. Keep each limit below the size of its volume.
 If the storage class cannot make a volume larger, raise the limit only where the node's disk has
 room.
 
-Both stores keep their volume on the node's disk. If that disk becomes full, both stores stop
+The stores keep their volumes on the node's disk. If that disk becomes full, every store stops
 accepting new lines until there is space again. EHOS's lines that a store already keeps stay.
 
 The console writes no line to EHOS's logs for each well-formed request or connection. A malformed
@@ -385,9 +388,36 @@ stops and says so otherwise. If you upgrade with
 `helm upgrade --reuse-values`, pass this chart's values instead: the upgrade stops and says so
 otherwise.
 
+## The security logs
+
+The security logs show who reached the installation over HTTP, and what the cluster's own
+components did (D-244). The collector keeps the lines of these namespaces, and sends them to the
+security store:
+
+- `kube-system`, where k3s runs the cluster's own components.
+- `ehos-ingress`, where the ingress controller runs, and the namespace in
+  `environments.ingressController.namespace`.
+- The namespaces of the database operator and of cert-manager.
+
+The ingress controller writes one line for each HTTP request to an application: the address of
+the client, the time, the method, the path and the status. The line has no header, cookie or query
+string. The collector removes a query string that a line still holds. A request to the console
+writes no line: the console's TLS passes through the ingress controller unread.
+
+The security store keeps its lines for `telemetry.store.security.retention`, 7 days by default.
+An access line holds the address of a person, so do not keep it longer than your rules allow.
+Anyone who reaches the installation adds a line with each request. A flood of requests pushes the
+oldest lines of the security store out, and not the lines of the other stores.
+
+A person who may read EHOS's own logs reads the security logs: in the console under **Logs**,
+**Security**, or through the API at `/api/v1/platform/security-logs`.
+
+The ingress controller writes its access log from the version of `ehosctl server install` that
+sets it. On a server installed by an older version, run `ehosctl server install` again.
+
 ## The log store's credentials
 
-A proxy, vmauth, stands in front of the two log stores, and nothing else reaches them (D-232). The
+A proxy, vmauth, stands in front of the three log stores, and nothing else reaches them (D-232). The
 proxy knows two clients by their passwords:
 
 - The collector, as `collector`, may only send lines to the store.
