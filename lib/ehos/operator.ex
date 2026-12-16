@@ -29,7 +29,7 @@ defmodule Ehos.Operator do
   dropped (D-238).
   """
 
-  use Boundary, top_level?: true, deps: [Ehos.Cluster]
+  use Boundary, top_level?: true, deps: [Ehos.Cluster, Ehos.ChannelBinding]
   use Supervisor
 
   alias Ehos.Cluster.Client

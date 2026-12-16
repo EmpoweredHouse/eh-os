@@ -42,10 +42,10 @@ defmodule Ehos.Operator.ProvisionJob do
 
   @doc """
   The Job's name: the application's, and a digest of everything it provisions with, where the
-  database is, the image, the limits, the `administratorRole`, whether the binding's data is
-  dropped with it or was ready before, what the check's pass signed in with (`checked`),
-  `copies`, the uids of the two passwords' copies in the
-  environment, which change when a password does, and the governance plane's decision the
+  database is, the image, the limits, the `administratorRole`, the channel binding (D-240),
+  whether the binding's data is dropped with it or was ready before, what the check's pass signed
+  in with (`checked`), `copies`, the uids of the two passwords' copies in the environment, which
+  change when a password does, and the governance plane's decision the
   deployment carries: so a change of any of them, and each deployment, runs it again, and the same
   deployment does not. #1737: a deployment of an unchanged binding runs it too, so data dropped
   by hand is seen (`DataGone`), and a binding started again without data gets its schema.
@@ -71,6 +71,7 @@ defmodule Ehos.Operator.ProvisionJob do
             entry.database,
             entry.managing_role_secret,
             entry.administrator_role || "",
+            entry.channel_binding,
             settings.image,
             settings.owner_connection_limit,
             settings.runtime_connection_limit,
@@ -122,6 +123,8 @@ defmodule Ehos.Operator.ProvisionJob do
             entry.host,
             entry.port,
             entry.database,
+            # D-240: a removal refused at one binding runs again as a new Job at another.
+            entry.channel_binding,
             settings.image
           ],
           "\n"
@@ -291,7 +294,12 @@ defmodule Ehos.Operator.ProvisionJob do
       %{"name" => "PGDATABASE", "value" => entry.database},
       secret("PGUSER", entry.managing_role_secret, "username"),
       secret("PGPASSWORD", entry.managing_role_secret, "password"),
-      %{"name" => "PGSSLROOTCERT", "value" => @ca_path <> "/ca.crt"}
+      %{"name" => "PGSSLROOTCERT", "value" => @ca_path <> "/ca.crt"},
+      # D-240: the entry's channel binding, which admission holds to the chart's value.
+      %{
+        "name" => "PGCHANNELBINDING",
+        "value" => Ehos.ChannelBinding.to_variable(entry.channel_binding)
+      }
     ] ++
       administrator(entry.administrator_role) ++
       [

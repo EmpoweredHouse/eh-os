@@ -562,7 +562,7 @@ tests:
     asserts:
       - equal:
           path: spec.variables[?(@.name == "checks")].expression
-          value: '{"billing":["EHOS_ROLE=operator","PGHOST=billing-db.example.com","PGPORT=6432","PGDATABASE=apps","PGUSER:billing-managing-role/username","PGPASSWORD:billing-managing-role/password","PGSSLROOTCERT=/etc/ehos/resource-ca/ca.crt","EHOS_RESOURCE_VERSION=17","EHOS_ADMINISTRATOR_ROLE=alice@example.com"]}'
+          value: '{"billing":["EHOS_ROLE=operator","PGHOST=billing-db.example.com","PGPORT=6432","PGDATABASE=apps","PGUSER:billing-managing-role/username","PGPASSWORD:billing-managing-role/password","PGSSLROOTCERT=/etc/ehos/resource-ca/ca.crt","PGCHANNELBINDING=require","EHOS_RESOURCE_VERSION=17","EHOS_ADMINISTRATOR_ROLE=alice@example.com"]}'
       - matchRegex:
           path: spec.validations[0].expression
           pattern: "request.resource.group == 'batch' && request.resource.resource == 'jobs'"
@@ -575,6 +575,39 @@ tests:
       - matchRegex:
           path: spec.validations[12].expression
           pattern: "request.operation == 'DELETE' &&\\s+variables.oldLabels\\[\\?'ehos.empowered.house/resource-check'\\].orValue\\(''\\) in variables.checks"
+
+  # D-240: each Job of an outside database binds its login as its entry says, and admission holds
+  # its PGCHANNELBINDING to that value: a Job with another value, or none, matches no set.
+  - it: holds each outside Job's PGCHANNELBINDING to its entry's channelBinding
+    documentIndex: 0
+    set:
+      dataResources.external:
+        - name: billing
+          version: 17
+          host: billing-db.example.com
+          port: 6432
+          database: apps
+          ca: "-----BEGIN CERTIFICATE-----\nMIIBfake\n-----END CERTIFICATE-----\n"
+          addressRanges: ["10.20.0.0/24"]
+          managingRoleSecret: billing-managing-role
+          channelBinding: disable
+        - name: reports
+          version: 17
+          host: reports-db.example.com
+          database: apps
+          ca: "-----BEGIN CERTIFICATE-----\nMIIBfake\n-----END CERTIFICATE-----\n"
+          addressRanges: ["10.30.0.0/24"]
+          managingRoleSecret: reports-managing-role
+    asserts:
+      - equal:
+          path: spec.variables[?(@.name == "checks")].expression
+          value: '{"billing":["EHOS_ROLE=operator","PGHOST=billing-db.example.com","PGPORT=6432","PGDATABASE=apps","PGUSER:billing-managing-role/username","PGPASSWORD:billing-managing-role/password","PGSSLROOTCERT=/etc/ehos/resource-ca/ca.crt","PGCHANNELBINDING=disable","EHOS_RESOURCE_VERSION=17"],"reports":["EHOS_ROLE=operator","PGHOST=reports-db.example.com","PGPORT=5432","PGDATABASE=apps","PGUSER:reports-managing-role/username","PGPASSWORD:reports-managing-role/password","PGSSLROOTCERT=/etc/ehos/resource-ca/ca.crt","PGCHANNELBINDING=require","EHOS_RESOURCE_VERSION=17"]}'
+      - equal:
+          path: spec.variables[?(@.name == "provisions")].expression
+          value: '{"billing":["EHOS_ROLE=operator","PGHOST=billing-db.example.com","PGPORT=6432","PGDATABASE=apps","PGUSER:billing-managing-role/username","PGPASSWORD:billing-managing-role/password","PGSSLROOTCERT=/etc/ehos/resource-ca/ca.crt","PGCHANNELBINDING=disable","EHOS_OWNER_CONNECTION_LIMIT=5","EHOS_RUNTIME_CONNECTION_LIMIT=20"],"reports":["EHOS_ROLE=operator","PGHOST=reports-db.example.com","PGPORT=5432","PGDATABASE=apps","PGUSER:reports-managing-role/username","PGPASSWORD:reports-managing-role/password","PGSSLROOTCERT=/etc/ehos/resource-ca/ca.crt","PGCHANNELBINDING=require","EHOS_OWNER_CONNECTION_LIMIT=5","EHOS_RUNTIME_CONNECTION_LIMIT=20"]}'
+      - matchRegex:
+          path: spec.variables[?(@.name == "dataJob")].expression
+          pattern: "variables.dataJobVariables.exists\\(set, set == variables.dataJobEnv\\)"
 
   # D-170: a provisioning Job's variables are the chart's for the database, the limits the chart
   # gives every role, then the binding's application and environment, each a DNS label, and its
@@ -597,7 +630,7 @@ tests:
     asserts:
       - equal:
           path: spec.variables[?(@.name == "provisions")].expression
-          value: '{"billing":["EHOS_ROLE=operator","PGHOST=billing-db.example.com","PGPORT=6432","PGDATABASE=apps","PGUSER:billing-managing-role/username","PGPASSWORD:billing-managing-role/password","PGSSLROOTCERT=/etc/ehos/resource-ca/ca.crt","EHOS_ADMINISTRATOR_ROLE=alice@example.com","EHOS_OWNER_CONNECTION_LIMIT=4","EHOS_RUNTIME_CONNECTION_LIMIT=20"]}'
+          value: '{"billing":["EHOS_ROLE=operator","PGHOST=billing-db.example.com","PGPORT=6432","PGDATABASE=apps","PGUSER:billing-managing-role/username","PGPASSWORD:billing-managing-role/password","PGSSLROOTCERT=/etc/ehos/resource-ca/ca.crt","PGCHANNELBINDING=require","EHOS_ADMINISTRATOR_ROLE=alice@example.com","EHOS_OWNER_CONNECTION_LIMIT=4","EHOS_RUNTIME_CONNECTION_LIMIT=20"]}'
       - matchRegex:
           path: spec.variables[?(@.name == "dataJobCommand")].expression
           pattern: "'Ehos.Operator.ResourceCheck.run\\(\\)' : 'Ehos.Operator.Provision.run\\(\\)'"

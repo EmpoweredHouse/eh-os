@@ -529,11 +529,15 @@ dataResources:
   # `ehos-data`, not starting with `ehos-role-`, `ehos-sessions-` or an instance's name and a
   # dash, and, unless it starts with `ehos-external-`, not ending with `-superuser`, `-app`,
   # `-replication`, `-ca`, `-server`, `-pull-secret` or `-pooler`, which name the Secrets of EHOS
-  # and of the instances; and optionally the `administratorRole`, your own role there, not
-  # starting with `ehos_` or `pg_`. Give the `host` as the certificate writes it, with its
-  # trailing dot if it has one, as Cloud SQL's has. Do not take an entry away, or change its
-  # `host`, `port` or `database`, while a resource binding names it: the upgrade is then refused
-  # before it changes anything. Set `gone: true` on an entry when its database is gone for good.
+  # and of the instances; optionally the `administratorRole`, your own role there, not
+  # starting with `ehos_` or `pg_`; and optionally the `channelBinding`, `require` unless given,
+  # which binds each password login of EHOS's Jobs to the TLS connection (SCRAM-SHA-256-PLUS);
+  # the bound workloads are given the value, which applications do not apply yet. Lower it to `prefer` for a server that cannot bind, or to
+  # `disable` behind a proxy that ends TLS: the check then warns that a holder of a certificate
+  # from the `ca` on the path can take the password. Give the `host` as the certificate writes
+  # it, with its trailing dot if it has one, as Cloud SQL's has. Do not take an entry away, or
+  # change its `host`, `port` or `database`, while a resource binding names it: the upgrade is
+  # then refused before it changes anything. Set `gone: true` on an entry when its database is gone for good.
   # EHOS then checks nothing there, and the teardown of an ephemeral environment bound to it drops
   # nothing. The upgrade refuses `gone: true` while an environment that is not removed is bound
   # to it. Take the entry away once no resource binding names it.

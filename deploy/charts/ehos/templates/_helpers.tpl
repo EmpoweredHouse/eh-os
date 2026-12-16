@@ -1233,6 +1233,15 @@ registered; the operator checks nothing there, and a teardown drops nothing. */ 
 {{- end -}}
 {{- $gone = .gone -}}
 {{- end -}}
+{{- /* D-240: how the Jobs' and the workloads' logins there are bound to TLS. require unless
+the administrator lowers it, for a server behind a proxy, or one that cannot bind. */ -}}
+{{- $channelBinding := "require" -}}
+{{- if and (hasKey . "channelBinding") (not (kindIs "invalid" .channelBinding)) -}}
+{{- $channelBinding = .channelBinding -}}
+{{- if not (has $channelBinding (list "require" "prefer" "disable")) -}}
+{{- fail (printf "dataResources.external %s: channelBinding must be require, prefer or disable" $name) -}}
+{{- end -}}
+{{- end -}}
 {{- $databases = append $databases (dict
       "name" $name
       "version" (int $version)
@@ -1243,7 +1252,8 @@ registered; the operator checks nothing there, and a teardown drops nothing. */ 
       "addressRanges" $ranges
       "managingRoleSecret" $secret
       "administratorRole" $administrator
-      "gone" $gone) -}}
+      "gone" $gone
+      "channelBinding" $channelBinding) -}}
 {{- end -}}
 {{- toJson $databases -}}
 {{- end -}}

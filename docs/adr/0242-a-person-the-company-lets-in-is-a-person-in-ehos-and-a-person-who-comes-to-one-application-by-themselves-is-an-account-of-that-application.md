@@ -1,7 +1,7 @@
 ---
-status: proposed
+status: accepted
 date: 2026-12-16
-decision-makers: []
+decision-makers: [Emil]
 consulted: [D-07, D-35, D-64, D-80, D-82, D-112, D-140, D-160, D-212, "the licensing plan, decision 4", "ehos_license's plan, decision 3", "the red team of this record"]
 ---
 
@@ -165,7 +165,10 @@ makes a new identity; the application then keeps the account or deletes it.
   so that no call through the engine's API can take them from a caller; the application then
   configures a supplier for them, since a node with such fields does not start without one.
   Idempotency keys start with the account's identifier, so two accounts that share the actor never
-  share a key.
+  share a key. Before it dispatches, the context function also checks that each record the command
+  names belongs to the account or its company, since the `:system` actor asks no one. Every page
+  and form of an account goes through the browser pipeline's protection against forged requests
+  (Phoenix's CSRF token), as the console's do.
 - **Reads.** A query an account reads goes through a context function too, which passes the
   account's identifier, or its company's, as the parameter that narrows it. The `:system` actor is
   not narrowed by a scope, so nothing else stops one account from reading another's rows.
@@ -229,9 +232,9 @@ makes a new identity; the application then keeps the account or deletes it.
   preview. A person who reviews a preview tries the customer's pages only once someone agrees mail
   there.
 - Bad, because people outside the company gain a way in that they open themselves: a sign-up on
-  the internet, and a session in the application. Mitigation: the six changes above. Once this
-  record is accepted, the threat model gains the boundary from the internet to an application's
-  accounts, with what one application's pages can do to another's cookies in the browser.
+  the internet, and a session in the application. Mitigation: the six changes above. The threat
+  model holds the boundary from the internet to an application's accounts, with what one
+  application's pages can do to another's cookies in the browser.
 - Bad, because an account can reach no second application. Two applications that serve the same
   strangers each keep accounts, or move them into EHOS by a record of their own (G-3).
 - Neutral: two rules of the template change. "An application has no login of its own" becomes "no
@@ -251,6 +254,8 @@ makes a new identity; the application then keeps the account or deletes it.
   - a test sends a command form that names another account or company, and shows the stored event
     names the signed-in account's;
   - a test shows a customer's page never lists another account's rows;
+  - a test sends a command that names another account's record, and shows it is refused;
+  - a test sends an account's form without its CSRF token, and shows it is refused;
   - a test of its domain shows no role has `may_grant`, and that the accounts' actor is named only
     on what an account issues;
   - a test shows the sign-in form gives the same answer for an address with an account and one
@@ -307,7 +312,7 @@ makes a new identity; the application then keeps the account or deletes it.
 
 ## More information
 
-Proposed under [issue 100](https://github.com/EmpoweredHouse/eh-os/issues/100), from the
+Decided under [issue 100](https://github.com/EmpoweredHouse/eh-os/issues/100), from the
 [licensing plan](../plans/licensing.md#decisions)'s decision 4, which phase 4
 ([#2616](https://github.com/EmpoweredHouse/eh-os/issues/2616)) builds, and the plan of
 `ehos_license`, decision 3. Answers D-64's first item under "Not decided here" for people who come

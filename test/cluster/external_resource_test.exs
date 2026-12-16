@@ -15,6 +15,11 @@ defmodule Ehos.Cluster.ExternalResourceTest do
   # empty schema. A third server, stopped for good, holds a teardown until its entry is marked
   # gone (D-192).
   #
+  # D-240: every login of the check, the provisioning, the grants and ehos-ledger there is bound to
+  # TLS. Two more entries sign in as a managing role whose password is stored as md5, for which the
+  # server asks an md5 digest, so it offers no SCRAM-SHA-256-PLUS: at require the check refuses it
+  # before it sends anything; at prefer it signs in, and warns.
+  #
   # Sync, as every module that changes the release: ExUnit runs it after the async modules, and the
   # release is rolled back when it ends.
   use Ehos.ClusterCase, async: false
@@ -51,7 +56,12 @@ defmodule Ehos.Cluster.ExternalResourceTest do
 
   # D-187: the chart lists a database once, so the entries the server of PostgreSQL 16 answers for,
   # each checked for one fault, reach it by names of their own.
-  @aliases ["pg16-other-ca." <> @domain, "pg16-superuser." <> @domain]
+  @aliases [
+    "pg16-other-ca." <> @domain,
+    "pg16-superuser." <> @domain,
+    "pg16-md5." <> @domain,
+    "pg16-md5-prefer." <> @domain
+  ]
 
   setup_all do
     dir = Path.join(System.tmp_dir!(), "ehos-stand-in-#{System.unique_integer([:positive])}")
@@ -59,7 +69,7 @@ defmodule Ehos.Cluster.ExternalResourceTest do
     File.chmod!(dir, 0o755)
 
     {range, addresses} = stand_in_addresses()
-    passwords = %{manager: token(), superuser: token()}
+    passwords = %{manager: token(), superuser: token(), md5: token()}
     {ca, other_ca} = certificates!(dir)
     revision = ClusterRelease.revision()
 
@@ -100,6 +110,7 @@ defmodule Ehos.Cluster.ExternalResourceTest do
       assert Enum.map(status["checks"], & &1["name"]) == [
                "reachable",
                "certificate",
+               "channelBinding",
                "signIn",
                "tlsRequired",
                "version",
@@ -117,6 +128,15 @@ defmodule Ehos.Cluster.ExternalResourceTest do
              ]
 
       assert "16." <> _minor = status["serverVersion"]
+
+      # D-240: PostgreSQL 16 over TLS, with an ECDSA certificate, binds the managing role's login.
+      assert channel_binding_line(status) ==
+               %{
+                 "name" => "channelBinding",
+                 "passed" => true,
+                 "message" => "The managing role's sign-in is bound to the TLS channel."
+               },
+             inspect(status, pretty: true)
 
       # #1720: what it signed in with, which the provisioning Job holds itself to.
       assert %{"caDigest" => <<_digest::binary-size(64)>>, "role" => role} =
@@ -173,6 +193,40 @@ defmodule Ehos.Cluster.ExternalResourceTest do
       assert "15." <> _minor = status["serverVersion"]
     end
 
+    # D-240: a login that binds only under prefer would sign this role in.
+    @tag evidence: "D-240"
+    test "refuses at require a managing role whose password is stored as md5, and names prefer" do
+      status = await_checked("stand-in-md5")
+
+      assert fit(status) == {"False", "Unfit"}, inspect(status, pretty: true)
+
+      # Refused before any password: no line after channelBinding but the operator's overlap.
+      assert Enum.map(status["checks"], & &1["name"]) ==
+               ["reachable", "certificate", "channelBinding", "overlap"],
+             inspect(status, pretty: true)
+
+      assert %{"reachable" => true, "certificate" => true, "channelBinding" => false} =
+               lines(status),
+             inspect(status, pretty: true)
+
+      assert channel_binding_line(status)["message"] =~
+               "Store the managing role's password as SCRAM-SHA-256, or set the entry's " <>
+                 "channelBinding to prefer.",
+             inspect(status, pretty: true)
+    end
+
+    @tag evidence: "D-240"
+    test "signs the md5 role in at the entry's prefer once require is refused, and warns" do
+      status = await_checked("stand-in-md5-prefer")
+
+      assert %{"channelBinding" => true, "signIn" => true} = lines(status),
+             inspect(status, pretty: true)
+
+      assert channel_binding_line(status)["message"] =~
+               "the entry sets channelBinding to prefer. Whoever holds a certificate",
+             inspect(status, pretty: true)
+    end
+
     test "leaves no check Job behind once its result is written" do
       await_checked("stand-in-fit")
 
@@ -212,6 +266,8 @@ defmodule Ehos.Cluster.ExternalResourceTest do
         put_in(job, container ++ ["command"], ["/app/bin/ehos", "eval", "System.halt(0)"]),
         update_in(job, container ++ ["env"], &secret(&1, "stand-in-superuser-role")),
         update_in(job, container ++ ["env"], &host(&1, "elsewhere.example.com")),
+        # D-240: the entry requires binding; a Job that lowers it is not the operator's.
+        update_in(job, container ++ ["env"], &channel_binding(&1, "disable")),
         update_in(
           job,
           container ++ ["env"],
@@ -1316,7 +1372,8 @@ defmodule Ehos.Cluster.ExternalResourceTest do
       address_ranges: entry["addressRanges"],
       managing_role_secret: entry["managingRoleSecret"],
       administrator_role: entry["administratorRole"],
-      gone: false
+      gone: false,
+      channel_binding: :require
     }
 
     now = DateTime.utc_now() |> DateTime.truncate(:second)
@@ -1347,7 +1404,8 @@ defmodule Ehos.Cluster.ExternalResourceTest do
       address_ranges: entry["addressRanges"],
       managing_role_secret: entry["managingRoleSecret"],
       administrator_role: entry["administratorRole"],
-      gone: false
+      gone: false,
+      channel_binding: :require
     }
 
     binding = %Binding{
@@ -1372,6 +1430,16 @@ defmodule Ehos.Cluster.ExternalResourceTest do
         variable
     end)
   end
+
+  defp channel_binding(env, value) do
+    Enum.map(env, fn
+      %{"name" => "PGCHANNELBINDING"} -> %{"name" => "PGCHANNELBINDING", "value" => value}
+      variable -> variable
+    end)
+  end
+
+  defp channel_binding_line(status),
+    do: Enum.find(status["checks"] || [], &(&1["name"] == "channelBinding"))
 
   defp host(env, host) do
     Enum.map(env, fn
@@ -1425,8 +1493,23 @@ defmodule Ehos.Cluster.ExternalResourceTest do
           "managingRoleSecret" => "stand-in-superuser-role"
       },
       %{fit | "name" => "stand-in-old", "host" => "pg15." <> @domain},
-      %{fit | "name" => "stand-in-gone", "host" => "pggone." <> @domain}
+      %{fit | "name" => "stand-in-gone", "host" => "pggone." <> @domain},
+      # D-240: a managing role the server asks an md5 digest of. No administratorRole: the role
+      # made no group, and a check of it grants or takes back none.
+      md5_entry(fit, "stand-in-md5", Enum.at(@aliases, 2), "require"),
+      md5_entry(fit, "stand-in-md5-prefer", Enum.at(@aliases, 3), "prefer")
     ]
+  end
+
+  defp md5_entry(fit, name, host, channel_binding) do
+    fit
+    |> Map.delete("administratorRole")
+    |> Map.merge(%{
+      "name" => name,
+      "host" => host,
+      "managingRoleSecret" => "stand-in-md5-role",
+      "channelBinding" => channel_binding
+    })
   end
 
   # The last /28 of the cluster's Docker network, and its first three addresses: the nodes take
@@ -1493,13 +1576,16 @@ defmodule Ehos.Cluster.ExternalResourceTest do
 
   # A server that takes connections over TLS alone, prepared as D-170 tells an administrator: the
   # managing role may create roles, has CREATE on its one database and may grant CONNECT there
-  # (D-189), PUBLIC has no TEMPORARY, CREATE or CONNECT there and no CONNECT elsewhere. Its own
+  # (D-189), PUBLIC has no TEMPORARY, CREATE or CONNECT there and no CONNECT elsewhere. D-240: a
+  # second managing role, prepared the same way, has its password stored as md5, and pg_hba asks
+  # it for an md5 digest, as a server with an old role does. Its own
   # groups stand for ones a provisioning made: one whose schema is in its database, which the
   # check gives the administrator's role, and one with no schema there, which the check gives
   # nobody (D-187).
   defp server!(name, image, address, passwords, dir) do
     File.write!(Path.join(dir, "pg_hba.conf"), """
     local all all trust
+    hostssl all manager_md5 0.0.0.0/0 md5
     hostssl all all 0.0.0.0/0 scram-sha-256
     host all all 0.0.0.0/0 reject
     """)
@@ -1512,6 +1598,11 @@ defmodule Ehos.Cluster.ExternalResourceTest do
     CREATE DATABASE ehos;
     GRANT CREATE ON DATABASE ehos TO manager;
     GRANT CONNECT ON DATABASE ehos TO manager WITH GRANT OPTION;
+    SET password_encryption = 'md5';
+    CREATE ROLE manager_md5 LOGIN PASSWORD '#{passwords.md5}' CREATEROLE CONNECTION LIMIT 10;
+    RESET password_encryption;
+    GRANT CREATE ON DATABASE ehos TO manager_md5;
+    GRANT CONNECT ON DATABASE ehos TO manager_md5 WITH GRANT OPTION;
     GRANT CONNECT ON DATABASE ehos TO dba;
     REVOKE CONNECT, TEMPORARY, CREATE ON DATABASE ehos FROM PUBLIC;
     REVOKE CONNECT ON DATABASE postgres FROM PUBLIC;
@@ -1623,7 +1714,8 @@ defmodule Ehos.Cluster.ExternalResourceTest do
   defp secrets!(passwords) do
     for {name, user, password} <- [
           {"stand-in-manager", "manager", passwords.manager},
-          {"stand-in-superuser-role", "postgres", passwords.superuser}
+          {"stand-in-superuser-role", "postgres", passwords.superuser},
+          {"stand-in-md5-role", "manager_md5", passwords.md5}
         ] do
       kubectl(["-n", @data, "delete", "secret", name, "--ignore-not-found"])
 
@@ -1656,7 +1748,9 @@ defmodule Ehos.Cluster.ExternalResourceTest do
           "stand-in-wrong-ca",
           "stand-in-superuser",
           "stand-in-old",
-          "stand-in-gone"
+          "stand-in-gone",
+          "stand-in-md5",
+          "stand-in-md5-prefer"
         ] do
       kubectl(["-n", namespace(), "delete", "ehosresource", name, "--ignore-not-found"])
     end
@@ -1670,6 +1764,7 @@ defmodule Ehos.Cluster.ExternalResourceTest do
       "secret",
       "stand-in-manager",
       "stand-in-superuser-role",
+      "stand-in-md5-role",
       "--ignore-not-found"
     ])
 

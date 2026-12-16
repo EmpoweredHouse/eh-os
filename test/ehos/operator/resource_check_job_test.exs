@@ -18,7 +18,8 @@ defmodule Ehos.Operator.ResourceCheckJobTest do
     address_ranges: ["10.20.0.0/24"],
     managing_role_secret: "billing-db-managing-role",
     administrator_role: nil,
-    gone: false
+    gone: false,
+    channel_binding: :require
   }
 
   @started ~U[2026-11-17 10:00:00Z]
@@ -63,6 +64,7 @@ defmodule Ehos.Operator.ResourceCheckJobTest do
                }
              },
              %{"name" => "PGSSLROOTCERT", "value" => "/etc/ehos/resource-ca/ca.crt"},
+             %{"name" => "PGCHANNELBINDING", "value" => "require"},
              %{"name" => "EHOS_RESOURCE_VERSION", "value" => "17"}
            ]
 
@@ -83,6 +85,19 @@ defmodule Ehos.Operator.ResourceCheckJobTest do
     assert container["securityContext"]["readOnlyRootFilesystem"] == true
     assert Map.take(container, ["workingDir", "envFrom"]) == %{}
     refute Enum.any?(container["volumeMounts"], &(&1["mountPath"] =~ ~r{\A/app(/|\z)}))
+  end
+
+  # D-240: the entry's value, which admission holds to the chart's. The check tries require first.
+  test "gives the Job the entry's channel binding" do
+    for binding <- [:prefer, :disable] do
+      entry = %{@entry | channel_binding: binding}
+      job = ResourceCheckJob.job("billing-db", "uid-1", entry, 3, @started, settings())
+      [container] = job["spec"]["template"]["spec"]["containers"]
+
+      assert %{"name" => "PGCHANNELBINDING", "value" => Atom.to_string(binding)} in container[
+               "env"
+             ]
+    end
   end
 
   test "names the administrator's role, and the keeper's pull credentials, when there are" do

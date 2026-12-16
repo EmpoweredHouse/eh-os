@@ -1,7 +1,7 @@
-defmodule Ehos.Repo.ChannelBindingTest do
+defmodule Ehos.ChannelBindingTest do
   use ExUnit.Case, async: true
 
-  alias Ehos.Repo.ChannelBinding
+  alias Ehos.ChannelBinding
 
   doctest ChannelBinding
 
@@ -49,6 +49,23 @@ defmodule Ehos.Repo.ChannelBindingTest do
                  "DATABASE_CHANNEL_BINDING is not require, prefer or disable. " <>
                    "Set it to one of these values, or unset it to require channel binding."
       end
+    end
+  end
+
+  describe "parse/1" do
+    test "gives Postgrex's value for each value, and require for none" do
+      assert Enum.map([nil, "", "require", "prefer", "disable"], &ChannelBinding.parse/1) == [
+               {:ok, :require},
+               {:ok, :require},
+               {:ok, :require},
+               {:ok, :prefer},
+               {:ok, :disable}
+             ]
+    end
+
+    test "refuses any other value, of any kind" do
+      assert Enum.map(["REQUIRE", "allow", :require, true], &ChannelBinding.parse/1) ==
+               [:error, :error, :error, :error]
     end
   end
 end
