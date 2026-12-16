@@ -178,7 +178,7 @@ Done when: the chart tests and CI's Cluster job show each item below. Stop after
 - **1.4 · A limit per workload in the collector (#458).** Collector 0.162.0 has no limit per
   source, and its contrib image has no `memory_limiter` extension. So each node runs a second
   collector for EHOS's own files alone, with its own memory, CPU and queues, the destination's
-  among them (D-246, proposed). The applications' collector reads only the environments' files,
+  among them (D-246). The applications' collector reads only the environments' files,
   and its OTLP receiver takes gzip as its only compression. A record says what the applications
   still share.
   - Tests first: the chart test for both collectors, their paths, queues and network rules, and

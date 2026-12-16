@@ -4,7 +4,7 @@
 
 **Maturity:** [Built](../../evidence/stage-15.md) ([what it means](../glossary.md#how-real-a-part-is))
 
-**Records:** [D-93](../../adr/0093-every-workload-s-logs-and-traces-go-to-a-collector-ehos-runs-are-kept-per-application-and-environment-and-are-read-through-ehos.md), [D-94](../../adr/0094-victorialogs-keeps-the-logs-and-every-query-is-narrowed-to-one-application-and-environment-by-a-filter-the-store-enforces.md), [D-96](../../adr/0096-the-log-collector-keeps-its-read-offsets-in-a-directory-on-the-node-handed-to-it-by-a-step-that-may-only-chown.md), [D-97](../../adr/0097-the-api-follows-logs-as-server-sent-events-each-tail-checked-again-every-fifteen-seconds-and-ended-after-an-hour.md), [D-102](../../adr/0102-an-application-s-logs-are-read-through-a-role-of-their-own-bound-per-application-and-the-platform-operator-reads-only-ehos-s-own.md), [D-225](../../adr/0225-an-installation-s-evidence-leaves-the-server-over-otlp-to-a-receiver-the-company-holds-its-security-logs-and-its-audit-record-as-log-lines.md), [D-232](../../adr/0232-vmauth-in-front-of-the-log-store-lets-the-collector-only-write-and-the-governance-plane-only-read-and-no-pod-holds-the-key-that-detaches-a-day.md), [D-233](../../adr/0233-ehos-s-own-lines-are-kept-in-a-victorialogs-of-their-own-behind-the-same-vmauth-which-sends-each-request-to-the-store-of-its-tenant.md), [D-238](../../adr/0238-the-log-collector-keeps-the-lines-it-has-not-sent-in-a-queue-on-the-node-s-disk-bounded-in-bytes-and-a-line-a-full-queue-drops-is-counted-and-logged-by-the-operator.md)
+**Records:** [D-93](../../adr/0093-every-workload-s-logs-and-traces-go-to-a-collector-ehos-runs-are-kept-per-application-and-environment-and-are-read-through-ehos.md), [D-94](../../adr/0094-victorialogs-keeps-the-logs-and-every-query-is-narrowed-to-one-application-and-environment-by-a-filter-the-store-enforces.md), [D-96](../../adr/0096-the-log-collector-keeps-its-read-offsets-in-a-directory-on-the-node-handed-to-it-by-a-step-that-may-only-chown.md), [D-97](../../adr/0097-the-api-follows-logs-as-server-sent-events-each-tail-checked-again-every-fifteen-seconds-and-ended-after-an-hour.md), [D-102](../../adr/0102-an-application-s-logs-are-read-through-a-role-of-their-own-bound-per-application-and-the-platform-operator-reads-only-ehos-s-own.md), [D-225](../../adr/0225-an-installation-s-evidence-leaves-the-server-over-otlp-to-a-receiver-the-company-holds-its-security-logs-and-its-audit-record-as-log-lines.md), [D-232](../../adr/0232-vmauth-in-front-of-the-log-store-lets-the-collector-only-write-and-the-governance-plane-only-read-and-no-pod-holds-the-key-that-detaches-a-day.md), [D-233](../../adr/0233-ehos-s-own-lines-are-kept-in-a-victorialogs-of-their-own-behind-the-same-vmauth-which-sends-each-request-to-the-store-of-its-tenant.md), [D-238](../../adr/0238-the-log-collector-keeps-the-lines-it-has-not-sent-in-a-queue-on-the-node-s-disk-bounded-in-bytes-and-a-line-a-full-queue-drops-is-counted-and-logged-by-the-operator.md), [D-246](../../adr/0246-ehos-s-own-lines-have-a-log-collector-of-their-own-on-each-node-and-the-applications-share-theirs-with-no-limit-per-workload.md)
 
 <!-- /generated -->
 
@@ -15,15 +15,18 @@ does not cover.
 
 ## Collected
 
-A **log collector** runs on every node. It reads each workload's standard output and error from the
-node's own files, takes log lines a workload sends to it, and takes traces when a destination for
-them is bound. It works out which application, environment and image a line belongs to from the
+Two **log collectors** run on every node ([D-246](../../adr/0246-ehos-s-own-lines-have-a-log-collector-of-their-own-on-each-node-and-the-applications-share-theirs-with-no-limit-per-workload.md)). The applications'
+collector reads each environment's workloads' standard output and error from the node's own files,
+takes log lines a workload sends to it, and takes traces when a destination for them is bound.
+EHOS's collector reads only the files of EHOS's namespace, and takes nothing a workload sends. Each
+has its own memory and queues, so a workload that floods the applications' collector, or has it
+killed, does not stop EHOS's lines. Each collector works out which application, environment and image a line belongs to from the
 labels of the pod it came from and of its namespace, never from what the line says: a
 key a workload sets that would claim otherwise is dropped, and only the operator and Kubernetes' own
 controllers may set those labels ([D-93](../../adr/0093-every-workload-s-logs-and-traces-go-to-a-collector-ehos-runs-are-kept-per-application-and-environment-and-are-read-through-ehos.md)). Keys shaped like credentials are dropped on the way;
 what an application writes beyond known shapes is the application's to keep out.
 
-Nothing a workload does waits for the collector. The collector keeps the lines it has not sent in
+Nothing a workload does waits for a collector. Each collector keeps the lines it has not sent in
 a queue on the node's disk, one for each destination, bounded in size. It tries again for as long
 as a destination is down. The queue outlives a restart of the collector and an outage of any
 length. The collector counts each line that a full queue drops, or that its destination refuses for
@@ -93,12 +96,14 @@ credential it was opened with expires ([D-97](../../adr/0097-the-api-follows-log
   ([D-232](../../adr/0232-vmauth-in-front-of-the-log-store-lets-the-collector-only-write-and-the-governance-plane-only-read-and-no-pod-holds-the-key-that-detaches-a-day.md)).
 - **Plain HTTP inside the installation.** Workloads send to the collector, and the collector and the
   governance plane reach the store through its proxy, without TLS ([certificates](certificates.md#what-is-not-tls)).
-- **One workload can crowd the others out**: the collector's queue is shared and not rationed
-  ([#458](https://github.com/EmpoweredHouse/eh-os/issues/458)). The destination the installation
-  binds has one queue for applications' lines and EHOS's own, so applications' lines can push
-  EHOS's out of it ([D-238](../../adr/0238-the-log-collector-keeps-the-lines-it-has-not-sent-in-a-queue-on-the-node-s-disk-bounded-in-bytes-and-a-line-a-full-queue-drops-is-counted-and-logged-by-the-operator.md)).
-  A collector of EHOS's own on each node, with its own memory and queues, is planned; the
-  applications would still share theirs ([D-246](../../adr/0246-ehos-s-own-lines-have-a-log-collector-of-their-own-on-each-node-and-the-applications-share-theirs-with-no-limit-per-workload.md), proposed).
+- **One workload can crowd the other applications out**: the applications share their collector,
+  its memory and its queue, which is not rationed. A workload that writes or sends a lot delays the
+  others' lines, and while the store is down pushes them out of the queue ([D-246](../../adr/0246-ehos-s-own-lines-have-a-log-collector-of-their-own-on-each-node-and-the-applications-share-theirs-with-no-limit-per-workload.md)).
+- **EHOS's collector is apart in memory and queues, not in everything.** It shares the node's CPU
+  and disk with the workloads, and reads every pod of EHOS's namespace in one receiver, so an
+  application that makes EHOS log at its rate delays OpenBao's audit. Both collectors hold the
+  same password to the store's proxy, so the applications' collector can write lines as EHOS's
+  ([D-246](../../adr/0246-ehos-s-own-lines-have-a-log-collector-of-their-own-on-each-node-and-the-applications-share-theirs-with-no-limit-per-workload.md)).
 - **Some lines are lost uncounted.** A collector killed, evicted or cut from power loses the few
   requests it was handing to its queues. A queue it cannot read again is set aside whole. A
   destination that takes a request but refuses some of its lines, a partial success, has them
