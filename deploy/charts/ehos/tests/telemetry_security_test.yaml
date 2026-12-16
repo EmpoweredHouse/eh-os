@@ -1,0 +1,250 @@
+suite: the security tenant, its store and its route (D-244)
+templates:
+  - templates/telemetry-collector.yaml
+  - templates/telemetry-security-store.yaml
+  - templates/telemetry-store-proxy.yaml
+release:
+  name: ehos
+  namespace: ehos-system
+set:
+  image.digest: sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+  governance.host: ehos.example.com
+tests:
+  # D-244: the cluster's own components and the ingress controller are kept, in a tenant of their
+  # own; EHOS's and the environments' pods are kept as before, and every other pod is dropped.
+  - it: keeps the lines of the cluster's own components and the ingress controller, and routes them to the security tenant
+    template: templates/telemetry-collector.yaml
+    documentSelector:
+      path: kind
+      value: ConfigMap
+    asserts:
+      - matchRegex:
+          path: data["config.yaml"]
+          pattern: "filter/ehos:\\s+error_mode: ignore\\s+logs:\\s+log_record:\\s+- 'resource\\.attributes\\[\"k8s\\.namespace\\.name\"\\] != \"ehos-system\" and not \\(resource\\.attributes\\[\"ehos\\.pod_managed_by\"\\] == \"ehos-operator\"[^']*\\) and not IsMatch\\(resource\\.attributes\\[\"k8s\\.namespace\\.name\"\\], \"\\^\\(kube-system\\|ehos-ingress\\|cnpg-system\\|cert-manager\\)\\$\"\\)'"
+      # Traces stay EHOS's and the environments': the cluster's components send none.
+      - matchRegex:
+          path: data["config.yaml"]
+          pattern: "traces:\\s+span:\\s+- 'resource\\.attributes\\[\"k8s\\.namespace\\.name\"\\] != \"ehos-system\" and not \\(resource\\.attributes\\[\"ehos\\.pod_managed_by\"\\] == \"ehos-operator\"[^']*\\)'\\n"
+      - matchRegex:
+          path: data["config.yaml"]
+          pattern: "routing/logs:\\s+error_mode: ignore\\s+default_pipelines: \\[logs/applications\\]\\s+table:\\s+- condition: resource\\.attributes\\[\"k8s\\.namespace\\.name\"\\] == \"ehos-system\"\\s+pipelines: \\[logs/platform\\]\\s+- condition: IsMatch\\(resource\\.attributes\\[\"k8s\\.namespace\\.name\"\\], \"\\^\\(kube-system\\|ehos-ingress\\|cnpg-system\\|cert-manager\\)\\$\"\\)\\s+pipelines: \\[logs/security\\]"
+      - matchRegex:
+          path: data["config.yaml"]
+          pattern: "logs/security:\\s+receivers: \\[routing/logs\\]\\s+processors: \\[transform/security, batch/handoff\\]\\s+exporters: \\[otlp_http/security\\]"
+      - matchRegex:
+          path: data["config.yaml"]
+          pattern: "otlp_http/security:\\s+logs_endpoint: \"http://ehos-telemetry-store-proxy\\.ehos-system\\.svc\\.cluster\\.local:8427/insert/opentelemetry/v1/logs\"\\s+auth: \\{authenticator: basicauth/store\\}\\s+sending_queue: \\*queue\\s+retry_on_failure: \\*retry\\s+headers:\\s+AccountID: \"3\"\\s+ProjectID: \"0\"\\s+VL-Stream-Fields: k8s\\.namespace\\.name,k8s\\.pod\\.name"
+      # A line of the cluster's own names no application or environment of EHOS's.
+      - matchRegex:
+          path: data["config.yaml"]
+          pattern: "set\\(attributes\\[\"service\\.name\"\\], attributes\\[\"ehos\\.application\"\\]\\) where attributes\\[\"ehos\\.application\"\\] != nil"
+
+  # D-244: Traefik drops the query string itself; the collector drops what a later one keeps.
+  - it: drops the query string of an access line's path before it leaves
+    template: templates/telemetry-collector.yaml
+    documentSelector:
+      path: kind
+      value: ConfigMap
+    asserts:
+      - matchRegex:
+          path: data["config.yaml"]
+          pattern: "transform/security:\\s+error_mode: ignore\\s+log_statements:\\s+- context: log\\s+statements:\\s+- replace_pattern\\(attributes\\[\"RequestPath\"\\], \"\\\\\\\\\\?\\.\\*\\$\", \"\"\\) where IsString\\(attributes\\[\"RequestPath\"\\]\\)"
+
+  - it: keeps the lines of the namespace an older server's ingress controller runs in
+    template: templates/telemetry-collector.yaml
+    documentSelector:
+      path: kind
+      value: ConfigMap
+    set:
+      environments.ingressController.namespace: traefik-old
+      cloudnativepgOperator.namespace: cnpg
+      dataResources.ca.namespace: certificates
+    asserts:
+      - matchRegex:
+          path: data["config.yaml"]
+          pattern: "- condition: IsMatch\\(resource\\.attributes\\[\"k8s\\.namespace\\.name\"\\], \"\\^\\(kube-system\\|ehos-ingress\\|traefik-old\\|cnpg\\|certificates\\)\\$\"\\)"
+
+  - it: sends the security tenant to a destination too
+    template: templates/telemetry-collector.yaml
+    documentSelector:
+      path: kind
+      value: ConfigMap
+    set:
+      telemetry.destination.endpoint: https://otlp.example.com
+    asserts:
+      - matchRegex:
+          path: data["config.yaml"]
+          pattern: "logs/security:\\s+receivers: \\[routing/logs\\]\\s+processors: \\[transform/security, batch/handoff\\]\\s+exporters: \\[otlp_http/security, otlp_http/destination\\]"
+
+  - it: sends the security tenant only to the destination when the installation keeps no logs itself
+    template: templates/telemetry-collector.yaml
+    documentSelector:
+      path: kind
+      value: ConfigMap
+    set:
+      telemetry.store.enabled: false
+      telemetry.destination.endpoint: https://otlp.example.com
+    asserts:
+      - matchRegex:
+          path: data["config.yaml"]
+          pattern: "logs/security:\\s+receivers: \\[routing/logs\\]\\s+processors: \\[transform/security, batch/handoff\\]\\s+exporters: \\[otlp_http/destination\\]"
+      - notMatchRegex:
+          path: data["config.yaml"]
+          pattern: "otlp_http/security"
+
+  - it: runs the security store with its own retention, a limit in bytes and a key on each administrative path
+    template: templates/telemetry-security-store.yaml
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - equal:
+          path: metadata.name
+          value: ehos-telemetry-security-store
+      - equal:
+          path: spec.template.spec.containers[0].args
+          value:
+            - -storageDataPath=/data
+            - -retentionPeriod=7d
+            - -retention.maxDiskSpaceUsageBytes=2147483648
+            - -httpListenAddr=:9428
+            - -partitionManageAuthKey=file:///etc/victorialogs/admin-key
+            - -forceMergeAuthKey=file:///etc/victorialogs/admin-key
+            - -forceFlushAuthKey=file:///etc/victorialogs/admin-key
+            - -logNewStreamsAuthKey=file:///etc/victorialogs/admin-key
+            - -deleteAuthKey=file:///etc/victorialogs/admin-key
+            - -pprofAuthKey=file:///etc/victorialogs/admin-key
+            - -internalinsert.disable
+            - -internalselect.disable
+      - equal:
+          path: spec.template.spec.volumes
+          value:
+            - name: data
+              persistentVolumeClaim:
+                claimName: ehos-telemetry-security-store
+            - name: admin-key
+              secret:
+                secretName: ehos-telemetry-store
+                items:
+                  - key: admin-key
+                    path: admin-key
+      - equal:
+          path: spec.template.spec.automountServiceAccountToken
+          value: false
+      - equal:
+          path: spec.template.spec.containers[0].resources.limits.memory
+          value: 512Mi
+      - equal:
+          path: spec.template.spec.priorityClassName
+          value: ehos-platform
+
+  - it: takes the security store's limit and retention as given
+    template: templates/telemetry-security-store.yaml
+    documentSelector:
+      path: kind
+      value: Deployment
+    set:
+      telemetry.store.security.maxSize: 512Mi
+      telemetry.store.security.retention: 30d
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].args
+          content: -retention.maxDiskSpaceUsageBytes=536870912
+      - contains:
+          path: spec.template.spec.containers[0].args
+          content: -retentionPeriod=30d
+
+  - it: refuses a security store's limit at its volume's size
+    template: templates/telemetry-security-store.yaml
+    set:
+      telemetry.store.security.maxSize: 3Gi
+    asserts:
+      - failedTemplate:
+          errorPattern: "telemetry.store.security.maxSize must be less than telemetry.store.security.storageSize, 3Gi"
+
+  - it: refuses a security store's retention under a day
+    template: templates/telemetry-security-store.yaml
+    set:
+      telemetry.store.security.retention: 12h
+    asserts:
+      - failedTemplate:
+          errorPattern: "telemetry.store.security.retention must be at least a day"
+
+  # `helm upgrade --reuse-values` from before D-244 keeps the old values, which have no security store.
+  - it: says how to upgrade when the security store's values are missing
+    template: templates/telemetry-security-store.yaml
+    set:
+      telemetry.store.security: null
+    asserts:
+      - failedTemplate:
+          errorPattern: "telemetry.store.security is required \\(`helm upgrade --reuse-values` from a release before D-244"
+
+  - it: keeps the security store's volume when the release is uninstalled
+    template: templates/telemetry-security-store.yaml
+    documentSelector:
+      path: kind
+      value: PersistentVolumeClaim
+    set:
+      telemetry.store.security.storageClass: fast
+    asserts:
+      - equal:
+          path: metadata.annotations["helm.sh/resource-policy"]
+          value: keep
+      - equal:
+          path: spec.resources.requests.storage
+          value: 3Gi
+      - equal:
+          path: spec.storageClassName
+          value: fast
+
+  - it: admits only the proxy to the security store, and lets it reach nothing
+    template: templates/telemetry-security-store.yaml
+    documentSelector:
+      path: kind
+      value: NetworkPolicy
+    asserts:
+      - equal:
+          path: spec.podSelector.matchLabels
+          value:
+            app.kubernetes.io/name: ehos
+            app.kubernetes.io/instance: ehos
+            app.kubernetes.io/component: telemetry-security-store
+      - equal:
+          path: spec.ingress
+          value:
+            - from:
+                - podSelector:
+                    matchLabels:
+                      app.kubernetes.io/name: ehos
+                      app.kubernetes.io/instance: ehos
+                      app.kubernetes.io/component: telemetry-store-proxy
+              ports:
+                - port: 9428
+                  protocol: TCP
+      - equal:
+          path: spec.egress
+          value: []
+
+  - it: installs no security store when the installation keeps no logs itself
+    template: templates/telemetry-security-store.yaml
+    set:
+      telemetry.store.enabled: false
+      telemetry.destination.endpoint: https://otel.example.com
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: lets the proxy reach the security store
+    template: templates/telemetry-store-proxy.yaml
+    documentSelector:
+      path: kind
+      value: NetworkPolicy
+    asserts:
+      - contains:
+          path: spec.egress[1].to
+          content:
+            podSelector:
+              matchLabels:
+                app.kubernetes.io/name: ehos
+                app.kubernetes.io/instance: ehos
+                app.kubernetes.io/component: telemetry-security-store

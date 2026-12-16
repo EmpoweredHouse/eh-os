@@ -33,7 +33,8 @@ and writes nothing to the cluster.
 {{- /*
 D-238: the most of each node's disk the queues take together. Each queue gets an even share, halved
 for the room its storage's pages take beyond the bytes it counts, with one share more for a
-compaction, which copies one queue while it runs: a queue for each tenant of the store, and one
+compaction, which copies one queue while it runs: a queue for each of the stores' three tenants
+(D-244), and one
 for each signal the destination takes, logs and traces.
 */ -}}
 {{- $diskSize := toString $telemetry.collector.queue.diskSize -}}
@@ -44,7 +45,7 @@ for each signal the destination takes, logs and traces.
 {{- if lt $diskBytes 268435456 -}}
 {{- fail (printf "telemetry.collector.queue.diskSize must be at least 256Mi, not %s: each queue would hold too little to ride out an outage" $diskSize) -}}
 {{- end -}}
-{{- $queues := add (ternary 2 0 $telemetry.store.enabled) (ternary 2 0 (not (empty $telemetry.destination.endpoint))) -}}
+{{- $queues := add (ternary 3 0 $telemetry.store.enabled) (ternary 2 0 (not (empty $telemetry.destination.endpoint))) -}}
 {{- $queueBytes := div $diskBytes (mul 2 (add $queues 1)) -}}
 {{- $config := tpl (.Files.Get "files/telemetry/collector.yaml") (dict
   "Template" .Template
@@ -54,7 +55,8 @@ for each signal the destination takes, logs and traces.
   "storeUrl" (include "ehos.telemetryStoreUrl" .)
   "destination" $telemetry.destination.endpoint
   "destinationSecret" $telemetry.destination.secretName
-  "queueBytes" $queueBytes) -}}
+  "queueBytes" $queueBytes
+  "securityNamespaces" (include "ehos.telemetrySecurityNamespaces" .)) -}}
 apiVersion: v1
 kind: ServiceAccount
 metadata:

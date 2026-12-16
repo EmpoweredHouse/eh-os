@@ -1449,6 +1449,33 @@ true
 {{- printf "http://%s.%s.svc.cluster.local:9428" (include "ehos.telemetryPlatformStore" .) (include "ehos.namespace" .) -}}
 {{- end -}}
 
+{{/* D-244: the security tenant's store, and its address behind the proxy. */}}
+{{- define "ehos.telemetrySecurityStore" -}}
+{{- include "ehos.name" (dict "context" . "component" "telemetry-security-store") -}}
+{{- end -}}
+
+{{- define "ehos.telemetrySecurityStoreBackendUrl" -}}
+{{- printf "http://%s.%s.svc.cluster.local:9428" (include "ehos.telemetrySecurityStore" .) (include "ehos.namespace" .) -}}
+{{- end -}}
+
+{{/*
+D-244: the namespaces whose pods' lines are the security tenant's, as a regular expression that
+matches one name whole: k3s's own (`kube-system`), the ingress controller's, EHOS's in
+`ehos-ingress` and the one `environments.ingressController` names where it differs, CloudNativePG's
+operator's and cert-manager's. EHOS's own namespace is never one of them.
+*/}}
+{{- define "ehos.telemetrySecurityNamespaces" -}}
+{{- $ingressController := (include "ehos.environmentSettings" . | fromJson).ingressController -}}
+{{- $names := list "kube-system" (include "ehos.ingressNamespace" .) $ingressController.namespace .Values.cloudnativepgOperator.namespace (include "ehos.dataCa" . | fromJson).namespace -}}
+{{- $quoted := list -}}
+{{- range ($names | uniq) -}}
+{{- if and . (ne . (include "ehos.namespace" $)) -}}
+{{- $quoted = append $quoted (regexQuoteMeta .) -}}
+{{- end -}}
+{{- end -}}
+{{- printf "^(%s)$" (join "|" $quoted) -}}
+{{- end -}}
+
 {{/* The store's address for the collector and the governance plane: the proxy's (D-232). */}}
 {{- define "ehos.telemetryStoreUrl" -}}
 {{- printf "http://%s.%s.svc.cluster.local:8427" (include "ehos.telemetryStoreProxy" .) (include "ehos.namespace" .) -}}

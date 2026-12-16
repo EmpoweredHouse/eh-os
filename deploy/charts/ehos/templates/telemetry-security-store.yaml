@@ -1,0 +1,26 @@
+{{- /*
+The security store (D-244): a third VictoriaLogs, which keeps tenant 3 alone, the security tenant:
+the ingress controller's access log and the lines of the cluster's own components. A stranger
+decides how much the access log writes, so the security lines have a store and a limit of their
+own, apart from EHOS's own lines and the applications'. It drops its oldest days by the size of
+its own data, `maxSize`, and by its age. The rest is the other stores': the proxy alone reaches
+it, its administrative paths take the key in the stores' Secret, and it reaches nothing.
+*/ -}}
+{{- if and (include "ehos.telemetryEnabled" .) .Values.telemetry.store.enabled }}
+{{- $security := required "telemetry.store.security is required (`helm upgrade --reuse-values` from a release before D-244 leaves it unset: pass the chart's values)" .Values.telemetry.store.security -}}
+{{- $image := include "ehos.pinnedImage" (dict "name" "telemetry.store.imageName" "image" .Values.telemetry.store.imageName) -}}
+{{- $bytes := include "ehos.telemetryStoreBytes" (dict "name" "telemetry.store.security.maxSize" "value" $security.maxSize) -}}
+{{- $retention := include "ehos.telemetryStoreRetention" (dict "name" "telemetry.store.security.retention" "value" $security.retention) -}}
+{{ include "ehos.telemetryStoreObjects" (dict
+  "context" .
+  "name" (include "ehos.telemetrySecurityStore" .)
+  "component" "telemetry-security-store"
+  "image" $image
+  "retention" $retention
+  "maxBytes" $bytes
+  "maxSizeName" "telemetry.store.security.maxSize"
+  "storageSize" $security.storageSize
+  "storageSizeName" "telemetry.store.security.storageSize"
+  "storageClass" $security.storageClass
+  "resources" $security.resources) }}
+{{- end }}

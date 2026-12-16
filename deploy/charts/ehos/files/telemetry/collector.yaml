@@ -101,15 +101,19 @@ processors:
         # which no workload has. A pod's labels count only in such a namespace (#428).
         - {tag_name: ehos.environment, key: ehos.empowered.house/environment, from: namespace}
         - {tag_name: ehos.namespace_managed_by, key: app.kubernetes.io/managed-by, from: namespace}
-  # Only EHOS's own pods and the operator's pods in an environment's namespace.
+  # Only EHOS's own pods and the operator's pods in an environment's namespace; and the lines of
+  # the cluster's own components and the ingress controller, the security tenant's (D-244), which
+  # send no traces.
+  {{- $foreign := printf `resource.attributes["k8s.namespace.name"] != "%s" and not (resource.attributes["ehos.pod_managed_by"] == "ehos-operator" and resource.attributes["ehos.namespace_managed_by"] == "ehos-operator" and resource.attributes["ehos.environment"] != nil and resource.attributes["ehos.application"] != nil)` .namespace }}
+  {{- $security := printf `IsMatch(resource.attributes["k8s.namespace.name"], "%s")` .securityNamespaces }}
   filter/ehos:
     error_mode: ignore
     logs:
       log_record:
-        - &foreign 'resource.attributes["k8s.namespace.name"] != "{{ .namespace }}" and not (resource.attributes["ehos.pod_managed_by"] == "ehos-operator" and resource.attributes["ehos.namespace_managed_by"] == "ehos-operator" and resource.attributes["ehos.environment"] != nil and resource.attributes["ehos.application"] != nil)'
+        - '{{ $foreign }} and not {{ $security }}'
     traces:
       span:
-        - *foreign
+        - '{{ $foreign }}'
   transform/attribute:
     error_mode: ignore
     log_statements:
@@ -117,8 +121,9 @@ processors:
         statements: &attribute
           - set(attributes["ehos.application"], "ehos") where attributes["k8s.namespace.name"] == "{{ .namespace }}"
           - set(attributes["ehos.environment"], "{{ .namespace }}") where attributes["k8s.namespace.name"] == "{{ .namespace }}"
-          - set(attributes["service.name"], attributes["ehos.application"])
-          - set(attributes["deployment.environment.name"], attributes["ehos.environment"])
+          # A line of the security tenant names no application or environment of EHOS's (D-244).
+          - set(attributes["service.name"], attributes["ehos.application"]) where attributes["ehos.application"] != nil
+          - set(attributes["deployment.environment.name"], attributes["ehos.environment"]) where attributes["ehos.environment"] != nil
           - set(attributes["service.version"], attributes["ehos.image"]) where attributes["ehos.image"] != nil
           - delete_key(attributes, "ehos.pod_managed_by")
           - delete_key(attributes, "ehos.namespace_managed_by")
@@ -218,6 +223,14 @@ processors:
         statements: *redact
       - context: scope
         statements: *scope
+  # D-244: an access line's path loses its query string, which often holds a credential, such as a
+  # sign-in callback's `code`. Traefik drops it itself; this drops what a later Traefik would keep.
+  transform/security:
+    error_mode: ignore
+    log_statements:
+      - context: log
+        statements:
+          - replace_pattern(attributes["RequestPath"], "\\?.*$", "") where IsString(attributes["RequestPath"])
   # D-238: hands each request on to the exporters at once and answers the pipeline first, so a full
   # queue drops that exporter's request, which it counts, and stops neither file_log nor another
   # exporter. No timer and no size: it batches nothing, and holds a request only until its queue
@@ -233,6 +246,8 @@ connectors:
     table:
       - condition: resource.attributes["k8s.namespace.name"] == "{{ .namespace }}"
         pipelines: [logs/platform]
+      - condition: {{ $security }}
+        pipelines: [logs/security]
 
 exporters:
   {{- if .store }}
@@ -273,6 +288,16 @@ exporters:
       AccountID: "2"
       ProjectID: "0"
       VL-Stream-Fields: ehos.application,ehos.environment
+  # D-244: the security tenant, in a store of its own behind the same proxy.
+  otlp_http/security:
+    logs_endpoint: {{ printf "%s/insert/opentelemetry/v1/logs" .storeUrl | quote }}
+    auth: {authenticator: basicauth/store}
+    sending_queue: *queue
+    retry_on_failure: *retry
+    headers:
+      AccountID: "3"
+      ProjectID: "0"
+      VL-Stream-Fields: k8s.namespace.name,k8s.pod.name
   {{- end }}
   {{- if .destination }}
   otlp_http/destination:
@@ -329,6 +354,10 @@ service:
       receivers: [routing/logs]
       processors: [batch/handoff]
       exporters: [{{ if .store }}otlp_http/platform{{ end }}{{ if and .store .destination }}, {{ end }}{{ if .destination }}otlp_http/destination{{ end }}]
+    logs/security:
+      receivers: [routing/logs]
+      processors: [transform/security, batch/handoff]
+      exporters: [{{ if .store }}otlp_http/security{{ end }}{{ if and .store .destination }}, {{ end }}{{ if .destination }}otlp_http/destination{{ end }}]
     {{- if .destination }}
     # With no destination, nothing receives traces: the store keeps none (D-94).
     traces/destination:

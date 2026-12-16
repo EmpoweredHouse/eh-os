@@ -362,7 +362,7 @@ tests:
 
   # D-93, D-94, #425: claims deleted before the pod is looked up, only EHOS's and the operator's
   # pods kept, the body of a JSON line made its message, and two tenants, neither 0:0.
-  - it: attributes from the pod, keeps only EHOS's and the operator's pods, and writes two tenants
+  - it: attributes from the pod, keeps EHOS's and the operator's pods, and writes their two tenants
     template: templates/telemetry-collector.yaml
     documentSelector:
       path: kind
@@ -477,7 +477,7 @@ tests:
           pattern: "include_file_path: true\\s+operators:\\s+(#[^\\n]*\\s+)*- type: container\\s+max_log_size: 1MiB"
       - matchRegex:
           path: data["config.yaml"]
-          pattern: "otlp_http/applications:\\s+logs_endpoint: \"http://ehos-telemetry-store-proxy\\.ehos-system\\.svc\\.cluster\\.local:8427/insert/opentelemetry/v1/logs\"\\s+auth: \\{authenticator: basicauth/store\\}\\s+(#[^\\n]*\\s+)*sending_queue: &queue\\s+storage: file_storage/queue\\s+sizer: bytes\\s+queue_size: 357913941\\s+num_consumers: 2\\s+(#[^\\n]*\\s+)*batch:\\s+flush_timeout: 200ms\\s+sizer: bytes\\s+min_size: 524288\\s+max_size: 4194304\\s+(#[^\\n]*\\s+)*retry_on_failure: &retry\\s+enabled: true\\s+max_elapsed_time: 0s\\s+headers:\\s+AccountID: \"1\"\\s+ProjectID: \"0\"\\s+VL-Stream-Fields: ehos\\.application,ehos\\.environment"
+          pattern: "otlp_http/applications:\\s+logs_endpoint: \"http://ehos-telemetry-store-proxy\\.ehos-system\\.svc\\.cluster\\.local:8427/insert/opentelemetry/v1/logs\"\\s+auth: \\{authenticator: basicauth/store\\}\\s+(#[^\\n]*\\s+)*sending_queue: &queue\\s+storage: file_storage/queue\\s+sizer: bytes\\s+queue_size: 268435456\\s+num_consumers: 2\\s+(#[^\\n]*\\s+)*batch:\\s+flush_timeout: 200ms\\s+sizer: bytes\\s+min_size: 524288\\s+max_size: 4194304\\s+(#[^\\n]*\\s+)*retry_on_failure: &retry\\s+enabled: true\\s+max_elapsed_time: 0s\\s+headers:\\s+AccountID: \"1\"\\s+ProjectID: \"0\"\\s+VL-Stream-Fields: ehos\\.application,ehos\\.environment"
       - matchRegex:
           path: data["config.yaml"]
           pattern: "otlp_http/platform:\\s+logs_endpoint: [^\\n]+\\s+auth: \\{authenticator: basicauth/store\\}\\s+sending_queue: \\*queue\\s+retry_on_failure: \\*retry\\s+headers:\\s+AccountID: \"2\""
@@ -493,7 +493,7 @@ tests:
     asserts:
       - matchRegex:
           path: data["config.yaml"]
-          pattern: "otlp_http/destination:\\s+endpoint: \"https://otlp\\.example\\.com\"\\s+sending_queue:\\s+storage: file_storage/queue\\s+sizer: bytes\\s+queue_size: 214748364\\s+num_consumers: 2\\s+batch:\\s+flush_timeout: 200ms\\s+sizer: bytes\\s+min_size: 524288\\s+max_size: 4194304\\s+retry_on_failure:\\s+enabled: true\\s+max_elapsed_time: 0s\\s+headers:\\s+Authorization: \\$\\{file:/etc/otelcol/destination/authorization\\}"
+          pattern: "otlp_http/destination:\\s+endpoint: \"https://otlp\\.example\\.com\"\\s+sending_queue:\\s+storage: file_storage/queue\\s+sizer: bytes\\s+queue_size: 178956970\\s+num_consumers: 2\\s+batch:\\s+flush_timeout: 200ms\\s+sizer: bytes\\s+min_size: 524288\\s+max_size: 4194304\\s+retry_on_failure:\\s+enabled: true\\s+max_elapsed_time: 0s\\s+headers:\\s+Authorization: \\$\\{file:/etc/otelcol/destination/authorization\\}"
         documentSelector:
           path: kind
           value: ConfigMap
@@ -543,16 +543,16 @@ tests:
       - matchRegex:
           path: data["config.yaml"]
           pattern: "traces/destination:\\s+receivers: \\[otlp\\]\\s+processors: \\[memory_limiter, resource/forget, k8s_attributes, filter/ehos, transform/attribute, transform/redact, batch/handoff\\]"
-      # Each of the four queues (two tenants, the destination's logs and its traces) gets a share
-      # of 2Gi with room for the storage's pages and one compaction: 2Gi / (2 × 5).
+      # Each of the five queues (three tenants, the destination's logs and its traces) gets a share
+      # of 2Gi with room for the storage's pages and one compaction: 2Gi / (2 × 6).
       - matchRegex:
           path: data["config.yaml"]
-          pattern: "queue_size: 214748364\\s+num_consumers: 2\\s+(#[^\\n]*\\s+)*batch:[\\s\\S]*queue_size: 214748364\\s+num_consumers: 2\\s+batch:"
+          pattern: "queue_size: 178956970\\s+num_consumers: 2\\s+(#[^\\n]*\\s+)*batch:[\\s\\S]*queue_size: 178956970\\s+num_consumers: 2\\s+batch:"
       - notMatchRegex:
           path: data["config.yaml"]
           pattern: "queue_size: 20\\b"
 
-  - it: gives the store's two queues each a share of the queues' disk when nothing else is sent
+  - it: gives the store's three queues each a share of the queues' disk when nothing else is sent
     template: templates/telemetry-collector.yaml
     documentSelector:
       path: kind
@@ -560,10 +560,10 @@ tests:
     set:
       telemetry.collector.queue.diskSize: 512Mi
     asserts:
-      # 512Mi / (2 × 3)
+      # 512Mi / (2 × 4)
       - matchRegex:
           path: data["config.yaml"]
-          pattern: "sending_queue: &queue\\s+storage: file_storage/queue\\s+sizer: bytes\\s+queue_size: 89478485\\s"
+          pattern: "sending_queue: &queue\\s+storage: file_storage/queue\\s+sizer: bytes\\s+queue_size: 67108864\\s"
 
   - it: gives the destination's two queues the share the store's would have when the store is off
     template: templates/telemetry-collector.yaml
@@ -1050,7 +1050,7 @@ tests:
 
   # D-232: each credential reaches its own paths, matched whole, and the store never sees it.
   # D-233: each tenant reaches its own store, and no other tenant reaches one.
-  - it: lets the collector's credential only insert and the governance plane's only query and tail, each tenant in its own store
+  - it: lets the collector's credential only insert and the governance plane's only query and tail,, each tenant in its own store, three since D-244
     template: templates/telemetry-store-proxy.yaml
     documentSelector:
       path: kind
@@ -1063,6 +1063,7 @@ tests:
             # pass the client's Authorization header on to the store, so each route removes it.
             # D-233: each route also chooses the store by the request's tenant, EHOS's own (2) or the
             # applications' (1), and sets the tenant it forwards. A request with any other tenant has no route.
+            # D-244: the security tenant (3) has a store of its own, reached the same way.
             users:
               - username: collector
                 password: "%{EHOS_COLLECTOR_PASSWORD}"
@@ -1076,6 +1077,10 @@ tests:
                     src_headers: ["AccountID: 1"]
                     url_prefix: "http://ehos-telemetry-store.ehos-system.svc.cluster.local:9428"
                     headers: ["Authorization:", "AccountID: 1", "ProjectID: 0"]
+                  - src_paths: ["/insert/opentelemetry/v1/logs"]
+                    src_headers: ["AccountID: 3"]
+                    url_prefix: "http://ehos-telemetry-security-store.ehos-system.svc.cluster.local:9428"
+                    headers: ["Authorization:", "AccountID: 3", "ProjectID: 0"]
               - username: governance
                 password: "%{EHOS_GOVERNANCE_PASSWORD}"
                 max_concurrent_requests: 300
@@ -1088,6 +1093,10 @@ tests:
                     src_headers: ["AccountID: 1"]
                     url_prefix: "http://ehos-telemetry-store.ehos-system.svc.cluster.local:9428"
                     headers: ["Authorization:", "AccountID: 1", "ProjectID: 0"]
+                  - src_paths: ["/select/logsql/query", "/select/logsql/tail"]
+                    src_headers: ["AccountID: 3"]
+                    url_prefix: "http://ehos-telemetry-security-store.ehos-system.svc.cluster.local:9428"
+                    headers: ["Authorization:", "AccountID: 3", "ProjectID: 0"]
 
   - it: gives the proxy the two passwords from the Secret and no token, as a non-root user
     template: templates/telemetry-store-proxy.yaml
@@ -1141,7 +1150,7 @@ tests:
 
   # D-232: the collector and the governance plane's server reach the proxy's port and not its
   # own paths; the proxy reaches DNS and the store, nothing else.
-  - it: admits only the collector and the governance plane to the proxy, and lets it reach only the two stores
+  - it: admits only the collector and the governance plane to the proxy, and lets it reach only the three stores
     template: templates/telemetry-store-proxy.yaml
     documentSelector:
       path: kind
@@ -1178,6 +1187,11 @@ tests:
                     app.kubernetes.io/name: ehos
                     app.kubernetes.io/instance: ehos
                     app.kubernetes.io/component: telemetry-platform-store
+              - podSelector:
+                  matchLabels:
+                    app.kubernetes.io/name: ehos
+                    app.kubernetes.io/instance: ehos
+                    app.kubernetes.io/component: telemetry-security-store
             ports:
               - port: 9428
                 protocol: TCP

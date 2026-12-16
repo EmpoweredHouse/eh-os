@@ -857,10 +857,10 @@ telemetry:
       diskSize: 2Gi
   store:
     # -- Keep the logs in VictoriaLogs in the installation, where EHOS reads them: the applications'
-    # lines in one store, set here, and EHOS's own in another, `platform`. With `false`, they go only
-    # to `destination`, which must then be set.
+    # lines in one store, set here, EHOS's own in another, `platform`, and the security lines in a
+    # third, `security`. With `false`, they go only to `destination`, which must then be set.
     enabled: true
-    # -- VictoriaLogs, pinned by digest: v1.53.0. Both stores run it.
+    # -- VictoriaLogs, pinned by digest: v1.53.0. The three stores run it.
     imageName: docker.io/victoriametrics/victoria-logs:v1.53.0@sha256:251121fa882af99b95ba0c230a4a2f412ea602d2698c64a96c58dc9842bb755d
     # -- How long logs are kept, at least a day: `7d`, `4w`, `48h`.
     retention: 7d
@@ -905,6 +905,31 @@ telemetry:
       storageSize: 5Gi
       storageClass: ""
       # -- Requests and limits of the container of EHOS's own store. Its data is on its volume;
+      # `ephemeral-storage` bounds what else it writes to the node's disk, its own logs.
+      resources:
+        requests:
+          cpu: 20m
+          memory: 64Mi
+          ephemeral-storage: 16Mi
+        limits:
+          cpu: "1"
+          memory: 512Mi
+          ephemeral-storage: 128Mi
+    # The security tenant (D-244): the ingress controller's access log, one line for each request
+    # with the client's address, and the lines of the cluster's own components, `kube-system`,
+    # CloudNativePG's and cert-manager's, in a store of their own. A stranger decides how much the
+    # access log writes, so neither EHOS's lines nor the applications' share its limit.
+    security:
+      # -- How long the security lines are kept, at least a day: `7d`, `4w`, `48h`.
+      retention: 7d
+      # -- Once the data of the security store passes this size, a whole number of `Mi`, `Gi` or
+      # `Ti`, its oldest days are dropped, except the last two. Keep it below `storageSize`.
+      maxSize: 2Gi
+      # -- The size of the security store's volume, and its storage class; empty uses the cluster's
+      # default. The volume is kept when the release is uninstalled.
+      storageSize: 3Gi
+      storageClass: ""
+      # -- Requests and limits of the security store's container. Its data is on its volume;
       # `ephemeral-storage` bounds what else it writes to the node's disk, its own logs.
       resources:
         requests:
