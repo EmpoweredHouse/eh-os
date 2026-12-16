@@ -29,7 +29,7 @@ does not answer, the licenses that the installation holds stay in force.
 | Bounds of a call | The installation waits at most 10 seconds for an answer, and reads at most 1 MiB of it. |
 | Signatures | JWTs (RFC 7519) signed with Ed25519 (`alg` `Ed25519`, RFC 9864) |
 | Identifier of the installation | The RFC 7638 thumbprint of the public key of the installation: SHA-256, base64url |
-| Signing keys | The license server signs CE licenses with a CE key and EE licenses with an EE key. Each of the two keys has a standby key. |
+| Signing keys | A CE key signs CE licenses. An EE key signs EE licenses, and CE licenses whose `report` is `none`. Each of the two keys has a standby key of its edition. |
 | Identifier of a signing key (`kid`) | The RFC 7638 thumbprint of the public key |
 | Registration | The OAuth 2.0 device authorization grant (RFC 8628) |
 | Time | Seconds since 1 January 1970 UTC |
@@ -245,7 +245,7 @@ call.
 | --- | --- |
 | `alg` | `Ed25519` |
 | `typ` | `ehos-license+jwt` |
-| `kid` | The identifier of a key that the release of EHOS carries for the edition of the license |
+| `kid` | The identifier of a key that the release of EHOS carries, marked with the edition that may sign this license |
 
 | Claim | Value |
 | --- | --- |
@@ -264,8 +264,9 @@ The installation refuses a license if one of these is true:
 
 - `typ` is not `ehos-license+jwt`, or `alg` is not `Ed25519`.
 - The release does not carry the `kid`, or the `kid` is revoked.
-- The release carries the `kid` for the other edition: for example, an EE license that the CE key
-  signed.
+- The key is marked with the wrong edition. An EE license needs a key marked `ee`. A CE license
+  whose `report` is from 1 to 30 needs a key marked `ce`. A CE license whose `report` is `none`
+  needs a key marked `ee`.
 - The header carries a key.
 - The signature does not hold.
 - `iss` is not the address of the license server, or `sub` is not the identifier of the
@@ -304,15 +305,17 @@ revoked.
 The installation accepts a statement only if each of these is true:
 
 - The header has `typ` `ehos-key-revocation+jwt` and `alg` `Ed25519`, and carries no key.
-- The `kid` of the header is a key that the release carries as a standby key.
-- The release carries `revoked_kid` for the same edition as that standby key.
-- The standby key is not revoked, and is not the key that `revoked_kid` names.
+- `revoked_kid` names a signing key that the release carries, not a standby key.
+- The `kid` of the header is the key that the release marks as the standby key of the edition of
+  `revoked_kid`.
+- The standby key is not revoked.
 - The signature holds with the standby key.
 - `iss` is the address of the license server.
 - The statement came in the answer to a report.
 
-The installation keeps the revoked `kid` with no end. Only a standby key can sign a statement,
-so a person who holds a leaked signing key cannot revoke a standby key.
+The installation keeps the revoked `kid` with no end. Only a standby key can sign a statement, and
+no statement revokes a standby key. So a person who holds a leaked signing key cannot revoke a
+standby key. Only a new release revokes a standby key.
 
 The same answer carries each license of that edition that did not end, signed again by the standby
 key. The licenses of the other edition keep their signatures. Each license keeps its claims, `jti` and `iat` included. Only the `kid` and the

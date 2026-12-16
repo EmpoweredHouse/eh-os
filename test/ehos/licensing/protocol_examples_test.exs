@@ -18,9 +18,11 @@ defmodule Ehos.LicensingProtocolExamplesTest do
   @statement_claims ~w(iss iat jti revoked_kid)
   @assertion_claims ~w(iss sub aud iat exp jti cnf)
 
-  # D-236: each edition has its own signing key and its own standby key, and a key signs only the
-  # licenses of its edition.
+  # D-236: the keys marked with each edition, its signing key and its standby key. A key marked
+  # `ee` signs EE licenses and CE licenses with `report` `none`; one marked `ce` signs the other CE
+  # licenses.
   @keys_of_edition %{"ce" => ~w(ce ce_standby), "ee" => ~w(ee ee_standby)}
+  @standby_of %{"ce" => "ce_standby", "ee" => "ee_standby"}
 
   # D-212's "small skew": how far ahead of the receiver's clock an `iat` may be.
   @skew 60
@@ -370,6 +372,11 @@ defmodule Ehos.LicensingProtocolExamplesTest do
       assert header["typ"] == @statement_typ
       assert header["kid"] == Examples.kid("ce_standby")
       assert claims["revoked_kid"] == Examples.kid("ce")
+
+      # Only a signing key is revoked by a statement, and only by the standby key of its edition.
+      revoked = Enum.find(Map.keys(@standby_of), &(Examples.kid(&1) == claims["revoked_kid"]))
+      assert revoked, "a statement revokes only a signing key"
+      assert header["kid"] == Examples.kid(@standby_of[revoked])
       assert claims["revoked_kid"] != header["kid"]
       assert claims["iss"] == Examples.server()
       assert claims["iat"] <= example["time"]
@@ -391,6 +398,11 @@ defmodule Ehos.LicensingProtocolExamplesTest do
   defp test_keys do
     Examples.dir() |> Path.join("test_keys.json") |> File.read!() |> Jason.decode!()
   end
+
+  # D-236: the edition of the key that may sign a license.
+  defp signing_edition(%{"edition" => "ee"}), do: "ee"
+  defp signing_edition(%{"edition" => "ce", "report" => "none"}), do: "ee"
+  defp signing_edition(%{"edition" => "ce"}), do: "ce"
 
   # The role of the test key whose `kid` the token's header names.
   defp signer_role(token) do
@@ -418,8 +430,8 @@ defmodule Ehos.LicensingProtocolExamplesTest do
     {header, claims} = verified!(token, JOSE.JWK.from_map(Examples.public(role)))
     now = example["time"]
 
-    assert role in Map.fetch!(@keys_of_edition, claims["edition"]),
-           "a #{role} key signed an #{claims["edition"]} license"
+    assert role in Map.fetch!(@keys_of_edition, signing_edition(claims)),
+           "a #{role} key signed an #{claims["edition"]} license with report #{claims["report"]}"
 
     assert header["typ"] == @license_typ
     assert header["kid"] == Examples.kid(role)
