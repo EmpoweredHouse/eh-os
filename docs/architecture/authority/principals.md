@@ -38,6 +38,11 @@ the server becomes it. A person may also be brought in through an application, b
 grant rule there lets them give a role ([D-112](../../adr/0112-a-role-may-grant-roles-of-its-own-application-that-its-contract-names-and-ehos-checks-it-on-the-person-s-credential.md)): EHOS invites them with that role alone, and their
 sign-in link goes only by mail, never through the application.
 
+A person from outside the company who comes to one application by themselves is not a principal of
+EHOS. That application keeps them as an account, and acts for the account as its own `:system`
+actor ([D-242](../../adr/0242-a-person-the-company-lets-in-is-a-person-in-ehos-and-a-person-who-comes-to-one-application-by-themselves-is-an-account-of-that-application.md)). No application keeps such accounts yet. The license server
+will be the first ([#2616](https://github.com/EmpoweredHouse/eh-os/issues/2616)).
+
 A mailed invitation, and a reset of a forgotten password that the person or a people manager
 asks for, each come as a link of their own that sets a password ([D-163](../../adr/0163-an-invitation-and-a-password-reset-each-mail-a-link-of-their-own-that-sets-a-password-and-a-person-who-may-not-open-the-console-is-taken-to-their-application.md)).
 After it, a person who may not open the console is taken to their application, and sees a page of
@@ -137,12 +142,7 @@ example, nothing says how that is authorised nor that the record names both
 a person granting or revoking through their application ([D-112](../../adr/0112-a-role-may-grant-roles-of-its-own-application-that-its-contract-names-and-ehos-checks-it-on-the-person-s-credential.md)), for giving and taking back a role their grant rule names, each
 recorded with both names.
 
-A person from outside the company who comes to one application by themselves is no principal of
-EHOS: [D-242](../../adr/0242-a-person-the-company-lets-in-is-a-person-in-ehos-and-a-person-who-comes-to-one-application-by-themselves-is-an-account-of-that-application.md) keeps such a person as an account of that application, which acts
-for the account as its own `:system` actor, while a person the company lets in stays a person here.
-No application keeps such accounts yet; the license server will be the first
-([#2616](https://github.com/EmpoweredHouse/eh-os/issues/2616)). Who else signs in from outside
-the company, such as a stranger who needs a role of the company, or one account across
+How a stranger who needs a role of the company signs in, and whether one account can reach several
 applications, stays open ([G-3](../../ADR.md#g-3)).
 
 Nor does anything say how EHOS or an application proves who it is to a system the company already

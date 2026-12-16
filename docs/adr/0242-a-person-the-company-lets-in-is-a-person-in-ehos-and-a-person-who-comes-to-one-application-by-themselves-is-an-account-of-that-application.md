@@ -229,9 +229,9 @@ makes a new identity; the application then keeps the account or deletes it.
   preview. A person who reviews a preview tries the customer's pages only once someone agrees mail
   there.
 - Bad, because people outside the company gain a way in that they open themselves: a sign-up on
-  the internet, and a session in the application. Mitigation: the six changes above. The threat model holds the boundary from the internet to an
-  application's accounts, with what one application's pages can do to another's cookies in the
-  browser.
+  the internet, and a session in the application. Mitigation: the six changes above. The threat
+  model holds the boundary from the internet to an application's accounts, with what one
+  application's pages can do to another's cookies in the browser.
 - Bad, because an account can reach no second application. Two applications that serve the same
   strangers each keep accounts, or move them into EHOS by a record of their own (G-3).
 - Neutral: two rules of the template change. "An application has no login of its own" becomes "no
