@@ -32,9 +32,11 @@ forbids removing the check that keeps a feature off ([D-211](../../adr/0211-eh-o
   through the egress proxy, unless its license allows no report; the answer brings new licenses and
   revocations. An administrator of the platform can cut the report to its minimum and sees the body
   sent. An unregistered installation sends nothing.
-- **The signing key.** Planned: EmpoweredHouse's license server signs with a key that is a
-  [secret](../operation/secrets.md) of its production environment, and a standby key stays offline
-  ([D-236](../../adr/0236-the-license-server-signs-with-a-key-that-is-a-secret-of-its-production-environment-and-its-standby-key-stays-offline.md), proposed).
+- **The signing keys.** Planned: each license is signed by the key of its edition. EmpoweredHouse's
+  license server signs Community licenses with a key that is a [secret](../operation/secrets.md)
+  of its production environment, and the founders sign Enterprise licenses offline, with a key that
+  never enters an installation
+  ([D-236](../../adr/0236-community-licenses-are-signed-online-with-a-secret-of-the-license-server-and-enterprise-licenses-offline-with-a-key-the-founders-keep.md), proposed).
 
 ## What runs today
 

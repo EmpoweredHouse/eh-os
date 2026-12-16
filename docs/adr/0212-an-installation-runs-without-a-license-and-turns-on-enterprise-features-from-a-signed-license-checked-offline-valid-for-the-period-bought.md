@@ -7,11 +7,13 @@ consulted: [D-20, D-211, D-236, D-31, D-33, D-64, D-93, D-125, D-132, D-203, "RF
 
 # D-212 · An installation runs without a license, and turns on Enterprise features from a signed license checked offline, valid for the period bought
 
-*Amended by [D-236](0236-the-license-server-signs-with-a-key-that-is-a-secret-of-its-production-environment-and-its-standby-key-stays-offline.md) (proposed, 16 December 2026, not built yet):* the license server
-signs with a key that is a secret of its production environment, not a key in OpenBao's transit
-engine, as the record D-236 supersedes said. Three places below changed with it: where the key is
-kept and replaced, how the standby key comes into use, and how the risk of a leaked key is
-reduced.
+*Amended by [D-236](0236-community-licenses-are-signed-online-with-a-secret-of-the-license-server-and-enterprise-licenses-offline-with-a-key-the-founders-keep.md) (proposed, 16 December 2026, not built yet):* each license is signed
+by the key of its edition. A CE license is signed by a key that is a secret of the license server's
+production environment, and an EE license offline by a key the founders keep, not by one key in
+OpenBao's transit engine, as the record D-236 supersedes said. The places below that changed with
+it: the key that signs a license, the keys a release carries, how a standby key comes into use,
+which key signs the revocation of a `kid`, the check, what the server keeps of a report, and how
+the risk of a leaked key is reduced.
 
 ## In short
 
@@ -199,9 +201,10 @@ provider never signed in before may sign in after a lapse.
 
 - A license is a JWT ([RFC 7519](https://www.rfc-editor.org/rfc/rfc7519)) signed with Ed25519
   (`alg: "Ed25519"`, [RFC 9864](https://www.rfc-editor.org/rfc/rfc9864)), as EHOS's own credentials
-  are ([D-33](0033-credential-format-and-keys.md)), with a key that is a secret of
-  `get-license.empowered.house`'s production environment
-  ([D-236](0236-the-license-server-signs-with-a-key-that-is-a-secret-of-its-production-environment-and-its-standby-key-stays-offline.md)).
+  are ([D-33](0033-credential-format-and-keys.md)), with the key of its edition: a CE license with
+  a key that is a secret of `get-license.empowered.house`'s production environment, and an EE
+  license offline with a key the founders keep
+  ([D-236](0236-community-licenses-are-signed-online-with-a-secret-of-the-license-server-and-enterprise-licenses-offline-with-a-key-the-founders-keep.md)).
 - Its header's `typ` is `ehos-license+jwt`. Its claims: `iss`, `sub` (the installation's
   identifier), `org` (the company's name), `edition` (`ce` or `ee`), `features` (a list of names,
   empty in a CE license, and in an EE license until a record names the first feature), `report` (the
@@ -246,19 +249,19 @@ provider never signed in before may sign in after a lapse.
   period, so the later license does not drop the change.
 - Each release of eh-os carries the public keys that may sign a license, each under its `kid`, the
   JWK thumbprint of that public key (RFC 7638, SHA-256, base64url): two keys never share a `kid`,
-  and a key's `kid` never changes, while a new key has its own. The keys are: the key
-  `get-license.empowered.house` signs with, which every supported release carries, and a standby
-  key that EmpoweredHouse keeps outside any installation. A new signing key is used only once no
-  supported release lacks it.
-- A lost or leaked signing key is replaced by the standby one without a release: a person sets
-  the standby key as the new value of the signing key's secret in production (D-236),
-  `get-license.empowered.house` signs with it once its public key is shown to match the standby
-  `kid`, and the next release carries a new standby key, made and kept offline.
-  When the key was leaked, the next report also brings a statement, signed with the standby key,
-  that the old `kid` is revoked; the installation keeps it and refuses that `kid` from then on.
-  Before it revokes the `kid`, `get-license.empowered.house` signs again, with the standby key,
-  every license of that `kid` that has not ended, every CE license included, and the answer that
-  brings the revocation brings them, so a registered installation stays registered.
+  and a key's `kid` never changes, while a new key has its own. Each key is marked with the edition
+  it may sign. The keys are, for each edition: the key that signs licenses of that edition, which
+  every supported release carries, and a standby key that EmpoweredHouse keeps outside any
+  installation. A new signing key is used only once no supported release lacks it.
+- A lost or leaked signing key is replaced by the standby key of its edition without a release
+  (D-236): the CE standby becomes the new value of the CE key's secret in production, and a
+  founder signs offline with the EE standby. Each is used once its public key is shown to match the
+  standby `kid`, and the next release carries a new standby key of that edition, made and kept
+  offline. When the key was leaked, the next report also brings a statement, signed with the
+  standby key of that edition, that the old `kid` is revoked; the installation keeps it and refuses
+  that `kid` from then on. Before it revokes the `kid`, EmpoweredHouse signs again, with the standby
+  key, every license of that `kid` that has not ended, and the answer that brings the revocation
+  brings them, so a registered installation stays registered.
 - EmpoweredHouse can revoke a license by its `jti`. The answer to a report carries the revoked
   licenses of that installation, and each release of eh-os carries every revoked `kid`, and every
   revoked `jti` of an EE license that has not ended; an installation refuses a key or a license
@@ -269,7 +272,8 @@ provider never signed in before may sign in after a lapse.
   connection of the report, and a license it revokes can only turn something off. A license with
   `report` `none` is taken back only when the installation upgrades.
 - The governance plane checks a license with no network call: the header's `typ` is
-  `ehos-license+jwt`, its `alg` is `Ed25519` and its `kid` one the release carries and not revoked;
+  `ehos-license+jwt`, its `alg` is `Ed25519` and its `kid` one the release carries, marks for the
+  license's `edition` and has not revoked;
   the header carries no key of its own (`jwk`, `jku`, `x5u`), and a license whose header does is
   refused; a license whose `edition` is `ce` names no features; the signature holds; `iss` is
   `get-license.empowered.house`; `sub` is its own identifier; `iat` is not ahead of its clock by
@@ -335,7 +339,8 @@ from two places.
 - `get-license.empowered.house` links each report to the person who registered and their company,
   and sees the address it came from, so it processes personal data under the GDPR. It publishes
   what it keeps, why and for how long before anyone registers, and keeps only an installation's
-  latest list of features in use, since that list says which controls a company has.
+  latest list of features in use, since that list says which controls a company has, and the
+  SHA-256 of the body of its last report (D-236).
 - An unregistered installation sends nothing, since nobody has accepted the terms that registration
   shows.
 - The call goes through the governance plane's egress proxy: `get-license.empowered.house` joins
@@ -407,11 +412,11 @@ EHOS, made with `ehosctl init`, in a repository of its own.
   leaked signing key can sign an EE license for any period, with `report` `none`. An installation
   that installs it, or that stops reporting, never learns that the key was revoked, and trusts the
   license for as long as it runs that release. Accepted: a bound would refuse the long agreements
-  EmpoweredHouse makes on purpose, and would end such a license only later. Mitigation: only the
-  founders may promote the license server to production and a second person reviews each merge
-  to its code, so few people can read the key (D-236); the standby key replaces a leaked one
-  without a release, every installation that reports receives the revocation, and every release
-  carries it.
+  EmpoweredHouse makes on purpose, and would end such a license only later. Mitigation: the key
+  that signs EE licenses is kept offline by the founders and never enters an installation or a
+  networked service, and the key the license server holds signs only CE licenses, which turn
+  nothing on (D-236); the standby key replaces a leaked one without a release, every installation
+  that reports receives the revocation, and every release carries it.
 - Bad, because a CE license never ends, so a copy of an installation's database stays registered.
   Accepted: CE turns on no feature, so a copy gains only the absence of the request to register. The
   server flags one identifier reporting from two places; revoking that CE license unregisters the
