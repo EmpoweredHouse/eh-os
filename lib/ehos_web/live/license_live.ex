@@ -204,6 +204,11 @@ defmodule EhosWeb.LicenseLive do
       "This version of EHOS does not know the key that signed the license. Upgrade EHOS, then " <>
         "install the license again."
 
+  def refusal(:superseded),
+    do:
+      "The installation holds a later license that replaces this one, so EHOS did not keep it. " <>
+        "No action is needed."
+
   def refusal(:kid_edition),
     do:
       "The key that signed the license does not sign licenses of its edition. Ask " <>

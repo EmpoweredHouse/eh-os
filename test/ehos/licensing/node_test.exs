@@ -63,6 +63,20 @@ defmodule Ehos.Licensing.NodeTest do
     assert Node.enabled?("sso", :licensing_a)
   end
 
+  test "a node that does not answer in time leaves what memory holds, and stops no caller", c do
+    advance(c.clock, 0, 5_000)
+    :ok = :sys.suspend(:licensing_a)
+
+    try do
+      # Due for a read, and the read does not come: off, as memory says.
+      refute Node.enabled?("sso", :licensing_a)
+      # A feature the release does not know asks for no read at all.
+      refute Node.enabled?("unknown", :licensing_a)
+    after
+      :ok = :sys.resume(:licensing_a)
+    end
+  end
+
   test "a revoked key reaches every node at its hourly check", c do
     assert {:ok, _reading} = Licensing.install(c.admin, sign(c.key, ee_claims(c.sub, @start)))
     advance(c.clock, 0, 5_000)

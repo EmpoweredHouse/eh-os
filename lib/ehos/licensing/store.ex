@@ -43,6 +43,20 @@ defmodule Ehos.Licensing.Store do
   @spec version() :: non_neg_integer()
   def version, do: Repo.one!(from v in "licensing_version", select: v.version)
 
+  @doc "The latest `exp` of an EE license the installation ever held, or `nil`."
+  @spec ee_exp() :: integer() | nil
+  def ee_exp, do: Repo.one!(from v in "licensing_version", select: v.ee_exp)
+
+  @doc """
+  Locks the version's row until the transaction ends, so two installs decide one after the other
+  on what the other kept.
+  """
+  @spec lock() :: :ok
+  def lock do
+    _version = Repo.one!(from v in "licensing_version", select: v.version, lock: "FOR UPDATE")
+    :ok
+  end
+
   @doc "The licenses the installation holds, as they were stored."
   @spec licenses() :: [StoredLicense.t()]
   def licenses, do: Repo.all(from l in StoredLicense, order_by: l.jti)
@@ -59,12 +73,12 @@ defmodule Ehos.Licensing.Store do
   end
 
   @doc """
-  Keeps `license`, installed by the principal `installed_by`, and drops every stored license that
-  `held`, the licenses now held with it, no longer names; then raises the version. Run in the
-  transaction of the decision. A license stored already under the same `jti` takes the new token.
+  Keeps `license`, installed by the principal `installed_by`, drops the stored licenses whose
+  `jti`s are in `dropped`, and raises the version. Run in the transaction of the decision, after
+  `lock/0`. A license stored already under the same `jti` takes the new token.
   """
-  @spec put(License.t(), [License.t()], Ecto.UUID.t()) :: :ok
-  def put(%License{} = license, held, installed_by) do
+  @spec put(License.t(), [String.t()], Ecto.UUID.t()) :: :ok
+  def put(%License{} = license, dropped, installed_by) do
     {_count, _rows} =
       Repo.insert_all(
         StoredLicense,
@@ -85,9 +99,21 @@ defmodule Ehos.Licensing.Store do
         conflict_target: [:jti]
       )
 
-    kept = Enum.map(held, & &1.jti)
-    {_count, _rows} = Repo.delete_all(from l in StoredLicense, where: l.jti not in ^kept)
+    # Only what the queue dropped: a stored license this node cannot check, as one signed with a
+    # key only a newer release knows, stays for the node that can.
+    {_count, _rows} = Repo.delete_all(from l in StoredLicense, where: l.jti in ^dropped)
+    _ = if license.edition == :ee, do: ee_ended(license.exp)
     raised()
+  end
+
+  defp ee_ended(exp) do
+    {1, _rows} =
+      Repo.update_all(
+        from(v in "licensing_version",
+          update: [set: [ee_exp: fragment("GREATEST(?, ?)", v.ee_exp, ^exp)]]
+        ),
+        []
+      )
   end
 
   @doc """

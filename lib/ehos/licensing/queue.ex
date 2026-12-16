@@ -37,16 +37,17 @@ defmodule Ehos.Licensing.Queue do
     end
   end
 
-  @doc "What `licenses` make of the installation at `now`."
-  @spec state([License.t()], integer()) :: state()
-  def state(licenses, now) do
-    in_force = in_force(licenses, now)
-
-    cond do
-      match?(%License{edition: :ee}, in_force) -> :ee
-      Enum.any?(licenses, &(&1.edition == :ee and &1.exp <= now)) -> :ee_lapsed
-      match?(%License{edition: :ce}, in_force) -> :ce
-      true -> :unregistered
+  @doc """
+  What `licenses` make of the installation at `now`, where `ee_exp` is the latest `exp` of an EE
+  license it ever held, or `nil`: with a CE license in force, EE lapsed once that `exp` passed.
+  """
+  @spec state([License.t()], integer(), integer() | nil) :: state()
+  def state(licenses, now, ee_exp) do
+    case in_force(licenses, now) do
+      %License{edition: :ee} -> :ee
+      %License{edition: :ce} when is_integer(ee_exp) and ee_exp <= now -> :ee_lapsed
+      %License{edition: :ce} -> :ce
+      nil -> :unregistered
     end
   end
 

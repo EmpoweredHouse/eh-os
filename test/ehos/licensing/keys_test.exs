@@ -15,7 +15,7 @@ defmodule Ehos.Licensing.KeysTest do
 
   test "the release's file reads, and each kid is its key's thumbprint" do
     assert {:ok, %Keys{} = keys} = @file_path |> File.read!() |> Keys.parse()
-    assert Enum.all?(keys.keys, fn {kid, jwk} -> JOSE.JWK.thumbprint(jwk) == kid end)
+    assert Enum.all?(keys.keys, fn {kid, %{jwk: jwk}} -> JOSE.JWK.thumbprint(jwk) == kid end)
   end
 
   test "against main's file, no kid disappears and no revoked jti before a day after its exp" do

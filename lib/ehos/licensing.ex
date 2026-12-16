@@ -53,9 +53,11 @@ defmodule Ehos.Licensing do
 
   @typedoc """
   Why installing a license was refused; each is recorded: `:forbidden`, the caller does not hold
-  `ehos.license.manage` at the platform; or a rule of the check (`t:Ehos.Licensing.License.refusal/0`).
+  `ehos.license.manage` at the platform; `:superseded`, a license the installation holds replaces
+  it already, as a later CE license or a later EE license over its whole period; or a rule of the
+  check (`t:Ehos.Licensing.License.refusal/0`).
   """
-  @type refusal :: :forbidden | License.refusal()
+  @type refusal :: :forbidden | :superseded | License.refusal()
 
   @doc "Whether the Enterprise feature `feature` is on, from this node's memory and the clock."
   @spec enabled?(String.t()) :: boolean()
@@ -82,8 +84,8 @@ defmodule Ehos.Licensing do
 
   @doc """
   Installs, as a decision of `scope`, the license `token`, after checking it by every rule of
-  D-212. The licenses it makes unneeded are dropped. A license held already is installed again
-  with no change.
+  D-212. The licenses it makes unneeded are dropped. A license held already is installed again,
+  its token replacing the one stored.
   """
   @spec install(Scope.t() | nil, term()) :: {:ok, license_reading()} | {:error, refusal()}
   def install(scope, token) do
@@ -96,26 +98,37 @@ defmodule Ehos.Licensing do
         :ok = Authority.lock_bindings(:shared)
 
         with :ok <- allowed(scope),
+             :ok = Store.lock(),
              now = Clock.unix_now(),
-             {:ok, license} <- License.verify(token, context(now, 0)) do
-          held = Queue.held([license | verified(now)], now)
-          :ok = Store.put(license, held, scope.person.id)
-          in_force = Queue.in_force(held, now)
+             sub = identifier(),
+             {:ok, license} <- License.verify(token, context(sub, now, 0)),
+             stored = verified(sub, now),
+             held = Queue.held([license | stored], now),
+             :ok <- kept(license, held) do
+          :ok = Store.put(license, jtis(stored) -- jtis(held), scope.person.id)
 
-          {:ok, license_reading(license, in_force),
+          {:ok, license_reading(license, Queue.in_force(held, now)),
            details: %{"jti" => license.jti, "edition" => Atom.to_string(license.edition)}}
         end
-      end
+      end,
+      # A file refused for its content can be sent again at will (D-169).
+      bounded: true
     )
   end
 
+  defp kept(license, held),
+    do: if(license.jti in jtis(held), do: :ok, else: {:error, :superseded})
+
+  defp jtis(licenses), do: Enum.map(licenses, & &1.jti)
+
   defp reading(now) do
-    licenses = verified(now)
+    sub = identifier()
+    licenses = verified(sub, now)
     in_force = Queue.in_force(licenses, now)
 
     %{
-      identifier: identifier(),
-      state: Queue.state(licenses, now),
+      identifier: sub,
+      state: Queue.state(licenses, now, Store.ee_exp()),
       in_force: in_force && license_reading(in_force, in_force),
       licenses:
         licenses
@@ -125,23 +138,13 @@ defmodule Ehos.Licensing do
     }
   end
 
-  # The licenses stored, each checked again, as a node loads them.
-  defp verified(now) do
-    context = context(now, Queue.margin())
+  # The licenses stored that hold, as a node loads them.
+  defp verified(sub, now),
+    do: Release.current().keys() |> Node.context(sub, Store.revocations(), now) |> Node.held()
 
-    Store.licenses()
-    |> Enum.flat_map(fn stored ->
-      case License.verify(stored.token, context) do
-        {:ok, license} -> [license]
-        {:error, _reason} -> []
-      end
-    end)
-    |> Queue.held(now)
-  end
-
-  defp context(now, margin) do
+  defp context(sub, now, margin) do
     Release.current().keys()
-    |> Node.context(identifier(), Store.revocations(), now)
+    |> Node.context(sub, Store.revocations(), now)
     |> Map.put(:margin, margin)
   end
 

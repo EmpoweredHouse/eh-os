@@ -13,7 +13,7 @@ defmodule Ehos.Licensing.QueueTest do
 
   test "with no license the installation is unregistered and nothing is on" do
     assert Queue.in_force([], @now) == nil
-    assert Queue.state([], @now) == :unregistered
+    assert Queue.state([], @now, nil) == :unregistered
     refute Queue.enabled?([], "sso", @now)
   end
 
@@ -22,7 +22,7 @@ defmodule Ehos.Licensing.QueueTest do
     later = @now + 100 * 365 * @day
 
     assert Queue.in_force([ce], later) == ce
-    assert Queue.state([ce], later) == :ce
+    assert Queue.state([ce], later, nil) == :ce
     refute Queue.enabled?([ce], "sso", later)
   end
 
@@ -95,10 +95,21 @@ defmodule Ehos.Licensing.QueueTest do
     ce = ce("ce", iat: @now - 30 * @day)
     ee = ee("ee", iat: @now - 30 * @day, nbf: @now - 30 * @day, exp: @now)
 
-    assert Queue.state([ce, ee], @now - 1) == :ee
+    assert Queue.state([ce, ee], @now - 1, @now) == :ee
     assert Queue.in_force([ce, ee], @now) == ce
-    assert Queue.state([ce, ee], @now) == :ee_lapsed
+    assert Queue.state([ce, ee], @now, @now) == :ee_lapsed
     refute Queue.enabled?([ce, ee], "sso", @now)
+
+    # A day later the EE license is no longer kept, and the state says it lapsed all the same.
+    assert Queue.held([ce, ee], @now + @day) == [ce]
+    assert Queue.state([ce], @now + @day, @now) == :ee_lapsed
+  end
+
+  test "with no license in force, the installation is unregistered, even after an EE license" do
+    ee = ee("ee", iat: @now - 30 * @day, nbf: @now - 30 * @day, exp: @now)
+
+    assert Queue.state([ee], @now, @now) == :unregistered
+    assert Queue.state([], @now, @now) == :unregistered
   end
 
   test "after an EE license with report none ends, the CE license with report none issued with it holds" do

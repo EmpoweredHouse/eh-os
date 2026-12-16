@@ -47,6 +47,9 @@ defmodule Ehos.Repo.Migrations.CreateLicensing do
     create table(:licensing_version, primary_key: false) do
       add :id, :boolean, primary_key: true, default: true
       add :version, :bigint, null: false, default: 0
+      # The latest `exp` of an EE license the installation ever held, so the console still says
+      # that the EE license lapsed once its row is dropped a day after it.
+      add :ee_exp, :bigint
     end
 
     create constraint(:licensing_version, :one_row, check: "id")

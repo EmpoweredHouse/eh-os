@@ -25,6 +25,8 @@ defmodule Ehos.Licensing.Node do
 
   @read_ms :timer.seconds(5)
   @check_ms :timer.hours(1)
+  # How long a refused check waits for a read before it answers from memory.
+  @call_ms :timer.seconds(2)
 
   @doc """
   Starts the node's process. Options: `name:`, which names its table too, `#{inspect(__MODULE__)}`
@@ -46,30 +48,42 @@ defmodule Ehos.Licensing.Node do
   def enabled?(feature, name \\ __MODULE__) when is_binary(feature) do
     case :ets.whereis(name) do
       :undefined -> false
-      table -> held_on?(table, feature) or (read_due?(table) and read_on?(name, table, feature))
+      table -> known?(table, feature) and on?(name, table, feature)
     end
   end
 
+  # A feature this release does not know is off, and asks for no read.
+  defp known?(table, feature) do
+    case :ets.lookup(table, :features) do
+      [{:features, known}] -> MapSet.member?(known, feature)
+      [] -> false
+    end
+  end
+
+  defp on?(name, table, feature),
+    do: held_on?(table, feature) or (read_due?(table) and read_on?(name, table, feature))
+
   defp held_on?(table, feature) do
-    [{:features, known}] = :ets.lookup(table, :features)
-
     case :ets.lookup(table, :licenses) do
-      [{:licenses, licenses}] ->
-        MapSet.member?(known, feature) and Queue.enabled?(licenses, feature, Clock.unix_now())
-
-      [] ->
-        false
+      [{:licenses, licenses}] -> Queue.enabled?(licenses, feature, Clock.unix_now())
+      [] -> false
     end
   end
 
   defp read_due?(table) do
-    [{:next_read_at, next}] = :ets.lookup(table, :next_read_at)
-    Clock.current().monotonic_ms() >= next
+    case :ets.lookup(table, :next_read_at) do
+      [{:next_read_at, next}] -> Clock.current().monotonic_ms() >= next
+      [] -> false
+    end
   end
 
+  # A read that does not answer in time, as from a slow database, leaves what memory holds: the
+  # caller is answered, never stopped.
   defp read_on?(name, table, feature) do
-    :ok = GenServer.call(name, :read)
+    :ok = GenServer.call(name, :read, @call_ms)
     held_on?(table, feature)
+  catch
+    :exit, _reason -> held_on?(table, feature)
   end
 
   @impl true
@@ -92,20 +106,18 @@ defmodule Ehos.Licensing.Node do
   def handle_call(:read, _from, state) do
     now = Clock.current().monotonic_ms()
     [{:next_read_at, next}] = :ets.lookup(state.table, :next_read_at)
-
-    state =
-      if now >= next do
-        true = :ets.insert(state.table, {:next_read_at, now + @read_ms})
-        if changed?(state), do: loaded(state, @check_ms), else: state
-      else
-        state
-      end
-
-    {:reply, :ok, state}
+    {:reply, :ok, read(state, now >= next, now)}
   end
 
   @impl true
   def handle_info(:check, state), do: {:noreply, loaded(state, @check_ms)}
+
+  defp read(state, false = _due, _now), do: state
+
+  defp read(state, true = _due, now) do
+    true = :ets.insert(state.table, {:next_read_at, now + @read_ms})
+    if changed?(state), do: loaded(state, @check_ms), else: state
+  end
 
   defp changed?(state) do
     Store.version() != state.version
@@ -123,7 +135,8 @@ defmodule Ehos.Licensing.Node do
     {state, next} =
       try do
         version = Store.version()
-        true = :ets.insert(state.table, {:licenses, held(state.keys)})
+        context = context(state.keys, Store.identity().kid, Store.revocations(), Clock.unix_now())
+        true = :ets.insert(state.table, {:licenses, held(context)})
         {%{state | version: version}, next_ms}
       rescue
         exception ->
@@ -134,10 +147,12 @@ defmodule Ehos.Licensing.Node do
     %{state | timer: Process.send_after(self(), :check, next)}
   end
 
-  defp held(keys) do
-    now = Clock.unix_now()
-    context = context(keys, Store.identity().kid, Store.revocations(), now)
-
+  @doc """
+  The stored licenses that hold against `context` (`context/4`), each checked again, as the queue
+  keeps them at its time. A license that does not hold is left out, and stays stored.
+  """
+  @spec held(License.context()) :: [License.t()]
+  def held(context) do
     Store.licenses()
     |> Enum.flat_map(fn stored ->
       case License.verify(stored.token, context) do
@@ -145,7 +160,7 @@ defmodule Ehos.Licensing.Node do
         {:error, _reason} -> []
       end
     end)
-    |> Queue.held(now)
+    |> Queue.held(context.now)
   end
 
   @doc """

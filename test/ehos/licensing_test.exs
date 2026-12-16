@@ -89,7 +89,7 @@ defmodule Ehos.LicensingTest do
              ])
   end
 
-  test "a license installed again changes nothing", c do
+  test "a license installed again is kept once", c do
     token = sign(c.key, claims(c.sub, c.now))
 
     assert {:ok, reading} = Licensing.install(c.admin, token)
@@ -159,6 +159,42 @@ defmodule Ehos.LicensingTest do
     assert [%StoredLicense{token: ^resigned}] = Store.licenses()
   end
 
+  test "an EE license that lapsed is said to have lapsed after its row is dropped", c do
+    ee = ee_claims(c.sub, c.now - 30 * @day, exp: c.now - 2 * @day)
+    stub(Ehos.ClockMock, :utc_now, fn -> DateTime.from_unix!(c.now - 3 * @day) end)
+    assert {:ok, _reading} = Licensing.install(c.admin, sign(c.key, ee))
+
+    assert {:ok, _reading} =
+             Licensing.install(c.admin, sign(c.key, claims(c.sub, c.now - 30 * @day)))
+
+    stub(Ehos.ClockMock, :utc_now, fn -> DateTime.from_unix!(c.now) end)
+    assert {:ok, %{state: :ee_lapsed, licenses: [%{edition: :ce}]}} = Licensing.show(c.admin)
+  end
+
+  test "a license a held one replaces is refused, and nothing is written", c do
+    later = claims(c.sub, c.now)
+    assert {:ok, _reading} = Licensing.install(c.admin, sign(c.key, later))
+    version = Store.version()
+
+    older = claims(c.sub, c.now - @day)
+    assert Licensing.install(c.admin, sign(c.key, older)) == {:error, :superseded}
+
+    assert Enum.map(Store.licenses(), & &1.jti) == [later["jti"]]
+    assert Store.version() == version
+  end
+
+  test "a stored license this node cannot check stays stored when another is installed", c do
+    unknown = signing_key()
+    stub(ReleaseMock, :keys, fn -> trusted([c.key, unknown]) end)
+    newer_release = ee_claims(c.sub, c.now)
+    assert {:ok, _reading} = Licensing.install(c.admin, sign(unknown, newer_release))
+
+    stub(ReleaseMock, :keys, fn -> trusted([c.key]) end)
+    assert {:ok, _reading} = Licensing.install(c.admin, sign(c.key, claims(c.sub, c.now)))
+
+    assert newer_release["jti"] in Enum.map(Store.licenses(), & &1.jti)
+  end
+
   test "a release that revokes a key or a license refuses it", c do
     claims = claims(c.sub, c.now)
     keys = trusted([c.key])
@@ -187,14 +223,16 @@ defmodule Ehos.LicensingTest do
        c do
     claims = ee_claims(c.sub, c.now - 30 * @day, exp: c.now + 60)
     assert {:ok, _reading} = Licensing.install(c.admin, sign(c.key, claims))
+    ce = claims(c.sub, c.now - 30 * @day)
+    assert {:ok, _reading} = Licensing.install(c.admin, sign(c.key, ce))
 
     later = c.now + @day - 60
     stub(Ehos.ClockMock, :utc_now, fn -> DateTime.from_unix!(later) end)
 
-    assert {:ok, %{state: :ee_lapsed, in_force: nil, licenses: [%{jti: jti}]}} =
+    assert {:ok, %{state: :ee_lapsed, in_force: %{edition: :ce}, licenses: licenses}} =
              Licensing.show(c.admin)
 
-    assert jti == claims["jti"]
+    assert claims["jti"] in Enum.map(licenses, & &1.jti)
   end
 
   test "a person without ehos.license.manage may neither read nor install, recorded", c do
