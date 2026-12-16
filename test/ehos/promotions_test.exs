@@ -366,6 +366,22 @@ defmodule Ehos.PromotionsTest do
       refute Map.has_key?(details, "refusals")
     end
 
+    @tag evidence: "D-237"
+    test "is refused when the installation no longer runs the candidate's image, with why", c do
+      stub(Ehos.Installation.SettingsMock, :allowed_image_prefixes, fn -> ["quay.io/acme/"] end)
+
+      assert request(c) == {:error, :image_not_allowed}
+
+      assert [%Event{reason: "image_not_allowed", details: details}] =
+               events("promotion.request", :refused)
+
+      assert Map.take(details, ["image", "candidate_id", "allowed_prefixes"]) == %{
+               "image" => c.candidate.image,
+               "candidate_id" => c.candidate.id,
+               "allowed_prefixes" => ["quay.io/acme/"]
+             }
+    end
+
     test "is refused when production's deployment would be, saying why (FM-28)", c do
       Repo.delete_all(from b in Binding, where: b.environment_id == ^c.production.id)
 
@@ -568,6 +584,29 @@ defmodule Ehos.PromotionsTest do
 
       assert Promotions.approve(c.owner, c.promotion.id) == {:error, :changed}
       assert state(c.promotion) == :requested
+    end
+
+    # D-237: approval decides production's deployment without deploy/5's checks; a prefix
+    # removed since the request stops it here, not as pods the cluster refuses.
+    @tag evidence: "D-237"
+    test "is refused when the installation no longer runs the image, and stays requested", c do
+      stub(Ehos.Installation.SettingsMock, :allowed_image_prefixes, fn -> ["quay.io/acme/"] end)
+
+      assert {:ok, review} = Promotions.review(c.owner, c.promotion.id)
+      refute review.approvable?
+
+      assert Promotions.approve(c.owner, c.promotion.id) == {:error, :image_not_allowed}
+      assert state(c.promotion) == :requested
+      refute Repo.exists?(from d in Deployment, where: d.environment_id == ^c.production.id)
+
+      assert [%Event{reason: "image_not_allowed", details: details}] =
+               events("promotion.approve", :refused)
+
+      assert Map.take(details, ["promotion_id", "image", "allowed_prefixes"]) == %{
+               "promotion_id" => c.promotion.id,
+               "image" => c.promotion.image,
+               "allowed_prefixes" => ["quay.io/acme/"]
+             }
     end
 
     test "is refused when production can no longer bind what it needs, and stays requested", c do

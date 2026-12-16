@@ -159,6 +159,36 @@ defmodule EhosWeb.DeploymentControllerTest do
              json_response(conn, 422)
   end
 
+  @tag evidence: "D-237"
+  test "is 422 for an image the installation does not run, naming the prefixes", c do
+    Hammox.stub(Ehos.Installation.SettingsMock, :allowed_image_prefixes, fn ->
+      ["quay.io/acme/"]
+    end)
+
+    conn = deploy(c.conn, c.administrator, %{environment: c.target.name, image: @image})
+
+    assert json_response(conn, 422) == %{
+             "error" => "image_not_allowed",
+             "message" =>
+               "This installation runs only images under quay.io/acme/. Push the image under " <>
+                 "one of them, or ask an operator to add its prefix with " <>
+                 "`ehosctl upgrade --allowed-image-prefix <prefix>`."
+           }
+  end
+
+  # D-237, outcome 3: a person's deployment carries nothing GitHub signed, so it is bounded by the
+  # installation's prefixes alone, never narrowed to a repository.
+  @tag evidence: "D-237"
+  test "deploys a person's image of any repository under the installation's prefixes", c do
+    mock_apply_application_ok()
+    mock_apply_deployment_ok()
+    image = "ghcr.io/empoweredhouse/other@sha256:" <> String.duplicate("a", 64)
+
+    conn = deploy(c.conn, c.administrator, %{environment: c.target.name, image: image})
+
+    assert %{"image" => ^image, "state" => "activating"} = json_response(conn, 201)
+  end
+
   test "is 422 for an image by tag, or a manifest refused, with its reasons", c do
     by_tag = deploy(c.conn, c.administrator, %{environment: c.target.name, image: "x:1"})
 

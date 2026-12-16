@@ -51,6 +51,8 @@ defmodule Ehos.Builds do
       Ehos.Authority,
       Ehos.Bundle,
       Ehos.Clock,
+      Ehos.Images,
+      Ehos.Installation,
       Ehos.Landscape,
       Ehos.RateLimit,
       Ehos.Repo,
@@ -69,6 +71,8 @@ defmodule Ehos.Builds do
   alias Ehos.Authority
   alias Ehos.Builds.{Build, Source, Stated}
   alias Ehos.Bundle
+  alias Ehos.Images
+  alias Ehos.Installation
   alias Ehos.Landscape
   alias Ehos.Repo
 
@@ -101,6 +105,8 @@ defmodule Ehos.Builds do
           :not_found
           | :forbidden
           | :invalid_image
+          | :image_not_allowed
+          | {:image_not_allowed, String.t()}
           | :already_registered
           | [String.t(), ...]
 
@@ -186,7 +192,12 @@ defmodule Ehos.Builds do
 
   Returns `{:ok, build, :created}`, `{:ok, build, :existing}` for a run attempt registered before
   with the same bundle, or a refusal: the reasons a part is refused for, `:invalid_image`,
-  `:already_registered`, or `:forbidden` for a pipeline's credential whose exchange is not found.
+  `:image_not_allowed` for an image outside the prefixes an environment runs images from
+  (`Ehos.Installation.image_allowed/1`), `{:image_not_allowed, path}` for a pipeline's image on
+  `ghcr.io` outside `path`, its repository's (`Ehos.Images.within_repository?/2`), each unless its
+  run attempt registered it before,
+  `:already_registered`, or `:forbidden` for a pipeline's
+  credential whose exchange is not found.
   """
   @spec register(Scope.t(), Application.t(), parts(), keyword()) ::
           {:ok, Build.t(), :created | :existing} | {:error, refusal()}
@@ -251,6 +262,20 @@ defmodule Ehos.Builds do
   defp image(image) do
     if Ehos.Cluster.pinned?(image), do: {:ok, image}, else: {:error, :invalid_image}
   end
+
+  # A pipeline's build names the repository GitHub's token named; a person's is not narrowed,
+  # since nothing GitHub signed names its repository.
+  defp within_repository(%Scope{deployment_identity: %{}}, %{repository: repository} = build)
+       when is_binary(repository) do
+    path = Images.repository_path(repository)
+
+    if Images.within_repository?(build.image, path),
+      do: :ok,
+      # Recorded as image_not_allowed (Audit.decide/5); the caller is answered with the path.
+      else: {:error, {:image_not_allowed, path}, details: %{"allowed_repository" => path}}
+  end
+
+  defp within_repository(%Scope{deployment_identity: nil}, _build), do: :ok
 
   defp stated(fields, by, now) do
     case Stated.read(fields, by, now) do
@@ -426,17 +451,9 @@ defmodule Ehos.Builds do
   # D-146: one build per run attempt of a repository, whoever wins a race to register it.
   defp decide(scope, application, build, graph, assistant) do
     Audit.decide(scope, @action, entry(application, build), fn ->
-      # D-214: kept first, since a build is written once and names it as it is.
-      build = Map.put(build, :assistant_document_id, assistant_kept(application, assistant))
-
-      case insert(build) do
-        {:ok, kept} ->
-          :ok = Landscape.keep_for_build(kept.id, application.id, graph)
-          kept = Repo.preload(kept, :registered_by_person)
-          {:ok, {kept, :created}, details: %{"build_id" => kept.id}}
-
-        :exists ->
-          existing(build)
+      case image_allowed(scope, build) do
+        :ok -> registered(application, build, graph, assistant)
+        {:error, _reason, _details} = refused -> kept_or(build, refused)
       end
     end)
     |> case do
@@ -444,6 +461,37 @@ defmodule Ehos.Builds do
       {:error, _refusal} = refused -> refused
     end
   end
+
+  # D-237: the installation's prefixes, then, for a pipeline, its repository's path on ghcr.io.
+  defp image_allowed(scope, build) do
+    with :ok <- Installation.image_allowed(build.image),
+         do: within_repository(scope, build)
+  end
+
+  defp registered(application, build, graph, assistant) do
+    # D-214: kept first, since a build is written once and names it as it is.
+    build = Map.put(build, :assistant_document_id, assistant_kept(application, assistant))
+
+    case insert(build) do
+      {:ok, kept} ->
+        :ok = Landscape.keep_for_build(kept.id, application.id, graph)
+        kept = Repo.preload(kept, :registered_by_person)
+        {:ok, {kept, :created}, details: %{"build_id" => kept.id}}
+
+      :exists ->
+        existing(build)
+    end
+  end
+
+  # D-237: an image no environment would run is refused now, not by the cluster later. A run
+  # attempt that registered its build before its prefix was taken away, or before EHOS narrowed a
+  # pipeline to its repository, still gets its receipt, as a retry after a lost answer does, and
+  # the refusal is recorded with the run's fields.
+  defp kept_or(%{run_id: run_id} = build, refused) when not is_nil(run_id) do
+    if Repo.exists?(kept_query(build)), do: existing(build), else: refused
+  end
+
+  defp kept_or(_build, refused), do: refused
 
   defp assistant_kept(_application, nil), do: nil
   defp assistant_kept(application, kept), do: Assistants.keep(application.id, kept)
@@ -461,15 +509,16 @@ defmodule Ehos.Builds do
     if count == 1, do: {:ok, hd(kept)}, else: :exists
   end
 
+  defp kept_query(build) do
+    from b in Build,
+      where:
+        b.application_id == ^build.application_id and
+          b.repository_id == ^build.repository_id and b.run_id == ^build.run_id and
+          b.run_attempt == ^build.run_attempt
+  end
+
   defp existing(build) do
-    kept =
-      Repo.one!(
-        from b in Build,
-          where:
-            b.application_id == ^build.application_id and
-              b.repository_id == ^build.repository_id and b.run_id == ^build.run_id and
-              b.run_attempt == ^build.run_attempt
-      )
+    kept = Repo.one!(kept_query(build))
 
     kept = Repo.preload(kept, :registered_by_person)
 
