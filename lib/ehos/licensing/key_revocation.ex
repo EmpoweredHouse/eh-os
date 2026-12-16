@@ -12,14 +12,16 @@ defmodule Ehos.Licensing.KeyRevocation do
   @typ "ehos-key-revocation+jwt"
   @alg "Ed25519"
   @header_keys ["jwk", "jku", "x5u", "x5c"]
+  @skew 60
 
   @typedoc """
   What a statement is checked against: the keys the release carries, by `kid`, with the edition
-  and role of each, and the `kid`s already revoked.
+  and role of each; the `kid`s already revoked; and `now`, in seconds since the Unix epoch.
   """
   @type context :: %{
           keys: %{optional(String.t()) => Keys.key()},
-          revoked_kids: MapSet.t(String.t())
+          revoked_kids: MapSet.t(String.t()),
+          now: integer()
         }
 
   @typedoc """
@@ -34,6 +36,7 @@ defmodule Ehos.Licensing.KeyRevocation do
     * `:not_standby` — the key that signed it is not a standby key;
     * `:signature` — the signature does not hold;
     * `:iss` — not issued by `https://get-license.empowered.house`;
+    * `:iat` — no `iat`, or issued ahead of the installation's clock by more than 60 seconds;
     * `:revoked_kid` — it names no signing key the release carries of the standby key's edition.
   """
   @type refusal ::
@@ -46,6 +49,7 @@ defmodule Ehos.Licensing.KeyRevocation do
           | :not_standby
           | :signature
           | :iss
+          | :iat
           | :revoked_kid
 
   @doc "The header's `typ` every statement carries."
@@ -60,7 +64,8 @@ defmodule Ehos.Licensing.KeyRevocation do
          :ok <- header_holds(header),
          {:ok, standby_kid, standby} <- standby(header, context),
          {:ok, claims} <- signed_claims(standby.jwk, token),
-         :ok <- issued(claims) do
+         :ok <- issued(claims),
+         :ok <- in_time(claims, context) do
       revoked_kid(claims, standby_kid, standby, context)
     end
   end
@@ -122,6 +127,9 @@ defmodule Ehos.Licensing.KeyRevocation do
   end
 
   defp issued(_claims), do: {:error, :iss}
+
+  defp in_time(%{"iat" => iat}, %{now: now}) when is_integer(iat) and iat <= now + @skew, do: :ok
+  defp in_time(_claims, _context), do: {:error, :iat}
 
   defp revoked_kid(%{"revoked_kid" => kid}, standby_kid, standby, context)
        when is_binary(kid) and kid != standby_kid do

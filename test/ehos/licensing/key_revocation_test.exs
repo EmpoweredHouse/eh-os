@@ -9,6 +9,8 @@ defmodule Ehos.Licensing.KeyRevocationTest do
 
   @moduletag evidence: "D-236"
 
+  @iat 1_800_000_000
+
   setup do
     keys = %{ce: new_key(), ce_standby: new_key(), ee: new_key(), ee_standby: new_key()}
 
@@ -25,7 +27,7 @@ defmodule Ehos.Licensing.KeyRevocationTest do
         {JOSE.JWK.thumbprint(jwk), %{jwk: JOSE.JWK.to_public(jwk), edition: edition, role: role}}
       end)
 
-    %{keys: keys, context: %{keys: trusted, revoked_kids: MapSet.new()}}
+    %{keys: keys, context: %{keys: trusted, revoked_kids: MapSet.new(), now: @iat}}
   end
 
   test "the standby key of the edition revokes that edition's signing key", c do
@@ -112,6 +114,19 @@ defmodule Ehos.Licensing.KeyRevocationTest do
       assert KeyRevocation.verify(nil, c.context) == {:error, :malformed}
     end
 
+    test "when it was issued more than 60 seconds ahead of the clock", c do
+      ce = JOSE.JWK.thumbprint(c.keys.ce)
+      token = statement(c.keys.ce_standby, ce)
+
+      assert KeyRevocation.verify(token, %{c.context | now: @iat - 60}) == {:ok, ce}
+      assert KeyRevocation.verify(token, %{c.context | now: @iat - 61}) == {:error, :iat}
+
+      no_iat = Map.delete(claims(ce), "iat")
+
+      assert KeyRevocation.verify(signed(c.keys.ce_standby, no_iat, %{}), c.context) ==
+               {:error, :iat}
+    end
+
     test "when the standby key is revoked", c do
       ce = JOSE.JWK.thumbprint(c.keys.ce)
       standby = JOSE.JWK.thumbprint(c.keys.ce_standby)
@@ -127,7 +142,7 @@ defmodule Ehos.Licensing.KeyRevocationTest do
   defp claims(revoked_kid) do
     %{
       "iss" => "https://get-license.empowered.house",
-      "iat" => 1_800_000_000,
+      "iat" => @iat,
       "jti" => "statement-#{System.unique_integer([:positive])}",
       "revoked_kid" => revoked_kid
     }
