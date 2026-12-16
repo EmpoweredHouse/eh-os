@@ -321,7 +321,8 @@ The installation accepts a statement only if each of these is true:
 - The `kid` of the header is the key that the release marks as the standby key of the edition of
   `revoked_kid`.
 - The standby key is not revoked.
-- `iat` is at most 60 seconds ahead of the clock of the installation.
+- `iat` is a time. The installation does not compare it with its clock. A clock that is late must
+  not keep a revoked key in use, and a statement can only revoke.
 - The signature holds with the standby key.
 - `iss` is the address of the license server.
 - The statement came in the answer to a report.
