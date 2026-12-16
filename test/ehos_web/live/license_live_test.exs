@@ -11,6 +11,7 @@ defmodule EhosWeb.LicenseLiveTest do
 
   alias Ehos.Accounts.Scope
   alias Ehos.Licensing
+  alias EhosWeb.LicenseLive
   alias Ehos.Licensing.{ClientMock, ReleaseMock, ServerMock}
 
   @moduletag :capture_log
@@ -144,6 +145,35 @@ defmodule EhosWeb.LicenseLiveTest do
 
     assert has_element?(view, "#license-report-extent", "only the minimum")
     assert has_element?(view, "#flash-info", "only the minimum")
+  end
+
+  # What a person reads for each refusal and each result of a call: one sentence or more, each
+  # ending with a full stop, and never the code alone.
+  test "every refusal and every result of a call says what happened in a sentence" do
+    refusals =
+      ~w(forbidden malformed typ alg key_in_header claims kid_unknown superseded kid_edition
+         kid_revoked signature iss sub edition features report exp iat expired jti_revoked off
+         unregistered no_report upgrade invalid_report)a ++
+        for error <-
+              [:timeout, :too_large, :unreachable, :malformed, {:status, 500}] ++
+                for(
+                  code <-
+                    ~w(invalid_audience stale_report invalid_signature unknown_installation
+                       replayed_report other_code),
+                  do: {:refused, code}
+                ),
+            do: {:license_server, error}
+
+    results =
+      ~w(ok timeout too_large unreachable malformed status_500 invalid_audience stale_report
+         invalid_signature unknown_installation replayed_report other_code)
+
+    sentences =
+      Enum.map(refusals, &LicenseLive.refusal/1) ++ Enum.map(results, &LicenseLive.result/1)
+
+    assert Enum.reject(sentences, &(&1 =~ ~r/\A[A-Z].*\.\z/s)) == []
+    assert LicenseLive.result("status_500") == "The license server answered with HTTP status 500."
+    assert LicenseLive.result("other_code") == "The license server refused the call (other_code)."
   end
 
   defp upload(view, token) do
