@@ -70,9 +70,9 @@ spec:
   template:
     metadata:
       labels:
-        {{- include "ehos.labels" $ctx | nindent 8 }}
+        {{- /* The labels the operator and the store's proxy select both collectors by (D-246). */}}
+        {{- include "ehos.labels" $ctx | fromYaml | merge (include "ehos.logCollectorLabels" $ctx | fromYaml) | toYaml | nindent 8 }}
         app.kubernetes.io/component: {{ $component }}
-        ehos.empowered.house/log-collector: "true"
       annotations:
         checksum/config: {{ $config | sha256sum }}
     spec:
