@@ -201,9 +201,9 @@ Done when: the docs checks pass and the user accepts the record. Stop after: yes
 - D-99 and D-136 (modified): the D-213 amendment notes go.
 - `docs/adr/README.md`, `docs/architecture/maturity.yml`, the threat model and the seven pages under
   "Current state" (modified), with the `ehos-dev:architecture` skill.
-- [ ] `mix ehos.docs.check`
-- [ ] `mix ehos.gen.diagrams --check`
-- [ ] the user accepts the record
+- [x] `mix ehos.docs.check`
+- [x] `mix ehos.gen.diagrams --check`
+- [x] the user accepts the record
 
 ## Phase 2: the core in eh-os, with no network
 

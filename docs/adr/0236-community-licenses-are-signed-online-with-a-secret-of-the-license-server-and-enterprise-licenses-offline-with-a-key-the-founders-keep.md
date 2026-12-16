@@ -313,7 +313,8 @@ Tests and checks to write with the code (none exists yet):
 ## More information
 
 Decided under [#2587](https://github.com/EmpoweredHouse/eh-os/issues/2587), from decision 2 of the
-[licensing plan](../plans/licensing.md), and accepted by the user on 16 December 2026. The red team of this record, one round on 16 December
+[licensing plan](../plans/licensing.md), and accepted by the user on 16 December 2026.
+The red team of this record, one round on 16 December
 2026, is reported on #2587; it brought the second key, the full list of the CE key's readers, the
 roles that "only the founders" means, and the standby keys' limits.
 
