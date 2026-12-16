@@ -31,7 +31,7 @@ checks its result.
 | Phase | State | Issue and pull requests |
 | --- | --- | --- |
 | 0 · The record on `main` | ☑ | [#2597](https://github.com/EmpoweredHouse/eh-os/issues/2597), [#2608](https://github.com/EmpoweredHouse/eh-os/pull/2608) |
-| 1 · The impostor in the tests, and one reader of the value | ☐ | — |
+| 1 · The impostor in the tests, and one reader of the value | ◐ | [#2615](https://github.com/EmpoweredHouse/eh-os/issues/2615) |
 | 2 · EHOS's own database | ☐ | — |
 | 3 · The operator and the databases outside the installation | ☐ | — |
 | 4 · Applications made by `ehos_app` | ☐ | — |
@@ -182,6 +182,9 @@ is merged; Cluster is green with the md5 role refused. Stop after: yes.
   `PGCHANNELBINDING` in each Job; `grants.ex`, `reclaim.ex`, `provision.ex`, `resource_check.ex`
   (modified): read it through phase 1's reader. `grants.ex`'s comment about Postgrex having no
   binding is corrected.
+- `lib/ehos/repo/channel_binding.ex` (moved or modified): phase 1's reader becomes a top-level
+  boundary of its own, so that `Ehos.Operator`, whose only dependency is `Ehos.Cluster`, can call
+  it.
 - `lib/ehos/operator/resource_check.ex` (modified): tries `require` first; a refused binding gets a
   line that names the value that would work; `prefer` and `disable` get a warning to rotate the
   managing role's password; the probe without TLS stays at `disable`.
