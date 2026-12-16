@@ -1,7 +1,0 @@
-project: ehos
-kind: Added
-body: Installation › Audit narrows the audit record to one application or one environment, and to the refusals or the allowed decisions. The page keeps both choices in its address, and its sentence says how many rows it shows. `GET /api/v1/audit` takes the same filters as `where` and `outcome`.
-time: 2026-12-14T12:00:00.000000+01:00
-custom:
-    Breaking: "No"
-    Issue: EmpoweredHouse/eh-os#2364

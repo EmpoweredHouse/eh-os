@@ -1,7 +1,0 @@
-project: ehos
-kind: Fixed
-body: The review of a waiting promotion whose candidate has an ehos.manifest/v1 manifest no longer fails with an error page. The review now says that production refuses the candidate, because a deployment needs an ehos.manifest/v2 manifest or later. The process owner can refuse the promotion there. A request or an approval of such a candidate gets the same refusal, in the console, in the API and in ehosctl.
-time: 2026-12-13T10:30:00+01:00
-custom:
-    Breaking: "No"
-    Issue: EmpoweredHouse/eh-os#2390
