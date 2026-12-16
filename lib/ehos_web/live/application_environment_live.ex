@@ -189,7 +189,13 @@ defmodule EhosWeb.ApplicationEnvironmentLive do
          |> Tabs.to_overview()}
 
       environment ->
-        {:noreply, socket |> opened(environment) |> open_tab(environment) |> read_status()}
+        # D-239: the browser's title names the environment and its application.
+        {:noreply,
+         socket
+         |> assign(:page_title, "#{environment.name} · #{socket.assigns.application.name}")
+         |> opened(environment)
+         |> open_tab(environment)
+         |> read_status()}
     end
   end
 

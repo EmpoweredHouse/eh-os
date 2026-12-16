@@ -876,11 +876,16 @@ defmodule EhosWeb.PromotionsLiveTest do
 
     assert_patch(view, ~p"/applications/ledger/promotions/#{promotion.id}")
     assert has_element?(view, "#promotion-review")
+    # D-239: the application's header stays; the review's line is under the tabs.
+    assert has_element?(view, "#object-header h1", "ledger")
+    assert has_element?(view, "#level-header h2", "Review of a promotion")
+    assert page_title(view) =~ "Review of a promotion · ledger"
     refute has_element?(view, "#builds")
     refute has_element?(view, "#promotions")
 
-    view |> element("#back-to-promotions") |> render_click()
+    view |> element("#level-back") |> render_click()
     assert_patch(view, ~p"/applications/ledger/promotions")
+    refute page_title(view) =~ "Review of a promotion"
 
     assert has_element?(
              view,
@@ -902,7 +907,7 @@ defmodule EhosWeb.PromotionsLiveTest do
 
     {:ok, _} = Promotions.withdraw(Scope.for_person(c.developer), promotion.id)
 
-    view |> element("#back-to-promotions") |> render_click()
+    view |> element("#level-back") |> render_click()
     assert has_element?(view, "#promotion-#{promotion.id}", "withdrawn")
   end
 

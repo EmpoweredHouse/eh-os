@@ -48,7 +48,8 @@ defmodule EhosWeb.TemplatesLive do
         object={@object}
         active="templates"
         title={@template.name}
-        path={[{"Templates", ~p"/installation/templates"}]}
+        back={{"All environment templates", ~p"/installation/templates"}}
+        patch
         switcher={switcher(@siblings, @template)}
       >
         <:actions :if={
@@ -554,7 +555,10 @@ defmodule EhosWeb.TemplatesLive do
         name = params["name"]
 
         {:noreply,
-         socket |> assign(:page_title, name) |> assign(:template, %Template{name: name}) |> load()}
+         socket
+         |> assign(:page_title, name)
+         |> assign(:template, %Template{name: name})
+         |> load()}
     end
   end
 
@@ -907,7 +911,7 @@ defmodule EhosWeb.TemplatesLive do
     |> stream(:templates, templates, reset: true)
   end
 
-  # The other environment templates, for the switcher in the header of one.
+  # The other environment templates, for the switcher in the line of one under the tabs.
   defp switcher(siblings, template) do
     %{
       sections: [

@@ -115,7 +115,11 @@ defmodule EhosWeb.DeploymentGraphLiveTest do
       {:ok, view, _html} = graph(c.conn, c.administrator, "ledger", c.ledger)
 
       assert has_element?(view, "#graph-explorer-Ledger\\.Domain")
-      assert render(view) =~ "The domain ledger of ledger"
+      # D-239: the application's header, and the domain's line leading back to its environment.
+      assert has_element?(view, "#object-header h1", "ledger")
+      assert has_element?(view, "#object-tab-environments[aria-current=page]")
+      assert has_element?(view, "#level-header h2", "The domain ledger")
+      assert has_element?(view, ~s(#level-back[href^="/applications/ledger/environments/"]))
       assert has_element?(view, "#graph-how")
       refute has_element?(view, "#graph-later-active")
       refute has_element?(view, "[style]")

@@ -234,8 +234,8 @@ defmodule EhosWeb.ApplicationDeploymentsLiveTest do
 
     # On an environment's page, the switcher puts production apart from the ephemeral ones.
     {:ok, view, _html} = live(conn, ~p"/applications/ledger/environments/#{staging.name}")
-    assert has_element?(view, "#object-switcher-#{production.name}")
-    assert has_element?(view, "#object-switcher-#{staging.name}[aria-current='page']")
+    assert has_element?(view, "#level-switcher-#{production.name}")
+    assert has_element?(view, "#level-switcher-#{staging.name}[aria-current='page']")
   end
 
   test "keeps the versions for a holder of ehos.application.register, and the tabs beside them",
@@ -281,8 +281,8 @@ defmodule EhosWeb.ApplicationDeploymentsLiveTest do
       )
 
     assert has_element?(view, "#object-tab-access")
-    assert has_element?(view, "#object-switcher-#{c.target.name}")
-    refute has_element?(view, "#object-switcher-#{c.staging.name}")
+    assert has_element?(view, "#level-switcher-#{c.target.name}")
+    refute has_element?(view, "#level-switcher-#{c.staging.name}")
     assert has_element?(view, "#deploy")
   end
 
