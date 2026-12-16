@@ -812,7 +812,8 @@ environments:
 # -- Logs (D-93, D-94): a collector on every node reads what EHOS's own workloads and the
 # applications it deploys write to standard output, and VictoriaLogs in the installation keeps it.
 # A line is attributed to its application and environment from the pod that wrote it, never from
-# what the workload says, and a pod that is neither EHOS's nor the operator's is dropped.
+# what the workload says. The ingress controller's and the cluster's own components' lines are kept
+# as the security logs (D-244); a pod of any other namespace is dropped.
 telemetry:
   # -- Collect logs.
   enabled: true
@@ -843,16 +844,17 @@ telemetry:
       # in `/var/lib/ehos` on the node, which `ephemeral-storage` does not count; once it is full,
       # its new lines are dropped, and the operator's log says how many. Each queue gets an even
       # share, halved for the storage's own room, with one share left for a compaction: one queue
-      # for each of the store's two tenants, and one for each of the destination's logs and traces.
+      # for each of the store's three tenants, and one for each of the destination's logs and traces.
       # A queue the collector cannot open again is set aside as a `*.backup` file beside it, outside
       # this bound, until a person removes it. A lower value bounds new lines only: a queue that holds
       # more keeps its lines until they are sent, or until a person removes its directory, which
       # loses them. Turning the store off, or taking the destination away, leaves its queues on
       # each node, unsent and outside this bound, and the queues left get a larger share: once the
       # collector runs without it, remove its files from the queue directory under `/var/lib/ehos`
-      # on each node, `exporter_otlp_http_applications*` and `exporter_otlp_http_platform*` for the
-      # store, `exporter_otlp_http_destination*` for the destination. Where the stores' volumes
-      # are on the same disk, as on k3s, leave room there for both stores' `maxSize` and this: a
+      # on each node, `exporter_otlp_http_applications*`, `exporter_otlp_http_platform*` and
+      # `exporter_otlp_http_security*` for the store, `exporter_otlp_http_destination*` for the
+      # destination. Where the stores' volumes are on the same disk, as on k3s, leave room there
+      # for the three stores' `maxSize` and this: a
       # disk the queues fill turns a store read-only.
       diskSize: 2Gi
   store:
@@ -925,6 +927,10 @@ telemetry:
       # -- Once the data of the security store passes this size, a whole number of `Mi`, `Gi` or
       # `Ti`, its oldest days are dropped, except the last two. Keep it below `storageSize`.
       maxSize: 2Gi
+      # -- The security store takes no new line while the node's disk has less free than this, a
+      # whole number of `Mi`, `Gi` or `Ti`. It always keeps its last two days, so a flood of requests
+      # from the internet stops here rather than fill the disk that EHOS's databases use.
+      minFreeDiskSpace: 4Gi
       # -- The size of the security store's volume, and its storage class; empty uses the cluster's
       # default. The volume is kept when the release is uninstalled.
       storageSize: 3Gi

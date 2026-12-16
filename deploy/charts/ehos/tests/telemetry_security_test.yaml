@@ -128,6 +128,7 @@ tests:
             - -pprofAuthKey=file:///etc/victorialogs/admin-key
             - -internalinsert.disable
             - -internalselect.disable
+            - -storage.minFreeDiskSpaceBytes=4294967296
       - equal:
           path: spec.template.spec.volumes
           value:

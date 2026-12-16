@@ -244,8 +244,9 @@ defmodule Ehos.Cluster.TelemetryTest do
 
   # D-244: a request to an application through the ingress controller is kept in the security
   # tenant, in the security store alone, with the address it came from and its path without the
-  # query string, where a sign-in's code would be. The platform operator reads it through the API,
-  # which the console's Security logs and `ehosctl logs --security` read through too.
+  # query string, where a sign-in's code would be. The administrator reads it through the API, which
+  # the console's Security logs read through too; the platform operator, who reads EHOS's own logs,
+  # does not, since a path can hold an application's token.
   @tag evidence: "D-244"
   test "a request to an application is kept in the security tenant with its client and without its query" do
     _deployed = Ehos.FirstDeployment.deploy!()
@@ -261,7 +262,7 @@ defmodule Ehos.Cluster.TelemetryTest do
         receive_timeout: 10_000
       )
 
-    assert [line] = await_lines(@security, marker)
+    assert [line] = await_security_line(marker)
     assert line["RequestPath"] == "/#{marker}"
     assert line["RequestHost"] == host
     refute line |> Jason.encode!() |> String.contains?("secret-")
@@ -273,21 +274,48 @@ defmodule Ehos.Cluster.TelemetryTest do
     assert stored(@store, @security, marker) == 0
     assert stored(@platform_store, @security, marker) == 0
 
-    %{"token" => token} =
-      governance_eval!("test/support/cluster/telemetry_reader.exs", "TELEMETRY_READER",
-        run: System.system_time(:microsecond),
-        role: "ehos.platform_operator"
-      )
+    read = fn role ->
+      %{"token" => token} =
+        governance_eval!("test/support/cluster/telemetry_reader.exs", "TELEMETRY_READER",
+          run: System.system_time(:microsecond),
+          role: role
+        )
 
-    {:ok, response} =
-      request(
-        "/api/v1/platform/security-logs?" <>
-          URI.encode_query(%{"grep" => marker, "since" => "1h"}),
-        headers: [{"authorization", "Bearer #{token}"}]
-      )
+      {:ok, response} =
+        request(
+          "/api/v1/platform/security-logs?" <>
+            URI.encode_query(%{"grep" => marker, "since" => "1h"}),
+          headers: [{"authorization", "Bearer #{token}"}]
+        )
 
-    assert %{status: 200, body: %{"lines" => [read]}} = response
-    assert read["fields"]["RequestPath"] == "/#{marker}"
+      response
+    end
+
+    assert %{status: 200, body: %{"lines" => [read_line]}} = read.("ehos.administrator")
+    assert read_line["fields"]["RequestPath"] == "/#{marker}"
+    assert %{status: 403} = read.("ehos.platform_operator")
+  end
+
+  # D-244: the collector drops a query string an access line still holds, whatever wrote it, so a
+  # version of the ingress controller that kept it would not leak a sign-in's code.
+  @tag :tmp_dir
+  test "an access line's query string is dropped by the collector itself", %{tmp_dir: dir} do
+    marker = marker()
+
+    line =
+      Jason.encode!(%{
+        "ClientHost" => "203.0.113.9",
+        "RequestMethod" => "GET",
+        "RequestPath" => "/#{marker}?code=secret-#{marker}",
+        "DownstreamStatus" => 200
+      })
+
+    writer!("kube-system", "echo '#{line}'", %{}, dir)
+
+    assert [stored] = await_security_line(marker)
+    assert stored["RequestPath"] == "/#{marker}"
+    assert stored["_msg"] == "203.0.113.9 GET /#{marker} 200"
+    refute stored |> Jason.encode!() |> String.contains?("secret-")
   end
 
   # D-233: a stranger decides how many requests reach the console, so a request writes no line to
@@ -325,7 +353,7 @@ defmodule Ehos.Cluster.TelemetryTest do
   test "the governance plane's credential only reads" do
     with_proxy(fn port ->
       # With each tenant a route has (D-233), so that the path alone is refused.
-      for tenant <- [@applications, @platform] do
+      for tenant <- [@applications, @platform, @security] do
         headers = [{"accountid", tenant}, {"projectid", "0"}]
 
         assert_refused(port, :post, "/insert/opentelemetry/v1/logs", "governance",
@@ -359,7 +387,7 @@ defmodule Ehos.Cluster.TelemetryTest do
   # D-232: a compromised collector cannot read what any tenant holds, nor reach another path.
   test "the collector's credential only writes" do
     with_proxy(fn port ->
-      for tenant <- [@applications, @platform] do
+      for tenant <- [@applications, @platform, @security] do
         headers = [{"accountid", tenant}, {"projectid", "0"}]
 
         for path <- ["/select/logsql/query", "/select/logsql/tail"],
@@ -1060,6 +1088,34 @@ defmodule Ehos.Cluster.TelemetryTest do
 
     on_exit(fn -> kubectl(["-n", ns, "delete", "pod", pod, "--wait=false"]) end)
     pod
+  end
+
+  # A failure says which part dropped the access line: the ingress controller's own lines, the
+  # collector's, and the security store's pods, each a bounded tail with no credential in it.
+  defp await_security_line(marker) do
+    await_lines(@security, marker)
+  rescue
+    error in ExUnit.AssertionError ->
+      seen =
+        for args <- [
+              ["-n", "ehos-ingress", "logs", "-l", "app.kubernetes.io/name=traefik", "--tail=20"],
+              ["-n", namespace(), "logs", "daemonset/ehos-telemetry-collector", "--tail=40"],
+              [
+                "-n",
+                namespace(),
+                "get",
+                "pods",
+                "-l",
+                "app.kubernetes.io/component=telemetry-security-store",
+                "-o",
+                "wide"
+              ]
+            ] do
+          {output, _status} = kubectl(args)
+          "$ kubectl #{Enum.join(args, " ")}\n#{output}"
+        end
+
+      reraise %{error | message: Enum.join([error.message | seen], "\n")}, __STACKTRACE__
   end
 
   defp await_lines(tenant, marker) do

@@ -409,8 +409,14 @@ An access line holds the address of a person, so do not keep it longer than your
 Anyone who reaches the installation adds a line with each request. A flood of requests pushes the
 oldest lines of the security store out, and not the lines of the other stores.
 
-A person who may read EHOS's own logs reads the security logs: in the console under **Logs**,
-**Security**, or through the API at `/api/v1/platform/security-logs`.
+A person who holds `ehos.security_telemetry.read` reads the security logs: in the console under
+**Logs**, **Security**, or through the API at `/api/v1/platform/security-logs`. Only the
+administrator's role holds it: a path can hold the token of a link that an application sent, so the
+platform operator, who reads EHOS's own logs, does not read these.
+
+The security store always keeps its last two days. While the node's disk has less free space than
+`telemetry.store.security.minFreeDiskSpace`, 4Gi by default, it takes no new line, so a flood of
+requests stops there and does not fill the disk that EHOS's databases use.
 
 The ingress controller writes its access log from the version of `ehosctl server install` that
 sets it. On a server installed by an older version, run `ehosctl server install` again.
@@ -433,7 +439,7 @@ The Secret `<release>-telemetry-store` holds the three, or the Secret you name i
 | --- | --- |
 | `collector-password` | The collector and the proxy |
 | `governance-password` | The governance plane's server and the proxy |
-| `admin-key` | The two stores alone |
+| `admin-key` | The three stores alone |
 
 Each value is at least 16 letters and digits. The proxy puts the passwords into its configuration
 as text, and an empty `admin-key` would open the stores' administrative paths.

@@ -11,7 +11,7 @@
 What every workload writes to its standard output is collected, kept in the installation for a
 while, and read through EHOS by people who may, one application in one environment at a time
 ([D-93](../../adr/0093-every-workload-s-logs-and-traces-go-to-a-collector-ehos-runs-are-kept-per-application-and-environment-and-are-read-through-ehos.md)). So is what the ingress controller and the cluster's own components write:
-who reached the installation, and what the cluster did, read by whoever may read EHOS's own logs
+who reached the installation, and what the cluster did, read by the platform's administrator
 ([D-244](../../adr/0244-the-ingress-controller-s-access-log-and-the-cluster-s-own-components-are-a-security-tenant-kept-in-a-victorialogs-of-its-own-and-read-through-ehos-as-its-own-logs-are.md)). These are log lines, kept apart from an application's own log of events, which this
 page does not cover.
 
@@ -70,8 +70,11 @@ day out of every query, merge, flush or delete need a key that only the stores h
   application's administrators and the administrator of the whole platform hold it, and the log
   reader role, which gives nothing else
   ([D-102](../../adr/0102-an-application-s-logs-are-read-through-a-role-of-their-own-bound-per-application-and-the-platform-operator-reads-only-ehos-s-own.md)).
-- **EHOS's own logs and the security logs** need `ehos.platform_telemetry.read` for the whole
-  platform: the administrator of the whole platform and the platform operator role hold it
+- **EHOS's own logs** need `ehos.platform_telemetry.read` for the whole platform: the
+  administrator of the whole platform and the platform operator role hold it.
+- **The security logs** need `ehos.security_telemetry.read` for the whole platform, which only
+  the administrator of the whole platform holds: an access line's path can hold the token of an
+  application's link, which the platform operator, who reads no application's data, must not see
   ([D-244](../../adr/0244-the-ingress-controller-s-access-log-and-the-cluster-s-own-components-are-a-security-tenant-kept-in-a-victorialogs-of-its-own-and-read-through-ehos-as-its-own-logs-are.md)).
 
 Each query is narrowed to the one stream it is allowed, by a filter EHOS adds from the scope it
@@ -96,12 +99,15 @@ credential it was opened with expires ([D-97](../../adr/0097-the-api-follows-log
 - **A stranger fills the security store.** Anyone who reaches the installation writes an access
   line with each request, so a flood of requests pushes the oldest access lines and the cluster's
   lines out of that store, and rotates the node's files of the ingress controller's output faster
-  than the collector may read them ([D-244](../../adr/0244-the-ingress-controller-s-access-log-and-the-cluster-s-own-components-are-a-security-tenant-kept-in-a-victorialogs-of-its-own-and-read-through-ehos-as-its-own-logs-are.md)).
+  than the collector may read them. The store keeps its last two days whatever its limit, so it
+  stops taking lines while the node's disk has less than a set amount free, before the disk the
+  databases share is full; then no new access line is kept ([D-244](../../adr/0244-the-ingress-controller-s-access-log-and-the-cluster-s-own-components-are-a-security-tenant-kept-in-a-victorialogs-of-its-own-and-read-through-ehos-as-its-own-logs-are.md)).
 - **The console's own requests are not in the access log.** The ingress controller passes them to
   the governance plane without reading them, so it writes no line for them
   ([#2639](https://github.com/EmpoweredHouse/eh-os/issues/2639)).
 - **A token in a path is kept.** A link that carries a token in its path, not in its query string,
-  keeps it in the security store for as long as the store keeps the line
+  keeps it in the security store for as long as the store keeps the line, and sends it to the
+  destination the installation binds; whoever reads the security logs can use it
   ([D-244](../../adr/0244-the-ingress-controller-s-access-log-and-the-cluster-s-own-components-are-a-security-tenant-kept-in-a-victorialogs-of-its-own-and-read-through-ehos-as-its-own-logs-are.md)).
 - **The stores share the node's disk.** A flood that fills it turns every store read-only: new lines
   are lost while it is full, though the lines kept stay

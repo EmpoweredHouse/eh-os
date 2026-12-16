@@ -23,6 +23,7 @@ defmodule EhosWeb.PlatformLogsLive do
     ~H"""
     <Layouts.app flash={@flash} current_scope={@current_scope} navigation={@navigation}>
       <.installation_frame object={@object} active="logs" />
+      <.logs_source :if={@both_sources} active={:platform} />
 
       <.logs
         form={@form}
@@ -33,7 +34,6 @@ defmodule EhosWeb.PlatformLogsLive do
         refusal={@refusal}
       >
         <:description>
-          <.logs_source active={:platform} />
           <span id="platform-logs-explained">
             The lines that the governance plane, the operator and the other parts of EHOS wrote,
             newest first. To read the logs of an application, open the tab Logs of the application.
@@ -48,7 +48,13 @@ defmodule EhosWeb.PlatformLogsLive do
   end
 
   @impl true
-  def mount(_params, _session, socket), do: {:ok, LogsPage.mount(socket, :platform)}
+  # The link to the other source only where this person reads both.
+  def mount(_params, _session, socket) do
+    socket = LogsPage.mount(socket, :platform)
+
+    {:ok,
+     assign(socket, :both_sources, Telemetry.security_readable?(socket.assigns.current_scope))}
+  end
 
   @impl true
   # Read once the page is connected, so a reading is read and recorded once.

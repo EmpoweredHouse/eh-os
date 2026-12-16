@@ -1050,7 +1050,7 @@ tests:
 
   # D-232: each credential reaches its own paths, matched whole, and the store never sees it.
   # D-233: each tenant reaches its own store, and no other tenant reaches one.
-  - it: lets the collector's credential only insert and the governance plane's only query and tail,, each tenant in its own store, three since D-244
+  - it: lets the collector's credential only insert and the governance plane's only query and tail, each tenant in its own store, three since D-244
     template: templates/telemetry-store-proxy.yaml
     documentSelector:
       path: kind
@@ -1067,7 +1067,7 @@ tests:
             users:
               - username: collector
                 password: "%{EHOS_COLLECTOR_PASSWORD}"
-                max_concurrent_requests: 1000
+                max_concurrent_requests: 1500
                 url_map:
                   - src_paths: ["/insert/opentelemetry/v1/logs"]
                     src_headers: ["AccountID: 2"]
@@ -1123,7 +1123,7 @@ tests:
             - -auth.config=/etc/vmauth/auth.yml
             - -httpListenAddr=:8427
             - -httpInternalListenAddr=:8426
-            - -maxConcurrentRequests=1300
+            - -maxConcurrentRequests=1800
       - equal:
           path: spec.template.spec.containers[0].readinessProbe.httpGet.port
           value: internal

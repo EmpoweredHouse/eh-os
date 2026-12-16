@@ -13,13 +13,12 @@ vmauth's routes, which now know a third tenant and a third store.
 ## In short
 
 After a break-in, the company must know which address sent which request. Today the ingress
-controller, which takes every request from the internet, writes no line for a request. The logs of
-the cluster's own parts, such as the certificate manager, are dropped.
+controller writes no line for a request, and the logs of the cluster's own parts are dropped.
 After this decision, the ingress controller writes one line for each request, with the client's
 address, the time, the path and the answer. These lines and the cluster's own logs go to a third
 log store, the security store. A stranger decides how much the ingress controller writes, so the
-security store has its own limit and cannot push EHOS's own lines out. A person reads it where
-they read EHOS's own logs.
+security store has its own limit and cannot push EHOS's own lines out. A path can hold a token of
+an application, so only the administrator reads these lines, where EHOS's own logs are read.
 
 ## Context and problem statement
 
@@ -48,8 +47,9 @@ credential, which vmauth lets select tenants `1` and `2` only
    holds: a query string often does (a sign-in callback's `code`, a link's token).
 3. **The protections of D-232 hold for the new lines**: insert only for the collector, select only
    for the governance plane, no client holds the keys to the administrative paths.
-4. **A person reads the lines where they read EHOS's own**, with the same right, without
-   `kubectl port-forward`.
+4. **A person reads the lines where they read EHOS's own**, without `kubectl port-forward`, and
+   only a person who may read an application's data reads a line that can hold it
+   ([D-102](0102-an-application-s-logs-are-read-through-a-role-of-their-own-bound-per-application-and-the-platform-operator-reads-only-ehos-s-own.md)).
 5. **Few new parts on a small server** (D-94,
    [D-241](0241-each-pod-requests-what-ehos-measurably-uses-a-limit-caps-one-pod-k3s-keeps-memory-of-its-own-and-an-installation-needs-130-of-the-measured-peak.md)).
 
@@ -89,11 +89,21 @@ the vmauth and the two credentials D-233 left (drivers 3 and 5).
   there, the governance plane may select there, nothing else. Each route sets the tenant it
   forwards, as D-233's do.
 - **The collector's queues on the node's disk** count a third: the security tenant's exporter has
-  its own queue, so a full queue of the applications' tenant drops none of its lines (D-238).
+  its own queue, so a full queue of the applications' tenant drops none of its lines (D-238). The
+  queues share the same bound, so each is a quarter smaller than with two, and EHOS's own lines
+  ride out a shorter outage of their store.
+- **The security store stops before the disk is full.** VictoriaLogs keeps its last two days
+  whatever its limit, so within them a flood is bounded by nothing but the disk. The store takes
+  no new line while the node's disk has less free than `telemetry.store.security.minFreeDiskSpace`,
+  4Gi by default, so a flood stops there, before the disk that the other stores and EHOS's
+  databases share is full.
 - **EHOS reads it as its own logs.** The collector marks each line of the tenant with the stream
   field `ehos.source: security`, which a reading is narrowed to beside the tenant. `Ehos.Telemetry`
-  takes a third target, the security logs, with the right that reads EHOS's own
-  (`ehos.platform_telemetry.read`), recorded as a `telemetry.read` with `"source": "security"`. The
+  takes a third target, the security logs, with a right of its own,
+  `ehos.security_telemetry.read` at the whole platform, which only the administrator's role holds:
+  an access line's path can hold the token of an application's link, and the platform operator,
+  who reads EHOS's own logs, reads no application's data (D-102). A reading is recorded as a
+  `telemetry.read` with `"source": "security"`. The
   console shows them at `/installation/logs/security`, beside EHOS's own logs under the
   installation's tab Logs; the API at `GET /api/v1/platform/security-logs` and its `/tail`; and
   `ehosctl logs --security`
@@ -108,7 +118,8 @@ the vmauth and the two credentials D-233 left (drivers 3 and 5).
 - Good, because the cluster's own components, the database operator and the certificate manager
   among them, are no longer silent.
 - Bad, because a stranger still decides how much the security store gets, and can push its older
-  days out after two days of requests. Mitigation: the security store's limit is apart from the
+  days out after two days of requests, or, within two days, fill the node's disk down to
+  `minFreeDiskSpace`, after which the store keeps no new access line until there is room. Mitigation: the security store's limit is apart from the
   others; [D-229](0229-the-ingress-controller-holds-at-most-64-https-connections-from-one-client-address-and-280-from-all-together-so-no-number-of-addresses-can-take-it-out-of-memory.md)
   bounds the ingress controller's connections; phase 3 of the plan sends every access line off the
   server as it is written.
@@ -122,8 +133,11 @@ the vmauth and the two credentials D-233 left (drivers 3 and 5).
   [#2639](https://github.com/EmpoweredHouse/eh-os/issues/2639); EHOS's audit record names
   every decision the console makes, with its principal.
 - Bad, because a path can still hold a token, such as a link with a token in its path, and
-  `RequestPath` keeps it in the store on the server. Mitigation: only the right that reads EHOS's
-  own logs reads it; the plan's step 3.3 removes such tokens before a line leaves the server.
+  `RequestPath` keeps it in the store on the server and sends it to the destination the
+  installation binds. Mitigation: only the administrator's role reads the store; the plan's step
+  3.3 removes such tokens before a line leaves the server. Decided after the review of the pull
+  request: reading the lines with the right that reads EHOS's own would have given them to the
+  platform operator.
 - Bad, because the access line is personal data: a client's address, kept 7 days. Mitigation: the
   company decides the retention (`telemetry.store.security.retention`) and who holds the right.
 - Bad, because one more pod runs, with up to 512 MiB of memory, and a volume that asks for 3Gi of

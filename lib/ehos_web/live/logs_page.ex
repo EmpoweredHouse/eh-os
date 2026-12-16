@@ -234,14 +234,15 @@ defmodule EhosWeb.LogsPage do
 
   @doc """
   The two sources of the installation's tab Logs (D-244): EHOS's own lines and the security lines,
-  each a link to its page, the one shown marked as the current page.
+  each a link to its page, the one shown marked as the current page. A page shows it above the
+  card, outside the card's sentence, which is a paragraph.
   """
   attr :active, :atom, required: true, values: [:platform, :security]
 
   @spec logs_source(map()) :: Phoenix.LiveView.Rendered.t()
   def logs_source(assigns) do
     ~H"""
-    <nav id="logs-source" aria-label="Source of the logs" class="mb-2 flex gap-4 text-sm">
+    <nav id="logs-source" aria-label="Source of the logs" class="mt-4 flex gap-4 text-sm">
       <.link
         navigate={~p"/installation/logs"}
         class={["link", @active == :platform && "font-semibold"]}

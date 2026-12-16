@@ -5,9 +5,11 @@ defmodule Ehos.Telemetry do
   The console's Logs view and `/api/v1`'s logs call the same functions, so both read the same
   lines and are refused alike (P-4).
 
-  A reading needs `ehos.telemetry.read` at the application × environment it reads, or
-  `ehos.platform_telemetry.read` at the whole platform for EHOS's own and the security lines: reading an
-  application's logs is never a side effect of running the platform. The store is asked only for
+  A reading needs `ehos.telemetry.read` at the application × environment it reads,
+  `ehos.platform_telemetry.read` at the whole platform for EHOS's own, or
+  `ehos.security_telemetry.read` there for the security lines: reading an application's logs is
+  never a side effect of running the platform, and an access line's path can hold an
+  application's token. The store is asked only for
   the tenant and the stream fields of the scope just checked (`Ehos.Telemetry.Store`); what a
   person sends goes into the query alone, which those bound.
 
@@ -42,6 +44,9 @@ defmodule Ehos.Telemetry do
 
   @capability "ehos.telemetry.read"
   @platform_capability "ehos.platform_telemetry.read"
+  # D-244: an access line's path can hold the token of an application's link, so the platform
+  # operator, who reads EHOS's own logs and no application's data (D-102), does not read these.
+  @security_capability "ehos.security_telemetry.read"
 
   # D-93: EHOS's own lines are its application, as the collector names them.
   @platform_stream %{"ehos.application" => "ehos"}
@@ -169,37 +174,66 @@ defmodule Ehos.Telemetry do
   end
 
   defp prepare(scope, :platform, params) when is_map(params) do
-    with :ok <- may_read(scope, :platform, %{}),
-         {:ok, query} <- checked(scope, :platform, %{}, platform_query(params)) do
+    with :ok <- may_read(scope, :platform, %{}, @platform_capability),
+         {:ok, query} <-
+           checked(scope, :platform, %{}, @platform_capability, platform_query(params, "EHOS's")) do
       {:ok,
-       %{at: :platform, given: %{}, tenant: :platform, stream: @platform_stream, query: query}}
+       %{
+         at: :platform,
+         capability: @platform_capability,
+         given: %{},
+         tenant: :platform,
+         stream: @platform_stream,
+         query: query
+       }}
     end
   end
 
-  # D-244: read with the right that reads EHOS's own, at the whole platform, and recorded with the
-  # source, so a record tells the two apart.
+  # D-244: read with a right of its own, at the whole platform, and recorded with the source.
   defp prepare(scope, :security, params) when is_map(params) do
     given = %{"source" => "security"}
 
-    with :ok <- may_read(scope, :platform, given),
-         {:ok, query} <- checked(scope, :platform, given, platform_query(params)) do
+    with :ok <- may_read(scope, :platform, given, @security_capability),
+         {:ok, query} <-
+           checked(scope, :platform, given, @security_capability, platform_query(params, nil)) do
       {:ok,
-       %{at: :platform, given: given, tenant: :security, stream: @security_stream, query: query}}
+       %{
+         at: :platform,
+         capability: @security_capability,
+         given: given,
+         tenant: :security,
+         stream: @security_stream,
+         query: query
+       }}
     end
   end
 
   defp application_prepared(scope, {application, environment}, given, params) do
     at = {:application, application.id, environment.id}
 
-    with :ok <- may_read(scope, at, given),
+    with :ok <- may_read(scope, at, given, @capability),
          {:ok, query} <-
-           checked(scope, at, given, application_query(application, environment, params)) do
+           checked(
+             scope,
+             at,
+             given,
+             @capability,
+             application_query(application, environment, params)
+           ) do
       stream = %{
         "ehos.application" => application.name,
         "ehos.environment" => environment.name
       }
 
-      {:ok, %{at: at, given: given, tenant: :applications, stream: stream, query: query}}
+      {:ok,
+       %{
+         at: at,
+         capability: @capability,
+         given: given,
+         tenant: :applications,
+         stream: stream,
+         query: query
+       }}
     end
   end
 
@@ -223,18 +257,18 @@ defmodule Ehos.Telemetry do
       # Read here, on the caller's process, and given to the follower as it starts.
       timings: Settings.current().timings(),
       # FM-20 for a tail: asked again while it runs, and a refusal is recorded as one.
-      still_allowed?: fn -> Authority.allowed?(principal, capability(reading.at), reading.at) end,
+      still_allowed?: fn -> Authority.allowed?(principal, reading.capability, reading.at) end,
       # Once, when the store has answered or has not, or the binding has gone.
       record: fn
         :allowed ->
           Audit.allowed!(scope, "telemetry.read",
-            capability: capability(reading.at),
+            capability: reading.capability,
             scope: reading.at,
             details: details
           )
 
         {:refused, reason} ->
-          refuse(scope, reason, reading.at, details)
+          refuse(scope, reason, reading.at, details, reading.capability)
       end
     }
 
@@ -243,12 +277,12 @@ defmodule Ehos.Telemetry do
         {:ok, follower}
 
       {:error, :too_many_tails} ->
-        _ = refuse(scope, :too_many_tails, reading.at, details)
+        _ = refuse(scope, :too_many_tails, reading.at, details, reading.capability)
         {:error, :too_many_tails}
 
       # The node's tails are all taken.
       _not_started ->
-        _ = refuse(scope, :unavailable, reading.at, details)
+        _ = refuse(scope, :unavailable, reading.at, details, reading.capability)
         {:error, :unavailable}
     end
   end
@@ -304,28 +338,35 @@ defmodule Ehos.Telemetry do
   def platform_readable?(scope),
     do: Authority.allowed?(principal(scope), @platform_capability, :platform)
 
-  @doc """
-  The capability that reads the logs at `at` (D-102): EHOS's own at the whole platform are read
-  with one of their own, which reads no application's.
-  """
-  @spec capability(Authority.scope()) :: Authority.capability()
-  def capability(:platform), do: @platform_capability
-  def capability(_application), do: @capability
+  @doc "Whether `scope` may read the security logs (D-244)."
+  @spec security_readable?(Scope.t() | nil) :: boolean()
+  def security_readable?(scope),
+    do: Authority.allowed?(principal(scope), @security_capability, :platform)
 
-  defp may_read(scope, at, given) do
-    if Authority.allowed?(principal(scope), capability(at), at) do
+  @doc """
+  The capability that reads `target`'s logs (D-102): EHOS's own at the whole platform are read
+  with one of their own, which reads no application's, and the security lines with another
+  (D-244).
+  """
+  @spec capability(target()) :: Authority.capability()
+  def capability(:platform), do: @platform_capability
+  def capability(:security), do: @security_capability
+  def capability({_application, _environment}), do: @capability
+
+  defp may_read(scope, at, given, capability) do
+    if Authority.allowed?(principal(scope), capability, at) do
       :ok
     else
-      _ = refuse(scope, :missing_capability, at, given)
+      _ = refuse(scope, :missing_capability, at, given, capability)
       {:error, :forbidden}
     end
   end
 
   # Filters that are not a reading's are refused, and recorded with what was wrong (FM-21).
-  defp checked(_scope, _at, _given, {:ok, query}), do: {:ok, query}
+  defp checked(_scope, _at, _given, _capability, {:ok, query}), do: {:ok, query}
 
-  defp checked(scope, at, given, {:error, {:invalid, reasons}} = refused) do
-    _ = refuse(scope, reasons, at, given)
+  defp checked(scope, at, given, capability, {:error, {:invalid, reasons}} = refused) do
+    _ = refuse(scope, reasons, at, given, capability)
     refused
   end
 
@@ -350,10 +391,18 @@ defmodule Ehos.Telemetry do
     end
   end
 
-  defp platform_query(params) do
-    if Map.get(params, "deployment") in [nil, ""],
-      do: Query.parse(params),
-      else: {:error, {:invalid, ["deployment names an application's deployment, not EHOS's"]}}
+  # `whose`, the logs a deployment is not of, where saying so helps.
+  defp platform_query(params, whose) do
+    cond do
+      Map.get(params, "deployment") in [nil, ""] ->
+        Query.parse(params)
+
+      whose ->
+        {:error, {:invalid, ["deployment names an application's deployment, not #{whose}"]}}
+
+      true ->
+        {:error, {:invalid, ["deployment names an application's deployment"]}}
+    end
   end
 
   # D-93's clarification (#454): a deployment's lines are its image's, by the first 32 hex digits
@@ -381,14 +430,21 @@ defmodule Ehos.Telemetry do
   defp image(_application, _environment, _id),
     do: {:error, {:invalid, ["deployment is not one of this environment's deployments"]}}
 
-  defp run(scope, %{at: at, given: given, tenant: tenant, stream: stream, query: query}) do
+  defp run(scope, %{
+         at: at,
+         capability: capability,
+         given: given,
+         tenant: tenant,
+         stream: stream,
+         query: query
+       }) do
     details = Map.merge(given, filters(query))
 
     case Store.current().query(tenant, stream, Query.logsql(query)) do
       # One line past the bound: nothing to show, nor to go on from. Saying there are no lines
       # would hide every older one.
       {:ok, [], :cut} ->
-        _ = refuse(scope, :too_large, at, details)
+        _ = refuse(scope, :too_large, at, details, capability)
         {:error, :too_large}
 
       {:ok, lines, read} ->
@@ -396,7 +452,7 @@ defmodule Ehos.Telemetry do
 
         _ =
           Audit.allowed!(scope, "telemetry.read",
-            capability: capability(at),
+            capability: capability,
             scope: at,
             details: Map.put(details, "lines", length(lines))
           )
@@ -404,7 +460,7 @@ defmodule Ehos.Telemetry do
         {:ok, %{lines: lines, since: query.since, next: next && Query.encode_cursor(next)}}
 
       {:error, reason} ->
-        _ = refuse(scope, refusal_reason(reason), at, details)
+        _ = refuse(scope, refusal_reason(reason), at, details, capability)
         {:error, reason}
     end
   end
@@ -449,10 +505,10 @@ defmodule Ehos.Telemetry do
     |> Map.reject(fn {_key, value} -> is_nil(value) end)
   end
 
-  defp refuse(scope, reason, at, details, capability \\ nil),
+  defp refuse(scope, reason, at, details, capability),
     do:
       Audit.refused(scope, "telemetry.read", reason,
-        capability: capability || capability(at),
+        capability: capability,
         scope: at,
         details: details
       )

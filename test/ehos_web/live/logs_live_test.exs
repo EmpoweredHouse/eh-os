@@ -311,6 +311,19 @@ defmodule EhosWeb.LogsLiveTest do
       assert {:error, {:redirect, _to}} =
                c.conn |> log_in_person(c.reader) |> live(~p"/installation/logs/security")
     end
+
+    # A path can hold a token of an application's link (D-102, D-244).
+    test "are closed to the platform operator, whose EHOS's own logs offer no link to them", c do
+      operator = person_fixture()
+      bind_role(operator, "ehos.platform_operator")
+      stub_log_store([])
+
+      assert {:error, {:redirect, _to}} =
+               c.conn |> log_in_person(operator) |> live(~p"/installation/logs/security")
+
+      {:ok, view, _html} = c.conn |> log_in_person(operator) |> live(~p"/installation/logs")
+      refute has_element?(view, "#logs-source")
+    end
   end
 
   # The LogsQL of the store's last reading: a page is read when it is rendered and again once it

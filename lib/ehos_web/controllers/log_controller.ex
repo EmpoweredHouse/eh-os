@@ -9,7 +9,8 @@ defmodule EhosWeb.LogController do
   - `GET /api/v1/platform/logs`, EHOS's own, for whoever holds `ehos.platform_telemetry.read` at
     the whole platform;
   - `GET /api/v1/platform/security-logs`, the security lines (D-244): the ingress controller's
-    access log and the cluster's own components, with the same right.
+    access log and the cluster's own components, for whoever holds `ehos.security_telemetry.read`
+    at the whole platform.
 
   Each takes `deployment` (an application's only), `since`, `grep`, `limit` and `after`, and answer
   the newest lines first, a page at a time, the next one named in a `Link` header.
@@ -246,8 +247,11 @@ defmodule EhosWeb.LogController do
   defp answer({:error, :unavailable}, conn, _params, _about),
     do: refuse(conn, :service_unavailable, :logs_unavailable, LogsPage.refusal(:unavailable))
 
-  # Only whether the reading is an application's or EHOS's own, for the capability it needs.
-  defp target(%{environment: _environment}), do: {:application, nil, nil}
+  # Only whose the reading is, for the capability it needs.
+  defp target(%{environment: environment, application: application}),
+    do: {application, environment}
+
+  defp target(%{source: "security"}), do: :security
   defp target(_platform), do: :platform
 
   defp place(%{environment: environment} = about),

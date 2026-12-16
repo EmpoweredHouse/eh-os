@@ -2,12 +2,12 @@ defmodule EhosWeb.SecurityLogsLive do
   @moduledoc """
   The security logs (D-244), at `/installation/logs/security`, under the installation's tab Logs:
   the ingress controller's access log, one line for each request with the client's address, and
-  the lines of the cluster's own components, for whoever holds `ehos.platform_telemetry.read` at
+  the lines of the cluster's own components, for whoever holds `ehos.security_telemetry.read` at
   the whole platform. The page is `EhosWeb.LogsPage`'s, which reads as the API does.
   """
 
   use EhosWeb, :live_view
-  use EhosWeb.Authorize, capability: "ehos.platform_telemetry.read", scope: :platform
+  use EhosWeb.Authorize, capability: "ehos.security_telemetry.read", scope: :platform
 
   on_mount {EhosWeb.ObjectHooks, :installation}
 
@@ -22,6 +22,7 @@ defmodule EhosWeb.SecurityLogsLive do
     ~H"""
     <Layouts.app flash={@flash} current_scope={@current_scope} navigation={@navigation}>
       <.installation_frame object={@object} active="logs" />
+      <.logs_source :if={@both_sources} active={:security} />
 
       <.logs
         form={@form}
@@ -32,7 +33,6 @@ defmodule EhosWeb.SecurityLogsLive do
         refusal={@refusal}
       >
         <:description>
-          <.logs_source active={:security} />
           <span id="security-logs-explained">
             One line for each request that the ingress controller sent to an application, with
             the address of the client, and the lines of the components of the cluster, newest
@@ -48,7 +48,13 @@ defmodule EhosWeb.SecurityLogsLive do
   end
 
   @impl true
-  def mount(_params, _session, socket), do: {:ok, LogsPage.mount(socket, :security)}
+  # The link to the other source only where this person reads both.
+  def mount(_params, _session, socket) do
+    socket = LogsPage.mount(socket, :security)
+
+    {:ok,
+     assign(socket, :both_sources, Telemetry.platform_readable?(socket.assigns.current_scope))}
+  end
 
   @impl true
   # Read once the page is connected, so a reading is read and recorded once.
