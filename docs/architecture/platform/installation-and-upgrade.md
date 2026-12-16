@@ -33,9 +33,10 @@ nothing runs on the server but the cluster, EHOS and the applications EHOS deplo
    than half of either, the rest, less what k3s itself takes, being the applications', and their
    memory limits stay within what k3s leaves of the floor
    ([D-142](../../adr/0142-an-installation-needs-6-gb-of-memory-as-well-as-two-cpus-install-warns-below-either-and-a-chart-test-holds-ehos-s-requests-to-half-of-both.md)).
+   The chart's limits are still above that floor, and its requests are not yet measured against
+   what each role now uses ([#952](https://github.com/EmpoweredHouse/eh-os/issues/952)).
    Each role of EHOS's image loads only the code it runs, not the code of every role
    ([D-224](../../adr/0224-ehos-s-release-loads-a-module-the-first-time-it-is-called-so-each-role-holds-only-the-code-it-runs.md)).
-   The chart's limits are still above that floor.
    How much memory and CPU an installation needs is planned to come from a measurement of EHOS
    rather than from a sum of what the chart asks for, in a record that is proposed and not accepted
    yet

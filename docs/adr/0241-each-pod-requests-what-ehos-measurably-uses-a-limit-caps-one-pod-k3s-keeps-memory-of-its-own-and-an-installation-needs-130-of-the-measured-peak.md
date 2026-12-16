@@ -9,13 +9,13 @@ consulted: [D-90, D-138, D-142, D-143, D-214, D-224, "#952", "#1736", "#2536", "
 
 ## In short
 
-A company that wants to run EHOS cannot know the smallest server that it can buy. The maximums
-of the parts of EHOS add up to two times what the earlier rule allows. We measured EHOS with one
+A company that wants to run EHOS cannot know the smallest server that it can buy. The maximums of
+the parts of EHOS add up to two times what the earlier rule allows. We measured EHOS with one
 application in a small cluster on a laptop, at rest and during a deployment and an upgrade. Each
 part will reserve what it used at its peak. A maximum will only stop one part that grows too much.
-The server will keep memory for its own programs. The smallest server has 30% more than the
-measured peak: about 5 GB of memory, and 2 processors so that the reservations fit. A company can
-then buy a server that is large enough.
+The server will keep memory for its own programs. The smallest server has 30% more than the measured
+peak, a little more than 5 GB of memory. It has 2 processors. A company can then buy one that is
+large enough.
 
 ## Context and problem statement
 
@@ -32,19 +32,20 @@ chart, ehos_platform's controllers and k3s's add-ons to about 1325m. Each value 
 often after a pod was OOM-killed at start. Since
 [D-224](0224-ehos-s-release-loads-a-module-the-first-time-it-is-called-so-each-role-holds-only-the-code-it-runs.md)
 runs the release in interactive mode, an EHOS BEAM pod peaks at 71 to 123 MiB in the measurement
-below, so the requests no longer say what a pod uses. D-142's 4 GiB budget for the limits cannot
-hold a limit with room to spike: by the rule below, the limits of EHOS's own 28 pod replicas add up
-to about 5.5 GiB.
+below, the egress proxy aside, so the requests no longer say what a pod uses. D-142's 4 GiB budget
+for the limits cannot hold a limit with room to spike: by the rule below, the limits of the 28 pod
+replicas that D-142's sum counts (EHOS's 18, Traefik's and ehos_platform's controllers' 6, k3s's
+add-ons' 4) add up to about 5.5 GiB.
 
-The plan on #952 measured what EHOS uses instead. `mix ehos.reference_usage` makes a new k3d
-cluster pinned to 2 CPUs by cpuset, with a 6 GiB memory cap. It installs EHOS with the chart's
-defaults and every feature on, and ehos-ledger in production from its own `ehos.yaml`. It then runs a fixed scenario: every
-console route and MCP tool once, 5 minutes of a small team's traffic (3 people in the console, 5
-ledger requests per second, 1 SQL query per second, an MCP call every 5 seconds), a production
-rollout to a newer ledger, an upgrade of EHOS that restarts every pod, and one more ephemeral
-environment. It reads each pod's cgroup every 5 seconds, and the k3d node container's cgroup for the
-node. The metric is the working set, `memory.current` less `inactive_file`, by which the kubelet
-evicts. Three runs, on 15 December 2026, are in
+The plan on #952 measured what EHOS uses instead. `mix ehos.reference_usage` makes a new k3d cluster
+pinned to 2 CPUs by cpuset, with a 6 GiB memory cap. It installs EHOS with the chart's defaults and
+every feature on, and ehos-ledger in production from its own `ehos.yaml`. It then runs a fixed
+scenario: every console route and MCP tool once, 5 minutes of a small team's traffic (3 people in
+the console, 5 ledger requests per second, 1 SQL query per second, an MCP call every 5 seconds), a
+production rollout to a newer ledger, an upgrade of EHOS that restarts every pod, and one more
+ephemeral environment. It reads each pod's cgroup every 5 seconds, and the k3d node container's
+cgroup for the node. The metric is the working set, `memory.current` less `inactive_file`, by which
+the kubelet evicts. Three runs, on 15 December 2026, are in
 [`tools/ehos_dev/priv/reference_usage.json`](../../tools/ehos_dev/priv/reference_usage.json), with
 the commit, chart 0.41.0, ehos_platform 0.25.0 and k3s v1.37.1+k3s1. Runs 1 and 2 give each value,
 the higher of the two; run 3 checks them and is not used for them.
@@ -140,7 +141,7 @@ What the chart and the server set for memory and CPU falls into three layers, ea
 1. **A request is what the scheduler holds for a pod.** It is the pod's measured peak, start
    included, so the scheduler places a pod only where the node has what it will use. When the node
    runs short, the kubelet evicts a pod above its request first, whatever its priority; priority
-   decides only among those. The sum of the requests is what the minimum server holds.
+   decides within each group. The sum of the requests is what the minimum server holds.
 2. **A limit is a safety cap for one pod.** It stops a pod that leaks or spikes before it takes the
    node's memory. Limits are not added up and promise nothing about the node: a node where every pod
    reaches its limit runs out. The requests, and on the reference installation the margin, are for
@@ -169,8 +170,8 @@ does not fit is reported and refused ([#1736](https://github.com/EmpoweredHouse/
   `ehos-system/ehos-nats`, 17 MiB against a 16Mi request) has its request raised by one 16Mi step,
   with the reason beside the value in the chart. An application's pod is the application's own:
   ehos-ledger's in the environment that gets the MCP calls used 226 MiB in run 3, above the 208Mi
-  its peak in runs 1 and 2 gives, and its request is in its `ehos.yaml`, not the chart. A one-sample Job that run 3 saw while it ran (the
-  upgrade check at 65 MiB) confirms that its size must come from its source. At the node, the 30%
+  its peak in runs 1 and 2 gives, and its request is in its `ehos.yaml`, not the chart. A
+  one-sample Job that run 3 saw while it ran (the upgrade check at 65 MiB) confirms that its size must come from its source. At the node, the 30%
   margin covers run 3: its peak is under the derived one.
 
 ### CPU
@@ -208,8 +209,9 @@ it.
 - **Memory: 4952 MiB** (1.3 × 3809 MiB), the memory the node reports. It replaces D-142's 6 GB
   floor. At the minimum, the node has about 3828 MiB to allocate: 4952 MiB less the 1Gi reserve and
   the kubelet's default eviction threshold of 100 MiB. By the rule above, the requests of the
-  reference installation come to about 2864 MiB without the short Jobs (EHOS's own 28 pod replicas
-  1936 MiB, ehos-ledger's four environments 928 MiB), so about 960 MiB is left. The databases sized
+  reference installation come to about 2864 MiB without the short Jobs: 1936 MiB for the 28 pod
+  replicas beside the application, and 928 MiB if ehos-ledger's four environments requested their
+  peaks, which its `ehos.yaml` decides. About 960 MiB is left. The databases sized
   from their configuration and the Jobs sized from their source are not in that sum yet; the
   chart's check computes it.
 - **The margin is for the reference installation only.** It is not reserved: the scheduler gives
@@ -280,7 +282,7 @@ and the table on #952 shows what each replica costs. Redundancy across nodes is
   margin.
 - Bad, because priority does not protect EHOS's own pods from the kubelet's eviction. The kubelet
   evicts a pod above its request before any pod within its request, whatever their priorities. A
-  workload that names its compute in `ehos.yaml` requests what it may use (D-143), so it is never
+  workload that names its memory in `ehos.yaml` requests what it may use (D-143), so it is never
   above its request. An EHOS pod with a limit of twice its request is above it whenever load passes
   the reference scenario's, such as the MCP server under many assistants. On a node full by
   requests, it is evicted before such a workload, an ephemeral one included. Mitigation: none in
@@ -355,7 +357,7 @@ and the table on #952 shows what each replica costs. Redundancy across nodes is
 
 - Good, because the node holds every pod at its limit.
 - Bad, because the limits that give each pod room to spike, by the rule above, add up to about
-  5.5 GiB for EHOS's own pods alone.
+  5.5 GiB for every pod but the application's, as D-142's own sum counts them.
 
 ### An 8 GB floor with a 6 GiB budget
 
