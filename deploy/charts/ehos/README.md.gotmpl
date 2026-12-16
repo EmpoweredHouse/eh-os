@@ -272,8 +272,9 @@ an environment that is not removed is bound to the database. Take the entry away
 binding names it. `ehosctl resources mark-gone` and `ehosctl resources remove-database` make these
 two changes.
 
-EHOS's Jobs and the workloads bound to the database sign in with a password over TLS. By default
-each sign-in is bound to the TLS connection (SCRAM-SHA-256-PLUS). A server that holds a certificate
+EHOS's Jobs sign in to the database with a password over TLS. By default each sign-in is bound to
+the TLS connection (SCRAM-SHA-256-PLUS). The workloads bound to the database are given the same
+value, which applications do not apply yet. A server that holds a certificate
 from the entry's `ca`, but not the database's key, then gets no password and cannot pass the
 sign-in on. EHOS refuses a server that cannot bind. The check of the database fails at its
 `channelBinding` line, which says why and which value works. These servers cannot bind:

@@ -1377,11 +1377,12 @@ it waits, its page in the console gives the reason, which the
 
 ### Bind the sign-in to TLS
 
-EHOS's Jobs and the applications bound to the database sign in to it with a password, over TLS.
-By default, EHOS binds each sign-in to its TLS connection (SCRAM-SHA-256-PLUS). A person on the
-path may hold a certificate from the CA of the entry, but not the key of the server. That person
-then cannot take the password. That person also cannot pass the sign-in on. PostgreSQL binds the sign-in of a role whose password
-it keeps as SCRAM-SHA-256. If the server cannot bind, EHOS does not sign in, and the check fails at
+The Jobs of EHOS sign in to the database with a password, over TLS. By default, EHOS binds each
+sign-in to its TLS connection (SCRAM-SHA-256-PLUS). A person on the path may hold a certificate from
+the CA of the entry, but not the key of the server. That person then cannot take the password. That
+person also cannot pass the sign-in on. PostgreSQL binds the sign-in of a role whose password it
+keeps as SCRAM-SHA-256. EHOS gives each application bound to the database the same value, but
+applications do not apply it yet. If the server cannot bind, EHOS does not sign in, and the check fails at
 its `channelBinding` line. The line says why, and which value of `channelBinding` works:
 
 - `prefer` for a role whose password the server keeps as md5. Before you lower the value, try to
@@ -1570,12 +1571,13 @@ right to end connections.
   EHOS logs this as it starts, and the console's installation page and `ehosctl status` show it.
   With `governance.database.tls: false` the value is `disable`, and any person on the path can
   take the password, with no certificate.
-- **The sign-in of EHOS's Jobs and applications to a database outside the installation** is
+- **The sign-in of EHOS's Jobs to a database outside the installation** is
   bound to its TLS connection too, unless its entry sets `channelBinding`. A database that cannot
   bind, such as one whose managing role has an md5 password, refuses EHOS after the upgrade to
   this version. Its check then fails, and its deployments wait. The check's `channelBinding` line
   names the value that works ([Bind the sign-in to TLS](#bind-the-sign-in-to-tls)).
-  Each application with a database restarts once in the upgrade, as EHOS gives it a new variable.
+  Each application with a database restarts once in the upgrade, as EHOS gives it the value in a
+  new variable. Applications do not apply the value yet.
 - **EHOS down**: if the console is unreachable, applications keep serving the people already signed
   in, for what their credential grants until it expires; nobody can sign in again, and nothing can
   be deployed until it is back.

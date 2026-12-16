@@ -531,8 +531,8 @@ dataResources:
   # `-replication`, `-ca`, `-server`, `-pull-secret` or `-pooler`, which name the Secrets of EHOS
   # and of the instances; optionally the `administratorRole`, your own role there, not
   # starting with `ehos_` or `pg_`; and optionally the `channelBinding`, `require` unless given,
-  # which binds each password login of EHOS's Jobs and of the bound workloads to the TLS
-  # connection (SCRAM-SHA-256-PLUS). Lower it to `prefer` for a server that cannot bind, or to
+  # which binds each password login of EHOS's Jobs to the TLS connection (SCRAM-SHA-256-PLUS);
+  # the bound workloads are given the value, which applications do not apply yet. Lower it to `prefer` for a server that cannot bind, or to
   # `disable` behind a proxy that ends TLS: the check then warns that a holder of a certificate
   # from the `ca` on the path can take the password. Give the `host` as the certificate writes
   # it, with its trailing dot if it has one, as Cloud SQL's has. Do not take an entry away, or
