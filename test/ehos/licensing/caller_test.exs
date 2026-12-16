@@ -66,9 +66,16 @@ defmodule Ehos.Licensing.CallerTest do
   end
 
   test "a call that raises is logged, and the process stays to try at the next tick" do
+    server = FakeServer.start(["01-device-authorization"])
+    t0 = time("01-device-authorization")
+
+    assert {:ok, _registration} =
+             Registration.start(@server, nil, t0, plug: FakeServer.plug(server))
+
     caller = started([])
     stub(ServerMock, :address, fn -> @server end)
-    stub(ClockMock, :utc_now, fn -> raise ArgumentError, "no clock" end)
+    stub(ClockMock, :utc_now, fn -> DateTime.from_unix!(t0 + 5) end)
+    mock_token(fn _server, _form, _opts -> raise ArgumentError, "the call raised" end)
 
     log = capture_log(fn -> assert poked(caller) == :ok end)
 
@@ -91,6 +98,8 @@ defmodule Ehos.Licensing.CallerTest do
     _state = :sys.get_state(caller)
     :ok
   end
+
+  defp mock_token(token), do: expect(ClientMock, :token, token)
 
   defp time(name), do: FakeServer.example(name)["time"]
 end

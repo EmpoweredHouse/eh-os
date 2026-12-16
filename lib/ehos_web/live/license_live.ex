@@ -295,7 +295,8 @@ defmodule EhosWeb.LicenseLive do
   defp registration(:registered), do: "The installation is registered."
 
   defp registration(:denied),
-    do: "The registration was refused on the license server. Register again to get a new code."
+    do:
+      "A person refused the registration on the license server. Register again to get a new code."
 
   defp registration(:expired),
     do: "The code ended before someone entered it. Register again to get a new code."

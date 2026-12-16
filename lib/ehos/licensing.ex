@@ -300,7 +300,6 @@ defmodule Ehos.Licensing do
 
   defp refreshed({:sent, :ok}), do: :ok
   defp refreshed({:sent, error}), do: {:error, {:license_server, error}}
-  defp refreshed(:not_due), do: :ok
   defp refreshed(reason), do: {:error, reason}
 
   defp called({:ok, value}), do: {:ok, value}

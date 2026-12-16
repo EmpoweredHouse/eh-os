@@ -53,19 +53,24 @@ defmodule Ehos.Licensing.Caller do
     %{state | timer: schedule(state.timer, next_ms)}
   end
 
+  # Each call is tried on its own, so a poll that raises holds back no report.
   defp called(server, client) do
     now = Clock.unix_now()
-    poll = Registration.poll(server, now, client)
-    _report = Report.run(server, now, client)
+    poll = tried(fn -> Registration.poll(server, now, client) end)
+    _report = tried(fn -> Report.run(server, now, client) end)
 
     case poll do
       {:wait, seconds} -> min(:timer.seconds(seconds), @tick_ms)
       _other -> @tick_ms
     end
+  end
+
+  defp tried(call) do
+    call.()
   rescue
     exception ->
       Logger.warning("A call to the license server failed: #{inspect(exception.__struct__)}")
-      @tick_ms
+      :failed
   end
 
   defp schedule(timer, ms) do
