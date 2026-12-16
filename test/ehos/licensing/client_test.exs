@@ -95,7 +95,12 @@ defmodule Ehos.Licensing.ClientTest do
           %{"user_code" => String.duplicate("A", 33)},
           %{"verification_uri" => "javascript:alert(1)"},
           %{"verification_uri" => "http://get-license.empowered.house/register"},
-          %{"verification_uri_complete" => "data:text/html,hello"}
+          %{"verification_uri_complete" => "data:text/html,hello"},
+          %{
+            "verification_uri" => "https://get-license.empowered.house@elsewhere.example/register"
+          },
+          %{"user_code" => "KQTR\u0000WMZB"},
+          %{"interval" => "5"}
         ] do
       answer = %{
         example
@@ -106,6 +111,15 @@ defmodule Ehos.Licensing.ClientTest do
                {:error, :malformed},
              "accepted #{inspect(Map.keys(changed))}"
     end
+  end
+
+  test "an interval the server sends as null is the protocol's 5 seconds" do
+    example = FakeServer.example("01-device-authorization")
+    body = Map.put(example["response"]["body"], "interval", nil)
+    answer = %{example | "response" => %{example["response"] | "body" => body}}
+
+    assert {:ok, %{interval: 5}} =
+             ClientImpl.device_authorization(@server, %{}, plug: plug(answer))
   end
 
   test "a report's answer past its bounds brings nothing" do
@@ -122,6 +136,11 @@ defmodule Ehos.Licensing.ClientTest do
           %{
             "licenses" => [],
             "revoked_licenses" => [%{"jti" => String.duplicate("j", 129)}],
+            "revoked_keys" => []
+          },
+          %{
+            "licenses" => [],
+            "revoked_licenses" => [%{"jti" => "jti", "exp" => 9_223_372_036_854_775_808}],
             "revoked_keys" => []
           }
         ] do

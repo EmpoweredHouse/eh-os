@@ -103,7 +103,7 @@ defmodule Ehos.Licensing.RegistrationTest do
     end)
 
     assert Registration.poll(@server, t0 + 5, opts) == {:done, :registered}
-    assert_received {:meanwhile, {:wait, 2}}
+    assert_received {:meanwhile, {:wait, 11}}
     assert length(FakeServer.requests(server)) == 2
   end
 

@@ -82,16 +82,19 @@ defmodule Ehos.Licensing.ClientImpl do
   # D-212: the most of an answer the installation reads.
   @max_body_bytes 1_048_576
 
-  # The bounds of what an answer may hold (`docs/licensing-protocol.md`, "Bounds of a call"): a
+  # The bounds of what an answer may hold (`docs/licensing-protocol.md`, "Bounds of an answer"): a
   # server, compromised or wrong, makes no more work and no more rows than these.
   @max_expires_in 3_600
   @max_interval 60
   @max_user_code 32
+  @max_device_code 2_048
   @max_uri 2_048
   @max_licenses 32
   @max_revoked_licenses 256
   @max_revoked_keys 8
   @max_jti 128
+  # A PostgreSQL `bigint`.
+  @max_exp 9_223_372_036_854_775_807
 
   @impl true
   def device_authorization(server, form, opts) do
@@ -148,27 +151,19 @@ defmodule Ehos.Licensing.ClientImpl do
     end
   end
 
-  defp device_code(
-         %{
-           "device_code" => device_code,
-           "user_code" => user_code,
-           "verification_uri" => uri,
-           "expires_in" => expires_in
-         } = body
-       )
-       when is_binary(device_code) and byte_size(device_code) <= @max_uri and
-              is_binary(user_code) and byte_size(user_code) <= @max_user_code and
-              is_integer(expires_in) and expires_in in 1..@max_expires_in do
+  defp device_code(%{"verification_uri" => uri, "expires_in" => expires_in} = body) do
     complete = body["verification_uri_complete"]
     # RFC 8628: 5 seconds when the server names none.
-    interval = Map.get(body, "interval", 5)
+    interval = body["interval"] || 5
 
-    if address?(uri) and (is_nil(complete) or address?(complete)) and is_integer(interval) and
-         interval in 1..@max_interval do
+    if stored?(body["device_code"], @max_device_code) and
+         stored?(body["user_code"], @max_user_code) and address?(uri) and
+         (is_nil(complete) or address?(complete)) and bounded?(expires_in, @max_expires_in) and
+         bounded?(interval, @max_interval) do
       {:ok,
        %{
-         device_code: device_code,
-         user_code: user_code,
+         device_code: body["device_code"],
+         user_code: body["user_code"],
          verification_uri: uri,
          verification_uri_complete: complete,
          expires_in: expires_in,
@@ -202,14 +197,26 @@ defmodule Ehos.Licensing.ClientImpl do
 
   defp answer(_body), do: {:error, :malformed}
 
-  defp revoked?(%{"jti" => jti} = revoked) when is_binary(jti) and byte_size(jti) <= @max_jti,
-    do: is_integer(revoked["exp"]) or not is_map_key(revoked, "exp")
+  defp revoked?(%{"jti" => jti} = revoked),
+    do:
+      stored?(jti, @max_jti) and
+        (bounded?(revoked["exp"], @max_exp) or not is_map_key(revoked, "exp"))
 
   defp revoked?(_revoked), do: false
 
-  # The address a person is told to open: `https`, with a host, and bounded.
-  defp address?(uri) when is_binary(uri) and byte_size(uri) <= @max_uri,
-    do: match?(%URI{scheme: "https", host: host} when host not in [nil, ""], URI.parse(uri))
+  # The address a person is told to open: `https`, with a host and no user before it, so the
+  # host a person reads first is the host they reach.
+  defp address?(uri) do
+    stored?(uri, @max_uri) and
+      match?(
+        %URI{scheme: "https", host: host, userinfo: nil} when host not in [nil, ""],
+        URI.parse(uri)
+      )
+  end
 
-  defp address?(_uri), do: false
+  # A string PostgreSQL's `text` takes, which refuses a NUL, of at most `max` bytes.
+  defp stored?(value, max),
+    do: is_binary(value) and byte_size(value) <= max and not String.contains?(value, <<0>>)
+
+  defp bounded?(value, max), do: is_integer(value) and value in 1..max
 end

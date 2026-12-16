@@ -9,6 +9,7 @@ defmodule Ehos.Licensing.CallerTest do
   alias Ehos.ClockMock
 
   alias Ehos.Licensing.{
+    Answer,
     Caller,
     ClientImpl,
     ClientMock,
@@ -20,6 +21,7 @@ defmodule Ehos.Licensing.CallerTest do
 
   alias Ehos.LicensingFakeServer, as: FakeServer
   alias Ehos.LicensingProtocolExamples, as: Examples
+  alias Ehos.Repo
 
   @moduletag evidence: "D-212"
 
@@ -65,9 +67,13 @@ defmodule Ehos.Licensing.CallerTest do
     assert length(FakeServer.requests(server)) == 1
   end
 
-  test "a call that raises is logged, and the process stays to try at the next tick" do
+  test "a poll that raises is logged, the report is still sent, and the process stays" do
     server = FakeServer.start(["01-device-authorization"])
     t0 = time("01-device-authorization")
+    registered = FakeServer.example("06-token-success")
+    hold(registered["response"]["body"]["access_token"], registered["time"])
+    :ok = Store.report_changed(next_at: t0)
+    test = self()
 
     assert {:ok, _registration} =
              Registration.start(@server, nil, t0, plug: FakeServer.plug(server))
@@ -77,9 +83,15 @@ defmodule Ehos.Licensing.CallerTest do
     stub(ClockMock, :utc_now, fn -> DateTime.from_unix!(t0 + 5) end)
     mock_token(fn _server, _form, _opts -> raise ArgumentError, "the call raised" end)
 
+    mock_report(fn _server, _report, _opts ->
+      send(test, :reported)
+      {:error, :unreachable}
+    end)
+
     log = capture_log(fn -> assert poked(caller) == :ok end)
 
     assert log =~ "A call to the license server failed: ArgumentError"
+    assert_received :reported
     assert Process.alive?(caller)
   end
 
@@ -100,6 +112,15 @@ defmodule Ehos.Licensing.CallerTest do
   end
 
   defp mock_token(token), do: expect(ClientMock, :token, token)
+  defp mock_report(report), do: expect(ClientMock, :report, report)
+
+  defp hold(token, now) do
+    {:ok, _summary} =
+      Repo.transact(fn ->
+        :ok = Store.lock()
+        {:ok, Answer.licenses([token], nil, now)}
+      end)
+  end
 
   defp time(name), do: FakeServer.example(name)["time"]
 end

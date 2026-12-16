@@ -13,8 +13,9 @@ defmodule Ehos.Licensing.Registration do
   @assertion_type "urn:ietf:params:oauth:client-assertion-type:jwt-bearer"
   @device_grant "urn:ietf:params:oauth:grant-type:device_code"
   # RFC 8628: a `slow_down` adds 5 seconds to the interval, for this poll and every poll after it.
-  # A call to the license server ends within 10 seconds (`Ehos.EgressProxy.request/3`).
-  @claimed_s 11
+  # A call to the license server ends within 10 seconds (`Ehos.EgressProxy.request/3`); the rest
+  # covers the wait for the lock, the signing, and the clocks of two nodes apart.
+  @claimed_s 20
   @slow_down 5
 
   @typedoc """
