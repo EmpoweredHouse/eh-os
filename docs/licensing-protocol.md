@@ -379,6 +379,7 @@ the files. A change to the files goes to the license server in a pull request.
 ## Background
 
 - [The decision on licenses, registration and the report](adr/0212-an-installation-runs-without-a-license-and-turns-on-enterprise-features-from-a-signed-license-checked-offline-valid-for-the-period-bought.md)
+- [The decision on the signing keys: one for each edition](adr/0236-community-licenses-are-signed-online-with-a-secret-of-the-license-server-and-enterprise-licenses-offline-with-a-key-the-founders-keep.md)
 - [The licensing plan](plans/licensing.md), decision 5: why the two sides share examples
 - [The decisions on the wire format](https://github.com/EmpoweredHouse/eh-os/issues/2588#issuecomment-7753666257)
 
