@@ -331,6 +331,10 @@ defmodule Ehos.LicensingProtocolExamplesTest do
       # The signature holds, so only the rule on the edition of the standby key refuses it.
       {header, claims} = verified!(statement, JOSE.JWK.from_map(Examples.public("ce_standby")))
       assert header["typ"] == @statement_typ
+      assert header["kid"] == Examples.kid("ce_standby")
+      assert claims["iss"] == Examples.server()
+      assert claims["iat"] <= example["time"] + @skew
+      assert Enum.sort(Map.keys(claims)) == Enum.sort(@statement_claims)
       assert claims["revoked_kid"] == Examples.kid("ee")
       refute header["kid"] == Examples.kid(@standby_of["ee"])
 
