@@ -42,6 +42,8 @@ defmodule EhosWeb.InstallationControllerTest do
 
     # #749: as the tests' configuration has it; the tests' server does not serve, so it records none.
     assert reading["four_eyes"] == %{"on" => true, "since" => nil}
+    # D-240: as the tests' settings have it.
+    assert reading["database_channel_binding"] == "require"
 
     assert reading["installation"] == %{
              "name" => nil,
@@ -109,6 +111,7 @@ defmodule EhosWeb.InstallationControllerTest do
                "installed_at" => nil,
                "version" => Ehos.Version.version()
              },
+             "database_channel_binding" => "require",
              "environments" => [],
              "four_eyes" => %{"on" => true, "since" => nil},
              "installation" => %{
@@ -122,6 +125,15 @@ defmodule EhosWeb.InstallationControllerTest do
              "quotas" => "available",
              "usage" => "available"
            }
+  end
+
+  @tag evidence: "D-240"
+  test "gives the governance plane's channel binding when the chart lowered it", c do
+    stub(Ehos.Installation.SettingsMock, :database_channel_binding, fn -> :disable end)
+    mock_list(%{})
+
+    assert %{"database_channel_binding" => "disable"} =
+             c.conn |> as(c.operator) |> get(~p"/api/v1/installation") |> json_response(200)
   end
 
   test "refuses someone with no platform capability, recorded as the API's, and asks nothing",

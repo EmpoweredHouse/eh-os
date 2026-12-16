@@ -81,6 +81,15 @@ defmodule EhosWeb.InstallationLive do
       </div>
     </div>
 
+    <%!-- D-240: shown before the cluster is read, as it comes from the chart. --%>
+    <.notice
+      :if={@database_channel_binding_risk}
+      id="database-channel-binding"
+      kind={:error}
+    >
+      {@database_channel_binding_risk}
+    </.notice>
+
     <p :if={@reading == :pending} id="installation-pending" class="text-sm text-fg-tertiary">
       EHOS asks the cluster for its state.
     </p>
@@ -252,6 +261,7 @@ defmodule EhosWeb.InstallationLive do
      |> assign(:description, Installation.description())
      |> assign(:ehos, Installation.ehos())
      |> assign(:four_eyes, Installation.four_eyes())
+     |> assign(:database_channel_binding_risk, Installation.database_channel_binding_risk())
      # `_` is in no name of a node, an environment or an application, so it parts a row's id from
      # the names in it and from its cells' ids: no two rows or cells share one.
      |> stream_configure(:nodes, dom_id: &"node_#{&1.name}")

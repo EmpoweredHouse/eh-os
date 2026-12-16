@@ -43,6 +43,9 @@ defmodule Ehos.Installation do
   alias Ehos.Installation.Settings
   alias Ehos.Repo
 
+  @raise_channel_binding "Set governance.database.channelBinding to require in the chart if " <>
+                           "the database offers TLS and channel binding."
+
   @environment_label Ehos.Cluster.environment_label()
   @application_label Ehos.Cluster.application_label()
 
@@ -107,6 +110,7 @@ defmodule Ehos.Installation do
           description: description(),
           ehos: ehos(),
           four_eyes: four_eyes(),
+          database_channel_binding: channel_binding(),
           nodes: [node_reading()] | nil,
           quotas: :available | :unavailable,
           usage: :available | :unavailable,
@@ -122,6 +126,49 @@ defmodule Ehos.Installation do
     with :ok <- Environments.may_read(scope, "installation.read") do
       {:ok, reading(lists())}
     end
+  end
+
+  @typedoc "How the governance plane's login to its own database is bound to TLS (D-240)."
+  @type channel_binding :: :require | :prefer | :disable
+
+  @doc """
+  The channel binding the governance plane signs in to its own database with (D-240): `:require`
+  unless the chart's `governance.database.channelBinding` lowered it. Part of the reading, and
+  shown before it is read.
+  """
+  @spec database_channel_binding() :: channel_binding()
+  def database_channel_binding, do: Settings.current().database_channel_binding()
+
+  @doc """
+  What the governance plane's channel binding leaves open, and what to set, when the chart
+  lowered it: the console's installation page shows it, and the server logs it as it starts.
+  `nil` at `:require`.
+  """
+  @spec database_channel_binding_risk() :: String.t() | nil
+  def database_channel_binding_risk, do: channel_binding_risk(database_channel_binding())
+
+  defp channel_binding_risk(:require), do: nil
+
+  defp channel_binding_risk(:prefer),
+    do:
+      "EHOS signs in to its own database with channel binding at prefer, not require. A person " <>
+        "on the path to the database who holds a certificate that EHOS trusts for it can take " <>
+        "the password. " <> @raise_channel_binding
+
+  defp channel_binding_risk(:disable),
+    do:
+      "EHOS signs in to its own database without channel binding. A person on the path to the " <>
+        "database who holds a certificate that EHOS trusts for it can take the password, or " <>
+        "pass the sign-in on to the database. " <> @raise_channel_binding
+
+  @doc """
+  Logs, as the governance plane's server starts, what its channel binding leaves open when the
+  chart lowered it (D-240).
+  """
+  @spec log_database_channel_binding() :: :ok
+  def log_database_channel_binding do
+    if risk = database_channel_binding_risk(), do: Logger.warning(risk)
+    :ok
   end
 
   @typedoc "Whether four eyes holds on promotions, and since when (`four_eyes/0`)."
@@ -445,6 +492,7 @@ defmodule Ehos.Installation do
       description: description(),
       ehos: ehos(),
       four_eyes: four_eyes(),
+      database_channel_binding: database_channel_binding(),
       nodes: nodes && nodes(nodes, node_metrics),
       quotas: if(quotas, do: :available, else: :unavailable),
       usage: if(node_metrics && pod_metrics, do: :available, else: :unavailable),

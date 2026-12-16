@@ -3,7 +3,7 @@ defmodule Ehos.Installation.Settings do
   What the installation's chart says, as `config/runtime.exs` sets it from
   `Ehos.Installation.from_env!/1`: the values of the company's DNS records, the domains a person
   may map, the prefixes an environment runs images from, and whether four eyes holds on
-  promotions. The installer's description of the installation is in `Ehos.Console.Settings`.
+  promotions; and the channel binding the governance plane's Repo was started with. The installer's description of the installation is in `Ehos.Console.Settings`.
 
   A test that needs another value stubs `Ehos.Installation.SettingsMock`; `Ehos.DataCase` stubs it
   with `Ehos.Installation.SettingsImpl` for the rest, and four eyes on, since the tests of
@@ -38,6 +38,13 @@ defmodule Ehos.Installation.Settings do
   """
   @callback allowed_image_prefixes() :: [String.t(), ...] | nil
 
+  @doc """
+  The channel binding of the governance plane's login to its own database, as `config/runtime.exs`
+  started `Ehos.Repo` with it (D-240): `:require` unless the chart's
+  `governance.database.channelBinding` lowered it to `:prefer` or `:disable`.
+  """
+  @callback database_channel_binding() :: :require | :prefer | :disable
+
   @impl_module Application.compile_env!(:ehos, [__MODULE__, :impl])
 
   @doc "The implementation this build was compiled with."
@@ -46,7 +53,10 @@ defmodule Ehos.Installation.Settings do
 end
 
 defmodule Ehos.Installation.SettingsImpl do
-  @moduledoc "What `config/runtime.exs` set, from `config :ehos, Ehos.Installation`."
+  @moduledoc """
+  What `config/runtime.exs` set, from `config :ehos, Ehos.Installation`, and the channel binding
+  from `config :ehos, Ehos.Repo`, which the Repo connects with.
+  """
 
   @behaviour Ehos.Installation.Settings
 
@@ -64,6 +74,10 @@ defmodule Ehos.Installation.SettingsImpl do
       :ehos
       |> Application.fetch_env!(Ehos.Installation)
       |> Keyword.fetch!(:allowed_image_prefixes)
+
+  @impl true
+  def database_channel_binding,
+    do: :ehos |> Application.fetch_env!(Ehos.Repo) |> Keyword.fetch!(:channel_binding)
 
   @impl true
   def four_eyes?,

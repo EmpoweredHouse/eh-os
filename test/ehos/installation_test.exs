@@ -330,6 +330,49 @@ defmodule Ehos.InstallationTest do
     end
   end
 
+  describe "database_channel_binding/0" do
+    @tag evidence: "D-240"
+    test "is in the reading, as the governance plane's Repo was started with it", c do
+      stub(Ehos.Installation.SettingsMock, :database_channel_binding, fn -> :prefer end)
+      mock_list(%{})
+
+      assert {:ok, %{database_channel_binding: :prefer}} = Installation.read(c.scope)
+      assert Installation.database_channel_binding() == :prefer
+    end
+
+    @tag evidence: "D-240"
+    test "is logged as a warning at start when it is not require, with what it leaves open" do
+      for {binding, said} <- [
+            prefer:
+              "EHOS signs in to its own database with channel binding at prefer, not require.",
+            disable: "EHOS signs in to its own database without channel binding."
+          ] do
+        stub(Ehos.Installation.SettingsMock, :database_channel_binding, fn -> binding end)
+
+        log =
+          ExUnit.CaptureLog.capture_log([level: :warning], fn ->
+            :ok = Installation.log_database_channel_binding()
+          end)
+
+        assert log =~ said
+        assert log =~ "can take the password"
+        assert log =~ "governance.database.channelBinding"
+        assert Installation.database_channel_binding_risk() =~ said
+      end
+    end
+
+    @tag evidence: "D-240"
+    test "logs nothing, and names no risk, at require" do
+      stub(Ehos.Installation.SettingsMock, :database_channel_binding, fn -> :require end)
+
+      assert ExUnit.CaptureLog.capture_log(fn ->
+               :ok = Installation.log_database_channel_binding()
+             end) == ""
+
+      assert Installation.database_channel_binding_risk() == nil
+    end
+  end
+
   describe "image_allowed/1" do
     @tag evidence: "D-237"
     test "allows an image under a prefix the installation allows" do
