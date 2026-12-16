@@ -35,10 +35,14 @@ nothing runs on the server but the cluster, EHOS and the applications EHOS deplo
    ([D-142](../../adr/0142-an-installation-needs-6-gb-of-memory-as-well-as-two-cpus-install-warns-below-either-and-a-chart-test-holds-ehos-s-requests-to-half-of-both.md)).
    Each role of EHOS's image loads only the code it runs, not the code of every role
    ([D-224](../../adr/0224-ehos-s-release-loads-a-module-the-first-time-it-is-called-so-each-role-holds-only-the-code-it-runs.md)).
-   That code is read only from files root owns: the image, its pods, its Jobs and its start scripts
-   set no environment variable outside one list in the chart, so no variable makes the release, the
-   shell or a library load a file the image's user can write
+   The image, its pods, its Jobs and its start scripts declare no environment variable outside one
+   list in the chart, which the checks of the image, the chart and the operator hold, so that no
+   declared variable makes the release, the shell or a library load a file the image's user can
+   write
    ([D-242](../../adr/0242-each-process-of-ehos-s-image-declares-only-the-environment-variables-one-list-in-the-chart-allows.md)).
+   The checks do not see a variable an installation administrator adds to a workload by hand, nor
+   the `KUBERNETES_*` variables Kubernetes gives every pod for its API server, and they trust a
+   setting under EHOS's own prefix without a look at its value.
    The chart's limits are still above that floor, and its requests are not yet measured against
    what each role now uses ([#952](https://github.com/EmpoweredHouse/eh-os/issues/952)).
    Its public address is a resource of its own, which a server made again keeps and only the
