@@ -137,6 +137,11 @@ example, nothing says how that is authorised nor that the record names both
 a person granting or revoking through their application ([D-112](../../adr/0112-a-role-may-grant-roles-of-its-own-application-that-its-contract-names-and-ehos-checks-it-on-the-person-s-credential.md)), for giving and taking back a role their grant rule names, each
 recorded with both names.
 
+Whether a person from outside the company who signs up by themselves is a principal at all is
+planned, not decided: [D-242](../../adr/0242-a-person-the-company-lets-in-is-a-person-in-ehos-and-a-person-who-comes-to-one-application-by-themselves-is-an-account-of-that-application.md) (proposed) would keep such a person as an account
+of one application, never a principal of EHOS, while a person the company lets in stays a person
+here.
+
 Nor does anything say how EHOS or an application proves who it is to a system the company already
 runs outside the installation: every principal and credential here governs a call coming in
 ([G-13](../../ADR.md#g-13)).
