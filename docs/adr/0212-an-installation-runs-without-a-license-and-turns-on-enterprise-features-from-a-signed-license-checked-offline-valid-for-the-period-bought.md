@@ -2,7 +2,7 @@
 status: accepted
 date: 2026-12-05
 decision-makers: [Emil]
-consulted: [D-20, D-211, D-236, D-31, D-33, D-64, D-93, D-125, D-132, D-203, "RFC 7519", "RFC 7638", "RFC 8628", "RFC 9864"]
+consulted: [D-20, D-211, D-213, D-31, D-33, D-64, D-93, D-125, D-132, D-203, "RFC 7519", "RFC 7638", "RFC 8628", "RFC 9864"]
 ---
 
 # D-212 · An installation runs without a license, and turns on Enterprise features from a signed license checked offline, valid for the period bought
@@ -12,8 +12,8 @@ by the key of its edition. A CE license is signed by a key that is a secret of t
 production environment, and an EE license offline by a key the founders keep, not by one key in
 OpenBao's transit engine, as the record D-236 supersedes said. The places below that changed with
 it: the key that signs a license, the keys a release carries, how a standby key comes into use,
-which key signs the revocation of a `kid`, the check, what the server keeps of a report, and how
-the risk of a leaked key is reduced.
+which key signs the revocation of a `kid`, the check, when a bought EE license arrives, what the
+server keeps of a report, and how the risk of a leaked key is reduced.
 
 ## In short
 
@@ -222,7 +222,8 @@ provider never signed in before may sign in after a lapse.
   CE license to an installation that has none, so an installation that leaves EE keeps CE with no
   step.
 - A person who buys EE on `get-license.empowered.house` chooses 1, 3, 6 or 12 months, and gets
-  `report` 7. The EE license holds over the CE license until its `exp`.
+  `report` 7. A founder signs the EE license offline (D-236), so it reaches the installation once
+  signed. The EE license holds over the CE license until its `exp`.
 - A person of EmpoweredHouse can issue any license on `get-license.empowered.house`: they choose
   its edition, its features, its `nbf` and `exp` from a date picker, and its `report` from 1 to 30
   days or `none`, and write the reason, such as an agreement or a non-profit's terms, which the
@@ -250,15 +251,17 @@ provider never signed in before may sign in after a lapse.
 - Each release of eh-os carries the public keys that may sign a license, each under its `kid`, the
   JWK thumbprint of that public key (RFC 7638, SHA-256, base64url): two keys never share a `kid`,
   and a key's `kid` never changes, while a new key has its own. Each key is marked with the edition
-  it may sign. The keys are, for each edition: the key that signs licenses of that edition, which
+  it may sign and its role, signing or standby. The keys are, for each edition: the key that signs
+  licenses of that edition, which
   every supported release carries, and a standby key that EmpoweredHouse keeps outside any
   installation. A new signing key is used only once no supported release lacks it.
 - A lost or leaked signing key is replaced by the standby key of its edition without a release
   (D-236): the CE standby becomes the new value of the CE key's secret in production, and a
   founder signs offline with the EE standby. Each is used once its public key is shown to match the
   standby `kid`, and the next release carries a new standby key of that edition, made and kept
-  offline. When the key was leaked, the next report also brings a statement, signed with the
-  standby key of that edition, that the old `kid` is revoked; the installation keeps it and refuses
+  offline. When the key was leaked, the next report also brings a statement, with a `typ` of its
+  own and signed with the key the release marks as the standby of that edition, that the old `kid`
+  is revoked; the installation keeps it and refuses
   that `kid` from then on. Before it revokes the `kid`, EmpoweredHouse signs again, with the standby
   key, every license of that `kid` that has not ended, and the answer that brings the revocation
   brings them, so a registered installation stays registered.
@@ -272,8 +275,8 @@ provider never signed in before may sign in after a lapse.
   connection of the report, and a license it revokes can only turn something off. A license with
   `report` `none` is taken back only when the installation upgrades.
 - The governance plane checks a license with no network call: the header's `typ` is
-  `ehos-license+jwt`, its `alg` is `Ed25519` and its `kid` one the release carries, marks for the
-  license's `edition` and has not revoked;
+  `ehos-license+jwt`, its `alg` is `Ed25519` and its `kid` is one the release carries and marks for
+  the license's `edition`; a license whose `report` is `none` is signed by an EE key (D-236);
   the header carries no key of its own (`jwk`, `jku`, `x5u`), and a license whose header does is
   refused; a license whose `edition` is `ce` names no features; the signature holds; `iss` is
   `get-license.empowered.house`; `sub` is its own identifier; `iat` is not ahead of its clock by
@@ -430,7 +433,8 @@ EHOS, made with `ehosctl init`, in a repository of its own.
   revoked license.
 - Bad, because registration collects a person's email and a company's name, and every report is
   linked to them, including which Enterprise features, such as sign-in through an identity
-  provider, a company uses. Mitigation: the GDPR notice above, and only the latest list kept.
+  provider, a company uses. Mitigation: the GDPR notice above, and only the latest list and the
+  hash of the last report kept (D-236).
 - Neutral: the console gains a License page and a banner, the API its routes and `ehosctl` its
   `license` commands; each is built in the step that adds it. Once this record is accepted, D-20 in
   [ADR.md](../ADR.md) gets an *Amended by* paragraph, which also says that "many repositories" left
@@ -470,6 +474,10 @@ Tests to write with the code (none exists yet):
   with no license, with a lapsed one and with a valid one.
 - After a `kid` is revoked, the next report leaves a CE installation registered, with its license
   signed again by the standby key; a release lists no revoked `jti` of a CE license.
+- A license signed by a key the release marks for the other edition, and a license with `report`
+  `none` signed by the CE key, are treated as no license; a statement that revokes a `kid` is
+  refused unless the key the release marks as the standby of that `kid`'s edition signed it, with
+  the statement's own `typ` (D-236).
 - After a license is installed, or a `kid` revoked, on one node of the governance plane, another
   node answers with the new set of features.
 - Asking whether a feature is on reads no database and checks no signature.

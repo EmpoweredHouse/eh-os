@@ -77,7 +77,7 @@ server.
 
 - Both repositories' CI is green on the same commit of the examples.
 - On Kestrow, the License page shows "unregistered", then CE after registration, then EE after
-  staff issue it and the administrator clicks "Check now".
+  staff prepare it, a founder signs it offline and the administrator clicks "Check now".
 - The report body the License page shows hashes to the SHA-256 that `get-license` keeps for
   Kestrow.
 - With the license server scaled to zero, and with a server that accepts the connection and never
@@ -189,7 +189,8 @@ comes into use, and the mitigation of the leak risk, which now names the people 
 key. It says that a leak is permanent until the `kid` is revoked, that the server keeps a SHA-256
 of each installation's last report and that this is not minimisation, and that a cluster
 administrator can make an installation trust a key of their own by changing the keys file, a
-circumvention D-212 already accepts. It reverts D-213's amendments.
+circumvention D-212 already accepts. It reverts D-213's amendments. After the record's red team,
+the user chose two keys, one per edition (decision 2), and the record says so.
 
 Done when: the docs checks pass and the user accepts the record. Stop after: yes.
 
@@ -223,10 +224,11 @@ green, and the `ehosctl` pull request in ehos-tools is merged. Stop after: yes.
   - a process on each node that holds the licenses in memory, reads the database when a paid
     feature is asked and memory says off (at most once every few seconds), and checks every hour;
   - `enabled?/1`, which reads no database and checks no signature when memory says on.
-- `priv/licensing/keys.json` (new): the public keys, each marked with the edition it may sign, and
-  the revocations, read at start. In this phase it holds no production key. The check refuses a
-  license whose `kid` is not marked for its `edition`, and a `kid`'s revocation not signed by the
-  standby key of that edition (D-236).
+- `priv/licensing/keys.json` (new): the public keys, each marked with the edition it may sign and
+  its role (signing or standby), and the revocations, read at start. In this phase it holds no
+  production key. The check refuses a license whose `kid` is not marked for its `edition`, a
+  license with `report` `none` not signed by an EE key, and a `kid`'s revocation not signed by the
+  standby of that edition or without the statement's own `typ` (D-236).
 - A migration (new) for the installation's key pair, licenses, revocations and the version.
 - The License page (new), copied from the assistant clients' page: the license in force, its
   features and dates, and "Install a license". Only a person bound to `ehos.administrator` for the

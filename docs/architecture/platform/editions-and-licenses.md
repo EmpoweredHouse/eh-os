@@ -52,6 +52,9 @@ license is checked and no report is sent. No Enterprise feature exists yet, so n
   installation that does not upgrade, so a refund does not end it.
 - **A leaked signing key** can sign an Enterprise license for any period, with no report. An
   installation that installs one, or stops reporting, trusts it until it runs a release that carries
-  the revocation.
+  the revocation. Under the planned keys, this holds for the founders' offline key and its standby,
+  and a leaked standby is revoked only by a release. The key the license server holds can then sign
+  only Community licenses, but whoever administers EmpoweredHouse's installation, may promote the
+  license server or reads its namespace can read it.
 - **A copy of an installation's database** stays registered as the original. Revoking its license
   unregisters the copy and the original alike, and the original registers again.
