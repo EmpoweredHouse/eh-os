@@ -1,7 +1,0 @@
-project: ehos
-kind: Added
-body: Home shows, in **For you**, an ephemeral environment of your applications in the last quarter of its life, with the time left and **Extend**. The life counts from the creation of the environment or its last extension. An environment extended before this version counts from its creation until it is extended again.
-time: 2026-12-14T13:00:00.000000+01:00
-custom:
-    Breaking: "No"
-    Issue: EmpoweredHouse/eh-os#2369

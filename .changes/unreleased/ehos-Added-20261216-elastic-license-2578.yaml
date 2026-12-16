@@ -1,7 +1,0 @@
-project: ehos
-kind: Added
-body: EHOS is published under the Elastic License 2.0. The repository has a `LICENSE` file, a page that says what a company, a partner and a contributor may do, a trademark policy, and a contributor license agreement that a check on each pull request asks for.
-time: 2026-12-16T15:00:00.000000+01:00
-custom:
-    Breaking: "No"
-    Issue: EmpoweredHouse/eh-os#2578

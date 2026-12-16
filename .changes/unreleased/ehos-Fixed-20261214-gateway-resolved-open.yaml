@@ -1,7 +1,0 @@
-project: ehos
-kind: Fixed
-body: A database session no longer has one tunnel more than its bound for a short time. The data gateway reports a tunnel open from the moment EHOS resolves it, also while it connects to the database.
-time: 2026-12-14T10:40:00+01:00
-custom:
-    Breaking: "No"
-    Issue: EmpoweredHouse/eh-os#2455

@@ -1,7 +1,0 @@
-project: ehos
-kind: Changed
-body: 'The tabs Builds and Releases of an application are now one tab, Promotions. Each row is one build, or one image a person deployed by hand, with its step on the way to production. The menu Actions of the row holds what you may do there: deploy it to an ephemeral environment, remove the environment, or promote the candidate. "Details" under a version shows where it came from. One sentence for each production environment replaces the diagram of 5 steps. For a person who acts in production, it names the version that runs there, when it was deployed and by whom. The sentence about a tab of an application is now under the row of tabs. The tabs then stay in one place when you move to another tab. The earlier addresses `/applications/<name>/builds` and `/applications/<name>/releases` open the new tab, so bookmarks and links in mail keep working.'
-time: 2026-12-15T16:00:00.000000+01:00
-custom:
-    Breaking: "No"
-    Issue: EmpoweredHouse/eh-os#2563

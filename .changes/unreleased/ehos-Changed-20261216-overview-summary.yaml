@@ -1,7 +1,0 @@
-project: ehos
-kind: Changed
-body: 'The Overview of an application is now a summary. It shows what runs in production, the promotions and candidates that wait for a decision, and each ephemeral environment in one line. Each card links the tab that has the full list. Each tab of an application now says what it shows in its own sentence.'
-time: 2026-12-16T00:40:00.000000+01:00
-custom:
-    Breaking: "No"
-    Issue: EmpoweredHouse/eh-os#2563
