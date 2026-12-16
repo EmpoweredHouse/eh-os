@@ -50,6 +50,37 @@ defmodule Ehos.ImagesTest do
     end
   end
 
+  # D-237, outcome 3: what a pipeline of `Org/Repo` registers or deploys on ghcr.io is the
+  # repository's lowercased path, or under it after a slash; another registry is not narrowed.
+  @repository_images [
+    {"ghcr.io/org/repo" <> @digest, true},
+    {"ghcr.io/org/repo/worker" <> @digest, true},
+    {"ghcr.io/org/repo-x" <> @digest, false},
+    {"ghcr.io/org/repox" <> @digest, false},
+    {"ghcr.io/org/other" <> @digest, false},
+    {"ghcr.io/org" <> @digest, false},
+    # The registry's name in any case, or with a port, is still ghcr.io.
+    {"GHCR.IO/org/other" <> @digest, false},
+    {"ghcr.io:443/org/repo" <> @digest, false},
+    {"registry.example.com:5000/org/other" <> @digest, true},
+    {"evil.example/ghcr.io/org/other" <> @digest, true}
+  ]
+
+  test "narrows a pipeline's image on ghcr.io to the path of its repository" do
+    assert Images.repository_path("Org/Repo") == "ghcr.io/org/repo"
+
+    for {image, within?} <- @repository_images do
+      assert {image, Images.within_repository?(image, "ghcr.io/org/repo")} == {image, within?}
+    end
+  end
+
+  test "names the path of the pipeline's repository" do
+    assert Images.repository_refusal("ghcr.io/org/repo") ==
+             "This pipeline can register or deploy only images under ghcr.io/org/repo, the " <>
+               "path of the repository it runs in. Push the image under that path, or ask a " <>
+               "person who can deploy the application to deploy it."
+  end
+
   test "names the prefixes and the command that adds one" do
     assert Images.refusal(@prefixes) ==
              "This installation runs only images under registry.example.com:5000/, " <>

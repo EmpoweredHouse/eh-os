@@ -26,10 +26,14 @@ and a manifest someone paired
   stated by them.
 - **Only an image the installation runs.** A build whose image the installation's registries would
   not admit is refused when it is registered, naming them, by the same pattern the chart writes
-  into the image policy ([D-237](../../adr/0237-ehos-refuses-an-image-the-installation-would-not-run-narrows-a-pipeline-s-image-to-its-own-repository-and-the-chart-allows-the-images-of-the-organization-that-owns-the-github-app.md), `Ehos.Images`, `test/ehos/images_test.exs`). A pipeline's image on GitHub's
-  registry is not yet held to the repository GitHub's token names, so one repository's pipeline can
-  still register another's image under an allowed prefix; that narrowing is
-  [planned](../../plans/images-an-environment-runs.md).
+  into the image policy ([D-237](../../adr/0237-ehos-refuses-an-image-the-installation-would-not-run-narrows-a-pipeline-s-image-to-its-own-repository-and-the-chart-allows-the-images-of-the-organization-that-owns-the-github-app.md), `Ehos.Images`, `test/ehos/images_test.exs`). Within those registries, a pipeline's image on
+  GitHub's registry is held to the path of the repository GitHub's token names, lowercased, as the
+  template publishes it: `ghcr.io/<owner>/<name>` or under it after a slash, refused otherwise,
+  naming that path (`Ehos.Images.within_repository?/2`,
+  `test/ehos_web/controllers/build_controller_test.exs`). A person's build is not narrowed, since
+  nothing GitHub signed names its repository, nor is an image on another registry, whose names do
+  not follow GitHub's. The narrowing is the governance plane's rule alone: admission holds a pod
+  to the installation's registries, not to a repository.
 - **Registered by the pipeline, one per run attempt.** `POST /api/v1/applications/:name/builds`
   is the one route a pipeline's credential reaches beyond its application's ephemeral environments;
   registering reaches no environment. The same run attempt registering again gets the build it

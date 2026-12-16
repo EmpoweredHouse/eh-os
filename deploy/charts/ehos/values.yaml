@@ -86,6 +86,11 @@ governance:
       # cannot link a GitHub account, and the egress proxy admits no host of GitHub's. Set: the
       # egress proxy also admits `github.com` and `api.github.com`.
       clientId: ""
+      # -- The GitHub organization that owns the GitHub App, such as `client-org`. Set: a pod in an
+      # environment may also run images from `ghcr.io/<owner>/`, in lowercase, beside
+      # `environments.allowedImagePrefixes`, and EHOS accepts them. Empty: no such prefix. Give an
+      # organization, not a person's account: each image under it runs in every environment.
+      owner: ""
       clientSecret:
         # -- The Secret in `ehos-system` that holds the client secret of the GitHub App. The
         # governance plane does not start while `clientId` is set and this Secret is missing.
@@ -620,7 +625,8 @@ dataAccess:
 environments:
   # -- Where a pod in an environment may pull its image from, each prefix ending in a slash. Every
   # image must also be pinned by digest. An admission policy refuses any other pod there, whoever
-  # creates it.
+  # creates it, and EHOS refuses a deployment of any other image. `governance.github.app.owner`
+  # adds the prefix of its organization to this list.
   allowedImagePrefixes:
     - ghcr.io/empoweredhouse/
   # -- The certificate, in PEM, of the CA that certifies EHOS's address, when it is the

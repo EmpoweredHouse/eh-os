@@ -74,8 +74,27 @@ defmodule Ehos.ServiceCopiesTest do
         scope || c.admin,
         c.preview,
         @image,
-        caller_manifest(c.caller, services || [c.service])
+        caller_manifest(c.caller, services || [c.service]),
+        credential(scope || c.admin, "acme/office")
       )
+
+  # D-237: a pipeline's deployment names the credential its exchange issued, whose repository
+  # GitHub's token named, as Ehos.DeploymentIdentities.Exchange records it; a person's names none.
+  defp credential(%Scope{deployment_identity: %{id: identity}}, repository) do
+    jti = Ecto.UUID.generate()
+
+    Repo.insert!(%Event{
+      via: :api,
+      action: "deployment_identity.exchange",
+      outcome: :allowed,
+      subject_id: identity,
+      details: %{"credential_jti" => jti, "repository" => repository}
+    })
+
+    [credential_jti: jti]
+  end
+
+  defp credential(_person, _repository), do: []
 
   defp in_force(application, environment) do
     Repo.all(

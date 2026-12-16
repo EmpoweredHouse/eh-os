@@ -141,9 +141,11 @@ The registries allowed are the operator's alone, set with the chart. The chart g
 to the governance plane, which refuses a build, a deployment or a promotion whose image they do not
 admit before it decides it, so the cluster's refusal is no longer the first a developer hears of
 ([D-237](../../adr/0237-ehos-refuses-an-image-the-installation-would-not-run-narrows-a-pipeline-s-image-to-its-own-repository-and-the-chart-allows-the-images-of-the-organization-that-owns-the-github-app.md), `EHOS_IMAGES_ALLOWED`, `Ehos.Installation.image_allowed/1`). That check
-only narrows: the governance plane never widens what admission allows. The organization the
-operator names as the owner of the installation's GitHub App is not yet among the registries
-allowed; it is [planned](../../plans/images-an-environment-runs.md).
+only narrows: the governance plane never widens what admission allows. When the chart names the
+organization that owns the installation's GitHub App, its path on `ghcr.io` joins the registries
+allowed, in admission and in the governance plane alike ([`_helpers.tpl`](../../../deploy/charts/ehos/templates/_helpers.tpl),
+`ehos.allowedImagePrefixes`, `deploy/charts/ehos/tests/operator_admission_test.yaml`). `ehosctl`
+does not write that name yet; it is [planned](../../plans/images-an-environment-runs.md).
 
 ## The network
 

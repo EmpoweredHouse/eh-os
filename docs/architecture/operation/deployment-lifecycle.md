@@ -27,7 +27,9 @@ In one transaction, so that two deployments decided at once cannot both pass:
 - **What.** The image is pinned by digest, under a registry the installation allows: the governance
   plane refuses another before it decides, by the pattern the cluster's admission uses
   ([D-237](../../adr/0237-ehos-refuses-an-image-the-installation-would-not-run-narrows-a-pipeline-s-image-to-its-own-repository-and-the-chart-allows-the-images-of-the-organization-that-owns-the-github-app.md)),
-  and admission still refuses its pods. Each need of
+  and admission still refuses its pods. A pipeline's image on GitHub's registry, a build's
+  included, is also held to the path of the repository GitHub's token names
+  ([builds](builds.md)); a person's is not. Each need of
   [`ehos.yaml`](ehos-yaml.md) is met or the deployment is refused: a database by a resource binding,
   every secret by a value. Its names, addresses and cluster objects are free, and its database stays
   where it was.
