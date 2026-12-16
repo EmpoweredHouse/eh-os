@@ -67,18 +67,17 @@ defmodule EhosWeb.ApplicationDeploymentsLiveTest do
 
     refute has_element?(view, "#object-tab-access")
     refute has_element?(view, "#versions-tab")
-    # D-223: the overview first, with where it runs and the latest builds.
+    # D-223: the overview first, with what runs in production and the ephemeral environments.
     assert has_element?(view, "#object-tab-overview[aria-current='page']")
     assert has_element?(view, "#object-tab-promotions")
-    assert has_element?(view, "#latest-builds")
-    # The environments are in the order of their names, each saying what kind it is.
+    assert has_element?(view, "#in-production")
+    # The ephemeral environments are in the order of their names.
     [first, second] = Enum.sort_by([c.target, c.staging], & &1.name)
-    assert has_element?(view, "#where-it-runs-#{first.name} + #where-it-runs-#{second.name}")
-    assert has_element?(view, "#where-it-runs-#{first.name}", "ephemeral")
+    assert has_element?(view, "#ephemeral #ephemeral-#{first.name} + #ephemeral-#{second.name}")
 
     {:ok, view, _html} =
       view
-      |> element("#where-it-runs-#{c.target.name} a")
+      |> element("#ephemeral-#{c.target.name} a")
       |> render_click()
       |> follow_redirect(conn, ~p"/applications/ledger/environments/#{c.target.name}")
 

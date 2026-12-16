@@ -560,6 +560,95 @@ defmodule EhosWeb.PromotionsLiveTest do
     end
   end
 
+  describe "the Overview of the application" do
+    test "says what runs in production and what waits for a decision, and leads to Promotions",
+         c do
+      {:ok, view, _html} =
+        build_conn() |> log_in_person(c.developer) |> live(~p"/applications/ledger")
+
+      assert has_element?(view, "#in-production #production-#{c.production.name}")
+      assert has_element?(view, "#waiting-candidate-#{c.candidate.id}", c.ephemeral.name)
+
+      assert has_element?(
+               view,
+               "#waiting-candidate-#{c.candidate.id}-promotions[href='/applications/ledger/promotions']"
+             )
+
+      promotion = promoted(c, build_conn())
+
+      {:ok, view, _html} =
+        build_conn() |> log_in_person(c.administrator) |> live(~p"/applications/ledger")
+
+      review = "/applications/ledger/promotions/#{promotion.id}"
+      assert has_element?(view, "#waiting-promotion-#{promotion.id}", c.developer.email)
+      assert has_element?(view, "#waiting-promotion-#{promotion.id}-review[href='#{review}']")
+      refute has_element?(view, "#waiting-candidate-#{c.candidate.id}")
+
+      {:ok, _approved} = Promotions.approve(Scope.for_person(c.owner), promotion.id)
+      refute has_element?(view, "#waiting-promotion-#{promotion.id}")
+    end
+
+    # D-145: a reader whose bindings went since the page opened is not refused on each event.
+    test "an event read for someone who may no longer read the promotions records no refusal",
+         c do
+      {:ok, view, _html} =
+        build_conn() |> log_in_person(c.developer) |> live(~p"/applications/ledger")
+
+      assert has_element?(view, "#in-production")
+
+      Repo.delete_all(
+        from b in Ehos.Authority.RoleBinding, where: b.principal_id == ^c.developer.id
+      )
+
+      send(view.pid, {Promotions, :decided, nil})
+
+      refute has_element?(view, "#in-production")
+
+      assert Repo.all(
+               from e in Ehos.Audit.Event,
+                 where: e.action == "promotion.read" and e.outcome == :refused
+             ) == []
+    end
+
+    # #649, D-105: that production moved past a waiting request is told only to someone who acts
+    # there.
+    test "says a waiting request is behind production only to someone who acts there", c do
+      promotion = promoted(c, build_conn())
+
+      Repo.update_all(from(p in Promotion, where: p.id == ^promotion.id),
+        set: [in_force_digest: "sha256:old"]
+      )
+
+      {:ok, view, _html} =
+        build_conn() |> log_in_person(c.administrator) |> live(~p"/applications/ledger")
+
+      assert has_element?(
+               view,
+               "#waiting-promotion-#{promotion.id}",
+               "Production runs another version"
+             )
+
+      outsider = person_fixture()
+
+      bind_role(
+        outsider,
+        "ehos.application_administrator",
+        {:application, promotion.application_id, c.ephemeral.id}
+      )
+
+      {:ok, view, _html} =
+        build_conn() |> log_in_person(outsider) |> live(~p"/applications/ledger")
+
+      assert has_element?(view, "#waiting-promotion-#{promotion.id}")
+
+      refute has_element?(
+               view,
+               "#waiting-promotion-#{promotion.id}",
+               "Production runs another version"
+             )
+    end
+  end
+
   # The cluster reports `deployment` available on its own image, and the poller compares it.
   defp activated(deployment) do
     deployment = Repo.reload!(deployment)
