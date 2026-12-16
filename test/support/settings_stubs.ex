@@ -30,12 +30,17 @@ defmodule Ehos.SettingsStubs do
     Hammox.stub_with(Ehos.Environments.SettingsMock, Ehos.Environments.SettingsImpl)
     Hammox.stub_with(Ehos.SignIn.SettingsMock, Ehos.SignIn.SettingsImpl)
     Hammox.stub_with(Ehos.Installation.SettingsMock, Ehos.Installation.SettingsImpl)
+    Hammox.stub_with(Ehos.Licensing.ReleaseMock, Ehos.Licensing.ReleaseImpl)
+    Hammox.stub_with(Ehos.Licensing.ServerMock, Ehos.Licensing.ServerImpl)
     Hammox.stub_with(Ehos.Console.SettingsMock, Ehos.Console.SettingsImpl)
     Hammox.stub_with(Ehos.DataAccess.SettingsMock, Ehos.DataAccess.SettingsImpl)
     Hammox.stub_with(Ehos.Version.SettingsMock, Ehos.Version.SettingsImpl)
     Hammox.stub_with(Ehos.Credentials.SettingsMock, Ehos.Credentials.SettingsImpl)
     Hammox.stub_with(Ehos.Telemetry.SettingsMock, Ehos.Telemetry.SettingsImpl)
     Hammox.stub(Ehos.Installation.SettingsMock, :four_eyes?, fn -> true end)
+    # D-240: the tests' database has no TLS, but the pages are tested as the chart's default has
+    # it; a test of the warning stubs another value.
+    Hammox.stub(Ehos.Installation.SettingsMock, :database_channel_binding, fn -> :require end)
     # D-237: the registries the tests' images are under; a test of the refusal stubs fewer.
     Hammox.stub(Ehos.Installation.SettingsMock, :allowed_image_prefixes, fn -> @image_prefixes end)
 

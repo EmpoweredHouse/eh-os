@@ -4,6 +4,16 @@ EHOS will be read and judged by technical people who were not in the room when i
 rule below exists so that they can trust what they read: the code, the tests and the reasons behind
 both. The rules apply equally to people and to agents.
 
+## The license and the contributor agreement
+
+eh-os is under the [Elastic License 2.0](LICENSE). Before EmpoweredHouse merges your first pull
+request, you sign the [contributor license agreement](CLA.md). The CLA check on your pull request,
+run by [CLA Assistant](https://cla-assistant.io/), gives a link to the agreement. Open the link and
+sign in with GitHub. Then accept the agreement. Until you sign, the check fails and the pull request
+is not merged. CLA Assistant, a service that SAP runs, keeps the record of your signature, as [the CLA](CLA.md)
+says. [Licensing EHOS](docs/licensing.md)
+says what the agreement grants.
+
 ## Language
 
 Everything in this repository is in English: code, identifiers, comments, commit messages, pull

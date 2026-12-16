@@ -1,7 +1,0 @@
-project: ehos
-kind: Fixed
-body: The gateway and the keeper have a memory limit of 512Mi. Before, their limit was 256Mi, and from 0.39.0 on, each new gateway pod stopped with `OOMKilled` as it started, so `ehosctl upgrade` failed. Once started, `kubectl top` showed each gateway pod at about 251Mi. Their memory requests do not change. If you set `gateway.resources` or `keeper.resources` yourself, set the memory limit to 512Mi or more.
-time: 2026-12-13T09:00:00+01:00
-custom:
-    Breaking: "No"
-    Issue: EmpoweredHouse/eh-os#2284

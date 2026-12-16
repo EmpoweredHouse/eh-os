@@ -90,11 +90,18 @@ mix ehos.cluster up        # create the cluster, install CloudNativePG and cert-
 mix ehos.cluster up --from-release newest   # the same, a release first, which the build upgrades
 mix ehos.cluster deploy    # after a change: rebuild the image and upgrade the release
 mix ehos.cluster status    # EHOS's pods
+mix ehos.cluster start     # start a stopped cluster again
 mix test --only cluster --timeout 600000    # the cluster tests, against the running cluster
 mix ehos.cluster ledger    # build and deploy the closing test's application on its own
 mix ehos.cluster outside-database   # a PostgreSQL beside the cluster, listed as a database outside the installation
 mix ehos.cluster down      # delete the cluster and everything in it, once you answer y (--yes: without asking)
 ```
+
+Start a stopped cluster with `mix ehos.cluster start`, not with `k3d cluster start`. When k3d
+starts a cluster again, it can give the node another address. The chart's network policies name
+the address of the API server that the chart read at install, so EHOS's pods cannot reach the API
+server, and its databases do not start. `mix ehos.cluster start` finds this and installs the chart
+again with the image that runs. It does not build an image.
 
 The local cluster gives the PostgreSQL instance `shared` more connections and memory than an
 installation gets: `max_connections` is 230 and the memory limit is 1.5 GiB. The cluster tests leave

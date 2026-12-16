@@ -49,6 +49,16 @@ defmodule Ehos.Applications do
   @register "ehos.application.register"
   @deploy Authority.capability!("ehos.application.deploy")
 
+  @doc """
+  How many applications and utility services are registered, as the license report counts them
+  (D-212).
+  """
+  @spec count_by_kind() :: %{application: non_neg_integer(), service: non_neg_integer()}
+  def count_by_kind do
+    counts = Repo.all(from a in Application, group_by: a.kind, select: {a.kind, count()})
+    Map.merge(%{application: 0, service: 0}, Map.new(counts))
+  end
+
   @doc "The largest manifest accepted, in bytes (D-38)."
   @spec max_manifest_bytes() :: pos_integer()
   def max_manifest_bytes, do: Manifest.max_bytes()

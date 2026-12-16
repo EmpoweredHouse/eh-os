@@ -9,17 +9,20 @@ defmodule Mix.Tasks.Ehos.ClusterTest do
     for args <- [
           [],
           ["up", "down"],
-          ["start"],
+          ["restart"],
+          ["start", "--yes"],
           ["deploy", "--from-release", "newest"],
           ["down", "--from-release", "newest"],
           ["up", "--yes"],
           ["status", "--yes"]
         ] do
-      error = assert_raise Mix.Error, fn -> Cluster.run(args) end
+      # Through command/2, which runs nothing, so a word that becomes a command starts nothing.
+      {options, args} = OptionParser.parse!(args, strict: Cluster.switches())
+      error = assert_raise Mix.Error, fn -> Cluster.command(args, options) end
 
       assert error.message ==
                "Usage: mix ehos.cluster up [--from-release newest|VERSION] | deploy | status | " <>
-                 "down [--yes] | ledger | outside-database"
+                 "start | down [--yes] | ledger | outside-database"
     end
 
     assert_raise OptionParser.ParseError, fn -> Cluster.run(["up", "--from"]) end

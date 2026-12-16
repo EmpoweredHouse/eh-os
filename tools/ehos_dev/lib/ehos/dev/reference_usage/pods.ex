@@ -19,14 +19,19 @@ defmodule Ehos.Dev.ReferenceUsage.Pods do
           ready: DateTime.t() | nil
         }
 
-  @doc "Lists every pod of the cluster `context` through `runner`, by UID."
-  @spec list(module(), String.t()) :: {:ok, %{String.t() => pod()}} | {:error, String.t()}
-  def list(runner, context) do
+  @doc """
+  Lists every pod of the cluster `context` through `runner`, by UID. A `kubectl` still running
+  after `timeout` milliseconds is killed.
+  """
+  @spec list(module(), String.t(), pos_integer()) ::
+          {:ok, %{String.t() => pod()}} | {:error, String.t()}
+  def list(runner, context, timeout) do
     args = ["--context", context, "get", "pods", "--all-namespaces", "--output", "json"]
 
-    case runner.run("kubectl", args) do
+    case runner.run_bounded("kubectl", args, timeout) do
       {output, 0} -> parse(output)
       {:error, :not_found} -> {:error, "`kubectl` is not installed"}
+      {:error, :timeout} -> {:error, "listing the pods took more than #{timeout} ms"}
       {output, status} -> {:error, "listing the pods failed (#{status}):\n#{output}"}
     end
   end

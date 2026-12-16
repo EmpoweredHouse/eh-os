@@ -166,6 +166,10 @@ Ehos.ProcessEnvironment.read!(fn ->
          Ehos.DeploymentIdentities.GitHubApp,
          Ehos.DeploymentIdentities.GitHubApp.from_env!(env)
 
+  # D-212: the license server the installation registers with and reports to; none turns the call
+  # off.
+  config :ehos, Ehos.Licensing.Server, Ehos.Licensing.Server.from_env!(env)
+
   # #464: the log store the chart runs, when the installation keeps logs. The password is read at
   # each reading, so a new one needs no restart.
   config :ehos, Ehos.Telemetry, Ehos.Telemetry.from_env!(env)
@@ -185,26 +189,15 @@ if config_env() == :prod and role == :governance do
   # D-55: the server writes EHOS objects as its own service account.
   config :ehos, Ehos.Environments.Cluster, conn: :service_account
 
-  # #1457: checked before Ecto reads it, whose refusal would print the password.
-  database_url = Ehos.ProcessEnvironment.read!(fn -> Ehos.Repo.URL.from_env!(env) end)
-
-  maybe_ipv6 = if System.get_env("ECTO_IPV6") in ~w(true 1), do: [:inet6], else: []
-
+  # #1457: the URL is checked before Ecto reads it, whose refusal would print the password.
   # D-30: encrypted and verified, against the given CA or the system's trust store, unless
-  # DATABASE_TLS=disable.
-  ssl =
-    Ehos.Repo.TLS.from_env(
-      System.get_env("DATABASE_TLS"),
-      System.get_env("DATABASE_CA_CERT_FILE")
-    )
+  # DATABASE_TLS=disable. D-240: the login bound to the TLS channel unless
+  # DATABASE_CHANNEL_BINDING lowers it.
+  repo = Ehos.ProcessEnvironment.read!(fn -> Ehos.Repo.from_env!(env) end)
 
-  config :ehos, Ehos.Repo,
-    ssl: ssl,
-    url: database_url,
-    pool_size: String.to_integer(System.get_env("POOL_SIZE") || "10"),
-    # For machines with several cores, consider starting multiple pools of `pool_size`
-    # pool_count: 4,
-    socket_options: maybe_ipv6
+  # For machines with several cores, consider starting multiple pools of `pool_size`
+  # (`pool_count: 4`).
+  config :ehos, Ehos.Repo, repo
 
   # The secret key base is used to sign/encrypt cookies and other secrets.
   # A default value is used in config/dev.exs and config/test.exs but you

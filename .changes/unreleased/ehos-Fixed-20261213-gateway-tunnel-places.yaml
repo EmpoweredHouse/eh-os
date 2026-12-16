@@ -1,7 +1,0 @@
-project: ehos
-kind: Fixed
-body: A replica of the data gateway no longer holds more tunnels than its bound, `gateway.maxTunnels`, when several clients connect at the same time. It reserves the place of a tunnel before it asks EHOS to resolve the tunnel, and answers 429 when every place is held.
-time: 2026-12-13T22:10:00+01:00
-custom:
-    Breaking: "No"
-    Issue: EmpoweredHouse/eh-os#2229

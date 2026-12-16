@@ -4,7 +4,7 @@ defmodule Ehos.MixProject do
   def project do
     [
       app: :ehos,
-      version: "0.41.0",
+      version: "0.42.0",
       # The version CI tests and .tool-versions pins; `listeners` needs 1.18 at least.
       elixir: "~> 1.20",
       elixirc_paths: elixirc_paths(Mix.env()),
@@ -300,6 +300,9 @@ defmodule Ehos.MixProject do
         "deps.audit",
         # Hex's own tasks are not loaded inside an alias, so this one runs as a separate command.
         "cmd mix hex.audit",
+        # The ledger, which the cluster tests deploy, locks its own versions (#2598). Hex's audit
+        # reads the fetched dependencies; `--check-locked` fails rather than change the lock.
+        "cmd --cd test/apps/ledger mix do deps.get --check-locked + hex.audit",
         "dialyzer",
         # D-159: the developer tools' own gate, in their project (tools/ehos_dev/mix.exs).
         "cmd --cd tools/ehos_dev mix check",

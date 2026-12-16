@@ -48,7 +48,7 @@ concepts:
     title: Installation and upgrade
     badge: built
     interim: true
-    records: [D-08, D-77, D-79, D-83, D-84, D-92, D-124, D-126, D-127, D-138, D-139, D-142, D-148, D-199, D-208, D-224]
+    records: [D-08, D-77, D-79, D-83, D-84, D-92, D-124, D-126, D-127, D-138, D-139, D-148, D-199, D-208, D-224, D-241]
     stages: [10, 13]
   ehosctl-planes:
     area: platform
@@ -66,8 +66,9 @@ concepts:
   editions-and-licenses:
     area: platform
     title: Editions and licenses
-    badge: decided
+    badge: building
     records: [D-20, D-212, D-236]
+    plans: [licensing.md]
 
   # The agreement
   contract-origin:
@@ -344,7 +345,7 @@ concepts:
     title: Certificates inside an installation
     badge: built
     interim: true
-    records: [D-30, D-45, D-59, D-61, D-62, D-79, D-117, D-155, D-158, D-162, D-170]
+    records: [D-30, D-45, D-59, D-62, D-79, D-117, D-155, D-158, D-162, D-170, D-240]
     stages: [5, 10]
     gaps: [G-19]
 

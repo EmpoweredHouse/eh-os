@@ -4,7 +4,7 @@
 
 **Maturity:** [Built](../../evidence/stage-10.md), interim ([what it means](../glossary.md#how-real-a-part-is))
 
-**Records:** [D-30](../../adr/0030-distribution-chart-waits-and-encrypts.md), [D-45](../../adr/0045-local-cluster-serves-ehos-over-tls.md), [D-59](../../adr/0059-cert-manager-issues-and-trust-manager-copies-the-data-ca.md), [D-61](../../adr/0061-no-channel-binding-until-postgrex-has-it.md), [D-62](../../adr/0062-an-application-address-gets-its-own-certificate-from-the-local-ca.md), [D-79](../../adr/0079-ehos-is-installed-into-any-cluster-from-a-workstation-by-the-code-that-installs-the-local-one.md), [D-117](../../adr/0117-the-ingress-controller-reads-only-namespaces-of-its-own-and-passes-the-console-s-address-through-cert-manager-and-cloudnativepg-s-operator-are-counted-as-the-platform.md), [D-155](../../adr/0155-an-application-s-entry-in-a-production-environment-answers-at-a-domain-of-the-company-s-own-mapped-in-the-console-under-a-certificate-from-a-public-acme-issuer.md), [D-158](../../adr/0158-an-installation-at-a-domain-of-the-company-s-own-serves-the-console-and-every-address-under-certificates-from-a-public-acme-issuer-and-one-on-sslip-io-moves-there-once.md), [D-162](../../adr/0162-the-governance-plane-checks-the-company-s-dns-records-at-its-name-servers-over-port-53-of-public-addresses-learns-their-values-from-the-installer-and-lists-the-addresses-certificates.md), [D-170](../../adr/0170-a-postgresql-database-outside-the-installation-is-a-resource-the-chart-lists-provisioned-by-a-job-as-a-managing-role-that-is-no-superuser-and-reached-only-at-the-address-ranges-the-chart-names.md)
+**Records:** [D-30](../../adr/0030-distribution-chart-waits-and-encrypts.md), [D-45](../../adr/0045-local-cluster-serves-ehos-over-tls.md), [D-59](../../adr/0059-cert-manager-issues-and-trust-manager-copies-the-data-ca.md), [D-62](../../adr/0062-an-application-address-gets-its-own-certificate-from-the-local-ca.md), [D-79](../../adr/0079-ehos-is-installed-into-any-cluster-from-a-workstation-by-the-code-that-installs-the-local-one.md), [D-117](../../adr/0117-the-ingress-controller-reads-only-namespaces-of-its-own-and-passes-the-console-s-address-through-cert-manager-and-cloudnativepg-s-operator-are-counted-as-the-platform.md), [D-155](../../adr/0155-an-application-s-entry-in-a-production-environment-answers-at-a-domain-of-the-company-s-own-mapped-in-the-console-under-a-certificate-from-a-public-acme-issuer.md), [D-158](../../adr/0158-an-installation-at-a-domain-of-the-company-s-own-serves-the-console-and-every-address-under-certificates-from-a-public-acme-issuer-and-one-on-sslip-io-moves-there-once.md), [D-162](../../adr/0162-the-governance-plane-checks-the-company-s-dns-records-at-its-name-servers-over-port-53-of-public-addresses-learns-their-values-from-the-installer-and-lists-the-addresses-certificates.md), [D-170](../../adr/0170-a-postgresql-database-outside-the-installation-is-a-resource-the-chart-lists-provisioned-by-a-job-as-a-managing-role-that-is-no-superuser-and-reached-only-at-the-address-ranges-the-chart-names.md), [D-240](../../adr/0240-ehos-and-its-applications-require-channel-binding-on-a-database-login-and-a-database-outside-the-installation-can-lower-it.md)
 
 **Known gaps:** [G-19](../../ADR.md#g-19)
 
@@ -73,8 +73,19 @@ gives the data's namespace and each environment apart from the data authority. A
 bound to one, and its grants Job, verify it against the same, mounted in their pods where the
 data authority is ([D-170](../../adr/0170-a-postgresql-database-outside-the-installation-is-a-resource-the-chart-lists-provisioned-by-a-job-as-a-managing-role-that-is-no-superuser-and-reached-only-at-the-address-ranges-the-chart-names.md)).
 
-The connection is not bound to the TLS channel: whoever holds the data authority's key and sits on
-the network path can relay an application's login ([D-61](../../adr/0061-no-channel-binding-until-postgrex-has-it.md)).
+The target is a login bound to the TLS channel: EHOS's own connections and its applications'
+require channel binding, so that whoever holds the data authority's key and sits on the network
+path can neither take the password in clear nor relay the login. A database outside the
+installation, and EHOS's own database when the installer names it, can lower it, and the check of the
+first or the console for the second says so ([D-240](../../adr/0240-ehos-and-its-applications-require-channel-binding-on-a-database-login-and-a-database-outside-the-installation-can-lower-it.md)). What runs requires it
+only on the governance plane's login to its own database, unless the installer lowered it, and
+shows a lowered value at start, on the console's installation page and in the API
+([#2621](https://github.com/EmpoweredHouse/eh-os/issues/2621)). The operator's Jobs and the
+applications do not require it yet ([#2597](https://github.com/EmpoweredHouse/eh-os/issues/2597)):
+their driver binds a login when the database offers binding, and an impostor that does not offer
+it can still ask for the password. An application on a driver older than Postgrex 0.23 never
+binds. D-240 names this departure.
+Whoever holds a database's own server key can relay a login even then.
 
 ## Who holds the keys
 
@@ -171,8 +182,11 @@ machine; on several it would cross the network
   included, is published in the Certificate Transparency logs ([D-158](../../adr/0158-an-installation-at-a-domain-of-the-company-s-own-serves-the-console-and-every-address-under-certificates-from-a-public-acme-issuer-and-one-on-sslip-io-moves-there-once.md),
   [D-155](../../adr/0155-an-application-s-entry-in-a-production-environment-answers-at-a-domain-of-the-company-s-own-mapped-in-the-console-under-a-certificate-from-a-public-acme-issuer.md)). An installation on that derived name keeps its own
   authority until the installer moves it: it is a trial.
-- **No channel binding** until the database driver EHOS and its applications use supports it
-  ([D-61](../../adr/0061-no-channel-binding-until-postgrex-has-it.md)).
+- **Channel binding is not required yet** on the logins of the operator's Jobs and of the
+  applications: their driver binds only when the database offers it, and an application on a
+  Postgrex older than 0.23 never binds. The governance plane's login to its own database requires
+  it unless the installer lowered it ([D-240](../../adr/0240-ehos-and-its-applications-require-channel-binding-on-a-database-login-and-a-database-outside-the-installation-can-lower-it.md),
+  [#2597](https://github.com/EmpoweredHouse/eh-os/issues/2597)).
 
 Which workloads are reachable from outside is decided by their public entries, one address each
 ([D-55](../../adr/0055-operator-realises-environments-and-deployments.md), [D-62](../../adr/0062-an-application-address-gets-its-own-certificate-from-the-local-ca.md)); a person's credential is checked by the application it is sent to; how one

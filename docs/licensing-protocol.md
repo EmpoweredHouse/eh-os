@@ -1,0 +1,390 @@
+# The licensing protocol
+
+This page lists each message that an installation and the license server
+`get-license.empowered.house` send each other, and the fields of each message. It is for the
+developers of the installation's client and of the license server. The words "installation",
+"environment" and "utility service" are the words of the
+[glossary](architecture/glossary.md). An example file shows each exchange in full, with each signed
+token decoded. The tests of eh-os and of the license server use the same files.
+
+## What the protocol does
+
+An installation uses the protocol for three things:
+
+- It registers one time, and receives a CE license.
+- It sends a report at an interval that its license sets, and receives its licenses and revocations
+  in the answer.
+- It learns that a signing key of the license server is revoked. It receives the licenses of that
+  key signed again by the standby key of the same edition.
+
+The installation checks each license without a call to the license server. If the license server
+does not answer, the licenses that the installation holds stay in force.
+
+## The parts of the protocol
+
+| Part | Value |
+| --- | --- |
+| Address of the license server | `https://get-license.empowered.house`, a setting of the chart |
+| Transport | HTTPS through the egress proxy of the governance plane. The installation verifies the certificate against the public CAs and follows no redirect. |
+| Bounds of a call | The installation waits at most 10 seconds for an answer, and reads at most 1 MiB of it. |
+| Bounds of an answer | The installation refuses an answer as malformed past these bounds: `expires_in` at most 3600 seconds, `interval` from 1 to 60 seconds, a `device_code` of at most 2048 bytes, a `user_code` of at most 32 bytes, an `https` address to open of at most 2048 bytes with no user name in it, at most 32 licenses, 256 revoked licenses with a `jti` of at most 128 bytes each, and 8 statements that revoke a key. No string holds a NUL. A license or a statement that is longer than 16000 bytes is refused alone. |
+| Signatures | JWTs (RFC 7519) signed with Ed25519 (`alg` `Ed25519`, RFC 9864) |
+| Identifier of the installation | The RFC 7638 thumbprint of the public key of the installation: SHA-256, base64url |
+| Signing keys | A CE key signs CE licenses whose `report` is from 1 to 30. An EE key signs EE licenses, and CE licenses whose `report` is `none`. Each of the two keys has a standby key of its edition. |
+| Identifier of a signing key (`kid`) | The RFC 7638 thumbprint of the public key |
+| Registration | The OAuth 2.0 device authorization grant (RFC 8628) |
+| Time | Seconds since 1 January 1970 UTC |
+| Clock skew | An `iat` may be ahead of the clock of the receiver by at most 60 seconds. |
+
+The address of the license server is the same string in three places:
+
+- the `iss` of each license;
+- the `aud` of each request;
+- the `iss` of each statement that revokes a key.
+
+The release of EHOS carries each public key one time, under its `kid`. Each key has one edition,
+`ce` or `ee`, and one role: signing key or standby key. If a standby key starts to sign licenses, the
+next release carries it as a signing key, with a new standby key.
+
+A release never removes a `kid`. To revoke a key, a release marks its `kid` as revoked. For each
+edition, a release carries exactly one standby key that is not revoked. If the file of keys lists
+a `kid` two times, or has an unknown edition or role, the governance plane does not start. So it
+trusts no key of that file.
+
+No header of a signed token carries a key (`jwk`, `jku`, `x5u` or `x5c`). The receiver refuses a
+token whose header has one.
+
+## Register an installation
+
+The administrator of the installation starts the registration. The installation asks for a code,
+and shows the code and the address to the administrator. The administrator opens the address,
+signs in, enters the code, compares the identifier of the installation, and chooses CE. The
+installation polls until it receives the license.
+
+The page of the license server shows the identifier of the installation, and asks the
+administrator to confirm it before it gives a license. The license server takes the name of the
+company (`org`) from the account of the administrator, not from the installation. So a code that a
+stranger sends does not give a license in the name of another company, unless its administrator
+confirms the identifier.
+
+### The assertion of the installation
+
+Each request of the registration carries an assertion: a JWT that the installation signs with its
+private key. The assertion follows RFC 7523, and carries the public key of the installation in
+`cnf.jwk` (RFC 7800). The license server learns the key of the installation from the assertion.
+
+| Header | Value |
+| --- | --- |
+| `alg` | `Ed25519` |
+| `typ` | `ehos-registration+jwt` |
+| `kid` | The identifier of the installation |
+
+| Claim | Value |
+| --- | --- |
+| `iss` | The identifier of the installation |
+| `sub` | The identifier of the installation |
+| `aud` | The address of the license server |
+| `iat` | The time when the installation signed the assertion |
+| `exp` | At most 300 seconds after `iat`. The examples use 60 seconds. |
+| `jti` | A new unique value for each request |
+| `cnf.jwk` | The public key of the installation, with no private part |
+
+The license server refuses the request unless each of these is true:
+
+- The header has `typ` `ehos-registration+jwt` and `alg` `Ed25519`, and carries no key.
+- The signature holds with `cnf.jwk`, under `Ed25519` only.
+- The RFC 7638 thumbprint of `cnf.jwk` is `iss`, `sub`, `client_id` and the `kid` of the header.
+- `aud` is the address of the license server.
+- `iat` is at most 60 seconds ahead of its clock, `exp` is not passed, and `exp` is at most
+  300 seconds after `iat`.
+- It did not receive the `jti` before. It keeps each `jti` until the `exp` of its assertion.
+
+The signature proves that the installation holds the private key. Without it, a person who knows
+the public key of an installation could register its identifier.
+
+### Ask for a code
+
+`POST /oauth/device_authorization`, as `application/x-www-form-urlencoded`:
+
+| Field | Value |
+| --- | --- |
+| `client_id` | The identifier of the installation |
+| `scope` | `license` |
+| `client_assertion_type` | `urn:ietf:params:oauth:client-assertion-type:jwt-bearer` |
+| `client_assertion` | The assertion |
+
+The answer is `200` with the fields of RFC 8628:
+
+| Field | Value |
+| --- | --- |
+| `device_code` | The code that the installation sends when it polls |
+| `user_code` | The code that the administrator enters, such as `KQTR-WMZB` |
+| `verification_uri` | `https://get-license.empowered.house/register` |
+| `verification_uri_complete` | The same address, with the code in it |
+| `expires_in` | The time in seconds until the code expires, such as 900 |
+| `interval` | The time in seconds between two polls, such as 5 |
+
+Example: [01-device-authorization.json](../test/support/fixtures/licensing/protocol/01-device-authorization.json).
+
+### Poll for the license
+
+`POST /oauth/token`, as `application/x-www-form-urlencoded`, one time in each `interval`:
+
+| Field | Value |
+| --- | --- |
+| `grant_type` | `urn:ietf:params:oauth:grant-type:device_code` |
+| `device_code` | The `device_code` of the answer |
+| `client_id` | The identifier of the installation |
+| `client_assertion_type` | `urn:ietf:params:oauth:client-assertion-type:jwt-bearer` |
+| `client_assertion` | A new assertion |
+
+Each answer has the header `cache-control: no-store`.
+
+| Answer | What it means | What the installation does | Example |
+| --- | --- | --- | --- |
+| `400`, `authorization_pending` | The administrator did not enter the code yet. | It polls again after `interval`. | [02](../test/support/fixtures/licensing/protocol/02-token-pending.json) |
+| `400`, `slow_down` | The installation polled too often. | It adds 5 seconds to `interval` for this poll and each poll after it. | [03](../test/support/fixtures/licensing/protocol/03-token-slow-down.json) |
+| `400`, `access_denied` | The administrator refused the registration. | It stops and stays unregistered. | [04](../test/support/fixtures/licensing/protocol/04-token-denied.json) |
+| `400`, `expired_token` | The code expired. | It stops. The administrator starts the registration again. | [05](../test/support/fixtures/licensing/protocol/05-token-expired.json) |
+| `200` | The administrator chose CE. | It checks the license and keeps it. | [06](../test/support/fixtures/licensing/protocol/06-token-success.json) |
+
+An answer `400` has the error code in the field `error`. An answer `200` has two fields:
+
+| Field | Value |
+| --- | --- |
+| `access_token` | The CE license |
+| `token_type` | `N_A`, because the token is a license and not an access token |
+
+The answer to the registration holds only the CE license. Other licenses come in the answers to the
+reports.
+
+## Send a report
+
+The installation sends a report at the interval that the `report` claim of its license in force
+sets. If `report` is `none`, the installation sends no report. If an administrator turns the full
+report off, the installation sends the minimal report.
+
+`POST /api/v1/reports`, with the header `content-type: application/jwt`. The body is the report: a
+JWT in compact form, which the installation signs with its private key. The License page shows
+these bytes, and the license server keeps their SHA-256.
+
+| Header | Value |
+| --- | --- |
+| `alg` | `Ed25519` |
+| `typ` | `ehos-report+jwt` |
+| `kid` | The identifier of the installation |
+
+| Claim | Report | Value |
+| --- | --- | --- |
+| `iss` | minimal and full | The identifier of the installation |
+| `aud` | minimal and full | The address of the license server |
+| `iat` | minimal and full | The time when the installation signed the report |
+| `jti` | minimal and full | A new unique value for each report |
+| `license` | minimal and full | The `jti` of the license in force |
+| `version` | minimal and full | The version of EHOS, such as `1.0.0` |
+| `applications` | full | The number of applications |
+| `utility_services` | full | The number of utility services |
+| `environments` | full | The number of environments |
+| `features_in_use` | full | The features in use that the license in force names, as names from the list of the release |
+
+A report has no other claims.
+
+The license server refuses the report unless each of these is true:
+
+- The header has `typ` `ehos-report+jwt` and `alg` `Ed25519`, and carries no key.
+- `iss` is an installation that registered, and the `kid` of the header is `iss`.
+- The signature holds with the key that the license server learned at registration, under
+  `Ed25519` only.
+- `aud` is the address of the license server.
+- `iat` is at most 300 seconds before its clock, and at most 60 seconds ahead of it.
+- It did not receive the `jti` before. It keeps each `jti` for 300 seconds after its `iat`.
+
+Examples: [07, the full report](../test/support/fixtures/licensing/protocol/07-report-nothing-new.json)
+and [08, the minimal report](../test/support/fixtures/licensing/protocol/08-report-minimal.json).
+
+### The answer to a report
+
+The answer is `200`, `application/json`, with three lists. Each list is in each answer, also when it
+is empty.
+
+| Field | Value |
+| --- | --- |
+| `licenses` | Each license of the installation that did not end, as a JWT |
+| `revoked_licenses` | Each revoked license of the installation, as `{"jti", "exp"}`. A revoked CE license has no `exp`. |
+| `revoked_keys` | Each statement that a signing key is revoked, as a JWT |
+
+The license server does not sign the answer. The installation trusts it because it comes over the
+verified connection of the report, and because a revocation can only turn a feature off.
+
+When the installation receives an answer, it does these steps in this order:
+
+1. It checks each statement. It keeps the `kid` of each statement that passes the checks as
+   revoked, and deletes each license that the revoked key signed.
+2. It deletes each revoked license, and keeps its `jti`. It keeps an EE `jti` until 1 day after
+   `exp`, and a CE `jti` with no end.
+3. It checks each license against the revoked keys and `jti`s, and keeps each license that passes
+   the checks.
+
+| Case | The answer | Example |
+| --- | --- | --- |
+| Nothing is new | The licenses that the installation holds | [07](../test/support/fixtures/licensing/protocol/07-report-nothing-new.json) |
+| A new license | The CE license and a new EE license | [09](../test/support/fixtures/licensing/protocol/09-report-new-license.json) |
+| A revoked license | The CE license, and the EE license in `revoked_licenses` | [10](../test/support/fixtures/licensing/protocol/10-report-revoked-license.json) |
+| A revoked key | A statement signed by the CE standby key, and the CE license signed again by it | [11](../test/support/fixtures/licensing/protocol/11-report-revoked-key.json) |
+| A license signed by the key of the other edition | The CE license, and an EE license that the CE key signed. The installation refuses the EE license. | [16](../test/support/fixtures/licensing/protocol/16-report-wrong-edition-key.json) |
+| A statement from the standby key of the other edition | The CE and EE licenses, and a statement in which the CE standby key revokes the EE key. The installation refuses the statement. | [17](../test/support/fixtures/licensing/protocol/17-report-wrong-edition-revocation.json) |
+
+### Refusals
+
+A refusal is `400`, `application/json`, with the fields `error` and `error_description`. The
+license server keeps nothing from a refused report.
+
+| `error` | What occurred | What the installation does | Example |
+| --- | --- | --- | --- |
+| `invalid_audience` | The `aud` of the report is not the address of this license server. | It records the refusal. An administrator checks the address in the setting of the chart. | [12](../test/support/fixtures/licensing/protocol/12-report-refused-audience.json) |
+| `replayed_report` | The license server received a report with this `jti` before. | It sends a new report with a new `jti`. | [13](../test/support/fixtures/licensing/protocol/13-report-refused-replay.json) |
+| `stale_report` | The `iat` of the report is more than 300 seconds old, or more than 60 seconds ahead. | It records the refusal. An administrator checks the clock of the installation. | [14](../test/support/fixtures/licensing/protocol/14-report-refused-stale.json) |
+| `invalid_signature` | The signature does not hold with the key of the installation, or the header is not correct. | It records the refusal, and the License page shows it. | [15](../test/support/fixtures/licensing/protocol/15-report-refused-signature.json) |
+| `unknown_installation` | No installation registered with this identifier. | It records the refusal. An administrator registers the installation again. | none |
+
+## The license
+
+A license is a JWT that the license server signs. The installation checks it with no network
+call.
+
+| Header | Value |
+| --- | --- |
+| `alg` | `Ed25519` |
+| `typ` | `ehos-license+jwt` |
+| `kid` | The identifier of a key that the release of EHOS carries, marked with the edition that may sign this license |
+
+| Claim | Value |
+| --- | --- |
+| `iss` | The address of the license server |
+| `sub` | The identifier of the installation |
+| `org` | The name of the company |
+| `edition` | `ce` or `ee` |
+| `features` | The names of the Enterprise features. A CE license has an empty list. |
+| `report` | The days between two reports, from 1 to 30, or `none` |
+| `jti` | The identifier of the license |
+| `iat` | The time when the license server signed the license |
+| `nbf` | The time from which the license holds |
+| `exp` | The time until which an EE license holds. A CE license has no `exp`. |
+
+The installation refuses a license if one of these is true:
+
+- `typ` is not `ehos-license+jwt`, or `alg` is not `Ed25519`.
+- The release does not carry the `kid`.
+- The `kid` is revoked, by a statement or by a mark of the release.
+- `edition` is not `ce` and not `ee`.
+- The key is not marked with the edition that may sign the license. An EE license needs a key
+  marked `ee`. A CE license whose `report` is from 1 to 30 needs a key marked `ce`. A CE license
+  whose `report` is `none` needs a key marked `ee`.
+- The header carries a key.
+- The signature does not hold.
+- `iss` is not the address of the license server, or `sub` is not the identifier of the
+  installation.
+- `iat` is ahead of the clock of the installation by more than 60 seconds.
+- `edition` is `ce`, and `features` is not empty.
+- `edition` is `ce`, and the license has an `exp`.
+- `edition` is `ee`, and `exp` is missing, not after `nbf`, or not ahead of the clock.
+- `report` is not from 1 to 30 and not `none`.
+- The `jti` is revoked.
+
+A license that passes the checks is not in force before its `nbf`. Of the EE licenses whose `nbf`
+has passed and whose `exp` has not, the one with the latest `iat` is in force. If two have the same
+`iat`, the one whose `jti` sorts last is in force. If no EE license is in force, the CE license with
+the latest `iat` whose `nbf` has passed is in force.
+
+## The statement that a key is revoked
+
+If a signing key of the license server leaks, the standby key of the same edition replaces it. The
+license server signs a statement with that standby key. The statement says that the old key is
+revoked.
+
+| Header | Value |
+| --- | --- |
+| `alg` | `Ed25519` |
+| `typ` | `ehos-key-revocation+jwt` |
+| `kid` | The identifier of the standby key of the edition of the revoked key |
+
+| Claim | Value |
+| --- | --- |
+| `iss` | The address of the license server |
+| `iat` | The time when the license server signed the statement |
+| `jti` | The identifier of the statement |
+| `revoked_kid` | The identifier of the revoked key |
+
+The installation accepts a statement only if each of these is true:
+
+- The header has `typ` `ehos-key-revocation+jwt` and `alg` `Ed25519`, and carries no key.
+- `revoked_kid` names a signing key that the release carries, not a standby key.
+- The `kid` of the header is the key that the release marks as the standby key of the edition of
+  `revoked_kid`.
+- The standby key is not revoked.
+- `iat` is a time. The installation does not compare it with its clock. A clock that is late must
+  not keep a revoked key in use, and a statement can only revoke.
+- The signature holds with the standby key.
+- `iss` is the address of the license server.
+- The statement came in the answer to a report.
+
+The installation keeps the revoked `kid` with no end. Only a standby key can sign a statement, and
+no statement revokes a standby key. So a person who holds a leaked signing key cannot revoke a
+standby key. Only a new release revokes a standby key. A standby key of one edition cannot revoke
+a key of the other edition. So a statement signed with a leaked CE key cannot revoke the EE key.
+
+Example of a refusal: [17-report-wrong-edition-revocation.json](../test/support/fixtures/licensing/protocol/17-report-wrong-edition-revocation.json).
+
+The same answer carries each license of the revoked key that did not end, signed again by the
+standby key. The licenses of other keys keep their signatures. Each license that is signed again
+keeps its claims, `jti` and `iat` included. Only the `kid` and the signature change, so the
+license in force stays the same.
+
+Example: [11-report-revoked-key.json](../test/support/fixtures/licensing/protocol/11-report-revoked-key.json).
+
+## The example files
+
+The examples are in
+[test/support/fixtures/licensing/protocol/](../test/support/fixtures/licensing/protocol/). Each
+file holds one exchange:
+
+| Field | Value |
+| --- | --- |
+| `name` | The name of the file, without `.json` |
+| `description` | What the exchange shows |
+| `time` | The clock of the installation and of the license server at the exchange |
+| `request` | `method`, `path`, `headers`, and `form` for a form or `body` for a report |
+| `response` | `status`, `headers` and `body` |
+| `decoded` | Each signed token in the file: `at`, its JSON Pointer (RFC 6901), with its `header` and `claims` |
+
+The file `test_keys.json` holds the five test keys, each with its `kid`:
+
+- `ce` and `ee`, which sign the licenses of their edition;
+- `ce_standby` and `ee_standby`, the standby keys;
+- `installation`, which signs what the installation sends.
+
+The keys are for tests only, and no release of EHOS trusts them. The clock of the examples starts on 16 December 2026 at 10:00 UTC. A test that replays an
+example sets its clock to the `time` of the example.
+
+To change an example, change the module `Ehos.LicensingProtocolExamples` in
+`test/support/licensing_protocol_examples.ex`. Then write the files again:
+
+```sh
+MIX_ENV=test mix run --no-start -e "Ehos.LicensingProtocolExamples.write!()"
+```
+
+The test `test/ehos/licensing/protocol_examples_test.exs` fails while a file and the module are
+different. It also checks each signed token with the test keys. The license server keeps a copy of
+the files. A change to the files goes to the license server in a pull request.
+
+## Background
+
+- [The decision on licenses, registration and the report](adr/0212-an-installation-runs-without-a-license-and-turns-on-enterprise-features-from-a-signed-license-checked-offline-valid-for-the-period-bought.md)
+- [The decision on the signing keys: one for each edition](adr/0236-community-licenses-are-signed-online-with-a-secret-of-the-license-server-and-enterprise-licenses-offline-with-a-key-the-founders-keep.md)
+- [The licensing plan](plans/licensing.md), decision 5: why the two sides share examples
+- [The decisions on the wire format](https://github.com/EmpoweredHouse/eh-os/issues/2588#issuecomment-7753666257)
+
+## Next steps
+
+- [The installation API](installation-api.md): the routes of the License page
+- [`ehosctl`](ehosctl.md): the `license` commands

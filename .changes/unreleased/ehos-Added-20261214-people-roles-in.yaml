@@ -1,7 +1,0 @@
-project: ehos
-kind: Added
-body: The list of people has a column "Roles in" for a person who manages role bindings. It shows where each person holds a role, among the places where the reader manages role bindings.
-time: 2026-12-14T12:00:00.000000+01:00
-custom:
-    Breaking: "No"
-    Issue: EmpoweredHouse/eh-os#2367

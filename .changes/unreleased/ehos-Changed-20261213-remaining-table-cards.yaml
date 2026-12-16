@@ -1,7 +1,0 @@
-project: ehos
-kind: Changed
-body: 'More lists of the console are table cards, with their count and a sentence when they are empty. These lists are the deployments before the one in force, the callers of a utility service, the utility services that an application calls, and the copies of a utility service in previews. The logs of an application and of the installation are a table card too, with "Follow logs" in its head. The card of builds says that it shows the 50 newest builds.'
-time: 2026-12-13T21:15:00+01:00
-custom:
-    Breaking: "No"
-    Issue: EmpoweredHouse/eh-os#2376

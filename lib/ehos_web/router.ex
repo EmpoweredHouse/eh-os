@@ -364,6 +364,14 @@ defmodule EhosWeb.Router do
       get "/assistant-clients", AssistantClientController, :index
       post "/assistant-clients", AssistantClientController, :create
       delete "/assistant-clients/:id", AssistantClientController, :delete
+      # D-212 (#2589): the installation's licenses, and one installed from its file.
+      get "/license", LicenseController, :show
+      post "/license", LicenseController, :create
+
+      # D-212 (#2607): registration with the license server, a report now, and the report's extent.
+      post "/license/register", LicenseController, :register
+      post "/license/refresh", LicenseController, :refresh
+      put "/license/report", LicenseController, :report
 
       # #503 (D-99, D-103): an application's secrets in an environment, and its templates'
       # defaults; never a value back.
@@ -648,6 +656,8 @@ defmodule EhosWeb.Router do
       live "/installation/domains/applications", DomainsLive, :index
       # D-214 (#2159): the AI assistants' clients the installation lists.
       live "/installation/assistant-clients", AssistantClientsLive, :index
+      # D-212 (#2589): the installation's licenses.
+      live "/installation/license", LicenseLive, :index
       live "/installation/logs", PlatformLogsLive, :index
       live "/installation/audit", AuditLive, :index
 

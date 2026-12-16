@@ -1,7 +1,0 @@
-project: ehos
-kind: Security
-body: 'The log store now sits behind a proxy, vmauth. The log collector can only send lines to the store, and EHOS can only read them, each with a password of its own. No pod but the store holds the key that takes a day out of the store, merges or deletes. An upgrade replaces the one password both held. If you named the store''s Secret in `telemetry.store.existingSecret`, add `collector-password`, `governance-password` and `admin-key` to it before you upgrade: the chart''s README, "The log store''s credentials", says how.'
-time: 2026-12-15T12:43:29.519994+01:00
-custom:
-    Breaking: "Yes"
-    Issue: EmpoweredHouse/eh-os#560

@@ -1,0 +1,73 @@
+{
+  "decoded": [
+    {
+      "at": "/request/body",
+      "claims": {
+        "applications": 3,
+        "aud": "https://get-license.empowered.house",
+        "environments": 2,
+        "features_in_use": [],
+        "iat": 1798624800,
+        "iss": "U1N5wnnq_67m9UrZKyDsczrM9GydWm-qomyEa_Bh7s8",
+        "jti": "2d7a4f10-0c9e-4e61-8b3a-7f5e1d2c3b04",
+        "license": "b3e2a8d4-61f7-4f0a-8a8e-5c2d9e4f1b22",
+        "utility_services": 1,
+        "version": "1.0.0"
+      },
+      "header": {
+        "alg": "Ed25519",
+        "kid": "U1N5wnnq_67m9UrZKyDsczrM9GydWm-qomyEa_Bh7s8",
+        "typ": "ehos-report+jwt"
+      }
+    },
+    {
+      "at": "/response/body/licenses/0",
+      "claims": {
+        "edition": "ce",
+        "features": [],
+        "iat": 1797415260,
+        "iss": "https://get-license.empowered.house",
+        "jti": "6f1d2c64-2a0e-4c55-9d0b-3b8f0f6c7a11",
+        "nbf": 1797415260,
+        "org": "Example Company",
+        "report": 7,
+        "sub": "U1N5wnnq_67m9UrZKyDsczrM9GydWm-qomyEa_Bh7s8"
+      },
+      "header": {
+        "alg": "Ed25519",
+        "kid": "2fkAM--vUG-omOqRIrvW7oDXrdvnicBi0PY6SIjZgxc",
+        "typ": "ehos-license+jwt"
+      }
+    }
+  ],
+  "description": "Staff ended the EE license early, after a refund. The answer revokes it by its jti, with its exp, and the CE license is in force again.",
+  "name": "10-report-revoked-license",
+  "request": {
+    "body": "eyJhbGciOiJFZDI1NTE5Iiwia2lkIjoiVTFONXdubnFfNjdtOVVyWkt5RHNjenJNOUd5ZFdtLXFvbXlFYV9CaDdzOCIsInR5cCI6ImVob3MtcmVwb3J0K2p3dCJ9.eyJhcHBsaWNhdGlvbnMiOjMsImF1ZCI6Imh0dHBzOi8vZ2V0LWxpY2Vuc2UuZW1wb3dlcmVkLmhvdXNlIiwiZW52aXJvbm1lbnRzIjoyLCJmZWF0dXJlc19pbl91c2UiOltdLCJpYXQiOjE3OTg2MjQ4MDAsImlzcyI6IlUxTjV3bm5xXzY3bTlVclpLeURzY3pyTTlHeWRXbS1xb215RWFfQmg3czgiLCJqdGkiOiIyZDdhNGYxMC0wYzllLTRlNjEtOGIzYS03ZjVlMWQyYzNiMDQiLCJsaWNlbnNlIjoiYjNlMmE4ZDQtNjFmNy00ZjBhLThhOGUtNWMyZDllNGYxYjIyIiwidXRpbGl0eV9zZXJ2aWNlcyI6MSwidmVyc2lvbiI6IjEuMC4wIn0.xQvyVwYTLBG43OtqTUP6GpWqBlaKHQ2jpMDZpLkRqIaXqRhmSU4LmgedPT30BrWmyiyKorAdh2cRnJwcw8dADQ",
+    "headers": {
+      "accept": "application/json",
+      "content-type": "application/jwt"
+    },
+    "method": "POST",
+    "path": "/api/v1/reports"
+  },
+  "response": {
+    "body": {
+      "licenses": [
+        "eyJhbGciOiJFZDI1NTE5Iiwia2lkIjoiMmZrQU0tLXZVRy1vbU9xUklydlc3b0RYcmR2bmljQmkwUFk2U0lqWmd4YyIsInR5cCI6ImVob3MtbGljZW5zZStqd3QifQ.eyJlZGl0aW9uIjoiY2UiLCJmZWF0dXJlcyI6W10sImlhdCI6MTc5NzQxNTI2MCwiaXNzIjoiaHR0cHM6Ly9nZXQtbGljZW5zZS5lbXBvd2VyZWQuaG91c2UiLCJqdGkiOiI2ZjFkMmM2NC0yYTBlLTRjNTUtOWQwYi0zYjhmMGY2YzdhMTEiLCJuYmYiOjE3OTc0MTUyNjAsIm9yZyI6IkV4YW1wbGUgQ29tcGFueSIsInJlcG9ydCI6Nywic3ViIjoiVTFONXdubnFfNjdtOVVyWkt5RHNjenJNOUd5ZFdtLXFvbXlFYV9CaDdzOCJ9.1bO-5MMSBm4ezKh9yC7rwsH34s6BkFEcxBA1QK8M2AgUuoqxIG6bSzoNi-Q93c_g8VHJF_U-lGAgGOs8EFSXDg"
+      ],
+      "revoked_keys": [],
+      "revoked_licenses": [
+        {
+          "exp": 1805450400,
+          "jti": "b3e2a8d4-61f7-4f0a-8a8e-5c2d9e4f1b22"
+        }
+      ]
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "status": 200
+  },
+  "time": 1798624800
+}

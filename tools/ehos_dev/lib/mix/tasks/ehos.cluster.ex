@@ -8,6 +8,7 @@ defmodule Mix.Tasks.Ehos.Cluster do
       $ mix ehos.cluster up --from-release newest   # the same, installing that EHOS release first
       $ mix ehos.cluster deploy   # build the image and install or upgrade EHOS with it
       $ mix ehos.cluster status   # EHOS's pods
+      $ mix ehos.cluster start    # start a stopped cluster again, and mend what k3d's start broke
       $ mix ehos.cluster down     # delete the cluster and its registry, once you confirm
       $ mix ehos.cluster down --yes   # the same, without asking, as CI does
       $ mix ehos.cluster ledger   # build and deploy test/apps/ledger beside EHOS
@@ -43,19 +44,25 @@ defmodule Mix.Tasks.Ehos.Cluster do
     "deploy" => {Cluster, :deploy},
     "down" => {Cluster, :down},
     "status" => {Cluster, :status},
+    "start" => {Cluster, :start},
     "ledger" => {Ledger, :deploy},
     "outside-database" => {OutsideDatabase, :start}
   }
 
   @impl Mix.Task
   def run(args) do
-    {options, args} = OptionParser.parse!(args, strict: [from_release: :string, yes: :boolean])
+    {options, args} = OptionParser.parse!(args, strict: switches())
 
     {{module, command}, options} = command(args, options)
     progress = &Progress.print/1
 
     outcome(apply(module, command, [[progress: progress] ++ options]))
   end
+
+  # The switches the task takes. Public for its test.
+  @doc false
+  @spec switches() :: keyword()
+  def switches, do: [from_release: :string, yes: :boolean]
 
   # A failed program's error is an `EhosPlatform.Failure`, which `Mix.raise/1` takes as its text.
   # Public for its test.
@@ -85,7 +92,7 @@ defmodule Mix.Tasks.Ehos.Cluster do
   defp usage do
     Mix.raise(
       "Usage: mix ehos.cluster up [--from-release newest|VERSION] | deploy | status | " <>
-        "down [--yes] | ledger | outside-database"
+        "start | down [--yes] | ledger | outside-database"
     )
   end
 

@@ -1,7 +1,0 @@
-project: ehos
-kind: Fixed
-body: 'When a link of a GitHub account fails after GitHub sent its code back, EHOS tells the person who started the link to revoke the GitHub App on GitHub, also when another person signed in to the same browser before GitHub answered. A callback that is not the person''s own no longer hides their other advice of this kind on the GitHub accounts page. A person who reloads the page for a link that another person started no longer adds a refusal to the audit record each time.'
-time: 2026-12-13T20:00:00+01:00
-custom:
-    Breaking: "No"
-    Issue: EmpoweredHouse/eh-os#2357
