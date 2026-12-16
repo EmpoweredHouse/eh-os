@@ -1982,6 +1982,13 @@ tests:
       - failedTemplate:
           errorPattern: "EHOS requires it on CloudNativePG's"
 
+  - it: refuses to disable channel binding on CloudNativePG's database
+    set:
+      governance.database.channelBinding: disable
+    asserts:
+      - failedTemplate:
+          errorPattern: "EHOS requires it on CloudNativePG's"
+
   - it: accepts require, said again, on CloudNativePG's database
     set:
       governance.database.channelBinding: require
@@ -2064,6 +2071,17 @@ tests:
       governance.database.runtimeSecretName: runtime-db
       governance.database.tls: false
       governance.database.channelBinding: prefer
+    asserts:
+      - failedTemplate:
+          errorPattern: "channelBinding needs TLS"
+
+  - it: refuses to require channel binding on an external database whose TLS is off
+    set:
+      governance.database.cloudnativepg.enabled: false
+      governance.database.secretName: my-database
+      governance.database.runtimeSecretName: runtime-db
+      governance.database.tls: false
+      governance.database.channelBinding: require
     asserts:
       - failedTemplate:
           errorPattern: "channelBinding needs TLS"
