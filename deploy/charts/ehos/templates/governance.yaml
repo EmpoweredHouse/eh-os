@@ -192,6 +192,8 @@ spec:
       # D-55: the server writes EHOS objects, so it carries its account's token again, but only in
       # its own container (the kube-api volume below), not in the migrations'.
       automountServiceAccountToken: false
+      # D-242: no variable for each Service in the namespace, which the list of variables does not allow.
+      enableServiceLinks: false
       {{- with .Values.imagePullSecrets }}
       imagePullSecrets:
         {{- toYaml . | nindent 8 }}

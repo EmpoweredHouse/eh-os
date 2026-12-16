@@ -558,14 +558,50 @@ jobs:
 
           # D-224: the code server looks for a module in the working directory first, and the Jobs
           # that run `/app/bin/ehos eval …` run in the image's. It is /app: root owns all of it, only
-          # root may write it, whatever group a pod adds, and its user can write none of it nor /.
-          # The image sets no variable that adds to the code path, that the release's script boots
-          # from, that names where `.erlang` is read, or that makes the loader load a native library
-          # (LD_*); and the release's code path, expanded, is under /app alone.
+          # root may write it, whatever group a pod adds, and its user can write none of it nor /;
+          # and the release's code path, expanded, is under /app alone.
+          # D-242: a variable can add to the code path or load a library too, so the image sets the
+          # variables image-environment.json lists under `image`, with their values, and no other;
+          # and the release, under `eval` here and `start` below, has only those, the ones its
+          # scripts set, each with a value its pattern under `release` matches, and the ones CI
+          # passes. The refusals name a variable, never its value.
           # test/dockerfile_test.exs holds the same in the Dockerfile's and rel/'s text.
           test "$(docker image inspect -f '{{.Config.WorkingDir}}' ehos:ci)" = /app
-          env=$(docker image inspect -f '{{range .Config.Env}}{{println .}}{{end}}' ehos:ci)
-          if grep -E '^(ERL_[^=]*|ELIXIR_ERL_OPTIONS|RELEASE_[^=]*|LD_[^=]*|HOME|XDG_CONFIG_HOME)=' <<<"$env"; then exit 1; fi
+          list=deploy/charts/ehos/image-environment.json
+          image_refusals() {
+            jq -R -r -s --slurpfile list "$list" '
+              ($list[0].image) as $image
+              | [split("\n")[] | select(. != "") | capture("^(?<name>[^=]*)=(?<value>.*)$"; "s")] as $set
+              | ($set[] | . as $v
+                  | select(($image | has($v.name) | not) or ($image[$v.name] != null and $image[$v.name] != $v.value))
+                  | "the image sets \($v.name), which image-environment.json does not list with that value"),
+                ($image | keys[] | . as $name | select($set | map(.name) | index([$name]) | not)
+                  | "the image does not set \($name), which image-environment.json lists")'
+          }
+          # $1: the names CI passes to the container.
+          environment_refusals() {
+            jq -R -r -s --slurpfile list "$list" --arg passed "$1" '
+              ($list[0]) as $list | ($passed | split(" ")) as $passed
+              | split("\n")[] | select(. != "") | capture("^(?<name>[^=]*)=(?<value>.*)$"; "s") as $v
+              | if $list.release | has($v.name) then
+                  select($v.value | test($list.release[$v.name]) | not)
+                  | "\($v.name) has a value its pattern in image-environment.json does not match"
+                elif $list.image | has($v.name) then
+                  select($list.image[$v.name] != null and $list.image[$v.name] != $v.value)
+                  | "\($v.name) has a value image-environment.json does not give it"
+                elif $passed | index([$v.name]) then empty
+                else "\($v.name) is not on image-environment.json" end'
+          }
+          docker image inspect -f '{{range .Config.Env}}{{println .}}{{end}}' ehos:ci | image_refusals >environment.log
+          docker run --rm "${run[@]}" -e EHOS_ROLE=operator ehos:ci /app/bin/ehos eval \
+            'Enum.each(System.get_env(), fn {name, value} -> IO.puts(name <> "=" <> value) end)' |
+            environment_refusals EHOS_ROLE >>environment.log
+          docker exec governance cat /proc/1/environ | tr '\0' '\n' |
+            environment_refusals "DATABASE_URL DATABASE_TLS SECRET_KEY_BASE PHX_HOST SIGNING_KEYS_DIR EHOS_ROLE" >>environment.log
+          test ! -s environment.log || {
+            cat environment.log
+            exit 1
+          }
           docker run --rm --entrypoint find ehos:ci / -maxdepth 0 -writable -print >code-path.log
           docker run --rm --entrypoint find ehos:ci /app '(' '!' -user 0 -o -perm /022 -o -writable ')' -print >>code-path.log
           path=$(docker run --rm "${run[@]}" -e EHOS_ROLE=operator ehos:ci /app/bin/ehos eval 'Enum.each(:code.get_path(), &IO.puts(Path.expand(&1)))')

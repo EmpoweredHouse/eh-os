@@ -118,6 +118,8 @@ defmodule Ehos.Operator.ResourceCheckJob do
       %{
         "restartPolicy" => "Never",
         "automountServiceAccountToken" => false,
+        # D-242: no variable for each Service in the namespace.
+        "enableServiceLinks" => false,
         "securityContext" => %{
           "runAsNonRoot" => true,
           "runAsUser" => 65_534,

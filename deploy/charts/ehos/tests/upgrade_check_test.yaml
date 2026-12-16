@@ -116,10 +116,11 @@ tests:
       - notExists:
           path: spec.template.spec.containers[0].env[?(@.name == "GITHUB_APP_CLIENT_SECRET")]
 
-  # D-224: the release loads a module at its first call, and the code server looks for it in the
-  # working directory and in $ERL_LIBS first; `.erlang` in $HOME and a library in LD_PRELOAD load
-  # too. The check runs in /app, the image's WORKDIR, which
-  # root owns, on a read-only root filesystem, as the roles do (`image_code_path_test.yaml`).
+  # D-224, D-242: the release loads a module at its first call, from the working directory first,
+  # and a variable off the list in `image-environment.json` can add a directory or a library. The
+  # check runs in /app, the image's WORKDIR, which root owns, on a read-only root filesystem, with
+  # only the variables the list allows and no service links, as the roles do
+  # (`image_code_path_test.yaml`).
   - it: runs the check in the release's own directory, read-only, with no code path of its own
     release:
       name: ehos
@@ -149,12 +150,15 @@ tests:
     asserts:
       - notExists:
           path: spec.template.spec.containers[?(!(@.securityContext.readOnlyRootFilesystem == true))]
+      - equal:
+          path: spec.template.spec.enableServiceLinks
+          value: false
       - notExists:
           path: spec.template.spec.initContainers
       - notExists:
           path: spec.template.spec.containers[*].workingDir
       - notExists:
-          path: spec.template.spec.containers[*].env[?(@.name =~ /^(ERL_.*|ELIXIR_ERL_OPTIONS|RELEASE_.*|LD_.*|HOME|XDG_CONFIG_HOME)$/)]
+          path: spec.template.spec.containers[*].env[?(!(@.name =~ /^(EHOS_.*|BONNY_POD_NAME|BONNY_POD_NAMESPACE|DATABASE_CA_CERT_FILE|DATABASE_PASSWORD|DATABASE_TLS|DATABASE_URL|GITHUB_APP_CLIENT_ID|GITHUB_APP_CLIENT_SECRET|HEALTH_PORT|MAIL_FROM|PGDATABASE|PGHOST|PGPASSWORD|PGPORT|PGSSLROOTCERT|PGUSER|PHX_HOST|PHX_URL_PORT|PHX_URL_SCHEME|POD_NAME|POOL_SIZE|PORT|SECRET_KEY_BASE|SIGNING_KEYS_DIR|SMTP_HOST|SMTP_PASSWORD|SMTP_PORT|SMTP_TLS|SMTP_USERNAME)$/))]
       - notExists:
           path: spec.template.spec.containers[*].envFrom
       - notExists:
