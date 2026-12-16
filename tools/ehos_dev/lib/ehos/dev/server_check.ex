@@ -146,6 +146,8 @@ defmodule Ehos.Dev.ServerCheck do
       message}`. Defaults to running `:binary`; for tests.
     * `:env` — reads an environment variable for the `ehosctl` that `:binary` runs. Defaults to
       `System.get_env/1`; for tests.
+    * `:mask` — takes the bytes the cluster holds as its pull credential once EHOS is installed,
+      and returns `:ok`, so a CI log can hide them; none unless given, and nothing is read then.
     * `:remote` — runs a command on the server over SSH. Defaults to `EhosPlatform.Server`'s; for
       tests.
     * `:runner` and `:progress` — as for `EhosPlatform.Server`.
@@ -486,20 +488,44 @@ defmodule Ehos.Dev.ServerCheck do
 
     with {:ok, _output} <-
            ctx.ehosctl.(["install", "--installation", ctx.name, "--version", version]),
-         {:ok, host} <- read_json_key(Path.join(ctx.dir, "install.json"), "host") do
-      target = %Install{
-        context: "ehos-#{ctx.name}",
-        host: host,
-        source: Keyword.fetch!(ctx.server_opts, :source),
-        kubeconfig: Path.join(ctx.dir, "kubeconfig"),
-        runner: ctx.runner,
-        progress: ctx.progress,
-        clock: Keyword.fetch!(ctx.server_opts, :clock),
-        server_command: "ehosctl server"
-      }
+         {:ok, host} <- read_json_key(Path.join(ctx.dir, "install.json"), "host"),
+         ctx = installed(ctx, host),
+         :ok <- mask_pull_credential(ctx, ctx.opts[:mask]) do
+      {:ok, "EHOS #{version} answers at https://#{host}", ctx}
+    end
+  end
 
-      {:ok, "EHOS #{version} answers at https://#{host}",
-       Map.merge(ctx, %{host: host, target: target, ca_file: Path.join(ctx.dir, "ca.crt")})}
+  defp installed(ctx, host) do
+    target = %Install{
+      context: "ehos-#{ctx.name}",
+      host: host,
+      source: Keyword.fetch!(ctx.server_opts, :source),
+      kubeconfig: Path.join(ctx.dir, "kubeconfig"),
+      runner: ctx.runner,
+      progress: ctx.progress,
+      clock: Keyword.fetch!(ctx.server_opts, :clock),
+      server_command: "ehosctl server"
+    }
+
+    Map.merge(ctx, %{host: host, target: target, ca_file: Path.join(ctx.dir, "ca.crt")})
+  end
+
+  # The bytes the cluster holds as its pull credential, given to `:mask`, so CI's log hides them
+  # whatever form the released `ehosctl` wrote them in (#2568). Read as JSON: a jsonpath that
+  # fails makes kubectl print the whole Secret. A failure says nothing of what kubectl printed.
+  defp mask_pull_credential(_ctx, nil), do: :ok
+
+  defp mask_pull_credential(ctx, mask) do
+    args = ["-n", @system_namespace, "get", "secret", "ehos-pull-credential", "-o", "json"]
+
+    with {output, 0} <- kubectl_run(ctx, args),
+         {:ok, %{"data" => %{".dockerconfigjson" => held}}} when is_binary(held) and held != "" <-
+           Jason.decode(output) do
+      mask.(held)
+    else
+      _failed ->
+        {:error,
+         "#{@system_namespace} holds no .dockerconfigjson in ehos-pull-credential for the log to mask"}
     end
   end
 

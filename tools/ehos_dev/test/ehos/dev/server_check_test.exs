@@ -418,6 +418,52 @@ defmodule Ehos.Dev.ServerCheckTest do
       assert Enum.at(steps, 4).detail == "The step returned neither a result nor an error"
     end
 
+    test "gives :mask the bytes the cluster holds as its pull credential, once EHOS is installed",
+         %{opts: opts} do
+      test_pid = self()
+      held = Base.encode64(~s({"auths":{"ghcr.io":{"auth":"dTp0"}}}))
+      secret = Jason.encode!(%{"data" => %{".dockerconfigjson" => held}})
+
+      Process.put(:kubectl_answers, [
+        {["-n", "ehos-system", "get", "secret", "ehos-pull-credential", "-o", "json"],
+         {secret, 0}}
+      ])
+
+      mask = fn value ->
+        send(test_pid, {:mask, value})
+        :ok
+      end
+
+      assert {:ok, _steps} = ServerCheck.run(Keyword.put(opts, :mask, mask))
+      assert_received {:mask, ^held}
+    end
+
+    test "fails the install when the pull credential cannot be read for :mask, printing none of it",
+         %{opts: opts} do
+      mask = fn _value -> flunk("nothing to mask") end
+
+      for answer <- [
+            {"Error from server (NotFound): secrets \"ehos-pull-credential\" not found", 1},
+            {~s({"data":{}}), 0},
+            {"held-but-not-json", 0}
+          ] do
+        Process.put(:kubectl_answers, [
+          {["-n", "ehos-system", "get", "secret", "ehos-pull-credential"], answer}
+        ])
+
+        assert {:error, steps} = ServerCheck.run(Keyword.put(opts, :mask, mask))
+
+        assert Enum.at(steps, 4).detail ==
+                 "ehos-system holds no .dockerconfigjson in ehos-pull-credential for the log to mask"
+      end
+    end
+
+    test "reads no Secret without :mask", %{opts: opts} do
+      assert {:ok, _steps} = ServerCheck.run(opts)
+
+      refute Enum.any?(Process.get(:calls), fn {"kubectl", args} -> "secret" in args end)
+    end
+
     test "writes into the probe only the address it parsed, never a scope beside it", %{
       opts: opts
     } do
