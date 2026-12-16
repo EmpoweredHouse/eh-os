@@ -71,7 +71,7 @@ defmodule Ehos.LicensingFixtures do
   end
 
   @doc """
-  `claims` signed as a license with the key of their edition among `keys`, or with the one key
+  `claims` signed as a license with the key among `keys` that D-236 lets sign them, or with the one key
   given, with the header D-212 names; `header` replaces or adds fields, and a field set to `:drop`
   is left out.
   """
@@ -79,7 +79,7 @@ defmodule Ehos.LicensingFixtures do
   def sign(keys, claims, header \\ %{})
 
   def sign(%{ce: ce, ee: ee}, claims, header),
-    do: sign(if(claims["edition"] == "ee", do: ee, else: ce), claims, header)
+    do: sign(if(signed_by_ee?(claims), do: ee, else: ce), claims, header)
 
   def sign(%JOSE.JWK{} = key, claims, header) do
     header =
@@ -92,4 +92,9 @@ defmodule Ehos.LicensingFixtures do
 
     token
   end
+
+  # D-236: a key marked `ee` signs every EE license, and a CE license with `report` `none`.
+  defp signed_by_ee?(%{"edition" => "ee"}), do: true
+  defp signed_by_ee?(%{"report" => "none"}), do: true
+  defp signed_by_ee?(_claims), do: false
 end

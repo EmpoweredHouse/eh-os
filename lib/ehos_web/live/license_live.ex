@@ -211,8 +211,8 @@ defmodule EhosWeb.LicenseLive do
 
   def refusal(:kid_edition),
     do:
-      "The key that signed the license does not sign licenses of its edition. Ask " <>
-        "EmpoweredHouse for a license signed with the key of its edition."
+      "The key that signed the license does not sign licenses of its edition and report. " <>
+        "Ask EmpoweredHouse for a license signed with the right key."
 
   def refusal(:kid_revoked),
     do:

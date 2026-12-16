@@ -1,6 +1,7 @@
 defmodule Ehos.Licensing.KeysTest do
-  # D-212 (#2589): the keys and revocations the release carries in priv/licensing/keys.json. Each
-  # kid is its key's thumbprint, and against main's copy no kid disappears and no revoked jti
+  # D-212, D-236 (#2589): the keys and revocations the release carries in priv/licensing/keys.json.
+  # Each kid is its key's thumbprint, each edition has a signing key and one standby key once the
+  # file holds keys, and against main's copy no kid disappears and no revoked jti
   # disappears before a day after its license's exp.
   use ExUnit.Case, async: true
 
@@ -16,6 +17,36 @@ defmodule Ehos.Licensing.KeysTest do
   test "the release's file reads, and each kid is its key's thumbprint" do
     assert {:ok, %Keys{} = keys} = @file_path |> File.read!() |> Keys.parse()
     assert Enum.all?(keys.keys, fn {kid, %{jwk: jwk}} -> JOSE.JWK.thumbprint(jwk) == kid end)
+  end
+
+  test "the release's file holds no key yet, or a signing key and one standby key of each edition" do
+    {:ok, keys} = @file_path |> File.read!() |> Keys.parse()
+
+    if keys.keys != %{}, do: assert(incomplete(keys) == [])
+  end
+
+  test "the count names an edition without a signing key or without exactly one standby key" do
+    {_modules, %{} = jwk} = new_key() |> JOSE.JWK.to_public() |> JOSE.JWK.to_map()
+    key = fn edition, role -> %{jwk: JOSE.JWK.from_map(jwk), edition: edition, role: role} end
+
+    complete = %{
+      trusted([])
+      | keys: %{
+          "ce" => key.(:ce, :signing),
+          "ce-standby" => key.(:ce, :standby),
+          "ee" => key.(:ee, :signing),
+          "ee-standby" => key.(:ee, :standby),
+          "ee-old" => key.(:ee, :standby)
+        },
+        revoked_kids: MapSet.new(["ee-old"])
+    }
+
+    assert incomplete(complete) == []
+
+    assert incomplete(%{complete | keys: Map.drop(complete.keys, ["ce", "ee-standby"])}) ==
+             [{:ce, :signing}, {:ee, :standby}]
+
+    assert incomplete(%{complete | revoked_kids: MapSet.new()}) == [{:ee, :standby}]
   end
 
   test "against main's file, no kid disappears and no revoked jti before a day after its exp" do
@@ -90,6 +121,19 @@ defmodule Ehos.Licensing.KeysTest do
              {:error, "revoked_jtis holds something other than a jti with its exp"}
 
     assert Keys.parse("[]") == {:error, "not an object of keys, revoked_kids and revoked_jtis"}
+  end
+
+  # D-236: besides revoked keys, each edition has a signing key and exactly one standby key.
+  defp incomplete(keys) do
+    roles =
+      for {kid, key} <- keys.keys,
+          not MapSet.member?(keys.revoked_kids, kid),
+          do: {key.edition, key.role}
+
+    for edition <- [:ce, :ee],
+        {role, holds?} <- [signing: &(&1 >= 1), standby: &(&1 == 1)],
+        not holds?.(Enum.count(roles, &(&1 == {edition, role}))),
+        do: {edition, role}
   end
 
   # What `current` lost of `previous` that D-212 keeps: every kid, trusted or revoked, and every

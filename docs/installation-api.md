@@ -466,7 +466,7 @@ as `license.read`.
 | 422 | `kid_unknown` | This version of EHOS does not know the key that signed the license |
 | 422 | `kid_revoked` | The key that signed the license is revoked |
 | 422 | `signature` | The signature does not match the content of the license |
-| 422 | `kid_edition` | The key that signed the license does not sign licenses of its edition |
+| 422 | `kid_edition` | The key that signed the license does not sign licenses of its edition and report |
 | 422 | `iss` | EmpoweredHouse did not issue the license |
 | 422 | `sub` | The license is for another installation |
 | 422 | `edition`, `features`, `report`, `exp` | A claim of the license is not valid |

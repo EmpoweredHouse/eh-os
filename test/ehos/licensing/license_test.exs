@@ -51,6 +51,11 @@ defmodule Ehos.Licensing.LicenseTest do
     assert {:ok, %License{report: :none}} = License.verify(sign(c.key, claims), c.context)
   end
 
+  test "a CE license with report none holds when the EE key signed it", c do
+    assert {:ok, %License{edition: :ce, report: :none}} =
+             License.verify(sign(c.key.ee, claims(@sub, @now, %{"report" => "none"})), c.context)
+  end
+
   describe "is no license" do
     test "with a changed claim", c do
       [header, _payload, signature] = String.split(sign(c.key, claims(@sub, @now)), ".")
@@ -112,6 +117,11 @@ defmodule Ehos.Licensing.LicenseTest do
                {:error, :kid_edition}
 
       assert License.verify(sign(c.key.ee, claims(@sub, @now)), c.context) ==
+               {:error, :kid_edition}
+    end
+
+    test "a CE license with report none signed by the CE key", c do
+      assert License.verify(sign(c.key.ce, claims(@sub, @now, %{"report" => "none"})), c.context) ==
                {:error, :kid_edition}
     end
 

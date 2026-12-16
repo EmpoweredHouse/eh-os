@@ -48,7 +48,8 @@ Where it falls short of the target:
 
 - **No registration and no report.** The governance plane calls no license server. An
   installation stays unregistered until an administrator installs a license by hand. A revocation
-  reaches it only with a release.
+  reaches it only with a release. The check of a signed statement that revokes a key is built, but
+  nothing brings one yet.
 - **No Enterprise feature exists yet**, so nothing is withheld, and the release trusts no
   production key yet, so no license installs outside a test.
 - **The code is not published yet** under the Elastic License 2.0.
