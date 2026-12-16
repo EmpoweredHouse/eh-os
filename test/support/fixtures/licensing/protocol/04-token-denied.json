@@ -1,0 +1,55 @@
+{
+  "decoded": [
+    {
+      "at": "/request/form/client_assertion",
+      "claims": {
+        "aud": "https://get-license.empowered.house",
+        "cnf": {
+          "jwk": {
+            "crv": "Ed25519",
+            "kty": "OKP",
+            "x": "kIEZh8doT4AxyQOIqj1e5hDVgQgY0zT0nL5AuZkz2Q0"
+          }
+        },
+        "exp": 1797415280,
+        "iat": 1797415220,
+        "iss": "U1N5wnnq_67m9UrZKyDsczrM9GydWm-qomyEa_Bh7s8",
+        "jti": "8c1c6f0e-5d2b-4b8e-9a7d-0e3f2a1b4c04",
+        "sub": "U1N5wnnq_67m9UrZKyDsczrM9GydWm-qomyEa_Bh7s8"
+      },
+      "header": {
+        "alg": "Ed25519",
+        "kid": "U1N5wnnq_67m9UrZKyDsczrM9GydWm-qomyEa_Bh7s8",
+        "typ": "ehos-registration+jwt"
+      }
+    }
+  ],
+  "description": "The administrator refused the registration on the license server. The installation stops polling and stays unregistered.",
+  "name": "04-token-denied",
+  "request": {
+    "form": {
+      "client_assertion": "eyJhbGciOiJFZDI1NTE5Iiwia2lkIjoiVTFONXdubnFfNjdtOVVyWkt5RHNjenJNOUd5ZFdtLXFvbXlFYV9CaDdzOCIsInR5cCI6ImVob3MtcmVnaXN0cmF0aW9uK2p3dCJ9.eyJhdWQiOiJodHRwczovL2dldC1saWNlbnNlLmVtcG93ZXJlZC5ob3VzZSIsImNuZiI6eyJqd2siOnsiY3J2IjoiRWQyNTUxOSIsImt0eSI6Ik9LUCIsIngiOiJrSUVaaDhkb1Q0QXh5UU9JcWoxZTVoRFZnUWdZMHpUMG5MNUF1Wmt6MlEwIn19LCJleHAiOjE3OTc0MTUyODAsImlhdCI6MTc5NzQxNTIyMCwiaXNzIjoiVTFONXdubnFfNjdtOVVyWkt5RHNjenJNOUd5ZFdtLXFvbXlFYV9CaDdzOCIsImp0aSI6IjhjMWM2ZjBlLTVkMmItNGI4ZS05YTdkLTBlM2YyYTFiNGMwNCIsInN1YiI6IlUxTjV3bm5xXzY3bTlVclpLeURzY3pyTTlHeWRXbS1xb215RWFfQmg3czgifQ.Revw5R7jvH1mWsmM5ou_g3-RvfVa0VMhbh7kG4r-F_92CUK8ofQvdujYkIgxK7rivZ9zaWVj3eZwp_ImMS8MDA",
+      "client_assertion_type": "urn:ietf:params:oauth:client-assertion-type:jwt-bearer",
+      "client_id": "U1N5wnnq_67m9UrZKyDsczrM9GydWm-qomyEa_Bh7s8",
+      "device_code": "GmRhmhcxhwAzkoEqiMEg_DnyEysNkuNhszIySk9eS",
+      "grant_type": "urn:ietf:params:oauth:grant-type:device_code"
+    },
+    "headers": {
+      "accept": "application/json",
+      "content-type": "application/x-www-form-urlencoded"
+    },
+    "method": "POST",
+    "path": "/oauth/token"
+  },
+  "response": {
+    "body": {
+      "error": "access_denied"
+    },
+    "headers": {
+      "cache-control": "no-store",
+      "content-type": "application/json"
+    },
+    "status": 400
+  },
+  "time": 1797415220
+}
