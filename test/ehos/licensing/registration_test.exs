@@ -89,5 +89,25 @@ defmodule Ehos.Licensing.RegistrationTest do
     assert Registration.poll(@server, t0 + 6, refused) == {:wait, 4}
   end
 
+  test "a poll that takes past the interval is not polled again by another node meanwhile" do
+    server = FakeServer.start(["01-device-authorization", "06-token-success"])
+    t0 = time("01-device-authorization")
+    opts = [plug: FakeServer.plug(server)]
+    assert {:ok, _registration} = Registration.start(@server, nil, t0, opts)
+    test = self()
+
+    # While this poll's call is open, 9 seconds in, another node's tick looks for a due poll.
+    mock_token(fn server, form, opts ->
+      send(test, {:meanwhile, Registration.poll(@server, t0 + 14, opts)})
+      ClientImpl.token(server, form, opts)
+    end)
+
+    assert Registration.poll(@server, t0 + 5, opts) == {:done, :registered}
+    assert_received {:meanwhile, {:wait, 2}}
+    assert length(FakeServer.requests(server)) == 2
+  end
+
+  defp mock_token(token), do: expect(ClientMock, :token, token)
+
   defp time(name), do: FakeServer.example(name)["time"]
 end

@@ -13,6 +13,8 @@ defmodule Ehos.Licensing.Registration do
   @assertion_type "urn:ietf:params:oauth:client-assertion-type:jwt-bearer"
   @device_grant "urn:ietf:params:oauth:grant-type:device_code"
   # RFC 8628: a `slow_down` adds 5 seconds to the interval, for this poll and every poll after it.
+  # A call to the license server ends within 10 seconds (`Ehos.EgressProxy.request/3`).
+  @claimed_s 11
   @slow_down 5
 
   @typedoc """
@@ -80,10 +82,12 @@ defmodule Ehos.Licensing.Registration do
         {:wait, registration.next_poll_at - now}
 
       true ->
-        # Claimed: another node finds the next poll ahead, even if this one never answers.
+        # Claimed past the call's own bound, so another node finds the next poll ahead while this
+        # call can still answer, and after it even if this one never does. The answer sets the
+        # next poll back to the interval.
         :ok =
           Store.registration_changed(registration.device_code,
-            next_poll_at: now + registration.interval
+            next_poll_at: now + max(registration.interval, @claimed_s)
           )
 
         {:poll, registration}
@@ -135,8 +139,8 @@ defmodule Ehos.Licensing.Registration do
     {:wait, interval}
   end
 
-  defp answered({:error, {:refused, "authorization_pending"}}, registration, _now),
-    do: {:wait, registration.interval}
+  defp answered({:error, {:refused, "authorization_pending"}}, registration, now),
+    do: again(registration, now)
 
   defp answered({:error, {:refused, code}}, registration, _now)
        when code in ["access_denied", "expired_token"] do
@@ -151,5 +155,14 @@ defmodule Ehos.Licensing.Registration do
   end
 
   # The server did not answer: polled again after the interval, until the code ends.
-  defp answered({:error, _reason}, registration, _now), do: {:wait, registration.interval}
+  defp answered({:error, _reason}, registration, now), do: again(registration, now)
+
+  defp again(registration, now) do
+    :ok =
+      Store.registration_changed(registration.device_code,
+        next_poll_at: now + registration.interval
+      )
+
+    {:wait, registration.interval}
+  end
 end
