@@ -136,10 +136,16 @@ defmodule Ehos.ClusterTelemetryStores do
           ~s({range .status.conditions[*]}{.type}={.status} {.reason} {.message}; {end}{"\n"}{end})
       ])
 
-    {collector, _status} =
-      kubectl(["-n", namespace(), "logs", "daemonset/ehos-telemetry-collector", "--tail=40"])
+    # D-246: the applications' collector sends the applications' tenant, EHOS's collector EHOS's.
+    collectors =
+      for collector <- ["ehos-telemetry-collector", "ehos-telemetry-platform-collector"] do
+        {log, _status} =
+          kubectl(["-n", namespace(), "logs", "daemonset/#{collector}", "--tail=40"])
+
+        "The log of #{collector}:\n#{log}"
+      end
 
     "The stores' pods:\n#{pods}\nTheir objects' conditions:\n#{conditions}\n" <>
-      "The collector's log:\n#{collector}"
+      Enum.join(collectors, "\n")
   end
 end
