@@ -32,7 +32,7 @@ A step with no issue yet gets one from the "Stage step" template when it starts.
 | 1.2 · EHOS's own lines on a store of their own | ☑ | [#2443](https://github.com/EmpoweredHouse/eh-os/issues/2443), D-233, in [#2561](https://github.com/EmpoweredHouse/eh-os/pull/2561) |
 | 1.3 · The collector's queue on the node's disk | ☑ | [#450](https://github.com/EmpoweredHouse/eh-os/issues/450), D-238, in [#2566](https://github.com/EmpoweredHouse/eh-os/pull/2566) |
 | 1.4 · A limit per workload in the collector | ☐ | [#458](https://github.com/EmpoweredHouse/eh-os/issues/458) |
-| 1.5 · A `/tmp` of its own for `migrate` | ☐ | [#2445](https://github.com/EmpoweredHouse/eh-os/issues/2445) |
+| 1.5 · A `/tmp` of its own for `migrate` | ◐ | [#2445](https://github.com/EmpoweredHouse/eh-os/issues/2445) |
 | 2.1 · The ingress controller's access log and the security tenant | ☐ | [#2313](https://github.com/EmpoweredHouse/eh-os/issues/2313) |
 | 2.2 · The node's journal: sshd, sudo, k3s | ☐ | [#2313](https://github.com/EmpoweredHouse/eh-os/issues/2313) |
 | 2.3 · The API server's audit log | ☐ | [#561](https://github.com/EmpoweredHouse/eh-os/issues/561) |
