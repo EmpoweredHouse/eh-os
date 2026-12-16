@@ -78,6 +78,10 @@ defmodule Ehos.Environments do
   @spec current() :: Ecto.Query.t()
   def current, do: from(e in Environment, where: is_nil(e.removed_at))
 
+  @doc "How many environments are not removed, as the license report counts them (D-212)."
+  @spec count() :: non_neg_integer()
+  def count, do: Repo.aggregate(current(), :count)
+
   @doc "Whether `scope`'s person may create and remove environments."
   @spec manage?(Scope.t() | nil) :: boolean()
   def manage?(%Scope{person: person}), do: Authority.allowed?(person, @manage, :platform)

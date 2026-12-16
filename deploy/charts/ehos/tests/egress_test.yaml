@@ -420,6 +420,13 @@ tests:
       - failedTemplate:
           errorPattern: "governance.license.serverUrl must be an https URL"
 
+  - it: refuses a license server's address with a trailing slash
+    set:
+      governance.license.serverUrl: https://get-license.empowered.house/
+    asserts:
+      - failedTemplate:
+          errorPattern: "governance.license.serverUrl must be an https URL"
+
   - it: refuses a license server's address on a number
     set:
       governance.license.serverUrl: https://203.0.113.7

@@ -2,11 +2,13 @@ defmodule EhosWeb.LicenseLive do
   @moduledoc """
   The installation's tab License, at `/installation/license` (D-212): the installation's
   identifier, its state, the license in force with its features and dates, every license it holds,
-  and a form that installs a license from a file.
+  and a form that installs a license from a file; and the license server: "Register", which shows
+  the code to enter there, "Check now", which sends the report, whether the full report or its
+  minimum is sent, and the last report exactly as it was sent, with how it ended.
 
   It needs `ehos.license.manage` at the platform, which only `ehos.administrator` holds. `GET` and
-  `POST /api/v1/license` do the same, from the same functions (`Ehos.Licensing`), which check and
-  record each decision.
+  `POST /api/v1/license`, and the `register`, `refresh` and `report` routes under it, do the same,
+  from the same functions (`Ehos.Licensing`), which check and record each decision.
   """
 
   use EhosWeb, :live_view
@@ -47,6 +49,90 @@ defmodule EhosWeb.LicenseLive do
             <dd id="license-report">{report(@reading.in_force.report)}</dd>
           <% end %>
         </dl>
+
+        <section id="license-server" class="max-w-3xl space-y-3 text-sm">
+          <h2 class="text-base font-semibold">License server</h2>
+          <%= if @reading.server do %>
+            <p id="license-server-address">
+              This installation registers with <span class="font-mono">{@reading.server}</span>
+              and sends its report there. If the license server does not answer, the licenses
+              that the installation holds stay in force.
+            </p>
+            <div class="flex flex-wrap gap-2">
+              <.button id="register-license" phx-click="register">
+                Register the installation
+              </.button>
+              <.button :if={@reading.in_force} id="check-license" phx-click="refresh">
+                Check now
+              </.button>
+            </div>
+          <% else %>
+            <p id="license-server-off">
+              This installation makes no call to a license server. Install each license from its
+              file.
+            </p>
+          <% end %>
+
+          <div :if={@reading.registration} id="license-registration">
+            <%= case @reading.registration.state do %>
+              <% :pending -> %>
+                <p>
+                  Open
+                  <a
+                    id="license-verification"
+                    class="link"
+                    href={
+                      @reading.registration.verification_uri_complete ||
+                        @reading.registration.verification_uri
+                    }
+                    target="_blank"
+                    rel="noopener"
+                  >
+                    {@reading.registration.verification_uri}
+                  </a>
+                  and enter the code <strong id="license-user-code" class="font-mono">
+                    {@reading.registration.user_code}
+                  </strong>. Compare the installation identifier on that page with the one above.
+                  The code ends at {time(@reading.registration.expires_at)} UTC.
+                </p>
+              <% state -> %>
+                <p id="license-registration-ended">{registration(state)}</p>
+            <% end %>
+          </div>
+
+          <div id="license-report-state" class="space-y-2">
+            <p id="license-report-extent">{extent(@reading.report.full)}</p>
+            <.button
+              id="toggle-report"
+              phx-click="report"
+              phx-value-full={to_string(not @reading.report.full)}
+            >
+              {if(@reading.report.full, do: "Send only the minimum", else: "Send the full report")}
+            </.button>
+            <p :if={@reading.report.next_at} id="license-report-next">
+              The next report is due at {time(@reading.report.next_at)} UTC.
+            </p>
+            <%= if @reading.report.last do %>
+              <p id="license-report-last">
+                EHOS sent the last report at {time(@reading.report.last.sent_at)} UTC. {result(
+                  @reading.report.last.result
+                )}
+              </p>
+              <p>The last report, exactly as EHOS sent it:</p>
+              <pre
+                id="license-report-body"
+                class="whitespace-pre-wrap break-all rounded bg-bg-secondary p-2 font-mono text-xs"
+              >{@reading.report.last.body}</pre>
+              <p>Its content:</p>
+              <pre
+                id="license-report-claims"
+                class="whitespace-pre-wrap break-all rounded bg-bg-secondary p-2 font-mono text-xs"
+              >{claims(@reading.report.last.body)}</pre>
+            <% else %>
+              <p id="license-report-none">EHOS has sent no report.</p>
+            <% end %>
+          </div>
+        </section>
 
         <.table_card id="licenses" title="Licenses" count={length(@reading.licenses)}>
           <:description>
@@ -107,7 +193,8 @@ defmodule EhosWeb.LicenseLive do
       {:ok, reading} ->
         {:ok,
          socket
-         |> assign(:reading, reading)
+         |> assign(reading: reading, reread: nil)
+         |> rereads()
          |> allow_upload(:license,
            accept: :any,
            max_entries: 1,
@@ -121,6 +208,43 @@ defmodule EhosWeb.LicenseLive do
 
   @impl true
   def handle_event("validate", _params, socket), do: {:noreply, socket}
+
+  def handle_event("register", _params, socket) do
+    case Licensing.register(socket.assigns.current_scope) do
+      {:ok, _registration} ->
+        {:noreply,
+         socket
+         |> reread()
+         |> rereads()
+         |> put_flash(:info, "Open the address of the license server and enter the code.")}
+
+      {:error, reason} ->
+        {:noreply, put_flash(socket, :error, refusal(reason))}
+    end
+  end
+
+  def handle_event("refresh", _params, socket) do
+    case Licensing.refresh(socket.assigns.current_scope) do
+      {:ok, reading} ->
+        {:noreply,
+         socket
+         |> assign(:reading, reading)
+         |> put_flash(:info, "EHOS sent the report, and the license server answered.")}
+
+      {:error, reason} ->
+        {:noreply, socket |> reread() |> put_flash(:error, refusal(reason))}
+    end
+  end
+
+  def handle_event("report", %{"full" => full}, socket) do
+    case Licensing.set_report(socket.assigns.current_scope, full == "true") do
+      {:ok, _report} ->
+        {:noreply, socket |> reread() |> put_flash(:info, reported(full == "true"))}
+
+      {:error, reason} ->
+        {:noreply, put_flash(socket, :error, refusal(reason))}
+    end
+  end
 
   # `path` is the temporary file LiveView wrote the upload to, never a path from the client.
   # sobelow_skip ["Traversal.FileModule"]
@@ -139,6 +263,64 @@ defmodule EhosWeb.LicenseLive do
         socket = Enum.reduce(pending, socket, &cancel_upload(&2, :license, &1.ref))
         {:noreply, put_flash(socket, :error, "Choose a license file of at most 16 KB first.")}
     end
+  end
+
+  # While a registration waits for its code, the page reads again every few seconds: the license
+  # may come through any node. One reread is scheduled at a time, however often a person clicks.
+  # A person who lost `ehos.license.manage` meanwhile leaves the page, as on mount.
+  @impl true
+  def handle_info(:reread, socket) do
+    socket = assign(socket, :reread, nil)
+
+    case Licensing.show(socket.assigns.current_scope) do
+      {:ok, reading} ->
+        {:noreply, socket |> assign(:reading, reading) |> rereads()}
+
+      {:error, :forbidden} ->
+        {:noreply, socket |> put_flash(:error, refusal(:forbidden)) |> redirect(to: ~p"/")}
+    end
+  end
+
+  defp rereads(%{assigns: %{reread: nil}} = socket) do
+    pending? = match?(%{state: :pending}, socket.assigns.reading.registration)
+
+    if pending? and connected?(socket),
+      do: assign(socket, :reread, Process.send_after(self(), :reread, 5_000)),
+      else: socket
+  end
+
+  defp rereads(socket), do: socket
+
+  defp reported(true), do: "EHOS sends the full report from now on."
+  defp reported(false), do: "EHOS sends only the minimum of the report from now on."
+
+  defp extent(true),
+    do:
+      "EHOS sends the full report: the license, the version of EHOS, the number of " <>
+        "applications, utility services and environments, and the Enterprise features in use."
+
+  defp extent(false),
+    do: "EHOS sends only the minimum of the report: the license and the version of EHOS."
+
+  defp registration(:registered), do: "The installation is registered."
+
+  defp registration(:denied),
+    do:
+      "A person refused the registration on the license server. Register again to get a new code."
+
+  defp registration(:expired),
+    do: "The code ended before someone entered it. Register again to get a new code."
+
+  defp registration(:failed),
+    do:
+      "The license server refused the registration, or sent a license that EHOS refused. " <>
+        "Register again."
+
+  # The report's claims, as the license server reads them; the body above is what was sent.
+  defp claims(body) do
+    body |> JOSE.JWS.peek_payload() |> Jason.decode!() |> Jason.encode!(pretty: true)
+  rescue
+    _ -> ""
   end
 
   defp installed(socket, {:ok, license}) do
@@ -187,7 +369,7 @@ defmodule EhosWeb.LicenseLive do
   What the console says of a refused reading or installation, which EHOS's API says too
   (`EhosWeb.LicenseController`).
   """
-  @spec refusal(Licensing.refusal()) :: String.t()
+  @spec refusal(Licensing.refusal() | Licensing.call_refusal() | :invalid_report) :: String.t()
   def refusal(:forbidden),
     do:
       "Reading and installing a license needs ehos.license.manage. Ask an administrator of EHOS " <>
@@ -243,4 +425,68 @@ defmodule EhosWeb.LicenseLive do
 
   def refusal(:jti_revoked),
     do: "EmpoweredHouse revoked this license. Ask EmpoweredHouse for a new license."
+
+  def refusal(:off),
+    do:
+      "This installation has no address of the license server, so it makes no call to it. " <>
+        "Set governance.license.serverUrl in the chart, or install a license from its file."
+
+  def refusal(:unregistered),
+    do:
+      "This installation holds no license, so it sends no report. Register the installation first."
+
+  def refusal(:no_report),
+    do:
+      "The license in force allows no report, so EHOS sends none. Install a new license from " <>
+        "its file to change it."
+
+  def refusal(:upgrade),
+    do: "An upgrade of EHOS is in progress. Try again when the upgrade is done."
+
+  def refusal(:invalid_report),
+    do: "Say \"on\" to send the full report, or \"off\" to send only its minimum."
+
+  def refusal({:license_server, error}),
+    do: "The license server did not answer as expected: #{call_error(error)} " <> held()
+
+  @doc "What the console says of how a call to the license server ended, by its result."
+  @spec result(String.t()) :: String.t()
+  def result("ok"), do: "The license server answered."
+  def result("timeout"), do: call_error(:timeout)
+  def result("too_large"), do: call_error(:too_large)
+  def result("unreachable"), do: call_error(:unreachable)
+  def result("malformed"), do: call_error(:malformed)
+  def result("status_" <> status), do: "The license server answered with HTTP status #{status}."
+  def result(code), do: call_error({:refused, code})
+
+  defp call_error(:timeout), do: "The license server gave no answer within 10 seconds."
+  defp call_error(:too_large), do: "The answer of the license server was larger than 1 MiB."
+
+  defp call_error(:unreachable),
+    do: "EHOS could not connect to the license server. Check the egress proxy and the address."
+
+  defp call_error(:malformed),
+    do: "The answer of the license server was not in the form that EHOS expects."
+
+  defp call_error({:status, status}),
+    do: "The license server answered with HTTP status #{status}."
+
+  defp call_error({:refused, "invalid_audience"}),
+    do: "The license server refused the report, because it is addressed to another server."
+
+  defp call_error({:refused, "stale_report"}),
+    do: "The license server refused the report, because the clock of the installation is wrong."
+
+  defp call_error({:refused, "invalid_signature"}),
+    do: "The license server refused the signature of the installation."
+
+  defp call_error({:refused, "unknown_installation"}),
+    do: "The license server does not know this installation. Register the installation again."
+
+  defp call_error({:refused, "replayed_report"}),
+    do: "The license server refused the report, because it received the report before."
+
+  defp call_error({:refused, code}), do: "The license server refused the call (#{code})."
+
+  defp held, do: "The licenses that the installation holds stay in force."
 end

@@ -8,8 +8,9 @@ defmodule EhosWeb.LicenseControllerTest do
   import Ehos.LicensingFixtures
   import Hammox
 
+  alias Ehos.Accounts.Scope
   alias Ehos.Licensing
-  alias Ehos.Licensing.ReleaseMock
+  alias Ehos.Licensing.{ClientMock, ReleaseMock, ServerMock}
 
   @moduletag evidence: "D-212"
 
@@ -63,7 +64,10 @@ defmodule EhosWeb.LicenseControllerTest do
              "state" => "ee",
              "in_force" => installed,
              "licenses" => [installed],
-             "known_features" => ["sso"]
+             "known_features" => ["sso"],
+             "server" => nil,
+             "registration" => nil,
+             "report" => %{"full" => true, "next_at" => nil, "last" => nil}
            }
   end
 
@@ -100,5 +104,87 @@ defmodule EhosWeb.LicenseControllerTest do
            |> Map.fetch!("error") == "forbidden"
   end
 
+  describe "the license server" do
+    setup do
+      stub(ServerMock, :address, fn -> "https://get-license.empowered.house" end)
+      :ok
+    end
+
+    test "registers: the code to enter at the address", c do
+      mock_device_authorization()
+
+      body =
+        c.conn |> as(c.administrator) |> post(~p"/api/v1/license/register") |> json_response(201)
+
+      assert %{
+               "user_code" => "KQTR-WMZB",
+               "verification_uri" => "https://get-license.empowered.house/register",
+               "verification_uri_complete" => nil,
+               "state" => "pending",
+               "expires_at" => _end
+             } = body
+    end
+
+    test "a report now: refused while unregistered, a failed call with 502", c do
+      assert c.conn
+             |> as(c.administrator)
+             |> post(~p"/api/v1/license/refresh")
+             |> json_response(409) ==
+               %{
+                 "error" => "unregistered",
+                 "message" => EhosWeb.LicenseLive.refusal(:unregistered)
+               }
+
+      assert {:ok, _license} =
+               Licensing.install(
+                 Scope.for_person(c.administrator),
+                 sign(c.key, claims(c.sub, c.now))
+               )
+
+      mock_report({:error, :timeout})
+
+      assert c.conn
+             |> as(c.administrator)
+             |> post(~p"/api/v1/license/refresh")
+             |> json_response(502) ==
+               %{
+                 "error" => "license_server",
+                 "message" => EhosWeb.LicenseLive.refusal({:license_server, :timeout})
+               }
+    end
+
+    test "turns the full report off and on", c do
+      conn = as(c.conn, c.administrator)
+
+      assert conn |> put(~p"/api/v1/license/report", %{"report" => "off"}) |> json_response(200) ==
+               %{"full" => false, "next_at" => nil, "last" => nil}
+
+      assert conn |> put(~p"/api/v1/license/report", %{"report" => "on"}) |> json_response(200) ==
+               %{"full" => true, "next_at" => nil, "last" => nil}
+
+      assert conn
+             |> put(~p"/api/v1/license/report", %{"report" => "maybe"})
+             |> json_response(422)
+             |> Map.fetch!("error") == "invalid_report"
+    end
+  end
+
   defp iso(unix), do: unix |> DateTime.from_unix!() |> DateTime.to_iso8601()
+
+  defp mock_device_authorization do
+    expect(ClientMock, :device_authorization, fn _server, _form, _opts ->
+      {:ok,
+       %{
+         device_code: "device-code",
+         user_code: "KQTR-WMZB",
+         verification_uri: "https://get-license.empowered.house/register",
+         verification_uri_complete: nil,
+         expires_in: 900,
+         interval: 5
+       }}
+    end)
+  end
+
+  defp mock_report(result),
+    do: expect(ClientMock, :report, fn _server, _report, _opts -> result end)
 end

@@ -27,7 +27,9 @@ defmodule Ehos.EgressProxy.RequestImpl do
   and for each wait, ten seconds in all, and a body no larger than the caller's bound. A redirect
   is given, not followed.
 
-  `request` takes Req's `method:`, `url:`, `headers:`, `auth:`, `form:` and `json:`. `opts` take
+  `request` takes Req's `method:`, `url:`, `headers:`, `auth:`, `form:`, `json:` and `body:`.
+  The host's certificate is verified against the public CAs the system holds
+  (`:public_key.cacerts_get/0`). `opts` take
   `connect_options: [proxy: …]`, as `Ehos.EgressProxy.request_options/1` gives them, whose
   timeouts are set again here; Req.Test's `plug:`; and a `deadline_ms:` that can only shorten the
   ten seconds. Neither takes an option that lifts a bound.
@@ -43,10 +45,16 @@ defmodule Ehos.EgressProxy.RequestImpl do
   @impl true
   def request(request, max_body_bytes, opts)
       when is_integer(max_body_bytes) and max_body_bytes > 0 do
-    request = Keyword.validate!(request, [:url, :auth, :form, :json, method: :get, headers: []])
+    request =
+      Keyword.validate!(request, [:url, :auth, :form, :json, :body, method: :get, headers: []])
+
     url!(request[:url])
     opts = Keyword.validate!(opts, [:plug, :deadline_ms, connect_options: []])
-    connect_options = proxy(opts[:connect_options]) ++ [timeout: @timeout_ms]
+
+    connect_options =
+      proxy(opts[:connect_options]) ++
+        [timeout: @timeout_ms, transport_opts: [cacerts: :public_key.cacerts_get()]]
+
     # `receive_timeout` bounds each wait for data, not the read: a host that sends a byte every
     # few seconds would hold the request for hours. So the whole request has a deadline of its own.
     deadline_ms = deadline_ms(Keyword.get(opts, :deadline_ms, @deadline_ms))

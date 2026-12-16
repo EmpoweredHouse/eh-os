@@ -31,6 +31,7 @@ defmodule Ehos.SettingsStubs do
     Hammox.stub_with(Ehos.SignIn.SettingsMock, Ehos.SignIn.SettingsImpl)
     Hammox.stub_with(Ehos.Installation.SettingsMock, Ehos.Installation.SettingsImpl)
     Hammox.stub_with(Ehos.Licensing.ReleaseMock, Ehos.Licensing.ReleaseImpl)
+    Hammox.stub_with(Ehos.Licensing.ServerMock, Ehos.Licensing.ServerImpl)
     Hammox.stub_with(Ehos.Console.SettingsMock, Ehos.Console.SettingsImpl)
     Hammox.stub_with(Ehos.DataAccess.SettingsMock, Ehos.DataAccess.SettingsImpl)
     Hammox.stub_with(Ehos.Version.SettingsMock, Ehos.Version.SettingsImpl)

@@ -1,0 +1,7 @@
+project: ehos
+kind: Added
+body: Installation › License registers the installation with the license server, which shows a code to enter there, and **Check now** sends the report at once. The installation sends its report at the interval its license sets, and keeps the licenses and revocations that the answer brings. The page shows whether the full report or only its minimum is sent, and the last report exactly as EHOS sent it. `POST /api/v1/license/register`, `POST /api/v1/license/refresh` and `PUT /api/v1/license/report` do the same. If the license server does not answer within 10 seconds, the licenses that the installation holds stay in force. The chart gives `governance.license.serverUrl` to the governance plane; while it is empty, EHOS makes no call.
+time: 2026-12-16T11:15:00.000000+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/eh-os#2607

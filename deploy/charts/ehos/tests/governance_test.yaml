@@ -1751,6 +1751,36 @@ tests:
                 name: ehos-github-app
                 key: clientSecret
 
+  # D-212: the server calls the license server only while the chart names its address.
+  - it: gives the server the license server's address only while it is set
+    set:
+      governance.license.serverUrl: https://get-license.empowered.house
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: EHOS_LICENSE_SERVER
+            value: https://get-license.empowered.house
+      - notContains:
+          path: spec.template.spec.initContainers[0].env
+          content:
+            name: EHOS_LICENSE_SERVER
+          any: true
+
+  - it: gives no license server's address while it is empty
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: EHOS_LICENSE_SERVER
+          any: true
+
   # The migrations never reach GitHub, so they never see its secret.
   - it: keeps the GitHub App from the migrations
     set:

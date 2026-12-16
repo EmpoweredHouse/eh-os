@@ -47,12 +47,19 @@ the platform installs a license from a file, in the console or with `ehosctl`. E
 with no network call. Each node keeps the licenses in memory and computes from its clock the
 license in force. The public keys and the revocations come in a file that each release carries.
 
+While the chart names the license server, an administrator registers the installation from the
+console or with `ehosctl`, by the device authorization grant, and the installation reports as its
+license says ([#2607](https://github.com/EmpoweredHouse/eh-os/issues/2607)). Each node may make a
+call when one is due, under a database lock of the licensing's own, so one node makes it. Each call
+goes through the egress proxy, bounded in time and size. The answer's revocations and licenses are
+checked as a file's are, and written with the version raised, so every node learns of them.
+
 Where it falls short of the target:
 
-- **No registration and no report.** The governance plane calls no license server. An
-  installation stays unregistered until an administrator installs a license by hand. A revocation
-  reaches it only with a release. The check of a signed statement that revokes a key is built, but
-  nothing brings one yet.
+- **No license server answers yet.** The chart names none by default, so an installation calls no
+  license server, stays unregistered until an administrator installs a license by hand, and learns
+  of a revocation only with a release. The license server and its address by default come in later
+  phases of the [licensing plan](../../plans/licensing.md).
 - **No Enterprise feature exists yet**, so nothing is withheld, and the release trusts no
   production key yet, so no license installs outside a test.
 - **The code is not published yet** under the Elastic License 2.0.
