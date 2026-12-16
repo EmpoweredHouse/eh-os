@@ -31,7 +31,7 @@ A step with no issue yet gets one from the "Stage step" template when it starts.
 | 1.1 · The log store's credentials split | ☑ | [#560](https://github.com/EmpoweredHouse/eh-os/issues/560), D-232, in [#2553](https://github.com/EmpoweredHouse/eh-os/pull/2553) |
 | 1.2 · EHOS's own lines on a store of their own | ☑ | [#2443](https://github.com/EmpoweredHouse/eh-os/issues/2443), D-233, in [#2561](https://github.com/EmpoweredHouse/eh-os/pull/2561) |
 | 1.3 · The collector's queue on the node's disk | ☑ | [#450](https://github.com/EmpoweredHouse/eh-os/issues/450), D-238, in [#2566](https://github.com/EmpoweredHouse/eh-os/pull/2566) |
-| 1.4 · A limit per workload in the collector | ☐ | [#458](https://github.com/EmpoweredHouse/eh-os/issues/458) |
+| 1.4 · A limit per workload in the collector | ◐ | [#458](https://github.com/EmpoweredHouse/eh-os/issues/458) |
 | 1.5 · A `/tmp` of its own for `migrate` | ◐ | [#2445](https://github.com/EmpoweredHouse/eh-os/issues/2445) |
 | 2.1 · The ingress controller's access log and the security tenant | ☐ | [#2313](https://github.com/EmpoweredHouse/eh-os/issues/2313) |
 | 2.2 · The node's journal: sshd, sudo, k3s | ☐ | [#2313](https://github.com/EmpoweredHouse/eh-os/issues/2313) |
@@ -175,10 +175,14 @@ Done when: the chart tests and CI's Cluster job show each item below. Stop after
   collector's metrics and in a line EHOS's own logs show. A record amends D-96.
   - Tests first: the chart test for the queue; `test/cluster/telemetry_failover_test.exs`
     (modified): the store down for 10 minutes and a restart of the collector lose no line.
-- **1.4 · A limit per workload in the collector (#458).** A memory limit before decoding, gzip as
-  the only compression, and a limit per source, or a queue per tenant where the collector offers no
-  such limit.
-  - Tests first: a Cluster test that floods from one pod while another pod's lines still arrive.
+- **1.4 · A limit per workload in the collector (#458).** Collector 0.162.0 has no limit per
+  source. So the OTLP receiver refuses a request before it reads it when memory is high (the
+  `memory_limiter` extension), and takes gzip as its only compression. EHOS's own files get a
+  receiver and a pipeline of their own, whose memory limit refuses last. Each tenant keeps its own
+  queue (step 1.3). A record says what the applications still share.
+  - Tests first: the chart test for the receivers, the limits and the compression; a Cluster test
+    that floods over OTLP from one pod while another pod's lines and EHOS's still arrive, and the
+    collector does not restart.
 - **1.5 · A `/tmp` of its own for `migrate` (#2445).** An emptyDir of its own for the init
   container, and `ERL_CRASH_DUMP_BYTES=0` in the owner's environment.
   - Tests first: `deploy/charts/ehos/tests/governance_test.yaml` (modified).
